@@ -2,8 +2,9 @@
 // conversations became detail pages with their own addresses. The pure helpers those pages share: list ↔ detail
 // addresses that keep the list's search, the before/after pairs of an activity event, its one-sentence header and the
 // readable names of its changed fields, an email's delivery timeline and
-// a conversation's totals. No imports: node's test runner and the server typecheck load
+// a conversation's totals. Only import-free imports (lib/labels.ts): node's test runner and the server typecheck load
 // it (test/detail-pages.test.ts), so the shapes it reads are spelled out here (lib/email.ts, lib/ai-governance.ts).
+import { sentenceCase } from './labels.ts'
 
 /** The parts of an email log entry (lib/email.ts EmailMessage) and its delivery events the timeline reads. */
 export interface TimelineMessage {
@@ -167,9 +168,6 @@ export const SYSTEM_FIELD_LABEL: Record<string, string> = {
   _translationOf: 'Translation of', _visibleFrom: 'Visible from', _visibleUntil: 'Visible until', _hidden: 'Hidden', _ref: 'Reference', _weak: 'Weak reference',
   _originalId: 'Original ID', _submission: 'Submission', _syncUnlinked: 'Unlinked from sync', _status: 'Status',
 }
-/** A field name in sentence case, as the owner writes field names: `publishedAt` → "Published at", `seoURL` → "Seo URL". */
-const humanize = (s: string) => s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().split(/\s+/)
-  .map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : /^[A-Z0-9]{2,}$/.test(w) ? w : w.toLowerCase())).join(' ')
 
 /**
  * A changed field's name as the editor shows it: the schema titles along the path ("Body › Text" for `body[3].text`,
@@ -188,9 +186,9 @@ export function fieldLabel(path: string, type: string | null, schema?: LabelSche
   for (const raw of path.split('.')) {
     const seg = raw.replace(/\[.*?\]/g, '')
     if (!seg) continue
-    if (seg.startsWith('_')) { out.push(SYSTEM_FIELD_LABEL[seg] ?? humanize(seg.slice(1))); fields = []; continue }
+    if (seg.startsWith('_')) { out.push(SYSTEM_FIELD_LABEL[seg] ?? sentenceCase(seg.slice(1))); fields = []; continue }
     const f = fields.find((x) => x.name === seg)
-    out.push(f?.title || humanize(seg))
+    out.push(f?.title || sentenceCase(seg))
     fields = f ? fieldsOf(f) : []
   }
   return out.join(' › ') || path

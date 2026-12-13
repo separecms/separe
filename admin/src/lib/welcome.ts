@@ -51,6 +51,16 @@ export const WELCOME_COPY: Record<WelcomeRole, WelcomeCopy> = {
   },
 }
 
+/**
+ * TES-820: the line under the project's name. The editor's copy speaks to people who write and publish; a viewer reads
+ * and a contributor writes drafts that someone else publishes, so each gets a line that says what their role does.
+ */
+export function welcomeLead(role: WelcomeRole, can: (perm: string) => boolean): string {
+  if (role !== 'editor' || can('content:publish')) return WELCOME_COPY[role].lead
+  if (!can('content:write')) return 'You read this project\'s content here: its documents, media and their history. Your role does not change them.'
+  return 'You write drafts here; an editor or admin publishes them. Drafts stay private until then, and every change is kept.'
+}
+
 /** The actions this person may open (an action with a permission needs it). */
 export const welcomeActions = (role: WelcomeRole, can: (perm: string) => boolean) => WELCOME_COPY[role].actions.filter((a) => !a.perm || can(a.perm))
 

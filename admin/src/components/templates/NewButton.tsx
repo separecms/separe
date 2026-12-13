@@ -69,6 +69,8 @@ export interface NewButtonProps {
   /** Where a template opens for editing (Edit in the Templates dialog). */
   hrefFor: (id: string) => string
   label?: string
+  /** Classes of the label of the `button` variant (the desk list keeps it for screen readers only in a narrow pane). */
+  labelClassName?: string
   /** `sidebar`: the page sidebar's full-width "New page" row; `button`: a small primary split button. */
   variant?: 'button' | 'sidebar'
   disabled?: boolean
@@ -81,7 +83,7 @@ export interface NewButtonProps {
   view?: ViewTemplateControl
 }
 
-export function NewButton({ typeDef, onBlank, onCreated, parent, preferred: preferredProp, hrefFor, label = 'New', variant = 'button', disabled, busy, className, testId = 'new-button', extra, view }: NewButtonProps) {
+export function NewButton({ typeDef, onBlank, onCreated, parent, preferred: preferredProp, hrefFor, label = 'New', labelClassName, variant = 'button', disabled, busy, className, testId = 'new-button', extra, view }: NewButtonProps) {
   const preferred = view ? view.template : preferredProp
   const p = useProject()
   const allowed = templatesFor(p, typeDef)
@@ -170,7 +172,7 @@ export function NewButton({ typeDef, onBlank, onCreated, parent, preferred: pref
         ) : (
           <div className={cn('flex items-center', className)}>
             <Tooltip><TooltipTrigger asChild>
-              <Button size="sm" className="rounded-r-none" onClick={primary} disabled={disabled || spinning} data-testid={testId}>{spinning ? <Loader2 className="animate-spin" /> : <Plus />}{label}</Button>
+              <Button size="sm" className="rounded-r-none" onClick={primary} disabled={disabled || spinning} data-testid={testId}>{spinning ? <Loader2 className="animate-spin" /> : <Plus />}{labelClassName ? <span className={labelClassName}>{label}</span> : label}</Button>
             </TooltipTrigger><TooltipContent>{tip}</TooltipContent></Tooltip>
             {trigger}
           </div>

@@ -5,6 +5,7 @@
 // lists. This module and the library form their own lazy chunk (the builder loads it only at canvas widths).
 // TES-774: every line is an action target, as in n8n: hover or select it for "Insert a step here" (+) and, where the
 // line is a field of the definition, "Remove the connection" (graph.ts disconnect says what that changes).
+import { useProject } from '@/lib/project'
 import '@xyflow/react/dist/style.css'
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -44,6 +45,7 @@ function Flow() {
   const b = useBuilder()
   const { resolved } = useTheme()
   const rf = useReactFlow()
+  const schema = useProject().schema // TES-820: type titles in the trigger's summary
   const pos = useMemo(() => positionsFor(b.def, b.metas), [b.def, b.metas])
 
   const derived = useMemo((): { nodes: AnyNode[]; edges: Edge<EdgeData>[] } => {
@@ -51,8 +53,8 @@ function Flow() {
     const edges: Edge<EdgeData>[] = []
     const tmeta = b.triggerTypes.find((t) => t.type === b.def.trigger.type)
     nodes.push({ id: TRIGGER, type: 'trigger', position: xy(pos[TRIGGER]), draggable: false, deletable: false, selected: b.selection.node === TRIGGER,
-      ariaLabel: `Trigger: ${summarizeTrigger(b.def.trigger)}`,
-      data: { title: tmeta?.title ?? b.def.trigger.type, summary: summarizeTrigger(b.def.trigger), type: b.def.trigger.type, issues: b.byNode.get(TRIGGER) ?? [] } })
+      ariaLabel: `Trigger: ${summarizeTrigger(b.def.trigger, undefined, schema)}`,
+      data: { title: tmeta?.title ?? b.def.trigger.type, summary: summarizeTrigger(b.def.trigger, undefined, schema), type: b.def.trigger.type, issues: b.byNode.get(TRIGGER) ?? [] } })
     const ids = new Set(b.def.steps.map((s) => s.id))
     const byId = new Map(b.def.steps.map((s) => [s.id, s]))
     const name = (id: string) => `"${byId.get(id)?.title || id}"`
@@ -111,7 +113,7 @@ function Flow() {
       }
     }
     return { nodes, edges }
-  }, [b.def, b.metas, b.byNode, b.testStatus, b.selection.node, b.canWrite, b.triggerTypes, pos])
+  }, [b.def, b.metas, b.byNode, b.testStatus, b.selection.node, b.canWrite, b.triggerTypes, pos, schema])
 
   // React Flow owns positions while dragging; everything else comes from the definition.
   const [nodes, setNodes] = useState<AnyNode[]>(derived.nodes)

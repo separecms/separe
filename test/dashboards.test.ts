@@ -217,6 +217,7 @@ test('organization dashboards: anyone in the organization reads; outsiders get 4
   const e = await call('GET', O, as(editor))
   assert.equal(e.status, 200, e.text)
   assert.ok(!ids(e).includes('server-setup'), 'the superadmin\'s widget stays hidden')
+  assert.ok(!ids(e).includes('usage'), 'the organization\'s usage is its administrators\' (TES-820)')
   const data = await call('GET', `${O}/widgets/projects/data`, as(editor))
   assert.equal(data.status, 200, data.text)
   assert.ok(Array.isArray(data.json.data.items))

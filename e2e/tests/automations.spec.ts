@@ -108,10 +108,12 @@ test('automations: skill example, expression, validate, dry run, enable, trigger
   const second = uid('Automation trigger ')
   const triggered = await createDoc(api, 'author', { name: second }, { publish: true })
   await builder.getByRole('tab', { name: 'Runs' }).click()
-  await expect(async () => {
-    await page.getByLabel('Filter by document id').fill(triggered)
-    await expect(page.getByTestId('run-list').locator('[data-run]').first()).toBeVisible({ timeout: 3_000 })
-  }).toPass({ timeout: 30_000 })
+  // TES-820: the document filter is a document picker (a typed id is looked up as it is). The run exists first.
+  await expect.poll(async () => ((await (await api.get(`/v1/projects/${PID}/automation-runs?automationId=${automationId}&documentId=${triggered}`)).json()).runs ?? []).length, { timeout: 30_000 }).toBeGreaterThan(0)
+  await page.getByRole('combobox', { name: 'Filter by document' }).click()
+  await page.getByPlaceholder('Search documents…').fill(triggered)
+  await page.locator(`[data-testid="document-picker-option"][data-doc="${triggered}"]`).click()
+  await expect(page.getByTestId('run-list').locator('[data-run]').first()).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('run-list').locator('[data-run]').first().click()
   const run = page.getByTestId('run-page')
   await expect(run.getByTestId('run-timeline')).toBeVisible()

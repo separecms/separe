@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import { bylineRoles, type BylineCredit } from '@/lib/byline'
 import { File as FileIcon, Image as ImageIcon } from 'lucide-react'
 import { useProject } from '@/lib/project'
-import { documentTypes, fieldTitle, humanize, isObj, isPortableText, kindOf, memberTitle, memberTypeName, namedType, resolveFields } from '@/lib/schema'
+import { documentTypes, fieldTitle, sentenceCase, isObj, isPortableText, kindOf, memberTitle, memberTypeName, namedType, resolveFields } from '@/lib/schema'
 import { display } from '@/lib/preview'
 import { sized, useRefUrl } from '@/lib/forms'
 import { RefImage } from '@/components/media/RefImage'
@@ -85,7 +85,7 @@ function Blocks<F extends FieldDef>({ blocks, value, depth }: { blocks: ReadBloc
           <div key={`set:${b.set.name}`} className="py-3" data-fieldset={b.set.name}>
             <section role="group" aria-label={b.set.title || b.set.name} className="rounded-lg border bg-muted/20">
               <div className="border-b px-3 py-2">
-                <p className="text-sm font-semibold">{b.set.title || humanize(b.set.name)}</p>
+                <p className="text-sm font-semibold">{b.set.title || sentenceCase(b.set.name)}</p>
                 {b.set.description && <p className="text-xs text-muted-foreground">{b.set.description}</p>}
               </div>
               <dl className="divide-y px-3">
@@ -245,7 +245,7 @@ function ArrayValue({ field, value, depth }: { field: AnyField; value: any[]; de
         const member = memberFor(field, item)
         return (
           <li key={item?._key ?? i} className="min-w-0">
-            <p className="mb-1 text-xs font-medium text-muted-foreground">{member ? memberTitle(member, f.schema) : humanize(String(item?._type ?? `Item ${i + 1}`))}</p>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">{member ? memberTitle(member, f.schema) : sentenceCase(String(item?._type ?? `Item ${i + 1}`))}</p>
             {member ? <Value field={member} value={item} depth={depth + 1} /> : <Json value={item} />}
           </li>
         )

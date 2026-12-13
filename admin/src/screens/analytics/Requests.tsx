@@ -6,6 +6,7 @@
 // TES-517 (0.70): one tab for every view of the requests. "Group by" is Nothing (the log) or a dimension (endpoint,
 // source, origin, client, tag, document type, MCP tool, who, status, …: ./Grouped), and "Live" shows the log as it
 // arrives (./Live). Both are in the URL (?groupBy=route, ?live=1).
+import { displayPath } from '@/lib/analytics-filters'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ScrollText, SlidersHorizontal, Timer, X } from 'lucide-react'
@@ -35,9 +36,9 @@ export function requestColumns(o: { instance: boolean; projectName?: (id: string
     { id: 'status', header: 'Status', sortable: o.sortable, width: '4rem', cell: (r) => <StatusCode status={r.status} /> },
     {
       id: 'path', header: 'Request', primary: true, cell: (r) => {
-        const path = r.path ?? r.route
+        const path = displayPath(r.path ?? r.route) // TES-820: without the /p/<project> prefix (the title has it)
         return (
-          <div className="flex min-w-0 max-w-[16rem] items-center gap-1.5 @2xl:max-w-[24rem] @5xl:max-w-[36rem]" title={`${r.method} ${r.route}`}>
+          <div className="flex min-w-0 max-w-[16rem] items-center gap-1.5 @2xl:max-w-[24rem] @5xl:max-w-[36rem]" title={`${r.method} ${r.path ?? r.route}`}>
             <span className={cn('w-11 shrink-0 font-mono text-xs font-semibold', METHOD_CLS[r.method])}>{r.method}</span>
             {o.instance && o.projectName && <span className="hidden shrink-0 rounded border px-1 text-[11px] text-muted-foreground @3xl:inline">{r.project ? o.projectName(r.project) ?? r.project : 'instance'}</span>}
             <span className="min-w-0 truncate font-mono text-xs">{path}{r.query && <span className="text-muted-foreground">?{r.query}</span>}</span>

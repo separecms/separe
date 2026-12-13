@@ -7,7 +7,7 @@ import { useMemo, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Inbox, Mail } from 'lucide-react'
-import { ADDRESS_DIM, STATUS_META, SOURCE_LABEL, TEMPLATE_DIM, mailKindOf, templateFacets, type EmailMessage, type EmailStatus, type LogPage } from '@/lib/email'
+import { ADDRESS_DIM, STATUS_META, statusLabel, SOURCE_LABEL, TEMPLATE_DIM, mailKindOf, templateFacets, type EmailMessage, type EmailStatus, type LogPage } from '@/lib/email'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/app/common'
 import { useTableState, type Column } from '@/components/app/data-table'
@@ -61,7 +61,7 @@ export function MailLog(p: MailLogProps) {
   const columns: Column<EmailMessage>[] = [
     { id: 'email', header: 'Email', primary: true, className: 'w-full max-w-0', cell: (m) => (
       <div className="min-w-0 space-y-0.5 py-0.5">
-        <div className="flex min-w-0 items-center gap-2"><EmailStatusBadge status={m.status} className="h-5 text-[10px]" /><span className="truncate text-sm font-medium">{m.subject}</span></div>
+        <div className="flex min-w-0 items-center gap-2"><EmailStatusBadge status={m.status} provider={m.provider} className="h-5 text-[10px]" /><span className="truncate text-sm font-medium">{m.subject}</span></div>
         <div className="flex min-w-0 flex-wrap gap-x-2 text-xs text-muted-foreground"><span className="max-w-full truncate">to {m.to.join(', ')}</span><span aria-hidden>·</span><span>{mailKindOf(m)}</span></div>
         {m.error && <div className="truncate text-xs text-destructive">{m.error.message}</div>}
       </div>
@@ -73,7 +73,7 @@ export function MailLog(p: MailLogProps) {
       <div data-testid={p.testIds.root}>
         <LogList testId={p.testIds.list} label={typeof p.title === 'string' ? p.title : 'Emails'} columns={columns} rows={list.data?.messages} total={list.data?.total} rowKey={(m) => m.id} state={t} itemLabel="emails" maxHeight={null} pageKeys
           dense={density.value === 'compact'} loading={list.isLoading} fetching={list.isFetching && !list.isLoading} error={list.error} onRetry={() => list.refetch()}
-          rowHref={(m) => detailHref(p.detailBase, m.id, search)} rowLabel={(m) => `${m.subject}, to ${m.to.join(', ')}, ${STATUS_META[m.status]?.label ?? m.status}`} rowProps={(m) => ({ 'data-email': m.id })}
+          rowHref={(m) => detailHref(p.detailBase, m.id, search)} rowLabel={(m) => `${m.subject}, to ${m.to.join(', ')}, ${statusLabel(m)}`} rowProps={(m) => ({ 'data-email': m.id })}
           header={(
             <ListHeader id={p.testIds.list} view={v} dims={spec.dims} density={density} search={{ placeholder: 'Search subject or recipient', label: p.searchLabel }}
               facets={(dim) => (dim === 'status' ? LOG_STATUSES.map((s) => ({ value: s, label: STATUS_META[s].label, count: counts[s] ?? 0 })) : dim === 'template' ? templateFacets(list.data) : undefined)}

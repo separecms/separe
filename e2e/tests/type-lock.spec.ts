@@ -54,7 +54,7 @@ test('a locked type: the padlock in Content and the list, no New button, a read-
   await expect(notice(page)).toHaveAttribute('data-state', 'locked')
   await expect(notice(page)).toContainText('This type is locked. Documents cannot be edited.')
   await expect(notice(page)).toContainText('Locked in the schema')
-  await expect(page.getByTestId('publish-button')).toBeDisabled()
+  await expect(page.getByTestId('publish-button')).toHaveCount(0) // TES-820: a read-only editor has no Publish
   await expect(page.getByRole('textbox', { name: 'Summary' })).not.toBeEditable()
   // The admin's control is in the notice; at 375 px everything fits without horizontal scroll.
   await expect(notice(page).getByTestId('type-unlock')).toBeVisible()
@@ -68,7 +68,7 @@ test('an editor reads the notice but has no unlock control', async ({ browser })
   await openDoc(page, 'policy', DOC)
   await expect(notice(page)).toHaveAttribute('data-state', 'locked')
   await expect(notice(page).getByTestId('type-unlock')).toHaveCount(0)
-  await expect(page.getByTestId('publish-button')).toBeDisabled()
+  await expect(page.getByTestId('publish-button')).toHaveCount(0)
   await page.context().close()
 })
 
@@ -86,5 +86,5 @@ test('an admin unlocks the type for an hour, edits, and locks it again', async (
   await notice(page).getByTestId('type-lock-again').click()
   await expect(notice(page)).toHaveAttribute('data-state', 'locked')
   await expect(summary).not.toBeEditable()
-  await expect(page.getByTestId('publish-button')).toBeDisabled()
+  await expect(page.getByTestId('publish-button')).toHaveCount(0)
 })

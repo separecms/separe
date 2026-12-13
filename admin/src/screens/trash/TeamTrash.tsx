@@ -12,7 +12,7 @@ import { Loader2, MessageSquare, MessagesSquare, NotebookPen, RotateCcw, Trash2 
 import { toast } from 'sonner'
 import { useProject, type ProjectCtxValue } from '@/lib/project'
 import { ago, fullDate } from '@/lib/time'
-import { namedType, humanize } from '@/lib/schema'
+import { namedType, sentenceCase } from '@/lib/schema'
 import { teamTrashApi, trashKey, type TeamKind, type TeamTrashItem } from '@/lib/trash'
 import { commentKeys } from '@/lib/comments'
 import { toastError } from '@/lib/toast'
@@ -79,7 +79,7 @@ export function TeamTrash({ kind, tabs, header }: { kind: TeamKind; tabs: ReactN
   const onLabel = (it: TeamTrashItem) => {
     if (!it.on) return null
     if (it.kind === 'post') return `In “${it.on.title}”`
-    const type = it.on.type ? namedType(p.schema, it.on.type)?.title ?? humanize(it.on.type) : null
+    const type = it.on.type ? namedType(p.schema, it.on.type)?.title ?? sentenceCase(it.on.type) : null
     return `On ${type ? `${type} ` : ''}“${it.on.title}”`
   }
 

@@ -4,6 +4,7 @@
 // Widgets with settings (recently edited: rows; API and activity: the period) get the schema's defaults from the
 // server, which its data provider applies the same. A helper widget (Tasks, Submissions, API, activity) renders nothing when
 // it has nothing to show or its request fails: it never blocks the dashboard. Quick links: ./quick-links.tsx.
+import { sentenceCase } from '@/lib/labels'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ArrowRight, BarChart3, Clock, History, Inbox, ListChecks, Plus, Send } from 'lucide-react'
@@ -40,7 +41,7 @@ export function PublishBlockersWidget() {
   const invalid = issues.data?.documents ?? []
   if (!invalid.length) return null
   const typeDef = (name: string) => p.schema.types.find((t) => t.name === name)
-  const fieldLabel = (type: string, path: string) => { const f = (typeDef(type) as { fields?: { name: string; title?: string }[] } | undefined)?.fields?.find((x) => x.name === path); return f ? f.title ?? f.name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()) : path || 'Document' }
+  const fieldLabel = (type: string, path: string) => { const f = (typeDef(type) as { fields?: { name: string; title?: string }[] } | undefined)?.fields?.find((x) => x.name === path); return f ? f.title ?? sentenceCase(f.name) : path || 'Document' }
   return (
     <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4" data-testid="dashboard-blockers">
       <div className="flex items-start gap-3">

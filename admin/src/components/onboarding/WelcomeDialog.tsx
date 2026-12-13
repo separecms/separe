@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ConnectAgentDialog } from '@/components/agent/ConnectAgentDialog'
-import { WELCOME_COPY, welcomeActions, welcomeRole, type WelcomeRole } from '@/lib/welcome'
+import { welcomeActions, welcomeLead, welcomeRole, type WelcomeRole } from '@/lib/welcome'
 import { useWelcomeUpdate, welcomeStore } from '@/lib/welcome-state'
 import { roleTitle } from '@/components/identity/roles'
 
@@ -23,7 +23,6 @@ export default function WelcomeDialog({ mode }: { mode: 'auto' | 'replay' }) {
   const p = useProject()
   const { me } = useAuth()
   const role = welcomeRole({ admin: p.perms.has('admin'), can: p.can })
-  const copy = WELCOME_COPY[role]
   const save = useWelcomeUpdate()
   const first = me?.user.name?.trim().split(/\s+/)[0]
 
@@ -49,7 +48,7 @@ export default function WelcomeDialog({ mode }: { mode: 'auto' | 'replay' }) {
             <Badge variant="secondary" className="ml-2 align-middle font-normal" data-testid="welcome-role">{p.customRole?.name ?? (p.role ? roleTitle(p.role) : ROLE_LABEL[role])}</Badge>
           </DialogDescription>
         </DialogHeader>
-        <p className="text-sm" data-testid="welcome-lead">{copy.lead}</p>
+        <p className="text-sm" data-testid="welcome-lead">{welcomeLead(role, p.can)}</p>
         <div className="space-y-1.5">
           <p className="text-xs font-medium text-muted-foreground">Start here</p>
           <ul className="divide-y rounded-lg border" data-testid="welcome-actions">
