@@ -68,7 +68,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 400 | `invalid_asset_field` | Asset metadata of the wrong type or too long, or a field that cannot be edited. |
 | 400, 404 | `invalid_ticket` | Invite or reset ticket expired or used (`404` from `POST /v1/auth/accept-invite/check`). |
 | 404 | `invalid_unsubscribe_link` | A one-click unsubscribe link that is incomplete, changed or names an unknown kind ([Emails reference](../../emails.md#one-click-unsubscribe)). |
-| 400 | `mt_not_configured` | Translation job with the AI provider (`llm`) while it is not ready: no LLM in Server admin › AI, AI off for the project, or the caller may not use AI. |
+| 400 | `mt_not_configured` | Translation job with the AI provider (`llm`) while it is not ready: no LLM in Server admin › AI, the project not allowed to use the server's models, or the caller may not use AI. |
 | 401 | `unauthorized` | No credentials where they are needed. A valid credential that is not enough (a project token on an instance route) gets `403 forbidden`. |
 | 401 | `invalid_token` | Unknown or expired bearer token (also `tsu_`/`tso_` secrets outside `/mcp`, and expired or revoked instance tokens). |
 | 400 | `expiry_required` | Creating an instance token without `expiresInDays` (1 to 365). |

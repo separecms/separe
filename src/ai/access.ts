@@ -3,7 +3,7 @@
 //
 //   - 0.54: the AI module is off (instance, organization or project)                       404 module_disabled
 //   - no LLM for the project (none in Server admin › AI, or none of the project's models left)  409 llm_not_configured
-//   - the project has AI off (instance admins are exempt; automations never are)          403 ai_disabled
+//   - the project may not use the server's models (instance admins are exempt; automations never are)          403 ai_disabled
 //   - the caller lacks ai:use (role not in settings.ai.roles, token without ai:use)        403 ai_forbidden
 //   - the period's spend reached settings.ai.budget (day, week or month, UTC; 0 = unlimited) 402 ai_budget_exceeded
 //
@@ -104,7 +104,7 @@ function refusal(app: App, access: Access, feature: AiFeature, s: ProjectAiSetti
     return new SepareError(409, 'llm_not_configured', 'This server has no LLM configured', { hint: LLM_HINT })
   }
   if (isAutomation(access, feature)) {
-    if (!s.enabled) return disabled(pid, 'AI steps of automations run only in projects with AI on')
+    if (!s.enabled) return disabled(pid, 'AI steps of automations run only in projects allowed to use the server\'s models')
   } else if (!isInstanceAdmin(access) && !can(access, 'ai:use')) {
     if (!s.enabled) return disabled(pid)
     const key = access.customRole ? `${access.customRole.name} (${access.customRole.id})` : access.role ?? (access.principal.kind === 'token' ? 'this token' : 'none')
@@ -118,9 +118,10 @@ function refusal(app: App, access: Access, feature: AiFeature, s: ProjectAiSetti
   return overBudget(app, pid, s.budget)
 }
 
-const disabled = (pid: string, why = 'AI is turned off for this project') => new SepareError(403, 'ai_disabled', why, {
+// TES-823: `enabled` is the server's permission to use its models (the AI module is the on/off of AI itself).
+const disabled = (pid: string, why = 'This project is not allowed to use the server\'s models') => new SepareError(403, 'ai_disabled', why, {
   details: { projectId: pid },
-  hint: `An instance admin turns AI on for the project in Server admin › AI › Projects (PATCH /v1/projects/${pid}/ai { "enabled": true }; MCP update_settings section "ai")`,
+  hint: `An instance admin allows the project to use the server's models in Server admin › AI › Projects (PATCH /v1/projects/${pid}/ai { "enabled": true }; MCP update_settings section "ai")`,
 })
 
 /** Can `access` use AI in its project now? Never throws (status routes, ctx.llm.available, tool lists). */

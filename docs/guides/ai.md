@@ -18,7 +18,7 @@ Separe has one LLM setup per server. It runs:
 
 The setup has four provider kinds (Anthropic, OpenAI, OpenRouter and any OpenAI-compatible endpoint), a main model with ordered fallbacks, and prices for cost reporting. It is stored in the admin database and applied without a restart, like [Server admin › Email](../self-hosting/email.md#server-email). The LLM has no environment variables.
 
-Each [project](ai/projects.md#projects) has AI off until an instance admin turns it on. It can have its own models and a budget, its admin chooses the roles that may use AI, and every call is in its [AI log](ai/projects.md#the-ai-log).
+Each [project](ai/projects.md#projects) may not use the server's models until an instance admin allows it (**Allowed to use the server's models**). It can have its own models and a budget, its admin chooses the roles that may use AI, and every call is in its [AI log](ai/projects.md#the-ai-log).
 
 Every call follows the [instructions](../guides/ai-instructions.md) of the server, the organization and the project.
 

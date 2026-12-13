@@ -75,11 +75,11 @@ API tokens carry the same roles except `owner`: `viewer`, `contributor`, `editor
 
 Using the server's AI needs the `ai:use` permission. That covers AI actions and the ✨ menus, the assistant, AI translation, saved AI instructions and plugins such as AI Assets. No role carries `ai:use` by itself, so each project decides:
 
-- **An instance admin** turns AI on for the project. It is off by default. The admin may give the project its own models (any model of the server's connections) and a budget per day, week or month. Instance admins themselves use AI everywhere.
+- **An instance admin** allows the project to use the server's models (**Allowed to use the server's models**). It is off by default. The admin may give the project its own models (any model of the server's connections) and a budget per day, week or month. Instance admins themselves use AI everywhere.
 - **A project admin** chooses the roles whose members may use AI. The default is `owner` and `admin`. Add `editor`, any other built-in role or a custom role. A custom role can also grant `ai:use` directly.
 - **Tokens and agents** get `ai:use` explicitly, through a custom permission list with `ai:use`. Or they get it through a role listed in the project's AI roles.
 
-Members without `ai:use` do not see the ✨ menus. Their calls answer `403 ai_forbidden`, or `403 ai_disabled` while the project has AI off. Every call is recorded in the project's AI log. Details: [Server AI: projects](ai/projects.md#projects).
+Members without `ai:use` do not see the ✨ menus. Their calls answer `403 ai_forbidden`, or `403 ai_disabled` while the project may not use the server's models. Every call is recorded in the project's AI log. Details: [Server AI: projects](ai/projects.md#projects).
 
 ## Organization roles
 

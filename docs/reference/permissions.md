@@ -80,7 +80,7 @@ Separe turns the principal into a set of permission strings for the project, opt
   - Dataset-scoped credentials see the files of their datasets. The orphans report covers the whole project, so it needs the permission in every dataset.
 - **`ai:use`**: use the server's LLM in the project: AI actions (`run_agent_action`, the Studio's ✨ menus), saved AI actions, the assistant, starting custom agent runs, AI translation (the `llm` provider) and plugins' `ctx.llm`. Writes still need `content:write`. It is granted per project, never by a role list:
   - instance admins always, when the server has an LLM;
-  - members while the project has AI on and their role is in `settings.ai.roles`, or their custom role grants `ai:use`;
+  - members while the project may use the server's models and their role is in `settings.ai.roles`, or their custom role grants `ai:use`;
   - tokens while AI is on and the token was given `ai:use`, or its role is in the roles.
 
   See [Server AI: who may use AI](../guides/ai/projects.md#who-may-use-ai-aiuse).
@@ -118,7 +118,7 @@ Users get permissions through their role in a project, and API tokens through th
 The columns are the permissions `content:read`, `content:write`, `content:publish`, `assets:write`, `schema:write`, `automations:read` with `automations:run`, `automations:write`, `discussions:read` and `discussions:write`, and `admin`. **Modules** stands for `analytics:read`, `firewall:write`, `email:read` and `email:manage`.
 
 - **owner** and **admin** hold every permission, including `activity:read`, `files:manage` and the write-only `content:create` and `dictionary:register`. Both may delete the project. Only an owner manages owners ([Rules of the members API](#rules-of-the-members-api)).
-- **`ai:use`** is not part of any role. By default, owners and admins may use AI once the project has AI on ([Server AI](../guides/ai/projects.md#who-may-use-ai-aiuse)).
+- **`ai:use`** is not part of any role. By default, owners and admins may use AI once the project may use the server's models ([Server AI](../guides/ai/projects.md#who-may-use-ai-aiuse)).
 - **developer** holds everything except `admin`, `content:create`, `dictionary:register`, `activity:read` and `files:manage`. It may still register dictionary keys, because `content:publish` implies `dictionary:register`.
 - **contributor** is the usual role for agent tokens: agents draft, people publish.
 - **The discussion permissions** grant nothing while the [discussions](../guides/discussions.md) module is off.

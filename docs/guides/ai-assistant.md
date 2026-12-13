@@ -697,7 +697,7 @@ Answers cite what they used.
 The assistant follows the project's AI governance ([Server AI](ai.md)). Four switches must be on:
 
 1. **The server has an LLM** (**Server admin › AI**). The assistant needs a model with chat and tool calling: Anthropic, OpenAI, OpenRouter or another OpenAI-compatible endpoint.
-2. **An instance admin turns AI on for the project** (`settings.ai.enabled`).
+2. **An instance admin allows the project to use the server's models** (`settings.ai.enabled`).
 3. **Your role is in the project's AI roles** (`settings.ai.roles`), that is, you have `ai:use`.
 4. **A project admin turns the assistant on**: the `assistant` agent's `enabled` ([The assistant agent](#the-assistant-agent)). The admin may also name it (`name`, default "Assistant").
 
@@ -712,7 +712,7 @@ The assistant talks to people: in the Studio, or through a person's own connecti
 | Situation | Answer |
 |---|---|
 | No LLM on the server | `409 llm_not_configured` |
-| The project has AI off | `403 ai_disabled` |
+| The project may not use the server's models | `403 ai_disabled` |
 | Your role may not use AI | `403 ai_forbidden` |
 | The assistant is off | `403 ai_assistant_disabled` |
 | The project's AI budget for the day, week or month is spent | `402 ai_budget_exceeded` |

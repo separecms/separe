@@ -45,7 +45,7 @@ Custom agents are part of the `agents` [module](../self-hosting/modules.md#ai-ag
    { "agents": true }
    ```
 
-2. AI is on for the project, with a budget (**Server admin › AI › Projects**).
+2. The project is allowed to use the server's models, with a budget (**Server admin › AI › Projects**).
 3. Your role may use AI (**Settings › AI › Access**). Starting a run needs `ai:use`.
 
 ## Create an agent

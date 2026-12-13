@@ -28,7 +28,7 @@ The generic `PATCH /v1/projects/<project>` refuses `settings.ai`.
 
 **Set by instance admins** (the server's money and its providers):
 
-- **`enabled`** (default `false`): AI on for the project. While it is off, only instance admins use AI there, and AI automation steps never run.
+- **`enabled`** (default `false`), **Allowed to use the server's models** in the Studio: whether the project may use the server's models. While it is off, only instance admins use AI there, and AI automation steps never run. The AI module is the on/off switch of AI itself; this is the server's permission per project.
 - **`models`** (default `null`): the project's model set ([Project models](#project-models)). `null` follows the server's chain.
 - **`budget`** (default `null`): a spend limit per day, week or month ([Budgets](#budgets)). `null`, or a limit of `0`, is unlimited.
 - **`logRetentionDays`** (default `90`): how long the [AI log](#the-ai-log) keeps calls and their bodies, 7 to 3650 days. [Assistant conversations](../ai-assistant.md#privacy-audit-and-retention) without activity for as long are deleted too. It is changed only on [Data retention](../../reference/http-api/documents.md#data-retention): `PATCH /v1/projects/:pid/retention { "ai": 30 }` (instance admins), or **Settings › Data retention** in the Studio. Settings › AI shows it with a link there.
@@ -46,7 +46,7 @@ Two things are not AI settings:
 
 A `PATCH` with `assistant` or `contexts` answers `400 invalid_ai_settings`, with a hint to where they live.
 
-Instance admin: AI on, its own two models, 25 USD a week, with a dry run first:
+Instance admin: allowed to use the server's models, its own two models, 25 USD a week, with a dry run first:
 
 ```bash
 curl -X PATCH "$SEPARE/v1/projects/$PROJECT/ai" \
@@ -96,7 +96,7 @@ How changes are checked:
 
 `GET /v1/instance/ai/projects` (instance admins) lists every project's `enabled`, `models`, `budget`, `logRetentionDays`, roles and assistant (the `assistant` agent's `enabled` and `name`), and its budget period's spend (`spend`, the same shape as `usage`). It also has the server's chain (`models`) and connections (`connections`).
 
-The demo project (`npm run demo`) has AI on for owners, admins and editors, with the assistant on and [layered instructions](../../getting-started/demo/what-the-demo-shows.md#agents-and-ai). It shows once an instance admin sets up a provider here. The demo never contains a key.
+The demo project (`npm run demo`) may use the server's models, for owners, admins and editors, with the assistant on and [layered instructions](../../getting-started/demo/what-the-demo-shows.md#agents-and-ai). It shows once an instance admin sets up a provider here. The demo never contains a key.
 
 ### Project models
 
@@ -141,10 +141,10 @@ Anyone else gets `403 forbidden`.
 
 Using AI needs the `ai:use` permission in the project. It is never part of a role's list. The server grants it per project:
 
-- **Instance admins:** always, when the server has an LLM, even in projects with AI off.
-- **Members:** when the project has AI on and their role is in `roles` (a built-in role name, or a custom role's id), or their custom role grants `ai:use` itself. Administrators of the project's organization count as `admin`.
-- **API tokens and agents:** when the project has AI on, and the token was given `ai:use` explicitly or its role is in `roles`. A personal agent credential carries its user's `ai:use`. Project admins may grant `ai:use` to tokens.
-- **Automations:** AI steps run when the project has AI on. Roles do not apply, because who builds automations is decided by `automations:write`.
+- **Instance admins:** always, when the server has an LLM, even in projects that are not allowed to use the server's models.
+- **Members:** when the project is allowed and their role is in `roles` (a built-in role name, or a custom role's id), or their custom role grants `ai:use` itself. Administrators of the project's organization count as `admin`.
+- **API tokens and agents:** when the project is allowed, and the token was given `ai:use` explicitly or its role is in `roles`. A personal agent credential carries its user's `ai:use`. Project admins may grant `ai:use` to tokens.
+- **Automations:** AI steps run when the project is allowed. Roles do not apply, because who builds automations is decided by `automations:write`.
 
 Every AI entry point checks it:
 
@@ -157,7 +157,7 @@ Every AI entry point checks it:
 
 Writes still need `content:write`. Without `ai:use`, a call answers with a hint:
 
-- `403 ai_disabled` when the project has AI off;
+- `403 ai_disabled` when the project is not allowed to use the server's models;
 - `403 ai_forbidden` when the role or token is not allowed.
 
 `GET /p/<project>/v1/agent/status` says whether **this caller** may use AI (`enabled`, `canUse`, `reason`). So the Studio shows ✨ only to those who may, and the MCP tool `run_agent_action` and plugin tools that need the LLM are listed only for them. See [Access control](../access-control.md#ai-use).
@@ -295,12 +295,12 @@ Instance admins work in **Server admin › AI**. It has five pages in the Server
 
 - **Providers** (`/admin/instance/ai`): the connections, keys, main model and fallbacks of the [set-up steps](../ai.md#set-it-up-in-the-studio), and **Use for**: the models of each [purpose](models.md#a-model-per-purpose).
 - **Projects** (`/admin/instance/ai/projects`): every project, with:
-  - a quick AI switch, which saves at once;
+  - **Allowed to use the server's models**, a switch that saves at once;
   - its models: *Instance default*, or its own set;
   - its budget, with the current period's spend as a bar. The bar is amber from 80 %, and red when spent. *Unlimited* shows the spend alone;
   - how many days its AI log is kept.
 
-  Search by name or id, and show only projects with AI on, off or over budget. A row opens [the project's AI page](#a-projects-ai-page). Below 1024 px, the rows stack.
+  Search by name or id, and show only projects that are allowed, not allowed or over budget. A row opens [the project's AI page](#a-projects-ai-page). Below 1024 px, the rows stack.
 - **Instructions** (`/admin/instance/ai/instructions`): the server's [instructions](../ai-instructions.md#the-instructions-screens), with their state, versions and the **Locked** switch.
 - **Usage** (`/admin/instance/ai/usage`): what AI cost and did on the whole server.
   - **Tiles:** cost, calls, tokens in and out, and the average latency, each with its change against the period of the same length before (hover the change for the period).
@@ -330,11 +330,11 @@ Usage and Calls share the filter bar, and the filters are in the URL, so a filte
 
 **Server admin › AI › Projects › a project** (`/admin/instance/ai/projects/<project>`) shows everything configurable about one project's AI in one place, for instance admins.
 
-The header has the project's name, id and organization, and its state: *AI on*, *AI off*, *Over budget* or *No model*. It links to **Open project** and to the project's **Settings › AI**.
+The header has the project's name, id and organization, and its state: *Allowed*, *Not allowed*, *Over budget* or *No model*. It links to **Open project** and to the project's **Settings › AI**.
 
 Each card says who sets it: *Set by instance admins* or *Set by project admins*. Instance admins change everything.
 
-- **Access:** AI on or off for the project, and **Who may use AI**, with a checkbox per built-in role and per custom role. Instance admins always may. API tokens need `ai:use`: in **Settings › API › Tokens**, tick it under *Advanced › Custom permissions*, or give the token a role listed here.
+- **Access:** **Allowed to use the server's models**, and **Who may use AI**, with a checkbox per built-in role and per custom role. Instance admins always may. API tokens need `ai:use`: in **Settings › API › Tokens**, tick it under *Advanced › Custom permissions*, or give the token a role listed here.
 - **Models:** **Instance default** lists the server's chain, read-only. **Custom set** is the project's own ordered list.
   - **Add the main model** (then **Add fallback**) opens the connection's catalog. Search by id or name. It shows each model's name, context length, image input and prices where the provider publishes them (OpenRouter). Or type a model id that is not listed (*Use …*).
   - Reorder by dragging the handle, by keyboard on the handle (Space, the arrow keys, Space), or with the up and down buttons. Remove a model with the bin.
@@ -361,16 +361,16 @@ In a project, **Settings › AI** (`/admin/p/<project>/<dataset>/settings/ai`) h
 - **Usage**, for project admins and `analytics:read`: the server's Usage page for this project (tiles, charts and breakdowns), with the budget and **By agent**: each agent's calls, cost and prompt-cache use ([Cost and cache per agent](../ai-evals.md#cost-and-cache-per-agent));
 - **Calls**: the server's Calls page for this project. It switches between **Calls** (the AI log, for project admins and `activity:read`; prompts and responses are for admins only), **Conversations** (for project admins) and **Runs** (the project's AI runs, your own or, for project admins, every run; [Runs page, cancel and revert](../custom-agents.md#runs-page-cancel-and-revert)). Each opens on its own page, `settings/ai/calls/<id>`.
 
-The Settings tab first shows **the state**: AI on or off, the models and budget, and whether *you* may use AI here. If not, it says why, and for an exhausted budget, when it resumes.
+The Settings tab first shows **the state**: whether the project may use the server's models, the models and budget, and whether *you* may use AI here. If not, it says why, and for an exhausted budget, when it resumes.
 
 Below it is the same form as [the project's AI page](#a-projects-ai-page).
 
 - Project admins change the roles and the knowledge sources. Instructions, the agents, the usage and the calls have their own tabs.
-- The cards set by instance admins (AI on or off, models, budget, log retention) are read-only for project admins. Members are told to ask an instance admin.
+- The cards set by instance admins (allowed to use the server's models, models, budget, log retention) are read-only for project admins. Members are told to ask an instance admin.
 - Instance admins edit everything here too, and get a link to the project's page in Server admin › AI › Projects.
 - Others see the page read-only.
 
-**Settings › Members › Roles** shows *Use AI* per role, as ticked in Settings › AI. It is greyed, with *off*, while the project has AI off.
+**Settings › Members › Roles** shows *Use AI* per role, as ticked in Settings › AI. It is greyed, with *off*, while the project may not use the server's models.
 
 **Who sees ✨.** The editor's AI menus (✨ on fields and in the header) show only to people who may use AI now (`GET …/agent/status` → `enabled`).
 

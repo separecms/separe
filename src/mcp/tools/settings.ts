@@ -146,7 +146,7 @@ const PROJECT: Record<string, Section> = {
       'send_test_email answers steps the same way' },
   // 0.37 (TES-372): AI governance of the project.
   ai: { read: '/ai', merge: '/ai', module: 'ai', dryRun: true, admin: true, group: 'ai',
-    about: 'AI governance: settings { enabled, models ([{ provider: <connection id>, model, vision?, priceInput?, priceOutput? }] in order, up to 10, or null = the server\'s chain), budget ({ limitUsd, period: day | week | month } or null; 0 = unlimited), roles (role names and custom role ids that may use AI), ' +
+    about: 'AI governance: settings { enabled (allowed to use the server\'s models; the ai module is the on/off of AI itself), models ([{ provider: <connection id>, model, vision?, priceInput?, priceOutput? }] in order, up to 10, or null = the server\'s chain), budget ({ limitUsd, period: day | week | month } or null; 0 = unlimited), roles (role names and custom role ids that may use AI), ' +
       'assistant { enabled, name, persona }, knowledge { sources: [{ dataset, types? }] }, logRetentionDays (read only here: set it in section retention) }, effective (what is in effect for you, with the connections for admins) and usage (the budget\'s current period). ' +
       'The value is the settings keys; keys left out keep their value, assistant and knowledge merge one level. Project admins change roles, assistant and knowledge; enabled, models and budget need an instance admin (403 otherwise). ' +
       'ALWAYS dryRun first (400 invalid_ai_settings with details.field and a hint; returns preview and changed); check a new model set with test_ai before saving it' },
