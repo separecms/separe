@@ -143,6 +143,6 @@ test('MCP: set_plugins is gone; the plugins sections are listed in get_settings'
   assert.ok(!names.includes('set_plugins'))
   const desc = list.json.result.tools.find((t: any) => t.name === 'get_settings').description
   assert.match(desc, /scope "project" \(default\): [^.]*plugins/)
-  assert.match(desc, /scope "organization": email, activity, modules, plugins/)
+  assert.match(desc, /scope "organization": email, activity, modules, [^.]*plugins/) // TES-838: clientDetails is listed with the module off too
   assert.match(desc, /scope "instance" \(instance admins\): [^.]*plugins/)
 })
