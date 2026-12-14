@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Analytics
@@ -44,7 +44,10 @@ Separe records every request to the project's API: queries, documents, writes, i
   - The dimensions: dataset, route group, actor kind, [source, origin, client, tag](#where-requests-come-from), method, route, status, cache, firewall action, MCP tool, actor and document types.
   - Every request counts. Origin, client, tag, actor and types keep at most 200 values per project and hour. Later new values count as `(other)`.
   - They answer filtered views over the whole 13 months.
-- **Day and month rows** of the hourly rollups, routes, queries and filterable rollups (UTC days and months). A long range reads whole months and days from them, and only its edges per hour. The numbers are the same as summing the hours.
+- **Day and month rows** of the hourly rollups, routes, queries, filterable rollups, agent tool calls and firewall decisions (UTC days and months). The numbers are the same as summing the hours.
+  - Totals, lists and breakdowns over a long range read whole months and days from them, and only the range's edges per hour.
+  - Charts by day read the day rows when their days are UTC days: in the time zone `UTC`, or in one that is at UTC+0 when the range starts.
+  - In any other time zone a chart by day sums the hours, because a day there starts at another hour than a UTC day. So do charts in steps under a day.
 - **Routes**, per hour and route template (`GET /p/:pid/:ver/data/query/:dataset`): requests, errors, latency percentiles, total time, bytes and the cache hit ratio. Also per minute, for ranges up to 6 hours. Kept 13 months per hour, 48 hours per minute.
 - **Queries**, per hour and [fingerprint](#query-fingerprints): runs, errors, latency percentiles, total time, result size, the cache hit ratio, who ran it, a sample text, and first and last seen. Also per minute, for ranges up to 6 hours. Kept 13 months per hour, 48 hours per minute.
 - **Agents**, per hour, MCP tool and credential: calls by outcome (ok, error, denied by permissions or policy, sent for approval) and time. Kept 13 months.

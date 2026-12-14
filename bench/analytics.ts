@@ -13,8 +13,9 @@
 //             every rollup and writing one batch), per 1,000 requests; the retention job (compact, with the roll-up of
 //             the hours that ended and the rebuild of the day and month at the retention cut) on the full file; the
 //             roll-up of one hour
-//   reports   overview, timeseries, routes, queries and a filtered breakdown (the dimension rollups) per period
-//             (1h, 24h, 7d, 30d, 90d, 1y), for one project and for the instance; the median of `--rounds`
+//   reports   overview, timeseries (in UTC and in a zone east of UTC), routes, queries and a filtered breakdown (the
+//             dimension rollups) per period (1h, 24h, 7d, 30d, 90d, 1y), for one project and for the instance; the
+//             median of `--rounds`
 import { parseArgs } from 'node:util'
 import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -67,7 +68,7 @@ report('fill', `history of ${PROJECTS} projects`, fillMs / 1000, 's')
   for (let done = false; !done; steps++) { const s = performance.now(); done = col.store().rollUp(Date.now()); longest = Math.max(longest, performance.now() - s) }
   report('fill', `roll-up of the history (${steps} steps)`, (performance.now() - t) / 1000, 's')
   report('fill', 'roll-up: the longest step', longest)
-  console.log(`  rollup_day ${rows('rollup_day')}, rollup_month ${rows('rollup_month')}, dim_day ${rows('dim_day')}, dim_month ${rows('dim_month')}, route_day ${rows('route_day')}, query_day ${rows('query_day')}\n`)
+  console.log(`  rollup_day ${rows('rollup_day')}, rollup_month ${rows('rollup_month')}, dim_day ${rows('dim_day')}, dim_month ${rows('dim_month')}, route_day ${rows('route_day')}, query_day ${rows('query_day')}, mcp_day ${rows('mcp_day')}, firewall_day ${rows('firewall_day')}\n`)
 }
 
 // ---------------------------------------------------------------- rollup: real requests, then the collector's flush
@@ -111,7 +112,8 @@ const get = async (path: string, headers: Record<string, string>) => {
 }
 const P = `/v1/projects/${pid}/analytics`, I = '/v1/instance/analytics'
 const views: [string, string][] = [
-  ['overview', '/overview'], ['timeseries', '/timeseries'], ['routes', '/routes'], ['queries', '/queries'], ['filtered breakdown', '/explore?groupBy=origin&source=website'],
+  ['overview', '/overview'], ['timeseries', '/timeseries'], ['timeseries in a zone', '/timeseries?tz=Europe/Bratislava'], ['routes', '/routes'], ['queries', '/queries'],
+  ['filtered breakdown', '/explore?groupBy=origin&source=website'],
 ]
 for (const range of ['1h', '24h', '7d', '30d', '90d', '1y']) {
   for (const [level, base] of [['project', P], ['instance', I]] as const) {

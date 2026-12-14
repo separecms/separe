@@ -4,12 +4,19 @@
 //  - the dense histogram accumulator gives the strings decode() and encode() give;
 //  - parity on random data: a store that rolled up and one that never did answer every rollup read identically, for
 //    presets, calendar ranges in time zones with DST and half-hour offsets, random ranges with partial first and last
-//    buckets, during a backfill, after late writes into rolled hours, and across the retention cut.
+//    buckets, during a backfill, after late writes into rolled hours, and across the retention cut;
+//  - 0.202: the agent (MCP) and firewall counts have day and month rows too, series by whole UTC days read day rows
+//    (zones east or west of UTC keep hourly rows: no local day holds a whole UTC day), the step that adds the new rows
+//    to a file rolled up before gives the same results, and the overview's top lists from one grouping equal one
+//    grouping per dimension.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AnalyticsStore, CUBE_DIMS, newBatch, SEP, tierSpans, type Batch, type Filter, type Range } from '../src/analytics/store.ts'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { AnalyticsStore, CUBE_DIMS, newBatch, SEP, seriesTiers, tierSpans, type Batch, type CubeDim, type Filter, type Range } from '../src/analytics/store.ts'
 import { accAdd, accEncode, decode, encode, histAcc } from '../src/analytics/hist.ts'
-import { parseRange } from '../src/analytics/filters.ts'
+import { alignOffset, parseRange, type ResolvedRange } from '../src/analytics/filters.ts'
+import { sideDir } from '../src/store/side-migrations.ts'
 
 const HOUR = 3600, DAY = 86400
 
@@ -79,7 +86,9 @@ function batchFor(r: () => number, hours: number[]): Batch {
         pick(r, ['', 'website.home', 'studio.list']), method, route, pick(r, [200, 304, 404, 500]), pick(r, ['', 'hit', 'miss']), pick(r, ['', 'block']), pick(r, ['', 'query']), pick(r, ['', 'token:t1', 'user:u1']), pick(r, ['', 'post', 'page,post'])]
       assert.equal(cube.length, 2 + CUBE_DIMS.length)
       add(b.dimHour!, cube, { n, msSum: ms * n, msMax: ms * 2, bytes: n * 10, hist: histOf(r) }, sum)
-      add(b.mcp, [project, bucket, pick(r, ['query', 'get_document']), 'agent:a1', pick(r, ['ok', 'error'])], { credKind: 'agent', label: null, n, msSum: ms }, (a, x) => { a.n += x.n; a.msSum += x.msSum })
+      const cred = pick(r, ['agent:a1', 'token:t2'])
+      add(b.mcp, [project, bucket, pick(r, ['query', 'get_document']), cred, pick(r, ['ok', 'error', 'denied'])], { credKind: cred.slice(0, cred.indexOf(':')), label: pick(r, [null, cred === 'token:t2' ? 'CI token' : 'Agent one']), n, msSum: ms },
+        (a, x) => { a.n += x.n; a.msSum += x.msSum; a.label = x.label ?? a.label })
       add(b.firewall, [project, bucket, 'cms', pick(r, ['block', 'rate_limit']), 'r1'], n, () => {})
     }
   }
@@ -128,9 +137,29 @@ const FILTERS: Filter[] = [
 const CUBE_FILTERS: Filter[] = [FILTERS[0], FILTERS[2], { project: null, scope: null, dims: { source: { in: ['website'], not: [] }, status: { in: ['error'], not: [] } } },
   { project: 'p1', scope: null, dims: { tag: { in: ['website.*'], not: [] }, origin: { in: [], not: [''] } } }]
 
+/** The zones of the daily series of a range: its own (UTC for custom ranges) and London (UTC+0 in winter, +1 in summer). */
+const seriesZones = (r: Range) => [...new Set([(r as Partial<ResolvedRange>).tz ?? 'UTC', 'Europe/London'])]
+const offOf = (r: Range, tz: string, step: number) => alignOffset({ ...r, step, label: 'custom', tz }, step)
+
 /** Every tiered read (and the instance reads that changed plan) of one store, for one range. */
 function reads(s: AnalyticsStore, r: Range) {
   const out: Record<string, unknown> = {}
+  // Series by days in the reader's zone: day rows where the days are UTC days, hourly rows otherwise.
+  for (const [z, tz] of seriesZones(r).entries()) {
+    const off = offOf(r, tz, DAY)
+    for (const [i, f] of (z ? FILTERS.slice(0, 1) : FILTERS).entries()) out[`timeseries ${tz} ${i}`] = s.timeseries(f, r, 'rollup_hour', DAY, off)
+    for (const [i, f] of (z ? CUBE_FILTERS.slice(2, 3) : CUBE_FILTERS).entries()) {
+      out[`cube series ${tz} ${i}`] = s.cubeSeries(f, r, 'dim_hour', DAY, off)
+      if (i !== 2) continue // one filter with dimensions is enough for the per-group series
+      out[`cube group series ${tz} ${i}`] = s.cubeGroupSeries(f, r, 'dim_hour', ['source', 'types'], DAY, off).map((x) => ({ key: x.key, metrics: x.metrics, hist: encode(x.hist), raw: x.raw }))
+        .sort((a, b) => JSON.stringify(a.key).localeCompare(JSON.stringify(b.key)))
+    }
+  }
+  for (const [i, f] of FILTERS.slice(0, 1).entries()) {
+    out[`mcp daily ${i}`] = s.mcp(f, r, DAY)
+    out[`mcp by bucket ${i}`] = s.mcpByBucket(f, r, DAY).sort((a, b) => a.t - b.t || a.tool.localeCompare(b.tool) || a.credential.localeCompare(b.credential) || a.outcome.localeCompare(b.outcome))
+    out[`firewall daily ${i}`] = s.firewallSeries(f, r, DAY).sort((a, b) => a.t - b.t || a.source.localeCompare(b.source) || a.action.localeCompare(b.action))
+  }
   for (const [i, f] of FILTERS.entries()) {
     out[`totals ${i}`] = s.totals(f, r, 'rollup_hour')
     for (const by of ['grp', 'principal', 'dataset', 'project'] as const) out[`breakdown ${by} ${i}`] = s.breakdown(f, r, 'rollup_hour', by)
@@ -216,6 +245,70 @@ test('parity: day and month rows give the results of the hourly rows (backfill, 
   tiered.purge('p1')
   for (const t of ['rollup_day', 'rollup_month', 'dim_day', 'dim_month', 'route_month', 'query_day']) assert.equal(Number((tiered.db.prepare(`SELECT count(*) n FROM ${t} WHERE project = 'p1'`).get() as { n: number }).n), 0, t)
   tiered.close(); hourly.close()
+})
+
+test('seriesTiers: day rows only for series whose buckets are whole UTC days', () => {
+  assert.equal(seriesTiers(DAY, 0), 'day')
+  for (const [step, off] of [[DAY, 3600], [DAY, -5 * 3600], [DAY, 19800], [21600, 0], [3600, 0], [60, 0]]) assert.equal(seriesTiers(step, off), false, `${step} ${off}`)
+  // A zone at UTC+0 when the range starts (London in winter) has UTC days, also when the range runs into summer time.
+  const winter = parseRange({ range: '1y', tz: 'Europe/London' }, Date.UTC(2026, 11, 14))
+  assert.equal(seriesTiers(DAY, alignOffset(winter, DAY)), 'day')
+  assert.equal(seriesTiers(DAY, alignOffset(parseRange({ range: '1y', tz: 'Europe/Bratislava' }, Date.UTC(2026, 11, 14)), DAY)), false)
+})
+
+test('0.202: the step that adds agent and firewall day and month rows to a rolled-up file gives the hourly results', () => {
+  const r = rng(202)
+  const tiered = new AnalyticsStore(':memory:'), hourly = new AnalyticsStore(':memory:')
+  const hours = dataHours(r)
+  for (let i = 0; i < hours.length; i += 400) { const b = batchFor(r, hours.slice(i, i + 400)); tiered.write(b); hourly.write(b) }
+  while (!tiered.rollUp(NOW, 24 * 200)) { /* the history */ }
+  // A file rolled up before the step: the agent and firewall rows only per hour; then the step itself.
+  const step = readFileSync(join(sideDir('analytics'), '002_agent_firewall_days.sql'), 'utf8')
+  const count = (t: string) => Number((tiered.db.prepare(`SELECT count(*) n FROM ${t}`).get() as { n: number }).n)
+  const before = Object.fromEntries(['mcp_day', 'mcp_month', 'firewall_day', 'firewall_month'].map((t) => [t, tiered.db.prepare(`SELECT * FROM ${t} ORDER BY project, bucket`).all()]))
+  for (const t of ['mcp_day', 'mcp_month', 'firewall_day', 'firewall_month']) tiered.db.exec(`DROP TABLE ${t}`)
+  tiered.db.exec(step)
+  for (const t of ['mcp_day', 'mcp_month', 'firewall_day', 'firewall_month']) {
+    assert.ok(count(t) > 0, t)
+    assert.deepEqual(tiered.db.prepare(`SELECT * FROM ${t} ORDER BY project, bucket`).all(), before[t], `${t}: the step gives the rows the roll-up gave`)
+  }
+  for (const range of ranges(r).filter((_, i) => i % 3 === 0)) {
+    for (const [i, f] of FILTERS.entries()) {
+      for (const step of [3600, DAY]) same(tiered.mcp(f, range, step), hourly.mcp(f, range, step), `mcp ${i} ${step} ${range.from}..${range.to}`)
+      same(tiered.firewall(f, range), hourly.firewall(f, range), `firewall ${i} ${range.from}..${range.to}`)
+    }
+  }
+  // The reads do use the new rows: a changed month row shows in a year's numbers.
+  const year = parseRange({ range: '1y' }, NOW)
+  const calls = () => tiered.mcp(FILTERS[0], year, DAY).all.reduce((a: number, x: { n: number }) => a + x.n, 0)
+  const blocked = () => tiered.firewall(FILTERS[0], year).reduce((a, x) => a + x.n, 0)
+  const [c0, b0] = [calls(), blocked()]
+  tiered.db.exec('UPDATE mcp_month SET n = n + 1; UPDATE firewall_month SET n = n + 1')
+  assert.ok(calls() > c0 && blocked() > b0, 'a year reads month rows')
+  // A file that never rolled up gets nothing from the step (its first roll-up starts at its oldest hour).
+  hourly.db.exec('DELETE FROM mcp_day; DELETE FROM firewall_day;')
+  hourly.db.exec(step.replace(/CREATE TABLE IF NOT EXISTS[^;]+;/g, ''))
+  assert.equal(Number((hourly.db.prepare('SELECT count(*) n FROM mcp_day').get() as { n: number }).n), 0)
+  tiered.close(); hourly.close()
+})
+
+test('the overview top lists: one grouping by every dimension gives what one grouping per dimension gives', () => {
+  const r = rng(77)
+  const s = new AnalyticsStore(':memory:')
+  const hours = dataHours(r)
+  for (let i = 0; i < hours.length; i += 400) s.write(batchFor(r, hours.slice(i, i + 400)))
+  while (!s.rollUp(NOW, 24 * 200)) { /* the history */ }
+  const lists: { dim: CubeDim; limit?: number }[] = [{ dim: 'source', limit: 8 }, { dim: 'origin', limit: 2 }, { dim: 'client' }, { dim: 'tag', limit: 6 }, { dim: 'types', limit: 2 }, { dim: 'status', limit: 3 }, { dim: 'types' }]
+  const out = (x: { key: unknown; metrics: unknown; hist: Map<number, number>; raw: unknown }) => ({ key: x.key, metrics: x.metrics, hist: encode(x.hist), raw: x.raw })
+  let n = 0
+  for (const range of ranges(r).filter((_, i) => i % 2 === 0)) {
+    for (const [i, f] of CUBE_FILTERS.entries()) {
+      const each = s.cubeGroupEach(f, range, 'dim_hour', lists)
+      lists.forEach((l, j) => { same(each[j].map(out), s.cubeGroup(f, range, 'dim_hour', [l.dim], { limit: l.limit }).map(out), `${l.dim} ${l.limit} filter ${i} ${range.from}..${range.to}`); n++ })
+    }
+  }
+  assert.ok(n > 300)
+  s.close()
 })
 
 test('roll-up: a new file starts its watermark at the current hour, one call catches up, nothing to roll is cheap', () => {
