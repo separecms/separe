@@ -247,8 +247,9 @@ test('releases: adding to a release that changed meanwhile says why and refreshe
   await expect(error).toContainText('Nothing was added')
   await expect(error).toContainText(`Release ${created.id} is archived`)
   await expect(error).toHaveAttribute('data-code', 'release_state')
-  // The page behind is current at once, and the dialog does not offer to add again.
-  await expect(page.getByRole('heading', { name: new RegExp(title) })).toContainText('Archived')
+  // The page behind is current at once (hidden from the accessibility tree while the dialog is open, so by its tag),
+  // and the dialog does not offer to add again.
+  await expect(page.locator('h1', { hasText: title })).toContainText('Archived')
   await expect(dialog.getByTestId('add-documents-submit')).toBeDisabled()
   await expect(dialog.getByTestId('add-documents-locked')).toHaveText("This release is archived now, so documents can't be added.")
   await expect(dialog.getByTestId('add-documents-selected')).toContainText('1 document selected') // the picks are kept
