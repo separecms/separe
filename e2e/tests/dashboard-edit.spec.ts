@@ -6,6 +6,8 @@
 // changes asks before it discards them; Reset to default returns to the built-in dashboard. Desktop and 375 px (one
 // column, Move up / Move down on every tile, no horizontal scroll). An editor sees no Edit dashboard and cannot write
 // the definition. Every test holds the dashboard lock and puts the demo's definition back.
+// TES-817: Start from a template in edit mode (the suggested template, the dry run's change list, Replace) and Copy as
+// code while the dashboard is managed in code; Reset to default shows the template of the project's purpose.
 // TES-725 (0.135): the demo's dashboard is defined in code (owner "code"): the Studio shows it read-only with a notice
 // and the write routes answer 409 dashboard_managed_in_code; an admin's Edit in the Studio hands it to live editing
 // (a confirm with the dry run's note). The edit-mode tests hand it over through the API first and hand it back after.
@@ -76,7 +78,7 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   await page.getByTestId('dashboard-edit').click()
   await expect(editor(page)).toBeVisible()
   await expect(editor(page).locator('[data-edit-section]')).toHaveCount(3)
-  expect(await tileKeys(page, 'blog')).toEqual(['posts', 'covers', 'by-category', 'reading', 'latest', 'calendar'])
+  expect(await tileKeys(page, 'blog')).toEqual(['stats', 'posts', 'covers', 'by-category', 'reading', 'latest', 'calendar'])
 
   // A new section with a title.
   await page.getByTestId('dashboard-editor-add-section').click()
@@ -90,7 +92,8 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   await added.getByTestId('dashboard-editor-add').click()
   const catalog = page.getByTestId('dashboard-catalog')
   await expect(catalog.getByRole('heading', { name: 'Content' })).toBeVisible()
-  await expect(catalog.getByTestId('dashboard-catalog-recently-edited')).toBeDisabled() // placed already; not repeatable
+  await expect(catalog.getByTestId('dashboard-catalog-upcoming')).toBeDisabled() // placed already; not repeatable
+  await expect(catalog.getByTestId('dashboard-catalog-recently-edited')).toBeEnabled() // TES-817: repeatable (everyone's edits and yours)
   await expect(catalog.getByTestId('dashboard-catalog-quick-links')).toBeEnabled() // TES-801: off by default, added from here
   await expect(catalog.getByTestId('dashboard-catalog-seo.score')).toContainText('Plugin')
   await catalog.getByRole('textbox', { name: 'Search widgets' }).fill('note')
@@ -149,7 +152,7 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   await expect(text.getByRole('heading', { name: 'Release checklist' })).toBeVisible()
   await expect(text.getByRole('link', { name: 'docs' })).toHaveAttribute('href', 'https://example.com')
   await expect(text).toHaveAttribute('data-width', '12')
-  await expect(grid.locator(`[data-key="${queryKey}"]`).getByTestId('dashboard-query-number')).toHaveText(/^\d+/)
+  await expect(grid.locator(`[data-key="${queryKey}"]`).getByTestId('dashboard-query-number')).toHaveText(/\d+$/)
   await expect(grid.locator('[data-key="reading"]')).toHaveCount(0)
   if (desktop(page)) {
     const t = (await text.boundingBox())!, g = (await grid.boundingBox())!
@@ -183,10 +186,50 @@ test('edit mode: Cancel asks before it discards changes; Reset to default return
   await confirm.getByTestId('dashboard-editor-confirm-ok').click()
   await expect(editor(page)).toHaveCount(0)
   const grid = page.getByTestId('dashboard-grid')
-  await expect(grid).not.toHaveAttribute('data-layout', 'sections')
-  await expect(grid.locator('[data-widget="recently-edited"]')).toBeVisible()
-  await expect(grid.locator('[data-widget="query"]')).toHaveCount(0)
+  // TES-817: a project nobody arranged shows the template of its purpose; the demo looks like a website.
+  await expect(grid).toHaveAttribute('data-layout', 'sections')
+  await expect(grid.getByRole('heading', { level: 2, name: 'Team', exact: true })).toBeVisible()
+  await expect(grid.locator('[data-widget="recently-edited"]').first()).toBeVisible()
+  await expect(grid.getByRole('heading', { name: 'Team note' })).toHaveCount(0)
   expect(await overflowX(page)).toBeLessThanOrEqual(0)
+}))
+
+test('Start from a template: the suggested one, a dry run that says what changes, Replace; Copy as code while in code', async ({ page }) => keepingDefinition(async (api) => {
+  await page.goto(DASHBOARD)
+  await page.getByTestId('dashboard-edit').click()
+  await page.getByTestId('dashboard-editor-templates').click()
+  const gallery = page.getByTestId('dashboard-templates')
+  await expect(gallery.getByRole('heading', { name: 'Start from a template' })).toBeVisible()
+  const website = gallery.getByTestId('dashboard-template-website')
+  await expect(website.getByTestId('dashboard-template-suggested')).toBeVisible()
+  await expect(gallery).toContainText('looks like a website')
+  await expect(website.getByTestId('dashboard-template-preview')).toContainText('Content at a glance')
+  // Workspace: the dry run's change list in the confirmation; Cancel saves nothing, Replace saves.
+  const workspace = gallery.getByTestId('dashboard-template-workspace')
+  await workspace.getByTestId('dashboard-template-replace').click()
+  const confirm = page.getByTestId('dashboard-template-confirm')
+  await expect(confirm).toContainText(/Adds \d+ widgets?, removes \d+ widgets?/)
+  await expect(confirm).not.toContainText('unsaved changes') // said only when the editor has some
+  await confirm.getByRole('button', { name: 'Cancel' }).click()
+  expect((await (await api.get(DEF)).json()).definition.sections.map((s: { title?: string }) => s.title)).toContain('Blog')
+  await workspace.getByTestId('dashboard-template-replace').click()
+  await confirm.getByTestId('dashboard-template-apply').click()
+  await expect(gallery).toHaveCount(0)
+  await expect(editor(page)).toHaveCount(0)
+  const grid = page.getByTestId('dashboard-grid')
+  await expect(grid.getByRole('heading', { level: 2, name: 'Work', exact: true })).toBeVisible()
+  await expect(grid.getByRole('heading', { level: 2, name: 'Your pages' })).toBeVisible()
+  const saved = (await (await api.get(DEF)).json()).definition
+  expect(saved.sections.map((s: { title?: string }) => s.title)).toEqual(['Today', 'Work', 'Team'])
+  // Managed in code: the gallery copies a template as code instead of applying it.
+  expect((await api.put(OWNER, { data: { owner: 'code' } })).ok()).toBeTruthy()
+  await page.reload()
+  await page.getByTestId('dashboard-owner-chip').click()
+  await page.getByTestId('dashboard-owner-templates').click()
+  await expect(gallery.getByTestId('dashboard-template-replace')).toHaveCount(0)
+  await expect(gallery.getByTestId('dashboard-template-code').first()).toBeEnabled()
+  const code = await api.get(`/v1/dashboards/project/${PID}/templates/website/code`)
+  expect(await code.text()).toContain('defineDashboard')
 }))
 
 test('an editor sees no Edit dashboard and cannot write the definition', async ({ browser }) => {

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Comments
@@ -266,7 +266,7 @@ The answer has `threads`, oldest waiting first, each with `waiting: { reason, au
 
 ## Comment counts in lists
 
-The views of a type with comments show the open threads of each document: on list rows, gallery cards, board cards, calendar entries and timeline rows, in the desk and in the full-width database.
+The views of a type with comments show the open threads of each document: on list rows, table rows, gallery cards, board cards, calendar entries and timeline rows, in the desk and in the full-width database.
 
 - Resolved threads and comments in the Trash do not count.
 - Nothing shows while the module is off, or for documents you may not read.

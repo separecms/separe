@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Sign-in methods
@@ -128,7 +128,7 @@ For an address that already has an account:
   - The counts are kept in the database and include addresses without an account. Someone elsewhere cannot use up your allowance.
 - **Single use, 15 minutes.** A link also stops working when the account is disabled, its address changes, or its password is reset. It works only for the exact address it went to.
 - **Never stored in clear text.** The email log keeps a copy with the link redacted from the start, and a link that could not be sent is not retried: ask for a new one.
-- **Two-factor authentication** is still asked after the link when the account has it.
+- **Two-factor authentication** is still asked after the link when the account has it. People who sign in with links only can turn it on too, and a [two-factor policy](access-control/accounts.md#two-factor-authentication-required-by-policy) covers them like everyone else: they confirm the setup with an emailed link.
 - **Activity.** `auth.magic_link_sent` when a link goes out, `auth.login` with method `magic_link` (or `magic_link+totp`) when it is used, and `auth.login_failed` for a link used in another browser or too late. See [the sign-in history](../reference/http-api/accounts.md#sign-in-history).
 
 More: [Security](../self-hosting/security.md#sign-in-links).

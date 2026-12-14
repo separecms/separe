@@ -40,6 +40,7 @@ import { checkSignIn, isNewCountry, sendNewSignInNotice, type SignInCheck } from
 import { requestFacts } from '../../email/details.ts'
 import { moduleDisabled, moduleEnabled } from '../../modules.ts' // TES-537
 import { requireStepUp } from '../../auth/step-up.ts' // TES-537
+import { requirementView } from '../../auth/two-factor-policy.ts' // TES-835
 import { endRemembered } from '../../auth/step-up-remember.ts' // TES-693
 import { agentAccessHeld, createdTokensNotice, recoverAccess, recoveryAnswer, recoveryDetails, recoverySentence, type Recovery } from '../../auth/credential-recovery.ts' // TES-597
 import { cookieName } from '../../auth/cookie-name.ts' // TES-746: the port in the cookie name on loopback hosts
@@ -310,6 +311,13 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
       return c.json({ instanceToken: { id: t.id, label: t.label, scope: t.scope, prefix: t.prefix, expiresAt: t.expiresAt, organizations: t.organizations, types: t.types, allowedIps: t.allowedIps } })
     }
     const user = userOf(c)
+    const session = c.get('session') // TES-429: cookie sign-ins only
+    // TES-835: what the two-factor policies ask of the person signed in (never of the user an admin sees as). Past the
+    // deadline the session opens nothing but the setup: the answer names no project or organization.
+    const twoFactorPolicy = session && p.kind === 'user' && !p.seeAs ? requirementView(app, user) : undefined
+    if (twoFactorPolicy?.state === 'overdue') {
+      return c.json({ user, csrfToken: p.kind === 'user' ? p.csrf : undefined, projects: [], organizations: [], singleOrganization: app.identity.orgs.count() === 1, twoFactor: false, twoFactorPolicy, session: sessionOf(app, session!) })
+    }
     const ref = (oid: string) => organizationRef(app, oid)
     const projects = user.isInstanceAdmin ? app.admin.listProjects().map((pr) => ({ ...pr, role: 'owner' as Role, organization: ref(pr.organizationId) }))
       : (p.kind === 'user' ? projectsForPrincipal(app, p) : projectsForUser(app, user)).map((pr) => {
@@ -319,10 +327,9 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
       })
     // 0.18 (WS-O1): the organizations the user belongs to, for the Studio's organization switcher.
     const organizations = organizationsOf(app, p).map(({ organization: o, role, member }) => ({ id: o.id, name: o.name, slug: o.slug, role, member, suspended: !!o.suspendedAt }))
-    const session = c.get('session') // TES-429: cookie sign-ins only
     // TES-624: single-organization mode follows the live count: while the server has one organization, the Studio hides the
     // switcher and All organizations, and instance admins find the organization's sections in Server admin.
-    return c.json({ user, csrfToken: p.kind === 'user' ? p.csrf : undefined, projects, organizations, singleOrganization: app.identity.orgs.count() === 1, twoFactor: id.twoFactorEnabled(user.id),
+    return c.json({ user, csrfToken: p.kind === 'user' ? p.csrf : undefined, projects, organizations, singleOrganization: app.identity.orgs.count() === 1, twoFactor: id.twoFactorEnabled(user.id), ...(twoFactorPolicy?.required ? { twoFactorPolicy } : {}),
       ...(session ? { session: sessionOf(app, session) } : {}),
       // TES-493: the session sees Separe as this user on behalf of seeAs.admin (the Studio's bar reads it).
       ...(p.kind === 'user' && p.seeAs && session ? { seeAs: seeAsView(app, app.identity.seeAs.active(session.idHash)!) } : {}),

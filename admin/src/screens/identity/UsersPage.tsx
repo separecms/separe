@@ -38,6 +38,7 @@ import { useProjectRoles } from '@/lib/queries'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { PersonCell } from '@/components/app/UserAvatar' // TES-824
 import { SearchField } from '@/components/app/SearchField'
+import { TwoFactorChip, TwoFactorFilter } from '@/components/identity/TwoFactorPolicyCard' // TES-835
 
 const STATUSES = ['all', 'active', 'disabled', 'invited', 'admins']
 
@@ -75,17 +76,21 @@ function UsersList() {
     .sort((a, b) => a.name.localeCompare(b.name))
   const orgOptions = orgs.orgs.map((o) => ({ id: o.id, name: o.name, hint: o.suspended ? 'suspended' : undefined })).sort((a, b) => a.name.localeCompare(b.name))
   const q = useDeferredValue(search)
-  const filtered = !!q || status !== 'all' || projectIds.length > 0 || orgIds.length > 0
-  const clearFilters = () => { setSearchState(''); patchParams({ q: null, status: null, project: null, organization: null, page: null }) }
+  // TES-835: two-factor on or off (?twoFactor=on|off).
+  const tf = params.get('twoFactor') === 'on' || params.get('twoFactor') === 'off' ? params.get('twoFactor') as 'on' | 'off' : undefined
+  const setTf = (v: 'on' | 'off' | undefined) => patchParams({ twoFactor: v ?? null, page: null })
+  const filtered = !!q || status !== 'all' || projectIds.length > 0 || orgIds.length > 0 || !!tf
+  const clearFilters = () => { setSearchState(''); patchParams({ q: null, status: null, project: null, organization: null, twoFactor: null, page: null }) }
   const [inviteOpen, setInviteOpen] = useState(false)
   // TES-364: server paging; page, page size and sort live in the URL.
-  const t = useTableState({ defaultSort: 'name', defaultOrder: 'asc', resetOn: [q, status, projectIds, orgIds] })
-  const users = useQuery({ queryKey: ['users', q, status, projectIds, orgIds, t.query], placeholderData: (prev) => prev,
+  const t = useTableState({ defaultSort: 'name', defaultOrder: 'asc', resetOn: [q, status, projectIds, orgIds, tf] })
+  const users = useQuery({ queryKey: ['users', q, status, projectIds, orgIds, tf, t.query], placeholderData: (prev) => prev,
     queryFn: () => api<{ users: UserRow[]; total: number }>('/v1/instance/users', { query: { q, status: status === 'all' ? undefined : status === 'admins' ? undefined : status, admins: status === 'admins' ? 1 : undefined,
-      projectId: writeIds(projectIds) ?? undefined, organizationId: writeIds(orgIds) ?? undefined, ...t.query } }) })
+      projectId: writeIds(projectIds) ?? undefined, organizationId: writeIds(orgIds) ?? undefined, twoFactor: tf, ...t.query } }) })
   const columns: Column<UserRow>[] = [
     { id: 'name', header: 'User', sortable: true, firstOrder: 'asc', primary: true, cell: (u) => (
-      <PersonCell name={u.name} email={u.email} you={u.id === me?.user.id} badges={u.twoFactor && <ShieldCheck className="size-3.5 text-emerald-600" aria-label="2FA on" />} />) },
+      <PersonCell name={u.name} email={u.email} you={u.id === me?.user.id} badges={u.twoFactor ? <ShieldCheck className="size-3.5 text-emerald-600" aria-label="2FA on" /> : undefined}
+        below={u.twoFactor ? undefined : <TwoFactorChip member={u} className="mt-1" />} />) },
     { id: 'status', header: 'Status', sortable: true, firstOrder: 'asc', showFrom: 'sm', cell: (u) => <UserStatus status={u.status} /> },
     // TES-791: the highest role at a glance; its tooltip lists every role.
     { id: 'role', header: 'Role', showFrom: 'md', title: 'The highest role the person holds', cell: (u) => <RoleCell user={u} /> },
@@ -118,6 +123,7 @@ function UsersList() {
               <SelectContent><SelectItem value="all">All users</SelectItem><SelectItem value="active">Active</SelectItem><SelectItem value="disabled">Disabled</SelectItem><SelectItem value="invited">Invited</SelectItem><SelectItem value="admins">Instance admins</SelectItem></SelectContent></Select>
             <IdsFilter label="Project" plural="projects" icon={FolderKanban} options={projectOptions} loading={projects.isLoading} value={projectIds} onChange={setProjects} testId="filter-project" />
             {orgs.supported && <IdsFilter label="Organization" plural="organizations" icon={Building2} options={orgOptions} loading={orgs.isLoading} value={orgIds} onChange={setOrgs} testId="filter-organization" />}
+            <TwoFactorFilter value={tf} onChange={setTf} />
             {filtered && <Button variant="ghost" onClick={clearFilters} data-testid="clear-user-filters"><X />Clear</Button>}
           </div>
         )}
@@ -138,7 +144,7 @@ function UsersList() {
           rowProps={(u) => ({ 'data-testid': 'user-row', 'data-email': u.email })}
           empty={<EmptyState icon={Users} title={filtered ? 'No users match' : 'No users'}
             action={filtered ? <Button variant="outline" size="sm" onClick={clearFilters}>Clear filters</Button> : undefined}>
-            {filtered ? `No account matches ${[q && 'the search', status !== 'all' && 'the status', projectIds.length && (projectIds.length > 1 ? 'the projects' : 'the project'), orgIds.length && (orgIds.length > 1 ? 'the organizations' : 'the organization')].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : undefined}
+            {filtered ? `No account matches ${[q && 'the search', status !== 'all' && 'the status', projectIds.length && (projectIds.length > 1 ? 'the projects' : 'the project'), orgIds.length && (orgIds.length > 1 ? 'the organizations' : 'the organization'), tf && 'the two-factor filter'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : undefined}
           </EmptyState>} />
       ) : <InstanceInvitations q={invites} />}
       <InviteUserDialog open={inviteOpen} onOpenChange={setInviteOpen} />

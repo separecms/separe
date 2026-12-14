@@ -31,6 +31,7 @@ import { putSessionSettings, resetSessionSettings, resolveSessionSettings, sessi
 import { SESSION_DEFAULTS } from '../../auth/sessions.ts'
 import { endRemembered } from '../../auth/step-up-remember.ts' // TES-693
 import { passwordSignInEnabled, requirePasswordSignIn } from '../../auth/sign-in-methods.ts' // TES-537
+import { requirementFor, twoFactorChanged, twoFactorDue } from '../../auth/two-factor-policy.ts' // TES-835
 import { forgetDevices, revokeMagicLinks } from '../../auth/magic-link.ts' // TES-537
 import { requireStepUp } from '../../auth/step-up.ts' // TES-537
 import { isSuperadmin } from '../../auth/permissions.ts'
@@ -248,9 +249,10 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     // Other sessions were established with a single factor: sign them out.
     endRemembered(app, u, 'two_factor_changed') // TES-693
     store.revokeSessions(u.id, getCookie(c, cookieName(c, 'separe_session')))
+    twoFactorChanged(app) // TES-835: a required setup is done (the session opens everything again)
     return c.json(r)
   })
-  http.post('/v1/auth/2fa/disable', async (c) => { const u = sessionUser(c); const b = await body(c); if (!id.twoFactorEnabled(u.id)) throw new SepareError(409, 'not_enabled', 'Two-factor authentication is off'); await requireStepUp(c, app, h, u, b, { codeOnly: 'any' }); await id.disableTwoFactor(u); endRemembered(app, u, 'two_factor_changed'); return c.json({ ok: true }) })
+  http.post('/v1/auth/2fa/disable', async (c) => { const u = sessionUser(c); const b = await body(c); if (!id.twoFactorEnabled(u.id)) throw new SepareError(409, 'not_enabled', 'Two-factor authentication is off'); await requireStepUp(c, app, h, u, b, { codeOnly: 'any' }); await id.disableTwoFactor(u); endRemembered(app, u, 'two_factor_changed'); twoFactorChanged(app); return c.json({ ok: true }) })
   http.post('/v1/auth/2fa/recovery-codes', async (c) => { const u = sessionUser(c); const b = await body(c); if (!id.twoFactorEnabled(u.id)) throw new SepareError(409, 'not_enabled', 'Two-factor authentication is off'); await requireStepUp(c, app, h, u, b, { codeOnly: 'totp' }); const r = await id.regenerateRecoveryCodes(u); endRemembered(app, u, 'two_factor_changed'); return c.json(r) })
 
   // ================================================================ instance user administration (TES-036)
@@ -258,11 +260,12 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     instanceAdmin(c)
     const q = c.req.query()
     // TES-505: projectId and organizationId take one id, a comma-separated list or repeated parameters (members of any).
-    const filter = { q: q.q, status: q.status, admins: bool(q.admins), projectIds: idList(c, 'projectId'), organizationIds: idList(c, 'organizationId') }
+    if (q.twoFactor && q.twoFactor !== 'on' && q.twoFactor !== 'off') throw badRequest(`Unknown twoFactor filter "${q.twoFactor}"`, { allowed: ['on', 'off'] }, 'twoFactor=on or twoFactor=off') // TES-835
+    const filter = { q: q.q, status: q.status, admins: bool(q.admins), projectIds: idList(c, 'projectId'), organizationIds: idList(c, 'organizationId'), twoFactor: q.twoFactor as 'on' | 'off' | undefined }
     // TES-364: page / pageSize / sort / order (the paging contract).
     const p = readPaging(q, { sorts: USER_SORTS, defaultSort: 'name', defaultOrder: 'asc' })
     const r = store.searchUsers({ ...filter, limit: p.pageSize, offset: p.offset, sort: p.sort, order: p.order })
-    return c.json({ ...r, ...pageInfo(p, r.total) })
+    return c.json({ ...r, users: r.users.map((u) => ({ ...u, ...twoFactorDue(app, u) })), ...pageInfo(p, r.total) }) // TES-835: twoFactorRequired
   })
   http.get('/v1/instance/users/:id', (c) => {
     instanceAdmin(c)
@@ -493,7 +496,13 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     await adminStepUp(c, me, await body(c))
     store.disableTotp(u.id)
     store.revokeSessions(u.id)
+    twoFactorChanged(app) // TES-835
     app.activity.record({ action: 'auth.2fa.reset', actor: actor(c), target: { type: 'user', id: u.id }, details: { email: u.email } })
+    // TES-835 (5): the person hears about it (a reset by someone who took over an admin account would go unnoticed).
+    const required = requirementFor(app, u)
+    void id.mailer.send(securityNoticeEmail({ to: u.email, event: 'Two-factor authentication was reset',
+      detail: `An administrator (${me.email}) turned off two-factor authentication on your Separe account, and every session was signed out. ${required.required ? 'Your account must have it: you set it up again the next time you sign in.' : 'Set it up again in Account › Security.'}`,
+      url: `${app.config.publicUrl}/admin/account/security`, buttonLabel: 'Open Account › Security', ifNotYou: 'If you did not ask for this, contact your administrator at once.', details: id.details({ to: u.email, by: me.email }) }))
     return c.json({ ok: true })
   })
 
@@ -600,8 +609,12 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     // signed in to the Studio (src/identity/member-view.ts). Sorting uses only what the caller sees.
     const admin = seesMemberAccounts(a)
     const emails = seesMemberEmails(a)
-    const all = memberOut(a.projectId).filter((m) => !ref || (want ? m.roleId === want : !m.roleId && m.role === ref.role))
-      .map((m) => (admin ? m : memberForNonAdmin(m, emails)))
+    // TES-835: twoFactor=on|off (admins), and for a member without it whom a policy requires, twoFactorRequired { state, deadline }.
+    const tfQ = c.req.query('twoFactor')?.trim()
+    if (tfQ && tfQ !== 'on' && tfQ !== 'off') throw badRequest(`Unknown twoFactor filter "${tfQ}"`, { allowed: ['on', 'off'] }, 'twoFactor=on or twoFactor=off')
+    if (tfQ && !admin) throw new SepareError(403, 'forbidden', 'Only project admins see who has two-factor authentication', { hint: 'Leave twoFactor out' })
+    const all = memberOut(a.projectId).filter((m) => (!ref || (want ? m.roleId === want : !m.roleId && m.role === ref.role)) && (!tfQ || m.twoFactor === (tfQ === 'on')))
+      .map((m) => (admin ? { ...m, ...twoFactorDue(app, m) } : memberForNonAdmin(m, emails)))
       .map((m) => (publicOf ? { ...m, profilePublic: publicOf(m.id) } : m))
       .filter((m) => !profQ || (m as { profilePublic?: boolean }).profilePublic === (profQ === 'public'))
     const { rows, ...info } = pageArray(all, p, { name: (m) => m.name || ('email' in m ? m.email ?? '' : ''), email: (m) => ('email' in m ? m.email ?? '' : ''), role: (m) => m.roleName ?? m.role, joined: (m) => m.joinedAt,

@@ -1,6 +1,7 @@
 // OAuth 2.1 endpoints for remote MCP clients (TES-051). Logic lives in src/agent/oauth.ts; the consent screen is a
 // Studio route (/admin/oauth/consent) that talks to /v1/oauth/requests/* with the signed-in user's session.
 import type { Context } from 'hono'
+import { assertAgentCredentialsAllowed } from '../../auth/two-factor-policy.ts' // TES-835
 import type { App } from '../context.ts'
 import type { AgentService } from '../../agent/index.ts'
 import { OAuthError, type ApproveChoice } from '../../agent/oauth.ts'
@@ -98,6 +99,7 @@ export function registerOauth(http: Http, app: App, h: Helpers, svc: AgentServic
   http.get('/v1/oauth/requests/:id', (c) => studio(c, () => oauth.requestInfo(c.req.param('id'), userOf(c).id)))
   http.post('/v1/oauth/requests/:id/approve', async (c) => {
     const u = userOf(c)
+    assertAgentCredentialsAllowed(app, u, 'Connecting an app') // TES-835
     const b = await body(c)
     const choice = consentChoice(b)
     // TES-596 (review): a grant that can administer (the instance scope of "*", or admin where the person has it) is

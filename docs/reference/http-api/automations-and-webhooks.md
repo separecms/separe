@@ -1,15 +1,16 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # HTTP API: automations, tasks and webhooks
 
-Webhooks and their deliveries, automations with their runs and incoming hooks, and the approval tasks.
+Webhooks and their deliveries, notifications to channels, automations with their runs and incoming hooks, and the approval tasks.
 Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../http-api.md) page.
 
 **On this page**
 
 - [Webhooks](#webhooks)
+- [Notifications to channels](#notifications-to-channels)
 - [Automations](#automations)
 - [Tasks](#tasks)
 
@@ -79,6 +80,73 @@ Delivery log entries look like this. See [Webhooks](../../guides/webhooks.md) fo
   status: "pending" | "succeeded" | "failed", attempts, nextAttemptAt,
   lastStatus, lastError, lastResponse, createdAt, completedAt }
 ```
+
+## Notifications to channels
+
+The [notifications module](../../guides/notification-channels.md) (`notifications`). The same routes exist at three levels; `<level>` is one of:
+
+- `/v1/projects/:projectId`: project admins (`admin`).
+- `/v1/organizations/:organizationId`: organization administrators. A credential limited to some projects reads only.
+- `/v1/instance`: instance admins.
+
+Every route answers `404 module_disabled` while the module is off at that level.
+
+Channels:
+
+- `GET <level>/notification-channels`: `{ level, canManage, channels }`. A channel never carries its secrets: `secrets` says per key whether one is set, and `target` shows a webhook URL by its host only.
+- `POST <level>/notification-channels`: create a channel. `201 { channel, warnings, signingSecret? }`. `signingSecret` (signed JSON and HTTP SMS gateways) is shown once. `dryRun: true` checks without saving.
+- `PATCH <level>/notification-channels/:id`: change a channel. Absent fields keep their value; a secret set to `null` is removed; `paused: false` resumes a paused channel; `rotateSecret: true` makes a new signing secret.
+- `DELETE <level>/notification-channels/:id`: delete it with its delivery log. `{ deleted, rulesChanged }` lists the rules that lost it.
+- `POST <level>/notification-channels/:id/test`: send a `Separe test: …` message now. `{ ok, status, response, error, delivery }`. At most 10 per channel in 10 minutes (`429 rate_limited`).
+
+The channel body:
+
+```text
+{ name, kind: "webhook" | "email" | "sms", enabled?,
+  webhook: format: "google_chat" | "slack" | "teams" | "discord" | "json", url,
+           threads (Google Chat: reply in one thread per subject, default true)
+  email:   addresses: [...]                                   (1–20)
+  sms:     provider: "twilio" | "vonage" | "http", numbers: ["+421900123456"] (1–10, E.164),
+           sender, dailyCap (1–1000, default 50),
+           twilio: accountSid, authToken · vonage: apiKey, apiSecret · http: url, token? }
+```
+
+Rules:
+
+- `GET <level>/notification-rules`: `{ level, canManage, rules }`.
+- `GET <level>/notification-rules/actions`: the actions a rule can name, grouped by area, each with its sentence and default message; wildcard examples, the filter names and the template placeholders.
+- `POST <level>/notification-rules`: create a rule. `201 { rule }`. With `dryRun: true`: `200 { rule, preview, dryRun }`, nothing saved.
+- `PATCH <level>/notification-rules/:id`: change a rule; `dryRun: true` previews the changed rule.
+- `DELETE <level>/notification-rules/:id`: delete a rule. Its channels stay.
+
+The rule body:
+
+```text
+{ name, enabled?, channels: ["nch_…"],
+  filters: { action: ["document.published", "forms.*", "*"], docType?, dataset?, actorKind?, actor?,
+             project?, outcome?, via?, category? },     (lists; "!value" leaves a value out)
+  template?: { title?, text? } | null,                  (placeholders: {summary} {actor} {where} {url} …)
+  batchSeconds? (0–3600), maxPerHour? (1–1000 | null),
+  quietHours?: { from: "22:00", to: "07:00", timeZone } | null,
+  includePrivate? }
+```
+
+The preview: `{ checked, matched, entries: [{ id, ts, action, summary, actor, url }], message, channels: [{ id, name, kind, format?, payload? | text? | subject? }], quietUntil? }`. It checks the level's latest 50 activity entries with the same visibility as delivery.
+
+Deliveries:
+
+- `GET <level>/notification-deliveries?channel=&rule=&status=&page=&pageSize=`: the delivery log, newest first, [paged](../http-api.md#paged-lists). `status` is one or more of `pending`, `sent`, `failed`, `skipped`.
+- `POST <level>/notification-deliveries/:id/retry`: send a failed or waiting delivery again now.
+
+A delivery:
+
+```text
+{ id, channelId, ruleId, status, batchKey, events, eventCount,
+  message: { title, subtitle, text, url, facts: [{ label, value }], lines, more, thread },
+  test, units, attempts, nextAttemptAt, lastStatus, lastError, lastResponse, createdAt, completedAt }
+```
+
+Every write records an activity entry: `notification.channel_created`, `…channel_updated`, `…channel_deleted`, `…channel_tested`, `…channel_paused`, `notification.rule_created`, `…rule_updated`, `…rule_deleted` and `notification.delivery_retried`.
 
 ## Automations
 

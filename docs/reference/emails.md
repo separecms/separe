@@ -283,7 +283,7 @@ The [magic link](../guides/sign-in-methods.md) module.
 
 #### Security notices
 
-- **Trigger:** one of: a [new sign-in](#new-sign-in), a password reset with a link, a password changed by its owner, a password set by an admin, an address changed by an admin (sent to the old address), two-factor authentication turned on or off, and a change or reset of the server's email transport in Server admin › Email. **Sign out everywhere** (your own, and an admin's when it revoked agent credentials), a new personal agent token, a new OAuth connection, and a project, organization or instance token made from the person's session.
+- **Trigger:** one of: a [new sign-in](#new-sign-in), a password reset with a link, a password changed by its owner, a password set by an admin, an address changed by an admin (sent to the old address), two-factor authentication turned on or off, two-factor authentication reset by an instance admin, 3 or fewer recovery codes left after one was used, and a change or reset of the server's email transport in Server admin › Email. **Sign out everywhere** (your own, and an admin's when it revoked agent credentials), a new personal agent token, a new OAuth connection, and a project, organization or instance token made from the person's session.
 - **Recipients:** the account's address. The email transport notice goes to every active instance admin, through the transport that was in place before the change.
 - **Template:** `securityNoticeEmail`, tag `security-notice`. Subject: `Security notice: <what happened>`.
 - **Body:** a reset, a password change and sign out everywhere name the personal agent tokens and connected apps they revoked, and list the project, organization and instance tokens the person created, which they keep ([Account recovery](http-api/ai.md#account-recovery)).
@@ -291,6 +291,17 @@ The [magic link](../guides/sign-in-methods.md) module.
 - **Link:** Account › Sessions (`/admin/account/sessions`); Account › Connections (`/admin/account/connections`) for a new token or connection.
 - **Sensitive:** no sign-in link; kept as account mail.
 - **Rate limit:** follows the action (each needs the password or an admin).
+
+#### Two-factor reminder
+
+An administrator asks someone to set up two-factor authentication ([required by policy](../guides/access-control/accounts.md#two-factor-authentication-required-by-policy)).
+
+- **Trigger:** **Send a reminder** or **Remind everyone** on a two-factor policy page, or `POST …/two-factor/reminders` (agents: `call_api`).
+- **Recipients:** each chosen person without two-factor authentication, at most once a day.
+- **Template:** `twoFactorReminderEmail`, tag `two-factor-reminder`. Subject: `Set up two-factor authentication by <deadline>` while a policy requires it, `Please set up two-factor authentication` otherwise.
+- **Body:** who requires it and the deadline (a date in UTC), or who asks; the steps.
+- **Link:** Account › Security (`/admin/account/security`).
+- **Opt-out:** none. Reminders about account security cannot be turned off.
 
 #### New sign-in
 

@@ -275,7 +275,7 @@ export interface Dataset { id: string; projectId: string; name: string; visibili
 export interface DatasetFreeze { at: string; /** admins only */ by?: { kind: string; id: string; label: string }; reason: 'manual' | 'promote' | 'restore' | 'migration'; note?: string; operation?: { id: string; label: string; expiresAt: string } }
 export interface User { id: string; email: string; name: string; isInstanceAdmin: boolean; status: string; createdAt: string; lastLoginAt: string | null
   /** 2026-12-04: the name in parts (left out for an account with a single name); `name` is made from it. */ names?: import('./names').NameParts }
-export interface Me { user: User; csrfToken?: string; projects: Project[]; twoFactor?: boolean; /** TES-396: the first-run wizard is open (instance admins) */ setupWizard?: boolean
+export interface Me { user: User; csrfToken?: string; projects: Project[]; twoFactor?: boolean; /** TES-835: what the two-factor policies ask of the person (only while one covers them) */ twoFactorPolicy?: import('./two-factor').TwoFactorRequirement; /** TES-396: the first-run wizard is open (instance admins) */ setupWizard?: boolean
   /** 0.18: the organizations the person belongs to, with their role in each. */ organizations?: { id: string; name: string; slug: string; role: import('./organizations').OrgRole | null; member?: boolean }[]
   /** TES-493: the session sees Separe as `user` on behalf of seeAs.admin. */ seeAs?: import('./seeAs').SeeAsState
   /** TES-429: the cookie session. */
@@ -302,7 +302,7 @@ export interface ProjectInfo { project: Project; role: Role; permissions: string
   /** TES-417: where the project API answers (the site address; the project host when the server has a base domain). */
   api?: ProjectApiInfo }
 export interface ProjectApiInfo { url: string; projectHost: { origin: string; url: string; sdk: { apiHost: string; useProjectHostname: true } } | null }
-export type ModuleName = 'ai' | 'agents' | 'forms' | 'automations' | 'firewall' | 'translation' | 'analytics' | 'profiles' | 'calendar' | 'comments' | 'discussions' | 'notes' | 'feeds' | 'type_locks' | 'magic_link' | 'reach_probe' | 'client_details' | 'preview_links' | 'knowledge'
+export type ModuleName = 'ai' | 'agents' | 'forms' | 'automations' | 'notifications' | 'firewall' | 'translation' | 'analytics' | 'profiles' | 'calendar' | 'comments' | 'discussions' | 'notes' | 'feeds' | 'type_locks' | 'magic_link' | 'reach_probe' | 'client_details' | 'preview_links' | 'knowledge'
 export interface ModuleState { name: ModuleName; enabled: boolean; source: 'default' | 'instance' | 'organization' | 'project' }
 
 export interface ValidationIssue { path: string; keyedPath: string; code: string; level: 'error' | 'warning'; message: string; hint?: string; received?: unknown; /** WS-G: error inside a hidden item, reported as a warning */ downgraded?: boolean }

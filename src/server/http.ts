@@ -23,6 +23,7 @@ import { registerSearchEngines } from './routes/search-engines.ts' // TES-765
 import { searchEnginesMiddleware } from './search-engines.ts' // TES-765
 import { registerReachProbe } from './routes/reach-probe.ts' // TES-399
 import { registerClientDetails } from './routes/client-details.ts' // TES-700
+import { registerNotificationChannels } from './routes/notification-channels.ts' // the notifications module
 import { safeEqual } from '../auth/crypto.ts'
 
 
@@ -77,6 +78,8 @@ import { moduleForPath, moduleEnabled, moduleOff } from '../modules.ts' // 0.17 
 import { registerModules } from './routes/modules.ts' // 0.17 (WS-C)
 import { registerTypeLocks } from './routes/type-locks.ts' // TES-684
 import { registerSignIn } from './routes/sign-in.ts' // TES-537
+import { registerTwoFactor } from './routes/two-factor.ts' // TES-835
+import { twoFactorGate } from '../auth/two-factor-policy.ts' // TES-835
 import { registerTasks } from './routes/tasks.ts' // 0.17 (WS-C)
 import { registerApprovals } from './routes/approvals.ts' // TES-694
 import { registerFirewall } from './routes/firewall.ts' // WS-W
@@ -488,6 +491,8 @@ export function createHttpApp(app: App) {
         // TES-493: a session that sees Separe as another user acts as that user (with the limits of the mode) on every
         // route. Past the time limit this throws see_as_expired once and the session is the admin again.
         principal = seeAsPrincipal(app, s, clientIp(c)) ?? { kind: 'user', user: s.user, csrf: s.csrf }
+        // TES-835: past the deadline of a required two-factor authentication, the session opens the setup and sign-out only.
+        twoFactorGate(app, s.user, c.req.method, c.req.path)
         if (s.touched && s.session.remember) setSessionCookie(c, cookie!, s.session) // a remembered cookie slides with the session
       }
       else if (cookie) {
@@ -760,6 +765,7 @@ export function createHttpApp(app: App) {
   registerAgents(http, app, h) // WS-D: before the other routes, so its per-token rate limiter runs before every route
   registerAuth(http, app, h)
   registerSignIn(http, app, h) // TES-537: sign-in methods and the magic link
+  registerTwoFactor(http, app, h) // TES-835: required two-factor authentication
   registerDocs(http, app, h) // built-in documentation for the Studio's Help page
   registerSkills(http, app, h) // TES-270: agent skills (public)
   registerProjects(http, app, h)
@@ -787,6 +793,7 @@ export function createHttpApp(app: App) {
   registerAnalytics(http, app, h) // WS-N: analytics API (project and instance)
   registerActivity(http, app, h) // 0.34 (TES-365): the activity log (project, organization, instance)
   registerClientDetails(http, app, h) // TES-700: the client details module's settings (instance, organization, project)
+  registerNotificationChannels(http, app, h) // the notifications module: channels, rules and deliveries (instance, organization, project)
   registerSavedViews(http, app, h) // TES-517 (B8): saved views of every kind (documents, calendar, activity and analytics filters)
   registerDashboards(http, app, h) // TES-518: the instance, organization and project dashboards
   registerFirewall(http, app, h) // WS-W: firewall settings, test console, events, bans, website snapshot

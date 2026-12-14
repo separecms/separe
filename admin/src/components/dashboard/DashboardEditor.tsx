@@ -7,6 +7,7 @@
 //   (TES-825: a tile is its drag handle and one ⋯ menu: settings, Move up / Move down, width, Remove; View and Query
 //   are one "Saved view" entry whose Show as picks between them),
 //   removes them, and adds, titles, moves and removes sections.
+// TES-817: Start from a template opens the gallery (./TemplateGallery.tsx); applying one saves it and closes the editor.
 // The server checks the definition on save (unknown widgets, widths, settings, saved views); its error names the widget,
 // which is marked here. The tiles are placeholders: the widgets themselves load once the dashboard is saved.
 import { useMemo, useState } from 'react'
@@ -14,7 +15,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowDown, ArrowUp, GripVertical, Loader2, MoreHorizontal, Plus, RotateCcw, Search, Settings2, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, GripVertical, LayoutTemplate, Loader2, MoreHorizontal, Plus, RotateCcw, Search, Settings2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
@@ -37,6 +38,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { ActionError, ErrorState } from '@/components/app/common'
 import { GRID_CLASS, widthClass } from './Sections'
 import { WidgetSettingsForm, missingSettings, type JsonSchema } from './WidgetSettingsForm'
+import { TemplateGallery } from './TemplateGallery'
 
 const CATEGORY: Record<WidgetCategory, string> = { editorial: 'Content', marketing: 'Marketing', technical: 'Technical' }
 const CATEGORY_ORDER: WidgetCategory[] = ['editorial', 'marketing', 'technical']
@@ -106,6 +108,7 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
   const [adding, setAdding] = useState<string | null>(null) // the section a widget is added to
   const [editing, setEditing] = useState<{ section: string; key: string; fresh?: boolean } | null>(null)
   const [confirm, setConfirm] = useState<'cancel' | 'reset' | null>(null)
+  const [gallery, setGallery] = useState(false) // TES-817: Start from a template
   const [problem, setProblem] = useState<{ key: string | null; error: ApiError } | null>(null)
   const byId = useMemo(() => new Map(catalog.map((w) => [w.id, w])), [catalog])
   const viewsQ = useQuery({
@@ -181,8 +184,9 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
           <p className="text-sm font-medium">Editing the dashboard</p>
           <p className="text-xs text-muted-foreground">Everyone in the project sees it; each person sees the widgets their role allows.</p>
         </div>
+        <Button variant="outline" className="ml-auto sm:ml-0" onClick={() => setGallery(true)} disabled={saving} data-testid="dashboard-editor-templates"><LayoutTemplate />Start from a template</Button>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="More" className="ml-auto sm:ml-0" data-testid="dashboard-editor-more"><MoreHorizontal /></Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="More" data-testid="dashboard-editor-more"><MoreHorizontal /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem disabled={!custom} onSelect={() => setConfirm('reset')} data-testid="dashboard-editor-reset"><RotateCcw />Reset to default</DropdownMenuItem>
           </DropdownMenuContent>
@@ -215,6 +219,7 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
         <Plus />Add section
       </Button>
 
+      <TemplateGallery open={gallery} onOpenChange={setGallery} dirty={dirty} onApplied={onDone} />
       <CatalogDialog open={!!adding} onOpenChange={(v) => !v && setAdding(null)} catalog={catalog} placed={placed} onPick={(w) => adding && add(w, adding)} />
       {editItem && editing && (
         <SettingsDialog item={editItem} def={byId.get(editItem.widget)} byId={byId} views={viewsQ.data} fresh={!!editing.fresh}
@@ -307,6 +312,7 @@ function summary(item: DefinitionItem, views: DocumentView[] | undefined): strin
   else if (item.widget === 'view') parts.push('in its own layout')
   if (Array.isArray(s.links)) parts.push(`${s.links.length} link${s.links.length === 1 ? '' : 's'}`)
   if (typeof s.text === 'string') parts.push(s.text.replace(/[#*_>`[\]()-]/g, '').trim().slice(0, 60))
+  if (s.by === 'me') parts.push('edited by you')
   if (Array.isArray(s.types) && s.types.length) parts.push(`${s.types.length} type${s.types.length === 1 ? '' : 's'}`)
   return parts.join(' ') || null
 }

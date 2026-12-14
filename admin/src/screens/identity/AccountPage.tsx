@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, Bot, Building2, ChevronRight, Download, FolderKanban, LayoutDashboard, Loader2, LogOut, MonitorSmartphone, ShieldCheck, ShieldOff, Sparkles, UserRound, type LucideIcon } from 'lucide-react'
+import { Bell, Bot, Building2, ChevronRight, FolderKanban, LayoutDashboard, Loader2, LogOut, MonitorSmartphone, ShieldCheck, ShieldOff, Sparkles, UserRound, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { accountApi, revokedText, type AccountInfo } from '@/lib/identity'
@@ -27,11 +27,11 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { CopyButton, ErrorState } from '@/components/app/common'
+import { ErrorState } from '@/components/app/common'
 import { PageHeader } from '@/components/app/layout'
 import { CollapsibleSidebar, SidebarCrumb, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
 import { confirmDialog } from '@/components/app/confirm'
-import { QrCode } from '@/components/identity/QrCode'
+import { RecoveryCodes, TwoFactorSetupDialog } from '@/components/identity/TwoFactorSetup' // TES-835
 import { InstanceShell, Section } from './Shell'
 import { forgetStepUp, stepUpKey, useStepUp, useStepUpFields } from '@/components/identity/StepUp' // TES-537, TES-693
 
@@ -39,7 +39,6 @@ import { AgentAccessSection, useAgentConnectionCount } from './AgentAccess' // W
 import { NotificationsSection } from './AccountNotifications' // TES-530
 import { AiSection } from './AccountAi' // TES-551 (M4)
 import { toastError } from '@/lib/toast'
-import { saveBlob } from '@/lib/download'
 import { useInstanceModuleOn } from '@/lib/modules'
 import { accountProfileKey, profilesApi } from '@/lib/profiles'
 import { AccountProfileForm } from '@/components/profiles/AccountProfileForm' // TES-483
@@ -372,18 +371,6 @@ function PasswordForm({ first }: { first?: boolean }) {
   )
 }
 
-function RecoveryCodes({ codes }: { codes: string[] }) {
-  const text = codes.join('\n')
-  const download = () => saveBlob(`Separe recovery codes (each works once)\n\n${text}\n`, 'separe-recovery-codes.txt')
-  return (
-    <div className="space-y-3">
-      <Alert className="border-amber-500/40 bg-amber-500/5"><ShieldCheck className="text-amber-600" /><AlertTitle>Save your recovery codes</AlertTitle><AlertDescription>Each code signs you in once if you lose your device. They are shown only now.</AlertDescription></Alert>
-      <ol className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg border bg-muted/40 p-4 font-mono text-sm">{codes.map((c) => <li key={c}>{c}</li>)}</ol>
-      <div className="flex gap-2"><CopyButton text={text} label="Copy codes" /><Button type="button" variant="outline" size="sm" onClick={download}><Download />Download</Button></div>
-    </div>
-  )
-}
-
 function TwoFactorSection({ info }: { info: AccountInfo }) {
   const [dialog, setDialog] = useState<'enable' | 'disable' | 'regen' | null>(null)
   const tf = info.twoFactor
@@ -391,65 +378,23 @@ function TwoFactorSection({ info }: { info: AccountInfo }) {
     <>
     <Section title={<span className="flex items-center gap-2">Two-factor authentication <ToneBadge tone={tf.enabled ? 'ok' : 'none'}>{tf.enabled ? 'On' : 'Off'}</ToneBadge></span>}
       description="After your password or a sign-in link, enter a code from an authenticator app (1Password, Google Authenticator, Authy…)."
-      actions={tf.enabled ? <><Button variant="outline" size="sm" onClick={() => setDialog('regen')}>New recovery codes</Button><Button variant="outline" size="sm" onClick={() => setDialog('disable')}><ShieldOff />Turn off</Button></>
+      actions={tf.enabled ? <><Button variant="outline" size="sm" onClick={() => setDialog('regen')}>Make new codes</Button><Button variant="outline" size="sm" onClick={() => setDialog('disable')}><ShieldOff />Turn off</Button></>
         : <Button size="sm" onClick={() => setDialog('enable')}><ShieldCheck />Set up</Button>}>
-      {tf.enabled ? <p className="text-sm text-muted-foreground">On since {fullDate(tf.enabledAt)}. {tf.recoveryCodesLeft} of 10 recovery codes left{tf.recoveryCodesLeft <= 3 && <span className="font-medium text-amber-600">: generate new ones soon</span>}.</p>
+      {tf.enabled ? <p className="text-sm text-muted-foreground">On since {fullDate(tf.enabledAt)}. {tf.recoveryCodesLeft} of 10 recovery codes left.</p>
         : <p className="text-sm text-muted-foreground">Off: your account is protected by your password only. Setting it up takes a minute and signs out your other sessions.</p>}
+      {/* TES-835 (4): 3 or fewer recovery codes left. */}
+      {tf.enabled && tf.recoveryCodesLeft <= 3 && (
+        <Alert className="mt-3 border-amber-500/40 bg-amber-500/5" data-testid="recovery-codes-low">
+          <ShieldCheck className="text-amber-600" />
+          <AlertTitle>{tf.recoveryCodesLeft ? `Only ${tf.recoveryCodesLeft} recovery code${tf.recoveryCodesLeft === 1 ? '' : 's'} left` : 'No recovery codes left'}</AlertTitle>
+          <AlertDescription><p>Make new codes so you can still sign in if you lose your authenticator. The old ones stop working.</p>
+            <Button size="sm" variant="outline" className="mt-2" onClick={() => setDialog('regen')}>Make new codes</Button></AlertDescription>
+        </Alert>
+      )}
     </Section>
-    <EnableDialog open={dialog === 'enable'} onOpenChange={(o) => setDialog(o ? 'enable' : null)} />
+    <TwoFactorSetupDialog open={dialog === 'enable'} onOpenChange={(o) => setDialog(o ? 'enable' : null)} />
     <FactorDialog mode={dialog === 'disable' ? 'disable' : 'regen'} open={dialog === 'disable' || dialog === 'regen'} onOpenChange={(o) => { if (!o) setDialog(null) }} />
     </>
-  )
-}
-
-function EnableDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const qc = useQueryClient()
-  const { refresh } = useAuth()
-  const [setup, setSetup] = useState<{ secret: string; otpauthUrl: string } | null>(null)
-  const [codes, setCodes] = useState<string[] | null>(null)
-  const [busy, setBusy] = useState(false)
-  const close = (o: boolean) => {
-    if (!o) { if (codes) { qc.invalidateQueries({ queryKey: KEY }); refresh() } setSetup(null); setCodes(null) }
-    onOpenChange(o)
-  }
-  const begin = async () => {
-    setBusy(true)
-    try { setSetup(await accountApi.setup2fa(stepUp.proof)) } catch (err) { stepUp.reset(); toastError(err) } finally { setBusy(false) }
-  }
-  const start = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); void begin() }
-  // TES-537: "Confirm it's you" before the secret is shown; a confirmation link continues by itself.
-  const stepUp = useStepUpFields(open && !setup && !codes, 'two-factor', { disabled: busy, idPrefix: 'tf', onConfirmed: () => void begin(), noRecent: true })
-  const verify = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault(); setBusy(true)
-    try { const r = await accountApi.enable2fa(String(new FormData(e.currentTarget).get('code')).replace(/\s/g, '')); setCodes(r.recoveryCodes); toast.success('Two-factor authentication is on') } catch (err) { toastError(err) } finally { setBusy(false) }
-  }
-  const grouped = setup?.secret.match(/.{1,4}/g)?.join(' ') ?? ''
-  return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-md">
-        {codes ? (
-          <div className="space-y-5">
-            <DialogHeader><DialogTitle>Two-factor authentication is on</DialogTitle><DialogDescription>Your other sessions were signed out.</DialogDescription></DialogHeader>
-            <RecoveryCodes codes={codes} />
-            <DialogFooter><Button onClick={() => close(false)}>I saved my codes</Button></DialogFooter>
-          </div>
-        ) : setup ? (
-          <form className="space-y-5" onSubmit={verify}>
-            <DialogHeader><DialogTitle>Scan with your authenticator</DialogTitle><DialogDescription>Scan the code, then enter the 6-digit code the app shows.</DialogDescription></DialogHeader>
-            <div className="flex justify-center"><QrCode value={setup.otpauthUrl} label="Authenticator setup QR code" /></div>
-            <div className="space-y-1.5 text-center"><div className="text-xs text-muted-foreground">Can't scan? Enter this key manually</div><div className="flex items-center justify-center gap-2"><code className="rounded bg-muted px-2 py-1 font-mono text-sm tracking-wider">{grouped}</code><CopyButton text={setup.secret} size="icon-sm" variant="ghost" label="Copy key" /></div></div>
-            <div className="space-y-2"><Label htmlFor="tf-code">Code from the app</Label><Input id="tf-code" name="code" required autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} placeholder="123 456" className="text-center font-mono text-lg tracking-[0.3em]" /></div>
-            <DialogFooter><Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button><Button disabled={busy}>{busy && <Loader2 className="animate-spin" />}Verify and turn on</Button></DialogFooter>
-          </form>
-        ) : (
-          <form className="space-y-5" onSubmit={start}>
-            <DialogHeader><DialogTitle>Set up two-factor authentication</DialogTitle><DialogDescription>Confirm it's you to continue.</DialogDescription></DialogHeader>
-            {stepUp.fields}
-            <DialogFooter><Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button><Button disabled={busy || !stepUp.ready}>{busy && <Loader2 className="animate-spin" />}Continue</Button></DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
   )
 }
 
@@ -481,11 +426,11 @@ function FactorDialog({ mode, open, onOpenChange }: { mode: 'disable' | 'regen';
         ) : (
           <form className="space-y-5" onSubmit={submit}>
             <DialogHeader>
-              <DialogTitle>{mode === 'disable' ? 'Turn off two-factor authentication?' : 'Generate new recovery codes'}</DialogTitle>
+              <DialogTitle>{mode === 'disable' ? 'Turn off two-factor authentication?' : 'Make new recovery codes'}</DialogTitle>
               <DialogDescription>{mode === 'disable' ? 'Signing in will need only your password or a sign-in link.' : 'This replaces all existing recovery codes.'}</DialogDescription>
             </DialogHeader>
             <div className="space-y-2"><Label htmlFor="fd-code">{mode === 'disable' ? 'Authenticator or recovery code' : 'Authenticator code'}</Label><Input id="fd-code" name="code" required autoComplete="one-time-code" className="font-mono" /></div>
-            <DialogFooter><Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button><Button variant={mode === 'disable' ? 'destructive' : 'default'} disabled={busy}>{busy && <Loader2 className="animate-spin" />}{mode === 'disable' ? 'Turn off' : 'Generate'}</Button></DialogFooter>
+            <DialogFooter><Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button><Button variant={mode === 'disable' ? 'destructive' : 'default'} disabled={busy}>{busy && <Loader2 className="animate-spin" />}{mode === 'disable' ? 'Turn off' : 'Make new codes'}</Button></DialogFooter>
           </form>
         )}
       </DialogContent>

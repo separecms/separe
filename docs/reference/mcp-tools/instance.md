@@ -101,9 +101,9 @@ Everything else in the organization (member roles, removing members, invitations
 
 ## Dashboards
 
-Toolset `analytics` (`?toolsets=core,analytics`), group `dashboards`. The tools call the [dashboard routes](../http-api/organizations.md#dashboards), so the route's checks decide. Both tools only read; the project dashboard's definition is the `dashboard` section of `update_settings` (below). Guide: [Dashboards](../../guides/dashboards.md).
+Toolset `analytics` (`?toolsets=core,analytics`), group `dashboards`. The tools call the [dashboard routes](../http-api/organizations.md#dashboards), so the route's checks decide. `get_dashboard` and `get_widget_data` only read; the project dashboard's definition is the `dashboard` section of `update_settings` (below). Guide: [Dashboards](../../guides/dashboards.md).
 
-Both tools take `scope`:
+These two take `scope`:
 
 - **`project`** (the default while the credential has a project): the project dashboard, as the credential in that project.
 - **`organization`** with `organizationId?`: an organization dashboard, as the credential's person or organization token.
@@ -124,6 +124,15 @@ The project dashboard's definition is the `dashboard` section of [`get_settings`
 A dashboard deployed from the site's `separe.config.ts` is owned by code: `update_settings` answers `409 dashboard_managed_in_code` until an admin hands it to live editing ([Managed in code](../../guides/dashboards.md#managed-in-code)).
 
 The dashboard as code: `call_api GET /v1/dashboards/project/<project>/definition/code` (`schema:write`) returns a `separe.dashboard.ts` module of `defineDashboard`. A developer agent writes it into the site's repository, adds `dashboard` to `separe.config.ts` and runs `separe schema deploy` ([Define the dashboard in code](../../guides/dashboards.md#define-the-dashboard-in-code)).
+
+Starting dashboards, for project admins:
+
+| Tool | Annotations | Arguments | What |
+|---|---|---|---|
+| `list_dashboard_templates` | read-only | `dataset?` | The project's purposes (computed from its sites, types, modules, plugins, webhooks, views and knowledge bases; never stored) and each template built for it: its sections, the widgets it leaves out and why, and the suggested one (`GET …/templates`). |
+| `apply_dashboard_template` | destructive, idempotent | `template`, `mode?`, `dryRun?`, `dataset?` | Makes a template the dashboard (`mode: "replace"`, the default) or adds its sections below (`"append"`). Run it with `dryRun: true` first and show the user `changes` (`POST …/templates/<template>/apply`). Group `settings`, like `update_settings`. |
+
+On a dashboard managed in code, `apply_dashboard_template` answers `409 dashboard_managed_in_code`; `call_api GET /v1/dashboards/project/<project>/templates/<template>/code` returns the template as code instead. `get_project_context` names the project's `purposes` too. The routes and errors: [HTTP API › Templates](../http-api/organizations.md#templates).
 
 The widgets to place are in `call_api GET /v1/dashboards/project/<project>/catalog`. The shape and the limits are in [HTTP API › Dashboards](../http-api/organizations.md#the-project-dashboards-definition); the guide is [Arrange the project dashboard](../../guides/dashboards.md#arrange-the-project-dashboard).
 
