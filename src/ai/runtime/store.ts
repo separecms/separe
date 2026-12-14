@@ -35,6 +35,21 @@ export interface Run {
   rootRunId: string | null; depth: number; delegationKey: string | null
   /** TES-772: the documents it was handed as context (base ids of its dataset; "Delegate to an agent…"), or []. */
   documents: string[]
+  /** TES-772: the run this one replays (POST …/runs/:id/replay), or null. */
+  replayOf: string | null
+  /** TES-772, TES-773: what started it besides a person or a trigger (a replay, a standing goal's fixes), or null. */
+  origin: RunOrigin | null
+}
+/** TES-772: how a replay works: a dry run (the default), proposals only, or live (as the run it replays). */
+export const REPLAY_MODES = ['dry_run', 'proposals', 'live'] as const
+export type ReplayMode = (typeof REPLAY_MODES)[number]
+/** TES-772, TES-773: what started a run besides a person or a trigger. */
+export type RunOrigin =
+  | { kind: 'replay'; runId: string; mode: ReplayMode; model?: { provider: string; model: string } | null; instructions?: string | null; dropped?: string[] }
+  | { kind: 'goal'; goalId: string; reportId: string; mode: 'propose' | 'act' }
+/** TES-772: a document one step (tool call) of a run wrote, with its state before that step. */
+export interface StepWrite {
+  runId: string; seq: number; dataset: string; documentId: string; type: string | null; before: Record<string, unknown> | null; rev: string | null; tx: string; createdAt: string; revertedAt: string | null
 }
 /** TES-551 (M2): who started a background run (a person, a project token or a personal agent credential). */
 export interface StarterRef { kind: 'user' | 'token' | 'personal'; id: string }
@@ -70,6 +85,7 @@ const toRun = (r: Row): Run => ({
   background: r.state !== null && r.state !== undefined,
   rootRunId: s(r.root_run_id), depth: n(r.depth), delegationKey: s(r.delegation_key),
   documents: parseJsonColumn<string[]>(r.documents, []) ?? [],
+  replayOf: s(r.replay_of), origin: parseJsonColumn<RunOrigin | null>(r.origin, null),
 })
 const toStep = (r: Row): RunStep => {
   const d = parseJsonColumn<StepDetail>(r.detail, {}) ?? {}
@@ -101,6 +117,10 @@ export interface NewRun {
   tainted?: boolean
   /** TES-772: the documents it is handed as context (base ids). */
   documents?: string[]
+  /** TES-772, TES-773: a replay or a standing goal's fixes. */
+  origin?: RunOrigin | null
+  /** TES-773: a run that waits until then before it starts (an agent's quiet hours). */
+  dueAt?: string | null
 }
 /** TES-551 (M3, design §9.3): a tool result over its tool's limit, stored whole for its run (read_result reads it). */
 export interface RunArtifact { id: string; runId: string; projectId: string; seq: number; tool: string; content: string; chars: number; createdAt: string
@@ -131,7 +151,8 @@ export class RunStore {
   list(projectId: string, f: { threadId?: string; status?: string; agentId?: string; trigger?: string; background?: boolean; starter?: string; limit?: number; parentRunId?: string; rootRunId?: string
     /** TES-772: runs handed this document (a base id) */ document?: string; /** queued, running or waiting */ active?: boolean; dataset?: string
     /** TES-779: text in the run's id, task or error */ q?: string; /** TES-779: newest first (`time`) or by cost */ sort?: 'time' | 'cost'; order?: 'asc' | 'desc'
-    /** TES-798: started at or after / at or before (ISO) */ from?: string | null; to?: string | null } = {}): Run[] {
+    /** TES-798: started at or after / at or before (ISO) */ from?: string | null; to?: string | null
+    /** TES-772: the replays of a run */ replayOf?: string } = {}): Run[] {
     const where = ['project_id = ?'], params: unknown[] = [projectId]
     if (f.dataset) { where.push('dataset = ?'); params.push(f.dataset) }
     if (f.threadId) { where.push('thread_id = ?'); params.push(f.threadId) }
@@ -140,6 +161,7 @@ export class RunStore {
     if (f.trigger) { where.push('trigger = ?'); params.push(f.trigger) }
     if (f.starter) { where.push('starter = ?'); params.push(f.starter) }
     if (f.parentRunId) { where.push('parent_run_id = ?'); params.push(f.parentRunId) }
+    if (f.replayOf) { where.push('replay_of = ?'); params.push(f.replayOf) }
     if (f.rootRunId) { where.push('(root_run_id = ? OR id = ?)'); params.push(f.rootRunId, f.rootRunId) }
     if (f.background !== undefined) where.push(f.background ? 'state IS NOT NULL' : 'state IS NULL')
     if (f.active) where.push("status IN ('queued','running','waiting')")
@@ -251,7 +273,7 @@ export class RunStore {
     for (const id of ids) this.#delete(id)
   }
   #delete(id: string) {
-    for (const t of ['ai_run_steps', 'ai_run_approvals', 'ai_run_writes', 'ai_run_artifacts']) stmt(this.db, `DELETE FROM ${t} WHERE run_id = ?`).run(id)
+    for (const t of ['ai_run_steps', 'ai_run_approvals', 'ai_run_writes', 'ai_run_step_writes', 'ai_run_artifacts']) stmt(this.db, `DELETE FROM ${t} WHERE run_id = ?`).run(id)
     stmt(this.db, 'DELETE FROM ai_runs WHERE id = ?').run(id)
   }
 
@@ -266,10 +288,11 @@ export class RunStore {
     const now = nowIso()
     const d = r.delegation
     stmt(this.db, `INSERT INTO ai_runs (id, project_id, dataset, agent_id, agent_version, thread_id, parent_run_id, trigger, automation_run_id, starter, user_id, identity, task, input,
-      autonomy, dry_run, status, prefix_version, budget_usd, attempts, created_at, updated_at, state, starter_as, reserved_usd, root_run_id, depth, delegation_key, documents) VALUES (?,?,?,?,?,NULL,?,?,?,?,?,'own',?,?,?,?,'queued',?,?,0,?,?,?,?,?,?,?,?,?)`)
+      autonomy, dry_run, status, prefix_version, budget_usd, attempts, created_at, updated_at, state, starter_as, reserved_usd, root_run_id, depth, delegation_key, documents, replay_of, origin, due_at) VALUES (?,?,?,?,?,NULL,?,?,?,?,?,'own',?,?,?,?,'queued',?,?,0,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(id, r.projectId, r.dataset ?? null, r.agentId ?? null, r.agentVersion ?? null, r.parentRunId ?? null, r.trigger, r.automationRunId ?? null, r.starter, r.userId ?? null,
         (r.task ?? '').slice(0, 8000), r.input === undefined ? null : JSON.stringify(r.input), r.autonomy, r.dryRun ? 1 : 0, r.prefixVersion ?? null, r.budgetUsd ?? null, now, now,
-        JSON.stringify(r.state ?? {}), r.starterAs ? JSON.stringify(r.starterAs) : null, r.reservedUsd, d?.rootRunId ?? null, d?.depth ?? 0, d?.key ?? null, r.documents?.length ? JSON.stringify(r.documents) : null)
+        JSON.stringify(r.state ?? {}), r.starterAs ? JSON.stringify(r.starterAs) : null, r.reservedUsd, d?.rootRunId ?? null, d?.depth ?? 0, d?.key ?? null, r.documents?.length ? JSON.stringify(r.documents) : null,
+        r.origin?.kind === 'replay' ? r.origin.runId : null, r.origin ? JSON.stringify(r.origin) : null, r.dueAt ?? null)
     return this.get(id)!
   }
 
@@ -375,6 +398,27 @@ export class RunStore {
       ? stmt(this.db, "SELECT * FROM ai_runs WHERE project_id = ? AND state IS NOT NULL AND status IN ('queued','running','waiting')").all(projectId)
       : stmt(this.db, "SELECT * FROM ai_runs WHERE state IS NOT NULL AND status IN ('queued','running','waiting')").all()
     return (rows as Row[]).map(toRun)
+  }
+  /** TES-772: the documents each step of a run wrote (revert per step, the timeline), oldest step first. */
+  stepWrites(runId: string, seq?: number): StepWrite[] {
+    const rows = (seq === undefined ? stmt(this.db, 'SELECT * FROM ai_run_step_writes WHERE run_id = ? ORDER BY seq, document_id').all(runId)
+      : stmt(this.db, 'SELECT * FROM ai_run_step_writes WHERE run_id = ? AND seq = ? ORDER BY document_id').all(runId, seq)) as Row[]
+    return rows.map((r) => ({ runId: String(r.run_id), seq: n(r.seq), dataset: String(r.dataset), documentId: String(r.document_id), type: s(r.doc_type),
+      before: parseJsonColumn<Record<string, unknown> | null>(r.before, null), rev: s(r.rev), tx: String(r.tx), createdAt: String(r.created_at), revertedAt: s(r.reverted_at) }))
+  }
+  /** TES-772: a person reverted these documents of a step. */
+  markStepReverted(runId: string, seq: number, docs: { dataset: string; documentId: string }[]) {
+    const at = nowIso()
+    for (const d of docs) stmt(this.db, 'UPDATE ai_run_step_writes SET reverted_at = ? WHERE run_id = ? AND seq = ? AND dataset = ? AND document_id = ?').run(at, runId, seq, d.dataset, d.documentId)
+  }
+  /** TES-772: after a revert of one step, the latest earlier step that wrote the document now ends at this revision (it can be reverted next). */
+  setEarlierStepRev(runId: string, seq: number, dataset: string, documentId: string, rev: string | null) {
+    const prev = stmt(this.db, 'SELECT seq FROM ai_run_step_writes WHERE run_id = ? AND seq < ? AND dataset = ? AND document_id = ? AND reverted_at IS NULL ORDER BY seq DESC LIMIT 1').get(runId, seq, dataset, documentId) as Row | undefined
+    if (prev) stmt(this.db, 'UPDATE ai_run_step_writes SET rev = ? WHERE run_id = ? AND seq = ? AND dataset = ? AND document_id = ?').run(rev, runId, n(prev.seq), dataset, documentId)
+  }
+  /** TES-772: after a revert of one step, the run's latest revision of a document is the one the revert left (a revert of the whole run then starts from there). */
+  setLastRev(runId: string, dataset: string, documentId: string, rev: string | null) {
+    stmt(this.db, 'UPDATE ai_run_writes SET last_rev = ? WHERE run_id = ? AND dataset = ? AND document_id = ?').run(rev, runId, dataset, documentId)
   }
   /** The documents a run wrote (revert, the run page). */
   writes(runId: string): RunWrite[] {

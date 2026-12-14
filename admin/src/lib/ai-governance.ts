@@ -26,7 +26,12 @@ export interface ProjectAiSettings {
   logRetentionDays: number
   /** TES-457, TES-549: media of private datasets may be sent to the AI provider (transcripts, AI tags). Project admin. */
   privateMedia?: boolean
+  /** TES-773: what happens to an agent's suggested edit, per document type and field. Project admin. */
+  suggestions?: SuggestionRule[]
 }
+export type SuggestionMode = 'show' | 'hide' | 'apply'
+export interface SuggestionRule { type: string; field: string; mode: SuggestionMode }
+export const SUGGESTION_MODE_LABEL: Record<SuggestionMode, string> = { show: 'Show as a proposal', hide: 'Hide', apply: 'Apply to the draft' }
 export const INSTANCE_AI_FIELDS = ['enabled', 'models', 'budget', 'logRetentionDays'] as const
 export const MAX_PROJECT_MODELS = 10
 

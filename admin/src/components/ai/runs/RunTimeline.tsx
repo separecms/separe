@@ -66,9 +66,11 @@ export interface RunTimelineProps {
   /** Test ids of the list and of each step (the assistant keeps its own). */
   testId?: string
   stepTestId?: string
+  /** TES-772: "Revert this step" on a step that wrote documents (the run's page opens its revert dialog). Left out: no button. */
+  onRevertStep?: (step: RunStepRow) => void
 }
 
-export function RunTimeline({ d, depth = 0, compact = false, testId = 'run-steps', stepTestId = 'run-step' }: RunTimelineProps) {
+export function RunTimeline({ d, depth = 0, compact = false, testId = 'run-steps', stepTestId = 'run-step', onRevertStep }: RunTimelineProps) {
   // The assistant shows it outside a project too (the instance assistant): then without links to the AI log.
   const p = useOptionalProject()
   const canLog = !!p && (p.can('admin') || p.can('activity:read'))
@@ -80,7 +82,8 @@ export function RunTimeline({ d, depth = 0, compact = false, testId = 'run-steps
   const unnamed = children.filter((c) => !lastStepOf.has(c.id))
   const childOf = (s: RunStepRow) => (s.childRunId && lastStepOf.get(s.childRunId) === s.seq ? children.find((c) => c.id === s.childRunId) ?? null : null)
   const row = (s: RunStepRow) => (
-    <StepRow key={s.seq} s={s} start={start} compact={compact} testId={stepTestId} logTo={canLog && p && s.callId ? runPath(p.to, s.callId) : null}>
+    <StepRow key={s.seq} s={s} start={start} compact={compact} testId={stepTestId} logTo={canLog && p && s.callId ? runPath(p.to, s.callId) : null}
+      onRevert={onRevertStep && !isActive(d.run.status) && s.wrote && (s.reverted ?? 0) < s.wrote ? () => onRevertStep(s) : undefined}>
       {(() => { const c = childOf(s); return c ? <ChildRun c={c} depth={depth + 1} /> : null })()}
     </StepRow>
   )
@@ -102,7 +105,7 @@ export function RunTimeline({ d, depth = 0, compact = false, testId = 'run-steps
   )
 }
 
-function StepRow({ s, start, compact, testId, logTo, children }: { s: RunStepRow; start: number; compact: boolean; testId: string; logTo: string | null; children?: ReactNode }) {
+function StepRow({ s, start, compact, testId, logTo, onRevert, children }: { s: RunStepRow; start: number; compact: boolean; testId: string; logTo: string | null; onRevert?: () => void; children?: ReactNode }) {
   const [open, setOpen] = useState(false)
   const Icon = stepIcon(s)
   const st = STEP_STATUS[s.status] ?? STEP_STATUS.ok
@@ -143,6 +146,11 @@ function StepRow({ s, start, compact, testId, logTo, children }: { s: RunStepRow
           {ms !== null ? <span>{fmtDuration(ms)}</span> : s.status === 'running' ? <span>working…</span> : null}
           {typeof s.costUsd === 'number' && <span data-testid="run-step-cost">{fmtUsd(s.costUsd)}</span>}
           {logTo && <Link to={logTo} className="underline-offset-4 hover:text-foreground hover:underline" data-testid="run-step-call">AI log entry</Link>}
+          {!!s.wrote && !!s.reverted && s.reverted >= s.wrote && <span data-testid="run-step-reverted">Reverted</span>}
+          {onRevert && (
+            <button type="button" onClick={onRevert} className="rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50" data-testid="run-step-revert"
+              aria-label={`Revert step ${s.seq}: put ${s.wrote === 1 ? 'the document it changed' : `the ${s.wrote} documents it changed`} back`}>Revert this step</button>
+          )}
         </p>
         {open && detail && (
           <dl id={detailId} className="mt-1.5 ml-5 grid gap-x-4 gap-y-1 rounded-md border bg-muted/30 px-3 py-2 text-xs sm:grid-cols-[auto_minmax(0,1fr)]" data-testid="run-step-detail">

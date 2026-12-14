@@ -15,6 +15,16 @@
 //
 // Goals are managed like their agent: project admins, never an agent's own credential (403 self_modification), only
 // while the agents module is on (hard rule 10: hidden while it is off).
+//
+// TES-773: modes and more events. A goal's `mode` says what an automatic check (schedule or event) does when it finds
+// documents that miss the goal:
+//   dry_run   only the report (the default)
+//   propose   it also starts the fixes as proposals (autonomy suggest)
+//   act       it also starts the fixes at the agent's own autonomy and trust (the floor and the ask-first list hold)
+// A mode that starts runs records who set it (act_by): the runs start as that person, with every check of a run (they
+// must still cover the agent and may use AI); a fix run of the goal that is still active is not started twice. Each
+// automatic check that finds documents records ai.goal.issues_found (the Inbox tells the goal's creator) and marks the
+// project's goals that listen to goal.issues_found. More events: form.submitted (a new submission of a form type).
 import type { App } from '../../server/context.ts'
 import type { Access } from '../../auth/permissions.ts'
 import type { Ctx } from '../../content/service.ts'
@@ -30,15 +40,16 @@ import { ASSET_TYPES } from '../../schema/builtins.ts'
 import { isDocI18n } from '../../schema/i18n.ts'
 import { nextScheduleFire } from '../../automations/time.ts'
 import { getAgent, agentOfProject, type AgentProfile } from '../agents.ts'
-import { agentAccess, agentTokenOf } from '../custom-agents.ts'
+import { agentAccess, agentTokenOf, parseRef, refAccess } from '../custom-agents.ts'
 import { agentsStopped } from '../kill.ts'
 import { estimateCost, plainText } from '../estimate.ts'
 import { agentRunner, MAX_RUN_DOCUMENTS } from '../runtime/runner.ts'
-import { GoalStore, type Goal, type GoalEvent, type GoalFields, type GoalSchedule, type GoalSpec, type GoalTrigger, type Report } from './store.ts'
+import { GoalStore, type Goal, type GoalEvent, type GoalFields, type GoalMode, type GoalSchedule, type GoalSpec, type GoalTrigger, type Report } from './store.ts'
 import { GOAL_CHECK_KINDS, runCheck } from './check.ts'
 
 export { GOAL_CHECK_KINDS }
-export const GOAL_EVENTS = ['document.published', 'asset.uploaded'] as const
+export const GOAL_EVENTS = ['document.published', 'asset.uploaded', 'form.submitted', 'goal.issues_found'] as const
+export const GOAL_MODES = ['dry_run', 'propose', 'act'] as const // TES-773
 /** Tunables (tests change them). */
 export const GOALS = {
   /** Checks after events and on a schedule come at most this often per goal. */
@@ -64,8 +75,8 @@ export const GOALS = {
 const PROMPT_CHARS = 12_000
 const TOKENS_PER_DOCUMENT = 300
 
-const FIELDS = ['title', 'check', 'fix', 'dataset', 'schedule', 'events', 'enabled']
-const READ_ONLY = ['id', 'agent', 'goal', 'mode', 'nextCheckAt', 'lastCheckedAt', 'pending', 'createdAt', 'updatedAt', 'lastReport', 'dryRun']
+const FIELDS = ['title', 'check', 'fix', 'dataset', 'schedule', 'events', 'enabled', 'mode']
+const READ_ONLY = ['id', 'agent', 'goal', 'actBy', 'nextCheckAt', 'lastCheckedAt', 'pending', 'createdAt', 'updatedAt', 'lastReport', 'dryRun']
 const store = (app: App) => new GoalStore(app.admin.db)
 const bad = (field: string, message: string, hint?: string) => new SepareError(400, 'invalid_ai_goal', `${field}: ${message}`, { details: { field },
   hint: hint ?? 'docs/guides/custom-agents.md#standing-goals lists the fields of a goal' })
@@ -149,7 +160,7 @@ function readSchedule(v: unknown): GoalSchedule | null {
 }
 
 /** Check a goal's fields (`prev`: the goal it changes). */
-export function validateGoal(app: App, agent: AgentProfile, b: Record<string, unknown>, prev: Goal | null): GoalFields {
+export function validateGoal(app: App, agent: AgentProfile, b: Record<string, unknown>, prev: Goal | null, access?: Access): GoalFields {
   const unknown = Object.keys(b).filter((k) => !FIELDS.includes(k) && !READ_ONLY.includes(k))
   if (unknown.length) throw bad(unknown[0], `unknown field (fields: ${FIELDS.join(', ')})`)
   const has = (k: string) => k in b && b[k] !== undefined
@@ -179,21 +190,31 @@ export function validateGoal(app: App, agent: AgentProfile, b: Record<string, un
   if (typeof enabled !== 'boolean') throw bad('enabled', 'must be true or false')
   const same = prev && JSON.stringify(prev.schedule) === JSON.stringify(schedule) && prev.enabled === enabled
   const nextCheckAt = !enabled || !schedule ? null : same && prev!.nextCheckAt ? prev!.nextCheckAt : nextCheck(schedule, Date.now())
-  return { title, spec, fix: fix.trim(), dataset, schedule, events, enabled, nextCheckAt }
+  // TES-773: a mode that starts runs starts them as the person who set it (they need ai:use now; every run checks again).
+  const mode = (has('mode') ? b.mode : prev?.mode ?? 'dry_run') as GoalMode
+  if (!(GOAL_MODES as readonly unknown[]).includes(mode)) throw bad('mode', `must be one of ${GOAL_MODES.join(', ')}`, 'dry_run: reports only; propose: also starts the fixes as proposals; act: also starts the fixes at the agent\'s own autonomy')
+  let actBy = mode === 'dry_run' ? null : prev?.actBy ?? null
+  if (mode !== 'dry_run' && (mode !== prev?.mode || !actBy) && access) {
+    if (!can(access, 'ai:use') && !(access.principal.kind === 'user' && access.principal.user.isInstanceAdmin)) {
+      throw new SepareError(403, 'ai_forbidden', `Mode ${mode} starts runs as you, and you may not use AI in this project`, { details: { required: 'ai:use' }, hint: 'Keep mode dry_run, or ask a project admin to add your role to the AI roles (Settings › AI)' })
+    }
+    actBy = principalKey(access.principal)
+  }
+  return { title, spec, fix: fix.trim(), dataset, schedule, events, enabled, nextCheckAt, mode, actBy }
 }
 
 // ------------------------------------------------------------------------------------------------ views
 
 const reportSummary = (r: Report) => ({
   id: r.id, trigger: r.trigger, status: r.status, examined: r.examined, missing: r.missing, sample: r.data.documents.slice(0, GOALS.sample),
-  error: r.data.error, plan: r.data.plan, estimate: r.data.estimate, fixRunId: r.fixRunId, createdAt: r.createdAt,
+  error: r.data.error, plan: r.data.plan, estimate: r.data.estimate, fixRunId: r.fixRunId, createdAt: r.createdAt, autoFix: r.data.autoFix ?? null,
 })
 export const reportView = (r: Report) => ({ ...reportSummary(r), goalId: r.goalId, dataset: r.data.dataset, ms: r.data.ms, documents: r.data.documents, truncated: r.data.truncated, fix: r.data.fix ?? null, sample: undefined })
 
 export function goalView(g: Goal, agent: AgentProfile, last: Report | null) {
   return {
     id: g.id, agent: { id: agent.id, slug: agent.slug, name: agent.name }, title: g.title, check: g.spec, fix: g.fix, dataset: g.dataset, schedule: g.schedule, events: g.events,
-    enabled: g.enabled, mode: 'dry_run' as const, nextCheckAt: g.nextCheckAt, lastCheckedAt: g.lastCheckedAt, pending: !!g.pendingSince, createdAt: g.createdAt, updatedAt: g.updatedAt,
+    enabled: g.enabled, mode: g.mode, nextCheckAt: g.nextCheckAt, lastCheckedAt: g.lastCheckedAt, pending: !!g.pendingSince, createdAt: g.createdAt, updatedAt: g.updatedAt,
     lastReport: last ? reportSummary(last) : null,
   }
 }
@@ -220,7 +241,7 @@ export function listGoals(app: App, access: Access, agent: AgentProfile) {
   assertGoalReader(app, access, agent)
   const goals = store(app).ofAgent(agent.id)
   const last = store(app).latest(goals.map((g) => g.id))
-  return { goals: goals.map((g) => goalView(g, agent, last.get(g.id) ?? null)), mode: 'dry_run' as const, max: GOALS.perAgent }
+  return { goals: goals.map((g) => goalView(g, agent, last.get(g.id) ?? null)), modes: [...GOAL_MODES], max: GOALS.perAgent }
 }
 
 export function getGoal(app: App, access: Access, agent: AgentProfile, id: string) {
@@ -233,7 +254,7 @@ export function getGoal(app: App, access: Access, agent: AgentProfile, id: strin
 
 export function createGoal(app: App, access: Access, agent: AgentProfile, body: Record<string, unknown>, opts: { dryRun?: boolean } = {}) {
   assertManager(app, access, agent)
-  const f = validateGoal(app, agent, body, null)
+  const f = validateGoal(app, agent, body, null, access)
   if (store(app).countOf(agent.id) >= GOALS.perAgent) {
     throw new SepareError(422, 'ai_goal_limit', `The ${agent.name} agent has ${GOALS.perAgent} standing goals, the most an agent has`, { details: { max: GOALS.perAgent }, hint: 'Delete a goal it no longer needs, or give the goal to another agent' })
   }
@@ -244,7 +265,7 @@ export function createGoal(app: App, access: Access, agent: AgentProfile, body: 
   const g = store(app).insert(agent.projectId, agent.id, f, principalKey(access.principal))
   forget(app, agent.projectId)
   app.activity.record({ action: 'ai.goal_created', category: 'settings', projectId: agent.projectId, actor: access, target: { type: 'ai_goal', id: g.id, label: g.title },
-    summary: `Gave the ${agent.name} agent the goal "${g.title}"${g.enabled ? '' : ' (off)'}`, details: { agent: agent.slug, goal: g.id, check: g.spec.kind, enabled: g.enabled } })
+    summary: `Gave the ${agent.name} agent the goal "${g.title}"${g.enabled ? '' : ' (off)'}`, details: { agent: agent.slug, goal: g.id, check: g.spec.kind, enabled: g.enabled, mode: g.mode } })
   return { goal: goalView(g, agent, null), created: true }
 }
 
@@ -257,18 +278,18 @@ function goalOf(app: App, agent: AgentProfile, id: string): Goal {
 export function updateGoal(app: App, access: Access, agent: AgentProfile, id: string, body: Record<string, unknown>, opts: { dryRun?: boolean } = {}) {
   assertManager(app, access, agent)
   const g = goalOf(app, agent, id)
-  const f = validateGoal(app, agent, body, g)
-  const was: Record<string, unknown> = { title: g.title, check: g.spec, fix: g.fix, dataset: g.dataset, schedule: g.schedule, events: g.events, enabled: g.enabled }
-  const now: Record<string, unknown> = { title: f.title, check: f.spec, fix: f.fix, dataset: f.dataset, schedule: f.schedule, events: f.events, enabled: f.enabled }
+  const f = validateGoal(app, agent, body, g, access)
+  const was: Record<string, unknown> = { title: g.title, check: g.spec, fix: g.fix, dataset: g.dataset, schedule: g.schedule, events: g.events, enabled: g.enabled, mode: g.mode }
+  const now: Record<string, unknown> = { title: f.title, check: f.spec, fix: f.fix, dataset: f.dataset, schedule: f.schedule, events: f.events, enabled: f.enabled, mode: f.mode }
   const changed = FIELDS.filter((k) => JSON.stringify(was[k]) !== JSON.stringify(now[k]))
   const last = store(app).reports(g.id, 1)[0] ?? null
   if (!changed.length || opts.dryRun) {
-    return { goal: goalView({ ...g, title: f.title, spec: f.spec, fix: f.fix, dataset: f.dataset, schedule: f.schedule, events: f.events, enabled: f.enabled, nextCheckAt: f.nextCheckAt }, agent, last), changed, ...(opts.dryRun ? { dryRun: true } : {}) }
+    return { goal: goalView({ ...g, title: f.title, spec: f.spec, fix: f.fix, dataset: f.dataset, schedule: f.schedule, events: f.events, enabled: f.enabled, nextCheckAt: f.nextCheckAt, mode: f.mode, actBy: f.actBy }, agent, last), changed, ...(opts.dryRun ? { dryRun: true } : {}) }
   }
   const saved = store(app).update(g, f)
   forget(app, agent.projectId)
   app.activity.record({ action: 'ai.goal_updated', category: 'settings', projectId: agent.projectId, actor: access, target: { type: 'ai_goal', id: g.id, label: saved.title },
-    summary: `Changed the goal "${saved.title}" of the ${agent.name} agent (${changed.join(', ')})`, details: { agent: agent.slug, goal: g.id, fields: changed, enabled: saved.enabled } })
+    summary: `Changed the goal "${saved.title}" of the ${agent.name} agent (${changed.join(', ')})`, details: { agent: agent.slug, goal: g.id, fields: changed, enabled: saved.enabled, mode: saved.mode } })
   return { goal: goalView(saved, agent, last), changed }
 }
 
@@ -300,12 +321,14 @@ export function getReport(app: App, access: Access, agent: AgentProfile, goalId:
 const batchOf = (agent: AgentProfile) => Math.max(1, Math.min(MAX_RUN_DOCUMENTS, agent.limits.maxWritesPerRun || 1))
 
 /** The task of a fix run: the goal, how to fix, and that it proposes. */
-export function fixTask(g: Pick<Goal, 'title' | 'fix'>): string {
+export function fixTask(g: Pick<Goal, 'title' | 'fix'>, mode: 'propose' | 'act' = 'propose'): string {
   return [
     `Standing goal: "${g.title}".`,
     g.fix || 'Change each document you were handed so it meets the goal.',
-    'A check found that the documents you were handed miss this goal. Propose a change for each one (propose_edit) and change nothing else. When a document needs facts you cannot know, say so in your report instead of guessing.',
-    'Work in few rounds, your steps are limited: read all the documents in one round (every get_document call at once), then propose every change in the next round (one propose_edit per document, all at once), then report.',
+    mode === 'act'
+      ? 'A check found that the documents you were handed miss this goal. Change each one so it meets the goal (edit_document) and change nothing else. When a document needs facts you cannot know, say so in your report instead of guessing.'
+      : 'A check found that the documents you were handed miss this goal. Propose a change for each one (propose_edit) and change nothing else. When a document needs facts you cannot know, say so in your report instead of guessing.',
+    `Work in few rounds, your steps are limited: read all the documents in one round (every get_document call at once), then ${mode === 'act' ? 'change' : 'propose'} every document in the next round (one call per document, all at once), then report.`,
   ].join('\n')
 }
 
@@ -325,10 +348,14 @@ function planOf(app: App, agent: AgentProfile, g: Goal, missing: number) {
   const batch = batchOf(agent)
   const documents = Math.min(missing, batch)
   const blocked = missing ? fixBlocked(app, agent) : null
+  const act = g.mode === 'act'
+  const what = `${agent.name} would get ${missing > batch ? `the first ${documents} of ${missing} documents` : missing === 1 ? 'the document' : `the ${missing} documents`}`
   return {
-    autonomy: 'suggest' as const, batch, documents, runs: Math.ceil(missing / batch), task: fixTask(g),
+    autonomy: act ? agent.autonomy : 'suggest' as const, batch, documents, runs: Math.ceil(missing / batch), task: fixTask(g, act ? 'act' : 'propose'),
     summary: missing
-      ? `${agent.name} would get ${missing > batch ? `the first ${documents} of ${missing} documents` : missing === 1 ? 'the document' : `the ${missing} documents`} and propose a change for ${missing === 1 ? 'it' : 'each one'}. Nothing is written: every proposal waits in Tasks for a person.${missing > batch ? ` ${Math.ceil(missing / batch)} runs would cover all of them.` : ''}`
+      ? act
+        ? `${what} and change ${missing === 1 ? 'it' : 'each one'} at its own autonomy (${agent.autonomy}): what it may not do alone waits in Tasks.${missing > batch ? ` ${Math.ceil(missing / batch)} runs would cover all of them.` : ''}`
+        : `${what} and propose a change for ${missing === 1 ? 'it' : 'each one'}. Nothing is written: every proposal waits in Tasks for a person.${missing > batch ? ` ${Math.ceil(missing / batch)} runs would cover all of them.` : ''}`
       : 'Every document meets the goal: nothing to do.',
     canFix: missing > 0 && !blocked, blocked,
   }
@@ -420,11 +447,55 @@ export function fixGoal(app: App, access: Access, agent: AgentProfile, id: strin
   }
   ids = ids.filter(readable).slice(0, batchOf(agent))
   if (!ids.length) throw new SepareError(409, 'ai_goal_nothing_to_fix', 'None of the report\'s documents exists any more or you can read it', { hint: 'Check the goal again for a new report' })
-  const run = agentRunner(app).startRun(access, { agent: agent.id, task: fixTask(g), documents: ids, dataset: ds.name, autonomy: 'suggest' })
-  store(app).setFix(report, run.id, { by: principalKey(access.principal) ?? 'unknown', at: nowIso(), documents: ids.length })
-  app.activity.record({ action: 'ai.goal_fix_started', category: 'agents', projectId: agent.projectId, actor: access, target: { type: 'ai_goal', id: g.id, label: g.title },
-    summary: `Started the fixes of the goal "${g.title}" as proposals (${ids.length} document${ids.length === 1 ? '' : 's'})`, details: { agent: agent.slug, goal: g.id, report: report.id, runId: run.id, documents: ids } })
+  const run = startFixes(app, access, agent, g, report, ids, { mode: 'propose', auto: false })
   return { run: { id: run.id, status: run.status, autonomy: run.autonomy, documents: ids }, report: reportView(store(app).report(agent.projectId, report.id)!) }
+}
+
+/** Start one fix run of a report (a person's click, or the goal's mode after an automatic check). */
+function startFixes(app: App, access: Access, agent: AgentProfile, g: Goal, report: Report, ids: string[], o: { mode: 'propose' | 'act'; auto: boolean }) {
+  const run = agentRunner(app).startRun(access, { agent: agent.id, task: fixTask(g, o.mode), documents: ids, dataset: report.data.dataset, ...(o.mode === 'propose' ? { autonomy: 'suggest' as const } : {}),
+    ...(o.auto ? { trigger: 'schedule' as const } : {}), origin: { kind: 'goal', goalId: g.id, reportId: report.id, mode: o.mode } })
+  store(app).setFix(report, run.id, { by: principalKey(access.principal) ?? 'unknown', at: nowIso(), documents: ids.length, ...(o.auto ? { auto: true } : {}) })
+  app.activity.record({ action: 'ai.goal_fix_started', category: 'agents', projectId: agent.projectId, actor: access, target: { type: 'ai_goal', id: g.id, label: g.title },
+    summary: `Started the fixes of the goal "${g.title}"${o.mode === 'act' ? '' : ' as proposals'} (${ids.length} document${ids.length === 1 ? '' : 's'})${o.auto ? ', by its mode' : ''}`,
+    details: { agent: agent.slug, goal: g.id, report: report.id, runId: run.id, documents: ids, mode: o.mode, auto: o.auto } })
+  return run
+}
+
+/**
+ * TES-773: after an automatic check (schedule or event) found documents that miss the goal: the activity entry
+ * ai.goal.issues_found, the goals that listen to goal.issues_found marked, and (mode propose or act) the fixes of the
+ * first batch started as the person who set the mode. A failure to start is kept in the report (data.autoFix).
+ */
+function afterCheck(app: App, agent: AgentProfile, g: Goal, r: Report) {
+  if (r.status !== 'ok' || !r.missing) return
+  app.activity.record({ action: 'ai.goal.issues_found', category: 'agents', projectId: g.projectId, dataset: r.data.dataset, target: { type: 'ai_goal', id: g.id, label: g.title },
+    summary: `The goal "${g.title}" of the ${agent.name} agent: ${r.missing} document${r.missing === 1 ? '' : 's'} miss it`,
+    details: { agentId: agent.id, goalId: g.id, reportId: r.id, count: r.missing, title: g.title, mode: g.mode } })
+  const others = listeningGoals(app, g.projectId).filter((x) => x.id !== g.id && x.events.includes('goal.issues_found')).map((x) => x.id)
+  if (others.length) store(app).markPending(others, nowIso())
+  if (g.mode === 'dry_run') return
+  const note = (code: string, message: string) => { const cur = store(app).report(g.projectId, r.id); if (cur) store(app).setAutoFix(cur, { code, message }) }
+  // One fix run of the goal at a time: a run of an earlier report that is still active holds the next.
+  const active = store(app).reports(g.id, GOALS.reportsKept).some((x) => x.fixRunId && ['queued', 'running', 'waiting'].includes(agentRunner(app).runs.get(x.fixRunId)?.status ?? ''))
+  if (active) return note('ai_goal_fix_active', 'The fixes of an earlier report are still running')
+  const ref = parseRef(g.actBy)
+  const access = ref ? refAccess(app, ref, g.projectId) : null
+  if (!access) return note('ai_goal_owner_missing', 'The person who set the goal\'s mode can no longer start runs here: set the mode again')
+  // A run of the goal's mode is the person's run: they must still be allowed to use AI (an automation's run is not).
+  if (!can(access, 'ai:use') && !(access.principal.kind === 'user' && access.principal.user.isInstanceAdmin)) return note('ai_forbidden', 'The person who set the goal\'s mode may no longer use AI in this project')
+  try {
+    const project = app.project(g.projectId)
+    const ds = app.dataset(project, r.data.dataset)
+    const raw = app.store.load(ds)
+    const ctx: Ctx = { project, ds, access }
+    const ids = r.data.documents.map((d) => d.id).filter((id) => { const d: Doc | undefined = raw.get(`drafts.${id}`) ?? raw.get(id); return !!d && app.content.canRead(ctx, d) }).slice(0, batchOf(agent))
+    if (!ids.length) return note('ai_goal_nothing_to_fix', 'None of the documents can be read as the person who set the mode')
+    startFixes(app, access, agent, g, r, ids, { mode: g.mode, auto: true })
+  } catch (e) {
+    const ce = clientError(e, `goal ${g.id} fixes`)
+    note(ce.code, ce.message)
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ events and the worker
@@ -439,13 +510,17 @@ export function installAiGoals(app: App) {
     if (!goals.length || !moduleEnabled(app, 'agents', ctx.project.id)) return
     const published = events.filter((e) => e.op === 'published' && !ASSET_TYPES.has(String(e.doc._type))).map((e) => String(e.doc._type))
     const uploaded = write.upserts.some((d) => ASSET_TYPES.has(String(d._type)) && !(write.previous?.get(d._id)))
-    if (!published.length && !uploaded) return
+    // TES-773: a new submission of a form type (as the automations' form.submitted trigger sees it).
+    const kinds = (write as { kinds?: Map<string, string> }).kinds
+    const submitted = write.upserts.filter((d) => kinds?.get(d._id) === 'submit' && !write.previous?.get(d._id)).map((d) => String(d._type))
+    if (!published.length && !uploaded && !submitted.length) return
     const ids = goals.filter((g) => {
       if ((g.dataset ?? ctx.project.settings.defaultDataset) !== ctx.ds.name) return false
       if (write.agent?.agentId === g.agentId) return false // its own writes never wake it
       const types = g.spec.types
       return (g.events.includes('document.published') && published.some((t) => !types?.length || types.includes(t)))
         || (g.events.includes('asset.uploaded') && uploaded)
+        || (g.events.includes('form.submitted') && submitted.some((t) => !types?.length || types.includes(t)))
     }).map((g) => g.id)
     if (ids.length) store(app).markPending(ids, nowIso())
   } })
@@ -466,7 +541,11 @@ export function goalTick(app: App, now = Date.now()): Report[] {
     // Skipped (moved on to its next time without a report) while the agent is off or a switch stops agents.
     if (!agent || agent.kind !== 'custom' || !agent.enabled || agentsStopped(app, g.projectId)) continue
     const trigger: GoalTrigger = g.nextCheckAt && g.nextCheckAt <= at ? 'schedule' : 'event'
-    try { out.push(checkGoal(app, agent, g, trigger)) } catch (e) { console.error(`[separe] goal ${g.id} check failed:`, (e as Error).message) }
+    try {
+      const r = checkGoal(app, agent, g, trigger)
+      out.push(r)
+      afterCheck(app, agent, g, r) // TES-773
+    } catch (e) { console.error(`[separe] goal ${g.id} check failed:`, (e as Error).message) }
   }
   return out
 }

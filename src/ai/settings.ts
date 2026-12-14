@@ -55,10 +55,32 @@ export interface ProjectAiSettings {
    * Default false. Private files (form uploads) are never sent. Project admin.
    */
   privateMedia: boolean
+  /**
+   * TES-773: what happens to an agent run's suggestions (proposed edits) by document type and field: show (a proposal
+   * in Tasks; the default), hide (dropped) or apply (written into the draft at once, revertible from the run). Project
+   * admin. The most specific rule wins (a type over "*", a longer field path over a shorter one, a path over "*").
+   */
+  suggestions: SuggestionRule[]
+}
+export const SUGGESTION_MODES = ['show', 'hide', 'apply'] as const
+export type SuggestionMode = (typeof SUGGESTION_MODES)[number]
+export interface SuggestionRule { type: string; field: string; mode: SuggestionMode }
+const MAX_SUGGESTION_RULES = 50
+
+/** TES-773: the rule for one changed field of a document type, or "show" when none matches. */
+export function suggestionMode(rules: readonly SuggestionRule[], type: string, path: string): SuggestionMode {
+  let best: SuggestionRule | null = null
+  const score = (r: SuggestionRule) => (r.type === '*' ? 0 : 1000) + (r.field === '*' ? 0 : r.field.length + 1)
+  for (const r of rules) {
+    if (r.type !== '*' && r.type !== type) continue
+    if (r.field !== '*' && r.field !== path && !path.startsWith(`${r.field}.`) && !path.startsWith(`${r.field}[`)) continue
+    if (!best || score(r) > score(best)) best = r
+  }
+  return best?.mode ?? 'show'
 }
 
 export const INSTANCE_AI_FIELDS = ['enabled', 'models', 'budget', 'logRetentionDays'] as const
-export const PROJECT_AI_FIELDS = ['roles', 'knowledge', 'privateMedia'] as const
+export const PROJECT_AI_FIELDS = ['roles', 'knowledge', 'privateMedia', /** TES-773 */ 'suggestions'] as const
 const ALL_FIELDS: readonly string[] = [...INSTANCE_AI_FIELDS, ...PROJECT_AI_FIELDS]
 const MAX_ROLES = 50
 const MAX_SOURCES = 20
@@ -67,7 +89,7 @@ const MAX_BUDGET = 1_000_000
 
 export const defaultAiSettings = (): ProjectAiSettings => ({
   enabled: false, models: null, budget: null, roles: ['owner', 'admin'],
-  knowledge: { sources: [] }, logRetentionDays: 90, privateMedia: false,
+  knowledge: { sources: [] }, logRetentionDays: 90, privateMedia: false, suggestions: [],
 })
 
 const strList = (v: unknown): string[] | null => Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && x.trim()).map((x) => (x as string).trim()))] : null
@@ -103,6 +125,8 @@ export function normalizeAiSettings(raw: unknown): ProjectAiSettings {
       .map((s) => ({ dataset: s.dataset as string, ...(strList(s.types) ? { types: strList(s.types)! } : {}) })) : [] },
     logRetentionDays: Number.isInteger(days) && days >= 7 && days <= 3650 ? days : d.logRetentionDays,
     privateMedia: raw.privateMedia === true,
+    suggestions: Array.isArray(raw.suggestions) ? raw.suggestions.filter((r): r is SuggestionRule => isObj(r) && typeof r.type === 'string' && typeof r.field === 'string' && (SUGGESTION_MODES as readonly unknown[]).includes(r.mode))
+      .map((r) => ({ type: r.type, field: r.field, mode: r.mode })).slice(0, MAX_SUGGESTION_RULES) : [],
   }
 }
 
@@ -141,6 +165,7 @@ export function applyAiPatch(app: App, projectId: string, current: ProjectAiSett
   }
   if ('roles' in body) next.roles = validateRoles(app, projectId, body.roles)
   if ('knowledge' in body) next.knowledge = validateKnowledge(app, projectId, body.knowledge)
+  if ('suggestions' in body) next.suggestions = validateSuggestions(app, projectId, body.suggestions)
   if ('privateMedia' in body) {
     if (typeof body.privateMedia !== 'boolean') throw invalid('privateMedia', 'must be true or false', 'true lets AI tags and transcripts send the media of private datasets to the AI provider; private files (form uploads) are never sent')
     next.privateMedia = body.privateMedia
@@ -152,7 +177,7 @@ export function applyAiPatch(app: App, projectId: string, current: ProjectAiSett
     if (denied.length) {
       throw new SepareError(403, 'forbidden', `Only an instance admin may change ${denied.join(', ')}`, {
         details: { required: 'instance admin', fields: denied },
-        hint: `Ask an instance admin to change ${denied.join(', ')} (Server admin › AI › Projects). Project admins change roles, knowledge and privateMedia`,
+        hint: `Ask an instance admin to change ${denied.join(', ')} (Server admin › AI › Projects). Project admins change roles, knowledge, privateMedia and suggestions`,
       })
     }
     if (changed.length && !who.projectAdmin) throw new SepareError(403, 'forbidden', 'Missing permission: admin', { details: { required: 'admin', fields: changed }, hint: 'A project admin or owner changes the project\'s AI roles, knowledge and privateMedia' })
@@ -235,6 +260,25 @@ function validateRoles(app: App, projectId: string, v: unknown): string[] {
       throw invalid(`roles[${i}]`, `unknown role ${JSON.stringify(name)}`, `Built-in roles: ${BUILTIN_ROLES.join(', ')}${customs.length ? `; custom roles: ${customs.join(', ')}` : ''}`)
     }
     if (!out.includes(id)) out.push(id)
+  }
+  return out
+}
+
+const SUGGESTION_EXAMPLE = '[{ "type": "post", "field": "seo.description", "mode": "apply" }, { "type": "*", "field": "slug", "mode": "hide" }]'
+/** TES-773: the suggestion rules: at most 50, a document type or "*", a field path or "*", show | hide | apply. */
+function validateSuggestions(app: App, projectId: string, v: unknown): SuggestionRule[] {
+  if (v === null) return []
+  if (!Array.isArray(v) || v.length > MAX_SUGGESTION_RULES) throw invalid('suggestions', `must be a list of at most ${MAX_SUGGESTION_RULES} rules`, `For example ${SUGGESTION_EXAMPLE}`)
+  const types = new Set(app.schemas.get(projectId).documentTypes().map((t) => t.name))
+  const out: SuggestionRule[] = []
+  for (const [i, r] of v.entries()) {
+    const at = `suggestions[${i}]`
+    if (!isObj(r) || Object.keys(r).some((k) => !['type', 'field', 'mode'].includes(k))) throw invalid(at, 'must be { type, field, mode }', `For example ${SUGGESTION_EXAMPLE}`)
+    if (typeof r.type !== 'string' || (r.type !== '*' && !types.has(r.type))) throw invalid(`${at}.type`, `must be a document type or "*"`, `Types: ${[...types].join(', ')}`)
+    if (typeof r.field !== 'string' || (r.field !== '*' && !/^[A-Za-z_][\w]*(\.[A-Za-z_][\w]*)*$/.test(r.field)) || r.field.length > 200) throw invalid(`${at}.field`, 'must be a field path such as seo.description, or "*"')
+    if (!(SUGGESTION_MODES as readonly unknown[]).includes(r.mode)) throw invalid(`${at}.mode`, `must be one of ${SUGGESTION_MODES.join(', ')}`, 'show: a proposal in Tasks; hide: dropped; apply: written into the draft at once (revertible from the run)')
+    if (out.some((x) => x.type === r.type && x.field === r.field)) throw invalid(at, `${r.type} ${r.field} has a rule already`)
+    out.push({ type: r.type, field: r.field, mode: r.mode as SuggestionMode })
   }
   return out
 }
