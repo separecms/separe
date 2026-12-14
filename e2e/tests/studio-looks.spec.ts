@@ -158,7 +158,7 @@ test('settings: grouped by task, with a search over sections and tabs', async ({
     const nav = page.getByRole('navigation', { name: 'Settings sections' })
     await expect(nav.getByRole('heading', { level: 2 })).toHaveText(['Project', 'Content and AI', 'People and access', 'Data and safety', 'Delivery and extensions'])
     await page.getByTestId('settings-search').fill('webhook')
-    await expect(page.getByTestId('settings-search-results').getByRole('link')).toHaveText(['API', 'API › Webhooks'])
+    await expect(page.getByTestId('settings-search-results').getByRole('link')).toHaveText(['API', 'API › Webhooks', 'Notifications']) // TES-842: Notifications sends to chat webhooks
     await page.getByTestId('settings-search').press('ArrowDown') // nothing breaks; Enter opens the first match
     await page.getByTestId('settings-search-results').getByRole('link', { name: 'API › Webhooks' }).click()
     await expect(page).toHaveURL(/\/settings\/api\/webhooks$/)
