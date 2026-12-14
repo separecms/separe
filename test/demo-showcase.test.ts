@@ -931,6 +931,11 @@ test('TES-551 (M4, M5): a proposed instruction of the Demo agent waits for revie
   const cases = evalStore(app).cases(pid, getAgent(app, pid, 'seo-reviewer').id)
   assert.equal(cases.length, 1)
   assert.deepEqual(cases[0].checks.map((c) => c.kind), ['tool_called', 'tool_not_called', 'max_tool_calls', 'judge'])
+  // TES-551: the built-in assistant has an eval case too.
+  const { DEMO_ASSISTANT_EVAL_CASE } = await import('../src/cli/seed.ts')
+  const mine = evalStore(app).cases(pid, getAgent(app, pid, 'assistant').id)
+  assert.deepEqual(mine.map((c) => c.title), [DEMO_ASSISTANT_EVAL_CASE])
+  assert.deepEqual(mine[0].checks.map((c) => c.kind), ['proposed', 'tool_not_called', 'max_tool_calls'])
 })
 
 test('TES-773: the SEO reviewer has a standing goal, off, with a stored report of the posts that miss it', async () => {

@@ -234,6 +234,46 @@ test('MCP: a person\'s credential lists and deletes their preferences; their ins
   assert.equal(instructionStore(app).ofUser(owner.id).filter((i) => i.title === 'British English').length, 0)
 })
 
+test('TES-551 (design §7.2): an instance admin reads a person\'s preferences with a reason; the read is recorded and the person sees it; nobody else reads them', async () => {
+  const mine = await call('POST', U, { body: { title: 'Formal tone', body: 'Write in a formal tone.' }, ...as(editor) })
+  assert.equal(mine.status, 201, mine.text)
+  const R = `/v1/instance/users/${editor.user.id}/ai/preferences`
+  // Without a reason: refused, nothing recorded.
+  const bare = await call('GET', R)
+  assert.equal(bare.status, 400, bare.text)
+  assert.equal(bare.json.error.details.field, 'reason')
+  // Project admins, the person themself, project tokens and anonymous callers do not read them here.
+  assert.equal((await call('GET', `${R}?reason=Checking%20something`, as(admin))).status, 403)
+  assert.equal((await call('GET', `${R}?reason=Checking%20something`, as(editor))).status, 403)
+  assert.equal((await call('GET', `${R}?reason=Checking%20something`, { token: await h.token(['admin', 'content:read']) })).status, 403)
+  assert.equal((await call('GET', `${R}?reason=Checking%20something`, { cookie: '', csrf: '' })).status, 401)
+  assert.equal((await call('GET', `/v1/instance/users/usr_nobody/ai/preferences?reason=Support%20request`)).status, 404)
+  const read = await call('GET', `${R}?reason=${encodeURIComponent('Support request: answers in the wrong tone')}`)
+  assert.equal(read.status, 200, read.text)
+  assert.equal(read.json.user.id, editor.user.id)
+  assert.ok(read.json.instructions.some((i: any) => i.title === 'Formal tone'))
+  assert.match(read.headers.get('cache-control') ?? '', /no-store/)
+  // The person sees who read them, when and why (Account › AI, the MCP list and the export).
+  const seen = (await call('GET', U, as(editor))).json.adminReads
+  assert.equal(seen.length, 1)
+  assert.deepEqual([seen[0].by, seen[0].reason], ['owner@sec.test', 'Support request: answers in the wrong tone'])
+  assert.equal((await call('GET', U)).json.adminReads.length, 0, 'the admin\'s own list has no reads')
+  assert.equal((await call('GET', '/v1/auth/ai/export', as(editor))).json.adminReads.length, 1)
+  const ev = app.activity.store.aboutUser(editor.user.id, ['user.ai_preferences_read'], { offset: 0, limit: 5 }).events
+  assert.equal(ev.length, 1)
+  assert.deepEqual([ev[0].details?.reason, ev[0].details?.preferences, ev[0].projectId], ['Support request: answers in the wrong tone', read.json.instructions.length, null])
+  assert.match(ev[0].summary, /Read the AI preferences of editor@mem\.test/)
+  // The agent path: an instance admin's personal agent token, recorded as the agent acting for the admin.
+  const pat = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'support agent' } })).json.secret as string
+  const viaMcp = await mcp(pat, 'read_user_ai_preferences', { id: editor.user.id, reason: 'Support ticket 42' }, 'instance')
+  assert.ok(toolJson(viaMcp).instructions.some((i: any) => i.title === 'Formal tone'), JSON.stringify(viaMcp))
+  const again = (await call('GET', U, as(editor))).json.adminReads
+  assert.deepEqual([again.length, again[0].reason, again[0].via], [2, 'Support ticket 42', 'support agent'])
+  // A member's personal agent token is not an instance admin's.
+  const editorPat = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'member-password-1', label: 'editor agent' }, ...as(editor) })).json.secret as string
+  assert.match(JSON.stringify(await mcp(editorPat, 'read_user_ai_preferences', { id: editor.user.id, reason: 'Support ticket 42' }, 'instance')), /instance admin|Unknown tool|not found/i)
+})
+
 // ------------------------------------------------------------------------------------------------ M5: feedback, evals
 
 let agentSlug = ''
@@ -509,6 +549,29 @@ test('TES-769: the assistant\'s eval cases run as a turn of the person; proposal
   const tr = (await call('GET', `${P}/evals/runs/${tg.json.run.id}`)).json.run
   assert.equal(tr.results[0].status, 'error')
   assert.match(tr.results[0].error, /^ai_eval_needs_person/)
+})
+
+test('TES-551: your own assistant turn becomes a draft eval case of the assistant (its message, document, tools, proposal); nobody else\'s', async () => {
+  fake.respond = (req) => (req.messages.some((m) => m.role === 'tool') ? { text: 'A clearer title is proposed.' } : { calls: [
+    { name: 'get_document', args: { id: 'p1' } }, { name: 'propose_edit', args: { documentId: 'p1', set: { title: 'Hello there' }, summary: 'Clearer' } },
+  ] })
+  const turn = await call('POST', `/p/${pid}/v1/ai/assistant/production?format=json`, { body: { message: 'Make the title of p1 clearer', documentId: 'p1' } })
+  assert.equal(turn.status, 200, turn.text)
+  const runId = turn.json.runId as string
+  assert.ok(runId, turn.text)
+  const fr = await call('POST', `${P}/evals/cases/from-run`, { body: { runId } })
+  assert.equal(fr.status, 200, fr.text)
+  const draft = fr.json.case
+  assert.deepEqual([draft.agent, draft.input.task, draft.input.input?.documentId, draft.sourceRunId], ['assistant', 'Make the title of p1 clearer', 'p1', runId])
+  const kinds = draft.checks.map((x: any) => x.kind === 'tool_called' ? `${x.kind}:${x.tool}` : x.kind)
+  assert.ok(kinds.includes('tool_called:propose_edit') && kinds.at(-1) === 'proposed', JSON.stringify(kinds))
+  const saved = await call('POST', `${P}/evals/cases`, { body: { ...draft, title: 'Clearer title' } })
+  assert.equal(saved.status, 201, saved.text)
+  assert.equal(saved.json.case.agent.slug, 'assistant')
+  // Another admin cannot read the owner's conversation through it, and an editor cannot make cases at all.
+  assert.equal((await call('POST', `${P}/evals/cases/from-run`, { body: { runId }, ...as(admin) })).json.error.code, 'ai_run_not_found')
+  assert.equal((await call('POST', `${P}/evals/cases/from-run`, { body: { runId }, ...as(editor) })).status, 403)
+  assert.equal((await call('DELETE', `${P}/evals/cases/${saved.json.case.id}`)).status, 200)
 })
 
 test('TES-769: the new checks on run facts (proposed, held, cited) and citedDocs', () => {

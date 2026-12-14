@@ -477,7 +477,9 @@ An agent can hand a bounded task to another custom agent of the project and wait
 
 **Rights.** A delegated run never has more access than the run above it:
 
-- The other agent's role, datasets and types must be within the delegating agent's and the starter's (`ai_agent_exceeds_parent`, `ai_agent_exceeds_starter`). Checked when it starts and again before every step.
+- It works with **its own access capped to every agent's above it**: the permissions all of them have, the datasets all of them reach, and every type scope of each. An agent with a higher role is not refused; under a contributor, an editor works as a contributor (it is not offered `publish`). The cap is computed again before every step, so narrowing an agent above narrows the run at once.
+- The capped access must stay within the starter's (`ai_agent_exceeds_starter`), checked when it starts and again before every step.
+- The activity entry of the delegation (`ai.run_delegated`) lists what the cap took away in `details.narrowed`.
 - It works at the **lower autonomy** of the two agents.
 - Its ask-first list is its own, plus every agent's above it, plus the starter's policy. The fixed floor holds as for any run.
 - A tainted run taints the runs it starts, and a tainted report taints the run that reads it. In a tainted run the delegation itself waits for a project admin in **Tasks** (as `start_ai_run` does).
@@ -507,7 +509,7 @@ On the run page, the delegated runs sit in the timeline under the step that star
 
 ## Organization templates
 
-An organization defines an agent once, and its projects copy it. A copy is an agent of the project, not a link: the project changes its role, tools, limits and budget, and a later change to the template does not reach it.
+An organization defines an agent once, and its projects copy it. A copy is an agent of the project, not a link: the project changes its role, tools, limits and budget, and a later change to the template reaches it only when a project admin updates it from the template.
 
 **Make a template.** Organization settings › **AI agent templates** (its administrators). Or over HTTP:
 
@@ -544,8 +546,26 @@ Content-Type: application/json
 **Locked instructions.** With `instructionsLocked: true`, the copies' instructions are binding, as a locked organization instruction is:
 
 - Nobody in the project changes, deletes or replaces them (`409 ai_instruction_locked`). The project adds instructions of its own next to them.
-- **Update from template** on the agent page (`POST …/ai/agents/<agent>/update-from-template`) takes the template's current text. It is the one way to change locked instructions.
+- **Update from template** takes the template's current text. It is the one way to change locked instructions.
 - Unlocking or deleting the template frees the copies. Deleted templates leave their copies as ordinary agents.
+
+**Update from template.** On the agent page, **Update from template** shows what changes before it applies. Over HTTP, the dry run returns the same list:
+
+```http
+POST /v1/projects/<project>/ai/agents/brand-writer/update-from-template
+Content-Type: application/json
+
+{ "dryRun": true }
+```
+
+The rule for each field of the template (description, icon, role, tools, autonomy, ask-first list, budget, limits, instructions):
+
+- **The template changed it, the project did not**: the update takes the template's value.
+- **The project changed it since it copied (or last updated)**: it is the project's **override** and stays. Name the field in `take` to take the template's value anyway: `{ "take": ["budget"] }`, or `{ "take": "all" }`.
+- **Locked instructions**: always taken.
+- **Always the project's**: the name, the slug, datasets and types, models and the on switch.
+
+The answer lists each field that differs in `changes`, with `action` (`take` or `keep`) and `why` (`template_changed`, `project_override`, `taken` or `locked`), and sums them up in `taken` and `kept`. A kept override stays one at the next version too. The update runs the agent's own checks: the role must stay within your access (`403 ai_agent_exceeds_owner`), and `auto` needs the editor role (`422 ai_autonomy_not_allowed`). It is recorded as `ai.agent_updated` with the template and its version.
 
 A lock guarantees the text is in the agent's prompt, not that the model obeys it. Anything that must hold goes into the agent's role, tools and ask-first list.
 

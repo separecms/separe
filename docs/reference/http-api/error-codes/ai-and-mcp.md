@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Error codes: agents, AI and MCP
@@ -69,7 +69,6 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 422 | `too_many_documents` | A run's `documents` has more than 50 ids. |
 | 422 | `conversation_empty` | `POST …/ai/actions/draft` (MCP `draft_ai_action`) with a conversation that has no messages yet. |
 | 400 | `invalid_run` | An assistant turn's `run` is not `{ kind: "agent" \| "automation", id }`, or it was sent to the assistant outside projects. |
-| 403 | `ai_agent_exceeds_parent` | `delegate_to_agent`: the other agent can do more than the agent that delegates (`details.beyond`), at the start or later (the delegated run then fails). |
 | 422 | `ai_delegation_limit` | `delegate_to_agent`: a delegation limit stops it (`details.limit`: `depth`, `children` or `tree`; `details.max`). |
 | 404 | `ai_agent_template_not_found` | No agent template with that id or slug in the organization (or the copy's template was deleted). |
 | 400 | `invalid_ai_agent_template` | A template field is invalid or set per project (`scope`, `models`, `enabled`; `details.field`). |
@@ -180,7 +179,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`document_not_found`**, **`too_many_documents`**: Hand the run only documents you can read, at most 50. For more, start several runs, or name a query in the task.
 - **`conversation_empty`**: Ask the assistant first, then save the conversation as an action.
 - **`invalid_run`**: Send `run` as `{ "kind": "agent", "id": "<run>" }` (an AI run) or `{ "kind": "automation", "id": "<run>" }`, in a project's assistant.
-- **`ai_agent_exceeds_parent`**, **`ai_delegation_limit`**, **`ai_delegation_cycle`**: the agent's model reads them as the result of `delegate_to_agent` and does the task itself or reports what is left. A project admin narrows the other agent, or changes `limits.maxDelegations` (0 to 3) ([Delegation](../../../guides/custom-agents.md#delegation)).
+- **`ai_delegation_limit`**, **`ai_delegation_cycle`**: the agent's model reads them as the result of `delegate_to_agent` and does the task itself or reports what is left. A project admin changes `limits.maxDelegations` (0 to 3) ([Delegation](../../../guides/custom-agents.md#delegation)).
 - **`ai_budget_exceeded`** of a run: `details.scope` is `project`, `agent` (its period budget cannot cover the run's reservation; `details.spentUsd`, `reservedUsd`, `runUsd`) or `run` (the run spent its own budget).
 - **`ai_assistant_disabled`**: A project admin turns it on: `PUT /v1/projects/:pid/ai/agents/assistant { "enabled": true }` (MCP `upsert_ai_agent { agent: "assistant", enabled: true }`). Instance admins are exempt.
 - **`llm_chat_unavailable`**: Add an Anthropic, OpenAI, OpenRouter or OpenAI-compatible model in Server admin › AI.

@@ -4,7 +4,7 @@
 //   Overview  name and email, the account facts, where the user is a member
 //   Profile   what the person shares about themselves (the profiles module)
 //   Access    instance admin, project roles, organization roles
-//   Security  password (reset link, set one), two-factor (reset)
+//   Security  password (reset link, set one), two-factor (reset), AI preferences (an audited read with a reason, TES-551)
 //   Sessions  active sessions and the sign-in history
 //   Danger zone  disable or enable, delete
 // Your own account keeps the self-destructive actions off, with the reason (TES-377).
@@ -39,6 +39,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { CodeBlock, EmptyState, ErrorState, SectionCard } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { SessionList, SignInHistory } from '@/components/identity/sign-ins' // TES-377
+import { UserAiPreferencesCard } from '@/components/ai/PreferenceReads' // TES-551: the audited read
 import { useAdminRoleStepUp, useStepUpRetry } from '@/components/identity/StepUp' // TES-537, TES-596
 import { toastError } from '@/lib/toast'
 import { useInstanceModuleOn } from '@/lib/modules'
@@ -285,6 +286,7 @@ function UserDetailBody({ d, self }: { d: UserDetail; self: boolean }) {
         <TabsContent value="security" className="space-y-6">
           <PasswordCard d={d} self={self} a={a} onSetPassword={() => setPwOpen(true)} />
           <TwoFactorCard d={d} self={self} a={a} />
+          <UserAiPreferencesCard uid={u.id} email={u.email} self={self} />
         </TabsContent>
 
         <TabsContent value="sessions" className="space-y-6">

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # MCP: organizations and the instance
@@ -197,6 +197,7 @@ Only personal agent tokens of instance admins, with `admin` and without an organ
 | `get_plugin_settings`, `update_plugin_settings` with `scope: "instance"` | see [Plugin settings](#modules-and-plugins) | `scope`, `plugin`, `section`, `values`, `dryRun?` |
 | `set_user_role` (confirm to remove) | destructive, idempotent | `id`, `scope`, `projectId?` or `organizationId?`, `role?` or `roleId?` |
 | `list_user_sign_ins` | read-only | `id`, `page?`, `pageSize?` |
+| `read_user_ai_preferences` | read-only | `id`, `reason` |
 | `list_sign_ins` | read-only, idempotent | `range?`, `from?`, `to?`, `filters?`, `exclude?`, `summary?`, `page?`, `pageSize?` |
 | `list_ai_models` | read-only, open world | `provider`, `secrets?`, `q?`, `vision?`, `page?`, `pageSize?` |
 
@@ -321,6 +322,7 @@ The parts:
   - `role: null` removes the membership and needs `confirm: true`. The account stays. Removing a user from an organization also removes them from its projects.
   - The last owner and the last administrator cannot be removed.
 - **`list_user_sign_ins`**: the user's [sign-in history](../http-api/accounts.md#sign-in-history), paged: `signIns` with time, `result`, `method`, IP (in the instance IP mode), `device`, `country` and `session`. Also the active `sessions`: device, IP, country, method, created and last seen.
+- **`read_user_ai_preferences`**: a user's AI preferences and the proposals waiting for them, for a support request or an abuse report. `reason` (3 to 300 characters) is recorded as `user.ai_preferences_read`, and the user sees who read them, when and why in Account › AI ([When an instance admin reads them](../../guides/ai-instructions.md#when-an-instance-admin-reads-them)).
 - **Signing a session out**: `call_api` `DELETE /v1/instance/users/<id>/sessions/<session>` with `confirm: true` signs the user out of one session. Ids come from `list_user_sign_ins`. `404` for an unknown one.
 - **Users**: `call_api` `GET /v1/instance/users` lists every account with status, two-factor, `projectCount`, `projectRoles` (projects per role, highest first), `organizationCount` and `organizations` (id, name and role).
   - `q` searches email and name. `status` is `invited`, `active` or `disabled`. `admins: true` lists instance admins only.

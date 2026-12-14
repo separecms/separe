@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Instructions and saved AI actions
@@ -341,8 +341,29 @@ Limits:
 
 Your data:
 
-- **Download my AI data** in Account › AI gives you your preferences, the proposals for you, your ratings and your assistant conversations as JSON.
+- **Download my AI data** in Account › AI gives you your preferences, the proposals for you, your ratings, your assistant conversations and the reads of your preferences by instance admins as JSON.
 - Deleting your account deletes your preferences, your ratings and the proposals you made that nobody decided.
+
+### When an instance admin reads them
+
+Nobody else sees your preferences: not project admins, not organization admins. An instance admin can read them for a support request or an abuse report, with a reason:
+
+1. Open **Server admin › Users** › the person › **Security**.
+2. Under **AI preferences**, click **Read preferences…**.
+3. Write why, for example `Support request: the assistant answers in the wrong language`, and click **Read preferences**.
+
+Every read is recorded:
+
+- The activity log has `user.ai_preferences_read` on the person, with the reason.
+- The person sees it in **Account › AI** under **Read by an instance admin**: who, when and why. An agent's read names the agent too.
+
+Over HTTP, an instance admin sends the reason in the query (3 to 300 characters; without one, `400 bad_request`):
+
+```text
+GET /v1/instance/users/<user id>/ai/preferences?reason=<why>
+```
+
+An instance admin's agent uses the MCP tool `read_user_ai_preferences { id, reason }` (toolset `instance`).
 
 Over HTTP, as the signed-in person:
 
@@ -354,7 +375,7 @@ POST            /v1/auth/ai/instructions/:id/reject
 GET             /v1/auth/ai/export
 ```
 
-Agents read your preferences with `list_my_ai_preferences` and delete one when you ask (`delete_my_ai_preference`). They cannot write one: they propose it.
+Agents read your preferences with `list_my_ai_preferences` and delete one when you ask (`delete_my_ai_preference`). They cannot write one: they propose it. `adminReads` in the list holds the reads by instance admins.
 
 ## Proposed instructions
 

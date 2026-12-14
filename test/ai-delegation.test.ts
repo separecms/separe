@@ -3,7 +3,7 @@
 // per run, runs per tree, cycles, maxDelegations 0), budget slices (reserved, capped, returned, the tree's spend in the
 // parent's budget), taint both ways, kill switches and a turned-off agent during a child run, a child's held call in
 // Tasks, revert of a parent with its children, resume after a restart with a child in flight (leases and the recheck),
-// and the rights of a child (never beyond the parent agent, checked again before every step; MCP and route denials).
+// and the rights of a child (capped to the parent agent, again before every step; MCP and route denials).
 import './all-modules.ts'
 import { test, after, before } from 'node:test'
 import assert from 'node:assert/strict'
@@ -423,20 +423,30 @@ test('resume after a restart with a child in flight: leases, and a parent whose 
   assert.deepEqual([runs.get(id2)!.status, (runs.get(id2)!.result as any).answer], ['succeeded', 'Quick.'])
 })
 
-test('rights: a child never has more access than the parent agent (when it starts and before every step); MCP and HTTP have no delegate_to_agent', async () => {
-  // The researcher (contributor) may not hand work to the chief (editor: it publishes).
+test('rights: a child never has more access than the parent agent (capped when it starts and before every step); MCP and HTTP have no delegate_to_agent', async () => {
+  // The researcher (contributor) hands work to the chief (editor: it publishes): the chief works as a contributor.
+  // TES-551: an agent with a higher role (an existing agent with a recipe's slug) is not refused, it is capped.
   fake.script = [() => ({ calls: [delegate('chief', 'publish things')] }), (req) => {
-    const r = lastToolResult(req)
-    assert.equal(r.error, 'ai_agent_exceeds_parent')
-    assert.ok(r.hint && r.details.beyond.length)
-    return { text: 'Not allowed.' }
-  }]
+    const names = req.tools!.map((t) => t.name)
+    assert.ok(names.includes('edit_document'), 'the child keeps what both may do')
+    assert.ok(!names.includes('publish'), 'and is not offered what the parent may not do')
+    return { calls: [{ name: 'publish', args: { ids: ['p1'] } }] }
+  }, (req) => ({ text: JSON.stringify(lastToolResult(req).error?.code ?? lastToolResult(req)) }), (req) => ({ text: lastToolResult(req).answer })]
   const id = await start({ agent: 'researcher', task: 'Escalate' })
   await settle()
-  assert.equal(runs.children(id).length, 0)
+  const kids = runs.children(id)
+  assert.equal(kids.length, 1, JSON.stringify(runs.get(id)!.error))
+  assert.equal(runs.get(kids[0].id)!.status, 'succeeded')
+  assert.match((runs.get(id)!.result as any).answer, /unknown_tool|tool_not_allowed|forbidden/)
+  assert.equal(app.store.load(app.dataset(app.project(pid), 'production')).get('p1')?.title, 'Hello', 'nothing was published')
+  const ev = app.activity.store.latest({ projectId: pid } as never, 50).find((e: any) => e.action === 'ai.run_delegated' && e.details?.runId === kids[0].id) as any
+  assert.ok(ev?.details?.narrowed?.some((x: string) => x.startsWith('content:publish')), JSON.stringify(ev?.details))
 
-  // Raised after it started: the child stops before its next step.
-  fake.script = [() => ({ calls: [delegate('writer', 'x')] }), () => ({ calls: [{ name: 'query', args: { query: 'count(*)' } }] }), (req) => ({ text: lastToolResult(req).error.code })]
+  // Raised after it started: the child stays capped to the parent before its next step.
+  fake.script = [() => ({ calls: [delegate('writer', 'x')] }), () => ({ calls: [{ name: 'query', args: { query: 'count(*)' } }] }), (req) => {
+    assert.ok(!req.tools!.some((t) => t.name === 'publish'), 'an editor under a contributor is offered no publish')
+    return { text: 'Counted.' }
+  }, (req) => ({ text: lastToolResult(req).answer })]
   const id2 = await start({ agent: 'researcher', task: 'Raise' })
   await runner.runToEnd(id2)
   const c2 = runs.children(id2)[0]
@@ -445,9 +455,9 @@ test('rights: a child never has more access than the parent agent (when it start
   const later = new AgentRunner(app)
   later.now = () => Date.now() + RUNNER.leaseMs + 5_000
   await later.execute(c2.id)
-  assert.deepEqual([runs.get(c2.id)!.status, runs.get(c2.id)!.error?.code], ['failed', 'ai_agent_exceeds_parent'])
+  assert.equal(runs.get(c2.id)!.status, 'succeeded', JSON.stringify(runs.get(c2.id)!.error))
   await settle()
-  assert.equal((runs.get(id2)!.result as any).answer, 'ai_agent_exceeds_parent')
+  assert.equal((runs.get(id2)!.result as any).answer, 'Counted.')
   assert.equal((await call('PUT', `${A}/writer`, { body: { role: 'contributor' } })).status, 200)
 
   // A child works at the lower autonomy of the two (an auto child under an approve parent asks like the parent).
@@ -539,4 +549,25 @@ test('emails: the tree summary names the delegated runs that did not finish (fai
     { agent: 'Writer', what: 'waited for an approval in Tasks when the run ended' },
   ])
   assert.equal(treeSummary(app, root, []), null, 'a run without delegations has no tree')
+})
+
+test('TES-551: a recipe\'s delegation reaches an existing agent with its slug and a higher role, which works within the delegating agent\'s access', async () => {
+  // The project has a "writer" with the editor role before the Editor in chief recipe (whose chief is a contributor).
+  assert.equal((await call('PUT', `${A}/writer`, { body: { role: 'editor' } })).status, 200)
+  const { installRecipe } = await import('../src/ai/recipes.ts')
+  const admin = app.identity.access({ kind: 'user', user: (await h.member('admin@recipe-deleg.test', 'admin')).user } as never, pid)
+  const r = installRecipe(app, admin, 'editor-in-chief')
+  assert.ok(r.agents.some((a) => a.slug === 'writer' && a.status === 'exists'))
+  assert.equal((await call('PUT', `${A}/editor-in-chief`, { body: { enabled: true } })).status, 200)
+  fake.script = [() => ({ calls: [delegate('writer', 'Write a draft post titled Recipes')] }), (req) => {
+    assert.ok(!req.tools!.some((t) => t.name === 'publish'), 'the editor works as a contributor here')
+    return { calls: [{ name: 'create_document', args: { type: 'post', document: { title: 'Recipes' } } }] }
+  }, () => ({ text: 'Draft written.' }), (req) => ({ text: lastToolResult(req).answer })]
+  const id = await start({ agent: 'editor-in-chief', task: 'A post about recipes' })
+  await settle()
+  const kids = runs.children(id)
+  assert.equal(kids.length, 1, JSON.stringify(runs.get(id)))
+  assert.equal(runs.get(kids[0].id)!.status, 'succeeded', JSON.stringify(runs.get(kids[0].id)!.error))
+  assert.deepEqual([runs.get(id)!.status, (runs.get(id)!.result as any).answer], ['succeeded', 'Draft written.'])
+  assert.equal((await call('PUT', `${A}/writer`, { body: { role: 'contributor' } })).status, 200)
 })

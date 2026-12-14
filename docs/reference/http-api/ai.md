@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # HTTP API: agents and AI actions
@@ -496,6 +496,7 @@ curl "$SEPARE/v1/projects/$PROJECT/ai/calls?range=yesterday&tz=Europe/Bratislava
 | PUT, DELETE | `/v1/auth/ai/instructions/:id` | S | the person | Change or delete one of your preferences. |
 | POST | `/v1/auth/ai/instructions/:id/accept`, `/reject` | S | the person | Accept (a signed-in person only) or reject a proposal for you. |
 | GET | `/v1/auth/ai/export` | S | the person | Your AI data as a JSON file. |
+| GET | `/v1/instance/users/:id/ai/preferences` | S, T | instance admin | `?reason=`: a person's preferences and proposals. Recorded as `user.ai_preferences_read`; the person sees it. |
 | POST | `/v1/projects/:pid/ai/prompt/preview` | S, T | `admin` | What a model receives on one surface, part by part. |
 | GET | `/v1/projects/:pid/ai/agents` | S, T | `content:read` | The project's AI agents. |
 | POST | `/v1/projects/:pid/ai/agents` | S, T | `admin` | Create a custom agent (`agents` module). |
@@ -506,7 +507,7 @@ curl "$SEPARE/v1/projects/$PROJECT/ai/calls?range=yesterday&tz=Europe/Bratislava
 | GET, PUT, DELETE | `/v1/organizations/:oid/ai/agent-templates/:id` | S, O | read: members; write: administrators | One template, by id or slug. |
 | GET | `/v1/projects/:pid/ai/agent-templates` | S, T | `admin` | The templates this project can copy. |
 | POST | `/v1/projects/:pid/ai/agents/from-template` | S, T | `admin` | Copy a template into the project as a custom agent. |
-| POST | `/v1/projects/:pid/ai/agents/:id/update-from-template` | S, T | `admin` | Take the template's current instructions into a copy. |
+| POST | `/v1/projects/:pid/ai/agents/:id/update-from-template` | S, T | `admin` | Take the template's current fields into a copy; the project's overrides stay. |
 | GET | `/v1/projects/:pid/ai/recipes`, `/v1/projects/:pid/ai/recipes/:id` | S, T | `admin` | The workflow recipes, with what the project has already. |
 | POST | `/v1/projects/:pid/ai/recipes/:id/install` | S, T | `admin` (and `automations:write`) | Install a recipe: its agents (off) and its automation (a draft). |
 | GET, POST | `/v1/projects/:pid/ai/agents/:id/goals` | S, T | `admin` | The standing goals of a custom agent (`agents` module). |
@@ -602,13 +603,20 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   - Project admins, and only a person: an agent credential or a token answers `403 ai_proposal_needs_person`.
   - `409 ai_instruction_not_pending` for an active instruction.
 - **POST `…/:id/reject`**: `{ reason? }` → `{ rejected: true, id, slug }`. Project admins (tokens too).
-- **GET `/v1/auth/ai/instructions`**: `{ instructions, proposals, limits: { perPerson, body, alwaysChars, proposalDays } }`. Also for a person's agent credential.
+- **GET `/v1/auth/ai/instructions`**: `{ instructions, proposals, adminReads, limits: { perPerson, body, alwaysChars, proposalDays } }`. Also for a person's agent credential. `adminReads`: the last 20 reads by instance admins, newest first, each `{ at, by, via, reason }` (`via`: the agent's credential when an agent read them).
+- **GET `/v1/instance/users/:id/ai/preferences?reason=`**: instance admins, also their personal agent token (MCP `read_user_ai_preferences`). Not while seeing Separe as another user. `reason` is 3 to 300 characters (`400 bad_request` with `details.field: "reason"`); `404 not_found` for an unknown user.
+
+  ```text
+  { user: { id, email, name }, instructions, proposals, adminReads }
+  ```
+
+  Each read is recorded as `user.ai_preferences_read` on the person (`details.reason`, `preferences`, `proposals`). Project and organization admins, tokens and the person themself get `403`.
 - **POST `/v1/auth/ai/instructions`**, **PUT `…/:id`**: the fields of an instruction (`title`, `body`, `appliesTo.surfaces`, `enabled`, `expiresAt`, `dryRun`). A signed-in person only (`403 forbidden` for an agent credential). `warnings` may hold `ai_preference_personal_data` and `ai_preference_unknown_host`: saved anyway. A PUT on a proposal answers `409 ai_instruction_pending` (accept it instead).
 - **DELETE `/v1/auth/ai/instructions/:id`**, **POST `…/:id/reject`**: also a person's agent credential. **POST `…/:id/accept`**: a signed-in person only.
 - **GET `/v1/auth/ai/export`**: a file (`Content-Disposition: attachment`). Recorded as `user.ai_data_exported`.
 
   ```text
-  { exportedAt, userId, preferences, proposals, proposed, feedback,
+  { exportedAt, userId, preferences, proposals, adminReads, proposed, feedback,
     threads: [{ id, projectId, dataset, title, messages: [{ role, content, createdAt }] }] }
   ```
 
@@ -749,12 +757,12 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 
   - The fields are an agent's (`slug`, `name`, `description`, `icon`, `role`, `tools`, `autonomy`, `requireApproval`, `budget`, `limits`, `instructions`) plus `instructionsLocked`. `scope`, `models` and `enabled` are set per project, on the copy (`400 invalid_ai_agent_template`).
   - At most 50 templates per organization (`409 ai_agent_template_limit`). A taken slug answers `409 ai_agent_template_slug_taken`.
-- **GET|PUT|DELETE `/v1/organizations/:oid/ai/agent-templates/:id`**: one template, by id or slug. A change is a new `version`; copies keep what they copied. `DELETE` (`?dryRun=true`) answers `{ deleted, copies }`: the copies stay as agents of their projects. Unknown: `404 ai_agent_template_not_found`.
+- **GET|PUT|DELETE `/v1/organizations/:oid/ai/agent-templates/:id`**: one template, by id or slug. A change is a new `version`; copies keep what they copied until a project admin updates them. `PUT` merges `limits` with the stored ones (one limit changes, the others stay). `DELETE` (`?dryRun=true`) answers `{ deleted, copies }`: the copies stay as agents of their projects. Unknown: `404 ai_agent_template_not_found`.
 - **GET `/v1/projects/:pid/ai/agent-templates`** (admin): the templates of the project's organization.
 - **POST `/v1/projects/:pid/ai/agents/from-template`** (admin): `{ template, slug?, name?, enabled?, dryRun? }` → `201 { agent, created, template }`.
   - The copy starts off unless `enabled: true`. Its role must stay within your access (`403 ai_agent_exceeds_owner`); its `template` names `templateId`, `organizationId`, `slug`, `version` and `locked`.
   - Change the rest (scope, limits, budget) on the agent afterwards.
-- **POST `/v1/projects/:pid/ai/agents/:id/update-from-template`** (admin, `{ dryRun? }`): takes the template's current instructions into the copy → `{ from, to, instructionsChanged, locked, changed, agent }`. A custom agent made in the project answers `409 ai_agent_not_from_template`.
+- **POST `/v1/projects/:pid/ai/agents/:id/update-from-template`** (admin, `{ take?, dryRun? }`): takes the template's current description, icon, role, tools, autonomy, ask-first list, budget, limits and instructions into the copy. A field the project changed since its copy (or last update) is kept unless `take` names it (`["budget", …]` or `"all"`); locked instructions are always taken → `{ from, to, locked, changes: [{ field, project, template, action: "take" | "keep", why }], taken, kept, instructionsChanged, changed, agent }` (the dry run's `agent` is the agent as it would be). The agent's own checks apply (`403 ai_agent_exceeds_owner`, `422 ai_autonomy_not_allowed`). A custom agent made in the project answers `409 ai_agent_not_from_template` ([the rule](../../guides/custom-agents.md#organization-templates)).
 - **Lock.** While a copy's template exists and has `instructionsLocked: true`, the copy's instructions change only with update from template. `PUT …/ai/agents/:id` with `instructions` and the instruction routes (change, delete, restore or `replaces` its `agent-instructions`) answer `409 ai_instruction_locked`. The project adds instructions of its own to the agent next to them.
 - Activity: `ai.agent_template_created`, `ai.agent_template_updated`, `ai.agent_template_deleted`, `ai.agent_template_copied`. MCP: `call_api` with these routes.
 
@@ -929,7 +937,7 @@ The routes:
 | GET | `/v1/projects/:pid/ai/feedback` | S, T | `admin` (`?thread=`: `content:read`) | The project's ratings, or yours in a thread. |
 | GET, POST | `/v1/projects/:pid/ai/evals/cases` | S, T | read: `content:read`; write: `admin` | Eval cases (`?agent=`). |
 | GET, PUT, DELETE | `/v1/projects/:pid/ai/evals/cases/:id` | S, T | read: `content:read`; write: `admin` | One case. |
-| POST | `/v1/projects/:pid/ai/evals/cases/from-run` | S, T | `admin` | `{ runId }`: a draft case from a run (nothing is saved). |
+| POST | `/v1/projects/:pid/ai/evals/cases/from-run` | S, T | `admin` | `{ runId }`: a draft case from a custom agent's run or your own assistant turn (nothing is saved). |
 | POST | `/v1/projects/:pid/ai/evals/run` | S, T | `admin` + `ai:use` | Start an eval run (`dryRun`: the estimate; else `confirm: true`). |
 | GET | `/v1/projects/:pid/ai/evals/runs` | S, T | `content:read` | Recent eval runs, newest first. |
 | GET | `/v1/projects/:pid/ai/evals/runs/:id` | S, T | `content:read` | One eval run with its results. |

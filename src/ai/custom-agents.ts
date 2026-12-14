@@ -335,7 +335,8 @@ export function customView(app: App, a: AgentProfile, viewer: Access) {
     credential: cred && can(viewer, 'admin') ? { id: cred.id, label: cred.label } : null,
     ...(a.kind === 'custom' ? { instructions: agentInstructions(app, a.id) } : {}),
     // TES-551 (M6): the organization template it was copied from; locked: its instructions are binding here.
-    ...(a.kind === 'custom' ? { template: a.template ? { ...a.template, locked: !!lockingTemplate(app, a.id) } : null } : {}),
+    // The base (what it last took, src/ai/agent-templates.ts) stays internal.
+    ...(a.kind === 'custom' ? { template: a.template ? { templateId: a.template.templateId, organizationId: a.template.organizationId, slug: a.template.slug, version: a.template.version, locked: !!lockingTemplate(app, a.id) } : null } : {}),
   }
 }
 
@@ -396,7 +397,7 @@ export function createAgent(app: App, access: Access, body: Record<string, unkno
 }
 
 /** Change a custom agent. Role, scope, autonomy or turning it on make the editor its owner. dryRun saves nothing. */
-export function updateCustomAgent(app: App, access: Access, a: AgentProfile, body: Record<string, unknown>, opts: { dryRun?: boolean } = {}) {
+export function updateCustomAgent(app: App, access: Access, a: AgentProfile, body: Record<string, unknown>, opts: { dryRun?: boolean; /** TES-551: an update from its organization template */ fromTemplate?: { slug: string; version: number } } = {}) {
   requireModule(app, 'agents', access.projectId)
   assertManager(access)
   const ref = principalRef(app, access, 'own')
@@ -432,7 +433,8 @@ export function updateCustomAgent(app: App, access: Access, a: AgentProfile, bod
   const saved = getAgent(app, a.projectId, a.id)
   saveVersion(app, saved, principalKey(access.principal))
   app.activity.record({ action: 'ai.agent_updated', category: 'settings', projectId: a.projectId, actor: access, target: { type: 'ai_agent', id: a.id, label: saved.name },
-    summary: `Changed the ${saved.name} agent (${changed.join(', ')})`, details: { agent: a.slug, fields: changed, enabled: saved.enabled, role: saved.role, autonomy: saved.autonomy, version: saved.version } })
+    summary: opts.fromTemplate ? `Updated the ${saved.name} agent from its organization template, version ${opts.fromTemplate.version} (${changed.join(', ')})` : `Changed the ${saved.name} agent (${changed.join(', ')})`,
+    details: { agent: a.slug, fields: changed, enabled: saved.enabled, role: saved.role, autonomy: saved.autonomy, version: saved.version, ...(opts.fromTemplate ? { template: opts.fromTemplate.slug, templateVersion: opts.fromTemplate.version } : {}) } })
   return { agent: customView(app, saved, access), changed }
 }
 

@@ -6,8 +6,11 @@
 //     after a restart, visible as a tree on the runs page and over the API. The parent waits (waiting.kind child_run)
 //     and is woken when the child ends; it checks again every DELEGATION.recheckMs in case a wake was lost.
 //   - The child runs with its own instructions, tools and limits, and never with more rights than the parent's run and
-//     the person it acts for: its credential must stay within the parent agent's and the starter's (checked when it
-//     starts and before every step), its autonomy is the lower of its own and the parent's, its ask-first list is its
+//     the person it acts for: it works with its own access capped to every agent's above it (capToAbove: the
+//     permissions all of them hold, the datasets all of them reach, every type scope of each; computed before every
+//     step, so a narrowed parent narrows the child at once). An agent with a higher role (an editor under a
+//     contributor) is not refused: it works as the lower one. The capped access must stay within the starter's
+//     (checked when it starts and before every step), its autonomy is the lower of its own and the parent's, its ask-first list is its
 //     own united with every ancestor's and the starter's policy, the fixed floor and the kill switches hold as for any
 //     run, a tainted parent taints the child and a tainted child taints the parent when its result comes back.
 //   - Limits (fixed in code; the agent's limits.maxDelegations lowers the fan-out per agent, 0 turns delegation off):
@@ -20,7 +23,7 @@ import type { App } from '../../server/context.ts'
 import type { Access } from '../../auth/permissions.ts'
 import type { Tool, ToolContext } from '../../mcp/registry.ts'
 import { ANN, registerToolProvider } from '../../mcp/registry.ts'
-import { inDatasetScope } from '../../auth/permissions.ts'
+import { inDatasetScope, intersectScope } from '../../auth/permissions.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
 import { moduleEnabled } from '../../modules.ts'
@@ -69,6 +72,23 @@ export function ancestorsOf(runs: { get(id: string): Run | null }, run: Run): Ru
     if (!p) break
     out.push(p)
     cur = p
+  }
+  return out
+}
+
+/**
+ * A delegated run's access (design §6.8: Access(parent run) ∩ child agent scope): its agent's credential capped to the
+ * access of every agent above it. null when an agent above is gone or has no credential (the run cannot go on).
+ * Writes still carry the child's own credential and name; only what they may do narrows.
+ */
+export function capToAbove(app: App, pid: string, acc: Access, above: Pick<Run, 'agentId'>[]): Access | null {
+  let out = acc
+  for (const r of above) {
+    const a = r.agentId ? agentOfProject(app, pid, r.agentId) : null
+    const outer = a ? agentAccess(app, a) : null
+    if (!outer) return null
+    out = { ...out, perms: new Set([...out.perms].filter((p) => outer.perms.has(p))), datasets: intersectScope(out.datasets, outer.datasets),
+      extraTypes: [...(out.extraTypes ?? []), outer.types, ...(outer.userTypes ? [outer.userTypes] : []), ...(outer.extraTypes ?? [])] }
   }
   return out
 }
@@ -143,20 +163,20 @@ export function startChild(app: App, host: DelegationHost, o: {
   if (!childAcc) throw new SepareError(409, 'ai_agent_credential_missing', `The ${agent.name} agent has no credential`, { hint: 'A project admin saves the agent again' })
   const op = ownerProblem(app, agent, childAcc)
   if (op) { pauseAgent(app, agent, op); throw new SepareError(403, 'ai_agent_disabled', `The ${agent.name} agent was turned off: ${op.message}`, { details: { agent: agent.slug }, hint: 'Delegate to another agent' }) }
-  // Never more rights than the parent's run and the person (or credential) it works for.
-  const overParent = beyond(app, pid, childAcc, o.parentAccess)
-  if (overParent.length) {
-    throw new SepareError(403, 'ai_agent_exceeds_parent', `The ${agent.name} agent can do more than you: ${overParent.join('; ')}`, { details: { agent: agent.slug, beyond: overParent },
-      hint: 'Delegate only to agents whose role, datasets and types are within yours; a project admin can narrow that agent' })
-  }
-  const overStarter = beyond(app, pid, childAcc, o.starterAccess)
+  // Never more rights than the parent's run and the person (or credential) it works for: the child works capped to the
+  // agents above it (a higher role works as the lower one), and that must stay within the starter's.
+  const chainAbove = [parent, ...ancestorsOf(runs, parent)]
+  const capped = capToAbove(app, pid, childAcc, chainAbove)
+  if (!capped) throw new SepareError(409, 'ai_agent_credential_missing', 'An agent above this run has no credential', { hint: 'A project admin saves that agent again' })
+  const narrowed = beyond(app, pid, childAcc, capped)
+  const overStarter = beyond(app, pid, capped, o.starterAccess)
   if (overStarter.length) {
     throw new SepareError(403, 'ai_agent_exceeds_starter', `The ${agent.name} agent can do more than whoever started this run: ${overStarter.join('; ')}`, { details: { agent: agent.slug, beyond: overStarter },
       hint: 'Delegate to an agent with less access, or do the task yourself' })
   }
   const dataset = args.dataset ?? parent.dataset ?? app.project(pid).settings.defaultDataset
   if (!app.admin.dataset(pid, dataset)) throw new SepareError(404, 'not_found', `Dataset ${dataset} not found`, { hint: 'Leave dataset out to work in your own' })
-  if (!inDatasetScope(childAcc, dataset) || !inDatasetScope(o.parentAccess, dataset)) {
+  if (!inDatasetScope(capped, dataset) || !inDatasetScope(o.parentAccess, dataset)) {
     throw new SepareError(403, 'forbidden', `The ${agent.name} agent or you cannot work in dataset ${dataset}`, { details: { required: `dataset:${dataset}` }, hint: 'Leave dataset out to work in your own' })
   }
   // The slice: what the parent has left (its reservation minus its own spend and what its children hold).
@@ -179,7 +199,7 @@ export function startChild(app: App, host: DelegationHost, o: {
   // A tainted parent taints the child: its task was written after reading the untrusted input.
   if (parent.tainted || runs.get(parent.id)?.tainted) recordTaint(runs, child.id, { tool: parent.id, reason: 'parent_run' })
   app.activity.record({ action: 'ai.run_delegated', category: 'agents', projectId: pid, dataset, actor: { ...o.parentAccess }, target: { type: 'ai_run', id: child.id, label: agent.name },
-    summary: `The ${parentAgent.name} agent handed a task to the ${agent.name} agent`, details: { runId: child.id, parentRunId: parent.id, rootRunId: rootId, depth: child.depth, agent: agent.slug, from: parentAgent.slug, budgetUsd: slice, dryRun: child.dryRun } })
+    summary: `The ${parentAgent.name} agent handed a task to the ${agent.name} agent`, details: { runId: child.id, parentRunId: parent.id, rootRunId: rootId, depth: child.depth, agent: agent.slug, from: parentAgent.slug, budgetUsd: slice, dryRun: child.dryRun, ...(narrowed.length ? { narrowed } : {}) } })
   host.kick()
   return child
 }
@@ -221,7 +241,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
   return [{
     name: DELEGATE_TOOL, toolset: 'ai', title: 'Delegate to an agent', group: 'delegation', module: 'agents', perm: 'content:read', surfaces: ['agent_run'], maxResultChars: DELEGATION.maxAnswerChars + 1_000,
     annotations: { title: 'Delegate to an agent', ...ANN.write },
-    description: `Hand a bounded task to another AI agent of this project and wait for its report: it works with its own instructions and tools, never with more access than you, and its report comes back as this tool's result (not its transcript). ` +
+    description: `Hand a bounded task to another AI agent of this project and wait for its report: it works with its own instructions and tools, never with more access than you (an agent with more works within yours), and its report comes back as this tool's result (not its transcript). ` +
       `Agents: ${list}. Write a self-contained task (what to do, which documents, what to report back); the other agent does not see your conversation. ` +
       `It spends a slice of your run's budget (budgetUsd, default what its limits and your budget allow; the unspent part comes back). At most ${self.limits.maxDelegations ?? DELEGATION.maxChildren} delegations per run and ${DELEGATION.maxDepth} levels deep; an agent never delegates back up.`,
     inputSchema: { type: 'object', additionalProperties: false, required: ['agent', 'task'], properties: {

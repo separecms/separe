@@ -107,6 +107,8 @@ test('update from template: the copy keeps its text until a project admin takes 
   assert.equal((await call('GET', `${A}/brand-writer`, as(admin))).json.agent.instructions, TEMPLATE.instructions, 'a copy, not a link')
   const dry = await call('POST', `${A}/brand-writer/update-from-template`, { body: { dryRun: true }, ...as(admin) })
   assert.deepEqual([dry.status, dry.json.from, dry.json.to, dry.json.instructionsChanged], [200, 1, 2, true])
+  // The project changed the description and a limit: overrides it keeps; the locked instructions are taken.
+  assert.deepEqual(dry.json.changes.map((x: any) => `${x.field}:${x.action}:${x.why}`).sort(), ['description:keep:project_override', 'instructions:take:locked', 'limits:keep:project_override'])
   assert.equal((await call('POST', `${A}/brand-writer/update-from-template`, { body: {}, ...as(editor) })).status, 403)
   const done = await call('POST', `${A}/brand-writer/update-from-template`, { body: {}, ...as(admin) })
   assert.equal(done.status, 200, done.text)
@@ -124,6 +126,44 @@ test('update from template: the copy keeps its text until a project admin takes 
   assert.equal((await call('PUT', `${A}/brand-writer`, { body: { instructions: 'Free now.' }, ...as(admin) })).status, 200)
   assert.equal((await call('GET', `${A}/brand-writer`, as(admin))).json.agent.template.locked, false)
   assert.equal((await call('POST', `${A}/brand-writer/update-from-template`, { body: {}, ...as(admin) })).json.error.code, 'ai_agent_template_not_found')
+})
+
+test('update from template takes role, tools, autonomy, ask-first list, budget and limits; the project\'s own changes stay unless taken', async () => {
+  const body = { slug: 'fact-checker', name: 'Fact checker', role: 'viewer', tools: { toolsets: ['core'] }, requireApproval: ['content.publish'], budget: { limitUsd: 2, period: 'day' },
+    limits: { maxRunUsd: 0.2, maxSteps: 6 }, instructions: 'Check facts.', instructionsLocked: false }
+  assert.equal((await call('POST', T, { body, ...as(orgAdmin) })).status, 201)
+  assert.equal((await call('POST', `${A}/from-template`, { body: { template: 'fact-checker' }, ...as(admin) })).status, 201)
+  // The project lowers the budget (its override).
+  assert.equal((await call('PUT', `${A}/fact-checker`, { body: { budget: { limitUsd: 1, period: 'day' } }, ...as(admin) })).status, 200)
+  // The organization changes role, tools, autonomy, the ask-first list, the budget, a limit and the (unlocked) instructions.
+  const up = await call('PUT', `${T}/fact-checker`, { body: { role: 'contributor', tools: { toolsets: ['core', 'releases'], deny: ['publish'] }, autonomy: 'suggest', requireApproval: ['content.publish', 'media'],
+    budget: { limitUsd: 3, period: 'week' }, limits: { maxSteps: 8 }, instructions: 'Check facts and sources.' }, ...as(orgAdmin) })
+  assert.equal(up.status, 200, up.text)
+  const dry = await call('POST', `${A}/fact-checker/update-from-template`, { body: { dryRun: true }, ...as(admin) })
+  assert.equal(dry.status, 200, dry.text)
+  const plan = Object.fromEntries(dry.json.changes.map((x: any) => [x.field, `${x.action}:${x.why}`]))
+  assert.deepEqual(plan, { role: 'take:template_changed', tools: 'take:template_changed', autonomy: 'take:template_changed', requireApproval: 'take:template_changed',
+    budget: 'keep:project_override', limits: 'take:template_changed', instructions: 'take:template_changed' })
+  assert.equal(dry.json.agent.role, 'contributor', 'the dry run shows the agent as it would be')
+  assert.equal((await call('GET', `${A}/fact-checker`, as(admin))).json.agent.role, 'viewer', 'a dry run changes nothing')
+  assert.equal((await call('POST', `${A}/fact-checker/update-from-template`, { body: { take: ['nope'] }, ...as(admin) })).status, 400)
+  const done = await call('POST', `${A}/fact-checker/update-from-template`, { body: {}, ...as(admin) })
+  assert.equal(done.status, 200, done.text)
+  const a = done.json.agent
+  assert.deepEqual([a.role, a.tools, a.autonomy, a.requireApproval, a.budget, a.limits.maxSteps, a.limits.maxRunUsd, a.instructions, a.template.version],
+    ['contributor', { toolsets: ['core', 'releases'], deny: ['publish'] }, 'suggest', ['content.publish', 'media'], { limitUsd: 1, period: 'day' }, 8, 0.2, 'Check facts and sources.', 2])
+  assert.equal(a.template.base, undefined, 'what it last took stays internal')
+  // The kept budget stays an override at the next version; take names it to follow the template after all.
+  assert.equal((await call('PUT', `${T}/fact-checker`, { body: { description: 'Checks facts' }, ...as(orgAdmin) })).status, 200)
+  const next = await call('POST', `${A}/fact-checker/update-from-template`, { body: { dryRun: true }, ...as(admin) })
+  assert.deepEqual(next.json.kept, ['budget'])
+  const taken = await call('POST', `${A}/fact-checker/update-from-template`, { body: { take: ['budget'] }, ...as(admin) })
+  assert.equal(taken.status, 200, taken.text)
+  assert.deepEqual([taken.json.agent.budget, taken.json.agent.description], [{ limitUsd: 3, period: 'week' }, 'Checks facts'])
+  // Only project admins update, never an agent's own credential.
+  assert.equal((await call('POST', `${A}/fact-checker/update-from-template`, { body: { dryRun: true }, ...as(editor) })).status, 403)
+  const acts = app.activity.store.latest({ projectId: pid } as never, 50).filter((e: any) => e.action === 'ai.agent_updated' && e.details?.template === 'fact-checker')
+  assert.ok(acts.length >= 2, 'the updates are in the activity log')
 })
 
 test('the agent path (call_api); the module off hides templates', async () => {
