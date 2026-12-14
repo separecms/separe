@@ -282,10 +282,10 @@ test('a channel that keeps failing pauses itself, with an activity entry; resumi
 })
 
 test('SMS through Twilio and Vonage: E.164 numbers, the daily cap', async () => {
-  const bad = await call('POST', `${P}/notification-channels`, { body: { name: 'Phones', kind: 'sms', provider: 'twilio', numbers: ['0900 123 456'], from: '+15005550006', accountSid: `AC${'a'.repeat(32)}`, authToken: 'tok' } })
+  const bad = await call('POST', `${P}/notification-channels`, { body: { name: 'Phones', kind: 'sms', provider: 'twilio', numbers: ['0900 123 456'], sender: '+15005550006', accountSid: `AC${'a'.repeat(32)}`, authToken: 'tok' } })
   assert.equal(bad.status, 422)
   assert.match(bad.json.error.message, /E\.164/)
-  const tw = await call('POST', `${P}/notification-channels`, { body: { name: 'Phones', kind: 'sms', provider: 'twilio', numbers: ['+421 900 123 456', '+421900000001'], from: '+15005550006', accountSid: `AC${'a'.repeat(32)}`, authToken: 'tok-123', dailyCap: 3 } })
+  const tw = await call('POST', `${P}/notification-channels`, { body: { name: 'Phones', kind: 'sms', provider: 'twilio', numbers: ['+421 900 123 456', '+421900000001'], sender: '+15005550006', accountSid: `AC${'a'.repeat(32)}`, authToken: 'tok-123', dailyCap: 3 } })
   assert.equal(tw.status, 201, tw.text)
   assert.doesNotMatch(tw.text, /tok-123/)
   take()
@@ -301,7 +301,7 @@ test('SMS through Twilio and Vonage: E.164 numbers, the daily cap', async () => 
   assert.equal(t2.json.ok, false)
   assert.match(t2.json.error, /sms_daily_cap/)
 
-  const vo = await call('POST', `${P}/notification-channels`, { body: { name: 'Vonage', kind: 'sms', provider: 'vonage', numbers: ['+421900123456'], from: 'Separe', apiKey: 'abc123', apiSecret: 'sec' } })
+  const vo = await call('POST', `${P}/notification-channels`, { body: { name: 'Vonage', kind: 'sms', provider: 'vonage', numbers: ['+421900123456'], sender: 'Separe', apiKey: 'abc123', apiSecret: 'sec' } })
   assert.equal(vo.status, 201, vo.text)
   take()
   const v = await call('POST', `${P}/notification-channels/${vo.json.channel.id}/test`)
@@ -310,9 +310,9 @@ test('SMS through Twilio and Vonage: E.164 numbers, the daily cap', async () => 
 })
 
 test('email: typed-in addresses go through the email pipeline', async () => {
-  const bad = await call('POST', `${P}/notification-channels`, { body: { name: 'Mail', kind: 'email', to: ['nope'] } })
+  const bad = await call('POST', `${P}/notification-channels`, { body: { name: 'Mail', kind: 'email', addresses: ['nope'] } })
   assert.equal(bad.status, 422)
-  const m = await call('POST', `${P}/notification-channels`, { body: { name: 'Mail', kind: 'email', to: ['web-team@example.org'] } })
+  const m = await call('POST', `${P}/notification-channels`, { body: { name: 'Mail', kind: 'email', addresses: ['web-team@example.org'] } })
   assert.equal(m.status, 201, m.text)
   await call('POST', `${P}/notification-channels/${m.json.channel.id}/test`)
   const row = app.admin.db.prepare("SELECT source, recipients FROM email_messages WHERE source = 'channel'").get() as any

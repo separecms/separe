@@ -91,12 +91,12 @@ export function checkChannel(b: ChannelInput, prev: Channel | null, o: { allowHt
     if (host && CHAT_HOSTS[format] && !CHAT_HOSTS[format]!.test(host)) warnings.push(`The URL's host ${host} is not where ${FORMAT_TITLES[format]} webhooks live; check that the format matches the URL`)
     if (format === 'json' && (!prev?.secrets.signingSecret || b.rotateSecret === true)) { newSigningSecret = `whsec_${randomSecret(24)}`; changes.signingSecret = newSigningSecret }
   } else if (kind === 'email') {
-    const to = keep('to')
-    const list = Array.isArray(to) ? [...new Set(to.map((x) => String(x ?? '').trim().toLowerCase()).filter(Boolean))] : []
-    if (!list.length || list.length > MAX_EMAILS) throw bad(`to is a list of 1 to ${MAX_EMAILS} email addresses`, 'Type the addresses that get these messages, e.g. ["web-team@example.org"]')
+    const addresses = keep('addresses')
+    const list = Array.isArray(addresses) ? [...new Set(addresses.map((x) => String(x ?? '').trim().toLowerCase()).filter(Boolean))] : []
+    if (!list.length || list.length > MAX_EMAILS) throw bad(`addresses is a list of 1 to ${MAX_EMAILS} email addresses`, 'Type the addresses that get these messages, e.g. ["web-team@example.org"]')
     const wrong = list.find((x) => !isEmail(x))
     if (wrong) throw bad(`Not an email address: ${wrong}`, 'Fix or remove that address')
-    config.to = list
+    config.addresses = list
   } else {
     const provider = keep('provider') as SmsProvider
     if (!(SMS_PROVIDERS as readonly string[]).includes(provider)) throw bad(`provider must be one of ${SMS_PROVIDERS.join(', ')}`, Object.entries(SMS_TITLES).map(([k, t]) => `${k}: ${t}`).join(', '), { providers: SMS_PROVIDERS })
@@ -108,10 +108,10 @@ export function checkChannel(b: ChannelInput, prev: Channel | null, o: { allowHt
     const wrong = list.find((x) => !E164.test(x))
     if (wrong) throw bad(`Not a phone number in E.164: ${wrong}`, 'A plus, the country code and the number: +421900123456')
     config.numbers = list
-    const from = String(keep('from') ?? '').trim()
-    if (provider !== 'http' || from) {
-      if (!SENDER.test(from)) throw bad('from is the sender: a number in E.164, an alphanumeric sender id of up to 11 characters, or (Twilio) a Messaging Service SID', 'e.g. "+15005550006" or "Separe"')
-      config.from = from
+    const sender = String(keep('sender') ?? '').trim()
+    if (provider !== 'http' || sender) {
+      if (!SENDER.test(sender)) throw bad('sender is: a number in E.164, an alphanumeric sender id of up to 11 characters, or (Twilio) a Messaging Service SID', 'e.g. "+15005550006" or "Separe"')
+      config.sender = sender
     }
     const cap = keep('dailyCap')
     const n = cap === undefined || cap === null ? DEFAULT_DAILY_CAP : Number(cap)
@@ -170,7 +170,7 @@ export function channelView(c: Channel, extra: { smsToday?: number; usedBy?: { i
   const secrets = Object.fromEntries(secretKeysOf(c.kind, c.config).map((k) => [k, secretState(c.secrets, k)]))
   return {
     id: c.id, level: c.level, organizationId: c.organizationId, projectId: c.projectId, name: c.name, kind: c.kind, config: c.config,
-    target: c.kind === 'webhook' ? (url ? `${new URL(url).origin}/…` : null) : c.kind === 'email' ? (c.config.to ?? []).join(', ') : c.config.provider ? `${SMS_TITLES[c.config.provider]}: ${(c.config.numbers ?? []).length} number${(c.config.numbers ?? []).length === 1 ? '' : 's'}` : null,
+    target: c.kind === 'webhook' ? (url ? `${new URL(url).origin}/…` : null) : c.kind === 'email' ? (c.config.addresses ?? []).join(', ') : c.config.provider ? `${SMS_TITLES[c.config.provider]}: ${(c.config.numbers ?? []).length} number${(c.config.numbers ?? []).length === 1 ? '' : 's'}` : null,
     secrets, enabled: c.enabled, state: channelState(c), pausedAt: c.pausedAt, pausedReason: c.pausedReason, consecutiveFailures: c.consecutiveFailures,
     lastSentAt: c.lastSentAt, lastFailedAt: c.lastFailedAt, lastError: c.lastError, createdAt: c.createdAt, updatedAt: c.updatedAt,
     ...(extra.smsToday !== undefined ? { smsToday: extra.smsToday } : {}), ...(extra.usedBy ? { usedBy: extra.usedBy } : {}),

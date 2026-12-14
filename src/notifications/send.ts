@@ -81,7 +81,7 @@ async function sendEmail(ctx: SendContext, c: Channel, d: Delivery): Promise<Att
   const brand = c.projectId ? email.brand(c.projectId) : undefined
   const failed: string[] = []
   let sent = 0
-  for (const to of c.config.to ?? []) {
+  for (const to of c.config.addresses ?? []) {
     const msg = channelNotificationEmail({ to, title: d.message.title, text: d.message.text, url: d.message.url, more: d.message.more,
       list: d.message.lines.map((l, i) => ({ label: `${i + 1}`, text: l.text, url: l.url })), rule: ctx.ruleName ?? 'Send a test', where: ctx.where, manageUrl: ctx.manageUrl, brand })
     try {
@@ -120,14 +120,14 @@ async function smsOne(c: Channel, to: string, text: string, d: Delivery, allowPr
   if (p === 'twilio') {
     const token = safeOpen(c.secrets, 'authToken')
     if (!token) return { ok: false, error: 'The Twilio auth token cannot be read: enter it again', permanent: true }
-    const form = new URLSearchParams({ To: to, Body: text, ...(c.config.from!.startsWith('MG') ? { MessagingServiceSid: c.config.from! } : { From: c.config.from! }) })
+    const form = new URLSearchParams({ To: to, Body: text, ...(c.config.sender!.startsWith('MG') ? { MessagingServiceSid: c.config.sender! } : { From: c.config.sender! }) })
     return post(`${API.twilio}/2010-04-01/Accounts/${c.config.accountSid}/Messages.json`, form.toString(),
       { 'content-type': 'application/x-www-form-urlencoded', authorization: `Basic ${Buffer.from(`${c.config.accountSid}:${token}`).toString('base64')}` }, allowPrivate)
   }
   if (p === 'vonage') {
     const secret = safeOpen(c.secrets, 'apiSecret')
     if (!secret) return { ok: false, error: 'The Vonage API secret cannot be read: enter it again', permanent: true }
-    const form = new URLSearchParams({ api_key: c.config.apiKey!, api_secret: secret, from: c.config.from!, to: to.slice(1), text })
+    const form = new URLSearchParams({ api_key: c.config.apiKey!, api_secret: secret, from: c.config.sender!, to: to.slice(1), text })
     const r = await post(`${API.vonage}/sms/json`, form.toString(), { 'content-type': 'application/x-www-form-urlencoded' }, allowPrivate)
     if (!r.ok) return r
     // Vonage answers 200 with a status per message part: "0" is accepted.
@@ -140,7 +140,7 @@ async function smsOne(c: Channel, to: string, text: string, d: Delivery, allowPr
   }
   const url = safeOpen(c.secrets, 'url')
   if (!url) return { ok: false, error: 'The gateway URL cannot be read: paste it again', permanent: true }
-  const body = JSON.stringify({ to, from: c.config.from ?? null, text, id: d.id, test: d.test })
+  const body = JSON.stringify({ to, from: c.config.sender ?? null, text, id: d.id, test: d.test })
   const token = safeOpen(c.secrets, 'token')
   const secret = safeOpen(c.secrets, 'signingSecret')
   return post(url, body, { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(secret ? { 'separe-signature': signBody(secret, body) } : {}), 'separe-delivery-id': d.id }, allowPrivate)

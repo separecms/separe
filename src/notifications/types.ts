@@ -22,11 +22,11 @@ export interface ChannelConfig {
   /** webhook */
   format?: WebhookFormat
   /** email: the addresses */
-  to?: string[]
+  addresses?: string[]
   /** sms */
   provider?: SmsProvider
   /** sms: the sender (an E.164 number or an alphanumeric sender id; Twilio: or a Messaging Service SID MG…) */
-  from?: string
+  sender?: string
   /** sms: the numbers in E.164 (+421…) */
   numbers?: string[]
   /** sms: the most messages a day (UTC), each number counts */
