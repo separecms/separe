@@ -2,6 +2,8 @@
 // A goal is a plain statement with a check that finds the documents missing it. Goals are dry runs: a check (on a
 // schedule, after events, or Check now) writes a report and changes nothing; "Run the fixes as proposals" starts a run
 // at autonomy suggest whose changes wait in Tasks. New goals are off (checked only on demand).
+// TES-773: a goal's mode (Report only, Propose fixes, Fix) says what an automatic check does with what it finds; the
+// row names it, and a report says when its mode did not start the fixes.
 // API: lib/ai-agents.ts goalsApi (…/ai/agents/:id/goals).
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router'
@@ -17,8 +19,8 @@ import { browserZone } from '@/lib/time'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import {
-  GOAL_CHECK_HINT, GOAL_CHECK_LABEL, GOAL_EVENT_LABEL, GOAL_TRIGGER_LABEL, goalKeys, goalsApi,
-  type AgentView, type Goal, type GoalCheckKind, type GoalEvent, type GoalInput, type GoalReport, type GoalReportSummary, type GoalSchedule,
+  GOAL_CHECK_HINT, GOAL_CHECK_LABEL, GOAL_EVENT_LABEL, GOAL_MODE_HINT, GOAL_MODE_LABEL, GOAL_TRIGGER_LABEL, goalKeys, goalsApi,
+  type AgentView, type Goal, type GoalCheckKind, type GoalEvent, type GoalMode, type GoalInput, type GoalReport, type GoalReportSummary, type GoalSchedule,
 } from '@/lib/ai-agents'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -94,7 +96,7 @@ export function StandingGoals({ agent }: { agent: AgentView }) {
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <h2 id="agent-goals-title" className="flex items-center gap-2 text-base font-semibold"><Target className="size-4 text-muted-foreground" aria-hidden />Standing goals</h2>
-          <p className="text-sm text-muted-foreground">What this agent keeps true. Each check is a dry run: it lists the documents that miss a goal and what the agent would do, and changes nothing. You decide when the fixes run; every change then waits in Tasks.</p>
+          <p className="text-sm text-muted-foreground">What this agent keeps true. A check lists the documents that miss a goal and what the agent would do. Each goal’s mode says whether you start the fixes or the agent does after an automatic check.</p>
         </div>
         {canWrite && !!q.data?.goals.length && (
           <Button size="sm" variant="outline" onClick={() => setEditing('new')} disabled={full} title={full ? `An agent has at most ${q.data.max} goals` : undefined} data-testid="goal-new"><Plus />New goal</Button>
@@ -137,6 +139,7 @@ function GoalRow({ goal: g, canWrite, onEdit, onReport, onChanged }: { goal: Goa
             <span className="text-sm font-medium [overflow-wrap:anywhere]" data-testid="goal-title">{g.title}</span>
             <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">{GOAL_CHECK_LABEL[g.check.kind]}</Badge>
             {!g.enabled && <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground">Off</Badge>}
+            <Badge variant={g.mode === 'dry_run' ? 'outline' : 'secondary'} className="h-5 px-1.5 text-[11px] font-normal" title={GOAL_MODE_HINT[g.mode ?? 'dry_run']} data-testid="goal-mode">{GOAL_MODE_LABEL[g.mode ?? 'dry_run']}</Badge>
           </div>
           <p className="text-xs text-muted-foreground" data-testid="goal-when">
             {g.enabled ? (when ? `Checked ${when.charAt(0).toLowerCase()}${when.slice(1)}` : 'Checked only on demand') : 'Off: checked only on demand'}
@@ -181,14 +184,14 @@ function LastReport({ report: r, onOpen }: { report: GoalReportSummary | null; o
 }
 
 // ------------------------------------------------------------------------------------------------ add and edit
-interface Draft { title: string; kind: GoalCheckKind; filter: string; types: string[]; fix: string; dataset: string; preset: SchedulePreset; cron: string; zone: string; events: GoalEvent[]; enabled: boolean }
+interface Draft { title: string; kind: GoalCheckKind; filter: string; types: string[]; fix: string; dataset: string; preset: SchedulePreset; cron: string; zone: string; events: GoalEvent[]; enabled: boolean; mode: GoalMode }
 const DEFAULT_DATASET = '__default'
 function draftOf(g: Goal | null): Draft {
-  if (!g) return { title: '', kind: 'query', filter: '', types: [], fix: '', dataset: DEFAULT_DATASET, preset: 'none', cron: '0 7 * * 1-5', zone: browserZone(), events: [], enabled: false }
+  if (!g) return { title: '', kind: 'query', filter: '', types: [], fix: '', dataset: DEFAULT_DATASET, preset: 'none', cron: '0 7 * * 1-5', zone: browserZone(), events: [], enabled: false, mode: 'dry_run' }
   const preset = presetOf(g.schedule)
   return {
     title: g.title, kind: g.check.kind, filter: g.check.kind === 'query' ? g.check.filter : '', types: g.check.types ?? [], fix: g.fix, dataset: g.dataset ?? DEFAULT_DATASET,
-    preset, cron: g.schedule?.cron ?? '0 7 * * 1-5', zone: g.schedule?.timezone ?? browserZone(), events: g.events, enabled: g.enabled,
+    preset, cron: g.schedule?.cron ?? '0 7 * * 1-5', zone: g.schedule?.timezone ?? browserZone(), events: g.events, enabled: g.enabled, mode: g.mode ?? 'dry_run',
   }
 }
 function inputOf(d: Draft): GoalInput {
@@ -197,7 +200,7 @@ function inputOf(d: Draft): GoalInput {
     : { cron: d.preset === 'custom' ? d.cron.trim() : PRESET_CRON[d.preset]!, timezone: d.zone }
   return {
     title: d.title.trim(), check: d.kind === 'query' ? { kind: 'query', filter: d.filter.trim(), ...(types ? { types } : {}) } : { kind: d.kind, ...(types ? { types } : {}) },
-    fix: d.fix.trim(), dataset: d.dataset === DEFAULT_DATASET ? null : d.dataset, schedule, events: d.events, enabled: d.enabled,
+    fix: d.fix.trim(), dataset: d.dataset === DEFAULT_DATASET ? null : d.dataset, schedule, events: d.events, enabled: d.enabled, mode: d.mode,
   }
 }
 
@@ -332,6 +335,14 @@ function GoalDialog({ agent, goal, onClose, onSaved }: { agent: AgentView; goal:
                   <span className="block text-xs text-muted-foreground">On its schedule and after its events, while the agent is on. Off: only when you click Check now.</span>
                 </span>
               </label>
+              <div className="space-y-1.5">
+                <Label htmlFor={`${id}-mode`}>After an automatic check</Label>
+                <Select value={d.mode} onValueChange={(v) => set({ mode: v as GoalMode })}>
+                  <SelectTrigger id={`${id}-mode`} className="w-full" data-testid="goal-mode-select"><SelectValue /></SelectTrigger>
+                  <SelectContent position="popper">{(['dry_run', 'propose', 'act'] as const).map((m) => <SelectItem key={m} value={m}>{GOAL_MODE_LABEL[m]}</SelectItem>)}</SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">{GOAL_MODE_HINT[d.mode]}{d.mode !== 'dry_run' ? ' The runs start as you: one at a time, within the agent’s budget and limits.' : ''}</p>
+              </div>
             </fieldset>
             {error != null && !field && <ActionError error={error} title="The goal was not saved" />}
           </div>

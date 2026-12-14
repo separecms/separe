@@ -89,7 +89,7 @@ export function instanceAgent(): AgentProfile {
   const now = new Date(0).toISOString()
   return { id: 'assistant', projectId: '', slug: 'assistant', name: 'Assistant', description: 'The Studio assistant outside projects', icon: null, kind: 'assistant', enabled: true,
     identity: 'delegated', credentialId: null, tools: { toolsets: ['assistant'] }, scope: {}, models: null, autonomy: 'suggest', requireApproval: [], budget: null, limits: ASSISTANT_LIMITS,
-    version: 1, createdAt: now, updatedAt: now, role: null, ownerId: null, paused: null, template: null }
+    version: 1, createdAt: now, updatedAt: now, role: null, ownerId: null, paused: null, template: null, trust: {}, quietHours: null }
 }
 
 /** May this person use the assistant outside projects? Its model, profile and their role, or throws (with a hint). */

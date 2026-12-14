@@ -27,6 +27,8 @@ export interface AgentView {
   role: AgentRole | null; paused: { code: string; message: string; at: string } | null
   owner: { kind: string; id: string | null; label: string } | null; credential: { id: string; label: string } | null
   instructions?: string
+  /** TES-773: how it acts per action, and the hours automatic runs wait. */
+  trust?: Record<string, TrustLevel>; quietHours?: QuietHours | null
   /** GET …/agents/:id, custom agents: the spend in the budget period. */
   spend?: AgentSpend
   /** TES-713, GET …/agents/:id of a custom agent: tools offered to its runs, the cap, and the tools cut beyond it (by name). */
@@ -56,6 +58,25 @@ export interface AgentInput {
   slug?: string; name: string; description: string; enabled: boolean; role: AgentRole; instructions: string
   tools: AgentTools; scope: AgentScope; autonomy: Autonomy; requireApproval: string[]
   budget: { limitUsd: number; period: BudgetPeriod } | null; limits: AgentLimits
+  /** TES-773 */ trust?: Record<string, TrustLevel>; quietHours?: QuietHours | null
+}
+export type TrustLevel = 'propose' | 'notify' | 'silent'
+export interface QuietHours { from: string; to: string; timezone: string }
+/** TES-773: the actions the agent page sets trust for (policy entries), and what each choice means. */
+export const TRUST_ACTIONS: { entry: string; label: string }[] = [
+  { entry: 'content.write', label: 'Edit drafts' },
+  { entry: 'content.publish', label: 'Publish and unpublish' },
+  { entry: 'media', label: 'Upload and change media' },
+  { entry: 'automations', label: 'Run automations' },
+]
+export type TrustChoice = 'default' | 'ask' | TrustLevel
+export const TRUST_CHOICE_LABEL: Record<TrustChoice, string> = { default: 'As its autonomy says', ask: 'Ask a person first', propose: 'Propose', notify: 'Act and notify', silent: 'Act silently' }
+export const TRUST_CHOICE_HINT: Record<TrustChoice, string> = {
+  default: 'Follows the autonomy above.',
+  ask: 'Each call waits in Tasks for a person.',
+  propose: 'Each change becomes a proposal a person applies.',
+  notify: 'It acts and tells the person who started the run.',
+  silent: 'It acts. The run and the activity log still show it.',
 }
 
 export type RunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
@@ -72,6 +93,23 @@ export interface RunListItem {
   documents?: string[]
   /** TES-772: with report=1, its report line. */
   report?: RunReportLine
+  /** TES-772: a replay: the run it replays, and what it changed (mode, model, instructions). */
+  replayOf?: string | null; origin?: RunOrigin | null
+}
+export type ReplayMode = 'dry_run' | 'proposals' | 'live'
+export type RunOrigin = { kind: 'replay'; runId: string; mode: ReplayMode; model?: { provider: string; model: string } | null; instructions?: string | null; dropped?: string[] }
+  | { kind: 'goal'; goalId: string; reportId: string; mode: 'propose' | 'act' }
+export interface ReplayOptions {
+  run: { id: string; status: RunStatus; task: string; dataset: string | null; documents: string[]; model: string | null }
+  agent: { id: string; slug: string; name: string; enabled: boolean } | null
+  instructions: string; modes: ReplayMode[]; defaultMode: ReplayMode
+  models: { key: string; provider: string; model: string; role: string }[]
+}
+export const REPLAY_MODE_LABEL: Record<ReplayMode, string> = { dry_run: 'Dry run', proposals: 'Proposals', live: 'Live' }
+export const REPLAY_MODE_HINT: Record<ReplayMode, string> = {
+  dry_run: 'Changes are only checked. Nothing is written.',
+  proposals: 'Every change waits in Tasks as a proposal.',
+  live: 'It works as the run did: it writes what its autonomy allows.',
 }
 /** TES-772: how a run ended for a person, and one plain line of what it did. */
 export type ReportOutcome = 'working' | 'done' | 'review' | 'failed' | 'nothing'
@@ -91,6 +129,8 @@ export interface RunStepRow {
   /** TES-772: the one-line result, what it worked on, whether it only read, the run a delegation started; a model call's cost and tokens. */
   summary?: string | null; target?: string | null; /** TES-772: the document id when `target` is its title */ targetId?: string; read?: boolean; childRunId?: string | null
   costUsd?: number | null; tokens?: { in: number; out: number; cached: number }
+  /** TES-772: the documents this step wrote, and how many of them were reverted (revert per step). */
+  wrote?: number; reverted?: number
 }
 export interface RunApprovalRow {
   id: string; tool: string; args: unknown; reason: string; summary?: string; status: 'pending' | 'approved' | 'rejected' | 'used' | 'expired' | 'cancelled'
@@ -98,10 +138,11 @@ export interface RunApprovalRow {
 }
 export interface RunWriteRow { dataset: string; documentId: string; type: string | null; lastRev: string | null; firstTx: string; lastTx: string; writes: number; created: boolean }
 export interface RunChild extends RunListItem { treeCostUsd: number }
-export interface RunDetail { run: RunDetailRun; steps: RunStepRow[]; /** TES-772 */ report?: RunReport; approvals?: RunApprovalRow[]; writes?: RunWriteRow[]; children?: RunChild[]; tree?: { rootRunId: string; depth: number; treeCostUsd: number; runs: number } }
+export interface RunDetail { run: RunDetailRun; steps: RunStepRow[]; /** TES-772 */ report?: RunReport; approvals?: RunApprovalRow[]; writes?: RunWriteRow[]; children?: RunChild[]; tree?: { rootRunId: string; depth: number; treeCostUsd: number; runs: number }
+  /** TES-772: the runs that replay this one */ replays?: RunListItem[] }
 export type RevertAction = 'restore' | 'delete' | 'conflict' | 'needs_confirm' | 'skipped'
 export interface RevertPlan {
-  runId: string; dryRun: boolean
+  runId: string; dryRun: boolean; /** TES-772: a revert of one step */ step?: number
   documents: { dataset: string; documentId: string; type: string | null; action: RevertAction; reason?: string; runId?: string }[]
   summary: { restore: number; delete: number; conflict: number; needsConfirm: number; skipped: number }
   transactions?: unknown[]
@@ -179,7 +220,9 @@ export const aiRunsApi = (pid: string) => ({
   get: (id: string) => api<RunDetail>(`${base(pid)}/runs/${enc(id)}`),
   start: (body: StartRunInput) => api<{ run: RunListItem }>(`${base(pid)}/runs`, { method: 'POST', body }).then((r) => r.run),
   cancel: (id: string) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/cancel`, { method: 'POST', body: {} }).then((r) => r.run),
-  revert: (id: string, o: { dryRun?: boolean; confirm?: boolean }) => api<RevertPlan>(`${base(pid)}/runs/${enc(id)}/revert`, { method: 'POST', body: o }),
+  revert: (id: string, o: { dryRun?: boolean; confirm?: boolean; /** TES-772: one step */ step?: number }) => api<RevertPlan>(`${base(pid)}/runs/${enc(id)}/revert`, { method: 'POST', body: o }),
+  replayOptions: (id: string) => api<ReplayOptions>(`${base(pid)}/runs/${enc(id)}/replay`),
+  replay: (id: string, body: { mode: ReplayMode; model?: string; instructions?: string }) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/replay`, { method: 'POST', body }).then((r) => r.run),
 })
 
 /** The kill switch of the instance or an organization (the project's is customAgentsApi().pause). */
@@ -226,6 +269,7 @@ export const DEFAULT_REQUIRE_APPROVAL = ['content.publish', 'admin', 'media', 'a
 /** Why a held call waits: the fixed floor's reasons, or the agent's own list ("policy"). */
 export const HOLD_REASON: Record<string, string> = {
   policy: 'The agent’s “Ask a person first” list covers this tool',
+  escalation: 'The agent asks a person. Approve with your answer as the comment, or reject to decline', // TES-773
   delete: 'Deleting always waits for a person',
   admin: 'Project administration always waits for a person',
   people: 'Changing members and roles always waits for a person',
@@ -317,22 +361,31 @@ export function useRunEvents(pid: string, runIds: string[], onChange: () => void
 //   GET …/:goal/reports/:report, POST …/:goal/fix { report?, documents? } → a run at autonomy suggest
 export type GoalCheckKind = 'query' | 'validation' | 'references' | 'translations'
 export type GoalCheck = { kind: 'query'; filter: string; types?: string[] } | { kind: 'validation' | 'references' | 'translations'; types?: string[] }
-export type GoalEvent = 'document.published' | 'asset.uploaded'
+export type GoalEvent = 'document.published' | 'asset.uploaded' | 'form.submitted' | 'goal.issues_found'
+/** TES-773: what an automatic check does with what it finds. */
+export type GoalMode = 'dry_run' | 'propose' | 'act'
+export const GOAL_MODE_LABEL: Record<GoalMode, string> = { dry_run: 'Report only', propose: 'Propose fixes', act: 'Fix' }
+export const GOAL_MODE_HINT: Record<GoalMode, string> = {
+  dry_run: 'A check writes a report. You start the fixes.',
+  propose: 'After each automatic check it starts the fixes as proposals that wait in Tasks.',
+  act: 'After each automatic check it fixes the documents at the agent’s own autonomy and trust.',
+}
 export interface GoalSchedule { cron?: string; everyMinutes?: number; timezone?: string }
 export interface GoalReportDocument { id: string; type: string; title: string; why?: string }
-export interface GoalPlan { autonomy: 'suggest'; batch: number; documents: number; runs: number; task: string; summary: string; canFix: boolean; blocked: { code: string; message: string; hint?: string } | null }
+export interface GoalPlan { autonomy: Autonomy; batch: number; documents: number; runs: number; task: string; summary: string; canFix: boolean; blocked: { code: string; message: string; hint?: string } | null }
 export interface GoalEstimate { model: string | null; usd: number | null; maxUsd: number | null; priced: boolean; basis: string; capUsd: number }
 export interface GoalReportSummary {
   id: string; trigger: 'schedule' | 'event' | 'manual'; status: 'ok' | 'error'; examined: number; missing: number; sample?: GoalReportDocument[]
   error: { code: string; message: string; hint?: string } | null; plan: GoalPlan | null; estimate: GoalEstimate | null; fixRunId: string | null; createdAt: string
+  /** TES-773: why the goal's mode did not start the fixes after this check */ autoFix?: { code: string; message: string } | null
 }
-export interface GoalReport extends GoalReportSummary { goalId: string; dataset: string; ms: number; documents: GoalReportDocument[]; truncated: boolean; fix: { by: string; at: string; documents: number } | null }
+export interface GoalReport extends GoalReportSummary { goalId: string; dataset: string; ms: number; documents: GoalReportDocument[]; truncated: boolean; fix: { by: string; at: string; documents: number; auto?: boolean } | null }
 export interface Goal {
   id: string; agent: { id: string; slug: string; name: string }; title: string; check: GoalCheck; fix: string; dataset: string | null
-  schedule: GoalSchedule | null; events: GoalEvent[]; enabled: boolean; mode: 'dry_run'; nextCheckAt: string | null; lastCheckedAt: string | null
+  schedule: GoalSchedule | null; events: GoalEvent[]; enabled: boolean; mode: GoalMode; nextCheckAt: string | null; lastCheckedAt: string | null
   pending: boolean; createdAt: string; updatedAt: string; lastReport: GoalReportSummary | null
 }
-export interface GoalInput { title: string; check: GoalCheck; fix: string; dataset: string | null; schedule: GoalSchedule | null; events: GoalEvent[]; enabled: boolean }
+export interface GoalInput { title: string; check: GoalCheck; fix: string; dataset: string | null; schedule: GoalSchedule | null; events: GoalEvent[]; enabled: boolean; mode?: GoalMode }
 
 export const goalKeys = {
   list: (pid: string, agent: string) => ['ai-agents', pid, 'goals', agent] as const,
@@ -357,5 +410,6 @@ export const GOAL_CHECK_HINT: Record<GoalCheckKind, string> = {
   references: 'Documents that reference a missing document or asset.',
   translations: 'Translations that are missing or older than their source.',
 }
-export const GOAL_EVENT_LABEL: Record<GoalEvent, string> = { 'document.published': 'After a document is published', 'asset.uploaded': 'After an asset is uploaded' }
+export const GOAL_EVENT_LABEL: Record<GoalEvent, string> = { 'document.published': 'After a document is published', 'asset.uploaded': 'After an asset is uploaded',
+  'form.submitted': 'After a form is submitted', 'goal.issues_found': 'After another goal finds documents' }
 export const GOAL_TRIGGER_LABEL: Record<GoalReportSummary['trigger'], string> = { schedule: 'On schedule', event: 'After an event', manual: 'On demand' }

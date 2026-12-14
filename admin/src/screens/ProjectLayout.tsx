@@ -21,6 +21,7 @@ import { ShortcutKeys, ariaKeys } from '@/components/app/ShortcutKeys'
 import { AssistantButton, AssistantHost } from '@/components/assistant/AssistantHost' // 0.37 (TES-373)
 import { ItemsHost } from '@/components/items/ItemsHost' // TT: Export / Import of documents and media
 import { CsvHost } from '@/components/csv/CsvHost' // TES-489: Import CSV
+import { DelegateHost } from '@/components/ai/agents/DelegateHost' // TES-772
 import { WelcomeHost } from '@/components/onboarding/WelcomeHost' // TES-778: the welcome and the tour
 import { BrandMark } from '@/components/app/Brand'
 import { HomeLogo } from '@/components/app/HomeLogo'
@@ -158,6 +159,7 @@ export function ProjectLayout() {
         <ItemsHost />
         <CsvHost />
         <AssistantHost />{/* 0.37 (TES-373): the AI assistant panel */}
+        <DelegateHost />{/* TES-772: Delegate to an agent… from a Tasks row */}
         <WelcomeHost />{/* TES-778: a person's first minutes: the welcome and the tour (data-tour anchors) */}
       </PluginsProvider>
     </ProjectCtx.Provider>

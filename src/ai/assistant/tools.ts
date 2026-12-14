@@ -367,7 +367,10 @@ function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string, a: Re
   const view = env.propose({ documentId: docId, actions: [action], idempotencyKey: env.idempotencyKey, view: { documentId: docId, dataset: ctx.ds.name, type: type.name, typeTitle: type.title ?? type.name,
     title: title || (created ? `New ${type.title ?? type.name}` : docId), created, changes, summary, valid: v.valid, errors: v.errors.length } })
   if (!created) env.cite({ id: docId, dataset: ctx.ds.name, type: type.name, title: title || docId, path: studioPath(ctx.project.id, ctx.ds.name, type.name, docId) } satisfies Citation)
-  return new ToolOutput({ proposalId: view.id, status: 'proposed: waiting for the person to apply it to the draft or discard it', documentId: view.documentId, valid: v.valid,
+  // TES-773: an agent run's suggestion rules may apply it at once or drop it (status applied or hidden, with a note).
+  const st = (view as { status?: string; note?: string }).status
+  const status = st === 'applied' || st === 'hidden' ? `${st}: ${(view as { note?: string }).note ?? ''}` : 'proposed: waiting for the person to apply it to the draft or discard it'
+  return new ToolOutput({ proposalId: view.id, status, documentId: view.documentId, valid: v.valid,
     ...(v.errors.length ? { validationErrors: (v.errors as { path: string; message: string }[]).slice(0, 8).map((e) => `${e.path}: ${e.message}`) } : {}) },
   `${created ? 'New' : 'Edit'} ${type.name}${changes.length ? ` (${changes.length} field${changes.length === 1 ? '' : 's'})` : ''}`)
 }

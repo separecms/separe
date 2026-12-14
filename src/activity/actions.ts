@@ -179,7 +179,10 @@ const SUMMARIES = {
   'ai.run_started': (d, l) => `Started ${l && l !== 'AI run' ? `the AI agent ${quote(l)}` : 'an AI agent run'}${d.dryRun ? ' (dry run)' : ''}`,
   'ai.run_finished': (d) => `An AI agent run ended${str(d.status) ? ` (${String(d.status).replace(/_/g, ' ')})` : ''}`,
   'ai.run_cancelled': () => 'Cancelled an AI agent run',
-  'ai.run_reverted': () => 'Reverted the changes of an AI agent run',
+  'ai.run_reverted': (d) => `Reverted ${num(d.step) !== null ? `step ${d.step} of ` : 'the changes of '}an AI agent run`,
+  'ai.run_replayed': (d, l) => `Replayed a run of ${l ? `the AI agent ${quote(l)}` : 'an AI agent'}${str(d.mode) ? ` (${String(d.mode).replace(/_/g, ' ')})` : ''}`, // TES-772
+  'ai.agent.escalated': (d, l) => `${l ? `The AI agent ${quote(l)}` : 'An AI agent'} asked a person${str(d.reason) ? `: ${String(d.reason)}` : ''}`, // TES-773
+  'ai.agent.acted': (d, l) => `${l ? `The AI agent ${quote(l)}` : 'An AI agent'} ran ${str(d.tool) ?? 'a tool'} and notified its starter`, // TES-773
   'ai.run_viewed': () => 'Viewed an AI agent run',
   'ai.agent_template_created': (_d, l) => `Added the AI agent template ${l ? quote(l) : ''}`.trim(), // TES-551 (M6)
   'ai.agent_template_updated': (_d, l) => `Changed the AI agent template ${l ? quote(l) : ''}`.trim(),
@@ -189,7 +192,8 @@ const SUMMARIES = {
   // TES-773: standing goals of agents (the label is the goal's title).
   ...family('ai', { goal_created: 'Added', goal_updated: 'Changed', goal_deleted: 'Deleted' }, (_d, l) => the('standing goal', l)),
   'ai.goal_checked': (d, l) => `Checked ${the('standing goal', l)}${num(d.missing) !== null ? `: ${count(d.missing, 'document')} miss it` : ''}`,
-  'ai.goal_fix_started': (d, l) => `Started the fixes of ${the('standing goal', l)} as proposals${Array.isArray(d.documents) ? ` (${count(d.documents.length, 'document')})` : ''}`,
+  'ai.goal_fix_started': (d, l) => `Started the fixes of ${the('standing goal', l)}${d.mode === 'act' ? '' : ' as proposals'}${Array.isArray(d.documents) ? ` (${count(d.documents.length, 'document')})` : ''}`,
+  'ai.goal.issues_found': (d, l) => `${((x: string) => x[0].toUpperCase() + x.slice(1))(the('standing goal', l))} found ${num(d.count) !== null ? count(d.count, 'document') : 'documents'} that miss it`, // TES-773
   'ai.run_delegated': (d, l) => `An AI agent${str(d.from) ? ` (${String(d.from)})` : ''} handed a task to ${l ? `the AI agent ${quote(l)}` : 'another AI agent'}`, // TES-551 (M6)
   ...family('instance', {
     ai_updated: (d) => `Changed the server's AI settings${fields(d.fields)}`, ai_reset: () => 'Reset the server\'s AI settings',
