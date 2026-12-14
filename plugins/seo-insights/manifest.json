@@ -1,7 +1,7 @@
 {
   "manifestVersion": 1,
   "name": "seo-insights",
-  "version": "2.15.0",
+  "version": "2.15.1",
   "title": "SEO insights",
   "description": "Search performance from Google Search Console next to every document: clicks, impressions, CTR, position, top queries and trends, with opportunities and next steps. Prominent words and internal link suggestions, also without Google.",
   "author": { "name": "Jan Horecny", "url": "https://github.com/separecms/separe" },

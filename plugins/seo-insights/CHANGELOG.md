@@ -6,6 +6,11 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [2.15.1] - 2026-12-14
+
+### Fixed
+- The search data's days ("Data up to …", the trend chart and the report window) follow the person's date format, through the Studio's `shortDate`.
+
 ## [2.15.0] - 2026-12-13
 
 ### Changed

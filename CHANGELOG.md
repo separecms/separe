@@ -4,6 +4,40 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.201.0] - 2026-12-14
+
+### Breaking
+- A new document of a form type that does not come through its form (the data API, actions, MCP) needs a project admin (`403 submission_create_denied`).
+
+### Added
+- **Update from template** takes the organization template's newer role, tools, ask-first list, budget and limits too, shows what changes first, and keeps what the project changed; the templates dialog edits every field.
+- An agent that delegated work reaches works within the delegating agent's access, so a recipe's delegation no longer fails on an existing agent with a higher role.
+- Your own assistant answers become eval cases of the assistant; instance admins read a person's AI preferences only with a reason, and the person sees every read.
+- Form submissions live in **Submissions** only: the demo's Content structure no longer lists them under **Form submissions**, and a submission opened in the editor has **Apply changes** instead of Publish, with no release picker, scheduling or AI. A form can let project admins add a submission by hand (`form.studioCreate`, a switch in the type builder).
+- The editor hides the sites picker (the globe) on private types and on types without a URL, and the publish date field where the footer's date control already shows it.
+- Knowledge bases (the new `knowledge` module): one clean entry per topic, an outline agents read first, and a **Source changed** badge when a cited source changes; the **Knowledge** screen, three MCP tools, and the outline in the assistant's prompt.
+- Passages: documents and uploaded files (PDF, DOCX, HTML, Markdown, text) are cut into passages with their place, for citations; `search_documents { passages: true }` and `get_passages` return them.
+- Releases: **Add documents** on a release's page picks several documents at once (search, type and status, the release's own documents marked) and adds them in one step, the way MCP `add_to_release` does.
+- **Update from the Studio**: Docker server installs can add the optional updater (`sudo separe-server upgrade --with updater`). Instance admins then select **Update to x.y.z** in Server admin › Updates, after the release notes and Upgrade notes. Agents call `start_update`, which always waits for a person's approval.
+- The updater checks each release against the official channel (npm provenance, the tag, the installer's SHA-256), backs up, runs the installer and `doctor`, and rolls back when the new version is not healthy.
+
+### Changed
+- One Studio behaviour for everyone: Classic and Calm are now only visual styles. Classic users see changes: Theme, Help and Server admin move from the top bar to the account menu, and the sidebar is the tools of your role, your pins and **More**.
+- Content works the same in both looks: a type list opens wide until a document opens, one toolbar (Search, Filter, Display) with the view in the address, and one **Document panels** menu in the editor header.
+- Settings has five task groups and **Find a setting** for everyone; Submissions has one **Assigned to me** view across every form.
+
+### Fixed
+- An assistant run's page and report say where a call waits for your click (**Approve in the chat**) instead of reporting nothing to do; steps name documents by title.
+- Automations: **Insert a step here** places the new step under the step before it and moves the steps below down; **Test again** repeats the chosen real steps and AI.
+- The install script's end screen of a reinstall over kept data says "Installed: v0.x.y over the kept data" instead of "Upgraded: v? to v0.x.y".
+- A media file's ✨ next to Title or Description says **Generate title** or **Generate description**, and alt text puts each language above its own full-width field.
+- `separe-server upgrade` no longer stops after a healthy start when the new container answers its first command late.
+
+### Plugins
+- **SEO insights** (`seo-insights`) 2.15.0 → 2.15.1 ([changelog](https://github.com/separecms/separe/blob/v0.201.0/plugins/seo-insights/CHANGELOG.md))
+
+[Detailed notes for 0.201.0](docs/releases/0.201.0.md)
+
 ## [0.200.0] - 2026-12-13
 
 ### Breaking
