@@ -2,11 +2,12 @@
 // reject = discard), tool calls an agent's policy holds for approval (approve = run it as the agent), and approval steps
 // of automations (the automations module), and (TES-528) failed single-document schedules. /tasks/:taskId opens a linked
 // automation task. TES-551 (M2): AI agents, the held calls and proposals of custom agents' runs (the agents module).
-// TES-771: that tab is Needs you, the review inbox (components/tasks/ReviewInbox): AI proposals, held calls, agents'
-// requests and proposed instructions in one list; ?tab=agents (its old name) still opens it.
+// TES-771: that tab is AI review, the review inbox (components/tasks/ReviewInbox): AI proposals, held calls, agents'
+// requests and proposed instructions in one list; ?tab=agents (its old name) still opens it. TES-771: the tab is
+// "AI review": Needs you is the person's Inbox (screens/inbox), linked from the header.
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, ListChecks } from 'lucide-react'
+import { BookOpen, Inbox, ListChecks } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { docSlug } from '@/lib/docs'
 import { agentApi, agentKeys } from '@/lib/agent'
@@ -44,15 +45,18 @@ export function TasksPage() {
   const tab: Tab = (requested === 'automations' && !automationsOn) ? 'all' : requested ?? (fallback === 'automations' && !automationsOn ? 'all' : fallback)
   const kinds: TaskKind[] = ['draft_review', 'tool_call', ...(agentsOn ? ['ai_call', 'ai_proposal'] as const : []), ...(aiOn || count('ai_instruction') > 0 ? ['ai_instruction'] as const : []), ...(automationsOn ? ['automation_step'] as const : []), 'schedule_failed']
   return (
-    <Page data-testid="tasks-page">
+    <Page data-testid="tasks-page" outerClassName="[scrollbar-gutter:stable]">
       <PageHeader title="Tasks"
-        description="Everything that waits for a person: what AI agents propose and ask for (Needs you), drafts written by AI agents, agent tool calls that need approval, approval steps of automations, and schedules that failed."
-        actions={<Button variant="ghost" size="sm" asChild><Link to={`${p.to('help')}/${docSlug('guides/ai-agents.md')}#tasks`}><BookOpen />Guide</Link></Button>} />
+        description="Everything that waits for a person: what AI agents propose and ask for (AI review), drafts written by AI agents, agent tool calls that need approval, approval steps of automations, and schedules that failed."
+        actions={<>
+          <Button variant="outline" size="sm" asChild><Link to={p.to('inbox')} data-testid="tasks-open-inbox"><Inbox />My Inbox</Link></Button>
+          <Button variant="ghost" size="sm" asChild><Link to={`${p.to('help')}/${docSlug('guides/ai-agents.md')}#tasks`}><BookOpen />Guide</Link></Button>
+        </>} />
       {/* A view swap starts from a clean URL: the filters of All are its own. */}
       <PageTabs label="Views" testId="tasks-views" testIdPrefix="tasks-tab-" value={tab} onChange={(v) => setParams(v === 'all' ? {} : { tab: v }, { replace: true })}
         tabs={[
           { id: 'all', label: 'All', count: counts.data?.tasks.length },
-          { id: 'review', label: 'Needs you', count: reviewCount },
+          { id: 'review', label: 'AI review', count: reviewCount },
           { id: 'drafts', label: 'Agent drafts', count: count('draft_review') },
           { id: 'requests', label: 'Requests', count: count('tool_call') },
           ...(automationsOn ? [{ id: 'automations' as const, label: 'Automations', count: count('automation_step') }] : []),

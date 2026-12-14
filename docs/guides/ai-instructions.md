@@ -383,8 +383,8 @@ Separe has no hidden memory. When an agent or the assistant learns something wor
 
 - **A preference of yours**: an agent offers to remember it ("You asked for shorter answers"). It waits in **Account › AI › Proposed for you**.
 - **A project note**: an agent noticed a convention ("Product names are in bold"). It waits in **Settings › AI › Instructions › Proposed** for a project admin.
-- **A rejection's reason**: when you reject an agent's proposal or held call in **Tasks › Needs you** and tick **Suggest this reason as an instruction**, the reason becomes a proposed instruction for that agent, titled *Avoid: …* ([Needs you](ai-agents.md#needs-you)). Its proposal says it came *through a rejection in Tasks*.
-- **In Tasks**: every proposal you may decide, yours and the project's, also waits in **Tasks › Needs you**, where you accept, edit or reject it the same way.
+- **A rejection's reason**: when you reject an agent's proposal or held call in **Tasks › AI review** and tick **Suggest this reason as an instruction**, the reason becomes a proposed instruction for that agent, titled *Avoid: …* ([AI review](ai-agents.md#ai-review)). Its proposal says it came *through a rejection in Tasks*.
+- **In Tasks**: every proposal you may decide, yours and the project's, also waits in **Tasks › AI review**, where you accept, edit or reject it the same way.
 - **In the Studio's assistant**, the offer is a **Remember this?** card in the chat: nothing is stored until you click it, and its buttons follow your role ([Remember this?](ai-assistant.md#remember-this)). A save shows **Saved from a chat on 11 Dec 2026** in Account › AI and on the instruction screens.
 
 A proposal is in no prompt until it is accepted. To decide:

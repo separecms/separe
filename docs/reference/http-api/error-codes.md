@@ -18,7 +18,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Error codes: accounts, organizations and sessions](error-codes/accounts.md): accounts, invitations, two-factor authentication, organizations, sessions and seeing the Studio as another user.
 - [Error codes: agents, AI and MCP](error-codes/ai-and-mcp.md): agents, AI actions, the assistant, MCP and OAuth for MCP clients.
 - [Error codes: taxonomies, the calendar, corrections, feeds, templates, preview links and knowledge](error-codes/content-features.md): taxonomies, the publishing calendar, corrections, feeds, templates, preview links, knowledge bases and passages.
-- [Error codes: comments, discussions and notes](error-codes/collaboration.md): comments, discussions and notes.
+- [Error codes: comments, discussions, notes and the Inbox](error-codes/collaboration.md): comments, discussions, notes, the Inbox and approval rules.
 - [Error codes: media, files and forms](error-codes/media-and-forms.md): forms and private files, transcripts, the media library and other files.
 - [Error codes: operations](error-codes/operations.md): backups, snapshots and data operations, server backups, the updater, the activity log, notifications to channels, the security log and blocking, database statistics, the site address and email.
 - [Error codes: plugins, structure and clients](error-codes/plugins-and-clients.md): plugins, the desk structure, the CLI and API clients.
@@ -54,6 +54,7 @@ Every error a Separe server returns, by area. The `code` is stable: match on it,
 - [Comments](error-codes/collaboration.md#comment-error-codes): 
 - [Discussions](error-codes/collaboration.md#discussion-error-codes): 
 - [Notes](error-codes/collaboration.md#note-error-codes): 
+- [Inbox](error-codes/collaboration.md#inbox-error-codes): `inbox_people_only`, `invalid_snooze`, `invalid_approval_rules`, `already_approved`, `approval_rule_forbids`
 - [Sessions](error-codes/accounts.md#session-error-codes): `session_expired`, `session_revoked`, `not_a_session`, `invalid_session_settings`, `invalid_retention`, `retention_unavailable`
 - [Database statistics](error-codes/operations.md#database-statistics-error-codes): `database_not_found`, `database_inspect_failed`, `database_busy`, `maintenance_in_progress`, `maintenance_busy`, `maintenance_unavailable`, `insufficient_disk_space`, `database_unavailable`, `see_as_not_allowed`, `maintenance_failed`, `maintenance_interrupted`, `maintenance_unlocked`
 - [Site addresses](error-codes/operations.md#site-address-error-codes): `invalid_site_address`, `site_address_locked`, `site_address_unreachable`, `site_address_certificate_failed`, `invalid_base_domain`, `reauth_required`, `handoff_invalid`, `invalid_reach_probe`, `reach_probe_off`, `reach_probe_local`, `reach_probe_rate_limited`, `reach_probe_unavailable`, `reach_probe_refused`

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Agent policies, AI actions and Tasks
@@ -354,11 +354,13 @@ The Anthropic provider calls the Messages API with structured outputs (`output_c
 
 ## Tasks
 
-**Tasks** is one queue for everything that waits for a person: drafts agents wrote, tool calls an agent policy holds, calls and proposals of custom agents' runs, instructions agents propose, approval steps of automations, and schedules that failed. It is in the sidebar while something waits for you. The sidebar entry counts the open tasks you may decide.
+**Tasks** is one queue for everything that waits for a person: drafts agents wrote, tool calls an agent policy holds, calls and proposals of custom agents' runs, instructions agents propose, approval steps of automations, and schedules that failed. It is in the sidebar while something waits for you. The sidebar entry counts the open tasks that wait for you: the same tasks as **Needs you** in your [Inbox](inbox.md).
+
+Your own view of it is the [Inbox](inbox.md) (**My Inbox** in the header): what waits for your decision, your notifications and your work in flight, with snooze. [Approval rules](inbox.md#approval-rules) ask for more approvals, such as two people for publishing: a covered task shows **1 of 2 approvals** and stays open until the last one. In **All**, the ⋯ menu of a row opens the task, snoozes it in your Inbox or copies its link.
 
 ### The tabs
 
-The tabs are views of the queue. **All** comes first, then **Needs you** ([Needs you](#needs-you)): every open task in one table, with the [list header](studio/lists-and-views.md#the-list-header):
+The tabs are views of the queue. **All** comes first, then **AI review** ([AI review](#ai-review)): every open task in one table, with the [list header](studio/lists-and-views.md#the-list-header):
 
 - **Search** the title, the summary, who asked and the document.
 - **Filter** by kind, by who asked (**Requested by**), by the document's type, and by how long the task has waited (**Waiting**).
@@ -371,7 +373,7 @@ The other tabs, one per kind, have the list header too: a search over the rows o
 
 ### Decide several at once
 
-In **All**, **Needs you** and **Agent drafts**, tick the tasks you may decide. The checkbox in the header (in **Agent drafts**, next to the count of drafts) selects all of them.
+In **All**, **AI review** and **Agent drafts**, tick the tasks you may decide. The checkbox in the header (in **Agent drafts**, next to the count of drafts) selects all of them.
 
 1. Click **Approve** or **Reject** in the bulk bar.
 2. Read the check. Before anything changes, the dialog lists each task with what will happen, such as *The draft is published*, or why it cannot be decided. Those are skipped.
@@ -395,11 +397,11 @@ The tabs per kind:
   - **Cancel schedule** (reject) cancels it.
   - To run it again, fix the document and move the schedule in the [calendar](calendar.md), or schedule it again from the document. The task closes when the schedule is pending again or cancelled.
 
-- **Needs you** (kinds `ai_proposal`, `ai_call`, `tool_call` and `ai_instruction`): what AI agents wait for you to decide, in one list ([Needs you](#needs-you)).
+- **AI review** (kinds `ai_proposal`, `ai_call`, `tool_call` and `ai_instruction`): what AI agents wait for you to decide, in one list ([AI review](#ai-review)).
 
-### Needs you
+### AI review
 
-**Tasks › Needs you** is the review inbox for AI work. Nothing in it happens until a person decides. It lists:
+<a id="needs-you"></a>**Tasks › AI review** is the review inbox for AI work. Nothing in it happens until a person decides. It lists:
 
 - **Proposals** (`ai_proposal`): a change an agent with autonomy `suggest` proposed for a document, or a schema change.
 - **Held calls** (`ai_call`): a call of a custom agent's run that waits for a person: the fixed floor, such as a delete, or the agent's **Ask a person first** list.
