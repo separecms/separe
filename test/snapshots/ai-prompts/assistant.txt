@@ -1348,7 +1348,7 @@ Document types:
     },
     "passages": {
      "type": "boolean",
-     "description": "Each hit with the passage that matched (key, heading, rev, snippet): cite it"
+     "description": "With passages"
     }
    },
    "required": [

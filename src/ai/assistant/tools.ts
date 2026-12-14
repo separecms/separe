@@ -79,7 +79,7 @@ function searchDocumentsSchema(tc: ToolContext) {
     pageSize: int('Hits per page (default 20, max 100)', { minimum: 1, maximum: 100 }),
     sort: str('relevance (default), updatedAt or title', { enum: [...SORTS] }),
     order: str('desc (default) or asc', { enum: ['asc', 'desc'] }),
-    passages: { type: 'boolean', description: 'Each hit with the passage that matched (key, heading, rev, snippet): cite it' }, // TES-763
+    passages: { type: 'boolean', description: 'With passages' }, // TES-763: as the MCP tool's
   }, ['q'])
 }
 
