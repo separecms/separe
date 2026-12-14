@@ -224,3 +224,36 @@ test('releases: add documents from the release page', async ({ page, api }) => {
   expect(versions).toEqual([published, draft, inside].sort())
   await noOverflow(page)
 })
+
+// TES-841: the release changes while the dialog is open (archived in another tab). Adding fails: the dialog stays with
+// the server's message, the page behind shows the release as it is now, and Add stays off.
+test('releases: adding to a release that changed meanwhile says why and refreshes the page', async ({ page, api }) => {
+  const actions = `/p/${PID}/v1/data/actions/production`
+  const title = uid('Changed ')
+  const created = (await (await api.post(actions, { data: { actions: [{ actionType: 'sanity.action.release.create', metadata: { title } }] } })).json()).releases[0]
+  const doc = await createDoc(api, 'author', { name: uid('Changed author ') }, { publish: true })
+
+  await page.goto(studio(`/releases/${created.id}`))
+  await page.getByTestId('add-documents').click()
+  const dialog = page.getByRole('dialog', { name: 'Add documents' })
+  await dialog.getByPlaceholder('Search documents…').fill(doc)
+  await dialog.getByTestId('document-picker-list').locator(`[data-doc="${doc}"]`).click()
+  await expect(dialog.getByTestId('add-documents-submit')).toHaveText('Add 1 document')
+  // Meanwhile, someone archives the release.
+  const archived = await api.post(actions, { data: { actions: [{ actionType: 'sanity.action.release.archive', releaseId: created.id }] } })
+  expect(archived.ok(), await archived.text()).toBe(true)
+  await dialog.getByTestId('add-documents-submit').click()
+  const error = dialog.getByTestId('add-documents-error')
+  await expect(error).toContainText('Nothing was added')
+  await expect(error).toContainText(`Release ${created.id} is archived`)
+  await expect(error).toHaveAttribute('data-code', 'release_state')
+  // The page behind is current at once, and the dialog does not offer to add again.
+  await expect(page.getByRole('heading', { name: new RegExp(title) })).toContainText('Archived')
+  await expect(dialog.getByTestId('add-documents-submit')).toBeDisabled()
+  await expect(dialog.getByTestId('add-documents-locked')).toHaveText("This release is archived now, so documents can't be added.")
+  await expect(dialog.getByTestId('add-documents-selected')).toContainText('1 document selected') // the picks are kept
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByTestId('add-documents')).toHaveCount(0)
+  await expect(page.getByText('It was archived before any document was added.')).toBeVisible()
+})
