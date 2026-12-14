@@ -49,6 +49,8 @@ import { Dashboards } from '../src/dashboards/service.ts' // TES-518
 import { profiles } from '../src/profiles/service.ts' // TES-569
 import { welcomeState } from '../src/setup/welcome.ts' // TES-778
 import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per file
+import { peopleOf, projectPolicy, requirementFor } from '../src/auth/two-factor-policy.ts' // TES-835
+import { DEMO_TWO_FACTOR_ROLES } from '../src/cli/seed/two-factor.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-demo-showcase-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -218,6 +220,22 @@ test('TES-778: every demo login gets the welcome and the tour on its first visit
     assert.equal(st.due, true, email)
     assert.equal(st.welcome.status, null, email)
   }
+})
+
+test('TES-835: the project requires two-factor authentication of its admins, with 90 days: nobody is locked out', async () => {
+  const policy = projectPolicy(app.project(pid))!
+  assert.deepEqual(policy.roles, [...DEMO_TWO_FACTOR_ROLES])
+  assert.equal(policy.graceDays, 90)
+  const admins = DEMO_TEAM.filter((p) => p.role === 'admin').map((p) => p.email)
+  assert.ok(admins.length >= 1)
+  for (const email of [DEMO_ADMIN.email, ...DEMO_LOGINS.map((p) => p.email)]) {
+    const r = requirementFor(app, app.admin.userByEmail(email)!)
+    if (admins.includes(email)) { assert.equal(r.state, 'grace', email); assert.ok(r.daysLeft! >= 89, email) } else assert.ok(r.state === 'not_required' || r.state === 'on', `${email}: ${r.state}`)
+  }
+  // The compliance view: the admins without it, and the policy in the activity log.
+  const view = peopleOf(app, 'project', pid, policy)
+  assert.deepEqual(view.people.filter((p) => p.covered).map((p) => p.email).sort(), [...admins].sort())
+  assert.equal(activityEvents(app, { projectId: pid, action: 'auth.2fa.policy_updated' }).length, 1)
 })
 
 test('people at work: posts by the team, an edit, German drafts by both translators, a review sent back with a comment', () => {

@@ -23,6 +23,8 @@ import { ActivityLog, type ActivityInput } from '../activity/log.ts'
 import { forgetDevices, linkUrl, revokeMagicLinks } from '../auth/magic-link.ts' // TES-537
 import { NOTHING_REVOKED, createdTokensNotice, recoveryDetails, recoverySentence, type Recovery } from '../auth/recovery-text.ts' // TES-597
 
+/** TES-835: the Studio warns and an email goes out when this many recovery codes or fewer are left. */
+export const RECOVERY_LOW = 3
 export const BUILTIN_ROLES: Role[] = ['owner', 'admin', 'developer', 'editor', 'contributor', 'viewer']
 /** An invitation is valid for seven days. */
 const INVITE_TTL_MS = 7 * 864e5
@@ -636,7 +638,7 @@ export class Identity {
   }
 
   /** Verify a second factor (TOTP code or recovery code) with replay protection and throttling. */
-  verifySecondFactor(userId: string, input: { code?: unknown; recoveryCode?: unknown }, o: { limiter?: 'sign_in' | 'step_up' } = {}): 'totp' | 'recovery' | null {
+  verifySecondFactor(userId: string, input: { code?: unknown; recoveryCode?: unknown }, o: { limiter?: 'sign_in' | 'step_up'; /** TES-835: no "codes run low" notice (turning two-factor authentication off) */ quiet?: boolean } = {}): 'totp' | 'recovery' | null {
     const limiter = o.limiter === 'step_up' ? this.limits.stepUpCode : this.limits.twoFactor
     const key = `${o.limiter === 'step_up' ? 'step-up' : '2fa'}|${userId}`
     if (!limiter.allowed(key)) throw new SepareError(429, 'rate_limited', 'Too many wrong codes; try again in 15 minutes')
@@ -653,7 +655,18 @@ export class Identity {
     }
     if (!ok) limiter.hit(key)
     else limiter.reset(key)
+    if (ok === 'recovery' && !o.quiet) this.noticeRecoveryCodesLow(userId)
     return ok
+  }
+
+  /** TES-835 (5): a security notice when a recovery code was used and 3 or fewer are left. */
+  noticeRecoveryCodesLow(userId: string) {
+    const left = this.store.recoveryCodesLeft(userId)
+    const u = this.admin.userById(userId)
+    if (!u || left > RECOVERY_LOW) return
+    void this.mailer.send(securityNoticeEmail({ to: u.email, event: left ? `Only ${left} recovery code${left === 1 ? '' : 's'} left` : 'No recovery codes left',
+      detail: `A recovery code was just used for your Separe account. ${left ? `Only ${left} of 10 ${left === 1 ? 'is' : 'are'} left` : 'None are left'}: make new codes in Account › Security (it needs a code from your authenticator app) and keep them somewhere safe.`,
+      url: `${this.publicUrl}/admin/account/security`, buttonLabel: 'Make new codes', details: this.details({ to: u.email, by: u.email, request: true }) }))
   }
 
   /** TES-537: the route checked a two-factor code (requireStepUp with codeOnly). */

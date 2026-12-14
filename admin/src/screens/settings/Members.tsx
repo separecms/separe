@@ -34,6 +34,7 @@ import { ACCOUNT_STATUS, StatusChip } from '@/components/app/ToneBadge' // TES-8
 import { PersonCell } from '@/components/app/UserAvatar' // TES-824
 import { ProfileVisibilityBadge } from '@/components/profiles/ProfileVisibility'
 import { welcomeApi } from '@/lib/welcome-state' // TES-778
+import { TwoFactorChip, TwoFactorFilter, TwoFactorPolicyCard, useTwoFactorFilter } from '@/components/identity/TwoFactorPolicyCard' // TES-835
 
 /** The role select of a form (the invite dialog): names only. Changing a member's role uses ChangeRoleDialog. */
 function RoleSelect({ value, onChange, label, className, roles, id }: { value: string; onChange: (v: string) => void; label: string; className?: string; roles: RoleOptions; id?: string }) {
@@ -55,6 +56,7 @@ export function MembersSettings() {
         actions={!ro && <InviteButton />} />
       <ReadOnlyNotice />
       <MembersTable />
+      {!ro && <TwoFactorPolicyCard level="project" id={p.pid} canManage={!ro} showPeople={false} />}{/* TES-835: the people without it are the table's "Two-factor: off" filter */}
     </div>
   )
 }
@@ -100,9 +102,13 @@ function MembersTable() {
   const [profileFilter, setProfileFilter] = useState<'all' | 'public' | 'private'>('all')
   const profileQ = profilesOn && profileFilter !== 'all' ? profileFilter : undefined
   // TES-364: server paging; page, page size and sort in the URL.
-  const t = useTableState({ defaultSort: 'name', defaultOrder: 'asc', resetOn: [roleFilter, profileQ] })
-  const query = { ...t.query, ...(roleFilter === 'all' ? {} : { role: roleFilter }), ...(profileQ ? { profile: profileQ } : {}) }
-  const filtered = roleFilter !== 'all' || !!profileQ
+  // TES-835: two-factor on or off (admins; in the URL).
+  const [tfFilter, setTfFilter] = useTwoFactorFilter()
+  const tfQ = ro ? undefined : tfFilter
+  const t = useTableState({ defaultSort: 'name', defaultOrder: 'asc', resetOn: [roleFilter, profileQ, tfQ] })
+  const query = { ...t.query, ...(roleFilter === 'all' ? {} : { role: roleFilter }), ...(profileQ ? { profile: profileQ } : {}), ...(tfQ ? { twoFactor: tfQ } : {}) }
+  const exportFiltered = roleFilter !== 'all' || !!profileQ // the export follows the role and profile filters
+  const filtered = exportFiltered || !!tfQ
   const q = useQuery({ queryKey: ['members', p.pid, 'page', query], placeholderData: (prev) => prev,
     queryFn: () => p.papi.send<{ members: MemberRow[]; total: number }>('/members', { method: 'GET', query }) })
   const reload = () => qc.invalidateQueries({ queryKey: ['members', p.pid] })
@@ -137,7 +143,8 @@ function MembersTable() {
     // cut only when the row has no room for it.
     { id: 'name', header: 'Member', sortable: true, firstOrder: 'asc', className: 'w-full max-w-0', cell: (m) => (
       <PersonCell name={m.name} email={m.email} src={avatars.get(m.id)} you={m.id === me?.user.id} nameTestId="member-name"
-        badges={m.twoFactor && <ShieldCheck className="size-3.5 shrink-0 text-emerald-600" aria-label="Two-factor on" />} />) },
+        badges={m.twoFactor ? <ShieldCheck className="size-3.5 shrink-0 text-emerald-600" aria-label="Two-factor on" /> : undefined}
+        below={!m.twoFactor && !ro && m.twoFactorRequired ? <TwoFactorChip member={m} className="mt-1" /> : undefined} />) },
     { id: 'role', header: 'Role', sortable: true, firstOrder: 'asc', cell: (m) => (
       // A label: the role changes in a dialog (⋯ › Change role…, the member's page, the selection bar).
       <div className="flex max-w-20 flex-wrap items-center gap-1.5 sm:max-w-56" data-testid="member-role" /* a long role name is cut here, not the member's name: 80 px on a phone fits the built-in role names and leaves a 16-character name whole */>
@@ -188,9 +195,10 @@ function MembersTable() {
             </SelectContent>
           </Select>
         )}
-        {filtered && <Button size="sm" variant="ghost" onClick={() => { setRoleFilter('all'); setProfileFilter('all') }}>Show all</Button>}
-        <ExportMenu className="ml-auto" busy={exporting} label={filtered ? 'Export these' : 'Export'} onPick={(f) => download(f)} testId="members-export"
-          heading={!filtered ? 'Every member' : [roleFilter !== 'all' && `the role ${roles.label(roleFilter)}`, profileQ && `a ${profileQ} profile`].filter(Boolean).join(' and ').replace(/^/, 'Members with ')} />
+        {!ro && <TwoFactorFilter value={tfFilter} onChange={(v) => { setTfFilter(v); setSelected(new Set()) }} />}
+        {filtered && <Button size="sm" variant="ghost" onClick={() => { setRoleFilter('all'); setProfileFilter('all'); setTfFilter(undefined) }}>Show all</Button>}
+        <ExportMenu className="ml-auto" busy={exporting} label={exportFiltered ? 'Export these' : 'Export'} onPick={(f) => download(f)} testId="members-export"
+          heading={!exportFiltered ? 'Every member' : [roleFilter !== 'all' && `the role ${roles.label(roleFilter)}`, profileQ && `a ${profileQ} profile`].filter(Boolean).join(' and ').replace(/^/, 'Members with ')} />
       </div>
       {!ro && picked.length > 0 && (
         <div role="region" aria-label="Selection" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm" data-testid="member-selection">

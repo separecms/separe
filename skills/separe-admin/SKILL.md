@@ -58,7 +58,7 @@ Content work (writing, publishing, releases) is the server skill `separe-content
 
 ### Access
 
-- [people-and-roles](references/people-and-roles.md) - built-in roles, members, invitations, custom roles, instance users (filters, edit, project and organization roles, sign-ins and sessions), sign-in methods (password, magic link, links only and its lock-out guard), diagnosing what a person may do, "See as another user" (people only; `whoami` shows the state), member profiles, discussion permissions and moderation
+- [people-and-roles](references/people-and-roles.md) - built-in roles, members, invitations, custom roles, instance users (filters, edit, project and organization roles, sign-ins and sessions), sign-in methods (password, magic link, links only and its lock-out guard), required two-factor authentication, diagnosing what a person may do, "See as another user" (people only; `whoami` shows the state), member profiles, discussion permissions and moderation
 - [organizations](references/organizations.md) - organization roles, members, creating and transferring projects, quotas, organization modules, suspension
 - [tokens-and-agents](references/tokens-and-agents.md) - `whoami`, picking a role, creating and revoking tokens, agent policies, approvals, people-only credentials, instance tokens (`read` and `ops`), connecting another agent
 

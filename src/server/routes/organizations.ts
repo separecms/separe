@@ -27,6 +27,7 @@ import { knownToOrganization } from '../../organizations/access.ts' // WS-O3 (O3
 import { STEP_UP_FIELDS, confirmAdminCredential, confirmAdminRole, fewerApprovals, noticeAdminCredential, noticeAdminRole, noticeTokenCreator, orgRoleAdministers, roleAdministers } from '../../auth/credential-power.ts' // TES-596 (review)
 import { studio as studioUrl } from '../../email/notices.ts'
 import { assertCallerLive } from '../../auth/credential-recovery.ts' // TES-597 (review M1)
+import { twoFactorDue } from '../../auth/two-factor-policy.ts' // TES-835
 import { orgCaller, organizationRequired, organizationSuspended, lastAdministrator, transferNotAllowed, organizationsOf, organizationRef, principalOrganization, callerProjectIds, limitedMemberIds, memberCountFor, organizationCounts, type OrgCaller } from '../../organizations/access.ts'
 export { organizationsOf, organizationRef, principalOrganization } from '../../organizations/access.ts'
 import { checkQuota, normalizeQuotas, usageFor, usageDetail, flushUsage, projectStorageBytes } from '../../organizations/usage.ts'
@@ -296,8 +297,12 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     const everyone = admin && !mine
     const peers = !admin && caller.user ? orgs.peers(oid, caller.user.id) : null
     const shown = (uid: string) => everyone || ((admin || !!peers?.has(uid)) && (!mine || mine.has(uid)))
-    const members = all.filter((m) => shown(m.userId))
-      .map((m) => ({ userId: m.userId, email: m.email, name: m.name, role: m.role, status: m.status, joinedAt: m.joinedAt }))
+    // TES-835: administrators see who has two-factor authentication (and who must set it up by when); twoFactor=on|off filters.
+    const tf = c.req.query('twoFactor')?.trim()
+    if (tf && tf !== 'on' && tf !== 'off') throw badRequest(`Unknown twoFactor filter "${tf}"`, { allowed: ['on', 'off'] }, 'twoFactor=on or twoFactor=off')
+    if (tf && !admin) throw new SepareError(403, 'forbidden', 'Only organization administrators see who has two-factor authentication', { hint: 'Leave twoFactor out' })
+    const members = all.filter((m) => shown(m.userId) && (!tf || m.twoFactor === (tf === 'on')))
+      .map((m) => ({ userId: m.userId, email: m.email, name: m.name, role: m.role, status: m.status, joinedAt: m.joinedAt, ...(admin ? { twoFactor: m.twoFactor, ...twoFactorDue(app, m) } : {}) }))
     const out = { invitations: everyone ? id.store.organizationInvitations(oid, 'pending').map(inviteOut) : [], visibility: everyone ? 'all' : mine ? 'limited-projects' : 'shared-projects' }
     // TES-364: `q` (name or email), page / pageSize / sort (name, email, role, joined) / order.
     const q = c.req.query()

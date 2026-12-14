@@ -124,7 +124,7 @@ The organization object of `GET`, `POST` and `PATCH`:
 ### Members and invitations
 
 - **GET `/v1/organizations/:oid/members`**:
-  - Administrators get everyone, the pending invitations and `visibility: "all"`.
+  - Administrators get everyone, the pending invitations and `visibility: "all"`. Each member has `twoFactor`, and `twoFactorRequired: { state, deadline }` when a [two-factor policy](accounts.md#two-factor-policies) requires it of them. `?twoFactor=on` or `off` filters (administrators only).
   - Developers and members get the people they share a project with, no invitations and `visibility: "shared-projects"`.
   - A connection limited to some projects gets the members of those projects, no invitations and `visibility: "limited-projects"`.
 - **POST `/v1/organizations/:oid/members`**:

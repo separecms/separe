@@ -33,7 +33,8 @@ export const MAP_STYLE_HOST = 'https://tiles.openfreemap.org/**'
  * TES-778: new people get a welcome dialog and a tour on their first visit to a project. They would cover the screens
  * every other spec tests, so every browser context of the specs sets the Studio's switch (admin/src/lib/welcome.ts
  * WELCOME_TEST_SWITCH) before any page runs: the default context and every `browser.newContext()` of a spec.
- * onboarding.spec.ts turns it off again with `welcomeOn(context)`.
+ * onboarding.spec.ts turns it off again with `welcomeOn(context)`. TES-835: the same switch keeps away the prompt
+ * "Set up two-factor authentication" (the demo requires it of project admins); two-factor-policy.spec.ts turns it off.
  */
 export const WELCOME_SWITCH = 'separe.e2e.noWelcome'
 const welcomeOff = (context: BrowserContext) => context.addInitScript((key) => { try { localStorage.setItem(key, '1') } catch { /* about:blank */ } }, WELCOME_SWITCH)

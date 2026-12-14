@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # HTTP API: projects, members and tokens
@@ -243,6 +243,8 @@ GET /v1/projects/:projectId/members?role=editor&page=1&pageSize=50
 - **Anything else**, a role of another organization included: `400 unknown_role`. `details.allowed` lists the roles, and the hint names `GET /v1/projects/:projectId/roles`.
 
 The permissions are those of the list. MCP: `list_members` takes the same `role`, and `profile` for the public flag.
+
+`?twoFactor=on` or `off` (project admins; `403` for others) lists the members with or without two-factor authentication. Admins also get `twoFactorRequired: { state, deadline }` on each member whom a [two-factor policy](accounts.md#two-factor-policies) requires to set it up.
 
 ### Bulk member changes
 

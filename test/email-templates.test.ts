@@ -31,6 +31,8 @@ const TEMPLATES: Record<string, EmailMessage> = {
   'email-change': t.emailChangeEmail({ to: 'new@example.com', url: 'https://cms.example.com/admin/confirm-email?t=abc', oldEmail: 'old@example.com', expiresInMs: 864e5 }),
   'email-change-notice': t.emailChangeNoticeEmail({ to: 'old@example.com', newEmail: 'new@example.com' }),
   'security-notice': t.securityNoticeEmail({ to: 'a@example.com', event: 'Two-factor authentication turned on' }),
+  'two-factor-reminder': t.twoFactorReminderEmail({ to: 'a@example.com', where: 'Acme & "Partners"', by: 'Jane Doe', required: true, deadline: '2026-12-21T10:00:00.000Z', url: 'https://cms.example.com/admin/account/security' }), // TES-835
+  'two-factor-reminder-optional': t.twoFactorReminderEmail({ to: 'a@example.com', where: 'Demo site', by: null, required: false, deadline: null, url: 'https://cms.example.com/admin/account/security' }),
   automation: t.automationEmail({ to: 'a@example.com', subject: 'Weekly digest', heading: 'Your weekly digest', text: `Hello <b>team</b>,\n\nThree posts were published this week.\n\nSee ${longUrl}`,
     button: { label: 'Open the Studio', url: 'https://cms.example.com/admin' }, project: 'Demo site', automation: 'Weekly digest', brand }),
   'form-submitted': t.formSubmissionEmail({ to: ['sales@example.com', 'ops@example.com'], subject: 'New submission: Contact · Demo site', formName: 'Contact', project: 'Demo site', receivedAt: '2026-11-17T10:00:00.000Z',

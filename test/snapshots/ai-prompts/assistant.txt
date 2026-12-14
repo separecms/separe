@@ -434,7 +434,7 @@ Document types:
  },
  {
   "name": "get_settings",
-  "description": "Settings by scope and section. scope \"project\" (default): project, sites, cors, i18n, redirects, history, retention, map, dashboard, modules, plugins, activity, email, embeds, backups, clientDetails, and while their module is on translation, analytics, ai, ai.personas, previewLinks, knowledge, feeds. scope \"organization\": email, activity, modules, clientDetails, plugins, and while their module is on ai.personas. scope \"instance\" (instance admins): email, sessions, signin, logging, backups, modules, plugins, clientDetails, geocode, embeds, security, searchEngines, and while their module is on ai.personas, ai. No section: every section you may read, the larger ones as their keys only (read those by section). about: true returns the manual (keys, value shape, rules): read it before update_settings. Secrets are never returned.",
+  "description": "Settings by section. scope \"project\" (default): project, sites, cors, i18n, redirects, history, retention, map, dashboard, modules, plugins, activity, email, embeds, backups, clientDetails, twoFactor, and while their module is on translation, analytics, ai, ai.personas, previewLinks, knowledge, feeds. scope \"organization\": email, activity, modules, clientDetails, plugins, twoFactor, and while their module is on ai.personas. scope \"instance\" (instance admins): email, sessions, signin, logging, backups, modules, plugins, clientDetails, geocode, embeds, security, searchEngines, twoFactor, and while their module is on ai.personas, ai. No section: every section you may read (larger ones as keys only: read those by section). about: true returns the manual (keys, value shape, rules): read it before writing. No secrets.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -473,6 +473,7 @@ Document types:
       "previewLinks",
       "knowledge",
       "feeds",
+      "twoFactor",
       "sessions",
       "signin",
       "logging",
@@ -1564,7 +1565,7 @@ Document types:
  },
  {
   "name": "update_settings",
-  "description": "Change one settings section of the project (default), its organization or the instance (scope; the sections are those of get_settings). Read get_settings { scope, section, about: true } first (the section's keys and rules). One rule everywhere: mode \"merge\" (default) changes only the keys you send (nested objects merge, null clears a key, lists replace); mode \"replace\" sets the whole section. dryRun previews where the section supports it; force confirms removing languages or sites that are in use, URL conflicts and turning off a plugin whose types the schema uses; organization and instance transports (ai, email, sessions, signin, logging) need confirm: true. Modules and plugins switch the same way at every scope: section \"modules\" or \"plugins\" with { \"<name>\": true | false }. The firewall: get_firewall and update_firewall.",
+  "description": "Change one settings section of the project (default), its organization or the instance (scope; the sections are those of get_settings). Read get_settings { scope, section, about: true } first (the section's keys and rules). One rule everywhere: mode \"merge\" (default) changes only the keys you send (nested objects merge, null clears a key, lists replace); mode \"replace\" sets the whole section. dryRun previews where the section supports it; force confirms removing languages or sites that are in use, URL conflicts and turning off a plugin whose types the schema uses; organization and instance transports (ai, email, sessions, signin, twoFactor, logging) need confirm: true. Modules and plugins switch the same way at every scope: section \"modules\" or \"plugins\" with { \"<name>\": true | false }. The firewall: get_firewall and update_firewall.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -1603,6 +1604,7 @@ Document types:
       "previewLinks",
       "knowledge",
       "feeds",
+      "twoFactor",
       "sessions",
       "signin",
       "logging",

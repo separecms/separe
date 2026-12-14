@@ -152,7 +152,7 @@ export async function requireStepUp(c: Context<Env>, app: App, h: Helpers, me: U
   if (o.codeOnly) {
     if (!code && !recovery) throw new SepareError(400, 'invalid_code', o.codeOnly === 'totp' ? 'Enter the current code from your authenticator app' : 'Enter a code from your authenticator app or a recovery code', { hint: 'Send code (six digits) or recoveryCode' })
     if (o.codeOnly === 'totp' && !/^\d{6}$/.test(code)) throw new SepareError(400, 'invalid_code', 'Enter the current code from your authenticator app', { hint: 'New recovery codes need an authenticator code, not a recovery code' })
-    if (!id.verifySecondFactor(me.id, factorOf(), { limiter: 'step_up' })) throw new SepareError(400, 'invalid_code', 'That code is not valid', { hint: 'Enter the current code from your authenticator app (each code works once)' })
+    if (!id.verifySecondFactor(me.id, factorOf(), { limiter: 'step_up', quiet: o.codeOnly === 'any' })) throw new SepareError(400, 'invalid_code', 'That code is not valid', { hint: 'Enter the current code from your authenticator app (each code works once)' })
     return
   }
   const password = typeof b.currentPassword === 'string' ? b.currentPassword : ''
