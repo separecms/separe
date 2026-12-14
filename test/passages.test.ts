@@ -158,7 +158,7 @@ test('file text: uploads are read in the background, searched by exact words, pr
   const tea = await call('GET', `${P}/file-text/production?q=tea`)
   assert.deepEqual(new Set(tea.json.hits.map((x: { title: string }) => x.title)), new Set(['menu.pdf', 'notes.md', 'salaries.pdf']))
   const id = menu.json.document?._id ?? menu.json._id ?? menu.json.id
-  const text = await call('GET', `${P}/passages/production/${id}?page=1`)
+  const text = await call('GET', `${P}/passages/production/${id}?filePage=1`)
   assert.equal(text.status, 200, text.text)
   assert.equal(text.json.file.status, 'ok')
   assert.equal(text.json.file.pages, 2)

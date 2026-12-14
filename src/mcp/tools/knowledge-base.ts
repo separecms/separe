@@ -10,6 +10,7 @@
 // text of uploaded files). The knowledge tools are on the MCP, assistant and custom agent surfaces; GROQ (query) is the
 // fourth tool of the set. Every read uses the caller's own access (src/knowledge/).
 import { registerToolProvider, toolHelpers, ANN, type Tool, type ToolRunEnv } from '../registry.ts'
+import { pageProps } from './_api.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { passages, PASSAGE_LIMITS } from '../../knowledge/passages.ts'
 import { ENTRY_TYPE, KNOWLEDGE_LIMITS } from '../../knowledge/model.ts'
@@ -37,22 +38,34 @@ registerToolProvider(({ app, project }): Tool[] => {
   const cite = (env: ToolRunEnv | undefined, e: { id: string; dataset: string; title: string }) => env?.cite({ id: e.id, dataset: e.dataset, type: ENTRY_TYPE, title: e.title, path: studioPath(project.id, e.dataset, ENTRY_TYPE, e.id) })
   const surfaces = ['mcp', 'assistant', 'agent_run'] as const
 
-  return [
+  const tools: Tool[] = [
     {
-      name: 'get_passages', toolset: 'content', title: 'Read passages', group: 'content.read', perm: 'content:read', annotations: { title: 'Read passages', ...ANN.read },
-      description: 'The passages of a document or an uploaded file (PDF, DOCX, HTML, Markdown, text): its text cut at headings and paragraphs (about 1,200 characters each), each with where it is: ' +
+      name: 'get_passages', toolset: 'pages', title: 'Read passages', group: 'content.read', perm: 'content:read', annotations: { title: 'Read passages', ...ANN.read },
+      description: 'With id: the passages of a document or an uploaded file (PDF, DOCX, HTML, Markdown, text): its text cut at headings and paragraphs (about 1,200 characters each), each with where it is: ' +
         'key (stable: body#<block key>, summary@0, page:3#0 for a file), path (the field), heading (the heading trail), page (files), start and end (characters in the field\'s text), lang. ' +
         'Cite a passage by { document, revision: rev, passage: key }; key reads one again, rev says whether the source changed since (changed: true), q keeps the passages with those words (with a snippet). ' +
-        `A file's text is read in the background after the upload: file.status pending | ok | empty | unsupported | too_large | failed. Pages of ${PASSAGE_LIMITS.hits} passages at most (offset, limit).`,
+        `A file's text is read in the background after the upload: file.status pending | ok | empty | unsupported | too_large | failed; filePage keeps one page of a file. Paged: page, pageSize (default 20, max ${PASSAGE_LIMITS.hits}), total, pages. ` +
+        'Without id, q searches the text of the dataset\'s files (exact words, the last one a prefix): hits { id, title, mimeType, passage { key, page, snippet } }, best first (pageSize of them); pending counts files still being read.',
       inputSchema: obj({
-        id: str('The document or file asset id'), dataset,
+        id: str('The document or file asset id (without it: search the files\' text with q)'), dataset,
         key: str('One passage by its key (a citation)'), rev: str('The revision a citation was made at: changed tells whether the source is different now'),
-        page: { type: 'integer', minimum: 1, description: 'Only this page of a file' }, q: str('Only passages with these words', { maxLength: 200 }),
+        filePage: { type: 'integer', minimum: 1, description: 'Only this page of a file' }, q: str('Only passages with these words', { maxLength: 200 }),
         perspective: str('drafts (default: the draft when there is one) or published', { enum: ['drafts', 'published'] }),
-        offset: { type: 'integer', minimum: 0, description: 'Passages to skip' }, limit: { type: 'integer', minimum: 1, maximum: PASSAGE_LIMITS.hits, description: 'Passages to return (default 20)' },
-      }, ['id']),
-      run: (a, ctx) => passages(app).read(ctx, String(a.id), { perspective: a.perspective, key: a.key, rev: a.rev, page: a.page, q: a.q, offset: a.offset, limit: a.limit }),
+        ...pageProps('Passages', 20, PASSAGE_LIMITS.hits),
+      }),
+      run: (a, ctx) => {
+        if (typeof a.id !== 'string' || !a.id) {
+          if (typeof a.q !== 'string' || !a.q.trim()) throw new SepareError(400, 'bad_request', 'Pass id (a document or file) or q (words to find in the files)', { hint: 'get_passages { id: "<document id>" } or get_passages { q: "refund policy" }' })
+          const { hits, pending } = passages(app).searchFiles(ctx, a.q, { limit: a.pageSize })
+          return { query: a.q, hits, found: hits.length > 0, ...(pending ? { pending } : {}), ...(hits.length ? {} : { hint: 'File text matches exact words. Try other or fewer words, or search_documents for the documents' }) }
+        }
+        return passages(app).read(ctx, String(a.id), { perspective: a.perspective, key: a.key, rev: a.rev, filePage: a.filePage, q: a.q, page: a.page, pageSize: a.pageSize })
+      },
     },
+  ]
+  // The knowledge tools: only in a project with a knowledge base (and the module on: Tool.module).
+  if (!bases.length) return tools
+  return [...tools,
     {
       name: 'get_knowledge_outline', toolset: 'pages', title: 'Knowledge outline', group: 'content.read', perm: 'content:read', module: 'knowledge', surfaces: [...surfaces], annotations: { title: 'Knowledge outline', ...ANN.read },
       description: 'Read this first for questions the knowledge base answers: the outline of a knowledge base, every entry (one topic each) with its path (support/returns), title, tag (core: what the base is for; peripheral), summary and stale (a source it cites changed since it was written). ' +
@@ -80,10 +93,10 @@ registerToolProvider(({ app, project }): Tool[] => {
       description: 'Find the entries of a knowledge base by words (the engine of search_documents: stems, typos corrected when nothing matches), best first, each with its path, summary and the passage that matched (key, heading, snippet with <mark>). ' +
         'sources: true also searches what the base is built from (its sources\' GROQ filters), each hit with its passage: use it when no entry covers the question, and cite { document, revision: passage.rev, passage: passage.key }.',
       inputSchema: obj({ q: str('The words to search for', { minLength: 1, maxLength: 200 }), base: baseArg, dataset, sources: { type: 'boolean', description: 'Also search the sources of the base' },
-        limit: { type: 'integer', minimum: 1, maximum: 25, description: 'Hits per part (default 10)' } }, ['q']),
+        pageSize: { type: 'integer', minimum: 1, maximum: 25, description: 'Hits of the entries, and of each source, at most (default 10; best first, no further pages)' } }, ['q']),
       run: (a, ctx, env) => {
         const b = pick(a, ctx)
-        const r = searchKnowledgeBase(app, ctx.access, b, String(a.q), { limit: a.limit, sources: a.sources === true })
+        const r = searchKnowledgeBase(app, ctx.access, b, String(a.q), { limit: a.pageSize, sources: a.sources === true })
         for (const h of r.hits.filter((x) => x.kind === 'entry').slice(0, 5)) cite(env, { id: h.id, dataset: h.dataset, title: h.title })
         return { base: b.id, ...r, found: r.hits.length > 0, ...(r.hits.length ? {} : { hint: a.sources === true ? 'Nothing matched: try other or fewer words, or read the outline (get_knowledge_outline)' : 'No entry matched: try sources: true, other words, or the outline (get_knowledge_outline)' }) }
       },

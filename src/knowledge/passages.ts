@@ -51,7 +51,7 @@ export interface PassagesAnswer {
   changed?: boolean
   file?: FileTextInfo
   passages: { key: string; path: string; heading: string; lang: string; page: number | null; start: number; end: number; text: string; snippet?: string }[]
-  total: number; offset: number; limit: number
+  total: number; page: number; pageSize: number; pages: number
 }
 export interface FileHit { id: string; title: string; mimeType: string; passage: { key: string; page: number | null; heading: string; snippet: string; text: string }; score: number }
 
@@ -179,7 +179,7 @@ export class PassageService {
    * file's page, or those holding every word of q. `rev`: the revision a citation names; `changed` says the source moved
    * on since (the passage's text is the current one, when its key still exists).
    */
-  read(ctx: Ctx, id: string, o: { perspective?: 'drafts' | 'published'; key?: string; page?: number; q?: string; rev?: string; offset?: number; limit?: number } = {}): PassagesAnswer {
+  read(ctx: Ctx, id: string, o: { perspective?: 'drafts' | 'published'; key?: string; filePage?: number; q?: string; rev?: string; page?: number; pageSize?: number } = {}): PassagesAnswer {
     const { doc, passages: all, file } = this.of(ctx, id, o.perspective ?? 'drafts')
     let list = all
     if (o.key) {
@@ -191,19 +191,19 @@ export class PassageService {
         })
       }
     }
-    if (o.page !== undefined) list = list.filter((p) => p.page === o.page)
+    if (o.filePage !== undefined) list = list.filter((p) => p.page === o.filePage)
     const tokens = o.q ? [...new Set(words(o.q))].filter((w) => w.length >= 2).slice(0, PASSAGE_LIMITS.words) : []
     const last = tokens[tokens.length - 1]
     const matches: WordMatcher = (w) => tokens.some((t) => (t === last ? w.startsWith(t) : w === t || (t.length >= 4 && w.startsWith(t))))
     if (tokens.length) list = list.filter((p) => { const ws = words(p.text); return tokens.every((t) => ws.some((w) => (t === last ? w.startsWith(t) : w === t || (t.length >= 4 && w.startsWith(t))))) })
-    const offset = Math.max(0, o.offset ?? 0), limit = Math.min(Math.max(1, o.limit ?? 20), 100)
+    const pageSize = Math.min(Math.max(1, o.pageSize ?? 20), PASSAGE_LIMITS.hits), page = Math.max(1, o.page ?? 1), offset = (page - 1) * pageSize
     const t = this.app.schemas.get(ctx.project.id).get(doc._type)
     return {
       id: baseOf(doc._id), type: doc._type, title: isFile(doc) ? String(doc.title || doc.originalFilename || baseOf(doc._id)) : (documentTitle(t, doc) || baseOf(doc._id)),
       dataset: ctx.ds.name, version: doc._id.startsWith('drafts.') ? 'draft' : 'published', rev: currentRev(doc), ...(o.rev ? { changed: o.rev !== currentRev(doc) } : {}),
       ...(file ? { file } : {}),
-      passages: list.slice(offset, offset + limit).map((p) => ({ key: p.key, path: p.path, heading: p.heading, lang: p.lang, page: p.page, start: p.start, end: p.end, text: p.text, ...(tokens.length ? { snippet: snippet(p.text, matches, 240) ?? undefined } : {}) })),
-      total: list.length, offset, limit,
+      passages: list.slice(offset, offset + pageSize).map((p) => ({ key: p.key, path: p.path, heading: p.heading, lang: p.lang, page: p.page, start: p.start, end: p.end, text: p.text, ...(tokens.length ? { snippet: snippet(p.text, matches, 240) ?? undefined } : {}) })),
+      total: list.length, page, pageSize, pages: Math.max(1, Math.ceil(list.length / pageSize)),
     }
   }
 

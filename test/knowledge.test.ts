@@ -36,18 +36,13 @@ before(async () => {
   assert.equal(d.status, 200, d.text)
   const r = await mutate([
     { createOrReplace: { _id: 'hb-returns', _type: 'handbook', title: 'Returns policy', body: [block('r1', 'Customers return goods within 30 days of delivery.'), block('r2', 'Refunds are paid within 14 days.')] } },
-    { createOrReplace: { _id: 'kb-support', _type: ENTRY_TYPE, title: 'Support', slug: { _type: 'slug', current: 'support' }, tag: 'core', summary: 'How we help customers.', body: [block('s1', 'Support answers within one working day.')] } },
-    { createOrReplace: { _id: 'kb-returns', _type: ENTRY_TYPE, title: 'Returns', slug: { _type: 'slug', current: 'returns' }, tag: 'core', parent: { _type: 'reference', _ref: 'kb-support' }, order: 2,
-      summary: 'What a customer can return, and when the refund arrives.', critical: ['30 days to return', 'Refund within 14 days'],
-      body: [block('b1', 'Goods come back within 30 days; the refund follows within 14 days.')] } },
-    { createOrReplace: { _id: 'kb-shipping', _type: ENTRY_TYPE, title: 'Shipping', slug: { _type: 'slug', current: 'shipping' }, tag: 'peripheral', parent: { _type: 'reference', _ref: 'kb-support' }, order: 1, summary: 'Where we ship.' } },
   ])
   assert.equal(r.status, 200, r.text)
   handbookRev = (await call('GET', `${P}/passages/production/hb-returns`)).json.rev
-  await mutate([{ patch: { id: 'kb-returns', set: { citations: [{ _key: 'c1', _type: 'knowledgeCitation', document: 'hb-returns', revision: handbookRev, passage: 'body#r1' }] } } }])
 })
 
 test('settings: PUT with a dry run, validation, an activity entry; admins only; update_settings section knowledge', async () => {
+  assert.equal(app.schemas.get(pid).get(ENTRY_TYPE), undefined, 'no entry type before the project has a base')
   const bad = await call('PUT', `${M}/knowledge`, { body: { bases: [{ name: 'Support', dataset: 'nope' }] } })
   assert.equal(bad.status, 400)
   assert.equal(bad.json.error.code, 'invalid_knowledge_settings')
@@ -64,6 +59,16 @@ test('settings: PUT with a dry run, validation, an activity entry; admins only; 
   assert.equal((await call('PUT', `${M}/knowledge`, { cookie: editor.cookie, csrf: editor.csrf, body } as never)).status, 403)
   const saved = await tool('update_settings', { section: 'knowledge', value: body })
   assert.equal(saved.error, false, saved.text)
+  // The entry type joins the schema once the project has a base: hand-written entries through the normal write path.
+  const written = await mutate([
+    { createOrReplace: { _id: 'kb-support', _type: ENTRY_TYPE, title: 'Support', slug: { _type: 'slug', current: 'support' }, tag: 'core', summary: 'How we help customers.', body: [block('s1', 'Support answers within one working day.')] } },
+    { createOrReplace: { _id: 'kb-returns', _type: ENTRY_TYPE, title: 'Returns', slug: { _type: 'slug', current: 'returns' }, tag: 'core', parent: { _type: 'reference', _ref: 'kb-support' }, order: 2,
+      summary: 'What a customer can return, and when the refund arrives.', critical: ['30 days to return', 'Refund within 14 days'],
+      body: [block('b1', 'Goods come back within 30 days; the refund follows within 14 days.')] } },
+    { createOrReplace: { _id: 'kb-shipping', _type: ENTRY_TYPE, title: 'Shipping', slug: { _type: 'slug', current: 'shipping' }, tag: 'peripheral', parent: { _type: 'reference', _ref: 'kb-support' }, order: 1, summary: 'Where we ship.' } },
+  ])
+  assert.equal(written.status, 200, written.text)
+  await mutate([{ patch: { id: 'kb-returns', set: { citations: [{ _key: 'c1', _type: 'knowledgeCitation', document: 'hb-returns', revision: handbookRev, passage: 'body#r1' }] } } }])
   const got = await call('GET', `${M}/knowledge`)
   assert.equal(got.json.bases[0].id, 'support-handbook')
   assert.equal(got.json.bases[0].entries, 3)
