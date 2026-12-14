@@ -224,6 +224,7 @@ test('user page tabs: the URL keeps the tab, the keyboard moves between them, th
     // The header: status, the key facts, the primary actions.
     // TES-824: an active account has no status chip; only invited and disabled ones do.
     await expect(user.locator('header')).toBeVisible()
+    await expect(user.locator('header')).not.toContainText(/disabled|invited/i)
     await expect(user.getByTestId('user-key-facts')).toContainText('Two-factor off')
     await expect(user.getByTestId('user-key-facts')).toContainText('Never signed in')
     await expect(user.getByTestId('see-as-user')).toBeVisible()
