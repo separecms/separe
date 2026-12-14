@@ -171,7 +171,7 @@ export function UpdaterSection({ r }: { r: InstanceUpdates }) {
     if (!u.supported) {
       return (
         <p className="text-sm text-muted-foreground" data-testid="updater-unsupported">
-          Updating from the Studio needs the updater, which a Docker install by the install script on a server can add. This install upgrades with the command above.{' '}
+          Updating from the Studio needs the updater, which a Docker install by the install script on a server can add. Here, upgrade with the command this page shows when a release is out.{' '}
           <Link to={HELP} className="underline underline-offset-2 hover:text-foreground">Update from the Studio</Link>
         </p>
       )
@@ -193,7 +193,7 @@ export function UpdaterSection({ r }: { r: InstanceUpdates }) {
         <AlertDescription>
           <p className="break-words">{u.problem?.message}</p>
           {u.problem?.hint && <p className="break-words">{withCode(u.problem.hint)}</p>}
-          <p>Until it does, upgrade with the command above. <Link to={`${HELP}#troubleshooting`} className="underline underline-offset-2">Troubleshooting</Link></p>
+          <p>Until it does, upgrade with the command this page shows when a release is out. <Link to={`${HELP}#troubleshooting`} className="underline underline-offset-2">Troubleshooting</Link></p>
         </AlertDescription>
       </Alert>
     )
