@@ -7,6 +7,7 @@
 //   Agents and instructions  TES-551 (W-G2): the built-in agents' state and the instructions, with links to their
 //                       tabs (Settings › AI › Instructions, Agents, Effective prompt), where they are edited
 //   Knowledge sources   datasets and types the assistant reads (project admins)
+//   Agent suggestions   TES-773: per document type and field, show, hide or apply an agent's suggested edit (project admins)
 //   AI log              retention (instance admins); the latest calls; links to the log and the conversations
 //
 // Each card says who sets it. Instance admins edit everything; project admins see the instance cards read-only. One save
@@ -14,15 +15,17 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookText, Bot, Cpu, Eye, Info, Library, Lock, MessagesSquare, ScrollText, ShieldCheck, Sparkles, Users, Wallet } from 'lucide-react'
+import { BookText, Bot, Cpu, Eye, Info, Library, ListChecks, Lock, MessagesSquare, Plus, ScrollText, ShieldCheck, Sparkles, Trash2, Users, Wallet } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
 import { useAgents, useInstructionList } from '@/lib/instructions'
 import { agentKeys } from '@/lib/agent'
 import { ago } from '@/lib/time'
 import type { TypeDef } from '@/lib/types'
 import {
-  aiKeys, aiLogApi, BUILTIN_ROLE_INFO, featureLabel, fmtUsd, projectAiApi,
-  type AiScope, type ProjectAiSettings, type ProjectAiView,
+  aiKeys, aiLogApi, BUILTIN_ROLE_INFO, featureLabel, fmtUsd, projectAiApi, SUGGESTION_MODE_LABEL,
+  type AiScope, type ProjectAiSettings, type ProjectAiView, type SuggestionMode, type SuggestionRule,
 } from '@/lib/ai-governance'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -60,10 +63,11 @@ type Draft = {
   enabled: boolean; models: ProjectAiSettings['models']; budget: BudgetDraft
   roles: string[]; knowledge: ProjectAiSettings['knowledge']
   privateMedia: boolean
+  suggestions: SuggestionRule[]
 }
 const draftOf = (s: ProjectAiSettings): Draft => ({
   enabled: s.enabled, models: s.models, budget: budgetDraftOf(s.budget),
-  roles: s.roles, knowledge: s.knowledge, privateMedia: s.privateMedia === true,
+  roles: s.roles, knowledge: s.knowledge, privateMedia: s.privateMedia === true, suggestions: s.suggestions ?? [],
 })
 /** The comparable settings of a draft (an invalid budget keeps the saved value; the save is disabled anyway). The log retention is edited only in Settings › Data retention (TES-517). */
 const settingsOf = (d: Draft, saved: ProjectAiSettings) => {
@@ -73,9 +77,10 @@ const settingsOf = (d: Draft, saved: ProjectAiSettings) => {
     budget: b === 'invalid' ? saved.budget : b, logRetentionDays: saved.logRetentionDays,
     roles: d.roles, knowledge: d.knowledge,
     privateMedia: d.privateMedia,
+    suggestions: d.suggestions.map((r) => ({ ...r, field: r.field.trim() || '*' })),
   }
 }
-const FIELD_LABEL: Record<string, string> = { enabled: 'AI on/off', models: 'models', budget: 'budget', logRetentionDays: 'log retention', roles: 'who may use AI', knowledge: 'knowledge sources', privateMedia: 'media of private datasets' }
+const FIELD_LABEL: Record<string, string> = { enabled: 'AI on/off', models: 'models', budget: 'budget', logRetentionDays: 'log retention', roles: 'who may use AI', knowledge: 'knowledge sources', privateMedia: 'media of private datasets', suggestions: 'agent suggestions' }
 
 export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView; ctx: AiProjectCtx; audience: AiAudience }) {
   const qc = useQueryClient()
@@ -154,6 +159,7 @@ export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView;
 
       <AgentsCard ctx={ctx} admin={proj} link={projectLink} />
       <KnowledgeCard ctx={ctx} sources={draft.knowledge.sources} onChange={(sources) => set('knowledge', { sources })} disabled={!proj} />
+      <SuggestionsCard ctx={ctx} rules={draft.suggestions} onChange={(r) => set('suggestions', r)} disabled={!proj} />
 
       <SectionCard id="ai-log" title={<CardTitle icon={ScrollText} owner="instance">AI log</CardTitle>}
         description="Every call this project makes to a model: who, which feature and model, tokens, cost, the prompt and the response.">
@@ -320,6 +326,45 @@ function KnowledgeCard({ ctx, sources, onChange, disabled }: { ctx: AiProjectCtx
             </div>
           )
         })}
+      </div>
+    </SectionCard>
+  )
+}
+
+/**
+ * TES-773: what happens to an agent's suggested edit of a document, per type and field. Show (the default) leaves it a
+ * proposal in Tasks; Hide drops it; Apply writes it into the draft at once (revertible from the run). The most specific
+ * rule wins. New documents, schema changes and replays are always shown.
+ */
+function SuggestionsCard({ ctx, rules, onChange, disabled }: { ctx: AiProjectCtx; rules: SuggestionRule[]; onChange: (r: SuggestionRule[]) => void; disabled: boolean }) {
+  const setAt = (i: number, patch: Partial<SuggestionRule>) => onChange(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  return (
+    <SectionCard id="ai-suggestions-card" title={<CardTitle icon={ListChecks} owner="project">Agent suggestions</CardTitle>}
+      description="What happens when an agent suggests an edit. Show leaves it as a proposal in Tasks, Hide drops it, Apply writes it into the draft at once; the run can revert it. The most specific rule wins. New documents and schema changes are always shown.">
+      <div className="space-y-3" data-testid="ai-suggestions">
+        {rules.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="ai-suggestions-empty">No rules: every suggestion is shown as a proposal.</p> : (
+          <ul className="divide-y rounded-lg border">
+            {rules.map((r, i) => (
+              <li key={i} className="grid items-center gap-2 px-3 py-2 sm:grid-cols-[12rem_minmax(0,1fr)_12rem_auto]" data-testid="ai-suggestion-rule">
+                <Select value={r.type} onValueChange={(v) => setAt(i, { type: v })} disabled={disabled}>
+                  <SelectTrigger className="w-full" aria-label={`Rule ${i + 1}: document type`}><SelectValue /></SelectTrigger>
+                  <SelectContent position="popper">
+                    <SelectItem value="*">Every type</SelectItem>
+                    {ctx.types.map((t) => <SelectItem key={t.name} value={t.name}>{t.title ?? t.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <Input value={r.field === '*' ? '' : r.field} onChange={(e) => setAt(i, { field: e.target.value })} placeholder="Every field" className="font-mono text-[13px]" disabled={disabled} aria-label={`Rule ${i + 1}: field`} data-testid="ai-suggestion-field" />
+                <Select value={r.mode} onValueChange={(v) => setAt(i, { mode: v as SuggestionMode })} disabled={disabled}>
+                  <SelectTrigger className="w-full" aria-label={`Rule ${i + 1}: what happens`} data-testid="ai-suggestion-mode"><SelectValue /></SelectTrigger>
+                  <SelectContent position="popper">{(['show', 'hide', 'apply'] as const).map((m) => <SelectItem key={m} value={m}>{SUGGESTION_MODE_LABEL[m]}</SelectItem>)}</SelectContent>
+                </Select>
+                <Button type="button" variant="ghost" size="icon-sm" onClick={() => onChange(rules.filter((_, j) => j !== i))} disabled={disabled} aria-label={`Remove rule ${i + 1}`}><Trash2 /></Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!disabled && <Button type="button" size="sm" variant="outline" onClick={() => onChange([...rules, { type: '*', field: '*', mode: 'show' }])} disabled={rules.length >= 50} data-testid="ai-suggestion-add"><Plus />Add a rule</Button>}
+        <p className="text-xs text-muted-foreground">Apply needs an agent that may write the type, and never applies a change that waits for a person (its “Ask a person first” list) or a run that read untrusted content.</p>
       </div>
     </SectionCard>
   )

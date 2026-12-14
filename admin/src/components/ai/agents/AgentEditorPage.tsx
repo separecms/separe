@@ -8,6 +8,8 @@
 // below, project admins find the agent's Evals (its eval cases and eval runs, components/ai/evals/EvalsView;
 // ?evalRun=<id>, ?fromRun=<run id>). TES-772: the strip starts with what the agent may do in one line; under the strip,
 // "What it did" (AgentActivity: its last 7 days and latest runs with their report line).
+// TES-773: in Autonomy, trust per action (one choice per action, with a line on what it means; "Ask a person first"
+// is the same list as above), and Quiet hours (automatic runs wait until they end). No icon before the title.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -23,9 +25,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { instructionKeys } from '@/lib/instructions'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import {
-  AUTONOMY_HINT, AUTONOMY_LABEL, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, aiAgentKeys, customAgentsApi,
-  type AgentInput, type AgentRole, type AgentView, type Autonomy,
+  AUTONOMY_HINT, AUTONOMY_LABEL, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, TRUST_ACTIONS, TRUST_CHOICE_HINT, TRUST_CHOICE_LABEL, aiAgentKeys, customAgentsApi,
+  type AgentInput, type AgentRole, type AgentView, type Autonomy, type TrustChoice, type TrustLevel,
 } from '@/lib/ai-agents'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { EvalsView } from '@/components/ai/evals/EvalsView'
 import { StandingGoals } from './StandingGoals' // TES-773
@@ -54,7 +57,9 @@ interface Draft {
   toolsets: string[]; allow: string[]; deny: string[]; datasets: string[]; readTypes: string[]; writeTypes: string[]
   autonomy: Autonomy; requireApproval: string[]; ownBudget: boolean; budgetLimit: string; budgetPeriod: BudgetPeriod
   limits: LimitsText
+  /** TES-773 */ trust: Record<string, TrustLevel>; quietOn: boolean; quietFrom: string; quietTo: string; quietTz: string
 }
+const localTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
 const SLUG_RE = /^[a-z][a-z0-9-]{1,39}$/
 /** Fields a fresh form leaves empty: their errors wait until the field was left or a Create was tried. */
 const GATED = new Set(['name', 'slug'])
@@ -63,7 +68,8 @@ const slugOf = (name: string) => slugify(name, 40)
 function draftOf(a: AgentView | null): Draft {
   if (!a) {
     return { slug: '', slugTouched: false, name: '', description: '', enabled: true, role: 'contributor', instructions: '', toolsets: ['core'], allow: [], deny: [], datasets: [], readTypes: [], writeTypes: [],
-      autonomy: 'approve', requireApproval: [...DEFAULT_REQUIRE_APPROVAL], ownBudget: true, budgetLimit: '5', budgetPeriod: 'day', limits: limitsText(DEFAULT_LIMITS) }
+      autonomy: 'approve', requireApproval: [...DEFAULT_REQUIRE_APPROVAL], ownBudget: true, budgetLimit: '5', budgetPeriod: 'day', limits: limitsText(DEFAULT_LIMITS),
+      trust: {}, quietOn: false, quietFrom: '20:00', quietTo: '07:00', quietTz: localTz() }
   }
   const read = a.scope.types?.read?.filter((t) => t !== '*') ?? []
   return {
@@ -71,6 +77,7 @@ function draftOf(a: AgentView | null): Draft {
     toolsets: a.tools.toolsets, allow: a.tools.allow ?? [], deny: a.tools.deny ?? [], datasets: a.scope.datasets ?? [], readTypes: read, writeTypes: a.scope.types?.write ?? [],
     autonomy: a.autonomy, requireApproval: a.requireApproval, ...budgetText(a.budget),
     limits: limitsText({ ...DEFAULT_LIMITS, ...a.limits }),
+    trust: a.trust ?? {}, quietOn: !!a.quietHours, quietFrom: a.quietHours?.from ?? '20:00', quietTo: a.quietHours?.to ?? '07:00', quietTz: a.quietHours?.timezone ?? localTz(),
   }
 }
 
@@ -84,6 +91,7 @@ function problems(d: Draft, creating: boolean): Record<string, string> {
   if (d.instructions.length > 8000) out.instructions = 'At most 8,000 characters.'
   Object.assign(out, budgetLimitProblems(d))
   if (d.autonomy === 'auto' && d.role !== 'editor') out.autonomy = 'Auto needs the Editor role.'
+  if (d.quietOn && (!/^\d\d:\d\d$/.test(d.quietFrom) || !/^\d\d:\d\d$/.test(d.quietTo) || d.quietFrom === d.quietTo)) out.quietHours = 'Pick a start and an end that differ.'
   return out
 }
 
@@ -97,6 +105,7 @@ function inputOf(d: Draft, creating: boolean): AgentInput {
     autonomy: d.autonomy, requireApproval: d.requireApproval,
     budget: budgetOf(d),
     limits: limitsOf(d.limits),
+    trust: d.trust, quietHours: d.quietOn ? { from: d.quietFrom, to: d.quietTo, timezone: d.quietTz } : null,
   }
 }
 
@@ -176,6 +185,8 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
     if (f.startsWith('scope')) return 'scope'
     if (f.startsWith('tools')) return 'tools'
     if (f.startsWith('budget')) return 'budget'
+    if (f.startsWith('trust')) return 'trust'
+    if (f.startsWith('quietHours')) return 'quietHours'
     return f
   }
   const serverField = fieldOf(refused)
@@ -250,7 +261,6 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   return (
     <div className="max-w-4xl space-y-5 pb-4" data-testid="agent-editor" data-state="ready" data-agent={agent?.slug ?? 'new'}>
       <DetailHeader back={back}
-        icon={Bot}
         title={title}
         badges={<>
           <Badge variant="secondary" className="font-normal">Custom agent</Badge>
@@ -398,9 +408,32 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
             <div className="grid gap-1.5">
               <Label htmlFor={fid('approval')}>Ask a person first</Label>
               <MultiPicker id={fid('approval')} label="Ask a person first" values={d.requireApproval} options={approvalOptions} onChange={(v) => set({ requireApproval: v })} placeholder="Add a tool or group" free disabled={disabled || d.autonomy === 'suggest'} />
-              <p className="text-xs text-muted-foreground">{d.autonomy === 'suggest' ? 'With Suggest, every change waits as a proposal.' : 'Calls to these wait in Tasks until a person approves them, also with Auto. The policy of whoever starts a run applies too.'}</p>
+              <p className="text-xs text-muted-foreground">{d.autonomy === 'suggest' ? 'With Suggest, every change waits as a proposal unless an action below says otherwise.' : 'Calls to these wait in Tasks until a person approves them, also with Auto. The policy of whoever starts a run applies too.'}</p>
             </div>
+            <TrustPerAction d={d} set={set} disabled={disabled} fid={fid} error={err('trust')} />
           </div>
+        </SectionCard>
+
+        <SectionCard title="Quiet hours" description="Runs started by automations, schedules and standing goals wait until the quiet hours end. Runs a person starts begin at once."
+          actions={(
+            <label htmlFor={fid('quiet')} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+              <Switch id={fid('quiet')} checked={d.quietOn} onCheckedChange={(v) => set({ quietOn: v })} disabled={disabled} data-testid="agent-quiet-switch" />
+              {d.quietOn ? 'On' : 'Off'}
+            </label>
+          )}>
+          {d.quietOn ? (
+            <div className="grid gap-4 sm:grid-cols-3" data-testid="agent-quiet">
+              <Field id={fid('quiet-from')} label="From">
+                <Input id={fid('quiet-from')} type="time" value={d.quietFrom} disabled={disabled} onChange={(e) => set({ quietFrom: e.target.value })} data-testid="agent-quiet-from" />
+              </Field>
+              <Field id={fid('quiet-to')} label="Until">
+                <Input id={fid('quiet-to')} type="time" value={d.quietTo} disabled={disabled} onChange={(e) => set({ quietTo: e.target.value })} data-testid="agent-quiet-to" />
+              </Field>
+              <Field id={fid('quiet-tz')} label="Time zone" error={err('quietHours')}>
+                <Input id={fid('quiet-tz')} value={d.quietTz} disabled={disabled} onChange={(e) => set({ quietTz: e.target.value })} className="font-mono text-[13px]" placeholder="Europe/Bratislava" data-testid="agent-quiet-tz" />
+              </Field>
+            </div>
+          ) : <p className="text-sm text-muted-foreground">Off: automatic runs start whenever they are due.</p>}
         </SectionCard>
 
         <SectionCard title="Budget and limits" description="A run stops when it reaches a limit.">
@@ -528,5 +561,49 @@ function Choice({ id, value, checked, title, hint, disabled, reason, testId }: {
         {reason && <span className="block text-xs text-amber-700 dark:text-amber-400">{reason}</span>}
       </span>
     </label>
+  )
+}
+
+/**
+ * TES-773: trust per action. One choice per action: as the autonomy says, ask a person first (the list above), propose,
+ * act and notify, or act silently. The fixed floor (deleting, people, tokens, agents, settings, AI setup) always waits.
+ */
+function TrustPerAction({ d, set, disabled, fid, error }: { d: Draft; set: (patch: Partial<Draft>) => void; disabled: boolean; fid: (x: string) => string; error?: string }) {
+  const choiceOf = (entry: string): TrustChoice => (d.requireApproval.includes(entry) ? 'ask' : d.trust[entry] ?? 'default')
+  const pick = (entry: string, c: TrustChoice) => {
+    const trust = { ...d.trust }
+    delete trust[entry]
+    if (c === 'propose' || c === 'notify' || c === 'silent') trust[entry] = c
+    const requireApproval = d.requireApproval.filter((x) => x !== entry)
+    if (c === 'ask') requireApproval.push(entry)
+    set({ trust, requireApproval })
+  }
+  const others = Object.keys(d.trust).filter((k) => !TRUST_ACTIONS.some((a) => a.entry === k))
+  return (
+    <fieldset className="grid gap-2" data-testid="agent-trust">
+      <legend className="mb-1 text-sm font-medium">Trust per action</legend>
+      <p className="-mt-1 mb-1 text-xs text-muted-foreground">How it handles each kind of change. Deleting, people, tokens, agents, settings and AI setup always wait for a person.</p>
+      <ul className="divide-y rounded-lg border">
+        {TRUST_ACTIONS.map((a) => {
+          const c = choiceOf(a.entry)
+          return (
+            <li key={a.entry} className="grid items-center gap-x-4 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_14rem]" data-testid="agent-trust-row" data-entry={a.entry} data-choice={c}>
+              <div className="min-w-0">
+                <Label htmlFor={fid(`trust-${a.entry}`)} className="text-sm font-medium">{a.label}</Label>
+                <p className="text-xs text-muted-foreground">{TRUST_CHOICE_HINT[c]}</p>
+              </div>
+              <Select value={c} onValueChange={(v) => pick(a.entry, v as TrustChoice)} disabled={disabled}>
+                <SelectTrigger id={fid(`trust-${a.entry}`)} className="w-full" data-testid={`agent-trust-${a.entry}`}><SelectValue /></SelectTrigger>
+                <SelectContent position="popper">
+                  {(['default', 'ask', 'propose', 'notify', 'silent'] as const).map((x) => <SelectItem key={x} value={x}>{TRUST_CHOICE_LABEL[x]}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </li>
+          )
+        })}
+      </ul>
+      {others.length > 0 && <p className="text-xs text-muted-foreground" data-testid="agent-trust-other">Also set over the API: {others.map((k) => `${k} (${TRUST_CHOICE_LABEL[d.trust[k]]})`).join(', ')}.</p>}
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </fieldset>
   )
 }
