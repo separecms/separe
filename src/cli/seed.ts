@@ -571,10 +571,7 @@ export const DEMO_STRUCTURE: Structure = {
     { kind: 'type', type: 'policy', title: 'Policies', icon: 'scale' },
     // TES-559: press releases, one under embargo (the Embargoed badge shows here).
     { kind: 'type', type: 'pressRelease', title: 'Press releases', icon: 'megaphone' },
-    // Form submissions are read and triaged in Submissions; they also have a place in Content, so
-    // "Open in editor" from Submissions lands under its parent. Every form type is private (the lock shows here).
-    { kind: 'group', id: 'forms', title: 'Form submissions', icon: 'inbox', children: DEMO_FORM_TYPES.map((t) =>
-      ({ kind: 'type' as const, type: t.name, title: t.title ?? t.name, icon: (t as { icon?: string }).icon ?? 'inbox', ordering: [{ field: '_createdAt', direction: 'desc' as const }] })) },
+    // TES-826: form submissions live in Submissions (sidebar), not in Content.
     { kind: 'divider' },
     { kind: 'link', title: 'Web', url: 'http://localhost:3000', icon: 'globe' },
   ],

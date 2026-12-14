@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-14
 ---
 
 # HTTP API: forms and submissions
@@ -131,8 +131,9 @@ Guide: [Let an agent set up your form](../../guides/forms.md#let-an-agent-set-up
   - Settings: `{ notify?, notifyIncludeData?, notifyWebhook?, origins?, retentionDays?, statuses?, captcha?, rateLimit?, successRedirect?, errorRedirect? }`. `null` removes one. Invalid values are `400 invalid_form_settings` with paths.
   - `notifyIncludeData: false` emails only a link to the submission. `notifyWebhook: false` turns the `submitted` webhook event off for this form. `true` or `null` restores either.
   - `notify` is a list of email addresses, or the stored shape that `GET` returns in `settings.notify`: `{ emails?, includeData?, webhook? }`. Keys left out keep their value; the flat flags win over the object's keys.
-  - Fields: `{ fields?, title?, enabled? }`. They are schema changes, allowed only while the schema is edited live. Otherwise `409 schema_managed_in_code`.
+  - Fields: `{ fields?, title?, enabled?, studioCreate? }`. They are schema changes, allowed only while the schema is edited live. Otherwise `409 schema_managed_in_code`.
   - `fields` is the whole list, in the shape `GET` returns: a field left out is removed (stored submissions keep its values), a new name is added, a known name is changed.
+  - `studioCreate: true` lets project admins add a submission by hand in the Studio; `false` removes it ([Add a submission by hand](../../guides/forms/submissions.md#add-a-submission-by-hand)).
   - An unknown key is `400 bad_request`; `details.known` lists the keys.
   - The answer:
 

@@ -38,10 +38,12 @@ test('a personal agent token never creates private documents outside its person\
   const r = await tool(pat.json.secret, 'mutate', { project: h.pid, mutations: [{ create: { _id: 'lb-pat', _type: 'leadB', email: 'via pat' } }] })
   assert.ok(r.error, r.text)
   assert.equal(stored('lb-pat'), undefined, 'nothing was written')
-  // Inside both scopes the write-only path still works.
+  assert.doesNotMatch(r.text, /submission_create_denied/, 'the type scope refuses it first')
+  // Inside both scopes the type scope lets it through; TES-826: a submission by a non-admin still comes only through the form.
   const pat2 = await h.call('POST', '/v1/auth/agent-tokens', { cookie: m.cookie, csrf: m.csrf, body: { label: 'pat2', permissions: ['content:read', 'content:write', 'content:create'], types: { write: ['leadA'] } } })
-  const ok = await tool(pat2.json.secret, 'mutate', { project: h.pid, mutations: [{ create: { _id: 'la-pat', _type: 'leadA', email: 'via pat' } }] })
-  assert.ok(!ok.error, ok.text)
+  const inScope = await tool(pat2.json.secret, 'mutate', { project: h.pid, mutations: [{ create: { _id: 'la-pat', _type: 'leadA', email: 'via pat' } }] })
+  assert.ok(inScope.error, inScope.text)
+  assert.match(inScope.text, /submission_create_denied/)
 })
 
 test('no cache status for a token that cannot read every private type (Server-Timing)', async () => {

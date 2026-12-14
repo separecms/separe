@@ -137,17 +137,18 @@ registerToolProvider((tc): Tool[] => {
     }),
     apiTool(tc, {
       name: 'update_form', toolset: 'forms', title: 'Change a form', group: 'schema', module: 'forms', perm: 'schema:write', ann: 'write',
-      description: 'Change a form. Settings can change at any time, also when the schema is managed in code: notify, notifyIncludeData, notifyWebhook, origins, retentionDays, statuses, captcha, ' +
-        'rateLimit, successRedirect, errorRedirect (null removes one). fields (the whole list as get_form returns it: a field left out is removed and keeps its values in stored submissions, a new name is added), ' +
-        'title and enabled are schema changes: allowed only when the schema is edited live; with the schema in code they answer 409 schema_managed_in_code (edit defineForm and run `separe schema deploy`). ' +
-        'Run with dryRun: true first: the result lists schema changes and impact (stored submissions that would fail the new rules); forceRequired: true means saving needs force: true.',
+      description: 'Change a form. Settings change at any time, also with the schema in code: notify, notifyIncludeData, notifyWebhook, origins, retentionDays, statuses, captcha, ' +
+        'rateLimit, successRedirect, errorRedirect (null removes one). fields (the whole list as get_form returns it: a field left out is removed (stored values stay), a new name is added), ' +
+        'title, enabled and studioCreate are schema changes, only while the schema is edited live; in code they answer 409 schema_managed_in_code (edit defineForm and run `separe schema deploy`). ' +
+        'Run with dryRun: true first: it lists schema changes and impact (stored submissions failing the new rules); forceRequired: true means saving needs force: true.',
       props: { type: str('Form type name'), fields: FIELDS, ...FORM_SETTINGS,
         statuses: { type: 'array', description: 'Submission statuses [{ value, title?, color? }]; the first is given to new submissions', items: { type: 'object', required: ['value'], properties: { value: { type: 'string' }, title: {}, color: { type: 'string' } } } },
         captcha: { type: ['object', 'null'], description: '{ provider: turnstile|hcaptcha|recaptcha, secretEnv: "ENV_VAR_NAME", minScore? }; null removes it' },
         rateLimit: { type: ['object', 'null'], description: '{ perMinute?, perHour? } per client; null restores the default (5 / 50)' },
         successRedirect: { type: ['string', 'null'], description: 'Where an HTML form post goes after a successful submission (URL or /path)' },
         errorRedirect: { type: ['string', 'null'], description: 'Where an HTML form post goes when it fails validation' },
-        enabled: bool('false closes the form (submissions are kept); a schema change'), force: bool('Save although stored submissions fail the new rules'), dataset: toolHelpers.dataset, dryRun: toolHelpers.dryRun },
+        enabled: bool('false closes the form (submissions are kept); a schema change'),
+        studioCreate: bool('true: project admins may add submissions in the Studio'), force: bool('Save although stored submissions fail the new rules'), dataset: toolHelpers.dataset, dryRun: toolHelpers.dryRun },
       required: ['type'],
       call: (a) => { const { type, ...rest } = a; return { method: 'PATCH', path: `/v1/projects/${pid}/forms/${enc(type)}`, body: rest } },
       // settings and fields say what the form is now; the endpoint does not change (get_form has its snippets).

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # MCP: forms and collaboration
@@ -59,7 +59,7 @@ See [Let an agent set up your form](../../guides/forms.md#let-an-agent-set-up-yo
   - A website without a form yet: adapt an example of the `separe-admin` skill (`references/form-examples.md`: contact, newsletter, quote request, job application, event registration).
 - **`update_form`**: arguments are `type`, `force?`, `dryRun?`, and:
   - settings: `notify?` (a list of emails, or the `{ emails, includeData?, webhook? }` object `get_form` returns), `notifyIncludeData?`, `notifyWebhook?`, `origins?`, `retentionDays?`, `statuses?`, `captcha?`, `rateLimit?`, `successRedirect?` and `errorRedirect?`. They change at any time. Invalid values answer `invalid_form_settings` with paths;
-  - fields: `fields?` (the whole list as `get_form` returns it: a field left out is removed, a new name added), `title?` and `enabled?`. Field changes follow the website's form on a live-edited schema. Otherwise `schema_managed_in_code`: change `defineForm` and deploy. Their dry run reports `changes`, `impact` and `forceRequired` (stored submissions that fail the new rules).
+  - fields: `fields?` (the whole list as `get_form` returns it: a field left out is removed, a new name added), `title?`, `enabled?` and `studioCreate?` (`true`: project admins can add a submission by hand in the Studio). Field changes follow the website's form on a live-edited schema. Otherwise `schema_managed_in_code`: change `defineForm` and deploy. Their dry run reports `changes`, `impact` and `forceRequired` (stored submissions that fail the new rules).
   - The answer: `type` (`name`, `title`, `enabled`), `settings`, `fields`, `changes`, `impact`, `forceRequired`, `warnings` and `endpoint` (the URL; `get_form` has the snippets).
 - **`get_form`** `{ type, dataset? }`: the form as a field list (the shape `create_form` takes), its `settings`, the schema `owner` (`code`: change the fields in `defineForm`), the endpoint and snippets. No submissions. Only for callers who read its submissions (`form_not_found` otherwise).
 - **`send_test_submission`** `{ type, fields?, dataset? }`: sends sample values (or yours, merged over them) through the real intake: validation, consent, files, notification email and webhook. Stored with `_submission.test: true`. A `422 validation_failed` names each `field`.

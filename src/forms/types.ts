@@ -34,6 +34,11 @@ export interface FormOptions {
   publishOnSubmit?: boolean
   /** Refuse anonymous submissions: only a token with `content:create` (or write + publish) may submit. */
   requireToken?: boolean
+  /**
+   * TES-826: project admins may add a submission by hand in the Studio (New in Submissions and in the editor). Default
+   * false. Outside the form, only project admins create documents of a form type (src/content/write.ts), whatever this says.
+   */
+  studioCreate?: boolean
 }
 
 /** System metadata stored on every submission document. Plain JSON, queryable with GROQ (`_submission.status == "new"`). */

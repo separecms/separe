@@ -447,6 +447,15 @@ test('TES-589: Submission triage, alt text and a signed hook in the demo automat
   assert.ok(dry.steps[0].output && 'estimate' in (dry.steps[0].output as object), JSON.stringify(dry.steps[0]))
 })
 
+test('TES-826: forms live in Submissions, not in Content; consultation requests can be added by hand', async () => {
+  const { DEMO_STRUCTURE } = await import('../src/cli/seed.ts')
+  const { DEMO_FORM_TYPES } = await import('../src/cli/seed/forms.ts')
+  const listed = JSON.stringify(DEMO_STRUCTURE)
+  for (const t of DEMO_FORM_TYPES) assert.ok(!listed.includes(`"type":"${t.name}"`), `${t.name} is not in the Content structure`)
+  const forms = app.schemas.get(pid).documentTypes().filter((t) => t.form?.enabled)
+  assert.deepEqual(forms.filter((t) => t.form?.studioCreate).map((t) => t.name), ['consultation'])
+})
+
 test('website wiring: redirects, the revalidation webhook, firewall rules, a snapshot schedule, llms.txt summaries', () => {
   assert.ok(app.redirects.list(pid, ctx.ds.id).length >= 2)
   const hook = app.admin.hooks(pid).find((h) => h.name === 'Next.js revalidation')!

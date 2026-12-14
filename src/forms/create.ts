@@ -263,6 +263,8 @@ interface FormUpdate {
   retentionDays?: number | null
   /** false closes the endpoint (submissions are kept). */
   enabled?: boolean
+  /** TES-826: project admins may add a submission by hand in the Studio (`form.studioCreate`); a schema change. */
+  studioCreate?: boolean
   /** 0.15: submission statuses (the first is given to new submissions). */
   statuses?: FormStatus[]
   /** 0.15: captcha provider and the environment variable with its secret; null removes it. */
@@ -296,10 +298,10 @@ export function formFieldSpecs(t: TypeDef): FormFieldSpec[] {
   return t.fields.filter((f) => !f.readOnly && !f.hidden).map(specFromField).filter((s): s is FormFieldSpec => !!s)
 }
 
-const STRUCTURAL = ['fields', 'title', 'enabled'] as const
+const STRUCTURAL = ['fields', 'title', 'enabled', 'studioCreate'] as const
 
 /**
- * Change a form. Fields, title and enabled are schema changes (the normal schema write path: dry run, impact, force,
+ * Change a form. Fields, title, enabled and studioCreate are schema changes (the normal schema write path: dry run, impact, force,
  * and 0.17 the schema owner: 409 schema_managed_in_code while the code owns the schema). The operational settings
  * (notify, origins, retentionDays, statuses, captcha, rateLimit, redirects) are project settings and can always change.
  */
@@ -335,6 +337,9 @@ export function updateForm(app: App, projectId: string, typeName: string, u: For
   }
   if (!fields.some((f) => !f.readOnly && !f.hidden)) issues.push({ path: 'fields', message: 'A form needs at least one field' })
   if (issues.length) throw invalidFields(issues)
+  if (u.studioCreate !== undefined && typeof u.studioCreate !== 'boolean') {
+    throw new SepareError(400, 'bad_request', 'studioCreate must be true or false', { hint: 'Send studioCreate: true (project admins can add a submission by hand in the Studio) or false (only the form adds them)' })
+  }
   // Settings first (validated even on a dry run), then the schema.
   const prevSettings = formSettings(app, projectId, typeName)
   const patch: Partial<Record<keyof FormSettings, unknown>> = settingsPatch(u, prevSettings)
@@ -348,6 +353,8 @@ export function updateForm(app: App, projectId: string, typeName: string, u: For
     const form = formBlock(fields, prev)
     if (u.enabled === false) form.enabled = false
     if (u.enabled === true) form.enabled = true
+    if (u.studioCreate === true) form.studioCreate = true
+    if (u.studioCreate === false) delete form.studioCreate
     next = { ...cur, ...(u.title?.trim() ? { title: u.title.trim() } : {}), fields, form }
     if (!cur.preview) { const p = previewOf(fields); if (p) next.preview = p }
     else if (cur.preview.select && Object.values(cur.preview.select).some((n) => !fields.some((f) => f.name === n))) { const p = previewOf(fields); if (p) next.preview = p }

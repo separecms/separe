@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # What the demo shows
@@ -251,7 +251,7 @@ Seven website forms, defined in code with `defineForm` ([Forms](../../guides/for
 The 45 submissions arrived over the last five weeks, from the pages and sites the forms are on. Every form has submissions in every status, one or two of them spam:
 
 - **Contact requests** (`contact`): 8. Name, email, phone and message, under three headings on three pages (*Get in touch* on `/contact`, *Write to the editors* on the Journal, *How did we do?* on `/survey`).
-- **Consultation requests** (`consultation`): 5, with its own statuses (New, Scheduled, Done, Spam). A topic, a preferred date and a brief: *Tatra Outdoor* attached a PDF.
+- **Consultation requests** (`consultation`): 5, with its own statuses (New, Scheduled, Done, Spam). A topic, a preferred date and a brief: *Tatra Outdoor* attached a PDF. A booking taken by phone can be added by hand (`studioCreate: true`): the project owner has **+** in its header ([Add a submission by hand](../../guides/forms/submissions.md#add-a-submission-by-hand)).
 - **Metrology orders** (`metrologyOrder`): 4. Company, instrument, quantity (1 to 500) and pickup date.
 - **Newsletter signups** (`newsletter`): 8, from both sites. An email, an optional first name, the topics (a multi-select) and how often. The notification email leaves out the data.
 - **Job applications** (`jobApplication`): 6, from *About › Careers › Open positions*. The position, a portfolio link, the earliest start, a cover letter and a CV. Two carry a PDF (private, PDF only, up to 5 MB). Kept for 180 days.

@@ -20,7 +20,6 @@ import { resolveAccess } from '../src/auth/permissions.ts'
 import type { Project } from '../src/store/types.ts'
 import { defineStructure, S as SB, StructureBuilderError } from '../sdk/structure.js'
 import { DEMO_SCHEMA, DEMO_STRUCTURE } from '../src/cli/seed.ts'
-import { DEMO_FORM_TYPES } from '../src/cli/seed/forms.ts'
 
 const SCHEMA: SchemaDefinition = {
   types: [
@@ -116,9 +115,6 @@ test('defineStructure: the builder compiles to the same JSON as the seed structu
     S.documentTypeList('guide').title('User guide').icon('circle-help'), // 0.43 (TES-412)
     S.documentTypeList('policy').title('Policies').icon('scale'), // TES-684
     S.documentTypeList('pressRelease').title('Press releases').icon('megaphone'), // TES-559
-    // Form submissions: read in the Inbox, and listed here too.
-    S.listItem().id('forms').title('Form submissions').icon('inbox').child(S.list().items(DEMO_FORM_TYPES.map((t) =>
-      S.documentTypeList(t.name).title(t.title ?? t.name).icon((t as { icon?: string }).icon ?? 'inbox').defaultOrdering([{ field: '_createdAt', direction: 'desc' }])))),
     S.divider(),
     S.link().title('Web').url('http://localhost:3000').icon('globe'),
   ]))
