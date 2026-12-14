@@ -1,7 +1,8 @@
 // TES-551 (M4): Account › AI (/account/ai). The person's own AI preferences: instructions at the level user ("Answer in
 // Slovak", "Short answers") that every AI they drive follows (the assistant, AI actions, their MCP agents), each with
 // optional surfaces, an on/off switch and an expiry; "Proposed for you": what the assistant or an agent asked to remember
-// (pending until the person accepts it, with edits, or rejects it); and the download of the person's AI data.
+// (pending until the person accepts it, with edits, or rejects it); the reads of them by instance admins, with their
+// reasons (TES-551; shown when there is one); and the download of the person's AI data.
 // Server: src/server/routes/ai-memory.ts (GET|POST /v1/auth/ai/instructions, …/:id, …/:id/accept|reject, /v1/auth/ai/export).
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useState, type FormEvent } from 'react'
@@ -30,6 +31,7 @@ import { cn } from '@/lib/utils'
 import { Section } from './Shell'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { SavedFromChat } from '@/components/ai/SavedFromChat'
+import { AdminReadsList } from '@/components/ai/PreferenceReads' // TES-551
 
 /** The surfaces a preference can be limited to (a person's own AI; not automation labels or custom agents' runs). */
 const PREF_SURFACES: Surface[] = ['assistant', 'action', 'translation', 'plugin', 'mcp']
@@ -58,6 +60,12 @@ export function AiSection() {
     <>
       <PreferencesCard data={data} onAdd={() => setEditing({ kind: 'new' })} onEdit={(i) => setEditing({ kind: 'edit', i })} />
       <ProposalsCard data={data} onAccept={(i) => setEditing({ kind: 'accept', i })} />
+      {/* TES-551 (design §7.2): every read of your preferences by an instance admin, with their reason. */}
+      {data.adminReads.length > 0 && (
+        <Section title="Read by an instance admin" id="ai-preference-reads" description="Instance admins can read your preferences for a support request or an abuse report. Every read is recorded with its reason.">
+          <AdminReadsList reads={data.adminReads} />
+        </Section>
+      )}
       <ExportCard />
       <PreferenceDialog editing={editing} data={data} onClose={() => setEditing(null)} />
     </>

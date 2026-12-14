@@ -3,7 +3,13 @@
 // custom agent the project owns (its role, tools, limits and budget are the project's to change), and remembers where it
 // came from (ai_agents.template). The template's instructions may be locked (the M1 lock rule): while the template
 // exists and stays locked, the copy's agent instructions are binding (src/ai/agent-template-lock.ts) and change only
-// with "update from template", which takes the template's current text.
+// with "update from template".
+//
+// Update from template (the override rule): it takes the template's current description, icon, role, tools, autonomy,
+// ask-first list, budget, limits and instructions. A field the project changed since it last took the template's
+// values (the copy remembers them: ai_agents.template.base) is the project's override and is kept, unless the update
+// names it in `take`. Locked instructions are always taken. The name, slug, datasets and types, models and the on/off
+// switch are always the project's. The dry run lists every field that differs and what the update does with it.
 //
 // A template has no datasets or types scope and no models (those belong to a project and to the instance); the copy
 // starts turned off unless `enabled: true` is sent, and like any agent it never reaches more than whoever copies it.
@@ -15,10 +21,10 @@ import { newId, nowIso } from '../lib/ids.ts'
 import { isObj, parseJsonColumn } from '../lib/json.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { requireModule } from '../modules.ts'
-import { getAgent, type AgentProfile } from './agents.ts'
-import { agentInstructions, createAgent, customView, validate, AGENT_INSTRUCTIONS_SLUG } from './custom-agents.ts'
+import { createHash } from 'node:crypto'
+import { getAgent, type AgentProfile, type TemplateBase } from './agents.ts'
+import { agentInstructions, createAgent, customView, updateCustomAgent, validate } from './custom-agents.ts'
 import { withTemplateWrite } from './agent-template-lock.ts'
-import { deleteInstruction, instructionStore, saveInstruction } from './instructions/service.ts'
 
 /** The fields a template holds (an agent's, without the project's scope, models and switch). */
 export const TEMPLATE_FIELDS = ['slug', 'name', 'description', 'icon', 'role', 'tools', 'autonomy', 'requireApproval', 'budget', 'limits', 'instructions', 'instructionsLocked'] as const
@@ -76,7 +82,9 @@ function checkTemplate(app: App, principal: Principal, b: Record<string, unknown
   const { instructionsLocked, ...fields } = b
   // The agent validation, without a project: no scope, no models (refused above), so no project lookups happen.
   const base = prev ? { slug: prev.slug, name: prev.name, description: prev.description, ...prev.data } : {}
-  const input = validate(app, { principal, projectId: '' } as unknown as Access, { ...base, ...fields }, null)
+  // Limits merge with the stored ones, as on an agent (a change of one limit keeps the others).
+  const limits = prev && isObj(fields.limits) ? { ...prev.data.limits, ...fields.limits } : fields.limits
+  const input = validate(app, { principal, projectId: '' } as unknown as Access, { ...base, ...fields, ...(limits !== undefined ? { limits } : {}) }, null)
   const instructions = typeof fields.instructions === 'string' ? fields.instructions : prev?.data.instructions ?? ''
   return {
     slug: input.slug, name: input.name, description: input.description,
@@ -153,7 +161,7 @@ export function instantiateTemplate(app: App, access: Access, b: Record<string, 
   if (!oid) throw notFound(b.template)
   const t = getTemplate(app, oid, b.template)
   const body: Record<string, unknown> = { slug: b.slug ?? t.slug, name: b.name ?? t.name, description: t.description, enabled: b.enabled ?? false, ...t.data }
-  const ref = { templateId: t.id, organizationId: oid, slug: t.slug, version: t.version }
+  const ref = { templateId: t.id, organizationId: oid, slug: t.slug, version: t.version, base: baseOf(t) }
   const r = withTemplateWrite(() => createAgent(app, access, body, { dryRun: o.dryRun, template: ref }))
   if (!o.dryRun) {
     app.activity.record({ action: 'ai.agent_template_copied', category: 'settings', projectId: access.projectId, organizationId: oid, actor: access, target: { type: 'ai_agent', id: r.agent.id, label: r.agent.name },
@@ -162,33 +170,100 @@ export function instantiateTemplate(app: App, access: Access, b: Record<string, 
   return { ...r, template: { id: t.id, slug: t.slug, version: t.version, instructionsLocked: t.instructionsLocked } }
 }
 
+// ------------------------------------------------------------------------------------------------ update from template
+
+/** The fields an update from the template takes (the rest of an agent is the project's). */
+export const SYNCED_FIELDS = ['description', 'icon', 'role', 'tools', 'autonomy', 'requireApproval', 'budget', 'limits', 'instructions'] as const
+export type SyncedField = (typeof SYNCED_FIELDS)[number]
+
+const hashText = (text: string) => `sha256:${createHash('sha256').update(text).digest('hex').slice(0, 32)}`
+/** What a copy takes from a template now (instructions as a hash). */
+export const baseOf = (t: AgentTemplate): TemplateBase => ({
+  description: t.description, icon: t.data.icon ?? null, role: t.data.role, tools: t.data.tools, autonomy: t.data.autonomy, requireApproval: t.data.requireApproval,
+  budget: t.data.budget ?? null, limits: t.data.limits ?? {}, instructions: hashText(t.data.instructions ?? ''),
+})
+/** The same fields of the agent now. */
+const currentOf = (app: App, a: AgentProfile): Record<SyncedField, unknown> => ({
+  description: a.description, icon: a.icon, role: a.role, tools: a.tools, autonomy: a.autonomy, requireApproval: a.requireApproval, budget: a.budget, limits: a.limits, instructions: agentInstructions(app, a.id),
+})
+/** Key order and the stored defaults do not make a difference. */
+const norm = (field: SyncedField, v: unknown): string => {
+  if (field === 'limits') { const o = (v ?? {}) as Record<string, unknown>; return JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]])) }
+  if (field === 'tools') { const o = (v ?? {}) as AgentProfile['tools']; return JSON.stringify([o.toolsets ?? [], o.allow ?? [], o.deny ?? []]) }
+  return JSON.stringify(v ?? null)
+}
+/** Limits are compared on the template's keys: a copy holds every limit, a template only those it sets. */
+const sameValue = (field: SyncedField, a: unknown, b: unknown, keys?: string[]): boolean => {
+  if (field === 'limits' && keys) { const pick = (o: unknown) => Object.fromEntries(keys.map((k) => [k, (o as Record<string, unknown> | null)?.[k]])); return norm(field, pick(a)) === norm(field, pick(b)) }
+  return norm(field, a) === norm(field, b)
+}
+
 /**
- * Take the template's current instructions into a copy (project admins): the one way to change a locked copy's
- * instructions. The rest of the agent stays the project's. dryRun says what would change.
+ * What the copy last took: its recorded base, or for a copy made before bases were recorded its first saved version
+ * (the template's values when it was copied). Instructions without a base count as not changed by the project (an
+ * update always took them before).
  */
-export function updateFromTemplate(app: App, access: Access, agent: AgentProfile, o: { dryRun?: boolean } = {}) {
+function baseFor(app: App, agent: AgentProfile): (Omit<TemplateBase, 'instructions'> & { instructions: string | null }) | null {
+  if (agent.template?.base) return agent.template.base
+  const r = stmt(app.admin.db, 'SELECT data FROM ai_agent_versions WHERE agent_id = ? ORDER BY version ASC LIMIT 1').get(agent.id) as { data: unknown } | undefined
+  const v = parseJsonColumn<AgentProfile | null>(r?.data, null)
+  if (!v) return null
+  return { description: v.description, icon: v.icon, role: String(v.role ?? ''), tools: v.tools, autonomy: v.autonomy, requireApproval: v.requireApproval, budget: v.budget, limits: v.limits, instructions: null }
+}
+
+export interface TemplateChange { field: SyncedField; project: unknown; template: unknown; action: 'take' | 'keep'; why: 'template_changed' | 'project_override' | 'locked' | 'taken' }
+
+/**
+ * Update a copy from its template (project admins; the route checked admin and that the caller is not an agent). The
+ * override rule is in this file's header. `take`: fields to take although the project changed them (or "all"). dryRun
+ * checks the update with the agent's own validation and says what would change.
+ */
+export function updateFromTemplate(app: App, access: Access, agent: AgentProfile, o: { dryRun?: boolean; take?: unknown } = {}) {
   requireModule(app, 'agents', access.projectId)
-  if (!agent.template) throw new SepareError(409, 'ai_agent_not_from_template', `The ${agent.name} agent was not copied from a template`, { hint: 'Change its instructions on the agent' })
+  if (!agent.template) throw new SepareError(409, 'ai_agent_not_from_template', `The ${agent.name} agent was not copied from a template`, { hint: 'Change it on the agent' })
+  const take = readTake(o.take)
   const t = getTemplate(app, agent.template.organizationId, agent.template.templateId)
-  const before = agentInstructions(app, agent.id)
-  const changed = before !== t.data.instructions || agent.template.version !== t.version
-  const out = { from: agent.template.version, to: t.version, instructionsChanged: before !== t.data.instructions, locked: t.instructionsLocked }
-  if (o.dryRun || !changed) return { ...out, changed, ...(o.dryRun ? { dryRun: true } : {}) }
-  withTemplateWrite(() => {
-    // The instruction service, as the person who updates (its versions and activity record the change).
-    const row = instructionStore(app).ofScope('agent', agent.id).find((i) => i.slug === AGENT_INSTRUCTIONS_SLUG)
-    const editor = { actor: access, principal: access.principal }
-    const scope = { level: 'agent' as const, projectId: agent.projectId, agentId: agent.id }
-    if (before !== t.data.instructions) {
-      if (!t.data.instructions.trim()) { if (row) deleteInstruction(app, editor, scope, row.id) }
-      else saveInstruction(app, editor, scope, { slug: AGENT_INSTRUCTIONS_SLUG, title: `Instructions of ${agent.name}`, description: `What ${agent.name} does and how`, body: t.data.instructions, activation: 'always' }, row?.id ?? null)
-    }
-  })
-  stmt(app.admin.db, 'UPDATE ai_agents SET template = ?, version = version + 1, updated_at = ? WHERE id = ?').run(JSON.stringify({ ...agent.template, version: t.version }), nowIso(), agent.id)
-  const next = getAgent(app, agent.projectId, agent.id)
-  app.activity.record({ action: 'ai.agent_updated', category: 'settings', projectId: agent.projectId, actor: access, target: { type: 'ai_agent', id: agent.id, label: agent.name },
-    summary: `Updated the ${agent.name} agent from its organization template (version ${t.version})`, details: { agent: agent.slug, changed: ['instructions'], template: t.slug, version: t.version } })
-  return { ...out, changed, agent: customView(app, next, access) }
+  const tpl: Record<SyncedField, unknown> = { ...baseOf(t), instructions: t.data.instructions ?? '' }
+  const now = currentOf(app, agent)
+  const base = baseFor(app, agent)
+  const limitKeys = Object.keys(t.data.limits ?? {})
+  const changes: TemplateChange[] = []
+  for (const field of SYNCED_FIELDS) {
+    if (sameValue(field, now[field], tpl[field], limitKeys)) continue
+    const baseValue = base ? (field === 'instructions' ? base.instructions : base[field]) : undefined
+    const overridden = field === 'instructions'
+      ? baseValue !== null && baseValue !== undefined && hashText(String(now.instructions)) !== baseValue
+      : baseValue === undefined || !sameValue(field, now[field], baseValue, limitKeys)
+    const locked = field === 'instructions' && t.instructionsLocked
+    const action: TemplateChange['action'] = locked || !overridden || take === 'all' || take.includes(field) ? 'take' : 'keep'
+    const why: TemplateChange['why'] = locked ? 'locked' : !overridden ? 'template_changed' : action === 'take' ? 'taken' : 'project_override'
+    changes.push({ field, project: now[field], template: field === 'limits' ? { ...(now.limits as object), ...(tpl.limits as object) } : tpl[field], action, why })
+  }
+  const body: Record<string, unknown> = Object.fromEntries(changes.filter((c) => c.action === 'take').map((c) => [c.field, c.template]))
+  const out = { from: agent.template.version, to: t.version, locked: t.instructionsLocked, changes, taken: changes.filter((c) => c.action === 'take').map((c) => c.field), kept: changes.filter((c) => c.action === 'keep').map((c) => c.field),
+    instructionsChanged: changes.some((c) => c.field === 'instructions' && c.action === 'take') }
+  const changed = out.taken.length > 0 || agent.template.version !== t.version
+  // The agent's own checks (role within yours, autonomy auto only for an editor, …), on the dry run too.
+  const via = { slug: t.slug, version: t.version }
+  const r = withTemplateWrite(() => updateCustomAgent(app, access, agent, body, { dryRun: true, fromTemplate: via }))
+  if (o.dryRun || !changed) return { ...out, changed, ...(o.dryRun ? { dryRun: true, agent: r.agent } : {}) }
+  withTemplateWrite(() => updateCustomAgent(app, access, agent, body, { fromTemplate: via }))
+  stmt(app.admin.db, 'UPDATE ai_agents SET template = ?, updated_at = ? WHERE id = ?').run(JSON.stringify({ ...agent.template, version: t.version, base: baseOf(t) }), nowIso(), agent.id)
+  if (!out.taken.length) {
+    // Nothing to take (every difference is the project's): the copy records the version it is up to date with.
+    app.activity.record({ action: 'ai.agent_updated', category: 'settings', projectId: agent.projectId, actor: access, target: { type: 'ai_agent', id: agent.id, label: agent.name },
+      summary: `Updated the ${agent.name} agent to version ${t.version} of its organization template (kept: ${out.kept.join(', ') || 'nothing'})`, details: { agent: agent.slug, fields: [], kept: out.kept, template: t.slug, templateVersion: t.version } })
+  }
+  return { ...out, changed, agent: customView(app, getAgent(app, agent.projectId, agent.id), access) }
+}
+
+function readTake(v: unknown): SyncedField[] | 'all' {
+  if (v === undefined || v === null) return []
+  if (v === 'all') return 'all'
+  if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !(SYNCED_FIELDS as readonly string[]).includes(x))) {
+    throw new SepareError(400, 'bad_request', 'take must be "all" or a list of fields', { details: { field: 'take' }, hint: `Fields: ${SYNCED_FIELDS.join(', ')}. The dry run lists which ones the project changed (action "keep")` })
+  }
+  return v as SyncedField[]
 }
 
 /** Is `b` a template body (an object)? For the routes. */

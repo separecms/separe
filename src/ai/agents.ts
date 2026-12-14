@@ -44,7 +44,20 @@ export interface AgentProfile {
   /** TES-551 (M6): the organization template this custom agent was copied from (src/ai/agent-templates.ts), or null. */
   template: AgentTemplateRef | null
 }
-export interface AgentTemplateRef { templateId: string; organizationId: string; slug: string; version: number }
+export interface AgentTemplateRef {
+  templateId: string; organizationId: string; slug: string; version: number
+  /**
+   * TES-551: the template's values the copy last took (at the copy, or at its last update from the template), so an
+   * update tells the project's own changes (its overrides, kept) from the template's (taken). Instructions as a hash.
+   * Absent on copies made before it was recorded (src/ai/agent-templates.ts falls back to the agent's first version).
+   */
+  base?: TemplateBase
+}
+/** The fields of a template a copy takes, as last taken (see AgentTemplateRef.base). */
+export interface TemplateBase {
+  description: string; icon: string | null; role: string; tools: AgentProfile['tools']; autonomy: string; requireApproval: string[]
+  budget: AgentProfile['budget']; limits: Partial<AgentLimits>; instructions: string
+}
 
 /** The assistant's loop limits (they were constants of the assistant service). */
 export const ASSISTANT_LIMITS: AgentLimits = { maxSteps: 8, maxToolCalls: 24, maxOutputTokens: 4096, maxRunMinutes: 10, maxWritesPerRun: 0, runsPerDay: 0, maxRunUsd: 0, maxDelegations: 0 }

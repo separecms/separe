@@ -13,9 +13,9 @@
 //  - lastUsedAt: when an instruction was last in a compiled prompt or read (noteUse, throttled), so admins find the
 //    ones nobody needs.
 import type { App } from '../server/context.ts'
-import type { Access } from '../auth/permissions.ts'
+import type { Access, Principal } from '../auth/permissions.ts'
 import { can, personOf, principalKey } from '../auth/permissions.ts'
-import { SepareError } from '../lib/errors.ts'
+import { SepareError, notFound } from '../lib/errors.ts'
 import { nowIso } from '../lib/ids.ts'
 import { isObj, parseJsonColumn } from '../lib/json.ts'
 import { stmt } from '../store/sqlite/db.ts'
@@ -276,11 +276,45 @@ export function startAiMemoryJobs(app: App) {
 
 // ------------------------------------------------------------------------------------------------ the account
 
-/** A person's preferences and the proposals waiting for them (Account › AI). */
+/**
+ * A person's preferences and the proposals waiting for them (Account › AI), with the reads of them by instance admins
+ * (adminReads, newest first): the person sees every time someone else read them.
+ */
 export function listPreferences(app: App, userId: string) {
   const rows = instructionStore(app).ofUser(userId)
   const view = (i: Instruction) => instructionView(i, { state: i.status === 'pending' ? 'pending' : isExpired(i) ? 'expired' : i.enabled ? 'active' : 'disabled' })
-  return { instructions: rows.filter((i) => i.status === 'active').map(view), proposals: rows.filter((i) => i.status === 'pending').map(view) }
+  return { instructions: rows.filter((i) => i.status === 'active').map(view), proposals: rows.filter((i) => i.status === 'pending').map(view), adminReads: preferenceReads(app, userId) }
+}
+
+// ------------------------------------------------------------------------------------------------ the audited read
+/** TES-551 (design §7.2): the activity action of an instance admin's read of a person's AI preferences. */
+export const PREFERENCES_READ = 'user.ai_preferences_read'
+export const MAX_READ_REASON = 300
+const READS_SHOWN = 20
+
+/** The last reads of a person's preferences by instance admins: when, who (name and email), why. */
+export function preferenceReads(app: App, userId: string) {
+  return app.activity.store.aboutUser(userId, [PREFERENCES_READ], { offset: 0, limit: READS_SHOWN }).events.map((e) => ({
+    at: e.ts, by: e.actor.kind === 'agent' ? e.actor.onBehalfOf?.name ?? e.actor.label : e.actor.label, via: e.actor.kind === 'agent' ? e.actor.label : null,
+    reason: typeof e.details?.reason === 'string' ? e.details.reason : null,
+  }))
+}
+
+/**
+ * An instance admin reads a person's AI preferences and proposals (support, an abuse report): with a reason, recorded
+ * as user.ai_preferences_read on the person, who sees it in Account › AI. Not while seeing Separe as another user.
+ */
+export function readUserPreferences(app: App, principal: Principal, userId: string, reason: unknown) {
+  if (principal.kind === 'user' && principal.seeAs) throw new SepareError(403, 'forbidden', 'Not while you see Separe as another user', { hint: 'Exit "See as" and read the preferences as yourself' })
+  const why = typeof reason === 'string' ? reason.trim() : ''
+  if (why.length < 3 || why.length > MAX_READ_REASON) {
+    throw new SepareError(400, 'bad_request', `Say why you read this person's AI preferences (3 to ${MAX_READ_REASON} characters)`, { details: { field: 'reason' }, hint: 'Send ?reason=<why>, e.g. "Support request: the assistant answers in the wrong language". The person sees the reason in Account › AI' })
+  }
+  const user = app.admin.userById(userId)
+  if (!user) throw notFound('User', 'GET /v1/instance/users lists the users with their ids (MCP call_api)')
+  const { instructions, proposals } = listPreferences(app, user.id)
+  app.activity.record({ action: PREFERENCES_READ, actor: principal, target: { type: 'user', id: user.id, label: user.email }, details: { reason: why, preferences: instructions.length, proposals: proposals.length } })
+  return { user: { id: user.id, email: user.email, name: user.name ?? null }, instructions, proposals, adminReads: preferenceReads(app, user.id) }
 }
 
 /**
@@ -300,7 +334,7 @@ export function accountAiData(app: App, userId: string) {
   }))
   // The project instructions this person proposed (through the assistant, or an agent credential of theirs).
   const proposed = proposalsBy(app, userId).map(({ i }) => ({ id: i.id, projectId: i.projectId, level: i.level, slug: i.slug, title: i.title, body: i.body, status: i.status, proposedAt: i.proposal?.at ?? null, reason: i.proposal?.reason ?? null }))
-  return { exportedAt: nowIso(), userId, preferences: prefs.instructions.map(exportable), proposals: prefs.proposals.map(exportable), proposed, feedback, threads }
+  return { exportedAt: nowIso(), userId, preferences: prefs.instructions.map(exportable), proposals: prefs.proposals.map(exportable), adminReads: prefs.adminReads, proposed, feedback, threads }
 }
 
 /**

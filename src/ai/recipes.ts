@@ -142,7 +142,7 @@ export function installRecipe(app: App, access: Access, id: string, o: { dryRun?
     recipe: r.id, installed: !o.dryRun, ...(o.dryRun ? { dryRun: true } : {}), agents, automation,
     next: [
       'The agents are off: check their access, budget and limits (Settings › AI › Agents), then turn them on.',
-      ...(agents.some((a) => a.status === 'exists') ? ['Agents that existed were kept as they are: their role must cover what the recipe asks of them.'] : []),
+      ...(agents.some((a) => a.status === 'exists') ? ['Agents that existed were kept as they are: their role must cover what the recipe asks of them. One that delegated work reaches works within the delegating agent\'s access, even with a higher role.'] : []),
       ...(automation ? ['The automation is a draft: review it in Automations and enable it.'] : []),
     ],
   }

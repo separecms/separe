@@ -675,7 +675,7 @@ function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, on
       {t.stopped && !t.error && <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground" role="status" data-testid="assistant-stopped"><Square className="size-2.5 fill-current" aria-hidden />Stopped{t.content ? '' : ' before an answer'}</p>}
       {t.remember && card(null, t.remember, t.remember.status === 'pending')}
       {!t.streaming && ((t.messageId && t.content) || used || t.runId) && (
-        <RunLine runId={t.runId ?? null} summary={t.runSummary ?? null} usage={used ? t.usage! : null} model={t.model ?? null} pid={pid}
+        <RunLine runId={t.runId ?? null} summary={t.runSummary ?? null} usage={used ? t.usage! : null} model={t.model ?? null} pid={pid} ds={ds}
           leading={<>
             {t.content && <CopyAnswer text={t.content} />}
             {t.messageId && t.content && pid && <AnswerFeedback pid={pid} target={{ messageId: t.messageId }} value={rated} onChange={onRated} />}
@@ -730,7 +730,7 @@ function ContextMarker({ note }: { note: ContextNote }) {
  * model and the tokens. TES-551: a click opens the run's durable steps (GET …/ai/runs/:id: model calls and tool calls, with
  * status, time and result size), loaded when opened.
  */
-function RunLine({ runId, summary, usage, model, pid, leading }: { runId: string | null; summary: RunSummary | null; usage: Totals | null; model: string | null; pid: string; leading?: React.ReactNode }) {
+function RunLine({ runId, summary, usage, model, pid, ds, leading }: { runId: string | null; summary: RunSummary | null; usage: Totals | null; model: string | null; pid: string; ds: string; leading?: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   const run = useQuery({ queryKey: aiAgentKeys.run(pid, runId ?? ''), queryFn: () => aiRunsApi(pid).get(runId!), enabled: open && !!runId && !!pid, retry: false, staleTime: 60_000 })
   const durable = run.data?.steps ?? null
@@ -761,6 +761,8 @@ function RunLine({ runId, summary, usage, model, pid, leading }: { runId: string
       {open && (
         <div className="mt-1 ml-2.5 space-y-1.5 border-l pl-3">
           <p className="text-[10.5px] text-muted-foreground tabular-nums [overflow-wrap:anywhere]" data-testid="assistant-run-summary">{label}{detail && detail !== model ? <span className="block" data-testid="assistant-usage-detail">{detail}</span> : null}</p>
+          {/* TES-551: the run page (rate it, turn it into an eval case of the assistant). */}
+          {runId && pid && ds && <Link to={`/p/${pid}/${ds}/settings/ai/calls/${encodeURIComponent(runId)}`} onClick={keepChat} className="inline-flex items-center gap-1 text-[10.5px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" data-testid="assistant-run-open">Open the run<ChevronRight className="size-3" aria-hidden /></Link>}
           {run.data && (
             // TES-772: the run's steps as the one run timeline (compact), the same as on the run page.
             <div data-testid="assistant-run" data-run={runId ?? undefined} data-status={run.data.run.status}>

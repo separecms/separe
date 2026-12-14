@@ -194,6 +194,7 @@ const SUMMARIES = {
     ai_telemetry_updated: (d) => `${d.enabled === false ? 'Turned off' : 'Changed'} the AI trace export`, ai_telemetry_tested: () => 'Tested the AI trace export',
   }),
   'user.ai_data_exported': () => 'Downloaded their AI data',
+  'user.ai_preferences_read': (d, l) => `Read the AI preferences of ${l ?? 'a user'}${str(d.reason) ? ` (${String(d.reason)})` : ''}`, // TES-551: an instance admin's audited read
 
   // Analytics and client details
   'analytics.alert_tested': () => 'Sent a test analytics alert',

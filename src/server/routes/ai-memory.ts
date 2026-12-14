@@ -1,6 +1,7 @@
 // TES-551 (M4): memory as instructions a person accepted (src/ai/memory.ts; docs/guides/ai-instructions.md).
 //
-//   GET             /v1/auth/ai/export                       your AI data (preferences, proposals, feedback, assistant threads)
+//   GET             /v1/auth/ai/export                       your AI data (preferences, proposals, feedback, assistant threads, admin reads)
+//   GET             /v1/instance/users/:id/ai/preferences     ?reason= a person's preferences (instance admins; audited: user.ai_preferences_read)
 //   POST            /v1/projects/:pid/ai/instructions/propose               { level?, dataset?, agent?, title, body, … } content:write (MCP propose_instruction)
 //   (the personal level, accept and reject: the instruction routes of ./ai-instructions.ts, one factory for every level)
 //
@@ -11,7 +12,7 @@ import type { App } from '../context.ts'
 import type { Access } from '../../auth/permissions.ts'
 import { unauthorized } from '../../lib/errors.ts'
 import { requireModule } from '../../modules.ts'
-import { accountAiData, proposeInstruction } from '../../ai/memory.ts'
+import { accountAiData, proposeInstruction, readUserPreferences } from '../../ai/memory.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 import { dryRunOf, noStore, objectBody } from './shared.ts'
 
@@ -32,6 +33,14 @@ export function registerAiMemory(http: Http, app: App, h: Helpers) {
     c.header('Content-Disposition', 'attachment; filename="separe-ai-data.json"')
     app.activity.record({ action: 'user.ai_data_exported', actor: p, target: { type: 'user', id: p.user.id }, details: {} })
     return c.json(accountAiData(app, p.user.id))
+  })
+
+  // TES-551 (design §7.2): an instance admin reads a person's preferences with a reason; the person sees the read in
+  // Account › AI (adminReads). Project and organization admins never read them.
+  http.get('/v1/instance/users/:id/ai/preferences', (c) => {
+    h.instanceAdmin(c)
+    nocache(c)
+    return c.json(readUserPreferences(app, c.get('principal'), c.req.param('id'), c.req.query('reason')))
   })
 
   // ---------------------------------------------------------------------------------------------- project proposals

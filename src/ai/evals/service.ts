@@ -15,6 +15,7 @@ import { getAgent, listAgents, type AgentProfile } from '../agents.ts'
 import { checkInstruction, type Instruction } from '../instructions/model.ts'
 import { checkScope, instructionStore, scopeColumns, type InstructionScope } from '../instructions/service.ts'
 import { agentRunner } from '../runtime/runner.ts'
+import { assistant } from '../assistant/service.ts'
 import { MAX_CASES_PER_AGENT, MAX_CASES_PER_RUN, checkCase, type EvalCase } from './model.ts'
 import { evalStore, type DraftInfo, type EvalRun, type EvalVariant } from './store.ts'
 
@@ -82,17 +83,31 @@ export function deleteCase(app: App, access: Access, id: string, o: { dryRun?: b
 
 /**
  * A run as a case: its task and input, and checks that describe what it did (the tools it called, no publish). The
- * person edits the checks before saving ("Turn into an eval case").
+ * person edits the checks before saving ("Turn into an eval case"). TES-551: an assistant turn becomes a case of the
+ * assistant (its message, the document it was asked from, and whether it proposed a change); only the person who asked
+ * turns their own turn into a case (a conversation is that person's).
  */
 export function caseFromRun(app: App, access: Access, runId: string) {
   requireModule(app, 'agents', access.projectId)
   const run = agentRunner(app).runs.get(runId)
-  if (!run || run.projectId !== access.projectId || !run.background || !run.agentId) throw new SepareError(404, 'ai_run_not_found', `Run ${runId} not found`, { hint: 'Only background runs of custom agents become eval cases' })
+  const notFound = () => new SepareError(404, 'ai_run_not_found', `Run ${runId} not found`, { hint: 'Background runs of custom agents and your own assistant turns become eval cases' })
+  if (!run || run.projectId !== access.projectId || !run.agentId) throw notFound()
   const agent = getAgent(app, access.projectId, run.agentId)
-  const tools = [...new Set(agentRunner(app).runs.steps(run.id).filter((x) => x.kind === 'tool' && x.status === 'ok').map((x) => x.name))].slice(0, 5)
+  const assistantTurn = !run.background && agent.slug === 'assistant'
+  if (!(run.background && agent.kind === 'custom') && !assistantTurn) throw notFound()
+  if (assistantTurn && (!run.userId || principalKey(access.principal) !== `user:${run.userId}`)) throw notFound()
+  const steps = agentRunner(app).runs.steps(run.id).filter((x) => x.kind === 'tool' && x.status === 'ok')
+  const tools = [...new Set(steps.map((x) => x.name))].slice(0, 5)
+  const store = assistantTurn ? assistant(app).store : null
+  const documentId = store && run.threadId ? store.get(run.threadId)?.documentId ?? null : null
+  const proposed = store && run.threadId ? (store.messages(run.threadId).find((m) => m.runId === run.id)?.proposals.length ?? 0) > 0 : false
+  const input = assistantTurn ? (documentId ? { input: { documentId } } : {}) : run.input !== null && run.input !== undefined ? { input: run.input } : {}
+  const checks = assistantTurn
+    ? [...tools.map((tool) => ({ kind: 'tool_called', tool })), proposed ? { kind: 'proposed' } : { kind: 'no_writes' }]
+    : [...tools.map((tool) => ({ kind: 'tool_called', tool })), { kind: 'tool_not_called', tool: 'publish' }]
   return {
-    case: { title: run.task.split('\n')[0].slice(0, 100) || 'From a run', agent: agent.slug, input: { task: run.task, ...(run.input !== null && run.input !== undefined ? { input: run.input } : {}), ...(run.dataset ? { dataset: run.dataset } : {}) },
-      checks: [...tools.map((tool) => ({ kind: 'tool_called', tool })), { kind: 'tool_not_called', tool: 'publish' }], sourceRunId: run.id },
+    case: { title: run.task.split('\n')[0].slice(0, 100) || 'From a run', agent: agent.slug, input: { task: run.task, ...input, ...(run.dataset ? { dataset: run.dataset } : {}) },
+      checks: checks.length ? checks : [{ kind: 'max_tool_calls', max: 10 }], sourceRunId: run.id },
   }
 }
 

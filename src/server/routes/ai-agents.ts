@@ -19,7 +19,7 @@
 //   GET|PUT|DELETE  /v1/organizations/:oid/ai/agent-templates/:id     the same (?dryRun=true on DELETE)
 //   GET             /v1/projects/:pid/ai/agent-templates              admin, agents module: the organization's templates this project can copy
 //   POST            /v1/projects/:pid/ai/agents/from-template         admin, agents module  { template, slug?, name?, enabled?, dryRun? } → 201
-//   POST            /v1/projects/:pid/ai/agents/:id/update-from-template   admin  { dryRun? }: the template's current instructions
+//   POST            /v1/projects/:pid/ai/agents/:id/update-from-template   admin  { take?, dryRun? }: the template's current fields, the project's overrides kept (src/ai/agent-templates.ts)
 //   GET             /v1/projects/:pid/ai/recipes                     admin, agents module: the workflow recipes (src/ai/recipes.ts)
 //   POST            /v1/projects/:pid/ai/recipes/:id/install         admin (+ automations:write), not an agent  { dryRun? } → 201
 import type { Context } from 'hono'
@@ -214,8 +214,8 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const a = projectAccess(c); h.need(a, 'admin')
     if (agentTokenOf(a)) throw new SepareError(403, 'self_modification', 'An AI agent cannot change agents', { hint: 'A person does this' })
     const agent = agentOf(a, c.req.param('id')!)
-    const { dry } = dryOf(c, await body(c))
-    return c.json(updateFromTemplate(app, a, agent, { dryRun: dry }))
+    const { dry, rest } = dryOf(c, await body(c))
+    return c.json(updateFromTemplate(app, a, agent, { dryRun: dry, take: rest.take }))
   })
 
   // ---------------------------------------------------------------------------------------------- workflow recipes (M6)

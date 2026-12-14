@@ -69,7 +69,7 @@ import { documentTitle } from '../../schema/title.ts' // TES-772: the handed doc
 import { argsHash, runApprovals, type RunApproval } from './approvals.ts'
 import { workUnderLease } from '../../lib/leased-work.ts'
 import { PROCESS_ID, RunStore, type Run, type RunStatus, type RunTrigger, type StarterRef } from './store.ts'
-import { ancestorsOf, childReport, DELEGATE_TOOL, DELEGATION, lowerAutonomy, PARENT_ENDED, readDelegateArgs, recheckAt, startChild } from './delegate.ts' // TES-551 (M6)
+import { ancestorsOf, capToAbove, childReport, DELEGATE_TOOL, DELEGATION, lowerAutonomy, PARENT_ENDED, readDelegateArgs, recheckAt, startChild } from './delegate.ts' // TES-551 (M6)
 import type { Autonomy } from '../autonomy.ts'
 
 /** Tunables (tests change them). */
@@ -439,31 +439,31 @@ export class AgentRunner {
     const starterRef = run.starterAs as StarterRef | null
     const starterAcc = starterRef ? refAccess(app, starterRef, pid) : null
     if (!starterAcc) { this.#end(run, 'failed', { error: err('ai_run_starter_gone', 'Whoever started the run no longer has access to the project', 'Start the run again as someone with access') }); return 'stop' }
-    const more = beyond(app, pid, agentAcc, starterAcc)
-    if (more.length) { this.#end(run, 'failed', { error: err('ai_agent_exceeds_starter', `The agent can now do more than whoever started the run: ${more.join('; ')}`, 'Start the run again as someone with that access') }); return 'stop' }
-    // TES-551 (M6): a delegated run lives inside its parent's: it ends when the parent ended, and stays within the parent
-    // agent's access (checked again before every step, like the starter's).
+    // TES-551 (M6): a delegated run lives inside its parent's: it ends when the parent ended, and works with its agent's
+    // access capped to every agent's above it (computed before every step: a narrowed parent narrows the child at once).
     const above = run.parentRunId ? ancestorsOf(this.runs, run) : []
+    let runAcc: Access = agentAcc
     if (run.parentRunId) {
       const parent = above[0]
       if (!parent || TERMINAL.includes(parent.status)) { const e = PARENT_ENDED(parent ?? { id: run.parentRunId, status: 'cancelled' }); this.#end(run, 'cancelled', { error: err(e.code, e.message, e.hint) }); return 'stop' }
-      const pAgent = parent.agentId ? agentOfProject(app, pid, parent.agentId) : null
-      const pAcc = pAgent ? agentAccess(app, pAgent) : null
-      const over = pAcc ? beyond(app, pid, agentAcc, pAcc) : ['the agent that delegated is gone']
-      if (over.length) { this.#end(run, 'failed', { error: err('ai_agent_exceeds_parent', `The agent can now do more than the agent that delegated the task: ${over.join('; ')}`, 'A project admin narrows this agent, or the task runs as a run of its own') }); return 'stop' }
+      const capped = capToAbove(app, pid, agentAcc, above)
+      if (!capped) { this.#end(run, 'failed', { error: err('ai_agent_credential_missing', 'An agent above this run is gone or has no credential', 'Start the task again as a run of its own') }); return 'stop' }
+      runAcc = capped
     }
+    const more = beyond(app, pid, runAcc, starterAcc)
+    if (more.length) { this.#end(run, 'failed', { error: err('ai_agent_exceeds_starter', `The agent can now do more than whoever started the run: ${more.join('; ')}`, 'Start the run again as someone with that access') }); return 'stop' }
     if (run.activeMs >= agent.limits.maxRunMinutes * 60_000) {
       this.#end(run, 'timed_out', { error: err('ai_run_limit', `The run worked longer than ${agent.limits.maxRunMinutes} minutes`, 'Raise limits.maxRunMinutes or give the agent a smaller task', { limit: 'minutes', max: agent.limits.maxRunMinutes }) })
       return 'stop'
     }
     const dsName = run.dataset ?? app.project(pid).settings.defaultDataset
-    if (!app.admin.dataset(pid, dsName) || !inDatasetScope(agentAcc, dsName)) { this.#end(run, 'failed', { error: err('forbidden', `The agent can no longer work in dataset ${dsName}`) }); return 'stop' }
+    if (!app.admin.dataset(pid, dsName) || !inDatasetScope(runAcc, dsName)) { this.#end(run, 'failed', { error: err('forbidden', `The agent can no longer work in dataset ${dsName}`) }); return 'stop' }
     const project = app.project(pid)
     const cred = agentCredential(app, agent)!
     const tag: AgentTag = { kind: 'token', tokenId: cred.id, label: agent.name, via: 'agent', agentId: agent.id, agentName: agent.name, aiRunId: run.id }
-    const ctx: Ctx = { project, ds: app.dataset(project, dsName), access: { ...agentAcc, agent: tag } }
+    const ctx: Ctx = { project, ds: app.dataset(project, dsName), access: { ...runAcc, agent: tag } }
     // TES-551 (M6): a run at the deepest level is not offered delegate_to_agent.
-    const tools = agentRunTools(app, project, agentAcc, agent.tools).filter((t) => t.name !== DELEGATE_TOOL || run.depth < DELEGATION.maxDepth)
+    const tools = agentRunTools(app, project, runAcc, agent.tools).filter((t) => t.name !== DELEGATE_TOOL || run.depth < DELEGATION.maxDepth)
     // A delegated run works at the lower of its agent's autonomy and its parent's (fixed when it started), and its
     // ask-first list adds every agent's above it. TES-773: a run started at a lower autonomy (a goal's fixes) keeps it.
     const autonomy: Autonomy = lowerAutonomy(agent.autonomy, run.autonomy)

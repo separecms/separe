@@ -18,13 +18,13 @@ import { ApiError } from '@/lib/api'
 import { agentApi, agentKeys, SPECIAL_TOOLSETS } from '@/lib/agent'
 import { documentTypes } from '@/lib/schema'
 import { ago } from '@/lib/time'
-import { fmtUsd, PERIOD_LABEL, PERIOD_NOUN, type BudgetPeriod } from '@/lib/ai-governance'
+import { fmtUsd, PERIOD_NOUN, type BudgetPeriod } from '@/lib/ai-governance'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { instructionKeys } from '@/lib/instructions'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import {
-  AUTONOMY_HINT, AUTONOMY_LABEL, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, agentTemplatesApi, aiAgentKeys, customAgentsApi,
-  type AgentInput, type AgentLimits, type AgentRole, type AgentView, type Autonomy,
+  AUTONOMY_HINT, AUTONOMY_LABEL, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, aiAgentKeys, customAgentsApi,
+  type AgentInput, type AgentRole, type AgentView, type Autonomy,
 } from '@/lib/ai-agents'
 import { Badge } from '@/components/ui/badge'
 import { EvalsView } from '@/components/ai/evals/EvalsView'
@@ -33,17 +33,18 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { SectionCard } from '@/components/app/common'
 import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, IdRow } from '@/components/app/detail-page'
 import { confirmDialog } from '@/components/app/confirm'
 import { BudgetBar } from '@/components/ai/parts'
+import { BudgetControl, LimitsGrid, budgetLimitProblems, budgetOf, budgetText, limitsOf, limitsText, type LimitsText } from './agent-fields'
 import { MultiPicker, type PickOption } from '@/components/ai/instructions/parts'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { RunAgentDialog } from './CustomAgents'
+import { TemplateUpdateDialog } from './AgentTemplates'
 import { AgentActivity, mayDoLine } from './AgentActivity' // TES-772
 import { slugify } from '@/lib/slug'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -52,13 +53,12 @@ interface Draft {
   slug: string; slugTouched: boolean; name: string; description: string; enabled: boolean; role: AgentRole; instructions: string
   toolsets: string[]; allow: string[]; deny: string[]; datasets: string[]; readTypes: string[]; writeTypes: string[]
   autonomy: Autonomy; requireApproval: string[]; ownBudget: boolean; budgetLimit: string; budgetPeriod: BudgetPeriod
-  limits: Record<keyof AgentLimits, string>
+  limits: LimitsText
 }
 const SLUG_RE = /^[a-z][a-z0-9-]{1,39}$/
 /** Fields a fresh form leaves empty: their errors wait until the field was left or a Create was tried. */
 const GATED = new Set(['name', 'slug'])
 const slugOf = (name: string) => slugify(name, 40)
-const limitsText = (l: AgentLimits) => Object.fromEntries(LIMIT_FIELDS.map((f) => [f.key, String(l[f.key])])) as Draft['limits']
 
 function draftOf(a: AgentView | null): Draft {
   if (!a) {
@@ -69,7 +69,7 @@ function draftOf(a: AgentView | null): Draft {
   return {
     slug: a.slug, slugTouched: true, name: a.name, description: a.description, enabled: a.enabled, role: a.role ?? 'contributor', instructions: a.instructions ?? '',
     toolsets: a.tools.toolsets, allow: a.tools.allow ?? [], deny: a.tools.deny ?? [], datasets: a.scope.datasets ?? [], readTypes: read, writeTypes: a.scope.types?.write ?? [],
-    autonomy: a.autonomy, requireApproval: a.requireApproval, ownBudget: !!a.budget, budgetLimit: a.budget ? String(a.budget.limitUsd) : '5', budgetPeriod: a.budget?.period ?? 'day',
+    autonomy: a.autonomy, requireApproval: a.requireApproval, ...budgetText(a.budget),
     limits: limitsText({ ...DEFAULT_LIMITS, ...a.limits }),
   }
 }
@@ -82,11 +82,7 @@ function problems(d: Draft, creating: boolean): Record<string, string> {
   const slug = d.slug || slugOf(d.name)
   if (creating && slug && (!SLUG_RE.test(slug) || ['assistant', 'actions', 'new', 'runs', 'pause', 'all'].includes(slug))) out.slug = '2 to 40 lowercase letters, digits and dashes, starting with a letter (not assistant, actions or new).'
   if (d.instructions.length > 8000) out.instructions = 'At most 8,000 characters.'
-  if (d.ownBudget) { const n = Number(d.budgetLimit.replace(',', '.')); if (!Number.isFinite(n) || n <= 0 || n > 100_000) out.budget = 'A number of US dollars above 0.' }
-  for (const f of LIMIT_FIELDS) {
-    const n = Number(d.limits[f.key].replace(',', '.'))
-    if (!d.limits[f.key].trim() || !Number.isFinite(n) || n < f.min || n > f.max || (!f.money && !Number.isInteger(n))) out[`limits.${f.key}`] = `${f.money ? 'A number' : 'A whole number'} from ${f.min.toLocaleString('en')} to ${f.max.toLocaleString('en')}.`
-  }
+  Object.assign(out, budgetLimitProblems(d))
   if (d.autonomy === 'auto' && d.role !== 'editor') out.autonomy = 'Auto needs the Editor role.'
   return out
 }
@@ -99,8 +95,8 @@ function inputOf(d: Draft, creating: boolean): AgentInput {
     tools: { toolsets: d.toolsets.length ? d.toolsets : ['core'], ...(d.allow.length ? { allow: d.allow } : {}), ...(d.deny.length ? { deny: d.deny } : {}) },
     scope: { ...(d.datasets.length ? { datasets: d.datasets } : {}), ...(types ? { types } : {}) },
     autonomy: d.autonomy, requireApproval: d.requireApproval,
-    budget: d.ownBudget ? { limitUsd: Math.round(Number(d.budgetLimit.replace(',', '.')) * 100) / 100, period: d.budgetPeriod } : null,
-    limits: Object.fromEntries(LIMIT_FIELDS.map((f) => [f.key, Number(d.limits[f.key].replace(',', '.'))])) as unknown as AgentLimits,
+    budget: budgetOf(d),
+    limits: limitsOf(d.limits),
   }
 }
 
@@ -218,22 +214,8 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
       toastError(e)
     } finally { setSaving(false) }
   }
-  // TES-551 (M6): a copy of an organization template takes the template's current instructions (dry run first).
+  // TES-551: a copy of an organization template takes the template's newer fields (TemplateUpdateDialog: dry run first).
   const [updating, setUpdating] = useState(false)
-  const fromTemplate = async () => {
-    if (!agent?.template) return
-    setUpdating(true)
-    try {
-      const plan = await agentTemplatesApi.project(p.pid).update(agent.slug, true)
-      if (!plan.changed) { toast.info('Already up to date', { description: `It has version ${plan.to} of the template.` }); return }
-      const ok = await confirmDialog({ title: 'Update from the template?', confirmLabel: 'Update',
-        description: plan.instructionsChanged ? `Its instructions become the template's version ${plan.to} (it has version ${plan.from}). Its role, tools, limits and budget stay as they are.` : `It records version ${plan.to} of the template; the instructions are the same.` })
-      if (!ok) return
-      await agentTemplatesApi.project(p.pid).update(agent.slug)
-      await qc.invalidateQueries({ queryKey: instructionKeys.agents(p.pid) })
-      toast.success(`${agent.name} updated from its template`)
-    } catch (e) { toastError(e) } finally { setUpdating(false) }
-  }
   const remove = async () => {
     if (!agent) return
     if (!(await confirmDialog({ title: `Delete ${agent.name}?`, description: 'Its credential and instructions are deleted and its active runs stop. Its past runs stay in the run list. This cannot be undone.', confirmLabel: 'Delete agent', destructive: true }))) return
@@ -326,9 +308,9 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
               {agent.template.locked ? <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : <Copy className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
               <p className="min-w-0 flex-1">
                 Copied from the organization template <code className="font-mono text-xs">{agent.template.slug}</code> (version {agent.template.version}).{' '}
-                <span className="text-muted-foreground">{agent.template.locked ? 'The template locks these instructions: add instructions of your own next to them in Settings › AI › Instructions.' : 'The copy is this project’s to change.'}</span>
+                <span className="text-muted-foreground">{agent.template.locked ? 'The template locks these instructions: add instructions of your own next to them in Settings › AI › Instructions.' : 'The copy is this project’s to change.'} Update from template takes the template’s newer settings and keeps what this project changed.</span>
               </p>
-              {canWrite && <Button type="button" variant="outline" size="sm" onClick={fromTemplate} disabled={updating || dirty} title={dirty ? 'Save your changes first' : undefined} data-testid="agent-update-from-template">{updating && <Loader2 className="animate-spin" />}Update from template</Button>}
+              {canWrite && <Button type="button" variant="outline" size="sm" onClick={() => setUpdating(true)} disabled={dirty} title={dirty ? 'Save your changes first' : undefined} data-testid="agent-update-from-template">Update from template</Button>}
             </div>
           )}
           <Field id={fid('instructions')} label="Instructions" srLabel error={err('instructions')} hint={<>{d.instructions.length.toLocaleString('en')} / 8,000 characters. Longer reference material goes into the agent’s on-request instructions (Settings › AI › Instructions).</>}>
@@ -423,37 +405,9 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
 
         <SectionCard title="Budget and limits" description="A run stops when it reaches a limit.">
           <div className="grid gap-4">
-            <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
-              <label htmlFor={fid('own-budget')} className="flex cursor-pointer items-center gap-3">
-                <Switch id={fid('own-budget')} checked={d.ownBudget} onCheckedChange={(v) => set({ ownBudget: v })} disabled={disabled} data-testid="agent-own-budget" />
-                <span className="text-sm font-medium">A budget of its own</span>
-              </label>
-              {d.ownBudget ? (
-                <div className="flex items-center gap-2">
-                  <div className="relative">
-                    <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground" aria-hidden>$</span>
-                    <Input id={fid('budget')} aria-label="Budget limit in US dollars" inputMode="decimal" value={d.budgetLimit} onChange={(e) => set({ budgetLimit: e.target.value })} disabled={disabled} className="h-8 w-24 pl-6 tabular-nums" aria-invalid={!!err('budget') || undefined} data-testid="agent-budget" />
-                  </div>
-                  <span className="text-sm text-muted-foreground">per</span>
-                  <Select value={d.budgetPeriod} onValueChange={(v) => set({ budgetPeriod: v as BudgetPeriod })} disabled={disabled}>
-                    <SelectTrigger id={fid('period')} aria-label="Budget period" size="sm" className="w-24"><SelectValue /></SelectTrigger>
-                    <SelectContent position="popper">{(['day', 'week', 'month'] as const).map((x) => <SelectItem key={x} value={x}>{PERIOD_LABEL[x]}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
-              ) : <span className="text-xs text-muted-foreground">Only the project’s budget limits it.</span>}
-              {err('budget') && <p className="w-full text-xs text-destructive">{err('budget')}</p>}
-            </div>
+            <BudgetControl id={fid('budget')} value={d} onChange={set} disabled={disabled} error={err('budget')} testId="agent-budget" />
             <Fold title="Limits per run" summary={limitsSummary} open={limitsOpen || limitErrors} onOpenChange={setLimitsOpen} testId="agent-limits">
-              <div className="grid grid-cols-1 gap-x-4 gap-y-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
-                {LIMIT_FIELDS.map((f) => (
-                  <div key={f.key} className="grid content-start gap-1" data-field={`limits.${f.key}`}>
-                    <Label htmlFor={fid(`limit-${f.key}`)} className="text-xs">{f.label}</Label>
-                    <Input id={fid(`limit-${f.key}`)} inputMode={f.money ? 'decimal' : 'numeric'} value={d.limits[f.key]} disabled={disabled} className="h-8 tabular-nums"
-                      onChange={(e) => set({ limits: { ...d.limits, [f.key]: e.target.value } })} aria-invalid={!!err(`limits.${f.key}`) || undefined} aria-describedby={`${fid(`limit-${f.key}`)}-h`} data-testid={`agent-limit-${f.key}`} />
-                    <p id={`${fid(`limit-${f.key}`)}-h`} className={cn('text-[11px]', err(`limits.${f.key}`) ? 'text-destructive' : 'text-muted-foreground')}>{err(`limits.${f.key}`) ?? f.hint}</p>
-                  </div>
-                ))}
-              </div>
+              <LimitsGrid idPrefix={fid('limit')} values={d.limits} onChange={(limits) => set({ limits })} disabled={disabled} errorOf={err} testIdPrefix="agent-limit" />
             </Fold>
           </div>
         </SectionCard>
@@ -480,6 +434,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
         </section>
       )}
       <RunAgentDialog agent={running ? agent : null} onClose={() => setRunning(false)} />
+      {agent?.template && canWrite && <TemplateUpdateDialog pid={p.pid} agent={agent} open={updating} onClose={() => setUpdating(false)} />}
     </div>
   )
 }

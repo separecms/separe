@@ -222,7 +222,9 @@ test('user page tabs: the URL keeps the tab, the keyboard moves between them, th
     const user = page.getByTestId('user-page')
     await expect(user).toHaveAttribute('data-state', 'ready')
     // The header: status, the key facts, the primary actions.
-    await expect(user.locator('header')).toContainText(/active/i)
+    // TES-824: an active account has no status chip; only invited and disabled ones do.
+    await expect(user.locator('header')).toBeVisible()
+    await expect(user.locator('header')).not.toContainText(/disabled|invited/i)
     await expect(user.getByTestId('user-key-facts')).toContainText('Two-factor off')
     await expect(user.getByTestId('user-key-facts')).toContainText('Never signed in')
     await expect(user.getByTestId('see-as-user')).toBeVisible()
@@ -380,5 +382,47 @@ test('filter by project and organization; the Organizations column names them', 
   } finally {
     for (const id of made) await api.delete(`/v1/instance/users/${id}`)
     await api.delete(`/v1/organizations/${oid}`)
+  }
+})
+
+// TES-551 (design §7.2): an instance admin reads a person's AI preferences only with a reason; the person sees the read.
+test('user page › Security: read a person\'s AI preferences with a reason; the person sees who read them and why', async ({ page, api }) => {
+  const tag = uid('uap')
+  const email = `${tag}@users.test`
+  const created = await api.post('/v1/instance/users', { data: { email, name: `Prefs ${tag}`, password: 'e2e-user-password-1' } })
+  expect(created.ok(), await created.text()).toBeTruthy()
+  const id = (await created.json()).user.id
+  const person = await request.newContext({ baseURL: seeded.url })
+  try {
+    const login = await person.post('/v1/auth/login', { data: { email, password: 'e2e-user-password-1' } })
+    expect(login.ok(), await login.text()).toBeTruthy()
+    const csrf = (await login.json()).csrfToken as string
+    const saved = await person.post('/v1/auth/ai/instructions', { headers: { 'x-csrf-token': csrf }, data: { title: 'Formal tone', body: 'Write in a formal tone.' } })
+    expect(saved.ok(), await saved.text()).toBeTruthy()
+
+    await page.goto(`/admin/instance/users/${id}?tab=security`)
+    const card = page.getByTestId('user-ai-preferences')
+    await expect(card).toContainText(`${email} sees who read them, when and why`)
+    await card.getByTestId('user-ai-preferences-read').click()
+    const dialog = page.getByTestId('user-ai-preferences-dialog')
+    await expect(dialog.getByRole('heading', { name: `AI preferences of ${email}` })).toBeVisible()
+    // Nothing is read without a reason.
+    await expect(dialog.getByTestId('user-ai-preferences-submit')).toBeDisabled()
+    await dialog.getByTestId('user-ai-preferences-reason').fill('Support request: answers in the wrong tone')
+    await dialog.getByTestId('user-ai-preferences-submit').click()
+    const result = dialog.getByTestId('user-ai-preferences-result')
+    await expect(result.getByTestId('user-ai-pref')).toContainText('Formal tone')
+    await expect(result.getByTestId('user-ai-preferences-reads').getByTestId('ai-pref-read-reason')).toHaveText(['Support request: answers in the wrong tone'])
+    await noOverflow(page)
+    await dialog.getByTestId('user-ai-preferences-close').click()
+    await expect(dialog).toBeHidden()
+
+    // The person's own list says who read them, when and why.
+    const mine = await (await person.get('/v1/auth/ai/instructions')).json()
+    expect(mine.adminReads).toHaveLength(1)
+    expect(mine.adminReads[0].reason).toBe('Support request: answers in the wrong tone')
+  } finally {
+    await person.dispose()
+    await api.delete(`/v1/instance/users/${id}`)
   }
 })

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Server AI (Server admin › AI)
@@ -123,7 +123,7 @@ Where each piece of AI data lives, and when it goes:
 - **The AI log** (`ai_calls`, with request and response bodies): every model call. Admins read it. Deleted after `settings.ai.logRetentionDays` (default 90). Deleting a person keeps their calls for the usage and cost totals but anonymizes them: the bodies are deleted, the user id is cleared, and the caller shows as "Deleted user" (or "Deleted connection" for their personal agent tokens).
 - **Assistant conversations and runs**: their person's (admins read them, recorded). Deleted after `logRetentionDays` without activity, and with the person.
 - **Instructions**: the project's, the organization's and the server's, with up to 100 versions each. Deleted with their scope.
-- **Your preferences** (instructions of level `user`): only their person reads them. Deleted with the person; part of their AI export (`GET /v1/auth/ai/export`).
+- **Your preferences** (instructions of level `user`): only their person reads them, and instance admins through a recorded read with a reason that the person sees ([When an instance admin reads them](ai-instructions.md#when-an-instance-admin-reads-them)). Deleted with the person; part of their AI export (`GET /v1/auth/ai/export`).
 - **Proposed instructions**: deleted after 30 days without a decision, and a person's open proposals with that person.
 - **Feedback**: ratings and notes on answers and runs. Deleted with the person or the project.
 - **Eval cases and eval runs**: project data, deleted with the project. An eval run stores the slug and size of a compared instruction, never its text.

@@ -7,6 +7,7 @@
 //   POST            /v1/auth/ai/instructions/:id/accept   { …edits } (a signed-in person only)
 //   POST            /v1/auth/ai/instructions/:id/reject   { reason? }
 //   GET             /v1/auth/ai/export                    your AI data as JSON
+//   GET             /v1/instance/users/:id/ai/preferences ?reason= a person's preferences (instance admins; audited)
 //   POST            /v1/projects/:pid/ai/instructions/:id/accept | /reject      project admins (accept: a person only)
 //   POST|GET        /v1/projects/:pid/ai/feedback          rate an answer or a run; admins list (GET ?thread=: your ratings there)
 //   …/ai/evals/cases[/:id], …/ai/evals/cases/from-run, …/ai/evals/run, …/ai/evals/runs[/:id][/cancel]
@@ -19,11 +20,18 @@ import type { Instruction, InstructionDraft, Surface } from './instructions'
 const enc = encodeURIComponent
 
 // ------------------------------------------------------------------------------------------------ your preferences
+/** TES-551 (design §7.2): one read of a person's preferences by an instance admin (`via`: their agent's credential). */
+export interface AdminRead { at: string; by: string | null; via: string | null; reason: string | null }
 export interface PreferenceList {
   instructions: Instruction[]
   proposals: Instruction[]
+  /** The last reads by instance admins, newest first. */
+  adminReads: AdminRead[]
   limits: { perPerson: number; body: number; alwaysChars: number; proposalDays: number }
 }
+/** An instance admin's audited read (GET /v1/instance/users/:id/ai/preferences?reason=): recorded, and the person sees it. */
+export interface UserPreferencesRead { user: { id: string; email: string; name: string | null }; instructions: Instruction[]; proposals: Instruction[]; adminReads: AdminRead[] }
+export const readUserPreferences = (userId: string, reason: string) => api<UserPreferencesRead>(`/v1/instance/users/${enc(userId)}/ai/preferences`, { query: { reason } })
 export interface PreferenceInput { title: string; body: string; appliesTo?: { surfaces?: Surface[] }; enabled?: boolean; expiresAt?: string | null }
 export interface PreferenceSave { instruction: Instruction; created: boolean; dryRun?: true; warnings: { code: string; message: string }[] }
 const U = '/v1/auth/ai/instructions'
