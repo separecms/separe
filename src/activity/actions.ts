@@ -300,6 +300,10 @@ const SUMMARIES = {
   'project.transferred': (d) => `Moved the project ${quote(d.name)} to another organization`.replace('  ', ' '),
   'project.i18n_updated': (d) => `Changed the language settings${fields(d.fields)}`,
   'project.sites_updated': (d) => `Changed the sites of the project${fields(d.sites)}`,
+  // TES-771: approval rules, approvals that wait for more people, review requests.
+  'project.approval_rules_updated': (d) => `Changed the approval rules${num(d.count) !== null ? ` (${count(d.count, 'rule')})` : ''}`,
+  'task.approval_recorded': (d, l) => `Approved ${l ? quote(l) : 'a task'}${num(d.need) !== null ? ` (${num(d.have)! + 1} of ${d.need} approvals)` : ''}`,
+  'document.review_requested': (d, _l, t) => `Asked ${count(Array.isArray(d.users) ? d.users.length : d.users, 'person', 'people')} to review ${docName(t.label, t.id)}`,
   // TES-725: the project dashboard's definition.
   'dashboard.updated': (d) => `${d.via === 'code' ? 'Deployed' : 'Changed'} the project dashboard${d.via === 'code' ? ' from code' : ''}${num(d.widgets) !== null ? ` (${count(d.widgets, 'widget')} in ${count(d.sections, 'section')})` : ''}`,
   'dashboard.reset': () => 'Reset the project dashboard to the default',

@@ -661,7 +661,7 @@ The list, the builder's canvas, steps, JSON and settings views, testing, version
 Its tabs:
 
 - **All**: every open task in one table.
-- **Needs you**: what AI agents wait for you to decide: proposals with a field diff (apply some fields, edit before you apply), held calls, requests and proposed instructions, grouped by run. `J`, `K`, `A`, `R` and `E` triage it from the keyboard ([Needs you](ai-agents.md#needs-you)).
+- **AI review**: what AI agents wait for you to decide: proposals with a field diff (apply some fields, edit before you apply), held calls, requests and proposed instructions, grouped by run. `J`, `K`, `A`, `R` and `E` triage it from the keyboard ([AI review](ai-agents.md#ai-review)).
 - **Agent drafts**: drafts written by tokens or AI actions. **Approve** publishes. **Reject** discards.
 - **Requests**: tool calls an agent policy holds for approval. **Approve** runs the call as the agent. **Reject** drops it.
 - **Automations**: approval steps, while the automations module is on.
@@ -712,17 +712,17 @@ A screen you may not open has no shortcut.
 | Shortcut | Where | Action |
 |---|---|---|
 | `/` | lists, Submissions, Help | Focus the search field |
-| `J` | lists, database table, Submissions, an analytics request, Tasks › Needs you | Next item |
-| `K` | lists, database table, Submissions, an analytics request, Tasks › Needs you | Previous item |
+| `J` | lists, database table, Submissions, an analytics request, Tasks › AI review | Next item |
+| `K` | lists, database table, Submissions, an analytics request, Tasks › AI review | Previous item |
 | `X` | document list, database table, lists with a selection, Submissions | Select or unselect the item |
 | `F` | document list, the other lists, Submissions | Open the filter |
 | `Space` | document list, database table, Tasks, a release, Calendar | Peek at the focused document; again to close it |
 | `Esc` | an open peek | Close the peek |
 | `U`, `Esc` | an analytics request | Back to the list |
 | `↑`, `↓`, `Home`, `End` | a focused list or table | Move between rows |
-| `A` | Tasks › Needs you | Approve the focused item (a proposal: its ticked fields, with your edits) |
-| `R` | Tasks › Needs you | Reject the focused item, with a reason |
-| `E` | Tasks › Needs you | Edit the focused proposal or instruction before you approve it |
+| `A` | Tasks › AI review | Approve the focused item (a proposal: its ticked fields, with your edits) |
+| `R` | Tasks › AI review | Reject the focused item, with a reason |
+| `E` | Tasks › AI review | Edit the focused proposal or instruction before you approve it |
 | `1`–`9` | Submissions | Set the status of the open submission |
 
 In the document list `J` and `K` open the next and previous document. While you select documents they move the focus instead, and `X` selects the focused one. While a peek is open they move to the next or previous row and the peek follows it ([Peek](#peek)).

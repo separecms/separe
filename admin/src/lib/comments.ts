@@ -45,7 +45,7 @@ export interface Person { id: string; name: string; email?: string }
 export interface CommentCounts { open: number; resolved: number; comments: number }
 export interface CommentNotification {
   /** TES-482 (N3): text_mention is a mention in the text of a page (comment null, mention set). */
-  id: string; reason: 'mention' | 'reply' | 'text_mention' | 'note'; createdAt: string; readAt: string | null
+  id: string; reason: 'mention' | 'reply' | 'text_mention' | 'note' | 'inbox'; createdAt: string; readAt: string | null
   comment: { id: string; threadId: string; excerpt: string; author: CommentAuthor; createdAt: string } | null
   mention?: { key: string; field: string; block: string | null; excerpt: string; author: CommentAuthor }
   /** TES-586, reason note: a note you follow changed, was commented on, or a reminder of it is due. */
@@ -54,10 +54,13 @@ export interface CommentNotification {
   document: { id: string; type: string; dataset: string; title: string; /** a note's emoji icon */ icon?: string } | null
   /** TES-585: a post in a project discussion: the discussion and the post's number (0 = the first post). */
   discussion?: { id: string; title: string; post: number }
+  /** TES-771, reason inbox: an Inbox notification (lib/inbox.ts): its kind, line, Studio path and the task it is about. */
+  inbox?: { kind: string; title: string; text?: string; path: string; taskId?: string; actor: { kind: string; id: string; label: string } | null }
 }
 /** TES-824: the thread a notification belongs to: a discussion, a note (its changes, comments and reminders), a comment thread, or the page a mention is in. */
 export function notificationThread(n: CommentNotification): string {
   if (n.discussion) return `discussion:${n.discussion.id}`
+  if (n.inbox) return `inbox:${n.id}` // TES-771: each Inbox notification stands alone
   if (n.reason === 'note') return `note:${n.document?.dataset ?? ''}:${n.document?.id ?? n.id}` // a note's changes, comments and reminders
   if (n.comment) return `comment:${n.comment.threadId}`
   return `page:${n.document?.dataset ?? ''}:${n.document?.id ?? n.id}`
@@ -224,15 +227,6 @@ export function useCommentCounts(typeDef: CommentsTypeDef | undefined, ids: stri
   return useQuery({
     queryKey: [...commentKeys.counts(p?.pid ?? '', p?.ds ?? ''), list.join(',')], enabled: !!p && on && list.length > 0, staleTime: 30_000, refetchInterval: 60_000, retry: false,
     queryFn: () => countsInChunks(list, (ids) => commentsApi(p!.pid, p!.ds).counts(ids)),
-  })
-}
-
-/** The person's comment notifications in the project (the bell), every 60 s and on focus. */
-export function useCommentNotifications(enabled: boolean) {
-  const p = useOptionalProject()
-  return useQuery({
-    queryKey: commentKeys.notifications(p?.pid ?? ''), enabled: !!p && enabled, refetchInterval: 60_000, refetchOnWindowFocus: true, retry: false,
-    queryFn: () => notificationsApi(p!.pid).list(),
   })
 }
 

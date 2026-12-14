@@ -93,7 +93,7 @@ function NotificationsForm({ data }: { data: NotificationSettings }) {
     if (k.digestible && v !== 'off') setDigest((d) => ({ ...d, [k.id]: v === 'digest' }))
   }
   return (
-    <Section title="Email notifications" description="Choose which emails Separe sends you about your work. Account and security emails and invitations always go out. Every email you can turn off has an unsubscribe link at the bottom."
+    <Section title="Email notifications" description="Choose which emails Separe sends you about your work. Your Inbox in each project shows every notification whatever you choose here. Account and security emails and invitations always go out. Every email you can turn off has an unsubscribe link at the bottom."
       footer={<Button size="sm" onClick={save} disabled={!dirty || busy} data-testid="account-notifications-save">{busy && <Loader2 className="animate-spin" />}Save</Button>}>
       <div className="space-y-6" data-testid="account-notifications">
         {groups.map((g) => (
