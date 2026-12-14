@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # MCP: organizations and the instance
@@ -402,7 +402,23 @@ The parts:
 
 ### Health and updates
 
-- **Health and updates**: `get_instance_status` with `part: "health"` or `part: "updates"` ([Instance status](#instance-status)).
+- **Health and updates**: `get_instance_status` with `part: "health"` or `part: "updates"` ([Instance status](#instance-status)). `updates.updater` has the [updater](../../self-hosting/updater.md): whether it is installed and answers, the running or last update with its log, and the history.
+- **Updating the server**: [`start_update`](#start_update).
+
+#### start_update
+
+Updates this server to a newer release through its [updater](../../self-hosting/updater.md) (Docker installs by the install script, with `--with updater`). Instance admins' agent credentials only. Annotations: `destructiveHint: true`, `idempotentHint: false`, `openWorldHint: true`.
+
+```json
+{ "version": "0.201.0", "dryRun": true }
+```
+
+- **`version`** (required): one of `get_instance_status { part: "updates" }` `versions[].version`, newer than the running version.
+- **`dryRun: true`**: the updater checks the release against the official channel (npm with provenance, the tag, the installer's SHA-256) and returns `{ dryRun: true, plan: { version, from, release, steps } }`. Nothing changes, and no approval is needed.
+- **Without `dryRun`**: the call always waits for a person's approval in **Server admin › Approvals**, whatever the credential's agent policy. The answer is `approval_required` with the approval's id; `list_approvals { id }` has the result once someone decided. After the approval, the answer is `{ job }`.
+- Follow the update with `get_instance_status { part: "updates" }`: `updater.job.phase`, `outcome` and `log`. The server restarts during the update, so calls fail for a minute.
+- Before you ask for an update, read what changes: `call_api` `GET /v1/instance/updates/notes?version=<x.y.z>` has the breaking changes and the Upgrade notes. Tell the person about them.
+- Errors: `updater_not_installed` (the hint has the command that adds it), `updater_unreachable`, `update_not_newer`, `update_unknown_version`, `update_in_progress`, `update_rate_limited`, `release_not_found`, `release_unverified` ([Updater error codes](../http-api/error-codes/operations.md#updater-error-codes)).
 - **Retrying file moves**: `call_api` `POST /v1/instance/file-moves/retry` with `body: { ids? }` tries the waiting file moves (`get_instance_status { part: "file_moves" }`) again now. Call it with `dryRun: true` first. It does not fix the cause: when `error` names the storage, tell the person what to change on the host.
   - It is for instance admins; an `ops` instance token reads the moves only.
 - **Instance tokens**: `list_tokens`, `create_token` and `revoke_token` with `scope: "instance"` ([admin.tokens](project-admin.md#admintokens)). `create_token` returns the secret once: give it to the person.

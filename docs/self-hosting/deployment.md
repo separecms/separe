@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Deployment
@@ -479,6 +479,7 @@ The server checks for new releases at most once a day:
 - **Studio:** instance admins see a quiet dot on **Server admin**. **Server admin › Updates** lists the newer versions with their highlights, a security flag, the release notes link, and the exact steps for this installation (npm, git checkout or Docker). For an [install script](install-script.md#upgrade) install on a server, that is `sudo separe-server upgrade --version v<version>` with its [host command](install-script.md#the-host-command), or the script's `curl` line while the command is missing. **Check now** checks again, at most once a minute. Editors never see it.
 - **Agents and scripts:** [`GET /v1/instance/updates`](../reference/http-api/operations.md#instance-updates) (`?refresh=1` checks now) and the MCP tool [`get_instance_status { part: "updates" }`](../reference/mcp-tools/instance.md#instance-status), for instance admins only.
 - **`separe-server doctor`:** the `version` check warns when a newer release exists, and names the command.
+- **Update from the Studio:** a Docker server install by the install script can add the [updater](updater.md). Instance admins then select **Update to x.y.z** in Server admin › Updates, and agents call `start_update`, which waits for a person's approval. Installs with npm, git or your own Docker setup keep the command.
 - **Email:** when a newer release has security fixes, every instance admin gets one email about it, once per release ([Security release](../reference/emails.md#security-release); each admin can turn it off in Account › Notifications, kind `server.security`).
 - **Off:** `SEPARE_UPDATE_CHECK=0` turns the check off, with no request at all. `SEPARE_UPDATE_URL` points it at another source with the registry's document shape, such as a mirror or a test server ([Configuration](../reference/configuration.md#server)).
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Install script
@@ -654,6 +654,8 @@ Keep your own changes to the Compose setup in `docker-compose.override.yml`. Com
 
 The manual steps in [Deployment: Upgrading and rolling back](deployment.md#upgrading-and-rolling-back) work as well, because `/opt/separe` is a git checkout of the release tag. They skip the script's backup.
 
+With the [updater](updater.md) (`--with updater`), instance admins can also update from **Server admin › Updates**: the updater runs this same command for them, checks the new version and rolls back when it is not healthy.
+
 ### What Server admin › Updates shows
 
 **Server admin › Updates**, `GET /v1/instance/updates`, the MCP tool `get_instance_status { part: "updates" }` and `separe-server doctor` show the command for this install. They read it from `.env`:
@@ -679,7 +681,7 @@ sudo separe-server backup server list
 sudo separe-server doctor
 ```
 
-`upgrade` takes `--version`, `--rollback`, `--dry-run`, `--yes`, `--json` and `--build-timeout`. It downloads `https://separe.dev/install.sh` and its `install.sh.sha256`, checks the SHA-256 and runs the script with `--dir` of this install. A file that does not match stops it before anything runs.
+`upgrade` takes `--version`, `--rollback`, `--dry-run`, `--yes`, `--json`, `--build-timeout` and `--with updater` ([Update from the Studio](updater.md)). The [updater](updater.md) also passes `--installer-sha256 <hex>`: the command then runs only an installer with that SHA-256, the one the updater checked. It downloads `https://separe.dev/install.sh` and its `install.sh.sha256`, checks the SHA-256 and runs the script with `--dir` of this install. A file that does not match stops it before anything runs.
 
 The command keeps no copy of the script: every upgrade runs the newest one, with the newest upgrade steps. An install from a mirror (`SEPARE_INSTALL_REPO`) keeps the mirror.
 
@@ -977,6 +979,7 @@ More: [Common steps: Troubleshooting](providers/common-steps.md#troubleshooting)
 - **`--version <vX.Y.Z>`**: install or upgrade to this release instead of the latest. Not with `--source`.
 - **`--with storage`**: also run Postgres and an S3-compatible server in Compose. New installs only. The bucket is on the same server, so server backups put a full copy of the media in each archive; add a backup target off the server ([Media in S3](server-backups.md#media-in-s3)).
 - **`--with postgres`**: also run Postgres in Compose. Media stay in the data volume. New installs only. With both, `storage` applies.
+- **`--with updater`**: add the [updater](updater.md), so instance admins update the server from **Server admin › Updates**. New installs and upgrades of a server install with the host command; on your computer it is ignored with a warning. It writes `SEPARE_UPDATER_SECRET` and adds `updater` to `COMPOSE_PROFILES` in `.env`; later upgrades keep both. Combine it with the others: `--with storage,updater`.
 - **`--behind-proxy`**: run behind the web server of this server, without a Caddy of Separe's own. Needs `--domain`. See [On a server that already runs a web server](#on-a-server-that-already-runs-a-web-server).
 - **`--port <number>`**: on your computer or with `--behind-proxy`, Separe's port on `127.0.0.1`, from 1024 to 65535. Default `4400`, or the next free port. With Separe's own Caddy it is refused (exit code `2`).
 - **`--firewall`**: turn on `ufw` with SSH, 80 and 443 allowed. With firewalld or without `ufw`, it changes nothing and prints what to allow. Not with `--behind-proxy`, nor on an upgrade of an install behind a proxy (exit code `2`).

@@ -10,6 +10,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { ThemeProvider } from '@/components/app/theme'
 import { ConfirmHost } from '@/components/app/confirm'
 import { MaintenanceOverlay } from '@/components/app/MaintenanceOverlay'
+import { UpdateNotice } from '@/components/app/UpdateNotice' // TES-775
 import { AuthProvider, useAuth } from '@/lib/auth'
 import { ApiError } from '@/lib/api'
 import { ProjectLayout } from '@/screens/ProjectLayout'
@@ -218,6 +219,7 @@ export function App() {
               <ConfirmHost />
               <UndoShortcut />{/* TES-787: ⌘Z runs the Undo toast's inverse */}
               <MaintenanceOverlay />{/* TES-441: a server restore runs */}
+              <UpdateNotice />{/* TES-775: the updater updates the server */}
             </AuthProvider>
             </GuardedNavigation>
           </BrowserRouter>

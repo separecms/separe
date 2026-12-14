@@ -41,7 +41,7 @@ const OWN_HELP = new Set(['serve', 'demo'])
 
 // One-shot commands use the key file the server generated when SEPARE_SECRET_KEY is unset (stored credentials,
 // signed URLs). Servers create it in start(); init and doctor read it themselves.
-if (!['serve', 'init', 'doctor', 'upgrade', 'help'].includes(cmd) && !(OWN_HELP.has(cmd) && values.help && !demoWebsite)) { try { adoptSecretKeyFile(loadConfig()) } catch { /* the command reports configuration errors */ } }
+if (!['serve', 'init', 'doctor', 'upgrade', 'updater', 'help'].includes(cmd) && !(OWN_HELP.has(cmd) && values.help && !demoWebsite)) { try { adoptSecretKeyFile(loadConfig()) } catch { /* the command reports configuration errors */ } }
 
 if (OWN_HELP.has(cmd) && values.help && !demoWebsite) { console.log(helpText(cmd)); process.exit(0) }
 
@@ -54,7 +54,7 @@ if (cmd === '--version' || cmd === '-v' || cmd === 'version') { console.log(VERS
 // --help, a flag error of serve or demo (above) and an unknown command answer without them. Importing
 // src/cli/local-server.ts registers them for the commands that work without --url (AA, sdk/cli/local-backend.ts).
 const asksForHelp = rest.includes('--help') || rest.includes('-h')
-if (cmd !== 'help' && !asksForHelp && CLI_COMMANDS.some((c) => c.name === cmd)) await import('./cli/local-server.ts')
+if (cmd !== 'help' && cmd !== 'updater' && !asksForHelp && CLI_COMMANDS.some((c) => c.name === cmd)) await import('./cli/local-server.ts') // TES-775: the updater loads no server module
 // TES-811: a one-shot command is not the server log: an email it sends (the security notice of a new token, with the
 // log transport of a local server) is one muted line on stderr, not the whole message before the command's answer.
 if (cmd !== 'serve' && cmd !== 'help' && !asksForHelp && CLI_COMMANDS.some((c) => c.name === cmd)) {
@@ -147,6 +147,7 @@ switch (cmd) {
   case 'logout':
   case 'whoami': await done(await (await import('../sdk/cli/login.ts')).loginCli(cmd as 'login' | 'logout' | 'whoami', rest)) // TES-344
   case 'firewall': await done(await (await import('../sdk/cli/firewall.ts')).firewallCli(rest)) // WS-F (TES-269)
+  case 'updater': await done(await (await import('./cli/updater.ts')).updaterCli(rest)) // TES-775: the opt-in updater service (serve, status)
   case 'database': await done(await (await import('./cli/database.ts')).databaseCli(rest)) // TES-460: status, maintenance, search index
   case 'cors': await done(await (await import('../sdk/cli/cors.ts')).corsCli(rest)) // 0.17
   case 'media': await done(await (await import('../sdk/cli/media.ts')).mediaCli(rest)) // TES-705: upload

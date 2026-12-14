@@ -14,6 +14,8 @@ export interface NotesSummary {
   /** Entries under **Changed** and **Removed**. */
   changed: number
   removed: number
+  /** TES-775: the entries under **Breaking** (one short line each): the changes that need something from you. */
+  breaking: string[]
 }
 
 const ORDER = ['Breaking', 'Security', 'Added', 'Changed', 'Removed', 'Fixed']
@@ -83,10 +85,24 @@ export function summarizeNotes(list: NotesSections[]): NotesSummary {
       if (t && !highlights.includes(t)) highlights.push(name === 'Security' || name === 'Breaking' ? `${name}: ${t}` : t)
     }
   }
-  return { highlights, security: security.length, changed: changed.length, removed: removed.length }
+  return { highlights, security: security.length, changed: changed.length, removed: removed.length, breaking: all('Breaking').map(entryTitle).filter(Boolean) }
 }
 
 /** The versions after `from` up to and including `to`, newest first. */
 export function notesSpan(releases: ReleaseNotes[], from: string, to: string): ReleaseNotes[] {
   return releases.filter((r) => compareVersions(r.version, from) > 0 && compareVersions(r.version, to) <= 0).sort((a, b) => compareVersions(b.version, a.version))
+}
+
+/**
+ * TES-775: the "## Upgrade notes" section of a release's detailed notes (docs/releases/<version>.md), as Markdown, or
+ * null when the release has none. Shown before the Update button of Server admin › Updates.
+ */
+export function upgradeNotesOf(md: string): string | null {
+  const text = String(md ?? '').replace(/\r\n?/g, '\n')
+  const m = /^##\s+Upgrade notes\s*$/m.exec(text)
+  if (!m) return null
+  const rest = text.slice(m.index + m[0].length)
+  const end = rest.search(/^##\s/m)
+  const body = (end >= 0 ? rest.slice(0, end) : rest).trim()
+  return body ? body.slice(0, 20_000) : null
 }

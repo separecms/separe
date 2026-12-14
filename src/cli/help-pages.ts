@@ -74,6 +74,31 @@ export const SERVER_HELP_PAGES: Record<string, HelpPage> = {
     target: ['this machine\'s npm install of @separecms/server and its database (backed up first).'],
   },
 
+  updater: {
+    title: 'The opt-in updater: Update in the Studio',
+    about: [
+      'A separate service of Docker installs, added with sudo separe-server upgrade --with updater: the only part with rights over Docker and the host. The server asks it over a Unix socket, with the shared secret SEPARE_UPDATER_SECRET, to update to a release of the official channel; it checks the release, backs up, runs the installer and doctor, and rolls back when the new version is not healthy.',
+      'Guide: docs/self-hosting/updater.md',
+    ],
+    usage: [
+      ['separe updater serve', 'run the updater (its Compose service does; as root, with the Docker socket)'],
+      ['separe updater status [--json]', 'ask the updater on its socket: its version, the running or last update, the history'],
+    ],
+    options: [
+      ['--socket <path>', 'the Unix socket (default SEPARE_UPDATER_SOCKET, /run/separe-updater/updater.sock)'],
+      json('status: the updater\'s answer as JSON'),
+    ],
+    examples: ['sudo docker compose exec updater separe-server updater status', 'sudo docker compose logs -f updater'],
+    advanced: [
+      ['--state-dir <dir>', 'serve: where the running job and the history are kept (default /var/lib/separe-updater)'],
+      ['--server-url <url>', 'serve: the server it checks after an update (default http://separe:4400, the Compose service)'],
+      ['--runner <docker|local>', 'serve: docker (default) runs each step in a helper container on the host; local runs the host command itself (an updater on the host)'],
+      ['--host-command <path>', 'serve: the host command that upgrades (default /usr/local/bin/separe-server)'],
+      ['--socket-owner <uid:gid>', 'serve: the user that may use the socket, the server\'s (default 1000:1000)'],
+    ],
+    target: ['the updater\'s socket on this host (status), or the host\'s Docker and install folder (serve).'],
+  },
+
   instance: {
     title: 'This server: address, modules, sign-in methods, storage',
     about: ['In the Studio: Server admin. Guides: docs/self-hosting/site-address.md, docs/self-hosting/modules.md, docs/guides/sign-in-methods.md'],

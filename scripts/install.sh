@@ -53,6 +53,7 @@ Options:
   --version <vX.Y.Z>    Install or upgrade to this release instead of the latest
   --with storage        Also run Postgres and an S3-compatible server (new installs only)
   --with postgres       Also run Postgres; media stay on the server's disk (new installs only)
+  --with updater        Add the updater: Update in Server admin › Updates (new installs and upgrades; servers only)
   --behind-proxy        Run behind the web server of this server (no Caddy of Separe's own; needs --domain)
   --port <number>       With --local or --behind-proxy: Separe's port on 127.0.0.1 (default 4400, or the next free one)
   --firewall            Enable ufw and allow SSH, HTTP and HTTPS (22, 80, 443) only. Where ufw is missing (firewalld
@@ -127,7 +128,7 @@ init_settings() {
 
   LATEST_TAG=""
   SERVER_DIR="/opt/separe"
-  DOMAIN="" EMAIL="" VERSION="" SOURCE="" INSTALL_DIR="" WITH_STORAGE=0 WITH_POSTGRES=0 FIREWALL=0 IP_ARG=""
+  DOMAIN="" EMAIL="" VERSION="" SOURCE="" INSTALL_DIR="" WITH_STORAGE=0 WITH_POSTGRES=0 WITH_UPDATER=0 FIREWALL=0 IP_ARG=""
   SKIP_DNS=0 ASSUME_YES=0 DRY_RUN=0 INTERACTIVE=0 JSON=0 STAGING_CA=0 REQUIRE_HTTPS=0 WAIT_MINUTES=0 ACTION="install"
   EXISTING=0 CURRENT_VERSION="" TARGET_VERSION="" HOST_PORT=4400 PROFILES="tls" ENV_URL=""
   NEED_DOCKER=1 NEED_SWAP=0 PREFLIGHT_FAILED=0 STAGING="" STEP=0 STEPS=0
@@ -312,12 +313,12 @@ parse_args() {
       --server) SERVER_ARG=1 ;;
       --with)
         local item
-        WITH_GIVEN=1
         for item in ${value//,/ }; do
           case "$item" in
-            storage) WITH_STORAGE=1 ;;
-            postgres) WITH_POSTGRES=1 ;;
-            *) usage_error "Unknown --with option: $item (supported: storage, postgres)." ;;
+            storage) WITH_STORAGE=1; WITH_GIVEN=1 ;;
+            postgres) WITH_POSTGRES=1; WITH_GIVEN=1 ;;
+            updater) WITH_UPDATER=1 ;; # TES-775: the opt-in updater (setup_updater), new installs and upgrades
+            *) usage_error "Unknown --with option: $item (supported: storage, postgres, updater)." ;;
           esac
         done ;;
       --firewall) FIREWALL=1 ;;
@@ -351,7 +352,7 @@ parse_args() {
   fi
   BUILD_TIMEOUT_MINUTES="$((10#$BUILD_TIMEOUT_MINUTES))"
   if [[ -n "$IP_ARG" ]] && ! valid_ip4 "$IP_ARG"; then usage_error "--ip must be an IPv4 address (got: $IP_ARG)."; fi
-  if [[ $ACTION != install && ( -n "$DOMAIN" || -n "$VERSION" || -n "$SOURCE" || $WITH_STORAGE == 1 || $WITH_POSTGRES == 1 || $BEHIND_PROXY == 1 || -n "$PORT_ARG" ) ]]; then
+  if [[ $ACTION != install && ( -n "$DOMAIN" || -n "$VERSION" || -n "$SOURCE" || $WITH_STORAGE == 1 || $WITH_POSTGRES == 1 || $WITH_UPDATER == 1 || $BEHIND_PROXY == 1 || -n "$PORT_ARG" ) ]]; then
     usage_error "--$ACTION takes only --dir, --local, --server, --yes, --json and --dry-run."
   fi
   [[ $LOCAL_ARG == 0 || $SERVER_ARG == 0 ]] || usage_error "Use --local or --server, not both."
@@ -1874,6 +1875,37 @@ remove_host_command() { # --uninstall and --purge, and a failed new install: the
   ok "removed the host command $HOST_COMMAND_FILE"
 }
 
+# ---------------------------------------------------------------- the updater (TES-775, step 2)
+# --with updater adds the opt-in updater to a Docker server install: the updater service of docker-compose.yml (the
+# updater profile), the only part with rights over Docker and the host. Server admin › Updates then offers "Update to
+# x.y.z": the server asks the updater over a Unix socket, with the shared secret SEPARE_UPDATER_SECRET (generated here,
+# in .env), and the updater runs `separe-server upgrade` (this installer) in a helper container on the host. An install
+# with the updater keeps it on every upgrade (the profile in .env). It needs the host command. docs/self-hosting/updater.md
+updater_comment() { printf '%s' "# The opt-in updater (--with updater): the shared secret of the server and the updater. docs/self-hosting/updater.md"; }
+setup_updater() {
+  local env="$1" profiles list
+  profiles="$(env_get COMPOSE_PROFILES "$env")"
+  [[ -f "$env" ]] || profiles="$PROFILES" # a dry run of a new install: .env is not written yet
+  if [[ ",$profiles," != *",updater,"* && $WITH_UPDATER == 0 ]]; then return 0; fi
+  if [[ $LOCAL == 1 ]]; then warn "--with updater is ignored: the updater is for server installs. Upgrade this computer's install with: $(upgrade_command)"; return 0; fi
+  if [[ $HOST_COMMAND_STATE != install ]]; then
+    warn "No updater: it runs the host command $HOST_COMMAND_NAME, and this install has none ($HOST_COMMAND_WHY). Upgrade with: $(upgrade_command)"
+    return 0
+  fi
+  list="$profiles"
+  [[ ",$list," == *",updater,"* ]] || list="${list:+$list,}updater"
+  if [[ "$list" != "$profiles" ]]; then
+    env_line_set "$env" COMPOSE_PROFILES "$list" "COMPOSE_PROFILES=$list" "# The services of these profiles in every docker compose command." "the updater service"
+  fi
+  PROFILES="$list"
+  if [[ -z "$(env_get SEPARE_UPDATER_SECRET "$env")" ]]; then
+    if [[ $DRY_RUN == 1 ]]; then would "add SEPARE_UPDATER_SECRET=<generated> in .env (the shared secret of the server and the updater)"
+    else env_line_set "$env" SEPARE_UPDATER_SECRET "x" "SEPARE_UPDATER_SECRET=$(random_hex 32)" "$(updater_comment)"; fi
+  fi
+  if [[ $DRY_RUN == 1 ]]; then would "start the updater service (root, with the Docker socket): Server admin › Updates offers Update to x.y.z"
+  else ok "updater: Server admin › Updates offers Update to x.y.z (docs/self-hosting/updater.md)"; fi
+}
+
 # installer_command [option...]: the command that runs the installer for this install with the options, for the end
 # screen and the messages: the host command when this install has it, else the curl line (with --dir when the folder is
 # not the one the installer finds by itself). Server admin › Updates builds the same in src/updates/install.ts.
@@ -1898,7 +1930,7 @@ host_command_script() {
 # $HOST_COMMAND_NAME: the host command of the Separe install in $INSTALL_DIR.
 $HOST_COMMAND_MARKER
 # Written by the Separe installer, which rewrites it on every run; --uninstall and --purge remove it. Do not edit.
-#   sudo $HOST_COMMAND_NAME upgrade [--version vX.Y.Z] [--dry-run] [--rollback] [--yes] [--json]
+#   sudo $HOST_COMMAND_NAME upgrade [--version vX.Y.Z] [--with updater] [--dry-run] [--rollback] [--yes] [--json]
 #       runs the installer of the latest release (checked against its SHA-256) for this install
 #   sudo $HOST_COMMAND_NAME <command> [options]
 #       runs the command in the container: docker compose exec separe separe-server <command> [options]
@@ -1921,12 +1953,14 @@ upgrade_help() {
   cat <<HELP
 Upgrade the Separe install in $SEPARE_DIR with the installer of the latest release.
 
-  sudo $NAME upgrade [--version vX.Y.Z] [--dry-run] [--yes] [--json] [--build-timeout <minutes>]
+  sudo $NAME upgrade [--version vX.Y.Z] [--with updater] [--dry-run] [--yes] [--json] [--build-timeout <minutes>]
   sudo $NAME upgrade --rollback [--dry-run] [--yes] [--json]
 
   --version <vX.Y.Z>  upgrade to this release instead of the latest (--to <vX.Y.Z> works too)
   --dry-run           print the checks and the plan; change nothing
   --rollback          undo the last upgrade: restore its backup and start the previous image
+  --with updater      add the updater: Server admin › Updates then offers Update to x.y.z (docs/self-hosting/updater.md)
+  --installer-sha256 <hex>  run only the installer with this SHA-256 (the updater passes the one it checked)
   -y, --yes           ask nothing (needed for --rollback without a terminal)
   --json              print the installer's result as JSON on stdout
 
@@ -1938,15 +1972,18 @@ HELP
 sha256_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'; }
 
 upgrade() {
-  local args=() dry=0 value given="$*"
+  local args=() dry=0 value given="$*" pinned=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --version | --to | --build-timeout)
+      --version | --to | --build-timeout | --with)
         [[ $# -ge 2 && "$2" != --* ]] || fail "$1 needs a value." "sudo $NAME upgrade --help lists the options." 2
         value="$1"; [[ "$value" != --to ]] || value="--version"
         args+=("$value" "$2"); shift ;;
       --version=* | --to=*) args+=(--version "${1#*=}") ;;
-      --build-timeout=*) args+=("$1") ;;
+      --build-timeout=* | --with=*) args+=("$1") ;;
+      --installer-sha256)
+        [[ $# -ge 2 && "$2" =~ ^[0-9a-f]{64}$ ]] || fail "--installer-sha256 needs the installer's SHA-256 (64 hex characters)." "sudo $NAME upgrade --help lists the options." 2
+        pinned="$2"; shift ;;
       --rollback | --json) args+=("$1") ;;
       --dry-run) dry=1; args+=("$1") ;;
       -y | --yes) args+=(--yes) ;;
@@ -1964,6 +2001,8 @@ upgrade() {
   curl -fsSL --retry 3 -o "$tmp/install.sh.sha256" "$INSTALLER_URL.sha256" || fail "Could not download $INSTALLER_URL.sha256." "Check the network (outbound HTTPS) and run it again."
   sum="$(sha256_of "$tmp/install.sh")"; want="$(awk 'NR == 1 {print $1}' "$tmp/install.sh.sha256")"
   [[ -n "$sum" && "$sum" == "$want" ]] || fail "The installer does not match its published SHA-256 (got $sum, expected ${want:-none})." "Run it again in a minute: separe.dev may be publishing a release. Nothing was changed."
+  # The updater pins the installer it checked against the release's tag: a different one (a release published since) stops here.
+  [[ -z "$pinned" || "$sum" == "$pinned" ]] || fail "The installer is not the one the updater checked (got $sum, expected $pinned)." "A release was published meanwhile: check again in Server admin › Updates. Nothing was changed."
   bash "$tmp/install.sh" --dir "$SEPARE_DIR" ${args[@]+"${args[@]}"} || rc=$?
   exit "$rc"
 }
@@ -1985,14 +2024,14 @@ prepare_env() {
   if [[ $EXISTING == 1 ]]; then
     step "Keeping .env"
     if [[ $DRY_RUN == 1 ]]; then
-      would "keep $env and docker-compose.override.yml (if any)"; record_install_dir "$env"; install_host_command "$env"
+      would "keep $env and docker-compose.override.yml (if any)"; record_install_dir "$env"; install_host_command "$env"; setup_updater "$env"
       step_done; return 0
     fi
     # Your files carried into the new tree; everything else in $INSTALL_DIR comes from the release.
     for f in .env docker-compose.override.yml docker-compose.override.yaml compose.override.yml compose.override.yaml; do
       if [[ -e "$INSTALL_DIR/$f" ]]; then cp -p "$INSTALL_DIR/$f" "$STAGING/$f" && ok "kept $f"; fi
     done
-    if [[ -f "$STAGING/.env" ]]; then record_install_dir "$STAGING/.env"; install_host_command "$STAGING/.env"; fi
+    if [[ -f "$STAGING/.env" ]]; then record_install_dir "$STAGING/.env"; install_host_command "$STAGING/.env"; setup_updater "$STAGING/.env"; fi
     step_done; return 0
   fi
   step "Writing .env"
@@ -2022,7 +2061,7 @@ prepare_env() {
       info "    SEPARE_TRUSTED_PROXIES=$PROXY_TRUST"
       dry_storage_lines
       info "    (no SEPARE_PUBLIC_URL: the site address is a setting the Studio can change)"
-      install_host_command "$env"
+      install_host_command "$env"; setup_updater "$env"
       step_done; return 0
     fi
     if [[ $HOST_TLS == 1 ]]; then
@@ -2036,7 +2075,7 @@ prepare_env() {
     info "    COMPOSE_PROFILES=$PROFILES"
     dry_storage_lines
     info "    (no SEPARE_PUBLIC_URL: the site address is a setting the Studio can change)"
-    install_host_command "$env"
+    install_host_command "$env"; setup_updater "$env"
     step_done; return 0
   fi
   [[ ! -e "$env" ]] || die "$env appeared while the installer ran; not overwriting it."
@@ -2139,6 +2178,7 @@ prepare_env() {
   chmod 600 "$staged"
   ok "wrote $env (mode 600)"
   install_host_command "$staged"
+  setup_updater "$staged"
   step_done
 }
 
@@ -2653,6 +2693,7 @@ profile_images() { # profile_images <COMPOSE_PROFILES>: the third-party images t
       storage) list="$list, postgres, rustfs" ;;
       postgres) list="$list, postgres" ;;
       mail) list="$list, mailpit" ;;
+      updater) list="$list, the updater (the Separe image)" ;;
     esac
   done
   list="${list#, }"
