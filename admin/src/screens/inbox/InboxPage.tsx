@@ -5,7 +5,7 @@
 //               reminders, agent questions, failed automation runs, saved view matches); unread rows are bold
 //   My work     what they started and is still in flight: drafts, scheduled publishes, agent runs, what they asked others
 // Each item can be snoozed (it leaves the list until then) and an update marked done. Show: open, snoozed, done.
-// The search and the kind filter are in the URL (ListHeader). The same lists for agents: list_inbox, update_inbox.
+// The search and the kind filter are in the URL (ListHeader). The same lists for agents: list_inbox.
 import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'

@@ -9,7 +9,7 @@ import { useProject } from '@/lib/project'
 import { inboxApi, refreshInbox, snoozeChoices, KIND_LABEL, type InboxItem, type InboxView } from '@/lib/inbox'
 import { TASK_KIND_LABEL } from '@/components/tasks/AllTasks'
 import type { TaskKind } from '@/lib/tasks'
-import { fullDate } from '@/lib/time'
+import { dayTime, fullDate } from '@/lib/time'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge } from '@/components/app/ToneBadge'
@@ -99,7 +99,7 @@ export function SnoozeMenu({ onPick, size = 'icon-sm' }: { onPick: (at: string) 
         {snoozeChoices().map((c) => (
           <DropdownMenuItem key={c.id} onSelect={() => onPick(c.at.toISOString())} data-testid={`inbox-snooze-${c.id}`}>
             <span className="flex-1">{c.label}</span>
-            <span className="text-xs text-muted-foreground">{c.at.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+            <span className="text-xs text-muted-foreground">{dayTime(c.at)}</span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

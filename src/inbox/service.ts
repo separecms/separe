@@ -10,7 +10,7 @@
 //
 // Snooze and done are the person's own state of an item (inbox_state): a snoozed item leaves the tab until its time, a
 // done update leaves the Inbox (its source keeps it). Reading marks the update read in its own table.
-// Routes: src/server/routes/inbox.ts. MCP: list_inbox, update_inbox (src/mcp/tools/inbox.ts). Studio: Inbox.
+// Routes: src/server/routes/inbox.ts. MCP: list_inbox (src/mcp/tools/inbox.ts); the rest over call_api. Studio: Inbox.
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import { can, personOf, principalKey } from '../auth/permissions.ts'

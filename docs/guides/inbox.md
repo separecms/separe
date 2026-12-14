@@ -158,11 +158,16 @@ A task that expires within a day, such as a held agent call or an approval step 
 
 An agent that acts for a person reads and works their Inbox:
 
-- `list_inbox` `{ tab?: "needs" | "updates" | "mine", snoozed?, done?, unread?, counts? }` lists a tab, or only the counts.
-- `update_inbox` `{ ids, snoozeUntil?, done?, read? }` snoozes, finishes or reads items.
-- `send_review_request` asks people to review a document.
-- `set_view_subscription` follows a saved view, or stops.
-- `get_notification_preferences` and `update_notification_preferences` `{ delivery: { "<kind>": "immediate" | "daily" | "off" } }` read and change the email choice.
+- `list_inbox` `{ tab?: "needs" | "updates" | "mine", snoozed?, done?, unread?, counts?, page?, pageSize? }` lists a tab, or only the counts.
 - `update_settings { section: "approvals", value: { rules, remindAfterHours }, dryRun: true }` checks and saves the approval rules (admins).
+
+The rest are plain routes, reached with `call_api`:
+
+```text
+POST /v1/projects/<project>/inbox/state             { ids, snoozeUntil | done | read }
+POST /v1/projects/<project>/inbox/review-requests   { documentId, users, note? }
+PUT  /v1/projects/<project>/inbox/subscriptions     { viewId, on? }
+PATCH /v1/auth/notifications                        { delivery: { "<kind>": "immediate" | "daily" | "off" } }
+```
 
 Decide tasks with `decide_task`. The Inbox belongs to a person: a project token gets `403 inbox_people_only`. Use a personal agent token or an OAuth connection. References: [MCP: the Inbox](../reference/mcp-tools/collaboration.md#inbox), [HTTP API: the Inbox](../reference/http-api/collaboration.md#inbox).

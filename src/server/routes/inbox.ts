@@ -1,7 +1,7 @@
 // TES-771: the one Inbox (src/inbox/service.ts), review requests, saved view subscriptions (src/inbox/jobs.ts) and the
 // approval rules (src/inbox/rules.ts). The Inbox belongs to a person: a Studio session or a person's agent credential;
-// project tokens are refused (403 inbox_people_only). MCP: list_inbox, update_inbox, send_review_request,
-// set_view_subscription, update_settings { section: "approvals" }. Guide: docs/guides/inbox.md.
+// project tokens are refused (403 inbox_people_only). MCP: list_inbox, call_api on these routes,
+// update_settings { section: "approvals" }. Guide: docs/guides/inbox.md.
 //
 //   GET  /v1/projects/:pid/inbox                ?tab=needs|updates|mine&snoozed=&done=&unread=&limit=
 //   GET  /v1/projects/:pid/inbox/counts         the bell and the Tasks badge

@@ -138,6 +138,17 @@ test('needs, snooze, done, counts', async () => {
   const mine = await call('GET', `${I}?tab=mine`)
   assert.equal(mine.status, 200)
   assert.ok(Array.isArray(mine.json.mine.drafts) && typeof mine.json.mine.waiting === 'number')
+  // An agent acting for the person: list_inbox pages; snooze over call_api, on the same route.
+  const pat = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'inbox' } })).json.secret as string
+  const listed = await rpc(pat, 'list_inbox', { pageSize: 1 })
+  assert.ok(!listed.isError, JSON.stringify(listed))
+  const page = listed.structuredContent ?? JSON.parse(listed.content[0].text)
+  assert.equal(page.items.length, 1)
+  assert.equal(page.pageSize, 1)
+  assert.ok(page.total >= 1 && page.pages === page.total)
+  const snoozed = await rpc(pat, 'call_api', { method: 'POST', path: `${I}/state`, body: { ids: [id], snoozeUntil: until } })
+  assert.ok(!snoozed.isError, JSON.stringify(snoozed))
+  assert.ok((await call('GET', `${I}?snoozed=true`)).json.items.some((x: any) => x.id === id))
 })
 
 test('review requests reach who may read the document; updates read, done and unread', async () => {

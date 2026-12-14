@@ -30,7 +30,7 @@ Project admins moderate the project's [discussions](../../../docs/guides/discuss
 
 ## Approval rules
 
-Who must approve what in Tasks, and how many people ([Approval rules](../../../docs/guides/inbox.md#approval-rules)). Read with `get_settings { section: "approvals" }`; change with `update_settings { section: "approvals", value: { rules: [{ id: "two-for-publish", actions: ["publish", "schema"], count: 2 }] }, dryRun: true }` first (it returns `affected`, the open tasks each rule covers), then without `dryRun`. `rules` is the whole list. Rules decide who approves and how many; whether an agent's call is held at all is its autonomy. A person's email choice per notification kind: `get_notification_preferences` and `update_notification_preferences { delivery: { "<kind>": "immediate" | "daily" | "off" } }`.
+Who must approve what in Tasks, and how many people ([Approval rules](../../../docs/guides/inbox.md#approval-rules)). Read with `get_settings { section: "approvals" }`; change with `update_settings { section: "approvals", value: { rules: [{ id: "two-for-publish", actions: ["publish", "schema"], count: 2 }] }, dryRun: true }` first (it returns `affected`, the open tasks each rule covers), then without `dryRun`. `rules` is the whole list. Rules decide who approves and how many; whether an agent's call is held at all is its autonomy. A person's email choice per notification kind: `call_api` `PATCH /v1/auth/notifications { delivery: { "<kind>": "immediate" | "daily" | "off" } }` with their credential.
 
 ## Members
 
