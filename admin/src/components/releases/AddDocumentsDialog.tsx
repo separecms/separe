@@ -2,13 +2,16 @@
 // may write, several at once, each with its type and status; the release's own documents are marked and cannot be
 // picked again), then one request of version.create actions: the path of MCP add_to_release, one transaction, all or
 // nothing. Each version starts from the document's draft (or its published document when there is no draft).
+// TES-841: a failed add (the release was scheduled, archived or deleted meanwhile, a document went away) refreshes the
+// page behind the dialog at once and keeps the dialog open with the server's message; Add stays off once the release is
+// no longer active.
 import { useEffect, useMemo, useState } from 'react'
 import { Loader2, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { documentTypes } from '@/lib/schema'
 import { isFormType } from '@/lib/forms'
-import { releasesApi, type Release } from '@/lib/releases'
+import { STATE_STYLE, releasesApi, type Release } from '@/lib/releases'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -17,13 +20,14 @@ import { ActionError } from '@/components/app/common'
 
 const plural = (n: number) => `${n} document${n === 1 ? '' : 's'}`
 
-export function AddDocumentsDialog({ release, inRelease, open, onOpenChange, onAdded }: {
-  release: Pick<Release, 'id' | 'title'>
+export function AddDocumentsDialog({ release, inRelease, open, onOpenChange, onChanged }: {
+  release: Pick<Release, 'id' | 'title' | 'state'>
   /** Ids of the documents already in the release. */
   inRelease: string[]
   open: boolean
   onOpenChange: (open: boolean) => void
-  onAdded: () => void
+  /** The release may have changed (documents added, or a failed add that found it changed): refresh the page. */
+  onChanged: () => void
 }) {
   const p = useProject()
   const [picked, setPicked] = useState<PickedDocument[]>([])
@@ -34,18 +38,19 @@ export function AddDocumentsDialog({ release, inRelease, open, onOpenChange, onA
   const types = useMemo(() => documentTypes(p.schema).filter((t) => p.canWriteType(t.name) && !p.typeLocked(t.name) && !isFormType(t)).map((t) => t.name), [p])
   const marked = useMemo(() => new Map(inRelease.map((id) => [id, 'In this release'])), [inRelease])
   const selected = useMemo(() => new Set(picked.map((d) => d.id)), [picked])
+  const editable = release.state === 'active'
   const toggle = (d: PickedDocument) => { setError(null); setPicked((cur) => (cur.some((x) => x.id === d.id) ? cur.filter((x) => x.id !== d.id) : [...cur, d])) }
 
   const submit = async () => {
-    if (!picked.length) return
+    if (!picked.length || !editable) return
     setBusy(true)
     setError(null)
     try {
       await releasesApi(p.pid, p.ds).addDocuments(release.id, picked.map((d) => d.id))
       toast.success(`Added ${plural(picked.length)} to “${release.title}”`)
-      onAdded()
+      onChanged()
       onOpenChange(false)
-    } catch (e) { setError(e) } finally { setBusy(false) }
+    } catch (e) { setError(e); onChanged() } finally { setBusy(false) }
   }
 
   return (
@@ -75,9 +80,14 @@ export function AddDocumentsDialog({ release, inRelease, open, onOpenChange, onA
           </div>
         )}
         {error != null && <ActionError title="Nothing was added" error={error} data-testid="add-documents-error" />}
+        {!editable && (
+          <p className="text-sm text-muted-foreground" role="status" data-testid="add-documents-locked">
+            This release is {STATE_STYLE[release.state].label.toLowerCase()} now, so documents can't be added.{release.state === 'scheduled' && ' Unschedule it to add documents.'}
+          </p>
+        )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
-          <Button type="button" onClick={submit} disabled={!picked.length || busy} data-testid="add-documents-submit">
+          <Button type="button" onClick={submit} disabled={!picked.length || busy || !editable} data-testid="add-documents-submit">
             {busy ? <Loader2 className="animate-spin" /> : <Plus />}{picked.length ? `Add ${plural(picked.length)}` : 'Add documents'}
           </Button>
         </DialogFooter>
