@@ -26,7 +26,7 @@ import type { PgDatabase } from '../store/postgres/db.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import { tx, runQueued } from '../store/sqlite/db.ts'
 import { SepareError, badRequest } from '../lib/errors.ts'
-import { isObj, type Obj } from '../lib/json.ts'
+import { isObj, stableStringify, type Obj } from '../lib/json.ts'
 import { readPaging, pageInfo, type PageInfo } from '../lib/paging.ts'
 import { canReadPrivate, isPrivateDoc, privacyOf } from '../content/visibility.ts'
 import { isTemplate } from '../content/templates.ts' // TES-482 (N1)
@@ -66,6 +66,11 @@ export const ANONYMOUS_TOTAL_CAP = 1000
 export const ANONYMOUS_FACETS = 2
 /** Pages reach the first this many matches (page × pageSize). */
 export const MAX_REACH = 10_000
+/**
+ * TES-738: callers with a token or a session count totals up to this many matches (`capped` beyond): as far as pages
+ * reach. Counting every match of a word that most documents have was a third of such a search.
+ */
+export const TOTAL_CAP = MAX_REACH
 export const MAX_QUERY_CHARS = 200
 /** Characters of a GROQ filter or projection. */
 export const MAX_EXPRESSION_CHARS = 4000
@@ -187,6 +192,9 @@ const sameFacts = (o: StoredRow, r: IndexRow) => o.private === r.private && o.dr
 
 /** The stored rows hold the same text as these rows (the same languages and fields): their text index stays. */
 const sameText = (old: StoredRow[], rows: IndexRow[]) => old.length === rows.length && rows.every((r) => old.some((o) => o.lang === r.lang && o.fields === JSON.stringify(r.fields)))
+
+/** What a search found before its hits are read (TES-738: kept in the query cache). */
+interface CachedMatches { matched: SearchAnswer['matched']; hits: Hit[]; total: number; capped: boolean; used: Pick<EngineQuery, 'tokens' | 'mode'> | null }
 
 export class SearchService {
   app: App
@@ -745,6 +753,27 @@ export class SearchService {
   }
 
   /**
+   * The cached matches of a search (TES-738), in the query cache of the content service (src/cache/query-cache.ts):
+   * dropped with the dataset's other entries when its store generation moves, bounded by the cache's size and
+   * lifetime, off where the project or instance turns the query cache off. The key holds the index generation this
+   * process trusts (another process's rebuild moves it) and the schema version (visibility and indexed fields).
+   */
+  #matchCache(ctx: Ctx, key: Record<string, unknown>): { get(): CachedMatches | undefined; set(v: CachedMatches): void } | null {
+    const qc = this.app.content.queryCache
+    if (!qc.options.enabled || ctx.project.settings.cache?.query === false) return null
+    const gen = this.app.store.generation(ctx.ds)
+    const k = `search\u0001${ctx.ds.id}\u0001${gen}\u0001${this.#trusted.get(ctx.ds.id) ?? -1}\u0001${this.app.schemas.get(ctx.project.id).version}\u0001${stableStringify(key)}`
+    const anonymous = key.anonymous === true
+    return {
+      get: () => { const hit = qc.get(k, ctx.project.id, ctx.ds.id, gen); return hit ? JSON.parse(hit.resultJson) as CachedMatches : undefined },
+      set: (v) => {
+        const ttl = Math.min(ctx.project.settings.cache?.ttl !== undefined ? ctx.project.settings.cache.ttl * 1000 : qc.options.ttlMs, qc.options.ttlMs)
+        qc.set(k, ctx.project.id, ctx.ds.id, gen, { resultJson: JSON.stringify(v), tagsJson: '[]', cacheTags: [], etag: '', ms: 0 }, ttl, anonymous)
+      },
+    }
+  }
+
+  /**
    * The words of a query: folded, with the English stem and as typed. The last word is a prefix (as it is being
    * typed) when it has two letters or more; the others match whole words and their stems.
    */
@@ -834,6 +863,11 @@ export class SearchService {
     const tokens = this.tokens(input.q)
     const limit = queryBudget()
     const budget = limit > 0 ? { left: limit, limit } : undefined
+    // TES-738: the matches of a search without a GROQ filter are kept in the query cache until the dataset changes
+    // (the store generation), keyed by everything they depend on: the words, the filters with the caller's access,
+    // the page, the schema and the index's own generation. Not while the index is built.
+    const cache = !input.filter && !recheck && !indexing ? this.#matchCache(ctx, { tokens, base, page: [paging.offset, paging.pageSize], typos: input.typos !== false, anonymous }) : null
+    const known = cache?.get()
     return this.engine.read(() => {
       const attempts: { matched: SearchAnswer['matched']; q: EngineQuery }[] = []
       if (tokens.length) {
@@ -847,7 +881,11 @@ export class SearchService {
       let capped = false
       let used: EngineQuery | null = null
       let candidates: Candidate[] | null = null
-      for (const a of attempts) {
+      if (known) {
+        ({ matched, hits, total, capped } = known)
+        used = known.used ? { ...base, ...known.used } : null
+      }
+      for (const a of known ? [] : attempts) {
         if (a.matched === 'typos') {
           if (input.typos === false || recheck) continue
           const typoTokens = this.#withTypos(a.q)
@@ -876,8 +914,9 @@ export class SearchService {
           if (!hits.length && paging.offset === 0) continue
           if (paging.offset === 0 && hits.length < paging.pageSize) total = hits.length
           else {
-            total = this.engine.count(a.q, anonymous ? ANONYMOUS_TOTAL_CAP : undefined)
-            if (anonymous && total > ANONYMOUS_TOTAL_CAP) { total = ANONYMOUS_TOTAL_CAP; capped = true }
+            const cap = anonymous ? ANONYMOUS_TOTAL_CAP : TOTAL_CAP
+            total = this.engine.count(a.q, cap)
+            if (total > cap) { total = cap; capped = true }
           }
           if (!total) continue
         }
@@ -885,6 +924,7 @@ export class SearchService {
         used = a.q
         break
       }
+      if (cache && !known) cache.set({ matched, hits, total, capped, used: used && { tokens: used.tokens, mode: used.mode } })
       const answerHits = used ? this.#hits(ctx, readable, perspective, used, hits, input, matched, budget, view) : { hits: [], corrections: [] }
       // Anonymous callers: facets count the first ANONYMOUS_TOTAL_CAP matching documents only (bounded work, no bucket above the cap).
       const facets = input.facets?.length ? this.#facets(ctx, view, used, candidates, input.facets, anonymous ? ANONYMOUS_TOTAL_CAP : undefined, capped) : undefined

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Performance and caching
@@ -573,6 +573,16 @@ Each entry is keyed by:
 A query that reads `$identity` also carries the caller's user or token id, so it is cached per principal. Release perspectives (`release:<id>`) have views of their own, which also change when a version or a release's state changes.
 
 Two principals share an entry only when they would evaluate the query on exactly the same data, with exactly the same settings.
+
+### Search matches
+
+The [search endpoint](../guides/search.md) keeps what a search found in the same cache: the hits of the page and the total, without the snippets.
+
+- The key holds the dataset and its generation, the words, the filters with the caller's access, the page, the schema version and the generation of the search index.
+- The entries expire with the dataset's other entries, and follow the same budget and `settings.cache` switches.
+- A search with a `filter`, and a search while the index is being updated, is not cached.
+
+Highlights, projections and the check that each hit is readable run on every request.
 
 ### Automatic expiry
 

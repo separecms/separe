@@ -23,6 +23,8 @@ const { values } = parseArgs({ options: { docs: { type: 'string', default: '5000
 const DOCS = Number(values.docs), QUERIES = Number(values.queries), WRITES = Number(values.writes)
 const dir = mkdtempSync(join(tmpdir(), 'separe-bench-search-'))
 process.env.SEPARE_SECRET_KEY ??= Buffer.alloc(32, 7).toString('base64')
+// The engine's latency, not the query cache's: it keeps what a search found until the dataset changes (TES-738).
+process.env.SEPARE_QUERY_CACHE_MAX_MB ??= '0'
 const pgUrl = /^postgres/.test(process.env.SEPARE_DATABASE_URL ?? '') ? process.env.SEPARE_DATABASE_URL : undefined
 const schemaName = pgUrl ? `bench_search_${randomBytes(4).toString('hex')}` : undefined
 if (schemaName) process.env.SEPARE_DATABASE_SCHEMA = schemaName
