@@ -9,7 +9,7 @@ import type { User } from '../../store/types.ts'
 import { resolveAccess } from '../../auth/permissions.ts'
 import { ViewService } from '../../views/service.ts'
 import { HANDBOOK_SNIPPETS, snippetId } from './handbook-pages.ts' // TES-482 (N4)
-import { HANDBOOK_DEFAULT_TEMPLATE, HANDBOOK_FILES, HANDBOOK_IMAGES, HANDBOOK_PAGES, HANDBOOK_TASKS, HANDBOOK_TEMPLATES, HANDBOOK_VIEW_TEMPLATES, HANDBOOK_VIEWS, handbookId, readingTime, taskId, type HandbookMeeting, type HandbookPage, type HandbookPerson } from './handbook-pages.ts'
+import { HANDBOOK_DEFAULT_TEMPLATE, HANDBOOK_FILES, HANDBOOK_IMAGES, HANDBOOK_PAGES, HANDBOOK_BACKLOG, HANDBOOK_TEMPLATES, HANDBOOK_VIEW_TEMPLATES, HANDBOOK_VIEWS, handbookId, readingTime, backlogId, type HandbookMeeting, type HandbookPage, type HandbookPerson } from './handbook-pages.ts'
 import { templates } from '../../templates/service.ts' // TES-482 (N1)
 import { demoChimeWav } from './audio.ts' // TES-722
 import { automations } from '../../automations/service.ts'
@@ -144,14 +144,14 @@ export async function seedHandbook(app: App, { ctx, owner, people, pdf }: { ctx:
   app.content.actions(hctx, HANDBOOK_TEMPLATES.map((t) => ({ actionType: 'publish' as const, id: handbookId(t.id) })))
   templates(app).setDefault(hctx, 'handbook', handbookId(HANDBOOK_DEFAULT_TEMPLATE))
 
-  // TES-482 (N2): the tasks of a few pages, published. Their due dates follow the day of the seed, so *Technical SEO
-  // checks* always has an overdue task and *Internal linking* open ones that are not due yet.
+  // TES-482 (N2): the backlog items of a few pages, published. Their due dates follow the day of the seed, so *Technical
+  // SEO checks* always has an overdue item and *Internal linking* open ones that are not due yet.
   const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
-  for (const t of HANDBOOK_TASKS) if (!ids.has(t.page)) throw new Error(`handbook: task ${t.id} belongs to the unknown page "${t.page}"`)
-  app.content.actions(hctx, HANDBOOK_TASKS.map((t) => ({ actionType: 'create' as const, type: 'task', id: taskId(t.id), attributes: {
+  for (const t of HANDBOOK_BACKLOG) if (!ids.has(t.page)) throw new Error(`handbook: backlog item ${t.id} belongs to the unknown page "${t.page}"`)
+  app.content.actions(hctx, HANDBOOK_BACKLOG.map((t) => ({ actionType: 'create' as const, type: 'backlogItem', id: backlogId(t.id), attributes: {
     title: t.title, status: t.status, assignee: user(t.assignee).id, points: t.points, page: handbookId(t.page), notes: t.notes, ...(t.due !== undefined ? { due: day(t.due) } : {}),
   } })))
-  app.content.actions(hctx, HANDBOOK_TASKS.map((t) => ({ actionType: 'publish' as const, id: taskId(t.id) })))
+  app.content.actions(hctx, HANDBOOK_BACKLOG.map((t) => ({ actionType: 'publish' as const, id: backlogId(t.id) })))
 
   const views = new ViewService(app)
   for (const [id, v] of Object.entries(HANDBOOK_VIEWS)) views.put(hctx, id, HANDBOOK_VIEW_TEMPLATES[id] ? { ...v, template: handbookId(HANDBOOK_VIEW_TEMPLATES[id]) } : v)
