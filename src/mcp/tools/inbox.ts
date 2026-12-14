@@ -4,10 +4,10 @@
 // belongs to the person a connection acts for (a personal agent token or an OAuth connection); project tokens are
 // refused (403 inbox_people_only). Approval rules: update_settings { section: "approvals" }.
 import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.ts'
-import { str, bool, int, strs } from './_api.ts'
+import { str, bool, strs, pageProps, pageOf } from './_api.ts'
 import { INBOX_TABS, inboxCounts, inboxTab, setInboxState, type InboxTab } from '../../inbox/service.ts'
 import { requestReview, subscribeView, subscriptionsOf } from '../../inbox/jobs.ts'
-import { notificationSettings, updateNotificationSettings, NOTIFICATION_KINDS } from '../../email/notifications.ts'
+import { notificationSettings, updateNotificationSettings } from '../../email/notifications.ts'
 import { personOf as accountPrincipal } from '../api.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
@@ -17,40 +17,39 @@ registerToolProvider((tc): Tool[] => {
   return [
     {
       name: 'list_inbox', toolset: 'collaboration', untrustedOutput: true, title: 'My Inbox', group: 'reviews', perm: 'content:read', annotations: { title: 'My Inbox', ...ANN.read },
-      description: 'The Inbox of the person you act for. tab needs (default): what waits for their decision (tasks they may decide, comment threads waiting for an answer; decide tasks with decide_task); ' +
-        'updates: notifications (mentions, replies, review requests, reminders, agent questions, failed automation runs, …; readAt null = unread); mine: My work (their drafts with changes, scheduled publishes, agent runs, what they asked others to decide). ' +
-        'Each item: id, kind, title, summary, createdAt, path (Studio path), expiresAt, task (needs). snoozed: true lists the snoozed items; done: true the done updates. counts: true returns only the counts (the bell).',
-      inputSchema: toolHelpers.obj({ tab: str('needs, updates or mine', { enum: [...INBOX_TABS] }), snoozed: bool('List the snoozed items'), done: bool('updates: list the done ones'), unread: bool('updates: unread only'),
-        limit: int('Items (default 100, max 200)', { minimum: 1, maximum: 200 }), counts: bool('Only the counts') }),
-      run: (a, ctx) => (a.counts === true ? inboxCounts(app, ctx.access)
-        : inboxTab(app, ctx.access, { tab: (a.tab ?? 'needs') as InboxTab, snoozed: a.snoozed === true, done: a.done === true, unread: a.unread === true, limit: a.limit ?? 100 })),
+      description: 'The Inbox of the person you act for. tab needs (default): tasks they may decide (decide_task) and threads waiting for their answer; updates: their notifications (readAt null: unread); ' +
+        'mine: their drafts, scheduled publishes, agent runs and the tasks they asked for. Items: id, kind, title, summary, path (Studio), expiresAt, task. counts: true answers only the counts.',
+      inputSchema: toolHelpers.obj({ tab: str('needs, updates or mine', { enum: [...INBOX_TABS] }), snoozed: bool('The snoozed items'), done: bool('updates: the done ones'), unread: bool('updates: unread only'),
+        ...pageProps('Items', 50, 200), counts: bool('Only the counts') }),
+      run: (a, ctx) => {
+        if (a.counts === true) return inboxCounts(app, ctx.access)
+        const r = inboxTab(app, ctx.access, { tab: (a.tab ?? 'needs') as InboxTab, snoozed: a.snoozed === true, done: a.done === true, unread: a.unread === true, limit: 200 })
+        return 'items' in r ? { ...r, ...pageOf(r.items, a, 50, 200), total: r.total } : r
+      },
     },
     {
       name: 'update_inbox', toolset: 'collaboration', title: 'Snooze, finish or read Inbox items', group: 'reviews', perm: 'content:read', annotations: { title: 'Snooze, finish or read Inbox items', ...ANN.update },
       policyFor: () => ({ group: 'reviews', readOnly: true }), // the person's own Inbox state; it changes no content
-      description: 'Change the person\'s own state of Inbox items (ids from list_inbox, up to 200): snoozeUntil (ISO time: the item leaves its tab until then; null wakes it), done (true: the update leaves the Inbox; false brings it back), read (true | false). ' +
-        'Deciding a task is decide_task, not this.',
+      description: 'The person\'s own state of Inbox items (list_inbox ids, up to 200): snoozeUntil (ISO time; null wakes), done (an update leaves the Inbox; false brings it back), read. Deciding a task is decide_task.',
       inputSchema: toolHelpers.obj({ ids: strs('Inbox item ids'), snoozeUntil: { type: ['string', 'null'], description: 'ISO time, or null to wake' }, done: bool('Done (true) or back (false)'), read: bool('Read (true) or unread (false)') }, ['ids']),
       run: (a, ctx) => setInboxState(app, ctx.access, a),
     },
     {
       name: 'send_review_request', toolset: 'collaboration', title: 'Ask people to review a document', group: 'content.write', perm: 'content:read', annotations: { title: 'Ask people to review a document', ...ANN.write },
-      description: 'Ask members to review a document: each one who may read it gets a review request in their Inbox (and an email, by their choice). users: user ids or emails (list_members). note: what to look at. ' +
-        'Returns asked and skipped (not_a_member, cannot_read).',
+      description: 'Ask members (user ids or emails) to review a document: each one who may read it gets a review request in their Inbox. Answers asked and skipped (not_a_member, cannot_read).',
       inputSchema: toolHelpers.obj({ documentId: str('Published document id'), dataset: str('Dataset (default: the project\'s)'), users: strs('User ids or emails (1–20)'), note: str('What to look at (up to 500 characters)') }, ['documentId', 'users']),
       run: (a, ctx) => requestReview(app, ctx.access, a),
     },
     {
       name: 'set_view_subscription', toolset: 'collaboration', title: 'Follow a saved view', group: 'content.read', perm: 'content:read', annotations: { title: 'Follow a saved view', ...ANN.update },
       policyFor: () => ({ group: 'content.read', readOnly: true }),
-      description: 'Notify the person when a document enters a saved view (list_views): on: true follows it (what matches now is not news), on: false stops. Without viewId: the views they follow.',
+      description: 'Notify the person when a document enters a saved view (list_views); on: false stops. Without viewId: the views they follow.',
       inputSchema: toolHelpers.obj({ viewId: str('View id (list_views)'), dataset: str('Dataset (default: the project\'s)'), on: bool('Follow (true, default) or stop (false)') }),
       run: (a, ctx) => (typeof a.viewId === 'string' && a.viewId ? subscribeView(app, ctx.access, { viewId: a.viewId, dataset: a.dataset, on: a.on !== false }) : { subscriptions: subscriptionsOf(app, ctx.access) }),
     },
     {
       name: 'get_notification_preferences', toolset: 'collaboration', title: 'My notification preferences', group: 'settings', perm: 'content:read', annotations: { title: 'My notification preferences', ...ANN.read },
-      description: 'How the person you act for hears about each notification kind by email: kinds [{ id, title, description, delivery: immediate | daily | off, digestible }], digestHour, timeZone. ' +
-        'The Inbox shows every notification whatever the choice. Change it with update_notification_preferences.',
+      description: 'How the person you act for gets each notification kind by email: kinds [{ id, delivery: immediate | daily | off, digestible }], digestHour, timeZone. The Inbox shows them all anyway.',
       inputSchema: toolHelpers.obj({}),
       run: () => {
         const p = accountPrincipal(tc, true)
@@ -60,9 +59,8 @@ registerToolProvider((tc): Tool[] => {
     },
     {
       name: 'update_notification_preferences', toolset: 'collaboration', title: 'Change my notification preferences', group: 'settings', perm: 'content:read', annotations: { title: 'Change my notification preferences', ...ANN.update },
-      description: 'Change how the person you act for hears about notification kinds by email: delivery { "<kind>": "immediate" | "daily" | "off" } (daily: one digest a day at digestHour in timeZone; kinds with digestible false take immediate or off). ' +
-        'Kinds left out keep their choice. The Inbox shows every notification whatever the choice. Needs a credential with write access; get_notification_preferences lists the kinds.',
-      inputSchema: toolHelpers.obj({ delivery: { type: 'object', description: `{ kind: immediate | daily | off }; kinds: ${NOTIFICATION_KINDS.map((k) => k.id).join(', ')}`, additionalProperties: { type: 'string', enum: ['immediate', 'daily', 'off'] } },
+      description: 'Change how the person you act for gets notification kinds by email (get_notification_preferences lists them). daily: the digest; not for kinds with digestible false. Kinds left out keep their choice.',
+      inputSchema: toolHelpers.obj({ delivery: { type: 'object', description: '{ "<kind>": "immediate" | "daily" | "off" }', additionalProperties: { type: 'string', enum: ['immediate', 'daily', 'off'] } },
         digestHour: { type: ['integer', 'null'], minimum: 0, maximum: 23, description: 'Hour of the daily digest (null: default 8)' }, timeZone: { type: ['string', 'null'], description: 'IANA time zone (null: default)' } }),
       run: (a) => {
         if (a.delivery === undefined && a.digestHour === undefined && a.timeZone === undefined) throw new SepareError(400, 'bad_request', 'Nothing to change', { hint: 'Send delivery { "<kind>": "immediate" | "daily" | "off" }, digestHour or timeZone' })
