@@ -59,6 +59,8 @@ function viewProblem(ctx: WidgetContext, id: unknown): string | null {
     throw e
   }
 }
+/** The view layouts a View widget shows at least 8 columns wide. */
+const WIDE_VIEWS = new Set(['board', 'calendar', 'timeline'])
 const viewOf = (v: DocumentView) => ({ id: v.id, name: v.name, type: v.type, kind: v.kind })
 const rowOf = (r: ViewRows['rows'][number], columns: string[]) => ({
   id: r._id.replace(/^drafts\./, ''), title: r.title, ...(r.status ? { status: r.status } : {}),
@@ -354,6 +356,8 @@ export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
     settings: { type: 'object', additionalProperties: false, required: ['view'], properties: { view: viewSetting } },
     visible: projectCan('content:read'),
     check: (ctx, s) => viewProblem(ctx, s.view),
+    // TES-817: a board, calendar or timeline needs room: at least 8 of the 12 columns
+    minWidth: (ctx, s) => (WIDE_VIEWS.has(views(ctx).get(pctx(ctx), String(s.view)).kind) ? 8 : 3),
     data: (ctx, s) => {
       const c = pctx(ctx)
       const r = views(ctx).rows(c, String(s.view), { limit: 20 })

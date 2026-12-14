@@ -18,6 +18,7 @@ import { useWidgetData, useWidgetItem } from '@/lib/dashboards'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StatusBadge } from '@/components/app/common'
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
+import { BarList, StatTile } from '@/components/dashboard/stats'
 import { linkedViewKey, viewsApi } from '@/screens/pages/api'
 import { dateOnly } from '@/lib/time'
 
@@ -83,7 +84,7 @@ export function QueryWidget({ settings }: Settings) {
   const title = item?.title || d?.view.name || 'Query'
   const gone = !viewId(settings) || unavailable(q.error)
   return (
-    <WidgetCard id="dashboard-query" title={title} icon={Icon} flush={d?.display === 'list' || d?.display === 'table'}
+    <WidgetCard id="dashboard-query" title={title} icon={Icon} flush={d?.display === 'list' || d?.display === 'table' || d?.display === 'number'}
       link={d ? { to: viewHref(p.to, d.view.type, d.view.id), label: 'Open' } : undefined}
       loading={q.isLoading && 3} error={q.error && !gone ? q.error : undefined} onRetry={() => q.refetch()}
       empty={gone ? <span className="inline-flex items-center gap-2" data-testid="dashboard-query-unavailable"><EyeOff className="size-4" aria-hidden />{viewId(settings) ? NOT_AVAILABLE : 'No view chosen yet.'}</span>
@@ -96,33 +97,19 @@ export function QueryWidget({ settings }: Settings) {
 function QueryBody({ d, unit, fieldLabel }: { d: QueryData; unit: (n: number) => string; fieldLabel: (f: string) => string }) {
   const p = useProject()
   if (d.display === 'number') {
-    return (
-      <p className="flex items-baseline gap-2" data-testid="dashboard-query-number">
-        <span className="text-3xl font-semibold tabular-nums tracking-tight">{(d.total ?? 0).toLocaleString()}</span>
-        <span className="text-sm text-muted-foreground">{unit(d.total ?? 0)}</span>
-      </p>
-    )
+    const n = d.total ?? 0
+    return <StatTile testId="dashboard-query-number" label={unit(n).replace(/^./, (x) => x.toUpperCase())} value={n.toLocaleString()} to={viewHref(p.to, d.view.type, d.view.id)} />
   }
   if (d.display === 'chart') {
     const c = d.chart
     if (!c) return <p className="text-sm text-muted-foreground">{d.hint ?? 'This chart cannot be drawn.'}</p>
     const value = (b: { count: number; sum?: number }) => (c.measure === 'sum' ? b.sum ?? 0 : b.count)
-    const max = Math.max(1, ...c.buckets.map(value))
     const measure = c.measure === 'sum' && c.sum ? `Sum of ${fieldLabel(c.sum)}` : unit(2).replace(/^./, (x) => x.toUpperCase())
     return (
       <figure className="space-y-2" data-testid="dashboard-query-chart">
         <figcaption className="text-xs text-muted-foreground">{measure} by {fieldLabel(c.by)}</figcaption>
-        {!c.buckets.length ? <p className="text-sm text-muted-foreground">Nothing to count yet.</p> : (
-          <ul className="space-y-1.5">
-            {c.buckets.map((b, i) => (
-              <li key={i} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-2 text-sm">
-                <span className="truncate" title={b.label}>{b.label}</span>
-                <span className="h-2.5 overflow-hidden rounded-full bg-muted" aria-hidden><span className="block h-full rounded-full bg-primary" style={{ width: `${Math.max(2, (value(b) / max) * 100)}%` }} /></span>
-                <span className="tabular-nums text-muted-foreground">{value(b).toLocaleString()}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+        {!c.buckets.length ? <p className="text-sm text-muted-foreground">Nothing to count yet.</p>
+          : <BarList items={c.buckets.map((b, i) => ({ key: String(i), label: <span title={b.label}>{b.label}</span>, value: value(b) }))} />}
       </figure>
     )
   }
@@ -174,11 +161,13 @@ function cellText(v: unknown, locale: string): string {
   return display(v, locale) || '—'
 }
 
-/** A note in Markdown. */
+/** A note in Markdown; the title row only when the placed widget has a title. */
 export function TextWidget({ settings }: Settings) {
+  const item = useWidgetItem()
   const text = typeof settings?.text === 'string' ? settings.text : ''
   return (
-    <WidgetCard id="dashboard-text" title="Text" icon={StickyNote} empty={!text.trim() ? 'No text yet.' : undefined}>
+    // TES-817: a note without its own title has no title row (the text is the card)
+    <WidgetCard id="dashboard-text" title="Text" icon={StickyNote} headless={!item?.title} empty={!text.trim() ? 'No text yet.' : undefined}>
       <Suspense fallback={<Skeleton className="h-16" />}><TextMarkdown text={text} /></Suspense>
     </WidgetCard>
   )

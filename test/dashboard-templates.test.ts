@@ -37,7 +37,7 @@ test('purposes: computed from the facts; 2 points apply; knowledge and leads on 
 
 test('setup: posts with a slug in a public dataset, a contact form; every module on', async () => {
   const schema = { types: [
-    { name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug' }] },
+    { name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug' }, { name: 'featured', type: 'boolean' }] },
     { name: 'contact', type: 'document', title: 'Contact', visibility: 'private', form: { enabled: true }, fields: [{ name: 'email', type: 'string' }] },
   ] }
   const r = await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema } })
@@ -95,7 +95,7 @@ test('apply: the dry run returns the changes and saves nothing; replace saves an
   assert.equal(def.dashboard.custom, true)
   const mine = def.definition.sections.flatMap((s: any) => s.widgets).find((w: any) => w.key === 'mine')
   assert.deepEqual([mine.widget, mine.title, mine.settings], ['recently-edited', 'Your pages', { by: 'me' }])
-  assert.ok(activityEvents(app, pid).some((e: any) => e.action === 'dashboard.updated'))
+  assert.ok(activityEvents(app, { projectId: pid, action: 'dashboard.updated' }).length > 0)
 })
 
 test('append: the template\'s sections below, without the widgets already placed; nothing new answers 400', async () => {
@@ -109,6 +109,44 @@ test('append: the template\'s sections below, without the widgets already placed
   assert.equal(again.status, 400, again.text)
   assert.equal(again.json.error.code, 'template_not_applicable')
   assert.ok(again.json.error.hint)
+})
+
+test('a View widget of a board is at least 8 columns wide; recently-edited by "me" lists what the viewer edited last', async () => {
+  const v = await call('PUT', `/v1/views/documents/post-board?scope=project:${pid}&dataset=production`, { body: { type: 'post', name: 'Post board', kind: 'board', groupBy: 'featured' } })
+  assert.ok(v.status < 300, v.text)
+  const r = await call('PUT', `${P}/definition`, { body: { sections: [{ key: 'main', widgets: [{ key: 'board', widget: 'view', width: 6, settings: { view: 'post-board' } }, { key: 'list', widget: 'view', width: 6, settings: { view: 'all-posts' } }] }] } })
+  assert.equal(r.status, 200, r.text)
+  const widths = Object.fromEntries(r.json.definition.sections[0].widgets.map((w: any) => [w.key, w.width]))
+  assert.deepEqual(widths, { board: 8, list: 6 }, 'the board is widened when saved; a table keeps its width')
+  const mine = async (s: { cookie: string; csrf: string } | null) => (await call('GET', `${P}/widgets/recently-edited/data?dataset=production&settings=${encodeURIComponent(JSON.stringify({ by: 'me' }))}`, s ? as(s) : {})).json
+  const created = await call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: [{ create: { _id: 'drafts.mine-1', _type: 'post', title: 'Owner post' } }] } })
+  assert.ok(created.status < 300, created.text)
+  const own = await mine(null)
+  assert.equal(own.data.by, 'me')
+  assert.ok(own.data.documents.some((d: any) => d.title === 'Owner post'), JSON.stringify(own.data))
+  const theirs = await mine(editor)
+  assert.ok(!theirs.data.documents.some((d: any) => d.title === 'Owner post'), 'an editor who did not edit it does not see it under "me"')
+  await call('DELETE', `${P}/definition`)
+})
+
+test('the six new widgets: their data for an admin; site-status and agent-activity keep deliveries and spend from an editor; anonymous is refused', async () => {
+  const data = async (w: string, s?: { cookie: string; csrf: string }) => call('GET', `${P}/widgets/${w}/data?dataset=production`, s ? as(s) : {})
+  const stats = await data('content-stats')
+  assert.equal(stats.status, 200, stats.text)
+  const post = stats.json.data.types.find((t: any) => t.type === 'post')
+  assert.ok(post && post.total >= 1 && post.series.length === 12, JSON.stringify(stats.json.data))
+  assert.ok(!stats.json.data.types.some((t: any) => t.type === 'contact'), 'form types are not content')
+  for (const w of ['upcoming', 'comments-for-you', 'site-status', 'knowledge', 'agent-activity']) {
+    const r = await data(w)
+    assert.equal(r.status, 200, `${w}: ${r.text}`)
+  }
+  const site = await data('site-status', editor)
+  assert.equal(site.status, 200, site.text)
+  assert.equal(site.json.data.lastDelivery, null, 'webhook deliveries are for admins')
+  const agents = await data('agent-activity', editor)
+  assert.equal(agents.status, 200, agents.text)
+  assert.equal(agents.json.data.budget, null, 'the AI spend is for admins and analytics readers')
+  assert.equal((await call('GET', `${P}/widgets/content-stats/data?dataset=production`, { anonymous: true })).status, 401)
 })
 
 test('denials: an editor, anonymous, an unknown template, a bad mode', async () => {

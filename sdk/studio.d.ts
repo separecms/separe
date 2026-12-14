@@ -726,3 +726,19 @@ export function SettingsFontPicker(props: {
   choices: (SettingChoice & { group?: string; family?: string })[]; value: unknown; onChange(v: string | undefined): void
   label: string; id?: string; readOnly?: boolean; fallback?: unknown; allowOther?: boolean; otherHint?: ReactNode; actions?: ReactNode
 }): ReactNode
+/** TES-817: is a rise good (more clicks), bad (more errors) or neither (more requests)? */
+export type Trend = 'good' | 'bad' | 'neutral'
+/**
+ * TES-817: one figure of a dashboard widget, as the built-in widgets draw it: a label, a value (a skeleton while it is
+ * undefined), the change against the period before (a fraction: 0.12 is +12 %) with its tone, a short hint, an optional
+ * sparkline (`series`) and a link that makes the whole tile open its screen.
+ */
+export function StatTile(props: { label: ReactNode; value: ReactNode | undefined; change?: number | null; up?: Trend; hint?: ReactNode; series?: number[]; to?: string; className?: string; testId?: string }): ReactNode
+/** TES-817: stat tiles side by side with hairline dividers, wrapping on narrow cards (at most `columns`). */
+export function StatGrid(props: { children?: ReactNode; columns?: 2 | 3 | 4 | 6; className?: string }): ReactNode
+/** TES-817: a change as a percentage in its tone (nothing under half a percent). */
+export function ChangeBadge(props: { change: number | null | undefined; up?: Trend; className?: string }): ReactNode
+/** TES-817: a line of values scaled to its range, plain SVG; decorative unless it has a label. */
+export function Sparkline(props: { values: number[]; label?: string; className?: string }): ReactNode
+/** TES-817: labelled bars against the largest value, the value at the end, an optional link per row. */
+export function BarList(props: { items: { label: ReactNode; value: number; to?: string; key?: string }[]; format?: (n: number) => ReactNode; className?: string; testId?: string }): ReactNode

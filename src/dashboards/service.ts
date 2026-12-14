@@ -65,9 +65,14 @@ const describeDef = (d: DashboardWidgetDef): WidgetOut => ({
   settingsSchema: d.settings ?? null, data: typeof d.data === 'function', studio: d.studio ?? null,
 })
 /** A placed widget as the dashboard returns it: the widget's facts, where it sits, and the settings its card uses. */
-const placed = (d: DashboardWidgetDef, item: DashboardItem, section: string) => ({
-  ...describeDef(d), key: item.key, section, width: item.width, itemTitle: item.title ?? null, settings: effectiveSettings(d, item.settings),
+const placed = (d: DashboardWidgetDef, item: DashboardItem, section: string, ctx: WidgetContext) => ({
+  ...describeDef(d), key: item.key, section, width: widthOf(d, item, ctx), itemTitle: item.title ?? null, settings: effectiveSettings(d, item.settings),
 })
+/** TES-817: the placed width, at least what the widget needs with its settings (a board view: 8 columns). */
+function widthOf(d: DashboardWidgetDef, item: DashboardItem, ctx: WidgetContext): number {
+  if (!d.minWidth) return item.width
+  try { return Math.min(12, Math.max(item.width, d.minWidth(ctx, effectiveSettings(d, item.settings)))) } catch { return item.width }
+}
 
 /** The id of the one section of a dashboard nobody arranged. */
 const DEFAULT_SECTION = 'main'
@@ -355,7 +360,7 @@ export class Dashboards {
       key: s.key, title: s.title ?? null,
       widgets: s.widgets.flatMap((item) => {
         const d = known.get(item.widget)
-        return d && this.#visible(d, ctx) ? [placed(d, item, s.key)] : [] // a widget this viewer may not see, or of a plugin that is gone
+        return d && this.#visible(d, ctx) ? [placed(d, item, s.key, ctx)] : [] // a widget this viewer may not see, or of a plugin that is gone
       }),
     }))
     return { dashboard: this.#about(place, def, ctx), sections, widgets: sections.flatMap((s) => s.widgets) }
@@ -406,6 +411,7 @@ export class Dashboards {
       if (issues.length) throw settingsError(`${at}.settings`, d.id, issues.slice(0, 3).map((x) => `${x.path} ${x.message}`).join('; '), issues.slice(0, 10))
       const problem = d.check ? d.check(ctx, effectiveSettings(d, given)) : null
       if (problem) throw settingsError(`${at}.settings`, d.id, problem, [])
+      item.width = widthOf(d, item, ctx)
     }))
     return def
   }
