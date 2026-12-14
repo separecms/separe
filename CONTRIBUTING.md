@@ -306,7 +306,7 @@ node scripts/ai-scenarios.mjs --compare <before.json> <after.json>    # what cha
 
 **Models.** The settings file defines one or two models. The first is `main` (the instance default) and the second `cheap`; when the file gives both prices (`priceInput`, `priceOutput`), the pricier one is `main`. `--model main|cheap|both` picks them; each pass sets the project's model.
 
-**Cost and the budget.** `--budget` (required with `--real`; at most 50 USD) becomes the project's AI budget, so the server refuses calls above it. The runner also stops before a scenario when the server's reported spend is within 0.35 USD of the cap. A full run of both models costs about 0.5 to 1.5 USD. The demo's scenarios cap each agent run at 0.40 USD.
+**Cost and the budget.** `--budget` (required with `--real`; at most 50 USD) becomes the project's AI budget, on top of what the demo's made-up AI history already counts, so the server refuses calls above it. The runner also stops before a scenario when the run's own spend (the server's count without that history) is within 0.35 USD of the cap. A full run of both models costs about 0.5 to 1.5 USD. The demo's scenarios cap each agent run at 0.40 USD.
 
 **Reports.** They go outside the repository, to `~/.cache/separe/ai-scenarios/` (`--out` changes it): `<time>.json` (every result), `<time>.md` (the summary per model, the table per scenario, the failures with their checks, tools and the start of the answer) and `<time>-<model>.md` per model. The exit code is 2 when a scenario broke (its setup, the server), else 0: failed checks are results, not errors.
 

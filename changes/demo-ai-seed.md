@@ -12,3 +12,7 @@ Summary:
   - The handbook's private type `task` ("Task", **Content › Handbook tasks**) is now `backlogItem` ("Backlog item", **Content › Handbook backlog**). Its relation, rollups and views follow: **Backlog**, **Open items**, **Next item due**, and the views *Board* and *All items* (`backlog-board`, `backlog-all`). The Next.js example's schema, structure and generated types follow.
   - The notebook *Personal* is now *Scratchpad*. *Personal* stays the name of the visibility and of the Notes filter.
 - **What the demo shows** describes the roles of Notes and the editorial handbook. The handbook is the team's reviewed reference and the assistant's knowledge source. Notes are personal or shared working notes, outside the content model.
+
+### Fixed
+
+- The AI scenario suite (`scripts/ai-scenarios.mjs`) counts and caps only its own spend, not the demo's seeded AI history.

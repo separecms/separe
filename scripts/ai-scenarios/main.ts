@@ -6,8 +6,9 @@
 //
 // It starts its own seeded throwaway server in a private temporary folder, turns on the AI, agents and automations
 // modules, applies the AI settings file (Server admin › AI: providers, models, keys; sent as it is and never printed),
-// sets the project's AI budget to --budget (the server enforces it) and runs every scenario once per model and
-// repetition. Before each scenario it stops when the server's reported spend is near the cap. The report (JSON plus
+// sets the project's AI budget to --budget above what the demo's seeded AI history already counts (the server enforces
+// it) and runs every scenario once per model and repetition. Before each scenario it stops when the suite's own spend
+// (the server's count minus that history) is near the cap. The report (JSON plus
 // Markdown, one per run and one per model) goes outside the repository, to ~/.cache/separe/ai-scenarios by default.
 // --mock runs everything against a scripted stand-in model instead (no cost; the smoke test of test/ai-scenarios.test.ts).
 import { execFileSync, spawn } from 'node:child_process'
@@ -125,12 +126,13 @@ async function applyAi(admin: Session, o: Options, mockUrl: string | null): Prom
   return want
 }
 
-/** Turn on the modules, let contributors and the Translator role use the assistant, set the budget. */
-async function prepareProject(admin: Session, pid: string, budget: number) {
+/** Turn on the modules, let contributors and the Translator role use the assistant, set the budget: --budget on top of
+ *  `seeded`, the spend the demo's made-up AI history (TES-828) already counts this month. */
+async function prepareProject(admin: Session, pid: string, budget: number, seeded: number) {
   ok(await admin.call('PATCH', '/v1/instance/modules', { modules: { ai: true, agents: true, automations: true, translation: true, comments: true, discussions: true } }), 'modules')
   const roles = ok(await admin.call('GET', `/v1/projects/${pid}/roles`), 'roles')
   const translator = (roles.roles ?? []).find((r: { name: string }) => r.name === 'Translator')?.id
-  ok(await admin.call('PATCH', `/v1/projects/${pid}/ai`, { enabled: true, roles: ['owner', 'admin', 'editor', 'contributor', ...(translator ? [translator] : [])], budget: { limitUsd: budget, period: 'month' } }), 'project AI')
+  ok(await admin.call('PATCH', `/v1/projects/${pid}/ai`, { enabled: true, roles: ['owner', 'admin', 'editor', 'contributor', ...(translator ? [translator] : [])], budget: { limitUsd: Math.round((budget + seeded) * 1e6) / 1e6, period: 'month' } }), 'project AI')
 }
 
 const spentOf = async (admin: Session, pid: string): Promise<number> => ok(await admin.call('GET', `/v1/projects/${pid}/ai`), 'AI usage').usage?.spentUsd ?? 0
@@ -210,7 +212,10 @@ export async function main(argv: string[]): Promise<number> {
     locals.push(site)
     server = await startServer()
     const admin = await signIn(server.url, server.admin.email, server.admin.password)
-    await prepareProject(admin, server.projectId, o.budget)
+    // The demo seeds a made-up AI history (TES-828): the suite counts only what it spends itself.
+    const pid = server.projectId, seeded = await spentOf(admin, pid)
+    const own = async () => Math.max(0, Math.round((await spentOf(admin, pid) - seeded) * 1e6) / 1e6)
+    await prepareProject(admin, server.projectId, o.budget, seeded)
     models = await applyAi(admin, o, mock?.url ?? null)
     const people = new Map<string, Session>()
     const srv = server
@@ -222,7 +227,7 @@ export async function main(argv: string[]): Promise<number> {
       ok(await admin.call('PATCH', `/v1/projects/${srv.projectId}/ai`, { models: [{ provider: m.provider, model: m.model }] }), `model ${m.label}`)
       for (let rep = 1; rep <= o.repeat; rep++) {
         for (const s of scenarios) {
-          spent = await spentOf(admin, srv.projectId)
+          spent = await own()
           if (!o.mock && spent > o.budget - STOP_MARGIN_USD) { stoppedEarly = `the spend reached $${spent.toFixed(3)} of the $${o.budget} budget before ${m.label} · ${s.id}`; break outer }
           const r = await runScenario(s, m, rep, base)
           results.push(r)
@@ -231,7 +236,7 @@ export async function main(argv: string[]): Promise<number> {
         }
       }
     }
-    spent = await spentOf(admin, srv.projectId)
+    spent = await own()
   } finally {
     if (server) await server.stop()
     for (const l of locals) await l.close()
