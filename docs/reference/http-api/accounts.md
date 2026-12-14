@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # HTTP API: accounts and users
@@ -130,12 +130,13 @@ Response:
   ```text
   { user, csrfToken, projects: [{ ...project, role, organization, customRole? }],
     organizations: [{ id, name, slug, role, member, suspended }],
-    singleOrganization, twoFactor, session, seeAs?, setupWizard? }
+    singleOrganization, twoFactor, twoFactorPolicy?, session, seeAs?, setupWizard? }
   ```
 
   - `organizations`: the [organizations](organizations.md#organizations) you belong to, with your organization role (`null` when you belong only through project memberships). An instance admin gets every organization with `role: "administrator"`, and `member` says whether they are a real member.
   - `singleOrganization`: the server has exactly one organization ([single-organization mode](../../guides/organizations.md#one-organization)).
   - `session`: the session as [`GET /v1/auth/session`](#sessions) shows it.
+  - `twoFactorPolicy`: present while a [two-factor policy](#two-factor-policies) covers you. Past its deadline the answer has empty `projects` and `organizations`: only the setup is open.
 - **A project token**: `{ token: { id, label, projectId, permissions, datasets } }`.
 - **An organization token**:
 
@@ -444,6 +445,44 @@ Session only (`S`): API tokens cannot use these. Actions that change credentials
   - Only the person's own session: tokens get `401`, and "See as" `403 see_as_account_protected`. Recorded as `user.notifications_updated`.
   - Agents: `call_api` on `GET` and `PATCH /v1/auth/notifications`, with a credential that acts for the person. A read-only one cannot change them.
 
+### Two-factor policies
+
+Two-factor authentication required by policy at the server, an organization or a project ([guide](../../guides/access-control/accounts.md#two-factor-authentication-required-by-policy)). The strictest policy that covers a person wins.
+
+Your own requirement (session only):
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/v1/auth/two-factor` | What the policies ask of you (below). |
+| POST | `/v1/auth/two-factor/remind-later` | Hides the prompt for a day, never past the deadline → the same answer. People only (`403 people_only`); `409 two_factor_not_pending` outside the grace period. |
+
+```text
+{ required, enabled, state: "not_required" | "on" | "grace" | "overdue",
+  deadline, daysLeft, snoozedUntil, prompt,
+  sources: [{ level, id, name, roles, graceDays, deadline }] }
+```
+
+A level's policy and who lacks it. `<base>` is `/v1/instance` (instance admins), `/v1/organizations/:oid` (organization administrators) or `/v1/projects/:pid` (project admins):
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `<base>/two-factor` | `{ level, id, name, policy, roleOptions, counts, people, truncated }`. |
+| PATCH | `<base>/two-factor` | `{ required, roles?, graceDays?, dryRun? }` → the same answer. `dryRun: true` changes nothing and adds `dryRun` and `changed`. |
+| POST | `<base>/two-factor/reminders` | `{ userIds?, dryRun? }` → `{ sent, skipped }`. Without `userIds`: everyone here without 2FA. |
+
+- **`policy`**: `{ required, roles, graceDays, since, updatedAt, updatedBy }`.
+  - `roles: null` covers everyone at the level.
+  - Instance roles: `["admin"]` (instance admins). Organization roles: `administrator`, `developer`, `member`. Project roles: the built-in ones or a custom role's id.
+  - `graceDays`: 0 to 90, default 7. `since` restarts when the policy is turned on or its roles change.
+- **`counts`**: `{ people, twoFactorOn, twoFactorOff, covered, coveredOff, overdue }`.
+- **`people`**: the people without 2FA, those the policy covers first, up to 1000: `{ id, email, name, role, roleId, twoFactor, covered, deadline, state, snoozedUntil, remindedAt }`.
+- **Reminders**: an email per person, at most one a day. `skipped[].reason` is `not_here`, `two_factor_on` or `reminded_recently`.
+- **Errors**: `400 invalid_two_factor_policy`, `400 unknown_role`; `403` without the level's admin permission. A project's policy changes only here: `PATCH /v1/projects/:pid` with `settings.twoFactor` is `400`.
+- **Activity**: `auth.2fa.policy_updated` (with `affected`, the people without 2FA it covers) and `auth.2fa.reminders_sent`.
+- **Past the deadline**: every request of the person's session other than `/v1/auth/me`, the setup (`/v1/auth/2fa/setup`, `/v1/auth/2fa/enable`), the step-up confirmation and sign-out is `403 two_factor_setup_required`. Their agent tokens keep working.
+- **Agent credentials**: a person whom a policy covers and who lacks 2FA gets `403 two_factor_required` when creating a personal agent token or connecting an app.
+- **MCP**: `update_settings` with `section: "twoFactor"` at each scope (`dryRun`; the server and organization scopes ask for confirmation), and `send_two_factor_reminders`.
+
 ### Welcome and tour
 
 What a person has seen of the Studio's welcome, its "Connect your agent" step and the tour, stored per person on the server ([Your first minutes](../../guides/studio.md#your-first-minutes)). The person's own session, or a credential that acts for them. Project, organization and instance tokens act for nobody (`401`); "See as" gets `403 see_as_account_protected`.
@@ -489,7 +528,7 @@ Instance admins only: a session, or an instance admin's agent credential through
 
 | Method | Path | Body | Description |
 |---|---|---|---|
-| GET | `/v1/instance/users` | – | `{ users, page, pageSize, total, pages, sort, order }`. Query: `q`, `status`, `admins`, `projectId`, `organizationId` and [paging](../http-api.md#paged-lists). See below. |
+| GET | `/v1/instance/users` | – | `{ users, page, pageSize, total, pages, sort, order }`. Query: `q`, `status`, `admins`, `projectId`, `organizationId`, `twoFactor` and [paging](../http-api.md#paged-lists). See below. |
 | GET | `/v1/instance/users/:id` | – | `{ user, hasPassword, twoFactor, projects, sessions, organizations, agentAccess }`. `agentAccess: { tokens, apps }` counts the user's personal agent tokens and connected apps. |
 | POST | `/v1/instance/users` | `{ email, name?, password?, isInstanceAdmin? }` | Creates a user. Without `password` the response includes an `inviteUrl`. `409 user_exists`. With `isInstanceAdmin: true`, a [step-up confirmation](#step-up-confirmation). |
 | PATCH | `/v1/instance/users` | `{ userIds, status?, role?, dryRun? }` | One change for up to 500 accounts, all or nothing ([Bulk changes of accounts](#bulk-changes-of-accounts)). |
@@ -512,6 +551,7 @@ Instance admins only: a session, or an instance admin's agent credential through
   - `projectId`: members of these projects. One id, a comma-separated list or the parameter repeated; members of any of them match.
   - `organizationId`: members of these organizations, the same way.
   - Both together match members of both. An unknown id matches nobody. More than 100 ids in one filter is `400 bad_request`.
+  - `twoFactor=on` or `off`: people with or without two-factor authentication. A person a [policy](#two-factor-policies) requires to set it up has `twoFactorRequired: { state, deadline }`.
   - Each user has `projectCount`, `organizationCount` and `organizations` (`[{ id, name, role }]`, sorted by name).
   - `projectRoles` counts the person's projects per role, highest role first: `[{ "role": "owner", "count": 2 }, { "role": "editor", "count": 1 }]`. A custom role counts as its base role.
   - Sort with `sort=projects` or `sort=organizations` to find people in many projects or organizations, or in none.

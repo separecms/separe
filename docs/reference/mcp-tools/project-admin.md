@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # MCP: schema and project administration
@@ -193,6 +193,7 @@ Policy group `admin.members` (`organizations` with `scope: "organization"`). One
 | `list_roles` | `content:read` | Built-in, project and organization roles. |
 | `update_members` (confirm to remove) | `admin` | One role for several people, or removal. |
 | `invite_members` | `admin` | Invite up to 100 addresses with one role. |
+| `send_two_factor_reminders` | `admin` | Email people without two-factor authentication. |
 | `upsert_role` | `admin` | Create or change a custom role. |
 | `delete_role` (confirm) | `admin` | Delete a custom role, optionally moving its members. |
 
@@ -210,6 +211,10 @@ Policy group `admin.members` (`organizations` with `scope: "organization"`). One
   - With `scope: "organization"`, `role` is the organization role (default `member`). `projectIds` (a list or `"all"`) with `projectRole` (default `editor`) also gives a role in those projects.
   - Each address gets a `status`: `invite`, `member`, `invited`, `invalid` or `rate_limited` (with `retryAfter`).
   - Without `dryRun`, one invitation email and one `invite.created` event per new address. More than 100 addresses: `400 too_many_addresses`.
+- **`send_two_factor_reminders`** `{ scope?, organizationId?, userIds?, dryRun? }`: same as [`POST …/two-factor/reminders`](../http-api/accounts.md#two-factor-policies) at the project (default), the organization or the server (`scope: "instance"`, instance admins).
+  - Without `userIds`, everyone there without two-factor authentication. Each person gets at most one reminder a day.
+  - Call with `dryRun: true` first: `sent` lists who would get an email, `skipped` who would not and why (`two_factor_on`, `not_here`, `reminded_recently`).
+  - The policy itself is the `twoFactor` section of [`update_settings`](settings.md#sections).
 - **`upsert_role`** `{ scope?, organizationId?, id?, name?, description?, permissions?, datasets?, types? }`: same as `POST` and `PATCH …/roles`.
   - Without `id` it creates a custom role. With `id` it changes one, and a field left out keeps its value.
   - `permissions` never include `admin`. `types` is a [type scope](../permissions.md#type-scope). Project roles (`rol_…`) may also limit `datasets`.

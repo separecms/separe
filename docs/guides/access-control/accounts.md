@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Accounts and sign-in
@@ -15,6 +15,7 @@ Roles, tokens, private types and members are on [Access control](../access-contr
 - [Sessions: Remember me and timeouts](#sessions-remember-me-and-timeouts)
 - [Password reset](#password-reset)
 - [Two-factor authentication](#two-factor-authentication)
+- [Two-factor authentication required by policy](#two-factor-authentication-required-by-policy)
 - [Your account: profile, email, sessions](#your-account-profile-email-sessions)
 - [Profiles](#profiles)
 - [Instance user administration](#instance-user-administration)
@@ -107,7 +108,7 @@ Instance admins can also create a reset link for a user, valid 24 hours. They co
 
 ## Two-factor authentication
 
-Any user with a password can turn on TOTP (RFC 6238, 6 digits, 30 seconds). It works with 1Password, Google Authenticator, Authy, Bitwarden and similar apps.
+Anyone can turn on TOTP (RFC 6238, 6 digits, 30 seconds), with a password or with sign-in links only. It works with 1Password, Google Authenticator, Authy, Bitwarden and similar apps.
 
 1. Open **Account › Two-factor authentication › Set up** and confirm it's you (your password, or a confirmation link by email: [step-up confirmation](../../self-hosting/security.md#step-up-confirmation)).
 2. Scan the QR code (or type the key), then enter the code the app shows.
@@ -136,6 +137,61 @@ curl -X POST "$SEPARE/v1/auth/login/2fa" -c cookies.txt -H 'content-type: applic
 - An instance admin can reset 2FA for a user who lost both device and codes (**Server admin › Users › user › Security › Reset two-factor**).
 - A wrong code after the right password is a failed sign-in in the user's sign-in history (**2FA failed**).
 - Set `SEPARE_SECRET_KEY` to encrypt TOTP secrets at rest (AES-256-GCM). Keep the key. Without it, existing enrolments cannot be verified.
+- Recovery codes: **Copy codes**, **Download .txt** or **Print** when they are shown (only once). With 3 or fewer left, **Account › Security** shows **Make new codes**, and an email says how many are left after a code is used.
+- Turning 2FA off, an admin reset and running low on recovery codes each send a security email. These emails cannot be turned off.
+
+## Two-factor authentication required by policy
+
+An administrator can require two-factor authentication. A policy lives at three levels:
+
+- **The server** (**Server admin › Sign-in methods**, instance admins): everyone, or only instance admins.
+- **An organization** (**Organization settings › Two-factor**, administrators): every member, or some organization roles.
+- **A project** (**Project settings › Members**, project admins): every member, or some project roles (custom roles too).
+
+When several policies cover a person, the strictest wins: the earliest deadline applies.
+
+### The grace period
+
+Each policy has **days to set it up** (0 to 90, 7 by default). The days count from when the policy was turned on, or from when the person joined, whichever is later. Changing the roles starts them again.
+
+While the days run:
+
+- After sign-in, the person sees **Set up two-factor authentication**: who requires it, the deadline and the steps.
+- **Remind me tomorrow** hides it for a day (never past the deadline). **Set up now** opens the setup.
+- The top bar shows the days left. It links to **Account › Security** and can be hidden for the session.
+
+After the deadline, the Studio shows only the setup. **Sign out** stays in reach. The API refuses the session every other request with `403 two_factor_setup_required` until two-factor authentication is on. People who sign in with links only set it up the same way: they confirm with an emailed link.
+
+An instance admin who resets someone's 2FA under a policy sends them through the setup at their next sign-in.
+
+### Agent tokens and connected apps
+
+A person whom a policy covers and who has no 2FA cannot create personal agent tokens or connect apps (`403 two_factor_required`). Tokens and connections they already have keep working.
+
+### Who has it: the compliance view
+
+- Each policy page counts the people with and without 2FA and lists those without it. **Send a reminder** emails one person; **Remind everyone** emails all of them. Each person gets at most one reminder a day.
+- The members lists (**Server admin › Users**, **Organization settings › Members**, **Project settings › Members**) have the filter **Two-factor: on / off**, kept in the address. A chip shows who must set it up and the days left.
+- The activity log records each policy change (`auth.2fa.policy_updated`, with the number of people affected) and each batch of reminders (`auth.2fa.reminders_sent`).
+
+### Over the API and MCP
+
+Preview who a change affects with a dry run, then save it:
+
+```bash
+curl -X PATCH "$SEPARE/v1/projects/$PROJECT/two-factor" -b cookies.txt -H "x-csrf-token: $CSRF" \
+  -H 'content-type: application/json' -d '{"required": true, "roles": ["admin"], "graceDays": 14, "dryRun": true}'
+# → { "policy": {…}, "counts": { "coveredOff": 2, … }, "people": [ … ], "dryRun": true, "changed": true }
+```
+
+Send reminders:
+
+```bash
+curl -X POST "$SEPARE/v1/projects/$PROJECT/two-factor/reminders" -b cookies.txt -H "x-csrf-token: $CSRF" \
+  -H 'content-type: application/json' -d '{"userIds": ["usr_…"]}'
+```
+
+Agents use `update_settings` with the section `twoFactor` (with `dryRun`) and `send_two_factor_reminders`. The routes: [HTTP API › Accounts](../../reference/http-api/accounts.md#two-factor-policies).
 
 ## Your account: profile, email, sessions
 

@@ -36,7 +36,8 @@ const EXACT: Record<string, AreaId> = {
   preview_links: 'content', // TES-561
   revisions: 'history', transactions: 'history', revision_retention_runs: 'history',
   users: 'identity', sessions: 'identity', client_details: 'identity', // TES-700
-  user_tickets: 'identity', user_totp: 'identity', recovery_codes: 'identity', email_changes: 'identity',
+  user_tickets: 'identity', user_totp: 'identity', recovery_codes: 'identity', two_factor_prompts: 'identity', // TES-835
+  email_changes: 'identity',
   invitations: 'identity', memberships: 'identity', roles: 'identity', api_tokens: 'identity', cors_origins: 'identity',
   audit_log: 'activity', activity_archives: 'activity',
   snapshots: 'backups',

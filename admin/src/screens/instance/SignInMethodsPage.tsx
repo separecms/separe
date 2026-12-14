@@ -22,6 +22,7 @@ import { CopyButton, ErrorState } from '@/components/app/common'
 import { PageHeader, SectionCard } from '@/components/app/layout'
 import { useStepUp, type StepUpProof } from '@/components/identity/StepUp'
 import { cn } from '@/lib/utils'
+import { TwoFactorPolicyCard } from '@/components/identity/TwoFactorPolicyCard' // TES-835
 
 type MethodId = 'password' | 'magic_link'
 interface Problem { code: string; message: string; hint: string }
@@ -140,6 +141,8 @@ export function SignInMethodsPanel() {
                 <AlertDescription>Password sign-in and password resets are off. Stored passwords are kept and work again when you turn password sign-in back on.{v.email.failing && ' The last account email could not be sent: check Server admin › Email.'}</AlertDescription>
               </Alert>
             )}
+
+            <TwoFactorPolicyCard level="instance" canManage />{/* TES-835: required two-factor authentication */}
 
             <SectionCard title="If nobody can sign in" description="For example when sign-in is by link only and email stopped working. Run this on the server: it turns password sign-in back on for everyone, with the passwords they had.">
               <div className="space-y-2">

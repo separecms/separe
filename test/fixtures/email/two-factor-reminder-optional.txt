@@ -1,0 +1,14 @@
+subject: Please set up two-factor authentication
+tag: two-factor-reminder
+to: a@example.com
+
+Set up two-factor authentication
+
+An administrator of Demo site asks you to turn on two-factor authentication for your Separe account.
+
+It takes a minute: open Account › Security, scan a QR code with an authenticator app (1Password, Google Authenticator, Authy, Bitwarden) and save your recovery codes.
+
+Set up two-factor authentication: https://cms.example.com/admin/account/security
+
+--
+Sent by an administrator of Demo site. Reminders about account security cannot be turned off.
