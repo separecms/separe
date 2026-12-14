@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # MCP: content tools
@@ -96,7 +96,7 @@ Every tool in the table is read-only, except the two synced block tools and `lis
 - **`list_views`**: saved views by `kind`: `documents` (the default), `activity`, `analytics` or `pin`.
 - **`list_views`**, `kind: "documents"`: `{ views: [{ id, type, name, kind, columns, sort, filter, groupBy?, nested?, cover?, cardSize?, date?, endDate?, geo?, chart?, position, createdBy, updatedAt, default? }], header? }` in tab order. With `type`, `header` is the type's database header `{ cover?, description? }` (the same in every view). `kind` is the layout: `table`, `board`, `list`, `gallery`, `calendar`, `timeline`, `map`, `chart` or `record`. A type without saved views returns `default.<type>.table` and, when it has a groupable property, `default.<type>.board`. Without `type`: every saved view of the types you can read. See [Notion-style pages: views](../../guides/notion-style-pages/database-views.md#database-views).
 - **`list_views`**, other kinds: `activity` and `analytics` return your saved filters `{ views: [{ id, kind, scope, name, query }] }`.
-- **`list_views`**, `kind: "pin"`: your pins of the project, the places in the Calm Studio's sidebar: `{ views: [{ id, target, kind, label, dataset?, position, available }], limit }` in sidebar order. `available: false`: the target is gone or no longer readable for you.
+- **`list_views`**, `kind: "pin"`: your pins of the project, the places in the Studio's sidebar: `{ views: [{ id, target, kind, label, dataset?, position, available }], limit }` in sidebar order. `available: false`: the target is gone or no longer readable for you.
 - **`upsert_view`** takes `kind` and the definition of that kind. Run it with `dryRun: true` first.
 - **`upsert_view`**, `kind: "pin"`: `{ kind: "pin", target, name?, position?, dataset?, id?, dryRun? }`; `name` is the label in the sidebar. `target` is `doc:<type>/<id>`, `view:<type>/<view id>`, `place:<structure path>` or `tool:<id>` (`tool:<plugin>/<tool>`). The same target again returns the existing pin. With `id` (a pin's id or target) it moves or relabels that pin. At most 7 pins: the 8th is `pin_limit`. See [Pins](../http-api/datasets.md#pins).
   - `documents`: `{ id, type, name, layout?: "table" | "board" | "list" | "gallery" | "calendar" | "timeline" | "map" | "chart" | "record", columns?, sort?, filter?, groupBy?, nested?, cover?, cardSize?, date?, endDate?, geo?, chart?, template?, personal?, position?, dataset? }`. `template` is a template of the type that the view's **New** starts from ([Templates](#templates)). The stored view shows the layout as `kind`. Any document type, not only Notion-style ones.

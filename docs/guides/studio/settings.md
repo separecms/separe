@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Studio: Settings and your account
@@ -55,11 +55,13 @@ The rules, who may see as whom and what the activity log records: [Access contro
 
 ## Settings
 
-**Settings**, at the bottom of the sidebar, has its sections in three groups:
+**Settings**, at the bottom of the sidebar, has its sections in five groups, by task:
 
-- **Project**: General, Websites, Languages & URLs, Structure, Media, Feeds, AI.
-- **Access**: Members, API.
-- **Operations**: Email, Modules & plugins, Data, Data retention, Client details, Firewall.
+- **Project**: General, Websites, Languages & URLs, Structure.
+- **Content and AI**: Media, Feeds, AI.
+- **People and access**: Members, Preview links, API.
+- **Data and safety**: Data, Data retention, Client details, Firewall.
+- **Delivery and extensions**: Email, Modules & plugins.
 
 Three things are settings but live elsewhere:
 
@@ -71,17 +73,7 @@ Related pages are tabs of one section (`/settings/<section>/<tab>`). On a comput
 
 ### Find a setting
 
-In the [Calm look](../studio.md#appearance-classic-or-calm), Settings groups its sections by task and has a search field above them.
-
-The groups:
-
-- **Project**: General, Websites, Languages & URLs, Structure.
-- **Content and AI**: Media, Feeds, AI.
-- **People and access**: Members, Preview links, API.
-- **Data and safety**: Data, Data retention, Client details, Firewall.
-- **Delivery and extensions**: Email, Modules & plugins.
-
-The search field:
+A search field sits above the groups:
 
 - It matches a section by its name and description, and a tab by its name. *Webhook* finds **API** and **API › Webhooks**.
 - While there is a query, the matches replace the groups.

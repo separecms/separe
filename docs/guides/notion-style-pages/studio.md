@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Notion-style pages: the Studio tour
@@ -431,18 +431,20 @@ When the default views are still in use, the first save stores them as views of 
 
 ### Change a view
 
-The toolbar under the tabs changes the open view. The rows follow at once.
+The toolbar under the tabs changes the open view, as in every Content list ([The toolbar](../studio/lists-and-views.md#documents)). The rows follow at once.
 
 - **Search** narrows the rows of any layout. It is not part of the view.
-- **Layout** switches the view to another [layout](database-views.md#layouts).
-- **Filter** adds filter rows: a field, an operator and a value. They are the [Query tool's](../querying.md#build-a-query-without-writing-groq) operators. Every filter must hold. Text, numbers, dates, checkboxes, lists, references, people, the title and the publication status (**Status**) can be filtered.
+- **Filter › Properties** adds filter rows: a field, an operator and a value. They are the [Query tool's](../querying.md#build-a-query-without-writing-groq) operators. Every filter must hold. Text, numbers, dates, checkboxes, lists, references, people, the title and the publication status (**Status**) can be filtered.
   - **Add OR group** adds a box of conditions where one is enough. **Or…** adds another condition to it.
   - People offer **Me**: whoever opens the view.
   - Dates offer **Today**, **7 days ago**, **30 days from now** and other days relative to today next to an exact date, and the operator **is within** with periods such as **This week** or **Last 30 days**.
-- **Sort** adds up to five sort keys, each ascending or descending. Without one, the last edited pages come first.
-- **Group** (boards) picks the field whose values are the columns: a text field with a list of values, or a checkbox.
-- **Cards** (galleries) picks the card image (the document's image, an image field, or no image) and the card size: **Small**, **Medium** or **Large**.
-- **Properties** shows and hides columns (the properties on cards and list rows). Drag the shown ones to reorder them.
+- **Display** holds the rest of the view:
+  - **Sort by**: by title, by the last update or creation, by a date of the type or by its `orderings`. Without one, the last edited pages come first.
+  - **Layout** switches the view to another [layout](database-views.md#layouts), with the layout's own fields (a calendar's date, a timeline's start and end, a map's location, a chart's group and measure).
+  - **Group by** (boards) picks the field whose values are the columns: a text field with a list of values, or a checkbox.
+  - **Card image** and **Card size** (galleries): the document's image, an image field, or no image; **Small**, **Medium** or **Large**.
+  - **Properties** shows and hides columns (the properties on cards and list rows). Drag the shown ones to reorder them.
+  - **Sub-pages** (a tree type's table).
 
 Each column header has a menu: **Sort ascending**, **Sort descending**, **Filter**, **Move left**, **Move right** and **Hide**.
 
@@ -474,13 +476,13 @@ Each change saves the page's draft with an ordinary edit, 0.6 seconds after you 
 - `X` selects or deselects the row. `⌘A` / `Ctrl+A` selects every row.
 - `Escape` closes the cell editor.
 
-**New page** at the end of the table adds a page. Its words name the type: in a table of blog posts it is **New blog post**. Type the title and press Enter. The page starts with the values the view filters on with **is**, so it shows in the view. **New** in the header does the same in the Classic look. In the Calm look it opens the new page in the editor ([Content in the Calm look](../studio/lists-and-views.md#content-in-the-calm-look)).
+**New page** at the end of the table adds a page. Its words name the type: in a table of blog posts it is **New blog post**. Type the title and press Enter. The page starts with the values the view filters on with **is**, so it shows in the view. **New** in the header creates the page and opens it in the editor ([The wide list](../studio/lists-and-views.md#the-wide-list)).
 
 The table loads 50 rows at a time. **Load more** at the end loads the next 50. On a phone the table scrolls sideways inside its frame. The page itself never does.
 
 ### Sub-pages in the table
 
-A tree type's table toolbar has **Sub-pages**. Turn it on to show the rows as the page tree.
+A tree type's table has **Sub-pages** in **Display**. Turn it on to show the rows as the page tree.
 
 - **The Title column** indents each level and gets an arrow. Click the arrow to show or hide the sub-pages.
 - **From the keyboard**: on a title cell, `→` expands the row and `←` collapses it. `←` on a closed row moves to its parent.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Studio
@@ -76,7 +76,7 @@ On the organization home each row also has **Setup**: how many Getting started s
 
 - Instance admins see all projects.
 - Instance admins, and the developers and administrators of an [organization](#organizations), create projects with **New project**. It asks only for a name, and for the organization when there are several ([New projects](projects.md#new-projects)).
-- Pages outside a project share one top bar: the organization's **Projects** and **Settings** on the left, Help and **Server admin** (instance admins) on the right ([The top bar](#the-top-bar)).
+- Pages outside a project share one top bar: the organization's **Projects** and **Settings** on the left, search and the Account menu on the right ([The top bar](#the-top-bar)).
 
 ### The top bar
 
@@ -101,14 +101,14 @@ The top bar has two halves on every page, outside a project and inside one, so i
   - The **site switcher** shows when the project has several sites. It filters the Content lists and pre-fills new documents.
   - The project's own **Settings** is at the bottom of the [sidebar](#the-sidebar).
 
-**Right, the tools, then the server:**
+**Right, the tools and your account:**
 
-- **Search or jump to…** (`⌘K`): opens the [command palette](#command-palette). Before you type, it lists places to go, your recent documents, Create, common actions and Help. Typing searches every document on the server, every tool and settings page, and the docs.
+- **Search or jump to…** (`⌘K`): opens the [command palette](#command-palette). Before you type, it lists places to go, your recent documents, Create, common actions and Help. Typing searches every document on the server, every tool and settings page, and the docs. Below 1440 px it is an icon; its tooltip names the shortcut.
+- **Ask** (inside a project, with the AI module on): opens the assistant.
 - **Notifications** (the bell, inside a project): mentions and replies to your comments, mentions in page text, and mentions and replies in [discussions](discussions.md#follow-unread-and-notifications). Its **Waiting for me** tab (with the comments module) lists the threads that wait for your answer ([Waiting for me](comments.md#waiting-for-me)).
-- **Theme toggle**: light, dark or system.
-- **Help** (the question mark): opens [Help](#help). Inside a project it opens the page about the tool you are on.
-- **Server admin** (instance admins only): the outline button with a shield, after a divider. It opens [Server admin](studio/server-admin.md#server-admin), the administration of the whole server rather than of one organization. Its tooltip says *Administration of this server*.
-- **Account menu**: your avatar and name, or your email when no name is set. It opens **My profile** (your name, email and what others see), Account settings, **Server admin** (instance admins), **Help**, What's new, **Appearance** ([Classic or Calm](#appearance-classic-or-calm)) and Log out.
+- **Account menu**: your avatar and name, or your email when no name is set. It opens **My profile** (your name, email and what others see), Account settings, **Server admin** (instance admins), **Help**, What's new, **Appearance** (the theme and the look: [Classic or Calm](#appearance-classic-or-calm)) and Log out.
+  - **Help** opens [Help](#help). Inside a project it opens the page about the tool you are on. The command palette and the shortcuts sheet (`?`) open it too.
+  - **Server admin** (instance admins only) opens [Server admin](studio/server-admin.md#server-admin), the administration of the whole server rather than of one organization.
 
 **Below 1024 px**, the links move into the navigation sheet (the menu button at the left):
 
@@ -118,18 +118,29 @@ The top bar has two halves on every page, outside a project and inside one, so i
 
 ### The sidebar
 
-The **sidebar** groups the tools in sections, and shows a tool only when the project uses it:
+The **sidebar** shows the tools of your role, your pins and **More**:
 
 ```text
 Dashboard
-CONTENT     Content · Media · Releases · Calendar · Presentation · Translations · Trash
-WORK        Submissions · Notes · Tasks · Discussions · Automations
-INSIGHTS    Analytics · Activity · Email log · SEO
-DEVELOPER   Schema · Query
+Content · Media · Tasks          the tools of your role
+★ your pins                      up to 7
+More                             every other tool
 Settings
 ```
 
 - **Dashboard**: always shown, at the top.
+- **The tools of your role**, fixed by permissions:
+  - **Editors, contributors and viewers**: Content, Media, Tasks.
+  - **Developers** (`schema:write`): Content, Media, Tasks, Schema, Query.
+  - **Admins**: Content, Media, Releases, Tasks, Activity.
+- **Your pins**: places you keep at hand ([Pins](#pins)).
+- **More**: every other tool your role opens ([More](#more)).
+- **Settings**: always shown, at the bottom.
+
+The usual rules still apply: a tool you may not open, or one of a module that is off, is not shown. Tasks shows only when something waits for you. Every tool is also in the command palette.
+
+The tools, by section (the sections of **More**):
+
 - **Content**:
   - **Content**: always shown. It holds the lists and documents ([Content](studio/lists-and-views.md#content)).
   - **Media**: always shown ([Media library](#media-library)).
@@ -152,51 +163,12 @@ Settings
 - **Developer**:
   - **Schema**, with `schema:write`.
   - **Query**, with `content:read`: the [query playground](querying.md#the-query-playground), like Sanity's Vision, with a [visual query builder](querying.md#build-a-query-without-writing-groq).
-- **Settings**: always shown, at the bottom. Help is on the right of the [top bar](#the-top-bar) and opens the guide for the tool you are in.
 
 Pages added by other [plugins](../extending/plugins.md) sit in the section the plugin names, or in Developer ([Plugin API: tools](../reference/plugin-api/studio.md#tools)).
 
-How the sections behave:
-
-- **Collapse a section** with its header. The Studio remembers each section in your browser. Developer starts collapsed.
-- **The section of the page you are on opens by itself.**
-- **A collapsed section shows a count** when one of its tools has one (Submissions, Tasks).
-- **A section with nothing for you disappears**, for example Insights for a person without `analytics:read` and `activity:read`.
-
 Tools of a [module](#modules) appear only while the module is on for the project.
 
-**Collapse**, at the bottom, shrinks the sidebar to icons. Names show on hover. The sections keep their order, separated by a line, with all their tools. The Studio remembers the choice in your browser. The command palette has it too: **Collapse the sidebar** or **Expand the sidebar**.
-
-### Appearance: Classic or Calm
-
-The Studio has two looks. **Classic** is the default and is described above. **Calm** is quieter: fewer tools in view, fewer borders and icons, and only the counts you act on as pills.
-
-To switch:
-
-1. Open the **Account menu** (your avatar).
-2. Choose **Appearance**.
-3. Pick **Classic** or **Calm**.
-
-**Appearance** also has the theme (**Light**, **Dark**, **System**) and **High contrast**, a setting of the Calm look. The choice is per person and kept in this browser, like the theme. The command palette has **Switch to the Calm look** and **Switch to the Classic look** too.
-
-What changes in Calm:
-
-- **The top bar** keeps search, the assistant, the bell and the Account menu. Below 1440 px the search is an icon; its tooltip names the shortcut. The theme, Help and Server admin are in the Account menu. Help also opens from `?` (the shortcuts sheet links to it) and from the command palette.
-- **The sidebar** shows the tools of your role, your pins and **More**, without section headings. Settings stays at the bottom.
-- **Collapse** is a handle on the sidebar's right edge.
-- **Counts**: only Tasks and the bell are pills. The other counts are quiet numbers.
-- **Pages**: one header recipe (no icon before the title, the description in full), and surfaces instead of borders around cards.
-- **Dashboard**: a dashboard managed in code shows a quiet **Managed in code** chip in its header. The chip opens the note and, for admins, **Edit in the Studio**.
-- **Settings and Server admin** get a search field ([Settings](studio/settings.md#find-a-setting)).
-- **Content**: the content root shows **Recently edited**, a type list opens wide until a document opens, the Structure folds into the breadcrumb, the lists have one toolbar with the view in the address, and the editor header has one **Document panels** menu ([Content in the Calm look](studio/lists-and-views.md#content-in-the-calm-look)).
-
-The tools of each role in the Calm sidebar, fixed by permissions:
-
-- **Editors, contributors and viewers**: Content, Media, Tasks.
-- **Developers** (`schema:write`): Content, Media, Tasks, Schema, Query.
-- **Admins**: Content, Media, Releases, Tasks, Activity.
-
-The usual rules still apply: a tool you may not open, or one of a module that is off, is not shown. Every other tool is in **More** and in the command palette.
+**Collapse the sidebar** to icons with the handle on its right edge. Names show on hover. The Studio remembers the choice in your browser. The command palette has it too: **Collapse the sidebar** or **Expand the sidebar**.
 
 #### More
 
@@ -209,7 +181,7 @@ The usual rules still apply: a tool you may not open, or one of a module that is
 
 #### Pins
 
-Pin up to 7 places to keep them in your Calm sidebar, below the role's tools. A pin is per person and project, and is stored on the server, so it follows you to other browsers.
+Pin up to 7 places to keep them in your sidebar, below the role's tools. A pin is per person and project, and is stored on the server, so it follows you to other browsers.
 
 What you can pin, and where:
 
@@ -222,9 +194,27 @@ The same entries say **Unpin** when the target is pinned. A pinned row has its o
 
 Agents pin and unpin over MCP and HTTP with the saved view kind `pin` ([Saved views](../reference/http-api/datasets.md#saved-views)).
 
+### Appearance: Classic or Calm
+
+The Studio has two looks. They work the same way and differ only in style: **Classic** (the default) has borders, icons and count pills; **Calm** is quieter.
+
+To switch:
+
+1. Open the **Account menu** (your avatar).
+2. Choose **Appearance**.
+3. Pick **Classic** or **Calm**.
+
+**Appearance** also has the theme (**Light**, **Dark**, **System**) and **High contrast**, a setting of the Calm look. The choice is per person and kept in this browser, like the theme. The command palette has **Switch to the Calm look** and **Switch to the Classic look** too.
+
+What Calm changes, in style only:
+
+- **Surfaces instead of borders** around cards, lists and the sidebar, with fewer icons (no icon before a page title).
+- **Counts**: only Tasks and the bell are pills. The other counts are quiet numbers, with no dot on the collapsed sidebar.
+- **Unread markers**: new submissions are bold, without the dot.
+
 ### Small screens
 
-- Below 1024 px, the sidebar moves into the menu button at the left of the top bar, with the same sections. On phones, the dataset and site switchers move there too, and Help and Server admin sit under **Server** below the sections.
+- Below 1024 px, the sidebar moves into the menu button at the left of the top bar, with the same tools, pins and **More**. On phones, the dataset and site switchers move there too, and Help and Server admin sit under **Server** below the tools.
 - On narrow screens, the layout shows one pane at a time.
 - On phones, tab strips hide their icons and fade at the edge when more tabs follow. The active tab is scrolled into view.
 - Tables that are wider than the screen fade at the edge when more columns follow. Swipe sideways to see them.
@@ -439,7 +429,7 @@ An **organization** groups projects and the people who work on them. Every proje
 
 ## Help
 
-Open **Help** with the question mark on the right of the top bar, from the account menu, or at `/admin/help`. It shows this documentation inside the Studio. The server reads it from its own `docs/` folder at request time, so it always matches the version you are running.
+Open **Help** from the account menu, from the command palette, from the shortcuts sheet (`?`), or at `/admin/help`. It shows this documentation inside the Studio. The server reads it from its own `docs/` folder at request time, so it always matches the version you are running.
 
 - The left column lists Getting started, Guides, Reference and the rest of the docs index, plus the changelog and the releases.
 - The Help home has **Start here**: six pages to begin with (the quick start, the concepts, the Studio, the editor, drafts and publishing, and connecting an agent). Every other page is in the left column.
@@ -472,7 +462,7 @@ The tour is in Help. **Help › Welcome and tour › Take the tour** shows five 
 2. **Content**.
 3. **Ask**, the assistant.
 4. **Tasks**. While nothing waits for you, the tour shows Search, which opens Tasks.
-5. **Help**. In the Calm look, the account menu, where Help is.
+5. **Help**: the Account menu, where Help is.
 
 Use **Next** and **Back** or the arrow keys. **Esc** or **Skip tour** ends it. A stop whose control is not on screen is left out: the Ask button with the AI module off, or the sidebar on a narrow window.
 

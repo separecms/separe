@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-14
 ---
 
 # HTTP API: datasets and data operations
@@ -66,7 +66,7 @@ A saved view is a named definition of what a screen shows. One route set serves 
 
 - **`documents`**: table, board, list, gallery, calendar, timeline, map, chart and record views of a document type, the tabs of the Studio's document list ([Notion-style pages](../../guides/notion-style-pages/database-views.md#database-views)). Every document type has them.
 - **`activity`** and **`analytics`**: your saved filters of the [activity log](activity-and-analytics.md#activity) and of analytics.
-- **`pin`**: your pins of a project, the places in the Calm Studio's sidebar ([Pins](#pins)).
+- **`pin`**: your pins of a project, the places in the Studio's sidebar ([Pins](#pins)).
 
 MCP: `list_views`, `upsert_view` and `delete_view` with `kind`; for documents views also `query_view` and `export_csv`.
 
@@ -115,7 +115,7 @@ Permissions by kind:
 
 #### Pins
 
-A pin keeps a place in the [Calm Studio's sidebar](../../guides/studio.md#pins). Pins are per person and project, at most 7, in their own order.
+A pin keeps a place in the [Studio's sidebar](../../guides/studio.md#pins). Pins are per person and project, at most 7, in their own order.
 
 Pin a target. The same target again answers the existing pin with `created: false`:
 
