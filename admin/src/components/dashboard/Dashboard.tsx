@@ -1,6 +1,7 @@
 // TES-518, TES-640, TES-725: one dashboard (instance, organization or project) as the person sees it. The server sends
 // the widgets this person may see, in order; a dashboard nobody arranged draws them in one grid, a project dashboard a
-// project admin arranged in its sections. A widget that has nothing to show renders nothing and takes no cell.
+// project admin arranged in its sections. A widget that has nothing to show renders nothing and takes no cell; on an
+// arranged dashboard (TES-817) it keeps its cell with an all-clear line instead, so the layout has no holes.
 import { LayoutGrid } from 'lucide-react'
 import { useDashboard, type DashboardScope } from '@/lib/dashboards'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -23,7 +24,7 @@ export function DashboardBody<S extends DashboardScope>({ scope, id, enabled = t
   if (q.isLoading || !q.data) return <GridSkeleton />
   const shown = q.data.widgets.filter((w) => !exclude?.includes(w.id))
   const cells = new Map(shown.flatMap((w) => {
-    const node = widgetNode(scope, id, ctx, w)
+    const node = widgetNode(scope, id, ctx, w, q.data!.dashboard.custom)
     return node ? [[w.key ?? w.id, { id: w.id, key: w.key ?? w.id, width: w.width, node } satisfies DashboardItem] as const] : [] // a widget this Studio does not draw yet
   }))
   if (!cells.size) {
@@ -33,7 +34,8 @@ export function DashboardBody<S extends DashboardScope>({ scope, id, enabled = t
       </EmptyState>
     )
   }
-  if (q.data.dashboard.custom) {
+  // TES-817: a project nobody arranged may show its purpose's template, in sections too.
+  if (q.data.dashboard.custom || q.data.sections.length > 1 || q.data.sections.some((s) => s.title)) {
     const sections = q.data.sections.map((s) => ({ key: s.key, title: s.title, cells: s.widgets.flatMap((w) => cells.get(w.key) ?? []) }))
     return <DashboardSections sections={sections} label={label} testId={testId} />
   }

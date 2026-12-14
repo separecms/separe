@@ -161,6 +161,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PUT /v1/dashboards/:scope/:id/definition', // TES-725
   'PATCH /v1/dashboards/:scope/:id/definition', // TES-725
   'PUT /v1/dashboards/:scope/:id/owner', // TES-725 (0.135)
+  'POST /v1/dashboards/:scope/:id/templates/:template/apply', // TES-817
   'PUT /v1/projects/:pid/structure',
   'PUT /v1/projects/:pid/translation/glossary/:id',
   'PUT /v1/projects/:pid/type-locks/:type',

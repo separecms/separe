@@ -44,6 +44,7 @@ import { SettingsChoices, SettingsFontPicker } from './settings-widgets' // 2026
 import { ScopeChoice } from '@/components/media/dialogs' // TES-547
 import { Code, CodeBlock, CopyButton, EmptyState, ErrorState, Kbd, PageHeader, StatusBadge } from '@/components/app/common'
 import { usePluginsContext } from './context'
+import { BarList, ChangeBadge, Sparkline, StatGrid, StatTile } from '@/components/dashboard/stats' // TES-817
 import { useAssistRunner } from '@/components/agent/AgentAssist' // 0.20 (TES-328)
 import { STUDIO_API_VERSION, type StudioPluginDefinition } from './types'
 
@@ -150,6 +151,8 @@ export const studio = {
   AssetScopeChoice: ScopeChoice,
   // TES-688: who wrote a document, read like the server reads it (ctx.schema.authorsOf): a plugin checks the live document
   authorsOf, authorshipField,
+  // TES-817: the dashboard's figures (admin/src/components/dashboard/stats.tsx), for plugin widgets
+  StatTile, StatGrid, ChangeBadge, Sparkline, BarList,
 }
 
 declare global {

@@ -217,6 +217,19 @@ The Studio side of a [dashboard widget](context.md#dashboard-widgets) the server
 - On the organization and instance dashboards there is no project: do not call project hooks such as `useProject` there.
 - Without a Studio entry, the card says so and agents still read the data.
 
+Numbers look like the built-in widgets' with the dashboard figures from `@separecms/studio`:
+
+- **`StatTile`** `{ label, value, change?, up?, hint?, series?, to? }`: one figure. `value` undefined shows a skeleton. `change` is a fraction (`0.12` is +12 %); `up` says whether a rise is `'good'` (green), `'bad'` (red) or `'neutral'`. `series` draws a curve, `to` makes the tile a link.
+- **`StatGrid`** `{ columns? }`: tiles side by side with hairline dividers (2, 3, 4 or 6 columns, fewer on a narrow card).
+- **`Sparkline`** `{ values, label? }`, **`ChangeBadge`** `{ change, up? }` and **`BarList`** `{ items: [{ label, value, to? }], format? }`.
+
+```js
+import { StatGrid, StatTile } from '@separecms/studio'
+const Clicks = ({ data }) => h(StatGrid, { columns: 2 },
+  h(StatTile, { label: 'Clicks', value: data.clicks.toLocaleString('en'), change: data.change, up: 'good' }),
+  h(StatTile, { label: 'Impressions', value: data.impressions.toLocaleString('en') }))
+```
+
 ```js
 function LongestReads({ data }) {
   const docs = data?.documents ?? []
@@ -647,6 +660,8 @@ documentViews: [{
 **Tables**: `DataTable`, `Pagination`, `useTableState`, `pageRows`, the Studio's [paged table](#paged-tables).
 
 **Type lists**: `useStructureTypes`, `TypeTreeList`, the document types grouped like Content ([type lists](#type-lists)).
+
+**Dashboard figures**: `StatTile`, `StatGrid`, `ChangeBadge`, `Sparkline` and `BarList`, the figures of the built-in dashboard widgets ([dashboard widgets](#dashboard-widgets-in-the-studio)).
 
 **Authorship**: `authorsOf(doc, type, { fallback? })` and `authorshipField(type, fallback?)` read who wrote a document the way the server's `ctx.schema.authorsOf` and `ctx.schema.authorship` do ([byline](../schema/field-types.md#byline)). Run them on the live document from `useDocument()`, so a check in the editor agrees with the server's:
 

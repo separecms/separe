@@ -8,8 +8,8 @@ import type { DashboardDefinition } from './definition.ts'
  * A module whose default export is `defineDashboard({ sections })`: the keys stay (they keep the diff of the next
  * deploy small), and each widget is one line when it fits.
  */
-export function dashboardToCode(def: DashboardDefinition, o: { custom: boolean; owner: 'code' | 'live' }): string {
-  const from = !o.custom ? 'the default dashboard (nobody arranged it yet)'
+export function dashboardToCode(def: DashboardDefinition, o: { custom: boolean; owner: 'code' | 'live'; /** TES-817: where it comes from instead (a template) */ from?: string }): string {
+  const from = o.from ? o.from : !o.custom ? 'the default dashboard (nobody arranged it yet)'
     : o.owner === 'code' ? 'the dashboard deployed from code' : 'the dashboard a project admin arranged in the Studio'
   const sections = def.sections.map((s) => {
     const head = [`      key: ${js(s.key, 0)},`, ...(s.title ? [`      title: ${js(s.title, 0)},`] : [])]

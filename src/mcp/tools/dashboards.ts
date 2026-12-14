@@ -2,8 +2,9 @@
 // src/server/routes/dashboards.ts in-process, so the routes' checks decide: the project dashboard as the credential in
 // that project, an organization dashboard as its organization principal, the instance dashboard as the superadmin's
 // personal agent token. Both tools only read; a project admin arranges the project dashboard with update_settings
-// section "dashboard" (TES-725).
-import { ANN, type ToolHints } from '../registry.ts'
+// section "dashboard" (TES-725). TES-817: list_dashboard_templates and apply_dashboard_template start the project
+// dashboard from a template built for the project's purpose (src/dashboards/templates.ts).
+import { ANN, registerToolProvider, type Tool, type ToolHints } from '../registry.ts'
 import { callApi, type ApiCall } from '../dispatch.ts'
 import type { Principal } from '../../auth/permissions.ts'
 import { registerScopedTools, scopeOf, scopeProp, projectOf, instanceAs, organizationAs, organizationIdOf, organizationIdProp, type ScopeEnv, type ScopedTool } from './_scope.ts'
@@ -55,3 +56,30 @@ registerScopedTools((env): ScopedTool[] => [
     },
   },
 ])
+
+// TES-817: starting dashboards by purpose. Project tools: they run the project routes as this credential, so only
+// project admins list and apply templates (403 for anyone else).
+registerToolProvider((tc): Tool[] => {
+  const base = `/v1/dashboards/project/${enc(tc.project.id)}/templates`
+  const call = (req: ApiCall) => callApi(tc.app, tc.access.principal, req)
+  const template = { type: 'string', description: 'website, workspace, knowledge, leads or default' }
+  return [
+    {
+      name: 'list_dashboard_templates', toolset: 'analytics', perm: 'admin', title: 'List dashboard templates', group: 'dashboards', annotations: ann('List dashboard templates', ANN.read),
+      description: 'Project admins: the project\'s purposes { primary, purposes [{ id, score, signals }] } and each template built for it: { id, title, recommended, applicable, definition { sections }, skipped [{ widget, reason }] }. ' +
+        'An unarranged project shows its recommended template. Apply with apply_dashboard_template.',
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      run: () => call({ method: 'GET', path: base }),
+    },
+    {
+      name: 'apply_dashboard_template', toolset: 'analytics', perm: 'admin', title: 'Apply a dashboard template', group: 'settings', annotations: ann('Apply a dashboard template', ANN.destructive),
+      description: 'Dry-run first and show the changes. Mode replace (default) makes the template the project dashboard; append adds its sections below, without widgets already placed. Answers { definition, changes, skipped }. ' +
+        'Errors: 404 unknown_dashboard_template, 400 template_not_applicable, 409 dashboard_managed_in_code (then call_api GET /v1/dashboards/project/<project>/templates/<template>/code).',
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: ['template'],
+        properties: { template, mode: { type: 'string', enum: ['replace', 'append'] }, dryRun: { type: 'boolean', description: 'Save nothing' } },
+      },
+      run: (a) => call({ method: 'POST', path: `${base}/${enc(String(a.template))}/apply`, body: { ...(a.mode ? { mode: a.mode } : {}), ...(a.dryRun ? { dryRun: true } : {}) } }),
+    },
+  ]
+})

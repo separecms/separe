@@ -7,6 +7,7 @@ import { ActivityWidget, ApiWidget, GettingStartedWidget, SubmissionsWidget, Pub
 import { QuickLinksWidget } from '@/screens/dashboard/quick-links'
 import { QueryWidget, TextWidget, ViewWidget } from '@/screens/dashboard/data-widgets'
 import { BackupsWidget, HealthWidget } from '@/screens/dashboard/admin-widgets'
+import { AgentActivityWidget, CommentsForYouWidget, ContentStatsWidget, KnowledgeWidget, SiteStatusWidget, UpcomingWidget } from '@/screens/dashboard/purpose-widgets'
 import { OrgActivityWidget, OrgAttentionWidget, OrgProjectsWidget, OrgUsageWidget } from '@/screens/organizations/home-widgets'
 import { InstanceBackupsWidget, InstanceHealthWidget, InstanceServerSetupWidget, StorageWidget, UpdatesWidget } from '@/screens/instance/dashboard-widgets'
 
@@ -36,6 +37,13 @@ export const widgetComponents: { [S in DashboardScope]: Record<string, WidgetCom
     health: HealthWidget,
     backups: BackupsWidget,
     'webhook-deliveries': WebhookDeliveriesWidget,
+    // TES-817: the widgets of the purpose templates (screens/dashboard/purpose-widgets.tsx).
+    'content-stats': ContentStatsWidget,
+    upcoming: UpcomingWidget,
+    'comments-for-you': CommentsForYouWidget,
+    'site-status': SiteStatusWidget,
+    knowledge: KnowledgeWidget,
+    'agent-activity': AgentActivityWidget,
     // TES-725: the generic widgets a project admin places (screens/dashboard/data-widgets.tsx).
     view: ViewWidget,
     query: QueryWidget,

@@ -51,6 +51,7 @@ const RECORDED: [RegExp, string][] = [
   // TES-725: the project dashboard's definition (src/dashboards/service.ts).
   [/^(PUT|PATCH) \/v1\/dashboards\/:scope\/:id\/definition$/, "'dashboard.updated'"], [/^DELETE \/v1\/dashboards\/:scope\/:id\/definition$/, "'dashboard.reset'"],
   [/^PUT \/v1\/dashboards\/:scope\/:id\/owner$/, "'dashboard.owner_changed'"], // TES-725 (0.135)
+  [/^POST \/v1\/dashboards\/:scope\/:id\/templates\/:template\/apply$/, "'dashboard.updated'"], // TES-817: applying a template saves the definition
   // TES-561: preview links (src/preview-links/service.ts).
   [/^POST \/v1\/projects\/:pid\/preview-links$/, "'preview_link.created'"], [/^PATCH \/v1\/projects\/:pid\/preview-links\/:id$/, "'preview_link.updated'"],
   [/^(DELETE \/v1\/projects\/:pid\/preview-links\/:id|POST \/v1\/projects\/:pid\/preview-links\/revoke)$/, "'preview_link.revoked'"],
