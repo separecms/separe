@@ -365,13 +365,13 @@ A linked view can show the rows that belong to the page it sits in: the tasks of
 
 On any other field it answers `view_invalid`. A tree type's pages also filter by their **Parent page**: *Parent page is This page* lists the sub-pages of the page.
 
-Put `"@page"` in a shared view, and one view serves every page. In the demo, a task's `page` field points at its handbook page:
+Put `"@page"` in a shared view, and one view serves every page. In the demo, a backlog item's `page` field points at its handbook page:
 
 ```json
 {
-  "id": "page-tasks",
-  "type": "task",
-  "name": "Tasks of this page",
+  "id": "page-backlog",
+  "type": "backlogItem",
+  "name": "Backlog of this page",
   "kind": "board",
   "groupBy": "status",
   "filter": [{ "field": "page", "op": "==", "value": "@page" }]
@@ -384,7 +384,7 @@ Or keep the view general and give each block its own filter:
 {
   "_type": "databaseView",
   "_key": "k3",
-  "view": "all-tasks",
+  "view": "backlog-all",
   "filter": [{ "field": "page", "op": "==", "value": "@page" }],
   "sort": [{ "field": "due", "dir": "asc" }]
 }
@@ -409,7 +409,7 @@ The shape is checked when the page is saved (`type_mismatch` at the part; a text
 **Over HTTP.** The rows route takes the page, and the block's own filters, in its body ([HTTP API › Documents views](../../reference/http-api/datasets.md#documents-views)):
 
 ```bash
-curl -s -X POST "$SEPARE/v1/projects/$PROJECT/datasets/production/views/all-tasks/rows" \
+curl -s -X POST "$SEPARE/v1/projects/$PROJECT/datasets/production/views/backlog-all/rows" \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -669,8 +669,8 @@ A rejected view answers `view_invalid` with `details.path`, such as `filter[0].o
 ```text
 call_api { "method": "POST",
            "path": "/v1/projects/<project>/schema/types/handbook/computed-preview",
-           "body": { "field": "openTasks", "definition": { …the type with the new field… } } }
-→ { groq: "(count(*[_type == \"task\" && page._ref == ^._id …]))", returns: "number",
+           "body": { "field": "openItems", "definition": { …the type with the new field… } } }
+→ { groq: "(count(*[_type == \"backlogItem\" && page._ref == ^._id …]))", returns: "number",
     issues: [], value: 2,
     sample: { _id: "handbook-technical-seo", title: "Technical SEO checks" } }
 
@@ -678,7 +678,7 @@ upsert_type { "definition": { …the same type… }, "dryRun": true }
 
 query_view { "id": "open-work" }
 → { rows: [{ _id: "handbook-technical-seo",
-             values: { openTasks: 2, nextTaskDue: "2026-11-20", overdue: true, … } }, …] }
+             values: { openItems: 2, nextItemDue: "2026-11-20", overdue: true, … } }, …] }
 ```
 
 ### People in answers

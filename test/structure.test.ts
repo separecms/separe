@@ -111,7 +111,7 @@ test('defineStructure: the builder compiles to the same JSON as the seed structu
       S.documentTypeList('fieldShowcase').title('Field showcase').icon('sliders-horizontal'), // L2
     ])),
     S.documentTypeList('handbook').title('Editorial handbook').icon('book-open'), // 0.43 (TES-379)
-    S.documentTypeList('task').title('Handbook tasks').icon('square-check'), // TES-482 (N2)
+    S.documentTypeList('backlogItem').title('Handbook backlog').icon('square-check'), // TES-482 (N2), TES-828
     S.documentTypeList('guide').title('User guide').icon('circle-help'), // 0.43 (TES-412)
     S.documentTypeList('policy').title('Policies').icon('scale'), // TES-684
     S.documentTypeList('pressRelease').title('Press releases').icon('megaphone'), // TES-559

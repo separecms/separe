@@ -38,7 +38,7 @@ The demo's **Editorial handbook** is a Notion-style type with everything this pa
 - **Properties** of many kinds: selects (**State**, **Team**, **Priority**), people (**Owner**, **Facilitator**), a multi-select (**Audience**), tags, dates, numbers, checkboxes, references (**Related pages**), a URL and a text. Pages leave the ones that do not apply empty: only the meeting notes have a **Meeting date**.
 - **Eight saved views**: **All pages**, **By state**, **Needs review**, **By team**, **Priorities**, **Meeting notes**, **Review timeline** and **Open work**.
 - **Five templates** ([Templates](notion-style-pages/templates.md#templates)): *Handbook page* (the type's default), *Meeting notes*, *Project brief* (with the child pages *Scope*, *Risks* and *Plan*), *Weekly report* and *Post brief*. The automation *Weekly editorial notes* (off) makes meeting notes every Monday.
-- **Tasks with rollups and a formula** ([Rollups and formulas](notion-style-pages/connected-pages.md#rollups-and-formulas)): the private type **Task** points at handbook pages. A page shows its **Tasks**, **Open tasks**, **Next task due** and **Overdue**. *Technical SEO checks* is overdue.
+- **A backlog with rollups and a formula** ([Rollups and formulas](notion-style-pages/connected-pages.md#rollups-and-formulas)): the private type **Backlog item** points at handbook pages. A page shows its **Backlog**, **Open items**, **Next item due** and **Overdue**. *Technical SEO checks* is overdue.
 - **Connected pages**: links between pages, mentions of a page and of an author in *Onboarding*, and **Related pages**, which shows on the other page as **Related from**. Open *Alt text* and look at **Backlinks**.
 - **Mentions of people**: the draft *Buddy system* mentions the editor and a developer ([Mentions of people](notion-style-pages/connected-pages.md#mentions-of-people)).
 - **Linked views**: *Review and approval* shows the blog's **Calendar** view in its text. *Meeting notes* lists the meetings under it with the block's own filter, **Parent page is This page** ([Linked views](notion-style-pages/database-views.md#linked-views)).
@@ -87,7 +87,7 @@ export const handbook = defineType({
     // Which fields show as properties, in this order.
     properties: [
       'state', 'owner', 'team', 'audience', 'tags', 'reviewedAt', 'reviewDue',
-      'related', 'relatedFrom', 'tasks', 'openTasks', 'nextTaskDue', 'overdue',
+      'related', 'relatedFrom', 'backlog', 'openItems', 'nextItemDue', 'overdue',
       /* … */
     ],
     icon: true,
@@ -118,13 +118,13 @@ export const handbook = defineType({
       of: [{ type: 'reference', to: [{ type: 'handbook' }] }],
       inverse: { name: 'relatedFrom', title: 'Related from' },
     }),
-    // Computed from the page's tasks. A task's `page` field has
-    // inverse: { name: 'tasks' }. Nothing is stored.
+    // Computed from the page's backlog items. An item's `page` field has
+    // inverse: { name: 'backlog' }. Nothing is stored.
     defineField({
-      name: 'openTasks',
+      name: 'openItems',
       type: 'rollup',
-      title: 'Open tasks',
-      options: { relation: 'tasks', calc: 'count', where: 'status != "done"' },
+      title: 'Open items',
+      options: { relation: 'backlog', calc: 'count', where: 'status != "done"' },
     }),
     // … more properties and two more computed fields
     defineField({ name: 'body', type: 'array', of: handbookBlocks }),

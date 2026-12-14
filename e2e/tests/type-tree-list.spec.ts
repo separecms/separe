@@ -18,7 +18,7 @@ test('SEO › Content types: grouped like Content, with summaries; private group
   await expect(list.locator('li[data-type="post"]')).toBeVisible()
   expect(await outline(list)).toEqual([
     'siteSettings', 'page', '[Content collections]', 'post', 'author', 'category', '§Taxonomies', 'topic', 'country', 'fieldShowcase',
-    'handbook', 'task', 'guide', 'policy', 'pressRelease', '[Other types]', // TES-826: the forms are not in Content
+    'handbook', 'backlogItem', 'guide', 'policy', 'pressRelease', '[Other types]', // TES-826: the forms are not in Content
   ])
   // Structure titles and icons, the type title and name as secondary text.
   await expect(list.getByTestId('seo-applies-post')).toContainText('Blog posts')
@@ -84,7 +84,7 @@ test('SEO › Sitemap and Share images: the same grouping', async ({ page }) => 
   await expect(og.getByTestId('og-type-post')).toBeVisible()
   expect(await outline(og)).toEqual([
     'siteSettings', 'page', '[Content collections]', 'post', 'author', 'category', '§Taxonomies', 'topic', 'country', 'fieldShowcase',
-    'handbook', 'task', 'guide', 'policy', 'pressRelease', '[Other types]', // TES-826: the forms are not in Content
+    'handbook', 'backlogItem', 'guide', 'policy', 'pressRelease', '[Other types]', // TES-826: the forms are not in Content
   ])
   await expect(og.locator('[data-group="g:collections"]').getByTestId('type-tree-summary').first()).toHaveText(/\d of 6 get cards/)
   const other = og.locator('[data-group="other"]')

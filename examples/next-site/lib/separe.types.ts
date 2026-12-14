@@ -708,11 +708,11 @@ export interface Handbook extends DocumentBase {
   icon?: string
   /** A wide image across the top of the page. */
   cover?: SepareImage
-  /** Computed (rollup → number): not stored; project it with its GROQ expression: (count(*[_type == "task" && page._ref == ^._id && defined(_id) && _template != true && (status != "done")])) */
-  readonly openTasks?: number | null
-  /** Computed (rollup → date): not stored; project it with its GROQ expression: ((*[_type == "task" && page._ref == ^._id && defined(_id) && _template != true && (status != "done")][defined(due)] | order(due asc))[0].due) */
-  readonly nextTaskDue?: string | null
-  /** Computed (formula → boolean): not stored; project it with its GROQ expression: (@{..., "nextTaskDue": (*[_type == "task" && page._ref == ^._id && defined(_id) && _template != true && status != "done"][defined(due)] | order(due asc))[0].due}{"overdue": defined(nextTaskDue) && nextTaskDue < string::split(separe::now(), "T")[0]}.overdue) */
+  /** Computed (rollup → number): not stored; project it with its GROQ expression: (count(*[_type == "backlogItem" && page._ref == ^._id && defined(_id) && _template != true && (status != "done")])) */
+  readonly openItems?: number | null
+  /** Computed (rollup → date): not stored; project it with its GROQ expression: ((*[_type == "backlogItem" && page._ref == ^._id && defined(_id) && _template != true && (status != "done")][defined(due)] | order(due asc))[0].due) */
+  readonly nextItemDue?: string | null
+  /** Computed (formula → boolean): not stored; project it with its GROQ expression: (@{..., "nextItemDue": (*[_type == "backlogItem" && page._ref == ^._id && defined(_id) && _template != true && status != "done"][defined(due)] | order(due asc))[0].due}{"overdue": defined(nextItemDue) && nextItemDue < string::split(separe::now(), "T")[0]}.overdue) */
   readonly overdue?: boolean | null
 }
 
@@ -720,13 +720,13 @@ export interface Handbook extends DocumentBase {
 export interface HandbookInverse {
   /** *[_type == "handbook" && ^._id in related[]._ref] */
   relatedFrom: Handbook[]
-  /** *[_type == "task" && page._ref == ^._id] */
-  tasks: Task[]
+  /** *[_type == "backlogItem" && page._ref == ^._id] */
+  backlog: BacklogItem[]
 }
 
-/** Work on the editorial handbook. Each task belongs to a handbook page. Private: the team reads it, the websites never do. */
-export interface Task extends DocumentBase {
-  _type: "task"
+/** Work on the editorial handbook. Each backlog item belongs to a handbook page. Private: the team reads it, the websites never do. */
+export interface BacklogItem extends DocumentBase {
+  _type: "backlogItem"
   title: string
   status?: "todo" | "doing" | "done"
   assignee?: SepareUserRef
@@ -855,7 +855,7 @@ export interface KitPricingTable {
   } & { _type: "kitPlan"; _key: string })>
 }
 
-export type AllDocuments = SiteSettings | Author | Topic | Country | Category | Post | Page | Contact | Consultation | MetrologyOrder | Newsletter | JobApplication | EventRegistration | QuoteRequest | FieldShowcase | Handbook | Task | Snippet | Guide | Policy | PressRelease
+export type AllDocuments = SiteSettings | Author | Topic | Country | Category | Post | Page | Contact | Consultation | MetrologyOrder | Newsletter | JobApplication | EventRegistration | QuoteRequest | FieldShowcase | Handbook | BacklogItem | Snippet | Guide | Policy | PressRelease
 export type DocumentType = AllDocuments['_type']
 
 /** A public profile (the profiles module): what `->` on a user field and `client.profiles` return. */

@@ -114,7 +114,7 @@ test('0.54 (TES-443, TES-448, TES-449): the handbook shows every Notion-style fe
   assert.equal(handbook.editor?.mode, 'document')
   // TES-482: the computed "Related from" (the other side of `related`) sits after it; it is not a stored field.
   // TES-482 (N2): then the tasks of the page (the other side of a task's `page`), two rollups over them and a formula.
-  assert.deepEqual(handbook.editor?.properties, [...PROPS.slice(0, 10), 'relatedFrom', 'tasks', 'openTasks', 'nextTaskDue', 'overdue', ...PROPS.slice(10), ...MEETING])
+  assert.deepEqual(handbook.editor?.properties, [...PROPS.slice(0, 10), 'relatedFrom', 'backlog', 'openItems', 'nextItemDue', 'overdue', ...PROPS.slice(10), ...MEETING])
   assert.deepEqual(handbook.fields.find((f) => f.name === 'relatedFrom')?.from, { type: 'handbook', path: 'related', multiple: true })
   const field = (n: string) => handbook.fields.find((f) => f.name === n)!
   assert.deepEqual(PROPS.map((n) => field(n).type), ['string', 'user', 'string', 'array', 'array', 'date', 'date', 'number', 'boolean', 'array', 'url', 'text'])

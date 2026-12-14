@@ -431,32 +431,32 @@ A page can show values computed from other documents and from its own fields. Bo
 - **`formula`**: a GROQ-lite expression over the page's own fields. For example, whether a project is overdue.
 
 ```ts
-// On the handbook type. A task's `page` field has inverse: { name: 'tasks' },
-// so each page has "Tasks".
+// On the handbook type. A backlog item's `page` field has inverse: { name: 'backlog' },
+// so each page has "Backlog".
 defineField({
-  name: 'openTasks',
+  name: 'openItems',
   type: 'rollup',
-  title: 'Open tasks',
-  options: { relation: 'tasks', calc: 'count', where: 'status != "done"' },
+  title: 'Open items',
+  options: { relation: 'backlog', calc: 'count', where: 'status != "done"' },
 }),
 defineField({
-  name: 'nextTaskDue',
+  name: 'nextItemDue',
   type: 'rollup',
-  title: 'Next task due',
-  options: { relation: 'tasks', property: 'due', calc: 'earliest', where: 'status != "done"' },
+  title: 'Next item due',
+  options: { relation: 'backlog', property: 'due', calc: 'earliest', where: 'status != "done"' },
 }),
 defineField({
   name: 'overdue',
   type: 'formula',
   title: 'Overdue',
   options: {
-    expression: 'defined(nextTaskDue) && nextTaskDue < string::split(now(), "T")[0]',
+    expression: 'defined(nextItemDue) && nextItemDue < string::split(now(), "T")[0]',
     returns: 'boolean',
   },
 }),
 ```
 
-In the demo, open *Technical SEO checks* in the handbook: **Open tasks** is 2 and **Overdue** is on. The view **Open work** lists the pages with open tasks, the earliest due date first.
+In the demo, open *Technical SEO checks* in the handbook: **Open items** is 2 and **Overdue** is on. The view **Open work** lists the pages with open backlog items, the earliest due date first.
 
 ### Rollups
 
@@ -495,10 +495,10 @@ A formula takes two options:
 A formula can name the type's rollups, other formulas and inverse relations:
 
 ```groq
-openTasks > 0 && due < now()
-title + " (" + string(openTasks) + " open)"
-count(tasks)
-select(openTasks == 0 => "Done", openTasks < 3 => "Almost", "Busy")
+openItems > 0 && due < now()
+title + " (" + string(openItems) + " open)"
+count(backlog)
+select(openItems == 0 => "Done", openItems < 3 => "Almost", "Busy")
 ```
 
 Useful functions: `defined()`, `coalesce()`, `select()`, `count()`, `round()`, `now()`, `dateTime()`, `lower()`, `upper()`, `string()`, `string::split()`, `string::startsWith()`, `array::join()`, `math::sum()` and the other `math::` functions.
@@ -513,8 +513,8 @@ Limits:
 A formula that names another formula, a rollup or an inverse relation reads it once, however often it names it. The compiled `groq` binds each one in a projection of the page, then computes the formula over it:
 
 ```text
-(@{..., "openTasks": count(*[_type == "task" && page._ref == ^._id && …])}
-  {"overdue": openTasks > 0 && due < separe::now()}.overdue)
+(@{..., "openItems": count(*[_type == "backlogItem" && page._ref == ^._id && …])}
+  {"overdue": openItems > 0 && due < separe::now()}.overdue)
 ```
 
 - The value is the same as with each expression written out where it is named.
@@ -567,12 +567,12 @@ The field in the answer:
 
 ```json
 {
-  "name": "openTasks",
+  "name": "openItems",
   "type": "rollup",
   "readOnly": true,
   "returns": "number",
-  "options": { "relation": "tasks", "calc": "count", "where": "status != \"done\"" },
-  "groq": "(count(*[_type == \"task\" && page._ref == ^._id && defined(_id) && _template != true && (status != \"done\")]))"
+  "options": { "relation": "backlog", "calc": "count", "where": "status != \"done\"" },
+  "groq": "(count(*[_type == \"backlogItem\" && page._ref == ^._id && defined(_id) && _template != true && (status != \"done\")]))"
 }
 ```
 
@@ -581,12 +581,12 @@ The query that projects it:
 ```groq
 *[_type == "handbook"]{
   title,
-  "openTasks": (count(*[_type == "task" && page._ref == ^._id && defined(_id)
+  "openItems": (count(*[_type == "backlogItem" && page._ref == ^._id && defined(_id)
     && _template != true && (status != "done")]))
 }
 ```
 
-`separe typegen` writes the fields as read-only, optional values (`readonly openTasks?: number | null`) ([TypeScript types](../typescript.md)).
+`separe typegen` writes the fields as read-only, optional values (`readonly openItems?: number | null`) ([TypeScript types](../typescript.md)).
 
 ### Who sees what
 
@@ -598,7 +598,7 @@ A rollup counts only what the reader may read. Its expression always runs inside
 - only documents of the dataset being read count;
 - [templates](templates.md#templates) never count.
 
-So the same page can show 3 open tasks to an editor and 1 to a read token.
+So the same page can show 3 open items to an editor and 1 to a read token.
 
 The public schema (`schema.json`, `llms.txt`) leaves out every rollup and formula that can read a private type, so anonymous readers never learn the private type's field names. That covers:
 
@@ -620,7 +620,7 @@ A broken rollup or formula is refused with `422 invalid_schema`. Each entry of `
 - **`formula_unknown_field`**: the expression names a field the type does not have.
 - **`formula_cycle`**: formulas name each other in a circle, such as `a → b → a`.
 - **`formula_returns_mismatch`**: the expression clearly gives another kind than `returns`, such as a comparison with `returns: "number"`.
-- **`computed_in_scope`**: a computed field is named where it is not computed: inside a filter or projection (`count(tasks[openTasks > 0])`), after `->` (`lead->openTasks`) or through `^` in `where`. Only the top level of a formula reads computed fields.
+- **`computed_in_scope`**: a computed field is named where it is not computed: inside a filter or projection (`count(backlog[openItems > 0])`), after `->` (`lead->openItems`) or through `^` in `where`. Only the top level of a formula reads computed fields.
 - **`computed_too_large`**: the compiled expression would be longer than 4,000 characters. A formula holds the expressions of everything it reads, each once ([Named formulas](#named-formulas)). Shorten them, or read fewer in one formula.
 - **`computed_field_invalid`**: anything else: a field inside an object, `localized`, `validation`, an unknown option or `returns` that is not one of the four.
 
