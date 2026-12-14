@@ -25,4 +25,5 @@ export const {
   SettingsChoices, SettingsFontPicker,
   AssetScopeChoice,
   authorsOf, authorshipField,
+  StatTile, StatGrid, ChangeBadge, Sparkline, BarList,
 } = M

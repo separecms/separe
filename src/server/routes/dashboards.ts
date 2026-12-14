@@ -10,6 +10,9 @@
 //   DELETE /v1/dashboards/project/:id/definition           back to the default dashboard (?dryRun=1; project admins)
 //   GET    /v1/dashboards/project/:id/definition/code      the definition as defineDashboard code (schema:write)
 //   PUT    /v1/dashboards/project/:id/owner                code or live { owner, dryRun? } (project admins)
+//   GET    /v1/dashboards/project/:id/templates            the project's purposes and each template built for it (project admins)
+//   POST   /v1/dashboards/project/:id/templates/:template/apply  { mode: replace | append, dryRun? } (project admins)
+//   GET    /v1/dashboards/project/:id/templates/:template/code   the template as defineDashboard code (schema:write)
 // TES-725 (0.135): a dashboard deployed from code (`dashboard` in separe.config.ts, POST /v1/projects/:pid/schema/deploy)
 // is owned by code: the write routes answer 409 dashboard_managed_in_code until an admin hands it back with …/owner.
 // Who: the instance dashboard is the superadmin's; an organization dashboard anyone who can see the organization; a
@@ -121,6 +124,24 @@ export function registerDashboards(http: Http, app: App, h: Helpers) {
     const b = await h.body(c)
     if (!isObj(b)) throw badRequest('The body is { "owner": "code" | "live", "dryRun"?: true }', undefined, 'PUT …/owner { "owner": "live", "dryRun": true }')
     return c.json(svc.setOwner(place, b.owner, { dryRun: b.dryRun === true || h.bool(c.req.query('dryRun')) }))
+  })
+  // TES-817: starting dashboards by purpose (src/dashboards/templates.ts), each built for this project.
+  http.get('/v1/dashboards/:scope/:id/templates', (c) => {
+    const place = adminPlace(c)
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(svc.templates(place))
+  })
+  http.post('/v1/dashboards/:scope/:id/templates/:template/apply', async (c) => {
+    const place = adminPlace(c)
+    const b = await h.body(c)
+    const body = isObj(b) ? b : {}
+    return c.json(svc.applyTemplate(place, c.req.param('template'), { mode: body.mode, dryRun: body.dryRun === true || h.bool(c.req.query('dryRun')) }))
+  })
+  http.get('/v1/dashboards/:scope/:id/templates/:template/code', (c) => {
+    const place = placeOf(c)
+    if (place.scope === 'project') h.need(place.projectAccess!, 'schema:write')
+    c.header('Cache-Control', 'private, no-store')
+    return c.text(svc.templateCode(place, c.req.param('template')), 200, { 'content-type': 'text/plain; charset=utf-8' })
   })
   http.get('/v1/dashboards/:scope/:id/widgets/:widget/data', async (c) => {
     const place = placeOf(c)

@@ -57,8 +57,8 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   await expect(grid(page).getByRole('heading', { level: 2, name: 'Blog' })).toBeVisible()
   await expect(grid(page).getByRole('heading', { level: 2, name: 'Site health' })).toBeVisible()
   const order = (await widgets(page)).filter((id) => !SOMETIMES.has(id))
-  expect(order).toEqual(['recently-edited', 'text', 'submissions', 'query', 'query', 'query', 'query', 'query', 'view',
-    'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'seo-insights.search', 'geo.ai-visibility'])
+  expect(order).toEqual(['recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'content-stats', 'query', 'query', 'query', 'query', 'query', 'view',
+    'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'site-status', 'agent-activity', 'seo.score', 'seo-insights.search', 'geo.ai-visibility', 'knowledge'])
   await expect(page.getByTestId('dashboard-quick-links')).toHaveCount(0) // TES-801: off by default
 
   // Defined in code: no Edit dashboard, a notice that says where to change it. The header names the project; Content
@@ -82,13 +82,13 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
 
   // Submissions is compact: the number of new submissions, at most three forms, the rest behind one link.
   const submissions = page.getByTestId('dashboard-leads')
-  await expect(submissions.getByTestId('dashboard-new-leads')).toHaveText(/^\d+\s*new submissions?$/)
+  await expect(submissions.getByTestId('dashboard-new-leads')).toContainText(/New submissions?\s*\d+/)
   await expect(submissions.getByRole('link', { name: 'Open Submissions' })).toHaveAttribute('href', /\/production\/submissions$/)
   await expect(submissions.locator('li a[href*="/submissions/"]')).toHaveCount(3)
 
   // Blog: the saved views of posts as numbers, a chart, a list and a table, and the calendar view itself.
   const query = (title: string) => page.getByTestId('dashboard-query').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
-  await expect(query('Posts').getByTestId('dashboard-query-number')).toHaveText(/^\d+\s*(documents?|pages?)$/)
+  await expect(query('Posts').getByTestId('dashboard-query-number')).toHaveText(/^(Documents?|Pages?)\s*\d+$/)
   await expect(query('Posts').getByRole('link', { name: 'Open' })).toHaveAttribute('href', /\/production\/content\/post\?view=all-posts$/)
   await expect(query('Posts per category').getByTestId('dashboard-query-chart').locator('li').first()).toBeVisible()
   await expect(query('Reading list').getByTestId('dashboard-query-list').getByRole('link').first()).toHaveAttribute('href', /\/production\/content\/post\//)
@@ -106,6 +106,17 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   await expect(page.getByTestId('dashboard-webhook-deliveries').getByText('failed · 404')).toBeVisible()
   await expect(page.getByTestId('seo-score')).toContainText(/average of \d+ pages?/)
   await expect(page.getByTestId('ai-visibility')).toContainText('Citation readiness')
+  // TES-817: the purpose widgets: Content at a glance (a stat tile per type), Coming up, Comments for you, the
+  // website, the agents' runs and the knowledge bases. On an arranged dashboard the publish blockers keep their card.
+  const stats = page.getByTestId('dashboard-content-stats')
+  await expect(stats.getByTestId('dashboard-content-stat')).toHaveCount(3)
+  await expect(stats.getByTestId('dashboard-content-stat').first()).toContainText(/Blog post\s*\d+/)
+  await expect(page.getByTestId('dashboard-upcoming').getByRole('heading', { name: 'Coming up' })).toBeVisible()
+  await expect(page.getByTestId('dashboard-comments-for-you').getByRole('heading', { name: 'Comments for you' })).toBeVisible()
+  await expect(page.getByTestId('dashboard-site-status-body')).toContainText('Last publish')
+  await expect(page.getByTestId('dashboard-agent-activity-body')).toContainText('Waiting for you')
+  await expect(page.getByTestId('dashboard-knowledge-base').first()).toContainText(/\d+/)
+  await expect(page.getByTestId('dashboard-blockers')).toBeVisible()
 
   // Widths: halves and a full-width calendar on a desktop; one column on a phone.
   const [a, b, c] = [await cell(page, 'text'), await cell(page, 'recently-edited'), await cell(page, 'submissions')]
@@ -178,7 +189,9 @@ test('role-aware: an editor sees the same sections without the technical widgets
     await mira.goto(DASHBOARD)
     await expect(mira.getByTestId('dashboard-recent').getByRole('link').first()).toBeVisible()
     const order = (await widgets(mira)).filter((id) => !SOMETIMES.has(id))
-    expect(order).toEqual(['recently-edited', 'text', 'submissions', 'query', 'query', 'query', 'query', 'query', 'view', 'seo.score', 'seo-insights.search', 'geo.ai-visibility'])
+    expect(order).toEqual(['recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'content-stats', 'query', 'query', 'query', 'query', 'query', 'view',
+      'site-status', 'agent-activity', 'seo.score', 'seo-insights.search', 'geo.ai-visibility', 'knowledge'])
+    await expect(mira.getByTestId('dashboard-site-status-body')).not.toContainText('Last deploy hook') // deliveries are for admins
     await expect(grid(mira).getByRole('heading', { level: 2, name: 'Site health' })).toBeVisible()
     await expect(mira.getByTestId('dashboard-edit')).toHaveCount(0)
     await expect(mira.getByTestId('dashboard-owner')).toHaveCount(0) // where it is defined is for admins and developers
