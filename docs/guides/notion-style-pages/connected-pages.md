@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-14
 ---
 
 # Notion-style pages: links, mentions, rollups and synced blocks
