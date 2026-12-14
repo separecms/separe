@@ -25,7 +25,8 @@ export interface RunReport {
   separe: { version: string; commit: string | null }
   mode: 'real' | 'mock'
   models: { label: string; model: string }[]
-  /** The hard cap (USD) the run set as the project's AI budget, and what the server reported as spent. */
+  /** The hard cap (USD) the run set as the project's AI budget, and what the server reported as spent by the run (the
+   *  demo's seeded AI history left out). */
   budgetUsd: number; spentUsd: number
   /** Why the runner stopped before the end (the budget), or null. */
   stoppedEarly: string | null
@@ -84,7 +85,7 @@ export function markdownReport(r: RunReport, only?: string): string {
   out.push(`- Separe ${r.separe.version}${r.separe.commit ? ` (${r.separe.commit})` : ''}, ${r.mode === 'mock' ? 'the scripted stand-in model (no cost)' : 'real models'}`)
   out.push(`- ${r.startedAt} to ${r.finishedAt}`)
   for (const m of r.models.filter((x) => models.includes(x.label))) out.push(`- ${m.label}: \`${m.model}\``)
-  out.push(`- Budget ${usd(r.budgetUsd)}, spent ${usd(r.spentUsd)} (the server's count)${r.stoppedEarly ? `; **stopped early:** ${r.stoppedEarly}` : ''}`, '')
+  out.push(`- Budget ${usd(r.budgetUsd)}, spent ${usd(r.spentUsd)} (the server's count, this run only)${r.stoppedEarly ? `; **stopped early:** ${r.stoppedEarly}` : ''}`, '')
   out.push('## Summary', '', '| Model | Pass rate | Passed | Failed | Errors | Checks | Cost | Latency avg / p95 | Tool calls avg |', '|---|---|---|---|---|---|---|---|---|')
   for (const m of models) {
     const s = summarizeModel(r.results, m)

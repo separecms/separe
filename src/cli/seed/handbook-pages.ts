@@ -1435,23 +1435,23 @@ export const HANDBOOK_VIEWS: Record<string, ViewInput> = {
     filter: [{ field: 'meetingDate', op: 'defined' }], sort: [{ field: 'meetingDate', dir: 'desc' }] },
   // TES-522: each page's review period as a bar, from the last review to the next one.
   'review-timeline': { type: 'handbook', name: 'Review timeline', kind: 'timeline', date: 'reviewedAt', endDate: 'reviewDue', columns: ['owner', 'state'], sort: [{ field: 'reviewedAt', dir: 'asc' }] },
-  // TES-482 (N2): the pages with open tasks, filtered and sorted on computed properties (two rollups and a formula).
-  'open-work': { type: 'handbook', name: 'Open work', kind: 'table', columns: ['openTasks', 'nextTaskDue', 'overdue', 'owner'],
-    filter: [{ field: 'openTasks', op: '>', value: 0 }], sort: [{ field: 'nextTaskDue', dir: 'asc' }] },
-  // TES-482 (N2): the tasks themselves, on a board by status and in a table.
-  'task-board': { type: 'task', name: 'Board', kind: 'board', groupBy: 'status', columns: ['assignee', 'due', 'page'], sort: [{ field: 'due', dir: 'asc' }] },
-  'all-tasks': { type: 'task', name: 'All tasks', kind: 'table', columns: ['status', 'assignee', 'due', 'points', 'page'], sort: [{ field: 'due', dir: 'asc' }] },
+  // TES-482 (N2): the pages with open backlog items, filtered and sorted on computed properties (two rollups and a formula).
+  'open-work': { type: 'handbook', name: 'Open work', kind: 'table', columns: ['openItems', 'nextItemDue', 'overdue', 'owner'],
+    filter: [{ field: 'openItems', op: '>', value: 0 }], sort: [{ field: 'nextItemDue', dir: 'asc' }] },
+  // TES-482 (N2): the backlog items themselves, on a board by status and in a table.
+  'backlog-board': { type: 'backlogItem', name: 'Board', kind: 'board', groupBy: 'status', columns: ['assignee', 'due', 'page'], sort: [{ field: 'due', dir: 'asc' }] },
+  'backlog-all': { type: 'backlogItem', name: 'All items', kind: 'table', columns: ['status', 'assignee', 'due', 'points', 'page'], sort: [{ field: 'due', dir: 'asc' }] },
 }
 
-/** TES-482 (N2): a task of the handbook's small project tracker. `due` is days from the day of the seed (negative: past). */
-export interface HandbookTask { id: string; page: string; title: string; status: 'todo' | 'doing' | 'done'; assignee: HandbookPerson; due?: number; points: number; /** The task's notes, as Markdown. */ notes: string }
+/** TES-482 (N2): an item of the handbook's backlog, a small project tracker. `due` is days from the day of the seed (negative: past). */
+export interface BacklogItem { id: string; page: string; title: string; status: 'todo' | 'doing' | 'done'; assignee: HandbookPerson; due?: number; points: number; /** The item's notes, as Markdown. */ notes: string }
 
 /**
- * TES-482 (N2): the handbook's tasks. *Technical SEO checks* has an overdue task (its Overdue formula is on), *Internal
- * linking* has open tasks that are not due yet, *Alt text* has only done tasks (no open task), and *Publishing schedule*
- * has one task due yesterday.
+ * TES-482 (N2): the handbook's backlog. *Technical SEO checks* has an overdue item (its Overdue formula is on), *Internal
+ * linking* has open items that are not due yet, *Alt text* has only done items (no open item), and *Publishing schedule*
+ * has one item due yesterday. TES-828: "backlog items", not "tasks": Work › Tasks is the queue of what waits for a person.
  */
-export const HANDBOOK_TASKS: HandbookTask[] = [
+export const HANDBOOK_BACKLOG: BacklogItem[] = [
   { id: 'seo-redirects', page: 'technical-seo', title: 'Check the redirects of the autumn launch', status: 'todo', assignee: 'developer', due: -3, points: 3,
     notes: `## Why
 The autumn launch moved 14 guides to new addresses. An old address that answers 404 loses its visitors and its links.
@@ -1520,7 +1520,7 @@ Ten posts, 46 images. 31 had useful alt text, 9 repeated the caption, 6 had none
 - Marked four images as decorative.
 
 ## Follow-up
-The decorative images raised a question that the handbook did not answer. See the task about an example for decorative images.` },
+The decorative images raised a question that the handbook did not answer. See the backlog item about an example for decorative images.` },
   { id: 'alt-text-decorative', page: 'alt-text', title: 'Explain decorative images with an example', status: 'done', assignee: 'editor', points: 1,
     notes: `## What was added
 The *Alt text* page now has a short section with one example of each case.
@@ -1544,5 +1544,5 @@ The team is away from 24 December to 2 January. Two posts are scheduled for each
 Nothing that needs a same-day answer goes out in these two weeks.` },
 ]
 
-/** The document id of a handbook task. */
-export const taskId = (id: string) => `task-${id}`
+/** The document id of a handbook backlog item. */
+export const backlogId = (id: string) => `backlog-${id}`

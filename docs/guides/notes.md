@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Notes
@@ -44,7 +44,7 @@ Sign in as `demo@example.com` and open **Notes** in the sidebar (under **Work**)
 - *Moodboard for the spring redesign* has two pictures. Its cover is one of them, a private file of the note.
 - *Acme Corp: kickoff call* has a cover from the media library and the client, the call date and a checkbox as properties.
 - *My priorities this week* is the demo admin's personal note, with an icon and a property.
-- The notebooks *Team*, *Clients* and *Personal* have icons.
+- The notebooks *Team*, *Clients* and *Scratchpad* have icons.
 - The editor Mira has a personal note too. You do not see it, as an admin either.
 
 ## Write a note
@@ -133,7 +133,7 @@ A notebook groups notes by team, client or topic. A note belongs to one notebook
 - Edit (name and icon) or delete a notebook with **⋯** next to the notebook row.
 - Deleting a notebook keeps its notes. They have no notebook then.
 
-Everyone who uses notes sees every notebook. A notebook named *Personal* is only a name: who reads a note is the note's own setting.
+Everyone who uses notes sees every notebook. A notebook's name says nothing about who reads its notes: that is each note's own setting.
 
 ## Personal and shared notes
 

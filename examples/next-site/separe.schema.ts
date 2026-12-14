@@ -691,7 +691,7 @@ export const handbook = defineType({
   // 0.54: Notion-style pages (cover, emoji icon, properties, table and board views). Every property is a field.
   editor: {
     mode: 'document',
-    properties: ['state', 'owner', 'team', 'audience', 'tags', 'reviewedAt', 'reviewDue', 'readingTime', 'confidential', 'related', 'relatedFrom', 'tasks', 'openTasks', 'nextTaskDue', 'overdue', 'sourceUrl', 'summary',
+    properties: ['state', 'owner', 'team', 'audience', 'tags', 'reviewedAt', 'reviewDue', 'readingTime', 'confidential', 'related', 'relatedFrom', 'backlog', 'openItems', 'nextItemDue', 'overdue', 'sourceUrl', 'summary',
       'priority', 'meetingDate', 'meetingType', 'facilitator', 'decisions', 'actionItemsDone'],
     icon: true,
     cover: true,
@@ -733,21 +733,21 @@ export const handbook = defineType({
     defineField({ name: 'facilitator', type: 'user', title: 'Facilitator' }),
     defineField({ name: 'decisions', type: 'number', title: 'Decisions' }),
     defineField({ name: 'actionItemsDone', type: 'boolean', title: 'Action items done' }),
-    // Computed properties over the page's tasks (a task's `page` shows here as "Tasks"): nothing is stored.
-    defineField({ name: 'openTasks', type: 'rollup', title: 'Open tasks', description: 'Tasks of this page that are not done.', options: { relation: 'tasks', calc: 'count', where: 'status != "done"' } }),
-    defineField({ name: 'nextTaskDue', type: 'rollup', title: 'Next task due', description: 'The earliest due date of the open tasks.', options: { relation: 'tasks', property: 'due', calc: 'earliest', where: 'status != "done"' } }),
-    defineField({ name: 'overdue', type: 'formula', title: 'Overdue', description: 'An open task is past its due date.', options: { expression: 'defined(nextTaskDue) && nextTaskDue < string::split(now(), "T")[0]', returns: 'boolean' } }),
+    // Computed properties over the page's backlog items (an item's `page` shows here as "Backlog"): nothing is stored.
+    defineField({ name: 'openItems', type: 'rollup', title: 'Open items', description: 'Backlog items of this page that are not done.', options: { relation: 'backlog', calc: 'count', where: 'status != "done"' } }),
+    defineField({ name: 'nextItemDue', type: 'rollup', title: 'Next item due', description: 'The earliest due date of the open backlog items.', options: { relation: 'backlog', property: 'due', calc: 'earliest', where: 'status != "done"' } }),
+    defineField({ name: 'overdue', type: 'formula', title: 'Overdue', description: 'An open backlog item is past its due date.', options: { expression: 'defined(nextItemDue) && nextItemDue < string::split(now(), "T")[0]', returns: 'boolean' } }),
     defineField({ name: 'body', type: 'array', of: handbookBlocks }),
   ],
 })
 
-// The handbook's tasks, a small project tracker. Each task belongs to a handbook page. Private, like the handbook.
-export const task = defineType({
-  name: 'task',
+// The handbook's backlog, a small project tracker. Each item belongs to a handbook page. Private, like the handbook.
+export const backlogItem = defineType({
+  name: 'backlogItem',
   type: 'document',
-  title: 'Task',
+  title: 'Backlog item',
   icon: 'square-check',
-  description: 'Work on the editorial handbook. Each task belongs to a handbook page. Private: the team reads it, the websites never do.',
+  description: 'Work on the editorial handbook. Each backlog item belongs to a handbook page. Private: the team reads it, the websites never do.',
   visibility: 'private',
   editor: { mode: 'document', properties: ['status', 'assignee', 'due', 'points', 'page'] },
   fields: [
@@ -756,8 +756,8 @@ export const task = defineType({
     defineField({ name: 'assignee', type: 'user', title: 'Assignee' }),
     defineField({ name: 'due', type: 'date', title: 'Due' }),
     defineField({ name: 'points', type: 'number', title: 'Points', description: 'The effort, from 1 to 5.', validation: { min: 1, max: 5 } }),
-    defineField({ name: 'page', type: 'reference', title: 'Handbook page', to: [{ type: 'handbook' }], inverse: { name: 'tasks', title: 'Tasks' } }),
-    // The article blocks: an image, a gallery, a video, an embed, code, a table and a callout in a task's notes.
+    defineField({ name: 'page', type: 'reference', title: 'Handbook page', to: [{ type: 'handbook' }], inverse: { name: 'backlog', title: 'Backlog' } }),
+    // The article blocks: an image, a gallery, a video, an embed, code, a table and a callout in an item's notes.
     defineField({ name: 'notes', type: 'array', of: notionBlocks }),
   ],
 })
@@ -859,7 +859,7 @@ export default defineSchema([
   showcaseSeo,
   fieldShowcase,
   handbook,
-  task,
+  backlogItem,
   snippet,
   guide,
   policy,
