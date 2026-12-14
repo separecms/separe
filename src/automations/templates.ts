@@ -224,7 +224,7 @@ export function resolveParams(t: AutomationTemplate, env: ParamEnv, given: Recor
       case 'role': if (!inOptions(value)) bad(`${p.title}: one of ${ROLES.join(', ')}`); break
       case 'locale': if (options!.length && !inOptions(value)) bad(`${p.title}: one of the project's languages (${options!.map((o) => o.value).join(', ')})`); break
       case 'locales':
-        if (!Array.isArray(value) || !value.length) bad(`${p.title}: at least one language`, 'Add a second language to the project (Settings › Languages)')
+        if (!Array.isArray(value) || !value.length) bad(`${p.title}: at least one language`, 'Add a second language to the project (Settings › Languages & URLs)')
         else if (value.some((v) => !inOptions(v))) bad(`${p.title}: only the project's languages (${options!.map((o) => o.value).join(', ')})`)
         break
       case 'emails': if (!Array.isArray(value) || !value.length || value.length > 20 || !value.every(isEmail)) bad(`${p.title}: one to 20 email addresses`); break
