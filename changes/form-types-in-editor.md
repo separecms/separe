@@ -10,7 +10,7 @@ Summary:
 ### Changed
 - The editor of a form type: **Apply changes** (or **Add submission** for a new one) in place of Publish; no release picker, **Schedule…**, **Unpublish**, **Duplicate** (unless the person may add submissions), ✨ actions on the document or its fields, or saved AI actions and **Delegate** in ⌘K. Edits stay a draft until applied.
 - The sites picker (the globe in the editor header) shows only on website content: not on private types, and not on a type without a URL in a project that gives its types URLs (Settings › Languages & URLs).
-- The publish date field (`options.dates.published`) is not repeated in the form while the footer's date control shows it; a validation issue on it opens that control.
+- The publish date field (`options.dates.published`) is not repeated in the form while the footer's date control shows it; a validation issue on it opens that control. A release's version and a translation whose date is a synced copy keep it as a field.
 - Content lists: **New** for a form type shows only to project admins and only when the form has `studioCreate: true`.
 - The demo's Content structure leaves the seven forms to Submissions; the Next.js example's `separe.structure.ts` follows.
 
