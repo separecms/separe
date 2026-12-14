@@ -1,5 +1,5 @@
 // create → edit (autosave) → publish → history (the published revision opened five times) → restore
-import { test, expect, studio, uid, groq } from '../support/fixtures.ts'
+import { test, expect, studio, uid, groq, editorControl } from '../support/fixtures.ts'
 
 test('document lifecycle: create, autosave, publish, restore from history', async ({ page, api }) => {
   const first = uid('Author ')
@@ -32,7 +32,7 @@ test('document lifecycle: create, autosave, publish, restore from history', asyn
   // rev; opening a "publish" revision used to show "Revision not found" intermittently. Opened 5 times, then restored.
   const view = page.getByTestId('history-view')
   for (let i = 0; i < 5; i++) {
-    await page.getByRole('button', { name: 'History', exact: true }).click()
+    await editorControl(page, 'history') // TES-792: an item of the Document panels menu
     await view.locator('[data-testid="history-revision"][data-kind="publish"]:enabled').first().click()
     await expect(page.getByRole('button', { name: 'Restore this version' })).toBeVisible()
     if (i < 4) { await page.keyboard.press('Escape'); await expect(view).toHaveCount(0) } // Escape closes the History view

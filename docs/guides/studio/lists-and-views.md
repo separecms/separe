@@ -67,6 +67,8 @@ A type list opens wide from 1024 px: the view itself across the desk, the table 
 
 **New** in the header creates the document and opens it in the editor; the list moves to its pane beside it. The table's **New** row at the bottom stays for quick entry. It names the type, such as *Title of the new blog post*. A board's **New** row in each column does the same.
 
+A type with no documents yet shows **Create the first one**. When another dataset of the project has documents of the type, a note says how many and switches to it. A locked type shows a padlock next to its name.
+
 **Keyboard** in the wide list, as in the pane:
 
 - `J` and `K`, or `↑` and `↓`, move the focus between the rows of the table. The list stays wide.

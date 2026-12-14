@@ -45,6 +45,8 @@ test.afterAll(async () => {
 
 const at = (path = '') => `/admin/p/${PID}/production${path}`
 const peek = (page: Page) => page.getByTestId('peek-panel')
+// TES-822: the list in its pane beside a document (a type's list alone opens wide on desktop; content-screens.spec.ts
+// peeks there).
 const rowOf = (page: Page, title: string) => page.getByTestId('doc-list').locator('[data-peek-id]').filter({ hasText: title })
 /** The eye button of a row: shown while the pointer is on the row. */
 async function peekButton(row: Locator) {
@@ -52,7 +54,7 @@ async function peekButton(row: Locator) {
   return row.getByTestId('peek-button')
 }
 async function openList(page: Page) {
-  await page.goto(at('/content/post'))
+  await page.goto(at((page.viewportSize()?.width ?? 1440) >= 1024 ? '/content/post/alpha' : '/content/post'))
   await expect(page.getByTestId('doc-list').locator('[data-peek-id]')).toHaveCount(3)
 }
 const published = async (id: string) => {

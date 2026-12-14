@@ -2,6 +2,7 @@
 // form's 768 px plus a scrollbar); the list next to the editor stays while the editor keeps 600 px; every pane has a
 // collapse button, a strip expands on click or Enter, the editor header shows the collapsed list again, and the desk
 // never scrolls sideways (the owner's 1140 px screenshot pushed the editor off screen). Phone width: one pane at a time.
+// TES-793, TES-822: the structure panes left of a list fold into the breadcrumb (no pane, no strip); a crumb shows one.
 import { test, expect, studio } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
@@ -33,6 +34,15 @@ async function desk(page: Page) {
 }
 const strip = (page: Page, title: string) => page.getByRole('button', { name: `Expand ${title}`, exact: true })
 const collapseButton = (page: Page, title: string) => page.getByRole('button', { name: `Collapse ${title}`, exact: true })
+const folded = (page: Page) => page.locator('[data-desk-pane][data-folded]')
+const crumb = (page: Page, title: string) => page.getByTestId('structure-crumb').filter({ hasText: title })
+/** Shows or hides a folded pane from its crumb; a narrow breadcrumb keeps the middle crumbs in "Show N more levels". */
+async function toggleCrumb(page: Page, title: string) {
+  const c = crumb(page, title)
+  if (await c.isVisible()) return c.click()
+  await page.getByRole('button', { name: /^Show \d+ more levels?$/ }).click()
+  await page.getByRole('menuitem', { name: new RegExp(`^(Hide )?${title}$`) }).click()
+}
 
 test.describe('desktop', () => {
   test.skip(() => isMobile(), 'desktop layout')
@@ -44,10 +54,11 @@ test.describe('desktop', () => {
     expect(d.scrolls).toBe(false)
     expect(d.editorRight).toBeLessThanOrEqual(d.windowWidth)
     expect(d.editorWidth).toBeGreaterThanOrEqual(EDITOR_TARGET)
-    for (const title of ['Content', 'Content collections', 'Blog posts']) await expect(strip(page, title)).toBeVisible()
+    await expect(folded(page)).toHaveCount(2) // Content and Content collections, in the breadcrumb
+    await expect(strip(page, 'Blog posts')).toBeVisible()
     // The editor header shows the collapsed list again; the editor keeps at least its minimum and nothing scrolls.
     await page.getByRole('button', { name: 'Show Blog posts' }).click()
-    await expect(page.getByRole('textbox', { name: 'Search documents' })).toBeVisible()
+    await expect(page.getByTestId('desk-list').getByRole('textbox', { name: 'Search documents' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Show Blog posts' })).toHaveCount(0)
     await expect(collapseButton(page, 'Blog posts')).toBeFocused()
     const shown = await desk(page)
@@ -56,17 +67,17 @@ test.describe('desktop', () => {
     // Opening another document in the same list keeps the list open.
     await page.getByRole('link', { name: /Readable type for long articles/ }).first().click()
     await expect(page.getByTestId('editor-title')).toHaveText('Readable type for long articles')
-    await expect(page.getByRole('textbox', { name: 'Search documents' })).toBeVisible()
+    await expect(page.getByTestId('desk-list').getByRole('textbox', { name: 'Search documents' })).toBeVisible()
   })
 
-  test('1714 px: only the oldest pane collapses; the list next to the editor stays', async ({ page }) => {
+  test('1714 px: the structure is folded, the list next to the editor stays, no strips', async ({ page }) => {
     await page.setViewportSize({ width: 1714, height: 1000 })
     await page.goto(studio(DOC))
     const d = await desk(page)
     expect(d.scrolls).toBe(false)
     expect(d.editorWidth).toBeGreaterThanOrEqual(EDITOR_TARGET)
-    await expect(strip(page, 'Content')).toBeVisible()
-    await expect(collapseButton(page, 'Content collections')).toBeVisible()
+    await expect(folded(page)).toHaveCount(2)
+    await expect(page.getByRole('button', { name: /^Expand / })).toHaveCount(0)
     await expect(collapseButton(page, 'Blog posts')).toBeVisible()
   })
 
@@ -79,18 +90,18 @@ test.describe('desktop', () => {
     await expect(collapseButton(page, 'Blog posts')).toBeVisible()
   })
 
-  test('expanding a collapsed pane: the others collapse around it and the editor keeps its minimum', async ({ page }) => {
+  test('a crumb shows a folded pane: the editor keeps its minimum and nothing scrolls', async ({ page }) => {
     await page.setViewportSize({ width: 1140, height: 900 })
     await page.goto(studio(DOC))
     await desk(page)
-    await strip(page, 'Content').click()
-    await expect(page.getByRole('navigation', { name: 'Content' })).toBeVisible()
-    await expect(collapseButton(page, 'Content')).toBeFocused()
+    await toggleCrumb(page, 'Content collections')
+    await expect(page.getByRole('navigation', { name: 'Content collections' })).toBeVisible()
     const d = await desk(page)
     expect(d.scrolls).toBe(false)
     expect(d.editorWidth).toBeGreaterThanOrEqual(EDITOR_MIN)
-    await expect(strip(page, 'Content collections')).toBeVisible()
-    await expect(strip(page, 'Blog posts')).toBeVisible()
+    await expect(folded(page)).toHaveCount(1) // Content stays in the breadcrumb
+    await toggleCrumb(page, 'Content collections')
+    await expect(page.getByRole('navigation', { name: 'Content collections' })).toHaveCount(0)
   })
 
   test('a plugin panel docked next to the form takes its room from the panes, and gives it back', async ({ page }) => {
@@ -98,7 +109,8 @@ test.describe('desktop', () => {
     await page.goto(studio(DOC))
     await desk(page)
     await expect(collapseButton(page, 'Blog posts')).toBeVisible()
-    await page.getByTestId('editor-toolbar').getByRole('button', { name: 'SEO insights', exact: true }).click()
+    await page.getByTestId('editor-panels-menu').click() // TES-792: plugin panels are items of the Document panels menu
+    await page.getByRole('menuitemcheckbox', { name: /^SEO insights/ }).click()
     await expect(page.getByRole('complementary', { name: 'SEO insights' })).toBeVisible()
     await expect(strip(page, 'Blog posts')).toBeVisible()
     const d = await desk(page)
@@ -112,17 +124,16 @@ test.describe('desktop', () => {
     await page.setViewportSize({ width: 2560, height: 1000 })
     await page.goto(studio(DOC))
     await desk(page)
-    await expect(collapseButton(page, 'Content')).toBeVisible() // everything fits at 2560 px
-    await collapseButton(page, 'Content collections').click()
-    await expect(strip(page, 'Content collections')).toBeFocused()
-    await expect(collapseButton(page, 'Content')).toBeVisible()
+    await expect(collapseButton(page, 'Blog posts')).toBeVisible() // everything fits at 2560 px
+    await collapseButton(page, 'Blog posts').click()
+    await expect(strip(page, 'Blog posts')).toBeFocused()
     await page.reload()
     await desk(page)
-    await expect(strip(page, 'Content collections')).toBeVisible()
-    await strip(page, 'Content collections').focus()
+    await expect(strip(page, 'Blog posts')).toBeVisible()
+    await strip(page, 'Blog posts').focus()
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('navigation', { name: 'Content collections' })).toBeVisible()
-    await expect(collapseButton(page, 'Content collections')).toBeFocused()
+    await expect(page.getByTestId('desk-list')).toBeVisible()
+    await expect(collapseButton(page, 'Blog posts')).toBeFocused()
   })
 })
 

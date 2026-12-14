@@ -227,10 +227,16 @@ test('Settings › AI: Instructions lists the project\'s; the persona from the a
       expect(await noScroll(page)).toBe(true)
       await page.keyboard.press('Escape')
       await page.goto(`/admin/p/${PID}/production/content/post`)
-      await page.getByTestId('doc-list-menu').click()
-      await page.getByRole('menuitem', { name: 'Select documents…' }).click()
+      // TES-822: the type's list opens wide; its table selects with the row checkboxes (the phone keeps the pane's menu).
       const bar = page.getByTestId('doc-selection-bar')
-      await page.getByTestId('doc-list').getByRole('checkbox').first().click()
+      if (isMobile) {
+        await page.getByTestId('list-menu').click()
+        await page.getByRole('menuitem', { name: 'Select documents…' }).click()
+        await page.getByTestId('doc-list').getByRole('checkbox').first().click()
+      } else {
+        await page.getByTestId('view-table').getByTestId('view-row').first().hover()
+        await page.getByTestId('view-table').getByTestId('select-row').first().click()
+      }
       await bar.getByTestId('bulk-actions').click()
       await expect(page.getByTestId('bulk-runAction')).toBeDisabled()
       await expect(page.getByTestId('bulk-actions-off')).toBeVisible()

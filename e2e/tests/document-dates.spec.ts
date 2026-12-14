@@ -128,31 +128,36 @@ test('list date filters: Last 7 days and a custom range narrow the list and surv
   const tag = uid('Datefilter')
   const recent = await createDoc(api, 'post', post(`${tag} recent`), { publish: true }) // publishedAt = now
   const old = await createDoc(api, 'post', post(`${tag} old`, { publishedAt: '2019-06-10T12:00:00Z' }), { publish: true })
-  await page.goto(studio('/content/post'))
-  const list = page.getByTestId('doc-list')
-  await page.getByRole('textbox', { name: 'Search documents' }).fill(tag)
+  // TES-822: the list in its pane beside a document (a type's list alone opens wide on desktop).
+  await page.goto(studio(`/content/post/${recent}`))
+  const desk = page.getByTestId('desk-list')
+  const list = desk.getByTestId('doc-list')
+  const search = desk.getByRole('textbox', { name: 'Search documents' })
+  await search.fill(tag)
   await expect(list.getByRole('link')).toHaveCount(2)
 
-  // TES-517: the date filter is a part of the list's one Filter panel.
-  await page.getByTestId('doc-filter').click()
+  // TES-824: the date filter is a dimension of the list's Filter.
+  await desk.getByTestId('add-filter').click()
+  await page.getByRole('option', { name: /^Date/ }).click()
   const panel = page.getByTestId('date-filter-panel')
   await expect(panel.getByTestId('date-filter-field')).toContainText('Published date')
   await panel.getByRole('radio', { name: 'Last 7 days' }).click()
   await expect(list.getByRole('link')).toHaveCount(1)
   await expect(list.getByRole('link', { name: new RegExp(`${tag} recent`) })).toBeVisible()
-  await expect(page.getByTestId('date-filter-chip')).toContainText('Published date · Last 7 days')
+  const chip = desk.getByTestId('filter-chip-date')
+  await expect(chip).toContainText('Published date · Last 7 days')
   await expect(page).toHaveURL(/[?&]date=publishedAt%3A7d/)
   await noOverflow(page)
 
-  // Survives a reload (the search box does not; the date filter keeps the old post out).
+  // Survives a reload with the search (both are in the URL); the date filter keeps the old post out.
   await page.reload()
-  await expect(page.getByTestId('date-filter-chip')).toContainText('Last 7 days')
+  await expect(chip).toContainText('Last 7 days')
+  await expect(search).toHaveValue(tag)
   await expect(list.getByRole('link', { name: new RegExp(`${tag} recent`) })).toBeVisible()
   await expect(list.getByRole('link', { name: new RegExp(`${tag} old`) })).toHaveCount(0)
 
-  // Custom range around the old post.
-  await page.getByRole('textbox', { name: 'Search documents' }).fill(tag)
-  await page.getByTestId('doc-filter').click()
+  // Custom range around the old post, from the chip.
+  await chip.getByRole('button', { name: /^Edit filter/ }).click()
   await panel.getByTestId('date-filter-custom').click()
   await panel.getByLabel('From').fill('2019-06-01')
   await panel.getByLabel('To').fill('2019-06-30')
@@ -162,12 +167,12 @@ test('list date filters: Last 7 days and a custom range narrow the list and surv
   await expect(page).toHaveURL(/date=publishedAt%3A2019-06-01\.\.2019-06-30/)
   // Opening a document keeps the filter in the URL.
   await list.getByRole('link', { name: new RegExp(`${tag} old`) }).click()
-  await expect(page).toHaveURL(new RegExp(`${old}\\?date=`))
+  await expect(page).toHaveURL(new RegExp(`${old}\\?(.*&)?date=`))
   await page.goBack()
 
   // Clear.
-  await page.getByRole('button', { name: 'Clear date filter' }).first().click()
-  await expect(page.getByTestId('date-filter-chip')).toHaveCount(0)
+  await chip.getByRole('button', { name: 'Remove filter Date' }).click()
+  await expect(chip).toHaveCount(0)
   await expect(page).not.toHaveURL(/date=/)
   expect(recent).toBeTruthy()
 })

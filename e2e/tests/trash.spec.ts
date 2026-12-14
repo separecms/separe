@@ -15,7 +15,7 @@ test('editor: deleting moves the document to the Trash, and Undo brings it back 
   const id = await createDoc(api, 'author', { name }, { publish: true })
   try {
     await openDoc(page, 'author', id)
-    await page.getByTestId('publish-menu').click()
+    await page.getByTestId('editor-panels-menu').click()
     await page.getByRole('menuitem', { name: 'Delete' }).click()
     const dialog = page.getByRole('alertdialog')
     await expect(dialog).toContainText('You can restore it from the Trash')

@@ -22,7 +22,7 @@
 // TES-794: a list whose filters are not dimensions (the Content list: a view's filter rows, the language, the
 // visibility, a date) brings its own Filter button (`filter`) and the top of its Display (`displayStart`: the sort and
 // the view's layout and properties); the row, the count, Copy link and ⋯ stay the header's.
-import { Fragment, useCallback, useMemo, type ReactNode } from 'react'
+import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Link2, Loader2, MoreHorizontal, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
@@ -196,14 +196,17 @@ export function ListHeader(props: ListHeaderProps) {
     label: (dim, v) => valueLabel?.(dim, v) ?? defs.find((d) => d.id === dim)?.values?.find((x) => x.value === v)?.label ?? facets?.(dim)?.find((x) => x.value === v)?.label ?? v,
   }), [props.source, defs, facets, valueLabel, id])
   const active = defs.filter((d) => view.dims[d.id])
+  // A dimension with its own editor (a view's property filters) can go empty while its chip's editor is open, between
+  // two edits of a row; the chip stays until the editor closes, so the editor does not vanish under the pointer.
+  const [held, setHeld] = useState<string | null>(null)
+  const chipDefs = defs.filter((d) => view.dims[d.id] || (d.editor && d.id === held))
   const filters = active.length + (view.q ? 1 : 0)
   const copyAction: ScreenAction = { id: 'list.copyLink', run: () => { void copyViewLink(linkDrop) }, testId: 'list-copy-link' }
   // The palette offers it too while the list is on screen.
   useScreenActions(`list:${id}`, { kind: 'list', key: id, title: 'This list', actions: copyLink ? [copyAction] : [] })
-  const label = compact ? 'sr-only' : undefined
   const hasDisplay = !!(sort || density || layout || display || live || refresh || displayExtra || displayStart)
   return (
-    <div role="group" aria-label="List controls" className={cn('space-y-2', className)} data-testid={`${id}-header`}>
+    <div role="group" aria-label="List controls" className={cn('@container space-y-2', className)} data-testid={`${id}-header`}>
       {selection && selection.count > 0 ? (
         // A selection swaps the row for the bulk bar (the filter chips stay under it).
         <SelectionBar variant="row" count={selection.count} total={selection.total} onSelectAll={selection.onSelectAll} onClear={selection.onClear} testId={selection.testId}>{selection.actions}</SelectionBar>
@@ -213,14 +216,15 @@ export function ListHeader(props: ListHeaderProps) {
           {search && <SearchInput value={view.q || undefined} onChange={(q) => view.setQ(q)} placeholder={search.placeholder} label={search.label} shortcut={shortcuts}
             className={compact ? 'min-w-0 flex-1' : 'min-w-0 flex-1 basis-40 max-w-xs'} />}
           {filter}
-          {!filter && defs.length > 0 && <AddFilter source={source} value={(d) => view.dims[d] ?? undefined} onApply={(d, v) => view.setDim(d, v)} count={active.length || undefined} shortcut={shortcuts} labelClassName={label} />}
+          {!filter && defs.length > 0 && <AddFilter source={source} value={(d) => view.dims[d] ?? undefined} onApply={(d, v) => view.setDim(d, v)} count={active.length || undefined} shortcut={shortcuts} compact={compact} />}
           {hasDisplay && <DisplayMenu sort={sort} density={density} layout={layout} display={display} live={live} refresh={refresh} extra={displayExtra} start={displayStart} startChanged={props.displayChanged} onIntent={onDisplayIntent} compact={compact} />}
           {actions}
           <div className={cn('flex items-center gap-1', !compact && 'ml-auto')}>
             {count !== undefined && count !== null && count !== false && (compact && countShort !== undefined && countShort !== null
-              ? <span className="px-1 text-sm whitespace-nowrap text-muted-foreground tabular-nums" aria-live="polite" title={typeof count === 'string' ? count : undefined} data-testid="list-count"><span aria-hidden>{countShort}</span><span className="sr-only">{count}</span></span>
+              ? <span className="px-1 text-sm whitespace-nowrap text-muted-foreground tabular-nums @max-[17rem]:sr-only" aria-live="polite" title={typeof count === 'string' ? count : undefined} data-testid="list-count"><span aria-hidden>{countShort}</span><span className="sr-only">{count}</span></span>
               : <span className={cn('px-1 text-sm whitespace-nowrap text-muted-foreground tabular-nums', compact && 'sr-only')} aria-live="polite" data-testid="list-count">{count}</span>)}
-            {copyLink && (
+            {/* A narrow pane keeps Copy link in ⋯ only, so the search box keeps its room (TES-350). */}
+            {copyLink && !(compact && menu) && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button variant="ghost" size="icon-sm" aria-label="Copy link to this view" onClick={() => { void copyViewLink(linkDrop) }} data-testid="list-copy-link"><Link2 /></Button>
@@ -240,9 +244,10 @@ export function ListHeader(props: ListHeaderProps) {
           </div>
         </div>
       )}
-      {(active.length > 0 || chips) && (
+      {(chipDefs.length > 0 || chips) && (
         <div className="flex flex-wrap items-center gap-1.5" role="list" aria-label="Active filters" data-testid={`${id}-chips`}>
-          {active.map((d) => <Fragment key={d.id}>{props.renderChip?.(d.id) ?? <FilterChip source={source} def={d} value={view.dims[d.id]!} onChange={(v) => view.setDim(d.id, v)} />}</Fragment>)}
+          {chipDefs.map((d) => <Fragment key={d.id}>{props.renderChip?.(d.id) ?? <FilterChip source={source} def={d} value={view.dims[d.id] ?? { in: [], not: [] }} onChange={(v) => view.setDim(d.id, v)}
+            onOpenChange={d.editor ? (o) => setHeld(o ? d.id : null) : undefined} />}</Fragment>)}
           {chips}
           {filters > 0 && <Button size="sm" variant="ghost" className="h-7 px-2 text-muted-foreground" onClick={view.clearAll} data-testid="list-clear-filters"><X />Clear all</Button>}
         </div>
@@ -263,7 +268,7 @@ function DisplayMenu({ sort, density, layout, display, live, refresh, extra, sta
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={cn(changed && 'border-primary/50 text-primary')} aria-label={sorted && current ? `Display: sorted by ${current.label}, ${s!.order === 'asc' ? orders[1] : orders[0]}` : changed ? 'Display (changed)' : 'Display'} data-testid="list-display"
+        <Button variant="outline" size={compact ? 'icon-sm' : 'sm'} className={cn(changed && 'border-primary/50 text-primary')} aria-label={sorted && current ? `Display: sorted by ${current.label}, ${s!.order === 'asc' ? orders[1] : orders[0]}` : changed ? 'Display (changed)' : 'Display'} data-testid="list-display"
           onPointerEnter={onIntent} onFocus={onIntent}>
           <SlidersHorizontal className="opacity-60" /><span className={compact ? 'sr-only' : undefined}>Display</span>
         </Button>

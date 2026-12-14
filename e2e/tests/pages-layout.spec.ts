@@ -119,14 +119,18 @@ test('desk: the structure pane collapses for a pages home, "‹ Content" brings 
     await expect(rootPane(page)).not.toHaveAttribute('data-collapsed', /.*/)
     // The editor header: a "Private" badge next to the trail.
     await expect(page.getByTestId('editor-title-block').getByTestId('private-badge')).toBeVisible()
-    // A classic type: the structure as before; back to the pages: collapsed again.
+    // A classic type: its list opens wide, the structure folded into the breadcrumb (TES-793, TES-822); its crumb shows
+    // it again; back to the pages: collapsed again.
     await rootPane(page).getByRole('link', { name: 'Posts', exact: true }).click()
     await expect(page.getByTestId('pages-home')).toHaveCount(0)
-    await expect(rootPane(page)).not.toHaveAttribute('data-collapsed', /.*/)
+    await expect(page.getByTestId('pages-database')).toBeVisible()
+    await expect(rootPane(page)).toHaveAttribute('data-folded')
+    await page.getByTestId('structure-crumb').first().click()
+    await expect(rootPane(page)).not.toHaveAttribute('data-folded', /.*/)
     await rootPane(page).getByRole('link', { name: /^Wiki\s*\(private\)$/ }).click()
     await expect(rootPane(page)).toHaveAttribute('data-collapsed', 'true')
     await page.goto(content('post'))
-    await expect(rootPane(page)).not.toHaveAttribute('data-collapsed', /.*/)
+    await expect(rootPane(page)).toHaveAttribute('data-folded')
     // A private dataset: the lock before its name in the top bar.
     await page.goto(`/admin/p/${PID}/staging/content`)
     await expect(page.getByTestId('dataset-switcher')).toHaveAttribute('data-visibility', 'private')
@@ -258,10 +262,14 @@ test('table: Sub-pages show the tree (arrows and keyboard), sort within a level,
     // Points ascending first, so the order is known (siblings follow the view's sort).
     await page.getByTestId('view-column').filter({ hasText: 'Points' }).click()
     await page.getByRole('menuitem', { name: 'Sort ascending' }).click()
-    const toggle = page.getByTestId('view-subpages')
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    // TES-822: Sub-pages is a switch in Display.
+    await page.getByTestId('list-display').click()
+    const toggle = page.getByTestId('list-display-panel').getByTestId('view-subpages')
+    await expect(toggle).toHaveAttribute('aria-checked', 'false')
     await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(toggle).toHaveAttribute('aria-checked', 'true')
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('list-display-panel')).toHaveCount(0)
     // Top level only.
     await expect(page.getByTestId('view-table')).toHaveAttribute('role', 'treegrid')
     await expect.poll(() => rowTitles(page)).toEqual(['Company handbook', 'Roadmap', 'Draft ideas'])
@@ -291,14 +299,16 @@ test('table: Sub-pages show the tree (arrows and keyboard), sort within a level,
     await expect.poll(() => rowTitles(page)).toEqual(['Company handbook', 'Engineering practices', 'Code review guidelines', DEEP])
     await expect(row('Company handbook')).toHaveAttribute('data-context', 'true')
     await expect(row(DEEP)).not.toHaveAttribute('data-context', /.*/)
-    await expect(page.getByTestId('view-total')).toHaveText('1 page')
+    await expect(page.getByTestId('pages-database').getByTestId('list-count')).toHaveText('1 page')
 
     // Save: the view keeps Sub-pages (nested) after a reload.
     await page.getByTestId('view-actions').click() // TES-825: Save view and Save for me are in the tab's ⋯
     await page.getByTestId('view-save').click()
     await expect.poll(async () => (await savedViews(api)).find((v) => v.kind === 'table')?.nested).toBe(true)
     await page.reload()
-    await expect(page.getByTestId('view-subpages')).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('list-display').click()
+    await expect(page.getByTestId('list-display-panel').getByTestId('view-subpages')).toHaveAttribute('aria-checked', 'true')
+    await page.keyboard.press('Escape')
     await expect.poll(() => rowTitles(page)).toEqual(['Company handbook', 'Engineering practices', 'Code review guidelines', DEEP])
   } finally {
     // Back to the defaults for the other tests.

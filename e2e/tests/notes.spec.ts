@@ -7,7 +7,7 @@
 // notice in the bell of a subscriber, and the module off for the project. No horizontal scroll anywhere.
 import { fileURLToPath } from 'node:url'
 import type { Locator, Page } from '@playwright/test'
-import { test, expect, uid } from '../support/fixtures.ts'
+import { test, expect, uid, sidebarTool } from '../support/fixtures.ts'
 
 const SHOTS = process.env.SEPARE_E2E_SHOTS
 const PHOTO = fileURLToPath(new URL('../fixtures/e2e-photo.jpg', import.meta.url))
@@ -36,7 +36,7 @@ test('notes: notebooks, write a note, cards by date, pin and share, the note pag
     // The sidebar has Notes in Work (the sheet on phones); an empty project shows the empty state.
     await page.goto(studio('/dashboard'))
     if (isPhone(page)) { await page.getByRole('button', { name: 'Open navigation' }).click(); await page.getByRole('dialog').locator('[data-nav="notes"]').click() }
-    else await page.getByRole('navigation', { name: 'Project' }).first().locator('[data-nav="notes"]').click()
+    else await (await sidebarTool(page, 'notes')).click() // TES-822: a row of the sidebar or an item of More
     await expect(page.getByRole('heading', { name: 'Notes', exact: true })).toBeVisible()
     await expect(page.getByTestId('notes-empty')).toBeVisible()
     await noOverflow(page)

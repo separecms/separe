@@ -46,9 +46,12 @@ test('a locked type: the padlock in Content and the list, no New button, a read-
   const item = page.locator('[data-desk-item]').filter({ hasText: 'Policies' })
   await expect(item.getByTestId('type-lock-icon')).toBeVisible()
   await item.click()
-  await expect(page.getByTestId('desk-list').getByTestId('type-lock-icon')).toBeVisible()
+  // TES-822: the type's list opens wide on desktop (the database view), the list pane on a phone.
+  const list = page.getByTestId('desk-list').or(page.getByTestId('pages-database'))
+  await expect(list.getByTestId('type-lock-icon').first()).toBeVisible()
   await expect(page.getByTestId('doc-list-new')).toHaveCount(0)
-  await expect(page.getByTestId('desk-list').getByRole('button', { name: 'New', exact: true })).toHaveCount(0)
+  await expect(page.getByTestId('database-new')).toHaveCount(0)
+  await expect(list.getByRole('button', { name: 'New', exact: true })).toHaveCount(0)
 
   await openDoc(page, 'policy', DOC)
   await expect(notice(page)).toHaveAttribute('data-state', 'locked')

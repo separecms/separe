@@ -170,9 +170,9 @@ test('a thread with a mention, a thread on a field, resolve, reopen, edit, Trash
   await expect(panel(page).getByTestId('comment-thread')).toHaveCount(2)
   await noSideScroll(page)
 
-  // The document list shows the open threads.
-  await page.goto(`/admin/p/${PID}/${DS}/content/article`)
-  const row = page.getByTestId('doc-list').locator(`li[data-id="${id}"]`)
+  // The document list beside the document shows the open threads.
+  await open(page, 'article', id)
+  const row = page.getByTestId('desk-list').getByTestId('doc-list').locator(`li[data-id="${id}"]`)
   await expect(row.getByTestId('row-comments')).toHaveText('2')
   await noSideScroll(page)
 })
@@ -328,7 +328,7 @@ test('cards and rows: the open threads on gallery cards, board cards and list ro
     'art-list': { type: 'article', name: 'List', kind: 'list' },
   })) { const r = await api.put(views(v), { data: body }); expect(r.ok(), await r.text()).toBe(true) }
   const phone = (page.viewportSize()?.width ?? 1440) < 640
-  const open = (v: string) => page.goto(`/admin/p/${PID}/${DS}/content/article?view=${v}${phone ? '' : '&full=1'}`)
+  const open = (v: string) => page.goto(`/admin/p/${PID}/${DS}/content/article?view=${v}`)
   await open('art-gallery')
   await expect(page.locator(`[data-testid=gallery-card][data-id="${id}"]`).getByTestId('row-comments')).toHaveText('2')
   await expect(page.locator(`[data-testid=gallery-card][data-id="${quiet}"]`)).toBeVisible()
@@ -357,7 +357,7 @@ test('calendar entries and timeline rows show the open threads (TES-538)', async
     'art-tl': { type: 'article', name: 'Timeline', kind: 'timeline', date: 'due' },
   })) { const r = await api.put(views(v), { data: body }); expect(r.ok(), await r.text()).toBe(true) }
   const phone = (page.viewportSize()?.width ?? 1440) < 640
-  const open = (v: string) => page.goto(`/admin/p/${PID}/${DS}/content/article?view=${v}${phone ? '' : '&full=1'}`)
+  const open = (v: string) => page.goto(`/admin/p/${PID}/${DS}/content/article?view=${v}`)
   await open('art-cal')
   const entry = (doc: string) => page.getByTestId('view-calendar').locator(`[data-testid=calendar-entry][data-entry="${doc}"]`)
   await expect(entry(id).getByTestId('row-comments')).toHaveText('3')

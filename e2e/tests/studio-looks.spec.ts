@@ -1,13 +1,14 @@
-// TES-779: the calm look. Classic is the default; the account menu's Appearance switches to Calm and back (per person,
-// kept in this browser). In Calm the sidebar shows the role's tools, the pins and More; pins come from More, the
-// pinned rows, the Structure item's ⋯, the document menu and ⌘K; settings have a search. Desktop only.
+// TES-779, TES-822: the Studio's looks. Classic is the default; the account menu's Appearance switches to Calm and back
+// (per person, kept in this browser). A look is a style only: in both, the sidebar shows the role's tools, the pins and
+// More; pins come from More, the pinned rows, the Structure item's ⋯, the document menu and ⌘K; settings have a
+// search; Help and Server admin are in the account menu. Desktop only.
 import { test, expect, seeded, studio, PID } from '../support/fixtures.ts'
 import type { Browser, Page } from '@playwright/test'
 
 const PINS = `/v1/views/pin?scope=project:${PID}`
 
-/** A signed-in page of another member, in the calm look (or Classic). */
-async function signIn(browser: Browser, email: string, look: 'calm' | 'classic' = 'calm'): Promise<Page> {
+/** A signed-in page of another member, in the Classic look (the default) or Calm. */
+async function signIn(browser: Browser, email: string, look: 'calm' | 'classic' = 'classic'): Promise<Page> {
   const { viewport } = test.info().project.use
   const ctx = await browser.newContext({ baseURL: seeded.url, storageState: { cookies: [], origins: [] }, viewport })
   if (look === 'calm') await ctx.addInitScript(() => localStorage.setItem('separe.look', 'calm'))
@@ -26,8 +27,11 @@ async function clearPins(page: Page) {
 test('Appearance switches to Calm and back; the choice is kept after a reload', async ({ page }) => {
   await page.goto(studio('/dashboard'))
   await expect(page.locator('html')).not.toHaveAttribute('data-calm')
-  await expect(page.getByTestId('nav-section-content')).toBeVisible() // Classic: the sectioned sidebar
-  await expect(page.getByTestId('topbar-help')).toBeVisible()
+  // TES-822: the one sidebar and top bar in Classic too: the role's tools and More; Help and Server admin in the account menu.
+  await expect(page.getByTestId('nav-more')).toBeVisible()
+  await expect(page.getByTestId('nav-section-content')).toHaveCount(0)
+  await expect(page.getByTestId('topbar-help')).toHaveCount(0)
+  await expect(page.getByTestId('server-admin-link')).toHaveCount(0)
 
   await page.getByRole('button', { name: /^Account menu for/ }).click()
   await page.getByTestId('account-appearance').click()
@@ -44,7 +48,7 @@ test('Appearance switches to Calm and back; the choice is kept after a reload', 
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
 
-  // The calm top bar: search, the bell and the account menu; Help and Server admin are in the account menu.
+  // The same top bar and sidebar in Calm.
   await expect(page.getByTestId('topbar-help')).toHaveCount(0)
   await expect(page.getByTestId('server-admin-link')).toHaveCount(0)
   await expect(page.getByTestId('nav-more')).toBeVisible()
@@ -62,12 +66,12 @@ test('Appearance switches to Calm and back; the choice is kept after a reload', 
   await page.getByRole('dialog').getByRole('combobox').fill('classic look')
   await page.getByRole('option', { name: 'Switch to the Classic look' }).click()
   await expect(page.locator('html')).not.toHaveAttribute('data-calm')
-  await expect(page.getByTestId('nav-section-content')).toBeVisible()
+  await expect(page.getByTestId('nav-more')).toBeVisible()
   await page.reload()
   await expect(page.locator('html')).not.toHaveAttribute('data-calm')
 })
 
-test("an editor's calm sidebar: Dashboard, Content, Media, Tasks, the pins and a searchable More", async ({ browser }) => {
+test("an editor's sidebar: Dashboard, Content, Media, Tasks, the pins and a searchable More", async ({ browser }) => {
   const page = await signIn(browser, 'mira@example.com')
   try {
     await clearPins(page)
@@ -122,7 +126,7 @@ test('pin a Structure place from its ⋯, a document from its menu and ⌘K; unp
     await page.getByRole('option', { name: /Unpin this place/ }).click()
     await expect(page.getByTestId('nav-pinned')).toHaveCount(0)
 
-    // The editor's document menu pins the open document (TES-792: in Calm the header's Document panels menu holds the
+    // The editor's document menu pins the open document (TES-792: the header's Document panels menu holds the
     // document's actions; the footer's ⋯ keeps the publishing ones).
     const { result: id } = await (await page.request.get(`/p/${PID}/v1/data/query/production?query=${encodeURIComponent('*[_type=="post"][0]._id')}`)).json()
     await page.goto(studio(`/content/post/${id}`))
@@ -135,13 +139,19 @@ test('pin a Structure place from its ⋯, a document from its menu and ⌘K; unp
   } finally { await clearPins(page); await page.context().close() }
 })
 
-test('Classic has no pin entries in the Content menus', async ({ page }) => {
-  await page.goto(studio('/content'))
-  await page.locator('[data-desk-item]').first().hover()
-  await expect(page.getByTestId('structure-item-menu')).toHaveCount(0)
+test('TES-822: the Calm look has the same sidebar and pin entries', async ({ browser }) => {
+  const page = await signIn(browser, 'mira@example.com', 'calm')
+  try {
+    await page.goto(studio('/content'))
+    await expect(page.locator('html')).toHaveAttribute('data-calm', '')
+    await expect(page.getByTestId('nav-tools').locator('[data-nav]')).toHaveText([/^Dashboard/, /^Content/, /^Media/, /^Tasks/, /^More/])
+    const row = page.locator('[data-desk-item][data-opens="documents"]').first()
+    await row.hover()
+    await expect(row.locator('xpath=..').getByTestId('structure-item-menu')).toBeVisible()
+  } finally { await page.context().close() }
 })
 
-test('calm settings: grouped by task, with a search over sections and tabs', async ({ browser }) => {
+test('settings: grouped by task, with a search over sections and tabs', async ({ browser }) => {
   const page = await signIn(browser, seeded.admin!.email)
   try {
     await page.goto(studio('/settings/general'))
@@ -161,21 +171,25 @@ test('calm settings: grouped by task, with a search over sections and tabs', asy
     // Server admin: the same search over its pages and sub-pages.
     await page.goto('/admin/instance/health')
     await page.getByTestId('admin-nav-search').fill('vacuum')
-    await expect(page.getByTestId('admin-nav-search-results').getByRole('link')).toHaveText(['Database', 'Database › Maintenance'])
+    await expect(page.getByTestId('admin-nav-search-results').getByRole('link')).toHaveText(['Database & storage', 'Database & storage › Maintenance'])
     await page.getByTestId('admin-nav-search').press('Enter')
     await expect(page).toHaveURL(/\/admin\/instance\/database$/)
   } finally { await page.context().close() }
 })
 
-// TES-800: Submissions in Calm: new rows are bold without a dot (the form's count stays), and one Assigned to me view
-// across the forms replaces the link under each form (the assignee filter, in the URL).
-test('calm Submissions: no unread dots; Assigned to me is one view across forms', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('separe.look', 'calm'))
+// TES-800, TES-822: one Assigned to me view across the forms (the assignee filter, in the URL), in both looks. The unread
+// dot is a style of Classic: Calm shows new rows bold without it (the form's count stays).
+test('Submissions: Assigned to me is one view across forms; the unread dot is Classic style', async ({ page }) => {
   await page.goto(studio('/submissions/quoteRequest'))
+  await expect(page.locator('html')).not.toHaveAttribute('data-calm')
+  await expect(page.getByTestId('submission-unread-dot').first()).toBeVisible()
+  await expect(page.getByTestId('inbox-mine')).toHaveCount(1)
+  await page.evaluate(() => { localStorage.setItem('separe.look', 'calm') })
+  await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-calm')
   const unread = page.locator('[data-testid="submission-row"][data-unread="true"]')
   await expect(unread.first()).toBeVisible()
-  await expect(page.getByTestId('submission-unread-dot')).toHaveCount(0)
+  await expect(page.getByTestId('submission-unread-dot').first()).toBeHidden()
   await expect(page.getByTestId('submissions-unread').first()).toBeVisible()
   const mine = page.getByTestId('inbox-mine')
   await expect(mine).toHaveCount(1)

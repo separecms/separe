@@ -3,7 +3,7 @@
 // tab, the shared paged table, exports of exactly the view, usage, the settings page, the dashboard card, and no
 // horizontal scroll at 375 px. TES-517 (0.70): four tabs; Requests has Group by (it absorbed Explore, Endpoints, Sources
 // and Agents) and the Live toggle; the alert rules are a section of the settings page.
-import { test, expect, studio, PID, uid } from '../support/fixtures.ts'
+import { test, expect, studio, PID, uid, sidebarTool } from '../support/fixtures.ts'
 import type { APIRequestContext, Page } from '@playwright/test'
 
 const noOverflow = (page: Page) => page.evaluate(() => {
@@ -30,7 +30,8 @@ test('analytics: the Developer page and the overview', async ({ page }) => {
   // The page's own list (the sidebar has an Insights section too).
   await expect(page.getByTestId('analytics-page').getByRole('list', { name: 'Insights' })).toBeVisible()
   await expect(page.getByRole('table', { name: 'Recent errors' })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Analytics' })).toHaveAttribute('aria-current', 'page')
+  await expect(await sidebarTool(page, 'analytics')).toHaveAttribute('aria-current', 'page') // TES-822: in More for an admin
+  await page.keyboard.press('Escape')
 })
 
 test('analytics: filters in the URL, shared by every tab, with chips, period, compare and clear all', async ({ page }) => {
@@ -223,7 +224,7 @@ test('TES-766: Slow, the Duration filter, p95 and max per endpoint, and the late
   await expect(page).toHaveURL(/sort=ms/)
   await expect(page.getByTestId('filter-chip-ms')).toContainText('≥ 200 ms')
   await expect(rows.first()).toBeVisible()
-  expect(await rows.evaluateAll((els) => els.every((e) => Number(e.getAttribute('data-ms')) >= 200))).toBe(true)
+  await expect.poll(() => rows.evaluateAll((els) => els.every((e) => Number(e.getAttribute('data-ms')) >= 200))).toBe(true) // the filtered page replaces the rows
   await page.getByTestId('slow-toggle').click()
   await expect(page).not.toHaveURL(/ms=/)
   // Duration from the Filter menu: a preset, then a custom range from the chip.

@@ -247,8 +247,8 @@ test('document lists: avatars show who is in a document', async ({ page, browser
   const id = await createDoc(api, 'author', { name: uid('Listed '), role: 'Writer' })
   const other = await signIn(browser, editor.email)
   await openDoc(other, 'author', id)
-  await page.goto(studio('/content/author'))
-  const row = page.getByTestId('doc-list').locator(`li[data-id$="${id}"]`)
+  await page.goto(studio('/content/author/ada-lovelace')) // TES-822: the list in its pane beside a document
+  const row = page.getByTestId('desk-list').getByTestId('doc-list').locator(`li[data-id$="${id}"]`)
   await expect(row).toBeVisible()
   const avatars = row.getByTestId('row-presence')
   await expect(avatars).toHaveAttribute('aria-label', new RegExp(`${editor.name} is in this document`), { timeout: 20_000 })
@@ -285,14 +285,14 @@ test('full-width views: the table, the board and the gallery show who is in a do
   await openDoc(other, 'handbook', id)
   // The table (the handbook's "All pages", searched for this page).
   await page.goto(studio('/content/handbook'))
-  await page.getByTestId('database-search').fill(title)
+  await page.getByTestId('content-list-toolbar').getByRole('textbox', { name: 'Search documents' }).fill(title)
   const row = page.getByTestId('view-table').locator(`[data-testid=view-row][data-id$="${id}"]`)
   await expect(row.getByTestId('row-presence')).toHaveAttribute('aria-label', new RegExp(`${editor.name} is in this document`), { timeout: 20_000 })
   await shot(page, 'realtime-table-presence')
   await noSideScroll(page)
   // The board.
   await page.goto(studio('/content/handbook?view=by-state'))
-  await page.getByTestId('database-search').fill(title)
+  await page.getByTestId('content-list-toolbar').getByRole('textbox', { name: 'Search documents' }).fill(title)
   const card = page.getByTestId('view-board').locator(`[data-testid=board-card][data-id$="${id}"]`)
   await expect(card.getByTestId('row-presence')).toHaveAttribute('data-count', '1', { timeout: 20_000 })
   await noSideScroll(page)

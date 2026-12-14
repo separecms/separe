@@ -31,7 +31,7 @@ test('export a document with its image from the editor, import it into another p
   // Export from the editor's document menu.
   await page.goto(`/admin/p/${src}/production/content/post/moved-post`)
   await expect(page.getByTestId('editor-footer')).toBeVisible()
-  await page.getByTestId('publish-menu').click()
+  await page.getByTestId('editor-panels-menu').click()
   await page.getByTestId('export-archive').click()
   const exportDialog = page.getByTestId('items-export-dialog')
   await expect(exportDialog).toBeVisible()
@@ -74,12 +74,11 @@ test('Export from a document list selection and the media library, Import from �
   const act = await api.post(`/p/${pid}/v1/data/actions/production`, { data: { actions: ['one', 'two'].map((n) => ({ actionType: 'sanity.action.document.create', publishedId: `post-${n}`, attributes: { _type: 'post', title: `Post ${n}` } })) } })
   expect(act.ok(), await act.text()).toBeTruthy()
 
-  // Document list: ⋯ → Select documents… → tick two rows → Actions → Export JSON (TES-533: the selection bar's actions).
+  // Document list (TES-822: wide, a table): tick two rows → Actions → Export JSON (TES-533: the selection bar's actions).
   await page.goto(`/admin/p/${pid}/production/content/post`)
-  const list = page.getByTestId('doc-list')
-  await expect(list).toBeVisible()
-  await page.getByTestId('doc-list-menu').click()
-  await page.getByRole('menuitem', { name: 'Select documents…' }).click()
+  const list = page.getByTestId('view-table')
+  await expect(list.getByTestId('view-row')).toHaveCount(2)
+  await list.getByTestId('view-row').first().hover()
   await list.getByRole('checkbox', { name: /Post one/ }).click()
   await list.getByRole('checkbox', { name: /Post two/ }).click()
   await expect(page.getByTestId('doc-selection-bar')).toContainText('2 selected')

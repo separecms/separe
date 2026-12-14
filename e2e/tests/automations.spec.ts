@@ -143,7 +143,7 @@ test('automations: the editor offers manual automations and the list shows state
 
   await page.goto(studio(`/content/author/${doc}`))
   await expect(page.getByTestId('editor-footer')).toBeVisible()
-  await page.getByRole('button', { name: 'More document actions' }).click()
+  await page.getByRole('button', { name: 'Document panels and actions' }).click() // TES-792: the document's actions
   await page.locator(`[role="menuitem"][data-automation="${id}"]`).click()
   const dialog = page.getByTestId('run-automation-dialog')
   await dialog.getByLabel('Note').fill('from e2e')

@@ -68,7 +68,7 @@ async function draftOf(api: APIRequestContext, id: string) {
   return (await r.json()).result as Record<string, any> | null
 }
 /** The full-width database on desktop, the desk pane on phones. */
-const open = (page: Page, view: string, type = 'event') => page.goto(studio(`/content/${type}?view=${view}${isPhone(page) ? '' : '&full=1'}`))
+const open = (page: Page, view: string, type = 'event') => page.goto(studio(`/content/${type}?view=${view}`))
 
 test('calendar: the month and the week, drag a document to another day, Move to…, and the undated ones', async ({ page, api }) => {
   await open(page, 'ev-cal')
@@ -161,9 +161,10 @@ test('chart: the sum of a number field per kind, as bars and as a line, with the
   await expect(rows).toHaveText([/Talk\s*2\s*15/, /Party\s*1\s*20/, /No value\s*2\s*0/])
   await expect(chart.getByTestId('view-chart-canvas')).toBeVisible()
   if (!isPhone(page)) {
-    await page.getByTestId('view-layout-options').click()
-    await page.getByTestId('view-chart-type-line').click()
+    await page.getByTestId('list-display').click() // TES-822: the layout's options are in Display
+    await page.getByTestId('list-display-panel').getByTestId('view-chart-type-line').click()
     await expect(chart).toHaveAttribute('data-type', 'line')
+    await page.keyboard.press('Escape')
   }
   await noOverflow(page)
 })
@@ -192,7 +193,7 @@ test('header: add a description and a cover in place; they belong to the type, t
   const name = `${uid('cover-')}.png`
   const up = await api.post(`/p/${PID}/v1/assets/images/${DS}?filename=${name}`, { data: png(64, 32), headers: { 'content-type': 'image/png' } })
   expect(up.ok(), await up.text()).toBe(true)
-  await page.goto(studio('/content/event?view=ev-table&full=1'))
+  await page.goto(studio('/content/event?view=ev-table'))
   const header = page.getByTestId('database-header')
   // The type's description shows until the database has its own; editing starts from it.
   await expect(header.getByTestId('database-description')).toHaveText('Talks, parties and trips.')
@@ -256,9 +257,8 @@ test('permissions: a viewer cannot drag, move or create; the private type works 
 })
 
 test('add view and layout: a new view of each layout starts with fitting fields; switching a view to a timeline is saved', async ({ page, api }) => {
-  await page.goto(studio('/content/vault')) // the desk pane; the private type has a date but no location
-  // TES-636: Add view is in the list's menu.
-  await page.getByTestId('doc-list-menu').click()
+  await page.goto(studio('/content/vault')) // the wide list; the private type has a date but no location
+  // Add view is at the end of the view tabs (in the pane it is in the list's menu, TES-636).
   await page.getByTestId('view-add').click()
   // TES-825: without a location field the map is not offered; the others can be added.
   await expect(page.getByTestId('view-add-map')).toHaveCount(0)
@@ -266,9 +266,9 @@ test('add view and layout: a new view of each layout starts with fitting fields;
   await page.getByTestId('view-add-chart').click()
   await expect(page.getByTestId('view-chart')).toBeVisible()
   await expect(page.getByTestId('view-chart-summary')).toContainText('Documents by Status')
-  // The pane's view settings: switch the view to a timeline and pick its fields there; Save view keeps it.
-  await page.getByTestId('view-settings').click()
-  const panel = page.getByTestId('view-settings-panel')
+  // Display: switch the view to a timeline and pick its fields there; Save view keeps it.
+  await page.getByTestId('list-display').click()
+  const panel = page.getByTestId('list-display-panel')
   await panel.getByTestId('view-layout-timeline').click()
   await expect(panel.getByTestId('view-date-field')).toContainText('Due')
   await page.keyboard.press('Escape')
@@ -314,12 +314,12 @@ test.describe('a browser in New York, a project in Bratislava', () => {
   })
 })
 
-test('lazy: the desk list loads no layout code; a calendar view loads its own', async ({ page }) => {
+test('lazy: the list loads no layout code; a calendar view loads its own', async ({ page }) => {
   const layouts = /\/(CalendarView|TimelineView|MapView|ChartView|FormView)-[\w-]+\.js$/
   const loaded: string[] = []
   page.on('request', (r) => { if (layouts.test(new URL(r.url()).pathname)) loaded.push(new URL(r.url()).pathname) })
   await page.goto(studio('/content/event?view=ev-table'))
-  await expect(page.getByTestId('desk-list').getByText('Opening talk').first()).toBeVisible()
+  await expect(page.getByText('Opening talk').first()).toBeVisible()
   expect(loaded).toEqual([])
   await page.getByTestId('view-tabs').getByRole('tab', { name: /Calendar/ }).click()
   await expect(page.getByTestId('view-calendar')).toBeVisible()

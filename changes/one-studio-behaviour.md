@@ -14,3 +14,10 @@ Summary:
 - Submissions: **Assigned to me** at the top of the left column lists your open submissions across every form, in place of a link under each form.
 - Dashboard: a dashboard managed in code shows the **Managed in code** chip in its header, which opens the note and **Edit in the Studio**.
 - Media: a tile's usage badge shows while the pointer or the focus is on the tile.
+
+### Fixed
+- Content: the wide list of a type with no documents says so, offers **Create the first one** and points to another dataset that has documents of the type; the wide list of a locked type shows its padlock.
+- Content: the assistant knows the wide list (its type, search, filters, sort, view and selection) as it knows the list pane, so its suggestions name the type.
+- Content: a narrow list pane shows Filter and Display as icons, keeps Copy link in ⋯ and hides the short count at its narrowest, so the search box keeps its room.
+- Content: changing the field of the only property filter no longer closes its editor; a linked view's **Open** link goes to the type's wide list.
+- Content: leaving a pages home or a wide list for another type folds the structure again, also after you brought it back by hand.

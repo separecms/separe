@@ -83,29 +83,54 @@ export async function adminNav(page: Page): Promise<Locator> {
   return page.getByRole('dialog').getByRole('navigation', { name: 'Server admin' })
 }
 
-/** Phone width: the editor header keeps one row, and release, validation, history and links are in the document menu. */
+/** Phone width: the editor header keeps one row. */
 export const isPhoneWidth = (page: Page) => (page.viewportSize()?.width ?? 1440) < 640
 
-/**
- * TES-517: a control of the editor header. On a phone it is an item of the document menu (the footer's menu button);
- * from 640 px up it is a button of the header.
- */
-export async function editorControl(page: Page, which: 'release' | 'validation' | 'history' | 'links') {
-  if (isPhoneWidth(page)) {
-    await page.getByTestId('publish-menu').click()
-    await page.getByTestId(`menu-${which}`).click()
-    return
-  }
-  const bar = page.getByTestId('editor-toolbar')
-  if (which === 'release') await bar.getByTestId('release-picker').click()
-  else if (which === 'validation') await bar.getByRole('button', { name: /^Validation: / }).click()
-  else if (which === 'history') await bar.getByTestId('open-history').click()
-  else await bar.getByTestId('referenced-by').click()
+/** TES-779, TES-822: the desktop sidebar's More (every tool that is not a row of the sidebar, by section), open. */
+export async function openMore(page: Page): Promise<Locator> {
+  const more = page.getByTestId('nav-more-popover')
+  if (!(await more.isVisible())) await page.getByRole('navigation', { name: 'Project' }).first().getByTestId('nav-more').click()
+  await expect(more).toBeVisible()
+  return more
 }
 
-/** TES-517: Inspect (JSON, How to get) opens from the editor's document menu; `view` picks its tab. */
+/** The desktop sidebar's entry of a tool: its row (the role's tools and the pins) or its item in More (which opens). */
+export async function sidebarTool(page: Page, key: string): Promise<Locator> {
+  const nav = page.getByRole('navigation', { name: 'Project' }).first()
+  await expect(nav.getByTestId('nav-more')).toBeVisible()
+  const row = nav.getByTestId('nav-tools').locator(`[data-nav="${key}"]`)
+  if (await row.count()) return row
+  return (await openMore(page)).getByTestId(`more-${key}`)
+}
+
+/** Whether the desktop sidebar offers a tool, as a row or in More (which closes again). */
+export async function sidebarHas(page: Page, key: string): Promise<boolean> {
+  const entry = await sidebarTool(page, key)
+  const n = await entry.count()
+  if (await page.getByTestId('nav-more-popover').isVisible()) await page.keyboard.press('Escape')
+  return n > 0
+}
+
+/** TES-792, TES-822: opens the editor header's Document panels menu (the panels, Inspect and the document's actions). */
+export async function openDocumentMenu(page: Page) {
+  await page.getByTestId('editor-panels-menu').click()
+}
+
+/**
+ * A panel of the editor header. Release and Validation are header buttons while they have something to say (the
+ * document is in a release, or it has issues); every panel is an item of the Document panels menu otherwise.
+ */
+export async function editorControl(page: Page, which: 'release' | 'validation' | 'history' | 'links') {
+  const bar = page.getByTestId('editor-toolbar')
+  const button = which === 'release' ? bar.getByTestId('release-picker') : which === 'validation' ? bar.getByRole('button', { name: /^Validation: / }) : null
+  if (button && await button.isVisible()) { await button.click(); return }
+  await openDocumentMenu(page)
+  await page.getByTestId(`menu-${which}`).click()
+}
+
+/** TES-517: Inspect (JSON, How to get) opens from the editor's Document panels menu; `view` picks its tab. */
 export async function openInspect(page: Page, view: 'json' | 'access' = 'json') {
-  await page.getByTestId('publish-menu').click()
+  await openDocumentMenu(page)
   await page.getByTestId('inspect-item').click()
   await expect(page.getByTestId('inspect-bar')).toBeVisible()
   if (view === 'access') await page.getByTestId('view-tab-access').click()

@@ -221,8 +221,8 @@ test('user page tabs: the URL keeps the tab, the keyboard moves between them, th
     await page.goto(`/admin/instance/users/${id}`)
     const user = page.getByTestId('user-page')
     await expect(user).toHaveAttribute('data-state', 'ready')
-    // The header: status, the key facts, the primary actions.
-    await expect(user.locator('header')).toContainText(/active/i)
+    // The header: the key facts and the primary actions; an active account has no status chip (TES-824).
+    await expect(user.locator('header')).not.toContainText(/disabled|invited/i)
     await expect(user.getByTestId('user-key-facts')).toContainText('Two-factor off')
     await expect(user.getByTestId('user-key-facts')).toContainText('Never signed in')
     await expect(user.getByTestId('see-as-user')).toBeVisible()

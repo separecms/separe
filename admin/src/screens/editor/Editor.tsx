@@ -895,7 +895,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
                 out of sight and out of the tab order. */}
             {inHeader('release') && releasePicker}
             {inHeader('validation') && issuesPopover}
-            <span className="pointer-events-none invisible absolute right-2 bottom-0 flex h-0 w-px justify-end overflow-hidden" inert data-testid="editor-header-panels" data-collapsed="">
+            <span className="pointer-events-none invisible absolute right-2 bottom-0 flex h-0 w-px justify-end overflow-hidden" inert data-testid="editor-header-panels" data-collapsed="true">
               {!inHeader('release') && releasePicker}
               {!inHeader('validation') && issuesPopover}
               <ReferencedBy id={baseId(id)} ids={info.referencedBy} title={title} open={refsOpen} onOpenChange={setRefsOpen} />

@@ -164,7 +164,7 @@ test('a default view the type no longer lists still shows; Open goes to the type
   await expect(lv).toHaveAttribute('data-state', 'ready')
   await expect(lv.getByTestId('linked-view-name')).toHaveText('Table')
   const href = await lv.getByTestId('linked-view-open').getAttribute('href')
-  expect(href).toMatch(/\/content\/task(\?full=1)?$/)
+  expect(href).toMatch(/\/content\/task$/)
   await lv.locator('xpath=ancestor::*[@data-testid="pt-block"]').getByRole('button', { name: /^Edit/ }).click()
   await expect(page.getByTestId('linked-view-view')).toHaveText(/Table/)
   await page.getByTestId('pt-block-sheet').getByRole('button', { name: 'Done' }).click()
@@ -222,7 +222,7 @@ test('TES-522: a view filtered by This page shows the tasks of the page it sits 
   await expect(here.getByText('Ship the launch')).toHaveCount(0)
   await noSideScroll(page)
   // In its database the view has no page: it says so instead of showing rows or an error.
-  await page.goto(studio('/content/task?view=tasks-of-page&full=1'))
+  await page.goto(studio('/content/task?view=tasks-of-page'))
   await expect(page.getByTestId('view-needs-page').first()).toBeVisible()
   await expect(page.getByTestId('view-needs-page').first()).toContainText('the page it is linked in')
   await noSideScroll(page)

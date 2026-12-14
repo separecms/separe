@@ -19,12 +19,13 @@
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { ChevronRight, Code2, ListChecks } from 'lucide-react'
+import { ChevronRight, Code2, ListChecks, Plus } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useShortcut } from '@/lib/hooks'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useStructureCrumbs } from '@/components/structure/paneControls'
 import { StructureCrumb } from '@/screens/editor/EditorBreadcrumb'
+import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 import { ContentListToolbar, useContentListUrl, useSortPresets } from '@/screens/desk/content-list'
 import { FilterRows } from './ViewToolbarLazy'
 import { presetOf } from './model'
@@ -34,8 +35,11 @@ import { hasDocumentVisibility } from '@/lib/forms'
 import { peekOpen } from '@/lib/peek'
 import { typeIcon } from '@/lib/icons'
 import type { TypeDef } from '@/lib/types'
-import { ErrorState } from '@/components/app/common'
+import { EmptyState, ErrorState } from '@/components/app/common'
+import { TypeElsewhere } from '@/components/app/TypeElsewhere'
+import { Button } from '@/components/ui/button'
 import { PrivateBadge, PrivateIcon, isPrivate } from '@/components/app/Private'
+import { TypeLockIcon } from '@/components/app/TypeLock'
 import { structureIcon } from '@/components/structure/icons'
 import type { DeskCrumb } from '@/components/structure/nav'
 import { DatabaseHeader } from './DatabaseHeader' // TES-522
@@ -93,6 +97,12 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane }: 
   const selectable = kind === 'table' || kind === 'list' || kind === 'gallery' // TES-522: the later layouts do not list rows to pick
   const selection = selectable ? { picked: sel.picked, toggle: sel.toggle, stop: sel.stop, selectAll: sel.selectAll, clear: () => sel.setPicked(new Set()), selecting: sel.selecting } : undefined
   const barOpen = selectable && (sel.selecting || sel.picked.size > 0)
+  // TES-776, TES-822: the assistant knows the wide list as it knows the pane: the type, search, filters, sort, view and selection.
+  useAssistantLocation({ screen: 'content', label: `Content › ${typeDef.title ?? typeDef.name}`, selection: sel.picked.size ? sel.ordered : undefined, params: {
+    type: typeDef.name, search: url.q?.trim() || undefined, sort: draft?.sort.map((x) => `${x.field}:${x.dir}`), view: view?.id,
+    language: i18n && url.language && url.language !== 'all' ? url.language : undefined, visibility: url.visibility ?? undefined,
+    listFilters: draft?.filter.length ? draft.filter.length : undefined,
+  } })
   /**
    * "New" creates the document and opens it, in every layout (TES-807, TES-810). The quick entry
    * under a table's rows and in a board column stays for adding by title.
@@ -136,7 +146,15 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane }: 
     sel.toggle(id)
   }, selectable && rowIds.length > 0)
   const unit = typeDef.editor?.mode === 'document' ? 'page' : 'document'
-  const empty = <p className="px-4 py-6 text-sm text-muted-foreground" data-testid="view-empty">{url.q ? `Nothing matches “${url.q}”.` : `No ${unit}s match this view.`}</p>
+  // TES-822: a type with no documents at all says so, offers the first one and points to another dataset that has some
+  // (as the list's pane does); a search or a filter that leaves everything out says that.
+  const narrowed = !!url.q || !!url.language || !!url.visibility || !!dateFilter || (draft?.filter.length ?? 0) > 0
+  const empty = narrowed || kind === 'record'
+    ? <p className="px-4 py-6 text-sm text-muted-foreground" data-testid="view-empty">{url.q ? `Nothing matches “${url.q}”.` : `No ${unit}s match this view.`}</p>
+    : <EmptyState className="py-10" icon={Icon} title={`No ${typeDef.title ?? typeDef.name} ${unit}s yet`} data-testid="view-empty"
+        action={<div className="flex flex-col items-center gap-3">{canSave && !typeDef.singleton && <Button size="sm" onClick={onNew}><Plus />Create the first one</Button>}<TypeElsewhere type={typeDef.name} /></div>}>
+        {typeDef.description}
+      </EmptyState>
   return (
     <div ref={rootRef} className="flex h-full min-w-0 flex-col" data-testid="pages-database" data-layout={kind}>
       <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-3">
@@ -159,6 +177,7 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane }: 
         <div className="flex items-center gap-3">
           <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><Icon className="size-6 shrink-0 text-muted-foreground" />{title}</h2>
           {isPrivate(typeDef) && <PrivateBadge />}
+          <TypeLockIcon type={typeDef.name} />{/* TES-684: a locked type's padlock, as in the list's pane */}
         </div>
       } />
       {viewsQ.error ? <ErrorState className="m-4" error={viewsQ.error} onRetry={() => viewsQ.refetch()} /> : (

@@ -110,8 +110,8 @@ function LinkedViewBody({ view, typeDef, onEdit, own, page, onChangeOwn }: { vie
   // The full view: the type's database with this view open (the pages home of a Notion-style type, else the desk list full width).
   // `view=` only for a view the database has as a tab (else it would open its first view under this one's name).
   const tab = !view.default || !!listQ.data?.some((v) => v.id === view.id)
-  const params = [...(tab ? [`view=${encodeURIComponent(view.id)}`] : []), ...(typeDef.editor?.mode === 'document' ? [] : ['full=1'])]
-  const fullHref = `${p.to('content', typeDef.name)}${params.length ? `?${params.join('&')}` : ''}`
+  // The type's list opens wide on desktop (TES-822), so the link names only the view.
+  const fullHref = `${p.to('content', typeDef.name)}${tab ? `?view=${encodeURIComponent(view.id)}` : ''}`
   // TES-522: the page itself is not readable yet (a new page before its first save): not the same as a view that is gone.
   if (b.error instanceof ApiError && b.error.code === 'page_not_found') {
     return <Frame testState="no-page"><Placeholder icon={Database} title={view.name} text="This view lists what belongs to this page. Its rows show once the page is saved." /></Frame>

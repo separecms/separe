@@ -50,6 +50,9 @@ async function openEditor(page: Page, id: string) {
   await page.goto(at(`/content/post/${id}`))
   await expect(page.getByTestId('editor-footer')).toBeVisible()
 }
+/** TES-822: a type's list opens wide on desktop (a table), below 1024 px it is the list pane. */
+const wideList = (page: Page) => (page.viewportSize()?.width ?? 1440) >= 1024
+const listRows = (page: Page) => (wideList(page) ? page.getByTestId('view-table').getByTestId('view-row') : page.getByTestId('doc-list').getByRole('link'))
 const actionsOf = (group: ReturnType<Page['locator']>) => group.locator('[cmdk-item]').evaluateAll((els) => els.map((el) => el.getAttribute('data-action')))
 
 test('⌘K on an open document lists its actions first; Publish runs from the palette', async ({ page }) => {
@@ -95,10 +98,13 @@ test('⌘K on an open document lists its actions first; Publish runs from the pa
 
 test('a bulk action from the palette on the selected rows', async ({ page }) => {
   await page.goto(at('/content/post'))
-  const list = page.getByTestId('doc-list')
-  await expect(list.getByRole('link')).toHaveCount(3)
-  await page.getByTestId('doc-list-menu').click()
-  await page.getByRole('menuitem', { name: 'Select documents…' }).click()
+  await expect(listRows(page)).toHaveCount(3)
+  const list = wideList(page) ? page.getByTestId('view-table') : page.getByTestId('doc-list')
+  if (wideList(page)) await listRows(page).first().hover()
+  else {
+    await page.getByTestId('list-menu').click()
+    await page.getByRole('menuitem', { name: 'Select documents…' }).click()
+  }
   const bar = page.getByTestId('doc-selection-bar')
   await list.getByRole('checkbox', { name: /Beta post/ }).click()
   await list.getByRole('checkbox', { name: /Gamma post/ }).click()
@@ -120,7 +126,7 @@ test('a bulk action from the palette on the selected rows', async ({ page }) => 
 
 test('? opens the shortcuts sheet; its search filters; Esc closes it', async ({ page }) => {
   await page.goto(at('/content/post'))
-  await expect(page.getByTestId('doc-list')).toBeVisible()
+  await expect(listRows(page)).toHaveCount(3)
   await page.keyboard.press('?')
   const sheet = page.getByTestId('shortcuts-sheet')
   await expect(sheet).toBeVisible()
@@ -138,11 +144,15 @@ test('? opens the shortcuts sheet; its search filters; Esc closes it', async ({ 
 
 test('J and K move through the document list; G then C goes to Content', async ({ page }) => {
   await page.goto(at('/content/post'))
-  const list = page.getByTestId('doc-list')
-  await expect(list.getByRole('link')).toHaveCount(3)
-  const ids = await list.locator('[data-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-id')!))
+  await expect(listRows(page)).toHaveCount(3)
+  const ids = await (wideList(page) ? listRows(page) : page.getByTestId('doc-list').locator('[data-id]')).evaluateAll((els) => els.map((el) => el.getAttribute('data-id')!))
   expect(ids).toHaveLength(3)
-  await page.keyboard.press('j')
+  if (wideList(page)) {
+    // The wide table: J focuses the first row, Enter opens it; the list goes to its pane beside the editor.
+    await page.keyboard.press('j')
+    await expect(page.getByTestId('view-title-cell').first()).toBeFocused()
+    await page.keyboard.press('Enter')
+  } else await page.keyboard.press('j')
   await expect(page).toHaveURL(new RegExp(`/${ids[0]}(\\?|$)`))
   if (!isPhone(page)) {
     await expect(page.getByTestId('editor-footer')).toBeVisible()
@@ -161,8 +171,7 @@ test('J and K move through the document list; G then C goes to Content', async (
 
 test('single keys do nothing while typing', async ({ page }) => {
   await page.goto(at('/content/post'))
-  const list = page.getByTestId('doc-list')
-  await expect(list.getByRole('link')).toHaveCount(3)
+  await expect(listRows(page)).toHaveCount(3)
   // `/` focuses the search field; J, X, ? and G C are typed into it.
   await page.keyboard.press('/')
   const search = page.getByRole('textbox', { name: 'Search documents' })
@@ -170,7 +179,7 @@ test('single keys do nothing while typing', async ({ page }) => {
   const url = page.url()
   await page.keyboard.type('jx?gc')
   await expect(search).toHaveValue('jx?gc')
-  expect(page.url()).toBe(url)
+  expect(new URL(page.url()).pathname).toBe(new URL(url).pathname) // no navigation (the search itself is in the query)
   await expect(page.getByTestId('doc-selection-bar')).toHaveCount(0)
   await expect(page.getByTestId('shortcuts-sheet')).toHaveCount(0)
   // In the editor's form: the title field takes the keys.

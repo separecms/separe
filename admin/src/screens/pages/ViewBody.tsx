@@ -172,7 +172,7 @@ function ViewBodyInner({ s, b, list, shown, hrefFor, label, Icon, empty, desk, s
     )
   }
   return (
-    <>{notes}<Suspense fallback={<ListSkeleton />}><TableView typeDef={typeDef} viewId={view.id} rows={rows} columns={columns} loading={rowsQ.isLoading} nested={nested} onToggle={toggleRow} busy={rowsQ.isPlaceholderData} canEdit={canSave} hrefFor={hrefFor} onOpen={(id) => navigate(hrefFor(id))}
+    <>{notes}<Suspense fallback={<ListSkeleton />}><TableView typeDef={typeDef} viewId={view.id} rows={rows} empty={empty} columns={columns} loading={rowsQ.isLoading} nested={nested} onToggle={toggleRow} busy={rowsQ.isPlaceholderData} canEdit={canSave} hrefFor={hrefFor} onOpen={(id) => navigate(hrefFor(id))}
       hasMore={!!rowsQ.hasNextPage} loadingMore={rowsQ.isFetchingNextPage} onLoadMore={() => rowsQ.fetchNextPage()} onCreate={canSave && !typeDef.singleton ? async (t) => { await s.createPage(t) } : undefined}
       selection={tableSelection} headerMenus={!embedded} canSort={(f) => f.sortable} onSort={(field, dir) => s.change({ sort: [{ field, dir }] })} onFilter={headerFilter} onHide={(field) => setColumns(shownIds.filter((c) => c !== field))}
       onMove={(field, by) => { const i = shownIds.indexOf(field); const j = i + by; if (i < 0 || j < 0 || j >= shownIds.length) return; const n = [...shownIds]; [n[i], n[j]] = [n[j], n[i]]; setColumns(n) }} /></Suspense></>

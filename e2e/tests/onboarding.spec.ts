@@ -80,7 +80,7 @@ test('an editor: the one-step welcome by role, the tour from Help by keyboard, n
       await expect(step).toHaveAttribute('data-step', id)
       await expect(step.getByTestId('tour-next')).toBeFocused()
     }
-    await expect(page.getByTestId('tour-ring')).toHaveAttribute('data-anchor', 'help') // Classic: the Help button in the top bar
+    await expect(page.getByTestId('tour-ring')).toHaveAttribute('data-anchor', 'account') // TES-822: Help is in the account menu
     await page.keyboard.press('ArrowLeft')
     await expect(step).toHaveAttribute('data-step', 'tasks')
     await expect(page.getByTestId('tour-ring')).toHaveAttribute('data-anchor', /^(nav-tasks|search)$/)

@@ -21,7 +21,7 @@ test('private documents: the menu changes visibility, the badge, the list lock a
   // Make it private from the document menu: a dialog says what happens, then the badge shows.
   await openDoc(page, 'post', id)
   await expect(page.getByTestId('private-badge')).toHaveCount(0)
-  await page.getByTestId('publish-menu').click()
+  await page.getByTestId('editor-panels-menu').click()
   await page.getByTestId('make-private').click()
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText('Make this document private?')
@@ -29,45 +29,53 @@ test('private documents: the menu changes visibility, the badge, the list lock a
   await expect(page.getByTestId('private-badge')).toHaveAttribute('data-kind', 'document')
   expect(await anonymousCount(id)).toBe(0)
 
-  // The list: a lock on the row; the Visibility filter keeps or drops it.
-  await page.goto(studio('/content/post'))
-  const list = page.getByTestId('doc-list')
-  await page.getByRole('textbox', { name: 'Search documents' }).fill(tag)
+  // The list beside the document (TES-822): a lock on the row; the Visibility filter keeps or drops it.
+  await page.reload()
+  const desk = page.getByTestId('desk-list')
+  const list = desk.getByTestId('doc-list')
+  const search = desk.getByRole('textbox', { name: 'Search documents' })
+  await search.fill(tag)
   const row = list.locator('[data-desk-item]').filter({ hasText: tag })
   await expect(row).toHaveCount(1)
   await expect(row.getByTestId('row-private')).toBeVisible()
-  /** Pick a value in the Visibility filter (the menu item must be open and settled before the click). */
+  /** Pick a value in the Visibility filter: a dimension of the list's Filter; the active value is a chip under the toolbar. */
+  const chip = desk.getByTestId('filter-chip-visibility')
   const pick = async (v: 'all' | 'public' | 'private') => {
-    // TES-517: Visibility is a part of the list's one Filter panel; the active value is also a chip under the toolbar.
-    await page.getByTestId('doc-filter').click()
-    const item = page.getByTestId('doc-filter-panel').getByTestId(`visibility-${v}`)
-    await expect(item).toBeVisible()
-    await item.click()
-    await expect(page.getByTestId('visibility-filter')).toHaveAttribute('data-value', v)
-    await page.keyboard.press('Escape')
-    await expect(page.getByTestId('doc-filter-panel')).toHaveCount(0)
-    if (v === 'all') await expect(page.getByTestId('visibility-filter-chip')).toHaveCount(0)
-    else await expect(page.getByTestId('visibility-filter-chip')).toHaveText(v === 'private' ? 'Private' : 'Public')
-    await expect(page.getByTestId('doc-filter')).toHaveAttribute('data-filters', v === 'all' ? '0' : '1')
+    if (v === 'all') {
+      await chip.getByRole('button', { name: 'Remove filter Visibility' }).click()
+      await expect(chip).toHaveCount(0)
+      await expect(page).not.toHaveURL(/[?&]visibility=/)
+      return
+    }
+    if (await chip.count()) await chip.getByRole('button', { name: /^Edit filter/ }).click()
+    else {
+      await desk.getByTestId('add-filter').click()
+      await page.getByRole('option', { name: /^Visibility/ }).click()
+    }
+    const label = v === 'private' ? 'Private' : 'Public'
+    await page.getByRole('option', { name: new RegExp(`^${label}`) }).click()
+    await expect(chip).toContainText(label)
+    await expect(page).toHaveURL(new RegExp(`[?&]visibility=${v}\\b`))
+    await expect(desk.getByTestId('add-filter')).toHaveAttribute('data-filters', '1')
   }
   await pick('private')
   await expect(row).toHaveCount(1)
   // Without the search: the demo's private post is there too, and a public one is not.
-  await page.getByRole('textbox', { name: 'Search documents' }).fill('')
+  await search.fill('')
   await expect(list.locator('[data-desk-item]').filter({ hasText: 'Internal roadmap' })).toHaveCount(1)
   await expect(list.locator('[data-desk-item]').filter({ hasText: 'Hello world' })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true) // no horizontal scroll
   // Public only: the private post is left out.
   await pick('public')
-  const search = page.getByRole('textbox', { name: 'Search documents' })
   await search.fill('Hello world')
   await expect(list.locator('[data-desk-item]').filter({ hasText: 'Hello world' }).first()).toBeVisible()
   await search.fill('Internal roadmap')
-  await expect(page.getByTestId('no-matches')).toBeVisible()
+  await expect(desk.getByTestId('no-matches')).toBeVisible()
+  await pick('all')
 
   // Make it public again: the badge goes and the website sees it.
   await openDoc(page, 'post', id)
-  await page.getByTestId('publish-menu').click()
+  await page.getByTestId('editor-panels-menu').click()
   await page.getByTestId('make-public').click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Make public' }).click()
   await expect(page.getByTestId('private-badge')).toHaveCount(0)
@@ -89,7 +97,7 @@ test('page trees: a page inherits its parent\'s visibility; the menu says where 
   const child = await createDoc(api, 'guide', { title: `${tag} child`, slug: `${tag}-child`, _lang: 'en', parent: { _type: 'reference', _ref: section } }, { publish: true })
   expect(await anonymousCount(child)).toBe(1)
   const source = page.getByTestId('visibility-source')
-  const openMenu = async () => { await page.getByTestId('publish-menu').click(); await expect(source).toBeVisible() }
+  const openMenu = async () => { await page.getByTestId('editor-panels-menu').click(); await expect(source).toBeVisible() }
 
   // The section becomes private: the dialog says the child follows, and the website loses both at once.
   await openDoc(page, 'guide', section)
@@ -137,7 +145,7 @@ test('page trees: a page inherits its parent\'s visibility; the menu says where 
 test('the demo guide: "Launch checklist" inherits from the private section "Internal notes"', async ({ page }) => {
   await openDoc(page, 'guide', 'guide-launch-checklist')
   await expect(page.getByTestId('private-badge')).toBeVisible()
-  await page.getByTestId('publish-menu').click()
+  await page.getByTestId('editor-panels-menu').click()
   await expect(page.getByTestId('visibility-source')).toHaveText('Inherited from “Internal notes” (private)')
   await page.keyboard.press('Escape')
   expect(await anonymousCount('guide-launch-checklist')).toBe(0)

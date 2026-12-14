@@ -1,8 +1,8 @@
 // 0.17 navigation (TES-311): where the Studio opens, the sidebar that shows tools when they are used, module-gated
-// entries, the fourteen settings sections and the one Server admin area for the instance. 2026-11-16 (owner): the sidebar in
-// sections (Dashboard; Content, Work, Insights, Developer; Help and Settings), each collapsible and remembered, the
-// current page's section opening by itself, plugin tools in the section they name, empty sections gone. TES-517 (C1):
-// SEO is one entry in Insights; Search insights, AI visibility and Share images are tabs of its page.
+// entries, the settings sections and the one Server admin area for the instance. TES-779, TES-822: the sidebar is
+// Dashboard, the tools of the person's role, the pins, More (every other tool, by section: Content, Work, Insights,
+// Developer; plugin tools in the section they name, empty sections gone) and Settings. TES-517 (C1): SEO is one entry
+// in Insights; Search insights, AI visibility and Share images are tabs of its page.
 // Runs on desktop and in the 375 px "mobile" project (the project navigation sits in a sheet on phones).
 import { test, expect, studio, servers, PID, adminNav } from '../support/fixtures.ts'
 import type { Locator, Page } from '@playwright/test'
@@ -11,7 +11,7 @@ const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 1024
 const LAST_PROJECT = 'separe.lastProject'
 const MODULES = ['automations', 'firewall', 'translation', 'analytics'] as const
 const ON_BY_DEFAULT = ['ai', 'forms'] as const // 0.54: modules too, but on until an admin turns them off
-const SECTIONS = ['General', 'Websites', 'Languages & URLs', 'Structure', 'Media', 'Feeds', 'AI', 'Members', 'Preview links', 'API', 'Email', 'Modules & plugins', 'Data', 'Data retention', 'Client details', 'Firewall'] // TES-700: Client details (the e2e server has every module on); TES-517: thirteen (B14: Data retention); no Maps (in Media), no Activity (a tab of Activity), no entry per plugin; // 0.32: Traffic became Analytics (Developer) and Firewall; 0.34: Activity (retention and archive); 0.37: AI (TES-374); 0.40: Maps (TES-385)
+const SECTIONS = ['General', 'Websites', 'Languages & URLs', 'Structure', 'Media', 'Feeds', 'AI', 'Members', 'Preview links', 'API', 'Data', 'Data retention', 'Client details', 'Firewall', 'Email', 'Modules & plugins'] // TES-822: in the order of the five groups; TES-700: Client details (the e2e server has every module on); TES-517: thirteen (B14: Data retention); no Maps (in Media), no Activity (a tab of Activity), no entry per plugin; // 0.32: Traffic became Analytics (Developer) and Firewall; 0.34: Activity (retention and archive); 0.37: AI (TES-374); 0.40: Maps (TES-385)
 
 /** /v1/auth/me answers with only the demo project, plus `extra` projects (so other specs' projects do not count). */
 async function meWithProjects(page: Page, extra: { id: string; name: string }[] = []) {
@@ -68,15 +68,23 @@ async function projectNav(page: Page) {
   return nav.first()
 }
 
-const SECTION_ORDER = ['content', 'work', 'insights', 'developer']
-const sectionsOf = (nav: Locator) => nav.locator('[data-nav-section]').evaluateAll((els) => els.map((el) => el.getAttribute('data-nav-section')))
+const SECTION_ORDER = ['Content', 'Work', 'Insights', 'Developer']
 
-/** Opens the Developer section if it is closed. */
-async function openDeveloper(nav: Locator) {
-  const toggle = nav.getByTestId('nav-section-developer')
-  if ((await toggle.getAttribute('data-state')) !== 'open') await toggle.click()
-  await expect(toggle).toHaveAttribute('data-state', 'open')
+/** TES-779: opens More (the tools the sidebar leaves out, by section) and returns its popover. */
+async function openMore(page: Page) {
+  const more = page.getByTestId('nav-more-popover')
+  if (!(await more.isVisible())) await page.getByTestId('nav-more').first().click()
+  await expect(more).toBeVisible()
+  return more
 }
+/** The tool keys (data-nav) of the sidebar's rows, once the rows are there (More is the last). */
+async function rowsOf(nav: Locator) {
+  await expect(nav.getByTestId('nav-tools').locator('[data-nav="more"]')).toBeAttached()
+  return nav.getByTestId('nav-tools').locator('[data-nav]').evaluateAll((els) => els.map((el) => el.getAttribute('data-nav')))
+}
+/** The `more-<key>` links of one section of More. */
+const moreKeys = (more: Locator, section: string) => more.getByRole('group', { name: section, exact: true }).locator('[data-more-link]')
+  .evaluateAll((els) => els.map((el) => (el.getAttribute('data-testid') ?? '').replace(/^more-/, '')))
 
 /** The settings section names this person sees (left nav on desktop, the picker's options on phones). */
 async function settingsSections(page: Page): Promise<string[]> {
@@ -148,79 +156,42 @@ test.describe('landing', () => {
 })
 
 test.describe('sidebar', () => {
-  test('Dashboard, then the sections in order, then Settings; Developer is collapsed until opened', async ({ page }) => {
+  test('Dashboard, the role\'s tools, More, then Settings; More lists the other tools by section', async ({ page }) => {
     await page.goto(studio('/content'))
     const nav = await projectNav(page)
-    for (const id of ['content', 'media', 'releases', 'submissions', 'presentation', 'translations', 'dashboard', 'settings'])
-      await expect(nav.locator(`[data-nav="${id}"]`), id).toBeVisible()
+    // An admin's tools (TES-779): Content, Media, Releases, Tasks (while something waits), Activity.
+    const rows = await rowsOf(nav)
+    expect(rows[0]).toBe('dashboard')
+    expect(rows.filter((x) => x !== 'tasks')).toEqual(['dashboard', 'content', 'media', 'releases', 'activity', 'more'])
+    await expect(nav.locator('[data-nav="settings"]')).toBeVisible()
+    await expect(nav.locator('[data-nav-section]')).toHaveCount(0)
     await expect(nav.getByRole('link', { name: 'Agent guide' })).toHaveCount(0)
-    // The sections, as quiet headers that collapse their tools (plugin tools load a moment later).
-    await expect(nav.locator('[data-nav-section]')).toHaveCount(SECTION_ORDER.length)
-    expect(await sectionsOf(nav)).toEqual(SECTION_ORDER)
-    for (const [id, label] of [['content', 'Content'], ['work', 'Work'], ['insights', 'Insights'], ['developer', 'Developer']])
-      await expect(nav.getByTestId(`nav-section-${id}`), id).toHaveText(label)
-    for (const [section, ids] of [['content', ['content', 'media', 'releases', 'calendar', 'presentation', 'translations', 'trash']], ['work', ['submissions', 'notes', 'discussions', 'automations']], ['insights', ['analytics', 'activity']]] as const) {
-      const shown = await nav.locator(`[data-nav-section="${section}"] [data-nav]`).evaluateAll((els) => els.map((el) => el.getAttribute('data-nav')))
-      expect(shown.filter((x) => (ids as readonly string[]).includes(x!)), section).toEqual(ids)
+    expect(rows).not.toContain('help')
+
+    const more = await openMore(page)
+    await expect(more.getByRole('group', { name: 'Developer', exact: true }).locator('[data-more-link]').first()).toBeVisible() // plugin tools loaded
+    const sections = await more.getByRole('group').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
+    expect(sections.filter((x) => SECTION_ORDER.includes(x ?? ''))).toEqual(SECTION_ORDER)
+    for (const [section, ids] of [['Content', ['calendar', 'presentation', 'translations', 'trash']], ['Work', ['submissions', 'notes', 'discussions', 'automations']], ['Insights', ['analytics']]] as const) {
+      const shown = await moreKeys(more, section)
+      expect(shown.filter((x) => (ids as readonly string[]).includes(x)), section).toEqual(ids)
     }
-    // Dashboard first, Settings last (2026-11-22: Help is on the right of the top bar).
-    const all = await nav.locator('[data-nav]').evaluateAll((els) => els.map((el) => el.getAttribute('data-nav')))
-    expect(all[0]).toBe('dashboard')
-    expect(all.at(-1)).toBe('settings')
-    expect(all).not.toContain('help')
-
-    // Developer: collapsed by default, opens with its header (keyboard too) and is remembered.
-    const toggle = nav.getByTestId('nav-section-developer')
-    await expect(toggle).toHaveAttribute('data-state', 'closed')
-    await expect(nav.locator('[data-nav="schema"]')).toBeHidden()
-    await toggle.focus()
-    await page.keyboard.press('Enter')
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    for (const id of ['schema', 'query']) await expect(nav.locator(`[data-nav="${id}"]`), id).toBeVisible()
-    expect(JSON.parse(await page.evaluate(() => localStorage.getItem('separe.nav.sections') ?? '{}')).developer).toBe(true)
-    await nav.locator('[data-nav="query"]').click()
+    // A tool in More opens from there; on its page More is the current entry.
+    await more.getByTestId('more-query').click()
     await expect(page).toHaveURL(/\/production\/query$/)
-  })
-
-  test('a collapsed section is remembered; the current page\'s section opens by itself', async ({ page }) => {
-    await page.goto(studio('/content'))
-    let nav = await projectNav(page)
-    const work = () => nav.getByTestId('nav-section-work')
-    await expect(work()).toHaveAttribute('data-state', 'open')
-    await work().click()
-    await expect(work()).toHaveAttribute('data-state', 'closed')
-    await expect(nav.locator('[data-nav="submissions"]')).toBeHidden()
-    expect(JSON.parse(await page.evaluate(() => localStorage.getItem('separe.nav.sections') ?? '{}')).work).toBe(false)
-    // Still collapsed after a reload.
-    await page.reload()
-    nav = await projectNav(page)
-    await expect(work()).toHaveAttribute('data-state', 'closed')
-    if (isPhone(page)) await page.keyboard.press('Escape')
-    // On one of its pages, the section opens.
-    await page.goto(studio('/submissions'))
-    nav = await projectNav(page)
-    await expect(work()).toHaveAttribute('data-state', 'open')
-    await expect(nav.locator('[data-nav="submissions"]')).toHaveAttribute('aria-current', 'page')
-  })
-
-  test('the Developer section opens by itself on a developer page', async ({ page }) => {
-    await page.goto(studio('/query'))
-    const nav = await projectNav(page)
-    await expect(nav.getByTestId('nav-section-developer')).toHaveAttribute('data-state', 'open')
-    await expect(nav.locator('[data-nav="query"]')).toHaveAttribute('aria-current', 'page')
+    if (!isPhone(page)) await expect(page.getByTestId('nav-more')).toHaveAttribute('aria-current', 'page')
   })
 
   test('plugin tools sit in the section they name: SEO in Insights (its tabs have no entry) and Developer', async ({ page }) => {
     await page.goto(studio('/content'))
-    const nav = await projectNav(page)
-    const insights = nav.locator('[data-nav-section="insights"]')
+    await projectNav(page)
+    const more = await openMore(page)
+    const insights = more.getByRole('group', { name: 'Insights', exact: true })
     await expect(insights.getByRole('link', { name: 'SEO', exact: true })).toHaveAttribute('href', /\/plugins\/seo\/seo$/)
-    for (const name of ['AI visibility', 'Search insights', 'Share images']) await expect(nav.getByRole('link', { name, exact: true }), name).toHaveCount(0)
-    await openDeveloper(nav)
-    const dev = nav.locator('[data-nav-section="developer"] [data-nav]')
-    const devItems = await dev.evaluateAll((els) => els.map((el) => el.getAttribute('data-nav')))
+    for (const name of ['AI visibility', 'Search insights', 'Share images']) await expect(more.getByRole('link', { name, exact: true }), name).toHaveCount(0)
+    const devItems = await moreKeys(more, 'Developer')
     expect(devItems.slice(0, 2)).toEqual(['schema', 'query']) // built-in tools first, plugin tools (Deploys) after them
-    expect(devItems.slice(2).every((x) => /\/plugins\//.test(x ?? ''))).toBe(true)
+    expect(devItems.slice(2).every((x) => /\/plugins\//.test(x))).toBe(true)
   })
 
   test('TES-517: SEO is one page with tabs from four plugins; every tab has its own URL and keeps SEO active', async ({ page }) => {
@@ -237,26 +208,29 @@ test.describe('sidebar', () => {
     await expect(page).toHaveURL(/\/plugins\/seo\/seo$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(['SEO audit']) // TES-525: the tab bar does not repeat "SEO"
     await expect(page.getByRole('tab', { name: 'Content types' })).toHaveCount(0) // settings live in Plugin settings only
-    const nav = await projectNav(page)
-    await expect(nav.getByRole('link', { name: 'SEO', exact: true })).toHaveAttribute('aria-current', 'page')
+    // SEO is in More for an admin: More is the current entry, and SEO is current in it.
+    await projectNav(page)
+    const more = await openMore(page)
+    await expect(more.getByRole('link', { name: 'SEO', exact: true })).toHaveAttribute('aria-current', 'page')
+    await page.keyboard.press('Escape')
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   })
 
-  test('the collapsed sidebar groups the icons by section, in the same order', async ({ page }) => {
+  test('the collapsed sidebar keeps the same tools as icons; the edge handle collapses and expands it', async ({ page }) => {
     test.skip(isPhone(page), 'the sidebar collapses on desktop only')
     await page.goto(studio('/content'))
-    await page.getByRole('button', { name: 'Collapse sidebar' }).click()
     const nav = page.getByRole('navigation', { name: 'Project' }).first()
-    const groups = nav.getByRole('group')
-    await expect(groups).toHaveCount(SECTION_ORDER.length)
-    expect(await sectionsOf(nav)).toEqual(SECTION_ORDER)
-    await expect(nav.getByRole('group', { name: 'Insights' }).getByRole('link', { name: 'SEO', exact: true })).toBeVisible()
-    await expect(nav.getByRole('group', { name: 'Developer' }).getByRole('link', { name: 'Schema' })).toBeVisible() // all icons, whatever is collapsed
+    const tools = async () => (await rowsOf(nav)).filter((x) => x !== 'tasks') // Tasks shows while something waits
+    const open = await tools()
+    await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+    await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
+    expect(await tools()).toEqual(open)
+    await expect(nav.locator('[data-nav="content"]')).toHaveAttribute('href', /\/content$/)
     await page.getByRole('button', { name: 'Expand sidebar' }).click()
-    await expect(nav.getByTestId('nav-section-content')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible()
   })
 
-  test('an editor\'s Insights holds only SEO (no Analytics or Activity); sections keep their order', async ({ page }) => {
+  test('an editor\'s sidebar: Content, Media and More; Insights in More holds only SEO (no Analytics or Activity)', async ({ page }) => {
     await page.route((u) => u.pathname === `/v1/projects/${PID}`, async (route) => {
       if (route.request().method() !== 'GET') return route.fallback()
       const res = await route.fetch()
@@ -265,12 +239,12 @@ test.describe('sidebar', () => {
     })
     await page.goto(studio('/content'))
     const nav = await projectNav(page)
-    const insights = nav.locator('[data-nav-section="insights"]')
+    expect((await rowsOf(nav)).filter((x) => x !== 'tasks')).toEqual(['dashboard', 'content', 'media', 'more'])
+    const more = await openMore(page)
+    const insights = more.getByRole('group', { name: 'Insights', exact: true })
     await expect(insights.getByRole('link', { name: 'SEO', exact: true })).toBeVisible() // plugin tools loaded
-    expect(await insights.locator('[data-nav]').count()).toBe(1)
-    const sections = await sectionsOf(nav)
-    expect(sections).toEqual(SECTION_ORDER.filter((s) => sections.includes(s)))
-    await expect(nav.locator('[data-nav="activity"], [data-nav="analytics"], [data-nav="schema"]')).toHaveCount(0)
+    expect(await insights.locator('[data-more-link]').count()).toBe(1)
+    await expect(more.locator('[data-testid="more-activity"], [data-testid="more-analytics"], [data-testid="more-schema"]')).toHaveCount(0)
   })
 
   test('Settings has its sections for an admin (the demo has Feeds on), and nothing else', async ({ page }) => {
@@ -286,9 +260,10 @@ test.describe('sidebar', () => {
     await expect(page.getByTestId('project-modules').locator('[data-module]').first()).toBeVisible()
     await page.getByRole('tab', { name: /^Plugins/ }).click() // modules-ui: the plugins are the second tab
     await expect(page.getByTestId('project-plugins-list').locator('[data-plugin="seo"]').getByTestId('plugin-configure')).toHaveAttribute('href', /\/settings\/plugin-settings\/seo$/)
-    // The email log and the suppression list are Insights › Email log.
-    const nav = await projectNav(page)
-    await expect(nav.locator('[data-nav="email"]')).toHaveAttribute('href', /\/email$/)
+    // The email log and the suppression list are Insights › Email log (in More).
+    await projectNav(page)
+    await expect((await openMore(page)).getByTestId('more-email')).toHaveAttribute('href', /\/email$/)
+    await page.keyboard.press('Escape')
     if (isPhone(page)) await page.keyboard.press('Escape')
     // Activity settings are a tab of the Activity page.
     await page.goto(studio('/activity'))
@@ -301,10 +276,11 @@ test.describe('sidebar', () => {
 test.describe('modules', () => {
   test('modules on: Automations, Analytics, Firewall, Email delivery and the translation workflow are there', async ({ page }) => {
     await page.goto(studio('/content'))
-    const nav = await projectNav(page)
-    await openDeveloper(nav)
-    await expect(nav.locator('[data-nav="automations"]')).toBeVisible()
-    await expect(nav.locator('[data-nav="analytics"]')).toBeVisible()
+    await projectNav(page)
+    const more = await openMore(page)
+    await expect(more.getByTestId('more-automations')).toBeVisible()
+    await expect(more.getByTestId('more-analytics')).toBeVisible()
+    await page.keyboard.press('Escape')
     if (isPhone(page)) await page.keyboard.press('Escape')
     await page.goto(studio('/settings'))
     expect(await settingsSections(page)).toContain('Firewall')
@@ -321,11 +297,13 @@ test.describe('modules', () => {
     await modulesOff(page)
     await page.goto(studio('/content'))
     const nav = await projectNav(page)
-    await openDeveloper(nav)
-    await expect(nav.locator('[data-nav="query"]')).toBeVisible()
-    await expect(nav.locator('[data-nav="automations"]')).toHaveCount(0)
-    await expect(nav.locator('[data-nav="analytics"]')).toHaveCount(0)
+    const more = await openMore(page)
+    await expect(more.getByTestId('more-query')).toBeVisible()
+    await expect(more.getByTestId('more-automations')).toHaveCount(0)
+    await expect(more.getByTestId('more-analytics')).toHaveCount(0)
     expect(await moduleLinks(nav), 'sidebar links to module pages').toEqual([])
+    expect(await moduleLinks(more), 'More links to module pages').toEqual([])
+    await page.keyboard.press('Escape')
     if (isPhone(page)) await page.keyboard.press('Escape')
 
     await page.goto(studio('/settings'))
@@ -367,7 +345,7 @@ test.describe('modules', () => {
 })
 
 test.describe('admin area', () => {
-  test('two levels: the organization on the left, Server admin and Help on the right; the account menu has both', async ({ page }) => {
+  test('two levels: the organization on the left; Server admin and Help in the account menu (TES-822)', async ({ page }) => {
     await page.goto('/admin/projects')
     await expect(page.getByTestId('org-home-title')).toBeVisible() // TES-416: the current organization's home
     // 2026-11-22: the organization's links are Projects and Settings; Server admin and Help are not among them.
@@ -381,8 +359,9 @@ test.describe('admin area', () => {
       server = sheet.getByRole('navigation', { name: 'Server' })
       expect((await server.getByRole('link').allInnerTexts()).map((s) => s.trim())).toEqual(['Server admin', 'Help'])
     } else {
-      await expect(server.getByTestId('server-admin-link')).toHaveText('Server admin')
-      await expect(server.getByRole('link', { name: 'Help', exact: true })).toBeVisible()
+      // The top bar keeps search and the account menu: Server admin and Help are in the account menu.
+      await expect(server.getByTestId('server-admin-link')).toHaveCount(0)
+      await expect(server.getByRole('link', { name: 'Help', exact: true })).toHaveCount(0)
     }
     // Projects is a menu in the bar (All projects and the organization's projects) and a plain link in the sheet.
     const projects = org.locator('[data-testid$="org-nav-projects"]')
@@ -400,7 +379,11 @@ test.describe('admin area', () => {
       await page.getByTestId('projects-menu-all').click()
       await expect(page).toHaveURL(/\/admin\/(projects|organizations\/[^/]+)$/)
     }
-    await server.getByRole('link', { name: 'Server admin', exact: true }).click()
+    if (isPhone(page)) await server.getByRole('link', { name: 'Server admin', exact: true }).click()
+    else {
+      await page.getByRole('button', { name: /^Account menu for/ }).click()
+      await page.getByRole('menuitem', { name: 'Server admin' }).click()
+    }
     await expect(page).toHaveURL(/\/admin\/instance\/users$/)
     // Inside: where you are, and the way back to the organization.
     await expect(page.getByTestId(isPhone(page) ? 'server-admin-crumb' : 'server-admin-heading')).toContainText('Server admin')

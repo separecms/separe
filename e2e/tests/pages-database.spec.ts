@@ -139,6 +139,24 @@ async function sidebar(page: Page, mobile: boolean): Promise<Locator> {
 }
 const titles = (page: Page) => page.getByTestId('view-title-cell').locator('a').first()
 const rowTitles = (page: Page) => page.getByTestId('view-title-cell').evaluateAll((els) => els.map((e) => e.querySelector('a')?.textContent ?? ''))
+/**
+ * TES-822: the list's one toolbar. The view's own filter rows are the Properties dimension of Filter (its chip edits
+ * them once there is one); columns, layout and grouping are in Display.
+ */
+async function openPropertyFilters(page: Page) {
+  const chip = page.getByTestId('filter-chip-properties')
+  if (await chip.count()) await chip.getByRole('button', { name: /^Edit filter/ }).click()
+  else {
+    await page.getByTestId('add-filter').click()
+    await page.getByRole('option', { name: /^Properties/ }).click()
+  }
+  await expect(page.getByTestId('doc-filter-properties')).toBeVisible()
+}
+async function openDisplay(page: Page) {
+  await page.getByTestId('list-display').click()
+  await expect(page.getByTestId('list-display-panel')).toBeVisible()
+  return page.getByTestId('list-display-panel')
+}
 const cell = (page: Page, title: string, field: string) => page.getByTestId('view-row').filter({ has: page.getByRole('link', { name: title, exact: true }) }).locator(`[data-testid=view-cell][data-field="${field}"]`)
 
 test('sidebar: pages with icons, collapse kept, add a child, rename, duplicate, move, delete with children', async ({ browser }, info) => {
@@ -353,12 +371,11 @@ test('views: columns, sort, every filter kind and group, saved for everyone', as
     await expect.poll(headers).toEqual(['stage', 'points', 'urgent', 'due', 'labels', 'summary'])
 
     // Columns: hide Summary, show Status, move Points left.
-    await page.getByTestId('view-columns').click()
-    const menu = page.getByTestId('view-columns-menu')
+    const menu = await openDisplay(page)
     await menu.getByRole('button', { name: 'Hide Summary' }).click()
     await menu.getByRole('button', { name: 'Show Status' }).click()
     await page.keyboard.press('Escape')
-    await expect(page.getByTestId('view-columns')).toBeFocused()
+    await expect(page.getByTestId('list-display')).toBeFocused()
     expect(await headers()).toEqual(['stage', 'points', 'urgent', 'due', 'labels', 'status'])
     // TES-474: a closed menu hands the focus back to its trigger on a timer after its closing animation. Wait for that
     // before the next menu opens: the late focus would land outside the new popover and close it.
@@ -377,10 +394,9 @@ test('views: columns, sort, every filter kind and group, saved for everyone', as
     await expect.poll(() => rowTitles(page)).toEqual(['Ship release', 'Plan party', 'Review copy', 'Draft only task', 'Write brief'])
 
     // Filters: each kind, one at a time (row titles after each).
-    const filterMenu = page.getByTestId('view-filter-menu')
+    const filterMenu = page.getByTestId('doc-filter-properties')
     const setFilter = async (field: string, op: string, value?: { fill?: string; pick?: string }) => {
-      await page.getByTestId('view-filter').click()
-      await expect(filterMenu).toBeVisible()
+      await openPropertyFilters(page)
       // The first call adds filter 1; later calls change its field (which resets its operator and value).
       if (!(await filterMenu.getByTestId('view-filter-row').count())) await filterMenu.getByTestId('view-filter-add').click()
       await filterMenu.getByRole('combobox', { name: 'Filter 1 field' }).click()
@@ -392,7 +408,6 @@ test('views: columns, sort, every filter kind and group, saved for everyone', as
       await expect(page.locator('[data-slot=select-content]')).toHaveCount(0)
       await page.keyboard.press('Escape')
       await expect(filterMenu).toBeHidden()
-      await expect(page.getByTestId('view-filter')).toBeFocused()
     }
     const expectRows = (want: string[]) => expect.poll(async () => (await rowTitles(page)).sort()).toEqual([...want].sort())
     await setFilter('Stage', 'is', { pick: 'Idea' }) // a select
@@ -416,7 +431,7 @@ test('views: columns, sort, every filter kind and group, saved for everyone', as
     await setFilter('Title', 'contains', { fill: 'release' }) // the title
     await expectRows(['Ship release'])
     // A second filter narrows further; removing it keeps the menu open.
-    await page.getByTestId('view-filter').click()
+    await openPropertyFilters(page)
     await filterMenu.getByTestId('view-filter-add').click()
     await expect(filterMenu.getByTestId('view-filter-row')).toHaveCount(2)
     await filterMenu.getByRole('button', { name: 'Remove filter 2' }).click()
@@ -436,13 +451,14 @@ test('views: columns, sort, every filter kind and group, saved for everyone', as
     await expect(page).toHaveURL(/view=task-table/)
     await expect.poll(headers).toEqual(['points', 'stage', 'urgent', 'due', 'labels', 'status'])
     await expectRows(['Ship release'])
-    await expect(page.getByTestId('view-filter')).toContainText('1')
+    await expect(page.getByTestId('add-filter')).toHaveAttribute('data-filters', '1')
 
     // Group: the board by Urgent (a boolean) shows Yes, No and No value with counts.
     await page.getByTestId('view-tab').filter({ hasText: 'Board' }).click()
     await expect(page.getByTestId('board-column')).toHaveCount(4) // Idea, Draft, Final, No value
-    await page.getByTestId('view-group').click()
+    await (await openDisplay(page)).getByTestId('view-group').click()
     await page.getByRole('option', { name: 'Urgent' }).click()
+    await page.keyboard.press('Escape')
     const columns = page.getByTestId('board-column')
     await expect(columns).toHaveCount(3)
     await expect(columns.nth(0)).toHaveAttribute('aria-label', 'Yes: 1 page')
@@ -506,9 +522,9 @@ test('table: inline edits of several kinds, fields shown as columns, open a row,
     await expect.poll(async () => (await getDoc(api, 'w-handbook'))?.due).toBe('2026-12-24')
 
     // Fields that are not properties: show Owner and Level, edit text and select (also on a page that has no value yet).
-    await page.getByTestId('view-columns').click()
-    await page.getByTestId('view-columns-menu').getByRole('button', { name: 'Show Owner' }).click()
-    await page.getByTestId('view-columns-menu').getByRole('button', { name: 'Show Level' }).click()
+    const display = await openDisplay(page)
+    await display.getByRole('button', { name: 'Show Owner' }).click()
+    await display.getByRole('button', { name: 'Show Level' }).click()
     await page.keyboard.press('Escape')
     await expect(cell(page, 'Onboarding', 'owner')).toContainText('Ana')
     await cell(page, 'Security', 'owner').click()
@@ -538,8 +554,8 @@ test('table: inline edits of several kinds, fields shown as columns, open a row,
 
     // New row: a page filtered by "Stage is Final" starts as Final.
     await page.goto(home('wiki'))
-    await page.getByTestId('view-filter').click()
-    const fm = page.getByTestId('view-filter-menu')
+    await openPropertyFilters(page)
+    const fm = page.getByTestId('doc-filter-properties')
     await fm.getByTestId('view-filter-add').click()
     await fm.getByRole('combobox', { name: 'Filter 1 field' }).click()
     await page.getByRole('option', { name: /^Stage/ }).click()
@@ -653,9 +669,11 @@ test('permissions: a viewer and a role without write on the type get read-only c
       await expect(page.getByTestId('cell-editor')).toHaveCount(0)
       await expect(page.getByTestId('cell-toggle').first()).toBeDisabled()
       // A view change applies for this person only: no Save, but Save for me (a personal view).
-      await page.getByTestId('view-sort').click()
-      await page.getByTestId('view-sort-add').click()
+      await openDisplay(page)
+      await page.getByTestId('content-list-sort').click()
+      await page.getByRole('option', { name: 'Title', exact: true }).click()
       await page.keyboard.press('Escape')
+      await expect(page.getByTestId('view-unsaved')).toBeVisible()
       await page.getByTestId('view-actions').click()
       await expect(page.getByTestId('view-save-mine')).toBeVisible()
       await expect(page.getByTestId('view-save')).toHaveCount(0)
@@ -681,14 +699,14 @@ test('personal views with OR groups and relative dates, CSV export and import', 
   try {
     await page.goto(home('task', `?view=${start}`))
     await expect(page.getByTestId('view-row')).toHaveCount(5)
-    const filterMenu = page.getByTestId('view-filter-menu')
+    const filterMenu = page.getByTestId('doc-filter-properties')
     const pick = async (label: string, option: RegExp | string) => {
       await filterMenu.getByRole('combobox', { name: label }).click()
       await page.getByRole('option', typeof option === 'string' ? { name: option, exact: true } : { name: option }).click()
       await expect(page.locator('[data-slot=select-content]')).toHaveCount(0)
     }
     // An OR group: Stage is Idea, or Stage is Final.
-    await page.getByTestId('view-filter').click()
+    await openPropertyFilters(page)
     await filterMenu.getByTestId('view-filter-add-group').click()
     await expect(filterMenu.getByTestId('view-filter-group')).toBeVisible()
     for (const [n, stage] of [[1, 'Idea'], [2, 'Final']] as const) {
@@ -709,7 +727,7 @@ test('personal views with OR groups and relative dates, CSV export and import', 
     expect((await savedViews(owner, 'task')).some((v) => v.id === mine.id)).toBe(false)
 
     // A date relative to today: due before today (the tasks are due in early 2026).
-    await page.getByTestId('view-filter').click()
+    await openPropertyFilters(page)
     await filterMenu.getByTestId('view-filter-add').click()
     await pick('Filter 3 field', /^Due/)
     await pick('Filter 3 operator', 'before')
@@ -739,9 +757,9 @@ test('personal views with OR groups and relative dates, CSV export and import', 
   const o = await signedIn(browser, false)
   const api = await apiCtx()
   try {
-    await o.page.goto(home('post'))
-    await expect(o.page.getByText('Classic post')).toBeVisible()
-    await o.page.getByTestId('doc-list-menu').click()
+    await o.page.goto(home('post', '/p-1')) // the list in its pane beside a document
+    await expect(o.page.getByTestId('desk-list').getByText('Classic post')).toBeVisible()
+    await o.page.getByTestId('desk-list').getByTestId('list-menu').click()
     await o.page.getByTestId('doc-list-import-csv').click()
     const dialog = o.page.getByTestId('csv-import-dialog')
     await expect(dialog).toBeVisible()

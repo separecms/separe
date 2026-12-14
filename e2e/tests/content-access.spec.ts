@@ -80,8 +80,8 @@ test('a Notion-style handbook page and the private post: a token granted the pri
 })
 
 test('lists: a document list, a database view and a taxonomy open "How to get" in a sheet', async ({ page }) => {
-  await page.goto(studio('/content/post'))
-  await page.getByTestId('doc-list-menu').click()
+  await page.goto(studio('/content/post/plain-words-for-experts')) // the list in its pane beside a document
+  await page.getByTestId('desk-list').getByTestId('list-menu').click()
   await page.getByTestId('doc-list-access').click()
   let sheet = page.getByTestId('access-sheet')
   await expect(sheet).toBeVisible()
@@ -96,7 +96,8 @@ test('lists: a document list, a database view and a taxonomy open "How to get" i
   // The handbook's database: the view's own GROQ and query_view.
   await page.goto(studio('/content/handbook'))
   await expect(page.getByTestId('pages-database')).toBeVisible()
-  await expect(page.getByTestId('view-total')).toContainText('page')
+  await expect(page.getByTestId('pages-database').getByTestId('list-count')).toContainText('page')
+  await page.getByTestId('pages-database').getByTestId('list-menu').click() // the list's ⋯
   await page.getByTestId('view-access').click()
   sheet = page.getByTestId('access-sheet')
   await expect(sheet.getByTestId('access-query-view')).toContainText('*[_type == $type')

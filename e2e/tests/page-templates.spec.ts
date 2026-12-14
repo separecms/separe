@@ -41,7 +41,7 @@ test('New ▾ lists the templates with a preview; a page made from one opens fil
   await page.goto(studio('/content/wiki'))
   await expect(page.getByTestId('pages-database')).toBeVisible()
   // Templates are in no view, tree or count.
-  await expect(page.getByTestId('view-total')).toHaveText('1 page')
+  await expect(page.getByTestId('pages-database').getByTestId('list-count')).toHaveText('1 page')
   if (isPhone(page)) {
     // On a phone the sidebar is a sheet; its New page has the same menu.
     await page.getByTestId('pages-sidebar-open').click()
@@ -95,7 +95,7 @@ test('a template opens marked Template, placeholders as chips; Make default; Sav
   // Save a page as a template from its menu.
   await page.goto(studio('/content/wiki/home'))
   await expect(page.getByTestId('editor-title')).toHaveText('Home')
-  await page.getByTestId('publish-menu').click()
+  await page.getByTestId('editor-panels-menu').click()
   await page.getByTestId('save-as-template').click()
   const dialog = page.getByTestId('save-as-template-dialog')
   await expect(dialog).toBeVisible()

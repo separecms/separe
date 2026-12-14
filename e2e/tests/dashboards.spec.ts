@@ -65,7 +65,10 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   // and Media are in the sidebar.
   const header = page.locator('header', { has: page.getByRole('heading', { level: 1 }) })
   await expect(header.getByRole('link')).toHaveCount(0)
-  await expect(page.getByTestId('dashboard-owner')).toContainText('Managed in code')
+  await expect(page.getByTestId('dashboard-owner-chip')).toHaveText('Managed in code')
+  await page.getByTestId('dashboard-owner-chip').click()
+  await expect(page.getByTestId('dashboard-owner')).toContainText('separe.config.ts')
+  await page.keyboard.press('Escape')
   await expect(page.getByTestId('dashboard-edit')).toHaveCount(0)
   await expect(page.getByText('Content types', { exact: true })).toHaveCount(0)
 

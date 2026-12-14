@@ -299,7 +299,10 @@ function PaneColumns({ columns, settled, fold, wideHref }: { columns: Column[]; 
   const fixed = columns.slice(0, -1)
   const flex = columns[columns.length - 1]
   const fixedKeys = fixed.map((c) => c.key).join('\n')
-  useEffect(() => setExpanded(null), [fixedKeys])
+  // A pane shown by hand stays shown while the path keeps its panes; another focused column (a pages home, a wide list of
+  // another type) starts over, so leaving the type restores the panes (TES-822: a wide list keeps the panes left of it).
+  const focusKey = flex?.focus ? flex.key : ''
+  useEffect(() => setExpanded(null), [fixedKeys, focusKey])
   // Forget manual collapses of panes that left the path (only once the path has resolved, not while it loads).
   useEffect(() => {
     if (!settled) return

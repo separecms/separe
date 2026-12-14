@@ -57,9 +57,9 @@ test('byline: add two people with roles, reorder with the keyboard, the list sho
   await page.getByRole('option', { name: new RegExp(first) }).click()
   await expect.poll(credits).toEqual([{ role: 'author', id: b }, { role: 'author', id: a }])
 
-  // The posts list: the lead author and how many more.
-  await page.goto(studio('/content/post'))
-  const search = page.getByRole('textbox', { name: 'Search documents' })
+  // The posts list beside the document: the lead author and how many more.
+  await page.reload()
+  const search = page.getByTestId('desk-list').getByRole('textbox', { name: 'Search documents' })
   await search.fill(title)
   await expect(page.getByTestId('doc-list').getByRole('link', { name: new RegExp(`^${title}`) })).toContainText(`${second} and 1 other`)
   await noHorizontalScroll(page)

@@ -1,11 +1,11 @@
-// TES-792, TES-793, TES-794: the Content screens in the Calm look. The content root lists Recently edited; a type list
+// TES-792, TES-793, TES-794, TES-822: the Content screens, the same in both looks. The content root lists Recently edited; a type list
 // opens wide (the type's database view) until a document opens, then narrows to the pane beside the editor; the
 // structure folds into the breadcrumb and a crumb shows it again; the list has one toolbar (Search, Filter, Display,
 // the count, Copy link, ⋯) with its view, filters and sort in the URL; the editor header keeps a few controls and one
 // Document panels menu. TES-803: the pane's count sits in its toolbar, and the list's crumb (or ⌘K) opens the list
 // wide in place of the pane's Open full width. TES-803: the wide table has the pane's keys (J / K move, Space peeks, X
 // selects, Enter opens). TES-807: + New opens the editor with the new document; the table's new row names the type.
-// Classic keeps the old layout. Desktop only.
+// TES-822: the Classic look has the same screens (only the style differs). Desktop only.
 import { test, expect, studio, PID } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
@@ -14,7 +14,7 @@ const DOC = `${LIST}/hello-world`
 const look = (page: Page, value: 'calm' | 'classic') => page.addInitScript((v) => localStorage.setItem('separe.look', v), value)
 const flex = (page: Page) => page.locator('[data-desk-pane="flex"]')
 
-test.describe('Calm', () => {
+test.describe('Content', () => {
   test.beforeEach(async ({ page }) => { await look(page, 'calm') })
 
   test('the content root shows Recently edited, and a row opens the document', async ({ page }) => {
@@ -226,39 +226,22 @@ test.describe('Calm', () => {
   })
 })
 
-test('Classic keeps the old Content layout', async ({ page }) => {
+test('TES-822: the Classic look has the same Content screens; only the style differs', async ({ page }) => {
   await look(page, 'classic')
   await page.goto(studio('/content'))
-  await expect(page.locator('[data-desk-item]').first()).toBeVisible()
-  await expect(page.getByTestId('content-recent')).toHaveCount(0)
+  await expect(page.getByTestId('content-recent')).toBeVisible()
+  await expect(page.locator('html')).not.toHaveAttribute('data-calm')
 
   await page.goto(studio(LIST))
-  await expect(page.getByTestId('desk-list')).toBeVisible() // the pane, not the wide list
-  await expect(page.getByTestId('content-list-toolbar')).toHaveCount(0)
-  await expect(page.getByTestId('doc-list-menu')).toBeVisible()
-  await expect(page.locator('[data-desk-pane][data-folded]')).toHaveCount(0)
-
-  // TES-803: the full-width table follows the same keys in Classic: Space peeks, X selects.
-  await page.goto(studio(`${LIST}?full=1`))
-  const cell = page.getByTestId('view-title-cell').first()
-  await expect(cell).toBeVisible()
-  await page.keyboard.press('j')
-  await expect(cell).toBeFocused()
-  await page.keyboard.press('Space')
-  await expect(page.getByTestId('peek-panel')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('peek-panel')).toHaveCount(0)
-  await page.keyboard.press('x')
-  await expect(page.getByTestId('view-row').first()).toHaveAttribute('aria-selected', 'true')
+  await expect(flex(page).getByTestId('content-list-toolbar')).toBeVisible() // the wide list, one toolbar
+  await expect(page.getByTestId('doc-list-expand')).toHaveCount(0)
 
   await page.goto(studio(DOC))
-  await expect(page.getByTestId('open-history')).toBeVisible()
-  // TES-803 leaves Classic alone: the count beside the pane's title, the pane's Open full width, a plain crumb.
-  await expect(page.getByTestId('desk-list').getByTestId('doc-count')).toHaveText(/^\d+$/)
-  await expect(page.getByTestId('doc-list-expand')).toBeVisible()
-  await expect(page.getByTestId('list-wide-crumb')).toHaveCount(0)
-  await expect(page.getByTestId('editor-panels-menu')).toHaveCount(0)
-  await page.getByTestId('publish-menu').click()
+  await expect(page.getByTestId('desk-list').getByTestId('content-list-toolbar')).toBeVisible()
+  await expect(page.getByTestId('list-wide-crumb')).toBeVisible()
+  await expect(page.getByTestId('open-history')).toHaveCount(0)
+  await page.getByTestId('editor-panels-menu').click()
+  await expect(page.getByTestId('menu-history')).toBeVisible()
   await expect(page.getByRole('menu').locator('[data-action="document.duplicate"]')).toBeVisible()
   await page.keyboard.press('Escape')
 })

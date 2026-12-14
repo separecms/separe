@@ -1,6 +1,6 @@
 // WS-T (TES-246): the Translations page: jobs, review, glossary. Runs at desktop and 375 px. No machine
 // translation provider is called: jobs use the "agent" provider, and the test submits the agent's work over the API.
-import { test, expect, uid, groq, createDoc, studio, PID } from '../support/fixtures.ts'
+import { test, expect, uid, groq, createDoc, studio, PID, sidebarTool } from '../support/fixtures.ts'
 import type { APIRequestContext, Page } from '@playwright/test'
 
 const T = `/v1/projects/${PID}/translation`
@@ -29,7 +29,7 @@ test('translations page: tabs, new job estimate, glossary term', async ({ page, 
   await page.goto(studio(''))
   // TES-641: one row of tabs (Status, Jobs, Review, Glossary, Dictionary, then Settings); the jobs are translations/jobs.
   if (!isMobile) {
-    await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Translations' }).click()
+    await (await sidebarTool(page, 'translations')).click() // TES-822: a row of the sidebar or an item of More
     await page.getByTestId('translations-tab-jobs').click()
   } else await page.goto(studio('/translations/jobs'))
   await expect(page).toHaveURL(/\/translations\/jobs$/)
