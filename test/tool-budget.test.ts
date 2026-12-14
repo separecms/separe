@@ -12,7 +12,7 @@ import { resolveAccess } from '../src/auth/permissions.ts'
 import { MODULES, setInstanceModules } from '../src/modules.ts'
 
 /** The whole surface: [tools, characters of the tools/list JSON]. */
-const SURFACE: [number, number] = [293, 464_000] // 2026-12-14: get_passages (TES-763, the agent path to a citation) and start_update (TES-775, held for approval) together pass 462000 (463167 measured); each sits in its toolset's budget. // 0.123: the same 287 tools as 0.122 plus the six that a taxonomy type (list_terms, upsert_terms, merge_terms) and a form type (the submission tools) add: RICH_TYPES has both since TES-713. TES-712 removes pure route wrappers next
+const SURFACE: [number, number] = [293, 465_000] // 2026-12-14: get_passages (TES-763, the agent path to a citation), start_update (TES-775, held for approval) and read_user_ai_preferences (TES-551, the audited read: no route reads another person's preferences without the audit) pass 462000 (464059 measured); each sits in its toolset's budget. // 0.123: the same 287 tools as 0.122 plus the six that a taxonomy type (list_terms, upsert_terms, merge_terms) and a form type (the submission tools) add: RICH_TYPES has both since TES-713. TES-712 removes pure route wrappers next
 
 /** Per toolset (TES-713: the one toolset each tool declares; plugins by their name): [tools, characters]. A new toolset needs a row. */
 const TOOLSETS: Record<string, [number, number]> = {
