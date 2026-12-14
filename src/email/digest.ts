@@ -164,10 +164,11 @@ async function digestFor(app: App, userId: string, now: number, at: string): Pro
     if (!isNotificationKind(r.kind) || !wantsEmail(app, userId, r.kind)) continue // a kind that no longer exists, or turned off since
     let item: DigestItem
     try { item = JSON.parse(r.item) } catch { continue }
+    // TES-556: an item about a document the person may not read never shows its title (safeLine, else a plain line).
     const check = stillReads(app, user, r.project_id, item, now)
     if (!check.ok) continue
     const project = r.project_id ? app.admin.project(r.project_id)?.name : null
-    items.push({ label: `${kindLabel(r.kind)}${project ? ` · ${project}` : ''}`, text: check.named ? item.line : item.safeLine ?? item.line, url: item.url, at: r.created_at })
+    items.push({ label: `${kindLabel(r.kind)}${project ? ` · ${project}` : ''}`, text: check.named ? item.line : item.safeLine ?? (item.documentId ? 'An update about a document you cannot open now' : item.line), url: item.url, at: r.created_at })
   }
   const done = () => stmt(db, 'UPDATE notification_digest SET sent_at = ? WHERE batch = ?').run(at, batch)
   if (!items.length) { done(); return false }

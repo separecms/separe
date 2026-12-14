@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Access control
@@ -22,6 +22,7 @@ The exact permission strings are in the [permissions reference](../reference/per
 
 - [Access control: tokens and CORS](access-control/tokens.md): API tokens and which one to use for which job, organization tokens, instance tokens, and the browser origins allowed to call the API.
 - [Access control: private types, datasets and documents](access-control/private-content.md): private types, private datasets, private documents and page trees, templates, what is exposed and tokens with private data.
+- [Access control: sharing a document with chosen people](access-control/document-sharing.md): restrict one document or a section of a page tree to invited people, at a level (view, comment, edit, full), like a private page in Notion.
 - [Access control: custom roles, members and invitations](access-control/members.md): custom roles and organization custom roles, bulk changes, a member's role and page, exporting the members, invitations and seeing as another user.
 - [Accounts and sign-in](access-control/accounts.md): sessions with Remember me and timeouts, password reset, two-factor authentication, your account (profile, email, sessions), profiles and the administration of the server's users.
 

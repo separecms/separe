@@ -117,6 +117,7 @@ import { registerProfiles } from './routes/profiles.ts' // TES-483
 import { registerCalendar } from './routes/calendar.ts' // TES-501
 import { registerPreviewLinks } from './routes/preview-links.ts' // TES-561
 import { registerComments } from './routes/comments.ts' // TES-521
+import { registerSharing } from './routes/sharing.ts' // TES-556
 import { registerNotes } from './routes/notes.ts' // TES-586
 import { registerDiscussions } from './routes/discussions.ts' // TES-585
 import { registerFiles } from './routes/files.ts' // TES-587: Other files
@@ -841,6 +842,7 @@ export function createHttpApp(app: App) {
   registerCalendar(http, app, h) // TES-501: the publishing calendar (the calendar module)
   registerPreviewLinks(http, app, h) // TES-561: preview links hosted by this server (the preview_links module) and their public page /preview/<token>
   registerComments(http, app, h) // TES-521: comments (the comments module)
+  registerSharing(http, app, h) // TES-556: restricted documents, who has access to a document
   registerNotes(http, app, h) // TES-586: project notes (the notes module)
   registerDiscussions(http, app, h) // TES-585: project discussions (the discussions module)
   registerFiles(http, app, h) // TES-587: Other files (files:manage), the orphans report, storage by source

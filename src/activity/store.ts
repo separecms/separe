@@ -61,6 +61,11 @@ export interface ActivityScope {
    * WS-S TES-217 R-01). Their events are left out, and bulk events do not list their documents (narrowEvent).
    */
   hiddenTypes?: string[]
+  /**
+   * TES-556: restricted documents the reader is not invited to, by dataset (base ids): their events are left out, and
+   * bulk events do not list them (narrowEvent).
+   */
+  hiddenDocs?: Record<string, string[]>
   /** Per-document activity: events whose target is the document, or bulk events that list it. */
   document?: { dataset: string; id: string }
   /** Instance and organization views: projects the reader may not see at all (none today; kept for symmetry). */
@@ -76,7 +81,11 @@ function inTypeScope(type: unknown, s: Pick<ActivityScope, 'types' | 'hiddenType
   return (!s.types || s.types.includes(type)) && !s.hiddenTypes?.includes(type)
 }
 /** Does the scope narrow the reader by document type? */
-export const narrowsTypes = (s: Pick<ActivityScope, 'types' | 'hiddenTypes'>): boolean => !!s.types || !!s.hiddenTypes?.length
+export const narrowsTypes = (s: Pick<ActivityScope, 'types' | 'hiddenTypes'> & Pick<ActivityScope, 'hiddenDocs'>): boolean => !!s.types || !!s.hiddenTypes?.length || !!(s.hiddenDocs && Object.keys(s.hiddenDocs).length)
+
+/** TES-556: is this document (in this dataset) one of the reader's hidden restricted documents? */
+export const hiddenDoc = (s: Pick<ActivityScope, 'hiddenDocs'>, dataset: string | null | undefined, id: unknown): boolean =>
+  !!dataset && typeof id === 'string' && !!s.hiddenDocs?.[dataset]?.includes(id.replace(/^drafts\./, ''))
 
 /**
  * An event as a type-scoped reader may see it. A bulk event (one transaction or MCP call over several documents) has no
@@ -85,10 +94,10 @@ export const narrowsTypes = (s: Pick<ActivityScope, 'types' | 'hiddenTypes'>): b
  * says how many), so a reader never learns the ids or titles of documents it could not read. The document a
  * per-document view asks for stays. Every read path of the log (lists, detail, export, archives, live) passes through this.
  */
-export function narrowEvent(e: ActivityEvent, s: Pick<ActivityScope, 'types' | 'hiddenTypes' | 'document'>): ActivityEvent {
+export function narrowEvent(e: ActivityEvent, s: Pick<ActivityScope, 'types' | 'hiddenTypes' | 'document' | 'hiddenDocs'>): ActivityEvent {
   const docs = e.details?.documents
   if (!narrowsTypes(s) || !Array.isArray(docs)) return e
-  const kept = docs.filter((d: { id?: unknown; type?: unknown } | null) => !!d && (inTypeScope(d.type, s) || (!!s.document && d.id === s.document.id)))
+  const kept = docs.filter((d: { id?: unknown; type?: unknown } | null) => !!d && !hiddenDoc(s, e.dataset, d.id) && (inTypeScope(d.type, s) || (!!s.document && d.id === s.document.id)))
   if (kept.length === docs.length) return e
   return { ...e, details: { ...e.details, documents: kept, hidden: docs.length - kept.length } }
 }
@@ -204,6 +213,11 @@ export class ActivityStore {
       else { w.push(`(doc_type IS NULL OR doc_type IN (${list(s.types.length)}))`); a.push(...s.types) }
     }
     if (s.hiddenTypes?.length) { w.push(`(doc_type IS NULL OR doc_type NOT IN (${list(s.hiddenTypes.length)}))`); a.push(...s.hiddenTypes) }
+    for (const [dataset, ids] of Object.entries(s.hiddenDocs ?? {})) { // TES-556
+      if (!ids.length) continue
+      const both = ids.flatMap((id) => [id, `drafts.${id}`])
+      w.push(`(dataset IS NULL OR dataset <> ? OR target_id IS NULL OR target_id NOT IN (${list(both.length)}))`); a.push(dataset, ...both)
+    }
     if (s.document) {
       w.push(`dataset = ? AND (target_id = ? OR (target_type = 'documents' AND details LIKE ? ${LIKE_ESCAPE}))`)
       a.push(s.document.dataset, s.document.id, `%"id":"${esc(s.document.id)}"%`)

@@ -223,9 +223,15 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
    * C15: the reader's type scope as the log's filters, from the one read rule: the types it reads (null = every type)
    * and the types that can hold private documents whose private content it may not read (WS-S TES-217 R-01).
    */
-  const typeScope = (a: Access): Pick<ActivityScope, 'types' | 'hiddenTypes'> => {
+  const typeScope = (a: Access): Pick<ActivityScope, 'types' | 'hiddenTypes' | 'hiddenDocs'> => {
     const ctx = { access: a, project: app.project(a.projectId) }
-    return { types: app.content.readableTypes(ctx), hiddenTypes: [...privateTypes(app.schemas.get(a.projectId))].filter((t) => !app.content.canReadType(ctx, t, 'private')) }
+    return { types: app.content.readableTypes(ctx), hiddenTypes: [...privateTypes(app.schemas.get(a.projectId))].filter((t) => !app.content.canReadType(ctx, t, 'private')),
+      ...hiddenDocsOf(a) }
+  }
+  /** TES-556: the restricted documents the reader is not invited to, as they are now (cached per generation and rows). */
+  const hiddenDocsOf = (a: Access): Pick<ActivityScope, 'hiddenDocs'> => {
+    const hidden = app.content.hiddenByDataset({ access: a, project: app.project(a.projectId) })
+    return { hiddenDocs: hidden.size ? Object.fromEntries([...hidden].map(([n, ids]) => [n, [...ids]])) : undefined }
   }
   /** Events as this reader may see them: bulk events without the documents outside its type scope (narrowEvent). */
   const seen = (rd: Reader, events: ActivityEvent[]): ActivityEvent[] => (narrowsTypes(rd.scope) ? events.map((e) => narrowEvent(e, rd.scope)) : events)
@@ -552,8 +558,12 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
     return sseStream(c, {
       slot, maxAgeMs: ACTIVITY_LIVE.maxAgeMs, check,
       open: (sink) => {
-        const sub: ActivitySubscriber = { accepts: (e) => scopeMatches(e, rd.scope) && eventMatches(e, dims),
-          send: (event, data, id) => sink.send(event, event === 'activity' ? person(narrowEvent(data as ActivityEvent, rd.scope)) : data, id), beat: sink.beat, close: sink.close }
+        // TES-556 (security review B1): a document restricted, or a page added below one, after the stream opened is
+        // hidden too: the restricted documents are looked up for each event, not once when the stream opens.
+        const access = rd.level === 'project' ? h.access(c, rd.pid!) : null
+        const scopeNow = (): ActivityScope => (access && app.sharing.any(rd.pid!) ? { ...rd.scope, ...hiddenDocsOf(access) } : rd.scope)
+        const sub: ActivitySubscriber = { accepts: (e) => scopeMatches(e, scopeNow()) && eventMatches(e, dims),
+          send: (event, data, id) => sink.send(event, event === 'activity' ? person(narrowEvent(data as ActivityEvent, scopeNow())) : data, id), beat: sink.beat, close: sink.close }
         const unsubscribe = hub.subscribe(sub)
         const backlog = after ? store().tail(rd.scope, dims, { from: null, to: null }, after, 500) : []
         const latest = store().newest(rd.scope, dims)
@@ -580,6 +590,9 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
       // A deleted document: readable when its type (from its last event) is.
       const last = store().newest({ projectId: project.id, document: { dataset: ds.name, id } })
       if (!last || !app.content.canRead(ctx, { _id: id, _type: last.docType ?? 'unknown' } as never)) throw documentNotFound(id)
+      // TES-556: a deleted page below a restricted page: the read rule on its last versions (the Trash keeps them).
+      const trashed = app.store.trashItem(ds, id)
+      if (trashed && [trashed.published, trashed.draft].some((d) => d && !app.content.canRead(ctx, d))) throw documentNotFound(id)
     }
     // TES-528 (TES-465): emails, IPs and user agents only for readers of the activity log (activity:read); every other
     // reader of the document sees who (by name) and when.

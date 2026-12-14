@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # HTTP API: documents and publishing
@@ -16,6 +16,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Releases](#releases)
 - [Publishing calendar](#publishing-calendar)
 - [Preview links](#preview-links)
+- [Document access](#document-access)
 
 ## Documents
 
@@ -1132,3 +1133,50 @@ The public page, as HTML. It needs no credential: the token in the path is one.
 - Headers: `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow, noarchive`, `X-Frame-Options: DENY`, and a Content Security Policy without scripts, frames or forms.
 - The request log stores the path with the token replaced. Each open raises the link's `openCount` and sets `lastOpenedAt`.
 - `/preview/:token/:documentId` opens one document of a release link. A document that is not in the release is `404`.
+
+## Document access
+
+Restrict a document to chosen people, at a level ([Sharing a document with chosen people](../../guides/access-control/document-sharing.md)). A restricted document is private, and anyone not on its list gets `404` for it on every route.
+
+Every route needs a signed-in caller (a session, or a token) with `content:read` in the dataset, and read access to the document. A project token without a person sees no restricted document. The answers carry `Cache-Control: private, no-store`.
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/p/:projectId/v1/access/:dataset` | `content:read` | `{ dataset, documents }`: the restricted documents you may open, with your level. |
+| GET | `/p/:projectId/v1/access/:dataset/:id` | `content:read` | Who may open the document. |
+| GET | `/p/:projectId/v1/access/:dataset/:id/people` | full access | `?q=` → `{ people }`: members who may be added, at most 50. |
+| PATCH | `/p/:projectId/v1/access/:dataset/:id` | `content:publish`, full access | Restrict, add, remove, change levels or open. `?dryRun=1` answers without saving. |
+
+`GET …/access/:dataset/:id` and `PATCH` answer the document's access:
+
+```json
+{
+  "id": "pay-review",
+  "type": "guide",
+  "restricted": true,
+  "own": true,
+  "inheritedFrom": null,
+  "people": [{ "userId": "u_…", "name": "Mira Novak", "email": "mira@example.com", "level": "edit" }],
+  "level": "full",
+  "canManage": true,
+  "canRestrict": true
+}
+```
+
+- `own: false` with `inheritedFrom`: a page below a restricted page, with the people of that page.
+- `level`: yours. Project admins get `full`.
+- `unavailable`: why the document cannot be restricted (a type that is always public, a file, a note, a template, a form submission).
+- `email`: only for callers who may change the list.
+
+The `PATCH` body:
+
+```json
+{ "restricted": true, "add": [{ "user": "mira@example.com", "level": "edit" }], "remove": ["u_…"] }
+```
+
+- `restricted: true` restricts the document and gives you full access. It needs `content:publish` on the type, and a person or a project admin.
+- `restricted: false` opens it again. The document stays private.
+- `add`: user ids or emails, each with `view`, `comment`, `edit` or `full`. A person on the list gets the new level.
+- `remove`: user ids or emails.
+
+Errors: [Document access error codes](error-codes/content-features.md#document-access-error-codes).

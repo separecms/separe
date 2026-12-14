@@ -89,6 +89,7 @@ const GROUPS: [RegExp, string | ((m: Method) => string)][] = [
   [/^\/comments\b/, (m) => (m === 'GET' ? 'content.read' : 'content.write')], // TES-521: the comment tools' routes
   [/^\/profiles\b/, (m) => (m === 'GET' ? 'content.read' : 'content.write')], // update_profile
   [/^\/oauth\b/, (m) => (m === 'GET' ? 'content.read' : 'admin.tokens')], // revoking an agent's OAuth grant
+  [/^\/access\b/, (m) => (m === 'GET' ? 'content.read' : 'content.publish')], // TES-556: who may open a restricted document
   [/^\/trash\b/, (m) => (m === 'GET' ? 'content.read' : 'content.publish')], // a restore publishes what was published; a purge is final
   [/^\/items\/import\b/, 'content.write'], // as=published: see parseCall
   [/^(\/(sites|i18n|redirect-settings|routes\/rebuild|translation\/settings|onboarding|archive|unarchive))?$/, (m) => (m === 'GET' ? 'content.read' : 'settings')],

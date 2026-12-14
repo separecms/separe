@@ -207,6 +207,7 @@ The same pages are in three more places:
 | [Access control](guides/access-control.md) | Roles, tokens, CORS, private types and datasets, custom roles, invitations, archiving. |
 | [Access control: tokens](guides/access-control/tokens.md) | API and instance tokens, CORS. |
 | [Access control: private content](guides/access-control/private-content.md) | Private types, datasets, documents. |
+| [Access control: document sharing](guides/access-control/document-sharing.md) | Restrict one document or a page tree section to chosen people, at a level. |
 | [Access control: members](guides/access-control/members.md) | Custom roles, members, invitations. |
 | [Accounts and sign-in](guides/access-control/accounts.md) | Sessions and timeouts, password reset, two-factor authentication, your account, the server's users. |
 | [Sign-in methods](guides/sign-in-methods.md) | Email and password, sign-in links by email (magic link), sign-in with links only, the lock-out checks and the recovery command. |

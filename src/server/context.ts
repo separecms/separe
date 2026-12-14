@@ -1,4 +1,5 @@
 // Composition root: stores + services shared by REST, MCP, CDN and the admin.
+import { installSharing, type SharingService } from '../sharing/service.ts' // TES-556
 import { join } from 'node:path'
 import { people } from '../content/people.ts' // TES-560
 import { allowPrivateNetwork } from '../lib/outbound.ts'
@@ -107,6 +108,8 @@ export class App {
   /** WS-K 0.5: the redirect manager and the UI dictionary (admin database). */
   redirects: RedirectService
   dictionary: DictionaryService
+  /** TES-556: restricted documents (src/sharing/service.ts), the read rule installed on `content.sharing`. */
+  sharing: SharingService
 
   /** TES-684: is the type_locks module on for the project (src/content/type-lock.ts)? */
   typeLocksOn = (projectId: string): boolean => moduleEnabled(this, 'type_locks', projectId)
@@ -207,6 +210,7 @@ export class App {
     installForms(this) // WS-I: form emails via the WS-B mailer, erasures into the audit log
     installProfiles(this) // TES-483: -> on user references in GROQ, the query cache stamp
     installComments(this) // TES-521: comments go with documents deleted for good
+    this.sharing = installSharing(this) // TES-556: restricted documents, read by their people and project admins only
     installNotes(this) // TES-586: who reads a note, the bell's note notices, subscribers hearing about changes and comments
     installAiMemory(this) // TES-551 (M4): a deleted account takes its AI preferences, feedback and open proposals
     installWelcome(this) // TES-778: when the welcome started on this server; a deleted account takes its welcome state

@@ -188,6 +188,8 @@ export class DataOps {
       }
       return { next, diff: diffDocs(current, next) }
     }
+    // TES-556 (security review B2): the documents that move keep their restriction in the target.
+    const movingIds = () => [...this.app.store.load(src).values()].filter(pick).map((d) => d._id)
     // TES-536: a frozen target refuses the promotion (dry runs say so too).
     if (dst) assertDatasetWritable(this.app.admin, projectId, to)
     if (opts.dryRun) {
@@ -200,7 +202,7 @@ export class DataOps {
       // TES-559: and a published version it would bring in while it is embargoed.
       const schema = this.app.schemas.get(projectId)
       assertNotEmbargoed((t) => schema.get(t), [...after.values()].filter((d) => { const c = current.get(d._id); return !c || contentKey(c) !== contentKey(d) }), (id) => current.get(id))
-      return { from, to, mode, dryRun: true, diff, draftsLeft: draftsLeft(), redirects: redirectsOf(true) }
+      return { from, to, mode, dryRun: true, diff, draftsLeft: draftsLeft(), redirects: redirectsOf(true), restricted: this.app.sharing.carry(src, null, movingIds(), { dryRun: true }) }
     }
     return this.snapshots.lock(projectId, () => withFreeze(this.app.admin, projectId, [to], { reason: 'promote', label: `promote ${from} → ${to}`, by: opts.by }, async () => {
       // TES-536: the target is frozen from the safety snapshot to the replace, so no write in between is lost.
@@ -213,12 +215,13 @@ export class DataOps {
       const folders = datasetFolders(this.app, src.id)
       if (mirror) replaceDatasetFolders(this.app, dst.id, folders, opts.author)
       else mergeDatasetFolders(this.app, dst.id, folders, opts.author)
+      const restricted = this.app.sharing.carry(src, dst, movingIds()) // before the documents: never a moment they are open
       const r = replaceDataset(this.app, project, dst, next, { author: opts.author, kind: 'promote', notify: opts.notify ?? true, label: `promote ${from} → ${to}` })
       const redirects = redirectsOf(false)
       if (redirects.carried && (redirects.created || redirects.updated)) announceChange(this.app, project, 'redirects', [dst])
       revalidate(this.app, projectId)
       imageWarm(this.app).afterBulk(systemCtx(this.app, project, dst)) // TES-818: the image sizes of what came in
-      return { from, to, mode, dryRun: false, safetySnapshot: safety, diff, result: r, draftsLeft: draftsLeft(), redirects }
+      return { from, to, mode, dryRun: false, safetySnapshot: safety, diff, result: r, draftsLeft: draftsLeft(), redirects, restricted }
     }))
   }
 

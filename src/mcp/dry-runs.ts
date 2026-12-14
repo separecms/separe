@@ -34,6 +34,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'DELETE /v1/projects/:pid/schema/types/:name',
   'DELETE /v1/projects/:pid/structure',
   'DELETE /v1/projects/:pid/type-locks/:type',
+  'PATCH /p/:pid/:ver/access/:dataset/:id', // TES-556
   'PATCH /p/:pid/:ver/comments/:dataset/:id',
   'PATCH /p/:pid/:ver/forms/:dataset/:type/submissions',
   'PATCH /p/:pid/:ver/notes/:dataset/:id',

@@ -19,7 +19,7 @@ import { createInterface } from 'node:readline'
 import type { App } from '../server/context.ts'
 import { SepareError } from '../lib/errors.ts'
 import { nowIso } from '../lib/ids.ts'
-import { ArchiveIndex, type ActivityScope, type ActivityStore, type ArchiveRow } from './store.ts'
+import { ArchiveIndex, hiddenDoc, type ActivityScope, type ActivityStore, type ArchiveRow } from './store.ts'
 import { effectiveActivity, instanceActivitySettings } from './settings.ts'
 import { eventMatches, inPeriod, type ActivityDims } from './filters.ts'
 import type { ActivityEvent } from './types.ts'
@@ -267,6 +267,7 @@ export function scopeMatches(e: ActivityEvent, s: ActivityScope): boolean {
   if (s.hiddenDatasets?.length && e.dataset && s.hiddenDatasets.includes(e.dataset)) return false
   if (s.types && e.docType && !s.types.includes(e.docType)) return false
   if (s.hiddenTypes?.length && e.docType && s.hiddenTypes.includes(e.docType)) return false
+  if (hiddenDoc(s, e.dataset, e.target.id)) return false // TES-556
   if (s.document) {
     if (e.dataset !== s.document.dataset) return false
     const docs = (e.details?.documents as { id?: string }[] | undefined) ?? []

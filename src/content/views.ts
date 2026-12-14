@@ -22,7 +22,7 @@ import { can } from '../auth/permissions.ts'
 import { privateRefs, revisionFiles } from '../notes/files.ts' // security review (notes-pages): files the notes' Trash and history hold
 import { inheritedFrom, versionInherited } from '../tree/visibility.ts' // TES-477
 import { isReleasePerspective, releaseStack, overlayView } from '../releases/perspective.ts' // TES-010
-import { baseOf, draftOf, isDraftId, type CachedQueryResult, type QueryCacheOpts, type Ctx, type DocumentVisibility, type QueryObservation, type ReleaseHooks, type RouteHooks } from './types.ts'
+import { baseOf, draftOf, isDraftId, type CachedQueryResult, type QueryCacheOpts, type Ctx, type DocumentVisibility, type QueryObservation, type ReleaseHooks, type RouteHooks, type SharingRule } from './types.ts'
 
 /**
  * TES-450: the refusals of reads that need a credential, each with how to get one. Shared by every delivery path
@@ -75,6 +75,12 @@ export class ContentViews {
    * a single note reads by its own rule: the module on, personal notes for their author only. Unset: nobody reads them.
    */
   notes?: { canRead(ctx: Ctx, doc: Doc): boolean; enabled?(projectId: string): boolean }
+  /**
+   * TES-556: restricted documents (src/sharing/service.ts). A restricted document is private (isPrivateDoc), so the
+   * public view never has it; among readers of private content, canRead and viewFor leave out the documents the
+   * caller is not invited to. Unset: no document is restricted.
+   */
+  sharing?: SharingRule
   /** TES-477: the schema a dataset's inherited visibility was last checked against (see ContentCommits.ensureInherited). */
   protected inheritedFor = new Map<string, SchemaIndex>()
   /** When a repair that failed is tried again (by dataset id). */
@@ -329,24 +335,36 @@ export class ContentViews {
     if (!resolve || !readTracker()) return resolve
     return (userId) => { const p = resolve(userId); if (p) noteUntrusted('a user profile'); return p }
   }
-  #canRead(ctx: Ctx, doc: Doc | null | undefined, perspective: Perspective = 'raw'): boolean {
+  /** canRead without restricted documents (TES-556): the type-scoped views, shared by readers of one type scope, use it. */
+  #canReadTyped(ctx: Ctx, doc: Doc, perspective: Perspective): boolean {
+    const ok = this.#canRead(ctx, doc, perspective, false)
+    if (ok) noteDoc(doc)
+    return ok
+  }
+  #canRead(ctx: Ctx, doc: Doc | null | undefined, perspective: Perspective = 'raw', sharing = true): boolean {
     if (!doc) return false
     if (isNoteType(doc._type)) return !!this.notes?.canRead(ctx, doc) // TES-586: the notes rule, for every principal
     const priv = privacyOf(this.schemas.get(ctx.project.id))
     if (!canReadPrivate(ctx.access, ctx.ds.name)) return !isPrivateDoc(doc, priv)
+    // TES-556: a restricted document only for its people and project admins (every version, revision and Trash item).
+    if (sharing && this.sharing && !this.sharing.allows(ctx, doc)) return false
     // TES-482 (N1): templates are for the people and agents who create documents with them (content:write on the type),
     // never for a read token. Beyond that a template reads like the page it is: a template of a private type, or one
     // set private, needs the grant for the type's private content, as that page would.
-    if (isTemplate(doc)) return this.readsTemplates(ctx, doc._type) && this.canRead(ctx, { ...doc, _template: undefined }, perspective)
+    if (isTemplate(doc)) return this.readsTemplates(ctx, doc._type) && this.#canRead(ctx, { ...doc, _template: undefined }, perspective, sharing)
     // TES-586: a file a note uses is readable by who may read one of the documents that use it, the notes by their own
     // rule (a personal note's files by its author alone, admins included): before the fast path of unrestricted readers.
     if (isPrivateAsset(doc)) {
       const raw = this.store.load(ctx.ds)
       const users = [...this.referrers(ctx.ds, doc._id).map((src) => raw.get(src)), ...this.#trashedNoteUsers(ctx.ds, doc._id)]
-      if (users.some((d) => isNoteDoc(d))) return users.some((d) => (isNoteDoc(d) ? this.canRead(ctx, d) : !!d && (this.readsEverything(ctx) || this.#inScope(ctx, d, priv))))
+      if (users.some((d) => isNoteDoc(d))) return users.some((d) => (isNoteDoc(d) ? this.canRead(ctx, d) : !!d && !(sharing && this.hiddenIn(ctx).has(baseOf(d._id))) && (this.readsEverything(ctx) || this.#inScope(ctx, d, priv))))
     }
     if (this.readsEverything(ctx)) return true
-    if (isPrivateAsset(doc)) return this.referrers(ctx.ds, doc._id).some((src) => this.#inScope(ctx, this.store.load(ctx.ds).get(src), priv))
+    // TES-556: a private file follows the documents that use it, restricted ones included.
+    if (isPrivateAsset(doc)) {
+      const hidden = sharing ? this.hiddenIn(ctx) : NO_IDS
+      return this.referrers(ctx.ds, doc._id).some((src) => !hidden.has(baseOf(src)) && this.#inScope(ctx, this.store.load(ctx.ds).get(src), priv))
+    }
     if (perspective === 'published' && ctx.ds.visibility === 'public' && !isPrivateDoc(doc, priv)) return true
     return this.#inScope(ctx, doc, priv)
   }
@@ -364,7 +382,35 @@ export class ContentViews {
    * C15: does the principal read every document of the dataset (no type scope that hides anything in this schema)?
    * The fast path of every reader: its views and query results are then shared with every unrestricted reader.
    */
-  readsEverything(ctx: Pick<Ctx, 'access' | 'project'>): boolean {
+  readsEverything(ctx: Pick<Ctx, 'access' | 'project'> & { ds?: Dataset }): boolean {
+    if (!this.readsEveryType(ctx)) return false
+    // TES-556: restricted documents the caller is not invited to (in this dataset; without one, in any of the project's).
+    return !this.sharing?.any(ctx.project.id) || (ctx.ds ? !this.hiddenIn(ctx as Ctx).size : can(ctx.access, 'admin'))
+  }
+
+  /**
+   * TES-556: the base ids of the dataset the caller may not read because they are restricted to other people (empty
+   * for project admins, for callers who read no private content, and where nothing is restricted). Readers that filter
+   * by a list (SQL filters of the search index, the activity log, the Trash, exports) leave these ids out.
+   */
+  hiddenIn(ctx: Pick<Ctx, 'access' | 'project' | 'ds'>): ReadonlySet<string> {
+    if (!this.sharing || !canReadPrivate(ctx.access, ctx.ds.name)) return NO_IDS
+    return this.sharing.hidden(ctx)
+  }
+
+  /** TES-556: hiddenIn for every dataset of the project the caller reads, by dataset name (project-wide lists). */
+  hiddenByDataset(ctx: Pick<Ctx, 'access' | 'project'>): Map<string, ReadonlySet<string>> {
+    const out = new Map<string, ReadonlySet<string>>()
+    if (!this.sharing?.any(ctx.project.id)) return out
+    for (const ds of this.admin.datasets(ctx.project.id)) {
+      const h = this.hiddenIn({ ...ctx, ds })
+      if (h.size) out.set(ds.name, h)
+    }
+    return out
+  }
+
+  /** C15: readsEverything without restricted documents (TES-556): the type scope alone hides nothing. */
+  readsEveryType(ctx: Pick<Ctx, 'access' | 'project'>): boolean {
     if (limitsTypes(ctx.access)) return false
     if (!limitsReads(ctx.access)) return true
     for (const t of privacyOf(this.schemas.get(ctx.project.id)).any) if (!scopeReads(ctx.access, t, true)) return false
@@ -425,6 +471,26 @@ export class ContentViews {
     return readTracker() ? trackedView(v) : v
   }
   #viewFor(ctx: Ctx, perspective: Perspective, opts: { templates?: boolean } = {}): DatasetView {
+    const v = this.#typeView(ctx, perspective, opts)
+    // TES-556: restricted documents the caller is not invited to, and private files only they use, are not in the view.
+    // One view per set of hidden documents (readers with the same set share it, its indexes and its query cache).
+    const hidden = this.hiddenIn(ctx)
+    if (!hidden.size) return v
+    const c = this.#cache(ctx.ds)
+    c.scoped ??= new Map()
+    const key = `${viewId(v)}|restricted|${hiddenSig(hidden)}`
+    let w = c.scoped.get(key)
+    if (!w) {
+      const raw = this.store.load(ctx.ds)
+      const types = new Set<string>(ASSET_TYPES)
+      for (const id of hidden) for (const d of [raw.get(id), raw.get(draftOf(id))]) if (d) types.add(d._type)
+      c.scoped.set(key, (w = filterView(v, (d) => !hidden.has(baseOf(d._id)) && (!isPrivateAsset(d) || this.canRead(ctx, d, perspective)), (t) => types.has(t))))
+    }
+    return w
+  }
+
+  /** viewFor without restricted documents: the public view, or the perspective as the type scope sees it. */
+  #typeView(ctx: Ctx, perspective: Perspective, opts: { templates?: boolean } = {}): DatasetView {
     if (!canReadPrivate(ctx.access, ctx.ds.name)) {
       if (isWriteOnly(ctx.access)) throw readRefusal.writeOnly()
       if (perspective !== 'published') throw readRefusal.drafts(ctx.access)
@@ -434,7 +500,7 @@ export class ContentViews {
     const templates = this.templateTypes(ctx.ds)
     const withTemplates = !!opts.templates && templates.size > 0 && this.readsTemplates(ctx)
     const notes = this.hasNotes(ctx.ds) // TES-586: notes and notebooks are in no view
-    if (this.readsEverything(ctx)) {
+    if (this.readsEveryType(ctx)) {
       const base = this.view(ctx.ds, perspective)
       if ((withTemplates || !templates.size) && !notes && !this.noteOnlyAssets(ctx.ds).size) return base
       const c = this.#cache(ctx.ds)
@@ -463,7 +529,8 @@ export class ContentViews {
     if (hit) return hit
     // TES-192: filtered lazily per type. TES-757: canRead reads the document alone (and the scope, schema and dataset
     // visibility of the key) except for private files; #advance carries the view only over changes that leave those alone.
-    const v = filterView(this.view(ctx.ds, perspective), withTemplates ? (d) => !isNoteType(d._type) && this.canRead(ctx, d, perspective) : (d) => !isNoteType(d._type) && !isTemplate(d) && this.canRead(ctx, d, perspective), undefined, { pure: true })
+    // TES-556: without the restriction (the view is shared by every reader of this type scope; viewFor narrows it per reader).
+    const v = filterView(this.view(ctx.ds, perspective), withTemplates ? (d) => !isNoteType(d._type) && this.#canReadTyped(ctx, d, perspective) : (d) => !isNoteType(d._type) && !isTemplate(d) && this.#canReadTyped(ctx, d, perspective), undefined, { pure: true })
     c.scoped.set(key, v)
     return v
   }
@@ -903,6 +970,15 @@ function settingsStamp(s: Project['settings']): string {
   let stamp = stamps.get(s)
   if (stamp === undefined) stamps.set(s, (stamp = createHash('sha1').update(JSON.stringify([s.i18n ?? null, s.sites ?? null])).digest('base64url')))
   return stamp
+}
+
+const NO_IDS: ReadonlySet<string> = new Set()
+/** TES-556: a short signature of a set of hidden ids (memoized per set object). */
+const hiddenSigs = new WeakMap<ReadonlySet<string>, string>()
+export function hiddenSig(ids: ReadonlySet<string>): string {
+  let s = hiddenSigs.get(ids)
+  if (s === undefined) hiddenSigs.set(ids, (s = createHash('sha1').update([...ids].sort().join('\n')).digest('base64url')))
+  return s
 }
 
 // TES-195: stable ids for view objects (a view lives for one generation, so its id never comes back).

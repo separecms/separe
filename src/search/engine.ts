@@ -24,7 +24,10 @@ export interface QueryToken {
  * tokens without content:read in the dataset); or a type scope: public rows of `anyContent` (null: every type) and
  * private rows of `privateContent`.
  */
-export type AccessFilter = { kind: 'all' } | { kind: 'public' } | { kind: 'scoped'; anyContent: string[] | null; privateContent: string[] }
+/** TES-556: `hidden`: base ids of restricted documents the caller is not invited to (left out of every statement). */
+export type AccessFilter = { kind: 'all'; hidden?: string[] } | { kind: 'public' } | { kind: 'scoped'; anyContent: string[] | null; privateContent: string[]; hidden?: string[] }
+/** Does the filter let every row through (no type scope, nothing restricted hidden)? Only such callers see index-wide numbers. */
+export const readsAllRows = (a: AccessFilter): boolean => a.kind === 'all' && !a.hidden?.length
 
 export interface Filters {
   datasetId: string
@@ -221,6 +224,7 @@ export function filterSql(f: Filters, contains: ArrayContains, skip?: FacetName)
     p.push(...a.privateContent)
     w.push(`(${pub} OR ${priv})`)
   }
+  if (a.kind !== 'public' && a.hidden?.length) { w.push(`d.base_id NOT IN (${list(a.hidden.length)})`); p.push(...a.hidden) }
   if (f.types && skip !== 'type') { w.push(f.types.length ? `d.type IN (${list(f.types.length)})` : '1 = 0'); p.push(...f.types) }
   if (f.langs && skip !== 'language') { w.push(f.langs.length ? `d.lang IN (${list(f.langs.length)})` : '1 = 0'); p.push(...f.langs) }
   if (f.sites && skip !== 'site') {

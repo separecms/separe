@@ -1,5 +1,6 @@
 // Desk structure storage: the current tree lives in project settings (`settings.structure`, null = generated default),
 // every save is recorded in structure_versions.
+import { hiddenSig } from '../content/views.ts'
 import { withoutTemplates } from '../content/visibility.ts' // TES-482 (N1): templates are in no desk list
 import type { App } from '../server/context.ts'
 import type { Ctx } from '../content/service.ts'
@@ -212,10 +213,12 @@ class StructureService {
       if (opts.inspect) { const advisory = all.filter((i) => i.level === 'warning'); if (advisory.length) warnings = [...(warnings ?? []), ...advisory] }
     }
     const sites = Array.isArray(this.#settings(ctx.project).sites) ? this.#settings(ctx.project).sites! : []
+    const hidden = this.app.content.hiddenIn(ctx) // TES-556
     const resolver = new StructureResolver({
       schema, structure, source: opts.structure ? 'custom' : st.source, version: st.version,
       view: withoutTemplates(this.app.content.view(ctx.ds, 'drafts'), this.app.content.templateTypes(ctx.ds)), datasetId: ctx.ds.id, generation: this.app.store.generation(ctx.ds),
       access: ctx.access, dataset: ctx.ds.name, sites, site: opts.site || undefined, defaultLocale: ctx.project.settings.i18n.defaultLanguage, inspect: !!opts.inspect,
+      ...(hidden.size ? { hidden: { ids: hidden, sig: hiddenSig(hidden) } } : {}),
     })
     const r = resolver.resolve(path)
     if (opts.inspect) r.coverage = structureCoverage(structure, schema)

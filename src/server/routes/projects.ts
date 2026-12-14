@@ -508,8 +508,10 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     if (app.admin.dataset(project.id, name)) throw new SepareError(409, 'conflict', `Dataset "${name}" already exists`, { hint: 'Pick a new name, or promote into the existing dataset instead (POST …/datasets/<name>/promote, MCP promote_dataset)' })
     if (b.visibility !== undefined && b.visibility !== 'public' && b.visibility !== 'private') throw new SepareError(400, 'bad_request', 'visibility must be "public" or "private"', { hint: `Leave it out to keep the source's visibility (${from.visibility})` })
     const visibility = b.visibility ?? from.visibility
-    if (b.dryRun === true || bool(c.req.query('dryRun'))) return c.json({ dryRun: true, from: from.name, dataset: { name, visibility }, wouldCopy: contentsOf(app, from) })
+    // TES-556 (security review B2): restricted documents stay restricted to the same people in the copy.
+    if (b.dryRun === true || bool(c.req.query('dryRun'))) return c.json({ dryRun: true, from: from.name, dataset: { name, visibility }, wouldCopy: { ...contentsOf(app, from), restricted: app.sharing.carry(from, null, null, { dryRun: true }) } })
     const to = app.admin.createDataset(project.id, name, visibility)
+    app.sharing.carry(from, to, null) // before the documents: never a moment they are open
     app.store.copyDataset(from, to)
     assetFolders(app).copyDataset(from.id, to.id) // TES-546: the copied assets stay in their folders
     app.activity.record({ action: 'dataset.copied', projectId: project.id, dataset: from.name, actor: a.principal, target: { type: 'dataset', id: name }, details: { from: from.name, to: name } })

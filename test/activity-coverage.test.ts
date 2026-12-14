@@ -22,6 +22,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/cors$/, "'cors.added'"], [/^DELETE \/v1\/projects\/:pid\/cors\/:id$/, "'cors.removed'"],
   [/^POST \/v1\/projects\/:pid\/datasets$/, "'dataset.created'"], [/^DELETE \/v1\/projects\/:pid\/datasets\/:name$/, "'dataset.deleted'"], [/^POST \/v1\/projects\/:pid\/datasets\/:name\/copy$/, "'dataset.copied'"],
   [/^POST \/v1\/projects\/:pid\/search\/reindex$/, "'search.reindexed'"], // TES-432
+  [/^PATCH \/p\/:pid\/:ver\/access\/:dataset\/:id$/, "'document_access.updated'"], // TES-556 (restricted, updated, opened)
   [/^POST \/v1\/projects\/:pid\/hooks$/, "'webhook.created'"], [/^PATCH \/v1\/projects\/:pid\/hooks\/:id$/, "'webhook.updated'"], [/^POST \/v1\/projects\/:pid\/hooks\/:id\/secret$/, "'webhook.secret_rotated'"],
   [/^DELETE \/v1\/projects\/:pid\/hooks\/:id$/, "'webhook.deleted'"], [/^POST \/v1\/projects\/:pid\/hooks\/:id\/test$/, "'webhook.tested'"], [/^POST \/v1\/projects\/:pid\/hooks\/deliveries\/:id\/retry$/, "'webhook.delivery_retried'"],
   [/^PATCH \/v1\/projects\/:pid\/translation\/settings$/, "'translation.settings_updated'"],

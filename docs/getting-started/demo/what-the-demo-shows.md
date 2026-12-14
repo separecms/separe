@@ -138,6 +138,10 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
   - a link to *Internal links that help readers* that expired, and one that was revoked.
 
   Open *Edit in two passes*, then **⋯ › Share preview…** to make one and open it. `separe demo` prints no link: a server with `SEPARE_SECRET_KEY` copies them again from the list.
+- **A document shared with chosen people:** *Pay review 2027* in the **User guide** is restricted to Mira, who can edit it, and its child page *Pay bands* follows it ([Sharing a document with chosen people](../../guides/access-control/document-sharing.md)).
+  - Signed in as `mira@example.com`, both pages show **Restricted**, and **Share** in the editor lists who may open them.
+  - Signed in as `leo@example.com`, neither page exists: not in the page tree, search or the activity log.
+  - Signed in as `demo@example.com` (a project admin), you see them and may change the list.
 - **Scheduling one document:** Leo's post *Five questions to ask before a redesign* is scheduled to publish three days after the demo was created ([Releases and scheduling](../../guides/releases.md)).
 - **Publishing dates:** posts have a published and an updated date.
 - **Publishing calendar:** **Calendar** shows the coming weeks ([Publishing calendar](../../guides/calendar.md)):

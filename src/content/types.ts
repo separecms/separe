@@ -158,6 +158,30 @@ export interface FileHooks {
 
 export interface Ctx { project: Project; ds: Dataset; access: Access }
 
+/**
+ * TES-556: the read rule of restricted documents (src/sharing/service.ts), as the content views ask it. `any`: the
+ * project has a restricted document (else nothing below is asked); `hidden`: the base ids of the dataset the caller
+ * may not read; `allows`: may the caller read (or act on, at `need`) this version of a document?
+ */
+export interface SharingRule {
+  any(projectId: string): boolean
+  hidden(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>): ReadonlySet<string>
+  /**
+   * The copies a write makes (a duplicate, a translation, a page from a template: new base id → the document it copies)
+   * keep the restriction of what they copy: written in the write's own transaction, so a copy is never readable by
+   * more people than its source, not even for a moment.
+   */
+  copy(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, copies: { to: string; from: Doc }[]): void
+  allows(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, doc: Doc, need?: 'view' | 'comment' | 'edit' | 'full'): boolean
+  /**
+   * The write pipeline's check (src/content/write.ts): every document a write changes, as it was (`before`) and as the
+   * write leaves it (`after`, stored id → version). Throws when the caller may not edit a restricted document, when
+   * the write would change who may read one without `full` (moving a page out of a restricted section, making a page
+   * below one public), or when a restricted version would not be private.
+   */
+  checkWrite(ctx: Ctx, ids: Iterable<string>, before: (id: string) => Doc | undefined, after: (id: string) => Doc | undefined, isPrivate: (d: Doc) => boolean): void
+}
+
 /** TES-010: release versions for release perspectives (implemented by src/releases/service.ts). */
 export interface ReleaseHooks {
   /** Changes whenever versions or release states of the dataset change (release views are cached by it). */

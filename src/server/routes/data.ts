@@ -134,6 +134,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     // WS-S: a private write must not show as a cache miss to a reader that sees the type but not its private content
     // (a token without the grant). A type outside its read list entirely (a custom role's) is not seen at all (as on 0.70).
     const reader = canReadPrivate(ctx.access, ctx.ds.name) && [...privateTypes(app.schemas.get(ctx.project.id))].every((t) => app.content.canReadType(ctx, t, 'private') || !scopeReads(ctx.access, t))
+      && !app.content.hiddenIn(ctx).size // TES-556: nor a write to a restricted document the caller is not invited to
     if (reader) c.header('Server-Timing', `query;dur=${r.ms};desc="${r.status}"`)
     // TES-009: a content source map for visual editing (an extra evaluation; the response gets its own ETag).
     const withMap = input.resultSourceMap === true

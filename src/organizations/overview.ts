@@ -13,7 +13,7 @@ import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
 import type { Project } from '../store/types.ts'
 import type { ActivityEvent } from '../activity/types.ts'
-import type { ActivityScope } from '../activity/store.ts'
+import { narrowEvent, type ActivityScope } from '../activity/store.ts'
 import { callerProjectIds, memberCountFor, type OrgCaller } from './access.ts'
 import { connectionAccess } from '../mcp/credential.ts' // TES-718
 import { can } from '../auth/permissions.ts'
@@ -91,12 +91,15 @@ export function organizationOverview(app: App, caller: OrgCaller, principal: Pri
         const ctx = { access: a, project: app.project(x.id) }
         const types = app.content.readableTypes(ctx)
         const hiddenTypes = [...privateTypes(app.schemas.get(x.id))].filter((t) => !app.content.canReadType(ctx, t, 'private'))
-        if (a.datasets || hidden.length || types || hiddenTypes.length) narrowed.push({ projectId: x.id, datasets: a.datasets, hiddenDatasets: hidden, types, hiddenTypes })
+        // TES-556: restricted documents the reader is not invited to.
+        const restricted = app.content.hiddenByDataset(ctx)
+        const hiddenDocs = restricted.size ? Object.fromEntries([...restricted].map(([n, ids]) => [n, [...ids]])) : undefined
+        if (a.datasets || hidden.length || types || hiddenTypes.length || hiddenDocs) narrowed.push({ projectId: x.id, datasets: a.datasets, hiddenDatasets: hidden, types, hiddenTypes, ...(hiddenDocs ? { hiddenDocs } : {}) })
         else plain.push(x.id)
       }
       if (plain.length || narrowed.length) activityScope = 'projects'
       if (plain.length) events.push(...activityLog.latest({ organizationId: oid, projectIds: plain }, ACTIVITY_ROWS))
-      for (const s of narrowed) events.push(...activityLog.latest(s, ACTIVITY_ROWS))
+      for (const s of narrowed) events.push(...activityLog.latest(s, ACTIVITY_ROWS).map((e) => narrowEvent(e, s)))
       events = events.sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : a.id < b.id ? 1 : -1)).slice(0, ACTIVITY_ROWS)
     }
   } catch { events = [] }

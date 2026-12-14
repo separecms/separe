@@ -94,6 +94,8 @@ export function inLevel(e: Pick<ActivityEvent, 'projectId' | 'organizationId'>, 
 }
 
 /** What a project keeps from outside readers: its private document types and private datasets. */
+const NO_IDS: ReadonlySet<string> = new Set()
+
 export interface PrivateParts { types: Set<string>; datasets: Set<string> }
 
 /**
@@ -101,8 +103,18 @@ export interface PrivateParts { types: Set<string>; datasets: Set<string> }
  * type or dataset are null, and a bulk entry loses the documents of private types (narrowEvent, as for a reader
  * without access to them).
  */
-export function visibleTo(e: ActivityEvent, rule: Pick<Rule, 'level' | 'organizationId' | 'projectId' | 'includePrivate'>, privateOf: (projectId: string) => PrivateParts): ActivityEvent | null {
+export function visibleTo(e: ActivityEvent, rule: Pick<Rule, 'level' | 'organizationId' | 'projectId' | 'includePrivate'>, privateOf: (projectId: string) => PrivateParts,
+  restrictedOf: (projectId: string, dataset: string) => ReadonlySet<string> = () => NO_IDS): ActivityEvent | null {
   if (!inLevel(e, rule)) return null
+  // TES-556: restricted documents never leave through a channel, includePrivate or not (a channel has no person to
+  // hold to the document's list): their entries are null, and bulk entries do not list them.
+  if (e.projectId && e.dataset) {
+    const restricted = restrictedOf(e.projectId, e.dataset)
+    if (restricted.size) {
+      if (typeof e.target.id === 'string' && restricted.has(e.target.id.replace(/^drafts\./, ''))) return null
+      e = narrowEvent(e, { hiddenDocs: { [e.dataset]: [...restricted] } })
+    }
+  }
   if (rule.includePrivate || !e.projectId) return e
   const p = privateOf(e.projectId)
   if (e.dataset && p.datasets.has(e.dataset)) return null
