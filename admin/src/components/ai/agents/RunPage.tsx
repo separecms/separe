@@ -11,12 +11,15 @@
 // TES-772: the report at the top (what changed, what waits, what failed; while it works, its live facts with the
 // controls: Open Tasks, the delegated run it waits for, Cancel), and the steps as the shared RunTimeline (the runs it
 // delegated to open inside it as a tree).
+// TES-772: "Revert this step" on a timeline step that wrote (the same plan-first dialog, for that step only); Replay
+// runs it again as a new linked run with another model or other instructions (a dry run by default), and the page
+// lists its replays; a replay names the run it replays.
 import { useEffect, useState, type ReactNode } from 'react'
 import { feedbackApi } from '@/lib/ai-memory'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Bot, CircleAlert, CornerLeftUp, FilePen, FilePlus2, FlaskConical, History, Loader2, MessageSquare, SearchX, Undo2, Workflow,
+  Bot, CircleAlert, CornerLeftUp, FilePen, FilePlus2, FlaskConical, History, Loader2, MessageSquare, Repeat, SearchX, Undo2, Workflow,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
@@ -26,9 +29,12 @@ import { fmtFull, displayTz } from '@/lib/analytics-filters'
 import { aiActivityList } from '@/lib/detail-pages'
 import { docPath } from '@/lib/links'
 import {
-  HOLD_REASON, RUN_TRIGGER_LABEL, aiAgentKeys, aiRunsApi, fmtDuration, isActive, starterLabel, useRunEvents,
-  type RevertPlan, type RunApprovalRow, type RunDetail, type RunWriteRow,
+  HOLD_REASON, REPLAY_MODE_HINT, REPLAY_MODE_LABEL, RUN_TRIGGER_LABEL, aiAgentKeys, aiRunsApi, fmtDuration, isActive, starterLabel, useRunEvents,
+  type ReplayMode, type RevertPlan, type RunApprovalRow, type RunDetail, type RunWriteRow,
 } from '@/lib/ai-agents'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -76,7 +82,8 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
   const qc = useQueryClient()
   const members = useMemberNames()
   const r = d.run
-  const [revert, setRevert] = useState(false)
+  const [revert, setRevert] = useState<false | { step?: number }>(false)
+  const [replay, setReplay] = useState(false)
   const active = isActive(r.status)
   const refresh = () => { void qc.invalidateQueries({ queryKey: aiAgentKeys.runs(p.pid) }) }
   const cancel = async () => {
@@ -89,8 +96,11 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
   const kids = d.children ?? []
   const deeper = !!d.tree && d.tree.depth === 0 && d.tree.runs > kids.length + 1
   const canRevert = r.background && !r.dryRun && !active && ((d.writes?.length ?? 0) > 0 || kids.some((c) => c.writes > 0) || deeper) && p.can('content:write')
+  const stepRevert = r.background && !r.dryRun && p.can('content:write') ? (s: { seq: number }) => setRevert({ step: s.seq }) : undefined
   const answer = r.result?.answer?.trim()
   const ownRun = useOwnRun(r.starter) // TES-839
+  // TES-772: a finished run of a custom agent replays (its starter or a project admin; the server checks again).
+  const canReplay = r.background && !active && r.agent?.kind === 'custom' && (ownRun || p.can('admin')) && p.can('content:read')
   const took = r.finishedAt && r.startedAt ? new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime() : null
   // Your earlier rating of this run (GET …/ai/feedback?run=<id>), then what you click.
   const [rated, setRated] = useState<FeedbackValue | null>(null)
@@ -123,16 +133,26 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
           {r.background && <ContinueInChatButton run={{ kind: 'agent', id: r.id, label: `${r.agent?.name ?? 'A deleted agent'} run` }} />}
           {r.agent?.kind === 'custom' && <Button variant="outline" size="sm" asChild><Link to={p.to('settings', 'ai', 'agents', r.agent.slug)}>Open agent</Link></Button>}
           {toEval && <Button variant="outline" size="sm" asChild><Link to={evalTo} data-testid="run-to-eval"><FlaskConical />Turn into an eval case</Link></Button>}
-          {canRevert && <Button variant="outline" size="sm" onClick={() => setRevert(true)} data-testid="run-revert"><Undo2 />Revert</Button>}
+          {canReplay && <Button variant="outline" size="sm" onClick={() => setReplay(true)} data-testid="run-replay"><Repeat />Replay</Button>}
+          {canRevert && <Button variant="outline" size="sm" onClick={() => setRevert({})} data-testid="run-revert"><Undo2 />Revert</Button>}
         </>} />
 
       {/* TES-772: the report first: how it ended, what changed, what waits, what failed; while it works, its live facts and controls. */}
       <RunReportCard d={d} onCancel={active && r.background ? cancel : undefined} />
 
       {r.error && (
-        <div className="flex items-start gap-3 rounded-xl border border-red-500/40 bg-red-500/5 px-4 py-3 text-sm" role="alert" data-testid="run-error">
+        <div className="flex items-start gap-3 rounded-xl border border-red-500/40 bg-red-500/5 px-4 py-3 text-sm" role="alert" data-testid="run-error" data-code={r.error.code}>
           <CircleAlert className="mt-0.5 size-4 shrink-0 text-red-600" aria-hidden />
-          <div className="min-w-0 space-y-0.5"><p className="font-medium [overflow-wrap:anywhere]">{r.error.message}</p><p className="font-mono text-xs text-muted-foreground">{r.error.code}</p>{r.error.hint && <p className="text-muted-foreground">{r.error.hint}</p>}</div>
+          {r.error.code === 'llm_not_configured' ? (
+            // TES-772: a plain sentence and the next step instead of the server's message.
+            <div className="min-w-0 space-y-1">
+              <p className="font-medium">The agent could not start: no AI model is set up for this project.</p>
+              <p className="text-muted-foreground">{p.can('admin') ? 'Pick a model in Settings › AI, then replay the run.' : 'Ask a project admin to pick a model in Settings › AI.'}</p>
+              {p.can('admin') && <Button variant="outline" size="sm" asChild className="mt-1"><Link to={p.to('settings', 'ai')} data-testid="run-error-settings">Open Settings › AI</Link></Button>}
+            </div>
+          ) : (
+            <div className="min-w-0 space-y-0.5"><p className="font-medium [overflow-wrap:anywhere]">{r.error.message}</p><p className="font-mono text-xs text-muted-foreground">{r.error.code}</p>{r.error.hint && <p className="text-muted-foreground">{r.error.hint}</p>}</div>
+          )}
         </div>
       )}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -158,8 +178,25 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
 
           <SectionCard title="Timeline" description={<>Every model call and tool call in order, with its time and cost{children.length ? ', and the runs it delegated to' : ''}.{active ? ' It grows while the run works.' : ''}</>}
             actions={treeTo && inTree ? <Button variant="ghost" size="sm" asChild><Link to={treeTo} data-testid="run-tree-link"><Workflow />Whole tree</Link></Button> : undefined}>
-            <RunTimeline d={d} />
+            <RunTimeline d={d} onRevertStep={stepRevert} />
           </SectionCard>
+
+          {(d.replays?.length ?? 0) > 0 && (
+            <SectionCard title={<>Replays <span className="font-normal text-muted-foreground tabular-nums">{d.replays!.length}</span></>} description="The same task run again with another model or other instructions." bodyClassName="px-0 py-0 sm:px-0">
+              <ul className="divide-y" data-testid="run-replays">
+                {d.replays!.map((x) => (
+                  <li key={x.id} className="flex min-w-0 items-center gap-3 px-4 py-3 sm:px-5" data-testid="run-replay-row" data-id={x.id}>
+                    <div className="min-w-0 flex-1">
+                      <Link to={runTo(x.id)} className="block truncate text-sm font-medium hover:underline">{replayLabel(x.origin)}</Link>
+                      <span className="block truncate text-xs text-muted-foreground">{x.report?.line ?? ''}</span>
+                    </div>
+                    <RunStatusBadge status={x.status} />
+                    <span className="shrink-0 text-xs text-muted-foreground"><TimeAgo date={x.createdAt} /></span>
+                  </li>
+                ))}
+              </ul>
+            </SectionCard>
+          )}
 
           {r.background && (
             <SectionCard title={<>Calls held for a person <span className="font-normal text-muted-foreground tabular-nums">{d.approvals?.length ?? 0}</span></>} description="Calls its autonomy or the fixed floor held. Each is decided once, in Tasks, for exactly these arguments." bodyClassName="px-0 py-0 sm:px-0">
@@ -186,6 +223,12 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
                 <span className="block text-xs text-muted-foreground">Level {r.depth ?? 1} of a delegation tree</span>
               </FactRow>
             )}
+            {r.replayOf && (
+              <FactRow label="Replay of">
+                <Link to={runTo(r.replayOf)} className="inline-flex items-center gap-1 underline-offset-4 hover:underline" data-testid="run-replay-of"><Repeat className="size-3.5" aria-hidden />The original run</Link>
+                <span className="block text-xs text-muted-foreground">{replayLabel(r.origin)}</span>
+              </FactRow>
+            )}
             {inTree && d.tree && <FactRow label="Tree">{fmtUsd(d.tree.treeCostUsd)} <span className="text-xs text-muted-foreground">with the runs below it</span>{treeTo && <Link to={treeTo} className="block text-xs underline-offset-4 hover:underline">{d.tree.runs} runs in the tree</Link>}</FactRow>}
             <FactRow label="Cost">{fmtUsd(r.costUsd)}{r.budgetUsd !== null && <span className="block text-xs text-muted-foreground">of {fmtUsd(r.budgetUsd)} reserved for it</span>}{active && r.reservedUsd > 0 && <span className="block text-xs text-muted-foreground">{fmtUsd(r.reservedUsd)} held now</span>}</FactRow>
             <FactRow label="Tokens">{fmtTokens(r.tokensIn)} in · {fmtTokens(r.tokensOut)} out{r.tokensCached > 0 && <span className="block text-xs text-muted-foreground">{fmtTokens(r.tokensCached)} cached</span>}</FactRow>
@@ -197,7 +240,8 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
           </FactList>
         </aside>
       </div>
-      {revert && <RevertDialog runId={r.id} onClose={() => setRevert(false)} />}
+      {revert && <RevertDialog runId={r.id} step={revert.step} onClose={() => setRevert(false)} />}
+      {replay && <ReplayDialog runId={r.id} onClose={() => setReplay(false)} />}
     </div>
   )
 }
@@ -245,19 +289,19 @@ const ACTION: Record<RevertPlan['documents'][number]['action'], { label: string;
 }
 
 /** Revert: a dry run plans it first; published documents need the confirm box. */
-function RevertDialog({ runId, onClose }: { runId: string; onClose: () => void }) {
+function RevertDialog({ runId, step, onClose }: { runId: string; /** TES-772: only this step */ step?: number; onClose: () => void }) {
   const p = useProject()
   const qc = useQueryClient()
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
-  const plan = useQuery({ queryKey: ['ai-run-revert', p.pid, runId, confirm], queryFn: () => aiRunsApi(p.pid).revert(runId, { dryRun: true, confirm }), retry: false, staleTime: 0 })
+  const plan = useQuery({ queryKey: ['ai-run-revert', p.pid, runId, step ?? null, confirm], queryFn: () => aiRunsApi(p.pid).revert(runId, { dryRun: true, confirm, ...(step ? { step } : {}) }), retry: false, staleTime: 0 })
   const s = plan.data?.summary
   const will = s ? s.restore + s.delete : 0
   const go = async () => {
     setBusy(true)
     try {
-      const r = await aiRunsApi(p.pid).revert(runId, { confirm })
-      toast.success('Run reverted', { description: `${r.summary.restore} restored, ${r.summary.delete} deleted${r.summary.conflict ? `, ${r.summary.conflict} left because of conflicts` : ''}.` })
+      const r = await aiRunsApi(p.pid).revert(runId, { confirm, ...(step ? { step } : {}) })
+      toast.success(step ? `Step ${step} reverted` : 'Run reverted', { description: `${r.summary.restore} restored, ${r.summary.delete} deleted${r.summary.conflict ? `, ${r.summary.conflict} left because of conflicts` : ''}.` })
       void qc.invalidateQueries({ queryKey: aiAgentKeys.run(p.pid, runId) })
       void qc.invalidateQueries({ queryKey: ['docs', p.pid] })
       onClose()
@@ -267,8 +311,8 @@ function RevertDialog({ runId, onClose }: { runId: string; onClose: () => void }
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
       <DialogContent className="sm:max-w-xl" data-testid="revert-dialog">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><History className="size-4" aria-hidden />Revert this run?</DialogTitle>
-          <DialogDescription>Undo what the run wrote, through the revision history. This is the plan; nothing changes until you revert.</DialogDescription>
+          <DialogTitle className="flex items-center gap-2"><History className="size-4" aria-hidden />{step ? `Revert step ${step}?` : 'Revert this run?'}</DialogTitle>
+          <DialogDescription>{step ? 'Put the documents this step changed back to how they were before it. A document changed again since is left as it is.' : 'Undo what the run wrote, through the revision history.'} This is the plan; nothing changes until you revert.</DialogDescription>
         </DialogHeader>
         {plan.error ? <ErrorState error={plan.error} onRetry={() => plan.refetch()} />
           : !plan.data ? <div className="space-y-2" aria-busy="true" aria-label="Planning the revert"><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
@@ -303,6 +347,93 @@ function RevertDialog({ runId, onClose }: { runId: string; onClose: () => void }
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button onClick={go} disabled={busy || !plan.data || will === 0} data-testid="revert-go">{busy ? <Loader2 className="animate-spin" /> : <Undo2 />}{will ? `Revert ${will} document${will === 1 ? '' : 's'}` : 'Nothing to revert'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** TES-772: how a replay differs from its run, in a few words. */
+function replayLabel(o: RunDetail['run']['origin']): string {
+  if (!o || o.kind !== 'replay') return 'Replay'
+  const bits = [REPLAY_MODE_LABEL[o.mode] ?? o.mode]
+  if (o.model) bits.push(o.model.model)
+  if (typeof o.instructions === 'string') bits.push('other instructions')
+  return `Replay · ${bits.join(' · ')}`
+}
+
+/**
+ * TES-772: replay a run: the same agent, task and documents as a new run linked to it, with another model or other
+ * instructions (for this run only). A dry run by default.
+ */
+function ReplayDialog({ runId, onClose }: { runId: string; onClose: () => void }) {
+  const p = useProject()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const opts = useQuery({ queryKey: ['ai-run-replay', p.pid, runId], queryFn: () => aiRunsApi(p.pid).replayOptions(runId), retry: false, staleTime: 0 })
+  const [mode, setMode] = useState<ReplayMode>('dry_run')
+  const [model, setModel] = useState('')
+  const [instructions, setInstructions] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const own = opts.data?.instructions ?? ''
+  const text = instructions ?? own
+  const changed = instructions !== null && instructions !== own
+  const go = async () => {
+    setBusy(true)
+    try {
+      const run = await aiRunsApi(p.pid).replay(runId, { mode, ...(model ? { model } : {}), ...(changed ? { instructions: text } : {}) })
+      void qc.invalidateQueries({ queryKey: aiAgentKeys.runs(p.pid) })
+      toast.success('Replay started', { description: REPLAY_MODE_HINT[mode] })
+      onClose()
+      navigate(p.to('settings', 'ai', 'calls', run.id))
+    } catch (e) { toastError(e) } finally { setBusy(false) }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
+      <DialogContent className="sm:max-w-xl" data-testid="replay-dialog">
+        <DialogHeader>
+          <DialogTitle>Replay this run</DialogTitle>
+          <DialogDescription>The same task as a new run, to compare another model or other instructions. The agent keeps its own settings.</DialogDescription>
+        </DialogHeader>
+        {opts.error ? <ErrorState error={opts.error} onRetry={() => opts.refetch()} />
+          : !opts.data ? <div className="space-y-2" aria-busy="true" aria-label="Loading the choices"><Skeleton className="h-16" /><Skeleton className="h-9" /><Skeleton className="h-24" /></div>
+          : (
+            <form id="replay-form" className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void go() }}>
+              <fieldset className="grid gap-2">
+                <legend className="mb-1 text-sm font-medium">How it works</legend>
+                <RadioGroup value={mode} onValueChange={(v) => setMode(v as ReplayMode)} className="grid gap-1.5" data-testid="replay-mode">
+                  {opts.data.modes.map((m) => (
+                    <label key={m} htmlFor={`replay-${m}`} className="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 has-[[data-state=checked]]:border-primary/50">
+                      <RadioGroupItem value={m} id={`replay-${m}`} className="mt-0.5" />
+                      <span className="space-y-0.5"><span className="block text-sm font-medium">{REPLAY_MODE_LABEL[m]}</span><span className="block text-xs text-muted-foreground">{REPLAY_MODE_HINT[m]}</span></span>
+                    </label>
+                  ))}
+                </RadioGroup>
+              </fieldset>
+              <div className="grid gap-1.5">
+                <Label htmlFor="replay-model">Model</Label>
+                <Select value={model || '__same'} onValueChange={(v) => setModel(v === '__same' ? '' : v)}>
+                  <SelectTrigger id="replay-model" className="w-full" data-testid="replay-model"><SelectValue /></SelectTrigger>
+                  <SelectContent position="popper">
+                    <SelectItem value="__same">The agent's model{opts.data.run.model ? ` (${opts.data.run.model})` : ''}</SelectItem>
+                    {opts.data.models.map((m) => <SelectItem key={m.key} value={m.key}>{m.model} <span className="text-muted-foreground">· {m.provider}</span></SelectItem>)}
+                  </SelectContent>
+                </Select>
+                {opts.data.models.length === 0 && <p className="text-xs text-muted-foreground">No other model is set up for this project.</p>}
+              </div>
+              <div className="grid gap-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <Label htmlFor="replay-instructions">Instructions for this replay</Label>
+                  {changed && <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setInstructions(null)}>Use the agent's own</Button>}
+                </div>
+                <Textarea id="replay-instructions" value={text} onChange={(e) => setInstructions(e.target.value)} rows={6} maxLength={8000} className="max-h-64 font-mono text-xs" data-testid="replay-instructions" />
+                <p className="text-xs text-muted-foreground">{changed ? 'Only this replay uses them. Nothing is saved to the agent.' : 'The agent\'s instructions now. Change them to try other ones.'}</p>
+              </div>
+            </form>
+          )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" form="replay-form" disabled={busy || !opts.data} data-testid="replay-go">{busy ? <Loader2 className="animate-spin" /> : <Repeat />}Start replay</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

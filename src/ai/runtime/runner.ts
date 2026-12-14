@@ -68,7 +68,8 @@ import { fullyPrivateTypes } from '../../content/visibility.ts'
 import { documentTitle } from '../../schema/title.ts' // TES-772: the handed documents' titles
 import { argsHash, runApprovals, type RunApproval } from './approvals.ts'
 import { workUnderLease } from '../../lib/leased-work.ts'
-import { PROCESS_ID, RunStore, type Run, type RunStatus, type RunTrigger, type StarterRef } from './store.ts'
+import { PROCESS_ID, RunStore, type Run, type RunOrigin, type RunStatus, type RunTrigger, type StarterRef } from './store.ts'
+import { AGENT_INSTRUCTIONS_SLUG } from '../agent-template-lock.ts' // TES-772: a replay's instructions
 import { ancestorsOf, capToAbove, childReport, DELEGATE_TOOL, DELEGATION, lowerAutonomy, PARENT_ENDED, readDelegateArgs, recheckAt, startChild } from './delegate.ts' // TES-551 (M6)
 import type { Autonomy } from '../autonomy.ts'
 
@@ -122,7 +123,7 @@ export interface StartRunInput {
    */
   taintedBy?: string | null
   /** Why it starts tainted (default: an automation's trigger). */
-  taintReason?: 'automation_trigger' | 'eval_case'
+  taintReason?: 'automation_trigger' | 'eval_case' | 'replay'
   /**
    * TES-772 ("Delegate to an agent…"): documents of the dataset the run is handed as context, by id (drafts. ignored).
    * The starter must be able to read each one; the run names them in its task and reads them with its own access.
@@ -133,6 +134,8 @@ export interface StartRunInput {
    * standing goal run at suggest, so every change waits as a proposal.
    */
   autonomy?: Autonomy
+  /** TES-772, TES-773: a replay of another run, or a standing goal's fixes. */
+  origin?: RunOrigin | null
 }
 
 /** TES-772: documents one run is handed at most. */
@@ -292,7 +295,7 @@ export class AgentRunner {
     const run = this.reserveAndCreate(agent, reserve, () => this.runs.createQueued({ projectId: pid, dataset, agentId: agent.id, agentVersion: agent.version, trigger: input.trigger ?? (access.principal.kind === 'user' ? 'studio' : 'api'),
       // The key every check compares with (read, cancel, revert): principalKey (a personal credential's per-project view is token:<id>).
       automationRunId: input.automationRunId ?? null, starter: principalKey(access.principal) ?? refKey(starter), userId: starter.kind === 'user' ? starter.id : null, task, input: input.input, autonomy: input.autonomy ? lowerAutonomy(agent.autonomy, input.autonomy) : agent.autonomy,
-      dryRun: !!input.dryRun, budgetUsd: reserve, starterAs: starter, reservedUsd: reserve, state: initialState(), documents: handed.ids }))
+      dryRun: !!input.dryRun, budgetUsd: reserve, starterAs: starter, reservedUsd: reserve, state: initialState(), documents: handed.ids, origin: input.origin ?? null }))
     if (input.taintedBy) recordTaint(this.runs, run.id, { tool: input.taintedBy, reason: input.taintReason ?? 'automation_trigger' })
     else {
       // TES-551 (M3, security review 3): a run started from inside another run (start_ai_run from an assistant turn or an
@@ -479,8 +482,15 @@ export class AgentRunner {
   }
 
   /** The model to call: the agent's own models (instance admins set them), else the project's, under the project's governance. */
-  #provider(agent: AgentProfile, access: Access): LlmProvider {
+  #provider(agent: AgentProfile, access: Access, run?: Run): LlmProvider {
     const governed = aiProvider(this.app, access, 'agent', { details: { agent: agent.slug } })
+    // TES-772: a replay with another model (one the project may use, checked when it started).
+    const m = run?.origin?.kind === 'replay' ? run.origin.model : null
+    if (m && !agentServices(this.app).hasOverride) {
+      const p = providerForProjectModels(this.app, [{ provider: m.provider, model: m.model }] as never)
+      if (!p) throw new SepareError(409, 'ai_model_unavailable', `The model ${m.provider}/${m.model} is no longer configured`, { hint: 'Replay the run again with another model (Server admin › AI lists the connections)' })
+      return p
+    }
     if (agent.models && !agentServices(this.app).hasOverride) return providerForProjectModels(this.app, agent.models as never) ?? governed
     return governed
   }
@@ -506,13 +516,13 @@ export class AgentRunner {
       return 'stop'
     }
     let provider: LlmProvider
-    try { provider = this.#provider(agent, ctx.access) } catch (e) { const se = e as SepareError; this.#end(run, 'failed', { error: err(se.code ?? 'ai_unavailable', se.message, se.hint) }, state); return 'stop' }
+    try { provider = this.#provider(agent, ctx.access, run) } catch (e) { const se = e as SepareError; this.#end(run, 'failed', { error: err(se.code ?? 'ai_unavailable', se.message, se.hint) }, state); return 'stop' }
     if (typeof provider.chat !== 'function') { this.#end(run, 'failed', { error: err('llm_chat_unavailable', 'The configured model does not support chat', 'Add a chat model in Server admin › AI') }, state); return 'stop' }
     const forced = state.round >= agent.limits.maxSteps
     if (forced) state.messages.push({ role: 'user', content: `[Separe] The step limit of ${agent.limits.maxSteps} rounds is reached. Finish now with your report; do not call tools.` })
     // A run stopped by the step limit says so in its timeline and its report (src/ai/runtime/report.ts), not only to the model.
     if (forced && state.round === agent.limits.maxSteps) { const n = this.runs.startStep(run.id, 'note', 'step_limit', `stopped at the step limit of ${agent.limits.maxSteps} rounds`); this.runs.finishStep(run.id, n.seq, { status: 'ok' }) }
-    const { compiled, offered } = agentRunPrompt(app, agent, ctx, tools, new Date(this.now()))
+    const { compiled, offered } = agentRunPrompt(app, agent, ctx, tools, new Date(this.now()), { instructions: run.origin?.kind === 'replay' ? run.origin.instructions : undefined })
     const system = compiled.segments.map((x) => ({ id: x.id, text: x.text, cache: x.cache }))
     const from = run.parentRunId ? this.runs.get(run.parentRunId) : null
     const fromAgent = from?.agentId ? agentOfProject(app, run.projectId, from.agentId) : null
@@ -807,7 +817,7 @@ export class AgentRunner {
         },
       }
       // TES-551 (M3, security review): inside a read tracker, so the run is tainted by what the call read.
-      const { result, tracker: t } = trackReads(types, async () => runInAiCall({ runId: run.id, projectId: run.projectId, agentId: agent.id, floorApproved, writes: 0, tainted: !!this.runs.get(run.id)?.tainted }, () => tool.run(args, c, env as never)))
+      const { result, tracker: t } = trackReads(types, async () => runInAiCall({ runId: run.id, projectId: run.projectId, agentId: agent.id, floorApproved, writes: 0, tainted: !!this.runs.get(run.id)?.tainted, seq }, () => tool.run(args, c, env as never)))
       tracker = t
       const r = await result
       const taint = taintOf(tool, r instanceof ToolOutput ? r.data : r, types, t.touched)
@@ -895,8 +905,8 @@ export function agentDisabled(a: Pick<AgentProfile, 'name' | 'slug' | 'projectId
  * The system prompt of a custom agent's model step, and the tools it is offered (read_instruction only with the
  * on-request list). One function for the runner and the Effective prompt preview (src/ai/preview.ts).
  */
-export function agentRunPrompt(app: App, agent: AgentProfile, ctx: Ctx, tools: Tool[], now: Date): { compiled: ReturnType<typeof compile>; offered: Tool[] } {
-  const base = { app, project: ctx.project, surface: 'agent_run' as const, dataset: ctx.ds.name, agent, catalog: true, task: { type: null, locale: ctx.project.settings.i18n.defaultLanguage },
+export function agentRunPrompt(app: App, agent: AgentProfile, ctx: Ctx, tools: Tool[], now: Date, o: { /** TES-772: a replay's instructions */ instructions?: string | null } = {}): { compiled: ReturnType<typeof compile>; offered: Tool[] } {
+  const base = { app, ...(typeof o.instructions === 'string' ? { agentOverride: { slug: AGENT_INSTRUCTIONS_SLUG, body: o.instructions } } : {}), project: ctx.project, surface: 'agent_run' as const, dataset: ctx.ds.name, agent, catalog: true, task: { type: null, locale: ctx.project.settings.i18n.defaultLanguage },
     model: { text: `Content model (compact):\n${schemaSummary(app, ctx)}`, version: String(app.schemas.get(ctx.project.id).version ?? '') }, knowledge: promptKnowledge(app, ctx), now } // TES-763
   const probe = compile({ ...base, platform: { text: '' } })
   const hasCatalog = probe.segments.some((x) => x.id === 'catalog')

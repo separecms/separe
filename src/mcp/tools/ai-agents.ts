@@ -159,9 +159,24 @@ registerToolProvider((tc: ToolContext): Tool[] => {
       name: 'revert_ai_run', toolset: 'ai', title: 'Undo an AI agent run', group: 'ai.runs', module: 'agents', perm: 'content:write', ann: 'destructive', confirm: true,
       description: 'Undo what a finished background run wrote: each document goes back to its state before the run, through the write pipeline as you (your permissions; a revert is a revision of its own). ' +
         'Only documents the run wrote; one a person changed after the run is a conflict and stays; a published document only with published: true; files are not reverted. The run must have ended (409 ai_run_conflict: cancel it first). ' +
+        'step: only that step (its seq in list_ai_runs { id }; steps that wrote have `wrote`): its documents go back to their state before it while still as it left them. ' +
         'ALWAYS call with dryRun: true first and show the plan (restore, delete, conflict, needs_confirm, skipped per document).',
-      props: { id: str('The run id'), published: bool('Also put published documents back (they are live: the website changes)'), dryRun: bool('Show the plan; change nothing') }, required: ['id'],
-      call: (a) => ({ method: 'POST', path: `/v1/projects/${pid}/ai/runs/${enc(a.id)}/revert`, body: { dryRun: a.dryRun === true, confirm: a.published === true } }),
+      props: { id: str('The run id'), step: { type: 'integer', minimum: 1, description: 'Only this step (seq)' }, published: bool('Also put published documents back (they are live: the website changes)'), dryRun: bool('Show the plan; change nothing') }, required: ['id'],
+      call: (a) => ({ method: 'POST', path: `/v1/projects/${pid}/ai/runs/${enc(a.id)}/revert`, body: { dryRun: a.dryRun === true, confirm: a.published === true, ...(a.step !== undefined ? { step: a.step } : {}) } }),
+    }),
+    apiTool(tc, {
+      // TES-772
+      name: 'replay_ai_run', toolset: 'ai', title: 'Replay an AI agent run', group: 'ai.runs', module: 'agents', perm: 'content:read', ann: 'write',
+      description: 'Run a finished run again as a new run linked to it (same agent, task, input, documents): to compare another model or other instructions. ' +
+        'mode dry_run (default: changes are only checked), proposals (every change waits in Tasks) or live. model: a key from options; instructions: the agent\'s instructions for this replay only. ' +
+        'options: true returns the modes, models and current instructions instead. Spends the agent\'s budget like any run.',
+      props: { id: str('The run id'), options: bool('Only list the choices'), mode: str('dry_run (default), proposals or live', { enum: ['dry_run', 'proposals', 'live'] }),
+        model: str('"<connection>/<model>" from options'), instructions: str('At most 8,000 characters', { maxLength: 8000 }), budgetUsd: { type: 'number', description: 'At most this much (USD)' } },
+      required: ['id'],
+      call: (a) => {
+        const { id, options, ...body } = a
+        return options ? { method: 'GET', path: `/v1/projects/${pid}/ai/runs/${enc(id)}/replay` } : { method: 'POST', path: `/v1/projects/${pid}/ai/runs/${enc(id)}/replay`, body }
+      },
     }),
   ]
 })

@@ -12,7 +12,8 @@
 //   GET             /v1/projects/:pid/ai/runs/:id                     the starter or admins: steps (TES-772: with cost, summary, target), held calls, writes, the runs it delegated to (TES-551 M6), its report (TES-772)
 //   GET             /v1/projects/:pid/ai/runs/:id/events              the starter or admins: progress as SSE (welcome, step, run, end; Last-Event-ID resumes)
 //   POST            /v1/projects/:pid/ai/runs/:id/cancel              the starter or admins
-//   POST            /v1/projects/:pid/ai/runs/:id/revert              the starter or admins  { dryRun?, confirm? }
+//   POST            /v1/projects/:pid/ai/runs/:id/revert              the starter or admins  { dryRun?, confirm?, step? } (TES-772: step reverts one tool call)
+//   GET|POST        /v1/projects/:pid/ai/runs/:id/replay              TES-772: the starter or admins: the options; replay it { mode?, model?, instructions?, budgetUsd? } → 202
 //   GET|PUT         /v1/organizations/:oid/ai/agents/pause            read: who sees the organization; write: its administrators
 //   GET|PUT         /v1/instance/ai/agents/pause                      instance admins
 //   GET|POST        /v1/organizations/:oid/ai/agent-templates         TES-551 (M6): read: who sees the organization; write: its administrators (dryRun)
@@ -37,6 +38,7 @@ import { agentToolList, MAX_AGENT_TOOLS } from '../../mcp/server.ts'
 import { pauseState, pausesOf, setAgentsPaused, type PauseLevel } from '../../ai/kill.ts'
 import { agentRunner, runNotFound } from '../../ai/runtime/runner.ts'
 import { revertRun } from '../../ai/runtime/revert.ts'
+import { replayOptions, replayRun } from '../../ai/runtime/replay.ts' // TES-772
 import { runApprovals } from '../../ai/runtime/approvals.ts'
 import { proposalStore } from '../../ai/proposals.ts' // TES-771
 import { RUN_SORTS, RUN_STATUSES, RUN_TRIGGERS, type Run, type RunStep } from '../../ai/runtime/store.ts'
@@ -262,10 +264,14 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
   const DOC_ID = /^(drafts\.)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
   const stepsOut = (r: Run, steps: RunStep[], titleOf: (dataset: string, documentId: string) => string | null) => {
     const calls = steps.some((s) => s.callId) ? callsOfRun(app, r.id) : new Map()
+    // TES-772: the documents each step wrote (revert per step): how many, and how many a person reverted.
+    const wrote = new Map<number, { writes: number; reverted: number }>()
+    if (r.background) for (const w of runs().stepWrites(r.id)) { const x = wrote.get(w.seq) ?? { writes: 0, reverted: 0 }; x.writes++; if (w.revertedAt) x.reverted++; wrote.set(w.seq, x) }
     return steps.map((s) => {
       const c = calls.get(s.seq)
+      const w = wrote.get(s.seq)
       const title = s.kind !== 'model' && r.dataset && s.target && DOC_ID.test(s.target) ? titleOf(r.dataset, s.target) : null
-      return { ...s, ...(title ? { target: title, targetId: s.target } : {}), ...(c ? { costUsd: c.costUsd, tokens: { in: c.tokensIn, out: c.tokensOut, cached: c.tokensCached } } : {}) }
+      return { ...s, ...(title ? { target: title, targetId: s.target } : {}), ...(c ? { costUsd: c.costUsd, tokens: { in: c.tokensIn, out: c.tokensOut, cached: c.tokensCached } } : {}), ...(w ? { wrote: w.writes, reverted: w.reverted } : {}) }
     })
   }
   /** A run as GET …/runs/:id and the events stream show it (without the lease holder and the starter reference). */
@@ -336,6 +342,8 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
         // TES-771: what became of its proposals: applied (some fields, some edited by the reviewer) or rejected with a reason.
         proposals: proposalStore(app.admin.db).forRun(r.id).map((x) => ({ id: x.id, taskId: `aiprop:${x.id}`, documentId: x.documentId, status: proposalStore(app.admin.db).statusOf(x), decidedAt: x.decidedAt, decision: x.decision })),
         children: children.map((x) => ({ ...listView(x, names), treeCostUsd: runs().treeSpend(x.id).spentUsd })),
+        // TES-772: the runs that replay this one (newest first).
+        replays: runs().list(a.projectId, { replayOf: r.id, limit: 20 }).filter((x) => mayRead(a, x.starter)).map((x) => ({ ...listView(x, names), report: reportLine(runReport(app.admin.db, runs(), x)) })),
         tree: { rootRunId: r.rootRunId ?? r.id, depth: r.depth, treeCostUsd: runs().treeSpend(r.id).spentUsd, runs: runs().delegatedUnder(r.rootRunId ?? r.id).length + 1 },
       } : {}),
     })
@@ -383,7 +391,19 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const b = await body(c)
     if (b.confirm !== undefined && typeof b.confirm !== 'boolean') throw new SepareError(400, 'bad_request', 'confirm must be true or false')
     const dry = b.dryRun === true || c.req.query('dryRun') === 'true'
-    return c.json(revertRun(app, a, c.req.param('id')!, { dryRun: dry, confirm: b.confirm === true }))
+    if (b.step !== undefined && (typeof b.step !== 'number' || !Number.isInteger(b.step))) throw new SepareError(400, 'bad_request', 'step must be the number (seq) of a step of the run', { hint: 'GET …/ai/runs/<id> lists its steps; leave step out to revert the whole run' })
+    return c.json(revertRun(app, a, c.req.param('id')!, { dryRun: dry, confirm: b.confirm === true, ...(typeof b.step === 'number' ? { step: b.step } : {}) }))
+  })
+  // TES-772: replay a run with another model or other instructions (a dry run by default).
+  http.get('/v1/projects/:pid/ai/runs/:id/replay', (c) => {
+    const a = projectAccess(c); h.need(a, 'content:read')
+    nocache(c)
+    return c.json(replayOptions(app, a, c.req.param('id')!))
+  })
+  http.post('/v1/projects/:pid/ai/runs/:id/replay', async (c) => {
+    const a = projectAccess(c); h.need(a, 'content:read')
+    const run = replayRun(app, a, c.req.param('id')!, await body(c))
+    return c.json({ run: listView(run, new Map(listAgents(app, a.projectId).map((x) => [x.id, x]))) }, 202)
   })
 }
 

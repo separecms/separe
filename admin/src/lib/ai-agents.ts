@@ -72,6 +72,23 @@ export interface RunListItem {
   documents?: string[]
   /** TES-772: with report=1, its report line. */
   report?: RunReportLine
+  /** TES-772: a replay: the run it replays, and what it changed (mode, model, instructions). */
+  replayOf?: string | null; origin?: RunOrigin | null
+}
+export type ReplayMode = 'dry_run' | 'proposals' | 'live'
+export type RunOrigin = { kind: 'replay'; runId: string; mode: ReplayMode; model?: { provider: string; model: string } | null; instructions?: string | null; dropped?: string[] }
+  | { kind: 'goal'; goalId: string; reportId: string; mode: 'propose' | 'act' }
+export interface ReplayOptions {
+  run: { id: string; status: RunStatus; task: string; dataset: string | null; documents: string[]; model: string | null }
+  agent: { id: string; slug: string; name: string; enabled: boolean } | null
+  instructions: string; modes: ReplayMode[]; defaultMode: ReplayMode
+  models: { key: string; provider: string; model: string; role: string }[]
+}
+export const REPLAY_MODE_LABEL: Record<ReplayMode, string> = { dry_run: 'Dry run', proposals: 'Proposals', live: 'Live' }
+export const REPLAY_MODE_HINT: Record<ReplayMode, string> = {
+  dry_run: 'Changes are only checked. Nothing is written.',
+  proposals: 'Every change waits in Tasks as a proposal.',
+  live: 'It works as the run did: it writes what its autonomy allows.',
 }
 /** TES-772: how a run ended for a person, and one plain line of what it did. */
 export type ReportOutcome = 'working' | 'done' | 'review' | 'failed' | 'nothing'
@@ -91,6 +108,8 @@ export interface RunStepRow {
   /** TES-772: the one-line result, what it worked on, whether it only read, the run a delegation started; a model call's cost and tokens. */
   summary?: string | null; target?: string | null; /** TES-772: the document id when `target` is its title */ targetId?: string; read?: boolean; childRunId?: string | null
   costUsd?: number | null; tokens?: { in: number; out: number; cached: number }
+  /** TES-772: the documents this step wrote, and how many of them were reverted (revert per step). */
+  wrote?: number; reverted?: number
 }
 export interface RunApprovalRow {
   id: string; tool: string; args: unknown; reason: string; summary?: string; status: 'pending' | 'approved' | 'rejected' | 'used' | 'expired' | 'cancelled'
@@ -98,10 +117,11 @@ export interface RunApprovalRow {
 }
 export interface RunWriteRow { dataset: string; documentId: string; type: string | null; lastRev: string | null; firstTx: string; lastTx: string; writes: number; created: boolean }
 export interface RunChild extends RunListItem { treeCostUsd: number }
-export interface RunDetail { run: RunDetailRun; steps: RunStepRow[]; /** TES-772 */ report?: RunReport; approvals?: RunApprovalRow[]; writes?: RunWriteRow[]; children?: RunChild[]; tree?: { rootRunId: string; depth: number; treeCostUsd: number; runs: number } }
+export interface RunDetail { run: RunDetailRun; steps: RunStepRow[]; /** TES-772 */ report?: RunReport; approvals?: RunApprovalRow[]; writes?: RunWriteRow[]; children?: RunChild[]; tree?: { rootRunId: string; depth: number; treeCostUsd: number; runs: number }
+  /** TES-772: the runs that replay this one */ replays?: RunListItem[] }
 export type RevertAction = 'restore' | 'delete' | 'conflict' | 'needs_confirm' | 'skipped'
 export interface RevertPlan {
-  runId: string; dryRun: boolean
+  runId: string; dryRun: boolean; /** TES-772: a revert of one step */ step?: number
   documents: { dataset: string; documentId: string; type: string | null; action: RevertAction; reason?: string; runId?: string }[]
   summary: { restore: number; delete: number; conflict: number; needsConfirm: number; skipped: number }
   transactions?: unknown[]
@@ -179,7 +199,9 @@ export const aiRunsApi = (pid: string) => ({
   get: (id: string) => api<RunDetail>(`${base(pid)}/runs/${enc(id)}`),
   start: (body: StartRunInput) => api<{ run: RunListItem }>(`${base(pid)}/runs`, { method: 'POST', body }).then((r) => r.run),
   cancel: (id: string) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/cancel`, { method: 'POST', body: {} }).then((r) => r.run),
-  revert: (id: string, o: { dryRun?: boolean; confirm?: boolean }) => api<RevertPlan>(`${base(pid)}/runs/${enc(id)}/revert`, { method: 'POST', body: o }),
+  revert: (id: string, o: { dryRun?: boolean; confirm?: boolean; /** TES-772: one step */ step?: number }) => api<RevertPlan>(`${base(pid)}/runs/${enc(id)}/revert`, { method: 'POST', body: o }),
+  replayOptions: (id: string) => api<ReplayOptions>(`${base(pid)}/runs/${enc(id)}/replay`),
+  replay: (id: string, body: { mode: ReplayMode; model?: string; instructions?: string }) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/replay`, { method: 'POST', body }).then((r) => r.run),
 })
 
 /** The kill switch of the instance or an organization (the project's is customAgentsApi().pause). */
