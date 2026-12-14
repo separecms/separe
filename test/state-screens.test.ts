@@ -172,6 +172,7 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'components/dataops/BackupTargets.tsx': [2, 'a warning about the chosen target, before anything runs'],
   'components/i18n/EditorControls.tsx': [2, 'a one-line note in a locale menu of the editor (Content screens keep their behaviour)'],
   'components/identity/NameFields.tsx': [1, 'a field’s own validation message'],
+  'components/identity/TwoFactorPolicy.tsx': [1, 'the two-factor deadline (a status of the account: overdue)'],
   'components/identity/roles.tsx': [1, 'the problems of a role plan, before it is saved'],
   'components/preview/PreviewCheck.tsx': [1, 'the preview check’s result: a status of the website with the steps to fix it'],
   'components/profiles/AccountProfileForm.tsx': [1, 'a field’s own validation messages'],
