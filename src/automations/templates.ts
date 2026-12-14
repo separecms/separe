@@ -84,7 +84,7 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     steps: ['The date in the field passes (plus the offset)', 'The document is unpublished'],
     params: [
       { name: 'type', title: 'Document type', kind: 'type', fieldTypes: ['date', 'datetime'], prefer: ['event', 'offer', 'listing', 'job'] },
-      { name: 'field', title: 'Date field', kind: 'field', of: 'type', fieldTypes: ['date', 'datetime'], prefer: ['endDate', 'endsAt', 'date', 'expiresAt'] },
+      { name: 'field', title: 'Date field', kind: 'field', of: 'type', fieldTypes: ['date', 'datetime'], prefer: ['endDate', 'endsAt', 'eventDate', 'date', 'expiresAt'] },
       { name: 'offset', title: 'After the date', kind: 'duration', default: 'P1D', description: 'An ISO 8601 duration after the date (P1D), or before it (-P7D).' },
     ],
     build: (p) => def({

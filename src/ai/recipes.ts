@@ -175,8 +175,10 @@ export function installRecipe(app: App, access: Access, id: string, o: InstallOp
   const svc = automations(app)
   // The automation: the recipe's, or the template's built from its parameters; under the id asked for.
   let def: AutomationDefinition | null = r.automation
+  let params: ReturnType<typeof templateParts>['params'] | undefined
   if (r.template) {
     const t = templateParts(app, access, r, o.params)
+    params = t.params
     if (t.issues.length) {
       throw new SepareError(422, 'invalid_template_params', `${t.issues[0].message}`, { details: { issues: t.issues, params: t.params }, hint: t.issues[0].hint ?? 'GET …/automations/templates lists each parameter with its options' })
     }
@@ -214,7 +216,7 @@ export function installRecipe(app: App, access: Access, id: string, o: InstallOp
   }
   return {
     recipe: r.id, installed: !o.dryRun, ...(o.dryRun ? { dryRun: true } : {}), agents, automation,
-    ...(def ? { definition: def, validation: svc.validate(ctx, def) } : {}),
+    ...(def ? { definition: def, validation: svc.validate(ctx, def) } : {}), ...(params ? { params } : {}),
     next: [
       ...(r.agents.length ? ['The agents are off: check their access, budget and limits (Settings › AI › Agents), then turn them on.'] : []),
       ...(agents.some((a) => a.status === 'exists') ? ['Agents that existed were kept as they are: their role must cover what the recipe asks of them. One that delegated work reaches works within the delegating agent\'s access, even with a higher role.'] : []),
@@ -233,6 +235,22 @@ export async function installAndTest(app: App, access: Access, id: string, o: In
   if (!test || !out.definition) return out
   const project = app.project(access.projectId)
   const ctx = { project, ds: app.dataset(project), access }
-  const run = await automations(app).dryRun(ctx, out.dryRun || out.automation?.status !== 'created' ? out.definition : out.automation.id, test)
+  // An empty test runs on this project's own data: the newest document (or submission) the trigger is about.
+  const input = Object.keys(test).length ? test : sampleDocument(app, ctx, out.definition)
+  const run = await automations(app).dryRun(ctx, out.dryRun || out.automation?.status !== 'created' ? out.definition : out.automation.id, input)
   return { ...out, test: run }
+}
+
+/** The newest published document of the type a trigger is about (its first type, or its form), readable by the caller. */
+function sampleDocument(app: App, ctx: { project: { id: string }; ds: Parameters<App['store']['load']>[0]; access: Access }, def: AutomationDefinition): DryRunInput {
+  const t = def.trigger as { types?: string[]; form?: string }
+  const type = t.types?.[0] ?? t.form
+  if (!type) return {}
+  let best: { id: string; at: string } | null = null
+  for (const d of app.store.load(ctx.ds).values()) {
+    if (d._type !== type || d._id.includes('.') || !app.content.canRead(ctx as never, d)) continue // no drafts or versions
+    const at = String(d._updatedAt ?? '')
+    if (!best || at > best.at) best = { id: d._id, at }
+  }
+  return best ? { documentId: best.id } : {}
 }

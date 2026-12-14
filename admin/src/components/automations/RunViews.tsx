@@ -1,10 +1,12 @@
 // TES-281: run history and the steps of a run: a timeline with input, output, error, attempts and timing. A run opens on
 // a page of its own (screens/automations/RunPage.tsx, /automations/<id>/runs/<runId>; 2026-11-16, it was a sheet): the
 // list links to it and keeps its filters in the URL. Open runs poll every 1.5 s (lib/automations useRun).
+// TES-774: a step's failed attempts and its next retry, the onError fallback that handled a failure, the why of a
+// waitFor step (and of a wait that goes on), and "Retry from here" on each step of an ended run.
 import { useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useSearchParams } from 'react-router'
-import { AlertCircle, Ban, Check, ChevronRight, CircleDashed, Clock, FlaskConical, History, Loader2, MinusCircle, Radio, RotateCcw, ShieldCheck, SkipForward, X } from 'lucide-react'
+import { AlertCircle, Ban, Check, ChevronRight, CircleDashed, Clock, CornerDownRight, FlaskConical, History, Loader2, MinusCircle, Radio, Repeat, RotateCcw, ShieldCheck, SkipForward, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { toast } from 'sonner'
 import { ago, fullDate, timeOnly } from '@/lib/time'
@@ -27,6 +29,7 @@ import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { DocumentPicker } from '@/components/app/DocumentPicker'
 import { ToneBadge } from '@/components/app/ToneBadge'
+import { confirmDialog } from '@/components/app/confirm'
 
 
 export function RunStatusBadge({ status, className }: { status: RunStatus; className?: string }) {
@@ -58,21 +61,24 @@ function AiRunLink({ s }: { s: StepRun }) {
 }
 const clock = (iso: string) => timeOnly(iso, { seconds: true })
 
-/** The steps of a run in order, each expandable to its input, output and error; `detailed` (the run page) adds timing and copy buttons. */
-export function StepTimeline({ run, metas, titles, onFocusStep, detailed }: { run: Run; metas: Map<string, StepTypeMeta>; titles?: Map<string, string>; onFocusStep?: (id: string) => void; detailed?: boolean }) {
+/** The steps of a run in order, each expandable to its input, output and error; `detailed` (the run page) adds timing and copy buttons.
+ *  `onRetryFromStep` (TES-774, the run page of an ended run) adds "Retry from here" to each step. */
+export function StepTimeline({ run, metas, titles, onFocusStep, detailed, onRetryFromStep }: { run: Run; metas: Map<string, StepTypeMeta>; titles?: Map<string, string>; onFocusStep?: (id: string) => void; detailed?: boolean; onRetryFromStep?: (stepId: string) => void }) {
   if (!run.steps.length) return <p className="text-sm text-muted-foreground">No steps ran{isActive(run.status) ? ' yet' : ''}.</p>
   return (
     <ol className="relative space-y-1.5" aria-label="Steps" data-testid="run-timeline">
-      {run.steps.map((s, i) => <TimelineItem key={`${s.stepId}-${s.iteration ?? ''}-${i}`} s={s} meta={metas.get(s.type)} title={titles?.get(s.stepId) || metas.get(s.type)?.title} onFocusStep={onFocusStep} defaultOpen={s.status === 'failed'} detailed={detailed} />)}
+      {run.steps.map((s, i) => <TimelineItem key={`${s.stepId}-${s.iteration ?? ''}-${i}`} s={s} meta={metas.get(s.type)} title={titles?.get(s.stepId) || metas.get(s.type)?.title} onFocusStep={onFocusStep} defaultOpen={s.status === 'failed'} detailed={detailed}
+        onRetry={onRetryFromStep && s.iteration === undefined ? () => onRetryFromStep(s.stepId) : undefined} />)}
     </ol>
   )
 }
-function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed }: { s: StepRun; meta?: StepTypeMeta; title?: string; onFocusStep?: (id: string) => void; defaultOpen?: boolean; detailed?: boolean }) {
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed, onRetry }: { s: StepRun; meta?: StepTypeMeta; title?: string; onFocusStep?: (id: string) => void; defaultOpen?: boolean; detailed?: boolean; onRetry?: () => void }) {
   const [open, setOpen] = useState(!!defaultOpen)
   const Icon = stepIcon(s.type, meta?.group)
   const g = groupOf(meta?.group)
   const timing = !!detailed && !!s.startedAt
-  const hasDetail = s.input !== undefined || s.output !== undefined || !!s.error || timing
+  const hasDetail = s.input !== undefined || s.output !== undefined || !!s.error || timing || !!s.retries?.length || !!onRetry
   return (
     <li data-step={s.stepId} data-status={s.status} className="rounded-lg border bg-card">
       <Collapsible open={open} onOpenChange={setOpen}>
@@ -86,6 +92,9 @@ function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed }: { 
                 <span className="block truncate font-mono text-[11px] text-muted-foreground">{s.stepId} · {s.type}{s.attempt > 1 ? ` · attempt ${s.attempt}` : ''}</span>
               </span>
               {s.dryRun && s.dryRun !== 'ran' && <Badge variant="outline" className="hidden h-5 px-1.5 text-[10px] font-normal sm:inline-flex">{DRY_LABEL[s.dryRun]}</Badge>}
+              {s.retry && <Badge variant="outline" className="h-5 gap-1 border-violet-500/40 px-1.5 text-[11px] font-normal text-violet-700 dark:text-violet-300" title={`Attempt ${s.retry.next} of ${s.retry.of} starts ${fullDate(s.retry.at)}`} data-testid="step-retry"><Repeat className="size-3" aria-hidden />Retry {s.retry.next} of {s.retry.of} at {clock(s.retry.at)}</Badge>}
+              {!s.retry && !!s.retries?.length && <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title="Attempts that failed before this one" data-testid="step-retries"><Repeat className="size-3" aria-hidden />{plural(s.retries.length, 'failed attempt')}</Badge>}
+              {s.fallback && <Badge variant="outline" className="h-5 gap-1 border-amber-500/40 px-1.5 text-[11px] font-normal text-amber-800 dark:text-amber-300" title="The step failed and its onError let the run go on" data-testid="step-fallback"><CornerDownRight className="size-3" aria-hidden />{s.fallback.onError === 'goto' ? `Went to ${s.fallback.to}` : 'Continued'}</Badge>}
               <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{durationLabel(s.durationMs)}</span>
               {hasDetail && <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />}
             </button>
@@ -105,17 +114,49 @@ function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed }: { 
             {s.error && (
               <ActionError error={s.error} />
             )}
+            {s.fallback && <p className="text-xs text-muted-foreground">The step failed, and its <code className="font-mono">onError</code> {s.fallback.onError === 'goto' ? <>went on at <code className="font-mono text-foreground">{s.fallback.to}</code></> : 'let the run continue with the next step'}.</p>}
+            {(!!s.retries?.length || s.retry) && <Attempts s={s} />}
             <StepWhy output={s.output} />
             {s.input !== undefined && <Detail label="Input" copy={detailed ? s.input : undefined}><JsonTree value={s.input} openDepth={1} /></Detail>}
             {s.output !== undefined && <Detail label="Output" copy={detailed ? s.output : undefined}><JsonTree value={s.output} openDepth={1} /></Detail>}
             <AiRunLink s={s} />
-            {onFocusStep &&<Button size="xs" variant="outline" onClick={() => onFocusStep(s.stepId)}>Show step</Button>}
+            {(onFocusStep || onRetry) && (
+              <div className="flex flex-wrap gap-2">
+                {onFocusStep && <Button size="xs" variant="outline" onClick={() => onFocusStep(s.stepId)}>Show step</Button>}
+                {onRetry && <Button size="xs" variant="outline" onClick={onRetry} data-testid="retry-from-step"><RotateCcw />Retry from here</Button>}
+              </div>
+            )}
           </div>
         </CollapsibleContent>
       </Collapsible>
     </li>
   )
 }
+/** TES-774: the attempts of a retried step that failed before the last one, and when the next one starts. */
+function Attempts({ s }: { s: StepRun }) {
+  return (
+    <div className="space-y-1" data-testid="step-attempts">
+      <p className="text-xs font-medium text-muted-foreground">Attempts</p>
+      <ol className="space-y-1 text-xs">
+        {(s.retries ?? []).map((a) => (
+          <li key={a.attempt} className="flex min-w-0 items-start gap-2 rounded-md border bg-muted/30 px-2 py-1.5">
+            <X className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-label="Failed" />
+            <span className="shrink-0 tabular-nums">Attempt {a.attempt}</span>
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{a.error ? <><code className="font-mono">{a.error.code}</code> {a.error.message}</> : 'Failed'}</span>
+            <span className="shrink-0 tabular-nums text-muted-foreground">{a.startedAt ? clock(a.startedAt) : ''}{a.durationMs !== null ? ` · ${durationLabel(a.durationMs)}` : ''}</span>
+          </li>
+        ))}
+        {s.retry && (
+          <li className="flex items-start gap-2 rounded-md border border-dashed px-2 py-1.5 text-muted-foreground">
+            <Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <span>Attempt {s.retry.next - 1} failed; attempt {s.retry.next} of {s.retry.of} starts <TimeAgo date={s.retry.at} /> ({fullDate(s.retry.at)}).</span>
+          </li>
+        )}
+      </ol>
+    </div>
+  )
+}
+
 /** TES-774: an explanation of a condition (if, filter, the trigger filter): each check, its result and the values it read. */
 export interface ConditionExplanation { expr: string; result: boolean; checks: { expr: string; result: unknown; values: { expr: string; value: unknown }[] }[]; truncated?: boolean }
 const isExplanation = (v: unknown): v is ConditionExplanation => !!v && typeof v === 'object' && Array.isArray((v as ConditionExplanation).checks) && typeof (v as ConditionExplanation).expr === 'string'
@@ -149,10 +190,25 @@ export function ConditionWhy({ explain, title }: { explain: ConditionExplanation
   )
 }
 
-/** The why of a step's output: a condition's checks (if, filter), or the cases a switch value was compared with. */
+/** TES-774: the why of a waitFor step: what it waited for, and the event that woke it or why none did. */
+interface WaitWhy { result: 'matched' | 'timed_out' | 'waiting' | 'no_sample' | 'filter_false'; message?: string; waitedFor?: { type: string; filter: string | null; timeout?: string }; explain?: unknown; misses?: { count: number } | null }
+const WAIT_RESULT: Record<WaitWhy['result'], string> = { matched: 'An event matched', timed_out: 'Timed out', waiting: 'Waiting', no_sample: 'No sample event', filter_false: 'The filter turned the sample down' }
+function WaitForWhy({ why }: { why: WaitWhy }) {
+  return (
+    <div className="space-y-1.5" data-testid="wait-why" data-result={why.result}>
+      <p className="text-xs font-medium text-muted-foreground">Why: {WAIT_RESULT[why.result] ?? why.result}</p>
+      {why.message && <p className="text-sm [overflow-wrap:anywhere]">{why.message}</p>}
+      {why.waitedFor && <p className="text-xs text-muted-foreground">Waited for <code className="font-mono text-foreground">{why.waitedFor.type}</code>{why.waitedFor.filter ? <> where <code className="font-mono text-foreground [overflow-wrap:anywhere]">{why.waitedFor.filter}</code></> : null}{why.waitedFor.timeout ? <>, at most <span className="font-mono">{why.waitedFor.timeout}</span></> : null}.</p>}
+      {isExplanation(why.explain) && <ConditionWhy explain={why.explain} title={why.result === 'matched' ? 'The filter on the event that matched' : 'The filter on the sample event'} />}
+    </div>
+  )
+}
+
+/** The why of a step's output: a condition's checks (if, filter), the cases a switch value was compared with, a wait's outcome. */
 function StepWhy({ output }: { output: unknown }) {
   if (!output || typeof output !== 'object') return null
-  const o = output as { explain?: unknown; case?: unknown; cases?: unknown; value?: unknown }
+  const o = output as { explain?: unknown; case?: unknown; cases?: unknown; value?: unknown; why?: unknown }
+  if (o.why && typeof o.why === 'object' && typeof (o.why as WaitWhy).result === 'string') return <WaitForWhy why={o.why as WaitWhy} />
   if (isExplanation(o.explain)) return <ConditionWhy explain={o.explain} />
   if (o.case === null && Array.isArray(o.cases)) return (
     <p className="text-xs text-muted-foreground" data-testid="switch-why">No case matched, so <span className="font-mono">default</span> ran: the value <code className="font-mono text-foreground">{shown(o.value)}</code> was compared with {o.cases.length ? o.cases.map((c, i) => <span key={i}>{i ? ', ' : ''}<code className="font-mono text-foreground">{shown(String(c))}</code></span>) : 'no cases'}.</p>
@@ -229,11 +285,46 @@ export function WaitingNotice({ pid, run, automation }: { pid: string; run: Run;
           At step <span className="font-mono">{w.stepId}</span>
           {w.kind === 'approval' && task.data?.dueAt ? <> · due {ago(task.data.dueAt)}</> : null}
           {w.kind !== 'event' && w.kind !== 'approval' && w.until ? <> · until {fullDate(w.until)}</> : null}
+          {w.event?.filter ? <> · where <code className="font-mono [overflow-wrap:anywhere]">{w.event.filter}</code></> : null}
         </p>
+        {w.event && <WaitMisses misses={w.event.misses} />}
       </div>
       {w.kind === 'approval' && w.taskId && <Button size="xs" variant="outline" className="bg-background" asChild><Link to={p.to('tasks', w.taskId)} data-testid="open-task">Open task</Link></Button>}
     </div>
   )
+}
+
+/** TES-774: why a wait goes on: the events of its type that its filter turned down, the last one's checks on request. */
+function WaitMisses({ misses }: { misses: { count: number; last: { at: string; summary: string | null; explain?: unknown } | null } | null }) {
+  const [open, setOpen] = useState(false)
+  if (!misses?.count) return <p className="mt-1 text-xs text-muted-foreground" data-testid="wait-misses" data-count="0">No event of this type has arrived since the step started.</p>
+  const last = misses.last
+  return (
+    <div className="mt-1 space-y-1.5 text-xs" data-testid="wait-misses" data-count={misses.count}>
+      <p>{plural(misses.count, 'event')} of this type arrived, and the filter turned {misses.count === 1 ? 'it' : 'them'} down.{last ? <> The last one <TimeAgo date={last.at} />{last.summary ? <>: {last.summary}</> : null}.</> : null}</p>
+      {last && isExplanation(last.explain) && (
+        <Collapsible open={open} onOpenChange={setOpen}>
+          <CollapsibleTrigger asChild><Button size="xs" variant="outline" className="bg-background"><ChevronRight className={cn('transition-transform', open && 'rotate-90')} />Why the last one did not match</Button></CollapsibleTrigger>
+          <CollapsibleContent className="pt-2"><ConditionWhy explain={last.explain} title="The filter on the last event" /></CollapsibleContent>
+        </Collapsible>
+      )}
+    </div>
+  )
+}
+
+/** TES-774: "Retry from here": asks first (a new run of the active version from that step, earlier outputs kept). */
+export async function retryFromStep(pid: string, run: Run, stepId: string, title?: string): Promise<Run | null> {
+  const ok = await confirmDialog({
+    title: `Retry from “${title || stepId}”?`,
+    description: <>A new run starts at this step with the active version. The steps before it keep their outputs from this run and do not run again; this step and the ones after it run for real.</>,
+    confirmLabel: 'Retry from here',
+  })
+  if (!ok) return null
+  try {
+    const r = await automationsApi(pid).retry(run.id, stepId)
+    toast.success('Run started', { description: `Run ${r.id}, from ${stepId}` })
+    return r
+  } catch (e) { toastError(e); return null }
 }
 
 /** The page of one run: /automations/<automation>/runs/<run>, plus a query string (a list's filters, kept for the back link). */

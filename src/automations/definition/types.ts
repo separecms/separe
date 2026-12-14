@@ -2,6 +2,7 @@
 // S (Studio). Written by the lead before the workstreams start.
 // Design: internal/automations.md. Every value in a step's `with` is literal JSON or an expression object.
 import type { DefinitionDiff } from './diff.ts' // TES-774
+export type { DefinitionChange, DefinitionDiff, FieldChange } from './diff.ts'
 
 /** A GROQ-lite expression evaluated against the run scope ($trigger, $steps, $vars, $automation, $run, $identity). */
 export interface Expr { expr: string }

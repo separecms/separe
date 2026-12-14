@@ -6,7 +6,7 @@ import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { tasksApi } from './tasks' // 0.17 (WS-C): approval steps live in the Tasks queue
 import { api } from './api'
 import type {
-  Automation, AutomationDefinition, AutomationTask, DryRunInput, Run, RunInput, RunStatus, StepTypeMeta, TaskDecision, TriggerTypeMeta, ValidationResult,
+  Automation, AutomationDefinition, AutomationTask, DefinitionDiff, DryRunInput, Run, RunInput, RunStatus, StepTypeMeta, TaskDecision, TriggerTypeMeta, ValidationResult,
 } from '@separecms/automations'
 import { plural } from './format'
 import { sentenceCase } from './labels'
@@ -14,11 +14,31 @@ import { TONE_DOT, type Tone } from '@/lib/tone'
 import { fullDate } from '@/lib/time'
 
 export type {
-  Automation, AutomationDefinition, AutomationSettings, AutomationTask, DryRunInput, Expr, Run, RunInput, RunStatus, SecretRef, SideEffect, Step, StepRun,
+  Automation, AutomationDefinition, AutomationSettings, AutomationTask, DefinitionChange, DryRunInput, Expr, FieldChange, Run, RunInput, RunStatus, SecretRef, SideEffect, Step, StepRun,
   StepStatus, StepTypeMeta, TaskDecision, Trigger, TriggerType, TriggerTypeMeta, ValidationIssue, ValidationResult, Value,
 } from '@separecms/automations'
 
-export interface AutomationVersion { version: number; savedBy: string; savedAt: string; definition: AutomationDefinition }
+export interface AutomationVersion { version: number; savedBy: string; savedAt: string; definition: AutomationDefinition; /** TES-774: "From the template …", "Restored from version n" */ note?: string | null }
+/** TES-774: one parameter of a template, with this project's options and default (src/automations/templates.ts). */
+export interface TemplateParam {
+  name: string; title: string; description?: string
+  kind: 'type' | 'formType' | 'field' | 'emails' | 'role' | 'duration' | 'locale' | 'locales' | 'secret' | 'text'
+  value: unknown; options?: { value: string; label: string }[]; of?: string
+}
+/** TES-774: a template (a workflow recipe that makes an automation; "team" ones also add AI agents). */
+export interface AutomationTemplate {
+  id: string; title: string; description: string; steps: string[]; kind: 'automation' | 'team'; category?: string
+  modules: string[]; available: boolean; missingModules?: string[]
+  agents: { slug: string; name: string; role: string; description: string; exists: boolean }[]
+  automation: { id: string; title: string; exists: boolean } | null
+  params?: TemplateParam[]
+}
+export interface TemplateResult {
+  installed: boolean; dryRun?: boolean
+  automation: { id: string; title: string; status: 'created' | 'exists'; enabled: false } | null
+  definition?: AutomationDefinition; validation?: ValidationResult; next: string[]; test?: Run; params?: TemplateParam[]
+}
+export interface RestoreResult extends DefinitionDiff { restored: boolean; from: number; dryRun?: boolean; draftVersion?: number; automation?: AutomationRecord }
 /** `hint`: the last characters of a long value, so people can tell secrets apart. */
 export interface SecretInfo { name: string; hint?: string | null; /** TES-450: the hosts it may be sent to (besides its own URL's host) */ hosts?: string[]; createdAt?: string; updatedAt?: string; usedBy?: string[] }
 /** What the engine adds to a stored automation: the run-as credential, the next schedule fire and the incoming hook. */
@@ -80,6 +100,12 @@ function realAutomationsApi(pid: string) {
     /** TES-589: the signing secret of a signed incoming trigger: the sender's (secret) or a new one; returned once. */
     setHookSecret: (id: string, secret?: string) => api<{ signing: { secretSet: boolean; secret?: string; scheme: string | null; header: string | null } }>(`${base}/${enc(id)}/hook-secret`, { method: 'POST', body: secret ? { secret } : {} }).then((r) => r.signing),
     versions: (id: string) => api(`${base}/${enc(id)}/versions`).then(list<AutomationVersion>('versions')),
+    // TES-774: rollback (a new draft version) and templates. The readable diff is @separecms/automation-diff, as on the server.
+    restore: (id: string, version: number, opts: { dryRun?: boolean; ifVersion?: number } = {}) =>
+      api<RestoreResult>(`${base}/${enc(id)}/versions/${version}/restore`, { method: 'POST', body: opts }),
+    templates: () => api(`${base}/templates`).then(list<AutomationTemplate>('templates')),
+    fromTemplate: (tid: string, body: { params?: Record<string, unknown>; id?: string; title?: string; dryRun?: boolean; test?: DryRunInput }) =>
+      api<TemplateResult>(`${base}/templates/${enc(tid)}`, { method: 'POST', body }),
     validate: (definition: AutomationDefinition) => api<ValidationResult>(`${base}/validate`, { method: 'POST', body: { definition } }),
     stepTypes: () => api(`${base}/step-types`).then(list<StepTypeMeta>('stepTypes')),
     triggerTypes: () => api(`${base}/trigger-types`).then(list<TriggerTypeMeta>('triggerTypes')),
@@ -131,6 +157,7 @@ export const autoKeys = {
   list: (pid: string) => ['automations', pid, 'list'] as const,
   one: (pid: string, id: string) => ['automations', pid, 'one', id] as const,
   versions: (pid: string, id: string) => ['automations', pid, 'versions', id] as const,
+  templates: (pid: string) => ['automations', pid, 'templates'] as const,
   stepTypes: (pid: string) => ['automations', pid, 'step-types'] as const,
   triggerTypes: (pid: string) => ['automations', pid, 'trigger-types'] as const,
   secrets: (pid: string) => ['automations', pid, 'secrets'] as const,
@@ -158,6 +185,8 @@ export const useTriggerTypes = (pid: string) =>
   useQuery({ queryKey: autoKeys.triggerTypes(pid), queryFn: () => automationsApi(pid).triggerTypes(), staleTime: 5 * 60_000 })
 export const useVersions = (pid: string, id: string, enabled = true) =>
   useQuery({ queryKey: autoKeys.versions(pid, id), queryFn: () => automationsApi(pid).versions(id), enabled })
+export const useTemplates = (pid: string, enabled = true) =>
+  useQuery({ queryKey: autoKeys.templates(pid), queryFn: () => automationsApi(pid).templates(), enabled, retry: false })
 export const useSecrets = (pid: string, enabled = true) =>
   useQuery({ queryKey: autoKeys.secrets(pid), queryFn: () => automationsApi(pid).secrets(), enabled })
 /** Run history of one automation (id) or of the project (null); refreshes while any listed run is active. */

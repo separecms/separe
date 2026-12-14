@@ -26,6 +26,7 @@ Every trigger and step type, with all its fields, is in the generated [Automatio
 - [A first automation](#a-first-automation)
 - [For agents](#for-agents)
 - [Config as code](#config-as-code)
+- [Start from a template](#start-from-a-template)
 - [Examples to start from](#examples-to-start-from)
 
 ## Pages
@@ -103,11 +104,13 @@ Every trigger and step type, with all its fields, is in the generated [Automatio
 
 Agents use the same JSON over MCP. The tools are listed in [MCP tools: automations](../reference/mcp-tools/automations-and-analytics.md#automations). The skill `separe-automations` walks through the flow:
 
-1. `list_automation_step_types` (the format, step and trigger types, with schemas and examples). The skill's examples are close starting points.
+1. `list_automation_step_types` (the format, step and trigger types, with schemas and examples). When a [template](#start-from-a-template) is close, `create_automation_from_template` saves the first steps; the skill's examples are close starting points too.
 2. Write the JSON. Run `upsert_automation` with `dryRun: true` until there are no errors.
 3. `test_automation` on a real document or submission. Show the user what would happen.
 4. `upsert_automation`, as a draft. Pass `ifVersion` when editing.
 5. `set_automation_enabled` with `enabled: true`, or tell the user that it waits for approval.
+
+When a change goes wrong, `compare_automation_versions` says what changed between two versions, and `restore_automation_version` rolls back (a new draft version; enable it to make it run).
 
 **Approvals.** A run that waits for an approval (`waiting.kind: "approval"`) waits for a person.
 
@@ -154,13 +157,33 @@ What to know:
 
 The [CLI reference](../reference/cli/content.md#deploy) has every option.
 
-## Examples to start from
+## Start from a template
 
-Separe has no built-in automation templates. A new automation starts empty in the Studio, or an agent builds it from your description.
+A template is a ready automation that fits your content model: you pick the document type, field, form or addresses, preview it, and save it as a draft. Nothing runs until you enable it.
+
+- **Notify on publish**: `content.changed` for published documents of a type, then `http.request` to a webhook URL from a secret (Slack, Teams, …), with retries.
+- **Approve before publishing**: a button on documents, `approval` by a role (3 days), then `content.publish`.
+- **Unpublish after a date**: `date.relative` a day after a date field, then `content.unpublish`.
+- **Weekly digest**: `schedule` on Mondays at 07:00, `query` the new documents, `filter`, then `email.send`.
+- **Translate on flag** (the AI module): `content.matches` a boolean field, `ai.action` translate, then `content.patch` clears the flag.
+- **Email form submissions** (the forms module): `form.submitted`, then `email.send`.
+- **Remind if a submission is not answered** (the forms module): `form.submitted`, `waitFor` a status change (2 days), then `email.send`.
+- **Research, write, review** (the AI agents module): three AI agents and the automation that runs them. Installing it needs a project admin.
+
+In the Studio: **New automation**, then **From a template**.
+
+1. Pick a template. One whose module is off says so.
+2. Fill in its fields. Each starts with this project's default: the type with the fields it needs, the first form, your email.
+3. The preview shows the steps, the validation and a test run on the newest document of the type. Nothing is saved or sent.
+4. **Create draft** saves it, and the builder opens. Its first version is noted *From the template "…"*.
+
+Over the API, `GET …/automations/templates` lists them, and `POST …/automations/templates/<id>` with `{ params, dryRun }` previews or creates one ([HTTP API](../reference/http-api/automations-and-webhooks.md#automations)). Over MCP: `list_automation_templates` and `create_automation_from_template`.
+
+## Examples to start from
 
 To have an agent build one, describe what should happen in plain words, for example "when a contact form arrives with a budget over 10k, post it to Slack". The agent maps the sentence to a trigger and steps, starts from the closest example of the `separe-automations` skill, and validates and dry-runs it before it saves.
 
-The skill is served over MCP, with nothing to install. Its examples:
+The skill is served over MCP, with nothing to install. Its examples, as complete JSON:
 
 - **Notify on publish**: `content.changed` for published posts, then `http.request` to Slack.
 - **Approve before publishing**: a `manual` button on posts, `approval` by an admin (3 days), then `content.publish`.

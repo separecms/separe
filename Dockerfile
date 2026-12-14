@@ -18,12 +18,14 @@ COPY admin/ ./
 # @separecms/automations → src/automations/definition/types.ts (types only, TES-281), @separecms/groq-format → src/query/format.ts (TES-358), @separecms/embed → sdk/embed.js (TES-388), @separecms/countries → sdk/countries.js (TES-445),
 # @separecms/schema-builder → src/schema/builder.ts (the Schema screen's wizard) with what it imports: src/schema/code.ts, src/lib/json.ts, sdk/forms.js,
 # @separecms/type-editor → src/schema/type-editor.ts (TES-480: the type builder's model; it imports builder.ts),
-# @separecms/pt-diff → src/content/pt-diff.ts (TES-482 N4: the history's rich-text diff; no imports).
+# @separecms/pt-diff → src/content/pt-diff.ts (TES-482 N4: the history's rich-text diff; no imports),
+# @separecms/automation-diff → src/automations/definition/diff.ts (TES-774: what changed between automation versions; it imports src/lib/json.ts).
 # Keep this list in sync with those aliases; scripts/check-docker-context.mjs fails CI when it drifts.
 COPY src/i18n /app/src/i18n
 COPY src/schema/fields/shared /app/src/schema/fields/shared
 COPY src/media/kinds.ts /app/src/media/kinds.ts
 COPY src/automations/definition/types.ts /app/src/automations/definition/types.ts
+COPY src/automations/definition/diff.ts /app/src/automations/definition/diff.ts
 COPY src/query/format.ts /app/src/query/format.ts
 COPY src/query/filter-ops.ts /app/src/query/filter-ops.ts
 COPY sdk/embed.js /app/sdk/embed.js

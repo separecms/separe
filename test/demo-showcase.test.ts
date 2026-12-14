@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEMO_ADMIN, DEMO_SITEMAP_OVERRIDE, DEMO_FEEDS, BLOCKS_KIT, CONNECT_AGENT_CTA } from '../src/cli/seed.ts'
 import { DEMO_WEBHOOK_SECRET, AI_WRITTEN_POST } from '../src/cli/seed/showcase.ts'
+import { DEMO_TEMPLATE_AUTOMATION, DEMO_FALLBACK_AUTOMATION } from '../src/cli/seed/automations-history.ts' // TES-774
 import { DEMO_TEAM, DEMO_LOGINS, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, CLIENT_EDITOR_ROLE, TEAM_POSTS } from '../src/cli/seed/people.ts'
 import { can } from '../src/auth/permissions.ts'
 import type { Permission } from '../src/store/types.ts'
@@ -457,6 +458,20 @@ test('TES-774: a stored test run of Ask an editor to review, with why its condit
   assert.equal(explain?.result, true)
   assert.equal(explain?.checks[0].values[0].value, 'approved')
   assert.ok(app.store.load(ctx.ds).get('drafts.alt-text-checklist'), 'the simulated publish left the draft as it was')
+})
+
+test('TES-774: an automation from a template with a restored version; a run with a fallback and a failed run', () => {
+  if (!moduleEnabled(app, 'automations', pid)) return
+  const vs = automations(app).versions(ctx, DEMO_TEMPLATE_AUTOMATION)
+  assert.deepEqual(vs.map((v) => [v.version, v.note ?? null]), [[3, 'Restored from version 1'], [2, null], [1, 'From the template “Unpublish after a date”']])
+  assert.equal(automations(app).diff(ctx, DEMO_TEMPLATE_AUTOMATION, { from: 2, to: 3 }).summary, '1 step changed; the trigger changed')
+  const runs = automations(app).runs(ctx, { automationId: DEMO_FALLBACK_AUTOMATION, limit: 10 }).runs
+  assert.deepEqual(runs.map((r) => r.status).sort(), ['failed', 'succeeded'])
+  const handled = automations(app).getRun(ctx, runs.find((r) => r.status === 'succeeded')!.id)
+  assert.deepEqual(handled.steps[0].fallback, { onError: 'continue' })
+  const failed = runs.find((r) => r.status === 'failed')!
+  assert.equal(failed.error?.stepId, 'stop')
+  assert.ok(activityEvents(app, { projectId: pid, action: 'automation.run.failed' }).some((e) => e.details?.runId === failed.id), 'Activity has "A run of … failed"')
 })
 
 test('Approvals outside projects (TES-694): the owner\'s Ops assistant waits to create a project in the Demo organization', () => {
