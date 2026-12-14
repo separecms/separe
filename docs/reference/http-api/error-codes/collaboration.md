@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-14
 ---
 
-# Error codes: comments, discussions and notes
+# Error codes: comments, discussions, notes and the Inbox
 
-The error codes of comments, discussions and notes.
+The error codes of comments, discussions, notes and the Inbox.
 
 Every code, with the page it is on, is listed on [Error codes](../error-codes.md). Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../../http-api.md) page.
 
@@ -13,6 +13,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 - [Comment error codes](#comment-error-codes)
 - [Discussion error codes](#discussion-error-codes)
 - [Note error codes](#note-error-codes)
+- [Inbox error codes](#inbox-error-codes)
 
 ## Comment error codes
 
@@ -92,3 +93,14 @@ Posts reuse the [comment error codes](#comment-error-codes): `comment_not_yours`
 - **`422 reminder_in_past`**: a reminder for a time that has passed.
 - **`422 reminder_too_far`**: a reminder more than five years ahead.
 - **`404 reminder_not_found`**: no such reminder on the note.
+
+## Inbox error codes
+
+The [Inbox](../collaboration.md#inbox) and the approval rules ([Inbox guide](../../../guides/inbox.md#approval-rules)).
+
+- **`403 inbox_people_only`**: a project token asked for an Inbox, its state or a saved view subscription. They belong to a person: use a Studio session, a personal agent token or an OAuth connection.
+- **`400 invalid_snooze`**: `snoozeUntil` is not an ISO date and time, is in the past, or is more than a year ahead. Send `null` to wake an item.
+- **`400 invalid_approval_rules`**: an approval rule is not valid. `details.field` names it (`rules[0].count`, `rules[1].id`, …), and the hint says what fits.
+- **`409 already_approved`**: you approved this task already; it waits for another approver.
+- **`403 approval_rule_forbids`**: an approval rule names other approvers for this task. The hint names them.
+

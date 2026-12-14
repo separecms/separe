@@ -232,3 +232,21 @@ test('delivery per kind: immediate | daily | off', async () => {
   const bad = await call('PATCH', '/v1/auth/notifications', { body: { delivery: { 'review.reminder': 'daily' } }, ...as(editor) })
   assert.equal(bad.status, 400)
 })
+
+test('MCP: update_settings { section: "approvals" } with a dry run, merge keeps the reminder hours, a write token is refused', async () => {
+  const adminToken = await h.token(['admin'])
+  const call1 = async (token: string, args: Record<string, unknown>) => (await call('POST', '/mcp?toolsets=core', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'update_settings', arguments: args } } })).json.result
+  assert.equal((await call('PUT', RULES, { body: { rules: [], remindAfterHours: 6 } })).status, 200)
+  const dry = await call1(adminToken, { section: 'approvals', value: { rules: [{ id: 'two', actions: ['publish'], count: 2 }] }, dryRun: true })
+  assert.ok(!dry.isError, JSON.stringify(dry))
+  assert.match(dry.content[0].text, /"dryRun":\s*true/)
+  assert.equal((await call('GET', RULES)).json.approvals.rules.length, 0, 'nothing stored')
+  const set = await call1(adminToken, { section: 'approvals', value: { rules: [{ id: 'two', actions: ['publish'], count: 2 }] } })
+  assert.ok(!set.isError, JSON.stringify(set))
+  const now = (await call('GET', RULES)).json.approvals
+  assert.equal(now.rules[0].id, 'two')
+  assert.equal(now.remindAfterHours, 6, 'merge keeps the hours')
+  const denied = await call1(agentToken, { section: 'approvals', value: { rules: [] } })
+  assert.ok(denied.isError, JSON.stringify(denied))
+  assert.equal((await call('PUT', RULES, { body: { rules: [] } })).status, 200)
+})

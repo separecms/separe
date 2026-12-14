@@ -48,6 +48,7 @@ import { DEMO_TEAM, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, seedAcme
 import { seedComments } from './seed/comments.ts' // feat/comment-attachments
 import { seedNotes } from './seed/notes.ts' // TES-586
 import { seedDiscussions } from './seed/discussions.ts' // TES-585
+import { seedInbox } from './seed/inbox.ts' // TES-771
 import { seedPreviewLinks } from './seed/preview-links.ts' // TES-561
 import { seedKnowledge } from './seed/knowledge.ts' // TES-763
 import { seedHandbook } from './seed/handbook.ts' // 0.54 (TES-443): the Notion-style editorial handbook
@@ -1226,6 +1227,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase && moduleEnabled(app, 'preview_links', project.id)) seedPreviewLinks(app, { ctx, owner, people: showcase.people, release: showcase.releases.open })
   seedCorrections(app, ctx) // TES-567: a correction on Hello world (English and German) and an update on the video post (src/cli/seed/corrections.ts)
   seedGoals(app, project.id, owner) // TES-773: a standing goal of the SEO reviewer, checked once over the posts above (a stored report)
+  // TES-771: demo@example.com's Inbox (updates of every kind, one snoozed), a followed view and an approval rule (src/cli/seed/inbox.ts).
+  if (showcase) seedInbox(app, { projectId: project.id, dataset: ctx.ds.name, owner, people: showcase.people, policyType: POLICY_TYPE.name })
   // TES-587: the orphans report of Media › Other files, so the demo opens with one (the daily job keeps it current).
   await runScan(app, project.id)
 

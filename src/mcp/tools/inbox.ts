@@ -5,7 +5,7 @@
 // refused (403 inbox_people_only). Approval rules: update_settings { section: "approvals" }.
 import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.ts'
 import { str, bool, int, strs } from './_api.ts'
-import { INBOX_TABS, inboxCounts, inboxList, setInboxState, type InboxTab } from '../../inbox/service.ts'
+import { INBOX_TABS, inboxCounts, inboxTab, setInboxState, type InboxTab } from '../../inbox/service.ts'
 import { requestReview, subscribeView, subscriptionsOf } from '../../inbox/jobs.ts'
 import { notificationSettings, updateNotificationSettings, NOTIFICATION_KINDS } from '../../email/notifications.ts'
 import { personOf as accountPrincipal } from '../api.ts'
@@ -23,7 +23,7 @@ registerToolProvider((tc): Tool[] => {
       inputSchema: toolHelpers.obj({ tab: str('needs, updates or mine', { enum: [...INBOX_TABS] }), snoozed: bool('List the snoozed items'), done: bool('updates: list the done ones'), unread: bool('updates: unread only'),
         limit: int('Items (default 100, max 200)', { minimum: 1, maximum: 200 }), counts: bool('Only the counts') }),
       run: (a, ctx) => (a.counts === true ? inboxCounts(app, ctx.access)
-        : inboxList(app, ctx.access, { tab: (a.tab ?? 'needs') as InboxTab, snoozed: a.snoozed === true, done: a.done === true, unread: a.unread === true, limit: a.limit ?? 100 })),
+        : inboxTab(app, ctx.access, { tab: (a.tab ?? 'needs') as InboxTab, snoozed: a.snoozed === true, done: a.done === true, unread: a.unread === true, limit: a.limit ?? 100 })),
     },
     {
       name: 'update_inbox', toolset: 'collaboration', title: 'Snooze, finish or read Inbox items', group: 'reviews', perm: 'content:read', annotations: { title: 'Snooze, finish or read Inbox items', ...ANN.update },

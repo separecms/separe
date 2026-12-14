@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-14
 ---
 
 # MCP tools reference
@@ -32,7 +32,7 @@ Separe includes a [Model Context Protocol](https://modelcontextprotocol.io) serv
 - [Content tools](mcp-tools/content.md): the `content.read`, `content.write`, `content.publish` and `reviews` groups, templates and mentions of people.
 - [Media tools](mcp-tools/media.md): the `media` and `media.files` groups.
 - [Schema and project administration](mcp-tools/project-admin.md): the `schema`, `structure`, `settings`, `admin.*` and `ops.backups` groups, and members and roles.
-- [Forms and collaboration](mcp-tools/collaboration.md): forms, the publishing calendar, comments, discussions, notes and the translation workflow.
+- [Forms and collaboration](mcp-tools/collaboration.md): forms, the publishing calendar, comments, discussions, notes, the Inbox and the translation workflow.
 - [AI tools](mcp-tools/ai.md): AI settings and usage, instructions, agents and runs, memory, feedback and evals, saved AI actions and the assistant's tools.
 - [Automations, analytics and email](mcp-tools/automations-and-analytics.md): automations, request analytics, the activity log and email.
 - [Organizations and the instance](mcp-tools/instance.md): organizations, dashboards, the firewall, server backups and the instance tools.
@@ -72,7 +72,7 @@ Every tool is in exactly one toolset. A core tool is listed with `core` and with
 - **`media`** (Media): the media library and the other files outside it.
 - **`schema`** (Schema and structure): content types and fields, the desk structure, the schema owner and type locks.
 - **`i18n`** (Translation and localization): translation jobs, work and reviews, the dictionary, locale copies, translation sync and status.
-- **`collaboration`** (Collaboration): comments and their notifications, discussions, notes, mentionable people, and the Tasks queue with reviews and approvals.
+- **`collaboration`** (Collaboration): comments and their notifications, discussions, notes, mentionable people, the Tasks queue with reviews and approvals, and the person's Inbox.
 - **`forms`** (Forms): forms and their submissions.
 - **`automations`** (Automations): automations, their runs and hook keys.
 - **`email`** (Email): the email log, suppressions, the domain check, test emails and resending.
@@ -128,7 +128,7 @@ Load a toolset to list these tools, or call them by name. A tool of an optional 
 - **`schema`**: `add_field_member`, `delete_type`, `get_structure`, `rename_field`, `set_schema_owner`, `set_type_locked`, `update_structure`.
   Core tools in it: `upsert_type`.
 - **`i18n`**: `copy_locale_values`, `get_dictionary`, `get_translation_status`, `get_translation_work`, `list_translation_jobs`, `list_translation_reviews`, `register_dictionary_keys`, `review_translation`, `set_dictionary_entries`, `set_translation_sync`, `start_translation_job`, `submit_translations`.
-- **`collaboration`**: `add_comment`, `decide_approval`, `decide_task`, `delete_comment`, `delete_note`, `edit_comment`, `get_discussion`, `get_note`, `list_approvals`, `list_comment_notifications`, `list_comments`, `list_discussions`, `list_mentionable_people`, `list_notes`, `react_to_comment`, `reply_to_discussion`, `resolve_comment`, `set_note_reminder`, `start_discussion`, `update_discussion`, `update_note`, `write_note`.
+- **`collaboration`**: `add_comment`, `decide_approval`, `decide_task`, `delete_comment`, `delete_note`, `edit_comment`, `get_discussion`, `get_note`, `get_notification_preferences`, `list_approvals`, `list_comment_notifications`, `list_comments`, `list_discussions`, `list_inbox`, `list_mentionable_people`, `list_notes`, `react_to_comment`, `reply_to_discussion`, `resolve_comment`, `send_review_request`, `set_note_reminder`, `set_view_subscription`, `start_discussion`, `update_discussion`, `update_inbox`, `update_note`, `update_notification_preferences`, `write_note`.
   Core tools in it: `list_tasks`.
 - **`forms`**: `add_submission_note`, `create_form`, `get_form`, `list_submissions`, `send_test_submission`, `update_form`, `update_submission_status`.
 - **`automations`**: `cancel_automation_run`, `get_automation`, `get_automation_run`, `list_automation_runs`, `list_automation_step_types`, `list_automations`, `retry_automation_run`, `rotate_automation_hook_key`, `run_automation`, `set_automation_enabled`, `test_automation`, `upsert_automation`.

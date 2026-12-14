@@ -101,3 +101,55 @@ test('Tasks: select agent drafts, check, then reject them together with a reason
   await page.getByTestId('tasks-drafts-header').getByRole('textbox').fill('nothing-matches-this')
   await expect(page).toHaveURL(/q=nothing-matches-this/)
 })
+
+// TES-771: the one Inbox (desktop). The demo seed gives demo@example.com an update of every kind, one snoozed, and the
+// approval rule "Two people approve publishing policies". The rules are not saved here: the project is shared by every
+// spec running at the same time; the dry run and Reset are.
+test('Inbox: the bell opens it; Updates, snooze and wake, My work; the approval rules with their dry run', async ({ page }) => {
+  await page.goto(studio('/content'))
+  await page.getByTestId('comment-notifications').click()
+  await expect(page.getByTestId('comment-notifications-panel').locator('[data-reason="inbox"]').first()).toBeVisible()
+  await page.getByTestId('bell-open-inbox').click()
+  await expect(page).toHaveURL(/\/inbox\?tab=updates/)
+  await expect(page.getByTestId('inbox-tab-updates')).toHaveAttribute('aria-selected', 'true')
+  const row = page.getByTestId('inbox-list-updates').locator('[data-kind="review.requested"]').first()
+  await expect(row).toBeVisible()
+  await expect(row.getByTestId('inbox-item-link')).toHaveAttribute('href', /\/content\/post\/hello-world$/)
+  // Snooze it, find it under Show › Snoozed, wake it.
+  await row.getByTestId('inbox-snooze').click()
+  await page.getByTestId('inbox-snooze-tomorrow').click()
+  await expect(page.getByTestId('inbox-list-updates').locator('[data-kind="review.requested"]')).toHaveCount(0)
+  await page.getByTestId('inbox-show-snoozed').click()
+  await expect(page).toHaveURL(/show=snoozed/)
+  const snoozed = page.getByTestId('inbox-list-updates').locator('[data-kind="review.requested"]').first()
+  await expect(snoozed).toBeVisible()
+  await expect(page.getByTestId('inbox-list-updates').locator('[data-kind="views.matched"]')).toBeVisible() // seeded snoozed
+  await snoozed.getByTestId('inbox-wake').click()
+  await expect(page.getByTestId('inbox-list-updates').locator('[data-kind="review.requested"]')).toHaveCount(0)
+  await page.getByTestId('inbox-show-open').click()
+  await expect(page.getByTestId('inbox-list-updates').locator('[data-kind="review.requested"]').first()).toBeVisible()
+  // The kind filter and the search keep their state in the address.
+  await page.getByRole('textbox', { name: 'Search the Inbox' }).fill('nothing-matches-this')
+  await expect(page.getByTestId('no-matches')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Search the Inbox' }).fill('')
+  // Needs you and My work.
+  await page.getByTestId('inbox-tab-needs').click()
+  await expect(page.getByTestId('inbox-needs')).toBeVisible()
+  await page.getByTestId('inbox-tab-mine').click()
+  await expect(page.getByTestId('inbox-mine')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Scheduled by me' })).toBeVisible()
+  await noHorizontalScroll(page)
+  await page.screenshot({ path: test.info().outputPath('inbox-mine.png'), fullPage: true }) // for the visual pass
+
+  // Settings › Members › Approval rules: the seeded rule; add one, check it (dry run), reset.
+  await page.goto(studio('/settings/members/approvals'))
+  const rules = page.getByTestId('approval-rules')
+  await expect(rules.locator('[data-testid="approval-rule"][data-id="two-for-policies"]')).toBeVisible()
+  await page.getByTestId('approval-rules-add').click()
+  await expect(rules.getByTestId('approval-rule')).toHaveCount(2)
+  await page.getByTestId('approval-rules-check').click()
+  await expect(rules.getByTestId('approval-rule-affected').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await expect(rules.getByTestId('approval-rule')).toHaveCount(1)
+  await page.screenshot({ path: test.info().outputPath('approval-rules.png'), fullPage: true })
+})

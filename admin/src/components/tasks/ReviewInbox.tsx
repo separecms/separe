@@ -1,4 +1,4 @@
-// TES-771: Tasks › Needs you, one review inbox for what AI work waits for a person to decide:
+// TES-771: Tasks › AI review, one review inbox for what AI work waits for a person to decide:
 //   ai_proposal     a change an AI agent proposed (or a schema change the assistant sent here): the field diff, a checkbox
 //                   per field (partial approve), Edit (change a text value before approving), Apply or Reject
 //   ai_call         a call an agent's run holds ("Ask a person first", the fixed floor): Approve (with a comment) or Reject
@@ -22,6 +22,7 @@ import type { Change, SchemaCard } from '@/lib/assistant'
 import { useShortcut } from '@/lib/hooks'
 import { qk } from '@/lib/queries'
 import { toastError } from '@/lib/toast'
+import { ToneBadge } from '@/components/app/ToneBadge' // TES-771
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -290,12 +291,22 @@ function Item({ t, focused, onFocus, selected, onSelect, children }: Pick<ItemPr
 function Buttons({ t, busy, onApprove, onReject, approve = 'Approve', reject = 'Reject', testIds }: Pick<ItemProps, 't' | 'busy' | 'onApprove' | 'onReject'> & { approve?: string; reject?: string; testIds: { approve: string; reject: string } }) {
   if (t.status !== 'open') return null
   if (!t.canDecide) return <p className="shrink-0 text-xs text-muted-foreground sm:max-w-44 sm:text-right">You cannot decide it: it needs the permission it uses{t.kind === 'ai_instruction' ? ', as a person signed in' : ''}.</p>
+  // TES-771: an approval rule covers it: the approvals so far, and why the caller may not add one.
+  const a = t.approval
   return (
-    <div className="flex shrink-0 gap-2">
+    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+      {a && <ApprovalProgress a={a} />}
       <Button size="sm" variant="outline" disabled={!!busy} onClick={onReject} data-testid={testIds.reject} aria-keyshortcuts="R">{busy === t.id + 'reject' ? <Loader2 className="animate-spin" /> : <X />}{reject}</Button>
-      <Button size="sm" disabled={!!busy} onClick={onApprove} data-testid={testIds.approve} aria-keyshortcuts="A">{busy === t.id + 'approve' ? <Loader2 className="animate-spin" /> : <Check />}{approve}</Button>
+      <Button size="sm" disabled={!!busy || (!!a && !a.mayApprove)} onClick={onApprove} data-testid={testIds.approve} aria-keyshortcuts="A">{busy === t.id + 'approve' ? <Loader2 className="animate-spin" /> : <Check />}{approve}</Button>
     </div>
   )
+}
+
+/** TES-771: "1 of 2 approvals", with who approved and why the caller may not approve (a rule names other people, or they did). */
+export function ApprovalProgress({ a }: { a: NonNullable<Task['approval']> }) {
+  const why = a.reason === 'already_approved' ? 'You approved it; it waits for another person.' : a.reason === 'not_an_approver' ? `An approval rule names other approvers${a.approvers ? `: ${a.approvers}` : ''}.` : a.reason === 'not_a_person' ? 'Only people approve it.' : null
+  const who = a.by.length ? `Approved by ${a.by.map((x) => x.name).join(', ')}.` : ''
+  return <ToneBadge tone={a.mayApprove ? 'info' : 'muted'} className="font-normal tabular-nums" data-testid="task-approvals" title={[who, why, a.rules.length ? `Rules: ${a.rules.join(', ')}` : ''].filter(Boolean).join(' ')}>{a.by.length} of {a.need} approvals</ToneBadge>
 }
 
 function Meta({ children }: { children: ReactNode }) {
@@ -336,7 +347,7 @@ function ProposalItem({ draft, onDraft, ...props }: ItemProps & { draft: Draft; 
         header={<>
           {t.document?.type && !v.created && v.kind !== 'schema' ? <Link to={docPath(p.to, t.document.type, t.document.id)} className="min-w-0 truncate text-sm font-medium hover:underline">{t.title}</Link> : <span className="min-w-0 truncate text-sm font-medium">{t.title}</span>}
           {v.type && <Badge variant="secondary" className="h-5 text-[11px] font-normal">{v.kind === 'schema' ? 'Schema change' : v.created ? `New ${v.typeTitle ?? v.type}` : v.typeTitle ?? v.type}</Badge>}
-          <ApprovalBadge status={t.status} />
+          {t.status !== 'open' && <ApprovalBadge status={t.status} />}{/* TES-771: an open item needs no "Waiting" chip */}
         </>}
         actions={<div className="flex shrink-0 flex-col items-end gap-2">
           <Buttons {...props} approve={label} testIds={{ approve: 'ai-proposal-apply', reject: 'ai-proposal-reject' }} />
@@ -369,7 +380,7 @@ function CallItem(props: ItemProps) {
   return (
     <Item {...props}>
       <ApprovalCard icon={Hand} data-testid="ai-call-task" data-id={t.id} data-status={t.status} data-tool={d.tool} aria-label={t.title}
-        header={<><span className="text-sm font-medium">{d.agent?.name ?? 'An agent'}</span><code className="font-mono text-sm">{d.tool}</code><ApprovalBadge status={t.status} /></>}
+        header={<><span className="text-sm font-medium">{d.agent?.name ?? 'An agent'}</span><code className="font-mono text-sm">{d.tool}</code>{t.status !== 'open' && <ApprovalBadge status={t.status} />}</>}
         actions={<Buttons {...props} testIds={{ approve: 'ai-call-approve', reject: 'ai-call-reject' }} />}>
         <p className="text-xs text-foreground/80" data-testid="ai-call-reason">{HOLD_REASON[d.reason] ?? d.reason}.</p>
         {t.summary && <p className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{t.summary}</p>}
@@ -408,7 +419,7 @@ function InstructionItem({ draft, onDraft, ...props }: ItemProps & { draft: Draf
         header={<>
           <span className="min-w-0 truncate text-sm font-medium">{draft.values.title ?? t.title}</span>
           <Badge variant="secondary" className="h-5 text-[11px] font-normal">{d.memory ? 'Your preference' : d.agent ? `For ${d.agent.name}` : d.level === 'dataset' ? `Dataset ${d.dataset}` : 'Project instruction'}</Badge>
-          <ApprovalBadge status={t.status} />
+          {t.status !== 'open' && <ApprovalBadge status={t.status} />}{/* TES-771: an open item needs no "Waiting" chip */}
         </>}
         actions={<div className="flex shrink-0 flex-col items-end gap-2">
           <Buttons {...props} approve="Accept" testIds={{ approve: 'ai-instruction-accept', reject: 'ai-instruction-reject' }} />

@@ -14,6 +14,11 @@ test('Account › Notifications: turn a kind off, save, reload, turn it on again
   await expect(list).toBeVisible()
   await expect(list).toContainText('Approvals')
   await expect(list).toContainText('Server alerts') // the seeded admin runs the server
+  // TES-771: the Inbox's kinds, each with Right away, In the daily digest (reminders: right away or off) and Off.
+  for (const k of ['review.requested', 'review.waiting', 'agents.escalated', 'automations.failed', 'views.matched']) await expect(page.getByTestId(`notify-${k}`)).toContainText('Right away')
+  await page.getByTestId('notify-review.reminder').click()
+  await expect(page.getByRole('option', { name: 'In the daily digest' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   const save = page.getByTestId('account-notifications-save')
   await expect(save).toBeDisabled()
   expect(await noHorizontalScroll(page)).toBe(true)

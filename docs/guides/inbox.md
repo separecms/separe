@@ -1,0 +1,168 @@
+---
+updated: 2026-12-14
+---
+
+# Inbox
+
+Your Inbox in a project holds what waits for your decision, what happened that concerns you, and the work you started. Open it from the bell in the top bar (**Open Inbox**), from **Tasks › My Inbox**, or with ⌘K and "Inbox".
+
+Approval rules decide who must approve what in Tasks, and how many people. They are in **Settings › Members › Approval rules**.
+
+**On this page**
+
+- [The three tabs](#the-three-tabs)
+- [Snooze, done and read](#snooze-done-and-read)
+- [What notifies you](#what-notifies-you)
+- [Email or the Inbox only](#email-or-the-inbox-only)
+- [Ask for a review](#ask-for-a-review)
+- [Follow a saved view](#follow-a-saved-view)
+- [Approval rules](#approval-rules)
+- [Reminders](#reminders)
+- [Agents](#agents)
+
+## The three tabs
+
+**Needs you** lists what waits for your decision:
+
+- the open tasks you may decide: agent drafts, agents' requests and proposals, automation approval steps, failed schedules;
+- the comment threads that wait for your answer (with the comments module on).
+
+A task that an approval rule keeps for other people is not listed. Neither is a task you already approved that waits for another approver. The **Tasks** badge in the sidebar counts the same tasks.
+
+**Updates** lists your notifications, newest first. Unread rows are bold. The bell shows the same list and the unread count:
+
+- mentions and replies in comments, discussions and pages;
+- notes you follow;
+- review requests, reminders, agents' questions and reports, failed automation runs and saved view matches ([What notifies you](#what-notifies-you)).
+
+**My work** shows what you started that is still in flight:
+
+- your drafts: documents you changed in the last 30 days that are not published as they are;
+- your scheduled publishes and unpublishes;
+- your agent runs that are running, wait for a person, or failed this week;
+- the open tasks you asked for, with their approvals so far.
+
+Each tab has a search and a **Kind** filter. Both stay in the address, so a link opens the same view.
+
+## Snooze, done and read
+
+Snooze an item when it can wait. It leaves the tab and comes back at the time you pick:
+
+1. Point at the row and choose the clock button.
+2. Pick **Later today**, **Tomorrow**, **Next week** or **In a week**.
+
+**Show › Snoozed** lists what you snoozed. **Wake now** brings an item back at once.
+
+An update has two more buttons:
+
+- **Done** moves it out of the Inbox. **Show › Done** lists it, and **Move back** returns it.
+- **Mark read** and **Mark unread**. Opening an update marks it read.
+
+Snooze, done and read are yours alone. Nobody else's Inbox changes.
+
+A task is decided in Tasks, not here. Its row opens the view of Tasks where you approve or reject it. In **Tasks › All**, the ⋯ menu of a row also snoozes the task in your Inbox.
+
+## What notifies you
+
+Separe notifies only people who may read what the notification is about. A person who cannot read the dataset, the document or the task never sees it.
+
+- **Needs your decision** (`review.waiting`): a new task waits for you. It goes to everyone who may decide it.
+- **Review request** (`review.requested`): someone asks you to review a document.
+- **Reminder** (`review.reminder`): a task you may decide expires within a day, or has waited longer than the project's reminder time. Once per task.
+- **Agent question** (`agents.escalated`): an AI agent asks for a person. It goes to the people or roles the agent names, else to whoever started the run, else to the project's admins.
+- **Agent goal report** (`agents.goals`): a standing goal of an agent found issues. It goes to who set up the goal, else to the project's admins.
+- **Agent action** (`agents.run`): an agent acted on its own and reports it. It goes to whoever started the run.
+- **Failed automation** (`automations.failed`): an automation run failed after its retries. It goes to who made the automation, else to the project's admins, and only to people who read automations.
+- **Saved view** (`views.matched`): a document entered a view you follow.
+
+These notifications come from the project's [activity log](activity.md): an area records what happened, and the Inbox turns the entry into a notification.
+
+## Email or the Inbox only
+
+The Inbox always shows every notification. Email is your choice per kind, in **Account › Notifications**:
+
+- **Right away**: one email each.
+- **In the daily digest**: one email a day at the hour you pick. Reminders always come right away.
+- **Off**: the Inbox only.
+
+A task that already sends its own email does not send a second one. These are approval steps of automations, held MCP calls and failed schedules.
+
+## Ask for a review
+
+Ask teammates to review a document. Each one who may read it gets a review request in the Inbox and, by their choice, an email.
+
+Over HTTP:
+
+```http
+POST /v1/projects/<project>/inbox/review-requests
+{ "documentId": "hello-world", "users": ["editor@example.com"], "note": "Is the intro clear?" }
+```
+
+The answer lists who was asked and who was skipped: `not_a_member`, or `cannot_read` for people who may not read the document.
+
+## Follow a saved view
+
+Follow a saved view to hear when a document enters it, such as posts that lose their excerpt:
+
+```http
+PUT /v1/projects/<project>/inbox/subscriptions
+{ "viewId": "reading-list", "dataset": "production" }
+```
+
+What matches when you follow is not news. Later matches notify you, up to five rows at a time; more become one line. Send `"on": false` to stop following. The view's filters run with your own read access.
+
+## Approval rules
+
+By default, one approval from anyone who may decide a task is enough. A rule asks for more approvals, or for approvals from certain roles or people.
+
+To add one:
+
+1. Open **Settings › Members › Approval rules**.
+2. Choose **Two approvers for publishing**, or **Add a rule**.
+3. Pick what the rule covers and who approves.
+4. Choose **Check which open tasks they cover** to see the effect, then **Save**.
+
+A rule covers a task when every part it sets matches:
+
+- **Tasks that**: publishing, schema changes, content changes, other agent calls, agent instructions, automation steps. None ticked covers every kind.
+- **Document types** and **Datasets**: empty covers all.
+- **Risk**: high (publish, schema, delete), medium (other changes), low (agent instructions).
+
+What it asks for:
+
+- **Approved by**: roles (built-in or custom) and people (emails). Nobody named means anyone who may decide the task. A named person still needs the permission the task uses.
+- **Approvals needed**: 1 to 5 different people.
+
+When several rules cover a task, it needs the highest count, from people every naming rule allows.
+
+The server enforces the rules on every approval: the Studio, the HTTP API and `decide_task`.
+
+- The first approvals are recorded and the task stays open, showing **1 of 2 approvals**.
+- The last approval decides the task.
+- The same person approving twice gets `409 already_approved`.
+- Someone a rule does not name gets `403 approval_rule_forbids`.
+- Agents and tokens never count as approvers (`403 human_required`).
+- A rejection needs one person and ends the task.
+
+Whether an agent's call waits for a person at all is the agent's autonomy, not a rule ([Custom AI agents](custom-agents.md)). Rules only decide who approves and how many.
+
+Everyone reads the rules. Admins change them.
+
+## Reminders
+
+A task that waits longer than the project's reminder time reminds the people it waits for, once. The default is 24 hours; 0 turns waiting reminders off. Set it under **Approval rules › Reminders**.
+
+A task that expires within a day, such as a held agent call or an approval step with a due time, reminds them too. People who snoozed the task or already approved it are not reminded.
+
+## Agents
+
+An agent that acts for a person reads and works their Inbox:
+
+- `list_inbox` `{ tab?: "needs" | "updates" | "mine", snoozed?, done?, unread?, counts? }` lists a tab, or only the counts.
+- `update_inbox` `{ ids, snoozeUntil?, done?, read? }` snoozes, finishes or reads items.
+- `send_review_request` asks people to review a document.
+- `set_view_subscription` follows a saved view, or stops.
+- `get_notification_preferences` and `update_notification_preferences` `{ delivery: { "<kind>": "immediate" | "daily" | "off" } }` read and change the email choice.
+- `update_settings { section: "approvals", value: { rules, remindAfterHours }, dryRun: true }` checks and saves the approval rules (admins).
+
+Decide tasks with `decide_task`. The Inbox belongs to a person: a project token gets `403 inbox_people_only`. Use a personal agent token or an OAuth connection. References: [MCP: the Inbox](../reference/mcp-tools/collaboration.md#inbox), [HTTP API: the Inbox](../reference/http-api/collaboration.md#inbox).

@@ -15,7 +15,7 @@ import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { assertWritable } from '../../content/archive.ts'
-import { INBOX_TABS, inboxCounts, inboxList, inboxPerson, setInboxState, type InboxTab } from '../../inbox/service.ts'
+import { INBOX_TABS, inboxCounts, inboxTab, inboxPerson, setInboxState, type InboxTab } from '../../inbox/service.ts'
 import { requestReview, subscribeView, subscriptionsOf } from '../../inbox/jobs.ts'
 import { approvalSettings, DEFAULT_REMIND_AFTER_HOURS, RISKS, RULE_ACTIONS, saveApprovalSettings, taskFacts } from '../../inbox/rules.ts'
 import { listTasks } from '../../agent/tasks.ts'
@@ -36,7 +36,7 @@ export function registerInbox(http: Http, app: App, h: Helpers) {
     const q = c.req.query()
     const tab = (q.tab || 'needs') as InboxTab
     if (!INBOX_TABS.includes(tab)) throw new SepareError(400, 'bad_request', `tab must be one of ${INBOX_TABS.join(', ')}`, { hint: 'needs (what waits for your decision), updates (notifications) or mine (My work)' })
-    return c.json(inboxList(app, a, { tab, snoozed: h.bool(q.snoozed), done: h.bool(q.done), unread: h.bool(q.unread), limit: queryInt(q.limit, { def: 100, max: 200 }) }))
+    return c.json(inboxTab(app, a, { tab, snoozed: h.bool(q.snoozed), done: h.bool(q.done), unread: h.bool(q.unread), limit: queryInt(q.limit, { def: 100, max: 200 }) }))
   })
   http.get('/v1/projects/:pid/inbox/counts', (c) => c.json(inboxCounts(app, person(c))))
   http.post('/v1/projects/:pid/inbox/state', async (c) => c.json(setInboxState(app, person(c), await h.body(c))))

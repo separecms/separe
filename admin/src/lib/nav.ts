@@ -5,7 +5,7 @@
 // project has forms the person may read, a preview, several languages or something waiting. A tool of an optional
 // module (src/modules.ts) appears only while the module is on. Everything the person may open stays in ⌘K.
 // 2026-11-16 (owner): the tools sit in sections (lib/nav-sections.ts): Content, Work, Insights, Developer.
-import { BarChart3, BookMarked, BrickWallShield, CalendarDays, Database, FileStack, History, Image, Inbox, KeyRound, Languages, Layers, Layers2, LayoutDashboard,
+import { BarChart3, Bell, BookMarked, BrickWallShield, CalendarDays, Database, FileStack, History, Image, Inbox, KeyRound, Languages, Layers, Layers2, LayoutDashboard,
   ListChecks, Mail, MailSearch, MessagesSquare, MonitorPlay, NotebookPen, MonitorSmartphone, PanelsTopLeft, Puzzle, Rss, Settings2, Sparkles, SquareTerminal, Timer, Trash2, Users, Workflow, type LucideIcon, Fingerprint, Link2,
 } from 'lucide-react'
 import type { ProjectCtxValue } from './project'
@@ -53,6 +53,8 @@ export const PROJECT_NAV: NavItem[] = [
   // TES-763: knowledge bases (the knowledge module): the outline of each base, entries whose sources changed, the bases.
   { id: 'knowledge', label: 'Knowledge', icon: BookMarked, section: 'work', perm: 'content:read', module: 'knowledge', hint: 'Knowledge bases: one entry per topic, the outline agents read first, entries whose sources changed' },
   { id: 'tasks', label: 'Tasks', icon: ListChecks, section: 'work', when: (_p, s) => s.waiting > 0, hint: 'Approvals and reviews waiting for you' },
+  // TES-771: the person's one Inbox (Needs you, Updates, My work); the bell in the top bar opens it, ⌘K finds it.
+  { id: 'inbox', label: 'Inbox', icon: Bell, section: 'work', when: () => false, hint: 'What waits for your decision, your notifications and your work in flight' },
   // TES-585: the project's discussions (the discussions module), a forum for the team; the badge is the unread count.
   { id: 'discussions', label: 'Discussions', icon: MessagesSquare, section: 'work', perm: 'discussions:read', module: 'discussions', hint: 'Talk with your team: announcements, questions and ideas, with replies, mentions and files' },
   { id: 'automations', label: 'Automations', icon: Workflow, section: 'work', perm: 'automations:read', module: 'automations', hint: 'Run steps when content changes' },
@@ -116,7 +118,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     tabs: [{ id: 'settings', label: 'Settings', use: 'admin' }, { id: 'instructions', label: 'Instructions' }, { id: 'personas', label: 'Personas', use: 'admin' }, { id: 'agents', label: 'Agents' }, { id: 'usage', label: 'Usage', when: (p) => p.can('analytics:read') }, { id: 'calls', label: 'Calls' }] },
   { id: 'members', label: 'Members', icon: Users, group: 'People and access', hint: 'People with access and their roles',
     // TES-483: profiles of the members (the profiles module); every member sees the tab and edits their own.
-    tabs: [{ id: 'members', label: 'Members' }, { id: 'invitations', label: 'Invitations', perm: 'admin' }, { id: 'roles', label: 'Roles' }, { id: 'profiles', label: 'Profiles', module: 'profiles' }] }, // TES-825: Invitations is a tab of its own, not a tab inside Members
+    tabs: [{ id: 'members', label: 'Members' }, { id: 'invitations', label: 'Invitations', perm: 'admin' }, { id: 'roles', label: 'Roles' }, { id: 'approvals', label: 'Approval rules' }, { id: 'profiles', label: 'Profiles', module: 'profiles' }] }, // TES-825: Invitations is a tab of its own, not a tab inside Members
   // TES-561: preview links (the preview_links module): every link of the project, and for admins the expiry settings.
   { id: 'preview-links', label: 'Preview links', icon: Link2, group: 'People and access', perm: 'preview:share', module: 'preview_links', hint: 'Links that show a draft or a release to someone without an account: who has one, when it ends, revoke',
     tabs: [{ id: 'links', label: 'Links' }, { id: 'settings', label: 'Settings', perm: 'admin' }] },
@@ -153,4 +155,4 @@ export const visibleSettings = (p: ProjectCtxValue): SettingsSection[] => SETTIN
   .filter((t) => !t.tabs || t.tabs.length > 0)
 
 /** Path segments of the first-level project sections (the `:ds` slot of a URL that left out the dataset). */
-export const PROJECT_SECTIONS = new Set(['content', 'media', 'releases', 'calendar', 'submissions', 'presentation', 'translations', 'tasks', 'discussions', 'trash', 'activity', 'email', 'schema', 'query', 'automations', 'analytics', 'dashboard', 'settings', 'help', 'plugins', 'notes'])
+export const PROJECT_SECTIONS = new Set(['content', 'media', 'releases', 'calendar', 'submissions', 'presentation', 'translations', 'tasks', 'inbox', 'discussions', 'trash', 'activity', 'email', 'schema', 'query', 'automations', 'analytics', 'dashboard', 'settings', 'help', 'plugins', 'notes'])

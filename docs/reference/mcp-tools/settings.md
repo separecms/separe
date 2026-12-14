@@ -79,6 +79,7 @@ Scope `project`:
 | `redirects` | yes | yes | – | `settings` |
 | `history` | yes | – | – | `settings` |
 | `retention` | yes | – | yes | `settings` |
+| `approvals` | yes | yes | yes | `settings` |
 | `map` | yes | – | – | `settings` |
 | `dashboard` | yes | – | – | `settings` |
 | `modules` | yes | – | – | `settings` |
@@ -151,6 +152,10 @@ The value of each project section:
   - Keys: `activity`, `analytics`, `email`, `ai` (instance admins), `history` (`null` keeps every revision) and `historyKeepLast` (the newest revisions per document that always stay). Each value is saved in its own section, with that section's limits.
   - It is the only way to change these values: the `activity`, `analytics`, `email`, `ai`, `history` and `project` sections show them and refuse another one.
   - Errors: `422 invalid_retention`, `409 retention_unavailable`.
+- **`approvals`**: the approval rules of Tasks and the Needs you reminders ([Inbox](../../guides/inbox.md#approval-rules)): `{ rules, remindAfterHours }`.
+  - `rules` is always the whole list; `mode: "merge"` keeps `remindAfterHours` when you send only `rules`.
+  - `dryRun: true` stores nothing and returns `affected`: the open tasks each rule covers now.
+  - Errors: `400 invalid_approval_rules` with `details.field`.
 - **`map`**: `{ style, apiKey, attribution, origins }` ([Maps](../../guides/maps.md#change-the-map-style)).
 - **`modules`**: `{ "<module>": false }` turns a module off for the project (`PATCH /v1/projects/:pid/modules`). `true` turns it on where the instance and the organization allow it, `null` removes the switch. A project never turns on a module that the instance or its organization keeps off. Reading lists each module with `enabled` and `source`, and `stored`.
 - **`plugins`**: `{ "<plugin>": true | false }` turns plugins on or off for the project; `null` takes the default again; `mode: "replace"` stores exactly the map. The same value as the `plugins` sections of the organization and the instance. A project never turns on a plugin the instance or its organization keeps off. `409 plugin_types_in_use` when the schema uses the types of a plugin being turned off: `force: true` turns it off anyway. Reading lists each plugin with `enabled` and `source`, and `stored`. Options are not here: `update_plugin_settings`.

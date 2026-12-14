@@ -28,6 +28,10 @@ Project admins moderate the project's [discussions](../../../docs/guides/discuss
 - Trashed discussions and posts follow the Trash days of revision history (`update_settings { section: "retention" }`, the `history` days); the Data retention list names them "Trashed discussions".
 - Errors: `discussions_moderation` (not a project admin), `discussion_category_exists`, `too_many_categories`.
 
+## Approval rules
+
+Who must approve what in Tasks, and how many people ([Approval rules](../../../docs/guides/inbox.md#approval-rules)). Read with `get_settings { section: "approvals" }`; change with `update_settings { section: "approvals", value: { rules: [{ id: "two-for-publish", actions: ["publish", "schema"], count: 2 }] }, dryRun: true }` first (it returns `affected`, the open tasks each rule covers), then without `dryRun`. `rules` is the whole list. Rules decide who approves and how many; whether an agent's call is held at all is its autonomy. A person's email choice per notification kind: `get_notification_preferences` and `update_notification_preferences { delivery: { "<kind>": "immediate" | "daily" | "off" } }`.
+
 ## Members
 
 - List: `list_members` (user ids, role, `roleName` and `roleSource` of a custom role). `role` lists only the people with that role (a built-in role, or a project or organization role by id or name), counted before paging, so `total` is the number with the role. A built-in role matches only people without a custom role. `400 unknown_role` lists the allowed roles. With the profiles module on, each member has `profilePublic` (the profile is public on the websites), and `profile: "public"` or `"private"` filters by it.

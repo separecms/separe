@@ -129,15 +129,21 @@ function updateItems(app: App, access: Access, project: Project, limit: number):
 
 export interface InboxQuery { tab?: InboxTab; snoozed?: boolean; done?: boolean; unread?: boolean; limit?: number }
 
-/** One tab of the person's Inbox. `snoozed: true` lists the snoozed items instead; `done: true` (updates) the done ones. */
-export function inboxList(app: App, access: Access, q: InboxQuery = {}) {
-  const userId = inboxPerson(access)
+/** The person's Inbox tab: Needs you, Updates (one list each) or My work (`mine`, its own shape). */
+export function inboxTab(app: App, access: Access, q: InboxQuery = {}) {
   const tab = q.tab ?? 'needs'
   if (!INBOX_TABS.includes(tab)) throw badRequest(`tab must be one of ${INBOX_TABS.join(', ')}`)
+  if (tab === 'mine') return { tab, mine: myWork(app, access, app.project(access.projectId)) }
+  return inboxList(app, access, { ...q, tab })
+}
+
+/** Needs you or Updates. `snoozed: true` lists the snoozed items instead; `done: true` (updates) the done ones. */
+export function inboxList(app: App, access: Access, q: InboxQuery & { tab?: 'needs' | 'updates' } = {}) {
+  const userId = inboxPerson(access)
+  const tab = q.tab ?? 'needs'
   const limit = q.limit ?? 100
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw badRequest('limit must be a whole number from 1 to 200')
   const project = app.project(access.projectId)
-  if (tab === 'mine') return { tab, mine: myWork(app, access, project) }
   const state = stateOf(app, userId, project.id)
   const now = nowIso()
   const all = tab === 'needs' ? needsItems(app, access, project) : updateItems(app, access, project, 100)
@@ -265,7 +271,7 @@ export function myWork(app: App, access: Access, project: Project) {
     for (const s of releases(app).listSchedules({ project, ds, access }, { states: ['scheduled'] })) {
       if (s.createdBy !== access.author && s.createdBy !== userId) continue
       const doc = raw.get(`drafts.${s.documentId}`) ?? raw.get(s.documentId)
-      scheduled.push({ id: s.id, title: (doc && documentTitle(schema.get(doc._type), doc, locale)) || s.documentId, summary: `${s.action === 'publish' ? 'Publishes' : 'Unpublishes'} at ${s.runAt}`, at: s.runAt,
+      scheduled.push({ id: s.id, title: (doc && documentTitle(schema.get(doc._type), doc, locale)) || s.documentId, summary: s.action === 'publish' ? 'Scheduled to publish' : 'Scheduled to unpublish', at: s.runAt,
         path: doc ? `content/${encodeURIComponent(doc._type)}/${encodeURIComponent(s.documentId)}` : 'calendar', dataset: ds.name, status: s.action })
     }
   }

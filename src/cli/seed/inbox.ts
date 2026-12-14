@@ -1,0 +1,46 @@
+// TES-771: the Demo site's Inbox (docs/getting-started/demo/what-the-demo-shows.md, checked by
+// test/demo-showcase.test.ts). demo@example.com opens Inbox with updates of every kind: a review request from the editor,
+// a reminder, an agent's question, a standing goal's report, a failed automation run and a saved view's new match; one
+// of them is read, one is snoozed until tomorrow. They follow the saved view "Reading list". An approval rule asks two
+// people to approve publishing policies. No email goes out from the seed (email: false).
+import type { App } from '../../server/context.ts'
+import type { User } from '../../store/types.ts'
+import { notify, type InboxNotice } from '../../inbox/notify.ts'
+import { subscribeView } from '../../inbox/jobs.ts'
+import { stmt } from '../../store/sqlite/db.ts'
+import { nowIso } from '../../lib/ids.ts'
+
+type Person = 'editor' | 'contributor' | 'developer'
+
+export function seedInbox(app: App, { projectId, dataset, owner, people, policyType }: { projectId: string; dataset: string; owner: User; people: Record<string, User>; policyType: string }) {
+  const by = (k: Person) => { const u = people[k] ?? owner; return { kind: 'user', id: u.id, label: u.name || u.email } }
+  app.admin.updateProject(projectId, { settings: { approvals: { rules: [{ id: 'two-for-policies', title: 'Two people approve publishing policies', actions: ['publish'], types: [policyType], count: 2 }], remindAfterHours: 24 } } })
+  const hours = (h: number) => new Date(Date.now() - h * 3600e3).toISOString()
+  const notices: (Omit<InboxNotice, 'projectId' | 'dataset' | 'email'> & { at: string; read?: boolean; snooze?: boolean })[] = [
+    { kind: 'review.requested', key: 'demo:review-request', at: hours(2), actor: by('editor'),
+      subject: { title: `${by('editor').label} asks you to review “Hello world”`, text: 'Is the intro clear for someone new to headless CMSs?', path: 'content/post/hello-world', documentId: 'hello-world', type: 'post' } },
+    { kind: 'agents.escalated', key: 'demo:agent-question', at: hours(5), actor: { kind: 'agent', id: 'seo-reviewer', label: 'SEO reviewer' },
+      subject: { title: 'SEO reviewer asks for you: two posts share the same meta title. Which one should change?', path: 'settings/ai/agents' } },
+    { kind: 'agents.goals', key: 'demo:goal-issues', at: hours(9), read: true,
+      subject: { title: 'SEO reviewer\'s goal “Every post has a meta description” found 2 issues', path: 'settings/ai/agents' } },
+    { kind: 'automations.failed', key: 'demo:automation-failed', at: hours(20),
+      subject: { title: '“Notify Slack on publish” failed: the hook answered 500', text: 'Step send (http_500)', path: 'automations' } },
+    { kind: 'views.matched', key: 'demo:view-match', at: hours(26), snooze: true,
+      subject: { title: '“Hello world” entered the view Reading list', path: 'content/post/hello-world', documentId: 'hello-world', type: 'post', viewId: 'reading-list' } },
+    { kind: 'review.reminder', key: 'demo:reminder', at: hours(30),
+      subject: { title: 'Still waits for your decision: the drafts AI agents wrote', text: 'Waiting for more than a day.', path: 'tasks?tab=drafts' } },
+  ]
+  for (const n of notices) {
+    const [row] = notify(app, [owner], { ...n, projectId, dataset, email: false })
+    if (!row) continue
+    stmt(app.admin.db, 'UPDATE inbox_notifications SET created_at = ?, read_at = ? WHERE id = ?').run(n.at, n.read ? n.at : null, row.id)
+    if (n.snooze) {
+      const until = new Date(Date.now() + 864e5); until.setUTCHours(8, 0, 0, 0)
+      stmt(app.admin.db, 'INSERT INTO inbox_state (user_id, project_id, item_id, snoozed_until, done_at, updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT (user_id, project_id, item_id) DO NOTHING')
+        .run(owner.id, projectId, row.id, until.toISOString(), null, nowIso())
+    }
+  }
+  // Following the saved view "Reading list": what matches now is not news.
+  const access = app.identity.userAccess(projectId, owner)
+  if (access) try { subscribeView(app, access, { viewId: 'reading-list', dataset, on: true }) } catch { /* the view is not in this seed */ }
+}

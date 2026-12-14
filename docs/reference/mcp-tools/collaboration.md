@@ -4,7 +4,7 @@ updated: 2026-12-14
 
 # MCP: forms and collaboration
 
-Forms, the publishing calendar, comments, discussions, notes and the translation workflow.
+Forms, the publishing calendar, comments, discussions, notes, the Inbox and the translation workflow.
 How tools are grouped, toolsets, results, errors and paging are on the [MCP tools reference](../mcp-tools.md) page.
 
 **On this page**
@@ -14,6 +14,7 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 - [Comments](#comments)
 - [Discussions](#discussions)
 - [Notes](#notes)
+- [Inbox](#inbox)
 - [Translation workflow](#translation-workflow)
 
 ## forms
@@ -201,6 +202,19 @@ Related:
   ```http
   POST /p/<project>/v1/notes/<dataset>/<id>/revisions/restore
   ```
+
+## Inbox
+
+The person's Inbox in the project ([Inbox](../../guides/inbox.md)): Needs you, Updates and My work. The tools are core (no module) and in the `collaboration` toolset. They need a person's credential (a personal agent token, an OAuth grant); a project token gets `403 inbox_people_only`.
+
+- **`list_inbox`** (group `reviews`, `content:read`, read-only) `{ tab?, snoozed?, done?, unread?, limit?, counts? }`: one tab. `tab`: `needs` (the default: tasks the person may decide and threads waiting for their answer), `updates` (notifications; `readAt: null` is unread) or `mine` (My work). `snoozed: true` lists the snoozed items, `done: true` the done updates. `counts: true` returns only `{ needs, tasks, threads, updates, snoozed }`. Items carry `path`, the Studio path inside `dataset`.
+- **`update_inbox`** (group `reviews`, idempotent) `{ ids, snoozeUntil?, done?, read? }`: the person's own state of up to 200 items. `snoozeUntil` is an ISO time (`null` wakes the item); `done` takes an update out of the Inbox; `read` marks it read or unread. Errors: `400 invalid_snooze`. Deciding a task is `decide_task`.
+- **`send_review_request`** (group `content.write`, not destructive) `{ documentId, users, dataset?, note? }`: asks 1 to 20 members (ids or emails) to review a document. Answers `{ asked, skipped }`; `skipped` reasons are `not_a_member` and `cannot_read`.
+- **`set_view_subscription`** (group `content.read`, idempotent) `{ viewId?, dataset?, on? }`: follows a saved view (`list_views`), so new matches notify the person; `on: false` stops. Without `viewId`: the views they follow.
+- **`get_notification_preferences`** (group `settings`, read-only) `{}`: each notification kind with its email `delivery` (`immediate`, `daily`, `off`) and whether it can be `digestible`, the digest hour and time zone.
+- **`update_notification_preferences`** (group `settings`, idempotent) `{ delivery?, digestHour?, timeZone? }`: `delivery: { "review.requested": "daily", "automations.failed": "off" }`. `daily` on a kind that is not digestible is `400 bad_request`. A read-only credential gets `403 forbidden`. The Inbox shows every notification whatever the choice.
+
+The approval rules are a settings section: `update_settings { section: "approvals", value: { rules, remindAfterHours }, dryRun? }` ([Settings](settings.md#sections)). A task they cover carries `approval: { need, by, mayApprove, … }` in `list_tasks`, and `decide_task` records an approval until the count is reached (`409 already_approved`, `403 approval_rule_forbids`).
 
 ## Translation workflow
 

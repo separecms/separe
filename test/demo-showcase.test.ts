@@ -999,6 +999,21 @@ test('TES-771: the review inbox has a finished run of the SEO reviewer with prop
   assert.ok(tasks.some((t) => t.kind === 'ai_instruction' && t.title === 'Headlines in sentence case'), 'the proposed instruction waits in Needs you too')
 })
 
+test('TES-771: the Inbox: updates of every kind (one read, one snoozed), a followed saved view and an approval rule', async () => {
+  const { inboxList } = await import('../src/inbox/service.ts')
+  const { subscriptionsOf } = await import('../src/inbox/jobs.ts')
+  const up = inboxList(app, ctx.access, { tab: 'updates', limit: 200 })
+  const kinds = new Set(up.items.filter((x) => x.source === 'notification').map((x) => x.kind))
+  for (const k of ['review.requested', 'review.reminder', 'agents.escalated', 'agents.goals', 'automations.failed']) assert.ok(kinds.has(k), k)
+  assert.ok(up.items.some((x) => x.kind === 'agents.goals' && x.readAt), 'one is read')
+  const snoozed = inboxList(app, ctx.access, { tab: 'updates', snoozed: true })
+  assert.ok(snoozed.items.some((x) => x.kind === 'views.matched'), 'the saved view match is snoozed until tomorrow')
+  assert.deepEqual(subscriptionsOf(app, ctx.access).map((x) => x.viewId), ['reading-list'])
+  const rules = app.project(pid).settings.approvals?.rules ?? []
+  assert.equal(rules[0]?.count, 2)
+  assert.deepEqual(rules[0]?.actions, ['publish'])
+})
+
 test('TES-551 (M6): two workflow recipes (agents off, a draft automation) and a finished delegation tree', async () => {
   const { getAgent } = await import('../src/ai/agents.ts')
   const { RunStore } = await import('../src/ai/runtime/store.ts')
