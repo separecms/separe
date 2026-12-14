@@ -13,7 +13,7 @@ import { useForm } from '@/fields/context'
 import { PrivateBadge, PrivateIcon } from '@/components/app/Private'
 import { cn } from '@/lib/utils'
 import { authorsOf, authorshipField } from '@/lib/byline' // TES-688: the server's own reading of authorship (src/schema/byline.ts)
-import { ago, fullDate } from '@/lib/time'
+import { ago, fullDate, shortDate } from '@/lib/time'
 import { confirmDialog } from '@/components/app/confirm'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -123,7 +123,7 @@ export const studio = {
   // data
   api, pluginFetch, ApiError, describeError,
   // feedback & utilities
-  toast, confirmDialog, cn, ago, fullDate, icons,
+  toast, confirmDialog, cn, ago, fullDate, shortDate, icons,
   // UI primitives (shadcn/ui, same styling as the Studio)
   Button, Badge, Input, Textarea, Label, Switch, Checkbox, Separator, Skeleton,
   Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter,

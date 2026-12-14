@@ -481,6 +481,9 @@ export function confirmDialog(opts: { title: ReactNode; description?: ReactNode;
 export function cn(...classes: unknown[]): string
 export function ago(iso?: string | null): string
 export function fullDate(iso?: string | null): string
+/** "Dec 8" ("8 Dec" in the person's date format), with the year when it is not this year; `time` adds the time. A
+ *  calendar day ("2026-12-08") stays that day in every time zone. */
+export function shortDate(iso?: string | null, o?: { time?: boolean; year?: boolean }): string
 export const icons: Record<
   'AlertTriangle' | 'ArrowRight' | 'Check' | 'CheckCircle2' | 'ChevronDown' | 'ChevronRight' | 'Clock' | 'Copy' | 'ExternalLink' | 'Eye' | 'FileText' |
   'Gauge' | 'Globe' | 'Image' | 'Info' | 'Link' | 'Loader2' | 'Palette' | 'Pencil' | 'Play' | 'Plus' | 'Puzzle' | 'RefreshCw' | 'Rocket' | 'Search' |

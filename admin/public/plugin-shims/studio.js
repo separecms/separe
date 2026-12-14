@@ -6,7 +6,7 @@ export default M
 export const {
   Link, useNavigate, useSearchParams, apiVersion, defineStudioPlugin, useProject, useDocument, usePluginOptions, usePluginApi, useQuery, useMutation,
   useQueryClient, api, pluginFetch, ApiError, describeError, toast, confirmDialog, cn,
-  ago, fullDate, icons, Button, Badge, Input, Textarea, Label,
+  ago, fullDate, shortDate, icons, Button, Badge, Input, Textarea, Label,
   Switch, Checkbox, Separator, Skeleton, Card, CardHeader, CardTitle, CardDescription,
   CardContent, CardFooter, Alert, AlertTitle, AlertDescription, Tooltip, TooltipTrigger, TooltipContent,
   Popover, PopoverTrigger, PopoverContent, Select, SelectTrigger, SelectValue, SelectContent, SelectItem,

@@ -29,7 +29,7 @@ git clone https://github.com/separecms/separe.git separe
 cd separe
 npm install
 npm --prefix plugins/og install   # the share card renderer (satori) of the built-in Share images plugin
-npm run build:admin     # once, so the server can serve the Studio
+npm run build:admin     # once, so the server can serve the Studio (installs admin/ dependencies only when they changed; never over a linked admin/node_modules)
 npm run demo            # demo project; prints logins and tokens (npm run demo -- --photos adds Pexels photos and videos; needs network)
 npm run dev             # server with --watch on http://localhost:4400
 ```
@@ -187,7 +187,7 @@ Two helpers keep the suite fast:
 **Temporary files.** Tests create their data directories under the system temp folder and most do not delete them. So each run gets its own temp folder, removed at the end whatever the result:
 
 - `npm test` (`scripts/run-tests.mjs`) sets `TMPDIR` to a fresh `separe-test-run-*` folder. It passes its arguments to `node --test`, for example `npm test -- test/query.test.ts`.
-- `scripts/gates.sh` does the same for every gate (unit tests, builds, e2e servers) with a `separe-gates-run.*` folder. Logs of failed gates are kept in `separe-gates-logs/` in the temp folder, so the path printed with `FAIL` still works.
+- `scripts/gates.sh` does the same for every gate (unit tests, builds, e2e servers) with a `separe-gates-run.*` folder. Logs of failed gates are kept in `separe-gates-logs/` in the temp folder, so the path printed with `FAIL` still works. The whole run is also written to one log per checkout in the same folder (`gates-<folder>-<hash>.log`, printed as `log:` on the first line; `SEPARE_GATES_LOG` names another file), so parallel worktrees never read each other's results: read that file, not a shared one.
 
 A single suite run with `node --test` directly (above) leaves its data behind.
 

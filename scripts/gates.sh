@@ -29,6 +29,11 @@ held=()
 # are kept in separe-gates-logs/ next to it so the path printed with FAIL still works.
 GATES_TMP_PARENT="${TMPDIR:-/tmp}"; GATES_TMP_PARENT="${GATES_TMP_PARENT%/}"
 GATES_LOGS="$GATES_TMP_PARENT/separe-gates-logs"; mkdir -p "$GATES_LOGS"
+# TES-836: the whole run is also written to one log per checkout (the folder name and a hash of its path), so parallel
+# worktrees never share a log file and read each other's failures. SEPARE_GATES_LOG names another file.
+GATES_LOG="${SEPARE_GATES_LOG:-$GATES_LOGS/gates-$(basename "$PWD")-$(printf '%s' "$PWD" | cksum | cut -d' ' -f1).log}"
+exec > >(tee "$GATES_LOG") 2>&1
+echo "log: $GATES_LOG"
 GATES_TMP="$(mktemp -d "$GATES_TMP_PARENT/separe-gates-run.XXXXXX")"
 export TMPDIR="$GATES_TMP" TMP="$GATES_TMP" TEMP="$GATES_TMP"
 pg_container=""

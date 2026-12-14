@@ -20,7 +20,7 @@
     "bench": "node --disable-warning=ExperimentalWarning bench/run.ts",
     "bench:smoke": "node --disable-warning=ExperimentalWarning bench/run.ts --smoke",
     "separe": "node --disable-warning=ExperimentalWarning src/cli.ts",
-    "build:admin": "npm --prefix admin install && npm --prefix admin run build",
+    "build:admin": "node scripts/admin-deps.mjs && npm --prefix admin run build",
     "dev:admin": "npm --prefix admin run dev",
     "mail:dev": "docker run --rm -d --name separe-mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.33.1 && echo 'Mailpit: SMTP smtp://localhost:1025, inbox http://localhost:8025 (stop: docker stop separe-mailpit)'"
   },

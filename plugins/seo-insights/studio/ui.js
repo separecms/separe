@@ -2,7 +2,7 @@
 // chart and the "not connected" card. Plain browser module (no JSX, no build step).
 import { createElement as h, useState } from 'react'
 import {
-  Alert, AlertDescription, AlertTitle, Badge, Button, Link, Tooltip, TooltipContent, TooltipTrigger, ago, cn, describeError, fullDate, icons, toast,
+  Alert, AlertDescription, AlertTitle, Badge, Button, Link, Tooltip, TooltipContent, TooltipTrigger, ago, cn, describeError, fullDate, icons, shortDate, toast,
   usePluginApi, useProject, useQuery, useQueryClient,
 } from '@separecms/studio'
 
@@ -55,7 +55,8 @@ const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFracti
 export const num = (n) => (n == null ? '–' : n >= 10_000 ? compact.format(n) : nf.format(n))
 export const pct = (n) => (n == null ? '–' : `${(n * 100).toFixed(n >= 0.1 ? 0 : 1)}%`)
 export const pos = (n) => (n == null ? '–' : n.toFixed(1))
-export const formatDate = (iso) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '')
+/** A day of the search data ("2026-12-08") in the person's date format, the Studio's shortDate (TES-836). */
+export const formatDate = (iso) => shortDate(iso)
 export const windowText = (w) => (w ? `${formatDate(w.currentStart ?? w.start)} – ${formatDate(w.end)}` : '')
 
 /**
