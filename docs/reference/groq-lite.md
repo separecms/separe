@@ -630,6 +630,15 @@ The usual cause of an overrun is a sub-query inside a projection over many docum
 
 - `pt::text(body) match $q`, and `match` inside `||` or `!`, still scan.
 - `order(...)[0...n]` and `order(...)[i]` keep only the first `n` while sorting. Small pages of a large sorted list are cheap.
+- A list of one type sorted by the document's own fields uses a sorted index from its second use on. Writes keep it up to date. The query reads the type's documents in sorted order and stops when the page is full:
+
+  ```groq
+  *[_type == "post" && defined(slug.current)] | order(publishedAt desc)[0...20]
+  ```
+
+  - The sort terms may use fields, literals, operators, `coalesce()`, `lower()`, `upper()`, `length()`, `count()` and `defined()`.
+  - Terms with `->`, parameters, `^`, sub-queries or `now()` sort as before.
+  - A filter that an equality, `references()` or `match` narrows uses that index instead (it has few candidates).
 - Results are cached per principal scope until the dataset changes. See [Performance and caching](../self-hosting/performance-and-caching.md).
 
 ## Differences from GROQ

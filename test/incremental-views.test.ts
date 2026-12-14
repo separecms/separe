@@ -75,6 +75,10 @@ const QUERIES: [string, Record<string, unknown>][] = [
   ['separe::descendants("topic-0")', {}],
   ['separe::ancestors("topic-3")._id', {}],
   ['*[_type == "post"]{_id, "group": separe::translations(_id)._id}', {}],
+  // TES-757: sorted indexes (ties keep the store's order; a full order and a page of it; a type changing in and out).
+  ['*[_type == "post" && defined(slug.current)] | order(coalesce(category, "z") desc)[1...6]._id', {}],
+  ['*[_type == "post"] | order(featured desc, lower(title) asc){_id, featured}', {}],
+  ['*[_type == "page" && category != "a"] | order(category asc)[0]._id', {}],
 ]
 
 /** Everything a reader of `v` can observe, as JSON (values, order, ids). */
@@ -98,7 +102,7 @@ function snapshot(ids: string[]) {
     for (const p of (who === 'anon' ? [] : who === 'scoped' ? ['release:rel1,drafts'] : ['release:rel1', 'release:rel1,drafts']) as ('release:rel1')[]) {
       out[`${who}:${p}`] = observe(content.viewFor(ctx(), p), ids)
       out[`${who}:${p}:counts`] = JSON.stringify(content.typeCountsFor(ctx(), p))
-      for (const [i, [q, params]] of QUERIES.slice(0, 7).entries()) out[`${who}:${p}:q${i}`] = JSON.stringify(content.query(ctx(), q, params, p).result)
+      for (const [i, [q, params]] of [...QUERIES.slice(0, 7), ...QUERIES.slice(-3)].entries()) out[`${who}:${p}:q${i}`] = JSON.stringify(content.query(ctx(), q, params, p).result)
     }
   }
   // TES-757: the page tree (memoized per view and type).
@@ -262,6 +266,24 @@ test('TES-757: a reader with a type scope and a release perspective keep their v
     assert.deepEqual(got, content.withFreshViews(ds, () => content.query(ctx(), q, { s: 'post-2' }, p).result))
     assert.deepEqual(content.typeCountsFor(ctx(), p), content.withFreshViews(ds, () => content.typeCountsFor(ctx(), p)))
   }
+})
+
+test('TES-757: a query that sorts a whole type keeps its sorted index over a write', () => {
+  const q = '*[_type == "post" && defined(title)] | order(lower(title) desc, _id asc)[0...3]._id'
+  content.query(ownerCtx(), q, {}, 'drafts')
+  const b0 = indexBuildCount()
+  content.query(ownerCtx(), q, {}, 'drafts')
+  assert.equal(indexBuildCount(), b0 + 1, 'built on the second use')
+  mutate([{ createOrReplace: { _id: 'drafts.post-zz', _type: 'post', title: 'Zzz on top', slug: { _type: 'slug', current: 'post-zz' } } }])
+  const b1 = indexBuildCount()
+  const got = content.query(ownerCtx(), q, {}, 'drafts').result as string[]
+  assert.equal(indexBuildCount(), b1, 'carried, not built again')
+  assert.equal(got[0], 'post-zz')
+  assert.deepEqual(got, content.withFreshViews(ds, () => content.query(ownerCtx(), q, {}, 'drafts').result))
+  // A sort key that reads more than the document (a reference) never uses an index.
+  const deref = '*[_type == "post"] | order(author->name asc)[0...3]._id'
+  for (let i = 0; i < 3; i++) content.query(ownerCtx(), deref, {}, 'drafts')
+  assert.equal(indexBuildCount(), b1)
 })
 
 test('changes the views cannot follow build them again: a rolled-back write, a bulk write, a dataset copied over', () => {
