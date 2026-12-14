@@ -19,7 +19,7 @@ import { ASSET_TYPES } from '../schema/builtins.ts'
 import { getPath, parsePath } from '../content/paths.ts'
 import { isObj } from '../lib/json.ts'
 import { releases, type Release } from '../releases/service.ts'
-import { evaluateCondition, type Scope } from './expr.ts'
+import { evaluateCondition, tryExplain, type Scope } from './expr.ts'
 import { addDuration, dateValue, parseDuration, nextScheduleFire, checkZone } from './time.ts'
 import type { AutomationEngine } from './engine.ts'
 import type { AutomationRow, AutomationStore, WaitRow } from './store.ts'
@@ -199,9 +199,19 @@ export class TriggerDispatcher {
           const sc = (row.scope ?? {}) as Record<string, unknown>
           const scope: Scope = { trigger: sc.trigger ?? null, steps: (sc.steps ?? {}) as Record<string, unknown>, vars: (sc.vars ?? {}) as Record<string, unknown>, ...(sc.item !== undefined ? { item: sc.item } : {}), ...(sc.index !== undefined ? { index: sc.index as number } : {}),
             automation: { id: wait.automationId, version: 0 }, run: { id: wait.runId, attempt: 1, dryRun: false, depth: 0 }, event: ev.scope }
-          try { pass = evaluateCondition(wait.spec.filter, scope, { view, identity: null, delta: ev.delta, defaultLocale: project.settings.i18n.defaultLanguage, now: new Date(now).toISOString() }, ev.scope) } catch (e) {
+          const ectx = { view, identity: null, delta: ev.delta, defaultLocale: project.settings.i18n.defaultLanguage, now: new Date(now).toISOString() }
+          let failure: string | null = null
+          try { pass = evaluateCondition(wait.spec.filter, scope, ectx, ev.scope) } catch (e) {
             console.warn(`[separe] automation wait ${wait.id} (run ${wait.runId}): filter failed: ${(e as Error).message}`)
             pass = false
+            failure = (e as Error).message
+          }
+          // TES-774: the why of a wait that goes on: count the events of its type whose filter was false, keep the last
+          // with the filter's checks (shown on the waiting run, and on the step when it times out).
+          if (!pass) {
+            const explain = failure ? { error: failure } : tryExplain(wait.spec.filter, scope, ectx, ev.scope)
+            this.store.missWait(wait.id, { count: (row.misses?.count ?? 0) + 1, last: { at: new Date(now).toISOString(), summary: ev.summary ?? null, ...(explain ? { explain } : {}) } })
+            row.misses = { count: (row.misses?.count ?? 0) + 1, last: null }
           }
         }
         if (!pass) continue

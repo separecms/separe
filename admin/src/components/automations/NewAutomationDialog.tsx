@@ -1,6 +1,7 @@
-// TES-281, simplified in TES-517 (C6): "New automation" starts empty: a title, an id and the trigger. There are no
-// built-in templates; agents start from the examples of the separe-automations skill (upsert_automation). The
-// automation is saved as a disabled draft and the builder opens, where the steps are added on the canvas.
+// TES-281, simplified in TES-517 (C6): "New automation" starts empty: a title, an id and the trigger. The automation
+// is saved as a disabled draft and the builder opens, where the steps are added on the canvas.
+// TES-774: or From a template (TemplateGallery): a ready automation for this project's types and forms, previewed and
+// tested on sample data before it is saved as a draft.
 import { useId, useMemo, useState } from 'react'
 import { Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,6 +15,8 @@ import { ErrorState } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { AUTOMATION_ID, slugify } from './graph'
 import { toastError } from '@/lib/toast'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { TemplateGallery } from './TemplateGallery'
 
 /** A free id: the slug, or the slug with -2, -3, … when an automation has it already. */
 function freeId(base: string, taken: Set<string>): string {
@@ -23,8 +26,9 @@ function freeId(base: string, taken: Set<string>): string {
 }
 
 export function NewAutomationDialog({ pid, open, onOpenChange, existing, onCreated }: {
-  pid: string; open: boolean; onOpenChange: (o: boolean) => void; existing: Automation[]; onCreated: (a: Automation) => void
+  pid: string; open: boolean; onOpenChange: (o: boolean) => void; existing: Automation[]; onCreated: (a: Pick<Automation, 'id'>) => void
 }) {
+  const [mode, setMode] = useState<'empty' | 'template'>('empty')
   const triggers = useTriggerTypes(pid)
   const uid = useId()
   const [title, setTitle] = useState('')
@@ -37,7 +41,7 @@ export function NewAutomationDialog({ pid, open, onOpenChange, existing, onCreat
   const idError = !finalId ? null : !AUTOMATION_ID.test(finalId) ? 'Lower case letters, digits and dashes.' : taken.has(finalId) ? 'An automation with this id exists.' : null
   const canCreate = !!title.trim() && !!finalId && !idError && !busy
 
-  const reset = () => { setTitle(''); setId(null); setTrigger('content.changed') }
+  const reset = () => { setTitle(''); setId(null); setTrigger('content.changed'); setMode('empty') }
   const create = async () => {
     if (!canCreate) return
     let def: AutomationDefinition = { id: finalId, title: title.trim(), trigger: { type: trigger } as AutomationDefinition['trigger'], steps: [] }
@@ -59,12 +63,19 @@ export function NewAutomationDialog({ pid, open, onOpenChange, existing, onCreat
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) reset(); onOpenChange(o) }}>
-      <DialogContent className="sm:max-w-lg" data-testid="new-automation">
+      <DialogContent className={cn('max-h-[92dvh] overflow-y-auto', mode === 'template' ? 'sm:max-w-4xl' : 'sm:max-w-lg')} data-testid="new-automation">
+        <DialogHeader>
+          <DialogTitle>New automation</DialogTitle>
+          <DialogDescription>{mode === 'template'
+            ? 'A ready automation for this project. Fill in its settings and check the preview; it is saved as a draft, turned off, so you can test it first.'
+            : <>Pick what starts it, then add the steps on the canvas. It is saved disabled, so you can test it first. An agent can build one for you with <code className="text-xs">upsert_automation</code>.</>}</DialogDescription>
+        </DialogHeader>
+        <ToggleGroup type="single" variant="outline" size="sm" value={mode} onValueChange={(v) => v && setMode(v as 'empty' | 'template')} aria-label="Start from" className="w-fit">
+          <ToggleGroupItem value="empty" data-testid="new-automation-empty">Start empty</ToggleGroupItem>
+          <ToggleGroupItem value="template" data-testid="new-automation-templates">From a template</ToggleGroupItem>
+        </ToggleGroup>
+        {mode === 'template' ? <TemplateGallery pid={pid} onCancel={() => { reset(); onOpenChange(false) }} onCreated={(newId) => { onCreated({ id: newId }); reset(); onOpenChange(false) }} /> : (
         <form onSubmit={(e) => { e.preventDefault(); void create() }} className="space-y-4">
-          <DialogHeader>
-            <DialogTitle>New automation</DialogTitle>
-            <DialogDescription>Pick what starts it, then add the steps on the canvas. It is saved disabled, so you can test it first. An agent can build one for you with <code className="text-xs">upsert_automation</code>.</DialogDescription>
-          </DialogHeader>
           <div className="space-y-1.5">
             <Label htmlFor={`${uid}-trigger`}>Trigger</Label>
             {triggers.error ? <ErrorState size="compact" error={triggers.error} onRetry={() => triggers.refetch()} /> : (
@@ -93,6 +104,7 @@ export function NewAutomationDialog({ pid, open, onOpenChange, existing, onCreat
             <Button type="submit" disabled={!canCreate} data-testid="new-automation-create">{busy ? <Loader2 className="animate-spin" /> : <Plus />}Create automation</Button>
           </DialogFooter>
         </form>
+        )}
       </DialogContent>
     </Dialog>
   )

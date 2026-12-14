@@ -1,6 +1,6 @@
 # Automation examples
 
-Starting points an agent adapts to the project. Separe has no built-in automation templates: read the request, pick the closest example, change it to the project's types, fields, forms and people, then validate and dry-run it like any other definition ([worked-examples](worked-examples.md)).
+Starting points an agent adapts to the project. Most of them are also templates (`list_automation_templates`, `create_automation_from_template`), which fill in the project's types, fields and forms for you; use the JSON here when you need to change more. Read the request, pick the closest example, change it to the project's types, fields, forms and people, then validate and dry-run it like any other definition ([worked-examples](worked-examples.md)).
 
 Before you use one:
 

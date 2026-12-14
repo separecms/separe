@@ -294,9 +294,17 @@ test('dry runs create no task and never wait; sample.approval and sample.event a
   ] } as AutomationDefinition
   const d3 = await svc.dryRun(actx(ownerA), wait, {})
   assert.equal(d3.status, 'succeeded')
-  assert.deepEqual(stepOut(d3.id, 'w'), { event: null, timedOut: true, dryRun: true })
+  assert.equal(stepOut(d3.id, 'w').timedOut, true)
+  assert.equal(stepOut(d3.id, 'w').why.result, 'no_sample', 'the test says it had no event to wait for')
   const d4 = await svc.dryRun(actx(ownerA), wait, { sample: { events: { w: { documentId: 'p1' } } } })
   assert.deepEqual(stepOut(d4.id, 'w').event, { documentId: 'p1' })
+  assert.equal(stepOut(d4.id, 'w').why.result, 'matched')
+  // TES-774: in the test, a sample event the filter refuses does not wake the step (as for real), and the checks say why.
+  const filtered = { ...wait, id: 'dry-wait-filter', steps: [{ id: 'w', type: 'waitFor', with: { event: { type: 'content.changed', types: ['post'] }, filter: '$event.documentId == "p1"', timeout: 'P1D' } }] } as typeof wait
+  const d5 = await svc.dryRun(actx(ownerA), filtered, { sample: { event: { documentId: 'p2' } } })
+  assert.equal(stepOut(d5.id, 'w').timedOut, true)
+  assert.equal(stepOut(d5.id, 'w').why.result, 'filter_false')
+  assert.equal(stepOut(d5.id, 'w').why.explain.checks[0].values[0].value, 'p2')
   assert.equal(svc.store.waitsOf(project.id).filter((w) => w.runId === d3.id || w.runId === d4.id).length, 0)
 })
 
@@ -313,6 +321,14 @@ test('waitFor content.changed: the filter sees $event and the run; only matching
   const due = svc.store.run(r.id)!.dueAt
   act([{ actionType: 'sanity.action.document.edit', publishedId: 'p2', patch: { set: { title: 'Two b' } } }, { actionType: 'sanity.action.document.publish', publishedId: 'p2' }]) // another document: no match
   assert.equal(svc.store.run(r.id)!.dueAt, due)
+  // TES-774: the why of a wait that goes on: the event of its type whose filter was false, with the filter's checks.
+  const waiting = svc.getRun(actx(ownerA), r.id).waiting!
+  assert.equal(waiting.event?.type, 'content.changed')
+  assert.equal(waiting.event?.filter, '$event.documentId == $trigger.documentId && $event.document.title != $vars.skip')
+  assert.equal(waiting.event?.misses?.count, 1)
+  const missed = waiting.event?.misses?.last?.explain as { result: boolean; checks: { expr: string; result: unknown }[] }
+  assert.equal(missed.result, false)
+  assert.equal(missed.checks[0].result, false, 'the document check is the false one')
   act([{ actionType: 'sanity.action.document.edit', publishedId: 'p1', patch: { set: { title: 'One b' } } }]) // a draft edit: not published
   assert.equal(svc.store.run(r.id)!.dueAt, due)
   act([{ actionType: 'sanity.action.document.publish', publishedId: 'p1' }])
@@ -321,6 +337,9 @@ test('waitFor content.changed: the filter sees $event and the run; only matching
   assert.equal(stepOut(r.id, 'w').timedOut, false)
   assert.equal(stepOut(r.id, 'w').event.documentId, 'p1')
   assert.equal(stepOut(r.id, 'w').event.type, 'content.changed')
+  assert.equal(stepOut(r.id, 'w').why.result, 'matched')
+  assert.equal(stepOut(r.id, 'w').why.explain.result, true)
+  assert.equal(stepOut(r.id, 'w').why.misses.count, 1)
   assert.ok([...app.store.load(ds).values()].some((d) => d.title === 'saw One b'))
   assert.equal(svc.store.waitsOf(project.id).filter((w) => w.runId === r.id).length, 0, 'the wait is gone')
 
@@ -331,7 +350,11 @@ test('waitFor content.changed: the filter sees $event and the run; only matching
   const later = restart(2 * 864e5)
   await later.svc.engine.drain()
   assert.equal(later.svc.getRun({ access: later.ownerA, project }, cont.id).status, 'succeeded', 'continues with a null event')
-  assert.deepEqual(later.svc.getRun({ access: later.ownerA, project }, cont.id).steps[0].output, { event: null, timedOut: true })
+  const timedOut = later.svc.getRun({ access: later.ownerA, project }, cont.id).steps[0].output as { event: unknown; timedOut: boolean; why: { result: string; message: string } }
+  assert.equal(timedOut.event, null)
+  assert.equal(timedOut.timedOut, true)
+  assert.equal(timedOut.why.result, 'timed_out')
+  assert.match(timedOut.why.message, /none of that type arrived/)
   assert.equal(later.svc.getRun({ access: later.ownerA, project }, fr.id).error?.code, 'wait_timed_out')
   later.svc.engine.stop()
   svc.disable(actx(ownerA), a.id); svc.disable(actx(ownerA), failing.id)

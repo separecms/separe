@@ -7,7 +7,8 @@ Editing an existing automation, starting and cancelling runs, explaining failure
 1. `get_automation` (with `versions: true` to see history). Edit the `draft` you got, not a remembered copy.
 2. Validate, dry-run, then `upsert_automation` with `ifVersion` (the `draftVersion` from `get_automation`) so you never overwrite someone's edit; on `version_mismatch`, read it again and reapply your change.
 3. Saving does not change what runs: the enabled version keeps running until `set_automation_enabled` with `enabled: true`.
-4. `set_automation_enabled` with `enabled: false` stops new runs. Deleting is `call_api` `DELETE /v1/projects/<project>/automations/<id>` with `confirm: true`, only on the user's explicit request. Prefer disabling.
+4. What changed, and rollback: `get_automation_version_diff` (`fromVersion`, `toVersion`: a number, `draft` or `active`) says it in words, for the user or to explain why two runs differ. `restore_automation_version` with `dryRun: true` shows what a rollback changes; without it, the old version becomes a new draft version (enable it to make it run).
+5. `set_automation_enabled` with `enabled: false` stops new runs. Deleting is `call_api` `DELETE /v1/projects/<project>/automations/<id>` with `confirm: true`, only on the user's explicit request. Prefer disabling.
 
 ## Runs
 
@@ -15,6 +16,8 @@ Editing an existing automation, starting and cancelling runs, explaining failure
 - `run_automation` starts a real run of an enabled `manual` or `mcp` automation; it really performs the steps. Use it only when the user asks; test with `test_automation`, or the same call with `dryRun: true` (the saved draft, without side effects; needs `automations:write`).
 - `cancel_automation_run` stops a queued, running or waiting run and cancels its open approval tasks. Finished steps are not undone.
 - A `waiting` run says what it waits for: `waiting.kind` is `delay` (a time or a retry), `approval` (`waiting.taskId`: see it with `list_tasks`, id `step:<taskId>`) or `event` (a `waitFor` step). Explain it to the user instead of cancelling it.
+- Why a `waitFor` waits: `waiting.event` has the `filter` and `misses` (how many events of that type the filter turned down, and the last one's checks in `misses.last.explain`). When the step ends, its `output.why` says whether an event matched or why it timed out ([Why a wait goes on](../../../docs/guides/automations/runs-and-security.md#why-a-wait-goes-on)).
+- Retries and fallbacks: a step's `retry` (the next attempt, while it waits) and `retries` (the failed attempts before), and `fallback` when its `onError` let the run go on.
 
 ## Fix a failed run
 

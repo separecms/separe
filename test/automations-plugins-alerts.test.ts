@@ -306,9 +306,12 @@ test('alerts: open on the N-th failure in a row, notify once (email + signed web
   // TES-301: Automation.alert carries the last error and its run, so the list banner can show it and link there.
   assert.deepEqual(a, { state: 'open', since: alert.since, failures: 2, error: alert.error, lastRunId: r2.id, lastFailureAt: alert.lastFailureAt, acknowledgedBy: null, acknowledgedAt: null })
   assert.equal((await call('GET', `${A}/automations`)).json.automations.find((x: { id: string }) => x.id === 'flaky').alert.lastRunId, r2.id)
-  assert.deepEqual(mail.sent.map((m) => m.to).sort(), ['admin@alerts.test', 'editor@alerts.test'])
-  assert.match(mail.sent[0].subject, /Automation failing: Flaky/)
-  assert.match(mail.sent[0].text, /asked_to_fail/)
+  // TES-774: each failed run is also the activity entry automation.run.failed, which the Inbox emails to the automation's
+  // maker (src/inbox/events.ts); the alert's own emails are these.
+  const alertMails = () => mail.sent.filter((m) => /Automation failing/.test(m.subject))
+  assert.deepEqual(alertMails().map((m) => m.to).sort(), ['admin@alerts.test', 'editor@alerts.test'])
+  assert.match(alertMails()[0].subject, /Automation failing: Flaky/)
+  assert.match(alertMails()[0].text, /asked_to_fail/)
   const hook = hits.filter((x) => x.url === '/alert')
   assert.equal(hook.length, hooksBefore + 1)
   const sent = hook.at(-1)!
@@ -326,7 +329,7 @@ test('alerts: open on the N-th failure in a row, notify once (email + signed web
   await run('flaky', { fail: true })
   await automationAlerts(app).idle()
   assert.equal((await alertsOf())[0].failures, 3)
-  assert.equal(mail.sent.length, 2)
+  assert.equal(alertMails().length, 2)
   assert.equal(hits.filter((x) => x.url === '/alert').length, hooksBefore + 1)
 
   // Success resolves it.
@@ -343,7 +346,7 @@ test('alerts: open on the N-th failure in a row, notify once (email + signed web
   await run('flaky', { fail: true })
   await automationAlerts(app).idle()
   assert.equal((await alertsOf())[0].state, 'open')
-  assert.equal(mail.sent.length, 4)
+  assert.equal(alertMails().length, 4)
 })
 
 test('alerts: dry runs and cancelled runs do not count; automations without settings.alerts have no alert', async () => {

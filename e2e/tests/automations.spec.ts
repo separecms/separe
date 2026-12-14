@@ -232,3 +232,63 @@ test('automations: an incoming hook shows its key once and New key replaces it',
   await noOverflow(page)
   await api.delete(`/v1/projects/${PID}/automations/${id}`)
 })
+
+// TES-774: a template from New automation, the readable diff and a rollback in Versions, and Retry from here on a run.
+test('automations: from a template, what changed and restore, retry from a step', async ({ page, api }) => {
+  test.skip(isPhone(page), 'desktop')
+  test.setTimeout(120_000)
+  const title = uid('E2E expire ')
+  await page.goto(studio('/automations'))
+  await page.getByRole('button', { name: 'New automation' }).click()
+  await page.getByTestId('new-automation-templates').click()
+  await page.locator('[data-template="unpublish-after-date"]').getByTestId('template-use').click()
+  const preview = page.getByTestId('template-preview')
+  await expect(preview.getByTestId('run-timeline')).toBeVisible()
+  await expect(preview).toContainText('nothing was saved or sent')
+  // A bad offset is named next to its field, and nothing can be created.
+  const offset = page.getByLabel('After the date')
+  await offset.fill('tomorrow')
+  await expect(page.locator('[data-param="offset"]')).toContainText('ISO 8601 duration')
+  await expect(page.getByTestId('template-create')).toBeDisabled()
+  await offset.fill('P2D')
+  await page.getByTestId('template-title').fill(title)
+  await expect(page.getByTestId('template-create')).toBeEnabled()
+  await page.getByTestId('template-create').click()
+  await expect(page.getByTestId('automation-builder')).toBeVisible()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  const id = decodeURIComponent(new URL(page.url()).pathname.split('/automations/')[1].split('/')[0])
+
+  // v2 over the API (an agent's edit), then Versions: v1's note, the change in words, and a rollback to a new version.
+  const a = await (await api.get(`/v1/projects/${PID}/automations/${id}`)).json()
+  const draft = a.automation?.draft ?? a.draft
+  const saved = await api.put(`/v1/projects/${PID}/automations/${id}`, { data: { definition: { ...draft, trigger: { ...draft.trigger, offset: 'P9D' } }, ifVersion: 1 } })
+  expect(saved.ok(), await saved.text()).toBeTruthy()
+  await page.goto(studio(`/automations/${id}/versions?version=1`))
+  await expect(page.locator('[data-testid="version-row"][data-version="1"]')).toContainText('From the template')
+  const summary = page.getByTestId('version-summary')
+  await expect(summary).toContainText('The trigger changed')
+  await expect(summary).toContainText('P2D')
+  await expect(summary).toContainText('P9D')
+  await page.getByTestId('restore-version').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click()
+  await expect(page.locator('[data-testid="version-row"][data-version="3"]')).toContainText('Restored from version 1')
+
+  // A manual automation whose second step fails: Retry from here starts a new run at that step.
+  const failing = `e2e-fail-${Date.now().toString(36)}`
+  const put = await api.put(`/v1/projects/${PID}/automations/${failing}`, { data: { definition: { id: failing, title: uid('E2E fail '), trigger: { type: 'manual' }, steps: [
+    { id: 'first', type: 'set', title: 'Remember', with: { values: { n: 1 } } },
+    { id: 'boom', type: 'fail', title: 'Fail on purpose', with: { message: 'Failed on purpose' } },
+  ] } } })
+  expect(put.ok(), await put.text()).toBeTruthy()
+  expect((await api.patch(`/v1/projects/${PID}/automations/${failing}`, { data: { enabled: true } })).ok()).toBeTruthy()
+  const run = await (await api.post(`/v1/projects/${PID}/automations/${failing}/run`, { data: {} })).json()
+  const runId = (run.run ?? run).id as string
+  await page.goto(studio(`/automations/${failing}/runs/${runId}`))
+  const step = page.locator('[data-step="boom"]')
+  await expect(step).toHaveAttribute('data-status', 'failed')
+  await step.getByTestId('retry-from-step').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Retry from here' }).click()
+  await expect(page).not.toHaveURL(new RegExp(runId))
+  await expect(page.locator('[data-step="boom"]')).toHaveAttribute('data-status', 'failed')
+  await api.patch(`/v1/projects/${PID}/automations/${failing}`, { data: { enabled: false } })
+})

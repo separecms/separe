@@ -149,7 +149,9 @@ In the Studio, a step's details on the run page and in the **Test** panel show t
   - The first enable of an `incoming` automation returns its hook URL and key once (`incoming: { url, key }`).
 - **New hook key:** `POST …/:id/hook-key` gives the hook URL a new secret key, returned once (`incoming: { url, key }`). The old URL stops working at once. Use it for a lost or leaked key.
 - **Disable:** `PATCH …/:id` with `{ enabled: false }` stops new runs. Runs in progress finish, or can be cancelled. It works on an archived project too.
-- **Versions:** `GET …/:id/versions` lists the saved versions, with who saved them and when.
+- **Versions:** `GET …/:id/versions` lists the saved versions, with who saved them, when and a note (*From the template "…"*, *Restored from version 3*).
+- **What changed:** `GET …/:id/diff?from=3&to=draft` says it in words: the trigger, each step added, removed or changed with its fields before and after, the order and the settings. The summary reads like `1 step changed, 1 added; the trigger changed`.
+- **Roll back:** `POST …/:id/versions/3/restore` saves version 3 as a new draft version. Nothing is lost: every version stays. The active version keeps running until you enable the draft. `dryRun: true` shows what would change first.
 
 ## Runs
 
@@ -171,13 +173,34 @@ Act on runs:
 - **Retry:** `POST /v1/projects/:pid/automation-runs/:runId/retry` retries a failed run from the failed step, or from `{ fromStep }`. Fix the definition first.
   - The new run uses the active version. It keeps the outputs of the steps that succeeded, and runs from `fromStep` on.
   - To find the cause, open the run: each step has its input, output and error, and `if` and `filter` steps say [why their condition matched](#why-a-condition-matched).
+  - A `waitFor` step says why it is still waiting, or why it timed out ([Why a wait goes on](#why-a-wait-goes-on)).
 - **Cancel:** `POST …/cancel` cancels a queued, running or waiting run, with its open approval tasks.
 
 **Waiting runs.** A waiting run says what it waits for: `waiting: { stepId, until, reason, kind, taskId? }`. `kind` is `delay` (also a retry backoff), `approval` (with the task id) or `event`. Waits survive restarts. The run resumes at `until` in any process, or as soon as its task is decided or its event arrives.
 
+**Retries and fallbacks.** A step with `retry` that failed and is tried again shows it:
+
+- `retry: { at, next, of }` while the next attempt waits (attempt `next` of `of`, at `at`);
+- `retries: [{ attempt, error, startedAt, finishedAt, durationMs }]`: the attempts that failed before the last one (at most 10);
+- `fallback: { onError: "continue" }` or `{ onError: "goto", to }` on a failed step whose `onError` let the run go on.
+
 **At least once.** Each step runs at least once, and carries an idempotency key (`runId:stepId:attempt`). Content steps and `http.request` (`Idempotency-Key` header) honour it.
 
 Runs are kept `settings.keepRunsDays` days (default 30).
+
+### Why a wait goes on
+
+A `waitFor` step keeps the events of its type that its `filter` turned down. While the run waits, `waiting.event` has:
+
+- `type` and `filter`: what the step waits for;
+- `misses: { count, last: { at, summary, explain } }`: how many events of that type arrived and did not match, and the checks of the filter on the last one, as in [Why a condition matched](#why-a-condition-matched).
+
+When the step ends, its output has `why`:
+
+- `result: "matched"`: the event that woke it, with the filter's checks (`explain`) and how many events it turned down before;
+- `result: "timed_out"`: no event matched before the timeout; the message says whether none of that type arrived or the filter turned them down. With `onTimeout: "fail"`, the error's `details.misses` has the same.
+
+In a dry run, `why.result` is `no_sample` without a sample event, or `filter_false` when the filter turns the sample event down (the step then times out, as a real run would).
 
 ### While the module is off
 
@@ -209,6 +232,8 @@ A project that turns the module off never holds up the automations of other proj
 - **`notify.users`**: Project members with these user ids (or emails) get an email, when they can open automations. Validation warns about a member who cannot (`member_cannot_read_automations`).
 - **`notify.email`** (default: `true`): `false` keeps the alert in the Studio and the API only.
 - **`webhook`**: An `https://` URL that receives a signed `POST` when the alert opens.
+
+Every failed or timed-out run (not only those that open an alert, and never a dry run) is also the activity entry `automation.run.failed`, with the automation, the run, the failed step and the error code in its details. The [Notifications module](../notification-channels.md) turns it into a chat message, an SMS or an email to anyone, with a rule on that entry.
 
 People who are not members of the project are never emailed. Each member can turn alert emails off for themselves in Account › Notifications (**Automation alerts**). The email links to the failed run ([Emails reference](../../reference/emails.md#automation-failure-alert)).
 

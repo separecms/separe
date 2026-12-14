@@ -45,6 +45,7 @@ import { TestPanel } from '@/components/automations/TestPanel'
 import { RunList } from '@/components/automations/RunViews'
 import { SecretDialog } from '@/components/automations/SecretsTab'
 import { VersionsView } from '@/components/automations/VersionsView'
+import { diffDefinitions } from '@separecms/automation-diff'
 import { RolesPeoplePicker } from '@/components/automations/StepFields'
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
@@ -206,7 +207,23 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
     try { await api.remove(id); invalidateAutomations(qc, p.pid); toast.success('Automation deleted'); navigate(p.to('automations')) } catch (e) { toastError(e) }
   }
   const [hookKey, setHookKey] = useState<OnceSecrets | null>(null)
-  const restore = (v: AutomationVersion) => { setDraft(v.definition); toast.success(`Restored v${v.version} into the working draft`, { description: 'Save the draft to keep it.' }) }
+  // TES-774: rollback is a new draft version on the server (every version stays); the active one runs until enabled.
+  const restore = async (v: AutomationVersion) => {
+    const what = diffDefinitions(automation.draft, v.definition).summary
+    const ok = await confirmDialog({
+      title: `Restore v${v.version} as a new draft?`,
+      description: <>It is saved as v{automation.draftVersion + 1} ({what.toLowerCase()} against the saved draft). Every version stays in the list.{dirty ? ' Your unsaved changes are dropped.' : ''}{automation.enabled ? ' Runs keep using the active version until you enable the draft.' : ''}</>,
+      confirmLabel: 'Restore', destructive: dirty,
+    })
+    if (!ok) return
+    try {
+      const r = await api.restore(id, v.version, { ifVersion: automation.draftVersion })
+      if (!r.restored || !r.automation) { setDraft(automation.draft); toast.info('Nothing to restore', { description: `v${v.version} is the same as the saved draft.` }); return }
+      setDraft(r.automation.draft); setBase(JSON.stringify(r.automation.draft))
+      applyServer(r.automation)
+      toast.success(`Restored v${v.version} as v${r.automation.draftVersion}`, { description: automation.enabled ? 'Enable the draft to make it run.' : undefined })
+    } catch (e) { toastError(e) }
+  }
   const [runOpen, setRunOpen] = useState(false)
   const manual = draft.trigger.type === 'manual'
 

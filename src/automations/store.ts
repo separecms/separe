@@ -136,7 +136,22 @@ export interface StepRow {
   startedAt: string | null
   finishedAt: string | null
   durationMs: number | null
+  /** TES-774: earlier attempts, a scheduled retry and the fallback that handled a failure (null: none). */
+  detail?: StepDetail | null
 }
+/** TES-774: one earlier attempt of a retried step. */
+export interface StepAttempt { attempt: number; error: { code: string; message: string; hint?: string } | null; startedAt: string | null; finishedAt: string | null; durationMs: number | null }
+/** TES-774: what a step shows besides its status (automation_steps.detail). */
+export interface StepDetail {
+  /** The earlier attempts of a retried step, oldest first. */
+  attempts?: StepAttempt[]
+  /** A failed attempt waits for its retry: when the next attempt starts, and how many attempts the step has. */
+  retry?: { at: string; next: number; of: number }
+  /** The step failed and its onError handled it: the run continued (continue) or jumped to a step (goto). */
+  fallback?: { onError: 'continue' | 'goto'; to?: string }
+}
+/** TES-774: events of a waitFor step's type whose filter was false (automation_waits.misses). */
+export interface WaitMisses { count: number; last: { at: string; summary: string | null; explain?: unknown } | null }
 
 const toAutomation = (r: Row): AutomationRow => ({
   projectId: r.project_id, id: r.id, title: r.title, enabled: !!r.enabled, draftVersion: Number(r.draft_version), activeVersion: r.active_version === null || r.active_version === undefined ? null : Number(r.active_version),
@@ -189,17 +204,24 @@ export interface WaitRow {
   event: unknown
   matchedAt: string | null
   createdAt: string
+  /** TES-774: events of its type whose filter was false (the why of a wait that goes on). */
+  misses?: WaitMisses | null
 }
 const toWait = (r: Row): WaitRow => ({
   id: r.id, projectId: r.project_id, automationId: r.automation_id, runId: r.run_id, stepId: r.step_id, dataset: r.dataset, eventType: r.event_type,
   spec: json(r.spec) ?? { event: {} }, scope: json(r.scope), until: r.until, event: json(r.event), matchedAt: r.matched_at ?? null, createdAt: r.created_at,
+  ...(r.misses !== undefined ? { misses: json<WaitMisses>(r.misses) } : {}),
 })
 
 const toStep = (r: Row): StepRow => ({
   runId: r.run_id, stepId: r.step_id, iteration: r.iteration ?? '', seq: Number(r.seq), type: r.type, status: r.status, attempt: Number(r.attempt), input: json(r.input),
   output: json(r.output), error: json(r.error), dryRun: r.dry_run ?? null, startedAt: r.started_at ?? null, finishedAt: r.finished_at ?? null,
-  durationMs: r.duration_ms === null || r.duration_ms === undefined ? null : Number(r.duration_ms),
+  durationMs: r.duration_ms === null || r.duration_ms === undefined ? null : Number(r.duration_ms), detail: json<StepDetail>(r.detail),
 })
+
+/** A saved version of an automation. */
+export interface VersionRow { version: number; savedBy: string; savedAt: string; definition: AutomationDefinition; note?: string }
+const toVersion = (r: Row): VersionRow => ({ version: Number(r.version), savedBy: r.saved_by, savedAt: r.saved_at, definition: JSON.parse(r.definition), ...(r.note ? { note: r.note } : {}) })
 
 export const ACTIVE: RunStatus[] = ['queued', 'running', 'waiting']
 export const TERMINAL: RunStatus[] = ['succeeded', 'failed', 'cancelled', 'timed_out']
@@ -282,16 +304,16 @@ export class AutomationStore {
   }
 
   // ---------------------------------------------------------------- versions
-  insertVersion(projectId: string, id: string, version: number, def: AutomationDefinition, savedBy: string) {
-    this.#run('INSERT INTO automation_versions (project_id, automation_id, version, definition, saved_by, saved_at) VALUES (?,?,?,?,?,?)', projectId, id, version, JSON.stringify(def), savedBy, nowIso())
+  /** TES-774: `note` says where the version came from ("Restored from version 3", a template). */
+  insertVersion(projectId: string, id: string, version: number, def: AutomationDefinition, savedBy: string, note: string | null = null) {
+    this.#run('INSERT INTO automation_versions (project_id, automation_id, version, definition, saved_by, saved_at, note) VALUES (?,?,?,?,?,?,?)', projectId, id, version, JSON.stringify(def), savedBy, nowIso(), note)
   }
-  version(projectId: string, id: string, version: number): { version: number; savedBy: string; savedAt: string; definition: AutomationDefinition } | undefined {
+  version(projectId: string, id: string, version: number): VersionRow | undefined {
     const r = this.#get('SELECT * FROM automation_versions WHERE project_id = ? AND automation_id = ? AND version = ?', projectId, id, version)
-    return r && { version: Number(r.version), savedBy: r.saved_by, savedAt: r.saved_at, definition: JSON.parse(r.definition) }
+    return r && toVersion(r)
   }
-  versions(projectId: string, id: string): { version: number; savedBy: string; savedAt: string; definition: AutomationDefinition }[] {
-    return this.#all('SELECT * FROM automation_versions WHERE project_id = ? AND automation_id = ? ORDER BY version DESC', projectId, id)
-      .map((r) => ({ version: Number(r.version), savedBy: r.saved_by, savedAt: r.saved_at, definition: JSON.parse(r.definition) }))
+  versions(projectId: string, id: string): VersionRow[] {
+    return this.#all('SELECT * FROM automation_versions WHERE project_id = ? AND automation_id = ? ORDER BY version DESC', projectId, id).map(toVersion)
   }
 
   // ---------------------------------------------------------------- runs
@@ -488,10 +510,12 @@ export class AutomationStore {
     return r && toStep(r)
   }
   putStep(s: StepRow) {
-    this.#run(`INSERT INTO automation_steps (run_id, step_id, iteration, seq, type, status, attempt, input, output, error, dry_run, started_at, finished_at, duration_ms)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (run_id, step_id, iteration) DO UPDATE SET seq = excluded.seq, type = excluded.type, status = excluded.status, attempt = excluded.attempt,
-      input = excluded.input, output = excluded.output, error = excluded.error, dry_run = excluded.dry_run, started_at = excluded.started_at, finished_at = excluded.finished_at, duration_ms = excluded.duration_ms`,
-    s.runId, s.stepId, s.iteration, s.seq, s.type, s.status, s.attempt, str(s.input), str(s.output), str(s.error), s.dryRun, s.startedAt, s.finishedAt, s.durationMs)
+    const detail = s.detail && Object.keys(s.detail).length ? JSON.stringify(s.detail) : null
+    this.#run(`INSERT INTO automation_steps (run_id, step_id, iteration, seq, type, status, attempt, input, output, error, dry_run, started_at, finished_at, duration_ms, detail)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (run_id, step_id, iteration) DO UPDATE SET seq = excluded.seq, type = excluded.type, status = excluded.status, attempt = excluded.attempt,
+      input = excluded.input, output = excluded.output, error = excluded.error, dry_run = excluded.dry_run, started_at = excluded.started_at, finished_at = excluded.finished_at, duration_ms = excluded.duration_ms,
+      detail = excluded.detail`,
+    s.runId, s.stepId, s.iteration, s.seq, s.type, s.status, s.attempt, str(s.input), str(s.output), str(s.error), s.dryRun, s.startedAt, s.finishedAt, s.durationMs, detail)
   }
   copySteps(fromRun: string, toRun: string, stepIds: Set<string>) {
     for (const s of this.steps(fromRun)) if (stepIds.has(s.stepId)) this.putStep({ ...s, runId: toRun })
@@ -545,6 +569,10 @@ export class AutomationStore {
   /** Store the first matching event of a wait; false when one is already stored. */
   matchWait(id: string, event: unknown): boolean {
     return this.#run('UPDATE automation_waits SET event = ?, matched_at = ? WHERE id = ? AND event IS NULL', JSON.stringify(event ?? null), nowIso(), id) > 0
+  }
+  /** TES-774: count an event of the wait's type whose filter was false (still waiting only). */
+  missWait(id: string, misses: WaitMisses): boolean {
+    return this.#run('UPDATE automation_waits SET misses = ? WHERE id = ? AND event IS NULL', JSON.stringify(misses), id) > 0
   }
   deleteWait(id: string) { this.#run('DELETE FROM automation_waits WHERE id = ?', id) }
 
