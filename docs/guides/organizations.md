@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Organizations
@@ -302,7 +302,7 @@ The Studio shows an organization in three places: its home (**Projects › All p
 Most servers have one organization. While the server has exactly one, the Studio leaves out what only matters with several:
 
 - **No switcher** and no **All organizations**. The logo and **Projects** open the organization's home. `/admin/organizations` opens it too.
-- **Server admin › Organization**: for the instance admin, the organization's sections are a group of Server admin, after **People**: General, Projects, Usage, Activity, Members, Roles, Tokens & connections, Approvals, Modules & plugins, Email, AI and Client details. Each is at `/admin/instance/organization/<section>`, and links to Organization settings open them there.
+- **Server admin › Organization**: for the instance admin, the organization's sections are a group of Server admin, after **People**: General, Projects, Usage, Activity, Members, Roles, Tokens & connections, Two-factor, Approvals, Modules & plugins, Email, AI and Client details. Each is at `/admin/instance/organization/<section>`, and links to Organization settings open them there.
 - **Account** opens on **Profile** and has no Overview.
 - Other administrators of the organization keep **Settings** in the top bar ([Organization settings](#organization-settings)).
 
@@ -394,6 +394,8 @@ The sections:
   - Each row shows the person, the client or token name, the projects here, the permission cap, the status and when it was last used.
   - **Revoke** ends one connection in this organization only.
   - **Allow personal agent access** turns all of them off at once, or back on. Project and organization tokens are not affected.
+  - Who: administrators.
+- **Two-factor** (in the **Access** group): require two-factor authentication of every member or of some organization roles, with the days to set it up. The page counts who has it and lists those without it, with **Send a reminder** ([Two-factor authentication required by policy](access-control/accounts.md#two-factor-authentication-required-by-policy)).
   - Who: administrators.
 - **Approvals**: agent calls on the organization that wait for an administrator, such as an agent's `create_project` when its connection asks before admin changes ([Approvals outside projects](approvals.md#approvals-outside-projects)).
   - **Waiting** and **All** tabs. Each card says what the call would do, which agent asked and when it expires; **Approve** runs it with the agent's access, **Reject** drops it.

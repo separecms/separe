@@ -8,6 +8,7 @@ import { PERMISSIONS, type Permission, type TypeScope, type User } from '../../s
 import { agents } from '../../agent/index.ts'
 import type { CredentialScope, PartInput, PersonalToken } from '../../agent/credentials.ts'
 import { credentialReach, personalAgentAccessAllowed } from '../../agent/reach.ts' // TES-446
+import { assertAgentCredentialsAllowed } from '../../auth/two-factor-policy.ts' // TES-835
 import { normalizePolicy, withCreator, describePolicy, storedPolicy, TOOL_GROUPS, POLICY_PRESETS } from '../../mcp/policy.ts'
 import { describeOrigin } from '../../agent/origin.ts' // WS-G (TES-208)
 import { catalogFor } from '../../mcp/server.ts'
@@ -273,6 +274,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
   })
   http.post('/v1/auth/agent-tokens', async (c) => {
     const u = human(c, 'Creating a personal agent token')
+    assertAgentCredentialsAllowed(app, u, 'Creating a personal agent token') // TES-835
     const b = await body(c)
     const { organizations: _o, projects: _p, organizationId: _x, ...rest } = b
     const reach = scopeInput(u, b) // TES-446

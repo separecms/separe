@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Security
@@ -47,7 +47,7 @@ Production checklist:
    openssl rand -base64 32
    ```
 
-4. **Configure a real email transport** with TLS, and ask admins to turn on **two-factor authentication**.
+4. **Configure a real email transport** with TLS, and require **two-factor authentication** of instance admins (**Server admin › Sign-in methods**, [required by policy](../guides/access-control/accounts.md#two-factor-authentication-required-by-policy)).
 5. **Keep `/admin`, `/v1`, `/p` and `/mcp` behind the same proxy.** Do not expose port 4400 directly. The Docker Compose file binds it to loopback, and sets `SEPARE_TRUSTED_PROXIES=private` for its Caddy. Use Docker Engine 28 or newer: older engines could let hosts on the same network segment reach ports published on `127.0.0.1`.
 6. **Create one token per consumer** with the narrowest permissions and datasets. Never give `admin` to agents or websites. Delete unused tokens. **Settings › API › Tokens** shows when each was last used.
 7. **Keep `SEPARE_READ_TOKEN`, webhook secrets and other tokens** in server-side environment variables only, never in client bundles.
@@ -142,7 +142,8 @@ The install script, `separe init` with Docker and the Compose file set `private`
   - The forgot-password flow does not reveal whether an account exists.
   - Changing or resetting a password signs out other sessions. It also revokes the person's agent credentials ([Account recovery](#account-recovery)).
   - An invitation for an existing account can only be accepted while signed in as that account.
-- **Two-factor authentication** is optional per user: TOTP with replay protection and recovery codes.
+- **Two-factor authentication**: TOTP with replay protection and recovery codes. Each person chooses, unless a policy requires it.
+  - A policy of the server, an organization or a project requires it of everyone or of some roles, after a grace period of up to 90 days. Past the deadline the person's session can only set it up, confirm it's you and sign out (`403 two_factor_setup_required` for everything else). Their existing agent tokens keep working; new ones and app connections wait for 2FA (`403 two_factor_required`). See [Required by policy](../guides/access-control/accounts.md#two-factor-authentication-required-by-policy).
   - Its secrets are encrypted (AES-256-GCM) with the [secret key](install-and-configure.md#the-secret-key). That is `SEPARE_SECRET_KEY`, or the `secret.key` the server generates in the data directory when the variable is unset.
   - Turning 2FA on signs out other sessions.
 - **Disabled users** lose their sessions immediately.

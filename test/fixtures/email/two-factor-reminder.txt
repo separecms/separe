@@ -1,0 +1,14 @@
+subject: Set up two-factor authentication by 21 December 2026
+tag: two-factor-reminder
+to: a@example.com
+
+Set up two-factor authentication
+
+Acme & "Partners" requires two-factor authentication for your Separe account. Set it up by 21 December 2026 (UTC); after that day, signing in continues straight into the setup.
+
+It takes a minute: open Account › Security, scan a QR code with an authenticator app (1Password, Google Authenticator, Authy, Bitwarden) and save your recovery codes.
+
+Set up two-factor authentication: https://cms.example.com/admin/account/security
+
+--
+Sent by Jane Doe of Acme & "Partners". Reminders about account security cannot be turned off.
