@@ -90,6 +90,13 @@ export function releasesApi(pid: string, ds: string) {
       const r = (await act<Bulk>(action, { returnDocuments: true })).documents[0]
       return { id: r.id, rev: r.rev, created: r.created, document: r.document ?? null, validation: r.validation }
     },
+    /**
+     * TES-827: add several documents in one request: a version.create action each, run as one transaction (all or
+     * nothing), the path of MCP add_to_release. Each version starts from the document's draft (or published document).
+     */
+    addDocuments: (id: string, ids: string[]) =>
+      api<Acted<{ added: number; updated: number; release: Release }>>(`/p/${pid}/v1/data/actions/${encodeURIComponent(ds)}`, { method: 'POST',
+        body: { actions: ids.map((d) => ({ actionType: 'sanity.action.document.version.create', publishedId: d, versionId: `versions.${id}.${d}` })) } }).then((r) => r.releases[0]),
     removeVersion: (id: string, d: string) => act({ actionType: 'sanity.action.document.version.discard', versionId: `versions.${id}.${d}` }),
     publish: (id: string, dryRun = false) => api<Acted<{ release: Release; transactionId: string } & Partial<ReleaseReport>>>(`/p/${pid}/v1/data/actions/${encodeURIComponent(ds)}`, { method: 'POST', body: { actions: [{ actionType: 'sanity.action.release.publish', releaseId: id }], dryRun } }).then((r) => r.releases[0]),
     schedule: (id: string, publishAt: string, timezone: string) => release('sanity.action.release.schedule', id, { publishAt, timezone }),

@@ -37,6 +37,7 @@ import { peekAttrs } from '@/lib/peek' // TES-788
 import { PeekButton } from '@/components/app/PeekHost'
 import { ReleaseSummarySection } from '@/components/releases/ReleaseSummary' // TES-770
 import { StatePanel } from '@/components/app/StateScreen' // TES-808
+import { AddDocumentsDialog } from '@/components/releases/AddDocumentsDialog' // TES-827
 
 type Tab = 'open' | 'published' | 'archived'
 const TAB_STATES: Record<Tab, ReleaseState[]> = { open: ['active', 'scheduled'], published: ['published'], archived: ['archived'] }
@@ -93,7 +94,7 @@ function ReleaseList() {
           : !rows.length ? (
             <EmptyState icon={Layers2} title={tab === 'open' ? 'No open releases' : tab === 'published' ? 'Nothing published from a release yet' : 'No archived releases'} variant="card"
               action={tab === 'open' && canWrite && <Button onClick={() => setCreating(true)}><Plus />Create a release</Button>}>
-              {tab === 'open' ? <>Create a release, then add documents from the editor with <strong>Add to release</strong>. Agents use <code className="text-xs">create_release</code> and <code className="text-xs">add_to_release</code>.</> : 'Releases show up here once they reach this state.'}
+              {tab === 'open' ? 'Create a release, then add the documents it should publish together.' : 'Releases show up here once they reach this state.'}
             </EmptyState>
           ) : (
             <ul className={cn('space-y-2', q.isPlaceholderData && 'opacity-60 transition-opacity')} data-testid="release-list">
@@ -121,7 +122,7 @@ function ReleaseList() {
       <ReleaseFormDialog open={creating} onOpenChange={setCreating} onSubmit={async (v) => {
         const r = await releasesApi(p.pid, p.ds).create(v)
         invalidateReleases(qc, p.pid, p.ds)
-        toast.success('Release created', { description: 'Add documents from the editor: Add to release.' })
+        toast.success('Release created')
         navigate(p.to('releases', r.id))
       }} />
     </Page>
@@ -142,11 +143,13 @@ function ReleaseDetail({ id }: { id: string }) {
   const [editing, setEditing] = useState(false)
   const [sharing, setSharing] = useState(false) // TES-561: preview links
   const [scheduling, setScheduling] = useState(false)
+  const [adding, setAdding] = useState(false) // TES-827
   const [busy, setBusy] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const canWrite = p.can('content:write')
   const canPublish = p.can('content:publish')
   const r = q.data
+  const inRelease = useMemo(() => (r?.documents ?? []).map((d) => d.id), [r])
 
   const refresh = () => {
     invalidateReleases(qc, p.pid, p.ds)
@@ -172,6 +175,7 @@ function ReleaseDetail({ id }: { id: string }) {
   )
 
   const open_ = r.state === 'active' || r.state === 'scheduled'
+  const canAdd = r.state === 'active' && canWrite // TES-827: a scheduled release is locked
   const canSharePreview = open_ && p.moduleOn('preview_links') && p.can('preview:share') // TES-561
   const invalidCount = report.data?.documents.filter((d) => !d.valid).length ?? 0
   const valid = report.data?.valid ?? false
@@ -263,10 +267,18 @@ function ReleaseDetail({ id }: { id: string }) {
         <ReleaseSummarySection release={r} editable={open_ && canWrite} onSaved={refresh} />
 
         <section aria-labelledby="rel-docs" className="space-y-2">
-          <h2 id="rel-docs" className="text-sm font-medium">Documents <span className="font-normal text-muted-foreground tabular-nums">{r.documents.length}</span></h2>
+          <div className="flex min-h-8 items-center justify-between gap-2">
+            <h2 id="rel-docs" className="text-sm font-medium">Documents <span className="font-normal text-muted-foreground tabular-nums">{r.documents.length}</span></h2>
+            {canAdd && r.documents.length > 0 && <Button size="sm" variant="outline" onClick={() => setAdding(true)} data-testid="add-documents"><Plus />Add documents</Button>}
+          </div>
           {!r.documents.length ? (
-            <EmptyState icon={FilePlus2} title="No documents yet" variant="card">
-              Open a document in <Link className="underline underline-offset-2" to={p.to('content')}>Content</Link> and choose <strong>Add to release</strong> in the editor header. Its draft becomes this release's version; the draft itself is not changed.
+            <EmptyState icon={FilePlus2} title={open_ ? 'No documents yet' : 'No documents'} variant="card"
+              action={canAdd && <Button onClick={() => setAdding(true)} data-testid="add-documents"><Plus />Add documents</Button>}>
+              {/* TES-827: the one hint of how documents get into a release */}
+              {canAdd ? <>Add documents, or add one from its editor with <strong>Add to release</strong>.</>
+                : r.state === 'scheduled' ? 'Unschedule the release to add documents.'
+                : r.state === 'active' ? 'You need permission to edit content to add documents.'
+                : 'It was archived before any document was added.'}
             </EmptyState>
           ) : (
             <ul className="divide-y rounded-xl border" data-testid="release-documents" data-peek-list="">
@@ -300,6 +312,7 @@ function ReleaseDetail({ id }: { id: string }) {
           )}
         </section>
 
+      {canAdd && <AddDocumentsDialog release={r} inRelease={inRelease} open={adding} onOpenChange={setAdding} onAdded={refresh} />}
       {canSharePreview && <SharePreviewDialog target={{ kind: 'release', id: r.id, title: r.title }} open={sharing} onOpenChange={setSharing} />}
       <ReleaseFormDialog open={editing} onOpenChange={setEditing} release={r} onSubmit={async (v) => {
         await rapi.update(id, r.state === 'scheduled' ? { title: v.title, description: v.description } : v)

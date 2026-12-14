@@ -4,6 +4,8 @@
 // Form submissions are not in the search index and are matched by GROQ, and a typed document id is looked up as it is
 // (both as the ⌘K palette does). The list is a cmdk listbox: arrows move, Enter picks, Escape closes the popover.
 //   default: a combobox button that opens the list in a popover; `inline`: the search field with the list below it.
+//   TES-827: `multiple` picks several (Enter toggles, the list stays), `marked` shows documents that cannot be picked
+//   with a note (a release's own documents), and `status` adds each document's status (draft, changed, published).
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Check, ChevronsUpDown, Loader2 } from 'lucide-react'
@@ -18,9 +20,10 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import { ErrorState } from './common'
+import { ErrorState, StatusBadge } from './common'
 
-export interface PickedDocument { id: string; type: string; title: string }
+export type PickedStatus = 'draft' | 'changed' | 'published'
+export interface PickedDocument { id: string; type: string; title: string; /** with `status` */ status?: PickedStatus }
 type Row = { _id: string; _type: string; title?: unknown }
 type Project = ReturnType<typeof useProject>
 
@@ -53,12 +56,17 @@ export async function findDocuments(p: Project, dataset: string, types: TypeDef[
   return rows.map(toPicked).filter((d) => !seen.has(d.id) && !!seen.add(d.id)).slice(0, LIMIT)
 }
 
-export interface DocumentPickerProps {
+/** TES-827: each document's status from one query of the raw ids (a draft, the published document or both). */
+export async function withStatus(p: Project, dataset: string, docs: PickedDocument[]): Promise<PickedDocument[]> {
+  if (!docs.length) return docs
+  const rows = await p.papi.query<{ _id: string }[]>(dataset, '*[_id in $ids]{_id}', { ids: docs.flatMap((d) => [d.id, `drafts.${d.id}`]) }, 'raw', 'studio.document-picker')
+  const ids = new Set(rows.map((r) => r._id))
+  return docs.map((d) => ({ ...d, status: !ids.has(`drafts.${d.id}`) ? 'published' : ids.has(d.id) ? 'changed' : 'draft' }))
+}
+
+interface Common {
   /** Type names to pick from; left out: every document type the person may read. */
   types?: string[]
-  /** The picked document id ("" for none). */
-  value: string
-  onChange: (id: string, doc: PickedDocument | null) => void
   /** Accessible name of the control. */
   label: string
   /** Language of the titles (default: the project's default language). */
@@ -72,9 +80,18 @@ export interface DocumentPickerProps {
   /** TES-820: the button's text while nothing is picked (default "Pick a document…"). */
   emptyLabel?: string
   className?: string
+  /** TES-827: documents listed but not pickable, with a short note each (e.g. "In this release"). */
+  marked?: ReadonlyMap<string, string>
+  /** TES-827: show each document's status (draft, changed, published). */
+  status?: boolean
 }
+/** One document: `value` is the picked id ("" for none). */
+interface Single { value: string; onChange: (id: string, doc: PickedDocument | null) => void; multiple?: undefined }
+/** TES-827: several documents: picking toggles one and the list stays open. */
+interface Multiple { multiple: { selected: ReadonlySet<string>; onToggle: (doc: PickedDocument) => void }; value?: undefined; onChange?: undefined }
+export type DocumentPickerProps = Common & (Single | Multiple)
 
-export function DocumentPicker({ types, value, onChange, label, lang, dataset, special, inline, placeholder, emptyLabel, className }: DocumentPickerProps) {
+export function DocumentPicker({ types, value = '', onChange, multiple, label, lang, dataset, special, inline, placeholder, emptyLabel, className, marked, status }: DocumentPickerProps) {
   const p = useProject()
   const ds = dataset ?? p.ds
   const language = lang ?? p.defaultLocale
@@ -84,8 +101,8 @@ export function DocumentPicker({ types, value, onChange, label, lang, dataset, s
   const defs = p.schema.types.filter((t): t is TypeDef => t.type === 'document' && p.canReadType(t.name) && (!types || types.includes(t.name)))
   const key = defs.map((t) => t.name).join(',')
   const found = useQuery({
-    queryKey: ['document-picker', p.pid, ds, key, language, q],
-    queryFn: () => findDocuments(p, ds, defs, q, language),
+    queryKey: ['document-picker', p.pid, ds, key, language, q, !!status],
+    queryFn: () => findDocuments(p, ds, defs, q, language).then((d) => (status ? withStatus(p, ds, d) : d)),
     enabled: defs.length > 0 && (inline || open), staleTime: 30_000, retry: false, placeholderData: keepPreviousData,
   })
   // The picked document's title, wherever it is in the list (or not in it at all).
@@ -97,7 +114,11 @@ export function DocumentPicker({ types, value, onChange, label, lang, dataset, s
   const current = special && value === special.value ? special.label : picked.data?.[0] ? toPicked(picked.data[0]).title : value
   const rows = found.data ?? []
   const searching = found.isFetching && (found.isPlaceholderData || found.isLoading) || text.trim() !== q
-  const pick = (id: string, doc: PickedDocument | null) => { onChange(id, doc); setOpen(false); setText('') }
+  const pick = (id: string, doc: PickedDocument | null) => {
+    if (multiple) { if (doc) multiple.onToggle(doc); return }
+    onChange!(id, doc); setOpen(false); setText('')
+  }
+  const isPicked = (id: string) => (multiple ? multiple.selected.has(id) : id === value)
   const showSpecial = special && (!text.trim() || `${special.label} ${special.hint ?? ''}`.toLowerCase().includes(text.trim().toLowerCase()))
 
   const list = (
@@ -106,7 +127,7 @@ export function DocumentPicker({ types, value, onChange, label, lang, dataset, s
         <CommandInput placeholder={placeholder ?? 'Search documents…'} value={text} onValueChange={setText} />
         {searching && !found.error && <Loader2 className="pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-label="Searching" />}
       </div>
-      <CommandList className={inline ? 'max-h-56' : 'max-h-72'} data-testid="document-picker-list" aria-busy={searching || undefined}>
+      <CommandList className={inline && !multiple ? 'max-h-56' : 'max-h-72'} data-testid="document-picker-list" aria-busy={searching || undefined} aria-multiselectable={multiple ? true : undefined}>
         {!defs.length ? <p className="p-3 text-sm text-muted-foreground">{types ? 'You cannot read documents of these types.' : 'No document type to pick from.'}</p>
           : found.error ? <div className="p-2"><ErrorState size="compact" error={found.error} onRetry={() => found.refetch()} /></div>
           : found.isLoading ? <div className="flex items-center gap-2 px-3 py-4 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />{q ? 'Searching…' : 'Loading…'}</div>
@@ -118,13 +139,22 @@ export function DocumentPicker({ types, value, onChange, label, lang, dataset, s
                 {special.hint && <span className="shrink-0 text-xs text-muted-foreground">{special.hint}</span>}
               </CommandItem>
             )}
-            {rows.map((d) => (
-              <CommandItem key={d.id} value={d.id} onSelect={() => pick(d.id, d)} data-doc={d.id} data-testid="document-picker-option">
-                <Check className={cn('size-4', d.id === value ? 'opacity-100' : 'opacity-0')} />
-                <span className="min-w-0 flex-1 truncate">{d.title}</span>
-                {defs.length > 1 && <span className="shrink-0 text-[11px] text-muted-foreground">{typeLabel(p.schema, d.type)}</span>}
-              </CommandItem>
-            ))}
+            {rows.map((d) => {
+              const note = marked?.get(d.id)
+              const on = isPicked(d.id)
+              return (
+                <CommandItem key={d.id} value={d.id} onSelect={() => pick(d.id, d)} disabled={!!note} data-doc={d.id} data-testid="document-picker-option"
+                  aria-checked={multiple ? on : undefined} data-picked={on || undefined}>
+                  {multiple
+                    ? <span aria-hidden className={cn('flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input shadow-xs', (on || note) && 'border-primary bg-primary text-primary-foreground', note && 'opacity-50')}>{(on || note) && <Check className="size-3 text-current" />}</span>
+                    : <Check className={cn('size-4', on ? 'opacity-100' : 'opacity-0')} />}
+                  <span className="min-w-0 flex-1 truncate">{d.title}</span>
+                  {note && <span className="shrink-0 text-[11px] text-muted-foreground" data-testid="document-picker-note">{note}</span>}
+                  {defs.length > 1 && <span className="shrink-0 text-[11px] text-muted-foreground">{typeLabel(p.schema, d.type)}</span>}
+                  {d.status && <StatusBadge compact status={d.status} />}
+                </CommandItem>
+              )
+            })}
             {!rows.length && !showSpecial && !searching && <p className="px-3 py-4 text-center text-sm text-muted-foreground" role="status">{q ? 'No document matches.' : 'No documents yet.'}</p>}
             {!q && rows.length >= LIMIT && <p className="px-3 py-2 text-xs text-muted-foreground">The most recently updated. Type to search all documents.</p>}
           </>}
