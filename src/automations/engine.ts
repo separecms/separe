@@ -311,21 +311,10 @@ export class AutomationEngine {
       if (this.store.saveRun(run.id, this.holder, { status, error, ...(state ? { state } : {}), waiting: null, dueAt: null, finishedAt: nowIso(), leaseHolder: null, leaseUntil: null })) this.store.closeRun(run.id)
     })
     const r = this.store.run(run.id)
-    if (r) { this.onRunUpdate?.(r); onRunFinished(this, r); this.#recordFailure(r) } // WS-K: failure alerts (src/automations/alerts.ts)
+    if (r) { this.onRunUpdate?.(r); onRunFinished(this, r) } // WS-K: failure alerts and TES-774's automation.run.failed entry (src/automations/alerts.ts)
   }
 
-  /**
-   * TES-774: a real run that ended failed (after its step retries) or timed out is an activity entry
-   * `automation.run.failed` (the Inbox turns it into a notification): the automation, the run, the step and the error code.
-   */
-  #recordFailure(r: RunRow) {
-    if (r.dryRun || (r.status !== 'failed' && r.status !== 'timed_out')) return
-    try {
-      const title = this.store.automation(r.projectId, r.automationId)?.title ?? null
-      this.app.activity.record({ action: 'automation.run.failed', projectId: r.projectId, dataset: r.dataset, target: { type: 'automation', id: r.automationId, label: title }, outcome: 'failed',
-        details: { automationId: r.automationId, runId: r.id, stepId: r.error?.stepId ?? null, errorCode: r.error?.code ?? null, status: r.status, title, message: r.error?.message ?? null } })
-    } catch (e) { console.error(`[separe] automation failure entry ${r.projectId}/${r.id}:`, (e as Error).message) }
-  }
+
 
   async #loop(run: RunRow, def: AutomationDefinition, opts: { access?: Access; credential?: string | null }) {
     const c = compile(def)

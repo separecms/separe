@@ -38,7 +38,7 @@ test('recipes: listed for project admins; a dry run creates nothing; the install
   assert.equal((await call('POST', `${R}/research-write-review/install`, { body: {}, ...as(editor) })).status, 403)
   const r = await call('POST', `${R}/research-write-review/install`, { body: {}, ...as(admin) })
   assert.equal(r.status, 201, r.text)
-  assert.deepEqual([r.json.installed, r.json.automation], [true, { id: 'research-write-review', status: 'created', enabled: false }])
+  assert.deepEqual([r.json.installed, r.json.automation], [true, { id: 'research-write-review', title: 'Research, write, review', status: 'created', enabled: false }])
   for (const slug of ['researcher', 'writer', 'reviewer']) {
     const a = getAgent(app, pid, slug)
     assert.ok(a && a.kind === 'custom' && !a.enabled, slug)

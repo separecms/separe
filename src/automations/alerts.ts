@@ -167,6 +167,21 @@ export function automationAlerts(app: App): AutomationAlerts {
 export function onRunFinished(engine: AutomationEngine, run: RunRow): void {
   if (run.dryRun || run.status === 'cancelled') return
   try { automationAlerts(engine.app).record(engine, run) } catch (e) { console.error(`[separe] automation alert ${run.projectId}/${run.automationId}:`, (e as Error).message) }
+  recordFailure(engine, run)
+}
+
+/**
+ * TES-774: a real run that ended failed (after its step retries: the engine finishes a run only when no retry is left)
+ * or timed out is the activity entry `automation.run.failed`, whatever settings.alerts says. The Notifications module
+ * sends it to chat, email or SMS when a rule names it; settings.alerts stays the per-automation email and webhook.
+ */
+function recordFailure(engine: AutomationEngine, r: RunRow) {
+  if (r.status !== 'failed' && r.status !== 'timed_out') return
+  try {
+    const title = engine.store.automation(r.projectId, r.automationId)?.title ?? null
+    engine.app.activity.record({ action: 'automation.run.failed', projectId: r.projectId, dataset: r.dataset, target: { type: 'automation', id: r.automationId, label: title }, outcome: 'failed',
+      details: { automationId: r.automationId, runId: r.id, stepId: r.error?.stepId ?? null, errorCode: r.error?.code ?? null, status: r.status, title, message: r.error?.message ?? null } })
+  } catch (e) { console.error(`[separe] automation failure entry ${r.projectId}/${r.id}:`, (e as Error).message) }
 }
 
 /** The `alert` field of an Automation (GET): the open or acknowledged alert, else null. */

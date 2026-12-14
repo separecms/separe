@@ -641,10 +641,15 @@ test('retries with backoff: a new idempotency key per attempt; onError continue 
     clock += 10_001; await engine.drain()
     r = fullRun(r.id)
     assert.equal(Date.parse(r.waiting!.until!) - clock, 20_000, 'exponential backoff')
+    // TES-774: retries are visible: the waiting step says when its next attempt starts, and keeps the earlier ones.
+    assert.deepEqual(r.steps[0].retry, { at: r.waiting!.until, next: 3, of: 4 })
+    assert.deepEqual(r.steps[0].retries?.map((x) => [x.attempt, x.error?.code]), [[1, 'http_error']])
     clock += 20_001; await engine.drain()
     r = fullRun(r.id)
     assert.equal(r.status, 'succeeded')
     assert.equal(r.steps[0].attempt, 3)
+    assert.equal(r.steps[0].retry, undefined)
+    assert.deepEqual(r.steps[0].retries?.map((x) => x.attempt), [1, 2], 'the two failed attempts before the one that succeeded')
     assert.deepEqual(srv.seen.map((x) => String(x.headers['idempotency-key']).split(':').pop()), ['1', '2', '3'])
   } finally { engine.now = real }
   // Permanent errors are not retried; onError continue and goto.
@@ -659,6 +664,26 @@ test('retries with backoff: a new idempotency key per attempt; onError continue 
   assert.deepEqual(rb.steps.map((s) => [s.stepId, s.status]), [['bad', 'failed'], ['jump', 'failed'], ['handler', 'succeeded']])
   assert.equal(rb.steps[0].attempt, 1)
   assert.deepEqual(rb.steps[2].output, { handled: 'automation_failed' })
+  // TES-774: the fallback that handled each failure is on the step.
+  assert.deepEqual(rb.steps.map((s) => s.fallback ?? null), [{ onError: 'continue' }, { onError: 'goto', to: 'handler' }, null])
+  assert.equal(rb.steps[0].retries, undefined, 'a permanent error is not retried')
+  // TES-774: a run that ends failed is the activity entry automation.run.failed (the Inbox notifies about it); one
+  // that a fallback handled is not.
+  const seen: { action: string; targetId?: string | null; details: Record<string, unknown>; outcome?: string }[] = []
+  const stop = app.activity.listen((e) => { if (e.action === 'automation.run.failed') seen.push({ action: e.action, targetId: e.target.id, details: e.details ?? {}, outcome: e.outcome }) })
+  const failures = () => seen
+  await svc.run(actx(ownerA), b.id, {})
+  assert.equal(failures().length, 0)
+  const c = install({ trigger: { type: 'manual' }, steps: [{ id: 'boom', type: 'fail', with: { message: 'boom' } }] })
+  const rc = await svc.run(actx(ownerA), c.id, {})
+  assert.equal(rc.status, 'failed')
+  const entry = failures().find((e) => e.details.automationId === c.id)
+  assert.ok(entry, 'recorded')
+  assert.deepEqual({ ...entry!.details, title: undefined, message: undefined }, { automationId: c.id, runId: rc.id, stepId: 'boom', errorCode: 'automation_failed', status: 'failed', title: undefined, message: undefined })
+  assert.equal(entry!.outcome, 'failed')
+  await svc.dryRun(actx(ownerA), c.id, {})
+  assert.equal(failures().filter((e) => e.details.automationId === c.id).length, 1, 'dry runs are not recorded')
+  stop()
 })
 
 test('step and run timeouts', async () => {

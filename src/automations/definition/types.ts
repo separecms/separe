@@ -1,6 +1,7 @@
 // TES-281 automations: the shared contract between workstreams E (engine), M (definition + agent surface) and
 // S (Studio). Written by the lead before the workstreams start.
 // Design: internal/automations.md. Every value in a step's `with` is literal JSON or an expression object.
+import type { DefinitionDiff } from './diff.ts' // TES-774
 
 /** A GROQ-lite expression evaluated against the run scope ($trigger, $steps, $vars, $automation, $run, $identity). */
 export interface Expr { expr: string }
@@ -221,6 +222,12 @@ export interface StepRun {
   durationMs?: number
   /** Dry runs: what would have happened ('simulated' content write, 'skipped' external call). */
   dryRun?: 'ran' | 'simulated' | 'skipped'
+  /** TES-774: the earlier attempts of a retried step (each with its error and timing), oldest first. */
+  retries?: { attempt: number; error: { code: string; message: string; hint?: string } | null; startedAt: string | null; finishedAt: string | null; durationMs: number | null }[]
+  /** TES-774: a failed attempt waits for its retry: when the next attempt starts, and of how many. */
+  retry?: { at: string; next: number; of: number }
+  /** TES-774: the step failed and its onError handled it: the run continued, or jumped to `to`. */
+  fallback?: { onError: 'continue' | 'goto'; to?: string }
 }
 export interface Run {
   id: string
@@ -236,7 +243,9 @@ export interface Run {
   /** explain (TES-774): a trigger filter that did not match (dry runs), with the checks and the values they read. */
   error?: { code: string; message: string; stepId?: string; explain?: unknown } | null
   /** For waits: the step id and until when. */
-  waiting?: { stepId: string; until?: string; reason: string; kind?: 'delay' | 'approval' | 'event'; taskId?: string } | null
+  waiting?: { stepId: string; until?: string; reason: string; kind?: 'delay' | 'approval' | 'event'; taskId?: string
+    /** TES-774: a waitFor step: the event it waits for, its filter, and the events of that type whose filter was false. */
+    event?: { type: string; filter: string | null; misses: { count: number; last: { at: string; summary: string | null; explain?: unknown } | null } | null } } | null
   /** Chain depth (automation writes triggering automations). */
   depth: number
   startedAt: string
@@ -307,7 +316,11 @@ export interface AutomationService {
   rotateHookKey(ctx: unknown, id: string): { url: string; key: string }
   /** TES-589: set (secret), make (no secret) or clear the signing secret of a signed incoming trigger; the secret is returned once. */
   setHookSecret(ctx: unknown, id: string, opts?: { secret?: unknown; clear?: boolean }): { secretSet: boolean; secret?: string; scheme: string | null; header: string | null }
-  versions(ctx: unknown, id: string): { version: number; savedBy: string; savedAt: string; definition: AutomationDefinition }[]
+  versions(ctx: unknown, id: string): { version: number; savedBy: string; savedAt: string; definition: AutomationDefinition; note?: string }[]
+  /** TES-774: a readable diff of two versions (a number, 'draft' or 'active'). */
+  diff(ctx: unknown, id: string, refs?: { from?: number | string; to?: number | string }): { id: string; from: number | null; to: number } & DefinitionDiff
+  /** TES-774: roll back: an earlier version's definition saved as a new draft version. */
+  restore(ctx: unknown, id: string, version: number, opts?: { dryRun?: boolean; ifVersion?: number }): { restored: boolean; from: number; dryRun?: boolean; automation?: Automation } & DefinitionDiff
   dryRun(ctx: unknown, idOrDef: string | AutomationDefinition, input: DryRunInput): Promise<Run>
   run(ctx: unknown, id: string, input: RunInput): Promise<Run>
   /** TES-364: `page` lists one page sorted (time, status, automation, finished) and adds `total`, instead of the cursor. */
