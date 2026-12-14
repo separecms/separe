@@ -13,6 +13,7 @@ import type { Project } from '../../store/types.ts'
 import { apiTool, str, strs, int, bool } from './_api.ts'
 import { search, readSearchInput, SORTS, MAX_QUERY_CHARS, MAX_EXPRESSION_CHARS } from '../../search/service.ts'
 import { FACETS } from '../../search/engine.ts'
+import { passages, PASSAGE_LIMITS } from '../../knowledge/passages.ts' // TES-763
 import { readEverywhereInput, searchEverywhere, GROUP_SIZE, MAX_GROUP_SIZE, MAX_TARGETS } from '../../search/everywhere.ts' // TES-664
 
 const { obj, dataset } = toolHelpers
@@ -24,6 +25,15 @@ const DATE_PROPS = {
   dateField: str('A date field for dateFrom/dateTo, e.g. publishedAt, _createdAt', { maxLength: 200 }),
   dateFrom: str('dateField on or after'),
   dateTo: str('dateField on or before'),
+}
+
+/** TES-763: search_documents { files: true }, the text of the dataset's files (exact words; files not read yet are queued). */
+function fileSearch(tc: ToolContext, ctx: Ctx, a: Record<string, unknown>) {
+  const extra = Object.keys(a).filter((k) => !['q', 'dataset', 'pageSize', 'files'].includes(k) && a[k] !== undefined)
+  if (extra.length) throw new SepareError(400, 'bad_request', `files: true takes q, dataset and pageSize (got ${extra.join(', ')})`, { details: { unexpected: extra }, hint: 'Leave files out to search documents with filters, facets and paging' })
+  const { hits, pending } = passages(tc.app).searchFiles(ctx, String(a.q), { limit: typeof a.pageSize === 'number' ? Math.min(a.pageSize, PASSAGE_LIMITS.hits) : undefined })
+  return { query: String(a.q), hits, found: hits.length > 0, ...(pending ? { pending, note: `${pending} file${pending === 1 ? ' is' : 's are'} still being read: ask again in a moment for every match` } : {}),
+    ...(hits.length ? {} : { hint: 'File text matches exact words (the last one as a prefix). Try other or fewer words, or search the documents without files' }) }
 }
 
 /** Arguments the knowledge search takes; the others belong to the dataset search. */
@@ -78,7 +88,8 @@ registerToolProvider((tc): Tool[] => {
         'The last word matches as a prefix, the others as whole words, without accents, with English stems; when nothing matches, typos are corrected ' +
         '(matched: "typos"), then words inside words (matched: "substring"). Returns hits { id, type, lang, title, score, highlights: [{ path, snippet with <mark> }] }, paging and, on request, facets; ' +
         '`indexing` while the index catches up. Structured filters: query. Form submissions: list_submissions. ' +
-        'knowledge: true searches the AI knowledge sources (or dataset) instead: hits with snippet, breadcrumb and studioUrl (pageSize at most 25).',
+        'knowledge: true searches the AI knowledge sources (or dataset) instead: hits with snippet, breadcrumb and studioUrl (pageSize at most 25). ' +
+        'passages: true gives each hit the passage that matched { key, path, heading, rev, snippet, text } (cite it; get_passages reads it again). files: true searches the text of the dataset\'s uploaded files (PDF, DOCX, HTML, Markdown, text) instead: hits { id, title, mimeType, passage { key, page, snippet } } by exact words, `pending` files are still being read.',
       inputSchema: obj({
         q: str('The words to search for (as a person would type them)', { minLength: 1, maxLength: MAX_QUERY_CHARS }),
         dataset,
@@ -100,10 +111,14 @@ registerToolProvider((tc): Tool[] => {
         order: str('desc (default) or asc', { enum: ['asc', 'desc'] }),
         knowledge: bool('Search the knowledge sources'),
         docs: bool('With knowledge: also the Separe docs'),
+        passages: bool('Each hit with the passage that matched'),
+        files: bool('Search the text of uploaded files instead'),
       }, ['q']),
       run: (a, ctx) => {
         const { dataset: _ds, knowledge, lang, ...rest } = a as Record<string, unknown>
         if (knowledge === true) return knowledgeSearch(tc, ctx, a)
+        if (rest.files === true) return fileSearch(tc, ctx, a)
+        delete rest.files
         if (rest.docs !== undefined) throw new SepareError(400, 'bad_request', 'docs belongs to the knowledge search', { hint: 'Pass knowledge: true with docs: true, or search_docs for the docs alone' })
         return search(app).search(ctx, readSearchInput({ ...rest, language: lang, perspective: rest.perspective ?? (rest.visibility === 'public' ? 'published' : 'drafts') }))
       },

@@ -322,6 +322,7 @@ const SUMMARIES = {
   'structure.updated': (d) => `Changed the Studio structure${num(d.version) !== null ? ` (version ${d.version})` : ''}`,
   'structure.reset': () => 'Reset the Studio structure to the default',
   'feeds.settings_updated': (d) => `Changed the feed settings${fields(d.fields)}`, // 0.99 (TES-557)
+  'knowledge.settings_updated': (d) => `Changed the knowledge bases${fields(d.bases)}`, // TES-763
   'feeds.websub_failed': (d) => `Could not notify the WebSub hub${str(d.hub) ? ` ${d.hub}` : ''}${errorOf(d)}`,
   'form.created': (_d, l) => `Created the form ${quote(l)}`.trim(),
   'form.updated': (d, l) => `Changed the form ${quote(l)}${fields(d.fields)}`,

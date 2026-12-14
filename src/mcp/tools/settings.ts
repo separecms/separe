@@ -176,6 +176,14 @@ const PROJECT: Record<string, Section> = {
       'releases: true | false (default true; false: only single documents are shared, and links of releases stop opening), retentionDays (default 30; days an expired or revoked link stays in the lists before it is deleted; read only here: set it in section retention, key previewLinks) }; ' +
       'keys left out keep their value, null takes the default again; defaultExpiryDays cannot exceed maxExpiryDays (400 invalid_preview_link_settings). dryRun: true returns the settings after the change without saving. ' +
       'Reading returns settings (stored), effective, defaults, ranges, limits and canCopy (whether this server can show a link again). The links themselves: create_preview_link, list_preview_links, update_preview_link, revoke_preview_links' },
+  // TES-763 (M2): the knowledge bases (the knowledge module).
+  knowledge: { read: '/knowledge', module: 'knowledge', dryRun: true, group: 'settings',
+    // The one key is the list of bases, so merging and replacing are the same PUT.
+    set: (c, value, _mode, extra) => callApi(c.env.app, c.as(), { method: 'PUT', path: `${c.base}/knowledge`, body: { ...value, ...extra } }),
+    about: 'the knowledge bases of the knowledge module (TES-763): compiled knowledge agents read through an outline first. Value: { bases: [{ id? (lower case, dashes; from the name when left out), name, purpose (what the entries are for and who reads them), ' +
+      'dataset (the target dataset where its entries, documents of type knowledgeEntry, live; one base per dataset), sources: [{ dataset, filter? (a GROQ filter, e.g. _type == "handbook") }] (what the entries are built from; empty: the target dataset) }] }; ' +
+      'the list replaces the stored one (400 invalid_knowledge_settings names the field). dryRun: true returns the bases after the change without saving. Reading returns bases (each with entries: how many you may read), entryType, limits and datasets. ' +
+      'The entries themselves are documents (create_document { type: "knowledgeEntry" } with parent for the tree); read them with get_knowledge_outline, get_knowledge_entry and search_knowledge' },
   // 0.99 (TES-557): Settings › Feeds (the feeds module).
   feeds: { read: '/feeds', merge: '/feeds', module: 'feeds', dryRun: true, group: 'settings',
     about: 'RSS, Atom and JSON feeds of the website: { types: { <type>: { enabled, limit (1–100, default 20), fullContent (the full text as HTML), title, description } }, formats: [rss, atom, json], limit, fullContent, title, description (the site-wide feed), siteFeed (default true), terms (a feed per taxonomy term), authors (a feed per author), ' +

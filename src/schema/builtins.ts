@@ -52,12 +52,20 @@ export class SchemaIndex {
   types = new Map<string, TypeDef>()
   /** 0.17: per-form operational settings (project settings), merged into `form` of the expanded types. */
   formSettings: Record<string, FormSettings>
-  constructor(def: SchemaDefinition, version = 0, opts: ExpandOptions & { formSettings?: Record<string, FormSettings> } = {}) {
+  /**
+   * TES-763: document types of optional modules that are on in the project (the knowledge module's entry type). They are
+   * part of the expanded schema (documents, the editor, search, the digest) but never of `def`, the stored schema; a
+   * type of the project's own schema with the same name wins.
+   */
+  moduleTypes: TypeDef[]
+  constructor(def: SchemaDefinition, version = 0, opts: ExpandOptions & { formSettings?: Record<string, FormSettings>; moduleTypes?: TypeDef[] } = {}) {
     this.def = def
     this.version = version
     this.multiLocale = !!opts.multiLocale
     this.formSettings = opts.formSettings ?? {}
-    const expanded = expandSchema(def, opts)
+    const own = new Set((def?.types ?? []).map((t) => t?.name))
+    this.moduleTypes = (opts.moduleTypes ?? []).filter((t) => !own.has(t.name))
+    const expanded = expandSchema(this.moduleTypes.length ? { ...def, types: [...def.types, ...this.moduleTypes] } : def, opts)
     this.expanded = !expanded?.types ? expanded : { ...expanded, types: expanded.types.map((t) => (t.form && typeof t.form === 'object' && this.formSettings[t.name] ? { ...t, form: withFormSettings(t.form, this.formSettings[t.name]) } : t)) }
     for (const t of [...BUILTIN_TYPES, ...this.expanded.types]) this.types.set(t.name, t)
     // TES-586: the notes module's types (src/notes/model.ts) are known to every schema (get() finds them), but they are

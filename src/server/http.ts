@@ -118,6 +118,7 @@ import { registerDiscussions } from './routes/discussions.ts' // TES-585
 import { registerFiles } from './routes/files.ts' // TES-587: Other files
 import { registerMentions } from './routes/mentions.ts' // TES-482 (N3)
 import { registerSearch } from './routes/search.ts' // TES-432
+import { registerKnowledge } from './routes/knowledge.ts' // TES-763 (M2)
 import { registerPassages } from './routes/passages.ts' // TES-763
 import { registerTranscripts } from './routes/transcripts.ts' // TES-457
 import { orgTokenView, organizationSuspended, quotaExceeded } from '../organizations/access.ts' // 0.18 (WS-O1)
@@ -837,6 +838,7 @@ export function createHttpApp(app: App) {
   registerMentions(http, app, h) // TES-482 (N3): who may be mentioned in page text
   registerSearch(http, app, h) // TES-432: full-text search and the search index
   registerPassages(http, app, h) // TES-763: passages of documents and the text of files
+  registerKnowledge(http, app, h) // TES-763 (M2): knowledge bases, their outline, entries and search (the knowledge module)
   registerTranscripts(http, app, h) // TES-457: transcribe audio and video, transcripts as WebVTT
 
   return http
