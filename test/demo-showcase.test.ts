@@ -38,6 +38,9 @@ import { commentsEnabled } from '../src/schema/dates.ts'
 import { notes } from '../src/notes/service.ts' // TES-586
 import { discussions } from '../src/discussions/service.ts' // TES-585
 import { previewLinks } from '../src/preview-links/service.ts' // TES-561
+import { knowledgeBase } from '../src/knowledge/bases.ts' // TES-763
+import { knowledgeEntry, knowledgeOutline } from '../src/knowledge/service.ts'
+import { DEMO_KNOWLEDGE_BASE } from '../src/cli/seed/knowledge.ts'
 import { search } from '../src/search/service.ts' // TES-432
 import { moduleEnabled } from '../src/modules.ts'
 import { scanIntegrity } from '../src/content/integrity.ts'
@@ -323,6 +326,20 @@ test('TES-561: preview links: a draft post and the open release are shared, one 
   // Both open for someone without an account: the resolver finds a readable target behind each (the page is test/preview-links.test.ts).
   const row = (id: string) => app.admin.db.prepare('SELECT * FROM preview_links WHERE id = ?').get(id) as never
   for (const l of [release, post]) assert.ok(svc.linkAccess(row(l.id), project, ctx.ds), `${l.label}: its creator still reads the dataset`)
+})
+
+test('TES-763: the knowledge base "Editorial knowledge" over the handbook: an outline of hand-written entries, citations, a changed source', () => {
+  assert.equal(moduleEnabled(app, 'knowledge', pid), true, 'the seed turns the module on')
+  const base = knowledgeBase(app, pid, DEMO_KNOWLEDGE_BASE)
+  assert.deepEqual(base.sources, [{ dataset: 'production', filter: '_type == "handbook"' }])
+  const o = knowledgeOutline(app, ctx.access, base)
+  assert.deepEqual(o.entries.map((e) => e.path), ['writing', 'writing/voice', 'writing/numbers', 'images', 'images/alt-text', 'publishing'])
+  assert.deepEqual(o.entries.filter((e) => e.stale).map((e) => e.path), ['images/alt-text'], 'one entry cites an older revision of its page')
+  const numbers = knowledgeEntry(app, ctx.access, base, 'writing/numbers')
+  assert.equal(numbers.freshness.state, 'fresh')
+  assert.ok(numbers.critical.length >= 3)
+  assert.match(numbers.citations[0].passage ?? '', /^body#/, 'citations name the handbook passage')
+  assert.equal(numbers.citations[0].title, 'Numbers, dates and units')
 })
 
 test('TES-585: project discussions: three categories, a pinned announcement, an answered question, a locked thread, files, reactions, unread and waiting for the admin', () => {
