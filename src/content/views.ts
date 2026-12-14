@@ -975,7 +975,7 @@ function settingsStamp(s: Project['settings']): string {
 const NO_IDS: ReadonlySet<string> = new Set()
 /** TES-556: a short signature of a set of hidden ids (memoized per set object). */
 const hiddenSigs = new WeakMap<ReadonlySet<string>, string>()
-function hiddenSig(ids: ReadonlySet<string>): string {
+export function hiddenSig(ids: ReadonlySet<string>): string {
   let s = hiddenSigs.get(ids)
   if (s === undefined) hiddenSigs.set(ids, (s = createHash('sha1').update([...ids].sort().join('\n')).digest('base64url')))
   return s

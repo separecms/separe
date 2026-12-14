@@ -21,3 +21,7 @@ Summary:
 - One read rule for restricted documents: the content views decide every read, and the paths that read the database directly leave out the caller's hidden documents. These paths include search (totals, facets, corrections, the query cache), the Trash, the activity log and its live stream, the organization overview, notification channels, email digests, Tasks, run logs, file usage, preview links and knowledge base sources.
 - Notification channels never carry a restricted document, even for rules that include private content.
 - A schema change that would open restricted documents is refused (`409 restricted_documents_in_type`).
+- Dataset copies and promotions keep restricted documents restricted to the same people; the dry runs count them.
+- The activity live stream, Structure badges and dynamic sources, and taxonomy terms leave out documents restricted after a reader started reading.
+- Restricting a document makes it private in the same transaction, so it is never private but not yet restricted.
+- Form submissions cannot be restricted. A preview link to a restricted document is refused.

@@ -106,7 +106,7 @@ The public page answers with HTML, not with these codes ([GET `/preview/:token`]
 [Document access](../documents.md#document-access) lists the routes. A restricted document you are not on the list of answers `404 not_found` everywhere, as if it did not exist.
 
 - **`400 invalid_access_level`**: a level other than `view`, `comment`, `edit` or `full`.
-- **`403 sharing_forbidden`**: a change to who has access without full access, or restricting without `content:publish` on the type. `details.required` is the level needed.
+- **`403 sharing_forbidden`**: a change to who has access without full access, restricting without `content:publish` on the type, or a preview link to a restricted document. `details.required` is the level needed.
 - **`403 sharing_needs_person`**: a project token without a person tried to restrict a document. It could not read the document afterwards.
 - **`403 document_view_only`**: a write (an edit, a publish, a comment) above your level on the document. `details.level` is your level.
 - **`403 restricted_section`**: a move or a new page would put a page in a restricted section you cannot edit. Taking a page out of a section without full access is `sharing_forbidden`.
@@ -115,7 +115,7 @@ The public page answers with HTML, not with these codes ([GET `/preview/:token`]
 - **`409 sharing_last_full`**: the change would leave nobody with full access. Project admins may do it.
 - **`409 restricted_document_public`**: a write that would make a restricted document public. Open it first.
 - **`409 restricted_documents_in_type`**: a schema change that would open restricted documents: the type becomes always public, or it loses its page tree while pages inherit a restriction. `details.types` counts them per type.
-- **`422 sharing_not_available`**: the document cannot be restricted: its type is always public, or it is a file, a note or a template.
+- **`422 sharing_not_available`**: the document cannot be restricted: its type is always public, or it is a file, a note, a template or a form submission.
 - **`422 not_a_member`**: the person is not a member who reads the dataset and the document's type.
 
 ## Knowledge error codes

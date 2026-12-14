@@ -276,7 +276,9 @@ export class SharingService {
     const type = this.app.schemas.get(ctx.project.id).get(doc._type)
     const versions = [this.app.store.load(ctx.ds).get(`drafts.${base}`), this.app.store.load(ctx.ds).get(base)].filter((d): d is Doc => !!d)
     const makePrivate = restricting && type?.perDocumentVisibility === true && versions.some((d) => (d as { _visibility?: unknown })._visibility !== 'private')
-    if (makePrivate) this.app.content.actions(ctx, [{ actionType: 'setVisibility', id: base, visibility: 'private' }], { dryRun })
+    // A dry run checks the visibility change now; a real one makes it in the transaction that writes the rows (below), so
+    // no reader ever sees the document private but not yet restricted (the activity of that write included).
+    if (makePrivate && dryRun) this.app.content.actions(ctx, [{ actionType: 'setVisibility', id: base, visibility: 'private' }], { dryRun })
     const priv = privacyOf(this.app.schemas.get(ctx.project.id))
     if (restricting && !makePrivate && versions.some((d) => !isPrivateDoc(d, priv))) throw new SepareError(422, 'sharing_not_available', `${base} is public and its type has no per-document visibility`, { details: { id: base }, hint: 'Make the type private, or turn on per-document visibility (perDocumentVisibility: true)' })
     const before = own ? [...own.people] : []
@@ -295,7 +297,8 @@ export class SharingService {
         stmt(db, 'DELETE FROM document_access WHERE dataset_id = ? AND doc_id = ?').run(ctx.ds.id, base)
         for (const [u, lv] of next) stmt(db, 'INSERT INTO document_access (project_id, dataset_id, doc_id, user_id, level, added_by, created_at) VALUES (?,?,?,?,?,?,?)').run(ctx.project.id, ctx.ds.id, base, u, lv, by, now)
       }
-      runTx(db, tx)
+      if (makePrivate) this.app.content.actions(ctx, [{ actionType: 'setVisibility', id: base, visibility: 'private' }], { inTransaction: tx })
+      else runTx(db, tx)
       const ref = documentRef(this.app, ctx, base)
       const action = restricting ? 'document_access.restricted' : opening ? 'document_access.opened' : 'document_access.updated'
       this.app.activity.record({ action, projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: { type: 'document', id: base, label: ref.label }, docType: ref.type,
@@ -307,6 +310,44 @@ export class SharingService {
       return { ...this.describe(ctx, base), restricted: !opening && (restricting || !!own || lists.length > 0), own: !opening && (restricting || !!own), people, dryRun, changed, ...(makePrivate ? { visibility: 'private' as const } : {}) }
     }
     return { ...this.describe(ctx, base), dryRun, changed, ...(makePrivate ? { visibility: 'private' as const } : {}) }
+  }
+
+  /**
+   * Dataset copy and promote (security review B2): the restricted documents that move to `dst` stay restricted there,
+   * to the same people. `ids` null: a copy of the whole dataset, so the rows are copied as they are (pages below keep
+   * inheriting). With ids (a promotion): each moving document restricted in `src` gets its list in `dst`; one that only
+   * inherits gets its own list with the people it inherits (the target's tree may not hold the page it inherits from).
+   * A document restricted in `dst` only stays restricted. Call it before the documents move (no window where they are
+   * open), inside the caller's transaction when there is one. Answers how many documents keep their people.
+   */
+  carry(src: Dataset, dst: Dataset | null, ids: Iterable<string> | null, opts: { dryRun?: boolean } = {}): number {
+    const rows = this.rows(src)
+    if (!rows.size) return 0
+    const lists = new Map<string, Map<string, AccessLevel>>()
+    if (!ids) for (const [id, l] of rows) lists.set(id, new Map(l.people))
+    else {
+      const map = this.restricted(src)
+      for (const id of new Set([...ids].map((x) => baseOf(x)))) {
+        const held = map.get(id)
+        if (!held?.length) continue
+        const own = rows.get(id)
+        const people = new Map<string, AccessLevel>()
+        if (own) for (const [u, lv] of own.people) people.set(u, lv)
+        else for (const l of held) for (const u of l.people.keys()) { const lv = levelIn(held, u); if (lv) people.set(u, lv) }
+        lists.set(id, people)
+      }
+    }
+    if (opts.dryRun || !dst || !lists.size) return lists.size
+    const db = this.app.admin.db
+    const now = nowIso()
+    runTx(db, () => {
+      for (const [id, people] of lists) {
+        stmt(db, 'INSERT INTO restricted_documents (project_id, dataset_id, doc_id, restricted_by, created_at) VALUES (?,?,?,?,?) ON CONFLICT (dataset_id, doc_id) DO NOTHING').run(dst.projectId, dst.id, id, 'system', now)
+        stmt(db, 'DELETE FROM document_access WHERE dataset_id = ? AND doc_id = ?').run(dst.id, id)
+        for (const [u, lv] of people) stmt(db, 'INSERT INTO document_access (project_id, dataset_id, doc_id, user_id, level, added_by, created_at) VALUES (?,?,?,?,?,?,?)').run(dst.projectId, dst.id, id, u, lv, 'system', now)
+      }
+    })
+    return lists.size
   }
 
   /** Forget a document's access for good (the Trash purges it, or its dataset is emptied). */
@@ -358,6 +399,8 @@ export class SharingService {
     if (ASSET_TYPES.has(doc._type) || doc._type.startsWith('separe.')) return { ok: false, reason: 'Files follow the documents that use them' }
     if (isNoteType(doc._type)) return { ok: false, reason: 'Notes have their own sharing (personal or shared)' }
     if (isTemplate(doc)) return { ok: false, reason: 'Templates are for everyone who creates documents' }
+    // Security review S1: Submissions (the list, CSV and the inbox) read a form's submissions by type, not one by one.
+    if (this.app.schemas.get(ctx.project.id).get(doc._type)?.form) return { ok: false, reason: 'Form submissions follow the access of their form (Submissions)' }
     if (!privacyOf(this.app.schemas.get(ctx.project.id)).any.has(doc._type)) return { ok: false, reason: `"${doc._type}" documents are always public: the type is not private and has no per-document visibility` }
     return { ok: true }
   }

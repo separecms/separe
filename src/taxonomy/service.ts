@@ -89,7 +89,10 @@ class TaxonomyService {
   }
 
   #terms(ctx: Ctx, type: string, perspective: 'drafts' | 'published'): Doc[] {
-    return this.app.content.view(ctx.ds, perspective).byType(type)
+    const terms = this.app.content.view(ctx.ds, perspective).byType(type)
+    // TES-556: a restricted term only for its people (a private taxonomy's terms can be restricted).
+    const hidden = this.app.content.hiddenIn(ctx)
+    return hidden.size ? terms.filter((d) => !hidden.has(d._id.replace(/^drafts\./, ''))) : terms
   }
 
   #sortKey(ctx: Ctx) {

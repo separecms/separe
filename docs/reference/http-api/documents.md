@@ -1165,7 +1165,7 @@ Every route needs a signed-in caller (a session, or a token) with `content:read`
 
 - `own: false` with `inheritedFrom`: a page below a restricted page, with the people of that page.
 - `level`: yours. Project admins get `full`.
-- `unavailable`: why the document cannot be restricted (a type that is always public, a file, a note, a template).
+- `unavailable`: why the document cannot be restricted (a type that is always public, a file, a note, a template, a form submission).
 - `email`: only for callers who may change the list.
 
 The `PATCH` body:

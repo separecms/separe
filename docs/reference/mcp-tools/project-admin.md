@@ -104,9 +104,9 @@ The operations `get_dataset` lists in `operations`, each with its MCP tool. Load
 | `promote_dataset` (confirm) | `ops.copy` | `admin` | Copy content into another dataset after a diff. Destructive, idempotent. |
 
 - **`copy_dataset`** `{ target, visibility?, dryRun?, dataset? }`: `dataset` is the source. Drafts are included, and asset files are shared.
-  - `dryRun: true` returns `{ dryRun, from, dataset, wouldCopy: { documents, assets, revisions } }` without creating it.
+  - `dryRun: true` returns `{ dryRun, from, dataset, wouldCopy: { documents, assets, revisions, restricted } }` without creating it. Restricted documents keep their people in the copy.
   - A name that exists is `409 conflict`, and the hint names `promote_dataset`. An invalid name is `400 invalid_dataset`.
-- **`promote_dataset`** `{ target, dataset?, mode?, deleteMissing?, ids?, redirects?, createTarget?, dryRun?, confirm? }`: the source is `dataset`. It carries the managed redirects unless `ids` is given or `redirects: false`, and reports `draftsLeft` and `redirects` (created, updated, conflicts) as the [HTTP route](../http-api/datasets.md#backups-and-data-ops) does.
+- **`promote_dataset`** `{ target, dataset?, mode?, deleteMissing?, ids?, redirects?, createTarget?, dryRun?, confirm? }`: the source is `dataset`. It carries the managed redirects unless `ids` is given or `redirects: false`, and reports `draftsLeft`, `redirects` (created, updated, conflicts) and `restricted` (documents that keep their people) as the [HTTP route](../http-api/datasets.md#backups-and-data-ops) does.
 - **`refresh_search_index`** `{ dataset? }`: starts rebuilding the [search index](../../guides/search.md#the-index) from the documents, in place (searches keep finding every document), and answers at once: `{ ok, started: [names], datasets: [{ dataset, state, progress? }] }`. `call_api` `GET /v1/projects/<project>/search` reads the state again. Rarely needed: every write updates the index, and a schema change that affects search rebuilds it.
 - **`delete_dataset`** `{ dataset, dryRun? }`: `dataset` is required.
   - `dryRun: true` reports `wouldDelete`: the documents, assets and revisions that would go.

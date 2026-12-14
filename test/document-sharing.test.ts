@@ -8,10 +8,11 @@ import { securityHarness } from './security-helpers.ts'
 import { visibleTo } from '../src/notifications/rules.ts'
 import { eventFor } from '../src/live/index.ts'
 import { setInstanceModules, onlyModules } from '../src/modules.ts'
+import { structureService } from '../src/structure/service.ts'
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
-setInstanceModules(h.app, onlyModules(['comments', 'notifications']), { replace: true })
+setInstanceModules(h.app, onlyModules(['comments', 'notifications', 'preview_links']), { replace: true })
 const P = `/p/${h.pid}/v1`
 const slug = (current: string) => ({ _type: 'slug', current })
 const ref = (id: string) => ({ _type: 'reference', _ref: id })
@@ -38,6 +39,7 @@ const tool = async (auth: Auth, name: string, args: Record<string, unknown>) => 
 const SCHEMA = { types: [
   { name: 'doc', type: 'document', tree: {}, perDocumentVisibility: true, options: { comments: true }, fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug' }, { name: 'body', type: 'text' }, { name: 'see', type: 'reference', to: [{ type: 'doc' }], weak: true }] },
   { name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'see', type: 'reference', to: [{ type: 'doc' }], weak: true }] },
+  { name: 'lead', type: 'document', visibility: 'private', form: { enabled: true }, fields: [{ name: 'email', type: 'string' }] },
 ] }
 
 let alice: Auth, bob: Auth, carol: Auth, admin2: Auth
@@ -45,7 +47,7 @@ let aliceId = '', bobId = '', carolId = '', danId = ''
 let readToken = '', aliceAgent = '', bobAgent = '', carolAgent = ''
 
 test('setup: a page tree, a public type, members with roles', async () => {
-  assert.equal((await h.call('POST', `/v1/projects/${h.pid}/schema/deploy`, { body: { schema: SCHEMA } })).status, 200)
+  const dep = await h.call('POST', `/v1/projects/${h.pid}/schema/deploy`, { body: { schema: SCHEMA } }); assert.equal(dep.status, 200, dep.text)
   const w = await act([
     ...create('doc', 'handbook', { title: 'Handbook', slug: slug('handbook') }),
     ...create('doc', 'team', { title: 'SECRET TEAM PLAN', slug: slug('team'), body: 'zebracorn budget', parent: ref('handbook') }),
@@ -416,4 +418,115 @@ test('the people picker: members who read the document\'s type, not already invi
   assert.equal((await h.call('GET', `${P}/access/production/team/people?q=bob`, alice)).json.people.length, 1)
   assert.equal((await h.call('GET', `${P}/access/production/team/people`, bob)).status, 404)
   assert.equal((await h.call('GET', `${P}/access/production/team/people`, carol)).status, 403)
+})
+
+// ------------------------------------------------------------------------------------- the coordinator's security review
+
+async function readSse(res: Response, until: (events: { event: string; data: any }[]) => boolean, ms = 3000) {
+  const reader = res.body!.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  const events: { event: string; data: any }[] = []
+  const deadline = Date.now() + ms
+  while (Date.now() < deadline && !until(events)) {
+    const r = await Promise.race([reader.read(), new Promise<{ done: true; value: undefined }>((ok) => setTimeout(() => ok({ done: true, value: undefined }), deadline - Date.now()))])
+    if (r.done) break
+    buf += dec.decode(r.value)
+    let i
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, i); buf = buf.slice(i + 2)
+      const e: any = { event: 'message' }
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event: ')) e.event = line.slice(7)
+        else if (line.startsWith('data: ')) e.data = JSON.parse(line.slice(6))
+      }
+      if (e.data !== undefined) events.push(e)
+    }
+  }
+  await reader.cancel()
+  return events
+}
+
+test('B1: the activity live stream hides a document restricted after it opened, and the pages added below it', async () => {
+  assert.equal((await act(create('doc', 'live-x', { title: 'Live open', slug: slug('live-x') }))).status, 200)
+  const tok = await h.token(['content:read', 'activity:read'], { types: { read: null } })
+  const open = (headers: Record<string, string>) => h.http.request(`http://cms.test/v1/projects/${h.pid}/activity/live`, { headers }) as Promise<Response>
+  const outsider = await open({ authorization: `Bearer ${tok}` })
+  const owner = await open({ cookie: h.owner.cookie })
+  assert.equal(outsider.status, 200)
+  const kid = (ev: { event: string; data: any }[]) => ev.some((e) => e.event === 'activity' && e.data?.target?.id === 'live-kid')
+  const out = readSse(outsider, kid, 2500)
+  const all = readSse(owner, kid, 2500)
+  assert.equal((await share('live-x', { restricted: true })).status, 200)
+  assert.equal((await act([{ actionType: 'sanity.action.document.edit', draftId: 'drafts.live-x', publishedId: 'live-x', patch: { set: { title: 'SECRET live edit' } } }])).status, 200)
+  assert.equal((await act(create('doc', 'live-kid', { title: 'SECRET live kid', slug: slug('live-kid'), parent: ref('live-x') }))).status, 200)
+  const seen = (await out).filter((e) => e.event === 'activity')
+  assert.equal(JSON.stringify(seen).match(SECRET), null, 'no restricted title on the stream')
+  assert.ok(!/live-x|live-kid/.test(JSON.stringify(seen)), 'no restricted id on the stream: ' + JSON.stringify(seen.map((e) => [e.data.action, e.data.dataset, e.data.change, e.data.ts, e.data.target])))
+  const ad = JSON.stringify((await all).filter((e) => e.event === 'activity'))
+  assert.ok(ad.includes('live-kid') && ad.includes('live-x'), 'who may read it gets the events')
+})
+
+test('B2: a dataset copy and a promotion keep the restriction (also of a page that only inherits it)', async () => {
+  const qIn = async (ds: string, q: string, who: Auth) => {
+    const r = await h.call('POST', `${P}/data/query/${ds}`, { ...who, body: { query: q, perspective: 'drafts' } })
+    assert.equal(r.status, 200, r.text)
+    return r.json.result
+  }
+  const dry = await h.call('POST', `/v1/projects/${h.pid}/datasets/production/copy`, { body: { to: 'copied', dryRun: true } })
+  assert.equal(dry.status, 200, dry.text)
+  assert.ok(dry.json.wouldCopy.restricted >= 1, 'the dry run says how many keep their people')
+  assert.equal((await h.call('POST', `/v1/projects/${h.pid}/datasets/production/copy`, { body: { to: 'copied' } })).status, 201)
+  assert.deepEqual(await qIn('copied', '*[_id in ["team", "pay"]]._id', bob), [])
+  assert.equal((await h.call('GET', `${P}/access/copied/team`, bob)).status, 404)
+  assert.deepEqual((await qIn('copied', '*[_id in ["team", "pay"]]._id | order(@ asc)', carol)), ['pay', 'team'])
+  // A promotion of the page below alone: it keeps the people it inherits, though its parent stays behind.
+  const pd = await h.call('POST', `/v1/projects/${h.pid}/datasets/production/promote`, { body: { to: 'promoted', ids: ['pay'], createTarget: true, dryRun: true } })
+  assert.equal(pd.status, 200, pd.text)
+  assert.equal(pd.json.restricted, 1)
+  const pr = await h.call('POST', `/v1/projects/${h.pid}/datasets/production/promote`, { body: { to: 'promoted', ids: ['pay'], createTarget: true } })
+  assert.equal(pr.status, 200, pr.text)
+  assert.deepEqual(await qIn('promoted', '*[_id == "pay"]._id', bob), [])
+  assert.deepEqual(await qIn('promoted', '*[_id == "pay"]._id', carol), ['pay'])
+  // A whole promotion into an existing dataset.
+  assert.equal((await h.call('POST', `/v1/projects/${h.pid}/datasets/production/promote`, { body: { to: 'copied' } })).status, 200)
+  assert.deepEqual(await qIn('copied', '*[_id in ["team", "pay"]]._id', bob), [])
+})
+
+test('S1: form submissions cannot be restricted (Submissions read them by form)', async () => {
+  assert.equal((await act(create('lead', 'lead-1', { email: 'a@b.test' }))).status, 200)
+  const r = await share('lead-1', { restricted: true })
+  assert.equal(r.status, 422, r.text)
+  assert.equal(r.json.error.code, 'sharing_not_available')
+})
+
+test('S2: Structure badges and dynamic sources count and name only what the reader may open', async () => {
+  const structure = { items: [
+    { kind: 'type', type: 'doc', badge: 'count' },
+    { kind: 'type', type: 'post', badge: { query: 'count(*[_type == "doc" && title match "SECRET*"])' } },
+    { kind: 'dynamic', id: 'titles', title: 'By title', source: { distinct: { type: 'doc', field: 'title' } }, child: { kind: 'type', type: 'doc', filter: 'title == $value' } },
+  ] }
+  // In process, with the structure as a preview (the same resolver as GET …/structure/<dataset>/resolve).
+  const project = h.app.project(h.pid)
+  const ds = h.app.dataset(project)
+  const as = (id: string) => ({ project, ds, access: h.app.identity.access({ kind: 'user', user: h.app.admin.userById(id)! }, h.pid) })
+  const resolve = (path: string[], id: string) => structureService(h.app).resolve(as(id), path, { structure } as never)
+  const badges = (id: string) => Object.fromEntries((resolve([], id).panes[0] as any).items.map((i: any) => [i.id, i.badge?.count]))
+  // Carol first, so a value cached for her would reach Bob.
+  const c = badges(carolId), b = badges(bobId)
+  assert.ok(c.post > 0, 'the invited reader counts the restricted pages')
+  assert.equal(b.post, 0, 'the reader without access counts none')
+  assert.ok(b.doc < c.doc)
+  assert.match(JSON.stringify(resolve(['titles'], carolId)), SECRET)
+  assert.equal(JSON.stringify(resolve(['titles'], bobId)).match(SECRET), null)
+})
+
+test('S3: a preview link to a restricted document: 403 below full access, and never a link that opens it', async () => {
+  const r = await h.call('POST', `/v1/projects/${h.pid}/preview-links`, { ...carol, body: { document: 'team', expiresInDays: 1 } })
+  assert.equal(r.status, 403, r.text)
+  assert.equal(r.json.error.code, 'sharing_forbidden')
+  // Full access does not make one either: a link reads as nobody, and nobody outside the list opens the page.
+  const full = await h.call('POST', `/v1/projects/${h.pid}/preview-links`, { ...alice, body: { document: 'team', expiresInDays: 1 } })
+  assert.equal(full.status, 400, full.text)
+  assert.equal(full.json.error.code, 'invalid_preview_link')
 })

@@ -34,6 +34,8 @@ interface ResolveEnv {
   defaultLocale: string
   /** Inspect mode (Settings › Structure, agents): rows carry `source`, the JSON path of the item that produced them. */
   inspect?: boolean
+  /** TES-556: restricted documents the reader is not invited to (base ids) and their signature (part of the cache scope). */
+  hidden?: { ids: ReadonlySet<string>; sig: string }
 }
 
 type Vars = Record<string, unknown>
@@ -133,6 +135,12 @@ export class StructureResolver {
     this.roles = rolesOf(env.access)
     this.scope = hidden.length ? 'h:' + hidden.sort().join(',') : 'all'
     this.view = hidden.length ? hideTypes(env.view, new Set(hidden)) : env.view
+    // TES-556 (security review S2): dynamic sources and badges never see restricted documents the reader is not invited
+    // to, and readers with different sets never share a cached value.
+    if (env.hidden?.ids.size) {
+      this.scope += `|r:${env.hidden.sig}`
+      this.view = hideIds(this.view, env.hidden.ids)
+    }
   }
 
   resolve(path: string[]): ResolveResult {
@@ -538,6 +546,17 @@ function hideTypes(v: DatasetView, hidden: Set<string>): DatasetView {
     all: () => (all ??= v.all().filter((d) => !hidden.has(d._type))),
     byType: (t) => (hidden.has(t) ? [] : v.byType(t)),
     byId: (id) => { const d = v.byId(id); return d && hidden.has(d._type) ? undefined : d },
+  }
+}
+
+function hideIds(v: DatasetView, ids: ReadonlySet<string>): DatasetView {
+  const hides = (d: Doc) => ids.has(String(d._id).replace(/^drafts\./, ''))
+  let all: Doc[] | undefined
+  const types = new Map<string, Doc[]>()
+  return {
+    all: () => (all ??= v.all().filter((d) => !hides(d))),
+    byType: (t) => { let l = types.get(t); if (!l) types.set(t, (l = v.byType(t).filter((d) => !hides(d)))); return l },
+    byId: (id) => { const d = v.byId(id); return d && hides(d) ? undefined : d },
   }
 }
 

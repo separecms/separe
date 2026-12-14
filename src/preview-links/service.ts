@@ -19,6 +19,7 @@
 // Who manages links: preview:share in the dataset. A caller sees the links whose target they may read. The URL is
 // handed out again only to the link's creator and to callers who read everything in the dataset: a link can show
 // documents (a whole release) its creator reads, which a type-limited caller must not gain by copying it.
+import { sharingForbidden } from '../sharing/service.ts'
 import type { App } from '../server/context.ts'
 import type { Ctx } from '../content/service.ts'
 import type { Dataset, Project } from '../store/types.ts'
@@ -144,6 +145,9 @@ export class PreviewLinks {
   linkReads(ctx: Ctx, doc: Doc | undefined, as: 'target' | 'reference' | 'asset'): doc is Doc {
     if (!doc || !this.app.content.canRead(ctx, doc)) return false
     if (as === 'asset') return true
+    // TES-556 (security review S3): a restricted document shows on a link (as its target, in a release, by its title as
+    // a reference) only while the link's maker has full access to it: a link shares it with anyone who has the URL.
+    if (this.app.sharing.listsOf(ctx.ds, doc).length && this.app.sharing.levelOn(ctx, doc) !== 'full') return false
     const schema = this.app.schemas.get(ctx.project.id)
     if (isPrivateType(schema.get(doc._type))) return false
     return as === 'target' || !isPrivateDoc(doc, privacyOf(schema))
@@ -273,6 +277,10 @@ export class PreviewLinks {
       const raw = this.app.store.load(ds)
       const doc = raw.get(draftOf(targetId)) ?? raw.get(targetId)
       if (!doc) throw documentNotFound(targetId)
+      // TES-556 (security review S3): a link shows a restricted document to anyone who has it, which changes who reads
+      // it: only who may change its access (full) makes one.
+      const level = this.app.sharing.levelOn(ctx, doc)
+      if (level !== 'full') throw sharingForbidden(targetId, 'A preview link shows it to anyone with the link, so it needs full access')
       const def = this.app.schemas.get(project.id).get(doc._type)
       type = doc._type
       title = documentTitle(def, doc, project.settings.i18n.defaultLanguage, { max: 200 })
@@ -308,7 +316,7 @@ export class PreviewLinks {
       const la = this.linkAccess(row, project, ds)
       const raw = this.app.store.load(ds)
       const doc = raw.get(draftOf(targetId)) ?? raw.get(targetId)
-      if (!la || !this.linkReads({ project, ds, access: la }, doc, 'target')) throw invalid('This document cannot be shared with a preview link', { details: { document: targetId, type }, hint: 'Documents of a private type (form submissions, internal records), templates and notes are not shared by link' })
+      if (!la || !this.linkReads({ project, ds, access: la }, doc, 'target')) throw invalid('This document cannot be shared with a preview link', { details: { document: targetId, type }, hint: 'Documents of a private type (form submissions, internal records), documents shared with chosen people, templates and notes are not shared by link' })
     }
     stmt(this.#db, `INSERT INTO preview_links (id, project_id, dataset, target_kind, target_id, target_type, target_title, destination, token_hash, token_sealed, label, read_scope,
       created_by, created_by_user, created_by_name, created_at, updated_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)

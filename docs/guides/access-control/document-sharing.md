@@ -30,7 +30,7 @@ The header shows **Restricted**, and the lists mark the document with the same i
 
 To change a level, pick another one next to the person. To take someone off, choose the cross. **Open to all members** lifts the restriction. The document stays private until someone makes it public.
 
-Only documents that can be private can be restricted: documents of a private type, or of a type with per-document visibility (`perDocumentVisibility: true`). Files, notes and templates have their own rules.
+Only documents that can be private can be restricted: documents of a private type, or of a type with per-document visibility (`perDocumentVisibility: true`). Files, notes, templates and form submissions have their own rules.
 
 ## Levels
 
@@ -67,7 +67,9 @@ In a page tree, the pages below a restricted page are restricted to the same peo
 - **Every version:** the list belongs to the document, not to a version. Drafts, published versions, versions in releases, revisions and Trash items all follow it, and restoring an old revision does not change it.
 - **Copies:** a duplicate, a translation or a page made from it is restricted to the same people.
 - **Notification channels** (Slack, email, signed webhooks of the Notifications module) never carry a restricted document, even for rules that include private content.
-- **Preview links** do not show restricted documents.
+- **Preview links** never show a restricted document: a link opens for anyone who has it. Making one answers `403 sharing_forbidden` below full access, and `400 invalid_preview_link` with it.
+- **Dataset copies and promotions** keep the restriction: the copied documents stay restricted to the same people, and the dry run counts them.
+- **Anyone with `content:publish`** on a type can restrict a document of it they can read, including someone else's. They then decide who else opens it; project admins can always change that.
 - **Schema changes** that would open restricted documents are refused with `409 restricted_documents_in_type` (making the type always public, or removing its page tree).
 
 ## For agents
@@ -115,3 +117,5 @@ The list is stored per document in two tables (`restricted_documents` and `docum
 - People only: roles, groups and guests without an account cannot be on a list yet.
 - A preview link cannot show a restricted document.
 - The Trash keeps a deleted document's list until it is purged.
+- Snapshots and copies to another server hold the documents, not their lists. A snapshot restored into the same dataset keeps the restrictions. Restored into a new dataset or on another server, the documents are private but not restricted: restrict them again.
+- A webhook that sends private content sends restricted documents too. Webhooks are set up by admins.

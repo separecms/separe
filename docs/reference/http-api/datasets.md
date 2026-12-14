@@ -50,6 +50,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
   - Blobs are shared, not duplicated.
   - `to` must be a valid new name (`400 invalid_dataset`). An existing name is `409 conflict`.
   - `dryRun: true` returns `{ dryRun, from, dataset: { name, visibility }, wouldCopy }` without creating it.
+  - [Restricted documents](../../guides/access-control/document-sharing.md) stay restricted to the same people in the copy. `wouldCopy.restricted` counts them.
 
 ```bash
 curl -X POST "$SEPARE/v1/projects/$PROJECT/datasets" -H "Authorization: Bearer $ADMIN_TOKEN" \
@@ -530,7 +531,8 @@ Export, import, snapshots, backup targets and schedules, promotion, deploys and 
       missingReferences: [{ from, to, asset }], warnings, renamedIds?, skipped?, comments?, safetySnapshot?,
         transactionId? }
     ```
-- **POST `/v1/projects/:projectId/datasets/:name/promote`**: takes a safety snapshot of `to`. Returns `{ from, to, mode, dryRun, diff, draftsLeft, redirects, result?, safetySnapshot? }`. MCP: `promote_dataset`.
+- **POST `/v1/projects/:projectId/datasets/:name/promote`**: takes a safety snapshot of `to`. Returns `{ from, to, mode, dryRun, diff, draftsLeft, redirects, restricted, result?, safetySnapshot? }`. MCP: `promote_dataset`.
+  - `restricted`: the promoted documents that stay [restricted](../../guides/access-control/document-sharing.md) to the same people in the target. A page that only inherits its restriction gets its own list there.
   - `draftsLeft`: the source's drafts the promotion does not copy (`0` with `mode: "all"`).
   - `redirects`: the source's manual redirects merged into the target: `{ carried: true, created, updated, unchanged, kept, conflicts[], warnings }`. A conflict is a `from` (with `site` and `lang`) both datasets have with a different target; the source's wins, and the entry shows both (`source`, `target`). `kept` counts the target's own redirects, which always stay. Automatic redirects stay behind: the target makes its own.
   - With `ids` or `redirects: false`: `{ carried: false, reason: "ids" | "off", left, hint }`.
