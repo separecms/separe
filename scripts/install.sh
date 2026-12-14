@@ -2650,7 +2650,8 @@ summary() {
 
 upgrade_summary() { # TES-745: what an upgrade did, the backup it made and the way back
   [[ $EXISTING == 1 ]] || return 0
-  if [[ $UPGRADING == 1 ]]; then say "  Upgraded:    v${FROM_VERSION:-?} to v${RUNNING_VERSION:-${TARGET_VERSION#v}}"
+  if [[ $UPGRADING == 1 && -z "$FROM_VERSION" ]]; then say "  Installed:   v${RUNNING_VERSION:-${TARGET_VERSION#v}} over the kept data (the version before is unknown: no container ran)"
+  elif [[ $UPGRADING == 1 ]]; then say "  Upgraded:    v$FROM_VERSION to v${RUNNING_VERSION:-${TARGET_VERSION#v}}"
   else say "  Version:     v${RUNNING_VERSION:-$FROM_VERSION}, as before (rebuilt and restarted; no backup needed)"; fi
   if [[ -n "$ARCHIVE_BACKUP" ]]; then say "  Backup:      $ARCHIVE_BACKUP (a server backup archive in the data volume; Server admin › Backups, \"Before upgrade\")"
   elif [[ -n "$VOLUME_BACKUP" ]]; then say "  Backup:      $VOLUME_BACKUP (the data volume)${PG_BACKUP:+ and $PG_BACKUP (Postgres)}"
