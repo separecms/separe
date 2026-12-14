@@ -521,7 +521,8 @@ curl "$SEPARE/v1/projects/$PROJECT/ai/calls?range=yesterday&tz=Europe/Bratislava
 | GET | `/v1/projects/:pid/ai/runs/:id` | S, T | the starter, or `admin` | One run with its steps. |
 | GET | `/v1/projects/:pid/ai/runs/:id/events` | S, T | the starter, or `admin` | The run's progress as Server-Sent Events. |
 | POST | `/v1/projects/:pid/ai/runs/:id/cancel` | S, T | the starter, or `admin` | Cancel an active run. |
-| POST | `/v1/projects/:pid/ai/runs/:id/revert` | S, T | `content:write`; the starter, or `admin` | Undo what a finished run wrote. |
+| POST | `/v1/projects/:pid/ai/runs/:id/revert` | S, T | `content:write`; the starter, or `admin` | Undo what a finished run wrote, or one step of it. |
+| GET, POST | `/v1/projects/:pid/ai/runs/:id/replay` | S, T | `content:read`; the starter, or `admin`; POST also `ai:use` | Replay a finished run as a new run. |
 
 The `versions` and `restore` routes exist under all three prefixes (`/v1/instance/ai/instructions/:id/versions`, `/v1/organizations/:oid/ai/instructions/:id/restore`, `/v1/projects/:pid/ai/instructions/:id/versions`, and so on).
 
@@ -665,6 +666,8 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
     tools: { toolsets, allow?, deny? },
     scope: { datasets?, types?: { read?, write? } },
     models, autonomy: "suggest" | "approve" | "auto", requireApproval,
+    trust: { "<tool or group>": "propose" | "notify" | "silent" },
+    quietHours: { from, to, timezone } | null,
     budget: { limitUsd, period } | null,
     limits: {
       maxSteps, maxToolCalls, maxOutputTokens, maxRunMinutes, maxWritesPerRun, runsPerDay, maxRunUsd
@@ -809,8 +812,8 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 
 The routes:
 
-- **GET `/v1/projects/:pid/ai/agents/:id/goals`** → `{ goals, mode: "dry_run", max }`.
-- **POST `/v1/projects/:pid/ai/agents/:id/goals`** (`{ title, check, fix?, dataset?, schedule?, events?, enabled?, dryRun? }`) → `201 { goal, created }`. Unknown fields and bad values answer `400 invalid_ai_goal` with `details.field`; a bad cron `422 invalid_cron`, a bad zone `422 invalid_timezone`. More than 10 goals: `422 ai_goal_limit`.
+- **GET `/v1/projects/:pid/ai/agents/:id/goals`** → `{ goals, modes, max }`. Each goal has `mode` (`dry_run`, `propose` or `act`, [Modes](../../guides/custom-agents.md#modes)); a report whose mode did not start the fixes has `autoFix: { code, message }`.
+- **POST `/v1/projects/:pid/ai/agents/:id/goals`** (`{ title, check, fix?, dataset?, schedule?, events?, mode?, enabled?, dryRun? }`; a `mode` that starts runs needs your `ai:use`, `403 ai_forbidden`) → `201 { goal, created }`. Unknown fields and bad values answer `400 invalid_ai_goal` with `details.field`; a bad cron `422 invalid_cron`, a bad zone `422 invalid_timezone`. More than 10 goals: `422 ai_goal_limit`.
 - **GET `/v1/projects/:pid/ai/agents/:id/goals/:goal`** → `{ goal, reports }` (the newest 10 reports in short). Unknown: `404 ai_goal_not_found`.
 - **PUT `/v1/projects/:pid/ai/agents/:id/goals/:goal`** (the same fields, each optional, `dryRun?`) → `{ goal, changed }`.
 - **DELETE `/v1/projects/:pid/ai/agents/:id/goals/:goal`** (`?dryRun=true`) → `{ deleted, goal, reports }`. Its reports go with it; runs it started stay.
@@ -905,7 +908,7 @@ The routes:
   - `404 ai_run_not_found` for a run you may not read. At most 10 streams per person or token: `429 too_many_connections`.
   - [Follow a run live](../../guides/custom-agents.md#follow-a-run-live).
 - **POST `/v1/projects/:pid/ai/runs/:id/cancel`**: the starter or a project admin. A queued or waiting run ends now; a working run stops before its next step. `409 ai_run_finished` when it already ended.
-- **POST `/v1/projects/:pid/ai/runs/:id/revert`** (`content:write`; the starter or a project admin): `{ dryRun?, confirm? }`. Puts each document the run wrote back to its state before the run, through the write pipeline as you.
+- **POST `/v1/projects/:pid/ai/runs/:id/revert`** (`content:write`; the starter or a project admin): `{ dryRun?, confirm?, step? }`. Puts each document the run wrote back to its state before the run, through the write pipeline as you. With `step` (a step's `seq`), only what that step wrote ([Revert one step](../../guides/custom-agents.md#revert-one-step)): `404 ai_run_step_not_found` for a step that wrote nothing, `409 ai_run_step_delegated` for a step that delegated, `400 bad_request` for a step that is not a whole number. A run's steps carry `wrote` (the documents) and `reverted`.
 
   ```text
   {
@@ -923,6 +926,10 @@ The routes:
   - A run that delegated covers the runs below it (`runs`); `runId` names the run of a document's last write. A run below it that is still active answers `409 ai_run_conflict` with its `details.runId`.
   - A document changed after the run is a `conflict` and stays. A published document needs `confirm: true`. Files are `skipped`.
   - An active run answers `409 ai_run_conflict` (cancel it first).
+- **GET `/v1/projects/:pid/ai/runs/:id/replay`** → `{ run, agent, instructions, modes, defaultMode, models, replays }`: what a replay of the run can use. **POST** `{ mode?, model?, instructions? }` → `202 { run }`, a new run with `replayOf` and `origin: { kind: "replay", runId, mode, model?, instructions?, dropped? }` ([Replay a run](../../guides/custom-agents.md#replay-a-run)).
+  - `mode`: `dry_run` (the default), `proposals` or `live`. `model`: a model of the project's set (`422 ai_model_not_allowed`). `instructions`: at most 8,000 characters, in place of the agent's own for this run.
+  - The starter or a project admin, else `404 ai_run_not_found`; an active run `409 ai_run_conflict`; a deleted agent `409 ai_agent_not_found`. Activity: `ai.run_replayed`.
+  - A run's read has `replays` (the runs that replay it).
 - Held calls wait in [Tasks](automations-and-webhooks.md#tasks) as kind `ai_call`; proposals of agents with autonomy `suggest` as kind `ai_proposal`. Schema changes (`propose_schema_change`) are proposals at every autonomy.
 - When a run waits for a person, fails or finishes with changes or proposals, its starter gets the [email](../emails.md) `agents.run`, and the dataset's webhooks get `ai.run.waiting`, `ai.run.failed` or `ai.run.succeeded`.
 - Runs are deleted after the project's `logRetentionDays`. An assistant turn whose server stopped while it worked is marked `failed` (`interrupted`); a background run is resumed by the next process from its last saved step.

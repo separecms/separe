@@ -94,6 +94,8 @@ To see what its runs send to the model, open **Preview prompt** on the agent's p
 - **`scope`**: `{ datasets?, types? }`. The datasets and document types its credential reaches.
 - **`autonomy`**: `suggest`, `approve` (the default) or `auto`. See [Autonomy and approvals](#autonomy-and-approvals).
 - **`requireApproval`**: the ask-first list: tools or policy groups that wait for a person, at `approve` and `auto`. Default: `["content.publish", "admin", "media", "automations"]`.
+- **`trust`**: how it handles each kind of change, as `{ "<tool or policy group>": "propose" | "notify" | "silent" }` (at most 50 entries). See [Trust per action](#trust-per-action).
+- **`quietHours`**: `{ from, to, timezone }` (`"20:00"`, `"07:00"`, an IANA zone) or `null`. See [Quiet hours](#quiet-hours).
 - **`budget`**: `{ limitUsd, period }` (`day`, `week`, `month`), its share inside the project's budget, or `null`.
 - **`limits`**: per run, on by default.
   - `maxSteps` (10, at most 50): model calls that ask for tools; then one last answer without tools.
@@ -229,6 +231,62 @@ An agent's credential is never an automation's run-as credential (`run_as_agent_
 
 **A held call** waits in **Tasks** (kind `ai_call`) until a person approves or rejects it. What each decision does and who may approve: [Approvals](approvals.md#held-calls-of-agent-runs).
 
+### Trust per action
+
+Trust says how the agent handles one kind of change. Set it under **Autonomy › Trust per action** on the agent's page, one choice per action (**Edit drafts**, **Publish and unpublish**, **Upload and change media**, **Run automations**):
+
+- **As its autonomy says**: no entry; the autonomy level decides.
+- **Ask a person first**: the action is on the ask-first list (`requireApproval`).
+- **Propose** (`propose`): each change becomes a proposal a person applies, also when the autonomy would write. A call that cannot be a proposal, such as a publish, is not run; the agent is told to propose an edit instead.
+- **Act and notify** (`notify`): it acts, and the person who started the run gets an update in the [Inbox](inbox.md) (activity `ai.agent.acted`).
+- **Act silently** (`silent`): it acts and tells nobody. The run's timeline and the activity log still show it.
+
+Over HTTP and MCP, `trust` maps a tool name or a policy group to a level:
+
+```json
+{ "trust": { "content.write": "notify", "content.publish": "propose" } }
+```
+
+- A tool's own name wins over a group; among groups, the most specific one wins.
+- `notify` and `silent` also let an agent at autonomy `suggest` act on that action.
+- Trust never lifts the fixed floor or the ask-first list. An action on both the ask-first list and `trust` waits for a person.
+- A run started lower than its agent keeps only `propose`: a delegated run, a replay, and a goal's fixes as proposals.
+- Unknown levels and keys that are not tool or group names answer `400 invalid_ai_agent` with `details.field`.
+
+### Ask a person
+
+When an agent cannot decide safely, it asks a person with its tool **`escalate_to_person`** instead of guessing:
+
+```json
+{ "question": "Two prices for the Oak table: 420 or 450 EUR?", "reason": "The product sheet and the page disagree", "to": "starter" }
+```
+
+- `to`: `starter` (the person who started the run, the default), `admins` or `editors`.
+- The question waits in **Tasks** and in the Inbox's **Needs you** as a held call (kind `ai_call`, reason `escalation`), and the activity log records `ai.agent.escalated`. The run waits.
+- **Send answer** (approve with a comment) gives the agent your answer as the tool's result. **Decline** tells it nobody answers, and it goes on without one. A question nobody answers expires like any held call.
+- At most 3 questions per run. The tool is offered to every custom agent's background run; over MCP you talk to a person already.
+
+### Agent suggestions
+
+A project admin decides what happens to an agent's suggested edit of a document (a `propose_edit`), per document type and field, in **Settings › AI › Agent suggestions**:
+
+- **Show as a proposal** (`show`, the default): it waits in **Tasks**.
+- **Hide** (`hide`): it is dropped. The run's timeline keeps it.
+- **Apply to the draft** (`apply`): it is written into the draft at once. The run's revert, or **Revert this step**, undoes it.
+
+Over HTTP, the project's AI settings take `suggestions`:
+
+```http
+PATCH /v1/projects/<project>/ai
+Content-Type: application/json
+
+{ "suggestions": [{ "type": "product", "field": "seo", "mode": "apply" }, { "type": "*", "field": "*", "mode": "show" }] }
+```
+
+- `type` is a document type or `*`; `field` a field path (`seo` covers `seo.title`) or `*`. The most specific rule wins. At most 50 rules.
+- **Apply** writes only when the agent may write the type, the run read no untrusted content, and the edit is not on the agent's ask-first list (`content.write` or `edit_document`). Otherwise the suggestion is shown.
+- New documents (`propose_create`), schema changes and the proposals of a replay are always shown.
+
 ### Untrusted content
 
 Separe has private data, content from outsiders and ways to send data out. Text from an outsider can try to make a model leak private data. One rule stops that from working. It is enforced in code, the same on every surface: the Studio assistant, background runs, and runs started over MCP, HTTP or by an automation.
@@ -361,6 +419,42 @@ Content-Type: application/json
 - A document someone changed after the run is a **conflict** and stays as it is.
 - Published documents only with `"confirm": true`. Files are not reverted.
 - Only the run's starter or a project admin reverts it.
+
+### Revert one step
+
+**Revert this step** on a step of the timeline undoes only what that step wrote. A step that wrote shows **Wrote** with its documents; a step that was reverted shows **Reverted**.
+
+```http
+POST /v1/projects/<project>/ai/runs/<run>/revert
+Content-Type: application/json
+
+{ "step": 4, "dryRun": true }
+```
+
+- The plan and the rules are those of the whole run: a document changed after the step is a conflict, a published one needs `"confirm": true`.
+- A later step that wrote the same document is a conflict too: revert the later step first.
+- A step that never wrote answers `404 ai_run_step_not_found`; a step that delegated `409 ai_run_step_delegated` (revert the delegated run instead).
+- The activity log records `ai.run_reverted` with the step.
+
+### Replay a run
+
+**Replay** on a finished run's page runs its task again as a new run, linked to the original:
+
+- **Mode**: **Dry run** (the default: it writes nothing and shows what it would do), **Proposals** (every change waits in Tasks) or **Live** (at the agent's own autonomy).
+- **Model**: another model of the project's set, to compare.
+- **Instructions**: other instructions for this run only. They replace the agent's own; the agent keeps its saved ones.
+
+```http
+POST /v1/projects/<project>/ai/runs/<run>/replay
+Content-Type: application/json
+
+{ "mode": "dry_run", "model": "openrouter/anthropic/claude-sonnet-4", "instructions": "Keep titles under 60 characters." }
+```
+
+- `GET …/runs/<run>/replay` lists what a replay can use: the modes, the project's models, the agent's instructions and earlier replays.
+- The new run is handed the original's documents that still exist, and is tainted when the original was.
+- The original's page lists its **Replays**; the replay's page names the run it replays.
+- Only the run's starter or a project admin replays it, with `ai:use`. An active run answers `409 ai_run_conflict`, a model outside the project's set `422 ai_model_not_allowed`.
 
 ### The run timeline
 
@@ -615,6 +709,16 @@ The automation step **`ai.agent`** starts a run and waits for it ([Automations](
 - `wait: false` ends the step at once with the run id.
 - Dry runs of the automation mock the step: no model call.
 
+### Quiet hours
+
+An agent's **Quiet hours** hold its automatic runs: runs started by automations, schedules and standing goals wait as `queued` until the quiet hours end, and the timeline has a note `quiet_hours`. Runs a person starts begin at once.
+
+```json
+{ "quietHours": { "from": "20:00", "to": "07:00", "timezone": "Europe/Bratislava" } }
+```
+
+The hours may cross midnight. `from` and `to` must differ, and the zone must be an IANA zone (`400 invalid_ai_agent`).
+
 **A schedule** is an automation with a `schedule` trigger and one `ai.agent` step, for example every Monday at 7:00:
 
 ```json
@@ -632,11 +736,11 @@ The automation step **`ai.agent`** starts a run and waits for it ([Automations](
 
 ## Standing goals
 
-A standing goal is something an agent keeps true, such as "Every product has a description". It has a plain title and a **check**: code that finds the documents that miss the goal. Goals are **dry runs**:
+A standing goal is something an agent keeps true, such as "Every product has a description". It has a plain title and a **check**: code that finds the documents that miss the goal.
 
 - A check writes a **report** and changes nothing. It calls no model and costs nothing.
 - The report lists the documents that miss the goal, what the agent would do and what that would cost.
-- The fixes run only when a person starts them, as a run at autonomy **suggest**. Every change waits in **Tasks** as a proposal.
+- The goal's [mode](#modes) says what happens after an automatic check: a report only (the default), the fixes as proposals, or the fixes themselves.
 
 Goals belong to custom agents. Only project admins see and change them, and an agent never changes its own goals.
 
@@ -648,6 +752,7 @@ Open **Settings › AI › Agents › <agent>**. Under **Standing goals**, click
 - **Finds**: the kind of check, and **Document types** to narrow it.
 - **How to fix it**: optional. It becomes part of the fix run's task.
 - **When it is checked**: a schedule, the events, and **Check it on its own**.
+- **After an automatic check**: the goal's [mode](#modes).
 
 Over HTTP:
 
@@ -680,7 +785,11 @@ Each check reads the current content (drafts over published) with the **agent's*
 
 - **Check now** on the goal, `POST …/goals/<goal>/check` or `check_ai_goal`: at once, also while the goal or the agent is off. At most once every 10 seconds per goal.
 - **A schedule**: `{ "everyMinutes": 60 }` or more, or `{ "cron": "0 7 * * 1", "timezone": "Europe/Bratislava" }`, as in [automations](automations.md).
-- **Events**: `document.published` (a document of the goal's types is published) and `asset.uploaded` (a new asset). The goal is then checked within a minute or two, at most once every 15 minutes. The agent's own writes do not count.
+- **Events**: the goal is then checked within a minute or two, at most once every 15 minutes. The agent's own writes do not count.
+  - `document.published`: a document of the goal's types is published.
+  - `asset.uploaded`: a new asset.
+  - `form.submitted`: a new submission of a form type (of the goal's types, when it has some).
+  - `goal.issues_found`: another goal of the project found documents that miss it, so one agent's findings can wake another.
 
 A goal checks itself on its schedule and events only while **Check it on its own** (`enabled`) is on and the agent is on. New goals are off. A [kill switch](#kill-switches) or the project's AI switch also stops the checks. A project keeps the newest 20 reports of each goal, and every report whose fixes ran.
 
@@ -716,10 +825,26 @@ Content-Type: application/json
 - The answer (202) names the run: follow it on its run page or with `list_ai_runs { id }`.
 - The fixes of a report run once (`ai_goal_fix_started`). Check the goal again for a new report.
 
+### Modes
+
+A goal's `mode` says what an automatic check (its schedule or an event) does when it finds documents. **Check now** never starts fixes.
+
+- **Report only** (`dry_run`, the default): a report. A person starts the fixes.
+- **Propose fixes** (`propose`): the check starts the fixes as proposals, as **Run the fixes as proposals** would.
+- **Fix** (`act`): the check starts the fixes at the agent's own autonomy and [trust](#trust-per-action). The ask-first list and the fixed floor still hold calls.
+
+```json
+{ "mode": "propose" }
+```
+
+- The runs start as the project admin who set the mode last, with that person's `ai:use` (`403 ai_forbidden` when they lack it), as automatic runs: the agent's [quiet hours](#quiet-hours), budget, runs per day and kill switches apply.
+- One fix run of a goal at a time. A report whose fixes did not start says why in `autoFix`: `ai_goal_fix_active` (an earlier run still works), `ai_goal_owner_missing` (that person can no longer start runs here: set the mode again), `ai_forbidden` or `ai_goal_nothing_to_fix`.
+- A check that finds documents records `ai.goal.issues_found`; the Inbox shows it to the project's admins.
+
 ### Goals over MCP
 
 - `list_ai_goals { agent }`: the goals with their newest report; `goal` for one goal, `goal` and `report` for one report.
-- `upsert_ai_goal`: create a goal (no `goal`) or change one; `dryRun` checks it.
+- `upsert_ai_goal`: create a goal (no `goal`) or change one, its `mode` too; `dryRun` checks it.
 - `delete_ai_goal`: delete a goal and its reports (`confirm: true`).
 - `check_ai_goal`: check a goal now (a report, no writes).
 - `run_ai_goal_fixes`: run the fixes of a report as proposals.
