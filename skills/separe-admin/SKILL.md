@@ -30,7 +30,7 @@ Content work (writing, publishing, releases) is the server skill `separe-content
 - The first-run setup after the install script, and the server's address (domain): checks, certificate, redirect.
 - New Separe releases and upgrading the server (with a backup and a rollback).
 - Analytics alerts and erasing analytics data.
-- Reading what a dashboard (project, organization, instance) shows and what a widget says, and arranging the project dashboard (sections, widgets, widths, settings, Quick links).
+- Reading what a dashboard (project, organization, instance) shows and what a widget says, and arranging the project dashboard (templates, sections, widgets, widths, settings, Quick links).
 - A schema or website forms for a project that has no repository.
 
 ## Global Rules
@@ -53,7 +53,7 @@ Content work (writing, publishing, releases) is the server skill `separe-content
 
 - [project-settings](references/project-settings.md) - the settings model, General (defaults, caching, modules of the project, archive), Websites and draft preview, CORS, webhooks, datasets, Languages and URLs, Structure, instructions (levels, activations, lock, versions, preview), new-project checklist
 - [form-examples](references/form-examples.md) - five website forms to adapt with `create_form` and `update_form`: contact, newsletter, quote request, job application, event registration
-- [dashboards](references/dashboards.md) - the project, organization and instance dashboards: the widgets a person sees, widget data (`get_widget_data`), the project dashboard's definition (catalogue, save, reset)
+- [dashboards](references/dashboards.md) - the project, organization and instance dashboards: the widgets a person sees, widget data (`get_widget_data`), the project dashboard's templates and definition (catalogue, save, reset)
 - [live-schema-and-forms](references/live-schema-and-forms.md) - a live schema for a project without a repository, `upsert_type` with `ifVersion`, `include`, renames at any depth, website forms and their settings, test submissions, the Submissions work queue
 
 ### Access

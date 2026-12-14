@@ -1,6 +1,6 @@
 # Dashboards: widgets, widget data and the project dashboard's definition
 
-The project dashboard, each organization dashboard and the instance dashboard (Server admin › Health, the superadmin's) are built from widgets. Every dashboard is role-aware: a person sees only the widgets their permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets with a width of a 12-column grid, their settings and headings. Organization and instance dashboards are fixed. Toolset `analytics`, policy group `dashboards` (reads) and `settings` (the definition). Guide: [Dashboards](../../../docs/guides/dashboards.md); tools: [MCP › Dashboards](../../../docs/reference/mcp-tools/instance.md#dashboards).
+The project dashboard, each organization dashboard and the instance dashboard (Server admin › Health, the superadmin's) are built from widgets. Every dashboard is role-aware: a person sees only the widgets their permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets with a width of a 12-column grid, their settings and headings. Organization and instance dashboards are fixed. Toolset `analytics`, policy group `dashboards` (reads, `list_dashboard_templates`) and `settings` (the definition, `apply_dashboard_template`). Guide: [Dashboards](../../../docs/guides/dashboards.md); tools: [MCP › Dashboards](../../../docs/reference/mcp-tools/instance.md#dashboards).
 
 ## Read
 
@@ -13,7 +13,8 @@ The project dashboard, each organization dashboard and the instance dashboard (S
 
 Pick by the question:
 
-- **Project, editorial:** `tasks` (tasks the person may decide), `recently-edited` (newest edits; `types`, `limit`), `getting-started`, `publish-blockers`, `submissions` (new form submissions): the built-in dashboard in this order. `quick-links` (returns its links) is placed by a project admin; it is not on the built-in dashboard.
+- **Project, editorial:** `tasks` (tasks the person may decide), `recently-edited` (newest edits; `types`, `limit`, `by: "me"` for the documents the person edited last), `getting-started`, `publish-blockers`, `submissions` (new form submissions): the built-in dashboard in this order. `quick-links` (returns its links) is placed by a project admin; it is not on the built-in dashboard.
+- **Project, purpose widgets** (the templates place them; not on the built-in dashboard): `content-stats` (per type: documents, published, drafts, created in `period` with the change and 12 points), `upcoming` (scheduled publishes, releases and planned dates of the next 7 days; calendar module), `comments-for-you` (the person's unread mentions and replies; comments module), `site-status` (the websites, the last publish, the last deploy hook delivery for admins), `knowledge` (each knowledge base with entries and stale ones), `agent-activity` (background runs of `period`: done, failed, waiting, the last 3; the AI spend for admins).
 - **Project, generic** (placed by a project admin, any number of times):
   - `view { view }`: a shared saved view's rows in its layout.
   - `query { view, display, limit, by }`: a saved view as a number (`total`), a list, a table, or a chart counted per value of a field.
@@ -36,6 +37,14 @@ First check `dashboard.owner` in `get_dashboard`. While it is `code`, the site's
 - Prefer changing the code: `call_api GET /v1/dashboards/project/<id>/definition/code` (needs `schema:write`) returns the definition as a `separe.dashboard.ts` module for the developer or their coding agent.
 - Hand it to live editing only when the user asks: `update_settings { section: "dashboard", value: { owner: "live" }, dryRun: true }`, then without `dryRun` (project admins; `PUT …/owner`). The definition stays. Tell the user that the next deploy from code stops with `dashboard_managed_live` until it runs with `--takeover`.
 
+Start from a template when the user wants a dashboard "for" something (a website, a workspace, a knowledge base, leads) or asks for a better one:
+
+1. `list_dashboard_templates`: the project's `purposes` (computed from its facts, never stored) and each template built for it, with `recommended`, its sections and what it `skipped` and why. Tell the user which one is suggested and what it leaves out.
+2. `apply_dashboard_template { template, mode: "replace" | "append", dryRun: true }`: show the user the `changes` ("adds 6 widgets, removes 3"), then run it without `dryRun` once they agree. `append` adds the template's sections below, without widgets already placed.
+3. On a dashboard managed in code it answers `409 dashboard_managed_in_code`: `call_api GET /v1/dashboards/project/<id>/templates/<template>/code` returns the template as `defineDashboard` code for the repository.
+
+To arrange it by hand:
+
 1. Read the definition: `get_settings { section: "dashboard" }` (or `call_api GET /v1/dashboards/project/<id>/definition`). Without a stored one it is the default, to start from.
 2. See what can be placed: `call_api GET /v1/dashboards/project/<id>/catalog`. Each widget has its `width`, whether it is `repeatable`, and its `settingsSchema`.
 3. Send the whole definition with a dry run first: `update_settings { section: "dashboard", value: { sections: [...] }, dryRun: true }`, then without `dryRun`. That is `PUT …/definition`.
@@ -57,7 +66,7 @@ A definition looks like this:
 The limits:
 
 - 1 to 12 sections, at most 24 widgets in a section and 48 in all.
-- `width` is 3 to 12.
+- `width` is 3 to 12. A `view` widget of a board, calendar or timeline is widened to at least 8.
 - Titles are at most 80 characters.
 - A widget that is not `repeatable` is placed once.
 - Keys you leave out are assigned (`s1`, `w1`).
@@ -71,5 +80,7 @@ The limits:
 - `403 dashboard_widget_hidden`: the widget needs a permission, a module or a plugin the caller does not have here. Explain which; do not look for a workaround.
 - `403` on the definition: arranging the dashboard needs `admin` on the project.
 - `409 dashboard_managed_in_code`: the dashboard is deployed from code. Change the code (`call_api GET …/definition/code` returns it), or hand it to live editing with `value: { owner: "live" }` when the user asks.
+- `404 unknown_dashboard_template`: no such template; the hint lists them.
+- `400 template_not_applicable`: the template places nothing here, or `append` would add nothing new. Pick another template.
 - `404 not_found` on an organization's or the instance's definition: those dashboards are fixed.
 - `403 forbidden`: the instance dashboard is the superadmin's.

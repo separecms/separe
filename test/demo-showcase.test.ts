@@ -864,10 +864,10 @@ test('TES-725: the project dashboard is arranged: Today, Blog and Site health, w
   assert.deepEqual([v.dashboard.owner, v.dashboard.editable], ['code', false])
   assert.deepEqual(v.sections.map((s) => s.title), ['Today', 'Blog', 'Site health'])
   const blog = v.sections[1].widgets.map((w) => `${w.id}:${w.width}`)
-  assert.deepEqual(blog, ['query:3', 'query:3', 'query:6', 'query:6', 'query:6', 'view:12'])
-  for (const id of ['getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility']) assert.ok(v.widgets.some((w) => w.id === id), id)
+  assert.deepEqual(blog, ['content-stats:12', 'query:3', 'query:3', 'query:6', 'query:6', 'query:6', 'view:12'])
+  for (const id of ['getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility', 'content-stats', 'upcoming', 'comments-for-you', 'site-status', 'agent-activity', 'knowledge']) assert.ok(v.widgets.some((w) => w.id === id), id)
   // TES-801: Today is editor first, and Quick links are off (the edit mode adds them).
-  assert.deepEqual(v.sections[0].widgets.map((w) => w.id), ['tasks', 'recently-edited', 'text', 'submissions', 'getting-started', 'publish-blockers'])
+  assert.deepEqual(v.sections[0].widgets.map((w) => w.id), ['tasks', 'recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'getting-started', 'publish-blockers'])
   assert.ok(!v.widgets.some((w) => w.id === 'quick-links'))
   // The stored definition passes the same checks an admin's save does (every view it names exists and is shared).
   assert.doesNotThrow(() => svc.checkDefinition(place, { sections: v.sections.map((s) => ({ key: s.key, title: s.title, widgets: s.widgets.map((w) => ({ key: w.key, widget: w.id, width: w.width, ...(w.itemTitle ? { title: w.itemTitle } : {}), settings: w.settings })) })) }))
@@ -882,6 +882,14 @@ test('TES-725: the project dashboard is arranged: Today, Blog and Site health, w
   const calendar = await svc.data(place, 'view', item('calendar').settings) as { data: { view: { kind: string } } }
   assert.equal(calendar.data.view.kind, 'calendar')
   assert.match((await svc.data(place, 'text', item('note').settings) as { data: { text: string } }).data.text, /This week/)
+  // TES-817: the purpose widgets read the demo: posts, authors and categories at a glance, the knowledge bases.
+  const stats = await svc.data(place, 'content-stats', item('stats').settings) as { data: { types: { type: string; total: number }[] } }
+  assert.deepEqual(stats.data.types.map((t) => t.type), ['post', 'author', 'category'])
+  assert.ok(stats.data.types[0].total >= 5)
+  const kb = await svc.data(place, 'knowledge', {}) as { data: { bases: unknown[] } }
+  assert.ok(kb.data.bases.length >= 1, 'the demo has a knowledge base')
+  // TES-817: the demo project's purpose is a website (sites, public posts with a slug, the SEO plugins, webhooks).
+  assert.equal(svc.templates(place).purposes.primary, 'website')
   // The demo server runs without the example plugins: their widget is not there.
   assert.ok(!v.widgets.some((w) => w.id === 'reading-time.longest-reads'))
   // An editor (Mira) sees Today and Blog, and none of the technical widgets.

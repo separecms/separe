@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-14
 ---
 
 # MCP tools reference
@@ -133,7 +133,7 @@ Load a toolset to list these tools, or call them by name. A tool of an optional 
 - **`forms`**: `add_submission_note`, `create_form`, `get_form`, `list_submissions`, `send_test_submission`, `update_form`, `update_submission_status`.
 - **`automations`**: `cancel_automation_run`, `get_automation`, `get_automation_run`, `list_automation_runs`, `list_automation_step_types`, `list_automations`, `retry_automation_run`, `rotate_automation_hook_key`, `run_automation`, `set_automation_enabled`, `test_automation`, `upsert_automation`.
 - **`email`**: `get_email_message`, `list_email_messages`, `send_test_email`, `set_email_suppression`.
-- **`analytics`**: `get_analytics_overview`, `get_analytics_usage`, `get_dashboard`, `get_widget_data`, `list_analytics_alerts`, `list_analytics_queries`, `list_analytics_requests`, `query_analytics`.
+- **`analytics`**: `apply_dashboard_template`, `get_analytics_overview`, `get_analytics_usage`, `get_dashboard`, `get_widget_data`, `list_analytics_alerts`, `list_analytics_queries`, `list_analytics_requests`, `list_dashboard_templates`, `query_analytics`.
 - **`ai`**: `add_ai_feedback`, `cancel_ai_run`, `delete_ai_action`, `delete_ai_agent`, `delete_ai_eval_case`, `delete_ai_instruction`, `delete_my_ai_preference`, `get_ai_eval_run`, `get_ai_usage`, `list_ai_actions`, `list_ai_agents`, `list_ai_calls`, `list_ai_eval_cases`, `list_ai_feedback`, `list_ai_instructions`, `list_ai_runs`, `list_my_ai_preferences`, `preview_ai_prompt`, `propose_instruction`, `revert_ai_run`, `run_agent_action`, `run_ai_action`, `run_ai_evals`, `set_ai_agents_paused`, `start_ai_run`, `test_ai`, `upsert_ai_action`, `upsert_ai_agent`, `upsert_ai_eval_case`, `upsert_ai_instruction`.
 - **`admin`**: `copy_dataset`, `create_snapshot`, `create_token`, `delete_dataset`, `delete_role`, `get_activity_event`, `get_firewall`, `get_plugin_settings`, `get_snapshot`, `import_project_settings`, `invite_members`, `list_activity`, `list_members`, `list_roles`, `list_snapshots`, `list_tokens`, `promote_dataset`, `prune_revisions`, `refresh_search_index`, `restore_snapshot`, `revoke_token`, `set_project_archived`, `test_firewall`, `update_dataset`, `update_firewall`, `update_members`, `update_plugin_settings`, `update_token`, `upsert_role`.
   Core tools in it: `update_settings`.

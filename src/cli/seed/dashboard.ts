@@ -1,12 +1,15 @@
 // TES-518, TES-640, TES-725: the Demo site's project dashboard (a stored definition, src/dashboards/definition.ts).
 // Three sections:
-//   Today       editor first (TES-801): tasks, the newest edits, a note for the team (Text) and submissions, then what
+//   Today       editor first (TES-801): tasks, the newest edits, a note for the team (Text), submissions, what is
+//               coming up in the calendar and the comments for you (TES-817), then what
 //               waits (the setup checklist and the documents that cannot be published, while they matter). No Quick
 //               links: they are off by default (the edit mode adds them)
-//   Blog        the posts' saved views (src/cli/seed/views.ts) as numbers, a chart and a list (Query), and the
+//   Blog        Content at a glance (posts, authors, categories: stat tiles with a curve, TES-817), the posts' saved
+//               views (src/cli/seed/views.ts) as numbers, a chart and a list (Query), and the
 //               publishing calendar in its own layout (View)
 //   Site health the API, the activity, health, backups and webhook deliveries (each for whom its permissions allow),
-//               then the built-in plugins' widgets (SEO score, search insights, AI visibility) where they run
+//               the website, the AI agents' runs (TES-817), then the built-in plugins' widgets (SEO score, search
+//               insights, AI visibility) where they run, and the knowledge bases (TES-817)
 // Every viewer sees only the widgets their role allows: an editor sees Today and Blog without the technical widgets.
 // TES-725 (0.135): the dashboard is defined in code, as the demo's schema and Structure are: examples/next-site's
 // separe.config.ts deploys the same definition (separe.dashboard.ts, test/demo-showcase.test.ts compares them), and
@@ -33,10 +36,13 @@ export const DEMO_DASHBOARD: DashboardDefinition = defineDashboard({
       widget('recently-edited', { key: 'recent', width: 6, settings: { limit: 6 } }),
       widget('text', { key: 'note', width: 6, title: 'Team note', settings: { text: DEMO_TEAM_NOTE } }),
       widget('submissions', { key: 'submissions', width: 6 }),
+      widget('upcoming', { key: 'upcoming', width: 6 }),
+      widget('comments-for-you', { key: 'comments', width: 6 }),
       widget('getting-started', { key: 'setup', width: 12 }),
       widget('publish-blockers', { key: 'blockers', width: 12 }),
     ], { key: 'today' }),
     section('Blog', [
+      widget('content-stats', { key: 'stats', width: 12, settings: { types: ['post', 'author', 'category'] } }),
       widget('query', { key: 'posts', width: 3, title: 'Posts', settings: { view: 'all-posts', display: 'number' } }),
       widget('query', { key: 'covers', width: 3, title: 'Posts with a cover', settings: { view: 'post-covers', display: 'number' } }),
       widget('query', { key: 'by-category', width: 6, title: 'Posts per category', settings: { view: 'posts-by-category', display: 'chart' } }),
@@ -50,9 +56,12 @@ export const DEMO_DASHBOARD: DashboardDefinition = defineDashboard({
       widget('health', { key: 'health', width: 6 }),
       widget('backups', { key: 'backups', width: 6 }),
       widget('webhook-deliveries', { key: 'deliveries', width: 6 }),
+      widget('site-status', { key: 'website', width: 6 }),
+      widget('agent-activity', { key: 'agents', width: 6 }),
       widget('seo.score', { key: 'seo', width: 6 }),
       widget('seo-insights.search', { key: 'search', width: 6 }),
       widget('geo.ai-visibility', { key: 'ai-visibility', width: 6 }),
+      widget('knowledge', { key: 'knowledge', width: 12 }),
     ], { key: 'site' }),
   ],
 })

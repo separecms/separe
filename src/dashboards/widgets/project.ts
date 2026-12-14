@@ -244,7 +244,9 @@ export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
       const span = PERIOD_MS[p] ?? PERIOD_MS['30d']
       const now = Date.now()
       const since = new Date(now - span).toISOString(), before = new Date(now - 2 * span).toISOString()
-      const types = readableTypes(ctx, s).filter((t) => !(t as { form?: unknown }).form).slice(0, STAT_TYPES)
+      const order = Array.isArray(s.types) ? s.types as string[] : []
+      const rank = (n: string) => (order.includes(n) ? order.indexOf(n) : order.length) // the tiles in the order of settings.types
+      const types = readableTypes(ctx, s).filter((t) => !(t as { form?: unknown }).form).sort((a, b) => rank(a.name) - rank(b.name)).slice(0, STAT_TYPES)
       const by = new Map(types.map((t) => [t.name, { type: t.name, title: t.title ?? t.name, ids: new Set<string>(), published: 0, drafts: 0, created: 0, createdBefore: 0, series: new Array<number>(SERIES).fill(0) }]))
       const raw = ctx.app.content.viewFor(c, 'raw')
       for (const row of by.values()) for (const d of raw.byType(row.type)) {
