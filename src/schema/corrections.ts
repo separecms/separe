@@ -15,11 +15,12 @@ import type { FieldDef, TypeDef } from './types.ts'
 import type { MetaIssue } from './fields/index.ts'
 import { isObj } from '../lib/json.ts'
 import { FIELD_NAME } from '../lib/names.ts'
+import { CORRECTIONS_FIELD, correctionsField, correctionsOption, isFormType as isForm } from './type-options.ts' // TES-750: Studio-safe
 import { newKey } from '../lib/ids.ts'
 import { SepareError } from '../lib/errors.ts'
 
-/** The name of the built-in field `options.corrections: true` adds. */
-export const CORRECTIONS_FIELD = 'corrections'
+export { CORRECTIONS_FIELD, correctionsField, correctionsOption }
+
 /** The `_type` of an item. */
 export const CORRECTION_TYPE = 'correction'
 /** The kinds of an item: a factual error fixed, new information added, or wording made clearer. */
@@ -29,22 +30,6 @@ export type CorrectionKind = (typeof CORRECTION_KINDS)[number]
 export const CORRECTION_TEXT_MAX = 500
 
 export interface Correction { _key: string; _type: typeof CORRECTION_TYPE; date: string; kind: CorrectionKind; text: string }
-
-const isForm = (t: { form?: unknown }) => t.form !== undefined && t.form !== null && t.form !== false
-
-/** The option in one shape (null when off or not a document type): the name of the built-in field. */
-export function correctionsOption(t: Pick<TypeDef, 'type' | 'options'> | undefined): { field: string } | null {
-  const o = isObj(t?.options) ? t!.options!.corrections : undefined
-  if (t?.type !== 'document' || isForm(t as { form?: unknown }) || o === undefined || o === false || o === null) return null
-  if (o === true) return { field: CORRECTIONS_FIELD }
-  if (!isObj(o)) return null
-  return { field: typeof o.field === 'string' && FIELD_NAME.test(o.field) ? o.field : CORRECTIONS_FIELD }
-}
-
-/** The corrections field of a type (expanded or as written), or null when the type keeps no log. */
-export function correctionsField(t: TypeDef | undefined): string | null {
-  return correctionsOption(t)?.field ?? null
-}
 
 /** The built-in field: newest first, one note per item. */
 function builtInField(name: string, group: string | undefined): FieldDef {

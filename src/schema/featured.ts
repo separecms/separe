@@ -9,32 +9,11 @@
 import type { FieldDef, TypeDef } from './types.ts'
 import type { MetaIssue } from './fields/index.ts'
 import { isObj } from '../lib/json.ts'
+import { FEATURED_IMAGE_FIELD, featuredImageField, featuredImageOption } from './type-options.ts' // TES-750: Studio-safe
 
-/** The name of the built-in field `featuredImage: true` adds. */
-export const FEATURED_IMAGE_FIELD = 'featuredImage'
+export { FEATURED_IMAGE_FIELD, featuredImageField, featuredImageOption }
+
 const KEYS = new Set(['field', 'required', 'title'])
-
-/** The option in one shape (null when off): the field it names, whether it is built in, `required` and `title`. */
-export function featuredImageOption(t: Pick<TypeDef, 'featuredImage' | 'type'> | undefined): { field: string; builtIn: boolean; required: boolean; title?: string } | null {
-  const o = t?.featuredImage as unknown
-  if (t?.type !== 'document' || o === undefined || o === false || o === null) return null
-  if (o === true) return { field: FEATURED_IMAGE_FIELD, builtIn: true, required: false }
-  if (typeof o === 'string') return o ? { field: o, builtIn: false, required: false } : null
-  if (!isObj(o)) return null
-  const field = typeof o.field === 'string' && o.field ? o.field : null
-  return { field: field ?? FEATURED_IMAGE_FIELD, builtIn: !field, required: o.required === true, ...(typeof o.title === 'string' && o.title ? { title: o.title } : {}) }
-}
-
-/**
- * The featured image field of a type (expanded or as written): its name, or null when the type has none or the named
- * field is not a top-level image field.
- */
-export function featuredImageField(t: TypeDef | undefined): string | null {
-  const o = featuredImageOption(t)
-  if (!o) return null
-  if (o.builtIn) return o.field
-  return (t?.fields ?? []).some((f) => f?.name === o.field && f.type === 'image' && !f.localized) ? o.field : null
-}
 
 /** The built-in field `featuredImage: true` adds. */
 function builtInField(o: { required: boolean; title?: string }): FieldDef {

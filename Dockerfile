@@ -39,6 +39,10 @@ COPY src/editor/expand.ts /app/src/editor/expand.ts
 COPY src/schema/type-editor.ts /app/src/schema/type-editor.ts
 # TES-758: the type builder counts its changes with the save review's comparison.
 COPY src/schema/diff-type.ts /app/src/schema/diff-type.ts
+# TES-750: the type builder reads Required, the featured image and the corrections log by the server's own rules.
+COPY src/schema/rules.ts /app/src/schema/rules.ts
+COPY src/schema/type-options.ts /app/src/schema/type-options.ts
+COPY src/lib/names.ts /app/src/lib/names.ts
 COPY src/schema/pagebuilder.ts /app/src/schema/pagebuilder.ts
 COPY src/content/pt-diff.ts /app/src/content/pt-diff.ts
 COPY src/schema/code.ts /app/src/schema/code.ts

@@ -123,6 +123,7 @@ test('separe doctor (remote): health, versions, project and a query against a se
     const ok = await runRemoteDoctor({ url: 'http://cms.test', project: h.pid, token: await h.token(['content:read']) }, { fetch, cwd, env: {} })
     assert.deepEqual(ok.checks.map((c) => [c.id, c.status]), [['config', 'skip'], ['server', 'ok'], ['version', 'ok'], ['project', 'ok'], ['query', 'ok'], ['project_host', 'skip']]) // TES-417: no base domain on this server
     assert.equal(ok.ok, true)
+    assert.deepEqual(ok.checks.map((c) => c.area), ['configuration', 'network', 'version', 'configuration', 'database', 'network']) // TES-750: grouped like the server's own doctor
     // The engine from /healthz's `database` (0.87 dropped `mode`): never "? mode".
     assert.match(ok.checks.find((c) => c.id === 'server')!.message, /^http:\/\/cms\.test \(Separe \d+\.\d+\.\d+[^,]*, (SQLite|PostgreSQL) database\)$/)
     assert.match(ok.checks.find((c) => c.id === 'query')!.message, /^production: \d+ published documents?$/)

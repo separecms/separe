@@ -466,6 +466,9 @@ test('changeCount: the builder counts the changes the save review lists', async 
   same(reorderField(base, key('body'), 0), 'another order')
   same(updateType(base, { title: 'Story', description: 'Long reads' }), 'two settings of the type')
   assert.equal(same(updateType(base, featuredPatch(saved, { choice: 'cover' })), 'a featured image field'), 1)
+  // TES-750: the corrections log by the server's own reading (src/schema/type-options.ts)
+  const { correctionsLogOf } = await import('../src/schema/type-editor.ts')
+  assert.deepEqual([correctionsLogOf({ options: { corrections: true } }), correctionsLogOf({ options: { corrections: { field: 'log' } } }), correctionsLogOf({ options: { corrections: { field: 'not a name' } } }), correctionsLogOf({ form: {}, options: { corrections: true } }), correctionsLogOf({})], ['corrections', 'log', 'corrections', null, null])
 
   // A new field's title gives a name that is free in its own list (never another field's).
   const list = base.def.fields

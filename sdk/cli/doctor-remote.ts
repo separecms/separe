@@ -6,7 +6,7 @@
 //   separe doctor [--url <server>] [--project <id>] [--token <token>] [--dataset <name>] [--json]
 // Exit code 1 when a check fails (with --strict also on warnings).
 import { parseArgs } from './args.ts'
-import type { CheckResult } from '../../src/setup/doctor.ts'
+import type { CheckResult, DoctorArea } from '../../src/setup/doctor-checks.ts'
 import { c, sym, out as ttyOut, setColor, pad, banner, printError, reflow, outWidth, tint, plural } from './tty.ts'
 import { str } from './args.ts'
 import { siteRemote, remoteJson, loadSiteConfig, type FetchLike } from './remote.ts'
@@ -25,10 +25,13 @@ export interface RemoteDoctorReport {
   checks: CheckResult[]
 }
 
+/** TES-750: each remote check's area, the ids the server's own doctor groups its checks by (DOCTOR_AREAS). */
+const REMOTE_AREAS: Record<string, DoctorArea> = { config: 'configuration', server: 'network', version: 'version', project: 'configuration', query: 'database', project_host: 'network' }
+
 /** The checks, in order: config, server, version, project, query, project_host. Each later one is skipped when its input is missing. */
 export async function runRemoteDoctor(values: Record<string, unknown>, deps: { fetch?: FetchLike; cwd?: string; env?: Record<string, string | undefined> } = {}): Promise<RemoteDoctorReport> {
   const checks: CheckResult[] = []
-  const add = (id: string, title: string, status: CheckResult['status'], message: string, hint?: string, details?: Record<string, unknown>) => { checks.push({ id, title, status, message, ...(hint ? { hint } : {}), ...(details ? { details } : {}) }) }
+  const add = (id: string, title: string, status: CheckResult['status'], message: string, hint?: string, details?: Record<string, unknown>) => { checks.push({ id, title, area: REMOTE_AREAS[id], status, message, ...(hint ? { hint } : {}), ...(details ? { details } : {}) }) }
 
   // 1. The site config: optional, but when it exists it must load (it names the server and the project).
   let cfg: Awaited<ReturnType<typeof loadSiteConfig>>
@@ -126,8 +129,18 @@ export async function remoteDoctorCli(argv: string[], deps: { fetch?: FetchLike;
   const report = await runRemoteDoctor(v, deps)
   const failed = report.summary.fail > 0 || (!!v.strict && report.summary.warn > 0)
   if (v.json) { console.log(JSON.stringify(report, null, 2)); return failed ? 1 : 0 }
+  const where = `remote${report.url ? ` · ${report.url}` : ''}`
+  printChecks(report, `doctor · ${where}`, `separe ${report.version} · ${where}`)
+  return failed ? 1 : 0
+}
+
+/**
+ * TES-750: a doctor report in the terminal, the same for `separe doctor` on a server (src/cli/doctor.ts) and the
+ * remote one: the banner, one line per check (the hint under it when it warns or fails), the summary.
+ */
+export function printChecks(report: { version: string; checks: CheckResult[]; summary: Record<CheckResult['status'], number> }, title: string, plain: string): void {
   out('')
-  out(banner(report.version, `doctor · remote${report.url ? ` · ${report.url}` : ''}`, { compact: true }) ?? `  ${c.bold('Separe doctor')} ${c.dim(`separe ${report.version} · remote${report.url ? ` · ${report.url}` : ''}`)}`)
+  out(banner(report.version, title, { compact: true }) ?? `  ${c.bold('Separe doctor')} ${c.dim(plain)}`)
   out('')
   const w = Math.max(...report.checks.map((x) => x.title.length))
   const icon = (s: CheckResult['status']) => (s === 'ok' ? sym.ok() : s === 'warn' ? sym.warn() : s === 'fail' ? sym.fail() : sym.skip())
@@ -141,5 +154,4 @@ export async function remoteDoctorCli(argv: string[], deps: { fetch?: FetchLike;
   out('')
   out(`  ${s.fail ? c.red(c.bold(`${s.fail} failed`)) : c.green(c.bold('No failures'))}${c.dim(` · ${s.ok} ok · ${s.warn} warning${s.warn === 1 ? '' : 's'} · ${s.skip} skipped`)}`)
   out('')
-  return failed ? 1 : 0
 }

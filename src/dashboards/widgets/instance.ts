@@ -13,6 +13,7 @@ import { storageStatus } from '../../store/backends.ts'
 import { storageBytes } from '../../organizations/usage.ts'
 import { checkForUpdates } from '../../updates/check.ts'
 import type { DashboardWidgetDef, WidgetContext } from '../types.ts'
+import { problemsOf, type CheckResult } from '../../setup/doctor-checks.ts' // TES-750: the short form of a check that warns or fails
 
 const admin = (a: { can(p: string): boolean }) => a.can('admin')
 
@@ -58,11 +59,8 @@ export const INSTANCE_WIDGETS: DashboardWidgetDef[] = [
     description: 'The server\'s quick checks (configuration, database, email transport, disk, backups, network exposure), without outbound calls or a scan of the content: how many pass and the ones that warn or fail, each with a hint. Server admin › Health (MCP get_instance_status) runs every check.',
     visible: admin,
     data: async (ctx) => {
-      const r = await ctx.call<{ ok: boolean; version: string; generatedAt: string; summary: Record<string, number>; checks?: Record<string, any>[] }>({ method: 'GET', path: '/v1/instance/doctor', query: { offline: '1', only: HEALTH_WIDGET_CHECKS.join(',') } })
-      const problems = (r.checks ?? []).filter((c) => c.status === 'fail' || c.status === 'warn')
-        .sort((a, b) => (a.status === b.status ? 0 : a.status === 'fail' ? -1 : 1))
-        .map((c) => ({ id: c.id, title: c.title, area: c.area ?? null, status: c.status, message: c.message, hint: c.hint ?? null, screen: c.screen ?? null }))
-      return { ok: r.ok, version: r.version, checkedAt: r.generatedAt, summary: r.summary, problems }
+      const r = await ctx.call<{ ok: boolean; version: string; generatedAt: string; summary: Record<string, number>; checks?: CheckResult[] }>({ method: 'GET', path: '/v1/instance/doctor', query: { offline: '1', only: HEALTH_WIDGET_CHECKS.join(',') } })
+      return { ok: r.ok, version: r.version, checkedAt: r.generatedAt, summary: r.summary, problems: problemsOf(r.checks ?? []) }
     },
   },
   {

@@ -2,14 +2,11 @@
 //   separe doctor [--json] [--offline] [--strict] [--send-test you@example.com] [--only db,email]
 // Exit code 1 when a check fails (with --strict also on warnings). Reference: docs/reference/cli/server.md#doctor.
 import { parseArgs } from '../../sdk/cli/args.ts'
-import { runDoctor, DOCTOR_CHECKS, type CheckResult } from '../setup/doctor.ts'
-import { c, sym, out as ttyOut, setColor, pad, banner, printError, CliError, reflow, outWidth, tint } from '../../sdk/cli/tty.ts'
+import { runDoctor, DOCTOR_CHECKS } from '../setup/doctor.ts'
+import { setColor, printError, CliError } from '../../sdk/cli/tty.ts'
 import { isEmail } from '../email/mailer.ts'
-import { remoteDoctorCli } from '../../sdk/cli/doctor-remote.ts'
+import { printChecks, remoteDoctorCli } from '../../sdk/cli/doctor-remote.ts'
 import { helpText } from './help.ts'
-
-/** TES-811: URLs in the brand colour (the lines are wrapped where they are printed). */
-const out = (line = '') => ttyOut(tint(line))
 
 export async function doctorCli(argv: string[]): Promise<number> {
   // AA: with --url, the client CLI's doctor (sdk/cli/doctor-remote.ts): the way from this machine to that server.
@@ -31,20 +28,6 @@ export async function doctorCli(argv: string[]): Promise<number> {
   const report = await runDoctor({ where: 'cli', offline: !!v.offline, sendTest, only })
   const failed = report.summary.fail > 0 || (!!v.strict && report.summary.warn > 0)
   if (v.json) { console.log(JSON.stringify(report, null, 2)); return failed ? 1 : 0 }
-  out('')
-  out(banner(report.version, 'doctor', { compact: true }) ?? `  ${c.bold('Separe doctor')} ${c.dim(report.version)}`)
-  out('')
-  const w = Math.max(...report.checks.map((x) => x.title.length))
-  const icon = (s: CheckResult['status']) => (s === 'ok' ? sym.ok() : s === 'warn' ? sym.warn() : s === 'fail' ? sym.fail() : sym.skip())
-  for (const ch of report.checks) {
-    const msg = ch.status === 'fail' ? c.red(ch.message) : ch.status === 'warn' ? c.yellow(ch.message) : ch.status === 'skip' ? c.dim(ch.message) : ch.message
-    // TES-811: wrapped to the terminal, the message and the hint under the message column
-    out(reflow(`  ${icon(ch.status)} ${pad(c.bold(ch.title), w)}  ${msg}`, outWidth()))
-    if (ch.hint && (ch.status === 'warn' || ch.status === 'fail')) out(reflow(`    ${' '.repeat(w)}  ${c.dim('→ ' + ch.hint)}`, outWidth()))
-  }
-  const s = report.summary
-  out('')
-  out(`  ${s.fail ? c.red(c.bold(`${s.fail} failed`)) : c.green(c.bold('No failures'))}${c.dim(` · ${s.ok} ok · ${s.warn} warning${s.warn === 1 ? '' : 's'} · ${s.skip} skipped`)}`)
-  out('')
+  printChecks(report, 'doctor', report.version)
   return failed ? 1 : 0
 }

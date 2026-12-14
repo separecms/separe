@@ -3,7 +3,7 @@
 // get_schema { format: "json-schema" }. Sugar field types are expanded first (like typegen), so the schema
 // describes what is stored and returned by queries. It is descriptive: Separe's own validator stays the authority
 // (custom rules, uniqueness, reference targets and conditional fields are not expressed here).
-import type { FieldDef, MemberDef, Rule, SchemaDefinition, TypeDef } from './types.ts'
+import type { FieldDef, MemberDef, SchemaDefinition, TypeDef } from './types.ts'
 import { GEOJSON_SCHEMA, GEOJSON_TYPES, geometryOf } from './fields/shared/geometry.ts' // TES-385
 import { expandSchema, getFieldType } from './fields/index.ts'
 import { setting } from './fields/registry.ts'
@@ -15,15 +15,12 @@ import { isCondition } from './fields/shared/conditions.ts'
 import { COUNTRY_CODES } from '../../sdk/countries.js'
 import { SepareError } from '../lib/errors.ts'
 import { embargoField } from '../content/embargo.ts' // TES-559
+import { isRequired, plainRules } from './rules.ts' // TES-750
 
 type JS = Record<string, unknown>
 const DRAFT = 'https://json-schema.org/draft/2020-12/schema'
 
-const rulesOf = (f: FieldDef | MemberDef): Rule[] => {
-  const v = f.validation
-  return (v == null ? [] : Array.isArray(v) ? v : [v]).filter((r): r is Rule => !!r && typeof r === 'object' && !('expr' in r) && !('plugin' in r))
-}
-const isRequired = (f: FieldDef | MemberDef) => rulesOf(f).some((r) => r.required === true && (r.level ?? 'error') === 'error')
+const rulesOf = plainRules
 const ruleNum = (f: FieldDef | MemberDef, k: 'min' | 'max' | 'length') => {
   for (const r of rulesOf(f)) if ((r.level ?? 'error') === 'error' && typeof r[k] === 'number') return r[k] as number
   return undefined

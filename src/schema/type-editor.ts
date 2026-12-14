@@ -13,7 +13,11 @@
 import { FIELD_NAME_RE, TYPE_NAME_RE, camelName, kindChangeProblem, kindOfType, titleFromName, type TypeKind } from './builder.ts'
 import { REFERENCE_MAX_DEFAULT } from '../../sdk/forms.js' // TES-686: a form's reference field (Studio-safe, like ./builder.ts)
 import { authorshipCandidates, automaticAuthorship, checkBylineOption, type AuthorshipKind } from './byline.ts' // TES-688: Studio-safe, the server's own resolution
-import type { TypeDef } from './types.ts'
+import type { FieldDef, TypeDef } from './types.ts'
+import { isRequired as requiredRule } from './rules.ts' // TES-750: Studio-safe, the server's own rule
+import { correctionsOption, featuredImageField } from './type-options.ts' // TES-750: Studio-safe, the server's own resolution
+/** TES-750: JSON with sorted keys, the server's own (the type builder compares a draft with the saved type by it). */
+export { stableStringify } from '../lib/json.ts'
 import { diffType } from './diff-type.ts' // TES-758: Studio-safe, the save review's own rules
 
 export { camelName, titleFromName }
@@ -378,13 +382,8 @@ export function changeCount(saved: Json | null, now: Json): number {
   return diffType(typed(saved), typed(now), [], { featuredImageField: (t) => featuredFieldOf(t as unknown as Json), correctionsField: (t) => correctionsLogOf(t as unknown as Json) }).length
 }
 
-/** The featured image's field (the built-in one is `featuredImage`), or null: ./featured.ts in words the Studio can import. */
-const featuredFieldOf = (t: Json): string | null => {
-  const c = featuredOf(t).choice
-  if (c === 'none') return null
-  if (c === 'builtin') return 'featuredImage'
-  return (Array.isArray(t.fields) ? (t.fields as Json[]) : []).some((f) => f.name === c && f.type === 'image') ? c : null
-}
+/** The featured image's field, by the server's own resolution (./featured.ts). */
+const featuredFieldOf = (t: Json): string | null => featuredImageField({ type: 'document', ...t } as unknown as TypeDef)
 
 const change = (d: Draft, fn: (next: Draft) => void): Draft => { const next = clone(d); fn(next); return next }
 
@@ -611,7 +610,8 @@ export function withRule(f: Json, key: string, value: unknown): unknown {
   return empty ? undefined : next
 }
 
-export const isRequired = (f: Json): boolean => ruleOf(f).required === true
+/** Required at the error level, by the rule the save review and publishing use (./rules.ts, TES-750). */
+export const isRequired = (f: Json): boolean => requiredRule(f as Pick<FieldDef, 'validation'>)
 
 /** TES-517 C8: `hidden`, `readOnly` or a `required` rule is a condition (not just true). */
 export const isConditional = (f: Json): boolean => isObj(f.hidden) || isObj(f.readOnly) || isObj(ruleOf(f).required)
@@ -986,9 +986,7 @@ export function commentsPatch(t: Json, on: boolean): Json {
 
 /** TES-567: the name of the built-in corrections log field (`options.corrections`), or null when the type keeps none. */
 export function correctionsLogOf(t: Json): string | null {
-  const o = isObj(t.options) ? t.options.corrections : undefined
-  if (o === true) return 'corrections'
-  return isObj(o) ? (typeof o.field === 'string' && o.field ? o.field : 'corrections') : null
+  return correctionsOption({ type: 'document', ...t } as unknown as TypeDef)?.field ?? null // TES-750: the server's own reading
 }
 /** On stores `options.corrections: true` (a field name set before is kept); off removes the option. */
 export function correctionsLogPatch(t: Json, on: boolean): Json {

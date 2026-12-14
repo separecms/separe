@@ -22,6 +22,7 @@ import { currentRequest } from '../identity/request.ts'
 import { deviceOf } from '../identity/device.ts'
 import { geoip } from '../firewall/geoip.ts'
 import { digestSchedule } from './notifications.ts'
+import { utcSecond, zonedSecond } from '../lib/time-zone.ts' // TES-750: one UTC and wall-clock format
 
 export type { EmailDetail }
 
@@ -51,15 +52,9 @@ export interface DetailFacts {
 
 /** "2026-12-01 14:03:12 UTC", or "2026-12-01 15:03:12 Europe/Bratislava (2026-12-01 14:03:12 UTC)". */
 export function whenText(at: number, timeZone?: string | null): string {
-  const d = new Date(at)
-  const iso = d.toISOString()
-  const utc = `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`
+  const utc = utcSecond(new Date(at).toISOString())
   if (!timeZone || timeZone === 'UTC' || timeZone === 'Etc/UTC') return utc
-  try {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      .formatToParts(d).map((x) => [x.type, x.value]))
-    return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second} ${timeZone} (${utc})`
-  } catch { return utc }
+  try { return `${zonedSecond(at, timeZone)} ${timeZone} (${utc})` } catch { return utc }
 }
 
 /** "Firefox on macOS", "Safari on iOS (phone)", "Unknown browser"; null without a user agent. */

@@ -2,22 +2,19 @@
 // schema-wide part (types added and removed, the expansion of built-in fields) is ./diff.ts.
 // TES-758: Studio-safe (types, JSON helpers and the page builder's member metadata only), so the type builder counts
 // its unsaved changes with the same rules the save review lists them with (@separecms/type-editor changeCount).
-import type { FieldDef, MemberDef, Rule, TypeDef } from './types.ts'
+import type { FieldDef, MemberDef, TypeDef } from './types.ts'
 import { diffMemberMeta } from './pagebuilder.ts'
 import { stableStringify } from '../lib/json.ts'
+import { isRequired, plainRules } from './rules.ts' // TES-750
 
 export interface SchemaChange { kind: string; path: string; breaking: boolean }
 
-const ruleList = (f: FieldDef | MemberDef): Rule[] => {
-  const v = f.validation
-  return (v == null ? [] : Array.isArray(v) ? v : [v]).filter((r): r is Rule => !('expr' in r) && !('plugin' in r))
-}
+const ruleList = plainRules
 // WS-A: plugin validator rules ({ plugin: "<name>.<fn>" }).
 const pluginRules = (f: FieldDef | MemberDef) => {
   const v = f.validation
   return (v == null ? [] : Array.isArray(v) ? v : [v]).filter((r) => 'plugin' in r) as { plugin: string; level?: string }[]
 }
-const isRequired = (f: FieldDef | MemberDef) => ruleList(f).some((r) => r.required === true && (r.level ?? 'error') === 'error')
 const num = (f: FieldDef | MemberDef, k: 'min' | 'max') => {
   const vals = ruleList(f).filter((r) => (r.level ?? 'error') === 'error' && r[k] !== undefined).map((r) => Number(r[k]))
   return vals.length ? (k === 'min' ? Math.max(...vals) : Math.min(...vals)) : undefined

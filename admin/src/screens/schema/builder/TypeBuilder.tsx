@@ -17,7 +17,7 @@ import { ArrowLeft, ChevronDown, ChevronRight, CircleAlert, Code2, DatabaseZap, 
 import { toast } from 'sonner'
 import {
   acceptProposed, addField, addSection, allFields, applyRename, asDraftField, changeCount, contextOf, discardProposed, draftIssues, duplicateField, fieldsOf, findField, historyOf, historyPush, historyRedo,
-  historyUndo, markSaved, mergeTypes, moveFieldTo, newField, openDraft, openDraftOver, paletteFor, proposedCount, removeField, removeSection, renamePath, replaceField, toTypeDef, uniqueName, updateField,
+  historyUndo, markSaved, mergeTypes, moveFieldTo, newField, openDraft, openDraftOver, paletteFor, proposedCount, removeField, removeSection, renamePath, replaceField, stableStringify, toTypeDef, uniqueName, updateField,
   updateSection, updateType, type Draft, type History, type Json, type PaletteItem,
 } from '@separecms/type-editor'
 import { typeToCode } from '@separecms/schema-builder'
@@ -49,7 +49,7 @@ import { FormPreview } from './FormPreview'
 import { AiDialog, RemoveDialog, RenameDialog, type TypeProposal } from './dialogs'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 
-const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x))
+const stable = (v: unknown): string => stableStringify(v)
 const MERGE_MS = 1500
 const OVERLAY = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox], [data-radix-popper-content-wrapper]'
 type View = 'build' | 'settings' | 'preview' | 'code' | 'data'

@@ -189,6 +189,9 @@ test('rules in plain words keep the other rules', () => {
   assert.deepEqual(ruleOf(warn), {}, 'a warning rule is not the plain rule')
   warn.validation = withRule(warn, 'required', true)
   assert.deepEqual(warn.validation, [{ max: 60, level: 'warning' }, { required: true }])
+  // TES-750: Required by the server's own rule (src/schema/rules.ts): a warning-level required only warns
+  assert.equal(isRequired({ name: 'r', type: 'string', validation: { required: true, level: 'warning' } }), false)
+  assert.equal(isRequired({ name: 'r', type: 'string', validation: [{ max: 3 }, { required: true }] }), true)
   assert.deepEqual(optionLines(POST.fields ? (POST.fields as Json[])[2] : {}), ['news', 'guide | Guide'])
   assert.deepEqual(linesToOptions(['news', ' guide | Guide ', '', 'x |']), ['news', { value: 'guide', title: 'Guide' }, 'x'])
   assert.deepEqual([conditionValue('true'), conditionValue('12'), conditionValue('news'), conditionValue('')], [true, 12, 'news', ''])

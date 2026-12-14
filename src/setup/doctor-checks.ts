@@ -34,6 +34,15 @@ export interface CheckResult {
   ms?: number
 }
 
+/** TES-750: a check that warns or fails, in the short form a card shows (the Server health widget). */
+export interface CheckProblem { id: string; title: string; area: DoctorArea | null; status: 'warn' | 'fail'; message: string; hint: string | null; screen: StudioLink | null }
+/** The checks that warn or fail, failures first, in the short form. */
+export function problemsOf(checks: readonly CheckResult[]): CheckProblem[] {
+  return checks.filter((c): c is CheckResult & { status: 'warn' | 'fail' } => c.status === 'fail' || c.status === 'warn')
+    .sort((a, b) => (a.status === b.status ? 0 : a.status === 'fail' ? -1 : 1))
+    .map((c) => ({ id: c.id, title: c.title, area: c.area ?? null, status: c.status, message: c.message, hint: c.hint ?? null, screen: c.screen ?? null }))
+}
+
 /** The areas of the server, in the order Server admin › Health lists them. Stable ids. */
 export const AREA_TITLES = {
   configuration: 'Configuration', security: 'Security', database: 'Database', storage: 'Storage', email: 'Email', ai: 'AI',

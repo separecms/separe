@@ -6,6 +6,14 @@
  * shows carries no time of its own (TES-821): the time is data, and the Studio formats it in the reader's zone.
  */
 export const utcMinute = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
+/** The same to the second: "2026-12-17 12:02:09 UTC" (an email's Details block, TES-750). */
+export const utcSecond = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`
+/** An instant as wall-clock text in a zone, to the second: "2026-12-17 13:02:09" (with localParts). */
+export function zonedSecond(t: number, tz: string): string {
+  const p = localParts(t, tz)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${p.year}-${two(p.month)}-${two(p.day)} ${two(p.hour)}:${two(p.minute)}:${two(p.second)}`
+}
 
 /**
  * TES-821: the locale of the dates on a page the server renders for a browser (the preview page), picked as the Studio

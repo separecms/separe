@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # CLI: setting up and running a server
@@ -155,6 +155,8 @@ The checks, in order. A later one is skipped when an earlier one has nothing to 
 4. **Project**: the project exists and the token may read it (`GET /v1/projects/:id/schema`).
 5. **Query**: `count(*)` on the dataset with the published perspective, as a website would.
 6. **Project host**: when the server has a base domain, the same query through the [project host](../../self-hosting/project-hosts.md). A failure is a warning.
+
+The `--json` report has the shape of the server's own report, `area` included: Site config and Project are `configuration`, Server and Project host `network`, Versions `version` and Query `database`.
 
 Flags:
 
