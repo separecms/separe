@@ -70,7 +70,7 @@ export class TemplateBuilder {
   }
 
   /** Leave a widget out (a requirement the facts show fails before the widget is even asked). */
-  skip(widget: string, reason: string) { this.skipped.push({ widget, title: this.#f.title(widget), reason }) }
+  skip(widget: string, reason: string) { const t = this.#f.title(widget); this.skipped.push({ widget, title: t === widget ? PLUGIN_WIDGET_TITLES[widget] ?? widget : t, reason }) }
 
   /** A section of widgets; the ones that cannot be placed are skipped, a section left empty is dropped. */
   section(key: string, title: string | undefined, places: (Place | null)[]) {
@@ -84,6 +84,9 @@ export class TemplateBuilder {
     if (widgets.length) this.sections.push({ key: this.#key(key), ...(title ? { title } : {}), widgets })
   }
 }
+
+/** The titles of the built-in plugins' widgets, for a template that leaves one out while its plugin is off. */
+const PLUGIN_WIDGET_TITLES: Record<string, string> = { 'seo.score': 'SEO score', 'seo-insights.search': 'Search insights', 'geo.ai-visibility': 'AI visibility' }
 
 const REASONS: Record<string, string> = {
   knowledge: 'the Knowledge module is off, or the project has no knowledge base',
@@ -188,7 +191,8 @@ export function buildRecommended(f: TemplateFacts): BuiltTemplate & { template: 
 
 /**
  * `extra`'s sections after `base`'s, without the widgets `base` already places (the same non-repeatable widget, or the
- * same widget with the same settings); keys that clash get `-2`, `-3`. Sections left empty are dropped. `repeatable`
+ * same widget with the same settings); keys that clash get `-2`, `-3`. Sections left empty are dropped, and a section
+ * whose title `base` already has adds its widgets to that one. `repeatable`
  * says which widgets may be placed twice (the catalogue's flag).
  */
 export function appendSections(base: DashboardDefinition, extra: DashboardDefinition, repeatable: (widget: string) => boolean): DashboardDefinition {
@@ -196,10 +200,15 @@ export function appendSections(base: DashboardDefinition, extra: DashboardDefini
   const placed = base.sections.flatMap((s) => s.widgets)
   const free = (k: string) => { let n = k; for (let i = 2; keys.has(n); i++) n = `${k.slice(0, 36)}-${i}`; keys.add(n); return n }
   const same = (a: DashboardItem, x: DashboardItem) => a.widget === x.widget && (!repeatable(x.widget) || stableStringify(a.settings ?? {}) === stableStringify(x.settings ?? {}))
-  const added: DashboardSection[] = []
+  const sections: DashboardSection[] = base.sections.map((s) => ({ ...s, widgets: [...s.widgets] }))
+  const titled = (t: string | undefined) => (t ? sections.find((s) => s.title?.toLowerCase() === t.toLowerCase()) : undefined)
   for (const s of extra.sections) {
     const widgets = s.widgets.filter((x) => !placed.some((a) => same(a, x))).map((x) => { const item = { ...x, key: free(x.key) }; placed.push(item); return item })
-    if (widgets.length) added.push({ key: free(s.key), ...(s.title ? { title: s.title } : {}), widgets })
+    if (!widgets.length) continue
+    // TES-817: a section of the same title (two purposes' "Today") takes the widgets instead of a second one
+    const into = titled(s.title)
+    if (into) into.widgets.push(...widgets)
+    else sections.push({ key: free(s.key), ...(s.title ? { title: s.title } : {}), widgets })
   }
-  return { sections: [...base.sections, ...added] }
+  return { sections }
 }

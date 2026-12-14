@@ -80,7 +80,7 @@ export function TemplateGallery({ open, onOpenChange, dirty, onApplied }: {
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-2xl" data-testid="dashboard-templates">
+        <SheetContent side="right" className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl" data-testid="dashboard-templates">
           <SheetHeader className="border-b">
             <SheetTitle>Start from a template</SheetTitle>
             <SheetDescription>
@@ -138,7 +138,7 @@ function TemplateCard({ t, titleOf, code, busy, includes, onReplace, onAppend, o
       <div className="flex flex-wrap items-center gap-2">
         <h3 id={heading} className="text-sm font-semibold">{t.title}</h3>
         {t.recommended && <Badge data-testid="dashboard-template-suggested">Suggested</Badge>}
-        {includes.length > 0 && <span className="text-xs text-muted-foreground">with {includes.join(' and ')}</span>}
+        {includes.length > 0 && <span className="text-xs text-muted-foreground">with {new Intl.ListFormat('en', { type: 'conjunction' }).format(includes)}</span>}
       </div>
       <p className="text-sm text-muted-foreground">{t.description}</p>
       <Miniature t={t} titleOf={titleOf} />

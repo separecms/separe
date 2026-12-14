@@ -417,7 +417,7 @@ GET  /v1/dashboards/project/:projectId/templates/:template/code
   "dashboard": { "scope": "project", "id": "p1", "custom": false, "owner": "live", "editable": true },
   "purposes": {
     "primary": "website",
-    "purposes": [{ "id": "website", "score": 5, "signals": ["sites", "public pages with a slug", "seo plugin", "analytics", "webhooks"] }]
+    "purposes": [{ "id": "website", "score": 5, "signals": ["sites", "public pages with a slug", "SEO plugin", "analytics", "webhooks"] }]
   },
   "templates": [{
     "id": "website", "title": "Website", "description": "…", "purposes": ["website"],
@@ -433,7 +433,7 @@ GET  /v1/dashboards/project/:projectId/templates/:template/code
 - **`recommended`**: the primary purpose's template. `includes` names the other purposes whose sections it stacks below, without placing a widget twice. A project nobody arranged shows this template as its dashboard.
 - **`applicable`**: it places at least one widget here.
 
-`POST …/apply` takes `{ "mode": "replace" | "append", "dryRun"?: true }` (`dryRun` also in the query). `replace` makes the template the dashboard; `append` adds its sections below the current ones, without the widgets already placed. The answer is the saved definition with `{ template, mode, changes, skipped }`; `changes` lists each `section_added`, `widget_added`, `widget_removed`, `widget_changed` and `widget_moved`. A dry run saves nothing. The activity log records `dashboard.updated`.
+`POST …/apply` takes `{ "mode": "replace" | "append", "dryRun"?: true }` (`dryRun` also in the query). `replace` makes the template the dashboard; `append` adds its sections below the current ones, without the widgets already placed; a section whose title the dashboard already has takes the new widgets. The answer is the saved definition with `{ template, mode, changes, skipped }`; `changes` lists each `section_added`, `widget_added`, `widget_removed`, `widget_changed` and `widget_moved`. A dry run saves nothing. The activity log records `dashboard.updated`.
 
 `GET …/templates/:template/code` (`schema:write`) returns the template as a `separe.dashboard.ts` module, for a dashboard [defined in code](#a-dashboard-defined-in-code).
 

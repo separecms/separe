@@ -735,7 +735,7 @@ export type Trend = 'good' | 'bad' | 'neutral'
  */
 export function StatTile(props: { label: ReactNode; value: ReactNode | undefined; change?: number | null; up?: Trend; hint?: ReactNode; series?: number[]; to?: string; className?: string; testId?: string }): ReactNode
 /** TES-817: stat tiles side by side with hairline dividers, wrapping on narrow cards (at most `columns`). */
-export function StatGrid(props: { children?: ReactNode; columns?: 2 | 3 | 4 | 6; className?: string }): ReactNode
+export function StatGrid(props: { children?: ReactNode; columns?: 1 | 2 | 3 | 4 | 6; className?: string }): ReactNode
 /** TES-817: a change as a percentage in its tone (nothing under half a percent). */
 export function ChangeBadge(props: { change: number | null | undefined; up?: Trend; className?: string }): ReactNode
 /** TES-817: a line of values scaled to its range, plain SVG; decorative unless it has a label. */

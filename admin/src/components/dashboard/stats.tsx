@@ -61,10 +61,17 @@ export function StatTile({ label, value, change, up = 'good', hint, series, to, 
     : <dl className={cls} data-testid={testId}>{body}</dl>
 }
 
-/** Tiles side by side with hairline dividers, as many columns as fit (at most `columns`), wrapping on narrow cards. */
-export function StatGrid({ children, columns = 3, className }: { children: ReactNode; columns?: 2 | 3 | 4 | 6; className?: string }) {
-  const cols = { 2: '@xs:grid-cols-2', 3: '@xs:grid-cols-2 @md:grid-cols-3', 4: '@xs:grid-cols-2 @lg:grid-cols-4', 6: '@xs:grid-cols-2 @md:grid-cols-3 @3xl:grid-cols-6' }[columns]
-  return <div className="@container"><div className={cn('grid grid-cols-1 gap-px bg-border [&>*]:bg-card', cols, className)}>{children}</div></div>
+/**
+ * Tiles side by side with hairline dividers, as many columns as fit (at most `columns`), wrapping on narrow cards. The
+ * dividers are each tile's right and bottom border, clipped at the grid's edge, so a short last row leaves no grey gap.
+ */
+export function StatGrid({ children, columns = 3, className }: { children: ReactNode; columns?: 1 | 2 | 3 | 4 | 6; className?: string }) {
+  const cols = { 1: '', 2: '@xs:grid-cols-2', 3: '@xs:grid-cols-2 @md:grid-cols-3', 4: '@xs:grid-cols-2 @lg:grid-cols-4', 6: '@xs:grid-cols-2 @md:grid-cols-3 @3xl:grid-cols-6' }[columns]
+  return (
+    <div className="@container overflow-hidden">
+      <div className={cn('-mr-px -mb-px grid grid-cols-1 [&>*]:border-r [&>*]:border-b [&>*]:border-border', cols, className)}>{children}</div>
+    </div>
+  )
 }
 
 /** Labelled bars against the largest value, with the value at the end; an optional link per row. */

@@ -25,7 +25,7 @@ test('purposes: computed from the facts; 2 points apply; knowledge and leads on 
   assert.deepEqual(scorePurposes(none), { primary: 'general', purposes: [] })
   assert.equal(scorePurposes({ ...none, publicSlugType: true }).primary, 'general', 'one point is not a purpose')
   const web = scorePurposes({ ...none, sites: true, publicSlugType: true, plugins: ['seo'], modules: ['analytics'], webhooks: 2 })
-  assert.deepEqual(web.purposes, [{ id: 'website', score: 5, signals: ['sites', 'public pages with a slug', 'seo plugin', 'analytics', 'webhooks'] }])
+  assert.deepEqual(web.purposes, [{ id: 'website', score: 5, signals: ['sites', 'public pages with a slug', 'SEO plugin', 'analytics', 'webhooks'] }])
   const work = scorePurposes({ ...none, pages: true, privateDataset: true, viewLayouts: ['board'] })
   assert.deepEqual([work.primary, work.purposes[0].score], ['workspace', 3])
   assert.equal(scorePurposes({ ...none, modules: ['knowledge'], knowledgeBases: 1 }).primary, 'knowledge')

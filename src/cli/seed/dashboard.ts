@@ -61,7 +61,7 @@ export const DEMO_DASHBOARD: DashboardDefinition = defineDashboard({
       widget('seo.score', { key: 'seo', width: 6 }),
       widget('seo-insights.search', { key: 'search', width: 6 }),
       widget('geo.ai-visibility', { key: 'ai-visibility', width: 6 }),
-      widget('knowledge', { key: 'knowledge', width: 12 }),
+      widget('knowledge', { key: 'knowledge', width: 6 }),
     ], { key: 'site' }),
   ],
 })

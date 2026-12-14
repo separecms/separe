@@ -31,7 +31,7 @@ export function ContentStatsWidget() {
       link={{ to: p.to('content'), label: 'Open content' }} loading={q.isLoading && 2} error={q.error} onRetry={() => q.refetch()}
       empty={d && !d.types.length && 'No document types you can read yet.'}>
       {d && (
-        <StatGrid columns={d.types.length >= 6 ? 6 : d.types.length >= 4 ? 4 : 3}>
+        <StatGrid columns={d.types.length >= 6 ? 6 : d.types.length >= 4 ? 4 : d.types.length === 1 ? 1 : d.types.length === 2 ? 2 : 3}>
           {d.types.map((t) => (
             <StatTile key={t.type} testId="dashboard-content-stat" to={p.to('content', t.type)} label={t.title} value={t.total.toLocaleString('en')}
               hint={`${t.published.toLocaleString('en')} published · ${t.drafts.toLocaleString('en')} drafts · ${t.created.toLocaleString('en')} new`}
@@ -152,7 +152,7 @@ export function KnowledgeWidget() {
       loading={q.isLoading && 2} error={q.error} onRetry={() => q.refetch()}
       empty={d && !d.bases.length && (p.can('admin') ? 'No knowledge base yet. Set one up in Knowledge › Settings: agents then read its entries.' : 'No knowledge base yet.')}>
       {d && !!d.bases.length && (
-        <StatGrid columns={d.bases.length >= 4 ? 4 : 3}>
+        <StatGrid columns={d.bases.length >= 4 ? 4 : d.bases.length === 1 ? 1 : d.bases.length === 2 ? 2 : 3}>
           {d.bases.map((b) => (
             <StatTile key={b.id} testId="dashboard-knowledge-base" to={p.to('knowledge')} label={b.name} value={b.entries === null ? '—' : b.entries.toLocaleString('en')}
               hint={b.entries === null ? 'You cannot read its dataset' : b.stale ? <span className="text-amber-700 dark:text-amber-400">{b.stale} stale: a source changed or is gone</span> : `entries · all current`} />
