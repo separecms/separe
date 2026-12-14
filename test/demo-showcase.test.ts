@@ -38,6 +38,8 @@ import { commentsEnabled } from '../src/schema/dates.ts'
 import { notes } from '../src/notes/service.ts' // TES-586
 import { discussions } from '../src/discussions/service.ts' // TES-585
 import { previewLinks } from '../src/preview-links/service.ts' // TES-561
+import { notifications } from '../src/notifications/service.ts' // TES-842
+import { secretKeyMaterial } from '../src/lib/secrets.ts'
 import { knowledgeBase } from '../src/knowledge/bases.ts' // TES-763
 import { knowledgeEntry, knowledgeOutline } from '../src/knowledge/service.ts'
 import { DEMO_KNOWLEDGE_BASE } from '../src/cli/seed/knowledge.ts'
@@ -312,6 +314,21 @@ test('feat/comment-attachments: rich demo threads: a selection, object blocks, a
   const waiting = comments(app).list(actx, { awaiting: 'me' }) as { threads: { documentId: string; waiting: { reason: string } }[] }
   assert.ok(waiting.threads.length >= 2, JSON.stringify(waiting).slice(0, 300))
   assert.deepEqual([...new Set(waiting.threads.map((t) => t.waiting.reason))].sort(), ['mention', 'reply'])
+})
+
+test('TES-842: notifications to channels: an email channel and the rule "Published posts to the team", off', () => {
+  assert.equal(moduleEnabled(app, 'notifications', pid), true, 'the seed turns the module on')
+  const svc = notifications(app)
+  const owner = { organizationId: project.organizationId, projectId: pid }
+  const channels = svc.channels(owner)
+  const inbox = channels.find((c) => c.name === 'Editorial team inbox')!
+  assert.equal(inbox.kind, 'email')
+  assert.ok(channels.every((c) => !JSON.stringify(c).includes('hooks.example.com/separe-demo')), 'a channel never shows its URL')
+  if (secretKeyMaterial()) assert.ok(channels.some((c) => c.name === 'Team chat (sample)'))
+  const rule = svc.rules(owner).find((r) => r.name === 'Published posts to the team')!
+  assert.deepEqual([rule.enabled, rule.filters.action, rule.filters.docType], [false, ['document.published'], ['post']])
+  assert.equal(rule.channels.length, channels.length)
+  assert.equal(svc.deliveries(owner, {}).total, 0, 'the seed sends nothing')
 })
 
 test('TES-561: preview links: a draft post and the open release are shared, one link expired and one was revoked', () => {

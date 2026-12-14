@@ -6,8 +6,7 @@
 // module (src/modules.ts) appears only while the module is on. Everything the person may open stays in ⌘K.
 // 2026-11-16 (owner): the tools sit in sections (lib/nav-sections.ts): Content, Work, Insights, Developer.
 import { BarChart3, BookMarked, BrickWallShield, CalendarDays, Database, FileStack, History, Image, Inbox, KeyRound, Languages, Layers, Layers2, LayoutDashboard,
-  ListChecks, Mail, MailSearch, MessagesSquare, MonitorPlay, NotebookPen, MonitorSmartphone, PanelsTopLeft, Puzzle, Rss, Settings2, Sparkles, SquareTerminal, Timer, Trash2, Users, Workflow, type LucideIcon, Fingerprint, Link2,
-} from 'lucide-react'
+  ListChecks, Mail, MailSearch, MessagesSquare, MonitorPlay, NotebookPen, MonitorSmartphone, PanelsTopLeft, Puzzle, Rss, Settings2, Sparkles, SquareTerminal, Timer, Trash2, Users, Workflow, type LucideIcon, Fingerprint, Link2, BellRing } from 'lucide-react'
 import type { ProjectCtxValue } from './project'
 import type { ModuleName } from './types'
 import { formTypes } from './forms'
@@ -127,6 +126,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'email', label: 'Email', icon: Mail, group: 'Delivery and extensions', perm: 'email:read', hint: 'How this project sends email: provider, sender, branding and the domain check' },
   // TES-517 (A4): the project's module switches (they were at the bottom of General) and its plugins on one page, as in
   // Admin and the organization; a plugin's settings open with Configure on its card (settings/plugin-settings/<name>).
+  // The notifications module: rules that send chosen activity of the project to a team chat, email addresses or phones.
+  { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'Delivery and extensions', perm: 'admin', module: 'notifications', hint: 'Send chosen activity to Google Chat, Slack, Teams, Discord, a webhook, email addresses or SMS' },
   { id: 'plugins', label: 'Modules & plugins', icon: Puzzle, group: 'Delivery and extensions', use: 'admin', hint: 'Turn modules and plugins on or off for this project, and configure plugins' },
   { id: 'data', label: 'Data', icon: Database, group: 'Data and safety', hint: 'Datasets, backups, export and import',
     tabs: [{ id: 'datasets', label: 'Datasets', use: 'admin' }, { id: 'backups', label: 'Backups', use: 'admin' }, { id: 'transfer', label: 'Export / Import' }, { id: 'promote', label: 'Promote', use: 'admin' }] },

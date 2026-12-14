@@ -410,6 +410,8 @@ The sections:
   - Who: administrators.
 - **Client details**: how every log of the organization keeps IP addresses, and, while the [client details](client-details.md) module is on for the organization, what its projects record about the client and how long client details are kept, within the server's limits. While the module is off, the page shows only **IP address**.
   - Who: administrators.
+- **Notifications**: while the [notifications](notification-channels.md) module is on for the organization. Rules that send chosen activity of the organization and its projects to a team chat, email addresses or phones.
+  - Who: administrators.
 - **Activity**: what happened in the organization and its projects (members, tokens, modules, projects).
   - It has the [Activity](activity.md#in-the-studio) page's timeline, filters, export and archive.
   - Its **Settings** tab sets the retention and archive of organization events.
