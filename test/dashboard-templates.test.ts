@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { activityEvents } from './activity-helpers.ts'
 import { scorePurposes, type PurposeFacts } from '../src/dashboards/purposes.ts'
+import { buildRecommended, type TemplateFacts } from '../src/dashboards/templates.ts'
 
 const h = await securityHarness({}, {})
 after(() => h.cleanup())
@@ -33,6 +34,18 @@ test('purposes: computed from the facts; 2 points apply; knowledge and leads on 
   assert.equal(scorePurposes({ ...none, modules: ['forms'], formTypes: 1 }).primary, 'leads')
   const tie = scorePurposes({ ...none, publicSlugType: true, sites: true, modules: ['forms'], formTypes: 1 })
   assert.deepEqual(tie.purposes.map((p) => p.id), ['website', 'leads'], 'a tie goes knowledge, workspace, website, leads')
+})
+
+test('the recommended template keeps the built-in dashboard\'s plugin widgets it does not place, in a Plugins section', () => {
+  const f: TemplateFacts = {
+    purposes: { primary: 'leads', purposes: [{ id: 'leads', score: 2, signals: ['forms'] }] },
+    problem: (w) => (w === 'off.widget' ? 'its plugin is off' : null), repeatable: () => false, title: (w) => w,
+    views: [], slugTypes: [], formTypes: ['contact'], knowledgeSourceTypes: [],
+    defaultWidgets: [{ widget: 'tasks', width: 6 }, { widget: 'reading-time.longest-reads', width: 6 }, { widget: 'off.widget', width: 6 }],
+  }
+  const r = buildRecommended(f)
+  const last = r.definition.sections.at(-1)!
+  assert.deepEqual([last.title, last.widgets.map((w) => w.widget)], ['Plugins', ['reading-time.longest-reads']])
 })
 
 test('setup: posts with a slug in a public dataset, a contact form; every module on', async () => {

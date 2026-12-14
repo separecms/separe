@@ -171,7 +171,8 @@ export function buildTemplate(t: DashboardTemplate, f: TemplateFacts): BuiltTemp
 
 /**
  * The template of the primary purpose with the other applying purposes stacked below it: each adds only its own
- * sections, with no widget placed twice. This is the dashboard of a project nobody arranged, and the suggested template.
+ * sections, with no widget placed twice, and the built-in dashboard's plugin widgets the template does not place come
+ * last (section Plugins). This is the dashboard of a project nobody arranged, and the suggested template.
  */
 export function buildRecommended(f: TemplateFacts): BuiltTemplate & { template: string; includes: string[] } {
   const primary = templateOf(f.purposes.primary)
@@ -185,6 +186,12 @@ export function buildRecommended(f: TemplateFacts): BuiltTemplate & { template: 
     out.definition = appendSections(out.definition, next.definition, f.repeatable)
     if (out.definition.sections.reduce((n, s) => n + s.widgets.length, 0) > before) includes.push(t.id)
     out.skipped.push(...next.skipped.filter((s) => !out.skipped.some((x) => x.widget === s.widget)))
+  }
+  // The plugins' widgets of the built-in dashboard follow, as they do there (a plugin's widget shows wherever it is on).
+  const placed = new Set(out.definition.sections.flatMap((s) => s.widgets.map((x) => x.widget)))
+  const plugins = f.defaultWidgets.filter((d) => d.widget.includes('.') && !placed.has(d.widget) && f.problem(d.widget) === null)
+  if (plugins.length) {
+    out.definition = appendSections(out.definition, { sections: [{ key: 'plugins', title: 'Plugins', widgets: plugins.map((d) => ({ key: d.widget.replace(/[^a-z0-9-]/gi, '-').slice(0, 40), widget: d.widget, width: d.width })) }] }, f.repeatable)
   }
   return { ...out, template: primary.id, includes }
 }

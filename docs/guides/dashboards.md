@@ -27,7 +27,7 @@ Every dashboard follows your role: you see only the widgets your permissions, mo
 
 ## Who sees which widget
 
-A dashboard nobody arranged shows every widget of its scope that you may see: the built-in widgets first, then the plugins' widgets. A project nobody arranged that looks like a website, a workspace, a knowledge base or a lead inbox shows the template for that purpose instead ([Start from a template](#start-from-a-template)). A project dashboard a project admin arranged shows the widgets they placed, in their sections.
+A dashboard nobody arranged shows every widget of its scope that you may see: the built-in widgets first, then the plugins' widgets. A project nobody arranged that looks like a website, a workspace, a knowledge base or a lead inbox shows the template for that purpose instead ([Start from a template](#start-from-a-template)), with the plugins' widgets it does not place in a last section, **Plugins**. A project dashboard a project admin arranged shows the widgets they placed, in their sections.
 
 What decides whether a widget shows:
 

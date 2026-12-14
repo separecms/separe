@@ -78,7 +78,7 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   await page.getByTestId('dashboard-edit').click()
   await expect(editor(page)).toBeVisible()
   await expect(editor(page).locator('[data-edit-section]')).toHaveCount(3)
-  expect(await tileKeys(page, 'blog')).toEqual(['posts', 'covers', 'by-category', 'reading', 'latest', 'calendar'])
+  expect(await tileKeys(page, 'blog')).toEqual(['stats', 'posts', 'covers', 'by-category', 'reading', 'latest', 'calendar'])
 
   // A new section with a title.
   await page.getByTestId('dashboard-editor-add-section').click()
@@ -189,7 +189,7 @@ test('edit mode: Cancel asks before it discards changes; Reset to default return
   await expect(grid).toHaveAttribute('data-layout', 'sections')
   await expect(grid.getByRole('heading', { level: 2, name: 'Team', exact: true })).toBeVisible()
   await expect(grid.locator('[data-widget="recently-edited"]').first()).toBeVisible()
-  await expect(grid.locator('[data-widget="text"]')).toHaveCount(0)
+  await expect(grid.getByRole('heading', { name: 'Team note' })).toHaveCount(0)
   expect(await overflowX(page)).toBeLessThanOrEqual(0)
 }))
 
