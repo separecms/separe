@@ -36,7 +36,7 @@ import { queryBudget } from '../query/index.ts'
 import type { SchemaIndex } from '../schema/builtins.ts'
 import { extractRows, factsOf, indexedTypes, indexSignature, isIndexedType, rowWords, LEVELS, type ExtractContext, type IndexRow, type RowFacts } from './extract.ts'
 import { distance, fold, snippet, stem, stemsEnglish, typoBudget, words, type WordMatcher } from './text.ts'
-import { FACETS, STALE_REV, isPub, type AccessFilter, type Candidate, type EngineQuery, type FacetName, type Filters, type Hit, type IndexWrite, type QueryToken, type SearchEngine, type StoredRow } from './engine.ts'
+import { FACETS, STALE_REV, isPub, readsAllRows, type AccessFilter, type Candidate, type EngineQuery, type FacetName, type Filters, type Hit, type IndexWrite, type QueryToken, type SearchEngine, type StoredRow } from './engine.ts'
 import { SqliteSearchEngine } from './sqlite.ts'
 import { passages } from '../knowledge/passages.ts' // TES-763
 import { PostgresSearchEngine } from './postgres.ts'
@@ -746,10 +746,14 @@ export class SearchService {
   /** Which rows the caller may read: ContentService.canRead as an SQL filter. */
   accessFilter(ctx: Ctx, perspective: 'published' | 'drafts'): AccessFilter {
     if (!canReadPrivate(ctx.access, ctx.ds.name)) return { kind: 'public' }
-    if (this.app.content.readsEverything(ctx)) return { kind: 'all' }
+    // TES-556: restricted documents the caller is not invited to are left out of every statement (hits, totals,
+    // facets, typo checks), and so are part of the match cache's key.
+    const hidden = this.app.content.hiddenIn(ctx)
+    const ex = hidden.size ? { hidden: [...hidden].sort() } : {}
+    if (this.app.content.readsEveryType(ctx)) return { kind: 'all', ...ex }
     const names = indexedTypes(this.app.schemas.get(ctx.project.id)).map((t) => t.name)
     const publishedPublic = perspective === 'published' && ctx.ds.visibility === 'public'
-    return { kind: 'scoped', anyContent: publishedPublic ? null : names.filter((t) => scopeReads(ctx.access, t, false)), privateContent: names.filter((t) => scopeReads(ctx.access, t, true)) }
+    return { kind: 'scoped', anyContent: publishedPublic ? null : names.filter((t) => scopeReads(ctx.access, t, false)), privateContent: names.filter((t) => scopeReads(ctx.access, t, true)), ...ex }
   }
 
   /**
@@ -803,7 +807,7 @@ export class SearchService {
    */
   #withTypos(q: EngineQuery): QueryToken[] | null {
     let any = false
-    const publicOnly = q.filters.access.kind !== 'all' || q.filters.publicOnly
+    const publicOnly = !readsAllRows(q.filters.access) || q.filters.publicOnly
     const out = q.tokens.map((t) => {
       const budget = typoBudget([...t.text].length)
       if (!budget || this.engine.exists({ ...q, tokens: [t] })) return t
@@ -857,7 +861,7 @@ export class SearchService {
     if (ranged) input = { ...input, filter: input.filter ? `(${input.filter}) && (${ranged.expr})` : ranged.expr, params: { ...input.params, ...ranged.params } }
     // While the index is built, rows may lag their documents: a caller who does not read everything gets totals and
     // facets of the matches its view confirms, and no typo corrections (the vocabulary may lag too).
-    const recheck = !!indexing && (filters.access.kind !== 'all' || filters.publicOnly)
+    const recheck = !!indexing && (!readsAllRows(filters.access) || filters.publicOnly)
     const readable = (id: string): Doc | null => view.byId(id) ?? null
     const base: Omit<EngineQuery, 'tokens' | 'mode'> = { filters, sort, order: paging.order, languages }
     const tokens = this.tokens(input.q)
@@ -930,7 +934,7 @@ export class SearchService {
       const facets = input.facets?.length ? this.#facets(ctx, view, used, candidates, input.facets, anonymous ? ANONYMOUS_TOTAL_CAP : undefined, capped) : undefined
       return {
         query: input.q, perspective, matched, ...(answerHits.corrections.length ? { corrections: answerHits.corrections } : {}), ...(capped ? { capped: true } : {}),
-        hits: answerHits.hits, ...pageInfo(paging, total), ...(facets ? { facets } : {}), ...(indexing ? { indexing: filters.access.kind === 'all' ? indexing : true } : {}), ms: Math.round((performance.now() - t0) * 100) / 100,
+        hits: answerHits.hits, ...pageInfo(paging, total), ...(facets ? { facets } : {}), ...(indexing ? { indexing: readsAllRows(filters.access) ? indexing : true } : {}), ms: Math.round((performance.now() - t0) * 100) / 100,
       }
     })
   }
@@ -946,9 +950,9 @@ export class SearchService {
     const ready = this.ensureReady(ctx.project, ctx.ds)
     const langs = o.languages?.filter((l) => languages.includes(l)) ?? []
     const filters: Filters = { datasetId: ctx.ds.id, perspective: o.perspective, types: o.types, langs: langs.length ? langs : null, sites: null, terms: null, access: this.accessFilter(ctx, o.perspective), publicOnly: false }
-    const recheck = !!ready && filters.access.kind !== 'all'
+    const recheck = !!ready && !readsAllRows(filters.access)
     // The numbers of the work count every document: only callers who read everything see them.
-    const indexing: Indexing | true | undefined = ready ? (filters.access.kind === 'all' ? ready : true) : undefined
+    const indexing: Indexing | true | undefined = ready ? (readsAllRows(filters.access) ? ready : true) : undefined
     const tokens = this.tokens(o.q)
     const cap = o.cap ?? RANK_CAP
     const base: Omit<EngineQuery, 'tokens' | 'mode'> = { filters, sort: 'relevance', order: 'desc', languages }

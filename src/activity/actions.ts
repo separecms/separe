@@ -368,6 +368,12 @@ const SUMMARIES = {
     published: 'Published as scheduled', unpublished: 'Unpublished as scheduled',
     failed: (d, l) => `Could not run the scheduled change of ${l || 'a document'}${errorOf(d)}`,
   }, (d, l) => (l || str(d.documentId) || 'a document')),
+  // TES-556: restricted documents (who may open a document; the people are in details, never in the sentence)
+  ...family('document_access', {
+    restricted: (_d, l, t) => `Restricted ${docName(t.label, t.id ?? l)} to chosen people`,
+    updated: (_d, l, t) => `Changed who has access to ${docName(t.label, t.id ?? l)}`,
+    opened: (_d, l, t) => `Opened ${docName(t.label, t.id ?? l)} to every member`,
+  }, (_d, l) => l || 'a document'),
   'calendar.rescheduled': (d, l, t) => `Moved the planned date of ${docName(t.label, t.id ?? l)}${str(d.to) ? ` to ${d.to}` : ''}`,
   ...family('calendar', { feed_created: 'Created', feed_revoked: 'Revoked' }, (_d, l) => the('calendar feed', l)),
   // TES-561: preview links. The target's label is the shared document's or release's title; the link's own label

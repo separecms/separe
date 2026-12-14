@@ -122,6 +122,7 @@ export function write(svc: ContentService, ctx: Ctx, mutations: (Mutation | Copy
   dropUnchangedEdits(w)
   syncTranslated(svc, w)
   inheritVisibility(svc, w)
+  checkSharing(svc, w)
   checkEmbargo(w)
   stampProvenance(w)
   validate(svc, w)
@@ -204,6 +205,17 @@ function begin(svc: ContentService, ctx: Ctx, opts: WriteInternals): WriteRun {
   return { ctx, opts, raw, schema, txId, now, ws, get, results, touched, record, checkPerm, writeOnly, privSet, hidden, rawView, all, ofTypeAll, ofType,
     warnings: [], visibilityNotes: [], upserts: [], deletes: [], syncIds: new Set(), derivedIds: new Set(), visChanges: [], validation: new Map(), queryPatched: new Set(),
     refuseUnknown: refusesUnknownFields(opts), markdownNotes: new Map() }
+}
+
+// ------------------------------------------------------------------ TES-556: restricted documents
+/**
+ * Every document the write changes, as the write leaves it (the pages that inherit visibility included): the caller
+ * edits restricted documents only with `edit`, changes who may read one only with `full`, and a restricted version
+ * stays private (src/sharing/service.ts checkWrite). Dry runs too.
+ */
+function checkSharing(svc: ContentService, w: WriteRun) {
+  if (!svc.sharing?.any(w.ctx.project.id)) return
+  svc.sharing.checkWrite(w.ctx, w.ws.keys(), (id) => w.raw.get(id), (id) => w.get(id), (d) => isPrivateDoc(d, w.privSet))
 }
 
 // ------------------------------------------------------------------ type locks

@@ -31,6 +31,8 @@ export const TRACKED_TABLES = [
   'instance_tokens',
   // TES-517: instance settings (src/store/settings.ts), read on most requests (modules, sessions, logging limits).
   'meta',
+  // TES-556: restricted documents and their people (read on every content read of a project that has one).
+  'restricted_documents', 'document_access',
 ] as const
 /**
  * Tables where only some columns are cached: an UPDATE of other columns does not drop the cache (SQLite triggers
