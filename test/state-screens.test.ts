@@ -164,6 +164,8 @@ test('the connection: the browser’s offline wins, a request without an answer 
 // and an optional Retry, red only on the icon. The patterns below are the old hand-made boxes. The places that keep
 // one are validation and status displays (not a server's answer to an action), each with its number of lines.
 const ACTION_KEPT: Record<string, [number, string]> = {
+  'components/ai/agents/RunPage.tsx': [1, 'a status: how an agent run ended (no model set up gets its next step)'],
+  'components/ai/runs/RunReport.tsx': [1, 'the tint of the run report’s Failed outcome (a status)'],
   'components/app/AuthFrame.tsx': [1, 'the danger tone of the sign-in frame’s icon'],
   'components/app/CommandPaletteDialog.tsx': [1, 'a one-line note in the palette’s result list'],
   'components/app/DocumentPeek.tsx': [1, 'the one-line note of the small hover peek; the large one shows ErrorState'],

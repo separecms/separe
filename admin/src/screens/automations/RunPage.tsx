@@ -6,7 +6,9 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { ArrowLeft, FlaskConical, Loader2, SearchX } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { useProject } from '@/lib/project'
-import { fullDate } from '@/lib/time'
+import { fullDate, shortDate } from '@/lib/time'
+import { cn } from '@/lib/utils'
+import { TONE_TEXT } from '@/lib/tone'
 import { autoKeys, durationLabel, isActive, runDuration, useAutomation, useRun, useStepTypes, type Run } from '@/lib/automations'
 import { useQueryClient } from '@tanstack/react-query'
 import { Badge } from '@/components/ui/badge'
@@ -99,7 +101,7 @@ function RunBody({ run, title }: { run: Run; title?: string }) {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1 space-y-1">
             <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xl font-semibold tracking-tight">
-              Run <span className="font-mono text-base font-normal text-muted-foreground [overflow-wrap:anywhere]">{run.id}</span>
+              Run of {shortDate(run.startedAt, { time: true })}
               <RunStatusBadge status={run.status} />
               {run.dryRun && <Badge variant="outline" className="gap-1 font-normal"><FlaskConical className="size-3" />Dry run</Badge>}
             </h1>
@@ -117,7 +119,7 @@ function RunBody({ run, title }: { run: Run; title?: string }) {
 
       {run.error && (
         <ActionError error={run.error} data-testid="run-error">
-          {run.error.stepId && <p className="text-xs text-muted-foreground">Step <code className="font-mono">{run.error.stepId}</code></p>}
+          {run.error.stepId && <p className="text-xs text-muted-foreground">Step: {titles.get(run.error.stepId) || <code className="font-mono">{run.error.stepId}</code>}{titles.get(run.error.stepId) && <> <code className="font-mono">{run.error.stepId}</code></>}</p>}
           {why && <ConditionWhy explain={why} title="Why the trigger filter did not match" />}
         </ActionError>
       )}
@@ -125,16 +127,15 @@ function RunBody({ run, title }: { run: Run; title?: string }) {
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="min-w-0" data-testid="run-facts">
-          <SectionCard title="Run" description="Status, timing and the version that ran.">
+          <SectionCard title="Run" description="Timing, the version that ran and its id.">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
-              <Fact label="Status"><RunStatusBadge status={run.status} /></Fact>
               <Fact label="Version">v{run.version}</Fact>
               <Fact label="Started"><span title={fullDate(run.startedAt)}>{fullDate(run.startedAt)}</span></Fact>
               <Fact label="Finished">{run.finishedAt ? fullDate(run.finishedAt) : active ? 'Not yet' : '—'}</Fact>
-              <Fact label="Duration">{active ? <span className="inline-flex items-center gap-1.5 text-sky-700 dark:text-sky-300"><Loader2 className="size-3.5 animate-spin" />In progress</span> : <span className="tabular-nums">{durationLabel(runDuration(run))}</span>}</Fact>
+              <Fact label="Duration">{active ? <span className={cn('inline-flex items-center gap-1.5', TONE_TEXT.info)}><Loader2 className="size-3.5 animate-spin" />In progress</span> : <span className="tabular-nums">{durationLabel(runDuration(run))}</span>}</Fact>
               <Fact label="Steps run"><span className="tabular-nums">{run.steps.length}</span></Fact>
               {run.depth > 0 && <Fact label="Chain depth">{run.depth}</Fact>}
-              <Fact label="Run ID"><span className="inline-flex max-w-full items-center gap-1"><span className="font-mono text-xs [overflow-wrap:anywhere]">{run.id}</span><CopyButton text={run.id} size="icon-sm" variant="ghost" label="Copy the run ID" /></span></Fact>
+              <Fact label="Run ID"><span className="inline-flex max-w-full items-center gap-1"><span className="min-w-0 truncate font-mono text-xs" title={run.id}>{run.id}</span><CopyButton text={run.id} size="icon-sm" variant="ghost" label="Copy the run ID" /></span></Fact>
             </dl>
           </SectionCard>
         </div>

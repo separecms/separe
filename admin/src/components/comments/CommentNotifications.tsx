@@ -3,18 +3,19 @@
 // in threads they wrote in, newest first, grouped per thread (TES-824). A click opens the document at the comment and marks it read; "Mark all read";
 // a link to the email switches (Account › Notifications). TES-482 (N3): always shown, since page
 // mentions notify whether or not the comments module is on; while it is off the server lists page mentions only.
-// feat/comment-attachments: a "Waiting for me" tab (the comments module on): the open threads of this dataset that wait
-// for your answer (docs/guides/comments.md#waiting-for-me), oldest first, with who wrote and how long ago.
 // TES-771: the bell is the Updates of the one Inbox (screens/inbox): it also lists the Inbox's notifications (review
-// requests, reminders, agent questions, failed automation runs, saved view matches), says how many items wait for the
-// person's decision, and opens the Inbox. Unread rows are bold.
+// requests, reminders, agent questions, failed automation runs, saved view matches) and opens the Inbox. Unread rows are
+// bold; the badge is the unread count. Its Needs you tab is the Inbox's Needs you, the same list and count (tasks you may
+// decide and the comment threads waiting for your answer, docs/guides/comments.md#waiting-for-me).
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { AtSign, Bell, BellRing, Bot, CheckCheck, ChevronRight, Clock, Eye, FileText, Inbox, ListChecks, MessageSquareReply, NotebookPen, Settings2, TriangleAlert } from 'lucide-react'
 import { useProject } from '@/lib/project'
-import { refreshInbox, useBellNotifications, useInboxCounts } from '@/lib/inbox' // TES-771
-import { groupNotifications, notificationsApi, useWaitingForMe, type CommentNotification, type Thread } from '@/lib/comments'
+import { inboxApi, inboxKeys, refreshInbox, useBellNotifications, useInboxCounts, type InboxItem } from '@/lib/inbox' // TES-771
+import { useQuery } from '@tanstack/react-query'
+import { itemHref, itemKindLabel } from '@/components/inbox/InboxRows'
+import { groupNotifications, notificationsApi, type CommentNotification } from '@/lib/comments'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BLOCK_PARAM } from '@/lib/links'
 import { NOTE_TYPE } from '@/lib/notes' // TES-586
@@ -40,16 +41,12 @@ export function CommentNotifications() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState<'all' | 'waiting'>('all')
-  const waiting = useWaitingForMe(on)
-  const waitingCount = waiting.data?.total ?? 0
+  const [tab, setTab] = useState<'all' | 'needs'>('all')
   const unread = q.data?.unread ?? 0
-  const needs = useInboxCounts(p.pid).data?.needs ?? 0 // TES-771: what waits for the person's decision (the Inbox's Needs you)
+  const needs = useInboxCounts(p.pid).data?.needs ?? 0 // TES-771: the Inbox's Needs you count (one rule, src/inbox/service.ts)
+  const needsList = useQuery({ queryKey: inboxKeys.list(p.pid, 'needs', 'open'), queryFn: () => inboxApi(p.pid).list('needs'), enabled: open && tab === 'needs', retry: false })
   const openInbox = (tab?: string) => { setOpen(false); navigate(`${p.to('inbox')}${tab ? `?tab=${tab}` : ''}`) }
-  const goThread = (t: Thread) => {
-    setOpen(false)
-    navigate(`${docPath(p.pid, { dataset: t.dataset, type: t.documentType, id: t.documentId })}?comment=${encodeURIComponent(t.waiting?.commentId ?? t.id)}`)
-  }
+  const goItem = (it: InboxItem) => { setOpen(false); navigate(itemHref(p.pid, it)) }
   const refresh = () => refreshInbox(qc, p.pid)
   /** Opens a notification; `thread` are the other notifications of its thread, marked read with it (TES-824). */
   const go = (n: CommentNotification, thread: CommentNotification[] = [n]) => {
@@ -79,26 +76,16 @@ export function CommentNotifications() {
           <h2 className="flex-1 text-sm font-medium">Notifications</h2>
           {tab === 'all' && <Button variant="ghost" size="sm" disabled={!unread} onClick={() => void readAll()} data-testid="comment-notifications-read-all"><CheckCheck />Mark all read</Button>}
         </div>
-        {needs > 0 && (
-          <button type="button" onClick={() => openInbox()} data-testid="bell-needs"
-            className="flex w-full items-center gap-2.5 border-b px-3 py-2 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
-            <ListChecks className="size-4 shrink-0 text-primary" aria-hidden />
-            <span className="flex-1"><span className="font-semibold tabular-nums">{needs}</span> {needs === 1 ? 'item waits' : 'items wait'} for your decision</span>
-            <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
-          </button>
-        )}
-        {on && (
-          <div className="border-b px-3 py-2">
-            <Tabs value={tab} onValueChange={(v) => setTab(v as 'all' | 'waiting')}>
-              <TabsList className="w-full">
-                <TabsTrigger value="all" className="flex-1" data-testid="notifications-tab-all">All{unread > 0 && <span className="text-xs text-muted-foreground tabular-nums">{unread}</span>}</TabsTrigger>
-                <TabsTrigger value="waiting" className="flex-1 gap-1.5" data-testid="notifications-tab-waiting"><Clock className="size-3.5" aria-hidden />Waiting for me{waitingCount > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground tabular-nums" data-testid="waiting-count">{waitingCount > 99 ? '99+' : waitingCount}</span>}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </div>
-        )}
+        <div className="border-b px-3 py-2">
+          <Tabs value={tab} onValueChange={(v) => setTab(v as 'all' | 'needs')}>
+            <TabsList className="w-full">
+              <TabsTrigger value="all" className="flex-1" data-testid="notifications-tab-all">Updates{unread > 0 && <span className="text-xs text-muted-foreground tabular-nums">{unread} unread</span>}</TabsTrigger>
+              <TabsTrigger value="needs" className="flex-1" data-testid="notifications-tab-needs">Needs you{needs > 0 && <span className="text-xs text-muted-foreground tabular-nums" data-testid="needs-count">{needs > 99 ? '99+' : needs}</span>}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
         <div className="max-h-[min(28rem,70vh)] overflow-y-auto">
-          {tab === 'waiting' && on ? <WaitingList q={waiting} onPick={goThread} />
+          {tab === 'needs' ? <NeedsList q={needsList} onPick={goItem} />
             : q.error ? <ErrorState size="compact" className="m-3" error={q.error} onRetry={() => q.refetch()} />
             : !q.data ? <div className="space-y-2 p-3" aria-busy="true" aria-label="Loading notifications">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}</div>
             : !q.data.notifications.length ? <EmptyState size="compact" icon={Bell} title="No notifications" className="py-8">{on ? 'When someone mentions you in a page or a comment, or replies in a thread you wrote in, it shows here.' : 'When someone mentions you in a page, it shows here.'}{p.moduleOn('notes') ? ' So do changes, comments and reminders of notes you follow.' : ''}</EmptyState>
@@ -109,7 +96,7 @@ export function CommentNotifications() {
             )}
         </div>
         <div className="flex gap-1 border-t px-3 py-2">
-          <Button variant="ghost" size="sm" className="flex-1 justify-start" onClick={() => openInbox('updates')} data-testid="bell-open-inbox"><Inbox />Open Inbox</Button>
+          <Button variant="ghost" size="sm" className="flex-1 justify-start" onClick={() => openInbox(tab === 'needs' ? undefined : 'updates')} data-testid="bell-open-inbox"><Inbox />Open Inbox</Button>
           <Button variant="ghost" size="sm" onClick={() => { setOpen(false); navigate('/account/notifications') }}><Settings2 />Email settings</Button>
         </div>
       </PopoverContent>
@@ -177,25 +164,29 @@ export function NotificationRow({ n, unread, onPick }: { n: CommentNotification;
   )
 }
 
-function WaitingList({ q, onPick }: { q: ReturnType<typeof useWaitingForMe>; onPick: (t: Thread) => void }) {
+/** The Inbox's Needs you in the bell: the same list and count as the Inbox's tab, newest first; a row opens the item. */
+function NeedsList({ q, onPick }: { q: { data?: { items: InboxItem[] }; error: unknown; refetch: () => unknown }; onPick: (it: InboxItem) => void }) {
   if (q.error) return <ErrorState size="compact" className="m-3" error={q.error} onRetry={() => q.refetch()} />
   if (!q.data) return <div className="space-y-2 p-3" aria-busy="true" aria-label="Loading">{[0, 1].map((i) => <Skeleton key={i} className="h-12" />)}</div>
-  if (!q.data.threads.length) return <EmptyState size="compact" icon={Clock} title="Nothing waits for you" className="py-8" data-testid="waiting-empty">Threads where someone mentioned you, or answered a thread you started, show here until you reply or resolve them.</EmptyState>
+  if (!q.data.items.length) return <EmptyState size="compact" icon={ListChecks} title="Nothing needs you" className="py-8" data-testid="needs-empty">Tasks you may decide and comment threads waiting for your answer show here.</EmptyState>
   return (
-    <ul className="divide-y" data-testid="waiting-list">
-      {q.data.threads.map((t) => (
-        <li key={t.id}>
-          <button type="button" onClick={() => onPick(t)} data-testid="waiting-item" data-reason={t.waiting?.reason}
-            className="flex w-full items-start gap-2.5 px-3 py-2.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
-            {t.waiting?.reason === 'mention' ? <AtSign className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /> : <MessageSquareReply className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />}
-            <span className="min-w-0 flex-1 space-y-0.5">
-              <span className="block text-sm"><span className="font-medium">{t.waiting?.author.name ?? 'Someone'}</span> {t.waiting?.reason === 'mention' ? 'is waiting for you on' : 'answered your thread on'} <span className="font-medium">{t.documentTitle ?? t.documentId}</span></span>
-              {t.waiting?.excerpt && <span className="line-clamp-2 block text-xs text-muted-foreground">{t.waiting.excerpt}</span>}
-              {t.waiting && <time dateTime={t.waiting.at} title={fullDate(t.waiting.at)} className="block text-xs text-muted-foreground">Waiting {ago(t.waiting.at).replace(/ ago$/, '')}</time>}
-            </span>
-          </button>
-        </li>
-      ))}
+    <ul className="divide-y" data-testid="needs-list">
+      {q.data.items.map((it) => {
+        const Icon = it.source === 'thread' ? (it.kind === 'thread.mention' ? AtSign : MessageSquareReply) : ListChecks
+        return (
+          <li key={it.id}>
+            <button type="button" onClick={() => onPick(it)} data-testid="needs-item" data-kind={it.kind}
+              className="flex w-full items-start gap-2.5 px-3 py-2.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
+              <Icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+              <span className="min-w-0 flex-1 space-y-0.5">
+                <span className="block truncate text-sm font-medium">{it.title}</span>
+                {it.summary && <span className="line-clamp-2 block text-xs text-muted-foreground">{it.summary}</span>}
+                <span className="block text-xs text-muted-foreground">{itemKindLabel(it)} <time dateTime={it.createdAt} title={fullDate(it.createdAt)}>{ago(it.createdAt)}</time></span>
+              </span>
+            </button>
+          </li>
+        )
+      })}
     </ul>
   )
 }

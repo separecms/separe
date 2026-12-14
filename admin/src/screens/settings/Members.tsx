@@ -2,6 +2,8 @@
 // opens the member's page (./MemberPage.tsx; the name is the link, the checkbox and menu stay in the row), and Export
 // downloads every member (of the role filter) or the selected ones as CSV or JSON. The Role column is a label: the role
 // changes in a dialog (⋯ › Change role…, the member's page) or for the selection (Change role…, with a preview).
+import { cn } from '@/lib/utils'
+import { TONE_TEXT } from '@/lib/tone'
 import { useAdminRoleStepUp } from '@/components/identity/StepUp' // TES-596 (third review)
 import { ChangeRoleDialog, ROLE_DESC, RolePicker, canChangeRole, useRoleOptions, type RoleOptions } from '@/components/identity/ChangeRoleDialog'
 import { SeeAsMenuItem } from '@/components/app/SeeAs' // TES-493
@@ -55,8 +57,10 @@ export function MembersSettings() {
       <SettingsHeader plain title="Members" description={<>People with access to this project and their roles. Define project-specific roles under <Link to={p.to('settings', 'members', 'roles')} className="underline underline-offset-4">Roles</Link>.</>}
         actions={!ro && <InviteButton />} />
       <ReadOnlyNotice />
+      {/* The project's two-factor policy first, where an admin looks for it (the organization and the server have their own
+          page); the people without it are the table's "Two-factor: off" filter (TES-835). */}
+      {!ro && <TwoFactorPolicyCard level="project" id={p.pid} canManage={!ro} showPeople={false} />}
       <MembersTable />
-      {!ro && <TwoFactorPolicyCard level="project" id={p.pid} canManage={!ro} showPeople={false} />}{/* TES-835: the people without it are the table's "Two-factor: off" filter */}
     </div>
   )
 }
@@ -143,7 +147,7 @@ function MembersTable() {
     // cut only when the row has no room for it.
     { id: 'name', header: 'Member', sortable: true, firstOrder: 'asc', className: 'w-full max-w-0', cell: (m) => (
       <PersonCell name={m.name} email={m.email} src={avatars.get(m.id)} you={m.id === me?.user.id} nameTestId="member-name"
-        badges={m.twoFactor ? <ShieldCheck className="size-3.5 shrink-0 text-emerald-600" aria-label="Two-factor on" /> : undefined}
+        badges={m.twoFactor ? <ShieldCheck className={cn('size-3.5 shrink-0', TONE_TEXT.ok)} aria-label="Two-factor on" /> : undefined}
         below={!m.twoFactor && !ro && m.twoFactorRequired ? <TwoFactorChip member={m} className="mt-1" /> : undefined} />) },
     { id: 'role', header: 'Role', sortable: true, firstOrder: 'asc', cell: (m) => (
       // A label: the role changes in a dialog (⋯ › Change role…, the member's page, the selection bar).

@@ -40,7 +40,7 @@ import { SiteSwitcher } from '@/components/sites/SiteSwitcher'
 import { useLiveUpdates } from '@/lib/live' // TES-008
 import { useLinksLive } from '@/lib/links' // TES-482
 import { needsCspReload, needsDocumentLoad, reloadForCsp } from '@/lib/csp' // TES-287, TES-311
-import { useOpenTaskCount } from '@/lib/tasks' // 0.17 (WS-C): the Tasks badge
+import { useInboxCounts } from '@/lib/inbox' // TES-771: the Inbox badge (Needs you)
 import { useNewLeadCount } from '@/lib/forms' // WS-C 0.12: the Submissions badge
 import { useUnreadDiscussions } from '@/lib/discussions' // TES-585: the Discussions badge
 import { DASHBOARD_NAV, PROJECT_NAV, PROJECT_SECTIONS, navShown } from '@/lib/nav' // shared with the ⌘K palette
@@ -231,11 +231,11 @@ function useHelpHref() {
   return { href: `/p/${pid}/${ds}/help${section === 'help' ? '' : '/' + docSlug(TOOL_HELP[section] ?? 'README.md')}`.replace(/\/$/, ''), active: section === 'help' }
 }
 
-/** How many things wait for this person in Tasks (WS-C's one queue: agent drafts, tool calls, automation approvals). */
+/** How many things need this person: the Inbox's Needs you count (one rule on the server, src/inbox/service.ts openNeeds). */
 function useWaiting() {
   const { pid } = useProject()
-  // Every signed-in member may be an assignee, so everyone polls the open count (60 s and on focus).
-  return useOpenTaskCount(pid).data ?? 0
+  // Every signed-in member may be an assignee, so everyone polls the count (60 s and on focus).
+  return useInboxCounts(pid).data?.needs ?? 0
 }
 
 /** One sidebar entry: a built-in tool or a plugin's tool. */
@@ -260,7 +260,7 @@ function ProjectNav({ collapsed = false, onNavigate }: { collapsed?: boolean; on
   const state = { waiting }
   const base = `/p/${pid}/${ds}`
   const unreadDiscussions = useUnreadDiscussions() // TES-585
-  const badges: Record<string, number> = { tasks: waiting, submissions: leadCount, discussions: unreadDiscussions }
+  const badges: Record<string, number> = { inbox: waiting, submissions: leadCount, discussions: unreadDiscussions }
   const core: CoreEntry[] = PROJECT_NAV.filter((t) => navShown(p, state, t))
     .map((t) => ({ key: t.id, href: `${base}/${t.id}`, label: t.label, icon: t.icon, active: section === t.id, badge: badges[t.id] ?? 0, section: t.section }))
   // TES-517 (C1): a tool that is a tab of another tool has no entry; its parent's entry is active on every tab.
@@ -277,13 +277,13 @@ function ProjectNav({ collapsed = false, onNavigate }: { collapsed?: boolean; on
       collapsed ? 'w-8 justify-center' : 'w-full px-2.5', e.active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')
     const { icon: Icon, badge, label, key } = e
     const count = badge > 99 ? '99+' : String(badge)
-    // TES-779: a count is a pill; a count a person does not act on (every tool but Tasks) is a quiet number in the Calm
+    // TES-779: a count is a pill; a count a person does not act on (every tool but the Inbox) is a quiet number in the Calm
     // style and has no dot when collapsed (CSS: data-quiet-count, data-calm-hide).
     const body = <><Icon className="size-4 shrink-0" /><span className={collapsed ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{label}</span>
       {badge > 0 && (collapsed
         ? <span className="absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-background" aria-hidden data-calm-hide={e.quiet ? '' : undefined} />
         : <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] leading-4 font-semibold text-primary-foreground tabular-nums" aria-hidden data-testid={`nav-badge-${key}`} data-quiet-count={e.quiet ? '' : undefined}>{count}</span>)}
-      {badge > 0 && <span className="sr-only">, {badge} {key === 'submissions' ? 'new' : key === 'discussions' ? 'unread' : 'waiting'}</span>}</>
+      {badge > 0 && <span className="sr-only">, {badge} {key === 'submissions' ? 'new' : key === 'discussions' ? 'unread' : 'need you'}</span>}</>
     const link = <Link to={e.href} className={cls} aria-current={e.active ? 'page' : undefined} onClick={onNavigate} data-nav={key} data-tour={`nav-${key}`}>{body}</Link>
     if (!collapsed) return <li key={key} className={extra ? 'group/pin relative' : undefined}>{link}{extra}</li>
     return <li key={key}><Tooltip><TooltipTrigger asChild>{link}</TooltipTrigger><TooltipContent side="right">{label}{badge > 0 ? ` (${badge})` : ''}</TooltipContent></Tooltip></li>

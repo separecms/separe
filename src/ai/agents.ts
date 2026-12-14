@@ -107,6 +107,14 @@ function saveVersion(app: App, a: AgentProfile, by: string | null) {
 }
 
 /** The project's built-in agent (created on first use). */
+/** The fields in the words of the agent page, for the activity sentence ("Changed the SEO reviewer agent (trust per action, quiet hours)");
+ *  `details.fields` keeps the keys for agents and filters. */
+const FIELD_TEXT: Record<string, string> = {
+  name: 'name', description: 'description', icon: 'icon', enabled: 'on or off', role: 'role', tools: 'tools', scope: 'scope', models: 'models', autonomy: 'autonomy',
+  requireApproval: 'ask-first list', budget: 'budget', limits: 'limits', instructions: 'instructions', trust: 'trust per action', quietHours: 'quiet hours',
+}
+export const agentFieldsText = (keys: string[]) => keys.map((k) => FIELD_TEXT[k] ?? k).join(', ')
+
 export function builtinAgent(app: App, projectId: string, slug: BuiltinAgent): AgentProfile {
   const r = row(app, projectId, slug)
   return r ? fromRow(r) : insertBuiltin(app, projectId, slug)
@@ -192,7 +200,7 @@ export function updateAgent(app: App, access: Access, idOrSlug: string, body: Re
   const saved = getAgent(app, access.projectId, a.id)
   saveVersion(app, saved, principalKey(access.principal))
   app.activity.record({ action: 'ai.agent_updated', category: 'settings', projectId: access.projectId, actor: access, target: { type: 'ai_agent', id: a.id, label: saved.name },
-    summary: `Changed the ${saved.name} agent (${changed.join(', ')})`, details: { agent: a.slug, fields: changed, enabled: saved.enabled, version: saved.version } })
+    summary: `Changed the ${saved.name} agent (${agentFieldsText(changed)})`, details: { agent: a.slug, fields: changed, enabled: saved.enabled, version: saved.version } })
   return { agent: saved, changed }
 }
 

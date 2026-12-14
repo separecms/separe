@@ -233,7 +233,11 @@ An agent's credential is never an automation's run-as credential (`run_as_agent_
 
 ### Trust per action
 
-Trust says how the agent handles one kind of change. Set it under **Autonomy › Trust per action** on the agent's page, one choice per action (**Edit drafts**, **Publish and unpublish**, **Upload and change media**, **Run automations**):
+Trust says how the agent handles one kind of change. Set it under **What this agent may do › Per action** on the agent's page, one choice per action (**Edit drafts**, **Publish and unpublish**, **Upload and change media**, **Run automations**). Each action shows what the agent does with it now and which setting decides that, in this order: the role and the fixed floor, then the autonomy `suggest`, then the ask-first list, then trust, then the autonomy. An action a wider ask-first entry covers (such as `writes`) shows **Ask a person first** and names that entry; its choice is locked until you remove the entry.
+
+**Also ask a person first** in the same section holds the ask-first entries that are not one of the four actions, such as project administration or a single tool. The fixed floor is listed once, in the section's description.
+
+The choices per action:
 
 - **As its autonomy says**: no entry; the autonomy level decides.
 - **Ask a person first**: the action is on the ask-first list (`requireApproval`).
@@ -484,7 +488,7 @@ The report is computed from the run's records. No model is asked. It says:
 - **Failed:** the run itself, its failed steps and its failed delegated runs. A click on a failed step scrolls to it in the timeline.
 - **Stopped at the step limit:** the agent's `maxSteps` rounds ran out before it finished, so the model had to answer early. The timeline has a note at that round, and when nothing changed and nothing waits the outcome is **Failed**, not **Done: nothing changed**. Give it more steps, or a smaller task.
 
-The first line names the outcome: **Working**, **Done**, **Done: it waits for you**, **Failed** or **Done: nothing changed**. Over HTTP, `GET /v1/projects/<project>/ai/runs/<run>` returns it as `report`:
+The first line names the outcome: **Working**, **Done**, **Failed** or **Done: nothing changed**. A run that waits for you says what waits, such as **2 proposals wait for your review**, and **Open Needs you** opens your [Inbox](inbox.md), where they wait. Over HTTP, `GET /v1/projects/<project>/ai/runs/<run>` returns it as `report`:
 
 ```json
 {
@@ -502,7 +506,7 @@ The runs list adds each run's `report` (`outcome` and `line`) with `?report=1`, 
 
 An agent's page shows, under its status strip:
 
-- **May do:** one line with its role, its autonomy and its budget. The form below has every detail.
+- **May do:** one line with its role and what it does with each action (as **What this agent may do** shows it), the other ask-first entries, its quiet hours and its budget. The form below has every detail.
 - **What it did:** its runs of the last 7 days, the share that succeeded among the finished ones, the failed or cancelled ones and their cost. Below, its latest five runs, each with its status, report line and cost. **All runs** opens the runs list filtered to the agent.
 
 Project admins see every run of the agent. Other people see the runs they started. Over HTTP, `GET /v1/projects/<project>/ai/agents/<agent>` returns it as `activity`.

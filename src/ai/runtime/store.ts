@@ -383,7 +383,10 @@ export class RunStore {
     const r = stmt(this.db, "UPDATE ai_runs SET status = ?, result = COALESCE(?, result), error = ?, waiting = NULL, due_at = NULL, lease_holder = NULL, lease_until = NULL, finished_at = ?, updated_at = ? WHERE id = ? AND status IN ('queued','running','waiting')")
       .run(status, o.result === undefined ? null : JSON.stringify(o.result), o.error ? JSON.stringify(o.error) : null, now, now, id)
     const ok = Number(r.changes) === 1
-    if (ok) stmt(this.db, "UPDATE ai_run_steps SET status = 'error', error = ?, finished_at = ? WHERE run_id = ? AND status = 'running'").run(o.error?.code ?? status, now, id)
+    // A step still open when its run ends: an error for a run that did not succeed (its code, or how it ended), but never
+    // an error whose message is "succeeded" on a run that did (the timeline would read "Failed · succeeded").
+    if (ok && status === 'succeeded') stmt(this.db, "UPDATE ai_run_steps SET status = 'ok', finished_at = ? WHERE run_id = ? AND status = 'running'").run(now, id)
+    else if (ok) stmt(this.db, "UPDATE ai_run_steps SET status = 'error', error = ?, finished_at = ? WHERE run_id = ? AND status = 'running'").run(o.error?.code ?? status, now, id)
     return ok
   }
   /** End a run this holder works on (the runner's own end); false when it lost the run (cancelled, taken over). */

@@ -1,10 +1,11 @@
 // TES-771: the rows of the Inbox's Needs you and Updates (screens/inbox/InboxPage): one line per item, its kind, what it
 // is about, how long it has waited or when it expires, and the approvals it still needs. The row opens the item (its task
-// view, the document, the run); its own buttons snooze it, mark it done, or read or unread. Unread updates are bold.
+// view, the document, the run) and marks an update read; its own buttons (on hover and focus) snooze it or mark it done.
+// Unread updates are bold. An expiry is quiet until its last day (warn), then bad once it has passed.
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { AlarmClock, Bell, Bot, Check, Clock, Eye, ListChecks, MailOpen, Mail, MessageSquareReply, RotateCcw, TriangleAlert, Undo2 } from 'lucide-react'
+import { AlarmClock, Bell, Bot, Check, Clock, Eye, ListChecks, MessageSquareReply, RotateCcw, TriangleAlert, Undo2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { inboxApi, refreshInbox, snoozeChoices, KIND_LABEL, type InboxItem, type InboxView } from '@/lib/inbox'
 import { TASK_KIND_LABEL } from '@/components/tasks/AllTasks'
@@ -12,7 +13,7 @@ import type { TaskKind } from '@/lib/tasks'
 import { dayTime, fullDate } from '@/lib/time'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { ToneBadge } from '@/components/app/ToneBadge'
+import { ToneBadge, TONE_TEXT } from '@/components/app/ToneBadge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -52,16 +53,15 @@ function InboxRow({ it, view }: { it: InboxItem; view: InboxView }) {
         {it.summary && <span className="line-clamp-1 block text-xs text-muted-foreground">{it.summary}</span>}
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           <span>{itemKindLabel(it)}</span>
+          {it.task?.requestedBy?.label && <span data-testid="inbox-item-by">from {it.task.requestedBy.label}</span>}
           <span title={fullDate(it.createdAt)}><TimeAgo date={it.createdAt} /></span>
-          {it.expiresAt && <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400"><Clock className="size-3" aria-hidden />expires <TimeAgo date={it.expiresAt} /></span>}
+          {it.expiresAt && <Expiry at={it.expiresAt} />}
           {it.snoozedUntil && <span className="inline-flex items-center gap-1"><AlarmClock className="size-3" aria-hidden />until {fullDate(it.snoozedUntil)}</span>}
         </span>
       </Link>
       {approval && <ToneBadge tone="info" className="mt-0.5 shrink-0 font-normal tabular-nums" data-testid="inbox-approvals" title={approval.approvers ? `Approvers: ${approval.approvers}` : undefined}>{approval.by.length} of {approval.need} approvals</ToneBadge>}
-      <div className="flex shrink-0 items-center gap-0.5">
-        {it.tab === 'updates' && view !== 'done' && (
-          <IconButton label={unread ? 'Mark read' : 'Mark unread'} onClick={() => void change({ read: unread })} testId="inbox-read-toggle">{unread ? <MailOpen /> : <Mail />}</IconButton>
-        )}
+      {/* Opening an update marks it read ("Mark all read" is in the header); a row keeps Snooze and Done, shown on hover and focus. */}
+      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
         {view === 'snoozed'
           ? <IconButton label="Wake now" onClick={() => void change({ snoozeUntil: null })} testId="inbox-wake"><RotateCcw /></IconButton>
           : view === 'open' && <SnoozeMenu onPick={(at) => void change({ snoozeUntil: at })} />}
@@ -70,6 +70,17 @@ function InboxRow({ it, view }: { it: InboxItem; view: InboxView }) {
           : <IconButton label="Done" onClick={() => void change({ done: true })} testId="inbox-done"><Check /></IconButton>)}
       </div>
     </li>
+  )
+}
+
+/** When a task expires: quiet while more than a day is left, warn on its last day, bad once it has passed. */
+function Expiry({ at }: { at: string }) {
+  const left = Date.parse(at) - Date.now()
+  const tone = left <= 0 ? 'bad' : left < 864e5 ? 'warn' : 'plain'
+  return (
+    <span className={cn('inline-flex items-center gap-1', TONE_TEXT[tone])} data-testid="inbox-item-expires" data-tone={tone} title={fullDate(at)}>
+      <Clock className="size-3" aria-hidden />{left <= 0 ? 'expired' : 'expires'} <TimeAgo date={at} />
+    </span>
   )
 }
 

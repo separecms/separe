@@ -104,10 +104,17 @@ test('automation versions: a tab with a side-by-side diff; the version is in the
     await expect(page.getByTestId('version-detail')).toHaveAttribute('data-version', '1')
     await expect(page.locator('[data-testid="version-row"][data-version="1"]')).toHaveAttribute('aria-current', 'true')
 
-    // Restore v1 into the working draft: it now equals v1, unsaved.
+    // Restore v1 as a new draft version (TES-774, after a confirmation): v3 equals v1, so v1 against the working draft
+    // has no differences, and the diff waits behind Show the JSON.
     await page.getByTestId('restore-version').click()
-    await expect(page.getByTestId('unsaved')).toBeVisible()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click()
+    await expect(view.getByTestId('version-row')).toHaveCount(3)
+    await view.locator('[data-testid="version-row"][data-version="1"]').click()
     await expect(page.getByTestId('version-changes')).toHaveText('No differences')
+    await expect(page.getByTestId('version-same')).toContainText('This version is the same as the working draft')
+    await expect(page.getByTestId('version-diff')).toHaveCount(0)
+    await page.getByTestId('version-show-json').click()
+    await expect(page.getByTestId('version-diff')).toBeVisible()
   } finally {
     await api.delete(`/v1/projects/${PID}/automations/${id}`)
   }

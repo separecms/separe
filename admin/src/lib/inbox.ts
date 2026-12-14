@@ -65,7 +65,10 @@ export const inboxKeys = {
   subscriptions: (pid: string) => ['inbox', pid, 'subscriptions'] as const,
 }
 
-/** The bell's and the Tasks badge's counts (one function on the server for both), every 60 s and on focus. */
+/**
+ * The Inbox's numbers (one function on the server, src/inbox/service.ts inboxCounts): `needs` is Needs you (the tab, the
+ * sidebar's Inbox badge, the bell's Needs you row, My work); `updates` the unread Updates (the bell's badge). Every 60 s and on focus.
+ */
 export const useInboxCounts = (pid: string, enabled = true) =>
   useQuery({ queryKey: inboxKeys.counts(pid), queryFn: () => inboxApi(pid).counts(), enabled, refetchInterval: 60_000, refetchOnWindowFocus: true, retry: false })
 

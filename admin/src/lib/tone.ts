@@ -20,6 +20,11 @@ export const TONE_CLASS: Record<Tone, string> = {
   plain: 'text-muted-foreground',
   none: '',
 }
+/** The text colour of a tone (an icon or a word in a tone, without the badge's border and fill). */
+export const TONE_TEXT: Record<Tone, string> = {
+  ok: 'text-emerald-700 dark:text-emerald-400', warn: 'text-amber-700 dark:text-amber-400', bad: 'text-destructive', info: 'text-sky-700 dark:text-sky-400',
+  violet: 'text-violet-700 dark:text-violet-300', brand: 'text-brand', muted: 'text-muted-foreground', plain: 'text-muted-foreground', none: '',
+}
 /** The status dot of a tone (lists that show a dot instead of a badge). */
 export const TONE_DOT: Record<Tone, string> = {
   ok: 'bg-emerald-500', warn: 'bg-amber-500', bad: 'bg-destructive', info: 'bg-sky-500', violet: 'bg-violet-500', brand: 'bg-brand',

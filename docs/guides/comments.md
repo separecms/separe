@@ -214,7 +214,7 @@ When an admin deletes such a first comment forever, its text is gone at once and
 
 > **Page mentions always notify; comment notifications need the module.** The bell is always in the project bar. [Mentions in the text of a page](notion-style-pages/connected-pages.md#mentions-of-people) notify whether or not the comments module is on. Mentions and replies in comments need the module: while it is off (the default), the bell lists page mentions only.
 
-The bell in the project bar shows your notifications in the project. Its **Waiting for me** tab lists the threads that wait for your answer ([Waiting for me](#waiting-for-me)).
+The bell in the project bar shows your notifications in the project under **Updates**. Its **Needs you** tab lists what waits for you: the threads that wait for your answer ([Waiting for me](#waiting-for-me)) and the tasks you may decide, the same list and count as the [Inbox](inbox.md#the-three-tabs).
 
 - **Mentions**: someone mentioned you in a comment.
 - **Replies**: someone replied in a thread you wrote in.
@@ -249,7 +249,7 @@ Resolved threads, comments in the Trash and documents you may not read never cou
 
 Where to find it:
 
-- **The bell:** the **Waiting for me** tab, with the count. Each item names who waits and how long, and opens the thread.
+- **The bell and the Inbox:** the **Needs you** tab, with the tasks that wait for your decision. Each thread names who waits and how long, and opens the thread.
 - **Agents:** `list_comments` with `awaiting: "me"`, for the agent's person (or for a project token, its own threads). It groups the threads by document:
 
   ```json

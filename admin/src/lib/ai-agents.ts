@@ -71,12 +71,49 @@ export const TRUST_ACTIONS: { entry: string; label: string }[] = [
 ]
 export type TrustChoice = 'default' | 'ask' | TrustLevel
 export const TRUST_CHOICE_LABEL: Record<TrustChoice, string> = { default: 'As its autonomy says', ask: 'Ask a person first', propose: 'Propose', notify: 'Act and notify', silent: 'Act silently' }
-export const TRUST_CHOICE_HINT: Record<TrustChoice, string> = {
-  default: 'Follows the autonomy above.',
-  ask: 'Each call waits in Tasks for a person.',
+
+/**
+ * TES-773: what a change of one action ends in, and which setting decides it. The same order as the server
+ * (src/ai/autonomy.ts decideCall), below the fixed floor that always waits: the role and Never allow (the tool is not
+ * there), then autonomy Suggest (every change is a proposal unless the action is set to act), then Ask a person first
+ * (the action's own entry or a wider one, such as Every change), then the action's choice. Whoever starts a run can add
+ * their own ask-first entries; this shows the agent's own settings.
+ */
+export type ActionOutcome = 'never' | 'propose' | 'ask' | 'notify' | 'silent' | 'act'
+export const ACTION_OUTCOME_TEXT: Record<ActionOutcome, string> = {
+  never: 'It cannot do this.',
   propose: 'Each change becomes a proposal a person applies.',
+  ask: 'Each call waits for a person.',
   notify: 'It acts and tells the person who started the run.',
-  silent: 'It acts. The run and the activity log still show it.',
+  silent: 'It acts and tells nobody. The run and the activity log still show it.',
+  act: 'It acts. The run and the activity log show it.',
+}
+export interface ActionEffect { outcome: ActionOutcome; by: 'role' | 'deny' | 'autonomy' | 'ask' | 'trust'; /** The wider entry that decides (Every change, a group). */ via?: string }
+type EffectInput = { role: AgentRole | null; autonomy: Autonomy; requireApproval: readonly string[]; trust?: Readonly<Record<string, TrustLevel>> | null; deny?: readonly string[] }
+
+/** Does a policy entry cover the writes of an action (a policy group)? src/mcp/policy.ts covers, for groups. */
+export function coversAction(e: string, entry: string): boolean {
+  if (e === 'writes' || e === '*') return true
+  if (e.startsWith('writes:')) return coversAction(e.slice(7), entry)
+  return e === entry || entry.startsWith(`${e}.`)
+}
+/** The trust level that applies to an action: its own entry, else the longest entry that covers it (trustOf). */
+function trustFor(trust: EffectInput['trust'], entry: string): TrustLevel | null {
+  if (!trust) return null
+  if (trust[entry]) return trust[entry]
+  const best = Object.keys(trust).filter((k) => coversAction(k, entry)).sort((a, b) => b.length - a.length)[0]
+  return best ? trust[best] : null
+}
+export function actionEffect(a: EffectInput, entry: string): ActionEffect {
+  if (a.role === 'viewer' || (entry === 'content.publish' && a.role && a.role !== 'editor')) return { outcome: 'never', by: 'role' }
+  const denied = a.deny?.find((e) => coversAction(e, entry))
+  if (denied) return { outcome: 'never', by: 'deny', via: denied }
+  const level = trustFor(a.trust, entry)
+  if (a.autonomy === 'suggest' && level !== 'notify' && level !== 'silent') return { outcome: 'propose', by: level === 'propose' ? 'trust' : 'autonomy' }
+  const ask = a.requireApproval.find((e) => coversAction(e, entry))
+  if (ask) return { outcome: 'ask', by: 'ask', ...(ask !== entry ? { via: ask } : {}) }
+  if (level) return { outcome: level, by: 'trust' }
+  return { outcome: 'act', by: 'autonomy' }
 }
 
 export type RunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
@@ -243,9 +280,9 @@ export const ROLE_HINT: Record<AgentRole, string> = {
 }
 export const AUTONOMY_LABEL: Record<Autonomy, string> = { suggest: 'Suggest', approve: 'Approve', auto: 'Auto' }
 export const AUTONOMY_HINT: Record<Autonomy, string> = {
-  suggest: 'Only proposes changes. A person applies each one in Tasks.',
-  approve: 'Writes drafts. The tools listed under "Ask a person first" wait in Tasks.',
-  auto: 'Acts within its role, budget and limits. The fixed floor and the ask-first list still wait for a person.',
+  suggest: 'Proposes changes; a person applies each one. An action set to act can still act.',
+  approve: 'Writes drafts. What you set to ask first waits for a person.',
+  auto: 'Acts within its role, budget and limits. What you set to ask first still waits for a person.',
 }
 export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
   queued: 'Queued', running: 'Running', waiting: 'Waiting', succeeded: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled', timed_out: 'Timed out',

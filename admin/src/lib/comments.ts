@@ -113,7 +113,6 @@ export const commentKeys = {
   counts: (pid: string, ds: string) => ['comments', pid, ds, 'counts'] as const,
   people: (pid: string, ds: string, id: string) => ['comments', pid, ds, 'people', id] as const,
   notifications: (pid: string) => ['comment-notifications', pid] as const,
-  waiting: (pid: string, ds: string) => ['comments', pid, ds, 'waiting'] as const,
 }
 
 /** feat/comment-attachments: the limits the server enforces (src/comments/attachments.ts ATTACHMENT_LIMITS). */
@@ -166,15 +165,6 @@ export function useCommentsApi(): CommentApi {
   if (own) return own
   const api = commentsApi(p?.pid ?? '', p?.ds ?? '')
   return { ...api, peopleKey: (documentId) => commentKeys.people(p?.pid ?? '', p?.ds ?? '', documentId) }
-}
-
-/** feat/comment-attachments: the threads waiting for you in this dataset (the bell's "Waiting for me"). */
-export function useWaitingForMe(enabled: boolean) {
-  const p = useOptionalProject()
-  return useQuery({
-    queryKey: commentKeys.waiting(p?.pid ?? '', p?.ds ?? ''), enabled: !!p && enabled, refetchInterval: 60_000, refetchOnWindowFocus: true, retry: false,
-    queryFn: () => commentsApi(p!.pid, p!.ds).waiting(),
-  })
 }
 
 /** feat/comment-attachments: where an anchor stands in the document now: its block is there, its quoted text changed, or its block is gone (detached). */

@@ -125,9 +125,8 @@ export function MultiPicker({ id, label, values, options, onChange, placeholder,
         <ul className="flex flex-wrap gap-1.5" aria-label={label}>
           {values.map((v) => (
             <li key={v}>
-              <span className={cn('inline-flex h-7 max-w-full items-center gap-1 rounded-md border bg-muted/40 pr-0.5 pl-2 text-xs', invalid?.includes(v) && 'border-destructive/50 text-destructive')}>
+              <span className={cn('inline-flex h-7 max-w-full items-center gap-1 rounded-md border bg-muted/40 pr-0.5 pl-2 text-xs', invalid?.includes(v) && 'border-destructive/50 text-destructive')} title={labelOf(v) !== v ? v : undefined}>
                 <span className="truncate">{labelOf(v)}</span>
-                {labelOf(v) !== v && <span className="truncate font-mono text-[10px] text-muted-foreground">{v}</span>}
                 {invalid?.includes(v) && <span className="sr-only"> (not valid)</span>}
                 {!disabled && <Button type="button" variant="ghost" size="icon-xs" className="size-6" aria-label={`Remove ${labelOf(v)}`} onClick={() => toggle(v)}><X className="size-3" /></Button>}
               </span>

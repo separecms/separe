@@ -273,11 +273,12 @@ test('automations: from a template, what changed and restore, retry from a step'
   await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click()
   await expect(page.locator('[data-testid="version-row"][data-version="3"]')).toContainText('Restored from version 1')
 
-  // A manual automation whose second step fails: Retry from here starts a new run at that step.
+  // A manual automation whose second step fails for real (a document that is not there): Retry from here starts a new run
+  // at that step. A Fail step, which ends a run on purpose, has no Retry from here.
   const failing = `e2e-fail-${Date.now().toString(36)}`
   const put = await api.put(`/v1/projects/${PID}/automations/${failing}`, { data: { definition: { id: failing, title: uid('E2E fail '), trigger: { type: 'manual' }, steps: [
     { id: 'first', type: 'set', title: 'Remember', with: { values: { n: 1 } } },
-    { id: 'boom', type: 'fail', title: 'Fail on purpose', with: { message: 'Failed on purpose' } },
+    { id: 'boom', type: 'content.patch', title: 'Patch a missing page', with: { id: `e2e-missing-${Date.now().toString(36)}`, set: { title: 'x' } } },
   ] } } })
   expect(put.ok(), await put.text()).toBeTruthy()
   expect((await api.patch(`/v1/projects/${PID}/automations/${failing}`, { data: { enabled: true } })).ok()).toBeTruthy()

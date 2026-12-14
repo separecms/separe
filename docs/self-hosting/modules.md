@@ -172,7 +172,7 @@ When off: content, drafts and releases work as before. **Share preview**, the li
 Private comment threads on documents. See [Comments](../guides/comments.md). Every document type except forms takes part, unless its schema says `options.comments: false` ([Type options](../reference/schema/types.md#type-options)). The module adds:
 
 - the comments panel in the editor: threads on the document, a field or a block, replies, `@mentions`, formatting, attachments, reactions, resolve and reopen, edit your own;
-- markers on commented blocks and words and **Waiting for me** in the bell;
+- markers on commented blocks and words, and the threads that wait for you under **Needs you** in the bell and the Inbox;
 - **Trash › Comments**: trashed comments, to restore or delete forever;
 - the open comment count in the document list;
 - comment mentions and replies in the bell (the bell itself is core: page mentions show there without the module), and comment emails (**Account › Notifications** turns them off);

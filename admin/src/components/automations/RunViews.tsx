@@ -2,11 +2,12 @@
 // a page of its own (screens/automations/RunPage.tsx, /automations/<id>/runs/<runId>; 2026-11-16, it was a sheet): the
 // list links to it and keeps its filters in the URL. Open runs poll every 1.5 s (lib/automations useRun).
 // TES-774: a step's failed attempts and its next retry, the onError fallback that handled a failure, the why of a
-// waitFor step (and of a wait that goes on), and "Retry from here" on each step of an ended run.
+// waitFor step (and of a wait that goes on), and "Retry from here" on the step where an ended run first failed for real
+// (not a Stop or Fail step, which ends a run on purpose and would only fail again).
 import { useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useSearchParams } from 'react-router'
-import { AlertCircle, Ban, Check, ChevronRight, CircleDashed, Clock, CornerDownRight, FlaskConical, History, Loader2, MinusCircle, Radio, Repeat, RotateCcw, ShieldCheck, SkipForward, X } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Ban, Check, ChevronRight, CircleDashed, Clock, CornerDownRight, FlaskConical, History, Loader2, MinusCircle, Radio, Repeat, RotateCcw, ShieldCheck, SkipForward, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { toast } from 'sonner'
 import { ago, fullDate, timeOnly } from '@/lib/time'
@@ -28,13 +29,13 @@ import { groupOf, stepIcon } from './meta'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { DocumentPicker } from '@/components/app/DocumentPicker'
-import { ToneBadge } from '@/components/app/ToneBadge'
+import { ToneBadge, TONE_TEXT } from '@/components/app/ToneBadge'
 import { confirmDialog } from '@/components/app/confirm'
 
 
 export function RunStatusBadge({ status, className }: { status: RunStatus; className?: string }) {
   const s = RUN_STATUS[status] ?? RUN_STATUS.queued
-  return <ToneBadge tone={s.tone} className={cn('gap-1.5 font-medium', className)} data-status={status}><span className={cn('size-1.5 rounded-full', s.dot)} />{s.label}</ToneBadge>
+  return <ToneBadge tone={s.tone} className={cn('font-medium', className)} data-status={status}>{s.label}</ToneBadge>
 }
 
 export const STEP_STATUS: Record<StepStatus, { label: string; icon: typeof Check; cls: string }> = {
@@ -61,14 +62,20 @@ function AiRunLink({ s }: { s: StepRun }) {
 }
 const clock = (iso: string) => timeOnly(iso, { seconds: true })
 
+/** Steps that end a run on purpose: running them again ends it again. */
+const ENDS_RUN = new Set(['stop', 'fail'])
+/** TES-774: the step a retry can start from: the first that failed for real (not a Stop or Fail step), at the top level. */
+export const retryableStep = (run: Run): StepRun | undefined => run.steps.find((s) => s.status === 'failed' && s.iteration === undefined && !ENDS_RUN.has(s.type))
+
 /** The steps of a run in order, each expandable to its input, output and error; `detailed` (the run page) adds timing and copy buttons.
- *  `onRetryFromStep` (TES-774, the run page of an ended run) adds "Retry from here" to each step. */
+ *  `onRetryFromStep` (TES-774, the run page of an ended run) adds "Retry from here" to the step that failed for real (retryableStep). */
 export function StepTimeline({ run, metas, titles, onFocusStep, detailed, onRetryFromStep }: { run: Run; metas: Map<string, StepTypeMeta>; titles?: Map<string, string>; onFocusStep?: (id: string) => void; detailed?: boolean; onRetryFromStep?: (stepId: string) => void }) {
   if (!run.steps.length) return <p className="text-sm text-muted-foreground">No steps ran{isActive(run.status) ? ' yet' : ''}.</p>
+  const retryable = onRetryFromStep ? retryableStep(run) : undefined
   return (
     <ol className="relative space-y-1.5" aria-label="Steps" data-testid="run-timeline">
       {run.steps.map((s, i) => <TimelineItem key={`${s.stepId}-${s.iteration ?? ''}-${i}`} s={s} meta={metas.get(s.type)} title={titles?.get(s.stepId) || metas.get(s.type)?.title} onFocusStep={onFocusStep} defaultOpen={s.status === 'failed'} detailed={detailed}
-        onRetry={onRetryFromStep && s.iteration === undefined ? () => onRetryFromStep(s.stepId) : undefined} />)}
+        onRetry={onRetryFromStep && retryable === s ? () => onRetryFromStep(s.stepId) : undefined} />)}
     </ol>
   )
 }
@@ -83,7 +90,10 @@ function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed, onRe
     <li data-step={s.stepId} data-status={s.status} className="rounded-lg border bg-card">
       <Collapsible open={open} onOpenChange={setOpen}>
         <div className="flex items-center gap-2 p-2 pr-3">
-          <StepStatusIcon status={s.status} />
+          {/* A failure the run carried on from (onError) is a warning, not a failed run. */}
+          {s.fallback && s.status === 'failed'
+            ? <span className={cn('inline-flex shrink-0', TONE_TEXT.warn)} title="Failed, and the run carried on"><AlertTriangle className="size-4" aria-label="Failed, and the run carried on" /></span>
+            : <StepStatusIcon status={s.status} />}
           <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-md', g.cls)}><Icon className="size-3.5" /></span>
           <CollapsibleTrigger asChild disabled={!hasDetail}>
             <button type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default">
@@ -92,9 +102,9 @@ function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed, onRe
                 <span className="block truncate font-mono text-[11px] text-muted-foreground">{s.stepId} · {s.type}{s.attempt > 1 ? ` · attempt ${s.attempt}` : ''}</span>
               </span>
               {s.dryRun && s.dryRun !== 'ran' && <Badge variant="outline" className="hidden h-5 px-1.5 text-[10px] font-normal sm:inline-flex">{DRY_LABEL[s.dryRun]}</Badge>}
-              {s.retry && <Badge variant="outline" className="h-5 gap-1 border-violet-500/40 px-1.5 text-[11px] font-normal text-violet-700 dark:text-violet-300" title={`Attempt ${s.retry.next} of ${s.retry.of} starts ${fullDate(s.retry.at)}`} data-testid="step-retry"><Repeat className="size-3" aria-hidden />Retry {s.retry.next} of {s.retry.of} at {clock(s.retry.at)}</Badge>}
+              {s.retry && <ToneBadge tone="violet" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title={`Attempt ${s.retry.next} of ${s.retry.of} starts ${fullDate(s.retry.at)}`} data-testid="step-retry"><Repeat className="size-3" aria-hidden />Retry {s.retry.next} of {s.retry.of} at {clock(s.retry.at)}</ToneBadge>}
               {!s.retry && !!s.retries?.length && <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title="Attempts that failed before this one" data-testid="step-retries"><Repeat className="size-3" aria-hidden />{plural(s.retries.length, 'failed attempt')}</Badge>}
-              {s.fallback && <Badge variant="outline" className="h-5 gap-1 border-amber-500/40 px-1.5 text-[11px] font-normal text-amber-800 dark:text-amber-300" title="The step failed and its onError let the run go on" data-testid="step-fallback"><CornerDownRight className="size-3" aria-hidden />{s.fallback.onError === 'goto' ? `Went to ${s.fallback.to}` : 'Continued'}</Badge>}
+              {s.fallback && <ToneBadge tone="warn" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title="The step failed; the automation is set to carry on" data-testid="step-fallback"><CornerDownRight className="size-3" aria-hidden />{s.fallback.onError === 'goto' ? `Went to ${s.fallback.to}` : 'Continued'}</ToneBadge>}
               <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{durationLabel(s.durationMs)}</span>
               {hasDetail && <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />}
             </button>
@@ -114,7 +124,7 @@ function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed, onRe
             {s.error && (
               <ActionError error={s.error} />
             )}
-            {s.fallback && <p className="text-xs text-muted-foreground">The step failed, and its <code className="font-mono">onError</code> {s.fallback.onError === 'goto' ? <>went on at <code className="font-mono text-foreground">{s.fallback.to}</code></> : 'let the run continue with the next step'}.</p>}
+            {s.fallback && <p className="text-xs text-muted-foreground">{s.fallback.onError === 'goto' ? <>The step failed; the automation is set to go on at <code className="font-mono text-foreground">{s.fallback.to}</code>.</> : 'The step failed; the automation is set to carry on.'}</p>}
             {(!!s.retries?.length || s.retry) && <Attempts s={s} />}
             <StepWhy output={s.output} />
             {s.input !== undefined && <Detail label="Input" copy={detailed ? s.input : undefined}><JsonTree value={s.input} openDepth={1} /></Detail>}
@@ -239,7 +249,7 @@ export function RunActions({ pid, run, onNewRun }: { pid: string; run: Run; onNe
       if (r.id !== run.id) { toast.success(r.dryRun ? 'Tested again' : 'Run started', { description: `Run ${r.id}` }); onNewRun(r.id) } else toast.success(label === 'cancel' ? 'Run cancelled' : 'Done')
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
-  const failed = run.steps.find((s) => s.status === 'failed')
+  const failed = retryableStep(run)
   if (run.dryRun) {
     if (isActive(run.status)) return null
     // TES-774: the same test again: its trigger data, the steps it performed and, when it ran them, the AI steps on the model.
@@ -252,7 +262,7 @@ export function RunActions({ pid, run, onNewRun }: { pid: string; run: Run; onNe
   }
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button size="sm" variant="outline" disabled={!!busy} data-testid="retry-run">{busy === 'retry' ? <Loader2 className="animate-spin" /> : <RotateCcw />}{run.status === 'succeeded' ? 'Run again' : 'Retry'}</Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><Button size="sm" variant="outline" disabled={!!busy} data-testid="retry-run">{busy === 'retry' ? <Loader2 className="animate-spin" /> : <RotateCcw />}{run.status === 'succeeded' ? 'Run again' : 'Retry the run'}</Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuItem onSelect={() => act('retry', () => automationsApi(pid).retry(run.id))}>From the start</DropdownMenuItem>
         {failed && <DropdownMenuItem onSelect={() => act('retry', () => automationsApi(pid).retry(run.id, failed.stepId))}>From the failed step <span className="ml-auto font-mono text-xs text-muted-foreground">{failed.stepId}</span></DropdownMenuItem>}
@@ -278,7 +288,7 @@ export function WaitingNotice({ pid, run, automation }: { pid: string; run: Run;
   const Icon = w.kind === 'approval' ? ShieldCheck : w.kind === 'event' ? Radio : Clock
   return (
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-md border border-violet-500/30 bg-violet-500/10 p-2.5 text-sm" data-testid="run-waiting" data-kind={w.kind ?? 'delay'}>
-      <Icon className="mt-0.5 size-4 shrink-0 text-violet-700 dark:text-violet-300" />
+      <Icon className={cn('mt-0.5 size-4 shrink-0', TONE_TEXT.violet)} />
       <div className="min-w-0 flex-1">
         <p className="font-medium break-words">{text}</p>
         <p className="text-xs text-muted-foreground">

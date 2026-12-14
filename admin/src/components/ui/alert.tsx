@@ -10,6 +10,9 @@ const alertVariants = cva(
         default: "bg-card text-card-foreground",
         destructive:
           "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+        // The warn tone of lib/tone.ts (TONE_CLASS.warn): needs a look, in light and dark.
+        warn:
+          "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 *:data-[slot=alert-description]:text-amber-800/90 dark:*:data-[slot=alert-description]:text-amber-300/90 *:[svg]:text-current",
       },
     },
     defaultVariants: {

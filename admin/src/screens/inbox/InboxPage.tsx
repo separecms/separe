@@ -1,6 +1,7 @@
 // TES-771: the one Inbox of a person in a project.
 //   Needs you   what waits for their decision: tasks they may decide (approved here or in their Tasks view) and comment
-//               threads waiting for their answer
+//               threads waiting for their answer. Its count (src/inbox/service.ts openNeeds) is the sidebar's Inbox badge,
+//               the bell's Needs you row and My work's banner too; Updates' count is the unread rows, the bell's badge
 //   Updates     what happened that concerns them: the bell's notifications (mentions, replies, review requests,
 //               reminders, agent questions, failed automation runs, saved view matches); unread rows are bold
 //   My work     what they started and is still in flight: drafts, scheduled publishes, agent runs, what they asked others
@@ -9,7 +10,7 @@
 import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlarmClock, BookOpen, CalendarClock, CheckCheck, FilePen, Inbox, ListChecks, Send, Settings2, Sparkles } from 'lucide-react'
+import { AlarmClock, ArrowRight, BookOpen, CalendarClock, CheckCheck, FilePen, Inbox, ListChecks, Send, Settings2, Sparkles } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { docSlug } from '@/lib/docs'
 import { inboxApi, inboxKeys, refreshInbox, useInboxCounts, type InboxItem, type InboxView, type MyItem } from '@/lib/inbox'
@@ -35,17 +36,18 @@ export function InboxPage() {
   const counts = useInboxCounts(p.pid)
   return (
     <Page data-testid="inbox-page" outerClassName="[scrollbar-gutter:stable]">
-      <PageHeader title="Inbox" icon={Inbox}
-        description="What waits for your decision, what happened that concerns you, and the work you started. Snooze what can wait; mark updates done."
+      <PageHeader title="Inbox"
+        description="What needs your decision, what happened that concerns you, and the work you started. Snooze what can wait; mark updates done."
         actions={<>
+          <Button variant="ghost" size="sm" asChild><Link to={p.to('tasks')} data-testid="inbox-all-tasks"><ListChecks />All tasks</Link></Button>
           <Button variant="ghost" size="sm" asChild><Link to="/account/notifications"><Settings2 />Email settings</Link></Button>
           <Button variant="ghost" size="sm" asChild><Link to={`${p.to('help')}/${docSlug('guides/inbox.md')}`}><BookOpen />Guide</Link></Button>
         </>} />
       <PageTabs label="Inbox" testIdPrefix="inbox-tab-" value={tab} onChange={(v) => setParams(v === 'needs' ? {} : { tab: v }, { replace: true })}
         tabs={[
-          { id: 'needs', label: 'Needs you', icon: ListChecks, count: counts.data?.needs, hint: 'Tasks you may decide and threads waiting for your answer' },
-          { id: 'updates', label: 'Updates', icon: Inbox, count: counts.data?.updates, hint: 'Unread notifications' },
-          { id: 'mine', label: 'My work', icon: FilePen, hint: 'What you started that is still in flight' },
+          { id: 'needs', label: 'Needs you', count: counts.data?.needs, hint: 'Tasks you may decide and comment threads waiting for your answer (the count leaves out snoozed ones)' },
+          { id: 'updates', label: 'Updates', count: counts.data?.updates, hint: 'The count is your unread updates' },
+          { id: 'mine', label: 'My work', hint: 'What you started that is still in flight' },
         ]} />
       {tab === 'mine' ? <MyWorkView /> : <ItemsView key={tab} tab={tab} />}
     </Page>
@@ -76,7 +78,7 @@ function ItemsView({ tab }: { tab: 'needs' | 'updates' }) {
     <div className="space-y-3" data-testid={`inbox-${tab}`}>
       <ListHeader id={`inbox-${tab}`} view={v} dims={spec.dims} facets={(d) => (d === 'kind' ? kinds : undefined)} search={{ placeholder: 'Search the Inbox…', label: 'Search the Inbox' }}
         refresh={{ onRefresh: () => { void list.refetch() }, fetching: list.isFetching }}
-        count={list.data ? `${items.length.toLocaleString()} ${items.length === 1 ? 'item' : 'items'}` : undefined}
+        count={list.data ? `${items.length.toLocaleString()} ${items.length === 1 ? 'item' : 'items'}${tab === 'updates' && shown === 'open' && unread.length ? `, ${unread.length.toLocaleString()} unread` : ''}` : undefined}
         leading={(
           <ToggleGroup type="single" variant="outline" size="sm" value={shown} onValueChange={setView} aria-label="Show" data-testid="inbox-show">
             {VIEWS.filter((x) => tab === 'updates' || x.id !== 'done').map((x) => <ToggleGroupItem key={x.id} value={x.id} className="px-3 text-xs" data-testid={`inbox-show-${x.id}`}>{x.label}{x.id === 'snoozed' && !!list.data?.counts.snoozed && <span className="ml-1 tabular-nums text-muted-foreground">{list.data.counts.snoozed}</span>}</ToggleGroupItem>)}
@@ -108,9 +110,10 @@ function MyWorkView() {
   return (
     <div className="space-y-4" data-testid="inbox-mine">
       {m.waiting > 0 && (
-        <Link to={`${p.to('inbox')}`} className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3 text-sm hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50" data-testid="mine-waiting">
-          <ListChecks className="size-4 text-primary" aria-hidden /><span className="flex-1"><span className="font-semibold tabular-nums">{m.waiting}</span> {m.waiting === 1 ? 'task waits' : 'tasks wait'} for your decision</span><span className="text-xs text-muted-foreground">Needs you</span>
-        </Link>
+        <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-2 text-sm" data-testid="mine-waiting">
+          <ListChecks className="size-4 text-primary" aria-hidden /><span className="flex-1"><span className="font-semibold tabular-nums">{m.waiting}</span> {m.waiting === 1 ? 'item needs' : 'items need'} your decision or answer</span>
+          <Button variant="ghost" size="sm" asChild><Link to={p.to('inbox')}>Open Needs you<ArrowRight /></Link></Button>
+        </div>
       )}
       <div className="grid gap-4 lg:grid-cols-2">
         <MineCard title="My drafts" description="Documents you changed in the last 30 days that are not published as they are." icon={FilePen} items={m.drafts} testId="mine-drafts" empty="No unpublished changes of yours." />

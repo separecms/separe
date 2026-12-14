@@ -1096,7 +1096,7 @@ test('TES-772, TES-773: agent work: trust and quiet hours, a goal that proposes 
   assert.deepEqual(readProjectAiSettings(app, pid).suggestions, [DEMO_SUGGESTION_RULE])
 })
 
-test('TES-771: the review inbox has a finished run of the SEO reviewer with proposals to decide, and the proposed instruction', () => {
+test('TES-771: the review inbox has a finished run of the SEO reviewer with proposals to decide, and the proposed instruction', async () => {
   if (!moduleEnabled(app, 'agents', pid)) return
   const { tasks } = listTasks(app, ctx.access, { status: 'open', kind: ['ai_proposal', 'ai_instruction'], full: true })
   const props = tasks.filter((t) => t.kind === 'ai_proposal' && (t.details as { run?: { task?: string } }).run?.task?.startsWith('Check the SEO title'))
@@ -1109,6 +1109,13 @@ test('TES-771: the review inbox has a finished run of the SEO reviewer with prop
   assert.ok(image?.after.asset?._ref, 'the share image is an image proposal')
   assert.ok((hello.details as { refs?: Record<string, { url?: string }> }).refs?.[image!.after.asset!._ref]?.url, 'the inbox shows its thumbnail')
   assert.ok(tasks.some((t) => t.kind === 'ai_instruction' && t.title === 'Headlines in sentence case'), 'the proposed instruction waits in Needs you too')
+  // The run's timeline: each proposal is a finished step, not one the run's end closed as an error.
+  const { RunStore } = await import('../src/ai/runtime/store.ts')
+  const runs = new RunStore(app.admin.db)
+  const run = runs.list(pid, {}).find((r) => r.task?.startsWith('Check the SEO title'))
+  const steps = run ? runs.steps(run.id).filter((x) => x.name === 'propose_edit') : []
+  assert.equal(steps.length, 2, 'two proposal steps')
+  assert.ok(steps.every((x) => x.status === 'ok' && !x.error && x.summary?.startsWith('Proposed')), JSON.stringify(steps))
 })
 
 test('TES-771: the Inbox: updates of every kind (one read, one snoozed), a followed saved view and an approval rule', async () => {
@@ -1118,12 +1125,29 @@ test('TES-771: the Inbox: updates of every kind (one read, one snoozed), a follo
   const kinds = new Set(up.items.filter((x) => x.source === 'notification').map((x) => x.kind))
   for (const k of ['review.requested', 'review.reminder', 'agents.escalated', 'agents.goals', 'automations.failed']) assert.ok(kinds.has(k), k)
   assert.ok(up.items.some((x) => x.kind === 'agents.goals' && x.readAt), 'one is read')
+  const failed = up.items.filter((x) => x.kind === 'automations.failed')
+  assert.ok(failed.some((x) => x.summary === 'Step: Fail the run'), `the failed step by its title: ${failed.map((x) => x.summary).join(' | ')}`)
   const snoozed = inboxList(app, ctx.access, { tab: 'updates', snoozed: true })
   assert.ok(snoozed.items.some((x) => x.kind === 'views.matched'), 'the saved view match is snoozed until tomorrow')
   assert.deepEqual(subscriptionsOf(app, ctx.access).map((x) => x.viewId), ['reading-list'])
   const rules = app.project(pid).settings.approvals?.rules ?? []
   assert.equal(rules[0]?.count, 2)
   assert.deepEqual(rules[0]?.actions, ['publish'])
+})
+
+test('the Inbox numbers agree on the demo: Needs you, the sidebar badge, the bell and My work count the same items', async () => {
+  const { inboxCounts, inboxList, myWork } = await import('../src/inbox/service.ts')
+  const counts = inboxCounts(app, ctx.access)
+  const needs = inboxList(app, ctx.access, { tab: 'needs', limit: 200 })
+  const updates = inboxList(app, ctx.access, { tab: 'updates', limit: 200 })
+  assert.ok(counts.needs > 0, 'something needs the demo admin')
+  assert.equal(counts.needs, needs.total, 'Needs you: the badge is the tab\'s list')
+  assert.equal(counts.needs, counts.tasks + counts.threads)
+  assert.equal(counts.tasks, needs.items.filter((x) => x.source === 'task').length)
+  assert.equal(myWork(app, ctx.access, app.project(pid)).waiting, counts.needs, 'My work says the same number')
+  assert.equal(counts.updates, updates.items.filter((x) => !x.readAt).length, 'the bell: the unread rows of Updates')
+  assert.equal(counts.updates, updates.counts.unread)
+  assert.ok(updates.total > counts.updates, 'Updates lists read rows too, so its list says "N unread" beside the item count')
 })
 
 test('TES-551 (M6): two workflow recipes (agents off, a draft automation) and a finished delegation tree', async () => {

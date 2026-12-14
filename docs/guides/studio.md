@@ -105,7 +105,7 @@ The top bar has two halves on every page, outside a project and inside one, so i
 
 - **Search or jump to…** (`⌘K`): opens the [command palette](#command-palette). Before you type, it lists places to go, your recent documents, Create, common actions and Help. Typing searches every document on the server, every tool and settings page, and the docs. Below 1440 px it is an icon; its tooltip names the shortcut.
 - **Ask** (inside a project, with the AI module on): opens the assistant.
-- **Notifications** (the bell, inside a project): mentions and replies to your comments, mentions in page text, and mentions and replies in [discussions](discussions.md#follow-unread-and-notifications). Its **Waiting for me** tab (with the comments module) lists the threads that wait for your answer ([Waiting for me](comments.md#waiting-for-me)).
+- **Notifications** (the bell, inside a project): mentions and replies to your comments, mentions in page text, and mentions and replies in [discussions](discussions.md#follow-unread-and-notifications). Its **Needs you** tab lists the tasks you may decide and (with the comments module) the threads that wait for your answer: the same list and count as **Inbox** in the sidebar ([Inbox](inbox.md)).
 - **Account menu**: your avatar and name, or your email when no name is set. It opens **My profile** (your name, email and what others see), Account settings, **Server admin** (instance admins), **Help**, What's new, **Appearance** (the theme and the look: [Classic or Calm](#appearance-classic-or-calm)) and Log out.
   - **Help** opens [Help](#help). Inside a project it opens the page about the tool you are on. The command palette and the shortcuts sheet (`?`) open it too.
   - **Server admin** (instance admins only) opens [Server admin](studio/server-admin.md#server-admin), the administration of the whole server rather than of one organization.
@@ -656,7 +656,7 @@ The list, the builder's canvas, steps, JSON and settings views, testing, version
 
 ### Tasks
 
-**Tasks** is one queue for everything that waits for a person. It is in the sidebar while something waits for you. Details: [AI agents: Tasks](ai-agents.md#tasks) and [Tasks and approvals](automations/studio.md#tasks-and-approvals).
+**Tasks** is one queue for everything that waits for a person: every task of the project, open and closed. Open it from **More** in the sidebar, from ⌘K, or with **All tasks** in the Inbox; what waits for *you* is **Inbox** in the sidebar ([Inbox](inbox.md)). Details: [AI agents: Tasks](ai-agents.md#tasks) and [Tasks and approvals](automations/studio.md#tasks-and-approvals).
 
 Its tabs:
 

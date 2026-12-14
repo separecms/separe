@@ -12,6 +12,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { CalendarClock, Loader2, LogOut, ShieldAlert, X } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
+import { TONE_CLASS, TONE_TEXT } from '@/lib/tone'
 import { useWelcomeState, welcomeStore, welcomeSwitchedOff } from '@/lib/welcome-state'
 import { toastError } from '@/lib/toast'
 import { daysText, deadlineDate, twoFactorApi, type TwoFactorRequirement } from '@/lib/two-factor'
@@ -46,12 +47,12 @@ export function DeadlineRow({ r, className }: { r: TwoFactorRequirement; classNa
   return (
     <div role="note" data-testid="two-factor-deadline" data-tone={overdue ? 'bad' : warn ? 'warn' : 'muted'}
       className={cn('flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm',
-        overdue ? 'border-destructive/40 bg-destructive/5' : warn ? 'border-amber-500/40 bg-amber-500/10' : 'bg-muted/50', className)}>
-      <CalendarClock className={cn('mt-0.5 size-4 shrink-0', overdue ? 'text-destructive' : warn ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')} aria-hidden />
+        overdue ? 'border-destructive/40 bg-destructive/5' : warn ? TONE_CLASS.warn : 'bg-muted/50', className)}>
+      <CalendarClock className={cn('mt-0.5 size-4 shrink-0', overdue ? 'text-destructive' : warn ? TONE_TEXT.warn : 'text-muted-foreground')} aria-hidden />
       {overdue ? (
         <p><strong className="font-semibold">The deadline was {deadlineDate(r.deadline)}.</strong> Set it up now to continue.</p>
       ) : (
-        <p><strong className="font-semibold">Set it up by {deadlineDate(r.deadline)}</strong> — <strong className={cn('font-semibold', warn && 'text-amber-700 dark:text-amber-300')}>{daysText(r.daysLeft)}</strong>.
+        <p><strong className="font-semibold">Set it up by {deadlineDate(r.deadline)}</strong> — <strong className={cn('font-semibold', warn && TONE_TEXT.warn)}>{daysText(r.daysLeft)}</strong>.
           <span className="text-muted-foreground"> After that, signing in goes straight to the setup.</span></p>
       )}
     </div>
@@ -108,7 +109,7 @@ export function TwoFactorNotice() {
           className={cn('hidden shrink-0 items-center rounded-md border md:inline-flex', warn ? 'border-amber-500/50 bg-amber-500/15 text-amber-900 dark:text-amber-200' : 'border-amber-500/30 bg-amber-500/5 text-foreground')}>
           <Tooltip><TooltipTrigger asChild>
             <Link to="/account/security" className="inline-flex h-7 items-center gap-1.5 rounded-l-md px-2 text-xs outline-none hover:bg-amber-500/10 focus-visible:ring-2 focus-visible:ring-ring/50">
-              <ShieldAlert className="size-3.5 text-amber-600 dark:text-amber-400" aria-hidden />Set up two-factor authentication:<strong className="font-semibold">{daysText(r.daysLeft)}</strong>
+              <ShieldAlert className={cn('size-3.5', TONE_TEXT.warn)} aria-hidden />Set up two-factor authentication:<strong className="font-semibold">{daysText(r.daysLeft)}</strong>
             </Link>
           </TooltipTrigger><TooltipContent className="max-w-80 space-y-1 text-left">
             <PolicyLead r={r} />

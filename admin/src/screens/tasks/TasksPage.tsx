@@ -49,7 +49,7 @@ export function TasksPage() {
       <PageHeader title="Tasks"
         description="Everything that waits for a person: what AI agents propose and ask for (AI review), drafts written by AI agents, agent tool calls that need approval, approval steps of automations, and schedules that failed."
         actions={<>
-          <Button variant="outline" size="sm" asChild><Link to={p.to('inbox')} data-testid="tasks-open-inbox"><Inbox />My Inbox</Link></Button>
+          <Button variant="outline" size="sm" asChild><Link to={p.to('inbox')} data-testid="tasks-open-inbox"><Inbox />Inbox</Link></Button>
           <Button variant="ghost" size="sm" asChild><Link to={`${p.to('help')}/${docSlug('guides/ai-agents.md')}#tasks`}><BookOpen />Guide</Link></Button>
         </>} />
       {/* A view swap starts from a clean URL: the filters of All are its own. */}

@@ -1523,7 +1523,10 @@ export function seedReviewRun(app: App, projectId: string, owner: User) {
   const label: Record<string, string> = { excerpt: 'Excerpt', 'seo.metaTitle': 'SEO › Meta title', 'seo.metaDescription': 'SEO › Meta description', 'seo.ogImage': 'SEO › Og image' }
   const before = (d: Record<string, unknown>, path: string) => (path === 'excerpt' ? d.excerpt : seo(d)[path.slice(4)]) ?? null
   const propose = (id: string, d: Record<string, unknown>, set: Record<string, unknown>, summary: string) => {
-    runs.startStep(run.id, 'tool', 'propose_edit', JSON.stringify({ documentId: id, set: Object.keys(set) }))
+    const step = runs.startStep(run.id, 'tool', 'propose_edit', JSON.stringify({ documentId: id, set: Object.keys(set) }))
+    const fields = Object.keys(set).length
+    runs.finishStep(run.id, step.seq, { status: 'ok', resultChars: summary.length,
+      detail: { summary: `Proposed ${fields === 1 ? 'a change to one field' : `changes to ${fields} fields`}`, target: String(d.title ?? id) } })
     return proposalStore(app.admin.db).add({ source: 'run', runId: run.id, projectId, dataset: 'production', owner: `user:${owner.id}`, userId: owner.id, documentId: id,
       actions: [{ actionType: 'edit', id, patch: { set } }], tag, summary, expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
       result: { documentId: id, dataset: 'production', type: 'post', typeTitle: 'Post', title: String(d.title ?? id), created: false, summary, valid: true, errors: 0,

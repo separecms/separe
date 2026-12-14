@@ -6,10 +6,10 @@ import { pinPath, pinTarget, pinnedTool, roleDefaults, searchSettings } from '..
 const role = (perms: string[], admin = false) => ({ admin, can: (x: string) => admin || perms.includes(x) })
 
 test('role defaults: editor, developer and admin, fixed by permissions', () => {
-  assert.deepEqual(roleDefaults(role(['content:read', 'content:write'])), ['content', 'media', 'tasks'], 'editor')
-  assert.deepEqual(roleDefaults(role(['content:read'])), ['content', 'media', 'tasks'], 'viewer and contributor')
-  assert.deepEqual(roleDefaults(role(['content:read', 'content:write', 'schema:write'])), ['content', 'media', 'tasks', 'schema', 'query'], 'developer')
-  assert.deepEqual(roleDefaults(role([], true)), ['content', 'media', 'releases', 'tasks', 'activity'], 'admin')
+  assert.deepEqual(roleDefaults(role(['content:read', 'content:write'])), ['content', 'media', 'inbox'], 'editor')
+  assert.deepEqual(roleDefaults(role(['content:read'])), ['content', 'media', 'inbox'], 'viewer and contributor')
+  assert.deepEqual(roleDefaults(role(['content:read', 'content:write', 'schema:write'])), ['content', 'media', 'inbox', 'schema', 'query'], 'developer')
+  assert.deepEqual(roleDefaults(role([], true)), ['content', 'media', 'releases', 'inbox', 'activity'], 'admin')
   // Activity is no default without admin, even with activity:read; it stays in More.
   assert.ok(!roleDefaults(role(['content:read', 'activity:read'])).includes('activity'))
 })

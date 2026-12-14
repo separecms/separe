@@ -384,8 +384,8 @@ function TwoFactorSection({ info }: { info: AccountInfo }) {
         : <p className="text-sm text-muted-foreground">Off: your account is protected by your password only. Setting it up takes a minute and signs out your other sessions.</p>}
       {/* TES-835 (4): 3 or fewer recovery codes left. */}
       {tf.enabled && tf.recoveryCodesLeft <= 3 && (
-        <Alert className="mt-3 border-amber-500/40 bg-amber-500/5" data-testid="recovery-codes-low">
-          <ShieldCheck className="text-amber-600" />
+        <Alert variant="warn" className="mt-3" data-testid="recovery-codes-low">
+          <ShieldCheck />
           <AlertTitle>{tf.recoveryCodesLeft ? `Only ${tf.recoveryCodesLeft} recovery code${tf.recoveryCodesLeft === 1 ? '' : 's'} left` : 'No recovery codes left'}</AlertTitle>
           <AlertDescription><p>Make new codes so you can still sign in if you lose your authenticator. The old ones stop working.</p>
             <Button size="sm" variant="outline" className="mt-2" onClick={() => setDialog('regen')}>Make new codes</Button></AlertDescription>

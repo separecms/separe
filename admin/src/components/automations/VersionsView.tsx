@@ -5,7 +5,7 @@
 // the settings), by the server's own diff; each version's note; Restore saves the version as a new draft version.
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { History, Loader2, Power, RotateCcw } from 'lucide-react'
+import { CheckCheck, History, Loader2, Power, RotateCcw } from 'lucide-react'
 import { diffDefinitions, type DefinitionChange } from '@separecms/automation-diff'
 import { fullDate } from '@/lib/time'
 import { useProject } from '@/lib/project'
@@ -37,6 +37,7 @@ export function VersionsView({ pid, automation, draft, canWrite, onRestore, onEn
   const [params, setParams] = useSearchParams()
   const [against, setAgainst] = useState<'draft' | 'active'>('draft')
   const [busy, setBusy] = useState(false)
+  const [showSame, setShowSame] = useState(false) // a version with no differences: the JSON only on request
   const wide = useMediaQuery('(min-width: 640px)')
   const versions = q.data ?? []
   const asked = Number(params.get('version'))
@@ -96,7 +97,12 @@ export function VersionsView({ pid, automation, draft, canWrite, onRestore, onEn
             )}
           </div>
           {readable && readable.changes.length > 0 && <ChangeList changes={readable.changes} summary={readable.summary} from={`v${current.version}`} to={baseLabel} />}
-          {wide ? <SideBySide lines={lines} left={`v${current.version}`} right={baseLabel} testId="version-diff" /> : <Unified lines={lines} left={`v${current.version}`} testId="version-diff" />}
+          {!changes && !showSame
+            ? <div className="flex flex-wrap items-center gap-3 px-3 py-6 text-sm text-muted-foreground" data-testid="version-same">
+                <CheckCheck className="size-4 shrink-0" aria-hidden /><span className="flex-1">This version is the same as the {baseLabel.toLowerCase()}.</span>
+                <Button size="sm" variant="ghost" onClick={() => setShowSame(true)} data-testid="version-show-json">Show the JSON</Button>
+              </div>
+            : wide ? <SideBySide lines={lines} left={`v${current.version}`} right={baseLabel} testId="version-diff" /> : <Unified lines={lines} left={`v${current.version}`} testId="version-diff" />}
         </section>
       )}
     </div>
