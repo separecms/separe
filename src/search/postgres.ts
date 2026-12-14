@@ -326,7 +326,7 @@ export class PostgresSearchEngine implements SearchEngine {
    * The match condition and the score expression (higher is better), with their parameters in `p`. The score is a
    * function: a statement that does not rank (a count) must not hold parameters it never uses.
    */
-  #match(q: EngineQuery, p: Params): { where: string; score: () => string } | null {
+  #match(q: EngineQuery, p: Params): { from?: string; where: string; score: () => string } | null {
     if (q.mode === 'substring') {
       const grams = q.tokens.filter((t) => [...t.text].length >= 3)
       if (!grams.length || !this.#trgm) return null
@@ -346,10 +346,13 @@ export class PostgresSearchEngine implements SearchEngine {
       })
       return { name, query: terms.join(' && ') }
     })
-    return {
-      where: `(${queries.map((x) => `(d.config = ${x.name}::text AND d.tsv @@ (${x.query}))`).join(' OR ')})`,
-      score: () => `CASE d.config ${queries.map((x) => `WHEN ${x.name}::text THEN ts_rank(${RANK_WEIGHTS}, d.tsv, ${x.query}, 1)`).join(' ')} ELSE 0 END`,
-    }
+    const match = (x: { name: string; query: string }) => `d.config = ${x.name}::text AND d.tsv @@ (${x.query})`
+    const score = () => `CASE d.config ${queries.map((x) => `WHEN ${x.name}::text THEN ts_rank(${RANK_WEIGHTS}, d.tsv, ${x.query}, 1)`).join(' ')} ELSE 0 END`
+    if (queries.length === 1) return { where: match(queries[0]), score }
+    // TES-738: several configurations are one branch each. As `(config = a AND tsv @@ qa) OR (config = b AND tsv @@ qb)`
+    // the index scans were exact, but the heap scan tested the whole condition again on every row: each row's tsvector
+    // read out of TOAST, most of a count's time for a word that most rows have.
+    return { from: `(${queries.map((x) => `SELECT * FROM search_docs d WHERE ${match(x)}`).join(' UNION ALL ')}) AS d`, where: 'TRUE', score }
   }
 
   #select(q: EngineQuery, cols: (score: () => string) => string, tail: (p: Params) => string, skip?: FacetName, extraFrom = ''): { sql: string; params: unknown[] } | null {
@@ -359,7 +362,7 @@ export class PostgresSearchEngine implements SearchEngine {
     const f = filterSql(q.filters, contains, skip)
     const select = cols(m.score)
     const where = `${m.where} AND ${p.inline(f.sql, f.params)}`
-    return { sql: `SELECT ${select} FROM search_docs d${extraFrom} WHERE ${where} ${tail(p)}`, params: p.values }
+    return { sql: `SELECT ${select} FROM ${m.from ?? 'search_docs d'}${extraFrom} WHERE ${where} ${tail(p)}`, params: p.values }
   }
 
   hits(q: EngineQuery, limit: number, offset: number): Hit[] {

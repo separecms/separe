@@ -221,13 +221,15 @@ export class SqliteSearchEngine implements SearchEngine {
 
   /**
    * The matches as a CTE `m` (rowid `r`, `score`: higher is better). `score: false` (counts, facets) skips the
-   * ranking, which is most of the cost of a word that many documents have.
+   * ranking, which is most of the cost of a word that many documents have. A ranked CTE is materialized (bm25 cannot
+   * be read from a flattened subquery); an unranked one streams, so a LIMIT (a capped count, `exists`) stops reading
+   * the matches early (TES-738).
    */
   #match(q: EngineQuery, score = true): { cte: string; params: unknown[] } | null {
     const e = this.#expr(q)
     if (!e) return null
     const s = !score ? '0' : e.table === 'search_fts' ? `-${BM25}` : '-bm25(search_grams)'
-    return { cte: `WITH m AS MATERIALIZED (SELECT rowid AS r, ${s} AS score FROM ${e.table} WHERE ${e.table} MATCH ?)`, params: [e.expr] }
+    return { cte: `WITH m AS ${score ? 'MATERIALIZED ' : ''}(SELECT rowid AS r, ${s} AS score FROM ${e.table} WHERE ${e.table} MATCH ?)`, params: [e.expr] }
   }
 
   #select(q: EngineQuery, cols: string, tail: string, skip?: FacetName, extraFrom = '', score = true): { sql: string; params: unknown[] } | null {
@@ -246,17 +248,18 @@ export class SqliteSearchEngine implements SearchEngine {
   }
 
   /**
-   * The best hits without ranking every match against the filters: the best `k` rows by bm25 (FTS5's `ORDER BY rank
-   * LIMIT`), then the filters and the grouping by document on those; `k` grows until the page is full or the matches
-   * run out.
+   * The best hits without ranking every match against the filters: the best `k` rows by bm25, then the filters and
+   * the grouping by document on those; `k` grows until the page is full or the matches run out. bm25 is a column
+   * ordered by SQLite's sorter, which keeps only the best `k` rows (TES-738): FTS5's own `ORDER BY rank` sorts every
+   * match first, a third slower for a word that most rows have. The scores are the same.
    */
   #topHits(q: EngineQuery, limit: number, offset: number): Hit[] {
     const e = this.#expr(q)
     if (!e) return []
     const f = filterSql(q.filters, contains)
-    const rank = e.table === 'search_fts' ? 'rank' : 'bm25(search_grams)'
+    const rank = e.table === 'search_fts' ? BM25 : 'bm25(search_grams)'
     for (let k = Math.max(200, (offset + limit) * 4); ; k *= 4) {
-      const top = this.#all<{ r: number; score: number }>(`SELECT rowid AS r, -${rank} AS score FROM ${e.table} WHERE ${e.table} MATCH ? ORDER BY ${rank} LIMIT ?`, e.expr, k)
+      const top = this.#all<{ r: number; score: number }>(`SELECT rowid AS r, -${rank} AS score FROM ${e.table} WHERE ${e.table} MATCH ? ORDER BY score DESC, rowid LIMIT ?`, e.expr, k)
       const rows = this.#all<{ base_id: string; score: number }>(`WITH m AS MATERIALIZED (SELECT json_extract(value, '$[0]') AS r, json_extract(value, '$[1]') AS score FROM json_each(?))
         SELECT d.base_id, MAX(m.score) AS score, MAX(d.updated_at) AS updated FROM m CROSS JOIN search_docs d ON d.rowid = m.r WHERE ${f.sql}
         GROUP BY d.base_id ORDER BY score DESC, updated DESC, d.base_id ASC LIMIT ? OFFSET ?`, JSON.stringify(top.map((x) => [x.r, x.score])), ...f.params, limit, offset)
