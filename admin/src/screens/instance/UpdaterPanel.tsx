@@ -6,9 +6,9 @@ import { Link } from 'react-router'
 import Markdown, { type Components } from 'react-markdown'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowUpRight, CircleCheck, CircleX, Loader2, ShieldCheck, TriangleAlert, Undo2 } from 'lucide-react'
+import { ArrowUpRight, CircleCheck, Loader2, ShieldCheck, TriangleAlert, Undo2 } from 'lucide-react'
 import { api } from '@/lib/api'
-import { ago } from '@/lib/time'
+import { ago, timeOnly } from '@/lib/time'
 import { instanceUpdatesKey, updateNoticeKey, useUpdateNotes, type InstanceUpdates, type UpdateJob, type UpdateOutcome, type UpdatePhase, type UpdatePlan, type UpdaterView } from '@/lib/updates'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -16,8 +16,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CodeBlock, SectionCard } from '@/components/app/common'
+import { ActionError } from '@/components/app/StateScreen'
 import { useStepUp } from '@/components/identity/StepUp'
-import { errorReason } from '@/lib/toast'
 import { withCode } from '@/components/app/code-text'
 import { cn } from '@/lib/utils'
 
@@ -67,7 +67,7 @@ function UpdateDialog({ version, current, onClose, onConfirm }: { version: strin
         </DialogHeader>
         <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1">
           {notes.isLoading ? <div className="space-y-2" aria-busy="true"><Skeleton className="h-5 w-48" /><Skeleton className="h-20" /></div>
-            : notes.error ? <Alert variant="destructive"><TriangleAlert /><AlertTitle>The release notes could not be read</AlertTitle><AlertDescription>{errorReason(notes.error)}</AlertDescription></Alert>
+            : notes.error ? <ActionError error={notes.error} title="The release notes could not be read" onRetry={() => notes.refetch()} />
             : n && (
               <>
                 {n.breaking && (
@@ -106,7 +106,7 @@ function UpdateDialog({ version, current, onClose, onConfirm }: { version: strin
             )}
           <div className="rounded-lg border bg-muted/40 p-3 text-sm" role="status" aria-live="polite" data-testid="update-plan">
             {plan.isLoading ? <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />The updater checks the release (npm provenance, the tag, the installer's checksum)…</p>
-              : plan.error ? <p className="flex items-start gap-2 text-destructive"><CircleX className="mt-0.5 size-4 shrink-0" aria-hidden /><span>{errorReason(plan.error)}</span></p>
+              : plan.error ? <ActionError error={plan.error} title="The updater refuses this update" framed={false} onRetry={() => plan.refetch()} data-testid="update-plan-error" />
               : plan.data && (
                 <div className="space-y-2">
                   <p className="flex items-center gap-2 font-medium"><ShieldCheck className="size-4 text-emerald-600" aria-hidden />Release checked: {plan.data.plan.release.tag}, npm provenance, installer {plan.data.plan.release.installer.sha256.slice(0, 12)}…</p>
@@ -156,7 +156,7 @@ function JobLog({ job }: { job: UpdateJob }) {
     <ol className="max-h-80 space-y-0.5 overflow-y-auto rounded-md border bg-muted/40 p-3 font-mono text-xs" aria-label="Update log" data-testid="update-log">
       {job.log.map((l, i) => (
         <li key={i} className={cn('break-words', l.level === 'error' && 'text-destructive', l.level === 'warn' && 'text-amber-700 dark:text-amber-400')}>
-          <time className="mr-2 text-muted-foreground" dateTime={l.at}>{new Date(l.at).toLocaleTimeString()}</time>{l.text}
+          <time className="mr-2 text-muted-foreground" dateTime={l.at}>{timeOnly(l.at, { seconds: true })}</time>{l.text}
         </li>
       ))}
     </ol>

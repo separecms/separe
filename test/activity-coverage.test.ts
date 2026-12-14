@@ -212,6 +212,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/organizations\/:oid\/roles$/, "'organization.role.created'"], [/^PATCH \/v1\/organizations\/:oid\/roles\/:id$/, "'organization.role.updated'"], [/^DELETE \/v1\/organizations\/:oid\/roles\/:id$/, "'organization.role.deleted'"],
   [/^PATCH \/v1\/projects\/:pid\/members$/, "'member.role_changed'"], [/^PATCH \/v1\/organizations\/:oid\/members$/, "'member.role_changed'"],
   [/^POST \/v1\/instance\/file-moves\/retry$/, "'visibility.files_retried'"], // TES-509
+  [/^POST \/v1\/instance\/updates\/start$/, "'instance.update_started'"], // TES-775: the finish is instance.update_finished (src/updates/updater.ts)
   [/^POST \/v1\/instance\/tokens$/, "'instance_token.created'"], [/^DELETE \/v1\/instance\/tokens\/:id$/, "'instance_token.revoked'"],  [/^POST \/v1\/instance\/database\/maintenance$/, "'database.maintenance'"], // TES-460: one event per finished run (src/store/maintenance/)
 ]
 /** Routes that are not activity events, and why. */

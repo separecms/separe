@@ -32,8 +32,11 @@ const tmp = mkdtempSync(join(tmpdir(), 'separe-updater-'))
 after(() => rmSync(tmp, { recursive: true, force: true }))
 let n = 0
 const dirFor = (name: string) => { const d = join(tmp, `${name}-${++n}`); mkdirSync(d, { recursive: true }); return d }
-// Unix socket paths are limited to about 100 bytes: keep them short.
-const sockFor = (name: string) => join(tmp, `${name}${++n}.sock`)
+// Unix socket paths are limited to about 100 bytes, and the test runner's temp folder can be longer: sockets go to a
+// short folder of their own (/tmp on Unix).
+const socks = mkdtempSync(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'su-'))
+after(() => rmSync(socks, { recursive: true, force: true }))
+const sockFor = (name: string) => join(socks, `${name}${++n}.sock`)
 const SECRET = 'a'.repeat(64)
 
 const bump = (v: string, minor = 1) => { const [a, b] = v.split('.').map(Number); return `${a}.${b + minor}.0` }
