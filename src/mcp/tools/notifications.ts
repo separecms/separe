@@ -45,7 +45,7 @@ registerScopedTools((env): ScopedTool[] => [
       scope: scopeArg, organizationId: organizationIdProp, id: str('Channel to change'), name: str('Name'), kind: str('Kind (fixed)', { enum: [...CHANNEL_KINDS] }), format: str('Webhook format', { enum: [...WEBHOOK_FORMATS] }),
       url: str('Webhook or SMS gateway URL (secret)'), addresses: strs('Email addresses'), provider: str('SMS connector', { enum: [...SMS_PROVIDERS] }), numbers: strs('E.164 numbers'), sender: str('SMS sender'),
       dailyCap: { type: 'integer', minimum: 1, maximum: 1000, description: 'SMS a day' }, accountSid: str('Twilio Account SID'), authToken: str('Twilio auth token'), apiKey: str('Vonage API key'), apiSecret: str('Vonage API secret'),
-      token: str('SMS gateway bearer token'), rotateSecret: bool('New signing secret'), enabled: bool('Off with false'), paused: bool('false resumes'), dryRun: bool('Check only'),
+      token: str('SMS gateway bearer token'), rotateSecret: bool('New signing secret'), threads: bool('Google Chat: reply in threads (default true)'), enabled: bool('Off with false'), paused: bool('false resumes'), dryRun: bool('Check only'),
     }),
     run: (a: any) => run(env, a, (base) => (a.id
       ? { method: 'PATCH', path: `${base}/notification-channels/${enc(a.id)}`, body: omit(a, [...LEVEL, 'id']) }

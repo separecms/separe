@@ -85,6 +85,7 @@ export function checkChannel(b: ChannelInput, prev: Channel | null, o: { allowHt
     const format = keep('format') as WebhookFormat
     if (!(WEBHOOK_FORMATS as readonly string[]).includes(format)) throw bad(`format must be one of ${WEBHOOK_FORMATS.join(', ')}`, Object.entries(FORMAT_TITLES).map(([k, t]) => `${k}: ${t}`).join(', '), { formats: WEBHOOK_FORMATS })
     config.format = format
+    if (format === 'google_chat') config.threads = keep('threads') !== false
     if (has('url')) changes.url = b.url === null ? null : checkUrl(b.url, 'url', o.allowHttp)
     const url = has('url') ? changes.url : prev ? safeOpen(prev.secrets, 'url') : null
     const host = url ? hostOf(url) : null

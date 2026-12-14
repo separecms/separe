@@ -16,7 +16,7 @@ export function OrgNotifications() {
   return (
     <div className="space-y-6" data-testid="org-notifications">
       <SettingsHeader title="Notifications to channels" description={<>Send chosen activity of {org.name} and its projects to Google Chat, Slack, Microsoft Teams, Discord, any webhook, email addresses or phones.</>} />
-      <NotificationsSettings base={`/v1/organizations/${encodeURIComponent(oid)}`} level="organization" where={`${org.name} and its projects`}
+      <NotificationsSettings base={`/v1/organizations/${encodeURIComponent(oid)}`} level="organization"
         related={[{ label: 'each project' }, { label: 'the server', to: me?.user.isInstanceAdmin && !inServerAdmin ? '/instance/notifications' : undefined }]} />
     </div>
   )

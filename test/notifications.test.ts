@@ -11,7 +11,7 @@ const { securityHarness } = await import('./security-helpers.ts')
 const { notifications } = await import('../src/notifications/service.ts')
 const { setSmsApiBase } = await import('../src/notifications/send.ts')
 const { quietUntil, inLevel } = await import('../src/notifications/rules.ts')
-const { webhookPayload } = await import('../src/notifications/render.ts')
+const { webhookPayload, buildMessage, deliveryEvent } = await import('../src/notifications/render.ts')
 const { PAUSE_AFTER_FAILURES } = await import('../src/notifications/channels.ts')
 const { callApi } = await import('../src/mcp/dispatch.ts')
 
@@ -141,10 +141,29 @@ test('a rule sends a matching entry to Google Chat with a link back to the Studi
   await pump()
   const got = take()
   assert.equal(got.length, 1, JSON.stringify(got.map((x) => x.json)))
-  assert.equal(got[0].path, '/chat')
-  assert.deepEqual(Object.keys(got[0].json), ['text'])
-  assert.match(got[0].json.text, /Hello world/)
-  assert.match(got[0].json.text, new RegExp(`<http://cms\\.test/admin/p/${pid}/production/activity/[^|]+\\|Open in Separe>`))
+  // A card in a thread of its document: Google Chat replies there, or starts it.
+  assert.equal(got[0].path, '/chat?messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD')
+  assert.deepEqual(Object.keys(got[0].json), ['fallbackText', 'cardsV2', 'thread'])
+  assert.match(got[0].json.fallbackText, /Hello world/)
+  assert.match(got[0].json.thread.threadKey, /^separe-[0-9a-f]{24}$/)
+  const card = got[0].json.cardsV2[0].card
+  assert.match(card.header.title, /Hello world/)
+  assert.match(card.header.subtitle, / · /, 'the project and the organization')
+  const widgets = card.sections[0].widgets
+  assert.deepEqual(widgets.filter((w: any) => w.decoratedText).map((w: any) => w.decoratedText.topLabel), ['Who', 'What', 'When'])
+  const button = widgets.find((w: any) => w.buttonList).buttonList.buttons[0]
+  assert.equal(button.text, 'Open in Separe')
+  assert.match(button.onClick.openLink.url, new RegExp(`^http://cms\\.test/admin/p/${pid}/production/activity/`))
+  // The same document again: the same thread. The changed fields are a row, not a parenthesis in the title.
+  await publishPost('p1', 'Hello world again')
+  await pump()
+  const again = take()
+  assert.equal(again[0].json.thread.threadKey, got[0].json.thread.threadKey)
+  app.activity.record({ action: 'notification.rule_updated', projectId: pid, target: { type: 'notification_rule', id: 'nrl_x', label: 'Team' }, details: { name: 'Team', fields: ['name', 'channels'] } })
+  const ev = deliveryEvent(app.activity.store.latest({ projectId: pid }, 1)[0], null)
+  const m = buildMessage([ev], 1, null, { project: 'Demo', organization: 'Org', rule: 'R' })
+  assert.equal(m.title, 'Changed the notification rule “Team”')
+  assert.deepEqual(m.facts!.find((f) => f.label === 'Changed'), { label: 'Changed', value: 'name, channels' })
 })
 
 test('a private type and other projects stay out; includePrivate lets the private type in', async () => {
@@ -159,7 +178,7 @@ test('a private type and other projects stay out; includePrivate lets the privat
   assert.equal(p2.status, 201, p2.text)
   app.activity.record({ action: 'project.updated', projectId: p2.json.project.id, target: { type: 'project', id: p2.json.project.id, label: 'Other' } })
   await pump()
-  const texts = take().map((x) => x.json.text as string)
+  const texts = take().map((x) => JSON.stringify(x.json))
   assert.ok(!texts.some((t) => /memo/i.test(t)), texts.join('\n'))
   assert.ok(!texts.some((t) => /Other/.test(t)), 'another project\'s entry never reaches this project\'s rule')
   await call('DELETE', `${P}/notification-rules/${all.json.rule.id}`)
@@ -169,7 +188,7 @@ test('a private type and other projects stay out; includePrivate lets the privat
   await mutate([{ createOrReplace: { _id: 'm3', _type: 'memo', title: 'Shared memo' } }])
   await pump()
   const shared = take()
-  assert.ok(shared.some((x) => /m3 \(memo\)/.test(x.json.text)), JSON.stringify(shared.map((x) => x.json)))
+  assert.ok(shared.some((x) => /m3 \(memo\)/.test(JSON.stringify(x.json))), JSON.stringify(shared.map((x) => x.json)))
   await call('DELETE', `${P}/notification-rules/${inc.json.rule.id}`)
 })
 
@@ -190,7 +209,7 @@ test('the preview (dryRun) saves nothing and shows what the rule would have sent
   assert.ok(r.json.preview.entries.every((e: any) => e.action.startsWith('document.')))
   assert.ok(!r.json.preview.entries.some((e: any) => /memo/i.test(e.summary)), 'the preview leaves private types out too')
   const chat = r.json.preview.channels.find((c: any) => c.id === gchat)
-  assert.ok(chat.payload.text)
+  assert.ok(chat.payload.cardsV2)
   assert.equal(r.json.preview.channels.find((c: any) => c.id === hook).payload.type, 'separe.notification')
   assert.equal((await call('GET', `${P}/notification-rules`)).json.rules.length, before)
   const cat = await call('GET', `${P}/notification-rules/actions`)
@@ -211,8 +230,8 @@ test('a burst window collects entries into one message; the per-hour limit count
   try { await svc.tick() } finally { svc.now = now }
   const got = take()
   assert.equal(got.length, 1)
-  assert.match(got[0].json.text, /3 activity entries: Posts/)
-  assert.match(got[0].json.text, /Burst one/)
+  assert.match(JSON.stringify(got[0].json), /3 activity entries: Posts/)
+  assert.match(JSON.stringify(got[0].json), /Burst one/)
 
   await call('PATCH', `${P}/notification-rules/${rule}`, { body: { batchSeconds: 0, maxPerHour: 1 } })
   take()
@@ -250,7 +269,7 @@ test('quiet hours hold messages until they end', async () => {
   const now = svc.now
   svc.now = () => Date.now() + 4 * 3600_000
   try { await svc.tick() } finally { svc.now = now }
-  assert.ok(take().some((x) => /Quiet one/.test(x.json.text)))
+  assert.ok(take().some((x) => /Quiet one/.test(JSON.stringify(x.json))))
 })
 
 test('a channel that keeps failing pauses itself, with an activity entry; resuming clears it', async () => {
@@ -319,15 +338,23 @@ test('email: typed-in addresses go through the email pipeline', async () => {
   assert.ok(row, 'the email log has the message')
 })
 
-test('formats: Slack, Teams and Discord payloads', () => {
-  const m = { title: 'Published “Hello”', text: 'By Ann in Acme.', url: 'https://cms.example/admin/x', lines: [], more: 0 }
-  const meta = { id: 'd', test: false, channelId: 'c', rule: null, count: 1, events: [] }
+test('formats: Google Chat cards, Slack, Teams and Discord payloads', () => {
+  const m = { title: 'Published “Hello”', text: '', url: 'https://cms.example/admin/x', lines: [], more: 0, subtitle: 'Acme · Agency', thread: 'separe-abc',
+    facts: [{ label: 'Who', value: 'Ann <users/all>' }, { label: 'When', value: '2026-12-14 09:30 UTC' }] }
+  const meta = { id: 'd', test: false, channelId: 'c', rule: null, count: 1, events: [], imageUrl: 'https://cms.example/admin/brand/icon-192.png' }
+  const chat = webhookPayload('google_chat', m, { ...meta, threads: true }) as any
+  assert.equal(chat.cardsV2[0].card.header.imageUrl, meta.imageUrl)
+  assert.equal(chat.cardsV2[0].card.sections[0].widgets[0].decoratedText.text, 'Ann &lt;users/all&gt;', 'card text is escaped HTML')
+  assert.deepEqual(chat.thread, { threadKey: 'separe-abc' })
+  assert.equal((webhookPayload('google_chat', m, { ...meta, threads: false }) as any).thread, undefined)
   const slack = webhookPayload('slack', m, meta) as any
   assert.ok(slack.text && Array.isArray(slack.blocks))
+  assert.deepEqual(slack.blocks.find((b: any) => b.fields).fields.map((f: any) => f.text), ['*Who*\nAnn &lt;users/all&gt;', '*When*\n2026-12-14 09:30 UTC'])
   const teams = webhookPayload('teams', m, meta) as any
   assert.equal(teams.type, 'message')
   assert.equal(teams.attachments[0].contentType, 'application/vnd.microsoft.card.adaptive')
   assert.equal(teams.attachments[0].content.actions[0].url, m.url)
+  assert.equal(teams.attachments[0].content.body.find((b: any) => b.type === 'FactSet').facts.length, 2)
   const discord = webhookPayload('discord', m, meta) as any
   assert.ok(discord.content.length <= 2000)
   assert.deepEqual(discord.allowed_mentions, { parse: [] })

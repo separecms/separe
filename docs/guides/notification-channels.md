@@ -81,13 +81,13 @@ Treat a chat's webhook URL like a password: anyone with it can post to the chann
 
 A Google Workspace administrator may have to allow incoming webhooks for your organization.
 
-A message in Google Chat reads like this:
+A message in Google Chat is a card:
 
-```text
-*Published “Spring sale”*
-By Ann in Demo site.
-<https://cms.example.com/admin/p/abc123/production/activity/aud_…|Open in Separe>
-```
+- **The header:** the activity (*Published “Spring sale”*) and where it happened (*Demo site · Acme*), with the Separe mark when the server has a public address.
+- **The facts:** Who, What (the document and its type), When, and Changed (the fields an update changed).
+- **The button:** **Open in Separe** opens the entry in the Studio.
+
+**Reply in threads** (on by default) puts messages about the same thing in one thread of the space: every change to one document, one rule or one automation, and the bursts of one rule. Turn it off in the channel to post each message on its own.
 
 ## Set up Slack
 
@@ -97,7 +97,7 @@ By Ann in Demo site.
 4. Copy the URL. It starts with `https://hooks.slack.com/services/`.
 5. In Separe, add a channel with **Sends to: Slack** and paste the URL.
 
-Slack messages have the title in bold, the text, and an **Open in Separe** button.
+Slack messages have the title in bold, where it happened, the facts as fields, and an **Open in Separe** button.
 
 ## Set up Microsoft Teams
 
@@ -109,7 +109,7 @@ Teams receives webhooks through the Workflows app:
 4. Copy the URL it shows.
 5. In Separe, add a channel with **Sends to: Microsoft Teams** and paste the URL.
 
-Separe posts an Adaptive Card with the title, the text and an **Open in Separe** button.
+Separe posts an Adaptive Card with the title, where it happened, the facts and an **Open in Separe** button.
 
 ## Set up Discord
 
@@ -133,11 +133,18 @@ The body:
   "channel": { "id": "nch_…" },
   "rule": { "id": "nrl_…", "name": "Published posts" },
   "title": "Published “Spring sale”",
-  "text": "By Ann in Demo site.",
+  "subtitle": "Demo site · Acme",
+  "text": "",
   "url": "https://cms.example.com/admin/p/abc123/production/activity/aud_…",
+  "facts": [
+    { "label": "Who", "value": "Ann" },
+    { "label": "What", "value": "Spring sale (post)" },
+    { "label": "When", "value": "2026-12-14 09:30 UTC" }
+  ],
   "count": 1,
   "lines": [],
   "more": 0,
+  "thread": "separe-4f1c…",
   "events": [{ "id": "aud_…", "ts": "2026-12-14T09:30:00.000Z", "action": "document.published", "summary": "Published “Spring sale”", "actor": "Ann", "docType": "post", "projectId": "abc123", "url": "…" }]
 }
 ```
@@ -198,9 +205,11 @@ A rule forwards only what the administrators of its level read in their own acti
 
 ## The message
 
-Each action has a default title and text. To change them, fill in **Title** and **Text** with placeholders:
+Every message has a title, where it happened, and the facts of the entry: Who, What, When, and Changed for an update. The title is the activity in one sentence; the text is empty unless the rule or the action sets one.
 
-- `{summary}`: the activity in one sentence, as the activity log reads it.
+To change the title or add a text, fill in **Title** and **Text** with placeholders:
+
+- `{summary}`: the activity in one sentence, as the activity log reads it, without the list of changed fields (that is the Changed fact).
 - `{actor}`: who did it.
 - `{target}`, `{type}`, `{dataset}`: what it was about.
 - `{project}`, `{organization}`, `{where}`: where it happened.
@@ -210,7 +219,7 @@ Example:
 
 ```text
 Title: {summary}
-Text:  {actor} in {project}, {time}
+Text:  Check it before the newsletter goes out.
 ```
 
 ## Bursts, limits and quiet hours

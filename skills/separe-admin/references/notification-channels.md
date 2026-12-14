@@ -6,7 +6,7 @@ The tools are in the toolset `admin`; each takes `scope` (`project`, `organizati
 
 1. **Look first**: `list_notification_channels` and `list_notification_rules`. A channel with `state: "paused"` or `"failing"` has `pausedReason` or `lastError`: report it before you change anything.
 2. **Add a channel** with what the user gives you. Never invent a webhook URL or credentials, and never repeat them back: they are secrets, stored encrypted and never returned.
-   - A chat: `upsert_notification_channel { kind: "webhook", format: "google_chat" | "slack" | "teams" | "discord", url, name }`. Where the user finds the URL: the guide's setup sections.
+   - A chat: `upsert_notification_channel { kind: "webhook", format: "google_chat" | "slack" | "teams" | "discord", url, name }`. Where the user finds the URL: the guide's setup sections. Google Chat replies in one thread per document, rule or run; `threads: false` posts each message on its own.
    - Any URL: `format: "json"`. The answer's `signingSecret` goes to the user once.
    - Email: `{ kind: "email", addresses: [...] }`, sent through the level's email settings.
    - SMS: `{ kind: "sms", provider: "twilio" | "vonage" | "http", numbers: ["+421…"], sender, dailyCap }` with the provider's credentials. SMS costs money: keep `dailyCap` low and say so.

@@ -41,11 +41,13 @@ export interface SendContext {
   /** Text messages the channel sent today (the daily cap). */
   smsToday: (channelId: string) => number
   allowPrivate?: boolean
+  /** A public image for chat card headers (the Separe mark), null on a server the chat cannot reach. */
+  imageUrl?: string | null
 }
 
 export async function sendOnce(ctx: SendContext, c: Channel, d: Delivery): Promise<Attempt> {
   const allowPrivate = ctx.allowPrivate ?? allowPrivateNetwork(ctx.app.config.publicUrl)
-  if (c.kind === 'webhook') return sendWebhook(c, d, allowPrivate)
+  if (c.kind === 'webhook') return sendWebhook(c, d, allowPrivate, ctx.imageUrl ?? null)
   if (c.kind === 'email') return sendEmail(ctx, c, d)
   return sendSms(ctx, c, d, allowPrivate)
 }
@@ -61,11 +63,14 @@ async function post(url: string, body: string, headers: Record<string, string>, 
   }
 }
 
-async function sendWebhook(c: Channel, d: Delivery, allowPrivate: boolean): Promise<Attempt> {
-  const url = safeOpen(c.secrets, 'url')
+async function sendWebhook(c: Channel, d: Delivery, allowPrivate: boolean, imageUrl: string | null): Promise<Attempt> {
+  let url = safeOpen(c.secrets, 'url')
   if (!url) return { ok: false, error: 'The webhook URL cannot be read (was SEPARE_SECRET_KEY changed?). Paste the URL again', permanent: true }
   const format = c.config.format ?? 'json'
-  const payload = webhookPayload(format, d.message, { id: d.id, test: d.test, channelId: c.id, rule: d.ruleId ? { id: d.ruleId, name: d.ruleName ?? '' } : null, count: d.eventCount, events: d.events })
+  const threads = format === 'google_chat' && c.config.threads !== false && !!d.message.thread
+  const payload = webhookPayload(format, d.message, { id: d.id, test: d.test, channelId: c.id, rule: d.ruleId ? { id: d.ruleId, name: d.ruleName ?? '' } : null, count: d.eventCount, events: d.events, imageUrl, threads })
+  // Google Chat replies in the thread of the key, or starts it (https://developers.google.com/workspace/chat/create-messages#start-or-reply-thread).
+  if (threads) { const u = new URL(url); u.searchParams.set('messageReplyOption', 'REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD'); url = u.toString() }
   const body = JSON.stringify(payload)
   const headers: Record<string, string> = { 'content-type': format === 'google_chat' ? 'application/json; charset=UTF-8' : 'application/json' }
   if (format === 'json') {
@@ -83,7 +88,7 @@ async function sendEmail(ctx: SendContext, c: Channel, d: Delivery): Promise<Att
   let sent = 0
   for (const to of c.config.addresses ?? []) {
     const msg = channelNotificationEmail({ to, title: d.message.title, text: d.message.text, url: d.message.url, more: d.message.more,
-      list: d.message.lines.map((l, i) => ({ label: `${i + 1}`, text: l.text, url: l.url })), rule: ctx.ruleName ?? 'Send a test', where: ctx.where, manageUrl: ctx.manageUrl, brand })
+      list: d.message.lines.map((l, i) => ({ label: `${i + 1}`, text: l.text, url: l.url })), subtitle: d.message.subtitle ?? null, facts: d.message.facts ?? [], rule: ctx.ruleName ?? 'Send a test', where: ctx.where, manageUrl: ctx.manageUrl, brand })
     try {
       const r = await email.send({ projectId: c.projectId, organizationId: c.projectId ? null : c.organizationId, source: 'channel', ref: { channelId: c.id, deliveryId: d.id, ...(d.ruleId ? { ruleId: d.ruleId } : {}) },
         idempotencyKey: `notification:${d.id}:${to}`, message: msg })

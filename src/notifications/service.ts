@@ -159,9 +159,9 @@ export class NotificationService {
   }
 
   /** A rule's message over entries (one entry reads its template; a burst lists them). */
-  message(rule: Pick<Rule, 'name' | 'template' | 'level' | 'organizationId' | 'projectId'>, events: DeliveryEvent[], count: number) {
+  message(rule: Pick<Rule, 'id' | 'name' | 'template' | 'level' | 'organizationId' | 'projectId'>, events: DeliveryEvent[], count: number) {
     const ctx: RenderContext = count <= 1 && events[0] ? this.#contextOf(events[0].projectId, events[0].organizationId, rule.name) : this.#contextOf(rule.projectId, rule.organizationId, rule.name)
-    return buildMessage(events, count, rule.template, ctx)
+    return buildMessage(events, count, rule.template, { ...ctx, ruleId: rule.id })
   }
   #contextOf(projectId: string | null, organizationId: string | null, rule: string): RenderContext {
     const project = projectId ? this.app.admin.project(projectId)?.name ?? null : null
@@ -172,6 +172,11 @@ export class NotificationService {
 
   // ================================================================================================ links
   #studio() { return studio(this.app) }
+  /** The Separe mark the Studio serves, for chat card headers; none on a local server (a chat cannot fetch it). */
+  #imageUrl(): string | null {
+    const s = this.#studio()
+    return allowPrivateNetwork(s) ? null : `${s}/brand/icon-192.png`
+  }
   /** An entry's page in the Studio. */
   eventUrl(e: Pick<ActivityEvent, 'id' | 'projectId' | 'organizationId' | 'dataset'>): string {
     const s = this.#studio()
@@ -253,6 +258,7 @@ export class NotificationService {
       app: this.app, manageUrl: this.manageUrl(c), where: this.levelLabel(c), ruleName,
       smsToday: (id: string) => this.store.unitsSince(id, dayStart(this.now())),
       allowPrivate: this.allowPrivate ?? allowPrivateNetwork(this.app.config.publicUrl),
+      imageUrl: this.#imageUrl(),
     }
   }
 
@@ -303,7 +309,9 @@ export class NotificationService {
     const c = this.channelOf(o, id)
     if (this.store.testsSince(c.id, new Date(this.now() - 600_000).toISOString()) >= MAX_TESTS) throw new SepareError(429, 'rate_limited', `At most ${MAX_TESTS} test messages per channel in 10 minutes`, { hint: 'Wait a few minutes; the delivery log shows the earlier tests' })
     const where = this.levelLabel(o)
-    const message = { title: `Separe test: notifications to “${c.name}” work`, text: `A test message from ${where}${who ? `, sent by ${who}` : ''}. Rules of this ${levelName(o)} that name this channel send here.`, url: this.manageUrl(o), lines: [], more: 0 }
+    const place = this.#contextOf(o.projectId, o.organizationId, '')
+    const message = { title: `Separe test: notifications to “${c.name}” work`, text: `A test message from ${where}. Rules of this ${levelName(o)} that name this channel send here.`, url: this.manageUrl(o), lines: [], more: 0,
+      subtitle: [place.project, place.organization].filter(Boolean).join(' · ') || 'The server', facts: who ? [{ label: 'Sent by', value: who }] : [], thread: null }
     const did = this.store.insertDelivery({ channelId: c.id, ruleId: null, status: 'pending', batchKey: null, events: [], eventCount: 0, message, test: true, nextAttemptAt: new Date(this.now()).toISOString(), leaseUntil: this.now() + LEASE_MS })
     const a = await this.deliver(this.store.delivery(did)!)
     this.app.activity.record({ action: 'notification.channel_tested', projectId: o.projectId, organizationId: o.organizationId ?? undefined, actor, outcome: a.ok ? 'success' : 'failed',

@@ -7,7 +7,7 @@ export function NotificationsPanel() {
   return (
     <>
       <PageHeader title="Notifications to channels" description="Send chosen activity of the whole server to Google Chat, Slack, Microsoft Teams, Discord, any webhook, email addresses or phones: failed backups, security events, new organizations." />
-      <NotificationsSettings base="/v1/instance" level="instance" where="the whole server" related={[{ label: 'each organization' }, { label: 'each project' }]} />
+      <NotificationsSettings base="/v1/instance" level="instance" related={[{ label: 'each organization' }, { label: 'each project' }]} />
     </>
   )
 }

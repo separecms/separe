@@ -21,6 +21,8 @@ export const SMS_TITLES: Record<SmsProvider, string> = { twilio: 'Twilio', vonag
 export interface ChannelConfig {
   /** webhook */
   format?: WebhookFormat
+  /** webhook, Google Chat: messages about one thing (a document, a rule, a run) reply in one thread (default on) */
+  threads?: boolean
   /** email: the addresses */
   addresses?: string[]
   /** sms */
@@ -99,9 +101,25 @@ export interface DeliveryEvent {
   projectId: string | null
   organizationId: string | null
   url: string | null
+  /** What the entry is about (`<type>:<id>` of its target), for a chat's thread; null when it names nothing. */
+  subject?: string | null
+  /** The names of the fields or settings it changed (never values). */
+  changed?: string[] | null
 }
 /** The message itself, before a channel's format: a title, a text, a link and, for a burst, one line per entry. */
-export interface Message { title: string; text: string; url: string | null; lines: { text: string; url: string | null }[]; more: number }
+export interface Message {
+  title: string
+  text: string
+  url: string | null
+  lines: { text: string; url: string | null }[]
+  more: number
+  /** Where it happened: “Demo site · Demo organization”. */
+  subtitle?: string | null
+  /** Key facts of one entry: Who, What, When, Changed. */
+  facts?: { label: string; value: string }[]
+  /** Messages with the same key belong in one chat thread (the entry's subject, else the rule). */
+  thread?: string | null
+}
 
 export const DELIVERY_STATUSES = ['pending', 'sent', 'failed', 'skipped'] as const
 export type DeliveryStatus = typeof DELIVERY_STATUSES[number]

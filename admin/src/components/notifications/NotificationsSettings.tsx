@@ -4,7 +4,7 @@
 // Discord) or signed JSON, typed-in email addresses, or phone numbers through an SMS connector. The delivery log says
 // what went out. Agents use the notification tools (list_notification_rules, upsert_notification_rule with dryRun as the
 // preview, …) on the same routes.
-import { useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BellRing, Loader2, Mail, MessageSquareText, MoreHorizontal, Pencil, Play, Plus, Power, RefreshCw, Search, Send, Smartphone, Trash2, Webhook, X } from 'lucide-react'
@@ -39,7 +39,7 @@ export type NotificationLevel = 'instance' | 'organization' | 'project'
 type Kind = 'webhook' | 'email' | 'sms'
 type Format = 'google_chat' | 'slack' | 'teams' | 'discord' | 'json'
 type Provider = 'twilio' | 'vonage' | 'http'
-interface ChannelConfig { format?: Format; addresses?: string[]; provider?: Provider; sender?: string; numbers?: string[]; dailyCap?: number; accountSid?: string; apiKey?: string }
+interface ChannelConfig { format?: Format; threads?: boolean; addresses?: string[]; provider?: Provider; sender?: string; numbers?: string[]; dailyCap?: number; accountSid?: string; apiKey?: string }
 interface Channel {
   id: string; name: string; kind: Kind; config: ChannelConfig; target: string | null; secrets: Record<string, { set: boolean; hint: string | null }>
   enabled: boolean; state: 'active' | 'failing' | 'paused' | 'off'; pausedAt: string | null; pausedReason: string | null; consecutiveFailures: number
@@ -53,7 +53,7 @@ interface Rule {
   batchSeconds: number; maxPerHour: number | null; quietHours: Quiet | null; includePrivate: boolean; lastMatchedAt: string | null
 }
 interface Catalog { groups: { category: string; title: string; actions: { action: string; description: string }[] }[]; wildcards: { pattern: string; description: string }[]; placeholders: Record<string, string>; defaultTemplate: Required<Template> }
-interface Message { title: string; text: string; url: string | null; lines: { text: string; url: string | null }[]; more: number }
+interface Message { title: string; text: string; url: string | null; lines: { text: string; url: string | null }[]; more: number; subtitle?: string | null; facts?: { label: string; value: string }[] }
 interface Preview {
   checked: number; matched: number; entries: { id: string; ts: string; action: string; summary: string; actor: string | null; url: string }[]; message: Message | null
   channels: { id: string; name: string; kind: Kind; format?: Format; payload?: Record<string, unknown>; text?: string; subject?: string }[]; quietUntil?: string
@@ -84,13 +84,11 @@ export interface NotificationsSettingsProps {
   /** The level's API prefix: /v1/instance, /v1/organizations/<id>, /v1/projects/<id>. */
   base: string
   level: NotificationLevel
-  /** The level's name in sentences: the project, the organization, “this server”. */
-  where: string
   /** Where the other levels' rules live, for the line under the title (a link each when the person may open it). */
   related?: { label: string; to?: string }[]
 }
 
-export function NotificationsSettings({ base, level, where, related = [] }: NotificationsSettingsProps) {
+export function NotificationsSettings({ base, level, related = [] }: NotificationsSettingsProps) {
   const [tab, setTab] = useState('rules')
   const channels = useQuery({ queryKey: ['notifications', base, 'channels'], queryFn: () => api<{ canManage: boolean; channels: Channel[] }>(`${base}/notification-channels`) })
   const rules = useQuery({ queryKey: ['notifications', base, 'rules'], queryFn: () => api<{ canManage: boolean; rules: Rule[] }>(`${base}/notification-rules`) })
@@ -99,9 +97,8 @@ export function NotificationsSettings({ base, level, where, related = [] }: Noti
   return (
     <div className="space-y-5" data-testid="notifications-settings" data-level={level}>
       <p className="text-sm text-muted-foreground">
-        Rules here send activity of {where} to a team chat, email addresses or phones.
-        {related.length > 0 && <> Rules of {related.map((r, i) => <span key={r.label}>{i > 0 && (i === related.length - 1 ? ' and ' : ', ')}{r.to ? <Link className="underline underline-offset-4 hover:text-foreground" to={r.to}>{r.label}</Link> : r.label}</span>)} apply as well.</>}
-        {' '}Your own notifications are in <Link className="underline underline-offset-4 hover:text-foreground" to="/account/notifications">Account › Notifications</Link>.
+        {related.length > 0 && <>Rules of {related.map((r, i) => <span key={r.label}>{i > 0 && (i === related.length - 1 ? ' and ' : ', ')}{r.to ? <Link className="underline underline-offset-4 hover:text-foreground" to={r.to}>{r.label}</Link> : r.label}</span>)} apply as well.</>}
+        {related.length > 0 && ' '}Your own notifications are in <Link className="underline underline-offset-4 hover:text-foreground" to="/account/notifications">Account › Notifications</Link>.
       </p>
       {failing.length > 0 && (
         <Alert variant="destructive" data-testid="notifications-failing">
@@ -222,12 +219,12 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
   const ready = !!name.trim() && actions.length > 0 && chosen.length > 0
   return (
     <Sheet open onOpenChange={(o) => { if (!o) onClose() }}>
-      <SheetContent side="right" className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl" data-testid="notification-rule-sheet">
+      <SheetContent side="right" className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl" data-testid="notification-rule-sheet">
         <SheetHeader className="border-b">
           <SheetTitle>{rule ? `Edit “${rule.name}”` : 'New rule'}</SheetTitle>
           <SheetDescription>Which activity goes to which channel. A rule sends only what this level's administrators read in its activity log.</SheetDescription>
         </SheetHeader>
-        <form className="space-y-6 p-4" onSubmit={(e) => { e.preventDefault(); if (ready) void send(false) }}>
+        <form className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4" onSubmit={(e) => { e.preventDefault(); if (ready) void send(false) }}>
           <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
             <div className="space-y-1.5"><Label htmlFor="rule-name">Name</Label><Input id="rule-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Published posts to the team chat" maxLength={100} autoFocus /></div>
             <div className="flex items-center gap-2 pb-2"><Switch id="rule-on" checked={enabled} onCheckedChange={setEnabled} /><Label htmlFor="rule-on">On</Label></div>
@@ -287,7 +284,7 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
           <Section title="Message" description={<>Leave empty for the default of each action. Placeholders: {Object.keys(catalog.data?.placeholders ?? { summary: '', actor: '', where: '', url: '' }).map((k) => <code key={k} className="mr-1 text-[11px]">{`{${k}}`}</code>)}</>}>
             <div className="space-y-3">
               <div className="space-y-1.5"><Label htmlFor="rule-title">Title</Label><Input id="rule-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={catalog.data?.defaultTemplate.title ?? '{summary}'} maxLength={200} /></div>
-              <div className="space-y-1.5"><Label htmlFor="rule-text">Text</Label><Textarea id="rule-text" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={catalog.data?.defaultTemplate.text ?? 'By {actor} in {where}.'} maxLength={1000} /></div>
+              <div className="space-y-1.5"><Label htmlFor="rule-text">Text</Label><Textarea id="rule-text" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={catalog.data?.defaultTemplate.text || 'Optional. Who, what and when are shown with the message.'} maxLength={1000} /></div>
             </div>
           </Section>
           <Section title="Preview" description="What this rule would have sent of the latest 50 activity entries, and the message each channel gets." actions={<Button type="button" variant="outline" size="sm" onClick={() => void send(true)} disabled={!actions.length || !chosen.length || busy !== null}>{busy === 'preview' ? <Loader2 className="animate-spin" /> : <Play />}Preview</Button>}>
@@ -296,7 +293,7 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
           {error ? <ActionError error={error} /> : null}
           <button type="submit" hidden />
         </form>
-        <SheetFooter className="sticky bottom-0 flex-row justify-end gap-2 border-t bg-background">
+        <SheetFooter className="mt-0 flex-row justify-end gap-2 border-t bg-background">
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="button" onClick={() => void send(false)} disabled={!ready || busy !== null}>{busy === 'save' && <Loader2 className="animate-spin" />}{rule ? 'Save rule' : 'Create rule'}</Button>
         </SheetFooter>
@@ -370,12 +367,25 @@ function PreviewView({ preview }: { preview: Preview }) {
       {preview.channels.map((c) => (
         <div key={c.id} className="space-y-1.5">
           <div className="text-xs font-medium text-muted-foreground">{c.name} · {c.kind === 'webhook' ? formatLabel(c.format) : c.kind === 'email' ? 'Email' : 'SMS'}</div>
-          {c.kind === 'webhook' && c.format !== 'json' && typeof c.payload?.text === 'string' ? <ChatBubble text={String(c.payload.text)} />
+          {c.kind === 'webhook' && c.format !== 'json' && preview.message ? <MessageCard message={preview.message} />
             : c.kind === 'webhook' ? <CodeBlock code={JSON.stringify(c.payload, null, 2)} lang="json" label={`${c.name} payload`} />
             : c.kind === 'sms' ? <ChatBubble text={c.text ?? ''} />
             : <div className="rounded-lg border p-3 text-sm"><div className="font-medium">{c.subject}</div><div className="text-muted-foreground">{c.text}</div></div>}
         </div>
       ))}
+    </div>
+  )
+}
+
+/** A chat message as its card reads: the title, where it happened, the facts and the Open in Separe button. */
+function MessageCard({ message: m }: { message: Message }) {
+  return (
+    <div className="max-w-xl space-y-2 rounded-xl border bg-muted/40 p-3 text-sm" data-testid="notification-message-card">
+      <div><div className="font-medium">{m.title}</div>{m.subtitle && <div className="text-xs text-muted-foreground">{m.subtitle}</div>}</div>
+      {m.text && <p>{m.text}</p>}
+      {(m.facts?.length ?? 0) > 0 && <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">{m.facts!.map((f) => <Fragment key={f.label}><dt className="text-muted-foreground">{f.label}</dt><dd className="min-w-0 break-words">{f.value}</dd></Fragment>)}</dl>}
+      {m.lines.length > 0 && <ul className="list-disc space-y-0.5 pl-4 text-xs">{m.lines.map((l, i) => <li key={i}>{l.text}</li>)}{m.more > 0 && <li className="list-none text-muted-foreground">And {m.more} more.</li>}</ul>}
+      {m.url && <div><span className="inline-flex rounded-md border bg-background px-2 py-1 text-xs font-medium">Open in Separe</span></div>}
     </div>
   )
 }
@@ -452,6 +462,7 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
   const [name, setName] = useState(channel?.name ?? '')
   const [enabled, setEnabled] = useState(channel?.enabled ?? true)
   const [format, setFormat] = useState<Format>(channel?.config.format ?? 'google_chat')
+  const [threads, setThreads] = useState(channel?.config.threads !== false)
   const [url, setUrl] = useState('')
   const [addresses, setAddresses] = useState((channel?.config.addresses ?? []).join('\n'))
   const [provider, setProvider] = useState<Provider>(channel?.config.provider ?? 'twilio')
@@ -469,7 +480,7 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
   const save = async () => {
     setBusy(true); setError(null)
     const b: Record<string, unknown> = { name: name.trim(), enabled, ...(channel ? {} : { kind }) }
-    if (kind === 'webhook') { b.format = format; if (url.trim()) b.url = url.trim() }
+    if (kind === 'webhook') { b.format = format; if (url.trim()) b.url = url.trim(); if (format === 'google_chat') b.threads = threads }
     if (kind === 'email') b.addresses = lines(addresses)
     if (kind === 'sms') {
       Object.assign(b, { provider, numbers: lines(numbers), sender: sender.trim(), dailyCap: Number(cap) })
@@ -489,12 +500,12 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
   return (
     <>
       <Sheet open={!signing} onOpenChange={(o) => { if (!o) onClose() }}>
-        <SheetContent side="right" className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl" data-testid="notification-channel-sheet">
+        <SheetContent side="right" className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl" data-testid="notification-channel-sheet">
           <SheetHeader className="border-b">
             <SheetTitle>{channel ? `Edit “${channel.name}”` : 'New channel'}</SheetTitle>
             <SheetDescription>Addresses and credentials are stored encrypted and never shown again.</SheetDescription>
           </SheetHeader>
-          <form className="space-y-5 p-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
+          <form className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
             {!channel && (
               <div className="space-y-1.5"><Label>Kind</Label>
                 <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Kind">
@@ -517,6 +528,11 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
               <div className="space-y-1.5"><Label htmlFor="ch-url">Webhook URL</Label>
                 <Input id="ch-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={has('url') ? `Saved (${channel?.target ?? 'hidden'}). Paste a new URL to replace it.` : fmt.placeholder} autoComplete="off" spellCheck={false} className="font-mono text-xs" />
                 <p className="text-xs text-muted-foreground">{fmt.help} Treat the URL as a password: anyone with it can post to the channel.</p></div>
+              {format === 'google_chat' && <div className="flex items-start gap-3 rounded-lg border p-3">
+                <Switch id="ch-threads" checked={threads} onCheckedChange={setThreads} className="mt-0.5" />
+                <div className="space-y-0.5"><Label htmlFor="ch-threads">Reply in threads</Label>
+                  <p className="text-xs text-muted-foreground">Messages about the same document, rule or run go to one thread of the space.</p></div>
+              </div>}
             </>}
             {kind === 'email' && <div className="space-y-1.5"><Label htmlFor="ch-addresses">Email addresses</Label>
               <Textarea id="ch-addresses" rows={3} value={addresses} onChange={(e) => setAddresses(e.target.value)} placeholder="web-team@example.org" />
@@ -545,7 +561,7 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
             {error ? <ActionError error={error} /> : null}
             <button type="submit" hidden />
           </form>
-          <SheetFooter className="sticky bottom-0 flex-row justify-end gap-2 border-t bg-background">
+          <SheetFooter className="mt-0 flex-row justify-end gap-2 border-t bg-background">
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
             <Button type="button" onClick={() => void save()} disabled={busy || !name.trim()}>{busy && <Loader2 className="animate-spin" />}{channel ? 'Save channel' : 'Add channel'}</Button>
           </SheetFooter>

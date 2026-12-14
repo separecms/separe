@@ -9,7 +9,7 @@ export function NotificationsProjectSettings() {
   return (
     <div className="space-y-6">
       <SettingsHeader title="Notifications to channels" description="Send chosen activity of this project to Google Chat, Slack, Microsoft Teams, Discord, any webhook, email addresses or phones." />
-      <NotificationsSettings base={`/v1/projects/${encodeURIComponent(p.pid)}`} level="project" where="this project"
+      <NotificationsSettings base={`/v1/projects/${encodeURIComponent(p.pid)}`} level="project"
         related={[{ label: 'the organization' }, { label: 'the server' }]} />
     </div>
   )

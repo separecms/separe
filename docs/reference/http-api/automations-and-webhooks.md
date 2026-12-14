@@ -103,7 +103,8 @@ The channel body:
 
 ```text
 { name, kind: "webhook" | "email" | "sms", enabled?,
-  webhook: format: "google_chat" | "slack" | "teams" | "discord" | "json", url
+  webhook: format: "google_chat" | "slack" | "teams" | "discord" | "json", url,
+           threads (Google Chat: reply in one thread per subject, default true)
   email:   addresses: [...]                                   (1–20)
   sms:     provider: "twilio" | "vonage" | "http", numbers: ["+421900123456"] (1–10, E.164),
            sender, dailyCap (1–1000, default 50),
@@ -140,7 +141,8 @@ Deliveries:
 A delivery:
 
 ```text
-{ id, channelId, ruleId, status, batchKey, events, eventCount, message: { title, text, url, lines, more },
+{ id, channelId, ruleId, status, batchKey, events, eventCount,
+  message: { title, subtitle, text, url, facts: [{ label, value }], lines, more, thread },
   test, units, attempts, nextAttemptAt, lastStatus, lastError, lastResponse, createdAt, completedAt }
 ```
 
