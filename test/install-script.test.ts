@@ -1170,6 +1170,8 @@ test('the end screen of an upgrade names the backup, the way back, the database 
   const screen = (vars: string) => withLib(`LOCAL=1; MODE=local; DRY_RUN=0; HOST_PORT=1; INSTALL_DIR="$1"; SITE_URL=http://localhost:4400; PREVIOUS_IMAGE=separe:previous; ${vars}; migration_note >/dev/null; summary`, bin, { HOME: '/home/sam' }, dir)
   let out = screen('EXISTING=1; UPGRADING=1; FROM_VERSION=0.139.0; RUNNING_VERSION=0.140.0; UP_SINCE=2026-12-08T12:00:00Z; ARCHIVE_BACKUP=/data/backups/upgrade/separe-20261208-120000-abcdef.tar')
   assert.match(out, /Upgraded: {4}v0\.139\.0 to v0\.140\.0/)
+  // TES-395: a reinstall over kept data (no container ran) does not print "v?"
+  assert.match(screen('EXISTING=1; UPGRADING=1; FROM_VERSION=; RUNNING_VERSION=0.200.0'), /Installed: {3}v0\.200\.0 over the kept data \(the version before is unknown: no container ran\)/)
   assert.match(out, /Backup: {6}\/data\/backups\/upgrade\/separe-20261208-120000-abcdef\.tar \(a server backup archive in the data volume; Server admin › Backups, "Before upgrade"\)/)
   assert.match(out, /Database: {4}The database \/data\/separe\.db: recognized the database of an earlier release .* stamped it to the baseline of 0\.140\.0; nothing changed in the data/)
   assert.ok(out.includes(`Roll back:   curl -fsSL https://separe.dev/install.sh | bash -s -- --rollback --dir ${dir} (the previous image is separe:previous: `), out)
