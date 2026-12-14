@@ -45,7 +45,7 @@ test('SEO › Content types: grouped like Content, with summaries; private group
   await expect(collections).toHaveAttribute('data-collapsed', 'true')
   await page.reload()
   await expect(page.getByTestId('seo-applies-to').locator('[data-group="g:collections"]')).toHaveAttribute('data-collapsed', 'true')
-  await expect(page.getByTestId('seo-applies-to').locator('[data-group="g:forms"]')).toHaveAttribute('data-collapsed', 'false')
+  await expect(page.getByTestId('seo-applies-to').locator('[data-group="other"]')).toHaveAttribute('data-collapsed', 'false')
   await expect(page.getByTestId('seo-applies-post')).toHaveCount(0)
 })
 

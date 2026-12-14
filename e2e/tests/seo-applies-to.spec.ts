@@ -75,7 +75,7 @@ test('applies to: private types locked off; switching a public type off removes 
     // Share images: the same list under Types and templates; private types disabled with the lock. Switch topics off.
     await page.goto(studio('/plugins/og/share-images'))
     const ogTopic = page.getByTestId('og-type-topic')
-    await page.getByTestId('og-types').getByRole('button', { name: /Form submissions/ }).click()
+    if (!(await page.getByTestId('og-type-jobApplication').isVisible())) await page.getByTestId('og-types').getByRole('button', { name: /Other types/ }).click() // TES-826: forms are not in Content
     await expect(page.getByTestId('og-type-jobApplication').getByTestId('private-badge')).toBeVisible()
     await expect(page.getByTestId('og-type-jobApplication').getByRole('switch')).toBeDisabled()
     await ogTopic.getByRole('switch').click()
