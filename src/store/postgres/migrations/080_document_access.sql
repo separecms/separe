@@ -12,7 +12,7 @@ CREATE TABLE restricted_documents (
   PRIMARY KEY (dataset_id, doc_id)
 );
 CREATE INDEX restricted_documents_project ON restricted_documents (project_id);
-CREATE TRIGGER tessera_changes AFTER INSERT OR DELETE OR UPDATE OR TRUNCATE ON restricted_documents FOR EACH STATEMENT EXECUTE FUNCTION tessera_notify_change();
+CREATE TRIGGER separe_changes AFTER INSERT OR DELETE OR UPDATE OR TRUNCATE ON restricted_documents FOR EACH STATEMENT EXECUTE FUNCTION separe_notify_change();
 CREATE TABLE document_access (
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE,
@@ -25,4 +25,4 @@ CREATE TABLE document_access (
 );
 CREATE INDEX document_access_project ON document_access (project_id);
 CREATE INDEX document_access_user ON document_access (user_id);
-CREATE TRIGGER tessera_changes AFTER INSERT OR DELETE OR UPDATE OR TRUNCATE ON document_access FOR EACH STATEMENT EXECUTE FUNCTION tessera_notify_change();
+CREATE TRIGGER separe_changes AFTER INSERT OR DELETE OR UPDATE OR TRUNCATE ON document_access FOR EACH STATEMENT EXECUTE FUNCTION separe_notify_change();
