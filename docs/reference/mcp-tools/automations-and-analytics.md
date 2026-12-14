@@ -27,7 +27,7 @@ Groups: `automations.read`, `automations.write`, `automations.manage` and `autom
 | `automations.read` | `get_automation` | `automations:read` | read-only | `id`, `versions?` |
 | `automations.read` | `list_automation_templates` | `automations:read` | read-only | – |
 | `automations.write` | `create_automation_from_template` | `automations:write` | open world | `template`, `params?`, `id?`, `title?`, `test?`, `dryRun?` |
-| `automations.read` | `compare_automation_versions` | `automations:read` | read-only | `id`, `from?`, `to?` |
+| `automations.read` | `get_automation_version_diff` | `automations:read` | read-only | `id`, `fromVersion?`, `toVersion?` |
 | `automations.write` | `restore_automation_version` | `automations:write` | | `id`, `version`, `ifVersion?`, `dryRun?` |
 | `automations.write` | `test_automation` | `automations:write` | idempotent | `id` or `definition`, `documentId?`, `sample?`, `input?`, `ai?` |
 | `automations.write` | `upsert_automation` | `automations:write` | idempotent | `definition`, `ifVersion?`, `dryRun?` |
@@ -48,7 +48,7 @@ Groups: `automations.read`, `automations.write`, `automations.manage` and `autom
   - Without it, a draft (off) under `id`, the template's id or a free one next to it. With `test`, a dry run of the saved draft.
   - `422 invalid_template_params` lists each param's problem. A `team` template (agents) needs a project admin.
 - **Examples**: the `separe-automations` skill has the definitions as JSON to adapt (`references/examples.md`).
-- **`compare_automation_versions`**: what changed between two versions (a number, `draft` or `active`; default: the draft against the version before it), with a one-line summary.
+- **`get_automation_version_diff`**: what changed between two versions (a number, `draft` or `active`; default: the draft against the version before it), with a one-line summary.
 - **`restore_automation_version`**: rollback. The version's definition becomes a new draft version; the active one keeps running until `set_automation_enabled`. `dryRun: true` shows the changes against the draft first.
 - **`list_automations`**: id, title, enabled, trigger type, versions, pending approval, last run, 24-hour counts, a pause and the open or acknowledged [failure alert](../../guides/automations/runs-and-security.md#failure-alerts) (`alert`: state, failures, since, `lastRunId`, error).
 - **`get_automation`**: the draft definition and state. `versions: true` adds the saved versions.

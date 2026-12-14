@@ -110,7 +110,7 @@ Agents use the same JSON over MCP. The tools are listed in [MCP tools: automatio
 4. `upsert_automation`, as a draft. Pass `ifVersion` when editing.
 5. `set_automation_enabled` with `enabled: true`, or tell the user that it waits for approval.
 
-When a change goes wrong, `compare_automation_versions` says what changed between two versions, and `restore_automation_version` rolls back (a new draft version; enable it to make it run).
+When a change goes wrong, `get_automation_version_diff` says what changed between two versions, and `restore_automation_version` rolls back (a new draft version; enable it to make it run).
 
 **Approvals.** A run that waits for an approval (`waiting.kind: "approval"`) waits for a person.
 

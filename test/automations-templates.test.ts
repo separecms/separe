@@ -101,7 +101,7 @@ test('templates over MCP: list, preview, create', async () => {
   const tools = (await call('POST', '/mcp?toolsets=all', { token: writeTok, body: { jsonrpc: '2.0', id: ++rpcId, method: 'tools/list' } })).json.result.tools as any[]
   const ann = (n: string) => tools.find((t) => t.name === n)?.annotations
   assert.equal(ann('list_automation_templates').readOnlyHint, true)
-  assert.equal(ann('compare_automation_versions').readOnlyHint, true)
+  assert.equal(ann('get_automation_version_diff').readOnlyHint, true)
   assert.equal(ann('create_automation_from_template').readOnlyHint, false)
   assert.equal(ann('restore_automation_version').destructiveHint, false)
 })
@@ -147,7 +147,7 @@ test('versions: a readable diff; rollback saves a new version and keeps the hist
   assert.equal((await call('GET', `${A}/automations/versioned/diff`, { cookie: viewer.cookie, csrf: viewer.csrf })).status, 403)
 
   // MCP.
-  const cmp = await tool(readTok, 'compare_automation_versions', { id: 'versioned', from: '2', to: '3' })
+  const cmp = await tool(readTok, 'get_automation_version_diff', { id: 'versioned', fromVersion: '2', toVersion: '3' })
   assert.ok(cmp.ok, JSON.stringify(cmp.data))
   assert.equal(cmp.data.summary, '1 step changed, 1 removed; settings changed')
   const back = await tool(writeTok, 'restore_automation_version', { id: 'versioned', version: 2 })

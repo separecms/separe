@@ -7,7 +7,7 @@ Editing an existing automation, starting and cancelling runs, explaining failure
 1. `get_automation` (with `versions: true` to see history). Edit the `draft` you got, not a remembered copy.
 2. Validate, dry-run, then `upsert_automation` with `ifVersion` (the `draftVersion` from `get_automation`) so you never overwrite someone's edit; on `version_mismatch`, read it again and reapply your change.
 3. Saving does not change what runs: the enabled version keeps running until `set_automation_enabled` with `enabled: true`.
-4. What changed, and rollback: `compare_automation_versions` (`from`, `to`: a number, `draft` or `active`) says it in words, for the user or to explain why two runs differ. `restore_automation_version` with `dryRun: true` shows what a rollback changes; without it, the old version becomes a new draft version (enable it to make it run).
+4. What changed, and rollback: `get_automation_version_diff` (`fromVersion`, `toVersion`: a number, `draft` or `active`) says it in words, for the user or to explain why two runs differ. `restore_automation_version` with `dryRun: true` shows what a rollback changes; without it, the old version becomes a new draft version (enable it to make it run).
 5. `set_automation_enabled` with `enabled: false` stops new runs. Deleting is `call_api` `DELETE /v1/projects/<project>/automations/<id>` with `confirm: true`, only on the user's explicit request. Prefer disabling.
 
 ## Runs
