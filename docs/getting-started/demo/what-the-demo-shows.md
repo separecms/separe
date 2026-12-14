@@ -116,9 +116,10 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
 
   The Studio shows it read-only, with a **Managed in code** notice. **Edit in the Studio** on the notice hands it to live editing, and then **Edit dashboard** rearranges it ([Arrange the project dashboard](../../guides/dashboards.md#arrange-the-project-dashboard)); `separe schema deploy --takeover` in the Next.js example hands it back. Sign in as an editor and the technical widgets are gone, and so is the notice. **All organizations** shows the instance dashboard to the superadmin: server health, backups, disk and storage, and updates ([Dashboards](../../guides/dashboards.md)).
 - **Drafts:** *Connect an AI agent* has an unpublished change to its excerpt ([Drafts and publishing](../../guides/drafts-and-publishing.md)).
-- **Releases:** **Releases** has two:
+- **Releases:** **Releases** has three:
   - *Winter edition*: a new post, a new hero on the Journal's front page and a changed excerpt, scheduled two weeks after the demo was created, at 09:00 Bratislava time. Its **Summary** says what it adds and changes; with AI set up, **Draft again with AI** drafts a new one ([Release summary](../../guides/releases.md#release-summary));
   - *Services rewrite*: open, without a date, with new copy for *Web design*. Open it and choose **Add documents** to put more pages into it ([In the Studio](../../guides/releases.md#in-the-studio)).
+  - *Year in review*: the Journal's look back at the year, planned for three weeks after the demo was created but not scheduled yet (it shows on the **Calendar** too).
 - **Preview links:** four [preview links](../../guides/preview-links.md), in **Settings › Preview links** (choose **All links** to see the ended ones):
   - the draft post *Edit in two passes*, shared by Mira with a freelance copy editor for a week;
   - the release *Services rewrite*, shared with a client for two weeks;
