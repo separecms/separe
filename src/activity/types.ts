@@ -103,6 +103,7 @@ const BY_ACTION: Record<string, Category> = {
   'redirect.settings_updated': 'settings', 'submissions.exported': 'data',
   'search.reindexed': 'data', // TES-432: a rebuild of the search index
   'type.locked': 'schema', 'type.unlocked': 'schema', // TES-684: type locks
+  'task.approval_recorded': 'content', // TES-771: an approval that waits for more people
 }
 const BY_PREFIX: Record<string, Category> = {
   document: 'content', release: 'content', schedule: 'content', history: 'content', dictionary: 'content',
@@ -116,7 +117,7 @@ const BY_PREFIX: Record<string, Category> = {
   dataops: 'data', snapshot: 'data', backup_schedule: 'data', backup_target: 'data', items: 'data', activity: 'settings',
   auth: 'security', firewall: 'security', see_as: 'security',
   mcp: 'agents', agent: 'agents', agent_approval: 'agents', ai: 'agents',
-  project: 'settings', dataset: 'settings', webhook: 'settings', email: 'settings', analytics: 'settings', instance: 'settings', organization: 'settings',
+  project: 'settings', dataset: 'settings', webhook: 'settings', notification: 'settings', email: 'settings', analytics: 'settings', instance: 'settings', organization: 'settings',
   // TES-485
   translation: 'content', redirect: 'content', view: 'content', calendar: 'content' /* TES-501 */, comment: 'content' /* TES-521 */, template: 'content', discussion: 'content' /* TES-585 */, structure: 'settings', form: 'settings', cache: 'settings', feeds: 'settings' /* 0.99 (TES-557) */, dashboard: 'settings' /* TES-725 */,
 }

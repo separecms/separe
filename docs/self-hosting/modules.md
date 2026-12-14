@@ -98,6 +98,12 @@ Visual automation flows with triggers, steps, approvals, runs and failure alerts
 
 When off: webhooks, scheduled publishing and releases keep working. Automations are kept but do not run. What happens to runs, schedules and timers meanwhile: [Automations › While the module is off](../guides/automations/runs-and-security.md#while-the-module-is-off).
 
+### Notifications (`notifications`)
+
+Rules that send chosen activity of the server, an organization or a project to channels outside Separe: Google Chat, Slack, Microsoft Teams, Discord, signed JSON to any URL, email addresses, and SMS through Twilio, Vonage or an HTTP gateway. See [Notifications to channels](../guides/notification-channels.md).
+
+When off: a person's own notifications (the bell, **Account › Notifications** and their emails) keep working. No activity is sent to channels, the Notifications pages and tools are hidden, and the routes `…/notification-channels`, `…/notification-rules` and `…/notification-deliveries` answer `404 module_disabled`. Channels, rules and the delivery log are kept; waiting messages go out when it is on again.
+
 ### Firewall (`firewall`)
 
 Request rules, bot and AI-crawler lists, rate limits, bans, the test console and the website helper. See [Firewall](firewall.md).
@@ -331,7 +337,7 @@ Every module has a `category`. The Studio groups the Modules tab by it, and `get
 
 - **AI** (`ai`): AI, AI agents, Knowledge bases.
 - **Content and workflow** (`content`): Automations, Translation workflow, Publishing calendar, Preview links, Type locks.
-- **Collaboration** (`collaboration`): Comments, Discussions, Notes.
+- **Collaboration** (`collaboration`): Notifications, Comments, Discussions, Notes.
 - **Website and forms** (`website`): Forms and submissions, User profiles, Feeds.
 - **Insights** (`insights`): Analytics.
 - **Security and operations** (`security`): Firewall, Magic link, Reachability probe, Client details.

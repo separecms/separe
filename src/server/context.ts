@@ -27,6 +27,7 @@ import { aiAccessContext } from '../ai/access.ts' // 0.37 (TES-372)
 import { agentLinkProblem, linkedAccess, linkedAgent } from '../ai/agent-link.ts' // TES-551 (M3)
 import { recoverAccess } from '../auth/credential-recovery.ts' // TES-597
 import { installActivity } from '../activity/index.ts' // 0.34 (TES-365)
+import { installNotifications } from '../notifications/service.ts' // the notifications module
 import { installSecurityLog } from '../security/log.ts' // TES-767
 import type { ActivityLog } from '../activity/log.ts'
 import { PluginRuntime } from '../plugins/runtime.ts' // WS-A
@@ -56,6 +57,7 @@ import { installInstanceEmail } from '../email/instance.ts' // 0.19 (WS-Q)
 import { installSessionSettings } from '../identity/session-settings.ts' // TES-429
 import { moduleEnabled, type ModuleName } from '../modules.ts'
 import { installNotes } from '../notes/install.ts' // TES-586
+import { installInbox } from '../inbox/jobs.ts' // TES-771
 import { installAiMemory } from '../ai/memory.ts' // TES-551 (M4)
 import { installWelcome } from '../setup/welcome.ts' // TES-778
 import { Jobs } from '../lib/jobs.ts'
@@ -195,6 +197,7 @@ export class App {
     this.identity.mailer.pipeline = (m, meta) => emailService(this).sendViaMailer(m, meta) // WS-N: account mail is logged too
     installInstanceEmail(this, { dev: devEmail }) // 0.19 (WS-Q): the transport configured in Server admin › Email
     installActivity(this) // 0.34 (TES-365): content and media events, IP privacy, plugin origin
+    installNotifications(this) // the notifications module hears new activity entries (rules send them to channels)
     installSecurityLog(this) // TES-767: sign-in events and firewall bans into the security log (src/security/log.ts)
     installCacheHooks(this) // WS-M: CDN purge on publish
     installFeedHooks(this) // 0.99 (TES-557): WebSub (only with the feeds module on and a hub set)
@@ -208,6 +211,7 @@ export class App {
     installAiMemory(this) // TES-551 (M4): a deleted account takes its AI preferences, feedback and open proposals
     installWelcome(this) // TES-778: when the welcome started on this server; a deleted account takes its welcome state
     installDiscussions(this) // TES-585: discussion notifications in the bell
+    installInbox(this) // TES-771: the Inbox's notifications join the bell; mapped activity entries notify people
     installSearch(this) // TES-432: the search index follows every commit
     installKnowledge(this) // TES-763: passages of documents and the text of files follow every commit; the knowledge module's entry type
     installRunWrites(this) // TES-551 (M2): the documents an AI agent run writes (revert_ai_run)

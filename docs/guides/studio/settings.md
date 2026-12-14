@@ -26,7 +26,7 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
   - Only instance admins can change their own address: **Change email** sends a confirmation link to the new one.
   - Everyone else asks an instance admin, who changes it in [Server admin › Users](../access-control/accounts.md#instance-user-administration).
   - **Profile** (while the profiles module is on): the same form goes on with your picture, role, pronouns, bio and links, one audience with **Customise per field**, and **In your projects**. One **Save profile** saves the name and the profile. See [Edit your profile](../profiles.md#edit-your-profile).
-- **Security** (`/admin/account/security`): your password and two-factor authentication with recovery codes. Changing either signs out your other sessions. A password change also revokes your agent tokens and connected apps, unless you untick **Also revoke my agent tokens and connected apps**.
+- **Security** (`/admin/account/security`): your password and two-factor authentication with recovery codes (copy, download as .txt or print them; with 3 or fewer left, **Make new codes**). Changing either signs out your other sessions. A password change also revokes your agent tokens and connected apps, unless you untick **Also revoke my agent tokens and connected apps**.
 - **Sessions** (`/admin/account/sessions`): active sessions (sign out one, or **Sign out everywhere**, which also revokes your agent tokens and connected apps) and the sign-in history table: result, when, device, location and method.
   - A session where you ticked **Don't ask again** in "Confirm it's you" says **Not asked to confirm changes until** a time. On this session, **Ask me again** ends it now ([Don't ask again](../../self-hosting/security.md#dont-ask-again)).
 - **Notifications** (`/admin/account/notifications`): one choice per kind of email about your work, in three groups: **Your work** (assignments, approvals, failed scheduled publishing, expiring tokens), **Mentions and replies**, and **Administration** (webhooks, organizations, server and quota alerts for admins).
@@ -61,7 +61,7 @@ The rules, who may see as whom and what the activity log records: [Access contro
 - **Content and AI**: Media, Feeds, AI.
 - **People and access**: Members, Preview links, API.
 - **Data and safety**: Data, Data retention, Client details, Firewall.
-- **Delivery and extensions**: Email, Modules & plugins.
+- **Delivery and extensions**: Email, Notifications, Modules & plugins.
 
 Three things are settings but live elsewhere:
 
@@ -155,4 +155,5 @@ The sections:
   - The screens of the logs (Activity, Analytics settings, Email, Settings › AI) show the days with a link here; this is the only place that changes them. Agents: `get_settings` and `update_settings` with `section: "retention"`.
   - Data never outlives its days while a module is off: the analytics request log, the AI log, form submissions and automation runs are still cleaned up.
 - **Client details**: for project admins. How every log of the project keeps IP addresses and, with the client details module, what the project records about the client of submissions, activity and token use, within the server's limits. While the module is off it shows only **IP address** ([Client details](../client-details.md)).
+- **Notifications**: for project admins, while the notifications module is on. Rules that send chosen activity of the project to a team chat, email addresses or phones, their channels and the delivery log ([Notifications to channels](../notification-channels.md)).
 - **Firewall**: the firewall module. You need `firewall:write` to change it, or `analytics:read` to look. It holds rules, presets, bans and the test console for the API and the website ([Firewall](../../self-hosting/firewall.md)). Traffic analytics are the **Analytics** page in the sidebar's **Insights** section.

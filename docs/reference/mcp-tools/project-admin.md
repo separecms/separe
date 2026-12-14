@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # MCP: schema and project administration
 
-This page lists the MCP tools of the `schema`, `structure`, `settings`, `admin.*` and `ops.backups` groups, and the tools for members and roles. For how tools are grouped, toolsets, results, errors and paging, read the [MCP tools reference](../mcp-tools.md).
+This page lists the MCP tools of the `schema`, `structure`, `settings`, `admin.*` and `ops.backups` groups, the tools for members and roles, and the notification tools. For how tools are grouped, toolsets, results, errors and paging, read the [MCP tools reference](../mcp-tools.md).
 
 **On this page**
 
@@ -15,6 +15,7 @@ This page lists the MCP tools of the `schema`, `structure`, `settings`, `admin.*
 - [admin.schema](#adminschema)
 - [admin.tokens](#admintokens)
 - [Members and roles](#members-and-roles)
+- [Notifications to channels](#notifications-to-channels)
 - [ops.backups](#opsbackups)
 
 ## schema
@@ -216,6 +217,26 @@ Policy group `admin.members` (`organizations` with `scope: "organization"`). One
 - **`delete_role`** `{ scope?, organizationId?, id, reassign? }` (`confirm: true`): `409 role_in_use` while it is assigned, with the people in `details`; `reassign` (a built-in role except owner, or another custom role) moves them first. Same as `DELETE …/roles/:id`.
 
 Single changes (add one member, change one role, resend or revoke an invitation) go through `call_api` on `…/members` and `…/invitations`.
+
+## Notifications to channels
+
+The tools of the [notifications module](../../guides/notification-channels.md) (`notifications`), in the toolset `automations` and the policy group `admin.integrations` (`instance` and `organizations` for those scopes). Each takes `scope` (`project`, `organization` or `instance`) and `organizationId`, and runs the [HTTP routes](../http-api/automations-and-webhooks.md#notifications-to-channels) of that level, so the level's administrators may use them.
+
+| Tool | Permission | Purpose |
+|---|---|---|
+| `list_notification_channels` | `admin` | The channels of a level, never their secrets. |
+| `upsert_notification_channel` | `admin` | Create or change a channel (`dryRun` checks only). |
+| `delete_notification_channel` (confirm) | `admin` | Delete a channel and its delivery log. |
+| `test_notification_channel` | `admin` | Send a `Separe test: …` message now. |
+| `list_notification_rules` | `admin` | The rules of a level, or (`actions: true`) the actions a rule can name. |
+| `upsert_notification_rule` | `admin` | Create or change a rule; `dryRun: true` answers the preview. |
+| `delete_notification_rule` (confirm) | `admin` | Delete a rule. |
+| `list_notification_deliveries` | `admin` | The delivery log. |
+
+- **`upsert_notification_channel`** `{ scope?, id?, name, kind, format?, url?, addresses?, provider?, numbers?, sender?, dailyCap?, accountSid?, authToken?, apiKey?, apiSecret?, token?, threads?, rotateSecret?, enabled?, paused?, dryRun? }`: without `id` it creates a channel. `url`, `authToken`, `apiSecret` and `token` are secrets: kept out of the audit log, never returned. A signed JSON channel answers its `signingSecret` once. `paused: false` resumes a channel that paused itself.
+- **`test_notification_channel`** `{ scope?, id }`: answers `{ ok, status, response, error }`. It sends outside Separe (`openWorldHint`).
+- **`upsert_notification_rule`** `{ scope?, id?, name, enabled?, filters, channels, template?, batchSeconds?, maxPerHour?, quietHours?, includePrivate?, dryRun? }`: `filters.action` is required (`document.published`, `forms.*`, `*`). Run it with `dryRun: true` first: `preview` lists which of the latest 50 entries match and the message each channel gets.
+- **`list_notification_deliveries`** `{ scope?, channel?, rule?, status?, page?, pageSize? }`: newest first, 20 a page. Retry one with `call_api` (`POST …/notification-deliveries/<id>/retry`).
 
 ## ops.backups
 

@@ -193,7 +193,7 @@ Content-Type: application/json
 - drafts agents wrote that wait for review (`draft_review`, id `review:<dataset>:<documentId>`);
 - automation approval steps (`automation_step`, id `step:<taskId>`);
 - single-document schedules that failed (`schedule_failed`, id `schedule:<scheduleId>`);
-- custom agents' held calls and proposals (`ai_call`, `ai_proposal`) and proposed instructions (`ai_instruction`, id `aiinstr:<instructionId>`): what waits in the Studio's **Tasks › Needs you** ([Needs you](../../guides/ai-agents.md#needs-you)).
+- custom agents' held calls and proposals (`ai_call`, `ai_proposal`) and proposed instructions (`ai_instruction`, id `aiinstr:<instructionId>`): what waits in the Studio's **Tasks › AI review** ([AI review](../../guides/ai-agents.md#ai-review)).
 
 `decide_task` decides an automation step only when the step sets `allowAgents` (`403 approval_needs_person` otherwise). A decided task answers `409 task_closed`.
 
@@ -281,6 +281,7 @@ Every capability of the HTTP API and the Studio, and how an agent reaches it. "�
 - **Organization roles and organization-wide role changes** (list, create, change, delete; one role in many projects): `list_roles`, `upsert_role`, `delete_role` and `update_members` with `scope: "organization"`. Invitations: `invite_members` with `scope: "organization"`.
 - **API tokens, roles, limits, policies** (list, create with a role, revoke, change limits and policy, origin): `list_tokens` (`id` for one token), `create_token`, `update_token`, `revoke_token`.
 - **CORS origins, webhooks** (list, add, remove; create, update, rotate secret, delete, deliveries, retry, test): `call_api` (`…/cors`, `…/hooks`).
+- **Notifications to channels** (channels, rules, the preview, test sends, the delivery log; project, organization and server): `list_notification_channels`, `upsert_notification_channel`, `delete_notification_channel`, `test_notification_channel`, `list_notification_rules`, `upsert_notification_rule` (`dryRun`: the preview), `delete_notification_rule`, `list_notification_deliveries`, each with `scope`. Retry a delivery: `call_api` (`…/notification-deliveries/<id>/retry`).
 - **Sites, languages** (get, set): `get_project_context` (`sites`, `locales`), `get_settings` / `update_settings` (`sites`, `i18n`).
 - **Languages and URLs, permalinks, pathnames** (get, set, rebuild, resolve): `get_settings` / `update_settings` (`i18n`), `resolve_route`, `get_document_urls`. Rebuild: `call_api` (`…/routes/rebuild`).
 - **Redirect manager** (list, create, update, delete, import, export, automatic redirects): `list_redirects`, `update_redirects`, `update_settings` (`redirects`). CSV export: HTTP and Studio.

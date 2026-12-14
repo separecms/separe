@@ -18,6 +18,7 @@ import { useProject } from '@/lib/project'
 import { RequireModule } from '@/components/app/ModuleOff'
 import { RequireTool } from '@/components/app/RoleOff' // TES-472
 import { InstanceShell } from '@/screens/identity/Shell'
+import { TwoFactorRequiredScreen } from '@/components/identity/TwoFactorPolicy' // TES-835
 import { projectApi } from '@/lib/api'
 import { qk } from '@/lib/queries'
 import { storage } from '@/lib/hooks'
@@ -67,6 +68,7 @@ const NotePage = lazy(() => import('@/screens/notes/NotePage').then((m) => ({ de
 const PresentationPage = lazy(() => import('@/screens/presentation/PresentationPage').then((m) => ({ default: m.PresentationPage }))) // TES-009
 const AutomationsPage = lazy(() => import('@/screens/automations/AutomationsPage').then((m) => ({ default: m.AutomationsPage }))) // TES-281
 const TasksPage = lazy(() => import('@/screens/tasks/TasksPage').then((m) => ({ default: m.TasksPage }))) // 0.17 (WS-C): the Tasks queue
+const InboxPage = lazy(() => import('@/screens/inbox/InboxPage').then((m) => ({ default: m.InboxPage }))) // TES-771: the one Inbox
 const TrashPage = lazy(() => import('@/screens/trash/TrashPage').then((m) => ({ default: m.TrashPage }))) // 0.40 (TES-387)
 const TrashDetailPage = lazy(() => import('@/screens/trash/TrashDetailPage').then((m) => ({ default: m.TrashDetailPage }))) // one deleted item on its own page
 const TranslationsTool = named(() => import('@/screens/i18n/TranslationsTool'), 'TranslationsTool') // 0.17: one tool; TES-641: Status, Jobs, Review, Glossary, Dictionary
@@ -132,6 +134,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
   const state = useMemo(() => ({ from }), [from])
   if (loading || (!me && statusLoading)) return <FullPageLoading />
   if (!me) return status?.needsSetup ? <Navigate to="/setup" replace /> : <Navigate to="/login" replace state={state} />
+  // TES-835: past the deadline of a required two-factor authentication, the setup is the only screen (the confirmation
+  // link page stays: a person without a password confirms the setup with it).
+  if (me.twoFactorPolicy?.state === 'overdue' && !me.seeAs && loc.pathname !== '/step-up') return <TwoFactorRequiredScreen requirement={me.twoFactorPolicy} />
   return <>{children}</>
 }
 
@@ -205,6 +210,7 @@ export function App() {
                   <Route path=":ds/automations/:id?/:tab?" element={page(<RequireModule module="automations"><RequireTool id="automations"><AutomationsPage /></RequireTool></RequireModule>)} />{/* TES-281 */}
                   <Route path=":ds/automations/:id/runs/:runId" element={page(<RequireModule module="automations"><RequireTool id="automations"><AutomationsPage /></RequireTool></RequireModule>)} />{/* 2026-11-16: a run's page */}
                   <Route path=":ds/tasks/:taskId?" element={page(<TasksPage />)} />
+                  <Route path=":ds/inbox" element={page(<InboxPage />)} />
                   <Route path=":ds/trash" element={page(<RequireTool id="trash"><TrashPage /></RequireTool>)} />{/* 0.40 (TES-387): deleted documents and media */}
                   <Route path=":ds/trash/:id" element={page(<RequireTool id="trash"><TrashDetailPage /></RequireTool>)} />{/* 0.17 (WS-C): agent drafts, tool calls, automation approvals */}
                   <Route path=":ds/query" element={page(<RequireTool id="query"><QueryPlaygroundPage /></RequireTool>)} />

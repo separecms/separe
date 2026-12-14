@@ -72,6 +72,23 @@ export interface DefinitionItem { key: string; widget: string; width: number; ti
 export interface DefinitionSection { key: string; title?: string; widgets: DefinitionItem[] }
 export interface DashboardDefinition { sections: DefinitionSection[] }
 
+/** TES-817: a project's purposes (computed from its facts, never stored). */
+export type DashboardPurpose = 'website' | 'workspace' | 'knowledge' | 'leads'
+export interface ProjectPurposes { primary: DashboardPurpose | 'general'; purposes: { id: DashboardPurpose; score: number; signals: string[] }[] }
+/** A widget a template leaves out, and why. */
+export interface SkippedWidget { widget: string; title: string; reason: string }
+export interface DashboardTemplate {
+  id: string; title: string; description: string; purposes: string[]
+  /** The primary purpose's template; `includes` names the purposes stacked below it. */
+  recommended: boolean; includes?: string[]
+  /** It places at least one widget here. */
+  applicable: boolean; widgets: number
+  definition: DashboardDefinition; skipped: SkippedWidget[]
+}
+export interface TemplateGallery { dashboard: DashboardInfo; purposes: ProjectPurposes; templates: DashboardTemplate[] }
+export interface DashboardChange { kind: string; key: string; section?: string; widget?: string; fields?: string[]; from?: string }
+export interface TemplateApplied { dryRun?: true; dashboard: DashboardInfo; definition: DashboardDefinition; template: string; mode: 'replace' | 'append'; changes: DashboardChange[]; skipped: SkippedWidget[] }
+
 /** A link of a Quick links widget. */
 export interface QuickLink { label: string; url: string }
 /** The links of a widget that sets none (src/dashboards/settings.ts). */
@@ -94,6 +111,13 @@ export const dashboardApi = {
   save: (id: string, def: DashboardDefinition, dataset?: string) =>
     api<{ dashboard: DashboardInfo; definition: DashboardDefinition }>(`${dashboardPath('project', id)}/definition`, { method: 'PUT', body: def, query: dataset ? { dataset } : {} }),
   reset: (id: string) => api<{ reset: boolean }>(`${dashboardPath('project', id)}/definition`, { method: 'DELETE' }),
+  /** TES-817: the project's purposes and each starting template built for it (project admins). */
+  templates: (id: string, dataset?: string) => api<TemplateGallery>(`${dashboardPath('project', id)}/templates`, { query: dataset ? { dataset } : {} }),
+  /** TES-817: apply a template (replace or append; a dry run returns the changes and saves nothing). */
+  applyTemplate: (id: string, template: string, o: { mode: 'replace' | 'append'; dryRun?: boolean }, dataset?: string) =>
+    api<TemplateApplied>(`${dashboardPath('project', id)}/templates/${encodeURIComponent(template)}/apply`, { method: 'POST', body: o, query: dataset ? { dataset } : {} }),
+  /** TES-817: a template as defineDashboard code (a dashboard managed in code: Copy as code). */
+  templateCode: (id: string, template: string, dataset?: string) => api<string>(`${dashboardPath('project', id)}/templates/${encodeURIComponent(template)}/code`, { text: true, query: dataset ? { dataset } : {} }),
   /** TES-725 (0.135): hand the dashboard to code or to live editing (project admins; a dry run first). */
   setOwner: (id: string, owner: 'code' | 'live', dryRun = false) =>
     api<{ from: 'code' | 'live'; owner: 'code' | 'live'; changed: boolean; saved: boolean; note: string }>(`${dashboardPath('project', id)}/owner`, { method: 'PUT', body: { owner, dryRun } }),
@@ -103,7 +127,13 @@ export const dashboardApi = {
  * TES-725: the placed widget a card belongs to (its key, its own heading and settings). Cards read it so two widgets of
  * one kind (two Query widgets) load their own data and show their own heading.
  */
-export interface WidgetItem { key: string; widget: string; title: string | null; settings: Record<string, unknown> }
+export interface WidgetItem {
+  key: string; widget: string; title: string | null; settings: Record<string, unknown>
+  /** TES-817: the dashboard was arranged by an admin (or in code): a widget with nothing to show says so instead of hiding. */
+  arranged?: boolean
+}
+/** TES-817: on an arranged dashboard a placed widget keeps its cell (an all-clear line, a skeleton while it loads). */
+export const useArranged = () => !!useContext(WidgetItemContext)?.arranged
 export const WidgetItemContext = createContext<WidgetItem | null>(null)
 export const useWidgetItem = () => useContext(WidgetItemContext)
 

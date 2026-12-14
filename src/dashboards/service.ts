@@ -20,9 +20,13 @@ import { moduleEnabled, type ModuleName } from '../modules.ts'
 import { pluginEnabled } from '../plugins/enablement.ts'
 import { BUILTIN_WIDGETS } from './builtin.ts'
 import type { DashboardScope, DashboardWidgetDef, WidgetAccess, WidgetContext } from './types.ts'
-import { checkDefinitionShape, dashboardOwner, invalidDashboard, storedDefinition, type DashboardDefinition, type DashboardItem, type DashboardOwner, type StoredDashboard } from './definition.ts'
+import { DASHBOARD_LIMITS, checkDefinitionShape, dashboardOwner, invalidDashboard, storedDefinition, type DashboardDefinition, type DashboardItem, type DashboardOwner, type StoredDashboard } from './definition.ts'
 import { dashboardToCode } from './code.ts'
 import { hasLegacyQuickLinks } from './settings.ts'
+import { projectPurposes } from './purposes.ts'
+import { PROJECT_TEMPLATES, appendSections, buildRecommended, buildTemplate, templateById, type TemplateFacts } from './templates.ts'
+import { SavedViewStore, datasetScope } from '../views/store.ts'
+import { readKnowledgeSettings } from '../knowledge/bases.ts'
 
 /** The dashboard a request is about and who asks (resolved by the route with its access helpers). */
 export interface DashboardPlace {
@@ -61,9 +65,14 @@ const describeDef = (d: DashboardWidgetDef): WidgetOut => ({
   settingsSchema: d.settings ?? null, data: typeof d.data === 'function', studio: d.studio ?? null,
 })
 /** A placed widget as the dashboard returns it: the widget's facts, where it sits, and the settings its card uses. */
-const placed = (d: DashboardWidgetDef, item: DashboardItem, section: string) => ({
-  ...describeDef(d), key: item.key, section, width: item.width, itemTitle: item.title ?? null, settings: effectiveSettings(d, item.settings),
+const placed = (d: DashboardWidgetDef, item: DashboardItem, section: string, ctx: WidgetContext) => ({
+  ...describeDef(d), key: item.key, section, width: widthOf(d, item, ctx), itemTitle: item.title ?? null, settings: effectiveSettings(d, item.settings),
 })
+/** TES-817: the placed width, at least what the widget needs with its settings (a board view: 8 columns). */
+function widthOf(d: DashboardWidgetDef, item: DashboardItem, ctx: WidgetContext): number {
+  if (!d.minWidth) return item.width
+  try { return Math.min(12, Math.max(item.width, d.minWidth(ctx, effectiveSettings(d, item.settings)))) } catch { return item.width }
+}
 
 /** The id of the one section of a dashboard nobody arranged. */
 const DEFAULT_SECTION = 'main'
@@ -176,10 +185,149 @@ export class Dashboards {
    * The definition a place shows: the project's stored one, else the default (every widget of the scope that is on the
    * default dashboard, in order, at its width; a project that saved Quick links before TES-725 keeps the widget, TES-801).
    */
-  definition(place: DashboardPlace): DashboardDefinition & { custom: boolean; updatedAt: string | null; updatedBy: string | null } {
+  definition(place: DashboardPlace, ctx?: WidgetContext): DashboardDefinition & { custom: boolean; updatedAt: string | null; updatedBy: string | null } {
     const stored = place.scope === 'project' && place.project ? storedDefinition(place.project.settings) : null
     if (stored) return { ...stored, custom: true }
-    return { custom: false, updatedAt: null, updatedBy: null, sections: this.#defaultSections(place.scope, place.project) }
+    return { custom: false, updatedAt: null, updatedBy: null, sections: this.#unarranged(place, ctx) }
+  }
+
+  /**
+   * TES-817: the dashboard of a place nobody arranged. A project shows the template of its primary purpose (the others
+   * stacked below), built now from its facts, so it follows the project as it grows; a project of no purpose, and the
+   * organization and instance dashboards, show the default list.
+   */
+  #unarranged(place: DashboardPlace, ctx?: WidgetContext): DashboardDefinition['sections'] {
+    if (place.scope !== 'project' || !place.project || !place.projectAccess) return this.#defaultSections(place.scope, place.project)
+    const facts = this.facts(place, ctx ?? this.context(place))
+    if (facts.purposes.primary === 'general') return this.#defaultSections(place.scope, place.project)
+    const built = buildRecommended(facts)
+    return built.definition.sections.length ? built.definition.sections : this.#defaultSections(place.scope, place.project)
+  }
+
+  /**
+   * TES-817: what templates read about a project, as the viewer sees it: its purposes, which widgets can be placed here
+   * with which settings (known, visible to this viewer, the settings fit), the shared saved views, the slug, form and
+   * knowledge source types, and the default list.
+   */
+  facts(place: DashboardPlace, ctx: WidgetContext = this.context(place)): TemplateFacts {
+    const project = place.project!
+    const ds = place.dataset ?? this.app.dataset(project)
+    const known = new Map(this.known('project').map((d) => [d.id, d]))
+    const schema = this.app.schemas.get(project.id)
+    const c = { project, ds, access: place.projectAccess! }
+    const readable = (t: string) => { try { return this.app.content.canReadType(c, t) } catch { return false } }
+    let views: TemplateFacts['views'] = []
+    try {
+      views = new SavedViewStore(this.app.admin.db).list<{ groupBy?: string | null; chart?: { by?: string } }>('documents', datasetScope(ds.id), null)
+        .filter((v) => !!v.type && readable(v.type)).map((v) => ({ id: v.id, name: v.name, type: v.type!, kind: v.layout ?? 'table', groupBy: v.config?.groupBy ?? v.config?.chart?.by ?? null }))
+    } catch { views = [] }
+    const sources = readKnowledgeSettings((project.settings as { knowledge?: unknown }).knowledge).bases.flatMap((b) => b.sources.flatMap((x) => [...(x.filter ?? '').matchAll(/_type\s*(?:==\s*"([^"]+)"|in\s*\[([^\]]*)\])/g)]
+      .flatMap((m) => m[1] ? [m[1]] : (m[2] ?? '').split(',').map((v) => v.trim().replace(/^"|"$/g, '')))))
+    const types = schema.documentTypes()
+    return {
+      purposes: projectPurposes(this.app, project, ds),
+      problem: (widget, settings) => {
+        const d = known.get(widget)
+        if (!d) return `there is no widget "${widget}" here`
+        if (!this.#visible(d, ctx)) return `${d.title} is not available here (a module, plugin or permission it needs is off)`
+        const given = settings ?? {}
+        const issues = d.settings ? checkJsonSchema(d.settings, given) : Object.keys(given).length ? [{ path: '', message: 'takes no settings' }] : []
+        if (issues.length) return `its settings do not fit: ${issues[0].path} ${issues[0].message}`.trim()
+        try { return d.check ? d.check(ctx, effectiveSettings(d, given)) : null } catch (e) { return e instanceof SepareError ? e.message : 'its settings cannot be checked' }
+      },
+      repeatable: (widget) => !!known.get(widget)?.repeatable,
+      title: (widget) => known.get(widget)?.title ?? widget,
+      views,
+      slugTypes: types.filter((t) => (t.fields ?? []).some((f) => f.type === 'slug') && readable(t.name)).map((t) => t.name),
+      formTypes: types.filter((t) => (t as { form?: { enabled?: boolean } }).form?.enabled && readable(t.name)).map((t) => t.name),
+      knowledgeSourceTypes: [...new Set(sources)].filter((t) => types.some((x) => x.name === t) && readable(t)),
+      defaultWidgets: this.#defaultSections('project', project)[0].widgets.map((w) => ({ widget: w.widget, width: w.width })),
+    }
+  }
+
+  /**
+   * TES-817: the templates of a project dashboard, each built for this project (GET …/templates; project admins): the
+   * project's purposes, then every template with its definition, what it leaves out and whether it is the suggested
+   * one (the primary purpose's; it also holds the sections of the other applying purposes).
+   */
+  templates(place: DashboardPlace) {
+    configurable(place)
+    const ctx = this.context(place)
+    const facts = this.facts(place, ctx)
+    const recommended = buildRecommended(facts)
+    return {
+      dashboard: this.#about(place, this.definition(place, ctx), ctx),
+      purposes: facts.purposes,
+      templates: PROJECT_TEMPLATES.map((t) => {
+        const built = t.id === recommended.template ? recommended : buildTemplate(t, facts)
+        const widgets = built.definition.sections.reduce((n, s) => n + s.widgets.length, 0)
+        return {
+          id: t.id, title: t.title, description: t.description, purposes: t.purposes, recommended: t.id === recommended.template,
+          ...(t.id === recommended.template && recommended.includes.length ? { includes: recommended.includes } : {}),
+          applicable: widgets > 0, widgets, definition: built.definition, skipped: built.skipped,
+        }
+      }),
+    }
+  }
+
+  /** A template built for this project (the suggested one with its stacked sections); 404 unknown_dashboard_template. */
+  #built(place: DashboardPlace, id: unknown, ctx: WidgetContext) {
+    const t = typeof id === 'string' ? templateById(id) : undefined
+    if (!t) {
+      throw new SepareError(404, 'unknown_dashboard_template', `There is no dashboard template "${String(id).slice(0, 60)}"`, {
+        details: { template: String(id).slice(0, 60), templates: PROJECT_TEMPLATES.map((x) => x.id) }, hint: `Templates: ${PROJECT_TEMPLATES.map((x) => x.id).join(', ')}. GET /v1/dashboards/project/<project>/templates (MCP list_dashboard_templates) builds each one for the project`,
+      })
+    }
+    const facts = this.facts(place, ctx)
+    const recommended = buildRecommended(facts)
+    return { template: t, facts, built: recommended.template === t.id ? recommended : buildTemplate(t, facts) }
+  }
+
+  /**
+   * TES-817: apply a template (POST …/templates/:template/apply; project admins). "replace" (the default) makes it the
+   * dashboard; "append" adds its sections below the current ones, without the widgets already placed. The answer is
+   * the save's, plus `changes` against the dashboard in effect and the widgets the template left out (`skipped`).
+   * dryRun saves nothing. 409 dashboard_managed_in_code on a dashboard deployed from code (its hint names …/code);
+   * 400 template_not_applicable when the template places nothing here.
+   */
+  applyTemplate(place: DashboardPlace, id: unknown, o: { mode?: unknown; dryRun?: boolean } = {}) {
+    const project = configurable(place)
+    const mode = o.mode ?? 'replace'
+    if (mode !== 'replace' && mode !== 'append') throw badRequest('mode must be "replace" or "append"', { mode }, 'replace makes the template the dashboard; append adds its sections below the current ones')
+    const ctx = this.context(place)
+    const { template, built } = this.#built(place, id, ctx)
+    if (ownerOf(place) === 'code') {
+      throw new SepareError(409, 'dashboard_managed_in_code', `The dashboard of project "${project.id}" is managed in code`, {
+        details: { owner: 'code', template: template.id },
+        hint: `Copy the template as code (GET /v1/dashboards/project/${project.id}/templates/${template.id}/code), put it in the site's separe.config.ts as \`dashboard\` and run \`separe schema deploy\`. Or hand the dashboard to live editing first: PUT /v1/dashboards/project/${project.id}/owner { "owner": "live" }.`,
+      })
+    }
+    if (!built.definition.sections.length) {
+      throw new SepareError(400, 'template_not_applicable', `The template "${template.id}" places no widget in this project`, {
+        details: { template: template.id, skipped: built.skipped },
+        hint: 'Each widget it would place needs something this project lacks (see skipped: a module, a plugin, a shared saved view). Turn one on, or pick another template (GET …/templates lists what each would place).',
+      })
+    }
+    const current = this.readDefinition(place).definition
+    const next = mode === 'append' ? appendSections(current, built.definition, (w) => !!this.known('project').find((d) => d.id === w)?.repeatable) : built.definition
+    if (mode === 'append' && next.sections.length === current.sections.length) {
+      throw new SepareError(400, 'template_not_applicable', `Every widget of the template "${template.id}" is on the dashboard already`, {
+        details: { template: template.id, skipped: built.skipped }, hint: 'Use mode "replace" to start over from the template, or pick another one',
+      })
+    }
+    if (next.sections.length > DASHBOARD_LIMITS.sections || next.sections.reduce((n, s) => n + s.widgets.length, 0) > DASHBOARD_LIMITS.widgets) {
+      throw invalidDashboard('sections', `appending "${template.id}" would go over ${DASHBOARD_LIMITS.sections} sections or ${DASHBOARD_LIMITS.widgets} widgets`, 'Use mode "replace", or remove sections first')
+    }
+    const changes = diffDefinitions(this.definition(place, ctx).sections, next.sections)
+    const saved = this.saveDefinition(place, next, { dryRun: o.dryRun })
+    return { ...saved, template: template.id, mode, changes, skipped: built.skipped }
+  }
+
+  /** TES-817: a template built for this project as `defineDashboard` code (GET …/templates/:template/code). */
+  templateCode(place: DashboardPlace, id: unknown): string {
+    configurable(place)
+    const { template, built } = this.#built(place, id, this.context(place))
+    return dashboardToCode(built.definition, { custom: true, owner: 'code', from: `the "${template.title}" template` })
   }
 
   /**
@@ -206,13 +354,13 @@ export class Dashboards {
    */
   view(place: DashboardPlace) {
     const ctx = this.context(place)
-    const def = this.definition(place)
+    const def = this.definition(place, ctx)
     const known = new Map(this.known(place.scope).map((d) => [d.id, d]))
     const sections = def.sections.map((s) => ({
       key: s.key, title: s.title ?? null,
       widgets: s.widgets.flatMap((item) => {
         const d = known.get(item.widget)
-        return d && this.#visible(d, ctx) ? [placed(d, item, s.key)] : [] // a widget this viewer may not see, or of a plugin that is gone
+        return d && this.#visible(d, ctx) ? [placed(d, item, s.key, ctx)] : [] // a widget this viewer may not see, or of a plugin that is gone
       }),
     }))
     return { dashboard: this.#about(place, def, ctx), sections, widgets: sections.flatMap((s) => s.widgets) }
@@ -228,7 +376,7 @@ export class Dashboards {
   readDefinition(place: DashboardPlace) {
     configurable(place)
     const ctx = this.context(place)
-    const def = this.definition(place)
+    const def = this.definition(place, ctx)
     // The default holds the widgets this admin sees; a stored one holds what was saved.
     const known = new Map(this.known(place.scope).map((d) => [d.id, d]))
     const sections = def.custom ? def.sections : def.sections.map((s) => ({ ...s, widgets: s.widgets.filter((i) => { const d = known.get(i.widget); return !!d && this.#visible(d, ctx) }) }))
@@ -263,6 +411,7 @@ export class Dashboards {
       if (issues.length) throw settingsError(`${at}.settings`, d.id, issues.slice(0, 3).map((x) => `${x.path} ${x.message}`).join('; '), issues.slice(0, 10))
       const problem = d.check ? d.check(ctx, effectiveSettings(d, given)) : null
       if (problem) throw settingsError(`${at}.settings`, d.id, problem, [])
+      item.width = widthOf(d, item, ctx)
     }))
     return def
   }
@@ -389,7 +538,7 @@ export class Dashboards {
     try {
       if (from === 'live' && stored && !o.takeover) throw managedLive(project.id)
       const def = input === null ? null : this.checkDefinition(place, input)
-      const after = def ?? { sections: this.#defaultSections('project', project) }
+      const after = def ?? { sections: this.#unarranged(place) }
       const changes = diffDefinitions(this.definition(place).sections, after.sections)
       const changed = from !== 'code' || stableStringify(stored?.sections ?? null) !== stableStringify(def?.sections ?? null)
       const counts = { sections: after.sections.length, widgets: after.sections.reduce((n, s) => n + s.widgets.length, 0) }

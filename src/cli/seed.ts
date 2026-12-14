@@ -22,6 +22,7 @@ import { generateDemoHistory } from '../analytics/demo.ts' // WS-N
 import { contentSnapshot } from '../analytics/explore.ts' // 0.32: usage history
 import { generateDemoActivity } from '../activity/demo.ts' // 0.34 (TES-365)
 import { seedSecurityLog } from './seed/security.ts' // TES-767
+import { seedTwoFactorPolicy } from './seed/two-factor.ts' // TES-835
 import { seedClientDetails } from '../client-details/record.ts' // TES-700
 import { MODULES, moduleEnabled, moduleStates, onlyModules, setInstanceModules, type ModuleName } from '../modules.ts' // 0.17 (WS-C)
 import { defaultAiSettings } from '../ai/settings.ts' // 0.37 (TES-372)
@@ -48,7 +49,9 @@ import { DEMO_TEAM, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, seedAcme
 import { seedComments } from './seed/comments.ts' // feat/comment-attachments
 import { seedNotes } from './seed/notes.ts' // TES-586
 import { seedDiscussions } from './seed/discussions.ts' // TES-585
+import { seedInbox } from './seed/inbox.ts' // TES-771
 import { seedPreviewLinks } from './seed/preview-links.ts' // TES-561
+import { seedNotifications } from './seed/notifications.ts' // TES-842
 import { seedKnowledge } from './seed/knowledge.ts' // TES-763
 import { seedHandbook } from './seed/handbook.ts' // 0.54 (TES-443): the Notion-style editorial handbook
 import { seedDemoViews } from './seed/views.ts' // C14, TES-522: the posts' table, gallery and list views
@@ -831,7 +834,7 @@ export async function seed(app: App, opts: Parameters<typeof seedDemo>[1] = {}) 
 /** Removes what the seed's writes queued for accounts that are not demo people: bell items and digest lines of the demo project. */
 function forgetNotifications(app: App, projectId: string, userIds: string[]) {
   const marks = userIds.map(() => '?').join(', ')
-  for (const table of ['comment_notifications', 'mention_notifications', 'note_notifications', 'notification_digest'])
+  for (const table of ['comment_notifications', 'mention_notifications', 'note_notifications', 'inbox_notifications', 'notification_digest'])
     stmt(app.admin.db, `DELETE FROM ${table} WHERE project_id = ? AND user_id IN (${marks})`).run(projectId, ...userIds)
 }
 
@@ -1224,8 +1227,12 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase && moduleEnabled(app, 'discussions', project.id)) await seedDiscussions(app, { project: app.project(project.id), owner, people: showcase.people, pdf: demoPdf })
   // TES-561: preview links of a draft post and of the open release, with an expired and a revoked one (src/cli/seed/preview-links.ts).
   if (showcase && moduleEnabled(app, 'preview_links', project.id)) seedPreviewLinks(app, { ctx, owner, people: showcase.people, release: showcase.releases.open })
+  // TES-842: an email channel, a sample signed JSON channel and the rule "Published posts to the team", off (src/cli/seed/notifications.ts).
+  if (showcase && moduleEnabled(app, 'notifications', project.id)) seedNotifications(app, { projectId: project.id, owner })
   seedCorrections(app, ctx) // TES-567: a correction on Hello world (English and German) and an update on the video post (src/cli/seed/corrections.ts)
   seedGoals(app, project.id, owner) // TES-773: a standing goal of the SEO reviewer, checked once over the posts above (a stored report)
+  // TES-771: demo@example.com's Inbox (updates of every kind, one snoozed), a followed view and an approval rule (src/cli/seed/inbox.ts).
+  if (showcase) seedInbox(app, { projectId: project.id, dataset: ctx.ds.name, owner, people: showcase.people, policyType: POLICY_TYPE.name })
   // TES-587: the orphans report of Media › Other files, so the demo opens with one (the daily job keeps it current).
   await runScan(app, project.id)
 
@@ -1243,6 +1250,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     readToken: { id: read.token.id, label: read.token.label } })
   // TES-767: a week of the security log (Server admin › Security › Sign-ins and Live traffic) and one ban.
   const securityEvents = seedSecurityLog(app, { owner: { id: owner.id, email: owner.email }, team: DEMO_TEAM.flatMap((p) => { const u = app.admin.userByEmail(p.email); return u ? [{ id: u.id, email: u.email, key: p.key }] : [] }) })
+  // TES-835: the project requires two-factor authentication of its admins (90 days to set it up; nobody is locked out).
+  const twoFactor = showcase && !ownOrg ? seedTwoFactorPolicy(app, project.id, owner) : null
   // TES-700: the client of the last use of the agent's and the website's tokens (Settings › API › Tokens, Last used).
   const lastUse = new Date(Date.now() - 2 * 3_600_000).toISOString()
   seedClientDetails(app, { kind: 'token', ref: `api:${agentTok.id}`, area: 'security', projectId: project.id, at: lastUse, ip: '198.51.100.24', browser: 'Script', os: null, device: 'script', country: 'DE' })
@@ -1305,6 +1314,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
       ...(requests ? [['Analytics:', `${requests.toLocaleString('en')} synthetic requests over six months, the last 31 days in detail (Analytics)`] as [string, string]] : []),
       ...(activityEvents ? [['Activity:', `${activityEvents} demo events over 30 days (Activity)`] as [string, string]] : []),
       ['Security:', `${securityEvents} sign-in and traffic events over 7 days and a ban (Security › Sign-ins, Live traffic)`],
+      ...(twoFactor ? [['Two-factor:', `required of the project's admins, ${twoFactor.covered} of them without it have 90 days (Settings › Members)`] as [string, string]] : []),
       // TES-550: what the seed took from the demo media cache, or how to get it.
       ['Media:', media ? `${Object.keys(media.byKey).length} Pexels photos, videos and derived formats from ${opts.mediaCache}, placed in ${placed.length} more documents` : 'drawn pictures; real photos and videos: separe demo --photos'],
       ['Schema:', `managed in code (owner "code"): upsert_type previews with dryRun; an admin hands it to the Studio and MCP with separe api PUT schema/owner --project ${project.id} --data '{"owner":"live"}'`],

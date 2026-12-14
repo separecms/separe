@@ -4,7 +4,7 @@ updated: 2026-12-14
 
 # Error codes: operations
 
-The error codes of backups, snapshots and data operations, server backups, the activity log, the security log and blocking, database statistics, the site address and email.
+The error codes of backups, snapshots and data operations, server backups, the activity log, notifications to channels, the security log and blocking, database statistics, the site address and email.
 
 Every code, with the page it is on, is listed on [Error codes](../error-codes.md). Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../../http-api.md) page.
 
@@ -13,6 +13,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 - [Backups, snapshots and data ops](#backups-snapshots-and-data-ops)
 - [Server backup error codes](#server-backup-error-codes)
 - [Activity error codes](#activity-error-codes)
+- [Notification error codes](#notification-error-codes)
 - [Security log error codes](#security-log-error-codes)
 - [Database statistics error codes](#database-statistics-error-codes)
 - [Site address error codes](#site-address-error-codes)
@@ -122,6 +123,23 @@ The result of a restore applied at a start (`last.code` in the status) can also 
 
 - **`invalid_client_details`**: An `ip` or `retentionDays` above the instance's (`details.field`, `details.max`). See [Client details](../../../guides/client-details.md#settings-at-three-levels).
 - **`archive_verification_failed`**: check the disk. The next run tries again.
+
+## Notification error codes
+
+The [notifications module](../../../guides/notification-channels.md).
+
+| Status | Code | When it happens · what to do |
+|---|---|---|
+| 422 | `invalid_notification_channel` | A channel body with a missing or wrong field: a URL that is not https, an address that is not an email, a number not in E.164, a missing credential. The `hint` says what to fix. |
+| 422 | `invalid_notification_rule` | A rule body with a missing or wrong field: no action, a channel of another level, an unknown placeholder, a value out of range. |
+| 422 | `invalid_activity_filter` | `filters` with an unknown name or a value of the wrong shape. The filter names are in `GET …/notification-rules/actions` (`filters`). |
+| 404 | `notification_channel_not_found` | No channel with that id at this level. List them with `GET …/notification-channels`. |
+| 404 | `notification_rule_not_found` | No rule with that id at this level. List them with `GET …/notification-rules`. |
+
+A delivery that is skipped or fails says why in its `lastError`:
+
+- **`sms_daily_cap`**: the SMS channel reached its daily cap. Raise `dailyCap`, or wait for the next UTC day.
+- **`rate_limited`**: the rule's `maxPerHour` was reached. The entries are counted in the skipped row.
 
 ## Security log error codes
 

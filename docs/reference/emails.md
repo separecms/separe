@@ -135,7 +135,14 @@ The kinds:
 - `tasks.approval`: an automation waits for your approval, and one reminder a day before it times out; an agent's call that its connection holds waits for you, in a project's Tasks or as an administrator of its organization or of the server.
 - `automations.alert`: an automation that names you or your role keeps failing, or was paused.
 - `publishing.failed`: a publish you scheduled (a document or a release) failed.
-- `agents.run`: an AI agent run you started waits for an approval, failed, or finished with changes or proposals ([Custom AI agents](../guides/custom-agents.md#notifications-and-webhooks)).
+- `review.waiting`: a new task waits for your decision ([Inbox](../guides/inbox.md#what-notifies-you)). Approval steps, held MCP calls and failed schedules have their own emails and add none.
+- `review.requested`: someone asks you to review a document.
+- `review.reminder`: a task you may decide expires within a day, or waited longer than the project's reminder time. Not in the digest.
+- `agents.escalated`: an AI agent asks for a person.
+- `agents.goals`: a standing goal of an agent found issues.
+- `automations.failed`: an automation run you made failed after its retries (else the project's admins).
+- `views.matched`: a document entered a saved view you follow.
+- `agents.run`: an AI agent run you started waits for an approval, failed, or finished with changes or proposals, or acted on its own and reports it ([Custom AI agents](../guides/custom-agents.md#notifications-and-webhooks)).
 - `tokens.expiring`: a token you created expires in 7 days.
 - `organizations.quota`: organization administrators only. Storage or API requests near the quota.
 - `webhooks.failing`: people who administer a project (owners and admins, organization administrators, instance admins). A webhook has failed for 24 hours.
@@ -283,7 +290,7 @@ The [magic link](../guides/sign-in-methods.md) module.
 
 #### Security notices
 
-- **Trigger:** one of: a [new sign-in](#new-sign-in), a password reset with a link, a password changed by its owner, a password set by an admin, an address changed by an admin (sent to the old address), two-factor authentication turned on or off, and a change or reset of the server's email transport in Server admin › Email. **Sign out everywhere** (your own, and an admin's when it revoked agent credentials), a new personal agent token, a new OAuth connection, and a project, organization or instance token made from the person's session.
+- **Trigger:** one of: a [new sign-in](#new-sign-in), a password reset with a link, a password changed by its owner, a password set by an admin, an address changed by an admin (sent to the old address), two-factor authentication turned on or off, two-factor authentication reset by an instance admin, 3 or fewer recovery codes left after one was used, and a change or reset of the server's email transport in Server admin › Email. **Sign out everywhere** (your own, and an admin's when it revoked agent credentials), a new personal agent token, a new OAuth connection, and a project, organization or instance token made from the person's session.
 - **Recipients:** the account's address. The email transport notice goes to every active instance admin, through the transport that was in place before the change.
 - **Template:** `securityNoticeEmail`, tag `security-notice`. Subject: `Security notice: <what happened>`.
 - **Body:** a reset, a password change and sign out everywhere name the personal agent tokens and connected apps they revoked, and list the project, organization and instance tokens the person created, which they keep ([Account recovery](http-api/ai.md#account-recovery)).
@@ -291,6 +298,17 @@ The [magic link](../guides/sign-in-methods.md) module.
 - **Link:** Account › Sessions (`/admin/account/sessions`); Account › Connections (`/admin/account/connections`) for a new token or connection.
 - **Sensitive:** no sign-in link; kept as account mail.
 - **Rate limit:** follows the action (each needs the password or an admin).
+
+#### Two-factor reminder
+
+An administrator asks someone to set up two-factor authentication ([required by policy](../guides/access-control/accounts.md#two-factor-authentication-required-by-policy)).
+
+- **Trigger:** **Send a reminder** or **Remind everyone** on a two-factor policy page, or `POST …/two-factor/reminders` (agents: `call_api`).
+- **Recipients:** each chosen person without two-factor authentication, at most once a day.
+- **Template:** `twoFactorReminderEmail`, tag `two-factor-reminder`. Subject: `Set up two-factor authentication by <deadline>` while a policy requires it, `Please set up two-factor authentication` otherwise.
+- **Body:** who requires it and the deadline (a date in UTC), or who asks; the steps.
+- **Link:** Account › Security (`/admin/account/security`).
+- **Opt-out:** none. Reminders about account security cannot be turned off.
 
 #### New sign-in
 
@@ -569,6 +587,16 @@ Sent through the project's transport (its own, else its organization's, else the
 - **Private data:** the agent's name, the counts of changes and proposals, and the run's error message. Never the task or the agent's answer.
 - **Opt-out:** `agents.run`.
 - **Deduplication:** once per run and status (per held call while it waits).
+
+#### Inbox notification
+
+- **Trigger:** a notification of the [Inbox](../guides/inbox.md#what-notifies-you): a new task waits for your decision, a review request, a reminder, an agent's question or goal report, an agent that acted for you, a failed automation run, a saved view match.
+- **Recipients:** the people the notification is for, only while they may read what it is about (checked for each of them when it is made).
+- **Template:** `inboxEmail`, the tag is the kind (`review.requested`, `automations.failed`, …). Subjects name no document: `Review request · <project>`, `Waits for your decision · <project>`, `Still waits for you · <project>`, `An agent asks for you · <project>`, `An agent goal found issues · <project>`, `Automation run failed · <project>`, `New in a saved view · <project>`, `An agent acted · <project>`.
+- **Link:** the item in the Studio (the task's view, the document, the run, the automation).
+- **Private data:** the notification's line in the body (it names the document), never the content.
+- **Opt-out:** the kind. `immediate`, `daily` (the [daily digest](#daily-digest), except `review.reminder`) or `off`; the Inbox always shows it.
+- **Deduplication:** once per notification and person (a stable key per task, run or document).
 
 #### Scheduled publish failed
 

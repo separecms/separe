@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Access control: custom roles, members and invitations
@@ -316,6 +316,14 @@ With the [profiles module](../profiles.md) on, **Settings › Members** has a **
 - With the module off, the column and the filter are not shown.
 
 Over HTTP the member list has `profilePublic` per member, and `profile=public` or `profile=private` filters it ([Members](../../reference/http-api/projects.md#members)). Agents: `list_members` with `profile`.
+
+### Two-factor authentication of members
+
+Project admins see who has two-factor authentication:
+
+- The filter **Two-factor: on / off** next to the role filter. It is kept in the address (`?twoFactor=off`).
+- A chip on a member whom a policy requires to set it up: **2FA required, 12 days left**, or **2FA off, overdue** after the deadline.
+- Under the table, **Two-factor authentication** requires it of every member or of some roles, with the days to set it up. Save shows who it affects first ([Two-factor authentication required by policy](accounts.md#two-factor-authentication-required-by-policy)).
 
 ## A member's page
 

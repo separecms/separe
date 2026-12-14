@@ -79,6 +79,7 @@ Scope `project`:
 | `redirects` | yes | yes | – | `settings` |
 | `history` | yes | – | – | `settings` |
 | `retention` | yes | – | yes | `settings` |
+| `approvals` | yes | yes | yes | `settings` |
 | `map` | yes | – | – | `settings` |
 | `dashboard` | yes | – | – | `settings` |
 | `modules` | yes | – | – | `settings` |
@@ -95,6 +96,7 @@ Scope `project`:
 | `clientDetails` | yes | – | yes | `settings` |
 | `previewLinks` | yes | – | yes | `settings` |
 | `knowledge` | yes | – | yes | `settings` |
+| `twoFactor` | yes | – | yes | `settings` |
 
 `translation`, `analytics`, `ai`, `ai.personas`, `feeds`, `clientDetails`, `previewLinks` and `knowledge` exist while their module is on (`ai.personas` in every scope). The `get_settings` description lists the sections of every scope from the same table in the code. The firewall is `get_firewall` and `update_firewall`, in both scopes.
 
@@ -108,6 +110,7 @@ Scope `organization`:
 | `plugins` | yes | – | – | – | `organizations` |
 | `clientDetails` | yes | – | yes | – | `organizations` |
 | `ai.personas` | yes | – | yes | yes | `organizations` |
+| `twoFactor` | yes | – | yes | yes | `organizations` |
 
 Scope `instance`:
 
@@ -127,6 +130,7 @@ Scope `instance`:
 | `clientDetails` | yes | – | yes | yes | `instance` |
 | `searchEngines` | yes | – | yes | – | `instance` |
 | `security` | yes | – | yes | – | `instance` |
+| `twoFactor` | yes | – | yes | yes | `instance` |
 
 The value of each project section:
 
@@ -138,6 +142,7 @@ The value of each project section:
   - Changed URLs answer with `308` redirects.
   - `path_conflict` and `locale_in_use` need `force: true`.
 - **`redirects`**: `{ auto, autoStatus }`, where `autoStatus` is `301` or `308`.
+- **`twoFactor`** (every scope): two-factor authentication required by policy, as [`GET` and `PATCH …/two-factor`](../http-api/accounts.md#two-factor-policies). The value is `{ required, roles?, graceDays? }`; `roles: null` is everyone. Reading returns the policy, `counts` and the `people` without 2FA. Always dry-run first: the answer's `counts.coveredOff` and `people` are who a change affects. `call_api` on [`POST …/two-factor/reminders`](../http-api/accounts.md#two-factor-policies) emails them (dry run first).
 - **`history`**: `{ retention, days, keepLast, groupWindowMinutes }` and the last clean-up.
   - Only `groupWindowMinutes` changes here. Set `retention`, `days` and `keepLast` in the `retention` section (`history` and `historyKeepLast`); another value here is `400 bad_request` with that call in the hint.
 - **`retention`**: how long the project keeps each log, in one list ([Data retention](../http-api/documents.md#data-retention)).
@@ -151,6 +156,10 @@ The value of each project section:
   - Keys: `activity`, `analytics`, `email`, `ai` (instance admins), `history` (`null` keeps every revision) and `historyKeepLast` (the newest revisions per document that always stay). Each value is saved in its own section, with that section's limits.
   - It is the only way to change these values: the `activity`, `analytics`, `email`, `ai`, `history` and `project` sections show them and refuse another one.
   - Errors: `422 invalid_retention`, `409 retention_unavailable`.
+- **`approvals`**: the approval rules of Tasks and the Needs you reminders ([Inbox](../../guides/inbox.md#approval-rules)): `{ rules, remindAfterHours }`.
+  - `rules` is always the whole list; `mode: "merge"` keeps `remindAfterHours` when you send only `rules`.
+  - `dryRun: true` stores nothing and returns `affected`: the open tasks each rule covers now.
+  - Errors: `400 invalid_approval_rules` with `details.field`.
 - **`map`**: `{ style, apiKey, attribution, origins }` ([Maps](../../guides/maps.md#change-the-map-style)).
 - **`modules`**: `{ "<module>": false }` turns a module off for the project (`PATCH /v1/projects/:pid/modules`). `true` turns it on where the instance and the organization allow it, `null` removes the switch. A project never turns on a module that the instance or its organization keeps off. Reading lists each module with `enabled` and `source`, and `stored`.
 - **`plugins`**: `{ "<plugin>": true | false }` turns plugins on or off for the project; `null` takes the default again; `mode: "replace"` stores exactly the map. The same value as the `plugins` sections of the organization and the instance. A project never turns on a plugin the instance or its organization keeps off. `409 plugin_types_in_use` when the schema uses the types of a plugin being turned off: `force: true` turns it off anyway. Reading lists each plugin with `enabled` and `source`, and `stored`. Options are not here: `update_plugin_settings`.

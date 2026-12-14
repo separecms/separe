@@ -48,7 +48,7 @@ test('the Demo site in a new organization: existing accounts untouched, demo peo
 
   // The seed is quiet: the accounts that existed get nothing of the demo project under the bell or in a digest, while
   // the demo people keep theirs (the showcase), and the email service delivers again after the seed.
-  const queued = (userId: string) => ['comment_notifications', 'mention_notifications', 'note_notifications', 'notification_digest']
+  const queued = (userId: string) => ['comment_notifications', 'mention_notifications', 'note_notifications', 'inbox_notifications', 'notification_digest']
     .reduce((n, t) => n + Number((stmt(app.admin.db, `SELECT count(*) AS n FROM ${t} WHERE project_id = ? AND user_id = ?`).get(seeded.project.id, userId) as { n: number }).n), 0)
   for (const u of [admin, mira, colleague]) assert.equal(queued(u.id), 0, u.email)
   assert.ok(app.admin.listUsers().some((u) => u.email.endsWith('@example.com') && u.id !== mira.id && queued(u.id) > 0), 'the demo people have notifications')
@@ -86,7 +86,7 @@ const PEOPLE_TABLES = ['users', 'user_profiles', 'project_profiles', 'organizati
 /** Every row of the account and membership tables, as stored. */
 const peopleRows = (except: string[] = []) => Object.fromEntries(PEOPLE_TABLES.map((t) => [t, JSON.stringify((stmt(app.admin.db, `SELECT * FROM ${t}`).all() as Record<string, unknown>[])
   .filter((r) => !except.includes(String(r.user_id ?? r.id))).map((r) => JSON.stringify(r)).sort())]))
-const notificationRows = () => ['comment_notifications', 'mention_notifications', 'note_notifications', 'notification_digest']
+const notificationRows = () => ['comment_notifications', 'mention_notifications', 'note_notifications', 'inbox_notifications', 'notification_digest']
   .reduce((n, t) => n + Number((stmt(app.admin.db, `SELECT count(*) AS n FROM ${t}`).get() as { n: number }).n), 0)
 const demoProject = () => app.admin.listProjects().find((p) => p.name === 'Demo site')!
 const demoCtx = () => { const project = app.project(demoProject().id); const owner = app.admin.userByEmail('owner@company.test')!; return { project, ds: app.dataset(project), access: resolveAccess({ kind: 'user', user: owner }, project.id, () => 'owner') } }

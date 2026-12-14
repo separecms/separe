@@ -38,6 +38,8 @@ import { commentsEnabled } from '../src/schema/dates.ts'
 import { notes } from '../src/notes/service.ts' // TES-586
 import { discussions } from '../src/discussions/service.ts' // TES-585
 import { previewLinks } from '../src/preview-links/service.ts' // TES-561
+import { notifications } from '../src/notifications/service.ts' // TES-842
+import { secretKeyMaterial } from '../src/lib/secrets.ts'
 import { knowledgeBase } from '../src/knowledge/bases.ts' // TES-763
 import { knowledgeEntry, knowledgeOutline } from '../src/knowledge/service.ts'
 import { DEMO_KNOWLEDGE_BASE } from '../src/cli/seed/knowledge.ts'
@@ -49,6 +51,8 @@ import { Dashboards } from '../src/dashboards/service.ts' // TES-518
 import { profiles } from '../src/profiles/service.ts' // TES-569
 import { welcomeState } from '../src/setup/welcome.ts' // TES-778
 import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per file
+import { peopleOf, projectPolicy, requirementFor } from '../src/auth/two-factor-policy.ts' // TES-835
+import { DEMO_TWO_FACTOR_ROLES } from '../src/cli/seed/two-factor.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-demo-showcase-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -220,6 +224,22 @@ test('TES-778: every demo login gets the welcome and the tour on its first visit
   }
 })
 
+test('TES-835: the project requires two-factor authentication of its admins, with 90 days: nobody is locked out', async () => {
+  const policy = projectPolicy(app.project(pid))!
+  assert.deepEqual(policy.roles, [...DEMO_TWO_FACTOR_ROLES])
+  assert.equal(policy.graceDays, 90)
+  const admins = DEMO_TEAM.filter((p) => p.role === 'admin').map((p) => p.email)
+  assert.ok(admins.length >= 1)
+  for (const email of [DEMO_ADMIN.email, ...DEMO_LOGINS.map((p) => p.email)]) {
+    const r = requirementFor(app, app.admin.userByEmail(email)!)
+    if (admins.includes(email)) { assert.equal(r.state, 'grace', email); assert.ok(r.daysLeft! >= 89, email) } else assert.ok(r.state === 'not_required' || r.state === 'on', `${email}: ${r.state}`)
+  }
+  // The compliance view: the admins without it, and the policy in the activity log.
+  const view = peopleOf(app, 'project', pid, policy)
+  assert.deepEqual(view.people.filter((p) => p.covered).map((p) => p.email).sort(), [...admins].sort())
+  assert.equal(activityEvents(app, { projectId: pid, action: 'auth.2fa.policy_updated' }).length, 1)
+})
+
 test('people at work: posts by the team, an edit, German drafts by both translators, a review sent back with a comment', () => {
   const posts = q(`*[_id in ${JSON.stringify([TEAM_POSTS.review, TEAM_POSTS.plainWords])}] | order(_id){ _id, "author": author[0].person->name }`) // TES-569: the byline
   assert.deepEqual(posts, [{ _id: TEAM_POSTS.review, author: 'Amara Mensah' }, { _id: TEAM_POSTS.plainWords, author: 'Kenji Watanabe' }])
@@ -312,6 +332,21 @@ test('feat/comment-attachments: rich demo threads: a selection, object blocks, a
   const waiting = comments(app).list(actx, { awaiting: 'me' }) as { threads: { documentId: string; waiting: { reason: string } }[] }
   assert.ok(waiting.threads.length >= 2, JSON.stringify(waiting).slice(0, 300))
   assert.deepEqual([...new Set(waiting.threads.map((t) => t.waiting.reason))].sort(), ['mention', 'reply'])
+})
+
+test('TES-842: notifications to channels: an email channel and the rule "Published posts to the team", off', () => {
+  assert.equal(moduleEnabled(app, 'notifications', pid), true, 'the seed turns the module on')
+  const svc = notifications(app)
+  const owner = { organizationId: null, projectId: pid }
+  const channels = svc.channels(owner)
+  const inbox = channels.find((c) => c.name === 'Editorial team inbox')!
+  assert.equal(inbox.kind, 'email')
+  assert.ok(channels.every((c) => !JSON.stringify(c).includes('hooks.example.com/separe-demo')), 'a channel never shows its URL')
+  if (secretKeyMaterial()) assert.ok(channels.some((c) => c.name === 'Team chat (sample)'))
+  const rule = svc.rules(owner).find((r) => r.name === 'Published posts to the team')!
+  assert.deepEqual([rule.enabled, rule.filters.action, rule.filters.docType], [false, ['document.published'], ['post']])
+  assert.equal(rule.channels.length, channels.length)
+  assert.equal(svc.deliveries(owner, {}).total, 0, 'the seed sends nothing')
 })
 
 test('TES-561: preview links: a draft post and the open release are shared, one link expired and one was revoked', () => {
@@ -864,10 +899,10 @@ test('TES-725: the project dashboard is arranged: Today, Blog and Site health, w
   assert.deepEqual([v.dashboard.owner, v.dashboard.editable], ['code', false])
   assert.deepEqual(v.sections.map((s) => s.title), ['Today', 'Blog', 'Site health'])
   const blog = v.sections[1].widgets.map((w) => `${w.id}:${w.width}`)
-  assert.deepEqual(blog, ['query:3', 'query:3', 'query:6', 'query:6', 'query:6', 'view:12'])
-  for (const id of ['getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility']) assert.ok(v.widgets.some((w) => w.id === id), id)
+  assert.deepEqual(blog, ['content-stats:12', 'query:3', 'query:3', 'query:6', 'query:6', 'query:6', 'view:12'])
+  for (const id of ['getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility', 'content-stats', 'upcoming', 'comments-for-you', 'site-status', 'agent-activity', 'knowledge']) assert.ok(v.widgets.some((w) => w.id === id), id)
   // TES-801: Today is editor first, and Quick links are off (the edit mode adds them).
-  assert.deepEqual(v.sections[0].widgets.map((w) => w.id), ['tasks', 'recently-edited', 'text', 'submissions', 'getting-started', 'publish-blockers'])
+  assert.deepEqual(v.sections[0].widgets.map((w) => w.id), ['tasks', 'recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'getting-started', 'publish-blockers'])
   assert.ok(!v.widgets.some((w) => w.id === 'quick-links'))
   // The stored definition passes the same checks an admin's save does (every view it names exists and is shared).
   assert.doesNotThrow(() => svc.checkDefinition(place, { sections: v.sections.map((s) => ({ key: s.key, title: s.title, widgets: s.widgets.map((w) => ({ key: w.key, widget: w.id, width: w.width, ...(w.itemTitle ? { title: w.itemTitle } : {}), settings: w.settings })) })) }))
@@ -882,6 +917,14 @@ test('TES-725: the project dashboard is arranged: Today, Blog and Site health, w
   const calendar = await svc.data(place, 'view', item('calendar').settings) as { data: { view: { kind: string } } }
   assert.equal(calendar.data.view.kind, 'calendar')
   assert.match((await svc.data(place, 'text', item('note').settings) as { data: { text: string } }).data.text, /This week/)
+  // TES-817: the purpose widgets read the demo: posts, authors and categories at a glance, the knowledge bases.
+  const stats = await svc.data(place, 'content-stats', item('stats').settings) as { data: { types: { type: string; total: number }[] } }
+  assert.deepEqual(stats.data.types.map((t) => t.type), ['post', 'author', 'category'])
+  assert.ok(stats.data.types[0].total >= 5)
+  const kb = await svc.data(place, 'knowledge', {}) as { data: { bases: unknown[] } }
+  assert.ok(kb.data.bases.length >= 1, 'the demo has a knowledge base')
+  // TES-817: the demo project's purpose is a website (sites, public posts with a slug, the SEO plugins, webhooks).
+  assert.equal(svc.templates(place).purposes.primary, 'website')
   // The demo server runs without the example plugins: their widget is not there.
   assert.ok(!v.widgets.some((w) => w.id === 'reading-time.longest-reads'))
   // An editor (Mira) sees Today and Blog, and none of the technical widgets.
@@ -997,6 +1040,21 @@ test('TES-771: the review inbox has a finished run of the SEO reviewer with prop
   assert.ok(image?.after.asset?._ref, 'the share image is an image proposal')
   assert.ok((hello.details as { refs?: Record<string, { url?: string }> }).refs?.[image!.after.asset!._ref]?.url, 'the inbox shows its thumbnail')
   assert.ok(tasks.some((t) => t.kind === 'ai_instruction' && t.title === 'Headlines in sentence case'), 'the proposed instruction waits in Needs you too')
+})
+
+test('TES-771: the Inbox: updates of every kind (one read, one snoozed), a followed saved view and an approval rule', async () => {
+  const { inboxList } = await import('../src/inbox/service.ts')
+  const { subscriptionsOf } = await import('../src/inbox/jobs.ts')
+  const up = inboxList(app, ctx.access, { tab: 'updates', limit: 200 })
+  const kinds = new Set(up.items.filter((x) => x.source === 'notification').map((x) => x.kind))
+  for (const k of ['review.requested', 'review.reminder', 'agents.escalated', 'agents.goals', 'automations.failed']) assert.ok(kinds.has(k), k)
+  assert.ok(up.items.some((x) => x.kind === 'agents.goals' && x.readAt), 'one is read')
+  const snoozed = inboxList(app, ctx.access, { tab: 'updates', snoozed: true })
+  assert.ok(snoozed.items.some((x) => x.kind === 'views.matched'), 'the saved view match is snoozed until tomorrow')
+  assert.deepEqual(subscriptionsOf(app, ctx.access).map((x) => x.viewId), ['reading-list'])
+  const rules = app.project(pid).settings.approvals?.rules ?? []
+  assert.equal(rules[0]?.count, 2)
+  assert.deepEqual(rules[0]?.actions, ['publish'])
 })
 
 test('TES-551 (M6): two workflow recipes (agents off, a draft automation) and a finished delegation tree', async () => {

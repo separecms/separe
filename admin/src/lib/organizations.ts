@@ -3,7 +3,7 @@
 // Server admin › Organizations share, who may see what, and the friendly texts for quota and suspension errors.
 // A server without organizations answers 404 on GET /v1/organizations: the Studio then hides every organization UI.
 import { useQuery } from '@tanstack/react-query'
-import { Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, Settings2, ShieldCheck, Sparkles, Users, type LucideIcon } from 'lucide-react'
+import { Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, Settings2, ShieldCheck, Sparkles, Users, type LucideIcon, BellRing } from 'lucide-react'
 import { api, ApiError } from './api'
 import { useAuth } from './auth'
 import { storage } from './hooks'
@@ -50,7 +50,8 @@ export interface OrgUsage {
   limitedTo?: string[]
 }
 export interface OrgDetail { organization: Organization; role: OrgRole | null; usage?: OrgUsageValues }
-export interface OrgMember { userId: string; email: string; name: string; role: OrgRole }
+export interface OrgMember { userId: string; email: string; name: string; role: OrgRole
+  /** TES-835: administrators only. */ twoFactor?: boolean; twoFactorRequired?: { state: import('./two-factor').TwoFactorState; deadline: string | null } }
 export interface OrgInvitation { id: string; email: string; role: OrgRole; status?: string; createdAt?: string; expiresAt?: string }
 export interface OrgProject { id: string; name: string; createdAt?: string; archivedAt?: string | null; organizationId?: string; role?: string | null; settings?: { defaultDataset?: string } }
 export interface OrgToken { id: string; label: string; role: 'administrator' | 'developer'; prefix: string; createdAt: string; lastUsedAt: string | null; createdBy?: string | null
@@ -245,8 +246,8 @@ export function orgAccess(role: OrgRole | null | undefined, superadmin: boolean)
 /** May the person create projects in the organization (and move projects into it)? */
 export const canCreateIn = (o: Pick<OrgSummary, 'role' | 'suspended'>, superadmin: boolean) => !o.suspended && orgAccess(o.role, superadmin).developer
 
-export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details'
-export interface OrgSection { id: OrgSectionId; label: string; icon: LucideIcon; hint: string; group: 'Organization' | 'Access' | 'Resources'; allowed: (a: OrgAccess) => boolean; /** TES-823: shown only while this module is on for the organization. */ module?: 'client_details' }
+export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details' | 'notifications'
+export interface OrgSection { id: OrgSectionId; label: string; icon: LucideIcon; hint: string; group: 'Organization' | 'Access' | 'Resources'; allowed: (a: OrgAccess) => boolean; /** TES-823: shown only while this module is on for the organization. */ module?: 'client_details' | 'notifications' }
 /**
  * Organization settings (/organizations/:oid/settings/<section>). Administrators see everything; developers see
  * General (read-only), Projects and Usage; members see Projects (the ones they can open) and Usage.
@@ -263,10 +264,14 @@ export const ORG_SECTIONS: OrgSection[] = [
   { id: 'tokens', label: 'Tokens & connections', icon: KeyRound, group: 'Access', hint: 'Organization tokens, and the agents people connected with their own account', allowed: (a) => a.admin },
   // TES-694: agent calls on the organization (outside projects) that wait for an administrator.
   { id: 'approvals', label: 'Approvals', icon: Hand, group: 'Access', hint: 'Agent calls on the organization that wait for an administrator', allowed: (a) => a.admin },
+  // TES-835: required two-factor authentication for the organization's members.
+  { id: 'two-factor', label: 'Two-factor', icon: ShieldCheck, group: 'Access', hint: 'Require two-factor authentication of members or some roles', allowed: (a) => a.admin },
   { id: 'modules', label: 'Modules & plugins', icon: Blocks, group: 'Resources', hint: 'Optional modules and plugins for the organization\'s projects', allowed: (a) => a.admin },
   { id: 'email', label: 'Email', icon: Mail, group: 'Resources', hint: 'The email transport of the organization\'s projects and invitations', allowed: (a) => a.admin }, // 0.22 (TES-333)
   // TES-823: the client details module's settings, and the IP policy of every log, for the organization's projects (while the module is on).
   { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', allowed: (a) => a.admin }, // TES-838: shown while the module is off too (the IP policy)
+  // The notifications module: the organization's channels and rules (while the module is on for it).
+  { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'Resources', hint: 'Send chosen activity of the organization and its projects to a team chat, email addresses or phones', allowed: (a) => a.admin, module: 'notifications' },
   // TES-551 (W-G2): instructions for every project of the organization (everyone who sees it reads them; administrators write).
   { id: 'ai', label: 'AI', icon: Sparkles, group: 'Resources', hint: 'Instructions, personas and agents of the organization\'s projects: their voice, binding policy and the agents\' kill switch', allowed: () => true },
 ]

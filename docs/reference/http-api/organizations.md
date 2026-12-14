@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # HTTP API: organizations and dashboards
@@ -124,7 +124,7 @@ The organization object of `GET`, `POST` and `PATCH`:
 ### Members and invitations
 
 - **GET `/v1/organizations/:oid/members`**:
-  - Administrators get everyone, the pending invitations and `visibility: "all"`.
+  - Administrators get everyone, the pending invitations and `visibility: "all"`. Each member has `twoFactor`, and `twoFactorRequired: { state, deadline }` when a [two-factor policy](accounts.md#two-factor-policies) requires it of them. `?twoFactor=on` or `off` filters (administrators only).
   - Developers and members get the people they share a project with, no invitations and `visibility: "shared-projects"`.
   - A connection limited to some projects gets the members of those projects, no invitations and `visibility: "limited-projects"`.
 - **POST `/v1/organizations/:oid/members`**:
@@ -276,7 +276,7 @@ Agent calls that a connection's policy holds and that act on no project: they wa
 
 ## Dashboards
 
-The instance dashboard (All organizations), each organization dashboard and each project dashboard. Every dashboard is role-aware: you get only the widgets your permissions, modules and plugins allow. A dashboard nobody arranged lists every such widget of its scope, the built-in ones in their order and then the plugins' ones. A project admin can arrange the project dashboard ([The project dashboard's definition](#the-project-dashboards-definition)); the organization and instance dashboards are fixed. Guide: [Dashboards](../../guides/dashboards.md). MCP: `get_dashboard`, `get_widget_data`, and `update_settings` with section `dashboard`.
+The instance dashboard (All organizations), each organization dashboard and each project dashboard. Every dashboard is role-aware: you get only the widgets your permissions, modules and plugins allow. A dashboard nobody arranged lists every such widget of its scope, the built-in ones in their order and then the plugins' ones. A project admin can arrange the project dashboard ([The project dashboard's definition](#the-project-dashboards-definition)); the organization and instance dashboards are fixed. Guide: [Dashboards](../../guides/dashboards.md). MCP: `get_dashboard`, `get_widget_data`, `list_dashboard_templates`, `apply_dashboard_template`, and `update_settings` with section `dashboard`.
 
 The dashboards:
 
@@ -392,13 +392,58 @@ The rules the server checks:
 
 The generic widgets take a saved view, never a query:
 
-- **`view`** `{ view }`: the view in its own layout. Its data is the view's first 20 rows (`{ dataset, view, total, rows, chart?, groups? }`).
+- **`view`** `{ view }`: the view in its own layout. Its data is the view's first 20 rows (`{ dataset, view, total, rows, chart?, groups? }`). A board, calendar or timeline takes at least 8 columns: a narrower `width` is widened when saved and shown.
 - **`query`** `{ view, display, limit, by }`: `display` is `number` (`total`), `list` or `table` (`rows`, with the view's first four `columns` of text, numbers and dates), or `chart` (`chart`: counts per value of `by`, else the chart view's own field).
 - **`text`** `{ text }`: Markdown, up to 4,000 characters.
 
 The data runs with the viewer's permissions: a viewer who cannot read the view's type gets `400 invalid_widget_settings`, the same as for a view that does not exist.
 
 `PATCH /v1/projects/:projectId` refuses `settings.dashboard` with a hint to these routes. The organization and instance dashboards have no definition (`404 not_found`).
+
+### Templates
+
+A project's purposes and a starting dashboard built for each (project admins). Guide: [Dashboards › Start from a template](../../guides/dashboards.md#start-from-a-template).
+
+```http
+GET  /v1/dashboards/project/:projectId/templates
+POST /v1/dashboards/project/:projectId/templates/:template/apply
+GET  /v1/dashboards/project/:projectId/templates/:template/code
+```
+
+`GET …/templates` answers the purposes and every template:
+
+```json
+{
+  "dashboard": { "scope": "project", "id": "p1", "custom": false, "owner": "live", "editable": true },
+  "purposes": {
+    "primary": "website",
+    "purposes": [{ "id": "website", "score": 5, "signals": ["sites", "public pages with a slug", "SEO plugin", "analytics", "webhooks"] }]
+  },
+  "templates": [{
+    "id": "website", "title": "Website", "description": "…", "purposes": ["website"],
+    "recommended": true, "includes": ["leads"], "applicable": true, "widgets": 14,
+    "definition": { "sections": [ … ] },
+    "skipped": [{ "widget": "seo.score", "title": "SEO score", "reason": "the seo plugin is off or not installed" }]
+  }]
+}
+```
+
+- **`purposes`**: computed from the project's facts each time, never stored. A purpose applies from 2 points; `primary` is the highest (ties: knowledge, workspace, website, leads), or `general` when none applies.
+- **`templates`**: `website`, `workspace`, `knowledge`, `leads` and `default`. Each `definition` is built for this project: its views, types, modules and plugins. A widget whose module, plugin, permission or saved view is missing is in `skipped` with the reason, never placed.
+- **`recommended`**: the primary purpose's template. `includes` names the other purposes whose sections it stacks below, without placing a widget twice. A project nobody arranged shows this template as its dashboard.
+- **`applicable`**: it places at least one widget here.
+
+`POST …/apply` takes `{ "mode": "replace" | "append", "dryRun"?: true }` (`dryRun` also in the query). `replace` makes the template the dashboard; `append` adds its sections below the current ones, without the widgets already placed; a section whose title the dashboard already has takes the new widgets. The answer is the saved definition with `{ template, mode, changes, skipped }`; `changes` lists each `section_added`, `widget_added`, `widget_removed`, `widget_changed` and `widget_moved`. A dry run saves nothing. The activity log records `dashboard.updated`.
+
+`GET …/templates/:template/code` (`schema:write`) returns the template as a `separe.dashboard.ts` module, for a dashboard [defined in code](#a-dashboard-defined-in-code).
+
+Errors:
+
+- **`404 unknown_dashboard_template`**: no template of that id; the hint lists them.
+- **`400 template_not_applicable`**: the template places nothing here, or `append` would add nothing new.
+- **`400 bad_request`**: `mode` is not `replace` or `append`.
+- **`409 dashboard_managed_in_code`**: the dashboard is deployed from code; the hint names `…/templates/:template/code`.
+- **`403 forbidden`**: templates need `admin` on the project (the code route `schema:write`).
 
 ### A dashboard defined in code
 

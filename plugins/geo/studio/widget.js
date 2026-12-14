@@ -2,7 +2,7 @@
 // (server/widgets.js: AI crawler visits and citation readiness); the dashboard draws the card around it.
 // Plain browser module: React and @separecms/studio come from the Studio's import map (no build step, no JSX).
 import { createElement as h } from 'react'
-import { Link, cn, useProject } from '@separecms/studio'
+import { Link, StatGrid, StatTile, cn, useProject } from '@separecms/studio'
 
 const GROUPS = [['search', 'Search'], ['user', 'Asked by a person'], ['training', 'Training']]
 const PERIOD = { '7d': 'last 7 days', '30d': 'last 30 days', '90d': 'last 90 days' }
@@ -14,11 +14,10 @@ export function AiVisibilityWidget({ data }) {
   if (!data) return null
   const c = data.crawlers ?? {}
   const r = data.readiness ?? {}
-  const stat = (label, value, extra) => h('div', { className: 'min-w-0 px-4 py-3 sm:px-5' },
-    h('dt', { className: 'truncate text-xs text-muted-foreground' }, label),
-    h('dd', { className: 'mt-0.5 text-lg font-semibold tabular-nums' }, value, extra ? h('span', { className: 'ml-1.5 text-xs font-normal text-muted-foreground' }, extra) : null))
+  // the Studio's stat tiles (TES-817)
+  const stat = (label, value, hint) => h(StatTile, { key: label, label, value, hint })
   return h('div', { className: '-mx-4 -my-4 sm:-mx-5', 'data-testid': 'ai-visibility' },
-    h('dl', { className: 'grid grid-cols-2 divide-x' },
+    h(StatGrid, { columns: 2 },
       stat('AI crawler visits', (c.total ?? 0).toLocaleString('en'), PERIOD[data.period] ?? ''),
       stat('Citation readiness', r.audited ? h('span', { className: tone(r.averageScore) }, String(r.averageScore)) : '–', r.audited ? `${r.ready} of ${r.audited} ready` : 'no pages yet')),
     c.tracking === 'off'

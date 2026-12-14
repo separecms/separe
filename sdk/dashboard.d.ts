@@ -18,7 +18,7 @@ export interface ProjectWidgetSettings {
   'getting-started': Record<string, never>
   /** Documents that cannot be published (only while there are some). */
   'publish-blockers': Record<string, never>
-  'recently-edited': { /** Only these document types (default: every type the viewer reads). */ types?: string[]; /** 3–20, default 8. */ limit?: number }
+  'recently-edited': { /** Only these document types (default: every type the viewer reads). */ types?: string[]; /** 3–20, default 8. */ limit?: number; /** me: only documents the viewer edited last (default anyone). */ by?: 'anyone' | 'me' }
   /** Each placed Quick links widget has its own list (at most 12); without one: Content and Media. */
   'quick-links': { links?: QuickLink[] }
   /** Tasks waiting for the viewer. */
@@ -32,6 +32,18 @@ export interface ProjectWidgetSettings {
   backups: Record<string, never>
   /** Project admins see it. */
   'webhook-deliveries': Record<string, never>
+  /** Stat tiles per document type (at most 6): documents, published, drafts, created in the period. */
+  'content-stats': { types?: string[]; /** Default 30d. */ period?: DashboardPeriod }
+  /** Scheduled publishes and planned dates of the next 7 days (the calendar module). */
+  upcoming: { /** 3–15, default 6. */ limit?: number }
+  /** The viewer's unread mentions and replies (the comments module; people only). */
+  'comments-for-you': { /** 3–15, default 5. */ limit?: number }
+  /** The websites, the last publish and the last deploy hook delivery. */
+  'site-status': Record<string, never>
+  /** The knowledge bases with their entries and stale entries (the knowledge module). */
+  knowledge: Record<string, never>
+  /** The agents' background runs and the AI spend against the budget (the agents module). */
+  'agent-activity': { /** Default 7d. */ period?: DashboardPeriod }
   /** A shared saved view in its own layout. */
   view: { /** The id of a shared saved view of the dataset. */ view: string }
   /** A shared saved view as a number, a list, a table or a chart. */

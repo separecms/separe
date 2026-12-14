@@ -15,7 +15,7 @@ export const widgetLinkClass = 'inline-flex items-center gap-1 rounded text-sm t
 export const widgetRowClass = 'flex min-w-0 items-center gap-3 px-4 py-2.5 sm:px-5'
 export const widgetRowLinkClass = cn(widgetRowClass, 'hover:bg-accent/60 focus-visible:bg-accent focus-visible:outline-none')
 
-export function WidgetCard({ id, title, icon: Icon, hint, link, actions, loading, error, onRetry, empty, flush, children, className }: {
+export function WidgetCard({ id, title, icon: Icon, hint, link, actions, loading, error, onRetry, empty, flush, headless, children, className }: {
   /** Also the test id; the heading is `<id>-title`. */ id: string
   title: ReactNode
   icon?: LucideIcon
@@ -26,6 +26,7 @@ export function WidgetCard({ id, title, icon: Icon, hint, link, actions, loading
   error?: unknown; onRetry?: () => void
   /** Shown instead of the children when set (and not loading or failed). */ empty?: ReactNode
   /** No body padding: for lists whose rows reach the card's edges. */ flush?: boolean
+  /** TES-817: no title row (a note without a title); the heading stays for screen readers. */ headless?: boolean
   children?: ReactNode; className?: string
 }) {
   const pad = 'px-4 py-4 sm:px-5'
@@ -33,7 +34,7 @@ export function WidgetCard({ id, title, icon: Icon, hint, link, actions, loading
   const heading = `${id}-title-${useId().replace(/:/g, '')}`
   return (
     <section aria-labelledby={heading} className={cn('min-w-0 overflow-hidden rounded-xl border bg-card', className)} data-testid={id}>
-      <div className="flex min-w-0 items-start gap-3 border-b px-4 py-3 sm:px-5">
+      {headless ? <h2 id={heading} className="sr-only">{item?.title || title}</h2> : <div className="flex min-w-0 items-start gap-3 border-b px-4 py-3 sm:px-5">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden data-calm-hide="" />}
           <h2 id={heading} className="text-sm font-semibold [overflow-wrap:anywhere]">{item?.title || title}</h2>
@@ -45,7 +46,7 @@ export function WidgetCard({ id, title, icon: Icon, hint, link, actions, loading
             {link && <Link to={link.to} className={widgetLinkClass}>{link.label}<ArrowRight className="size-3.5" aria-hidden /></Link>}
           </span>
         )}
-      </div>
+      </div>}
       {error ? <div className={pad}><ErrorState size="compact" error={error} onRetry={onRetry} /></div>
         : loading ? <div className="space-y-2 p-3" aria-busy="true">{Array.from({ length: loading === true ? 3 : loading }, (_, i) => <Skeleton key={i} className="h-10" />)}</div>
         : empty ? <div className={cn(pad, 'text-sm text-muted-foreground')}>{empty}</div>

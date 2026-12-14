@@ -263,6 +263,28 @@ export function securityNoticeEmail(o: { to: string; event: string; detail?: str
   })
 }
 
+/**
+ * TES-835: an administrator asks a person to turn on two-factor authentication (Send a reminder). `where` is the level
+ * that asks (an organization, a project or the server); `deadline` the person's deadline when a policy requires it.
+ */
+export function twoFactorReminderEmail(o: { to: string; where: string; by: string | null; required: boolean; deadline: string | null; url: string; details?: EmailDetail[] }): EmailMessage {
+  // "14 March 2027": English words in an English email, the day in UTC (the deadline is an instant).
+  const due = o.deadline ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(o.deadline)) : null
+  return render(o.to, o.required ? `Set up two-factor authentication${due ? ` by ${due}` : ''}` : 'Please set up two-factor authentication', 'two-factor-reminder', {
+    details: o.details,
+    preheader: o.required ? `${o.where} requires two-factor authentication.` : `${o.by ?? 'An administrator'} asks you to protect your account.`,
+    heading: 'Set up two-factor authentication',
+    paragraphs: [
+      o.required
+        ? `${o.where} requires two-factor authentication for your Separe account.${due ? ` Set it up by ${due} (UTC); after that day, signing in continues straight into the setup.` : ' Signing in continues straight into the setup.'}`
+        : `${o.by ?? 'An administrator'} of ${o.where} asks you to turn on two-factor authentication for your Separe account.`,
+      'It takes a minute: open Account › Security, scan a QR code with an authenticator app (1Password, Google Authenticator, Authy, Bitwarden) and save your recovery codes.',
+    ],
+    button: { label: 'Set up two-factor authentication', url: o.url },
+    footer: `Sent by ${o.by ?? 'an administrator'} of ${o.where}. Reminders about account security cannot be turned off.`,
+  })
+}
+
 /** TES-281: an email.send step of an automation (paragraphs from the text, separated by blank lines). */
 export function automationEmail(o: { to: string; subject: string; heading: string; text: string; button?: { label: string; url: string }; project: string; automation: string; brand?: Brand; details?: EmailDetail[] }): EmailMessage {
   const paragraphs = o.text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).slice(0, 50)
@@ -273,6 +295,26 @@ export function automationEmail(o: { to: string; subject: string; heading: strin
     paragraphs,
     ...(o.button ? { button: o.button } : {}),
     footer: `Sent by the automation “${o.automation}” of ${o.project}.`,
+    brand: o.brand,
+  })
+}
+
+/**
+ * The notifications module: activity a rule sends to an email channel (src/notifications/). One entry, or a burst as
+ * a list. The footer names the rule and where an administrator changes it: the addresses are typed into a channel,
+ * so there is no personal opt-out link.
+ */
+export function channelNotificationEmail(o: { to: string; title: string; text: string; url: string | null; list: { label: string; text: string; url: string | null }[]; more: number; rule: string; where: string; manageUrl: string; subtitle?: string | null; facts?: { label: string; value: string }[]; brand?: Brand }): EmailMessage {
+  const paragraphs = [o.subtitle ?? '', o.text, ...(o.more > 0 ? [`And ${o.more} more.`] : [])].map((p) => p.trim()).filter(Boolean)
+  return render(o.to, subjectOf(o.title.slice(0, 150)), 'notification-channel', {
+    preheader: (o.text || o.title).slice(0, 120),
+    heading: o.title,
+    paragraphs,
+    ...(o.list.length ? { list: o.list.map((i) => ({ label: i.label, text: i.text, url: i.url ?? '', action: 'Open in Separe' })) } : {}),
+    ...(o.facts?.length ? { rows: o.facts } : {}),
+    ...(o.url ? { button: { label: 'Open in Separe', url: o.url } } : {}),
+    footer: `Sent by the notification rule “${o.rule}” of ${o.where}. An administrator changes it in Notifications to channels.`,
+    manage: { label: 'Notifications to channels', url: o.manageUrl },
     brand: o.brand,
   })
 }
@@ -343,6 +385,25 @@ export function mentionEmail(o: { to: string; by: string; what: string; title: s
     button: { label: 'Open the page', url: o.url },
     footer: `You receive this because you were mentioned in ${o.project}.`,
     manage: manageOf(o.manage, 'Turn off page mention emails'),
+    brand: o.brand,
+  })
+}
+
+/**
+ * TES-771: a notification of the Inbox (src/inbox/notify.ts): something waits in Needs you, a review request, a
+ * reminder, an agent's question or goal report, a failed automation run, a document that entered a saved view. Like the
+ * other item emails, the subject names the kind and the project, never a document; the body has the line (written for
+ * this person: it names a document only when they may read it).
+ */
+export function inboxEmail(o: { to: string; kind: string; subject: string; heading: string; line: string; text?: string | null; project: string; url: string; button: string; footer: string; manage: Manage; manageLabel: string; brand?: Brand; details?: EmailDetail[] }): EmailMessage {
+  return render(o.to, subjectOf(`${o.subject} · ${o.project}`), o.kind, {
+    details: o.details,
+    preheader: o.line.slice(0, 120),
+    heading: o.heading,
+    paragraphs: [o.line, ...(o.text ? [o.text] : [])],
+    button: { label: o.button, url: o.url },
+    footer: o.footer,
+    manage: manageOf(o.manage, o.manageLabel),
     brand: o.brand,
   })
 }

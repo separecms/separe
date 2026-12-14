@@ -79,6 +79,8 @@ const OWN_ROUTE: Record<string, string> = {
   // TES-684: type locks change only through their own route (admins, an activity entry, the type_locks module).
   clientDetails: 'PATCH /v1/projects/<project>/client-details { "forms"?: true | false, "security"?: true | false, "ip"?: "truncated" | "hashed" | "none" } (null takes the organization\'s or the server\'s value; MCP update_settings { section: "clientDetails" }); ip works while the client_details module is off, the other keys need it on; the days: PATCH /v1/projects/<project>/retention { "clientDetails": <days> }',
   typeLocks: 'Lock or unlock a document type with PUT /v1/projects/<project>/type-locks/<type> { "locked": true | false, "until"?: "<ISO time>", "note"?: "…", "dryRun": true }; DELETE …/type-locks/<type> returns to the schema\'s options.locked (MCP set_type_locked)',
+  // TES-771: approval rules and Needs you reminders (admins, a dry run, an activity entry).
+  approvals: 'PUT /v1/projects/<project>/approval-rules { "rules": [{ "id": "two-for-publish", "actions": ["publish", "schema"], "count": 2 }], "remindAfterHours": 24, "dryRun": true } (the whole list; MCP update_settings { section: "approvals" })',
   // TES-561: the preview links module's settings.
   previewLinks: 'PATCH /v1/projects/<project>/preview-links/settings { "defaultExpiryDays"?: 1–365, "maxExpiryDays"?: 1–365, "releases"?: true | false, "retentionDays"?: 1–365, "dryRun": true } (null takes the default again; MCP update_settings { section: "previewLinks" }); needs the preview_links module',
   // TES-763: the knowledge bases (the knowledge module; admins, a dry run, an activity entry).
@@ -87,6 +89,8 @@ const OWN_ROUTE: Record<string, string> = {
   dashboard: 'PUT /v1/dashboards/project/<project>/definition { "sections": [{ "title"?: "…", "widgets": [{ "widget": "recently-edited", "width": 6 }] }], "dryRun": true } replaces the dashboard; DELETE …/definition returns to the default (MCP update_settings { section: "dashboard" })',
   // TES-777: the assistant's personas (admins, a dry run, an activity entry, every persona checked).
   personas: 'PATCH /v1/projects/<project>/ai/personas { "personas"?: [{ "id": "seo-writer", "name": "SEO writer", "description": "…" }], "enabled"?: { "short": false }, "default"?: "seo-writer", "dryRun": true } (MCP update_settings { section: "ai.personas" })',
+  // TES-835: the project's two-factor policy (admins, a dry run listing who is affected, an activity entry).
+  twoFactor: 'PATCH /v1/projects/<project>/two-factor { "required": true, "roles": ["admin", "editor"], "graceDays": 7, "dryRun": true } (MCP update_settings { section: "twoFactor" })',
   sites: 'PUT /v1/projects/<project>/sites { "sites": [{ "id": "main", "name": "Main site", "url": "https://example.com" }], "dryRun": true } (the whole list; "force": true removes a site that is in use; MCP update_settings { section: "sites" })',
 }
 

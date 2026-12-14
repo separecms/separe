@@ -50,6 +50,7 @@ import { SUSPENDED_TEXT, lastOrgStore, orgApi, orgKeys, projectOrgId, showOrgSwi
 import { PrivateIcon } from '@/components/app/Private'
 import { toastError } from '@/lib/toast'
 import { lockedNow, typeLocksApi, typeLocksKey, type TypeLockView } from '@/lib/type-locks' // TES-684
+import { TwoFactorNotice } from '@/components/identity/TwoFactorPolicy' // TES-835
 
 /** 0.17: the project the person last worked in; the Studio opens it after sign-in (lib/landing in App.tsx). */
 export const LAST_PROJECT_KEY = 'lastProject'
@@ -386,6 +387,7 @@ function Topbar() {
       <AssistantButton />{/* 2026-11-24: the assistant one click away on every project screen */}
       <CommentNotifications />{/* TES-521: mentions and replies (the comments module) */}
       {/* TES-779, TES-822: the theme, Help and Server admin are in the account menu (Help also with ? and in ⌘K). */}
+      <TwoFactorNotice />{/* TES-835: a policy asks for two-factor authentication (the days left, the prompt) */}
       <span className="shrink-0"><UserMenu compact /></span>
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" className="flex w-72 flex-col gap-0 p-0">

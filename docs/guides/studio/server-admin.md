@@ -17,7 +17,7 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 - **Monitoring**: Activity, Health, Database & storage, Analytics
 - **Platform**: Site address, Updates, Modules & plugins
 - **Security**: Live traffic, Firewall, Sign-in methods, [Tokens](../access-control/tokens.md#instance-tokens), Approvals, Client details
-- **Services**: Email, AI, Backups
+- **Services**: Notifications, Email, AI, Backups
 
 How it behaves:
 
@@ -80,10 +80,12 @@ The pages:
   - **Sign-ins** (`/admin/instance/traffic/sign-ins`): every sign-in attempt on the server, also on addresses that have no account: who, from where, with what, and how it ended. Filters, top addresses and accounts, an event's details, and **Block…**.
 - **Firewall**: with the firewall module. Rules for every request the server receives ([Firewall](../../self-hosting/firewall.md)).
 - **Sign-in methods**: how people sign in, with a password and with sign-in links by email (the magic link). It guards against turning off the last way in ([Sign-in methods](../sign-in-methods.md)).
+  - **Two-factor authentication**: require it of everyone on the server or of instance admins, and see who lacks it, with **Send a reminder** ([Required by policy](../access-control/accounts.md#two-factor-authentication-required-by-policy)).
   - **Sessions**: how long people stay signed in. That is the idle timeout without Remember me (in minutes or hours), the Remember-me lifetime and the maximum of every session ([Sessions: Remember me and timeouts](../access-control/accounts.md#sessions-remember-me-and-timeouts)). Under **Confirm it's you**: whether the confirmation dialog offers **Don't ask again**, and for how long ([Don't ask again](../../self-hosting/security.md#dont-ask-again)).
 - **Tokens**: instance tokens, service credentials that read every project or the server's operations ([What Server admin › Security › Tokens shows](../access-control/tokens.md#what-server-admin--security--tokens-shows)).
 - **Approvals**: agent calls on the whole server that wait for an instance admin, such as `create_organization` from a connection that asks before admin changes. The same cards as a project's **Tasks › Requests**, with **Approve** and **Reject** ([Approvals outside projects](../approvals.md#approvals-outside-projects)).
 - **Client details**: what the server records about the client of submissions, activity, sessions and token use: browser, system, device, country and a shortened or hashed IP. Its **IP address** setting is the one IP policy of every log; the activity and analytics settings say *Follows Client details* ([Client details](../client-details.md#the-ip-address)).
+- **Notifications**: the notifications module. Rules that send chosen activity of the whole server to Google Chat, Slack, Microsoft Teams, Discord, signed JSON, email addresses or SMS, their channels and the delivery log ([Notifications to channels](../notification-channels.md)).
 - **Email**: the server's email transport, used for account emails and by every project that keeps the server default. It holds the **Transport** card (the transport in use, its sender, **Send test email** and **Check connection**; the same card as an organization's and a project's), the kind, sender and credentials, and the account-email log with **Send again**, and whether organizations may use their own transport. See [Server admin › Email](#server-admin--email) below.
 - **Site address**: the address of this server, read-only first: where it comes from, its status (DNS and the way in), the previous address while it redirects, and the [project hosts](../../self-hosting/project-hosts.md).
   - The change sits collapsed at the bottom, under **Change the site address**: check, review, then change.

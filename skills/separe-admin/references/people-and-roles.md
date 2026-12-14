@@ -28,6 +28,10 @@ Project admins moderate the project's [discussions](../../../docs/guides/discuss
 - Trashed discussions and posts follow the Trash days of revision history (`update_settings { section: "retention" }`, the `history` days); the Data retention list names them "Trashed discussions".
 - Errors: `discussions_moderation` (not a project admin), `discussion_category_exists`, `too_many_categories`.
 
+## Approval rules
+
+Who must approve what in Tasks, and how many people ([Approval rules](../../../docs/guides/inbox.md#approval-rules)). Read with `get_settings { section: "approvals" }`; change with `update_settings { section: "approvals", value: { rules: [{ id: "two-for-publish", actions: ["publish", "schema"], count: 2 }] }, dryRun: true }` first (it returns `affected`, the open tasks each rule covers), then without `dryRun`. `rules` is the whole list. Rules decide who approves and how many; whether an agent's call is held at all is its autonomy. A person's email choice per notification kind: `call_api` `PATCH /v1/auth/notifications { delivery: { "<kind>": "immediate" | "daily" | "off" } }` with their credential.
+
 ## Members
 
 - List: `list_members` (user ids, role, `roleName` and `roleSource` of a custom role). `role` lists only the people with that role (a built-in role, or a project or organization role by id or name), counted before paging, so `total` is the number with the role. A built-in role matches only people without a custom role. `400 unknown_role` lists the allowed roles. With the profiles module on, each member has `profilePublic` (the profile is public on the websites), and `profile: "public"` or `"private"` filters by it.
@@ -131,6 +135,17 @@ With the `profiles` module on, every member has a profile: a picture, a display 
 - An email address is never part of a profile; `GET …/members/<userId>` has it. Do not copy one into a profile field.
 
 Guide: [User profiles and author pages](../../../docs/guides/profiles.md).
+
+## Two-factor authentication required by policy
+
+A server, organization or project can require two-factor authentication of everyone or of some roles, with a grace period (0 to 90 days). The strictest policy wins. Guide: [Required by policy](../../../docs/guides/access-control/accounts.md#two-factor-authentication-required-by-policy).
+
+- `get_settings` with `section: "twoFactor"` (scope `project`, `organization` or `instance`): the policy, `counts` (`twoFactorOn`, `coveredOff`, `overdue`) and the `people` without it.
+- `update_settings` with `section: "twoFactor"` and `value: { required: true, roles: ["admin"], graceDays: 14 }` (`roles: null` is everyone). Always `dryRun: true` first and tell the user who it affects (`counts.coveredOff`, `people`). The server and organization scopes then need `confirm: true`. `required: false` turns it off.
+- `call_api` `POST /v1/projects/<project>/two-factor/reminders` (`{ userIds?, dryRun }`) emails people without it (`userIds`, or everyone): `dryRun: true` first. At most one reminder per person a day.
+- Members lists take `twoFactor=on|off` (`call_api` `GET …/members?twoFactor=off`, `GET /v1/instance/users?twoFactor=off`); a member a policy covers has `twoFactorRequired: { state, deadline }`.
+- `403 two_factor_required`: the person you act for must turn on 2FA before creating a personal agent token or connecting an app. Tell them to set it up in Account › Security; you cannot do it for them (it needs their authenticator).
+- `403 two_factor_setup_required`: the person's deadline passed; their Studio session only opens the setup. Your existing token keeps working.
 
 ## When a person cannot do something
 
