@@ -1,6 +1,7 @@
 // TES-355: Server admin › Updates, for instance admins. Newer Separe releases (from the server's daily, anonymous check of the
 // npm registry) with highlights and the security flag, and the exact steps for this installation.
 // The Studio never upgrades the server: a web process must not be able to rewrite its own code; the steps run on the host.
+// TES-775: with the opt-in updater (a separate service), an instance admin asks it to update (UpdaterPanel.tsx).
 import { Link } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -16,6 +17,7 @@ import { CodeBlock, EmptyState, ErrorState, PageHeader, SectionCard } from '@/co
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { withCode } from '@/components/app/code-text' // `code` spans in messages and highlights (plain text from the server)
+import { UpdaterSection, updaterReady, useUpdateFlow } from './UpdaterPanel' // TES-775
 
 const METHOD: Record<InstanceUpdates['install']['method'], string> = {
   npm: 'npm install: separe-server upgrade backs up the database, installs and verifies the new version (--rollback undoes it)',
@@ -33,7 +35,7 @@ function SecurityFlag({ security }: { security?: boolean | number }) {
   return security ? <Badge variant="destructive" className="gap-1" data-testid="flag-security"><ShieldAlert />Security fixes</Badge> : null
 }
 
-function VersionRow({ v }: { v: UpdateVersion }) {
+function VersionRow({ v, onUpdate }: { v: UpdateVersion; onUpdate?: (version: string) => void }) {
   return (
     <li className="space-y-2 py-4 first:pt-0 last:pb-0" data-testid="update-version" data-version={v.version}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
@@ -42,7 +44,8 @@ function VersionRow({ v }: { v: UpdateVersion }) {
         <SecurityFlag security={v.notes?.security} />
         {v.deprecated && <Badge variant="destructive">Deprecated</Badge>}
         {v.published && <span className="text-xs text-muted-foreground">{ago(v.published)}</span>}
-        <a href={v.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+        {onUpdate && <Button variant="outline" size="sm" className="ml-auto" onClick={() => onUpdate(v.version)} data-testid="update-to">Update to {v.version}</Button>}
+        <a href={v.url} target="_blank" rel="noreferrer" className={cn(!onUpdate && 'ml-auto', 'inline-flex items-center gap-1 text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline')}>
           Release notes<ArrowUpRight className="size-3.5" aria-hidden /><span className="sr-only"> for {v.version} (opens in a new tab)</span>
         </a>
       </div>
@@ -64,7 +67,9 @@ export function UpdatesPanel() {
     onError: (e) => { if (e instanceof ApiError && e.status === 429) toast.info(e.message); else toastError(e) },
   })
   const r = q.data
-  const checking = q.isFetching || refresh.isPending
+  const checking = (q.isFetching && !r?.updater?.busy) || refresh.isPending
+  const flow = useUpdateFlow(r)
+  const ready = updaterReady(r?.updater)
   return (
     <>
       <PageHeader title="Updates" description="New Separe releases for this server. It asks the npm registry at most once a day (no instance id, no telemetry) and never updates itself."
@@ -102,6 +107,7 @@ export function UpdatesPanel() {
                       Read the release notes before upgrading.
                     </p>
                     {r.notes === 'unavailable' && <p>The release notes could not be read here; open them on GitHub.</p>}
+                    {ready && r.latest && <div className="pt-2"><Button onClick={() => flow.open(r.latest!)} data-testid="update-latest">Update to {r.latest}</Button></div>}
                   </AlertDescription>
                 </Alert>
                 <SectionCard title="How to upgrade" description={r.install.hostCommand ? HOST_COMMAND(r.install.hostCommand) : r.install.installer ? INSTALLER : METHOD[r.install.method]}>
@@ -118,18 +124,20 @@ export function UpdatesPanel() {
                       </p>
                     )}
                     <p className="text-sm text-muted-foreground">
-                      The Studio does not upgrade the server: a web process must not be able to rewrite its own code. Run the steps on the host.{' '}
+                      {r.updater?.installed && r.updater.supported ? 'The updater runs the same command for you; it also works on its own, on the host.' : 'The Studio does not upgrade the server itself: a web process must not be able to rewrite its own code. Run the steps on the host.'}{' '}
                       <Link to={r.install.installer ? '/help/self-hosting/install-script#upgrade' : '/help/self-hosting/deployment#upgrading'} className="underline underline-offset-2 hover:text-foreground">Upgrading guide</Link>
                     </p>
                   </div>
                 </SectionCard>
                 <SectionCard title="Newer versions" description="Newest first. Agents read the same list with the MCP tool get_instance_status (part updates).">
-                  <ul className="divide-y" data-testid="update-versions">{r.versions.map((v) => <VersionRow key={v.version} v={v} />)}</ul>
+                  <ul className="divide-y" data-testid="update-versions">{r.versions.map((v) => <VersionRow key={v.version} v={v} onUpdate={ready ? flow.open : undefined} />)}</ul>
                 </SectionCard>
               </>
             )}
+            <UpdaterSection r={r} />
           </div>
         )}
+      {flow.dialog}
     </>
   )
 }

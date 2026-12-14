@@ -66,3 +66,4 @@ import './files.ts' // TES-587: list_other_files, delete_other_files, copy_file_
 import './type-locks.ts' // TES-684: set_type_locked (module type_locks)
 import './corrections.ts' // TES-567: add_correction
 import './approvals.ts' // TES-694: list_approvals, decide_approval (calls held outside projects)
+import './updates.ts' // TES-775: start_update (the opt-in updater)

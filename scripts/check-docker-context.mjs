@@ -110,11 +110,13 @@ const compose = read('docker-compose.yml')
 /** Top-level service blocks under `services:` (two-space indent), keyed by name. */
 const servicesBlock = compose.slice(compose.indexOf('\nservices:') + 1, compose.search(/\n(volumes|networks):/))
 const services = Object.fromEntries([...servicesBlock.matchAll(/^ {2}([a-z0-9-]+):\n((?: {4}.*\n|\s*\n|  #.*\n)*)/gm)].map((m) => [m[1], m[2]]))
-const expected = ['separe', 'caddy', 'mailpit', 'postgres', 's3']
+const expected = ['separe', 'updater', 'caddy', 'mailpit', 'postgres', 's3']
+/** Services that run the Separe image itself (TES-775: the updater). */
+const ownImage = new Set(['separe', 'updater'])
 for (const name of expected) if (!services[name]) fail(`docker-compose.yml: service "${name}" not found`)
 for (const [name, body] of Object.entries(services)) {
   const image = /^ {4}image:\s*(\S+)/m.exec(body)?.[1] ?? ''
-  if (name !== 'separe' && !/^[a-z0-9./-]+:v?\d+\.\d+(\.\d+)?(@sha256:[0-9a-f]{64})?$/.test(image)) fail(`docker-compose.yml: ${name} must use an exact image version (e.g. caddy:2.11.9), not "${image}"`)
+  if (!ownImage.has(name) && !/^[a-z0-9./-]+:v?\d+\.\d+(\.\d+)?(@sha256:[0-9a-f]{64})?$/.test(image)) fail(`docker-compose.yml: ${name} must use an exact image version (e.g. caddy:2.11.9), not "${image}"`)
   if (!/^ {4}cap_drop: \[ALL\]$/m.test(body)) fail(`docker-compose.yml: ${name} needs cap_drop: [ALL]`)
   if (!/no-new-privileges:true/.test(body)) fail(`docker-compose.yml: ${name} needs security_opt no-new-privileges:true`)
   if (!/^ {4}restart: unless-stopped$/m.test(body)) fail(`docker-compose.yml: ${name} needs restart: unless-stopped`)
@@ -130,6 +132,13 @@ if (!/^ {6}- separe-data:\/data$/m.test(sep) || !/^ {2}separe-data:$/m.test(comp
 if (!/^ {4}image: \$\{SEPARE_IMAGE:-separe:local\}$/m.test(sep)) fail('docker-compose.yml: separe image is ${SEPARE_IMAGE:-separe:local}')
 for (const [re, what] of [[/^ {4}read_only: true$/m, 'read_only: true'], [/^ {4}init: true$/m, 'init: true'], [/^ {6}- \/tmp/m, 'a tmpfs on /tmp'], [/SEPARE_TRUSTED_PROXIES: \$\{SEPARE_TRUSTED_PROXIES-private\}/, 'SEPARE_TRUSTED_PROXIES defaulting to private (Caddy on the Compose network, port on loopback)'], [/SEPARE_HOST: 0\.0\.0\.0/, 'SEPARE_HOST: 0.0.0.0 (fixed in the container)'], [/^ {6}- "127\.0\.0\.1:\$\{SEPARE_HOST_PORT:-4400\}:4400"$/m, 'its port on 127.0.0.1 only']]) if (!re.test(sep)) fail(`docker-compose.yml: separe needs ${what}`)
 if (!/^ {4}read_only: true$/m.test(services.caddy ?? '')) fail('docker-compose.yml: caddy needs read_only: true')
+// TES-775: the updater is opt-in (its profile), runs the Separe image, takes only its secret from .env (no env_file: the
+// server's other secrets stay out of it) and shares the socket folder with separe, which mounts it read-only.
+const upd = services.updater ?? ''
+if (!/^ {4}profiles: \["updater"\]$/m.test(upd)) fail('docker-compose.yml: updater runs only with the updater profile (opt-in)')
+if (!/^ {4}image: \$\{SEPARE_IMAGE:-separe:local\}$/m.test(upd)) fail('docker-compose.yml: updater image is ${SEPARE_IMAGE:-separe:local}, the server\'s')
+if (/^ {4}env_file:/m.test(upd)) fail('docker-compose.yml: updater must not read .env (env_file): only SEPARE_UPDATER_SECRET goes in')
+if (!/^ {6}- updater-run:\/run\/separe-updater:ro$/m.test(sep)) fail('docker-compose.yml: separe mounts updater-run at /run/separe-updater read-only')
 if (!/caddy-data:\/data/.test(services.caddy ?? '')) fail('docker-compose.yml: caddy keeps certificates in the caddy-data volume (renewals survive restarts)')
 if (!/\.\/deploy\/Caddyfile:\/etc\/caddy\/Caddyfile:ro/.test(services.caddy ?? '')) fail('docker-compose.yml: caddy mounts deploy/Caddyfile read-only')
 if (/docs\/guides\/(deployment|storage|email)\.md/.test(compose + docker + read('.env.example'))) fail('docker-compose.yml, Dockerfile or .env.example point at docs/guides/ for self-hosting pages; they live in docs/self-hosting/')

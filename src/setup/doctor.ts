@@ -39,6 +39,10 @@ import { readStoredLlm, storedLlmFrom, describeStoredLlm, plainSecrets as llmPla
 import { listModels } from '../ai/models.ts'
 import { checkForUpdates, updateCheckEnabled, type UpdateCheck } from '../updates/check.ts' // TES-355
 import { detectInstall, upgradeHint } from '../updates/install.ts'
+import { updaterEndpoint, updaterSupported } from '../updates/updater.ts' // TES-775
+import { updaterStatus } from '../updater/client.ts'
+import { MIN_SECRET_LENGTH } from '../updater/daemon.ts'
+import { SepareError } from '../lib/errors.ts'
 import { testEmail } from '../email/templates.ts'
 import { emailDetails } from '../email/details.ts' // 2026-12-01
 import { fileMoveReport, fileMoveCheck } from '../media/follow-jobs.ts' // TES-509
@@ -967,6 +971,26 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
     } else if (!latest) add('version', 'ok', `Separe ${VERSION}${update?.status === 'ok' && update.latest ? ` (latest release ${update.latest})` : checked}`)
     else if (semverGt(latest, VERSION)) add('version', 'warn', `Separe ${VERSION}; ${latest} is available in this checkout`, { hint: `git checkout ${latest} && npm ci && npm run build:admin, then restart (read CHANGELOG.md first)` })
     else add('version', 'ok', `Separe ${VERSION} (latest local tag ${latest})${checked}`)
+  }
+
+  // updater (TES-775): the opt-in updater is installed (SEPARE_UPDATER_SECRET) and answers on its socket.
+  if (want('updater')) {
+    const ep = updaterEndpoint(env)
+    const install = detectInstall()
+    if (!ep) add('updater', 'ok', 'Not installed: upgrades run on the server with the upgrade command (Server admin › Updates shows it)', updaterSupported(install) ? { hint: `Optional: \`sudo ${install.hostCommand} upgrade --with updater\` adds Update to Server admin › Updates (docs/self-hosting/updater.md)` } : {})
+    else if (ep.secret.length < MIN_SECRET_LENGTH) add('updater', 'fail', `SEPARE_UPDATER_SECRET is shorter than ${MIN_SECRET_LENGTH} characters: the updater refuses to start`, { hint: install.hostCommand ? `\`sudo ${install.hostCommand} upgrade --with updater\` writes a new secret` : 'Set 64 random hex characters (openssl rand -hex 32) in .env for the server and the updater' })
+    else {
+      try {
+        const s = await updaterStatus(ep)
+        const last = s.job
+        const running = s.busy && last ? `; an update to ${last.version} runs (${last.phase})` : ''
+        if (!s.busy && last?.outcome === 'failed') add('updater', 'warn', `Updater ${s.updater} answers; the last update (to ${last.version}) failed: ${last.message ?? last.error}`, { hint: last.hint ?? 'Server admin › Updates has its log', details: { job: last.id, outcome: last.outcome } })
+        else add('updater', 'ok', `Updater ${s.updater} answers on ${ep.socket} (${s.runner})${running}`, { details: { version: s.updater, runner: s.runner, busy: s.busy } })
+      } catch (e) {
+        const err = e instanceof SepareError ? e : null
+        add('updater', 'warn', `The updater does not answer: ${(e as Error).message}`, { hint: err?.hint ?? 'cd <install folder> && sudo docker compose up -d updater', details: { code: err?.code ?? 'updater_unreachable' } })
+      }
+    }
   }
 
   db?.close()

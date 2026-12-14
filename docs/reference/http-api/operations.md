@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # HTTP API: operations
@@ -130,7 +130,10 @@ Agents reach both routes with [`call_api`](../mcp-tools/call-api.md#call_api-and
 
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
-| GET | `/v1/instance/updates` | S, I | instance admin, `ops` instance token | The update check ([Upgrading](../../self-hosting/deployment.md#learning-about-new-releases)). |
+| GET | `/v1/instance/updates` | S, I | instance admin, `ops` instance token | The update check ([Upgrading](../../self-hosting/deployment.md#learning-about-new-releases)) and the updater. |
+| GET | `/v1/instance/updates/notes` | S, I | instance admin, `ops` instance token | What changes up to a version: highlights, breaking changes and Upgrade notes. |
+| POST | `/v1/instance/updates/start` | S | instance admin, a person, step-up | Ask the [updater](../../self-hosting/updater.md) to update to a version. |
+| GET | `/v1/instance/updates/notice` | S | any signed-in person | The update that runs now, for the Studio's notice. |
 
 - **GET `/v1/instance/updates`**: the cached daily result of the update check. MCP: `get_instance_status { part: "updates" }`.
 
@@ -140,23 +143,60 @@ Agents reach both routes with [`call_api`](../mcp-tools/call-api.md#call_api-and
     nextCheckAt, latest, updateAvailable,
     versions: [{
       version, kind: "major" | "minor" | "patch", published, deprecated, url,
-      notes: { highlights, security, changed, removed } | null
+      notes: { highlights, security, changed, removed, breaking } | null
     }],
     summary: { security, highlights } | null,
     notes: "ok" | "unavailable" | "none", currentDeprecated, releaseNotesUrl,
-    install: { method: "npm" | "git" | "docker" | "unknown", dir, installer: "server" | "local" | null, steps }
+    install: { method: "npm" | "git" | "docker" | "unknown", dir, installer: "server" | "local" | null, hostCommand, steps },
+    updater: {
+      installed, reachable, version, runner: "docker" | "local" | null, busy,
+      job: { id, version, from, requestedBy, requestedAt, finishedAt, phase, outcome, message, hint, error,
+             release, backup, failingBefore, newFailures, log: [{ at, text, level? }] } | null,
+      history: [{ id, version, from, requestedBy, requestedAt, finishedAt, outcome, message }],
+      problem: { code, message, hint } | null, supported, addCommand
+    }
   }
   ```
 
   - `?refresh=1` checks now, at most once a minute. Otherwise `429 rate_limited` with `Retry-After`.
   - `status: "unavailable"` means no update source, and is not an error. `reason` is `not_found`, `http_error`, `network`, `timeout`, `malformed` or `invalid_source`.
   - `status: "off"` means `SEPARE_UPDATE_CHECK=0`.
-  - `notes` counts the entries under **Security**, **Changed** and **Removed** of that release; `highlights` are up to five one-line entries, security fixes first.
+  - `notes` counts the entries under **Security**, **Changed** and **Removed** of that release; `highlights` are up to five one-line entries, security fixes first; `breaking` lists the entries under **Breaking**, one line each.
   - `install.steps` are the shell commands that upgrade this installation to `latest`. The server never runs them. The list is empty while no newer release exists.
   - `install.dir` is the npm install or the git checkout. In Docker it is the folder on the host from `SEPARE_INSTALL_DIR`, which the [install script](../../self-hosting/install-script.md#upgrade) writes into `.env`. Without it, `install.dir` is `null` and the steps say `cd <your install folder>`: the container does not know the folder.
   - `install.installer` is `server` or `local` for an install by the [install script](../../self-hosting/install-script.md#upgrade), by `SEPARE_SERVER_IPS` or `SEPARE_INSTALLER=local` in `.env`; `null` for any other install.
   - `install.hostCommand` is `separe-server` when the install script put its [host command](../../self-hosting/install-script.md#the-host-command) on the server (`SEPARE_HOST_COMMAND` in `.env`), else `null`. The steps are then `sudo separe-server upgrade --version v<latest>` and `sudo separe-server doctor`. Without it, an install by the script gets the script's `curl` line, with `--dir` when `install.dir` is known.
+  - `updater` describes the [updater](../../self-hosting/updater.md). `installed` is true when `SEPARE_UPDATER_SECRET` is set; `reachable` when it answered its status. `problem` says why it did not (`updater_unreachable`, `updater_unauthorized`, `updater_misconfigured`), with the hint.
+  - `updater.job` is the running update, else the last one, with its log. `phase` is `checking`, `updating`, `confirming`, `rolling_back` or `finished`; `outcome` is `updated`, `rolled_back`, `unchanged` or `failed` (`null` while it runs). `history` has the last 20 updates.
+  - `updater.supported` is true for a Docker server install by the install script with the host command. `addCommand` is the command that adds the updater (`sudo separe-server upgrade --with updater`), or `null`.
+  - `ops` instance tokens get `requestedBy: null`: they see no personal data.
   - `401` without a session. `403 forbidden` for users who are not instance admins.
+
+- **GET `/v1/instance/updates/notes?version=<x.y.z>`**: the releases from the running version up to `version`, newest first, for the dialog before **Update to x.y.z**.
+
+  ```text
+  {
+    version, current,
+    versions: [{ version, kind, published, url, highlights, breaking, security }],
+    breaking,
+    upgradeNotes: [{ version, notes, url }],
+    notes: "ok" | "unavailable" | "none"
+  }
+  ```
+
+  - `breaking` is true when a release in the span has entries under **Breaking** or **Upgrade notes**.
+  - `upgradeNotes` holds the `## Upgrade notes` section (Markdown) of each release's detailed notes, read from the release's tag on GitHub.
+  - `400 invalid_version` for a version that is not `x.y.z`. `404 update_unknown_version` for a version the update check does not list.
+
+- **POST `/v1/instance/updates/start`**: `{ "version": "0.201.0", "dryRun"?: true }` asks the updater to update this server. See [Update from the Studio](../../self-hosting/updater.md#update-from-the-studio).
+  - Only a person signed in to the Studio who is an instance admin. Agents and tokens get `403 people_only`; agents use the MCP tool `start_update`, which waits for a person's approval.
+  - Without `dryRun`, a step-up confirmation is always needed: `currentPassword` (or `code`, or a passkey) in the body, else `403 reauth_required`.
+  - `dryRun: true` answers `200 { dryRun: true, plan: { version, from, release, steps } }` after the updater checked the release. Nothing changes.
+  - Otherwise `202 { job }`. Follow the job with `GET /v1/instance/updates`.
+  - Errors: `409 updater_not_installed` (with the command that adds it, or the upgrade steps), `400 invalid_version`, `409 update_not_newer`, `422 update_unknown_version`, then the updater's own: `409 update_in_progress`, `429 update_rate_limited`, `422 release_not_found`, `422 release_unverified`, `503 channel_unreachable`, `503 server_unreachable`, `503 updater_unreachable`, `401 updater_unauthorized`.
+  - Activity: `instance.update_started`, then `instance.update_finished` with the outcome. Instance admins get an email when it finishes (`server.updates`).
+
+- **GET `/v1/instance/updates/notice`**: `{ update: { version, from, since, phase } | null, updater }`, for every signed-in person. The Studio shows a notice while an update runs. It never names who asked. `updater` is false on a server without the updater (nothing to ask again). `401` without a session.
 
 ### File moves
 

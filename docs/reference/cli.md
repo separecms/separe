@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # CLI reference
@@ -33,7 +33,7 @@ npx separe-server <command>   # the server's own commands
 
 ## Pages
 
-- [CLI: setting up and running a server](cli/server.md): `init`, `doctor`, `serve`, `demo`, `upgrade`, `instance`, `project`, `users`, `tokens`, `cors`, `firewall` and `embeds`.
+- [CLI: setting up and running a server](cli/server.md): `init`, `doctor`, `serve`, `demo`, `upgrade`, `updater`, `instance`, `project`, `users`, `tokens`, `cors`, `firewall` and `embeds`.
 - [CLI: code and content](cli/content.md): `deploy`, `pull`, `schema`, `typegen`, `documents`, `media` and `api`.
 - [CLI: datasets, backups and the database](cli/data.md): `dataset`, `backup`, `migration` and `database`.
 - [CLI: login and coding agents](cli/login-and-agents.md): `login`, `logout`, `whoami`, `agents` and `help`.
@@ -76,6 +76,7 @@ npx separe-server <command>   # the server's own commands
 - [`separe tokens create|list|revoke`](cli/server.md#tokens): project, personal and instance tokens.
 - [`separe users create|reset-link`](cli/server.md#users): create a user; a one-time password link.
 - [`separe database status|optimize|check|vacuum|reindex|unlock|rebuild-search`](cli/data.md#database): the status, maintenance and the search index.
+- [`separe updater serve|status`](cli/server.md#updater): the optional updater of a Docker install, which updates the server when an instance admin asks in the Studio.
 - [`separe firewall`](cli/server.md#firewall), `separe firewall block|unblock|update-lists`: bans, blocks and the curated lists.
 - [`separe embeds refresh`](cli/server.md#embeds): re-resolve stale embed previews (cron).
 

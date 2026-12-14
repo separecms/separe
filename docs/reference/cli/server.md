@@ -481,6 +481,36 @@ Error codes:
 - `passphrase_required`: `--rollback` of an encrypted archive whose passphrase cannot be read. Pass `--passphrase-file` or set `SEPARE_BACKUP_PASSPHRASE`.
 - `upgrade_not_npm`, `server_running`.
 
+## updater
+
+The optional [updater](../../self-hosting/updater.md) of a Docker install: the service that updates the server when an instance admin asks in **Server admin › Updates**, or an agent with a person's approval. Its Compose service runs `separe-server updater serve`. You read it with `status`.
+
+```bash
+# On the server, in the install folder
+sudo docker compose exec updater separe-server updater status
+sudo docker compose exec updater separe-server updater status --json
+```
+
+- **`updater status`**: asks the updater on its socket for its version, the running or last update and the history. `--json` prints the answer. It needs `SEPARE_UPDATER_SECRET`, as the server does.
+- **`updater serve`**: runs the updater. Its Compose service does this, as root with the Docker socket. You do not run it yourself.
+
+Flags:
+
+- **`--socket <path>`**: the Unix socket. Default: `SEPARE_UPDATER_SOCKET` (`/run/separe-updater/updater.sock`).
+- **`--json`**: `status` as JSON.
+
+Advanced flags of `serve`:
+
+- **`--state-dir <dir>`**: where the running job and the history are kept. Default: `/var/lib/separe-updater`.
+- **`--server-url <url>`**: the server it checks after an update. Default: `http://separe:4400`, the Compose service.
+- **`--runner <docker|local>`**: `docker` (default) runs each step in a helper container on the host; `local` runs the host command itself, for an updater that runs on the host.
+- **`--host-command <path>`**: the host command that upgrades. Default: `/usr/local/bin/separe-server`.
+- **`--socket-owner <uid:gid>`**: the user that may use the socket, the server's. Default: `1000:1000`.
+
+Exit codes: `0` done; `1` an error (`updater_misconfigured` without a secret of at least 32 characters, `updater_unreachable`, `updater_unauthorized`); `2` a bad flag.
+
+On the host, the [host command](../../self-hosting/install-script.md#the-host-command) adds the updater: `sudo separe-server upgrade --with updater`. The updater passes `--installer-sha256 <hex>` to it, so the host command runs only the installer the updater checked.
+
 ## instance
 
 This server's address, its project hosts, its modules and sign-in methods, and where it stores its data. The same as **Server admin** in the Studio.

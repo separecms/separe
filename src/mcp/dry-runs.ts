@@ -90,6 +90,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'POST /v1/instance/invitations',
   'POST /v1/instance/plugins/:name/install',
   'POST /v1/instance/plugins/:name/uninstall',
+  'POST /v1/instance/updates/start', // TES-775: dryRun checks the release with the updater
   'POST /v1/organizations/:oid/ai/agent-templates',
   'POST /v1/organizations/:oid/ai/instructions',
   'POST /v1/organizations/:oid/ai/instructions/:id/restore',

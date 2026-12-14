@@ -1,0 +1,15 @@
+subject: The update to Separe 0.201.0 was rolled back · cms.example.com
+tag: server.updates
+to: a@example.com
+
+The update to Separe 0.201.0 was rolled back
+
+https://cms.example.com ran 0.200.0. The update to 0.201.0 was rolled back (Separe 0.201.0 did not answer /healthz in time); Separe 0.200.0 runs with the database of the backup.
+
+Server admin › Updates has the log and what to do next.
+
+Open Server admin › Updates: https://cms.example.com/admin/instance/updates
+
+--
+You receive this because you are an instance admin and the server has the updater.
+Turn off server update emails: https://cms.example.com/admin/account/notifications

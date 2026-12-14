@@ -70,7 +70,7 @@ export const POLICY_PRESETS: Record<string, { title: string; description: string
  * The tool facts a policy decision needs. `also`: further groups the call counts as (TES-528: update_assets is a media
  * write and also publishing, because asset metadata is live at once).
  */
-interface PolicyTool { name: string; group: string; readOnly: boolean; also?: string[] }
+interface PolicyTool { name: string; group: string; readOnly: boolean; also?: string[]; /** TES-775: every call that changes something waits for a person, whatever the policy says (Tool.hold). */ hold?: boolean }
 
 /** `writes:<group>`: the tools of a group that change something; its read-only tools run without approval (TES-694). */
 const WRITES_OF = 'writes:'
@@ -87,6 +87,7 @@ type PolicyDecision = { ok: true; approval: boolean }
 
 /** Must this tool wait for a person? Orientation tools (group "context") never do. */
 export function decide(policy: AgentPolicy | null | undefined, t: PolicyTool): PolicyDecision {
+  if (t.hold && !t.readOnly) return { ok: true, approval: true } // TES-775: no policy runs it without a person
   if (!policy || t.group === 'context') return { ok: true, approval: false }
   return { ok: true, approval: policy.requireApproval.some((e) => covers(e, t)) }
 }

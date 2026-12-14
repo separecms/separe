@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Separe documentation
@@ -154,6 +154,7 @@ The same pages are in three more places:
 | [Install and configure](self-hosting/install-and-configure.md) | Requirements, `separe init`, the `.env` file, `separe doctor`, the setup wizard. |
 | [Run Separe locally](self-hosting/local.md) | npm or Docker Desktop on your computer, the Studio next to a website, a local LLM, reset and reseed, moving to a server. |
 | [Install script](self-hosting/install-script.md) | One command on your computer (`http://localhost`, the Docker you have) or on a Linux server (Docker on Ubuntu and Debian, the latest release, `.env`, Caddy with HTTPS); behind a proxy, other distributions, cloud-init, upgrades, uninstall. |
+| [Update from the Studio](self-hosting/updater.md) | The optional updater of a Docker server install: **Update to x.y.z** in Server admin › Updates, agents with a person's approval, the release checks, the rollback and the threat model. |
 | [Site address](self-hosting/site-address.md) | Give the server its domain or change it later: the check, the certificate, the redirect from the old address. |
 | [Project hosts](self-hosting/project-hosts.md) | Each project's API on its own host (`<projectId>.api.example.com`, like Sanity's): the wildcard DNS record, certificates on demand or a DNS-challenge wildcard, `useProjectHostname` in the client. |
 | [Deployment](self-hosting/deployment.md) | Service, reverse proxy, TLS, CDN, persistence, Docker, upgrades and database migrations. |

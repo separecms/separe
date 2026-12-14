@@ -71,7 +71,7 @@ Content work (writing, publishing, releases) is the server skill `separe-content
 - [firewall](references/firewall.md) - project and instance rules, monitor then enforce, AI-crawler presets, lists, sign-ins, live traffic, blocking a client, lockout safety, trusted proxies
 - [backups-and-storage](references/backups-and-storage.md) - new instance setup, health checks, storage, other files and orphans, snapshots, backup targets, server backups and the backups hub, export, import and promote, revision retention, activity log, saved filters, what is logged and logging limits
 - [site-address-and-setup](references/site-address-and-setup.md) - the first-run setup status, giving the server its domain (dry run with what it affects, the reachability check and its causes, certificate, redirect), project hosts and Check from outside (`call_api` on `/v1/instance/site-address/…`), email test causes, the install script on the host
-- [updates](references/updates.md) - new releases (`get_instance_status { part: "updates" }`), highlights and security fixes, `separe-server upgrade` with a backup, rollback, git and Docker steps
+- [updates](references/updates.md) - new releases (`get_instance_status { part: "updates" }`), security fixes, `start_update` (held for approval), `separe-server upgrade`, rollback, git and Docker steps
 - [analytics](references/analytics.md) - traffic and slow queries, alert rules, analytics settings, erasing data
 
 ## How to Use
