@@ -186,7 +186,6 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'screens/automations/AutomationsPage.tsx': [1, 'the failing automations banner (a status of past runs)'],
   'screens/automations/Builder.tsx': [2, 'the circuit breaker state and its tone classes'],
   'screens/backups/RestoreDialog.tsx': [1, 'a status: the server has not come back yet after a restore'],
-  'screens/dashboard/project-widgets.tsx': [1, 'the dashboard’s blockers (a status of the project)'],
   'screens/dataops/SnapshotPage.tsx': [1, 'a status: the snapshot is missing'],
   'screens/editor/DataIntegrity.tsx': [1, 'invalid values found in the content (validation)'],
   'screens/editor/HistoryView.tsx': [1, 'the removed side of a diff'],

@@ -62,24 +62,22 @@ registerScopedTools((env): ScopedTool[] => [
 registerToolProvider((tc): Tool[] => {
   const base = `/v1/dashboards/project/${enc(tc.project.id)}/templates`
   const call = (req: ApiCall) => callApi(tc.app, tc.access.principal, req)
-  const template = { type: 'string', description: 'Template id: website, workspace, knowledge, leads or default (list_dashboard_templates)' }
+  const template = { type: 'string', description: 'website, workspace, knowledge, leads or default' }
   return [
     {
       name: 'list_dashboard_templates', toolset: 'analytics', perm: 'admin', title: 'List dashboard templates', group: 'dashboards', annotations: ann('List dashboard templates', ANN.read),
-      description: 'The starting dashboards of this project (project admins): purposes { primary (website, workspace, knowledge, leads or general), purposes [{ id, score, signals }] } computed from the project\'s facts, ' +
-        'and each template built for this project: { id, title, description, recommended (the primary purpose\'s; includes names the purposes stacked below it), applicable, widgets, definition { sections }, skipped [{ widget, title, reason }] (what it leaves out: a module or plugin that is off, no shared saved view) }. ' +
-        'A project nobody arranged already shows its recommended template. Apply one with apply_dashboard_template.',
+      description: 'Project admins: the project\'s purposes { primary, purposes [{ id, score, signals }] } and each template built for it: { id, title, recommended, applicable, definition { sections }, skipped [{ widget, reason }] }. ' +
+        'An unarranged project shows its recommended template. Apply with apply_dashboard_template.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       run: () => call({ method: 'GET', path: base }),
     },
     {
       name: 'apply_dashboard_template', toolset: 'analytics', perm: 'admin', title: 'Apply a dashboard template', group: 'settings', annotations: ann('Apply a dashboard template', ANN.destructive),
-      description: 'Run with dryRun: true first and show the changes before you apply. Makes a template the project dashboard (mode "replace", the default: everything placed before goes) or adds its sections below the current ones (mode "append": the widgets already placed are not added again). ' +
-        'Answers { dashboard, definition, template, mode, changes [{ kind: section_added | widget_added | widget_removed | …, key, widget }], skipped [{ widget, reason }] }. Project admins only. ' +
-        'Errors: 404 unknown_dashboard_template, 400 template_not_applicable (it places nothing here), 409 dashboard_managed_in_code (the dashboard is deployed from separe.config.ts: get the template as code with call_api GET /v1/dashboards/project/<project>/templates/<template>/code).',
+      description: 'Dry-run first and show the changes. Mode replace (default) makes the template the project dashboard; append adds its sections below, without widgets already placed. Answers { definition, changes, skipped }. ' +
+        'Errors: 404 unknown_dashboard_template, 400 template_not_applicable, 409 dashboard_managed_in_code (then call_api GET /v1/dashboards/project/<project>/templates/<template>/code).',
       inputSchema: {
         type: 'object', additionalProperties: false, required: ['template'],
-        properties: { template, mode: { type: 'string', enum: ['replace', 'append'], description: 'replace (default) or append' }, dryRun: { type: 'boolean', description: 'Check and return the changes; save nothing' } },
+        properties: { template, mode: { type: 'string', enum: ['replace', 'append'] }, dryRun: { type: 'boolean', description: 'Save nothing' } },
       },
       run: (a) => call({ method: 'POST', path: `${base}/${enc(String(a.template))}/apply`, body: { ...(a.mode ? { mode: a.mode } : {}), ...(a.dryRun ? { dryRun: true } : {}) } }),
     },

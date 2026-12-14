@@ -337,7 +337,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
     {
       name: 'get_project_context', toolset: 'content', group: 'context', annotations: { title: 'Project context: what can I do here?', ...ANN.read },
       description: 'Start here: your role, permissions, datasets and type scope in the project, document counts, locales and sites, the instructions for agents, tools that wait for approval, ' +
-        'the toolsets you can add, modules on and off, the project\'s purposes (website, workspace, knowledge, leads; computed from its facts) and the next setup step. Identity: whoami.',
+        'the toolsets you can add, modules on and off, and the next setup step. Identity: whoami.',
       inputSchema: obj({ tools: { type: 'boolean', description: 'Name the tools of each addable toolset' }, setup: { type: 'boolean', description: 'true: the whole setup checklist; false: none' } }),
       run: (a, ctx) => {
         const cred = credential

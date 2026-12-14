@@ -92,7 +92,8 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   await added.getByTestId('dashboard-editor-add').click()
   const catalog = page.getByTestId('dashboard-catalog')
   await expect(catalog.getByRole('heading', { name: 'Content' })).toBeVisible()
-  await expect(catalog.getByTestId('dashboard-catalog-recently-edited')).toBeDisabled() // placed already; not repeatable
+  await expect(catalog.getByTestId('dashboard-catalog-upcoming')).toBeDisabled() // placed already; not repeatable
+  await expect(catalog.getByTestId('dashboard-catalog-recently-edited')).toBeEnabled() // TES-817: repeatable (everyone's edits and yours)
   await expect(catalog.getByTestId('dashboard-catalog-quick-links')).toBeEnabled() // TES-801: off by default, added from here
   await expect(catalog.getByTestId('dashboard-catalog-seo.score')).toContainText('Plugin')
   await catalog.getByRole('textbox', { name: 'Search widgets' }).fill('note')

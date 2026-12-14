@@ -8,7 +8,7 @@ import { AtSign, Bot, BookOpen, CalendarClock, Globe, LayoutList } from 'lucide-
 import { useProject } from '@/lib/project'
 import { PERIOD_LABEL, useWidgetData } from '@/lib/dashboards'
 import { docPath } from '@/lib/links'
-import { ago, fullDate } from '@/lib/time'
+import { ago, formatDate, fullDate } from '@/lib/time'
 import { Badge } from '@/components/ui/badge'
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
 import { StatGrid, StatTile } from '@/components/dashboard/stats'
@@ -51,7 +51,7 @@ export function UpcomingWidget() {
   const p = useProject()
   const q = useProjectWidget<UpcomingData>('upcoming')
   const d = q.data
-  const day = (iso: string) => new Date(iso).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' })
+  const day = (iso: string) => formatDate(iso, { weekday: 'short', day: 'numeric', month: 'short' })
   return (
     <WidgetCard id="dashboard-upcoming" title="Coming up" icon={CalendarClock} flush hint="Next 7 days" link={{ to: p.to('calendar'), label: 'Open calendar' }}
       loading={q.isLoading && 3} error={q.error} onRetry={() => q.refetch()}
