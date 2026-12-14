@@ -31,6 +31,9 @@ const agentFields = {
   budget: { type: ['object', 'null'], description: `Custom agents: its own budget inside the project's: { limitUsd, period: ${BUDGET_PERIODS.join(' | ')} } or null`, properties: { limitUsd: { type: 'number' }, period: { type: 'string', enum: [...BUDGET_PERIODS] } } },
   limits: { type: 'object', description: `Custom agents: per-run limits, on by default (${Object.entries(LIMIT_RANGES).map(([k, [a, b]]) => `${k} ${a}–${b}`).join(', ')})` },
   models: { type: ['array', 'null'], description: 'Custom agents, instance admins only: its own models ([{ provider, model }]); null = the project\'s', items: { type: 'object' } },
+  // TES-773
+  trust: { type: ['object', 'null'], description: 'Custom agents: how it acts per action: { "<tool or policy group>": "propose" | "notify" | "silent" } (propose: a proposal; notify: it acts and tells the starter; silent: it acts). The most specific entry wins; the fixed floor and requireApproval still hold first; null clears it', additionalProperties: { type: 'string', enum: ['propose', 'notify', 'silent'] } },
+  quietHours: { type: ['object', 'null'], description: 'Custom agents: { from: "HH:MM", to: "HH:MM", timezone } (from after to spans midnight): runs started by automations, schedules and standing goals in these hours wait until "to"; runs a person starts run at once. null: none', properties: { from: { type: 'string' }, to: { type: 'string' }, timezone: { type: 'string' } } },
   dryRun: bool('Check and return the result without saving'),
 }
 

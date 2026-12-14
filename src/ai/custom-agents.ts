@@ -28,10 +28,10 @@ import { originOf } from '../agent/origin.ts'
 import { normalizePolicy } from '../mcp/policy.ts'
 import { credentialFromRef } from '../mcp/credential.ts'
 import { assertKnownToolsets } from '../mcp/toolsets.ts' // TES-713
-import { AUTONOMY_LEVELS, type Autonomy } from './autonomy.ts'
+import { AUTONOMY_LEVELS, TRUST_LEVELS, type Autonomy, type TrustLevel } from './autonomy.ts'
 import { BUDGET_PERIODS, type AiBudget } from './budget.ts'
 import { validateProjectModels } from './settings.ts'
-import { agentView, getAgent, listAgents, type AgentLimits, type AgentProfile } from './agents.ts'
+import { agentView, getAgent, listAgents, type AgentLimits, type AgentProfile, type QuietHours } from './agents.ts'
 import { instructionStore, saveInstruction, deleteInstruction } from './instructions/service.ts'
 import { AGENT_INSTRUCTIONS_SLUG, assertTemplateUnlocked, lockingTemplate } from './agent-template-lock.ts' // TES-551 (M6)
 import { people, FORMER_MEMBER, UNNAMED_MEMBER } from '../content/people.ts' // security review: no emails in agent views
@@ -56,7 +56,7 @@ export { AGENT_INSTRUCTIONS_SLUG }
 const SLUG = /^[a-z][a-z0-9-]{1,39}$/
 const RESERVED = new Set(['assistant', 'actions', 'new', 'runs', 'pause', 'all'])
 const NAME = /^[a-z][a-z0-9_.-]{0,63}$/
-const FIELDS = ['slug', 'name', 'description', 'icon', 'enabled', 'role', 'tools', 'scope', 'models', 'autonomy', 'requireApproval', 'budget', 'limits', 'instructions']
+const FIELDS = ['slug', 'name', 'description', 'icon', 'enabled', 'role', 'tools', 'scope', 'models', 'autonomy', 'requireApproval', 'budget', 'limits', 'instructions', /** TES-773 */ 'trust', 'quietHours']
 const READ_ONLY = ['id', 'kind', 'builtin', 'identity', 'version', 'createdAt', 'updatedAt', 'owner', 'paused', 'credential']
 
 const bad = (field: string, message: string, hint?: string) => new SepareError(400, 'invalid_ai_agent', `${field}: ${message}`, { details: { field }, hint: hint ?? 'docs/guides/custom-agents.md#fields lists every field of an agent' })
@@ -202,6 +202,7 @@ export interface Input {
   slug: string; name: string; description: string; icon: string | null; enabled: boolean; role: AgentRole
   tools: AgentProfile['tools']; scope: AgentProfile['scope']; models: unknown[] | null; autonomy: Autonomy; requireApproval: string[]
   budget: AiBudget | null; limits: AgentLimits; instructions: string | null
+  /** TES-773 */ trust: Record<string, TrustLevel>; quietHours: QuietHours | null
 }
 
 function names(field: string, v: unknown, max: number): string[] {
@@ -304,12 +305,41 @@ export function validate(app: App, access: Access, b: Record<string, unknown>, p
       limits = { ...limits, [k]: isMoney ? Math.round(v * 100) / 100 : v }
     }
   }
+  // TES-773: trust per action (a tool name or a policy entry → propose, notify or silent) and quiet hours.
+  let trust: Record<string, TrustLevel> = prev?.trust ?? {}
+  if (has('trust')) {
+    if (b.trust === null) trust = {}
+    else {
+      if (!isObj(b.trust) || Object.keys(b.trust).length > 50) throw bad('trust', 'must be an object of at most 50 entries: { "<tool or group>": "propose" | "notify" | "silent" }', 'For example { "content.write": "notify", "content.publish": "propose" }; null clears it')
+      const next: Record<string, TrustLevel> = {}
+      for (const [k, v] of Object.entries(b.trust)) {
+        if (!NAME.test(k)) throw bad(`trust.${k}`, 'must be a tool name or a policy entry such as content.write')
+        if (!(TRUST_LEVELS as readonly unknown[]).includes(v)) throw bad(`trust.${k}`, `must be one of ${TRUST_LEVELS.join(', ')}`, 'propose: a proposal a person applies; notify: it acts and tells the starter; silent: it acts. The fixed floor and "Ask a person first" still hold')
+        next[k] = v as TrustLevel
+      }
+      trust = next
+    }
+  }
+  let quietHours: QuietHours | null = prev?.quietHours ?? null
+  if (has('quietHours')) quietHours = b.quietHours === null ? null : quietHoursOf(b.quietHours)
   let instructions: string | null = null
   if (has('instructions')) {
     if (typeof b.instructions !== 'string' || b.instructions.length > 8000) throw bad('instructions', 'must be a text of at most 8,000 characters', 'Longer reference material goes into on-request instructions (POST …/ai/instructions with level agent)')
     instructions = b.instructions
   }
-  return { slug, name, description: (description as string).trim(), icon: icon as string | null, enabled, role, tools, scope, models, autonomy, requireApproval, budget, limits, instructions }
+  return { slug, name, description: (description as string).trim(), icon: icon as string | null, enabled, role, tools, scope, models, autonomy, requireApproval, budget, limits, instructions, trust, quietHours }
+}
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
+/** TES-773: { from: "HH:MM", to: "HH:MM", timezone } (an IANA zone; from after to spans midnight). */
+function quietHoursOf(v: unknown): QuietHours {
+  const hint = 'For example { "from": "20:00", "to": "07:00", "timezone": "Europe/Bratislava" }; null turns quiet hours off'
+  if (!isObj(v) || Object.keys(v).some((k) => !['from', 'to', 'timezone'].includes(k))) throw bad('quietHours', 'must be { from, to, timezone } or null', hint)
+  if (typeof v.from !== 'string' || !HHMM.test(v.from)) throw bad('quietHours.from', 'must be a time HH:MM', hint)
+  if (typeof v.to !== 'string' || !HHMM.test(v.to) || v.to === v.from) throw bad('quietHours.to', 'must be a time HH:MM other than from', hint)
+  const timezone = v.timezone ?? 'UTC'
+  try { if (typeof timezone !== 'string') throw new Error(); new Intl.DateTimeFormat('en', { timeZone: timezone }) } catch { throw bad('quietHours.timezone', 'must be an IANA time zone such as Europe/Bratislava or UTC', hint) }
+  return { from: v.from, to: v.to, timezone: timezone as string }
 }
 
 // ------------------------------------------------------------------------------------------------ writes
@@ -374,7 +404,7 @@ export function createAgent(app: App, access: Access, body: Record<string, unkno
   const now = nowIso()
   const draft: AgentProfile = { id: '(new)', projectId: access.projectId, slug: input.slug, name: input.name, description: input.description, icon: input.icon, kind: 'custom', enabled: input.enabled,
     identity: 'own', credentialId: null, tools: input.tools, scope: input.scope, models: input.models, autonomy: input.autonomy, requireApproval: input.requireApproval, budget: input.budget,
-    limits: input.limits, role: input.role, ownerId: refKey(ref), paused: null, version: 1, createdAt: now, updatedAt: now, template: opts.template ?? null }
+    limits: input.limits, role: input.role, ownerId: refKey(ref), paused: null, version: 1, createdAt: now, updatedAt: now, template: opts.template ?? null, trust: input.trust, quietHours: input.quietHours }
   if (opts.dryRun) return { agent: { ...customView(app, draft, access), instructions: input.instructions ?? '' }, created: true, dryRun: true }
   const id = newId('agt')
   tx(app.admin.db, () => {
@@ -383,6 +413,7 @@ export function createAgent(app: App, access: Access, body: Record<string, unkno
       JSON.stringify(input.scope), input.models ? JSON.stringify(input.models) : null, input.autonomy, JSON.stringify(input.requireApproval), input.budget ? JSON.stringify(input.budget) : null,
       JSON.stringify(input.limits), now, now, input.role, refKey(ref))
     if (opts.template) stmt(app.admin.db, 'UPDATE ai_agents SET template = ? WHERE id = ?').run(JSON.stringify(opts.template), id)
+    stmt(app.admin.db, 'UPDATE ai_agents SET trust = ?, quiet_hours = ? WHERE id = ?').run(JSON.stringify(input.trust), input.quietHours ? JSON.stringify(input.quietHours) : null, id) // TES-773
     const t = app.admin.createToken({ projectId: access.projectId, label: `Agent: ${input.name}`, permissions: tokenRolePermissions(input.role), role: input.role, datasets: input.scope.datasets ?? null,
       createdBy: ref.kind === 'user' ? ref.id : null, types: scopeTypes(input.scope), origin: originOf(app, access.principal), agentId: id })
     stmt(app.admin.db, 'UPDATE ai_agents SET credential_id = ? WHERE id = ?').run(t.token.id, id)
@@ -411,13 +442,15 @@ export function updateCustomAgent(app: App, access: Access, a: AgentProfile, bod
   const rebind = ['role', 'scope', 'autonomy'].some((k) => changed.includes(k)) || (input.enabled && !a.enabled)
   if (rebind || input.enabled) assertWithin(app, access, input)
   const next: AgentProfile = { ...a, name: input.name, description: input.description, icon: input.icon, enabled: input.enabled, role: input.role, tools: input.tools, scope: input.scope, models: input.models,
-    autonomy: input.autonomy, requireApproval: input.requireApproval, budget: input.budget, limits: input.limits, ownerId: rebind ? refKey(ref) : a.ownerId, paused: input.enabled ? null : a.paused }
+    autonomy: input.autonomy, requireApproval: input.requireApproval, budget: input.budget, limits: input.limits, ownerId: rebind ? refKey(ref) : a.ownerId, paused: input.enabled ? null : a.paused,
+    trust: input.trust, quietHours: input.quietHours }
   if (!changed.length || opts.dryRun) return { agent: { ...customView(app, next, access), ...(input.instructions !== null ? { instructions: input.instructions } : {}) }, changed, ...(opts.dryRun ? { dryRun: true } : {}) }
   const now = nowIso()
   tx(app.admin.db, () => {
     stmt(app.admin.db, `UPDATE ai_agents SET name = ?, description = ?, icon = ?, enabled = ?, tools = ?, scope = ?, models = ?, autonomy = ?, require_approval = ?, budget = ?, limits = ?, role = ?, owner_id = ?, paused = ?,
-      version = version + 1, updated_at = ? WHERE id = ?`).run(next.name, next.description, next.icon, next.enabled ? 1 : 0, JSON.stringify(next.tools), JSON.stringify(next.scope), next.models ? JSON.stringify(next.models) : null,
-      next.autonomy, JSON.stringify(next.requireApproval), next.budget ? JSON.stringify(next.budget) : null, JSON.stringify(next.limits), next.role, next.ownerId, next.paused ? JSON.stringify(next.paused) : null, now, a.id)
+      trust = ?, quiet_hours = ?, version = version + 1, updated_at = ? WHERE id = ?`).run(next.name, next.description, next.icon, next.enabled ? 1 : 0, JSON.stringify(next.tools), JSON.stringify(next.scope), next.models ? JSON.stringify(next.models) : null,
+      next.autonomy, JSON.stringify(next.requireApproval), next.budget ? JSON.stringify(next.budget) : null, JSON.stringify(next.limits), next.role, next.ownerId, next.paused ? JSON.stringify(next.paused) : null,
+      JSON.stringify(next.trust), next.quietHours ? JSON.stringify(next.quietHours) : null, now, a.id)
     const cred = agentCredential(app, a)
     if (cred) {
       stmt(app.admin.db, 'UPDATE api_tokens SET label = ?, role = ?, permissions = ?, datasets = ?, types = ? WHERE id = ?').run(`Agent: ${next.name}`, next.role, JSON.stringify(tokenRolePermissions(next.role!)),

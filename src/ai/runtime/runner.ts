@@ -70,6 +70,10 @@ import { argsHash, runApprovals, type RunApproval } from './approvals.ts'
 import { workUnderLease } from '../../lib/leased-work.ts'
 import { PROCESS_ID, RunStore, type Run, type RunOrigin, type RunStatus, type RunTrigger, type StarterRef } from './store.ts'
 import { AGENT_INSTRUCTIONS_SLUG } from '../agent-template-lock.ts' // TES-772: a replay's instructions
+import { quietUntil } from './quiet.ts' // TES-773
+import { suggestionMode } from '../settings.ts' // TES-773
+import { covers } from '../../mcp/policy.ts' // TES-773
+import { ESCALATE_TOOL, ESCALATIONS_PER_RUN, escalationsOf, readEscalateArgs, recordEscalation, type EscalateArgs } from './escalate.ts' // TES-773
 import { ancestorsOf, capToAbove, childReport, DELEGATE_TOOL, DELEGATION, lowerAutonomy, PARENT_ENDED, readDelegateArgs, recheckAt, startChild } from './delegate.ts' // TES-551 (M6)
 import type { Autonomy } from '../autonomy.ts'
 
@@ -292,10 +296,13 @@ export class AgentRunner {
     const settings = projectAiSettings(app, pid)
     const pErr = overBudget(app, pid, settings.budget)
     if (pErr) throw withScope(pErr, 'project')
+    // TES-773: a run nobody started by hand waits for the end of the agent's quiet hours.
+    const dueAt = isAutomation ? quietUntil(agent.quietHours, this.now()) : null
     const run = this.reserveAndCreate(agent, reserve, () => this.runs.createQueued({ projectId: pid, dataset, agentId: agent.id, agentVersion: agent.version, trigger: input.trigger ?? (access.principal.kind === 'user' ? 'studio' : 'api'),
       // The key every check compares with (read, cancel, revert): principalKey (a personal credential's per-project view is token:<id>).
       automationRunId: input.automationRunId ?? null, starter: principalKey(access.principal) ?? refKey(starter), userId: starter.kind === 'user' ? starter.id : null, task, input: input.input, autonomy: input.autonomy ? lowerAutonomy(agent.autonomy, input.autonomy) : agent.autonomy,
-      dryRun: !!input.dryRun, budgetUsd: reserve, starterAs: starter, reservedUsd: reserve, state: initialState(), documents: handed.ids, origin: input.origin ?? null }))
+      dryRun: !!input.dryRun, budgetUsd: reserve, starterAs: starter, reservedUsd: reserve, state: initialState(), documents: handed.ids, origin: input.origin ?? null, ...(dueAt ? { dueAt } : {}) }))
+    if (dueAt) { const st = this.runs.startStep(run.id, 'note', 'quiet_hours', `Waits for the end of the agent's quiet hours (${agent.quietHours!.to} ${agent.quietHours!.timezone})`); this.runs.finishStep(run.id, st.seq, { status: 'ok' }) }
     if (input.taintedBy) recordTaint(this.runs, run.id, { tool: input.taintedBy, reason: input.taintReason ?? 'automation_trigger' })
     else {
       // TES-551 (M3, security review 3): a run started from inside another run (start_ai_run from an assistant turn or an
@@ -471,7 +478,11 @@ export class AgentRunner {
     // ask-first list adds every agent's above it. TES-773: a run started at a lower autonomy (a goal's fixes) keeps it.
     const autonomy: Autonomy = lowerAutonomy(agent.autonomy, run.autonomy)
     const inherited = above.flatMap((p) => (p.agentId ? agentOfProject(app, pid, p.agentId)?.requireApproval ?? [] : []))
-    const eff: AgentProfile = run.parentRunId ? { ...agent, autonomy, requireApproval: [...new Set([...agent.requireApproval, ...inherited])] } : autonomy !== agent.autonomy ? { ...agent, autonomy } : agent
+    // TES-773: trust per action raises a run above its autonomy only when nothing started it lower (a delegated run, a
+    // replay as proposals, a goal's fixes as proposals keep only the trust entries that lower: propose).
+    const lowered = autonomy !== agent.autonomy || !!run.parentRunId || (run.origin?.kind === 'replay' && run.origin.mode === 'proposals') || (run.origin?.kind === 'goal' && run.origin.mode === 'propose')
+    const trust = lowered ? Object.fromEntries(Object.entries(agent.trust ?? {}).filter(([, v]) => v === 'propose')) : agent.trust
+    const eff: AgentProfile = run.parentRunId ? { ...agent, autonomy, trust, requireApproval: [...new Set([...agent.requireApproval, ...inherited])] } : autonomy !== agent.autonomy || lowered ? { ...agent, autonomy, trust } : agent
     let r: 'continue' | 'stop' | 'wait'
     if (state.pending.length) r = await this.#toolStep(run, eff, ctx, tools, state, starterAcc)
     else if (state.final) { this.#end(run, 'succeeded', { result: this.#result(run, state) }, state); return 'stop' }
@@ -644,6 +655,7 @@ export class AgentRunner {
     let floorApproved = false
     let wrote = false
     let readOnly = false // TES-772: the timeline marks reads
+    let notify = false // TES-773: trust "notify": tell the starter after it acted
     let refused: SepareError | null = null
     if (child) {
       const r = this.#delegate(run, agent, ctx, tc.arguments, callKey, starterAcc, step.seq, state)
@@ -653,6 +665,40 @@ export class AgentRunner {
     else if (tc.invalidArguments !== undefined) out = fail('invalid_arguments', 'The arguments were not valid JSON')
     else if (!tool) out = fail('unknown_tool', `${tc.name} is not one of your tools`)
     else if ((refused = callRefusal(tool, tc.arguments))) out = refusedOut(tc.name, refused) // TES-711: never held only to be refused
+    else if (tool.name === ESCALATE_TOOL) {
+      // TES-773: a question for a person: held like a call (reason "escalation"); the answer is the decision's comment.
+      const ap = runApprovals(app.admin.db)
+      let a: RunApproval | null = ap.byKey(run.id, callKey)
+      let bad: string | null = null
+      if (!a) {
+        let q: EscalateArgs | null = null
+        try { q = readEscalateArgs(tc.arguments) } catch (e) { bad = (e as Error).message }
+        if (q && escalationsOf(app, run) >= ESCALATIONS_PER_RUN) bad = `This run asked ${ESCALATIONS_PER_RUN} questions already; finish with what you have and say what is open in your report`
+        if (q && !bad) {
+          a = ap.hold({ projectId: run.projectId, runId: run.id, agentId: agent.id, dataset: ctx.ds.name, tool: ESCALATE_TOOL, args: { ...q }, callKey, summary: `Question: ${q.question}`, reason: 'escalation' })
+          recordEscalation(app, run, agent, q, a.id, ctx.access)
+        }
+      }
+      if (bad || !a) out = fail('bad_request', bad ?? 'The question could not be asked')
+      else {
+        if (a.status === 'pending' && a.expiresAt <= nowIso()) { ap.expire(a.id); a = ap.get(a.id)! }
+        if (a.status === 'pending') {
+          this.runs.finishStep(run.id, step.seq, { status: 'held', error: `approval ${a.id}`, detail: { summary: 'Waits for a person\'s answer' } })
+          this.runs.saveState(run.id, this.holder, state, { until: iso(this.now() + RUNNER.leaseMs) })
+          if (this.runs.setWaiting(run.id, this.holder, { kind: 'approval', id: a.id }, a.expiresAt)) {
+            if (ap.get(a.id)?.status !== 'pending') this.runs.wake(run.id)
+            this.#after(this.runs.get(run.id)!, { approval: a })
+          }
+          return 'stop'
+        }
+        if (a.status === 'approved') ap.use(a.id)
+        const who = a.decidedBy ? decider(app, a.decidedBy) : null
+        const body = a.status === 'approved' || a.status === 'used' ? { answered: true, answer: a.comment ?? 'Go ahead (answered without a comment).', by: who }
+          : a.status === 'rejected' ? { answered: false, declined: true, comment: a.comment, by: who, note: 'The person declined to answer. Do not ask again; decide without it or stop with a report.' }
+          : { answered: false, note: 'Nobody answered in time. Do not ask again; decide without it or stop with a report.' }
+        out = result(wrapData(`tool:${ESCALATE_TOOL}`, JSON.stringify(body)), body.answered ? `Answered${who ? ` by ${who}` : ''}` : a.status === 'rejected' ? 'Declined' : 'No answer in time', false)
+      }
+    }
     else {
       const args: Record<string, unknown> = isObj(tc.arguments) ? { ...tc.arguments } : {}
       const facts = callFacts(tool, args)
@@ -667,7 +713,8 @@ export class AgentRunner {
       // TES-551 (M3): one rule on every surface (src/ai/runtime/taint.ts): egress or open-world tools and calls that
       // send data out or publish wait for a person once the run is tainted.
       let d: ReturnType<typeof decideCall> = decideCall(agent.autonomy, { name: tool.name, group: facts.group, annotations: callAnnotations(tool, facts), also: facts.also, egress: sendsOut(tool, effects), untrustedOutput: tool.untrustedOutput, proposes: tool.proposes, destroys: effects.destroys, exposes: effects.exposes, publishes: publishes(facts), launches: effects.launches },
-        { tainted }, requireApproval)
+        { tainted }, requireApproval, { trust: agent.trust })
+      notify = d.kind === 'run' && !!d.notify
       const confirm = !!tool.confirm || !!tool.confirmFor?.(args)
       if (d.kind === 'run' && confirm && !facts.readOnly) d = { kind: 'approval', floor: null }
       // TES-551 (M6): delegating writes nothing itself (the child's writes are its own, at the lower autonomy), so an
@@ -737,6 +784,7 @@ export class AgentRunner {
     }
     if (wrote) state.writes++
     const o = out ?? fail('approval_required', `${tc.name} waits for a person`)
+    if (wrote && notify) this.#notifyActed(run, agent, ctx.access, tc.name, step.seq, stepTarget(o.cited ?? [], tc.arguments))
     this.runs.finishStep(run.id, step.seq, { status: o.isError ? 'error' : 'ok', resultChars: o.chars || o.content.length, resultRef: o.ref ?? null, ...(o.isError ? { error: o.summary.slice(0, 200) } : {}),
       detail: { summary: o.summary, target: stepTarget(o.cited ?? [], tc.arguments), read: readOnly && !o.isError, childRunId: o.childRunId } })
     // TES-551 (M3): an untrusted tool taints the run whatever happened to the call; a result with a document of a fully
@@ -779,6 +827,19 @@ export class AgentRunner {
       taint: child.tainted ? { tool: child.id, reason: 'child_run' } : null, childRunId: child.id }
   }
 
+  /**
+   * TES-773: the agent acted on an action its trust says to report (notify): activity ai.agent.acted, which the Inbox
+   * shows the run's starter as an update (src/inbox/events.ts). The target is the first document the step wrote.
+   */
+  #notifyActed(run: Run, agent: AgentProfile, access: Access, tool: string, seq: number, label: string | undefined) {
+    const w = this.runs.stepWrites(run.id, seq)[0]
+    const id = w ? w.documentId.replace(/^drafts\./, '') : null
+    this.app.activity.record({ action: 'ai.agent.acted', category: 'agents', projectId: run.projectId, dataset: w?.dataset ?? run.dataset ?? undefined,
+      actor: access, target: { type: id ? 'document' : 'ai_run', id: id ?? run.id, label: label ?? agent.name },
+      summary: `The ${agent.name} agent ran ${tool}${label ? ` on ${label}` : ''}`,
+      details: { agentId: agent.id, runId: run.id, tool, step: seq, target: { id: id ?? run.id, type: w?.type ?? null, label: label ?? null } } })
+  }
+
   /** The parent lets go of its lease until its child ends (the child's end wakes it; it looks again every DELEGATION.recheckMs). */
   #waitForChild(run: Run, childId: string, state: LoopState) {
     this.runs.saveState(run.id, this.holder, state, { until: iso(this.now() + RUNNER.leaseMs) })
@@ -809,6 +870,13 @@ export class AgentRunner {
         propose: (x: { documentId: string; actions: unknown[]; view: { summary?: string } & Record<string, unknown>; idempotencyKey: string; schema?: unknown }) => {
           // TES-551 (M5, security review): a dry run (an eval case) stores no proposal; the model sees what it would be.
           if (run.dryRun) return { ...x.view, id: `dry_${seq}`, status: 'dry_run', expiresAt: null } as never
+          // TES-773: the project's suggestion rules (Settings › AI): hide drops it, apply writes it into the draft now.
+          const rule = suggestionRule(app, run, agent, c, x)
+          if (rule === 'hide') return { ...x.view, id: `hidden_${seq}`, status: 'hidden', note: 'This project does not take suggestions of this kind; do not propose it again', expiresAt: null } as never
+          if (rule === 'apply') {
+            app.content.actions(c, x.actions as never, { strict: false, agent: ctx.access.agent })
+            return { ...x.view, id: `applied_${seq}`, status: 'applied', note: 'Applied to the draft at once by this project\'s rules (the run can revert it)', expiresAt: null } as never
+          }
           const stored = proposalStore(app.admin.db).add({ source: 'run', runId: run.id, projectId: run.projectId, dataset: c.ds.name, owner: run.starter, userId: run.userId,
             documentId: x.documentId, actions: x.actions as never, tag: ctx.access.agent!, summary: String(x.view.summary ?? ''), result: x.schema ? { ...x.view, schemaPlan: x.schema } : x.view, idempotencyKey: x.idempotencyKey,
             expiresAt: new Date(Date.now() + RUNNER.proposalTtlMs).toISOString() })
@@ -925,6 +993,24 @@ export function runNotFound(id: string, projectId: string): SepareError {
 }
 
 // ------------------------------------------------------------------------------------------------ notifications
+
+/**
+ * TES-773: what the project's suggestion rules say about one proposed edit: show (the default), hide or apply. Only an
+ * edit of an existing document (not a new document or a schema plan), never in a replay, and apply only when the run read
+ * no untrusted input and the agent's ask-first list does not hold edits. Every changed field must say the same.
+ */
+function suggestionRule(app: App, run: Run, agent: AgentProfile, c: Ctx, x: { actions: unknown[]; view: Record<string, unknown>; schema?: unknown }): 'show' | 'hide' | 'apply' {
+  if (x.schema || x.view.created || run.origin?.kind === 'replay') return 'show'
+  const rules = projectAiSettings(app, run.projectId).suggestions
+  const changes = Array.isArray(x.view.changes) ? x.view.changes as { path?: unknown }[] : []
+  if (!rules.length || !changes.length || typeof x.view.type !== 'string') return 'show'
+  const modes = new Set(changes.map((ch) => suggestionMode(rules, x.view.type as string, String(ch.path ?? ''))))
+  if (modes.size !== 1) return 'show'
+  const mode = [...modes][0]
+  if (mode !== 'apply') return mode
+  const held = agent.requireApproval.some((e) => covers(e, { name: 'edit_document', group: 'content.write', readOnly: false }))
+  return held || run.tainted || !can(c.access, 'content:write', c.ds.name, x.view.type as string) ? 'show' : 'apply'
+}
 
 /**
  * TES-551 (M6): what a top-level run's email says about the runs it delegated to: how many, what they proposed and

@@ -15,7 +15,7 @@ import { SepareError } from '../lib/errors.ts'
 import { newId, nowIso } from '../lib/ids.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { principalKey } from '../auth/permissions.ts'
-import { AUTONOMY_LEVELS, type Autonomy } from './autonomy.ts'
+import { AUTONOMY_LEVELS, type Autonomy, type TrustLevel } from './autonomy.ts'
 import { parseJsonColumn } from '../lib/json.ts'
 
 export const AGENT_KINDS = ['assistant', 'actions', 'custom'] as const
@@ -43,7 +43,12 @@ export interface AgentProfile {
   role: 'viewer' | 'contributor' | 'editor' | null; ownerId: string | null; paused: { code: string; message: string; at: string } | null
   /** TES-551 (M6): the organization template this custom agent was copied from (src/ai/agent-templates.ts), or null. */
   template: AgentTemplateRef | null
+  /** TES-773: how it acts per action (src/ai/autonomy.ts trustOf): a tool name or policy entry → propose, notify or silent. */
+  trust: Record<string, TrustLevel>
+  /** TES-773: runs nobody started by hand (automations, schedules, standing goals) wait until `to` in these hours. */
+  quietHours: QuietHours | null
 }
+export interface QuietHours { from: string; to: string; timezone: string }
 export interface AgentTemplateRef {
   templateId: string; organizationId: string; slug: string; version: number
   /**
@@ -81,6 +86,7 @@ const fromRow = (r: Row): AgentProfile => ({
   version: Number(r.version ?? 1), createdAt: String(r.created_at), updatedAt: String(r.updated_at),
   role: r.role === 'viewer' || r.role === 'contributor' || r.role === 'editor' ? r.role : null, ownerId: (r.owner_id as string | null) ?? null, paused: parseJsonColumn(r.paused, null),
   template: parseJsonColumn<AgentTemplateRef | null>(r.template, null),
+  trust: parseJsonColumn<Record<string, TrustLevel>>(r.trust, {}), quietHours: parseJsonColumn<QuietHours | null>(r.quiet_hours, null),
 })
 
 const row = (app: App, projectId: string, slug: string) => stmt(app.admin.db, 'SELECT * FROM ai_agents WHERE project_id = ? AND slug = ?').get(projectId, slug) as Row | undefined
@@ -144,6 +150,7 @@ export function agentOfProject(app: App, projectId: string, agentId: string): Ag
 export const agentView = (a: AgentProfile) => ({
   id: a.id, slug: a.slug, name: a.name, description: a.description, icon: a.icon, kind: a.kind, builtin: a.kind !== 'custom', enabled: a.enabled,
   identity: a.identity, tools: a.tools, scope: a.scope, models: a.models, autonomy: a.autonomy, requireApproval: a.requireApproval, budget: a.budget, limits: a.limits,
+  trust: a.trust, quietHours: a.quietHours, // TES-773
   version: a.version, createdAt: a.createdAt, updatedAt: a.updatedAt,
 })
 
@@ -156,7 +163,7 @@ const bad = (field: string, message: string, hint?: string) => new SepareError(4
 export function updateAgent(app: App, access: Access, idOrSlug: string, body: Record<string, unknown>, opts: { dryRun?: boolean } = {}): { agent: AgentProfile; changed: string[] } {
   const a = getAgent(app, access.projectId, idOrSlug)
   const allowed = ['name', 'description', 'enabled']
-  const ignored = ['id', 'slug', 'kind', 'builtin', 'version', 'createdAt', 'updatedAt', 'icon', 'identity', 'tools', 'scope', 'models', 'autonomy', 'requireApproval', 'budget', 'limits']
+  const ignored = ['id', 'slug', 'kind', 'builtin', 'version', 'createdAt', 'updatedAt', 'icon', 'identity', 'tools', 'scope', 'models', 'autonomy', 'requireApproval', 'budget', 'limits', 'trust', 'quietHours']
   const extra = Object.keys(body).filter((k) => !allowed.includes(k) && !ignored.includes(k))
   if (extra.length) throw bad(extra[0], `unknown field (fields: ${allowed.join(', ')})`)
   const locked = ignored.slice(8).filter((k) => k in body && JSON.stringify(body[k]) !== JSON.stringify((a as unknown as Record<string, unknown>)[k]))
