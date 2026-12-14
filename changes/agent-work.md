@@ -15,5 +15,6 @@ Summary:
 
 ### Changed
 
+- The standing goals list (`GET /v1/projects/:pid/ai/agents/:id/goals`, `list_ai_goals`) answers `modes`, the modes a goal can have, in place of the constant `mode: "dry_run"`; each goal keeps its own `mode`.
 - A run that failed because no model is set up says so in plain words, with a link to Settings › AI.
 - The agent page's title has no icon.
