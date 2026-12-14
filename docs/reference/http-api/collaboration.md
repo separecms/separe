@@ -1,8 +1,8 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
-# HTTP API: comments, discussions and notes
+# HTTP API: comments, discussions, notes and the Inbox
 
 Comment threads, project discussions, notes and mentions.
 Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../http-api.md) page.
@@ -13,6 +13,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Discussions](#discussions)
 - [Notes](#notes)
 - [Mentions](#mentions)
+- [Inbox](#inbox)
 
 ## Comments
 
@@ -456,3 +457,63 @@ Response:
 - A `user` that is not a user id (letters, digits, `_`, `.` and `-`, at most 128 characters): `type_mismatch` (an error).
 - A person who is no member: `user_missing`; a member who cannot read the document: `mention_no_access`. Both are warnings: the text is saved and nobody is notified.
 - Readers without `content:read` in the dataset get `user: null`, in every type and whatever the schema says now: the public view strips any stored `{ _type: "mention", user }` ([Person mentions on a website](../../guides/notion-style-pages/connected-pages.md#person-mentions-on-a-website)).
+
+## Inbox
+
+A person's Inbox in a project: Needs you, Updates and My work, with snooze, done and read; review requests; saved view subscriptions; the approval rules. Guide: [Inbox](../../guides/inbox.md).
+
+- The Inbox belongs to a person: a Studio session or a person's agent credential. A project token gets `403 inbox_people_only`.
+- Every route needs `content:read` in the project. Items are filtered per person: a task they may decide, a document or dataset they may read, automations for `automations.failed`.
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/v1/projects/:projectId/inbox` | a person with `content:read` | `?tab=needs\|updates\|mine&snoozed=&done=&unread=&limit=` (default 100, at most 200). |
+| GET | `/v1/projects/:projectId/inbox/counts` | a person with `content:read` | `{ needs, tasks, threads, updates, snoozed }`: the Tasks badge (`tasks`) and the bell (`updates`). |
+| POST | `/v1/projects/:projectId/inbox/state` | a person with `content:read` | `{ ids, snoozeUntil?, done?, read? }` → `{ changed, ids }`. |
+| POST | `/v1/projects/:projectId/inbox/review-requests` | `content:read` | `{ documentId, users, dataset?, note? }` → `{ asked, skipped }`. |
+| GET | `/v1/projects/:projectId/inbox/subscriptions` | a person with `content:read` | `{ subscriptions: [{ viewId, type, dataset }] }`. |
+| PUT | `/v1/projects/:projectId/inbox/subscriptions` | a person with `content:read` | `{ viewId, dataset?, on? }` → `{ following, … }`. |
+| GET | `/v1/projects/:projectId/approval-rules` | `content:read` | `{ approvals: { rules, remindAfterHours }, actions, risks }`. |
+| PUT | `/v1/projects/:projectId/approval-rules` | `admin` | `{ rules, remindAfterHours?, dryRun? }` → `{ dryRun, approvals, affected }`. |
+
+**Needs you and Updates.** `tab=needs` (the default) and `tab=updates` answer `{ tab, items, total, counts: { open, unread, snoozed } }`. Each item:
+
+- `id`: the task id (`aiprop:…`, `review:<dataset>:<id>`, …), `thread:<id>` for a comment thread, or the notification id (`cnt_…`, `inb_…`, …);
+- `source`: `task`, `thread` or `notification`; `kind`: the task kind or the notification kind;
+- `title`, `summary`, `createdAt`, `readAt` (updates), `expiresAt` (tasks), `snoozedUntil` (with `snoozed=true`);
+- `path`: the Studio path inside the dataset (`tasks?tab=drafts`, `content/post/hello-world`, …), and `dataset`;
+- `task` (with its `approval`) or `notification`.
+
+Without `snoozed` or `done`, a tab lists what is neither snoozed nor done. `snoozed=true` lists the snoozed items; `done=true` the done updates.
+
+**My work.** `tab=mine` answers `{ tab, mine: { waiting, drafts, scheduled, runs, asked } }`. Each list holds `{ id, title, summary?, at, path, dataset, status? }`.
+
+**State.** One call changes up to 200 ids:
+
+- `snoozeUntil`: an ISO time in the future, at most a year ahead; `null` wakes the item. Otherwise `400 invalid_snooze`.
+- `done: true` takes an update out of the Inbox (and marks it read); `false` brings it back.
+- `read: true | false` marks the notification read or unread in its own store (the bell's list).
+
+```http
+POST /v1/projects/<project>/inbox/state
+{ "ids": ["aiprop:prp_1", "inb_2"], "snoozeUntil": "2026-12-15T08:00:00Z" }
+```
+
+**Review requests.** `users` are 1 to 20 user ids or emails of members. Each one who may read the document gets a `review.requested` notification. `skipped` names the others with `not_a_member` or `cannot_read`. The activity log records `document.review_requested`.
+
+**Subscriptions.** Following stores what the view matches now; the `inbox` job (every minute, after activity in the project) notifies the new matches with `views.matched`. A view the person may not read is `404 not_found`.
+
+**Approval rules.** The body is the whole setting:
+
+```json
+{ "rules": [{ "id": "two-for-publish", "title": "Two people approve publishing", "actions": ["publish", "schema"], "count": 2 }], "remindAfterHours": 24 }
+```
+
+- A rule: `id` (lower case, digits and dashes), `title?`, `kinds?` (task kinds), `actions?` (`publish`, `schema`, `content`, `call`, `instruction`, `automation`), `types?`, `datasets?`, `risk?` (`low`, `medium`, `high`), `approvers?: { roles?, users? }`, `count?` (1 to 5).
+- At most 50 rules. A rule with `count` 1 must name approvers.
+- `dryRun: true` stores nothing and lists in `affected` the open tasks each rule covers now.
+- Errors: `400 invalid_approval_rules` with `details.field`.
+- The activity log records `project.approval_rules_updated`.
+
+Covered tasks carry `approval: { need, by, rules, approvers, mayApprove, reason? }` in `GET …/tasks`. Approving through `POST …/tasks/decide` records the approval (`task.approval_recorded`) until the count is reached; the last approval decides the task. Errors: `409 already_approved`, `403 approval_rule_forbids`, `403 human_required`. A dry run of the decision says which one happens.
+

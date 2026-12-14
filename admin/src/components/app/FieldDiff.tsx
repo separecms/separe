@@ -5,7 +5,7 @@
 // a proposal's fields (a FieldDiff each, a checkbox each when the person may keep some), shared by the assistant's
 // proposal cards and the editor's AI assist dialog. TES-771: references and images as chips with the titles and
 // thumbnails the server resolved for the viewer (`refs`), and edit before approve: a text field of the list becomes a
-// text area the person changes before approving (`editing`). Used by the review inbox (Tasks › Needs you) too.
+// text area the person changes before approving (`editing`). Used by the review inbox (Tasks › AI review) too.
 import { useState, type ReactNode } from 'react'
 import { diffWords, type WordOp } from '@separecms/pt-diff'
 import { FileText, ImageIcon, RotateCcw } from 'lucide-react'

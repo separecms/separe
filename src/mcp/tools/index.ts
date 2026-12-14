@@ -32,6 +32,7 @@ import './automations.ts' // TES-281 (WS-M): automation definitions, dry runs an
 import './email.ts' // WS-N: email settings, log, test emails, suppressions, domain check
 import './notifications.ts' // the notifications module: channels, rules and deliveries (module notifications)
 import './tasks.ts' // 0.17 (WS-C): list_tasks, decide_task (the Tasks queue)
+import './inbox.ts' // TES-771: list_inbox
 import './organizations.ts' // 0.18 (WS-O1): list_organizations and the organizations tool set
 import './orientation.ts' // TES-344: whoami, search_docs, read_docs
 import './activity.ts' // 0.34 (TES-365): list_activity, get_activity_event

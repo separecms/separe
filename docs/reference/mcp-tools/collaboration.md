@@ -4,7 +4,7 @@ updated: 2026-12-14
 
 # MCP: forms and collaboration
 
-Forms, the publishing calendar, comments, discussions, notes and the translation workflow.
+Forms, the publishing calendar, comments, discussions, notes, the Inbox and the translation workflow.
 How tools are grouped, toolsets, results, errors and paging are on the [MCP tools reference](../mcp-tools.md) page.
 
 **On this page**
@@ -14,6 +14,7 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 - [Comments](#comments)
 - [Discussions](#discussions)
 - [Notes](#notes)
+- [Inbox](#inbox)
 - [Translation workflow](#translation-workflow)
 
 ## forms
@@ -201,6 +202,15 @@ Related:
   ```http
   POST /p/<project>/v1/notes/<dataset>/<id>/revisions/restore
   ```
+
+## Inbox
+
+The person's Inbox in the project ([Inbox](../../guides/inbox.md)): Needs you, Updates and My work. `list_inbox` is core (no module) and in the `collaboration` toolset. It needs a person's credential (a personal agent token, an OAuth grant); a project token gets `403 inbox_people_only`.
+
+- **`list_inbox`** (group `reviews`, `content:read`, read-only) `{ tab?, snoozed?, done?, unread?, page?, pageSize?, counts? }`: one tab, a page of up to 200 items (default 50). `tab`: `needs` (the default: tasks the person may decide and threads waiting for their answer), `updates` (notifications; `readAt: null` is unread) or `mine` (My work). `snoozed: true` lists the snoozed items, `done: true` the done updates. `counts: true` returns only `{ needs, tasks, threads, updates, snoozed }`. Items carry `path`, the Studio path inside `dataset`.
+- **The other Inbox actions** are routes, reached with `call_api` ([HTTP API: the Inbox](../http-api/collaboration.md#inbox)): `POST …/inbox/state` snoozes, finishes or reads items (`400 invalid_snooze`); `POST …/inbox/review-requests` asks members to review a document; `PUT …/inbox/subscriptions` follows a saved view. The email choice per kind is `PATCH /v1/auth/notifications { delivery }` ([Emails](../emails.md#opt-out-and-digest)).
+
+The approval rules are a settings section: `update_settings { section: "approvals", value: { rules, remindAfterHours }, dryRun? }` ([Settings](settings.md#sections)). A task they cover carries `approval: { need, by, mayApprove, … }` in `list_tasks`, and `decide_task` records an approval until the count is reached (`409 already_approved`, `403 approval_rule_forbids`).
 
 ## Translation workflow
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # HTTP API reference
@@ -36,7 +36,7 @@ Fields marked `?` are optional.
 - [Schema and structure](http-api/schema-and-structure.md): the schema, field types, embeds and geocoding, the Structure, plugins and taxonomies.
 - [Querying and live content](http-api/querying.md): GROQ-lite queries, search, live events, presence, previews and visual editing.
 - [Documents and publishing](http-api/documents.md): reading documents, writes, validation, history, the Trash, releases and the publishing calendar.
-- [Comments, discussions and notes](http-api/collaboration.md): comment threads, project discussions, notes and mentions.
+- [Comments, discussions, notes and the Inbox](http-api/collaboration.md): comment threads, project discussions, notes, mentions, a person's Inbox and the approval rules.
 - [Assets](http-api/assets.md): uploads, the media library, folders, other files, versions and the asset CDN.
 - [Forms and submissions](http-api/forms.md): website forms, their settings and Submissions.
 - [Sites, URLs and localization](http-api/sites-and-localization.md): sites and locales, URLs and routing, feeds, translations, the translation workflow, the UI dictionary and redirects.
@@ -78,6 +78,7 @@ Each area below names its path prefixes (every route of the area starts with one
 - **Comments and a person's comment notifications** (module `comments`, [Comments](http-api/collaboration.md#comments)): `/p/:projectId/v1/comments`, `/v1/projects/:projectId/comments`. A person, or a token with `content:write`. Trashed comments are in the [Trash](http-api/documents.md#trash).
 - **Preview links** (module `preview_links`, [Preview links](http-api/documents.md#preview-links)): `/v1/projects/:projectId/preview-links` with `preview:share`, and the public page `/preview/:token`.
 - **Project discussions** (module `discussions`, [Discussions](http-api/collaboration.md#discussions)): `/v1/projects/:projectId/discussions`. A person with `discussions:read`, or a token with `discussions:write`.
+- **A person's Inbox and the approval rules** (core, [Inbox](http-api/collaboration.md#inbox)): `/v1/projects/:projectId/inbox`, `/v1/projects/:projectId/approval-rules`. A person with `content:read`; changing the rules needs `admin`.
 - **Feeds: RSS, Atom and JSON Feed of a site, and their settings** (module `feeds`, [Feeds](http-api/sites-and-localization.md#feeds)): `/p/:projectId/:version/feeds`, `/v1/projects/:projectId/feeds`. None for public datasets (feeds); members read and admins change the settings.
 - **Site address, project hosts, first-run wizard and setup checklist, TLS ask, reachability check** ([Site address](http-api/operations.md#site-address)): `/v1/instance/site-address`, `/v1/instance/setup`, `/internal/tls/ask`, `/.well-known/separe-check`. An instance admin; the last two none.
 

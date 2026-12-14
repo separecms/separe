@@ -163,6 +163,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PUT /v1/projects/:pid/ai/instructions/:id',
   'POST /v1/projects/:pid/automations/templates/:tid', // TES-774
   'POST /v1/projects/:pid/automations/:id/versions/:version/restore', // TES-774
+  'PUT /v1/projects/:pid/approval-rules', // TES-771
   'PUT /v1/projects/:pid/automations/:id',
   'PUT /v1/projects/:pid/datasets/:dataset/types/:type/default-template',
   'PUT /v1/projects/:pid/i18n/dictionary',

@@ -81,6 +81,7 @@ import { registerSignIn } from './routes/sign-in.ts' // TES-537
 import { registerTwoFactor } from './routes/two-factor.ts' // TES-835
 import { twoFactorGate } from '../auth/two-factor-policy.ts' // TES-835
 import { registerTasks } from './routes/tasks.ts' // 0.17 (WS-C)
+import { registerInbox } from './routes/inbox.ts' // TES-771: the one Inbox, review requests, view subscriptions, approval rules
 import { registerApprovals } from './routes/approvals.ts' // TES-694
 import { registerFirewall } from './routes/firewall.ts' // WS-W
 import { registerTranslation } from './routes/translation.ts' // WS-T
@@ -823,6 +824,7 @@ export function createHttpApp(app: App) {
   registerModules(http, app, h) // 0.17 (WS-C): optional modules (instance switch)
   registerTypeLocks(http, app, h) // TES-684: type locks (module type_locks)
   registerTasks(http, app, h) // 0.17 (WS-C): the Tasks queue (agent drafts, tool calls, automation approvals)
+  registerInbox(http, app, h) // TES-771: the one Inbox
   registerApprovals(http, app, h) // TES-694: agent calls held outside projects (the instance's and each organization's approvals)
   registerOnboarding(http, app, h) // WS-O: GET /v1/instance/doctor, project onboarding checklist
   registerFileMoves(http, app, h) // TES-509: GET /v1/instance/file-moves, POST /v1/instance/file-moves/retry

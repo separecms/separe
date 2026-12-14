@@ -20,6 +20,12 @@ export interface Task {
   document?: { id: string; type: string; dataset: string; title: string }
   canDecide: boolean
   details: Record<string, unknown>
+  /** TES-771: the approval rules that cover the task: approvals needed and given, and whether the caller may still give one. */
+  approval?: TaskApproval
+}
+export interface TaskApproval {
+  need: number; by: { id: string; name: string; at: string }[]; rules: string[]; approvers: string | null; mayApprove: boolean
+  reason?: 'not_a_person' | 'not_an_approver' | 'already_approved'
 }
 export interface TaskList { tasks: Task[]; open: number }
 export interface TaskQuery { status?: 'open' | 'closed' | 'all'; kind?: TaskKind[]; dataset?: string; documentId?: string; mine?: boolean; limit?: number
@@ -53,9 +59,13 @@ export function tasksApi(pid: string) {
 
 export const taskKeys = { all: (pid: string) => ['tasks', pid] as const, count: (pid: string) => ['tasks', pid, 'count'] as const }
 
-/** The Tasks badge: open tasks the caller may decide, every 60 s and on focus. */
+/**
+ * The Tasks badge: the open tasks that wait for the caller, every 60 s and on focus. TES-771: the Inbox's own count
+ * (GET …/inbox/counts, the same list as Needs you), so the badge and the Inbox agree: a task the person already approved,
+ * or one an approval rule keeps for other people, is not counted.
+ */
 export const useOpenTaskCount = (pid: string, enabled = true) =>
   useQuery({
     queryKey: taskKeys.count(pid), enabled, refetchInterval: 60_000, refetchOnWindowFocus: true, retry: false,
-    queryFn: () => tasksApi(pid).list({ status: 'open', limit: 500 }).then((r) => r.tasks.filter((t) => t.canDecide).length).catch(() => 0),
+    queryFn: () => api<{ tasks: number }>(`/v1/projects/${enc(pid)}/inbox/counts`).then((r) => r.tasks).catch(() => 0),
   })

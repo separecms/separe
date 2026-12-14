@@ -47,6 +47,7 @@ import { isScopedAccess, principalKey } from '../auth/permissions.ts'
 import { pageArray, type Paging, type PageInfo } from '../lib/paging.ts' // TES-364
 import { releases, type DocumentSchedule } from '../releases/service.ts' // TES-528
 import { runApprovedBy, isPerson as isStudioPerson, stampOf, atOrBefore } from '../ai/provenance.ts' // TES-560
+import { approvalGate, approvalOf, approvalSettings, clearApprovals, type TaskApproval } from '../inbox/rules.ts' // TES-771: approval rules
 import { decideInstruction, diffRefs, getInstructionTask, instructionOf, instructionTasks, learnFromRejection, proposalPaths, readSelection, wantsLearn } from './review.ts' // TES-771
 
 export const TASK_KINDS = ['draft_review', 'tool_call', 'automation_step', 'schedule_failed', 'ai_call', 'ai_proposal', 'ai_instruction'] as const
@@ -69,6 +70,8 @@ export interface Task {
   canDecide: boolean
   /** The record of its kind (review item, approval request, automation task). */
   details: Record<string, unknown>
+  /** TES-771: while an approval rule covers the open task: approvals needed and given, and whether the caller may give one. */
+  approval?: TaskApproval
 }
 
 export interface TaskFilter { status?: TaskView; kind?: TaskKind[]; dataset?: string; documentId?: string; mine?: boolean; limit?: number
@@ -610,6 +613,7 @@ export function listTasks(app: App, access: Access, filter: TaskFilter = {}): { 
   ].filter((t) => (!filter.documentId || t.document?.id === filter.documentId) && matches(t, filter)).sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
   const limit = filter.limit ?? 100
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw badRequest('limit must be an integer between 1 and 500')
+  withApprovals(app, access, tasks)
   const open = filter.status === 'open' || !filter.status ? tasks.length : tasks.filter((t) => t.status === 'open').length
   const shown = (rows: Task[]) => (filter.full ? rows : rows.map(shortTask))
   if (filter.page) {
@@ -663,6 +667,19 @@ function failedSchedule(app: App, access: Access, id: string, ref: string): { ct
 }
 
 export function getTask(app: App, access: Access, id: string): Task {
+  const t = getTaskRaw(app, access, id)
+  withApprovals(app, access, [t])
+  return t
+}
+
+/** TES-771: the approval rules' state of open tasks (in place; one read of the rules for the list). */
+function withApprovals(app: App, access: Access, tasks: Task[]): void {
+  const rules = approvalSettings(app, access.projectId).rules
+  if (!rules.length) return
+  for (const t of tasks) { const a = approvalOf(app, access, t, rules); if (a) t.approval = a }
+}
+
+function getTaskRaw(app: App, access: Access, id: string): Task {
   const p = parseId(id)
   if (p.kind === 'schedule_failed') return failedSchedule(app, access, id, p.ref).task
   if (p.kind === 'ai_call') return aiCallTask(app, access, aiCallOf(app, access, id, p.ref))
@@ -708,7 +725,7 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
   const task = getTask(app, access, id)
   if (task.status !== 'open') throw taskClosed(`This task is ${task.status}`)
   if (!(p.kind === 'tool_call' && d.decision !== 'approve')) assertWritable(app.admin, access.projectId)
-  const outcome = OUTCOME[p.kind][d.decision]
+  let outcome = OUTCOME[p.kind][d.decision]
   if (!outcome) {
     throw new SepareError(400, 'bad_request', `A task of kind ${p.kind} cannot be ${d.decision === 'cancel' ? 'cancelled' : d.decision === 'approve' ? 'approved' : 'rejected'}`, {
       hint: p.kind === 'schedule_failed' ? 'Reject it to cancel the schedule, or move it with reschedule_calendar_entry' : d.decision === 'cancel' ? 'Approve or reject it' : 'Reject or cancel it',
@@ -732,14 +749,21 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
   } else if (p.kind === 'ai_instruction') {
     if (d.decision === 'approve' && !isPerson(access)) throw new SepareError(403, 'ai_proposal_needs_person', 'Only a person accepts a proposed instruction: an agent or a token cannot', { hint: 'Accept it in the Studio (Tasks › Needs you); an agent may reject it' })
     if (d.fields !== undefined || d.learn !== undefined) throw badRequest('fields and learn are for AI proposals', undefined, 'Edit a proposed instruction with values: { "title": "…", "body": "…" }')
-    return { task, outcome }
+    return { task, outcome: d.decision === 'approve' ? gateOutcome(app, access, task, d, outcome) : outcome }
   } else if (d.fields !== undefined || d.values !== undefined || (d.learn !== undefined && d.learn !== false)) {
     throw badRequest(`fields, values and learn are for AI proposals and held AI calls, not ${p.kind}`, undefined, 'Leave them out')
   }
   // A draft may be rejected (discarded) by whoever may write it, also while it has validation errors.
   const mayReject = p.kind === 'draft_review' && d.decision === 'reject' && !!task.document && can(access, 'content:write', task.document.dataset)
   if (!task.canDecide && !mayReject) throw new SepareError(403, 'forbidden', `You may not ${d.decision} this task`, { hint: 'list_tasks shows canDecide for each task; ask someone whose role may decide it' })
+  if (d.decision === 'approve') outcome = gateOutcome(app, access, task, d, outcome)
   return { task, outcome }
+}
+
+/** TES-771: what an approval does under the approval rules (throws when the caller may not approve). */
+function gateOutcome(app: App, access: Access, task: Task, d: TaskDecisionInput, outcome: string): string {
+  const g = approvalGate(app, access, task, d.comment ?? null, true)
+  return g.outcome === 'recorded' && g.approval ? `Your approval is recorded (${g.approval.by.length + 1} of ${g.approval.need}); the task waits for ${g.approval.need - g.approval.by.length - 1} more` : outcome
 }
 
 /**
@@ -749,6 +773,26 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
  */
 export async function decideTask(app: App, access: Access, id: string, d: TaskDecisionInput): Promise<Task> {
   if (!d || !['approve', 'reject', 'cancel'].includes(d.decision)) throw badRequest('decision must be "approve", "reject" or "cancel"')
+  // TES-771: approval rules. An approval that does not complete what the rules ask is recorded and the task stays open.
+  if (d.decision === 'approve' && approvalSettings(app, access.projectId).rules.length) {
+    const open = getTask(app, access, id)
+    if (open.status === 'open' && open.approval) {
+      if (!open.canDecide && open.kind !== 'automation_step') throw new SepareError(403, 'forbidden', 'You may not approve this task', { hint: 'list_tasks shows canDecide for each task; ask someone whose role may decide it' })
+      assertWritable(app.admin, access.projectId)
+      const g = approvalGate(app, access, open, d.comment ?? null)
+      if (g.outcome === 'recorded') {
+        app.activity.record({ action: 'task.approval_recorded', projectId: access.projectId, dataset: open.document?.dataset ?? null, actor: access, target: { type: 'task', id, label: open.title },
+          details: { kind: open.kind, have: g.approval!.by.length, need: g.approval!.need, rules: g.approval!.rules, ...(d.comment ? { comment: String(d.comment).slice(0, 500) } : {}) } })
+        return getTask(app, access, id)
+      }
+    }
+  }
+  const t = await decideTaskNow(app, access, id, d)
+  if (t.status !== 'open') clearApprovals(app, access.projectId, id)
+  return t
+}
+
+async function decideTaskNow(app: App, access: Access, id: string, d: TaskDecisionInput): Promise<Task> {
   const p = parseId(id)
   // An archived project is read-only: only rejecting or cancelling an agent's tool call (taking work away) goes through.
   if (!(p.kind === 'tool_call' && d.decision !== 'approve')) assertWritable(app.admin, access.projectId)

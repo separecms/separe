@@ -165,7 +165,7 @@ export interface WaitingDocument { id: string; type: string; title: string; stud
 export interface CommentNotification {
   id: string
   /** A mention in a comment, a reply in a thread, or (TES-482 N3) a mention in the text of a page. */
-  reason: 'mention' | 'reply' | 'text_mention' | 'note'
+  reason: 'mention' | 'reply' | 'text_mention' | 'note' | 'inbox'
   createdAt: string
   readAt: string | null
   /** The comment; null for a mention in page text. */
@@ -178,6 +178,8 @@ export interface CommentNotification {
   document: { id: string; type: string; dataset: string; title: string; /** TES-586: a note's emoji icon */ icon?: string } | null
   /** TES-585: a post in a project discussion: the discussion and the post's number. */
   discussion?: { id: string; title: string; post: number }
+  /** TES-771, reason inbox: a notification of the Inbox (src/inbox/notify.ts): its kind, the line, where it leads. */
+  inbox?: { kind: string; title: string; text?: string; path: string; taskId?: string; actor: { kind: string; id: string; label: string } | null }
 }
 
 /**
