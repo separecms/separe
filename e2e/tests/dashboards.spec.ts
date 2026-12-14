@@ -4,9 +4,11 @@
 // first (TES-801: tasks, recently edited, a team note, Submissions, then Getting started and the documents that cannot be
 // published; no Quick links, they are off by default),
 // Blog (Query widgets on the demo's saved views as numbers, a chart, a list and a table, and the publishing calendar as
-// a View widget) and Site health (API, activity, Project health, Backups, webhook deliveries and the plugins' widgets).
+// a View widget) on the Overview tab, and the Site health tab for developers (API, activity, Project health, Backups,
+// webhook deliveries and the plugins' widgets; TES-817 tabs, the open tab in the address).
 // Each widget takes its width of a 12-column grid on a desktop; at 375 px they stack in the dashboard's order, without
-// horizontal scroll. An editor sees the same sections without the technical widgets, and no Edit dashboard. A plugin
+// horizontal scroll. An editor sees the Overview tab only, without the technical widgets, and no Edit dashboard; a
+// developer sees both tabs. A plugin
 // widget (reading-time's Longest reads) shows where its plugin is on and draws the data of its server provider, on a
 // project with the default dashboard. The instance dashboard on All organizations shows the server's health, backups,
 // disk and storage, and updates.
@@ -49,16 +51,14 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(grid(page)).toHaveAttribute('data-layout', 'sections')
   await expect(page.getByTestId('dashboard-recent').getByRole('link').first()).toBeVisible()
-  await expect(page.getByTestId('dashboard-activity').getByRole('link').first()).toBeVisible()
-  await expect(page.getByTestId('seo-score')).toBeVisible()
 
-  // The sections and the order of their widgets.
+  // The tabs, the sections and the order of their widgets.
+  const tabs = page.getByTestId('dashboard-tabs')
+  await expect(tabs.getByRole('tab')).toHaveText(['Overview', 'Site health'])
+  await expect(page.getByTestId('dashboard-tab-overview')).toHaveAttribute('aria-selected', 'true')
   await expect(grid(page).getByRole('heading', { level: 2, name: 'Today' })).toBeVisible()
   await expect(grid(page).getByRole('heading', { level: 2, name: 'Blog' })).toBeVisible()
-  await expect(grid(page).getByRole('heading', { level: 2, name: 'Site health' })).toBeVisible()
-  const order = (await widgets(page)).filter((id) => !SOMETIMES.has(id))
-  expect(order).toEqual(['recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'content-stats', 'query', 'query', 'query', 'query', 'query', 'view',
-    'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'site-status', 'agent-activity', 'seo.score', 'seo-insights.search', 'geo.ai-visibility', 'knowledge'])
+  expect((await widgets(page)).filter((id) => !SOMETIMES.has(id))).toEqual(['recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'content-stats', 'query', 'query', 'query', 'query', 'query', 'view'])
   await expect(page.getByTestId('dashboard-quick-links')).toHaveCount(0) // TES-801: off by default
 
   // Defined in code: no Edit dashboard, a notice that says where to change it. The header names the project; Content
@@ -97,7 +97,13 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   await expect(calendar.getByRole('heading', { name: 'Publishing calendar' })).toBeVisible()
   await expect(calendar.getByTestId('linked-view')).toHaveAttribute('data-layout', 'calendar')
 
-  // Site health: the API card, Project health, Backups, webhook deliveries and the plugins' widgets.
+  // Site health, a tab of its own (the keyboard reaches it; the address names it): the API card, Project health,
+  // Backups, webhook deliveries and the plugins' widgets.
+  await page.getByTestId('dashboard-tab-overview').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByTestId('dashboard-tab-site-health')).toHaveAttribute('aria-selected', 'true')
+  await expect(page).toHaveURL(/[?&]tab=site-health/)
+  await expect.poll(async () => (await widgets(page)).filter((id) => !SOMETIMES.has(id))).toEqual(['api', 'activity', 'health', 'backups', 'webhook-deliveries', 'site-status', 'agent-activity', 'seo.score', 'seo-insights.search', 'geo.ai-visibility', 'knowledge'])
   await expect(page.getByTestId('dashboard-analytics').getByText('p95 latency')).toBeVisible()
   await expect(page.getByTestId('dashboard-activity').getByRole('link', { name: 'Open activity' })).toHaveAttribute('href', /\/production\/activity$/)
   const health = page.getByTestId('dashboard-health')
@@ -108,14 +114,16 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   await expect(page.getByTestId('ai-visibility')).toContainText('Citation readiness')
   // TES-817: the purpose widgets: Content at a glance (a stat tile per type), Coming up, Comments for you, the
   // website, the agents' runs and the knowledge bases. On an arranged dashboard the publish blockers keep their card.
+  await expect(page.getByTestId('dashboard-site-status-body')).toContainText('Last publish')
+  await expect(page.getByTestId('dashboard-agent-activity-body')).toContainText('Waiting for you')
+  await expect(page.getByTestId('dashboard-knowledge-base').first()).toContainText(/\d+/)
+  await page.getByTestId('dashboard-tab-overview').click()
+  await expect(page).not.toHaveURL(/[?&]tab=/)
   const stats = page.getByTestId('dashboard-content-stats')
   await expect(stats.getByTestId('dashboard-content-stat')).toHaveCount(3)
   await expect(stats.getByTestId('dashboard-content-stat').first()).toContainText(/Blog post\s*\d+/)
   await expect(page.getByTestId('dashboard-upcoming').getByRole('heading', { name: 'Coming up' })).toBeVisible()
   await expect(page.getByTestId('dashboard-comments-for-you').getByRole('heading', { name: 'Comments for you' })).toBeVisible()
-  await expect(page.getByTestId('dashboard-site-status-body')).toContainText('Last publish')
-  await expect(page.getByTestId('dashboard-agent-activity-body')).toContainText('Waiting for you')
-  await expect(page.getByTestId('dashboard-knowledge-base').first()).toContainText(/\d+/)
   await expect(page.getByTestId('dashboard-blockers')).toBeVisible()
 
   // Widths: halves and a full-width calendar on a desktop; one column on a phone.
@@ -182,21 +190,32 @@ test('Getting started: compact once half is done; hidden for the person and rest
   await expect(restore).toHaveCount(0)
 })
 
-test('role-aware: an editor sees the same sections without the technical widgets, and no Edit dashboard', async ({ browser }) => withDashboardLayout(async () => {
+test('role-aware: an editor sees the Overview tab without the technical widgets, and no Edit dashboard; a developer sees both tabs', async ({ browser }) => withDashboardLayout(async () => {
   // Mira is an editor of the Demo site: no analytics, no activity log, no webhooks.
   const mira = await signIn(browser, 'mira@example.com')
   try {
     await mira.goto(DASHBOARD)
     await expect(mira.getByTestId('dashboard-recent').getByRole('link').first()).toBeVisible()
     const order = (await widgets(mira)).filter((id) => !SOMETIMES.has(id))
-    expect(order).toEqual(['recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'content-stats', 'query', 'query', 'query', 'query', 'query', 'view',
-      'site-status', 'agent-activity', 'seo.score', 'seo-insights.search', 'geo.ai-visibility', 'knowledge'])
-    await expect(mira.getByTestId('dashboard-site-status-body')).not.toContainText('Last deploy hook') // deliveries are for admins
-    await expect(grid(mira).getByRole('heading', { level: 2, name: 'Site health' })).toBeVisible()
+    expect(order).toEqual(['recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'content-stats', 'query', 'query', 'query', 'query', 'query', 'view'])
+    // One tab for her role: no tab bar, and a link to Site health answers the Overview.
+    await expect(mira.getByTestId('dashboard-tabs')).toHaveCount(0)
+    await mira.goto(`${DASHBOARD}?tab=site-health`)
+    await expect(mira.getByTestId('dashboard-recent').getByRole('link').first()).toBeVisible()
+    await expect(grid(mira).locator('[data-widget="api"]')).toHaveCount(0)
     await expect(mira.getByTestId('dashboard-edit')).toHaveCount(0)
     await expect(mira.getByTestId('dashboard-owner')).toHaveCount(0) // where it is defined is for admins and developers
     expect(await overflowX(mira)).toBeLessThanOrEqual(0)
   } finally { await mira.context().close() }
+  // Sam is a developer: both tabs; Site health without the admins' widgets.
+  const sam = await signIn(browser, 'sam@example.com')
+  try {
+    await sam.goto(`${DASHBOARD}?tab=site-health`)
+    await expect(sam.getByTestId('dashboard-tabs').getByRole('tab')).toHaveText(['Overview', 'Site health'])
+    await expect(sam.getByTestId('dashboard-tab-site-health')).toHaveAttribute('aria-selected', 'true')
+    await expect(grid(sam).locator('[data-widget="seo.score"]')).toBeVisible()
+    await expect(grid(sam).locator('[data-widget="backups"]')).toHaveCount(0) // a project admin's
+  } finally { await sam.context().close() }
 }))
 
 test('a plugin widget: Longest reads shows where its plugin is on and draws its server data', async ({ page }) => {

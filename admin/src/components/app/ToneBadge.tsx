@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { TONE_CLASS, type Tone } from '@/lib/tone'
 import { cn } from '@/lib/utils'
-export { TONE_CLASS, TONE_DOT, type Tone } from '@/lib/tone'
+export { TONE_CLASS, TONE_DOT, TONE_TEXT, type Tone } from '@/lib/tone'
 
 /** An outline badge in the colours of `tone`; `data-tone` carries the tone for tests and styles. */
 export function ToneBadge({ tone, className, ...props }: Omit<ComponentProps<typeof Badge>, 'variant'> & { tone: Tone }) {

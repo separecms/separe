@@ -14,12 +14,12 @@
 // TES-772: "Revert this step" on a timeline step that wrote (the same plan-first dialog, for that step only); Replay
 // runs it again as a new linked run with another model or other instructions (a dry run by default), and the page
 // lists its replays; a replay names the run it replays.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { feedbackApi } from '@/lib/ai-memory'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Bot, CircleAlert, CornerLeftUp, FilePen, FilePlus2, FlaskConical, History, Loader2, MessageSquare, Repeat, SearchX, Undo2, Workflow,
+  CircleAlert, CornerLeftUp, FilePen, FilePlus2, FlaskConical, History, Loader2, MessageSquare, Repeat, SearchX, Undo2, Workflow,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
@@ -120,12 +120,11 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
   return (
     <div className="@container space-y-6" data-testid="run-page" data-state="ready" data-id={r.id} data-status={r.status}>
       <DetailHeader back={back}
-        icon={Bot}
         title={<>{r.agent?.name ?? 'A deleted agent'} <span className="font-normal text-muted-foreground">run</span></>}
         badges={<>
           <RunStatusBadge status={r.status} />
           {r.dryRun && <Badge variant="outline" className="font-normal">Dry run</Badge>}
-          {r.tainted && <Badge variant="outline" className="border-amber-500/40 font-normal text-amber-700 dark:text-amber-400" title="It read untrusted input (a form submission, a fetched page); sending data out now waits for a person">Read untrusted input</Badge>}
+          {r.tainted && <ToneBadge tone="warn" className="font-normal" title="It read untrusted input (a form submission, a fetched page); sending data out now waits for a person">Read untrusted input</ToneBadge>}
           {!r.background && <Badge variant="secondary" className="font-normal">Assistant turn</Badge>}
         </>}
         subtitle={<>{RUN_TRIGGER_LABEL[r.trigger] ?? r.trigger} · {starterLabel(r.starter, members)} · <TimeAgo date={r.createdAt} title={`${fmtFull(r.createdAt)} (${displayTz()})`} /></>}
@@ -141,8 +140,8 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
       <RunReportCard d={d} onCancel={active && r.background ? cancel : undefined} />
 
       {r.error && (
-        <div className="flex items-start gap-3 rounded-xl border border-red-500/40 bg-red-500/5 px-4 py-3 text-sm" role="alert" data-testid="run-error" data-code={r.error.code}>
-          <CircleAlert className="mt-0.5 size-4 shrink-0 text-red-600" aria-hidden />
+        <div className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm" role="alert" data-testid="run-error" data-code={r.error.code}>
+          <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
           {r.error.code === 'llm_not_configured' ? (
             // TES-772: a plain sentence and the next step instead of the server's message.
             <div className="min-w-0 space-y-1">
@@ -375,6 +374,10 @@ function ReplayDialog({ runId, onClose }: { runId: string; onClose: () => void }
   const [model, setModel] = useState('')
   const [instructions, setInstructions] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // The focus goes to Start replay once the choices are in (a dry run is the safe default), not to Cancel.
+  const start = useRef<HTMLButtonElement>(null)
+  const ready = !!opts.data
+  useEffect(() => { if (ready) start.current?.focus() }, [ready])
   const own = opts.data?.instructions ?? ''
   const text = instructions ?? own
   const changed = instructions !== null && instructions !== own
@@ -433,7 +436,7 @@ function ReplayDialog({ runId, onClose }: { runId: string; onClose: () => void }
           )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" form="replay-form" disabled={busy || !opts.data} data-testid="replay-go">{busy ? <Loader2 className="animate-spin" /> : <Repeat />}Start replay</Button>
+          <Button ref={start} type="submit" form="replay-form" disabled={busy || !opts.data} data-testid="replay-go">{busy ? <Loader2 className="animate-spin" /> : <Repeat />}Start replay</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -1,10 +1,11 @@
 // TES-725: the body of a Text widget: Markdown with headings, emphasis, lists, quotes, code and links. Raw HTML is never
 // rendered and images are never loaded; links open only for http(s), mailto and Studio paths (a path of this project,
-// such as `content/post`, opens in the Studio).
+// such as `content/post`, opens in the Studio; on the organization dashboard a path is a Studio path, such as
+// `/organizations`).
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import Markdown, { type Components } from 'react-markdown'
-import { useProject } from '@/lib/project'
+import { useOptionalProject } from '@/lib/project'
 
 const ALLOWED = ['p', 'strong', 'em', 'del', 'code', 'pre', 'a', 'ul', 'ol', 'li', 'blockquote', 'br', 'h1', 'h2', 'h3', 'h4', 'hr']
 const EXTERNAL = /^(https?:\/\/|mailto:)/i
@@ -12,12 +13,12 @@ const STUDIO = /^\/?[A-Za-z0-9][A-Za-z0-9._~%/?#&=+-]*$/
 const urlTransform = (url: string) => (EXTERNAL.test(url) || STUDIO.test(url) ? url : '')
 
 export default function TextMarkdown({ text }: { text: string }) {
-  const p = useProject()
+  const p = useOptionalProject()
   const components = useMemo<Components>(() => ({
     a: ({ href, children }) => {
       if (!href) return <span>{children}</span>
       if (EXTERNAL.test(href)) return <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2 break-all">{children}</a>
-      return <Link to={p.to(...href.replace(/^\//, '').split('/'))} className="text-primary underline underline-offset-2">{children}</Link>
+      return <Link to={p ? p.to(...href.replace(/^\//, '').split('/')) : `/${href.replace(/^\//, '')}`} className="text-primary underline underline-offset-2">{children}</Link>
     },
     h1: ({ children }) => <h3 className="mt-3 text-base font-semibold first:mt-0">{children}</h3>,
     h2: ({ children }) => <h3 className="mt-3 text-sm font-semibold first:mt-0">{children}</h3>,

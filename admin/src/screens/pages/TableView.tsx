@@ -36,7 +36,7 @@ import { CommentCount } from '@/components/comments/CommentCount' // TES-840
 import { Snippet } from '@/components/app/Snippet' // TES-840
 import { contextSnippet } from '@/lib/search'
 
-const TITLE_W = 340, COL_W = 180, MIN_W = 80, MAX_W = 640, NEST_INDENT = 16
+const TITLE_W = 340, SEARCH_TITLE_W = 440, COL_W = 180, MIN_W = 80, MAX_W = 640, NEST_INDENT = 16
 
 export interface TableProps {
   typeDef: TypeDef
@@ -84,7 +84,10 @@ export function TableView(props: TableProps) {
   const [widths, setWidths] = useState<Record<string, number>>(() => storage.get(widthKey, {}))
   useEffect(() => setWidths(storage.get(widthKey, {})), [widthKey])
   const setWidth = (id: string, w: number) => setWidths((cur) => { const next = { ...cur, [id]: w }; storage.set(widthKey, next); return next })
-  const widthOf = (id: string) => widths[id] ?? (id === '__title' ? TITLE_W : COL_W)
+  // While a search is on, the title cell also holds the words that matched: it is wider (unless resized), and every row is
+  // one height, with or without a snippet.
+  const searching = rows.some((r) => !!r.highlights?.length)
+  const widthOf = (id: string) => widths[id] ?? (id === '__title' ? (searching ? SEARCH_TITLE_W : TITLE_W) : COL_W)
 
   // Values changed here, shown until the rows are read again.
   const [local, setLocal] = useState<Record<string, unknown>>({})
@@ -186,7 +189,7 @@ export function TableView(props: TableProps) {
               aria-level={props.nested ? (r.depth ?? 0) + 1 : undefined} aria-expanded={props.nested && (r.children ?? 0) > 0 ? !!r.expanded : undefined}>
               <td role="gridcell" tabIndex={active.r === ri && active.c === 0 ? 0 : -1} data-cell={`${ri}:0`} data-peek-key onKeyDown={(e) => onKey(e, ri, 0)} onFocus={() => setActive({ r: ri, c: 0 })}
                 className={cn('sticky left-0 z-10 border-b bg-background p-0 outline-none group-hover/row:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset', isPicked && 'bg-accent')} data-testid="view-title-cell">
-                <div className={cn('flex min-h-9 min-w-0 items-center gap-1.5 px-2', r.context && 'text-muted-foreground')} style={props.nested ? { paddingLeft: 4 + (r.depth ?? 0) * NEST_INDENT } : undefined}
+                <div className={cn('flex min-h-9 min-w-0 items-center gap-1.5 px-2', searching && 'min-h-11', r.context && 'text-muted-foreground')} style={props.nested ? { paddingLeft: 4 + (r.depth ?? 0) * NEST_INDENT } : undefined}
                   title={r.context ? 'Shown because a sub-page matches the filter' : undefined}>
                   {sel && <Checkbox checked={isPicked} tabIndex={-1} aria-label={`Select ${r.title || 'Untitled'}`} data-testid="select-row"
                     className={cn('shrink-0', !pickedHere && 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100')}

@@ -11,7 +11,7 @@ const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 1024
 const LAST_PROJECT = 'separe.lastProject'
 const MODULES = ['automations', 'firewall', 'translation', 'analytics'] as const
 const ON_BY_DEFAULT = ['ai', 'forms'] as const // 0.54: modules too, but on until an admin turns them off
-const SECTIONS = ['General', 'Websites', 'Languages & URLs', 'Structure', 'Media', 'Feeds', 'AI', 'Members', 'Preview links', 'API', 'Data', 'Data retention', 'Client details', 'Firewall', 'Email', 'Modules & plugins'] // TES-822: in the order of the five groups; TES-700: Client details (the e2e server has every module on); TES-517: thirteen (B14: Data retention); no Maps (in Media), no Activity (a tab of Activity), no entry per plugin; // 0.32: Traffic became Analytics (Developer) and Firewall; 0.34: Activity (retention and archive); 0.37: AI (TES-374); 0.40: Maps (TES-385)
+const SECTIONS = ['General', 'Websites', 'Languages & URLs', 'Structure', 'Media', 'Feeds', 'AI', 'Members', 'Preview links', 'API', 'Data', 'Data retention', 'Client details', 'Firewall', 'Email', 'Notifications', 'Modules & plugins'] // TES-822: in the order of the five groups; TES-700: Client details (the e2e server has every module on); TES-517: thirteen (B14: Data retention); no Maps (in Media), no Activity (a tab of Activity), no entry per plugin; // 0.32: Traffic became Analytics (Developer) and Firewall; 0.34: Activity (retention and archive); 0.37: AI (TES-374); 0.40: Maps (TES-385)
 
 /** /v1/auth/me answers with only the demo project, plus `extra` projects (so other specs' projects do not count). */
 async function meWithProjects(page: Page, extra: { id: string; name: string }[] = []) {
@@ -159,10 +159,10 @@ test.describe('sidebar', () => {
   test('Dashboard, the role\'s tools, More, then Settings; More lists the other tools by section', async ({ page }) => {
     await page.goto(studio('/content'))
     const nav = await projectNav(page)
-    // An admin's tools (TES-779): Content, Media, Releases, Tasks (while something waits), Activity.
+    // An admin's tools (TES-779): Content, Media, Releases, Inbox, Activity.
     const rows = await rowsOf(nav)
     expect(rows[0]).toBe('dashboard')
-    expect(rows.filter((x) => x !== 'tasks')).toEqual(['dashboard', 'content', 'media', 'releases', 'activity', 'more'])
+    expect(rows).toEqual(['dashboard', 'content', 'media', 'releases', 'inbox', 'activity', 'more'])
     await expect(nav.locator('[data-nav="settings"]')).toBeVisible()
     await expect(nav.locator('[data-nav-section]')).toHaveCount(0)
     await expect(nav.getByRole('link', { name: 'Agent guide' })).toHaveCount(0)
@@ -220,7 +220,7 @@ test.describe('sidebar', () => {
     test.skip(isPhone(page), 'the sidebar collapses on desktop only')
     await page.goto(studio('/content'))
     const nav = page.getByRole('navigation', { name: 'Project' }).first()
-    const tools = async () => (await rowsOf(nav)).filter((x) => x !== 'tasks') // Tasks shows while something waits
+    const tools = async () => rowsOf(nav)
     const open = await tools()
     await page.getByRole('button', { name: 'Collapse sidebar' }).click()
     await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
@@ -230,7 +230,7 @@ test.describe('sidebar', () => {
     await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible()
   })
 
-  test('an editor\'s sidebar: Content, Media and More; Insights in More holds only SEO (no Analytics or Activity)', async ({ page }) => {
+  test('an editor\'s sidebar: Content, Media, Inbox and More; Insights in More holds only SEO (no Analytics or Activity)', async ({ page }) => {
     await page.route((u) => u.pathname === `/v1/projects/${PID}`, async (route) => {
       if (route.request().method() !== 'GET') return route.fallback()
       const res = await route.fetch()
@@ -239,7 +239,7 @@ test.describe('sidebar', () => {
     })
     await page.goto(studio('/content'))
     const nav = await projectNav(page)
-    expect((await rowsOf(nav)).filter((x) => x !== 'tasks')).toEqual(['dashboard', 'content', 'media', 'more'])
+    expect(await rowsOf(nav)).toEqual(['dashboard', 'content', 'media', 'inbox', 'more'])
     const more = await openMore(page)
     const insights = more.getByRole('group', { name: 'Insights', exact: true })
     await expect(insights.getByRole('link', { name: 'SEO', exact: true })).toBeVisible() // plugin tools loaded

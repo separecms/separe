@@ -312,10 +312,11 @@ async function localDashboard(values: Values, cfg: LoadedConfig | undefined): Pr
   try {
     const { defineDashboard } = await import('../dashboard.js')
     return defineDashboard(v as never)
-  } catch (e) { throw new CliError(`Cannot load the dashboard: ${(e as Error).message}`, { hint: 'dashboard in separe.config.ts is defineDashboard({ sections: [...] }) from \'separe/dashboard\'' }) }
+  } catch (e) { throw new CliError(`Cannot load the dashboard: ${(e as Error).message}`, { hint: 'dashboard in separe.config.ts is defineDashboard({ sections: [...] }) or defineDashboard({ tabs: [...] }) from \'separe/dashboard\'' }) }
 }
 
 const CHANGE_MARK: Record<DashboardChange['kind'], string> = {
+  tab_added: '+', tab_removed: '-', tab_changed: '~', tab_moved: '>',
   section_added: '+', section_removed: '-', section_changed: '~', section_moved: '>', widget_added: '+', widget_removed: '-', widget_changed: '~', widget_moved: '>',
 }
 function renderDashboardPlan(p: DashboardDeployOutcome): string {
@@ -323,7 +324,7 @@ function renderDashboardPlan(p: DashboardDeployOutcome): string {
   const what = p.source === 'default' ? 'the default dashboard' : `${plural(p.sections, 'section')}, ${plural(p.widgets, 'widget')}`
   const lines = [`\nDashboard: ${what}, valid, ${p.changed ? 'will be updated' : 'up to date'}${p.from === 'live' ? ' (from now on managed in code: the Studio shows it read-only)' : ''}.`]
   for (const c of (p.changes ?? []).slice(0, 40)) {
-    const name = c.kind.startsWith('section') ? `section ${c.key}` : `widget ${c.key}${c.widget && c.widget !== c.key ? ` (${c.widget})` : ''}`
+    const name = c.kind.startsWith('tab') ? `tab ${c.key}` : c.kind.startsWith('section') ? `section ${c.key}` : `widget ${c.key}${c.widget && c.widget !== c.key ? ` (${c.widget})` : ''}`
     const where = c.kind === 'widget_moved' && c.from ? ` to ${c.section} (from ${c.from})` : c.kind.startsWith('widget') && c.section ? ` in ${c.section}` : ''
     lines.push(`  ${CHANGE_MARK[c.kind]} ${name}${where}${c.fields?.length ? `: ${c.fields.join(', ')}` : ''}${c.kind.endsWith('moved') && !c.from ? ' (moved)' : ''}`)
   }

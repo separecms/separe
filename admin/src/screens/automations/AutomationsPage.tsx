@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { BellOff, BellRing, BookOpen, ChevronRight, Clock, GitCompareArrows, ListChecks, Loader2, Lock, PauseCircle, Plus, ShieldAlert, Workflow } from 'lucide-react'
+import { BellOff, BellRing, BookOpen, ChevronRight, Clock, GitCompareArrows, LayoutTemplate, ListChecks, Loader2, Lock, PauseCircle, Plus, ShieldAlert, Workflow } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { describeError } from '@/lib/api'
@@ -18,6 +18,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState, ErrorState, Page, PageHeader } from '@/components/app/common'
 import { NewAutomationDialog } from '@/components/automations/NewAutomationDialog'
+import { TemplatesDialog } from '@/components/automations/TemplateGallery' // TES-774
 import { RunList, RunStatusBadge } from '@/components/automations/RunViews'
 import { SecretsTab } from '@/components/automations/SecretsTab'
 import { triggerIcon } from '@/components/automations/meta'
@@ -50,6 +51,7 @@ function AutomationList() {
   const setView = (v: View) => setParams((cur) => { const n = new URLSearchParams(cur); if (v === 'automations') n.delete('view'); else n.set('view', v); return n }, { replace: true })
   const q = useAutomations(p.pid)
   const [creating, setCreating] = useState(false)
+  const [templates, setTemplates] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [hookKey, setHookKey] = useState<OnceSecrets | null>(null)
   const canWrite = p.can('automations:write')
@@ -78,6 +80,7 @@ function AutomationList() {
           actions={<>
             {tasks > 0 && <Button variant="outline" size="sm" asChild><Link to={p.to('tasks')} data-testid="tasks-link"><ListChecks />Tasks<Badge className="h-4 px-1 text-[10px] tabular-nums">{tasks}</Badge></Link></Button>}
             <Button variant="ghost" size="sm" asChild><Link to={`${p.to('help')}/${docSlug('guides/studio.md')}#automations`}><BookOpen />Guide</Link></Button>
+            {canWrite && <Button variant="outline" onClick={() => setTemplates(true)} data-testid="automation-templates-button"><LayoutTemplate />From a template</Button>}
             {canWrite && <Button onClick={() => setCreating(true)} data-testid="new-automation-button"><Plus />New automation</Button>}
           </>} />
         <Tabs value={view} onValueChange={(v) => setView(v as View)}>
@@ -106,8 +109,9 @@ function AutomationList() {
           )}
 
       <HookKeyDialog hook={hookKey} onClose={() => setHookKey(null)} />
-      <NewAutomationDialog pid={p.pid} open={creating} onOpenChange={setCreating} existing={q.data ?? []}
+      <NewAutomationDialog pid={p.pid} open={creating} onOpenChange={setCreating} existing={q.data ?? []} onTemplates={() => setTemplates(true)}
         onCreated={(a) => { invalidateAutomations(qc, p.pid); navigate(p.to('automations', a.id)) }} />
+      <TemplatesDialog pid={p.pid} open={templates} onOpenChange={setTemplates} onCreated={(id) => { invalidateAutomations(qc, p.pid); navigate(p.to('automations', id)) }} />
     </Page>
   )
 }

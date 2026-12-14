@@ -174,7 +174,7 @@ test('denials: an editor, anonymous, an unknown template, a bad mode', async () 
   assert.match(u.json.error.hint, /website/)
   const bad = await call('POST', `${T}/website/apply`, { body: { mode: 'merge' } })
   assert.equal(bad.status, 400)
-  assert.equal((await call('GET', `/v1/dashboards/organization/${app.admin.project(pid)!.organizationId}/templates`)).status, 404, 'organization templates are not there yet')
+  assert.equal((await call('GET', '/v1/dashboards/instance/server/templates')).status, 404, 'the instance dashboard is fixed (TES-817 K3: organizations have templates)')
 })
 
 test('a dashboard managed in code: apply answers 409 naming the code route; Copy as code returns defineDashboard', async () => {

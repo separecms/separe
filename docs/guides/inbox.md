@@ -4,7 +4,7 @@ updated: 2026-12-14
 
 # Inbox
 
-Your Inbox in a project holds what waits for your decision, what happened that concerns you, and the work you started. Open it from the bell in the top bar (**Open Inbox**), from **Tasks › My Inbox**, or with ⌘K and "Inbox".
+Your Inbox in a project holds what waits for your decision, what happened that concerns you, and the work you started. Open it from **Inbox** in the sidebar, from the bell in the top bar (**Open Inbox**), from **Tasks › Inbox**, or with ⌘K and "Inbox". **All tasks** in its header opens Tasks, the full list of the project's tasks.
 
 Approval rules decide who must approve what in Tasks, and how many people. They are in **Settings › Members › Approval rules**.
 
@@ -27,9 +27,11 @@ Approval rules decide who must approve what in Tasks, and how many people. They 
 - the open tasks you may decide: agent drafts, agents' requests and proposals, automation approval steps, failed schedules;
 - the comment threads that wait for your answer (with the comments module on).
 
-A task that an approval rule keeps for other people is not listed. Neither is a task you already approved that waits for another approver. The **Tasks** badge in the sidebar counts the same tasks.
+A task that an approval rule keeps for other people is not listed. Neither is a task you already approved that waits for another approver.
 
-**Updates** lists your notifications, newest first. Unread rows are bold. The bell shows the same list and the unread count:
+Every "needs you" number is the same count: the open items of this tab, tasks and comment threads together, without the snoozed and the done ones. You see it on **Inbox** in the sidebar, on the **Needs you** tab, in the bell's **Needs you** tab and in the **My work** banner.
+
+**Updates** lists your notifications, newest first. Unread rows are bold. The tab's count is your unread updates; the list says how many items it holds and how many are unread. The bell shows the same list and the unread count:
 
 - mentions and replies in comments, discussions and pages;
 - notes you follow;
@@ -53,10 +55,9 @@ Snooze an item when it can wait. It leaves the tab and comes back at the time yo
 
 **Show › Snoozed** lists what you snoozed. **Wake now** brings an item back at once.
 
-An update has two more buttons:
+**Done** moves an update out of the Inbox. **Show › Done** lists it, and **Move back** returns it. The snooze and done buttons show when you point at a row or move to it with the keyboard.
 
-- **Done** moves it out of the Inbox. **Show › Done** lists it, and **Move back** returns it.
-- **Mark read** and **Mark unread**. Opening an update marks it read.
+Opening an update marks it read. **Mark all read** in the list's header marks every open update read.
 
 Snooze, done and read are yours alone. Nobody else's Inbox changes.
 
@@ -125,12 +126,12 @@ To add one:
 A rule covers a task when every part it sets matches:
 
 - **Tasks that**: publishing, schema changes, content changes, other agent calls, agent instructions, automation steps. None ticked covers every kind.
-- **Document types** and **Datasets**: empty covers all.
+- **Document types** and **Datasets**: picked from the project's schema and datasets; none picked covers all.
 - **Risk**: high (publish, schema, delete), medium (other changes), low (agent instructions).
 
 What it asks for:
 
-- **Approved by**: roles (built-in or custom) and people (emails). Nobody named means anyone who may decide the task. A named person still needs the permission the task uses.
+- **Approved by**: roles (every role of the project: built-in, the project's own and its organization's) and people (picked from the members; an agent may also name an email). Nobody named means anyone who may decide the task. A named person still needs the permission the task uses.
 - **Approvals needed**: 1 to 5 different people.
 
 When several rules cover a task, it needs the highest count, from people every naming rule allows.

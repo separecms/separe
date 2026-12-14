@@ -74,12 +74,13 @@ test('defineDashboard: widths and keys filled in (stable from one deploy to the 
 test('the diff: added, removed, changed and moved sections and widgets, by key', () => {
   const before = [{ key: 'a', title: 'A', widgets: [{ key: 'x', widget: 'api', width: 6 }, { key: 'y', widget: 'tasks', width: 6 }, { key: 'z', widget: 'health', width: 6 }] }, { key: 'b', widgets: [] }]
   const after = [{ key: 'c', widgets: [{ key: 'y', widget: 'tasks', width: 6 }] }, { key: 'a', title: 'Renamed', widgets: [{ key: 'z', widget: 'health', width: 12 }, { key: 'x', widget: 'api', width: 6 }, { key: 'n', widget: 'text', width: 6, settings: { text: 'x' } }] }]
-  const changes = diffDefinitions(before, after).map((c) => `${c.kind} ${c.key}${c.fields ? ` ${c.fields.join(',')}` : ''}${c.from ? ` from ${c.from}` : ''}`)
+  const tab = (sections: unknown) => [{ key: 'main', sections }] as unknown as Parameters<typeof diffDefinitions>[0]
+  const changes = diffDefinitions(tab(before), tab(after)).map((c) => `${c.kind} ${c.key}${c.fields ? ` ${c.fields.join(',')}` : ''}${c.from ? ` from ${c.from}` : ''}`)
   assert.deepEqual(changes.sort(), [
     'section_added c', 'section_changed a title', 'section_removed b',
     'widget_added n', 'widget_changed z width', 'widget_moved x', 'widget_moved y from a',
   ].sort())
-  assert.deepEqual(diffDefinitions(after, after), [])
+  assert.deepEqual(diffDefinitions(tab(after), tab(after)), [])
 })
 
 const DEF = defineDashboard({ sections: [

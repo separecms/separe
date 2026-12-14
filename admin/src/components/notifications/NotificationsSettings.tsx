@@ -22,7 +22,8 @@ import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PageTabs } from '@/components/app/PageTabs'
+import { DatasetPicker, TypePicker } from '@/components/app/scope-pickers'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -89,7 +90,7 @@ export interface NotificationsSettingsProps {
 }
 
 export function NotificationsSettings({ base, level, related = [] }: NotificationsSettingsProps) {
-  const [tab, setTab] = useState('rules')
+  const [tab, setTab] = useState<'rules' | 'channels' | 'log'>('rules')
   const channels = useQuery({ queryKey: ['notifications', base, 'channels'], queryFn: () => api<{ canManage: boolean; channels: Channel[] }>(`${base}/notification-channels`) })
   const rules = useQuery({ queryKey: ['notifications', base, 'rules'], queryFn: () => api<{ canManage: boolean; rules: Rule[] }>(`${base}/notification-rules`) })
   const canManage = channels.data?.canManage ?? rules.data?.canManage ?? false
@@ -106,16 +107,13 @@ export function NotificationsSettings({ base, level, related = [] }: Notificatio
           <AlertDescription>{failing[0].pausedReason ?? failing[0].lastError ?? 'Its last attempts failed.'} Fix the address or the credentials in Channels, check it with Send a test, then resume it.</AlertDescription>
         </Alert>
       )}
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="rules">Rules{rules.data ? ` (${rules.data.rules.length})` : ''}</TabsTrigger>
-          <TabsTrigger value="channels">Channels{channels.data ? ` (${channels.data.channels.length})` : ''}</TabsTrigger>
-          <TabsTrigger value="log">Delivery log</TabsTrigger>
-        </TabsList>
-        <TabsContent value="rules" className="pt-3"><RulesTab base={base} level={level} rules={rules} channels={channels.data?.channels} canManage={canManage} goChannels={() => setTab('channels')} /></TabsContent>
-        <TabsContent value="channels" className="pt-3"><ChannelsTab base={base} q={channels} canManage={canManage} /></TabsContent>
-        <TabsContent value="log" className="pt-3"><DeliveriesTab base={base} channels={channels.data?.channels ?? []} rules={rules.data?.rules ?? []} canManage={canManage} /></TabsContent>
-      </Tabs>
+      <div className="space-y-3">
+        <PageTabs label="Notifications" value={tab} onChange={setTab} testIdPrefix="notifications-tab-"
+          tabs={[{ id: 'rules', label: 'Rules', count: rules.data?.rules.length }, { id: 'channels', label: 'Channels', count: channels.data?.channels.length }, { id: 'log', label: 'Delivery log' }]} />
+        {tab === 'rules' && <RulesTab base={base} level={level} rules={rules} channels={channels.data?.channels} canManage={canManage} goChannels={() => setTab('channels')} />}
+        {tab === 'channels' && <ChannelsTab base={base} q={channels} canManage={canManage} />}
+        {tab === 'log' && <DeliveriesTab base={base} channels={channels.data?.channels ?? []} rules={rules.data?.rules ?? []} canManage={canManage} />}
+      </div>
     </div>
   )
 }
@@ -130,6 +128,7 @@ function RulesTab({ base, level, rules, channels, canManage, goChannels }: {
   base: string; level: NotificationLevel; rules: ReturnType<typeof useQuery<{ canManage: boolean; rules: Rule[] }>>; channels?: Channel[]; canManage: boolean; goChannels: () => void
 }) {
   const refresh = useRefresh(base)
+  const catalog = useCatalog(base)
   const [editing, setEditing] = useState<Rule | 'new' | null>(null)
   const toggle = async (r: Rule) => {
     try { await api(`${base}/notification-rules/${r.id}`, { method: 'PATCH', body: { enabled: !r.enabled } }); toast.success(r.enabled ? 'Rule off' : 'Rule on', { description: r.name }); refresh() } catch (e) { toastError(e) }
@@ -140,7 +139,7 @@ function RulesTab({ base, level, rules, channels, canManage, goChannels }: {
   }
   const columns: Column<Rule>[] = [
     { id: 'name', header: 'Name', primary: true, cell: (r) => <span className="font-medium">{r.name}</span> },
-    { id: 'what', header: 'What it sends', cell: (r) => <ActionBadges actions={r.filters.action ?? []} /> },
+    { id: 'what', header: 'What it sends', cell: (r) => <ActionBadges actions={r.filters.action ?? []} catalog={catalog.data} /> },
     { id: 'to', header: 'To', cell: (r) => r.channels.length ? <span className="text-sm">{r.channels.map((c) => c.name).join(', ')}</span> : <span className="text-sm text-destructive">No channel</span> },
     { id: 'status', header: 'Status', cell: (r) => <StatusChip status={!r.enabled ? 'off' : r.channels.some((c) => c.state === 'paused' || c.state === 'failing') ? 'failing' : 'active'} map={CHANNEL_STATUS} /> },
     { id: 'last', header: 'Last sent', showFrom: 'md', className: 'whitespace-nowrap text-muted-foreground', cell: (r) => (r.lastMatchedAt ? <TimeAgo date={r.lastMatchedAt} /> : 'Never') },
@@ -170,23 +169,28 @@ function RulesTab({ base, level, rules, channels, canManage, goChannels }: {
   )
 }
 
-function ActionBadges({ actions }: { actions: string[] }) {
+/** The activity a rule can name, with a sentence each (shared by the rules list and the rule sheet). */
+const useCatalog = (base: string) => useQuery({ queryKey: ['notifications', base, 'actions'], queryFn: () => api<Catalog>(`${base}/notification-rules/actions`), staleTime: 300_000 })
+/** An action's sentence from the catalog ("A document was published"), a pattern's description, or the name itself. */
+const actionText = (a: string, catalog?: Catalog) => (a === '*' ? 'Every action' : catalog?.groups.flatMap((g) => g.actions).find((x) => x.action === a)?.description ?? catalog?.wildcards.find((w) => w.pattern === a)?.description ?? a)
+
+function ActionBadges({ actions, catalog }: { actions: string[]; catalog?: Catalog }) {
   const shown = actions.slice(0, 3)
   return (
     <div className="flex flex-wrap gap-1">
-      {shown.map((a) => <Badge key={a} variant="outline" className="font-mono text-[11px] font-normal">{a === '*' ? 'every action' : a}</Badge>)}
+      {shown.map((a) => { const text = actionText(a, catalog); return <Badge key={a} variant="outline" className={cn('max-w-64 font-normal', text === a && 'font-mono text-[11px]')} title={a} data-action={a}><span className="truncate">{text}</span></Badge> })}
       {actions.length > shown.length && <Badge variant="outline" className="font-normal">+{actions.length - shown.length}</Badge>}
     </div>
   )
 }
 
 function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: string; level: NotificationLevel; rule: Rule | null; channels: Channel[]; onClose: () => void; onSaved: () => void }) {
-  const catalog = useQuery({ queryKey: ['notifications', base, 'actions'], queryFn: () => api<Catalog>(`${base}/notification-rules/actions`), staleTime: 300_000 })
+  const catalog = useCatalog(base)
   const [name, setName] = useState(rule?.name ?? '')
   const [enabled, setEnabled] = useState(rule?.enabled ?? true)
   const [actions, setActions] = useState<string[]>(rule?.filters.action ?? [])
-  const [docType, setDocType] = useState((rule?.filters.docType ?? []).join(', '))
-  const [dataset, setDataset] = useState((rule?.filters.dataset ?? []).join(', '))
+  const [docType, setDocType] = useState<string[]>(rule?.filters.docType ?? [])
+  const [dataset, setDataset] = useState<string[]>(rule?.filters.dataset ?? [])
   const [project, setProject] = useState((rule?.filters.project ?? []).join(', '))
   const [actor, setActor] = useState((rule?.filters.actorKind ?? []).join(',') || 'any')
   const [chosen, setChosen] = useState<string[]>(rule?.channels.map((c) => c.id) ?? (channels.length === 1 ? [channels[0].id] : []))
@@ -202,7 +206,7 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
   const others = (rule?.filters ? Object.fromEntries(Object.entries(rule.filters).filter(([k]) => !['action', 'docType', 'dataset', 'project', 'actorKind'].includes(k))) : {})
   const body = () => ({
     name: name.trim(), enabled, channels: chosen,
-    filters: { ...others, action: actions, ...(lines(docType).length ? { docType: lines(docType) } : {}), ...(lines(dataset).length ? { dataset: lines(dataset) } : {}),
+    filters: { ...others, action: actions, ...(docType.length ? { docType } : {}), ...(dataset.length ? { dataset } : {}),
       ...(level !== 'project' && lines(project).length ? { project: lines(project) } : {}), ...(actor !== 'any' ? { actorKind: actor.split(',') } : {}) },
     template: title.trim() || text.trim() ? { ...(title.trim() ? { title: title.trim() } : {}), ...(text.trim() ? { text: text.trim() } : {}) } : null,
     batchSeconds: Number(batch), maxPerHour: limit.trim() ? Number(limit) : null, quietHours: quiet, includePrivate: priv,
@@ -234,8 +238,8 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
           </Section>
           <Section title="Only" description="Leave a field empty to send for all.">
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5"><Label htmlFor="rule-types">Document types</Label><Input id="rule-types" value={docType} onChange={(e) => setDocType(e.target.value)} placeholder="post, page" /></div>
-              <div className="space-y-1.5"><Label htmlFor="rule-datasets">Datasets</Label><Input id="rule-datasets" value={dataset} onChange={(e) => setDataset(e.target.value)} placeholder="production" /></div>
+              <div className="space-y-1.5"><Label htmlFor="rule-types">Document types</Label><TypePicker id="rule-types" value={docType} onChange={setDocType} testId="rule-types" /></div>
+              <div className="space-y-1.5"><Label htmlFor="rule-datasets">Datasets</Label><DatasetPicker id="rule-datasets" value={dataset} onChange={setDataset} testId="rule-datasets" /></div>
               <div className="space-y-1.5"><Label htmlFor="rule-actor">Done by</Label>
                 <Select value={actor} onValueChange={setActor}>
                   <SelectTrigger id="rule-actor" className="w-full"><SelectValue /></SelectTrigger>
@@ -314,12 +318,17 @@ function Section({ title, description, actions, children }: { title: string; des
   )
 }
 
+/** What most rules send, listed first in the picker (each also stays in its own area). */
+const COMMON_ACTIONS = ['document.published', 'document.deleted', 'automation.run.failed', 'ai.agent.escalated', 'auth.2fa.policy_updated']
+
 function ActionPicker({ catalog, loading, error, value, onChange }: { catalog?: Catalog; loading: boolean; error: unknown; value: string[]; onChange: (v: string[]) => void }) {
   const [q, setQ] = useState('')
   const [pattern, setPattern] = useState('')
   const groups = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return (catalog?.groups ?? []).map((g) => ({ ...g, actions: g.actions.filter((a) => !s || a.action.includes(s) || a.description.toLowerCase().includes(s)) })).filter((g) => g.actions.length)
+    const all = catalog?.groups.flatMap((g) => g.actions) ?? []
+    const common = { category: 'common', title: 'Common', actions: COMMON_ACTIONS.flatMap((a) => all.filter((x) => x.action === a)) }
+    return [...(common.actions.length ? [common] : []), ...(catalog?.groups ?? [])].map((g) => ({ ...g, actions: g.actions.filter((a) => !s || a.action.includes(s) || a.description.toLowerCase().includes(s)) })).filter((g) => g.actions.length)
   }, [catalog, q])
   const toggle = (a: string, on: boolean) => onChange(on ? [...new Set([...value, a])] : value.filter((x) => x !== a))
   const add = () => { const p = pattern.trim(); if (p) { toggle(p, true); setPattern('') } }
@@ -328,7 +337,7 @@ function ActionPicker({ catalog, loading, error, value, onChange }: { catalog?: 
     <div className="space-y-2">
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1" aria-label="Chosen activity">
-          {value.map((a) => <Badge key={a} variant="secondary" className="gap-1 font-mono text-[11px] font-normal">{a === '*' ? 'every action' : a}
+          {value.map((a) => <Badge key={a} variant="secondary" className="gap-1 font-normal" title={a}>{actionText(a, catalog)}
             <button type="button" className="rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" aria-label={`Remove ${a}`} onClick={() => toggle(a, false)}><X className="size-3" /></button></Badge>)}
         </div>
       )}

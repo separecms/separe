@@ -20,12 +20,11 @@ import { EmptyState, ErrorState, SectionCard } from '@/components/app/common'
 import { SaveBar } from '@/components/app/SaveBar'
 import { confirmDialog } from '@/components/app/confirm'
 import { ReadOnlyNotice, SettingRow, SettingsHeader } from './shared'
+import { DatasetPicker, RolesPeoplePicker, TypePicker } from '@/components/app/scope-pickers'
 
 const ACTION_LABEL: Record<string, string> = {
   publish: 'Publishing', schema: 'Schema changes', content: 'Content changes', call: 'Other agent calls', instruction: 'Agent instructions', automation: 'Automation steps',
 }
-const ROLES = ['owner', 'admin', 'editor', 'contributor', 'viewer']
-const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'rule'
 
 export function ApprovalRulesSettings() {
@@ -103,12 +102,9 @@ export function ApprovalRulesSettings() {
 
 function RuleCard({ rule, ro, problem, onChange, onRemove, affected }: { rule: ApprovalRule; ro: boolean; problem: string | null; onChange: (r: ApprovalRule) => void; onRemove: () => void; affected?: { id: string; title: string }[] }) {
   const toggle = (arr: string[] | undefined, v: string, on: boolean) => { const s = new Set(arr ?? []); if (on) s.add(v); else s.delete(v); return [...s] }
-  const roles = rule.approvers?.roles ?? []
-  const otherRoles = roles.filter((x) => !ROLES.includes(x))
-  const approvers = (a: ApprovalRule['approvers']) => (a && (a.roles?.length || a.users?.length) ? a : undefined)
   const id = `rule-${rule.id}`
   return (
-    <SectionCard title={rule.title || 'Untitled rule'} description={<span className="font-mono text-xs">{rule.id}</span>}
+    <SectionCard title={<span className="font-mono text-sm font-normal text-muted-foreground" title="The rule's id">{rule.id || 'new-rule'}</span>}
       actions={!ro ? <Button variant="ghost" size="icon-sm" aria-label={`Remove ${rule.title || `untitled rule ${rule.id}`}`} onClick={onRemove} data-testid="approval-rule-remove"><Trash2 /></Button> : undefined}>
       <div className="space-y-4" data-testid="approval-rule" data-id={rule.id}>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -123,7 +119,7 @@ function RuleCard({ rule, ro, problem, onChange, onRemove, affected }: { rule: A
         </div>
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Tasks that</legend>
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3">
             {RULE_ACTIONS.map((a) => (
               <label key={a} className="flex items-center gap-2 text-sm">
                 <Checkbox disabled={ro} checked={!!rule.actions?.includes(a)} onCheckedChange={(v) => onChange({ ...rule, actions: toggle(rule.actions, a, v === true) })} data-testid={`approval-rule-action-${a}`} />{ACTION_LABEL[a]}
@@ -135,11 +131,11 @@ function RuleCard({ rule, ro, problem, onChange, onRemove, affected }: { rule: A
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor={`${id}-types`}>Document types</Label>
-            <Input id={`${id}-types`} disabled={ro} placeholder="Any type" defaultValue={(rule.types ?? []).join(', ')} onBlur={(e) => onChange({ ...rule, types: list(e.target.value) })} />
+            <TypePicker id={`${id}-types`} disabled={ro} value={rule.types ?? []} onChange={(v) => onChange({ ...rule, types: v })} testId="approval-rule-types" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`${id}-datasets`}>Datasets</Label>
-            <Input id={`${id}-datasets`} disabled={ro} placeholder="Any dataset" defaultValue={(rule.datasets ?? []).join(', ')} onBlur={(e) => onChange({ ...rule, datasets: list(e.target.value) })} />
+            <DatasetPicker id={`${id}-datasets`} disabled={ro} value={rule.datasets ?? []} onChange={(v) => onChange({ ...rule, datasets: v })} testId="approval-rule-datasets" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`${id}-risk`}>Risk</Label>
@@ -154,19 +150,7 @@ function RuleCard({ rule, ro, problem, onChange, onRemove, affected }: { rule: A
         </div>
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Approved by</legend>
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
-            {ROLES.map((r) => (
-              <label key={r} className="flex items-center gap-2 text-sm capitalize">
-                <Checkbox disabled={ro} checked={roles.includes(r)} onCheckedChange={(v) => onChange({ ...rule, approvers: approvers({ ...rule.approvers, roles: toggle(roles, r, v === true) }) })} data-testid={`approval-rule-role-${r}`} />{r}
-              </label>
-            ))}
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Input aria-label="Custom roles" disabled={ro} placeholder="Custom roles, comma separated" defaultValue={otherRoles.join(', ')}
-              onBlur={(e) => onChange({ ...rule, approvers: approvers({ ...rule.approvers, roles: [...roles.filter((x) => ROLES.includes(x)), ...list(e.target.value)] }) })} />
-            <Input aria-label="People" disabled={ro} placeholder="People: emails, comma separated" defaultValue={(rule.approvers?.users ?? []).join(', ')}
-              onBlur={(e) => onChange({ ...rule, approvers: approvers({ ...rule.approvers, users: list(e.target.value) }) })} data-testid="approval-rule-users" />
-          </div>
+          <div data-testid="approval-rule-approvers"><RolesPeoplePicker id={`${id}-approvers`} disabled={ro} value={rule.approvers ?? {}} onChange={(a) => onChange({ ...rule, approvers: a })} /></div>
           <p className="text-xs text-muted-foreground">Nobody named: anyone who may decide the task. Named: only them, and they still need the permission the task uses.</p>
         </fieldset>
         {problem && <p className="text-sm text-destructive" role="alert" data-testid="approval-rule-problem">{problem}</p>}

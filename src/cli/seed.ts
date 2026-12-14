@@ -58,7 +58,7 @@ import { seedKnowledge } from './seed/knowledge.ts' // TES-763
 import { seedAiHistory } from './seed/ai-history.ts' // TES-828: the AI area's history (calls, runs, a conversation; the Researcher on)
 import { seedHandbook } from './seed/handbook.ts' // 0.54 (TES-443): the Notion-style editorial handbook
 import { seedDemoViews } from './seed/views.ts' // C14, TES-522: the posts' table, gallery and list views
-import { seedDemoDashboard } from './seed/dashboard.ts' // TES-640, TES-725: the project dashboard, defined in code
+import { seedDemoDashboard, seedDemoOrgDashboard } from './seed/dashboard.ts' // TES-640, TES-725: the project dashboard, defined in code; TES-817 the organization's
 import { HANDBOOK_MEETING_TYPES, HANDBOOK_PRIORITIES } from './seed/handbook-pages.ts' // TES-650: the handbook's Priority and Meeting type fields
 // WS-G (0.15): the website forms (seven private types), their settings and submissions.
 import { DEMO_FORM_TYPES, DEMO_FORMS, DEMO_FORM_SETTINGS, seedSubmissions, seedRefusedUpload } from './seed/forms.ts'
@@ -1112,6 +1112,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   app.redirects.create(app.project(project.id), ctx.ds, { from: '/news', to: '/blog', status: 301, note: 'The old news section' })
   seedDemoViews(app, ctx) // C14, TES-522
   seedDemoDashboard(app, app.project(project.id), ctx.access) // TES-725: the dashboard, deployed from code (after the views it shows)
+  seedDemoOrgDashboard(app, app.project(project.id), ctx.access) // TES-817 (K3): the organization's dashboard and a saved template
   app.dictionary.set(app.project(project.id), DEMO_DICTIONARY, { author: null }) // TES-247
   for (const source of ['auto', 'extract'] as const) app.dictionary.register(app.project(project.id), DEMO_NEW_STRINGS[source], { source, author: null }) // TES-318
   // L2 field showcase (TES-188): one published document that fills every field type.
@@ -1525,7 +1526,10 @@ export function seedReviewRun(app: App, projectId: string, owner: User) {
   const label: Record<string, string> = { excerpt: 'Excerpt', 'seo.metaTitle': 'SEO › Meta title', 'seo.metaDescription': 'SEO › Meta description', 'seo.ogImage': 'SEO › Og image' }
   const before = (d: Record<string, unknown>, path: string) => (path === 'excerpt' ? d.excerpt : seo(d)[path.slice(4)]) ?? null
   const propose = (id: string, d: Record<string, unknown>, set: Record<string, unknown>, summary: string) => {
-    runs.startStep(run.id, 'tool', 'propose_edit', JSON.stringify({ documentId: id, set: Object.keys(set) }))
+    const step = runs.startStep(run.id, 'tool', 'propose_edit', JSON.stringify({ documentId: id, set: Object.keys(set) }))
+    const fields = Object.keys(set).length
+    runs.finishStep(run.id, step.seq, { status: 'ok', resultChars: summary.length,
+      detail: { summary: `Proposed ${fields === 1 ? 'a change to one field' : `changes to ${fields} fields`}`, target: String(d.title ?? id) } })
     return proposalStore(app.admin.db).add({ source: 'run', runId: run.id, projectId, dataset: 'production', owner: `user:${owner.id}`, userId: owner.id, documentId: id,
       actions: [{ actionType: 'edit', id, patch: { set } }], tag, summary, expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
       result: { documentId: id, dataset: 'production', type: 'post', typeTitle: 'Post', title: String(d.title ?? id), created: false, summary, valid: true, errors: 0,

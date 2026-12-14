@@ -170,7 +170,7 @@ A template is a ready automation that fits your content model: you pick the docu
 - **Remind if a submission is not answered** (the forms module): `form.submitted`, `waitFor` a status change (2 days), then `email.send`.
 - **Research, write, review** (the AI agents module): three AI agents and the automation that runs them. Installing it needs a project admin.
 
-In the Studio: **New automation**, then **From a template**.
+In the Studio: **From a template** in the Automations header, or **New automation**, then **From a template…**.
 
 1. Pick a template. One whose module is off says so.
 2. Fill in its fields. Each starts with this project's default: the type with the fields it needs, the first form, your email.

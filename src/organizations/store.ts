@@ -32,6 +32,10 @@ export interface OrganizationSettings {
   personalAgentAccess?: boolean
   /** TES-777: the assistant's personas of this organization: its own, what it turns off, its default (src/ai/personas.ts). */
   personas?: { list?: unknown[]; enabled?: Record<string, boolean>; default?: string }
+  /** TES-817 (K3): the organization dashboard as its administrators arranged it (src/dashboards/definition.ts). */
+  dashboard?: import('../dashboards/definition.ts').StoredDashboard | null
+  /** TES-817 (K3): the dashboards the organization saved as templates (src/dashboards/saved-templates.ts). */
+  dashboardTemplates?: import('../dashboards/saved-templates.ts').SavedDashboardTemplate[]
 }
 
 export interface Organization {

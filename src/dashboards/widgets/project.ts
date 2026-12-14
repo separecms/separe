@@ -15,7 +15,7 @@ import { MAX_QUICK_LINKS, QUICK_LINK_LIMITS, quickLinksOf, quickLinksProblem } f
 import { SepareError } from '../../lib/errors.ts'
 import { ViewService } from '../../views/service.ts'
 import type { DocumentView, ViewRows } from '../../views/types.ts'
-import { enc, limitOf, pctx, period, pid, projectCan, rows, settingsOf, typesSetting } from './shared.ts'
+import { enc, limitOf, pctx, period, pid, projectCan, rows, settingsOf, typesSetting, textWidget } from './shared.ts'
 
 interface RecentRow { _id: string; _type: string; _updatedAt: string; [k: string]: unknown }
 
@@ -407,10 +407,5 @@ export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
       return { ...base, total: r.total, ...(display === 'table' ? { columns } : {}), rows: r.rows.map((x) => rowOf(x, columns)) }
     },
   },
-  {
-    id: 'text', scope: 'project', title: 'Text', category: 'editorial', width: 6, repeatable: true, inDefault: false,
-    description: 'A note for everyone who opens the dashboard: Markdown text (headings, lists, links, bold), such as the team\'s house rules or this week\'s focus.',
-    settings: { type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: 'string', minLength: 1, maxLength: 4000, title: 'Text', description: 'Markdown: # headings, - lists, **bold**, [links](https://…)', 'x-widget': 'markdown' } } },
-    data: (_ctx, s) => ({ text: String(s.text ?? '') }),
-  },
+  textWidget('project'),
 ]

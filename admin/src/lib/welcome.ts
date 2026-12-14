@@ -72,9 +72,9 @@ export const TOUR_STEPS: TourStep[] = [
   { id: 'projects', title: 'Projects', anchors: ['project-switcher'], body: 'Switch between your projects here; each has its own content, team and settings.' },
   { id: 'content', title: 'Content', anchors: ['nav-content'], body: 'Every document lives in Content: open a type, write a draft and publish it when it is ready.' },
   { id: 'ask', title: 'Ask', anchors: ['ask'], body: 'Ask the assistant about this project, or let it find and draft things for you.' },
-  { id: 'tasks', title: 'Tasks', anchors: ['nav-tasks', 'search'], body: {
-    'nav-tasks': 'Approvals and reviews that wait for you are in Tasks.',
-    search: 'Search opens any screen, including Tasks, where approvals and reviews wait for you.',
+  { id: 'inbox', title: 'Inbox', anchors: ['nav-inbox', 'search'], body: {
+    'nav-inbox': 'What needs your decision, your notifications and your work in flight are in the Inbox.',
+    search: 'Search opens any screen, including the Inbox, where what needs your decision waits.',
   } },
   { id: 'help', title: 'Help', anchors: ['account'], body: 'Help, your account and the Studio\'s look are in this menu, and Help can replay this tour.' },
 ]

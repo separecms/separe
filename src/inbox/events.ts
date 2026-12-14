@@ -56,6 +56,17 @@ export function namedMembers(app: App, projectId: string, who: { roles?: string[
 const allowed = (app: App, projectId: string, users: (User | undefined)[], ok: (a: NonNullable<ReturnType<App['identity']['userAccess']>>) => boolean) =>
   users.filter((u): u is User => !!u && u.status === 'active').filter((u) => { const a = app.identity.userAccess(projectId, u); return !!a && ok(a) })
 
+/** A step of an automation run as people read it: its title, else its type's title, else its id. */
+function stepTitle(app: App, projectId: string, automationId: string | null, runId: string | null, stepId: string): string {
+  const svc = automations(app)
+  const run = runId ? svc.store.run(runId) : undefined
+  const row = automationId ? svc.store.automation(projectId, automationId) : undefined
+  const version = run?.projectId === projectId ? run.version : row?.activeVersion ?? row?.draftVersion
+  const def = automationId && version ? svc.store.version(projectId, automationId, version)?.definition : undefined
+  const s = def?.steps?.find((x) => x.id === stepId)
+  return s?.title ?? (s ? svc.stepTypes().find((m) => m.type === s.type)?.title : undefined) ?? stepId
+}
+
 /** The notification an activity entry makes, and who gets it; null when the entry does not notify. */
 export function noticeOf(app: App, e: ActivityEvent): { users: User[]; notice: InboxNotice } | null {
   const kind = ACTIVITY_KINDS[e.action]
@@ -78,9 +89,11 @@ export function noticeOf(app: App, e: ActivityEvent): { users: User[]; notice: I
     const people = named.length ? named : [userOf(app, a?.createdBy), userOf(app, a?.enabledBy)].filter((u): u is User => !!u)
     const users = allowed(app, projectId, people.length ? people : projectAdmins(app, projectId), (x) => can(x, 'automations:read'))
     const why = str(d.message) ?? str(d.errorCode)
+    const step = str(d.stepId) ? stepTitle(app, projectId, automationId, str(d.runId), str(d.stepId)!) : null
     return { users: users.length ? users : allowed(app, projectId, projectAdmins(app, projectId), (x) => can(x, 'automations:read')), notice: {
       kind, projectId, dataset, key: `automation-failed:${str(d.runId) ?? e.id}`, actor: null,
-      subject: { title: `“${title}” failed${why ? `: ${why}` : ''}`, ...(str(d.stepId) ? { text: `Step ${str(d.stepId)}${str(d.errorCode) ? ` (${str(d.errorCode)})` : ''}` } : {}),
+      // The step by its title ("Step: Fail the run"); its id and the error code are on the run page.
+      subject: { title: `“${title}” failed${why ? `: ${why}` : ''}`, ...(step ? { text: `Step: ${step}` } : {}),
         path: automationId ? `automations/${encodeURIComponent(automationId)}${str(d.runId) ? `/runs/${encodeURIComponent(str(d.runId)!)}` : ''}` : 'automations', ...(automationId ? { automationId } : {}), ...(runId ? { runId } : {}) } } }
   }
   const reads = (x: NonNullable<ReturnType<App['identity']['userAccess']>>) => can(x, 'content:read', dataset)

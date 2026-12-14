@@ -87,9 +87,25 @@ export interface DashboardSection {
   widgets: DashboardWidgetItem[]
 }
 
+/** One of several dashboards, shown as a tab (TES-817). */
+export interface DashboardTab {
+  /** Default: made from the title (or t1, t2, …). */
+  key?: string
+  /** The tab's name (at most 80 characters); required when there are several tabs. */
+  title?: string
+  /** The roles it shows to: built-in role names (owner, admin, developer, editor, contributor, viewer) or custom role ids. Left out: everyone. Admins see every tab. */
+  roles?: string[]
+  sections: DashboardSection[]
+}
+
+type StoredSection = { key: string; title?: string; widgets: { key: string; widget: string; width: number; title?: string; settings?: Record<string, unknown> }[] }
 /** What defineDashboard returns: the JSON the server stores, with every key and width filled in. */
 export interface Dashboard {
-  sections: { key: string; title?: string; widgets: { key: string; widget: string; width: number; title?: string; settings?: Record<string, unknown> }[] }[]
+  sections: StoredSection[]
+}
+/** What defineDashboard({ tabs }) returns. */
+export interface TabbedDashboard {
+  tabs: { key: string; title?: string; roles?: string[]; sections: StoredSection[] }[]
 }
 
 export class DashboardDefinitionError extends Error {
@@ -99,7 +115,7 @@ export class DashboardDefinitionError extends Error {
 
 export const GRID_COLUMNS: 12
 export const MIN_WIDTH: 3
-export const DASHBOARD_LIMITS: { readonly sections: 12; readonly widgets: 48; readonly sectionWidgets: 24; readonly title: 80 }
+export const DASHBOARD_LIMITS: { readonly tabs: 8; readonly roles: 20; readonly sections: 12; readonly widgets: 48; readonly sectionWidgets: 24; readonly title: 80 }
 /** The built-in project widgets and the width each takes when none is given. */
 export const PROJECT_WIDGETS: Readonly<Record<BuiltinWidgetId, number>>
 
@@ -117,3 +133,7 @@ export function section(title: string | null, widgets: DashboardWidgetItem[], op
  * `separe schema deploy`. Checks the shape, fills in widths and keys, and returns the JSON the server stores.
  */
 export function defineDashboard(input: { sections: DashboardSection[] } | Dashboard): Dashboard
+/** Several dashboards as tabs, each for the roles it names: `defineDashboard({ tabs: [tab('Editorial', [...], { roles: ['editor'] })] })`. */
+export function defineDashboard(input: { tabs: DashboardTab[] } | TabbedDashboard): TabbedDashboard
+/** A tab: `tab('Editorial', [section(…)], { roles: ['editor', 'contributor'] })`. */
+export function tab(title: string | null, sections: DashboardSection[], options?: { key?: string; roles?: string[] }): DashboardTab

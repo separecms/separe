@@ -83,10 +83,12 @@ export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | un
         {task.approval && <ApprovalProgress a={task.approval} />}
       </span>
     ) },
-    { id: 'kind', header: 'Kind', width: '11rem', sortable: true, firstOrder: 'asc', className: 'text-muted-foreground', cell: (task) => TASK_KIND_LABEL[task.kind] },
-    { id: 'document', header: 'Document', width: '14rem', className: 'text-muted-foreground', cell: (task) => (task.document ? <span className="block max-w-[14rem] truncate" title={`${task.document.type} · ${task.document.id}`}>{task.document.title || task.document.id}</span> : '—') },
-    { id: 'requestedBy', header: 'Requested by', width: '11rem', className: 'text-muted-foreground', cell: (task) => <span className="block max-w-[11rem] truncate">{task.requestedBy?.label ?? '—'}</span> },
-    { id: 'time', header: 'Waiting since', width: '9rem', align: 'right', sortable: true, className: 'text-muted-foreground tabular-nums', cell: (task) => <span title={fullDate(task.createdAt)}>{ago(task.createdAt)}</span> },
+    // The Task column takes what the others leave (about 320 px at 1280): their widths are fixed and small, the document
+    // and who asked truncate, and on a narrow table they hide first (Requested by, then Document).
+    { id: 'kind', header: 'Kind', width: '9rem', sortable: true, firstOrder: 'asc', className: 'text-muted-foreground', cell: (task) => TASK_KIND_LABEL[task.kind] },
+    { id: 'document', header: 'Document', width: '11rem', showFrom: '3xl', className: 'text-muted-foreground', cell: (task) => (task.document ? <span className="block max-w-[11rem] truncate" title={`${task.document.type} · ${task.document.id}`}>{task.document.title || task.document.id}</span> : '—') },
+    { id: 'requestedBy', header: 'Requested by', width: '9rem', showFrom: '4xl', className: 'text-muted-foreground', cell: (task) => <span className="block max-w-[9rem] truncate">{task.requestedBy?.label ?? '—'}</span> },
+    { id: 'time', header: 'Waiting since', width: '7.5rem', align: 'right', sortable: true, className: 'text-muted-foreground tabular-nums', cell: (task) => <span title={fullDate(task.createdAt)}>{ago(task.createdAt)}</span> },
   ]
   // TES-771: the row's ⋯ menu (open, snooze, copy link, and actions other areas register) is always the last column.
   const actions: Column<Task> = { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', align: 'right', cell: (task) => <TaskRowActions task={task} href={tabHref(task)} /> }

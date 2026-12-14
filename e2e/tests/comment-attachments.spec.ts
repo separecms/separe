@@ -248,7 +248,7 @@ test('one comments surface (TES-623): the side panel holds every thread; no Disc
   await noSideScroll(page)
 })
 
-test('waiting for me: a colleague mentions you; the bell\'s tab lists it and opens the document', async ({ page, browser }) => {
+test('waiting for me: a colleague mentions you; the bell\'s Needs you tab lists it and opens the document', async ({ page, browser }) => {
   const id = await create('wiki', { title: 'Budget', body: [block('b1', 'Q3 budget.')] })
   const me = (await (await api.get('/v1/auth/me')).json()).user as { id: string }
   const cora = await signIn(browser, colleague.email)
@@ -257,10 +257,10 @@ test('waiting for me: a colleague mentions you; the bell\'s tab lists it and ope
   await cora.page.context().close()
   await page.goto(`/admin/p/${PID}/${DS}/content/wiki`)
   await page.getByTestId('comment-notifications').click()
-  await page.getByTestId('notifications-tab-waiting').click()
-  const item = page.getByTestId('waiting-item').filter({ hasText: 'Budget' })
+  await page.getByTestId('notifications-tab-needs').click()
+  const item = page.getByTestId('needs-item').filter({ hasText: 'Budget' })
   await expect(item).toContainText('Cora Colleague')
-  await expect(item).toHaveAttribute('data-reason', 'mention')
+  await expect(item).toHaveAttribute('data-kind', 'thread.mention')
   await shot(page, 'waiting-for-me')
   await item.click()
   await expect(page).toHaveURL(new RegExp(`/wiki/${id}\\?comment=`))

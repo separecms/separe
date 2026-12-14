@@ -354,9 +354,9 @@ The Anthropic provider calls the Messages API with structured outputs (`output_c
 
 ## Tasks
 
-**Tasks** is one queue for everything that waits for a person: drafts agents wrote, tool calls an agent policy holds, calls and proposals of custom agents' runs, instructions agents propose, approval steps of automations, and schedules that failed. It is in the sidebar while something waits for you. The sidebar entry counts the open tasks that wait for you: the same tasks as **Needs you** in your [Inbox](inbox.md).
+**Tasks** is one queue for everything that waits for a person: drafts agents wrote, tool calls an agent policy holds, calls and proposals of custom agents' runs, instructions agents propose, approval steps of automations, and schedules that failed. Open it from **More** in the sidebar or with ⌘K. What waits for you is **Inbox** in the sidebar: its count is **Needs you** in your [Inbox](inbox.md), the tasks you may decide and the comment threads that wait for your answer.
 
-Your own view of it is the [Inbox](inbox.md) (**My Inbox** in the header): what waits for your decision, your notifications and your work in flight, with snooze. [Approval rules](inbox.md#approval-rules) ask for more approvals, such as two people for publishing: a covered task shows **1 of 2 approvals** and stays open until the last one. In **All**, the ⋯ menu of a row opens the task, snoozes it in your Inbox or copies its link.
+Your own view of it is the [Inbox](inbox.md) (**Inbox** in the sidebar): what waits for your decision, your notifications and your work in flight, with snooze. [Approval rules](inbox.md#approval-rules) ask for more approvals, such as two people for publishing: a covered task shows **1 of 2 approvals** and stays open until the last one. In **All**, the ⋯ menu of a row opens the task, snoozes it in your Inbox or copies its link.
 
 ### The tabs
 

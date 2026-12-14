@@ -68,7 +68,7 @@ test('an editor: the one-step welcome by role, the tour from Help by keyboard, n
     await openProject(page, '/help')
     await page.getByTestId('help-welcome').getByTestId('help-tour-start').click()
     const ask = await page.getByTestId('assistant-open-topbar').isVisible()
-    const ids = ['projects', 'content', ...(ask ? ['ask'] : []), 'tasks', 'help']
+    const ids = ['projects', 'content', ...(ask ? ['ask'] : []), 'inbox', 'help']
     const step = page.getByTestId('tour-step')
     await expect(step).toHaveAttribute('data-step', 'projects')
     await expect(step.getByTestId('tour-progress')).toHaveText(`Step 1 of ${ids.length}`)
@@ -82,8 +82,8 @@ test('an editor: the one-step welcome by role, the tour from Help by keyboard, n
     }
     await expect(page.getByTestId('tour-ring')).toHaveAttribute('data-anchor', 'account') // TES-822: Help is in the account menu
     await page.keyboard.press('ArrowLeft')
-    await expect(step).toHaveAttribute('data-step', 'tasks')
-    await expect(page.getByTestId('tour-ring')).toHaveAttribute('data-anchor', /^(nav-tasks|search)$/)
+    await expect(step).toHaveAttribute('data-step', 'inbox')
+    await expect(page.getByTestId('tour-ring')).toHaveAttribute('data-anchor', /^(nav-inbox|search)$/)
     await page.keyboard.press('ArrowRight')
     await expect(step.getByTestId('tour-next')).toHaveText('Done')
     const stored = saved(page)

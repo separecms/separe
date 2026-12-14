@@ -31,7 +31,7 @@ import { assertKnownToolsets } from '../mcp/toolsets.ts' // TES-713
 import { AUTONOMY_LEVELS, TRUST_LEVELS, type Autonomy, type TrustLevel } from './autonomy.ts'
 import { BUDGET_PERIODS, type AiBudget } from './budget.ts'
 import { validateProjectModels } from './settings.ts'
-import { agentView, getAgent, listAgents, type AgentLimits, type AgentProfile, type QuietHours } from './agents.ts'
+import { agentFieldsText, agentView, getAgent, listAgents, type AgentLimits, type AgentProfile, type QuietHours } from './agents.ts'
 import { instructionStore, saveInstruction, deleteInstruction } from './instructions/service.ts'
 import { AGENT_INSTRUCTIONS_SLUG, assertTemplateUnlocked, lockingTemplate } from './agent-template-lock.ts' // TES-551 (M6)
 import { people, FORMER_MEMBER, UNNAMED_MEMBER } from '../content/people.ts' // security review: no emails in agent views
@@ -466,7 +466,7 @@ export function updateCustomAgent(app: App, access: Access, a: AgentProfile, bod
   const saved = getAgent(app, a.projectId, a.id)
   saveVersion(app, saved, principalKey(access.principal))
   app.activity.record({ action: 'ai.agent_updated', category: 'settings', projectId: a.projectId, actor: access, target: { type: 'ai_agent', id: a.id, label: saved.name },
-    summary: opts.fromTemplate ? `Updated the ${saved.name} agent from its organization template, version ${opts.fromTemplate.version} (${changed.join(', ')})` : `Changed the ${saved.name} agent (${changed.join(', ')})`,
+    summary: opts.fromTemplate ? `Updated the ${saved.name} agent from its organization template, version ${opts.fromTemplate.version} (${agentFieldsText(changed)})` : `Changed the ${saved.name} agent (${agentFieldsText(changed)})`,
     details: { agent: a.slug, fields: changed, enabled: saved.enabled, role: saved.role, autonomy: saved.autonomy, version: saved.version, ...(opts.fromTemplate ? { template: opts.fromTemplate.slug, templateVersion: opts.fromTemplate.version } : {}) } })
   return { agent: customView(app, saved, access), changed }
 }

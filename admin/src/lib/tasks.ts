@@ -4,7 +4,6 @@
 // proposals (ai_proposal, aiprop:<id>), the agents module. TES-771: proposed instructions and preferences (ai_instruction,
 // aiinstr:<id>); a decision takes fields (some of a proposal's fields), values (edited values) and learn (a rejection's
 // reason offered as a proposed instruction).
-import { useQuery } from '@tanstack/react-query'
 import { api, ApiError } from './api'
 
 export type TaskKind = 'draft_review' | 'tool_call' | 'automation_step' | 'schedule_failed' | 'ai_call' | 'ai_proposal' | 'ai_instruction'
@@ -57,15 +56,5 @@ export function tasksApi(pid: string) {
   }
 }
 
-export const taskKeys = { all: (pid: string) => ['tasks', pid] as const, count: (pid: string) => ['tasks', pid, 'count'] as const }
+export const taskKeys = { all: (pid: string) => ['tasks', pid] as const }
 
-/**
- * The Tasks badge: the open tasks that wait for the caller, every 60 s and on focus. TES-771: the Inbox's own count
- * (GET …/inbox/counts, the same list as Needs you), so the badge and the Inbox agree: a task the person already approved,
- * or one an approval rule keeps for other people, is not counted.
- */
-export const useOpenTaskCount = (pid: string, enabled = true) =>
-  useQuery({
-    queryKey: taskKeys.count(pid), enabled, refetchInterval: 60_000, refetchOnWindowFocus: true, retry: false,
-    queryFn: () => api<{ tasks: number }>(`/v1/projects/${enc(pid)}/inbox/counts`).then((r) => r.tasks).catch(() => 0),
-  })

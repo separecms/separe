@@ -39,7 +39,7 @@ function printCodes(codes: string[]) {
 export function RecoveryCodes({ codes }: { codes: string[] }) {
   return (
     <div className="space-y-3" data-testid="recovery-codes">
-      <Alert className="border-amber-500/40 bg-amber-500/5"><ShieldCheck className="text-amber-600" /><AlertTitle>Save your recovery codes</AlertTitle><AlertDescription>Each code signs you in once if you lose your device. They are shown only now.</AlertDescription></Alert>
+      <Alert variant="warn"><ShieldCheck /><AlertTitle>Save your recovery codes</AlertTitle><AlertDescription>Each code signs you in once if you lose your device. They are shown only now.</AlertDescription></Alert>
       <ol className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg border bg-muted/40 p-4 font-mono text-sm">{codes.map((c) => <li key={c}>{c}</li>)}</ol>
       <div className="flex flex-wrap gap-2">
         <CopyButton text={codes.join('\n')} label="Copy codes" />

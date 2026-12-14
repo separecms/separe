@@ -7,6 +7,7 @@ import { Link } from 'react-router'
 import { AtSign, Bot, BookOpen, CalendarClock, Globe, LayoutList } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { PERIOD_LABEL, useWidgetData } from '@/lib/dashboards'
+import { TONE_TEXT } from '@/lib/tone'
 import { docPath } from '@/lib/links'
 import { ago, formatDate, fullDate } from '@/lib/time'
 import { Badge } from '@/components/ui/badge'
@@ -155,7 +156,7 @@ export function KnowledgeWidget() {
         <StatGrid columns={d.bases.length >= 4 ? 4 : d.bases.length === 1 ? 1 : d.bases.length === 2 ? 2 : 3}>
           {d.bases.map((b) => (
             <StatTile key={b.id} testId="dashboard-knowledge-base" to={p.to('knowledge')} label={b.name} value={b.entries === null ? '—' : b.entries.toLocaleString('en')}
-              hint={b.entries === null ? 'You cannot read its dataset' : b.stale ? <span className="text-amber-700 dark:text-amber-400">{b.stale} stale: a source changed or is gone</span> : `entries · all current`} />
+              hint={b.entries === null ? 'You cannot read its dataset' : b.stale ? <span className={TONE_TEXT.warn}>{b.stale} stale: a source changed or is gone</span> : `entries · all current`} />
           ))}
         </StatGrid>
       )}

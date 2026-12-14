@@ -32,14 +32,14 @@ describe('the Studio side', () => {
   })
 
   test('the tour: five steps on the real UI, a missing anchor skips its step, a fallback anchor has its own sentence', () => {
-    assert.deepEqual(TOUR_STEPS.map((s) => s.id), ['projects', 'content', 'ask', 'tasks', 'help'])
+    assert.deepEqual(TOUR_STEPS.map((s) => s.id), ['projects', 'content', 'ask', 'inbox', 'help'])
     const all = resolveTour(TOUR_STEPS, () => true)
     assert.equal(all.length, 5)
-    assert.deepEqual(all.map((s) => s.anchor), ['project-switcher', 'nav-content', 'ask', 'nav-tasks', 'account'])
+    assert.deepEqual(all.map((s) => s.anchor), ['project-switcher', 'nav-content', 'ask', 'nav-inbox', 'account'])
     for (const s of all) assert.ok(s.body.length > 10 && !/\.\s+\S/.test(s.body.trim()), `one sentence: ${s.body}`)
-    // Nothing waiting and the AI module off: Tasks falls back to Search, Ask is left out.
+    // A collapsed Inbox entry and the AI module off: the Inbox falls back to Search, Ask is left out.
     const quiet = resolveTour(TOUR_STEPS, (a) => ['project-switcher', 'nav-content', 'search', 'account'].includes(a))
-    assert.deepEqual(quiet.map((s) => `${s.id}@${s.anchor}`), ['projects@project-switcher', 'content@nav-content', 'tasks@search', 'help@account'])
+    assert.deepEqual(quiet.map((s) => `${s.id}@${s.anchor}`), ['projects@project-switcher', 'content@nav-content', 'inbox@search', 'help@account'])
     assert.match(quiet[2].body, /Search/)
     // Help is in the account menu (TES-822: the top bar has no Help button).
     assert.match(quiet[3].body, /menu/)

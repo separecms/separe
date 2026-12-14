@@ -178,17 +178,19 @@ Text messages cost money. Each channel has a daily cap (50 by default, at most 1
 
 A rule says which activity goes to which channels. In **Rules › New rule**:
 
-- **When**: the activity. Pick actions from the list, grouped by area, or type a pattern:
+- **When**: the activity. Pick actions from the list (**Common** first, then grouped by area), or type a pattern:
   - an action: `document.published`
   - a prefix: `forms.*`, `auth.2fa.*`, `automation.*`
   - every action: `*`
 - **Only**: optional filters:
-  - document types (`post, page`)
-  - datasets
+  - document types, picked from the project's schema (at an organization or the server, typed by name)
+  - datasets, picked the same way
   - who acted: people, agents and tokens, or Separe itself
   - projects (rules of an organization or the server)
 - **Send to**: one or more channels of the same level.
 - **Message**, **Pace** and **Preview**: below.
+
+The rules list shows what each rule sends in words (*Published a document*); point at one for its action name.
 
 **Preview** checks the rule against the latest 50 activity entries of the level. It lists the entries it would have sent and shows the message each channel would get. Nothing is saved or sent. Agents do the same with `dryRun: true`.
 
