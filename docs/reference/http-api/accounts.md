@@ -481,7 +481,7 @@ A level's policy and who lacks it. `<base>` is `/v1/instance` (instance admins),
 - **Activity**: `auth.2fa.policy_updated` (with `affected`, the people without 2FA it covers) and `auth.2fa.reminders_sent`.
 - **Past the deadline**: every request of the person's session other than `/v1/auth/me`, the setup (`/v1/auth/2fa/setup`, `/v1/auth/2fa/enable`), the step-up confirmation and sign-out is `403 two_factor_setup_required`. Their agent tokens keep working.
 - **Agent credentials**: a person whom a policy covers and who lacks 2FA gets `403 two_factor_required` when creating a personal agent token or connecting an app.
-- **MCP**: `update_settings` with `section: "twoFactor"` at each scope (`dryRun`; the server and organization scopes ask for confirmation), and `send_two_factor_reminders`.
+- **MCP**: `update_settings` with `section: "twoFactor"` at each scope (`dryRun`; the server and organization scopes ask for confirmation), and `call_api` on the reminders route.
 
 ### Welcome and tour
 

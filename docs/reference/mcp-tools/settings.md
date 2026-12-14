@@ -141,7 +141,7 @@ The value of each project section:
   - Changed URLs answer with `308` redirects.
   - `path_conflict` and `locale_in_use` need `force: true`.
 - **`redirects`**: `{ auto, autoStatus }`, where `autoStatus` is `301` or `308`.
-- **`twoFactor`** (every scope): two-factor authentication required by policy, as [`GET` and `PATCH …/two-factor`](../http-api/accounts.md#two-factor-policies). The value is `{ required, roles?, graceDays? }`; `roles: null` is everyone. Reading returns the policy, `counts` and the `people` without 2FA. Always dry-run first: the answer's `counts.coveredOff` and `people` are who a change affects. [`send_two_factor_reminders`](project-admin.md#members-and-roles) emails them.
+- **`twoFactor`** (every scope): two-factor authentication required by policy, as [`GET` and `PATCH …/two-factor`](../http-api/accounts.md#two-factor-policies). The value is `{ required, roles?, graceDays? }`; `roles: null` is everyone. Reading returns the policy, `counts` and the `people` without 2FA. Always dry-run first: the answer's `counts.coveredOff` and `people` are who a change affects. `call_api` on [`POST …/two-factor/reminders`](../http-api/accounts.md#two-factor-policies) emails them (dry run first).
 - **`history`**: `{ retention, days, keepLast, groupWindowMinutes }` and the last clean-up.
   - Only `groupWindowMinutes` changes here. Set `retention`, `days` and `keepLast` in the `retention` section (`history` and `historyKeepLast`); another value here is `400 bad_request` with that call in the hint.
 - **`retention`**: how long the project keeps each log, in one list ([Data retention](../http-api/documents.md#data-retention)).

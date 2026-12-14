@@ -143,7 +143,8 @@ function MembersTable() {
     // cut only when the row has no room for it.
     { id: 'name', header: 'Member', sortable: true, firstOrder: 'asc', className: 'w-full max-w-0', cell: (m) => (
       <PersonCell name={m.name} email={m.email} src={avatars.get(m.id)} you={m.id === me?.user.id} nameTestId="member-name"
-        badges={m.twoFactor ? <ShieldCheck className="size-3.5 shrink-0 text-emerald-600" aria-label="Two-factor on" /> : !ro && m.twoFactorRequired && <TwoFactorChip member={m} />} />) },
+        badges={m.twoFactor ? <ShieldCheck className="size-3.5 shrink-0 text-emerald-600" aria-label="Two-factor on" /> : undefined}
+        below={!m.twoFactor && !ro && m.twoFactorRequired ? <TwoFactorChip member={m} className="mt-1" /> : undefined} />) },
     { id: 'role', header: 'Role', sortable: true, firstOrder: 'asc', cell: (m) => (
       // A label: the role changes in a dialog (⋯ › Change role…, the member's page, the selection bar).
       <div className="flex max-w-20 flex-wrap items-center gap-1.5 sm:max-w-56" data-testid="member-role" /* a long role name is cut here, not the member's name: 80 px on a phone fits the built-in role names and leaves a 16-character name whole */>

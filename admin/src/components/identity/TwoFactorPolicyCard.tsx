@@ -213,7 +213,7 @@ export function TwoFactorPolicyCard({ level, id, canManage, showPeople = true, t
 function PersonRow({ p, canManage, busy, onRemind }: { p: TwoFactorPerson; canManage: boolean; busy: boolean; onRemind: () => void }) {
   return (
     <li className="flex items-center gap-3 px-4 py-2.5 sm:px-5" data-testid="two-factor-person">
-      <div className="min-w-0 flex-1"><PersonCell name={p.name} email={p.email} badges={p.covered ? <TwoFactorChip member={{ twoFactor: false, twoFactorRequired: { state: p.state, deadline: p.deadline } }} /> : undefined} /></div>
+      <div className="min-w-0 flex-1"><PersonCell name={p.name} email={p.email} below={p.covered ? <TwoFactorChip member={{ twoFactor: false, twoFactorRequired: { state: p.state, deadline: p.deadline } }} className="mt-1" /> : undefined} /></div>
       {p.remindedAt && <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">Reminded {ago(p.remindedAt)}</span>}
       {canManage && <Button size="sm" variant="ghost" disabled={busy} onClick={onRemind} aria-label={`Send a reminder to ${p.email}`}>{busy ? <Loader2 className="animate-spin" /> : <Mail />}Send a reminder</Button>}
     </li>

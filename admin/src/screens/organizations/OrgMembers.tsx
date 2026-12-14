@@ -124,8 +124,8 @@ export function OrgMembers() {
           columns={[
             { id: 'member', header: 'Member', cell: (m) => (
               <PersonCell name={m.name} email={m.email} you={m.userId === me?.user.id}
-                badges={<><TwoFactorChip member={m} />{m.role === 'administrator' && admins === 1 && <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal" title="The only administrator: make someone else an administrator before changing this role">Last administrator</Badge>}</>}
-                below={phone && <div className="mt-2">{role(m, 'w-40')}</div>} />
+                badges={<>{m.role === 'administrator' && admins === 1 && <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal" title="The only administrator: make someone else an administrator before changing this role">Last administrator</Badge>}</>}
+                below={<><TwoFactorChip member={m} className="mt-1" />{phone && <div className="mt-2">{role(m, 'w-40')}</div>}</>} />
             ) },
             ...(phone ? [] : [{ id: 'role', header: 'Role', width: '11rem', cell: (m) => role(m, 'w-36') } satisfies Column<OrgMember>]),
             { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (m) => canManage && (

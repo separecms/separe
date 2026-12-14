@@ -13,7 +13,7 @@ Summary:
   - The members lists (Server admin › Users, Organization settings › Members, Project settings › Members) filter **Two-factor: on / off** (`twoFactor=on|off`) and show **2FA required, N days left** on the people who must set it up.
   - The activity log records `auth.2fa.policy_updated` (with the number of people affected) and `auth.2fa.reminders_sent`.
   - HTTP: `GET` and `PATCH /v1/instance/two-factor`, `/v1/organizations/:oid/two-factor` and `/v1/projects/:pid/two-factor` (with `dryRun`), `POST …/two-factor/reminders`, `GET /v1/auth/two-factor` and `POST /v1/auth/two-factor/remind-later`; `GET /v1/auth/me` has `twoFactorPolicy`.
-  - MCP: the `twoFactor` section of `get_settings` and `update_settings` at every scope (dry run; confirmation at the server and organization), and the tool `send_two_factor_reminders`.
+  - MCP: the `twoFactor` section of `get_settings` and `update_settings` at every scope (dry run; confirmation at the server and organization); reminders through `call_api` on `POST …/two-factor/reminders` (dry run).
   - Emails: the two-factor reminder, and security notices when an admin resets someone's 2FA and when 3 or fewer recovery codes are left.
   - The demo: the Demo site requires it of its admins (Priya and Jonas) with 90 days to set it up.
 - Recovery codes: **Print** besides copy and download; with 3 or fewer left, **Account › Security** offers **Make new codes**.

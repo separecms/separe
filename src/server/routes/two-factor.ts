@@ -8,7 +8,7 @@
 //   …/v1/organizations/:oid/two-factor[/reminders]    the same for an organization (its administrators)
 //   …/v1/projects/:pid/two-factor[/reminders]         the same for a project (admin permission)
 //
-// MCP: get_settings / update_settings { section: "twoFactor" } at every scope; send_two_factor_reminders.
+// MCP: get_settings / update_settings { section: "twoFactor" } at every scope; reminders through call_api.
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Env, Http, Helpers } from './shared.ts'
@@ -44,8 +44,9 @@ export function registerTwoFactor(http: Http, app: App, h: Helpers) {
     if (!c.get('session') || c.get('internal')) throw new SepareError(403, 'people_only', 'Remind me tomorrow is for a person signed in to the Studio', { hint: 'Agents and tokens have no prompt to postpone' })
     const r = requirementFor(app, u)
     if (r.state !== 'grace') {
-      throw new SepareError(409, 'two_factor_not_pending', r.state === 'overdue' ? 'The grace period has ended: set up two-factor authentication now' : 'There is no two-factor setup to postpone', {
-        details: { state: r.state, deadline: r.deadline }, hint: r.state === 'overdue' ? 'POST /v1/auth/2fa/setup, then POST /v1/auth/2fa/enable { code }' : 'GET /v1/auth/two-factor shows what the policies ask of you' })
+      const overdue = r.state === 'overdue'
+      const hint = overdue ? 'POST /v1/auth/2fa/setup, then POST /v1/auth/2fa/enable { code }' : 'GET /v1/auth/two-factor shows what the policies ask of you'
+      throw new SepareError(409, 'two_factor_not_pending', overdue ? 'The grace period has ended: set up two-factor authentication now' : 'There is no two-factor setup to postpone', { hint, details: { state: r.state, deadline: r.deadline } })
     }
     const until = new Date(Math.min(Date.now() + DAY_MS, Date.parse(r.deadline!))).toISOString()
     id.store.snoozeTwoFactor(u.id, until)

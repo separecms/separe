@@ -184,6 +184,7 @@ export function setupRequiredError(r: Requirement): SepareError {
 export function twoFactorGate(app: App, user: User, method: string, path: string) {
   if (!API_PATH.test(path)) return
   if (OPEN.some(([m, re]) => (m === method || (m === 'GET' && method === 'HEAD')) && re.test(path))) return
+  if (!anyPolicy(app)) return // no SQL on a server without policies (cached delivery reads stay free)
   const r = requirementFor(app, user)
   if (r.state === 'overdue') throw setupRequiredError(r)
 }

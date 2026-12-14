@@ -77,15 +77,12 @@ const PERSONAS_ABOUT = (level: string) => `the AI assistant's personas (how it a
   'Built-ins: separe (the default), short, detailed, technical. To change how one answers, add an instruction with appliesTo.personas at the same level (upsert_ai_instruction; the Studio keeps a persona\'s own text as the always-on instruction "persona-<id>"). dryRun: true returns preview and changed without saving; 404 persona_not_found, 409 persona_disabled (a default that is off), 400 invalid_persona'
 
 /** TES-835: the manual of the twoFactor section, the same at the project, organization and instance. */
-const TWO_FACTOR_ABOUT = (level: string, roles: string) => `whether people of ${level} must use two-factor authentication (TES-835). ` +
-  `Value: { required: true | false, roles: null (everyone here) | [${roles}], graceDays: 0-90 (default 7: the days people have to set it up) }; keys left out keep their value, required: false removes the policy. ` +
-  'The strictest policy wins: a person is required when any level (the server, an organization, a project) covers them, with the earliest deadline. The grace period starts when the policy is turned on or its roles change, or when a person joins later. ' +
-  'During it people are prompted after sign-in; after it their Studio session opens only the setup and signing out (403 two_factor_setup_required elsewhere), and they cannot create personal agent tokens or connect apps until they set it up (existing ones keep working). ' +
-  'ALWAYS send dryRun: true first: the answer lists who is affected (people: everyone here without two-factor authentication, each with covered, deadline and state grace | overdue | not_required; counts). ' +
-  'Reading returns the policy, roleOptions, counts { people, twoFactorOn, twoFactorOff, covered, coveredOff, overdue } and people. send_two_factor_reminders emails the people without it'
+const TWO_FACTOR_ABOUT = (level: string, roles: string) => `whether people of ${level} must use two-factor authentication. ` +
+  `Value: { required, roles: null (everyone) | [${roles}], graceDays: 0-90 (default 7) }; required: false removes it. ` +
+  'The strictest policy of the server, organizations and projects wins. After the grace period the person\'s Studio session opens only the setup (403 two_factor_setup_required); until it is on they cannot add agent tokens or apps. ' +
+  'ALWAYS dryRun: true first: people and counts { coveredOff, overdue } are who it affects. Reminders: call_api POST …/two-factor/reminders { userIds?, dryRun }'
 
 const PROJECT: Record<string, Section> = {
-  twoFactor: { read: '/two-factor', merge: '/two-factor', dryRun: true, group: 'settings', about: TWO_FACTOR_ABOUT('the project', '"owner", "admin", "developer", "editor", "contributor", "viewer", or a custom role id or name') },
   project: { read: '', merge: '', dryRun: true, group: 'settings', out: (r) => ({ name: r.project?.name, settings: r.project?.settings }),
     about: 'name and settings (preview {url, secret, origins}, exposeSchema, defaultDataset, media, cache, history {groupWindowMinutes; retention, days and keepLast are read only here: set them in section retention}); value: { name?, settings? }, settings deep-merge (null clears a key, arrays replace). dryRun checks everything and returns the settings it would save without saving; a refused change saves nothing. ' +
       'Sections with their own route are refused here (400 with the call in hint): sites (section "sites"), languages (settings.i18n: section "i18n", which previews URL changes), modules (section "modules"), plugins (section "plugins"; options: update_plugin_settings), firewall (update_firewall), ai (section "ai"), forms (update_form) and the schema owner (set_schema_owner). ' +
@@ -202,10 +199,10 @@ const PROJECT: Record<string, Section> = {
       'Custom feeds (one type exported as XML, JSON or CSV): custom: { "<name>": { type, fields: [{ name (element, key or column; "a/b" nests, "@x" is an XML attribute), path (a field path: title, price.amount, gallery[], author->name, _id, _url, _published) | value (fixed text), html? }], formats?: [xml, json, csv], title?, description?, limit? (1–10,000, default 1,000), enabled?, xml?: { root, item, namespaces, attributes }, csv?: { delimiter, listSeparator, bom } } }; ' +
       'a feed of the schema (options.customFeeds) takes only enabled, title, description, limit, formats here; sites[].custom: { "<name>": { enabled, title, description, limit } }. An unknown path is 400 invalid_feed_settings (the hint lists the type\'s paths). ' +
       'dryRun returns customPreview: the first 5 items of each custom feed you send, as JSON items and as each format\'s body. Reading returns customFeeds: { feeds (each with its URLs per site and language: /feeds/<name>.<ext>), types (each with the paths it offers) }' },
+  twoFactor: { read: '/two-factor', merge: '/two-factor', dryRun: true, group: 'settings', about: TWO_FACTOR_ABOUT('the project', '"owner", "admin", "developer", "editor", "contributor", "viewer", or a custom role id or name') }, // TES-835
 }
 
 const ORGANIZATION: Record<string, Section> = {
-  twoFactor: { read: '/two-factor', merge: '/two-factor', dryRun: true, confirm: true, group: 'organizations', about: TWO_FACTOR_ABOUT('the organization (administrators only)', '"administrator", "developer", "member"') },
   // 0.22 (TES-333): the transport of every project on provider "inherit" and of the organization's invitations.
   email: { read: '/email', merge: '/email', dryRun: true, confirm: true, group: 'organizations', in: emailBody,
     about: `the organization's email transport (administrators only), used by its projects on provider "inherit" and its invitations: ${TRANSPORT}. ` +
@@ -225,6 +222,7 @@ const ORGANIZATION: Record<string, Section> = {
     get: async (c) => { const r = await callApi(c.env.app, c.as(true), { method: 'GET', path: c.base }); return { stored: r.organization?.settings?.plugins ?? {} } },
     set: (c, value) => callApi(c.env.app, c.as(), { method: 'PATCH', path: `${c.base}/plugins`, body: { plugins: value } }),
     about: 'plugins the organization turns off for its projects: { "<plugin>": false }; true or null inherits the server\'s setting again (list_plugin_catalog lists the installed plugins). The answer lists every plugin with the level that decided' },
+  twoFactor: { read: '/two-factor', merge: '/two-factor', dryRun: true, confirm: true, group: 'organizations', about: TWO_FACTOR_ABOUT('the organization (administrators only)', '"administrator", "developer", "member"') }, // TES-835
 }
 
 /** Instance modules: { "<module>": true | false } changes those modules; mode "replace" stores exactly the given map. */
@@ -306,7 +304,6 @@ const INSTANCE: Record<string, Section> = {
     about: 'how people sign in to the Studio: { methods: { password: true | false, magic_link: true | false } } (or the methods object alone). password is email and password (off: stored passwords are kept but unusable, password resets are refused); magic_link is a sign-in link by email (the magic_link module, for the whole server). ' +
       'Reading lists each method with enabled, configured, usable and problem (for example no email transport), the email status, and passwordOff.checks: what turning password sign-in off needs (the magic link on, a transport that delivers, a delivered test email after the last change to the email settings, and a verified address of the instance admin the credential acts for). ' +
       'A change that would lock people out is refused with 409 sign_in_lockout and the failed checks in details; dryRun: true runs the same checks without saving. The way back is always the CLI on the server: separe-server instance on password. Agents never ask for or use a sign-in link' },
-  twoFactor: { read: '/v1/instance/two-factor', merge: '/v1/instance/two-factor', dryRun: true, confirm: true, group: 'instance', about: TWO_FACTOR_ABOUT('the whole server', '"admin" (instance admins)') },
   logging: { group: 'instance', confirm: true, get: loggingView,
     set: async (c, value) => {
       if (value.activity === undefined && value.limits === undefined) throw new SepareError(400, 'bad_request', 'value needs activity, limits or both', { hint: 'get_settings { scope: "instance", section: "logging" } shows the current values' })
@@ -347,6 +344,7 @@ const INSTANCE: Record<string, Section> = {
   searchEngines: { read: '/v1/instance/search-engines', merge: '/v1/instance/search-engines', dryRun: true, group: 'instance',
     about: 'search engines and this server: the administration (Studio, APIs, MCP, OAuth, sign-in) is always noindex and disallowed in robots.txt; public images, thumbs and share cards are indexable, public files noindex, all crawlable for link previews. ' +
       '{ hideMedia: false (default) | true (images, thumbs and share cards get noindex too) }. Reading returns settings, paths (what each kind answers) and robotsTxt' },
+  twoFactor: { read: '/v1/instance/two-factor', merge: '/v1/instance/two-factor', dryRun: true, confirm: true, group: 'instance', about: TWO_FACTOR_ABOUT('the whole server', '"admin" (instance admins)') }, // TES-835
 }
 
 const SCOPES: Record<Scope, Record<string, Section>> = { project: PROJECT, organization: ORGANIZATION, instance: INSTANCE }
@@ -394,8 +392,8 @@ async function readSection(c: Ctx, s: Section): Promise<unknown> {
 function getSettingsTool(env: ScopeEnv): ScopedTool {
   return {
     name: 'get_settings', toolset: 'content', title: 'Get settings', group: 'content.read', perm: 'content:read', annotations: ANN.read,
-    description: `Settings by scope and section. ${SECTION_LIST} ` +
-      'No section: every section you may read, the larger ones as their keys only (read those by section). about: true returns the manual (keys, value shape, rules): read it before update_settings. Secrets are never returned.',
+    description: `Settings by section. ${SECTION_LIST} ` +
+      'No section: every section you may read (larger ones as keys only: read those by section). about: true returns the manual (keys, value shape, rules): read it before writing. No secrets.',
     inputSchema: toolHelpers.obj({ scope: scopeProp(['project', 'organization', 'instance'], 'Whose settings'), section: { type: 'string', enum: ALL_NAMES }, about: bool('Return the manual of the section (or of every section of the scope) instead of the values'), organizationId: organizationIdProp }),
     policyFor: (a) => (a.scope === 'instance' || a.scope === 'organization' ? { group: groupOf(a, 'content.read'), readOnly: true } : undefined),
     run: async (a) => {
@@ -467,25 +465,7 @@ function updateSettingsTool(env: ScopeEnv): ScopedTool {
 }
 
 /** TES-835: email the people without two-factor authentication of a project, an organization or the server. */
-function sendTwoFactorRemindersTool(env: ScopeEnv): ScopedTool {
-  return {
-    name: 'send_two_factor_reminders', toolset: 'admin', title: 'Send two-factor reminders', group: 'admin.members', perm: 'admin', annotations: { ...ANN.write, openWorldHint: true },
-    description: 'Email people of the project (default), an organization or the server (scope) who have no two-factor authentication, asking them to set it up (Account › Security). ' +
-      'userIds: the people to remind (leave out: everyone here without it). Each person gets at most one reminder a day; people who have it on, are not members here or were reminded in the last day are skipped (skipped[].reason: two_factor_on, not_here, reminded_recently). ' +
-      'The email names the policy and the deadline when one requires it. ALWAYS send dryRun: true first and tell the person who would get an email (sent lists them). get_settings { section: "twoFactor" } shows who lacks it.',
-    inputSchema: toolHelpers.obj({ scope: scopeProp(['project', 'organization', 'instance'], 'Whose people'), userIds: { type: 'array', items: { type: 'string' }, description: 'User ids (leave out: everyone here without two-factor authentication)' },
-      dryRun: bool('List who would get an email without sending'), organizationId: organizationIdProp }),
-    policyFor: (a) => ({ group: a.scope === 'instance' ? 'instance' : a.scope === 'organization' ? 'organizations' : 'admin.members', readOnly: !!a.dryRun }),
-    run: async (a) => {
-      const scope = scopeOf(env, a)
-      const c = ctxOf(env, scope, a)
-      const base = scope === 'instance' ? '/v1/instance' : c.base
-      return callApi(c.env.app, c.as(!!a.dryRun), { method: 'POST', path: `${base}/two-factor/reminders`, body: { ...(a.userIds ? { userIds: a.userIds } : {}), ...(a.dryRun ? { dryRun: true } : {}) } })
-    },
-  }
-}
-
-registerScopedTools((env) => [getSettingsTool(env), updateSettingsTool(env), sendTwoFactorRemindersTool(env)])
+registerScopedTools((env) => [getSettingsTool(env), updateSettingsTool(env)])
 
 registerToolProvider((tc): Tool[] => {
   const p = (path: string) => `/v1/projects/${tc.project.id}${path}`

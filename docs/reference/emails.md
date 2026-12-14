@@ -296,7 +296,7 @@ The [magic link](../guides/sign-in-methods.md) module.
 
 An administrator asks someone to set up two-factor authentication ([required by policy](../guides/access-control/accounts.md#two-factor-authentication-required-by-policy)).
 
-- **Trigger:** **Send a reminder** or **Remind everyone** on a two-factor policy page, `POST …/two-factor/reminders`, or the MCP tool `send_two_factor_reminders`.
+- **Trigger:** **Send a reminder** or **Remind everyone** on a two-factor policy page, or `POST …/two-factor/reminders` (agents: `call_api`).
 - **Recipients:** each chosen person without two-factor authentication, at most once a day.
 - **Template:** `twoFactorReminderEmail`, tag `two-factor-reminder`. Subject: `Set up two-factor authentication by <deadline>` while a policy requires it, `Please set up two-factor authentication` otherwise.
 - **Body:** who requires it and the deadline (a date in UTC), or who asks; the steps.

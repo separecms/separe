@@ -255,7 +255,7 @@ test('the server level: instance admins only, and over MCP with a dry run', asyn
   const read = await tool(pat.json.secret, 'get_settings', { scope: 'instance', section: 'twoFactor' })
   assert.deepEqual(read.data.policy.roles, ['admin'])
   // Reminders over MCP: a dry run lists, nothing is sent.
-  const rem = await tool(pat.json.secret, 'send_two_factor_reminders', { scope: 'project', dryRun: true })
+  const rem = await tool(pat.json.secret, 'call_api', { method: 'POST', path: `/v1/projects/${pid}/two-factor/reminders`, body: { dryRun: true } })
   assert.ok(rem.ok, JSON.stringify(rem.data))
   // An editor's credential: no instance section.
   const viewerPat = (await call('POST', '/v1/auth/agent-tokens', { ...as(viewer), body: { label: 'viewer 2' } }))

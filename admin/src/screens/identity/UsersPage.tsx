@@ -89,7 +89,8 @@ function UsersList() {
       projectId: writeIds(projectIds) ?? undefined, organizationId: writeIds(orgIds) ?? undefined, twoFactor: tf, ...t.query } }) })
   const columns: Column<UserRow>[] = [
     { id: 'name', header: 'User', sortable: true, firstOrder: 'asc', primary: true, cell: (u) => (
-      <PersonCell name={u.name} email={u.email} you={u.id === me?.user.id} badges={u.twoFactor ? <ShieldCheck className="size-3.5 text-emerald-600" aria-label="2FA on" /> : <TwoFactorChip member={u} />} />) },
+      <PersonCell name={u.name} email={u.email} you={u.id === me?.user.id} badges={u.twoFactor ? <ShieldCheck className="size-3.5 text-emerald-600" aria-label="2FA on" /> : undefined}
+        below={u.twoFactor ? undefined : <TwoFactorChip member={u} className="mt-1" />} />) },
     { id: 'status', header: 'Status', sortable: true, firstOrder: 'asc', showFrom: 'sm', cell: (u) => <UserStatus status={u.status} /> },
     // TES-791: the highest role at a glance; its tooltip lists every role.
     { id: 'role', header: 'Role', showFrom: 'md', title: 'The highest role the person holds', cell: (u) => <RoleCell user={u} /> },

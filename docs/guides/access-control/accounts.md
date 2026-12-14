@@ -191,7 +191,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/two-factor/reminders" -b cookies.txt 
   -H 'content-type: application/json' -d '{"userIds": ["usr_…"]}'
 ```
 
-Agents use `update_settings` with the section `twoFactor` (with `dryRun`) and `send_two_factor_reminders`. The routes: [HTTP API › Accounts](../../reference/http-api/accounts.md#two-factor-policies).
+Agents use `update_settings` with the section `twoFactor` (with `dryRun`), and `call_api` on `POST …/two-factor/reminders` (with `dryRun`) for the reminders. The routes: [HTTP API › Accounts](../../reference/http-api/accounts.md#two-factor-policies).
 
 ## Your account: profile, email, sessions
 
