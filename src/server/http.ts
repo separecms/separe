@@ -23,6 +23,7 @@ import { registerSearchEngines } from './routes/search-engines.ts' // TES-765
 import { searchEnginesMiddleware } from './search-engines.ts' // TES-765
 import { registerReachProbe } from './routes/reach-probe.ts' // TES-399
 import { registerClientDetails } from './routes/client-details.ts' // TES-700
+import { registerNotificationChannels } from './routes/notification-channels.ts' // the notifications module
 import { safeEqual } from '../auth/crypto.ts'
 
 
@@ -793,6 +794,7 @@ export function createHttpApp(app: App) {
   registerAnalytics(http, app, h) // WS-N: analytics API (project and instance)
   registerActivity(http, app, h) // 0.34 (TES-365): the activity log (project, organization, instance)
   registerClientDetails(http, app, h) // TES-700: the client details module's settings (instance, organization, project)
+  registerNotificationChannels(http, app, h) // the notifications module: channels, rules and deliveries (instance, organization, project)
   registerSavedViews(http, app, h) // TES-517 (B8): saved views of every kind (documents, calendar, activity and analytics filters)
   registerDashboards(http, app, h) // TES-518: the instance, organization and project dashboards
   registerFirewall(http, app, h) // WS-W: firewall settings, test console, events, bans, website snapshot

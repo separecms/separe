@@ -103,6 +103,11 @@ export interface DashboardWidgetDef {
    * exists here, a link is safe), as the admin saving the dashboard: a message, or null when they fit.
    */
   check?(ctx: WidgetContext, settings: Record<string, unknown>): string | null
+  /**
+   * TES-817: the fewest columns the placed widget needs with these settings (a View widget of a board, calendar or
+   * timeline: 8). The dashboard shows it at least that wide, and a saved definition is widened to it.
+   */
+  minWidth?(ctx: WidgetContext, settings: Record<string, unknown>): number
   /** What the card shows, for agents (get_widget_data). A widget without data returns its configuration. */
   data?(ctx: WidgetContext, settings: Record<string, unknown>): unknown | Promise<unknown>
   /** Plugin widgets: the plugin's Studio module draws it. */

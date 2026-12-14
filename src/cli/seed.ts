@@ -51,6 +51,7 @@ import { seedNotes } from './seed/notes.ts' // TES-586
 import { seedDiscussions } from './seed/discussions.ts' // TES-585
 import { seedInbox } from './seed/inbox.ts' // TES-771
 import { seedPreviewLinks } from './seed/preview-links.ts' // TES-561
+import { seedNotifications } from './seed/notifications.ts' // TES-842
 import { seedKnowledge } from './seed/knowledge.ts' // TES-763
 import { seedHandbook } from './seed/handbook.ts' // 0.54 (TES-443): the Notion-style editorial handbook
 import { seedDemoViews } from './seed/views.ts' // C14, TES-522: the posts' table, gallery and list views
@@ -1226,6 +1227,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase && moduleEnabled(app, 'discussions', project.id)) await seedDiscussions(app, { project: app.project(project.id), owner, people: showcase.people, pdf: demoPdf })
   // TES-561: preview links of a draft post and of the open release, with an expired and a revoked one (src/cli/seed/preview-links.ts).
   if (showcase && moduleEnabled(app, 'preview_links', project.id)) seedPreviewLinks(app, { ctx, owner, people: showcase.people, release: showcase.releases.open })
+  // TES-842: an email channel, a sample signed JSON channel and the rule "Published posts to the team", off (src/cli/seed/notifications.ts).
+  if (showcase && moduleEnabled(app, 'notifications', project.id)) seedNotifications(app, { projectId: project.id, owner })
   seedCorrections(app, ctx) // TES-567: a correction on Hello world (English and German) and an update on the video post (src/cli/seed/corrections.ts)
   seedGoals(app, project.id, owner) // TES-773: a standing goal of the SEO reviewer, checked once over the posts above (a stored report)
   // TES-771: demo@example.com's Inbox (updates of every kind, one snoozed), a followed view and an approval rule (src/cli/seed/inbox.ts).

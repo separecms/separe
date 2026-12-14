@@ -12,7 +12,7 @@ import { resolveAccess } from '../src/auth/permissions.ts'
 import { MODULES, setInstanceModules } from '../src/modules.ts'
 
 /** The whole surface: [tools, characters of the tools/list JSON]. */
-const SURFACE: [number, number] = [293, 466_000] // 2026-12-14: list_inbox (TES-771, a combined read: tasks, waiting threads, notifications, the person's work and counts; the Inbox's other routes are reached with call_api) passes 465000 (465348 measured). 2026-12-14: get_passages (TES-763, the agent path to a citation), start_update (TES-775, held for approval) and read_user_ai_preferences (TES-551, the audited read: no route reads another person's preferences without the audit) pass 462000 (464059 measured); each sits in its toolset's budget. // 0.123: the same 287 tools as 0.122 plus the six that a taxonomy type (list_terms, upsert_terms, merge_terms) and a form type (the submission tools) add: RICH_TYPES has both since TES-713. TES-712 removes pure route wrappers next
+const SURFACE: [number, number] = [302, 478_000] // TES-771: list_inbox (a combined read: tasks, waiting threads, notifications, the person's work and counts; the Inbox's other routes are reached with call_api) adds about 1300 characters. // the notifications module: its eight tools (channels, rules with the preview dry run, the test send, the delivery log; three levels by scope) add about 10400 characters. // TES-817: list_dashboard_templates and apply_dashboard_template (the apply's dry run with its change list, destructive annotation and the purposes behind the templates; descriptions kept short) pass 465000 (465598 measured). 2026-12-14: get_passages (TES-763, the agent path to a citation), start_update (TES-775, held for approval) and read_user_ai_preferences (TES-551, the audited read: no route reads another person's preferences without the audit) pass 462000 (464059 measured); each sits in its toolset's budget. // 0.123: the same 287 tools as 0.122 plus the six that a taxonomy type (list_terms, upsert_terms, merge_terms) and a form type (the submission tools) add: RICH_TYPES has both since TES-713. TES-712 removes pure route wrappers next
 
 /** Per toolset (TES-713: the one toolset each tool declares; plugins by their name): [tools, characters]. A new toolset needs a row. */
 const TOOLSETS: Record<string, [number, number]> = {
@@ -25,9 +25,9 @@ const TOOLSETS: Record<string, [number, number]> = {
   'i18n': [12, 14100],
   'collaboration': [27, 43500],
   'forms': [7, 18000], // TES-713: create_form and update_form, and the submission tools of the form type; TES-799: list_submissions' period, field filters and the search across forms (17954 measured)
-  'automations': [12, 11400],
+  'automations': [20, 22000], // the notifications module: its eight tools (channels, rules, the test send, the delivery log) sit with the automations, the other way activity leaves Separe
   'email': [7, 8300],
-  'analytics': [10, 25300],
+  'analytics': [10, 25700], // TES-817: list_dashboard_templates and apply_dashboard_template (25600 measured)
   'ai': [34, 51500], // TES-773: the five standing-goal tools (list, upsert, delete, check now, run the fixes as proposals): the check's report with plan and estimate, and the fix workflow (report → run at autonomy suggest) are what the brief's agent path needs; descriptions kept short (51068 measured). TES-815: ask_assistant (the assistant's turn as one JSON answer, with media assets as attachments: call_api cannot read the chat stream). TES-770: draft_ai_action and the documents of start_ai_run (delegate); the AI log's filters on list_ai_calls and get_ai_usage (range, provider, agent, cost, latency, q, run, exclude, sort, compare): no new tool, descriptions shortened
   'admin': [32, 59900], // TES-767: update_settings names the instance section security
   'instance': [26, 37800],

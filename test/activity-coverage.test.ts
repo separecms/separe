@@ -51,12 +51,18 @@ const RECORDED: [RegExp, string][] = [
   // TES-725: the project dashboard's definition (src/dashboards/service.ts).
   [/^(PUT|PATCH) \/v1\/dashboards\/:scope\/:id\/definition$/, "'dashboard.updated'"], [/^DELETE \/v1\/dashboards\/:scope\/:id\/definition$/, "'dashboard.reset'"],
   [/^PUT \/v1\/dashboards\/:scope\/:id\/owner$/, "'dashboard.owner_changed'"], // TES-725 (0.135)
+  [/^POST \/v1\/dashboards\/:scope\/:id\/templates\/:template\/apply$/, "'dashboard.updated'"], // TES-817: applying a template saves the definition
   // TES-561: preview links (src/preview-links/service.ts).
   [/^POST \/v1\/projects\/:pid\/preview-links$/, "'preview_link.created'"], [/^PATCH \/v1\/projects\/:pid\/preview-links\/:id$/, "'preview_link.updated'"],
   [/^(DELETE \/v1\/projects\/:pid\/preview-links\/:id|POST \/v1\/projects\/:pid\/preview-links\/revoke)$/, "'preview_link.revoked'"],
   [/^PATCH \/v1\/projects\/:pid\/preview-links\/settings$/, "'preview_link.settings_updated'"],
   [/^PUT \/v1\/projects\/:pid\/knowledge$/, "'knowledge.settings_updated'"], // TES-763
   [/^POST \/v1\/projects\/:pid\/calendar\/feeds$/, "'calendar.feed_created'"], [/^DELETE \/v1\/calendar\/feeds\/:id$/, "'calendar.feed_revoked'"],
+  // The notifications module (src/notifications/service.ts), the same routes at the server, an organization and a project.
+  [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels$/, "'notification.channel_created'"], [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels\/:id$/, "'notification.channel_updated'"],
+  [/^DELETE \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels\/:id$/, "'notification.channel_deleted'"], [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels\/:id\/test$/, "'notification.channel_tested'"],
+  [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-rules$/, "'notification.rule_created'"], [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-rules\/:id$/, "'notification.rule_updated'"],
+  [/^DELETE \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-rules\/:id$/, "'notification.rule_deleted'"], [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-deliveries\/:id\/retry$/, "'notification.delivery_retried'"],
   // TES-586: notes (src/notes/service.ts). Shared notes only: a personal note leaves no trace for others.
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset$/, "'note.created'"], [/^PATCH \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.updated'"], [/^DELETE \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.deleted'"],
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset\/:id\/revisions\/restore$/, "'note.restored'"],

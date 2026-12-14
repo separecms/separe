@@ -74,7 +74,7 @@ Every tool is in exactly one toolset. A core tool is listed with `core` and with
 - **`i18n`** (Translation and localization): translation jobs, work and reviews, the dictionary, locale copies, translation sync and status.
 - **`collaboration`** (Collaboration): comments and their notifications, discussions, notes, mentionable people, the Tasks queue with reviews and approvals, and the person's Inbox.
 - **`forms`** (Forms): forms and their submissions.
-- **`automations`** (Automations): automations, their runs and hook keys.
+- **`automations`** (Automations): automations, their runs and hook keys, and notifications to channels (chats, email addresses, SMS).
 - **`email`** (Email): the email log, suppressions, the domain check, test emails and resending.
 - **`analytics`** (Analytics and dashboards): request analytics, usage and alerts, and the dashboards.
 - **`ai`** (AI): AI governance, instructions, AI actions, custom agents with their runs and evals, feedback, preferences and the AI log.
@@ -109,7 +109,7 @@ Most clients (Claude Code, claude.ai, Cursor) only offer the model the listed to
 
 Other rules:
 
-- **Modules.** The tools of AI, forms, automations, the firewall, the translation workflow, analytics, user profiles, the publishing calendar, preview links, comments, discussions and notes are offered only while their module is on for the project ([Modules](../self-hosting/modules.md)).
+- **Modules.** The tools of AI, forms, automations, the firewall, the translation workflow, analytics, user profiles, the publishing calendar, preview links, comments, discussions, notes and notifications are offered only while their module is on for the project ([Modules](../self-hosting/modules.md)).
 - **One project.** A credential for one project gets no `project` argument. A credential for several projects gets a required `project` on every project tool, and `list_projects` joins the core set.
 - **Permissions first.** A tool the credential's permissions do not allow is never listed and fails when called (`403 forbidden`).
 
@@ -131,9 +131,9 @@ Load a toolset to list these tools, or call them by name. A tool of an optional 
 - **`collaboration`**: `add_comment`, `decide_approval`, `decide_task`, `delete_comment`, `delete_note`, `edit_comment`, `get_discussion`, `get_note`, `list_approvals`, `list_comment_notifications`, `list_comments`, `list_discussions`, `list_inbox`, `list_mentionable_people`, `list_notes`, `react_to_comment`, `reply_to_discussion`, `resolve_comment`, `set_note_reminder`, `start_discussion`, `update_discussion`, `update_note`, `write_note`.
   Core tools in it: `list_tasks`.
 - **`forms`**: `add_submission_note`, `create_form`, `get_form`, `list_submissions`, `send_test_submission`, `update_form`, `update_submission_status`.
-- **`automations`**: `cancel_automation_run`, `get_automation`, `get_automation_run`, `list_automation_runs`, `list_automation_step_types`, `list_automations`, `retry_automation_run`, `rotate_automation_hook_key`, `run_automation`, `set_automation_enabled`, `test_automation`, `upsert_automation`.
+- **`automations`**: `cancel_automation_run`, `delete_notification_channel`, `delete_notification_rule`, `get_automation`, `get_automation_run`, `list_automation_runs`, `list_automation_step_types`, `list_automations`, `list_notification_channels`, `list_notification_deliveries`, `list_notification_rules`, `retry_automation_run`, `rotate_automation_hook_key`, `run_automation`, `set_automation_enabled`, `test_automation`, `test_notification_channel`, `upsert_automation`, `upsert_notification_channel`, `upsert_notification_rule`.
 - **`email`**: `get_email_message`, `list_email_messages`, `send_test_email`, `set_email_suppression`.
-- **`analytics`**: `get_analytics_overview`, `get_analytics_usage`, `get_dashboard`, `get_widget_data`, `list_analytics_alerts`, `list_analytics_queries`, `list_analytics_requests`, `query_analytics`.
+- **`analytics`**: `apply_dashboard_template`, `get_analytics_overview`, `get_analytics_usage`, `get_dashboard`, `get_widget_data`, `list_analytics_alerts`, `list_analytics_queries`, `list_analytics_requests`, `list_dashboard_templates`, `query_analytics`.
 - **`ai`**: `add_ai_feedback`, `cancel_ai_run`, `delete_ai_action`, `delete_ai_agent`, `delete_ai_eval_case`, `delete_ai_instruction`, `delete_my_ai_preference`, `get_ai_eval_run`, `get_ai_usage`, `list_ai_actions`, `list_ai_agents`, `list_ai_calls`, `list_ai_eval_cases`, `list_ai_feedback`, `list_ai_instructions`, `list_ai_runs`, `list_my_ai_preferences`, `preview_ai_prompt`, `propose_instruction`, `revert_ai_run`, `run_agent_action`, `run_ai_action`, `run_ai_evals`, `set_ai_agents_paused`, `start_ai_run`, `test_ai`, `upsert_ai_action`, `upsert_ai_agent`, `upsert_ai_eval_case`, `upsert_ai_instruction`.
 - **`admin`**: `copy_dataset`, `create_snapshot`, `create_token`, `delete_dataset`, `delete_role`, `get_activity_event`, `get_firewall`, `get_plugin_settings`, `get_snapshot`, `import_project_settings`, `invite_members`, `list_activity`, `list_members`, `list_roles`, `list_snapshots`, `list_tokens`, `promote_dataset`, `prune_revisions`, `refresh_search_index`, `restore_snapshot`, `revoke_token`, `set_project_archived`, `test_firewall`, `update_dataset`, `update_firewall`, `update_members`, `update_plugin_settings`, `update_token`, `upsert_role`.
   Core tools in it: `update_settings`.

@@ -3,7 +3,8 @@
 // ../../components/dashboard/registry.tsx maps the server's widget ids (src/dashboards/widgets/project.ts) to them.
 // Widgets with settings (recently edited: rows; API and activity: the period) get the schema's defaults from the
 // server, which its data provider applies the same. A helper widget (Tasks, Submissions, API, activity) renders nothing when
-// it has nothing to show or its request fails: it never blocks the dashboard. Quick links: ./quick-links.tsx.
+// it has nothing to show or its request fails: it never blocks the dashboard. TES-817: on an arranged dashboard
+// (useArranged) it keeps its cell instead: a skeleton while it loads, an all-clear line, the error with Retry. Quick links: ./quick-links.tsx.
 import { sentenceCase } from '@/lib/labels'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -18,14 +19,14 @@ import { useRecentlyEdited } from '@/lib/recently-edited'
 import { display } from '@/lib/preview'
 import { typeIcon } from '@/lib/icons'
 import { ago, inTime } from '@/lib/time'
-import { PERIOD_LABEL, useWidgetData } from '@/lib/dashboards'
+import { PERIOD_LABEL, useArranged, useWidgetData } from '@/lib/dashboards'
 import type { Delivery } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, StatusBadge } from '@/components/app/common'
 import { TaskRowLink } from '@/components/tasks/TaskRowLink'
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
+import { StatGrid, StatTile } from '@/components/dashboard/stats'
 import { ActorAvatar, actorName, OutcomeBadge, ViaBadge } from '@/screens/activity/parts'
 import { activityBase } from '@/screens/activity/source'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -35,33 +36,36 @@ export { GettingStarted as GettingStartedWidget } from '@/components/onboarding/
 /** How many forms the Submissions widget lists; the rest are one click away in Submissions. */
 const TOP_FORMS = 3
 
-/** Documents that cannot be published yet (a required field is empty, a value no longer fits the schema). */
+/**
+ * Documents that cannot be published yet (a required field is empty, a value no longer fits the schema). Nothing while
+ * every document can be published, except on an arranged dashboard (TES-817): there it keeps its cell with an all-clear line.
+ */
 export function PublishBlockersWidget() {
   const p = useProject()
+  const arranged = useArranged()
   const issues = useIssues(p.papi, p.pid, p.ds)
   const invalid = issues.data?.documents ?? []
-  if (!invalid.length) return null
+  if (!arranged && !invalid.length) return null
   const typeDef = (name: string) => p.schema.types.find((t) => t.name === name)
   const fieldLabel = (type: string, path: string) => { const f = (typeDef(type) as { fields?: { name: string; title?: string }[] } | undefined)?.fields?.find((x) => x.name === path); return f ? f.title ?? sentenceCase(f.name) : path || 'Document' }
   return (
-    <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4" data-testid="dashboard-blockers">
-      <div className="flex items-start gap-3">
-        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">{invalid.length === 1 ? '1 document cannot be published yet' : `${invalid.length} documents cannot be published yet`}</p>
-          <p className="text-sm text-muted-foreground">A required field is empty, or a value no longer fits after a schema change. Open a document to fix it.</p>
-          <ul className="mt-3 space-y-1.5">
-            {invalid.slice(0, 6).map((d) => (
-              <li key={d.id}><Link className="group flex items-center gap-2 text-sm" to={p.to('content', d.type, baseId(d.id))}>
-                {/* the type and the field by their titles (the report has ids only); the id stays in the tooltip */}
-                <span className="shrink-0 font-medium underline-offset-4 group-hover:underline" title={d.id}>{typeDef(d.type)?.title ?? d.type}</span>
-                <span className="truncate text-muted-foreground">{d.issues?.[0] ? `${fieldLabel(d.type, d.issues[0].path)}: ${d.issues[0].message}${d.errors > 1 ? ` (+${d.errors - 1} more)` : ''}` : `${d.errors} errors`}</span>
-              </Link></li>
-            ))}
-          </ul>
-        </div>
+    <WidgetCard id="dashboard-blockers" title="Cannot be published yet" icon={AlertTriangle} className={invalid.length ? 'border-destructive/40' : undefined}
+      hint={invalid.length ? <span className="text-destructive tabular-nums">{invalid.length === 1 ? '1 document' : `${invalid.length} documents`}</span> : undefined}
+      loading={issues.isLoading && 2} error={issues.error} onRetry={() => { void issues.refetch() }}
+      empty={!invalid.length && 'All clear: every document can be published.'}>
+      <div role="alert">
+        <p className="text-sm text-muted-foreground">A required field is empty, or a value no longer fits after a schema change. Open a document to fix it.</p>
+        <ul className="mt-3 space-y-1.5">
+          {invalid.slice(0, 6).map((d) => (
+            <li key={d.id}><Link className="group flex items-center gap-2 text-sm" to={p.to('content', d.type, baseId(d.id))}>
+              {/* the type and the field by their titles (the report has ids only); the id stays in the tooltip */}
+              <span className="shrink-0 font-medium underline-offset-4 group-hover:underline" title={d.id}>{typeDef(d.type)?.title ?? d.type}</span>
+              <span className="truncate text-muted-foreground">{d.issues?.[0] ? `${fieldLabel(d.type, d.issues[0].path)}: ${d.issues[0].message}${d.errors > 1 ? ` (+${d.errors - 1} more)` : ''}` : `${d.errors} errors`}</span>
+            </Link></li>
+          ))}
+        </ul>
       </div>
-    </div>
+    </WidgetCard>
   )
 }
 
@@ -70,6 +74,11 @@ const periodOf = (s: Record<string, unknown> | undefined, def: string) => (typeo
 
 /** The newest edits, one row per document (a draft over its published version counts once), of every type the person reads. */
 export function RecentlyEditedWidget({ settings }: Settings) {
+  if (settings?.by === 'me') return <MyEditsWidget />
+  return <EveryonesEditsWidget settings={settings} />
+}
+
+function EveryonesEditsWidget({ settings }: Settings) {
   const p = useProject()
   const only = Array.isArray(settings?.types) && settings.types.length ? new Set(settings.types as string[]) : null // TES-725: the placed widget's types
   const RECENT = typeof settings?.limit === 'number' ? settings.limit : 8
@@ -100,6 +109,34 @@ export function RecentlyEditedWidget({ settings }: Settings) {
   )
 }
 
+interface MyEdit { id: string; type: string; typeTitle: string; title: string; updatedAt: string; status: 'draft' | 'changed' | 'published' }
+
+/** TES-817: by "me": the documents the person edited last, from the widget's server data (each one's newest revision). */
+function MyEditsWidget() {
+  const p = useProject()
+  const q = useWidgetData<{ documents: MyEdit[] }>('project', p.pid, 'recently-edited', { dataset: p.ds })
+  const docs = q.data?.documents
+  return (
+    <WidgetCard id="dashboard-recent-mine" title="Your edits" icon={Clock} link={{ to: p.to('content'), label: 'Open content' }} flush
+      loading={q.isLoading && 4} error={q.error} onRetry={() => q.refetch()} empty={docs && !docs.length && 'Nothing you edited last yet. Your newest edits show up here.'}>
+      <ul className="divide-y" data-testid="dashboard-recent-mine">
+        {docs?.map((d) => {
+          const Icon = typeIcon(p.schema.types.find((x) => x.name === d.type))
+          return (
+            <li key={d.id}>
+              <Link to={p.to('content', d.type, d.id)} className={widgetRowLinkClass}>
+                <Icon className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{d.title}</span><span className="block truncate text-xs text-muted-foreground">{d.typeTitle} · {ago(d.updatedAt)}</span></span>
+                <StatusBadge compact status={d.status} />
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </WidgetCard>
+  )
+}
+
 /**
  * Form submissions at a glance, from the Submissions screen's own data (useFormSummaries): how many are new, the forms with the
  * most new ones, and a link to Submissions for the rest. Nothing without forms.
@@ -108,16 +145,19 @@ export function SubmissionsWidget() {
   const p = useProject()
   const q = useFormSummaries(p.papi, p.pid, p.ds)
   const forms = q.data ?? []
+  const arranged = useArranged()
+  if (arranged && (q.isLoading || q.error || !forms.length)) {
+    return <WidgetCard id="dashboard-leads" title="Submissions" icon={Inbox} hint="Form submissions" link={{ to: p.to('submissions'), label: 'Open Submissions' }}
+      loading={q.isLoading && 2} error={q.error} onRetry={() => { void q.refetch() }} empty="No forms yet. A private type with the form option collects submissions." />
+  }
   if (q.isLoading || q.error || !forms.length) return null
   const unread = forms.reduce((n, f) => n + (f.unread ?? 0), 0)
   const top = [...forms].sort((a, b) => (b.unread ?? 0) - (a.unread ?? 0) || b.total - a.total).slice(0, TOP_FORMS)
   const more = forms.length - top.length
   return (
     <WidgetCard id="dashboard-leads" title="Submissions" icon={Inbox} hint="Form submissions" link={{ to: p.to('submissions'), label: 'Open Submissions' }} flush>
-      <p className="px-4 pt-4 pb-3 sm:px-5" data-testid="dashboard-new-leads">
-        <span className="text-2xl font-semibold tracking-tight tabular-nums">{unread}</span>
-        <span className="ml-2 text-sm text-muted-foreground">{unread === 1 ? 'new submission' : 'new submissions'}</span>
-      </p>
+      <StatTile testId="dashboard-new-leads" label={unread === 1 ? 'New submission' : 'New submissions'} value={unread.toLocaleString('en')}
+        hint={`${forms.length} ${forms.length === 1 ? 'form' : 'forms'}`} />
       <ul className="divide-y border-t">
         {top.map((f) => (
           <li key={f.type}>
@@ -143,26 +183,18 @@ export function ApiWidget({ settings }: Settings) {
   const p = useProject()
   const range = periodOf(settings, '7d')
   const q = useQuery({ queryKey: analyticsKeys.of(p.pid, 'dashboard', { range, 'not.source': 'studio' }), queryFn: () => analyticsApi(`/v1/projects/${p.pid}/analytics`).overview({ range, 'not.source': 'studio' }), staleTime: 60_000, retry: false })
-  if (q.error) return null
+  const arranged = useArranged()
+  if (q.error && !arranged) return null
   const t = q.data?.totals
   const ch = q.data?.change
-  const delta = (v: number | null | undefined, badUp: boolean) => v == null || Math.abs(v) < 0.005 ? null
-    : <span className={v > 0 === badUp ? 'text-red-700 dark:text-red-400' : badUp ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}>{v > 0 ? '+' : ''}{Math.round(v * 1000) / 10}%</span>
-  const stats: [string, string, React.ReactNode][] = [
-    ['Requests', t ? fmtCount(t.requests) : '', delta(ch?.requests, false)],
-    ['Error rate', t ? fmtPct(t.errorRate) : '', delta(ch?.errorRate, true)],
-    ['p95 latency', t ? fmtMs(t.p95) : '', delta(ch?.p95, true)],
-  ]
   return (
-    <WidgetCard id="dashboard-analytics" title={`API, ${PERIOD_LABEL[range].toLowerCase()}`} icon={BarChart3} hint="Websites, apps and agents" link={{ to: p.to('analytics'), label: 'Open analytics' }} flush>
-      <dl className="grid grid-cols-3 divide-x">
-        {stats.map(([l, v, d]) => (
-          <div key={l} className="min-w-0 px-4 py-3 sm:px-5">
-            <dt className="truncate text-xs text-muted-foreground">{l}</dt>
-            <dd className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-lg font-semibold tabular-nums">{t ? v : <Skeleton className="h-6 w-14" />}{d && <span className="text-xs font-normal">{d}</span>}</dd>
-          </div>
-        ))}
-      </dl>
+    <WidgetCard id="dashboard-analytics" title={`API, ${PERIOD_LABEL[range].toLowerCase()}`} icon={BarChart3} hint="Websites, apps and agents" link={{ to: p.to('analytics'), label: 'Open analytics' }} flush
+      error={q.error} onRetry={() => { void q.refetch() }}>
+      <StatGrid>
+        <StatTile label="Requests" value={t && fmtCount(t.requests)} change={ch?.requests} up="neutral" />
+        <StatTile label="Error rate" value={t && fmtPct(t.errorRate)} change={ch?.errorRate} up="bad" />
+        <StatTile label="p95 latency" value={t && fmtMs(t.p95)} change={ch?.p95} up="bad" />
+      </StatGrid>
     </WidgetCard>
   )
 }
@@ -176,12 +208,13 @@ export function ActivityWidget({ settings }: Settings) {
     queryFn: () => activityApi(activityBase('project', p.pid)).list({ range, page: 1, pageSize: 5, sort: 'time', order: 'desc' }),
     staleTime: 30_000, retry: false,
   })
-  if (q.error) return null
+  const arranged = useArranged()
+  if (q.error && !arranged) return null
   const items = q.data?.items
   return (
     <WidgetCard id="dashboard-activity" title="Recent activity" icon={History} link={{ to: p.to('activity'), label: 'Open activity' }} flush
       hint={range !== '30d' ? PERIOD_LABEL[range] : undefined}
-      loading={!items} empty={items && !items.length && `Nothing in the ${PERIOD_LABEL[range].toLowerCase()}. Changes by people, agents and automations show up here.`}>
+      loading={!items && !q.error} error={q.error} onRetry={() => { void q.refetch() }} empty={items && !items.length && `Nothing in the ${PERIOD_LABEL[range].toLowerCase()}. Changes by people, agents and automations show up here.`}>
       <ul className="divide-y">
         {items?.map((e) => (
           <li key={e.id}>
@@ -211,18 +244,21 @@ export function WebhookDeliveriesWidget() {
     queryFn: () => p.papi.send<{ deliveries: Delivery[]; total: number }>('/hooks/deliveries', { method: 'GET', query: { pageSize: '6', sort: 'time', order: 'desc' } }),
     staleTime: 15_000, refetchInterval: 30_000, retry: false,
   })
-  if (q.error || q.data?.total === 0) return null
+  const arranged = useArranged()
+  if (!arranged && (q.error || q.data?.total === 0)) return null
   const items = q.data?.deliveries
   const to = p.to('settings', 'api', 'webhooks')
   return (
-    <WidgetCard id="dashboard-webhook-deliveries" title="Webhook deliveries" icon={Send} hint="Deploy hooks and other webhooks" link={{ to, label: 'Open webhooks' }} flush loading={!items}>
+    <WidgetCard id="dashboard-webhook-deliveries" title="Webhook deliveries" icon={Send} hint="Deploy hooks and other webhooks" link={{ to, label: 'Open webhooks' }} flush
+      loading={!items && !q.error} error={q.error} onRetry={() => { void q.refetch() }}
+      empty={items && !items.length && 'Nothing sent yet. A deploy hook sends a delivery when content is published.'}>
       <ul className="divide-y">
         {items?.map((d) => (
           <li key={d.id}>
             <Link to={to} className={widgetRowLinkClass}>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{d.webhookName}</span>
-                <span className="block truncate text-xs text-muted-foreground"><span className="font-mono">{d.operation}</span>{d.documentId && <> · <span className="font-mono">{d.documentId}</span></>}</span>
+                <span className="block truncate text-xs text-muted-foreground">{OPERATION[d.operation] ?? sentenceCase(d.operation.replace(/[._]/g, ' '))}{d.documentId && <> · <span className="font-mono" title={d.documentId}>{d.documentId}</span></>}</span>
               </span>
               <span className="flex shrink-0 flex-col items-end gap-0.5">
                 <DeliveryStatus d={d} />
@@ -235,6 +271,9 @@ export function WebhookDeliveriesWidget() {
     </WidgetCard>
   )
 }
+
+/** TES-817: the delivery's operation in words. */
+const OPERATION: Record<string, string> = { published: 'Published', unpublished: 'Unpublished', deleted: 'Deleted', submitted: 'Form submitted', test: 'Test delivery', 'schedule.failed': 'Schedule failed', 'profile.updated': 'Profile updated', 'alert.fired': 'Alert fired', 'alert.resolved': 'Alert resolved', 'alert.test': 'Test alert' }
 
 function DeliveryStatus({ d }: { d: Delivery }) {
   if (d.status === 'succeeded') return <Badge variant="secondary" className="font-normal">sent{d.lastStatus ? ` · ${d.lastStatus}` : ''}</Badge>
@@ -250,6 +289,11 @@ interface TaskRow { id: string; kind: string; kinds: string[]; count: number; ti
 export function TasksWidget() {
   const p = useProject()
   const q = useWidgetData<{ open: number; waiting: number; complete: boolean; tasks: TaskRow[] }>('project', p.pid, 'tasks', { dataset: p.ds, refetchInterval: 60_000 })
+  const arranged = useArranged()
+  if (arranged && (q.isLoading || q.error || !q.data?.waiting)) {
+    return <WidgetCard id="dashboard-tasks" title="Tasks for you" icon={ListChecks} link={{ to: p.to('tasks'), label: 'Open tasks' }}
+      loading={q.isLoading && 2} error={q.error} onRetry={() => { void q.refetch() }} empty="All clear: no task waits for your decision." />
+  }
   if (q.isLoading || q.error || !q.data?.waiting) return null
   const n = q.data.waiting
   return (

@@ -38,6 +38,8 @@ import { commentsEnabled } from '../src/schema/dates.ts'
 import { notes } from '../src/notes/service.ts' // TES-586
 import { discussions } from '../src/discussions/service.ts' // TES-585
 import { previewLinks } from '../src/preview-links/service.ts' // TES-561
+import { notifications } from '../src/notifications/service.ts' // TES-842
+import { secretKeyMaterial } from '../src/lib/secrets.ts'
 import { knowledgeBase } from '../src/knowledge/bases.ts' // TES-763
 import { knowledgeEntry, knowledgeOutline } from '../src/knowledge/service.ts'
 import { DEMO_KNOWLEDGE_BASE } from '../src/cli/seed/knowledge.ts'
@@ -330,6 +332,21 @@ test('feat/comment-attachments: rich demo threads: a selection, object blocks, a
   const waiting = comments(app).list(actx, { awaiting: 'me' }) as { threads: { documentId: string; waiting: { reason: string } }[] }
   assert.ok(waiting.threads.length >= 2, JSON.stringify(waiting).slice(0, 300))
   assert.deepEqual([...new Set(waiting.threads.map((t) => t.waiting.reason))].sort(), ['mention', 'reply'])
+})
+
+test('TES-842: notifications to channels: an email channel and the rule "Published posts to the team", off', () => {
+  assert.equal(moduleEnabled(app, 'notifications', pid), true, 'the seed turns the module on')
+  const svc = notifications(app)
+  const owner = { organizationId: null, projectId: pid }
+  const channels = svc.channels(owner)
+  const inbox = channels.find((c) => c.name === 'Editorial team inbox')!
+  assert.equal(inbox.kind, 'email')
+  assert.ok(channels.every((c) => !JSON.stringify(c).includes('hooks.example.com/separe-demo')), 'a channel never shows its URL')
+  if (secretKeyMaterial()) assert.ok(channels.some((c) => c.name === 'Team chat (sample)'))
+  const rule = svc.rules(owner).find((r) => r.name === 'Published posts to the team')!
+  assert.deepEqual([rule.enabled, rule.filters.action, rule.filters.docType], [false, ['document.published'], ['post']])
+  assert.equal(rule.channels.length, channels.length)
+  assert.equal(svc.deliveries(owner, {}).total, 0, 'the seed sends nothing')
 })
 
 test('TES-561: preview links: a draft post and the open release are shared, one link expired and one was revoked', () => {
@@ -882,10 +899,10 @@ test('TES-725: the project dashboard is arranged: Today, Blog and Site health, w
   assert.deepEqual([v.dashboard.owner, v.dashboard.editable], ['code', false])
   assert.deepEqual(v.sections.map((s) => s.title), ['Today', 'Blog', 'Site health'])
   const blog = v.sections[1].widgets.map((w) => `${w.id}:${w.width}`)
-  assert.deepEqual(blog, ['query:3', 'query:3', 'query:6', 'query:6', 'query:6', 'view:12'])
-  for (const id of ['getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility']) assert.ok(v.widgets.some((w) => w.id === id), id)
+  assert.deepEqual(blog, ['content-stats:12', 'query:3', 'query:3', 'query:6', 'query:6', 'query:6', 'view:12'])
+  for (const id of ['getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility', 'content-stats', 'upcoming', 'comments-for-you', 'site-status', 'agent-activity', 'knowledge']) assert.ok(v.widgets.some((w) => w.id === id), id)
   // TES-801: Today is editor first, and Quick links are off (the edit mode adds them).
-  assert.deepEqual(v.sections[0].widgets.map((w) => w.id), ['tasks', 'recently-edited', 'text', 'submissions', 'getting-started', 'publish-blockers'])
+  assert.deepEqual(v.sections[0].widgets.map((w) => w.id), ['tasks', 'recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'getting-started', 'publish-blockers'])
   assert.ok(!v.widgets.some((w) => w.id === 'quick-links'))
   // The stored definition passes the same checks an admin's save does (every view it names exists and is shared).
   assert.doesNotThrow(() => svc.checkDefinition(place, { sections: v.sections.map((s) => ({ key: s.key, title: s.title, widgets: s.widgets.map((w) => ({ key: w.key, widget: w.id, width: w.width, ...(w.itemTitle ? { title: w.itemTitle } : {}), settings: w.settings })) })) }))
@@ -900,6 +917,14 @@ test('TES-725: the project dashboard is arranged: Today, Blog and Site health, w
   const calendar = await svc.data(place, 'view', item('calendar').settings) as { data: { view: { kind: string } } }
   assert.equal(calendar.data.view.kind, 'calendar')
   assert.match((await svc.data(place, 'text', item('note').settings) as { data: { text: string } }).data.text, /This week/)
+  // TES-817: the purpose widgets read the demo: posts, authors and categories at a glance, the knowledge bases.
+  const stats = await svc.data(place, 'content-stats', item('stats').settings) as { data: { types: { type: string; total: number }[] } }
+  assert.deepEqual(stats.data.types.map((t) => t.type), ['post', 'author', 'category'])
+  assert.ok(stats.data.types[0].total >= 5)
+  const kb = await svc.data(place, 'knowledge', {}) as { data: { bases: unknown[] } }
+  assert.ok(kb.data.bases.length >= 1, 'the demo has a knowledge base')
+  // TES-817: the demo project's purpose is a website (sites, public posts with a slug, the SEO plugins, webhooks).
+  assert.equal(svc.templates(place).purposes.primary, 'website')
   // The demo server runs without the example plugins: their widget is not there.
   assert.ok(!v.widgets.some((w) => w.id === 'reading-time.longest-reads'))
   // An editor (Mira) sees Today and Blog, and none of the technical widgets.

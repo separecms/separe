@@ -30,6 +30,7 @@ import './instance-status.ts' // TES-630: get_instance_status (health, setup, st
 import './preview.ts' // TES-009: check_preview (0.12.1), decode_stega
 import './automations.ts' // TES-281 (WS-M): automation definitions, dry runs and runs
 import './email.ts' // WS-N: email settings, log, test emails, suppressions, domain check
+import './notifications.ts' // the notifications module: channels, rules and deliveries (module notifications)
 import './tasks.ts' // 0.17 (WS-C): list_tasks, decide_task (the Tasks queue)
 import './inbox.ts' // TES-771: list_inbox
 import './organizations.ts' // 0.18 (WS-O1): list_organizations and the organizations tool set

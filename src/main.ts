@@ -33,6 +33,7 @@ import { live } from './live/index.ts' // TES-008
 import { closeSubscriptions } from './mcp/subscriptions.ts' // TES-728
 import { automations } from './automations/service.ts' // TES-281
 import { emailService } from './email/service.ts' // WS-N
+import { notifications } from './notifications/service.ts' // the notifications module
 import { fileFollow } from './media/follow.ts' // TES-477
 import { imageWarm } from './media/warm.ts' // TES-707
 import { startSiteAddressSync } from './setup/site-address.ts' // TES-396
@@ -86,6 +87,7 @@ export async function start(overrides: Partial<Config> = {}) {
   startAiMemoryJobs(app) // TES-551 (M4): proposed instructions nobody decided expire after 30 days
   startTelemetryExport(app) // TES-551 (M5): the optional OTLP trace export of the AI log (off by default)
   emailService(app).start() // WS-N: email outbox (retries, retention)
+  notifications(app).start() // the notifications module: deliveries to channels (retries, auto-pause, retention)
   firewall(app).start() // WS-F (TES-269): shared buckets/bans sync, curated-list updates
   startSecurityLog(app) // TES-767: hourly retention of the security log (default 7 days)
   startSiteAddressSync(app) // TES-396: a change by another process (CLI, a second server) takes effect within 10 s
