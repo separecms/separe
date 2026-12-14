@@ -94,7 +94,8 @@ test('⌘K palette: a page of a private type that is not a form (the demo handbo
   await expect(page.getByRole('heading', { name: 'Demo site', level: 1 })).toBeVisible()
   const palette = await openPalette(page)
   await palette.getByRole('combobox').fill('Voice and tone')
-  const hit = palette.getByRole('group', { name: 'Documents', exact: true }).getByRole('option', { name: /Voice and tone/ }).first()
+  // TES-763: the demo's knowledge entry of the same title is a document too; this is the handbook page
+  const hit = palette.getByRole('group', { name: 'Documents', exact: true }).getByRole('option', { name: /Voice and tone/ }).filter({ hasText: 'Handbook page' }).first()
   await expect(hit).toBeVisible()
   await expect(palette.getByRole('group', { name: 'Submissions', exact: true })).toHaveCount(0)
   await hit.click()

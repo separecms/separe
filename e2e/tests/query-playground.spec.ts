@@ -117,7 +117,7 @@ test('builder: filter, order, limit and fields write GROQ that runs; URL state; 
   await page.getByLabel('Filter 1 value').fill('hello')
   // Order: published, newest first; five results
   await page.getByLabel('Sort 1 field').click()
-  await page.getByRole('option', { name: /^Published At/ }).click()
+  await page.getByRole('option', { name: /^Published at/ }).click() // sentence case (TES-820)
   await page.getByLabel('Limit').fill('5')
   // Fields: the byline (TES-569), its people expanded to their names
   await builder.getByRole('checkbox', { name: /^Byline/ }).check()

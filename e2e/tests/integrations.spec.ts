@@ -87,7 +87,7 @@ test('tokens: the "Register strings only" preset creates a dictionary:register t
   const secret = (await page.getByRole('dialog').locator('pre, code').first().innerText()).trim()
   await page.getByRole('button', { name: 'Done' }).click()
   const row = page.getByRole('row').filter({ hasText: label })
-  await expect(row).toContainText('dictionary:register')
+  await expect(row).toContainText('Register strings') // the role's label (TES-820)
 
   // It registers missing keys and reads nothing.
   const anon = await playwright.request.newContext({ baseURL: seeded.url })

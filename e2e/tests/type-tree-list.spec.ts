@@ -26,12 +26,12 @@ test('SEO › Content types: grouped like Content, with summaries; private group
   const collections = list.locator('[data-group="g:collections"]')
   await expect(collections.getByTestId('type-tree-summary').first()).toHaveText('4 of 6 get SEO') // TES-483 authors, TES-810 policies: pages with a URL and an SEO field
   await expect(collections.getByRole('button', { name: /Content collections/ })).toHaveAttribute('aria-expanded', 'true')
-  // Types the structure does not reach come last: the seven forms (TES-826: they live in Submissions) and the handbook's
-  // synced blocks (TES-482). All private, so collapsed and marked private; expanding shows the private rows.
+  // Types the structure does not reach come last: the seven forms (TES-826: they live in Submissions), the handbook's
+  // synced blocks (TES-482) and the knowledge entries (TES-763: the demo has a knowledge base). All private, so collapsed and marked private; expanding shows the private rows.
   const other = list.locator('[data-group="other"]')
   await expect(other).toHaveAttribute('data-collapsed', 'true')
   await expect(other.getByTestId('private-badge')).toBeVisible()
-  await expect(other.getByTestId('type-tree-summary')).toHaveText('0 of 8 get SEO')
+  await expect(other.getByTestId('type-tree-summary')).toHaveText('0 of 9 get SEO')
   await expect(list.getByTestId('seo-applies-jobApplication')).toHaveCount(0)
   const otherButton = other.getByRole('button', { name: /Other types/ })
   await otherButton.focus()
