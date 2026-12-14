@@ -22,6 +22,7 @@ import { generateDemoHistory } from '../analytics/demo.ts' // WS-N
 import { contentSnapshot } from '../analytics/explore.ts' // 0.32: usage history
 import { generateDemoActivity } from '../activity/demo.ts' // 0.34 (TES-365)
 import { seedSecurityLog } from './seed/security.ts' // TES-767
+import { seedTwoFactorPolicy } from './seed/two-factor.ts' // TES-835
 import { seedClientDetails } from '../client-details/record.ts' // TES-700
 import { MODULES, moduleEnabled, moduleStates, onlyModules, setInstanceModules, type ModuleName } from '../modules.ts' // 0.17 (WS-C)
 import { defaultAiSettings } from '../ai/settings.ts' // 0.37 (TES-372)
@@ -1243,6 +1244,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     readToken: { id: read.token.id, label: read.token.label } })
   // TES-767: a week of the security log (Server admin › Security › Sign-ins and Live traffic) and one ban.
   const securityEvents = seedSecurityLog(app, { owner: { id: owner.id, email: owner.email }, team: DEMO_TEAM.flatMap((p) => { const u = app.admin.userByEmail(p.email); return u ? [{ id: u.id, email: u.email, key: p.key }] : [] }) })
+  // TES-835: the project requires two-factor authentication of its admins (90 days to set it up; nobody is locked out).
+  const twoFactor = showcase && !ownOrg ? seedTwoFactorPolicy(app, project.id, owner) : null
   // TES-700: the client of the last use of the agent's and the website's tokens (Settings › API › Tokens, Last used).
   const lastUse = new Date(Date.now() - 2 * 3_600_000).toISOString()
   seedClientDetails(app, { kind: 'token', ref: `api:${agentTok.id}`, area: 'security', projectId: project.id, at: lastUse, ip: '198.51.100.24', browser: 'Script', os: null, device: 'script', country: 'DE' })
@@ -1305,6 +1308,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
       ...(requests ? [['Analytics:', `${requests.toLocaleString('en')} synthetic requests over six months, the last 31 days in detail (Analytics)`] as [string, string]] : []),
       ...(activityEvents ? [['Activity:', `${activityEvents} demo events over 30 days (Activity)`] as [string, string]] : []),
       ['Security:', `${securityEvents} sign-in and traffic events over 7 days and a ban (Security › Sign-ins, Live traffic)`],
+      ...(twoFactor ? [['Two-factor:', `required of the project's admins, ${twoFactor.covered} of them without it have 90 days (Settings › Members)`] as [string, string]] : []),
       // TES-550: what the seed took from the demo media cache, or how to get it.
       ['Media:', media ? `${Object.keys(media.byKey).length} Pexels photos, videos and derived formats from ${opts.mediaCache}, placed in ${placed.length} more documents` : 'drawn pictures; real photos and videos: separe demo --photos'],
       ['Schema:', `managed in code (owner "code"): upsert_type previews with dryRun; an admin hands it to the Studio and MCP with separe api PUT schema/owner --project ${project.id} --data '{"owner":"live"}'`],

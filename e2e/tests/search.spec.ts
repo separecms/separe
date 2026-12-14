@@ -68,6 +68,23 @@ test('the desk: the search box ranks the posts by their text, with the matched w
   await expect(list.getByTestId('search-snippet')).toHaveCount(0)
 })
 
+// TES-840: the wide list's table shows the matched words under each title too.
+test('the wide list: the table shows the matched words under the title', async ({ page }) => {
+  test.skip(isMobile(), 'a phone shows the list as rows (the desk test above)')
+  await page.goto(studio('/content/post'))
+  const db = page.getByTestId('pages-database')
+  const table = db.getByTestId('view-table')
+  await expect(table.getByTestId('view-row').first()).toBeVisible()
+  await db.getByTestId('content-list-toolbar').getByRole('textbox', { name: 'Search documents' }).fill('technical page easier')
+  const row = table.locator('[data-testid=view-row][data-id="plain-words-for-experts"]')
+  await expect(row.getByRole('link', { name: 'Plain words for expert readers' }).first()).toBeVisible()
+  await expect(row.getByTestId('search-snippet').locator('mark').first()).toHaveText(/technical/i)
+  expect(await overflow(page)).toBeLessThanOrEqual(1)
+  await db.getByTestId('content-list-toolbar').getByRole('textbox', { name: 'Search documents' }).fill('')
+  await expect.poll(() => table.getByTestId('view-row').count()).toBeGreaterThan(3)
+  await expect(table.getByTestId('search-snippet')).toHaveCount(0)
+})
+
 test('while the index is being updated, ⌘K and the desk say so; a view cut to its best matches says so too', async ({ page }) => {
   // The server's answers as they are while a large import is indexed (the rest of each answer is the real one).
   await page.route('**/v1/search/**', async (route) => {

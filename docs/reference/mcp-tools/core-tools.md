@@ -88,6 +88,7 @@ These tools are not in the core set. Call them by name, or load their toolset:
   - `tools`: `loaded` (the names `tools/list` lists for this connection, `whoami`, `search_docs` and `read_docs` included), `requireApproval` (the tools that wait for a person) and `unavailable` (how many your permissions or policy leave out);
   - `toolsets`: `loaded` and `available`, each toolset you can add with its `name`, `title` and `count` of tools; `tools: true` gives each its `tools` (the names). Any of them is callable by name. A name that is not a toolset never gets here: the MCP URL refuses it (`unknown_toolset`);
   - `modules`: `{ on, off }` for this project, and `media` (the effective media settings);
+  - `purposes`: what the project looks like it is for (`primary`: `website`, `workspace`, `knowledge`, `leads` or `general`, and each purpose with its `score` and `signals`), computed from its facts each time ([Templates](../http-api/organizations.md#templates));
   - `setup`: the setup progress (`done`, `total`, `complete`, `open` item ids, `next` with its tools and guide). `setup: true` returns the whole checklist (content model, first publish, website connected, …), `setup: false` none;
   - the number of pending approval requests.
   - A credential that reaches no project has no project tools: calling one answers `unknown_tool` with a hint to `create_project` first. After `create_project` the project tools answer by name at once, even when the client keeps the instructions and tool list it got before.

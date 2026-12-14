@@ -32,6 +32,9 @@ import { gridKey } from './tableKeys' // TES-803
 import { PageStatus } from './PageStatus'
 import { DocRowBadges } from '@/components/sites/DeskExtras'
 import type { DocRow } from '@/lib/queries'
+import { CommentCount } from '@/components/comments/CommentCount' // TES-840
+import { Snippet } from '@/components/app/Snippet' // TES-840
+import { contextSnippet } from '@/lib/search'
 
 const TITLE_W = 340, COL_W = 180, MIN_W = 80, MAX_W = 640, NEST_INDENT = 16
 
@@ -178,12 +181,12 @@ export function TableView(props: TableProps) {
               <td className="border-b" />
             </tr>
           ))}
-          {rows.map((r, ri) => { const isPicked = !!sel?.picked.has(r._id); return (
+          {rows.map((r, ri) => { const isPicked = !!sel?.picked.has(r._id); const snippet = contextSnippet(r.highlights, r.title); return (
             <tr key={r._id} className="group/row" {...peekAttrs({ id: r._id, type: typeDef.name, title: r.title || undefined, href: props.hrefFor(r._id) })} data-selected={isPicked || undefined} aria-selected={sel ? isPicked : undefined} data-testid="view-row" data-id={r._id} data-depth={props.nested ? r.depth ?? 0 : undefined} data-context={r.context || undefined}
               aria-level={props.nested ? (r.depth ?? 0) + 1 : undefined} aria-expanded={props.nested && (r.children ?? 0) > 0 ? !!r.expanded : undefined}>
               <td role="gridcell" tabIndex={active.r === ri && active.c === 0 ? 0 : -1} data-cell={`${ri}:0`} data-peek-key onKeyDown={(e) => onKey(e, ri, 0)} onFocus={() => setActive({ r: ri, c: 0 })}
                 className={cn('sticky left-0 z-10 border-b bg-background p-0 outline-none group-hover/row:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset', isPicked && 'bg-accent')} data-testid="view-title-cell">
-                <div className={cn('flex h-9 min-w-0 items-center gap-1.5 px-2', r.context && 'text-muted-foreground')} style={props.nested ? { paddingLeft: 4 + (r.depth ?? 0) * NEST_INDENT } : undefined}
+                <div className={cn('flex min-h-9 min-w-0 items-center gap-1.5 px-2', r.context && 'text-muted-foreground')} style={props.nested ? { paddingLeft: 4 + (r.depth ?? 0) * NEST_INDENT } : undefined}
                   title={r.context ? 'Shown because a sub-page matches the filter' : undefined}>
                   {sel && <Checkbox checked={isPicked} tabIndex={-1} aria-label={`Select ${r.title || 'Untitled'}`} data-testid="select-row"
                     className={cn('shrink-0', !pickedHere && 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100')}
@@ -195,10 +198,15 @@ export function TableView(props: TableProps) {
                       </button>
                     : <span className="-mr-0.5 w-5 shrink-0 pointer-coarse:w-8" aria-hidden />)}
                   {r.icon ? <span className="w-5 shrink-0 text-center text-[15px] leading-none" aria-hidden>{r.icon}</span> : <FileText className="mx-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
-                  <Link to={props.hrefFor(r._id)} tabIndex={-1} className={cn('min-w-0 flex-1 truncate font-medium underline-offset-2 hover:underline', r.context && 'font-normal')}>{r.title || <span className="font-normal text-muted-foreground italic">Untitled</span>}</Link>
+                  {/* TES-840: while searching, the words that matched go under the title, as in the list's rows */}
+                  <span className={cn('flex min-w-0 flex-1 flex-col', snippet && 'py-1 leading-snug')}>
+                    <Link to={props.hrefFor(r._id)} tabIndex={-1} className={cn('truncate font-medium underline-offset-2 hover:underline', r.context && 'font-normal')}>{r.title || <span className="font-normal text-muted-foreground italic">Untitled</span>}</Link>
+                    {snippet && <Snippet snippet={snippet} className="block text-xs text-muted-foreground" />}
+                  </span>
                   <PageStatus status={r.status} />{/* TES-820: the draft dot and the language, as in the list */}
                   <DocRowBadges row={rowBadges(r)} typeDef={typeDef} />
                   <ListPresence id={r._id} />{/* TES-592: who is in it (the dataset's one subscription; the row follows its document) */}
+                  <CommentCount id={r._id} />{/* TES-840: open comment threads (ViewBody provides the counts, as for the list) */}
                   <Button variant="outline" size="xs" asChild className="h-6 shrink-0 px-1.5 text-xs opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden">
                     <Link to={props.hrefFor(r._id)} tabIndex={-1} aria-label={`Open ${r.title || 'page'}`}><Maximize2 className="size-3" />Open</Link>
                   </Button>

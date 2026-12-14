@@ -6,7 +6,7 @@ import { SeeAsMenuItem } from '@/components/app/SeeAs' // TES-493
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { FolderKanban, Loader2, MoreHorizontal, ShieldAlert, UserMinus, UserPlus, Users, X } from 'lucide-react'
+import { FolderKanban, Loader2, MoreHorizontal, ShieldAlert, ShieldCheck, UserMinus, UserPlus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -26,6 +26,7 @@ import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
 import { PersonCell } from '@/components/app/UserAvatar' // TES-824
+import { TwoFactorChip, TwoFactorFilter, useTwoFactorFilter } from '@/components/identity/TwoFactorPolicyCard' // TES-835
 import { OrgInviteDialog, SetRoleInProjects } from './OrgBulk' // feat/org-roles
 
 const LAST_ADMIN_TITLE = 'An organization needs at least one administrator'
@@ -47,10 +48,13 @@ export function OrgMembers() {
   // feat/org-roles: select people, then Set role in projects….
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [setRolesOpen, setSetRolesOpen] = useState(false)
-  const members = q.data?.members ?? []
+  // TES-835: two-factor on or off (in the URL); the list is whole, so it filters here.
+  const [tf, setTf] = useTwoFactorFilter()
+  const everyone = q.data?.members ?? []
+  const members = tf ? everyone.filter((m) => m.twoFactor === (tf === 'on')) : everyone
   const picked = members.filter((m) => selected.has(m.userId))
   const invitations = (q.data?.invitations ?? []).filter((i) => !i.status || i.status === 'pending')
-  const admins = members.filter((m) => m.role === 'administrator').length
+  const admins = everyone.filter((m) => m.role === 'administrator').length
   // One role control per row: in its column from sm up, under the name on phones.
   const phone = useMediaQuery('(max-width: 639px)')
   const role = (m: OrgMember, cls: string) => canManage ? (
@@ -97,7 +101,7 @@ export function OrgMembers() {
           <Button variant="ghost" size="icon-sm" className="absolute top-2 right-2" aria-label="Dismiss" onClick={() => setLastAdmin(null)}><X /></Button>
         </Alert>
       )}
-      {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? <Skeleton className="h-48 rounded-xl" /> : members.length === 0 ? (
+      {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? <Skeleton className="h-48 rounded-xl" /> : everyone.length === 0 ? (
         <EmptyState icon={Users} variant="card" title="No members yet" action={canManage && <Button onClick={() => setInviteOpen(true)}><UserPlus />Invite the first member</Button>}>Invite people by email; they choose a password when they accept.</EmptyState>
       ) : (
         <>
@@ -110,14 +114,18 @@ export function OrgMembers() {
             </div>
           </div>
         )}
-        <DataTable label="Members" testId="org-members" rows={members} rowKey={(m) => m.userId} maxHeight={null} hidePager
+        {canManage && everyone.some((m) => m.twoFactor !== undefined) && (
+          <div className="flex flex-wrap items-center gap-2"><TwoFactorFilter value={tf} onChange={(v) => { setTf(v); setSelected(new Set()) }} />
+            {tf && <span className="text-sm text-muted-foreground" data-testid="org-two-factor-count">{members.length} of {everyone.length}</span>}</div>
+        )}
+        <DataTable label="Members" testId="org-members" rows={members} empty={tf === 'off' ? <EmptyState icon={ShieldCheck} title="Everyone has two-factor authentication on" size="compact" /> : undefined} rowKey={(m) => m.userId} maxHeight={null} hidePager
           selection={canManage ? { selected, onChange: setSelected, label: (m) => `Select ${m.name || m.email}` } : undefined}
           rowProps={(m) => ({ 'data-testid': `org-member-${m.email}` })}
           columns={[
             { id: 'member', header: 'Member', cell: (m) => (
               <PersonCell name={m.name} email={m.email} you={m.userId === me?.user.id}
-                badges={m.role === 'administrator' && admins === 1 && <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal" title="The only administrator: make someone else an administrator before changing this role">Last administrator</Badge>}
-                below={phone && <div className="mt-2">{role(m, 'w-40')}</div>} />
+                badges={<>{m.role === 'administrator' && admins === 1 && <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal" title="The only administrator: make someone else an administrator before changing this role">Last administrator</Badge>}</>}
+                below={<><TwoFactorChip member={m} className="mt-1" />{phone && <div className="mt-2">{role(m, 'w-40')}</div>}</>} />
             ) },
             ...(phone ? [] : [{ id: 'role', header: 'Role', width: '11rem', cell: (m) => role(m, 'w-36') } satisfies Column<OrgMember>]),
             { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (m) => canManage && (

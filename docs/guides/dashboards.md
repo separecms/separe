@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Dashboards
@@ -10,12 +10,13 @@ Separe has three dashboards, each built from widgets:
 - **The organization dashboard**: the organization's home.
 - **The instance dashboard**: on **Server admin › Health**, for the superadmin.
 
-Every dashboard follows your role: you see only the widgets your permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets, their widths, headings and settings. A developer can define it in code instead, next to the schema. The organization and instance dashboards are fixed. Agents read every widget's data over MCP and arrange the project dashboard too, and plugins add widgets of their own.
+Every dashboard follows your role: you see only the widgets your permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets, their widths, headings and settings, or start from a template built for what the project is for. A developer can define it in code instead, next to the schema. The organization and instance dashboards are fixed. Agents read every widget's data over MCP and arrange the project dashboard too, and plugins add widgets of their own.
 
 **On this page**
 
 - [Who sees which widget](#who-sees-which-widget)
 - [Arrange the project dashboard](#arrange-the-project-dashboard)
+- [Start from a template](#start-from-a-template)
 - [Define the dashboard in code](#define-the-dashboard-in-code)
 - [Saved view and Text](#saved-view-and-text)
 - [Quick links](#quick-links)
@@ -26,14 +27,14 @@ Every dashboard follows your role: you see only the widgets your permissions, mo
 
 ## Who sees which widget
 
-A dashboard nobody arranged shows every widget of its scope that you may see: the built-in widgets first, then the plugins' widgets. A project dashboard a project admin arranged shows the widgets they placed, in their sections.
+A dashboard nobody arranged shows every widget of its scope that you may see: the built-in widgets first, then the plugins' widgets. A project nobody arranged that looks like a website, a workspace, a knowledge base or a lead inbox shows the template for that purpose instead ([Start from a template](#start-from-a-template)), with the plugins' widgets it does not place in a last section, **Plugins**. A project dashboard a project admin arranged shows the widgets they placed, in their sections.
 
 What decides whether a widget shows:
 
 - **Permissions**: Recent activity needs `activity:read`. API traffic needs `analytics:read`. Project health, Backups and Webhook deliveries need a project admin. Every widget of the instance dashboard, and the server's Getting started, is the superadmin's.
 - **Modules**: Submissions needs the forms module, API traffic the analytics module.
 - **Plugins**: a plugin's widget shows only where the plugin is on.
-- **What there is to say**: Getting started shows until the setup is done. The publish blockers show while some documents cannot be published. Tasks for you shows while something waits for you. Webhook deliveries shows when the project has webhooks.
+- **What there is to say**: Getting started shows until the setup is done. The publish blockers show while some documents cannot be published. Tasks for you shows while something waits for you. Webhook deliveries shows when the project has webhooks. On an arranged dashboard these widgets keep their place and say that all is clear, so the layout does not jump.
 
 So an editor sees the editorial widgets, and a project admin also sees the technical ones. On an arranged dashboard, an editor sees the same sections without the widgets their role does not allow. A widget never shows more than you could read yourself.
 
@@ -52,7 +53,7 @@ A tile is its drag handle, its heading, its width and one **⋯** menu.
   - drag its handle;
   - focus the handle, press Space, use the arrow keys, and press Space again;
   - or choose **Move up** and **Move down** in the tile's menu. Past the first or last widget of a section, a widget moves into the section before or after.
-- **Set its width** in the tile's menu: a quarter, a third, half, two thirds, three quarters or the full row.
+- **Set its width** in the tile's menu: a quarter, a third, half, two thirds, three quarters or the full row. A Saved view widget of a board, calendar or timeline takes at least two thirds.
 - **Change its heading and settings**: **Heading and settings** in the tile's menu opens a form made from the settings the widget takes. A heading left empty shows the widget's own title.
 - **Remove it**: in the tile's menu.
 - **Add, title, move and remove sections**: **Add section** at the bottom; the section's menu moves or removes it.
@@ -72,6 +73,34 @@ An error names the widget, and edit mode marks its tile.
 A widget a plugin adds later does not appear on an arranged dashboard by itself; it is in the catalogue. A widget whose plugin was turned off stays in the definition and shows again when the plugin is back.
 
 Limits: 12 sections, 24 widgets in a section, 48 widgets in all.
+
+## Start from a template
+
+A template is a whole dashboard built for one purpose. Separe works out what the project is for from what it has:
+
+- **Website**: websites, public types with a slug, the SEO plugins, feeds or analytics, webhooks.
+- **Workspace**: pages, a private dataset, notes, the calendar, board or timeline views.
+- **Knowledge**: knowledge bases.
+- **Leads**: forms.
+
+A purpose applies from two signals. Nothing is stored: the purposes follow the project as it changes. A project with none of them is general and keeps the built-in dashboard.
+
+To use a template:
+
+1. Choose **Edit dashboard**, then **Start from a template**. On an empty dashboard the button is there too.
+2. The gallery shows a card per template: what it is for, a preview of its sections and widgets, and what it leaves out and why (for example "the Calendar module is off"). **Suggested** marks the template of the project's purpose. The sections of its other purposes are stacked below it.
+3. Choose **Replace** to make the template the dashboard, or **Add below** to add its sections under the current ones. Add below skips the widgets already placed, and a section of the same title, such as Today, takes the new widgets.
+4. The confirmation says what changes, such as "Adds 6 widgets, removes 3". Confirm, and everyone in the project sees the new dashboard.
+
+Each template is built from the project, so it never places a widget that would be empty or refused:
+
+- **Website**: Today (tasks, your recent edits, coming up, publish blockers, setup), Content (Content at a glance and a number per shared view of a type with a slug), Website (the website, API traffic, the SEO, search and AI visibility widgets, webhook deliveries) and Team (activity, health, backups).
+- **Workspace**: Today (tasks, the pages you edited, comments for you, coming up), Work (the first shared board, timeline or calendar view, recent edits, a note) and Team.
+- **Knowledge**: the knowledge bases, the AI agents' runs, tasks and the source documents.
+- **Leads**: submissions, tasks, a chart of the first form view and webhook deliveries.
+- **Default**: the built-in dashboard.
+
+A dashboard [managed in code](#managed-in-code) cannot take a template in the Studio: the gallery's **Copy as code** puts the template on the clipboard as `defineDashboard` code for `separe.config.ts`.
 
 ## Define the dashboard in code
 
@@ -182,7 +211,7 @@ Each list is in the order the dashboard shows the widgets.
 The built-in project dashboard puts what an editor needs first. In its order:
 
 - **Tasks for you**: open tasks you may decide: agent drafts to review, approvals, failed schedules. One row per document, as on the organization's home: tasks about the same document share a row that says what each needs.
-- **Recently edited**: the newest edits, one row per document, with its status.
+- **Recently edited**: the newest edits, one row per document, with its status. Its setting **Edited by** set to *me* lists only the documents you edited last.
 - **Getting started**: the setup checklist and the next step. It hides itself when everything is done.
 - **Documents that cannot be published**: documents with a required field left empty or a value that no longer fits the schema.
 - **Submissions**: new form submissions per form.
@@ -198,13 +227,22 @@ The plugins' widgets follow:
 - **Search insights** (the SEO insights plugin): clicks and impressions from Google Search Console, the top queries and pages with opportunities.
 - **AI visibility** (the AI visibility plugin): AI crawler visits and how citation-ready the pages are.
 
-**Quick links**, **Saved view** and **Text** are not on the built-in dashboard; a project admin places them ([Quick links](#quick-links), [Saved view and Text](#saved-view-and-text)). A dashboard a project admin arranged keeps its own widgets and order.
+More widgets for the templates, which a project admin can also place:
+
+- **Content at a glance**: a tile per document type (up to 6): documents, published, drafts and how many were created in the period, with the change and a curve.
+- **Coming up** (the calendar module): scheduled publishes, releases and planned dates of the next 7 days.
+- **Comments for you** (the comments module): your unread mentions and replies.
+- **Website**: the websites, the last publish and, for project admins, the last deploy hook delivery.
+- **Knowledge bases** (the knowledge module): each base with its entries and the stale ones.
+- **AI agents** (the agents module): the background runs of the period (done, failed, waiting for you), the last three and, for project admins, the AI spend against the budget.
+
+**Quick links**, **Saved view** and **Text** are not on the built-in dashboard either; a project admin places them ([Quick links](#quick-links), [Saved view and Text](#saved-view-and-text)). A dashboard a project admin arranged keeps its own widgets and order.
 
 The Demo site's dashboard is arranged in three sections:
 
-- **Today**: tasks, recently edited, a team note and submissions, then Getting started and the publish blockers.
-- **Blog**: Saved view widgets on the posts' saved views as numbers, a chart per category, a list and a table, and the publishing calendar in its own layout.
-- **Site health**: the technical and plugin widgets.
+- **Today**: tasks, recently edited, a team note, submissions, coming up and comments for you, then Getting started and the publish blockers.
+- **Blog**: Content at a glance for posts, authors and categories, Saved view widgets on the posts' saved views as numbers, a chart per category, a list and a table, and the publishing calendar in its own layout.
+- **Site health**: the technical widgets, the website, the AI agents, the plugin widgets and the knowledge bases.
 
 ### Organization dashboard
 
@@ -254,9 +292,22 @@ A widget of the instance dashboard:
 }
 ```
 
-`get_dashboard` describes each widget, so an agent can pick the one that answers a question. Quick links has no data of its own: `get_widget_data` returns the links.
+`get_dashboard` describes each widget, so an agent can pick the one that answers a question. `get_project_context` names the project's `purposes`. Quick links has no data of its own: `get_widget_data` returns the links.
 
 `call_api GET /v1/dashboards/project/<id>/definition/code` (needs `schema:write`) returns the project dashboard as a `separe.dashboard.ts` module: what a developer agent adds to the site's repository to [define it in code](#define-the-dashboard-in-code).
+
+### Start from a template
+
+A project admin's agent lists the templates built for the project with `list_dashboard_templates`, then applies one with `apply_dashboard_template`. Run it with `dryRun` first and show the user the changes:
+
+```json
+{
+  "name": "apply_dashboard_template",
+  "arguments": { "template": "workspace", "mode": "replace", "dryRun": true }
+}
+```
+
+`mode` is `replace` (the default) or `append`. The answer lists `changes` and the widgets the template `skipped` with the reason. On a dashboard managed in code it answers `dashboard_managed_in_code`; `call_api GET /v1/dashboards/project/<id>/templates/<template>/code` returns the template as code instead.
 
 ### Arrange the project dashboard
 
@@ -315,7 +366,17 @@ PUT /v1/dashboards/project/:projectId/owner
 POST /v1/projects/:projectId/schema/deploy
 ```
 
-The first returns the definition as a `separe.dashboard.ts` module (`schema:write`). The second hands it to `code` or `live` (`{ "owner": "live", "dryRun": true }`, project admins; activity `dashboard.owner_changed`). The deploy takes `dashboard` next to `schema` and answers its diff ([Schema and Structure](../reference/http-api/schema-and-structure.md)).
+The first returns the definition as a `separe.dashboard.ts` module (`schema:write`); `…/templates/:template/code` does the same for a template. The second hands it to `code` or `live` (`{ "owner": "live", "dryRun": true }`, project admins; activity `dashboard.owner_changed`). The deploy takes `dashboard` next to `schema` and answers its diff ([Schema and Structure](../reference/http-api/schema-and-structure.md)).
+
+The templates (project admins):
+
+```http
+GET  /v1/dashboards/project/:projectId/templates
+POST /v1/dashboards/project/:projectId/templates/:template/apply
+GET  /v1/dashboards/project/:projectId/templates/:template/code
+```
+
+`apply` takes `{ "mode": "replace", "dryRun": true }` and records `dashboard.updated`.
 
 The other two dashboards have the read routes and the catalogue under:
 
@@ -329,6 +390,8 @@ Details and errors: [HTTP API › Dashboards](../reference/http-api/organization
 ## Plugin widgets
 
 A plugin adds widgets to any of the three dashboards. The server part defines the widget, its width in grid columns, the settings its data takes and its data; the Studio module draws it. On a dashboard nobody arranged, the widget shows after the built-in ones wherever the plugin is on. On an arranged project dashboard it is in the catalogue. Agents read its data with `get_widget_data`.
+
+A plugin's card can use the Studio's own figures from `@separecms/studio`: `StatTile` and `StatGrid` (a value, its label, the change with its tone, a curve), `Sparkline`, `ChangeBadge` and `BarList`. Then its numbers look like the built-in widgets'.
 
 The built-in plugins add the marketing widgets: SEO adds **SEO score**, SEO insights **Search insights** and AI visibility **AI visibility**. The example plugin `reading-time` adds **Longest reads** to the project dashboard: the documents that take the longest to read. See [Plugin API › Dashboard widgets](../reference/plugin-api/context.md#dashboard-widgets).
 

@@ -26,6 +26,9 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PATCH /p/:pid/:ver/forms/:dataset/:type/submissions',
   'PATCH /p/:pid/:ver/notes/:dataset/:id',
   'PATCH /v1/instance/ai',
+  'PATCH /v1/instance/two-factor', 'POST /v1/instance/two-factor/reminders', // TES-835
+  'PATCH /v1/organizations/:oid/two-factor', 'POST /v1/organizations/:oid/two-factor/reminders',
+  'PATCH /v1/projects/:pid/two-factor', 'POST /v1/projects/:pid/two-factor/reminders',
   'PATCH /v1/instance/client-details',
   'PATCH /v1/instance/email',
   'PATCH /v1/instance/firewall',
@@ -158,6 +161,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PUT /v1/dashboards/:scope/:id/definition', // TES-725
   'PATCH /v1/dashboards/:scope/:id/definition', // TES-725
   'PUT /v1/dashboards/:scope/:id/owner', // TES-725 (0.135)
+  'POST /v1/dashboards/:scope/:id/templates/:template/apply', // TES-817
   'PUT /v1/projects/:pid/structure',
   'PUT /v1/projects/:pid/translation/glossary/:id',
   'PUT /v1/projects/:pid/type-locks/:type',

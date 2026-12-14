@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Error codes: accounts, organizations and sessions
@@ -56,6 +56,10 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 409 | `not_enabled` | Disabling 2FA, regenerating recovery codes, or an admin resetting 2FA (`DELETE /v1/instance/users/:id/2fa`) while it is off. Nothing to do. |
 | 400, 401, 403 | `invalid_code` | A wrong or reused TOTP or recovery code (`401` at sign-in, `400` in account settings, `403` when confirming a sensitive action). |
 | 401 | `invalid_challenge` | The second login step (`POST /v1/auth/login/2fa`) after the 5-minute challenge expired. Sign in with the password again. |
+| 400 | `invalid_two_factor_policy` | A two-factor policy change (`PATCH …/two-factor`) with a bad shape: `required` not a boolean, an empty or unknown role list, `graceDays` outside 0 to 90 (`details.allowed` for the roles). |
+| 403 | `two_factor_setup_required` | A policy requires two-factor authentication and its deadline has passed: the session may only set it up, confirm it's you and sign out (`details.deadline`, `details.sources`). Set it up in Account › Security (`POST /v1/auth/2fa/setup`, then `/enable`). |
+| 403 | `two_factor_required` | Creating a personal agent token or connecting an app while a policy requires two-factor authentication and it is off. Turn it on first; existing tokens keep working. |
+| 409 | `two_factor_not_pending` | Remind me tomorrow (`POST /v1/auth/two-factor/remind-later`) outside the grace period: no policy asks you, 2FA is on, or the deadline passed. |
 
 - **`account_disabled`**: An instance admin re-enables it (`PATCH /v1/instance/users/:id` with `status: "active"`).
 - **`password_sign_in_disabled`**: Sign in with an email link; an instance admin turns password sign-in on again in Server admin › Sign-in methods.

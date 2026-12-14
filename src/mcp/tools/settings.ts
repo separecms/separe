@@ -76,6 +76,12 @@ const PERSONAS_ABOUT = (level: string) => `the AI assistant's personas (how it a
   'enabled ({ "<persona>": true | false | null }: a level turns off what the levels above leave on; an organization only turns off; separe is always on), default (a persona id that is on here, or null). ' +
   'Built-ins: separe (the default), short, detailed, technical. To change how one answers, add an instruction with appliesTo.personas at the same level (upsert_ai_instruction; the Studio keeps a persona\'s own text as the always-on instruction "persona-<id>"). dryRun: true returns preview and changed without saving; 404 persona_not_found, 409 persona_disabled (a default that is off), 400 invalid_persona'
 
+/** TES-835: the manual of the twoFactor section, the same at the project, organization and instance. */
+const TWO_FACTOR_ABOUT = (level: string, roles: string) => `whether people of ${level} must use two-factor authentication. ` +
+  `Value: { required, roles: null (everyone) | [${roles}], graceDays: 0-90 (default 7) }; required: false removes it. ` +
+  'The strictest policy of the server, organizations and projects wins. After the grace period the person\'s Studio session opens only the setup (403 two_factor_setup_required); until it is on they cannot add agent tokens or apps. ' +
+  'ALWAYS dryRun: true first: people and counts { coveredOff, overdue } are who it affects. Reminders: call_api POST …/two-factor/reminders { userIds?, dryRun }'
+
 const PROJECT: Record<string, Section> = {
   project: { read: '', merge: '', dryRun: true, group: 'settings', out: (r) => ({ name: r.project?.name, settings: r.project?.settings }),
     about: 'name and settings (preview {url, secret, origins}, exposeSchema, defaultDataset, media, cache, history {groupWindowMinutes; retention, days and keepLast are read only here: set them in section retention}); value: { name?, settings? }, settings deep-merge (null clears a key, arrays replace). dryRun checks everything and returns the settings it would save without saving; a refused change saves nothing. ' +
@@ -193,6 +199,7 @@ const PROJECT: Record<string, Section> = {
       'Custom feeds (one type exported as XML, JSON or CSV): custom: { "<name>": { type, fields: [{ name (element, key or column; "a/b" nests, "@x" is an XML attribute), path (a field path: title, price.amount, gallery[], author->name, _id, _url, _published) | value (fixed text), html? }], formats?: [xml, json, csv], title?, description?, limit? (1–10,000, default 1,000), enabled?, xml?: { root, item, namespaces, attributes }, csv?: { delimiter, listSeparator, bom } } }; ' +
       'a feed of the schema (options.customFeeds) takes only enabled, title, description, limit, formats here; sites[].custom: { "<name>": { enabled, title, description, limit } }. An unknown path is 400 invalid_feed_settings (the hint lists the type\'s paths). ' +
       'dryRun returns customPreview: the first 5 items of each custom feed you send, as JSON items and as each format\'s body. Reading returns customFeeds: { feeds (each with its URLs per site and language: /feeds/<name>.<ext>), types (each with the paths it offers) }' },
+  twoFactor: { read: '/two-factor', merge: '/two-factor', dryRun: true, group: 'settings', about: TWO_FACTOR_ABOUT('the project', '"owner", "admin", "developer", "editor", "contributor", "viewer", or a custom role id or name') }, // TES-835
 }
 
 const ORGANIZATION: Record<string, Section> = {
@@ -215,6 +222,7 @@ const ORGANIZATION: Record<string, Section> = {
     get: async (c) => { const r = await callApi(c.env.app, c.as(true), { method: 'GET', path: c.base }); return { stored: r.organization?.settings?.plugins ?? {} } },
     set: (c, value) => callApi(c.env.app, c.as(), { method: 'PATCH', path: `${c.base}/plugins`, body: { plugins: value } }),
     about: 'plugins the organization turns off for its projects: { "<plugin>": false }; true or null inherits the server\'s setting again (list_plugin_catalog lists the installed plugins). The answer lists every plugin with the level that decided' },
+  twoFactor: { read: '/two-factor', merge: '/two-factor', dryRun: true, confirm: true, group: 'organizations', about: TWO_FACTOR_ABOUT('the organization (administrators only)', '"administrator", "developer", "member"') }, // TES-835
 }
 
 /** Instance modules: { "<module>": true | false } changes those modules; mode "replace" stores exactly the given map. */
@@ -336,6 +344,7 @@ const INSTANCE: Record<string, Section> = {
   searchEngines: { read: '/v1/instance/search-engines', merge: '/v1/instance/search-engines', dryRun: true, group: 'instance',
     about: 'search engines and this server: the administration (Studio, APIs, MCP, OAuth, sign-in) is always noindex and disallowed in robots.txt; public images, thumbs and share cards are indexable, public files noindex, all crawlable for link previews. ' +
       '{ hideMedia: false (default) | true (images, thumbs and share cards get noindex too) }. Reading returns settings, paths (what each kind answers) and robotsTxt' },
+  twoFactor: { read: '/v1/instance/two-factor', merge: '/v1/instance/two-factor', dryRun: true, confirm: true, group: 'instance', about: TWO_FACTOR_ABOUT('the whole server', '"admin" (instance admins)') }, // TES-835
 }
 
 const SCOPES: Record<Scope, Record<string, Section>> = { project: PROJECT, organization: ORGANIZATION, instance: INSTANCE }
@@ -383,8 +392,8 @@ async function readSection(c: Ctx, s: Section): Promise<unknown> {
 function getSettingsTool(env: ScopeEnv): ScopedTool {
   return {
     name: 'get_settings', toolset: 'content', title: 'Get settings', group: 'content.read', perm: 'content:read', annotations: ANN.read,
-    description: `Settings by scope and section. ${SECTION_LIST} ` +
-      'No section: every section you may read, the larger ones as their keys only (read those by section). about: true returns the manual (keys, value shape, rules): read it before update_settings. Secrets are never returned.',
+    description: `Settings by section. ${SECTION_LIST} ` +
+      'No section: every section you may read (larger ones as keys only: read those by section). about: true returns the manual (keys, value shape, rules): read it before writing. No secrets.',
     inputSchema: toolHelpers.obj({ scope: scopeProp(['project', 'organization', 'instance'], 'Whose settings'), section: { type: 'string', enum: ALL_NAMES }, about: bool('Return the manual of the section (or of every section of the scope) instead of the values'), organizationId: organizationIdProp }),
     policyFor: (a) => (a.scope === 'instance' || a.scope === 'organization' ? { group: groupOf(a, 'content.read'), readOnly: true } : undefined),
     run: async (a) => {
@@ -418,7 +427,7 @@ function updateSettingsTool(env: ScopeEnv): ScopedTool {
     name: 'update_settings', toolset: 'admin', title: 'Change settings', group: 'settings', perm: 'admin', annotations: ANN.update,
     description: 'Change one settings section of the project (default), its organization or the instance (scope; the sections are those of get_settings). Read get_settings { scope, section, about: true } first (the section\'s keys and rules). ' +
       'One rule everywhere: mode "merge" (default) changes only the keys you send (nested objects merge, null clears a key, lists replace); mode "replace" sets the whole section. ' +
-      'dryRun previews where the section supports it; force confirms removing languages or sites that are in use, URL conflicts and turning off a plugin whose types the schema uses; organization and instance transports (ai, email, sessions, signin, logging) need confirm: true. ' +
+      'dryRun previews where the section supports it; force confirms removing languages or sites that are in use, URL conflicts and turning off a plugin whose types the schema uses; organization and instance transports (ai, email, sessions, signin, twoFactor, logging) need confirm: true. ' +
       'Modules and plugins switch the same way at every scope: section "modules" or "plugins" with { "<name>": true | false }. The firewall: get_firewall and update_firewall.',
     inputSchema: toolHelpers.obj({ scope: scopeProp(['project', 'organization', 'instance'], 'Whose settings'), section: { type: 'string', enum: ALL_NAMES }, value: { type: 'object', description: 'The settings to set (get_settings { section, about: true } describes them)' },
       mode: { type: 'string', enum: ['merge', 'replace'], description: 'merge (default) or replace' }, dryRun: bool('Preview without saving (sections that support it)'), force: bool('Remove languages or sites that are still used, accept URL conflicts, turn off a plugin whose types are used'),
@@ -455,6 +464,7 @@ function updateSettingsTool(env: ScopeEnv): ScopedTool {
   }
 }
 
+/** TES-835: email the people without two-factor authentication of a project, an organization or the server. */
 registerScopedTools((env) => [getSettingsTool(env), updateSettingsTool(env)])
 
 registerToolProvider((tc): Tool[] => {

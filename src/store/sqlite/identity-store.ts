@@ -13,6 +13,8 @@ import { DAY, idleWindow, sessionClock, sessionDeadline, type SessionEnd, type S
 import { joinOrganizationOfProject } from '../../organizations/store.ts' // 0.18 (WS-O1)
 
 type Row = Record<string, any>
+/** TES-835: a person of a level, as a two-factor policy sees them (IdentityStore.twoFactorPeople). */
+export interface TwoFactorPerson { id: string; email: string; name: string; status: string; isInstanceAdmin: boolean; createdAt: string; role: string | null; roleId: string | null; joinedAt: string; twoFactor: boolean; snoozedUntil: string | null; remindedAt: string | null; remindedBy: string | null }
 const json = <T>(v: string | null | undefined): T | null => (v ? JSON.parse(v) : null)
 const list = (v: string[] | null | undefined) => (v && v.length ? JSON.stringify([...new Set(v)]) : null)
 
@@ -68,7 +70,7 @@ export const USER_SORTS = ['name', 'email', 'status', 'projects', 'organizations
 export type UserSort = typeof USER_SORTS[number]
 const USER_SORT_SQL: Record<UserSort, string> = { name: "LOWER(COALESCE(NULLIF(u.name, ''), u.email))", email: 'u.email', status: 'u.status', projects: 'project_count', organizations: 'organization_count', lastLogin: 'u.last_login_at', created: 'u.created_at' }
 /** Filter of the user list: `projectIds` and `organizationIds` match members of any of them (TES-505); both together, members of both. */
-export interface UserFilter { q?: string; status?: string; admins?: boolean; projectIds?: string[]; organizationIds?: string[] }
+export interface UserFilter { q?: string; status?: string; admins?: boolean; projectIds?: string[]; organizationIds?: string[]; /** TES-835 */ twoFactor?: 'on' | 'off' }
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(',')
 
 const toRole = (r: Row): CustomRole => ({
@@ -259,6 +261,7 @@ export class IdentityStore {
     if (f.q) { where.push(`(u.email LIKE ? ${LIKE_ESCAPE} OR u.name LIKE ? ${LIKE_ESCAPE})`); const like = `%${likeEscape(f.q)}%`; p.push(like, like) }
     if (f.status) { where.push('u.status = ?'); p.push(f.status) }
     if (f.admins) where.push('u.is_instance_admin = 1')
+    if (f.twoFactor) where.push(f.twoFactor === 'on' ? 'u.id IN (SELECT user_id FROM user_totp WHERE enabled_at IS NOT NULL)' : 'u.id NOT IN (SELECT user_id FROM user_totp WHERE enabled_at IS NOT NULL)') // TES-835
     const w = where.length ? `WHERE ${where.join(' AND ')}` : ''
     const total = (this.#get(`SELECT COUNT(*) AS n FROM users u ${w}`, ...p) as Row).n
     const rows = this.#all(`SELECT u.*, (t.enabled_at IS NOT NULL) AS two_factor, (SELECT COUNT(*) FROM memberships m WHERE m.user_id = u.id) AS project_count,
@@ -469,5 +472,46 @@ export class IdentityStore {
     return Number(this.#run('UPDATE recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at IS NULL', nowIso(), userId, hash).changes) === 1
   }
   recoveryCodesLeft(userId: string): number { return (this.#get('SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ? AND used_at IS NULL', userId) as Row).n }
+
+  // ---------------------------------------------------------------- TES-835: required two-factor authentication
+  /** The person's prompt state: "Remind me tomorrow" and the last reminder an administrator sent. */
+  twoFactorPrompt(userId: string): { snoozedUntil: string | null; remindedAt: string | null; remindedBy: string | null } | undefined {
+    const r = this.#get('SELECT * FROM two_factor_prompts WHERE user_id = ?', userId)
+    return r && { snoozedUntil: r.snoozed_until ?? null, remindedAt: r.reminded_at ?? null, remindedBy: r.reminded_by ?? null }
+  }
+  snoozeTwoFactor(userId: string, until: string) {
+    this.#run('INSERT INTO two_factor_prompts (user_id,snoozed_until,updated_at) VALUES (?,?,?) ON CONFLICT (user_id) DO UPDATE SET snoozed_until = excluded.snoozed_until, updated_at = excluded.updated_at', userId, until, nowIso())
+  }
+  noteTwoFactorReminder(userId: string, by: string | null) {
+    const now = nowIso()
+    this.#run('INSERT INTO two_factor_prompts (user_id,reminded_at,reminded_by,updated_at) VALUES (?,?,?,?) ON CONFLICT (user_id) DO UPDATE SET reminded_at = excluded.reminded_at, reminded_by = excluded.reminded_by, updated_at = excluded.updated_at', userId, now, by, now)
+  }
+  /** The organizations of the person whose settings hold a two-factor policy, with the person's role and when they joined. */
+  twoFactorOrgMemberships(userId: string): { id: string; name: string; settings: string; role: string; joinedAt: string }[] {
+    return this.#all(`SELECT o.id, o.name, o.settings, m.role, m.created_at FROM organization_members m JOIN organizations o ON o.id = m.organization_id
+      WHERE m.user_id = ? AND o.settings LIKE '%"twoFactor"%'`, userId).map((r) => ({ id: r.id, name: r.name, settings: r.settings, role: r.role, joinedAt: r.created_at }))
+  }
+  /** The projects (not archived) of the person whose settings hold a two-factor policy, with the person's role. */
+  twoFactorProjectMemberships(userId: string): { id: string; name: string; settings: string; role: string; roleId: string | null; joinedAt: string }[] {
+    return this.#all(`SELECT p.id, p.name, p.settings, m.role, m.role_id, m.org_role_id, m.created_at FROM memberships m JOIN projects p ON p.id = m.project_id
+      WHERE m.user_id = ? AND p.archived_at IS NULL AND p.settings LIKE '%"twoFactor"%'`, userId)
+      .map((r) => ({ id: r.id, name: r.name, settings: r.settings, role: r.role, roleId: r.role_id ?? r.org_role_id ?? null, joinedAt: r.created_at }))
+  }
+  /**
+   * The people of a level (every account that is not disabled, an organization's members, a project's members) with
+   * what a two-factor policy needs: their role there, when they joined, whether two-factor authentication is on and
+   * the prompt state.
+   */
+  twoFactorPeople(level: 'instance' | 'organization' | 'project', id?: string): TwoFactorPerson[] {
+    const cols = `u.id, u.email, u.name, u.status, u.is_instance_admin, u.created_at AS user_created, (t.enabled_at IS NOT NULL) AS two_factor, f.snoozed_until, f.reminded_at, f.reminded_by`
+    const joins = 'LEFT JOIN user_totp t ON t.user_id = u.id LEFT JOIN two_factor_prompts f ON f.user_id = u.id'
+    const rows = level === 'instance'
+      ? this.#all(`SELECT ${cols}, NULL AS role, NULL AS role_id, u.created_at AS joined_at FROM users u ${joins} WHERE u.status <> 'disabled' ORDER BY LOWER(u.email)`)
+      : level === 'organization'
+        ? this.#all(`SELECT ${cols}, m.role, NULL AS role_id, m.created_at AS joined_at FROM organization_members m JOIN users u ON u.id = m.user_id ${joins} WHERE m.organization_id = ? AND u.status <> 'disabled' ORDER BY LOWER(u.email)`, id)
+        : this.#all(`SELECT ${cols}, m.role, COALESCE(m.role_id, m.org_role_id) AS role_id, m.created_at AS joined_at FROM memberships m JOIN users u ON u.id = m.user_id ${joins} WHERE m.project_id = ? AND u.status <> 'disabled' ORDER BY LOWER(u.email)`, id)
+    return rows.map((r) => ({ id: r.id, email: r.email, name: r.name ?? '', status: r.status, isInstanceAdmin: !!r.is_instance_admin, createdAt: r.user_created, role: r.role ?? null, roleId: r.role_id ?? null,
+      joinedAt: r.joined_at, twoFactor: !!r.two_factor, snoozedUntil: r.snoozed_until ?? null, remindedAt: r.reminded_at ?? null, remindedBy: r.reminded_by ?? null }))
+  }
 
 }
