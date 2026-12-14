@@ -79,16 +79,67 @@ export function currentDoc(ctx, id) {
 /**
  * Focus keyphrases of every document that has one (for the uniqueness check): `{ id, title, keyphrase, lang }`, one
  * row per language of a per-language keyphrase (0.44, TES-421), else one row with the document's `_lang` (or null:
- * any language). `applies(type)` keeps only the types SEO applies to.
+ * any language). `applies(type)` keeps only the types SEO applies to. Ordered by document id.
+ *
+ * TES-757, the keyphrase index. Every analysis (the panel, seo_audit) and every site audit needs the keyphrases of all
+ * other documents; one query for them walks every document of the dataset, each time. Instead:
+ *  - The index lives with the caller's view of the dataset (`ctx.content.memo`, drafts perspective: what the editor
+ *    sees). A view is one reader scope and one version of the content, so a reader never gets keyphrases (or titles)
+ *    of documents it cannot read, and the index is never older than the content.
+ *  - Its value: base id → `{ type, rows }` for each document that has a keyphrase, the ids in order, and the rows of
+ *    all of them (built when first asked for after a change).
+ *  - The first read, and a read after a change too large to follow (an import, a bulk write, a dataset copied over),
+ *    builds it with the one query. Later writes do not: the core hands over the ids of the documents that changed,
+ *    came or left since, and only those are read again, by id, and replaced or dropped. A draft's keyphrase replaces
+ *    the published one; publishing, unpublishing, discarding a draft and deleting report the id like any edit.
+ *  - `applies` filters the rows on each call, so a change of the covered types needs no new index; the field name is
+ *    part of the index key.
+ * Servers without `ctx.content.memo` read every document each time.
  */
 export function keyphrases(ctx, seoField, applies) {
   const f = /^[A-Za-z_][A-Za-z0-9_]*$/.test(seoField) ? seoField : 'seo'
   const titleOf = (t, lang) => (typeof t === 'string' ? t : isLocaleMap(t) ? (t[lang] ?? Object.values(t).find((v) => typeof v === 'string')) : undefined)
-  return (ctx.content.query(`*[defined(${f}.focusKeyphrase)]{_id, _type, _lang, "title": coalesce(title, name, _id), "keyphrase": ${f}.focusKeyphrase}`, {}, 'drafts') ?? []).filter((r) => !applies || applies(r._type)).flatMap((r) => {
+  const projection = `{_id, _type, _lang, "title": coalesce(title, name, _id), "keyphrase": ${f}.focusKeyphrase}`
+  const entryOf = (r) => {
     const id = String(r._id).replace(/^drafts\./, '')
     const rows = isLocaleMap(r.keyphrase) ? Object.entries(r.keyphrase).map(([lang, k]) => ({ lang, k })) : [{ lang: typeof r._lang === 'string' ? r._lang : null, k: r.keyphrase }]
-    return rows.filter((x) => typeof x.k === 'string' && x.k.trim()).map((x) => ({ id, title: titleOf(r.title, x.lang) ?? id, keyphrase: x.k, lang: x.lang }))
-  })
+    return { id, type: r._type, rows: rows.filter((x) => typeof x.k === 'string' && x.k.trim()).map((x) => ({ id, title: titleOf(r.title, x.lang) ?? id, keyphrase: x.k, lang: x.lang })) }
+  }
+  const compute = (prev) => {
+    const byId = prev ? prev.value.byId : new Map()
+    let ids = prev ? prev.value.ids : null
+    if (!prev) {
+      for (const r of ctx.content.query(`*[defined(${f}.focusKeyphrase)]${projection}`, {}, 'drafts') ?? []) {
+        const e = entryOf(r)
+        if (e.rows.length) byId.set(e.id, e)
+      }
+      ids = [...byId.keys()].sort()
+    } else {
+      // Updated in place: the core passes the same value and ids again if this throws, and replaying them is harmless.
+      const changed = new Set(prev.changed.map((id) => String(id).replace(/^drafts\./, '')))
+      for (const id of changed) byId.delete(id)
+      const list = [...changed]
+      for (let i = 0; i < list.length; i += 500) {
+        for (const r of ctx.content.query(`*[_id in $ids && defined(${f}.focusKeyphrase)]${projection}`, { ids: list.slice(i, i + 500) }, 'drafts') ?? []) {
+          const e = entryOf(r)
+          if (e.rows.length) byId.set(e.id, e)
+        }
+      }
+      // The order: the ids that stay, merged with the changed ones that have a keyphrase now.
+      const kept = ids.filter((id) => !changed.has(id))
+      const fresh = list.filter((id) => byId.has(id)).sort()
+      ids = []
+      let j = 0
+      for (const id of kept) { while (j < fresh.length && fresh[j] < id) ids.push(fresh[j++]); ids.push(id) }
+      while (j < fresh.length) ids.push(fresh[j++])
+    }
+    return { byId, ids, rows: undefined }
+  }
+  const index = ctx.content.memo ? ctx.content.memo(`keyphrases:${f}`, compute) : compute()
+  if (!applies) return (index.rows ??= index.ids.flatMap((id) => index.byId.get(id).rows)).slice()
+  const out = []
+  for (const id of index.ids) { const e = index.byId.get(id); if (applies(e.type)) out.push(...e.rows) }
+  return out
 }
 
 /**
