@@ -321,9 +321,9 @@ Over HTTP the member list has `profilePublic` per member, and `profile=public` o
 
 Project admins see who has two-factor authentication:
 
-- The filter **Two-factor: on / off** next to the role filter. It is kept in the address (`?twoFactor=off`).
+- The filter **Two-factor: any / on / off** next to the role filter. It is kept in the address (`?twoFactor=off`).
 - A chip on a member whom a policy requires to set it up: **2FA required, 12 days left**, or **2FA off, overdue** after the deadline.
-- Under the table, **Two-factor authentication** requires it of every member or of some roles, with the days to set it up. Save shows who it affects first ([Two-factor authentication required by policy](accounts.md#two-factor-authentication-required-by-policy)).
+- Above the table, **Two-factor authentication** requires it of every member or of some roles, with the days to set it up. Its count of the people without it links to the table filtered to them. Save shows who it affects first ([Two-factor authentication required by policy](accounts.md#two-factor-authentication-required-by-policy)).
 
 ## A member's page
 

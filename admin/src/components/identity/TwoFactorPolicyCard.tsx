@@ -4,8 +4,10 @@
 //                        affected (the server's dry run), the counts, and the people without it with Send a reminder.
 //   TwoFactorChip        the members lists' chip: only the exception ("2FA off", "2FA required, 4 days left").
 //   useTwoFactorReminder Send a reminder to one person or to everyone here without it.
+import { cn } from '@/lib/utils'
+import { TONE_TEXT } from '@/lib/tone'
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Mail, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
@@ -49,9 +51,9 @@ export function useTwoFactorFilter(): ['on' | 'off' | undefined, (v: 'on' | 'off
 export function TwoFactorFilter({ value, onChange }: { value: 'on' | 'off' | undefined; onChange: (v: 'on' | 'off' | undefined) => void }) {
   return (
     <Select value={value ?? 'all'} onValueChange={(v) => onChange(v === 'all' ? undefined : (v as 'on' | 'off'))}>
-      <SelectTrigger size="sm" className="w-40" aria-label="Filter by two-factor authentication" data-testid="two-factor-filter"><SelectValue>{value === 'on' ? 'Two-factor: on' : value === 'off' ? 'Two-factor: off' : 'Any two-factor'}</SelectValue></SelectTrigger>
+      <SelectTrigger size="sm" className="w-40" aria-label="Filter by two-factor authentication" data-testid="two-factor-filter"><SelectValue>{value === 'on' ? 'Two-factor: on' : value === 'off' ? 'Two-factor: off' : 'Two-factor: any'}</SelectValue></SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">Any two-factor</SelectItem>
+        <SelectItem value="all">Two-factor: any</SelectItem>
         <SelectItem value="on">Two-factor: on</SelectItem>
         <SelectItem value="off">Two-factor: off</SelectItem>
       </SelectContent>
@@ -147,22 +149,24 @@ export function TwoFactorPolicyCard({ level, id, canManage, showPeople = true, t
                 {!draft.everyone && (
                   <div className="ml-6 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3" data-testid="two-factor-roles">
                     {v.roleOptions.map((r) => (
-                      <label key={r.id} className="flex items-center gap-2 text-sm"><Checkbox checked={draft.roles.includes(r.id)} onCheckedChange={(on) => toggleRole(r.id, on === true)} /><span className="truncate capitalize">{r.name}</span></label>
+                      <label key={r.id} className="flex items-center gap-2 text-sm"><Checkbox checked={draft.roles.includes(r.id)} onCheckedChange={(on) => toggleRole(r.id, on === true)} /><span className="truncate">{r.name.charAt(0).toUpperCase() + r.name.slice(1)}</span></label>
                     ))}
-                    {!draft.roles.length && <p className="col-span-full text-xs text-amber-700 dark:text-amber-400">Pick at least one role.</p>}
+                    {!draft.roles.length && <p className={cn('col-span-full text-xs', TONE_TEXT.warn)}>Pick at least one role.</p>}
                   </div>
                 )}
               </fieldset>
               <div className="space-y-1.5">
                 <Label htmlFor={`tf-grace-${level}`}>Days to set it up</Label>
                 <Input id={`tf-grace-${level}`} type="number" min={0} max={90} className="w-28" value={draft.graceDays} disabled={ro} onChange={(e) => setDraft({ ...draft, graceDays: e.target.value })} data-testid="two-factor-grace" />
-                <p className="text-xs text-muted-foreground">0 to 90. Until then people are reminded after sign-in; afterwards signing in goes straight to the setup. Someone who joins later gets the same number of days. Agent tokens and connected apps they have keep working, but they cannot add new ones until they set it up.</p>
+                <p className="text-xs text-muted-foreground" title="Until then people are reminded after sign-in. Someone who joins later gets the same number of days. Agent tokens and connected apps they have keep working, but they cannot add new ones until they set it up.">0 to 90 days. Then sign-in goes straight to the setup.</p>
               </div>
             </>
           )}
           <p className="text-sm" data-testid="two-factor-counts">
-            {c.twoFactorOn} of {c.people} {c.people === 1 ? 'person has' : 'people have'} two-factor authentication on.
-            {c.coveredOff > 0 && <> {c.coveredOff} without it {c.coveredOff === 1 ? 'is' : 'are'} required to set it up{c.overdue ? `, ${c.overdue} past the deadline` : ''}.</>}
+            <strong className="font-semibold">{c.twoFactorOn} of {c.people}</strong> {c.people === 1 ? 'person has' : 'people have'} two-factor authentication on.
+            {c.coveredOff > 0 && <> {showPeople
+              ? <strong className="font-semibold">{c.coveredOff} without it</strong>
+              : <Link to="?twoFactor=off" className="font-semibold underline underline-offset-4 hover:text-foreground" data-testid="two-factor-off-link">{c.coveredOff} without it</Link>} {c.coveredOff === 1 ? 'is' : 'are'} required to set it up{c.overdue ? `, ${c.overdue} past the deadline` : ''}.</>}
           </p>
         </div>
       </SectionCard>

@@ -192,6 +192,8 @@ test('mapped activity entries notify their people, within their read permissions
   const kinds = async (w?: Who) => (await call('GET', `${I}?tab=updates&limit=200`, w ? as(w) : {})).json.items.map((x: any) => x.kind)
   const ownerKinds = await kinds()
   assert.ok(ownerKinds.includes('automations.failed'), ownerKinds.join())
+  const failed = (await call('GET', `${I}?tab=updates&limit=200`)).json.items.find((x: any) => x.kind === 'automations.failed')
+  assert.equal(failed.summary, 'Step: send', 'the step as people read it (its title, else its id), not "Step send (http_500)"')
   assert.ok(ownerKinds.includes('agents.goals'))
   assert.ok(!ownerKinds.includes('agents.escalated'), 'the escalation names the editor')
   const ed = await kinds(editor)

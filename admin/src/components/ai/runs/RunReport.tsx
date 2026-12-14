@@ -1,8 +1,8 @@
 // TES-772: the short report of an AI run at the top of its page, from the server (GET …/ai/runs/:id report; no model
 // call): how it ended in one line, then what it changed (the documents, linked), what waits for you (proposals and held
-// calls in Tasks, delegated runs still working) and what failed (a click on a failed step scrolls to it in the
+// calls, decided in Tasks › AI review and listed in the Inbox's Needs you; delegated runs still working) and what failed (a click on a failed step scrolls to it in the
 // timeline; a call the assistant held in a chat links back to that conversation, TES-839). While the run works, the live bar beside it says what it is doing, for how long and at what cost, and
-// holds its controls (open Tasks, open the delegated run it waits for, cancel) in one place.
+// holds its controls (open Needs you, open the delegated run it waits for, cancel) in one place.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { CircleCheck, CircleDashed, CircleX, FilePen, FilePlus2, Hand, Loader2, OctagonX, Workflow, type LucideIcon } from 'lucide-react'
@@ -12,16 +12,29 @@ import { openAssistant } from '@/lib/assistant'
 import { docPath } from '@/lib/links'
 import { fmtUsd } from '@/lib/ai-governance'
 import { fmtDuration, type ReportOutcome, type RunDetail } from '@/lib/ai-agents'
+import { TONE_TEXT } from '@/lib/tone'
+import { stepLabel } from '@/components/ai/StepCards'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { runPath } from './RunTimeline'
 
+// The tones of lib/tone.ts: the icon in the tone's text colour, the card in its border and a light fill.
 export const OUTCOME: Record<ReportOutcome, { title: string; icon: LucideIcon; cls: string; box: string }> = {
-  working: { title: 'Working', icon: Loader2, cls: 'text-sky-700 dark:text-sky-300', box: 'border-sky-500/30 bg-sky-500/5' },
-  done: { title: 'Done', icon: CircleCheck, cls: 'text-emerald-700 dark:text-emerald-400', box: 'border-emerald-500/30 bg-emerald-500/5' },
-  review: { title: 'Done: it waits for you', icon: Hand, cls: 'text-amber-700 dark:text-amber-400', box: 'border-amber-500/40 bg-amber-500/5' },
-  failed: { title: 'Failed', icon: CircleX, cls: 'text-red-700 dark:text-red-400', box: 'border-red-500/40 bg-red-500/5' },
-  nothing: { title: 'Done: nothing changed', icon: CircleDashed, cls: 'text-muted-foreground', box: '' },
+  working: { title: 'Working', icon: Loader2, cls: TONE_TEXT.info, box: 'border-sky-500/30 bg-sky-500/5' },
+  done: { title: 'Done', icon: CircleCheck, cls: TONE_TEXT.ok, box: 'border-emerald-500/30 bg-emerald-500/5' },
+  review: { title: 'Done: it waits for you', icon: Hand, cls: TONE_TEXT.warn, box: 'border-amber-500/40 bg-amber-500/5' },
+  failed: { title: 'Failed', icon: CircleX, cls: TONE_TEXT.bad, box: 'border-destructive/40 bg-destructive/5' },
+  nothing: { title: 'Done: nothing changed', icon: CircleDashed, cls: TONE_TEXT.muted, box: '' },
+}
+
+/** The report's heading: for a run that waits, what waits ("2 proposals wait for your review"), not only that it does. */
+function reportTitle(report: NonNullable<RunDetail['report']>): string {
+  if (report.outcome !== 'review') return (OUTCOME[report.outcome] ?? OUTCOME.nothing).title
+  const { proposals, approvals } = report.waiting
+  if (proposals && !approvals) return `${proposals} ${proposals === 1 ? 'proposal waits' : 'proposals wait'} for your review`
+  if (approvals && !proposals) return `${approvals} ${approvals === 1 ? 'call waits' : 'calls wait'} for your approval`
+  const n = proposals + approvals
+  return n ? `${n} ${n === 1 ? 'item waits' : 'items wait'} for your decision` : OUTCOME.review.title
 }
 
 /** The report line with its outcome icon (the agent page's recent runs). */
@@ -48,7 +61,7 @@ export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => 
   if (!report) return null
   const r = d.run
   const o = OUTCOME[report.outcome] ?? OUTCOME.nothing
-  const tasks = `${p.to('tasks')}?tab=agents`
+  const tasks = `${p.to('tasks')}?tab=review` // where a proposal or a held call is decided (Tasks › AI review)
   const scrollTo = (seq: string) => {
     const el = document.getElementById(`run-step-${r.id}-${seq}`)
     if (!el) return
@@ -61,7 +74,7 @@ export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => 
       <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
         <o.icon className={cn('mt-0.5 size-5 shrink-0', o.cls, report.outcome === 'working' && 'animate-spin motion-reduce:animate-none')} aria-hidden />
         <div className="min-w-0 flex-1 space-y-0.5">
-          <h2 id="run-report-title" className="text-sm font-semibold">{o.title}</h2>
+          <h2 id="run-report-title" className="text-sm font-semibold">{reportTitle(report)}</h2>
           <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="run-report-text">{report.outcome === 'nothing' && report.line === 'Nothing changed' ? 'No document changed, and nothing waits for you.' : report.line}</p>
         </div>
         {report.outcome === 'working' && <LiveFacts d={d} onCancel={onCancel} />}
@@ -84,7 +97,7 @@ export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => 
           <Part title="Waits for you" empty="Nothing" testId="run-report-waiting" count={report.waiting.items.length}>
             {report.waiting.items.map((w) => (
               <li key={`${w.kind}/${w.id}`} className="flex min-w-0 items-center gap-1.5">
-                {w.kind === 'run' ? <Workflow className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <Hand className="size-3.5 shrink-0 text-amber-600" aria-hidden />}
+                {w.kind === 'run' ? <Workflow className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <Hand className={cn('size-3.5 shrink-0', TONE_TEXT.warn)} aria-hidden />}
                 {w.conversationId
                   // TES-839: held on its card in the chat; only the person who asked may open the conversation.
                   ? own
@@ -102,7 +115,7 @@ export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => 
               <li key={`${f.kind}/${f.id}`} className="min-w-0">
                 {f.kind === 'step'
                   ? <button type="button" className="block w-full min-w-0 truncate rounded-sm text-left text-xs underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50" onClick={() => scrollTo(f.id)} title={f.error ?? undefined}>
-                      <span className="font-mono">{f.label}</span>{f.error ? <span className="text-muted-foreground">: {f.error}</span> : null}
+                      {(() => { const label = stepLabel({ tool: f.label }); return <span className={cn(label === f.label && 'font-mono')} title={f.label}>{label}</span> })()}{f.error ? <span className="text-muted-foreground">: {f.error}</span> : null}
                     </button>
                   : <Link to={runPath(p.to, f.id)} className="block min-w-0 truncate text-xs underline-offset-4 hover:underline" title={f.error ?? undefined}>Delegated: {f.label}</Link>}
               </li>
@@ -112,8 +125,8 @@ export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => 
       )}
       {report.waiting.items.some((w) => w.kind !== 'run' && !w.conversationId) && (
         <div className="flex flex-wrap items-center gap-2 border-t px-4 py-2.5 sm:px-5">
-          <span className="mr-auto text-xs text-muted-foreground">Proposals and held calls are decided in Tasks.</span>
-          <Button size="sm" variant="outline" asChild><Link to={tasks} data-testid="run-report-tasks">Open Tasks</Link></Button>
+          <span className="mr-auto text-xs text-muted-foreground">They wait in your Inbox, under Needs you.</span>
+          <Button size="sm" variant="outline" asChild><Link to={p.to('inbox')} data-testid="run-report-tasks">Open Needs you</Link></Button>
         </div>
       )}
     </section>
@@ -141,7 +154,7 @@ function LiveFacts({ d, onCancel }: { d: RunDetail; onCancel?: () => void }) {
   return (
     <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto" data-testid="run-live" data-status={r.status}>
       <span className="text-xs text-muted-foreground tabular-nums" role="timer" aria-live="off">{fmtDuration(Math.max(0, now - since))} · {fmtUsd(r.costUsd)}{r.reservedUsd > 0 ? ` of ${fmtUsd(r.reservedUsd)} held` : ''}</span>
-      {approval && <Button size="sm" asChild><Link to={`${p.to('tasks')}?tab=agents`} data-testid="run-open-tasks"><Hand />Open Tasks</Link></Button>}
+      {approval && <Button size="sm" asChild><Link to={p.to('inbox')} data-testid="run-open-tasks"><Hand />Open Needs you</Link></Button>}
       {child && <Button size="sm" variant="outline" asChild><Link to={runPath(p.to, child)} data-testid="run-open-child"><Workflow />Open its run</Link></Button>}
       {onCancel && <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={onCancel} data-testid="run-cancel"><OctagonX />Cancel run</Button>}
     </div>

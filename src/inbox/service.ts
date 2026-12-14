@@ -160,6 +160,9 @@ export function inboxList(app: App, access: Access, q: InboxQuery & { tab?: 'nee
   return { tab, items: items.slice(0, limit), total: items.length, counts }
 }
 
+/** An item is open while it is neither snoozed (until a later time) nor marked done. */
+const isOpen = (s: StateRow | undefined, now: string) => !(s?.snoozed_until && s.snoozed_until > now) && !s?.done_at
+
 function countsOf(all: InboxItem[], state: Map<string, StateRow>, now: string): { open: number; unread: number; snoozed: number } {
   let open = 0, unread = 0, snoozed = 0
   for (const it of all) {
@@ -173,19 +176,30 @@ function countsOf(all: InboxItem[], state: Map<string, StateRow>, now: string): 
 }
 
 /**
- * The counts of the bell and the Tasks badge, from the same lists as the tabs: needs (items waiting for the person, not
- * snoozed), updates (unread updates, not snoozed or done). The Tasks badge shows needs.tasks; the bell needs + updates.
+ * Needs you: the open items that wait for the person (tasks they may decide and comment threads waiting for their
+ * answer), neither snoozed nor done. The one rule behind every "needs you" number: the Needs you tab, the sidebar's
+ * Inbox badge, the bell's Needs you row and My work's banner.
+ */
+function openNeeds(app: App, access: Access, project: Project, state: Map<string, StateRow>, now: string): InboxItem[] {
+  return needsItems(app, access, project).filter((it) => isOpen(state.get(it.id), now))
+}
+
+/**
+ * The Inbox's numbers, each with one rule (the Studio labels say which):
+ *   needs    Needs you: open items waiting for the person's decision or answer (openNeeds); `tasks` and `threads` split it
+ *   updates  unread Updates, neither snoozed nor done: the bell's badge and the Updates tab's count
+ *   snoozed  snoozed items of both tabs
  */
 export function inboxCounts(app: App, access: Access): { needs: number; tasks: number; threads: number; updates: number; snoozed: number } {
   const userId = inboxPerson(access)
   const project = app.project(access.projectId)
   const state = stateOf(app, userId, project.id)
   const now = nowIso()
-  const needs = needsItems(app, access, project).filter((it) => !(state.get(it.id)?.snoozed_until && state.get(it.id)!.snoozed_until! > now))
-  const updates = updateItems(app, access, project, 100)
-  const u = countsOf(updates, state, now)
-  const snoozedNeeds = [...state.values()].filter((s) => s.snoozed_until && s.snoozed_until > now && /^(review|call|step|schedule|aicall|aiprop|aiinstr|thread):/.test(s.item_id)).length
-  return { needs: needs.length, tasks: needs.filter((x) => x.source === 'task').length, threads: needs.filter((x) => x.source === 'thread').length, updates: u.unread, snoozed: u.snoozed + snoozedNeeds }
+  const all = needsItems(app, access, project)
+  const needs = all.filter((it) => isOpen(state.get(it.id), now))
+  const n = countsOf(all, state, now)
+  const u = countsOf(updateItems(app, access, project, 100), state, now)
+  return { needs: needs.length, tasks: needs.filter((x) => x.source === 'task').length, threads: needs.filter((x) => x.source === 'thread').length, updates: u.unread, snoozed: u.snoozed + n.snoozed }
 }
 
 export interface InboxStateInput { ids?: unknown; snoozeUntil?: unknown; done?: unknown; read?: unknown }
@@ -238,14 +252,14 @@ export function setInboxState(app: App, access: Access, b: InboxStateInput): { c
 interface MyItem { id: string; title: string; summary?: string; at: string; path: string; dataset: string; status?: string }
 
 /**
- * My work, in a fixed focus order: what waits for me (a count: the Needs you tab), my drafts with changes not yet
+ * My work, in a fixed focus order: what needs me (a count: the Needs you tab's, openNeeds), my drafts with changes not yet
  * published (edited by me in the last 30 days), my scheduled publishes, my agent runs that are active or failed in the
  * last 7 days, and what I asked others to decide (open tasks I requested).
  */
 export function myWork(app: App, access: Access, project: Project) {
   const userId = inboxPerson(access)
   const me = principalKey(access.principal)
-  const waiting = tasksForMe(app, access).length
+  const waiting = openNeeds(app, access, project, stateOf(app, userId, project.id), nowIso()).length // the Needs you count (openNeeds)
   const schema = app.schemas.get(project.id)
   const locale = project.settings.i18n.defaultLanguage
   const drafts: MyItem[] = []

@@ -8,12 +8,16 @@
 // below, project admins find the agent's Evals (its eval cases and eval runs, components/ai/evals/EvalsView;
 // ?evalRun=<id>, ?fromRun=<run id>). TES-772: the strip starts with what the agent may do in one line; under the strip,
 // "What it did" (AgentActivity: its last 7 days and latest runs with their report line).
-// TES-773: in Autonomy, trust per action (one choice per action, with a line on what it means; "Ask a person first"
-// is the same list as above), and Quiet hours (automatic runs wait until they end). No icon before the title.
+// TES-773: "What this agent may do", one section: the autonomy (the preset), per action its choice and what it comes to
+// (lib/ai-agents.ts actionEffect, the server's order), and the other ask-first entries; then Quiet hours (automatic
+// runs wait until they end). No icon before the title.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, CheckCircle2, ChevronRight, Copy, Eye, FlaskConical, ListTree, Loader2, Lock, Play, RotateCcw, Save, SearchX, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react'
+import { Bot, CheckCircle2, ChevronRight, Copy, Eye, FlaskConical, ListTree, Loader2, Lock, MoreHorizontal, Play, RotateCcw, Save, SearchX, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { ToneBadge, TONE_CLASS, TONE_TEXT } from '@/components/app/ToneBadge'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
@@ -21,13 +25,14 @@ import { agentApi, agentKeys, SPECIAL_TOOLSETS } from '@/lib/agent'
 import { documentTypes } from '@/lib/schema'
 import { ago, browserZone } from '@/lib/time'
 import { DateTimeInput } from '@/components/app/DateTimeInput'
+import { TimeZonePicker } from '@/components/app/filter-bar'
 import { fmtUsd, PERIOD_NOUN, type BudgetPeriod } from '@/lib/ai-governance'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { instructionKeys } from '@/lib/instructions'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import {
-  AUTONOMY_HINT, AUTONOMY_LABEL, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, TRUST_ACTIONS, TRUST_CHOICE_HINT, TRUST_CHOICE_LABEL, aiAgentKeys, customAgentsApi,
-  type AgentInput, type AgentRole, type AgentView, type Autonomy, type TrustChoice, type TrustLevel,
+  AUTONOMY_HINT, AUTONOMY_LABEL, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, TRUST_ACTIONS, TRUST_CHOICE_LABEL, ACTION_OUTCOME_TEXT, actionEffect, aiAgentKeys, customAgentsApi,
+  type ActionEffect, type AgentInput, type AgentRole, type AgentView, type Autonomy, type TrustChoice, type TrustLevel,
 } from '@/lib/ai-agents'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
@@ -246,7 +251,8 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   // TES-713: the toolsets (one name each, as in ?toolsets= and get_project_context); a stored name that is not one is flagged.
   const toolsetOptions: PickOption[] = [...SPECIAL_TOOLSETS, ...(catalog.data?.toolsets ?? [])].map((t) => ({ value: t.name, label: t.title, hint: t.description }))
   const unknownToolsets = catalog.data ? d.toolsets.filter((v) => !toolsetOptions.some((o) => o.value === v)) : []
-  const approvalOptions: PickOption[] = [{ value: 'writes', label: 'Every change' }, ...groups, ...tools]
+  // Policy entries that are no group of the catalog get their words too (a chip shows labels; the id is its tooltip).
+  const approvalOptions: PickOption[] = [{ value: 'writes', label: 'Every change' }, ...(groups.some((g) => g.value === 'admin') ? [] : [{ value: 'admin', label: 'Project administration' }]), ...groups, ...tools]
   const datasetOptions: PickOption[] = p.datasets.map((x) => ({ value: x.name, label: x.name }))
   const typeOptions: PickOption[] = documentTypes(p.schema).map((t) => ({ value: t.name, label: t.title ?? t.name }))
   const disabled = !canWrite
@@ -267,21 +273,29 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
           <Badge variant="secondary" className="font-normal">Custom agent</Badge>
           {agent && <span className="font-mono text-xs text-muted-foreground">{agent.slug}</span>}
           {agent && !agent.enabled && <Badge variant="outline" className="font-normal text-muted-foreground">Off</Badge>}
-          {agent?.paused && <Badge variant="outline" className="border-amber-500/40 font-normal text-amber-700 dark:text-amber-400">Turned off by Separe</Badge>}
+          {agent?.paused && <ToneBadge tone="warn" className="font-normal">Turned off by Separe</ToneBadge>}
         </>}
-        subtitle={agent ? <>Version {agent.version} · created <TimeAgo date={agent.createdAt} /> · updated <TimeAgo date={agent.updatedAt} /></> : 'Its own instructions, tools, role, autonomy and budget.'}
+        subtitle={agent ? <span className="whitespace-nowrap">Version {agent.version} · created <TimeAgo date={agent.createdAt} /> · updated <TimeAgo date={agent.updatedAt} /></span> : 'Its own instructions, tools, role, autonomy and budget.'}
         actions={agent && <>
           <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'calls')}?show=runs&agent=${encodeURIComponent(agent.slug)}`} data-testid="agent-runs"><ListTree />Runs</Link></Button>
           {p.can('admin') && <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'instructions', 'prompt')}?surface=agent_run&agent=${encodeURIComponent(agent.slug)}`} data-testid="agent-preview-prompt"><Eye />Preview prompt</Link></Button>}
           <Button size="sm" variant="outline" onClick={() => setRunning(true)} disabled={!agent.enabled || dirty} title={!agent.enabled ? 'Turn the agent on to run it' : dirty ? 'Save your changes first' : undefined} data-testid="agent-run"><Play />Run</Button>
-          {canWrite && <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={remove} data-testid="agent-delete"><Trash2 />Delete</Button>}
+          {canWrite && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button size="icon-sm" variant="outline" aria-label="More actions" data-testid="agent-more"><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem variant="destructive" onSelect={remove} data-testid="agent-delete"><Trash2 />Delete agent…</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </>} />
 
       {agent?.paused && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm" role="status" data-testid="agent-paused">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
-          <div className="space-y-0.5"><p className="font-medium">Separe turned this agent off {ago(agent.paused.at)}</p><p className="text-muted-foreground">{agent.paused.message}. An agent never does more than the person who set it up; turning it on again makes you its owner.</p></div>
-        </div>
+        <Alert variant="warn" role="status" data-testid="agent-paused">
+          <TriangleAlert aria-hidden />
+          <AlertTitle>Separe turned this agent off {ago(agent.paused.at)}</AlertTitle>
+          <AlertDescription>{agent.paused.message}. An agent never does more than the person who set it up; turning it on again makes you its owner.</AlertDescription>
+        </Alert>
       )}
 
       {agent && <StatusStrip agent={agent} />}
@@ -372,8 +386,8 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
                 </p>
               )}
               {!!agent?.toolList?.leftOut.length && (
-                <div className="flex min-w-0 items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs" role="status" data-testid="agent-tools-left-out">
-                  <TriangleAlert className="mt-px size-3.5 shrink-0 text-amber-600" aria-hidden />
+                <div className={cn("flex min-w-0 items-start gap-2 rounded-lg border px-3 py-2 text-xs", TONE_CLASS.warn)} role="status" data-testid="agent-tools-left-out">
+                  <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
                   <div className="min-w-0 space-y-0.5">
                     <p className="font-medium">{agent.toolList.leftOut.length} {agent.toolList.leftOut.length === 1 ? 'tool is' : 'tools are'} left out: a run is offered at most {agent.toolList.max} tools, cut by name</p>
                     <p className="break-words text-muted-foreground">{agent.toolList.leftOut.join(', ')}. Remove a toolset or never allow tools it does not need.</p>
@@ -397,7 +411,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
           </div>
         </SectionCard>
 
-        <SectionCard title="Autonomy" description="How far it goes without a person. Deleting, people, tokens, agents, settings and AI setup always wait for a person.">
+        <SectionCard title="What this agent may do" description="Deleting, people, tokens, agents, settings and AI setup always wait for a person, whatever you set here.">
           <div className="grid gap-5">
             <RadioGroup value={d.autonomy} onValueChange={(v) => set({ autonomy: v as Autonomy })} disabled={disabled} className="grid gap-2 sm:grid-cols-3" aria-label="Autonomy">
               {(['suggest', 'approve', 'auto'] as const).map((a) => (
@@ -406,12 +420,13 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
               ))}
             </RadioGroup>
             {err('autonomy') && <p className="text-xs text-destructive" data-testid="agent-error-autonomy">{err('autonomy')}</p>}
-            <div className="grid gap-1.5">
-              <Label htmlFor={fid('approval')}>Ask a person first</Label>
-              <MultiPicker id={fid('approval')} label="Ask a person first" values={d.requireApproval} options={approvalOptions} onChange={(v) => set({ requireApproval: v })} placeholder="Add a tool or group" free disabled={disabled || d.autonomy === 'suggest'} />
-              <p className="text-xs text-muted-foreground">{d.autonomy === 'suggest' ? 'With Suggest, every change waits as a proposal unless an action below says otherwise.' : 'Calls to these wait in Tasks until a person approves them, also with Auto. The policy of whoever starts a run applies too.'}</p>
-            </div>
             <TrustPerAction d={d} set={set} disabled={disabled} fid={fid} error={err('trust')} />
+            <div className="grid gap-1.5">
+              <Label htmlFor={fid('approval')}>Also ask a person first</Label>
+              <MultiPicker id={fid('approval')} label="Also ask a person first" values={d.requireApproval.filter((x) => !TRUST_ACTIONS.some((a) => a.entry === x))} options={approvalOptions.filter((o) => !TRUST_ACTIONS.some((a) => a.entry === o.value))}
+                onChange={(v) => set({ requireApproval: [...d.requireApproval.filter((x) => TRUST_ACTIONS.some((a) => a.entry === x)), ...v] })} placeholder="Add a tool or group" free disabled={disabled} />
+              <p className="text-xs text-muted-foreground">Tools and groups beyond the actions above. Their calls wait for a person, also with Auto. “Every change” covers the four actions too. The ask-first list of whoever starts a run adds to it.</p>
+            </div>
           </div>
         </SectionCard>
 
@@ -431,7 +446,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
                 <DateTimeInput kind="time" id={fid('quiet-to')} value={d.quietTo} disabled={disabled} onChange={(v) => set({ quietTo: v })} className="w-full" timeClassName="w-full" data-testid="agent-quiet-to" />
               </Field>
               <Field id={fid('quiet-tz')} label="Time zone" error={err('quietHours')}>
-                <Input id={fid('quiet-tz')} value={d.quietTz} disabled={disabled} onChange={(e) => set({ quietTz: e.target.value })} className="font-mono text-[13px]" placeholder="Europe/Bratislava" data-testid="agent-quiet-tz" />
+                <TimeZonePicker id={fid('quiet-tz')} value={d.quietTz} disabled={disabled} onChange={(z) => set({ quietTz: z })} size="default" testId="agent-quiet-tz" />
               </Field>
             </div>
           ) : <p className="text-sm text-muted-foreground">Off: automatic runs start whenever they are due.</p>}
@@ -487,9 +502,9 @@ function StatusStrip({ agent: a }: { agent: AgentView }) {
             <p className="mt-1 text-xs text-muted-foreground tabular-nums">{s.runs} run{s.runs === 1 ? '' : 's'} {PERIOD_NOUN[s.period]}{s.reservedUsd > 0 ? ` · ${fmtUsd(s.reservedUsd)} held by active runs` : ''}</p>
           </> : <span className="text-muted-foreground">The project’s budget only</span>}
         </Cell>
-        <Cell label="State">{a.paused ? <span className="text-amber-700 dark:text-amber-400">Turned off by Separe</span> : a.enabled ? <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="size-3.5" aria-hidden />On</span> : 'Off'}</Cell>
+        <Cell label="State">{a.paused ? <span className={TONE_TEXT.warn}>Turned off by Separe</span> : a.enabled ? <span className={cn("inline-flex items-center gap-1", TONE_TEXT.ok)}><CheckCircle2 className="size-3.5" aria-hidden />On</span> : 'Off'}</Cell>
         <Cell label="Owner">{a.owner ? a.owner.label : <span className="text-muted-foreground">None</span>}</Cell>
-        <Cell label="Acts as">{a.credential ? a.credential.label : <span className="flex items-center gap-1 text-amber-700 dark:text-amber-400"><ShieldAlert className="size-3.5 shrink-0" aria-hidden />No credential: save to make one</span>}</Cell>
+        <Cell label="Acts as">{a.credential ? a.credential.label : <span className={cn("flex items-center gap-1", TONE_TEXT.warn)}><ShieldAlert className="size-3.5 shrink-0" aria-hidden />No credential: save to make one</span>}</Cell>
       </dl>
       <dl className="grid gap-x-6 gap-y-1 border-t bg-muted/30 px-4 py-2 sm:grid-cols-2" aria-label="Technical ids">
         {a.credential && <IdRow label="Credential" value={a.credential.id} />}
@@ -536,7 +551,7 @@ function CheckLine({ check, reqKey, local, shownLocal, refused, serverField, cre
       </p>
     )
   }
-  if (check.state === 'ok' && check.key === reqKey) return <p className={cn(box, 'text-emerald-700 dark:text-emerald-400')} data-testid="agent-check" data-state="ok"><CheckCircle2 className="mt-px size-3.5 shrink-0" aria-hidden />{creating ? 'Checked: ready to create' : 'Checked: ready to save'}</p>
+  if (check.state === 'ok' && check.key === reqKey) return <p className={cn(box, TONE_TEXT.ok)} data-testid="agent-check" data-state="ok"><CheckCircle2 className="mt-px size-3.5 shrink-0" aria-hidden />{creating ? 'Checked: ready to create' : 'Checked: ready to save'}</p>
   return <p className={cn(box, 'text-muted-foreground')} data-testid="agent-check" data-state="checking" role="status"><Loader2 className="mt-px size-3.5 shrink-0 animate-spin" aria-hidden />Checking with a dry run…</p>
 }
 
@@ -559,15 +574,16 @@ function Choice({ id, value, checked, title, hint, disabled, reason, testId }: {
       <span className="min-w-0 space-y-0.5">
         <span className="block text-sm font-medium">{title}</span>
         <span className="block text-xs text-muted-foreground">{hint}</span>
-        {reason && <span className="block text-xs text-amber-700 dark:text-amber-400">{reason}</span>}
+        {reason && <span className={cn("block text-xs", TONE_TEXT.warn)}>{reason}</span>}
       </span>
     </label>
   )
 }
 
 /**
- * TES-773: trust per action. One choice per action: as the autonomy says, ask a person first (the list above), propose,
- * act and notify, or act silently. The fixed floor (deleting, people, tokens, agents, settings, AI setup) always waits.
+ * TES-773: per action, the choice (as the autonomy says, ask a person first, propose, act and notify, act silently) and
+ * what it comes to, with the setting that decides when it is not the choice itself (actionEffect: the server's order).
+ * A wider ask-first entry (Every change, a group) decides for the action, so its choice is read-only until it goes.
  */
 function TrustPerAction({ d, set, disabled, fid, error }: { d: Draft; set: (patch: Partial<Draft>) => void; disabled: boolean; fid: (x: string) => string; error?: string }) {
   const choiceOf = (entry: string): TrustChoice => (d.requireApproval.includes(entry) ? 'ask' : d.trust[entry] ?? 'default')
@@ -580,20 +596,27 @@ function TrustPerAction({ d, set, disabled, fid, error }: { d: Draft; set: (patc
     set({ trust, requireApproval })
   }
   const others = Object.keys(d.trust).filter((k) => !TRUST_ACTIONS.some((a) => a.entry === k))
+  const by = (e: ActionEffect): string | null => e.by === 'role' ? `Its role (${d.role ? ROLE_LABEL[d.role] : 'none'}) decides.`
+    : e.by === 'deny' ? `Never allow lists ${e.via}.`
+    : e.by === 'autonomy' && e.outcome === 'propose' ? 'Suggest decides: set the action to act to let it act.'
+    : e.via ? `Also ask a person first lists ${e.via === 'writes' ? 'Every change' : e.via}.` : null
   return (
     <fieldset className="grid gap-2" data-testid="agent-trust">
-      <legend className="mb-1 text-sm font-medium">Trust per action</legend>
-      <p className="-mt-1 mb-1 text-xs text-muted-foreground">How it handles each kind of change. Deleting, people, tokens, agents, settings and AI setup always wait for a person.</p>
+      <legend className="mb-1 text-sm font-medium">Per action</legend>
+      <p className="-mt-1 mb-1 text-xs text-muted-foreground">What wins, in order: its role and Never allow, then Suggest (unless the action is set to act), then ask a person first, then the action&apos;s choice.</p>
       <ul className="divide-y rounded-lg border">
         {TRUST_ACTIONS.map((a) => {
           const c = choiceOf(a.entry)
+          const effect = actionEffect({ role: d.role, autonomy: d.autonomy, requireApproval: d.requireApproval, trust: d.trust, deny: d.deny }, a.entry)
+          const why = by(effect)
+          const locked = !!effect.via && effect.by === 'ask'
           return (
-            <li key={a.entry} className="grid items-center gap-x-4 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_14rem]" data-testid="agent-trust-row" data-entry={a.entry} data-choice={c}>
+            <li key={a.entry} className="grid items-center gap-x-4 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_14rem]" data-testid="agent-trust-row" data-entry={a.entry} data-choice={c} data-outcome={effect.outcome}>
               <div className="min-w-0">
                 <Label htmlFor={fid(`trust-${a.entry}`)} className="text-sm font-medium">{a.label}</Label>
-                <p className="text-xs text-muted-foreground">{TRUST_CHOICE_HINT[c]}</p>
+                <p className="text-xs text-muted-foreground" data-testid="agent-trust-effect">{ACTION_OUTCOME_TEXT[effect.outcome]}{why && <> <span className="text-foreground/80">{why}</span></>}</p>
               </div>
-              <Select value={c} onValueChange={(v) => pick(a.entry, v as TrustChoice)} disabled={disabled}>
+              <Select value={c} onValueChange={(v) => pick(a.entry, v as TrustChoice)} disabled={disabled || locked}>
                 <SelectTrigger id={fid(`trust-${a.entry}`)} className="w-full" data-testid={`agent-trust-${a.entry}`}><SelectValue /></SelectTrigger>
                 <SelectContent position="popper">
                   {(['default', 'ask', 'propose', 'notify', 'silent'] as const).map((x) => <SelectItem key={x} value={x}>{TRUST_CHOICE_LABEL[x]}</SelectItem>)}

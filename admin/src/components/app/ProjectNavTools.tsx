@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils'
 export interface NavToolEntry {
   key: string; href: string; label: string; icon: ComponentType<{ className?: string }>; active: boolean; badge: number
   section?: unknown
-  /** A count a person does not act on (every tool but Tasks): a quiet number in the Calm style, a pill in Classic (CSS, data-quiet-count). */
+  /** A count a person does not act on (every tool but the Inbox): a quiet number in the Calm style, a pill in Classic (CSS, data-quiet-count). */
   quiet?: boolean
   /** Words the More search also matches (the tool's hint). */
   hint?: string
@@ -49,7 +49,7 @@ export function ProjectNavTools({ collapsed, dashboard, tools, renderItem, onNav
   const actions = usePinActions(p)
   const keep = roleDefaults({ admin: p.perms.has('admin'), can: p.can })
   const byKey = new Map(tools.map((t) => [t.key, t]))
-  const kept = keep.map((k) => byKey.get(k)).filter((x): x is NavToolEntry => !!x).map((t) => ({ ...t, quiet: t.key !== 'tasks' }))
+  const kept = keep.map((k) => byKey.get(k)).filter((x): x is NavToolEntry => !!x).map((t) => ({ ...t, quiet: t.key !== 'inbox' }))
   const hidden = tools.filter((t) => !keep.includes(t.key))
 
   // A pin opens where its target lives; a tool pin is the tool's entry (unavailable when the tool is not open to you).
@@ -62,7 +62,7 @@ export function ProjectNavTools({ collapsed, dashboard, tools, renderItem, onNav
     const available = x.available && !!href && (!tool || !!entry)
     const icon = entry?.icon ?? (x.kind === 'tool' ? PinIcon : KIND_ICON[x.kind])
     const active = !!href && !entry && (loc.pathname + loc.search === href || (x.kind !== 'view' && loc.pathname.startsWith(href.split('?')[0] + '/')))
-    return { pin: x, available, entry: { key: `pin:${x.id}`, href, label: entry && !x.label.includes('/') ? x.label === tool ? entry.label : x.label : x.label, icon, active: entry ? entry.active : active, badge: entry?.badge ?? 0, quiet: entry?.key !== 'tasks' } as NavToolEntry }
+    return { pin: x, available, entry: { key: `pin:${x.id}`, href, label: entry && !x.label.includes('/') ? x.label === tool ? entry.label : x.label : x.label, icon, active: entry ? entry.active : active, badge: entry?.badge ?? 0, quiet: entry?.key !== 'inbox' } as NavToolEntry }
   })
   const shownPins = pinned.filter((x) => x.available)
   const list = (entries: ReactNode[], label?: string) => <ul className={cn('flex flex-col gap-0.5', collapsed && 'items-center')} aria-label={label}>{entries}</ul>

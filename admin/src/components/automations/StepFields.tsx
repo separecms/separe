@@ -2,23 +2,19 @@
 // an approval (roles and people), the approval's own form (a field list or JSON Schema), and the event a waitFor step
 // waits for (the trigger forms, reused). SchemaFields renders them in place of the generic field (FormCtx.fields).
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronsUpDown, Plus, Trash2, UserRound, X } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { WAIT_EVENT_TYPES, type TriggerTypeMeta } from '@/lib/automations'
 import { useAgentList } from '@/lib/ai-agents'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { cn } from '@/lib/utils'
 import { JsonValue, SchemaFields, fieldDomId, type CustomField, type JsonSchema } from './SchemaForm'
 import { schemaPaths, type Completion } from './graph'
-import { useProjectRoles, useProjectMembers } from '@/lib/queries'
+import { RolesPeoplePicker, type Assignees } from '@/components/app/scope-pickers'
 
 const issuesAt = (issues: { path: string; message: string; level: string; hint?: string }[] | undefined, path: string) =>
   (issues ?? []).filter((i) => i.path === path || i.path.startsWith(path + '.') || i.path.startsWith(path + '['))
@@ -72,8 +68,6 @@ function FieldShell({ path, id, label, description, issues, children, required }
 
 // ---------------------------------------------------------------- approval: who decides
 
-const BUILTIN_ROLES = [{ id: 'owner', label: 'Owners' }, { id: 'admin', label: 'Admins' }, { id: 'editor', label: 'Editors' }, { id: 'viewer', label: 'Viewers' }]
-type Assignees = { roles?: string[]; users?: string[] }
 
 export const AssigneesField: CustomField = ({ name, value, onChange, ctx, required }) => {
   const path = `${ctx.pathPrefix}.${name}`
@@ -88,81 +82,6 @@ export const AssigneesField: CustomField = ({ name, value, onChange, ctx, requir
   )
 }
 
-/** Project roles (built-in and custom) as toggles plus members from a searchable list: { roles?, users? }. */
-export function RolesPeoplePicker({ id, value, onChange, disabled }: { id: string; value: Assignees; onChange: (v: Assignees | undefined) => void; disabled?: boolean }) {
-  const p = useProject()
-  const v = value
-  const ctx = { disabled }
-  const roles = v.roles ?? []
-  const users = v.users ?? []
-  const members = useProjectMembers(p.pid)
-  const custom = useProjectRoles(p.pid)
-  const roleOptions = [...BUILTIN_ROLES, ...(custom.data?.roles ?? []).map((r) => ({ id: r.name, label: r.name })) /* custom roles are matched by name */]
-  const [open, setOpen] = useState(false)
-  const set = (next: Assignees) => {
-    const out: Assignees = {}
-    if (next.roles?.length) out.roles = next.roles
-    if (next.users?.length) out.users = next.users
-    onChange(Object.keys(out).length ? out : undefined)
-  }
-  const memberName = (uid: string) => { const m = members.data?.find((x) => x.id === uid); return m?.name || m?.email || uid }
-  return (
-      <div className="space-y-3 rounded-md border p-3">
-        <div className="space-y-1.5">
-          <p className="text-xs font-medium text-muted-foreground" id={`${id}-roles`}>Roles</p>
-          <div role="group" aria-labelledby={`${id}-roles`} className="flex flex-wrap gap-1.5">
-            {roleOptions.map((r, i) => {
-              const on = roles.includes(r.id)
-              return <Button key={r.id} id={i === 0 ? id : undefined} type="button" size="xs" variant={on ? 'secondary' : 'outline'} aria-pressed={on} disabled={ctx.disabled}
-                className={cn('font-normal', on && 'border border-primary/30')} onClick={() => set({ ...v, roles: on ? roles.filter((x) => x !== r.id) : [...roles, r.id] })} data-role={r.id}>
-                {on && <Check className="size-3" />}{r.label}</Button>
-            })}
-            {roles.filter((r) => !roleOptions.some((o) => o.id === r)).map((r) => (
-              <Badge key={r} variant="secondary" className="gap-1 font-normal">{r}<button type="button" className="rounded-sm p-0.5 hover:bg-foreground/10" aria-label={`Remove role ${r}`} onClick={() => set({ ...v, roles: roles.filter((x) => x !== r) })}><X className="size-3" /></button></Badge>
-            ))}
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <p className="text-xs font-medium text-muted-foreground">People</p>
-          {users.length > 0 && (
-            <ul className="flex flex-wrap gap-1.5" aria-label="People who may decide">
-              {users.map((u) => (
-                <li key={u}><Badge variant="secondary" className="gap-1 pr-0.5 font-normal"><UserRound className="size-3" />{memberName(u)}
-                  <button type="button" disabled={ctx.disabled} className="rounded-sm p-0.5 hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" aria-label={`Remove ${memberName(u)}`} onClick={() => set({ ...v, users: users.filter((x) => x !== u) })}><X className="size-3" /></button>
-                </Badge></li>
-              ))}
-            </ul>
-          )}
-          <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-              <Button type="button" variant="outline" size="sm" className="w-full justify-between font-normal" disabled={ctx.disabled} aria-label="Add a person" data-testid="assignee-people">
-                <span className="text-muted-foreground">{members.isLoading ? 'Loading members…' : 'Add a person'}</span><ChevronsUpDown className="opacity-50" />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-[min(20rem,calc(100vw-2rem))] p-0" align="start">
-              <Command>
-                <CommandInput placeholder="Search members" />
-                <CommandList className="max-h-60">
-                  <CommandEmpty>{members.error ? 'Members are not available to you.' : 'No member matches.'}</CommandEmpty>
-                  <CommandGroup>
-                    {(members.data ?? []).map((m) => {
-                      const on = users.includes(m.id)
-                      return (
-                        <CommandItem key={m.id} value={`${m.name ?? ''} ${m.email ?? ''} ${m.id}`} onSelect={() => set({ ...v, users: on ? users.filter((x) => x !== m.id) : [...users, m.id] })}>
-                          <Check className={cn('size-4', on ? 'opacity-100' : 'opacity-0')} />
-                          <span className="min-w-0 flex-1"><span className="block truncate">{m.name || m.email}</span>{m.name && m.email && <span className="block truncate text-xs text-muted-foreground">{m.email}</span>}</span>
-                        </CommandItem>
-                      )
-                    })}
-                  </CommandGroup>
-                </CommandList>
-              </Command>
-            </PopoverContent>
-          </Popover>
-        </div>
-      </div>
-  )
-}
 
 // ---------------------------------------------------------------- approval: the form asked when deciding
 

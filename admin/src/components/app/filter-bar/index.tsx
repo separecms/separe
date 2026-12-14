@@ -430,13 +430,14 @@ export function PeriodPicker({ value: f, ranges, onChange, note, anyTime, compac
   )
 }
 
-export function TimeZonePicker({ value, onChange }: { value: string; onChange: (tz: string) => void }) {
+/** A searchable time zone (every IANA zone the browser knows); `id` lets a form label point at it. */
+export function TimeZonePicker({ value, onChange, id, disabled, size = 'sm', testId }: { value: string; onChange: (tz: string) => void; id?: string; disabled?: boolean; size?: 'sm' | 'default'; testId?: string }) {
   const [open, setOpen] = useState(false)
   const zones = useMemo(() => (open ? allZones() : []), [open])
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm" role="combobox" aria-expanded={open} aria-label="Time zone" className="w-full min-w-0 justify-between font-normal">
+        <Button type="button" variant="outline" size={size} role="combobox" aria-expanded={open} aria-label={id ? undefined : 'Time zone'} id={id} disabled={disabled} data-testid={testId} data-value={value} className="w-full min-w-0 justify-between font-normal">
           <span className="flex min-w-0 items-center gap-1.5"><Globe2 className="opacity-60" /><span className="truncate">{value}</span><span className="text-xs text-muted-foreground">{tzShort(value)}</span></span>
           <ChevronsUpDown className="opacity-50" />
         </Button>

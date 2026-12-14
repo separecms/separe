@@ -77,7 +77,7 @@ test("an editor's sidebar: Dashboard, Content, Media, Tasks, the pins and a sear
     await clearPins(page)
     await page.goto(studio('/dashboard'))
     const tools = page.getByTestId('nav-tools')
-    await expect(tools.locator('[data-nav]')).toHaveText([/^Dashboard/, /^Content/, /^Media/, /^Tasks/, /^More/])
+    await expect(tools.locator('[data-nav]')).toHaveText([/^Dashboard/, /^Content/, /^Media/, /^Inbox/, /^More/])
     // Only Tasks is a pill; other counts are quiet numbers in More.
     await page.getByTestId('nav-more').click()
     const more = page.getByTestId('nav-more-popover')
@@ -144,7 +144,7 @@ test('TES-822: the Calm look has the same sidebar and pin entries', async ({ bro
   try {
     await page.goto(studio('/content'))
     await expect(page.locator('html')).toHaveAttribute('data-calm', '')
-    await expect(page.getByTestId('nav-tools').locator('[data-nav]')).toHaveText([/^Dashboard/, /^Content/, /^Media/, /^Tasks/, /^More/])
+    await expect(page.getByTestId('nav-tools').locator('[data-nav]')).toHaveText([/^Dashboard/, /^Content/, /^Media/, /^Inbox/, /^More/])
     const row = page.locator('[data-desk-item][data-opens="documents"]').first()
     await row.hover()
     await expect(row.locator('xpath=..').getByTestId('structure-item-menu')).toBeVisible()

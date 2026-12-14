@@ -24,7 +24,7 @@ const INSTANCE_ONLY = /^(instance|instance_token|backups\.|firewall\.|database\.
 export function actionCatalog(level: Level) {
   const describe = (a: string) => {
     const [ns, verb] = a.split('.')
-    if ((ns === 'document' || ns === 'asset') && (CONTENT_VERBS as readonly string[]).includes(verb)) return contentSummary({ action: a, label: null, type: null, id: null, n: 2 }).replace(/\s+/g, ' ').trim()
+    if ((ns === 'document' || ns === 'asset') && (CONTENT_VERBS as readonly string[]).includes(verb)) return contentSummary({ action: a, label: null, type: null, id: null, n: 1 }).replace(/\s+/g, ' ').trim()
     return CONTRACT[a] ?? eventSummary(a, {}, {})
   }
   const all = new Set<string>([...ACTION_TYPES, ...Object.keys(CONTRACT), ...CONTENT_VERBS.filter((v) => v !== 'bulk').map((v) => `document.${v}`), ...['uploaded', 'replaced', 'deleted', 'restored'].map((v) => `asset.${v}`)])

@@ -2,7 +2,7 @@
 // palette all read these lists, so a screen added here is reachable by mouse, keyboard and search at once.
 // 0.17 (simplify the Sanity way): a tool appears in the sidebar only when it is used. Content, Media, Releases and Trash
 // are always there (for people who may open them); Submissions, Presentation, Translations and Tasks appear when the
-// project has forms the person may read, a preview, several languages or something waiting. A tool of an optional
+// project has forms the person may read, a preview or several languages. A tool of an optional
 // module (src/modules.ts) appears only while the module is on. Everything the person may open stays in ⌘K.
 // 2026-11-16 (owner): the tools sit in sections (lib/nav-sections.ts): Content, Work, Insights, Developer.
 import { BarChart3, Bell, BookMarked, BrickWallShield, CalendarDays, Database, FileStack, History, Image, Inbox, KeyRound, Languages, Layers, Layers2, LayoutDashboard,
@@ -12,7 +12,7 @@ import type { ModuleName } from './types'
 import { formTypes } from './forms'
 import type { NavSectionId } from './nav-sections'
 
-/** What the sidebar knows besides the project: how many things wait for this person (Tasks). */
+/** What the sidebar knows besides the project: how many things need this person (the Inbox's Needs you count). */
 export interface NavState { waiting: number }
 
 export interface NavItem {
@@ -51,9 +51,10 @@ export const PROJECT_NAV: NavItem[] = [
   { id: 'notes', label: 'Notes', icon: NotebookPen, section: 'work', perm: 'content:read', module: 'notes', hint: 'Team notes in notebooks: personal or shared, linked to documents, with subscribers, reminders and a discussion' },
   // TES-763: knowledge bases (the knowledge module): the outline of each base, entries whose sources changed, the bases.
   { id: 'knowledge', label: 'Knowledge', icon: BookMarked, section: 'work', perm: 'content:read', module: 'knowledge', hint: 'Knowledge bases: one entry per topic, the outline agents read first, entries whose sources changed' },
-  { id: 'tasks', label: 'Tasks', icon: ListChecks, section: 'work', when: (_p, s) => s.waiting > 0, hint: 'Approvals and reviews waiting for you' },
-  // TES-771: the person's one Inbox (Needs you, Updates, My work); the bell in the top bar opens it, ⌘K finds it.
-  { id: 'inbox', label: 'Inbox', icon: Bell, section: 'work', when: () => false, hint: 'What waits for your decision, your notifications and your work in flight' },
+  // TES-771: the person's one Inbox (Needs you, Updates, My work), the starting point: in every role's sidebar with the
+  // Needs you count; the bell in the top bar opens it too. Tasks is the project's full list (More, ⌘K, the Inbox's header).
+  { id: 'inbox', label: 'Inbox', icon: Bell, section: 'work', hint: 'What needs your decision, your notifications and your work in flight' },
+  { id: 'tasks', label: 'Tasks', icon: ListChecks, section: 'work', hint: 'Every task of the project: AI review, agent drafts, requests, automation approvals and failed schedules' },
   // TES-585: the project's discussions (the discussions module), a forum for the team; the badge is the unread count.
   { id: 'discussions', label: 'Discussions', icon: MessagesSquare, section: 'work', perm: 'discussions:read', module: 'discussions', hint: 'Talk with your team: announcements, questions and ideas, with replies, mentions and files' },
   { id: 'automations', label: 'Automations', icon: Workflow, section: 'work', perm: 'automations:read', module: 'automations', hint: 'Run steps when content changes' },

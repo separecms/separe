@@ -159,10 +159,10 @@ test.describe('sidebar', () => {
   test('Dashboard, the role\'s tools, More, then Settings; More lists the other tools by section', async ({ page }) => {
     await page.goto(studio('/content'))
     const nav = await projectNav(page)
-    // An admin's tools (TES-779): Content, Media, Releases, Tasks (while something waits), Activity.
+    // An admin's tools (TES-779): Content, Media, Releases, Inbox, Activity.
     const rows = await rowsOf(nav)
     expect(rows[0]).toBe('dashboard')
-    expect(rows.filter((x) => x !== 'tasks')).toEqual(['dashboard', 'content', 'media', 'releases', 'activity', 'more'])
+    expect(rows).toEqual(['dashboard', 'content', 'media', 'releases', 'inbox', 'activity', 'more'])
     await expect(nav.locator('[data-nav="settings"]')).toBeVisible()
     await expect(nav.locator('[data-nav-section]')).toHaveCount(0)
     await expect(nav.getByRole('link', { name: 'Agent guide' })).toHaveCount(0)
@@ -220,7 +220,7 @@ test.describe('sidebar', () => {
     test.skip(isPhone(page), 'the sidebar collapses on desktop only')
     await page.goto(studio('/content'))
     const nav = page.getByRole('navigation', { name: 'Project' }).first()
-    const tools = async () => (await rowsOf(nav)).filter((x) => x !== 'tasks') // Tasks shows while something waits
+    const tools = async () => rowsOf(nav)
     const open = await tools()
     await page.getByRole('button', { name: 'Collapse sidebar' }).click()
     await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
@@ -230,7 +230,7 @@ test.describe('sidebar', () => {
     await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible()
   })
 
-  test('an editor\'s sidebar: Content, Media and More; Insights in More holds only SEO (no Analytics or Activity)', async ({ page }) => {
+  test('an editor\'s sidebar: Content, Media, Inbox and More; Insights in More holds only SEO (no Analytics or Activity)', async ({ page }) => {
     await page.route((u) => u.pathname === `/v1/projects/${PID}`, async (route) => {
       if (route.request().method() !== 'GET') return route.fallback()
       const res = await route.fetch()
@@ -239,7 +239,7 @@ test.describe('sidebar', () => {
     })
     await page.goto(studio('/content'))
     const nav = await projectNav(page)
-    expect((await rowsOf(nav)).filter((x) => x !== 'tasks')).toEqual(['dashboard', 'content', 'media', 'more'])
+    expect(await rowsOf(nav)).toEqual(['dashboard', 'content', 'media', 'inbox', 'more'])
     const more = await openMore(page)
     const insights = more.getByRole('group', { name: 'Insights', exact: true })
     await expect(insights.getByRole('link', { name: 'SEO', exact: true })).toBeVisible() // plugin tools loaded

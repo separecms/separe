@@ -1,7 +1,7 @@
 // TES-779, TES-822: the rules of the Studio's navigation that need no React. The project sidebar: a person sees
 // Dashboard, the tools of their role, their pins and "More" (every other tool, searchable, with a pin button); Settings
 // sits at the bottom. Everything stays in ⌘K. The defaults are fixed by permissions (no admin setting): an editor gets
-// Content, Media and Tasks; a developer (schema:write) also Schema and Query; an admin Content, Media, Releases, Tasks
+// Content, Media and Inbox; a developer (schema:write) also Schema and Query; an admin Content, Media, Releases, Inbox
 // and Activity. The usual rules still apply inside a set (permissions, modules), which ProjectNav checks with
 // lib/nav.ts. Pins are stored on the server (kind `pin` of the saved views, src/views/pins.ts); this file maps their
 // targets to Studio paths. Also the word search of the settings and Server admin navigations. No imports: node's test
@@ -9,9 +9,9 @@
 
 /** The tool ids a role sees in the sidebar, in order (Dashboard above them and Settings below are always there). */
 export function roleDefaults(who: { admin: boolean; can: (perm: string) => boolean }): string[] {
-  if (who.admin) return ['content', 'media', 'releases', 'tasks', 'activity']
-  if (who.can('schema:write')) return ['content', 'media', 'tasks', 'schema', 'query']
-  return ['content', 'media', 'tasks']
+  if (who.admin) return ['content', 'media', 'releases', 'inbox', 'activity']
+  if (who.can('schema:write')) return ['content', 'media', 'inbox', 'schema', 'query']
+  return ['content', 'media', 'inbox']
 }
 
 /** At most this many pins per person and project (src/views/pins.ts PIN_LIMIT). */
