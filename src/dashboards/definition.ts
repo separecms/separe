@@ -45,6 +45,18 @@ export const MAIN_TAB = 'main'
 export function tabsOf(layout: DashboardLayout): DashboardTab[] {
   return 'tabs' in layout ? layout.tabs : [{ key: MAIN_TAB, sections: layout.sections }]
 }
+/**
+ * TES-817: a plain dashboard read as one tab is keyed "main", and its default section may be "main" too. When it
+ * becomes the first of several tabs it needs a key of its own (keys are unique across the definition): "overview",
+ * else "overview-2", ….
+ */
+export function ownTabKey(tab: DashboardTab, others: Iterable<string> = []): string {
+  const used = new Set([...others, ...tab.sections.flatMap((s) => [s.key, ...s.widgets.map((w) => w.key)])])
+  if (!used.has(tab.key)) return tab.key
+  let key = 'overview'
+  for (let i = 2; used.has(key); i++) key = `overview-${i}`
+  return key
+}
 /** The layout of a list of tabs: one tab without a title or roles is stored as `{ sections }` (as before tabs). */
 export function layoutOf(tabs: DashboardTab[]): DashboardLayout {
   return tabs.length === 1 && !tabs[0].title && !tabs[0].roles?.length ? { sections: tabs[0].sections } : { tabs }

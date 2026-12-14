@@ -114,6 +114,14 @@ test('a template goes to a tab: append into one, a new key adds a tab with the t
   assert.equal(forbidden.status, 403)
 })
 
+test('a plain dashboard whose section is "main" takes a new tab: the first becomes Overview with a key of its own', async () => {
+  assert.equal((await call('PUT', D, { body: { sections: [{ key: 'main', widgets: [{ widget: 'tasks', width: 6 }] }] } })).status, 200)
+  const r = await call('POST', `${P}/templates/default/apply`, { body: { tab: 'extra' } })
+  assert.equal(r.status, 200, r.text)
+  assert.deepEqual(r.json.definition.tabs.map((t: { key: string; title: string }) => [t.key, t.title]), [['overview', 'Overview'], ['extra', 'Default']])
+  assert.equal(r.json.definition.tabs[0].sections[0].key, 'main')
+})
+
 test('denials: an editor cannot save tabs; anonymous cannot read the dashboard', async () => {
   assert.equal((await call('PUT', D, { ...as(editor), body: TABS })).status, 403)
   assert.equal((await call('GET', P, { anonymous: true })).status, 401)

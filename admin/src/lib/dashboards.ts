@@ -82,6 +82,14 @@ export interface DefinitionTab { key: string; title?: string; roles?: string[]; 
 export type DashboardLayout = DashboardDefinition | { tabs: DefinitionTab[] }
 export const MAIN_TAB = 'main'
 export const tabsOf = (l: DashboardLayout): DefinitionTab[] => ('tabs' in l ? l.tabs : [{ key: MAIN_TAB, sections: l.sections }])
+/** TES-817: the key a plain dashboard's tab takes when it becomes the first of several (keys are unique; see src/dashboards/definition.ts). */
+export function ownTabKey(tab: DefinitionTab, others: Iterable<string> = []): string {
+  const used = new Set([...others, ...tab.sections.flatMap((s) => [s.key, ...s.widgets.map((w) => w.key)])])
+  if (!used.has(tab.key)) return tab.key
+  let key = 'overview'
+  for (let i = 2; used.has(key); i++) key = `overview-${i}`
+  return key
+}
 
 /** TES-817: a project's purposes (computed from its facts, never stored). */
 export type DashboardPurpose = 'website' | 'workspace' | 'knowledge' | 'leads'

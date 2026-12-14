@@ -22,7 +22,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useProjectRoles } from '@/lib/queries'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { DndContext, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, LayoutTemplate, Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, Search, Settings2, Trash2, Users } from 'lucide-react'
@@ -33,7 +33,7 @@ import { savedViewsApi } from '@/lib/saved-views'
 import type { DocumentView } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import {
-  WIDTHS, dashboardApi, dashboardKey, tabsOf, targetKey,
+  WIDTHS, dashboardApi, dashboardKey, ownTabKey, tabsOf, targetKey,
   type CatalogWidget, type DashboardLayout, type DashboardTarget, type DashboardWidget, type DefinitionItem, type DefinitionSection, type DefinitionTab, type WidgetCategory,
 } from '@/lib/dashboards'
 import { Button } from '@/components/ui/button'
@@ -160,7 +160,9 @@ function Editor({ on, initial, custom, saveable, catalog, onDone, startTab }: { 
     const used = keysOf(tabs)
     const key = nextKey('t', used)
     const section = nextKey('s', used)
-    updateTabs((d) => [...d.map((t, i) => (i === 0 && d.length === 1 && !t.title?.trim() ? { ...t, title: 'Overview' } : t)), { key, title: `Tab ${d.length + 1}`, sections: [{ key: section, widgets: [] }] }])
+    // The plain dashboard (tab "main", maybe with a section "main") becomes Overview with a key of its own.
+    const first = tabs.length === 1 && !tabs[0].title?.trim() ? ownTabKey(tabs[0], [key, section]) : null
+    updateTabs((d) => [...d.map((t, i) => (i === 0 && first ? { ...t, key: first, title: 'Overview' } : t)), { key, title: `Tab ${d.length + 1}`, sections: [{ key: section, widgets: [] }] }])
     setActive(key)
     setTabDialog({ key, fresh: true })
   }
@@ -359,6 +361,7 @@ function TabBar({ roles, tabs, active, problem, canAdd, onActive, onAdd, onEdit,
   )
 }
 
+const MEASURE_ALWAYS = { droppable: { strategy: MeasuringStrategy.Always } }
 const BUILTIN_LABEL: Record<string, string> = { owner: 'Owners', admin: 'Admins', developer: 'Developers', editor: 'Editors', contributor: 'Contributors', viewer: 'Viewers' }
 /** K3: the roles an organization dashboard's tab names. */
 const ORG_LABEL: Record<string, string> = { administrator: 'Administrators', developer: 'Developers', member: 'Members' }
@@ -496,7 +499,11 @@ function SectionEditor({ section, index, count, byId, views, problem, preview, f
 }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   const ids = section.widgets.map((w) => w.key)
+  // While a widget is dragged the tiles are compact (no live previews), so tiles of different heights do not throw the
+  // drop target off; they are measured again as they shrink.
+  const [dragging, setDragging] = useState(false)
   const onDragEnd = (e: DragEndEvent) => {
+    setDragging(false)
     if (!e.over || e.active.id === e.over.id) return
     const from = ids.indexOf(String(e.active.id)), to = ids.indexOf(String(e.over.id))
     if (from >= 0 && to >= 0) onReorder(arrayMove(section.widgets, from, to))
@@ -519,11 +526,11 @@ function SectionEditor({ section, index, count, byId, views, problem, preview, f
         </DropdownMenu>
       </div>
       {section.widgets.length ? (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} measuring={MEASURE_ALWAYS} onDragStart={() => setDragging(true)} onDragCancel={() => setDragging(false)} onDragEnd={onDragEnd}>
           <SortableContext items={ids} strategy={rectSortingStrategy}>
             <ul className={GRID_CLASS}aria-label={`Widgets of ${name}`}>
               {section.widgets.map((w, i) => (
-                <Tile key={w.key} item={w} def={byId.get(w.widget)} views={views} error={problem === w.key} preview={preview(w)}
+                <Tile key={w.key} item={w} def={byId.get(w.widget)} views={views} error={problem === w.key} preview={dragging ? null : preview(w)}
                   canUp={!(first && i === 0)} canDown={!(last && i === section.widgets.length - 1)}
                   onWidth={(n) => onWidth(w.key, n)} onRemove={() => onRemoveWidget(w.key)} onMove={(by) => onMoveWidget(w.key, by)} onSettings={() => onSettings(w.key)} />
               ))}

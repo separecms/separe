@@ -25,7 +25,7 @@ import { pluginEnabled } from '../plugins/enablement.ts'
 import { BUILTIN_WIDGETS } from './builtin.ts'
 import type { DashboardScope, DashboardWidgetDef, WidgetAccess, WidgetContext } from './types.ts'
 import {
-  DASHBOARD_LIMITS, ITEM_KEY, MAIN_TAB, checkDefinitionShape, dashboardOwner, invalidDashboard, layoutOf, storedDefinition, tabsOf,
+  DASHBOARD_LIMITS, ITEM_KEY, MAIN_TAB, checkDefinitionShape, ownTabKey, dashboardOwner, invalidDashboard, layoutOf, storedDefinition, tabsOf,
   type DashboardDefinition, type DashboardItem, type DashboardLayout, type DashboardOwner, type DashboardSection, type DashboardTab, type StoredDashboard,
 } from './definition.ts'
 import { BUILTIN_ROLES } from '../identity/service.ts'
@@ -453,7 +453,7 @@ export class Dashboards {
     if (next.sections.length > DASHBOARD_LIMITS.sections || next.sections.reduce((n, s) => n + s.widgets.length, 0) > DASHBOARD_LIMITS.widgets) {
       throw invalidDashboard('sections', `appending "${template.id}" would go over ${DASHBOARD_LIMITS.sections} sections or ${DASHBOARD_LIMITS.widgets} widgets`, 'Use mode "replace", or remove sections first')
     }
-    const after: DashboardTab[] = index >= 0 ? tabs.map((t, i) => (i === index ? { ...t, sections: next.sections } : t)) : [...tabs.map((t, i) => (i === 0 && !t.title && tabs.length === 1 ? { ...t, title: 'Overview' } : t)), { ...target, sections: next.sections }]
+    const after: DashboardTab[] = index >= 0 ? tabs.map((t, i) => (i === index ? { ...t, sections: next.sections } : t)) : [...tabs.map((t, i) => (i === 0 && !t.title && tabs.length === 1 ? { ...t, key: ownTabKey(t, [tabKey, ...next.sections.flatMap((x) => [x.key, ...x.widgets.map((w) => w.key)])]), title: 'Overview' } : t)), { ...target, sections: next.sections }]
     const changes = diffDefinitions(this.definition(place, ctx).tabs, after)
     const saved = this.saveDefinition(place, layoutOf(after), { dryRun: o.dryRun })
     return { ...saved, template: template.id, mode, tab: tabKey, changes, skipped: built.skipped }
