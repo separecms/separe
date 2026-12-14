@@ -118,7 +118,7 @@ export function ReleaseFormDialog({ open, onOpenChange, release, onSubmit }: {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{release ? 'Edit release' : 'New release'}</DialogTitle>
-          <DialogDescription>A release groups changes to several documents so they go live together. Add documents from the editor.</DialogDescription>
+          <DialogDescription>A release groups changes to several documents so they go live together.</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit() }}>
           <div className="space-y-1.5"><Label htmlFor="rel-title">Title</Label><Input id="rel-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Spring campaign" autoFocus required maxLength={200} /></div>
