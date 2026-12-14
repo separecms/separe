@@ -308,9 +308,14 @@ export class ActivityStore {
    * Instance-level events only (sign-ins never belong to a project).
    */
   signIns(userId: string, p: { offset: number; limit: number }): { events: ActivityEvent[]; total: number } {
-    const w = "WHERE target_type = 'user' AND target_id = ? AND action IN ('auth.login', 'auth.login_failed') AND project_id IS NULL"
-    const total = Number((this.#get(`SELECT COUNT(*) AS n FROM audit_log ${w}`, userId) as Row).n)
-    const rows = this.#all(`SELECT * FROM audit_log ${w} ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?`, userId, p.limit, p.offset)
+    return this.aboutUser(userId, ['auth.login', 'auth.login_failed'], p)
+  }
+
+  /** Server-level events about one user (target the user, no project) of the given actions, newest first (sign-ins; TES-551: reads of their AI preferences). */
+  aboutUser(userId: string, actions: string[], p: { offset: number; limit: number }): { events: ActivityEvent[]; total: number } {
+    const w = `WHERE target_type = 'user' AND target_id = ? AND action IN (${actions.map(() => '?').join(', ')}) AND project_id IS NULL`
+    const total = Number((this.#get(`SELECT COUNT(*) AS n FROM audit_log ${w}`, userId, ...actions) as Row).n)
+    const rows = this.#all(`SELECT * FROM audit_log ${w} ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?`, userId, ...actions, p.limit, p.offset)
     return { events: rows.map(toEvent), total }
   }
 

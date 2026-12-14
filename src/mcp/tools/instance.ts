@@ -190,6 +190,15 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
         return { ...history, sessions }
       },
     },
+    {
+      // TES-551 (design §7.2): the audited read of a person's AI preferences.
+      name: 'read_user_ai_preferences', toolset: 'instance', title: 'Read a user\'s AI preferences', group: 'instance', perm: 'admin', annotations: { title: 'Read a user\'s AI preferences', ...ANN.read },
+      description: 'A user\'s AI preferences (the instructions every AI they use follows) and the proposals waiting for them (instance admins only), for support or an abuse report. ' +
+        'Every read is recorded (activity user.ai_preferences_read) with your reason, and the user sees who read them, when and why in Account › AI. Read only when you need to; reason: one sentence, 3 to 300 characters. ' +
+        'adminReads lists the earlier reads.',
+      inputSchema: toolHelpers.obj({ id: str('User id'), reason: str('Why you read them; the user sees it, e.g. "Support request: answers come in the wrong language"') }, ['id', 'reason']),
+      run: async (a) => callApi(app, as(), { method: 'GET', path: `/v1/instance/users/${encodeURIComponent(a.id)}/ai/preferences`, query: { reason: a.reason } }),
+    },
   )
   return list
 })

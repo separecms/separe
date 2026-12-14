@@ -4,7 +4,7 @@
 //   GET             /v1/projects/:pid/ai/feedback                 ?rating= &agent= &limit= (admins); ?thread=<id> or ?run=<id>: your own ratings there
 //   GET|POST        /v1/projects/:pid/ai/evals/cases              ?agent= (read: content:read; write: admin)
 //   GET|PUT|DELETE  /v1/projects/:pid/ai/evals/cases/:id
-//   POST            /v1/projects/:pid/ai/evals/cases/from-run     { runId } a draft case from a run (admin; nothing saved)
+//   POST            /v1/projects/:pid/ai/evals/cases/from-run     { runId } a draft case from a custom agent's run or your own assistant turn (admin; nothing saved)
 //   POST            /v1/projects/:pid/ai/evals/run                { agent?, cases?, judge?, compare?, dryRun?, confirm } (admin; dryRun: the estimate)
 //   GET             /v1/projects/:pid/ai/evals/runs               (content:read)
 //   GET             /v1/projects/:pid/ai/evals/runs/:id
@@ -69,7 +69,7 @@ export function registerAiEvals(http: Http, app: App, h: Helpers) {
   http.post(`${C}/from-run`, async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     const b = await body(c)
-    if (typeof b.runId !== 'string' || !b.runId) throw new SepareError(400, 'bad_request', 'runId is required', { hint: 'Send { "runId": "run_…" } of a run of a custom agent (MCP list_ai_runs lists them)' })
+    if (typeof b.runId !== 'string' || !b.runId) throw new SepareError(400, 'bad_request', 'runId is required', { hint: 'Send { "runId": "run_…" } of a run of a custom agent or of your own assistant turn (MCP list_ai_runs lists them)' })
     return c.json(caseFromRun(app, a, b.runId))
   })
   http.get(`${C}/:id`, (c) => { const a = projectAccess(c); h.need(a, 'content:read'); requireModule(app, 'agents', a.projectId); nocache(c); return c.json({ case: caseView(app, getCase(app, a.projectId, c.req.param('id')!)) }) })

@@ -622,7 +622,7 @@ The assistant remembers nothing on its own. Past conversations are never summari
 
 ### Remember this?
 
-When you tell the assistant something worth keeping, it offers a **Remember this?** card under its step. Nothing is saved until you click one of its buttons. You can also click the bookmark under any answer and write what to remember.
+When you ask the assistant to remember something ("remember that I prefer short answers"), or tell it a lasting preference or a convention of the project, it offers a **Remember this?** card under its step. Nothing is saved until you click one of its buttons. You can also click the bookmark under any answer and write what to remember.
 
 The buttons are the ones your role allows here:
 
@@ -647,6 +647,8 @@ Text with personal data or links to unknown sites is refused.
 Under each answer, click the thumbs up or down. With thumbs down you can add a note: what was wrong. Click the same thumb again to take the rating back.
 
 Only you rate the answers of your conversation. Project admins read the ratings of the project ([Feedback on answers](ai-evals.md#feedback-on-answers)) and use them to improve the instructions.
+
+To keep a good or a bad answer as a test, open **Details** under it, then **Open the run**, then **Turn into an eval case** (project admins, with the agents module on). The case has your message, the document you asked from and checks of what the assistant did; edit the checks, then save ([Evals](ai-evals.md#eval-cases)).
 
 ## Knowledge base and citations
 

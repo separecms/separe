@@ -47,7 +47,7 @@ export interface AgentTemplate {
   requireApproval: string[]; budget: { limitUsd: number; period: BudgetPeriod } | null; limits: AgentLimits; instructions: string; instructionsLocked: boolean
   version: number; createdAt: string; updatedAt: string; copies?: number
 }
-export type AgentTemplateInput = Partial<Pick<AgentTemplate, 'slug' | 'name' | 'description' | 'role' | 'tools' | 'autonomy' | 'instructions' | 'instructionsLocked'>>
+export type AgentTemplateInput = Partial<Pick<AgentTemplate, 'slug' | 'name' | 'description' | 'role' | 'tools' | 'autonomy' | 'requireApproval' | 'budget' | 'limits' | 'instructions' | 'instructionsLocked'>>
 export type PauseLevel = 'instance' | 'organization' | 'project'
 export interface PauseState { level: PauseLevel; id: string | null; paused: boolean; by: string | null; at: string | null; stoppedRuns?: number; levels?: PauseState[] }
 export interface AgentList { agents: AgentView[]; module: { agents: boolean }; paused: PauseState | null }
@@ -151,9 +151,16 @@ export const agentTemplatesApi = {
   project: (pid: string) => ({
     list: () => api<{ templates: AgentTemplate[] }>(`${base(pid)}/agent-templates`).then((r) => r.templates),
     copy: (body: { template: string; slug?: string; name?: string; enabled?: boolean }) => api<{ agent: AgentView }>(`${base(pid)}/agents/from-template`, { method: 'POST', body }).then((r) => r.agent),
-    update: (agent: string, dryRun = false) => api<{ from: number; to: number; instructionsChanged: boolean; locked: boolean; changed: boolean; agent?: AgentView }>(`${base(pid)}/agents/${enc(agent)}/update-from-template`, { method: 'POST', body: dryRun ? { dryRun: true } : {} }),
+    update: (agent: string, o: { dryRun?: boolean; take?: TemplateField[] } = {}) => api<TemplateUpdate>(`${base(pid)}/agents/${enc(agent)}/update-from-template`, { method: 'POST', body: { ...(o.dryRun ? { dryRun: true } : {}), ...(o.take?.length ? { take: o.take } : {}) } }),
   }),
 }
+/** TES-551: the fields "Update from template" takes, and what it does with each one that differs. */
+export type TemplateField = 'description' | 'icon' | 'role' | 'tools' | 'autonomy' | 'requireApproval' | 'budget' | 'limits' | 'instructions'
+export const TEMPLATE_FIELD_LABEL: Record<TemplateField, string> = {
+  description: 'Description', icon: 'Icon', role: 'Role', tools: 'Tools', autonomy: 'Autonomy', requireApproval: 'Ask a person first', budget: 'Budget', limits: 'Limits per run', instructions: 'Instructions',
+}
+export interface TemplateChange { field: TemplateField; project: unknown; template: unknown; action: 'take' | 'keep'; why: 'template_changed' | 'project_override' | 'taken' | 'locked' }
+export interface TemplateUpdate { from: number; to: number; locked: boolean; changed: boolean; instructionsChanged: boolean; changes: TemplateChange[]; taken: TemplateField[]; kept: TemplateField[]; dryRun?: true; agent?: AgentView }
 /** TES-551 (M6): a workflow recipe (GET /v1/projects/:pid/ai/recipes) and what installing it did. */
 export interface Recipe {
   id: string; title: string; description: string; steps: string[]

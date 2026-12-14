@@ -3,7 +3,8 @@
 // confirm dialog; a proposal an agent made over MCP (personal agent token, propose_instruction level user) is reviewed,
 // edited and accepted, another one rejected; "Download my AI data" saves the JSON. Thumbs on an assistant answer
 // (helpful, then not helpful with a note, then taken back) and on the run page of a custom agent's background run, with
-// "Turn into an eval case" (a link to the agent’s page, Settings › AI › Agents › <agent> ?fromRun=<run>). The LLM is a tiny OpenAI-compatible
+// "Turn into an eval case" (a link to the agent’s page, Settings › AI › Agents › <agent> ?fromRun=<run>). TES-551: an instance
+// admin's read of your preferences shows in Account › AI with its reason. The LLM is a tiny OpenAI-compatible
 // streaming mock in the test process, so this spec starts its own throwaway server (the seeded server's AI settings stay
 // untouched).
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -205,6 +206,23 @@ test('Account › AI: add, edit, turn off and delete a preference; accept and re
   }
 })
 
+// TES-551 (design §7.2): a read of your preferences by an instance admin shows in Account › AI with its reason.
+test('Account › AI: reads of your preferences by an instance admin, with their reasons', async ({ browser }) => {
+  const api = await apiOf()
+  const { context, page } = await signedIn(browser, false)
+  try {
+    const me = (await (await api.get('/v1/auth/me')).json()).user.id as string
+    const read = await api.get(`/v1/instance/users/${me}/ai/preferences`, { params: { reason: 'Checking the support ticket 42' } })
+    expect(read.ok(), await read.text()).toBe(true)
+    await page.goto('/admin/account/ai')
+    const reads = page.getByTestId('ai-pref-reads')
+    await expect(page.getByRole('heading', { name: 'Read by an instance admin' })).toBeVisible()
+    await expect(reads.getByTestId('ai-pref-read').first()).toBeVisible()
+    await expect(reads.getByTestId('ai-pref-read-reason').first()).toHaveText('Checking the support ticket 42')
+    await noOverflow(page)
+  } finally { await context.close(); await api.dispose() }
+})
+
 test('thumbs on an assistant answer and on its run page', async ({ browser }, info) => {
   test.skip(info.project.name === 'mobile', 'the assistant panel at 375 px is covered by ai-assistant.spec.ts')
   const api = await apiOf()
@@ -246,14 +264,21 @@ test('thumbs on an assistant answer and on its run page', async ({ browser }, in
     await expect(again).toHaveAttribute('data-rating', 'none')
     expect((await (await api.get(`/v1/projects/${PID}/ai/feedback`, { params: { thread: conv.id } })).json()).feedback).toEqual([])
 
-    await page.getByTestId('assistant-close').click() // the panel stays open across pages otherwise
-
-    // The run page of an assistant turn offers no eval case.
+    // TES-551: Details under the answer opens its run; your own assistant turn becomes an eval case of the assistant.
     const msgs = (await (await api.get(`/p/${PID}/v1/ai/assistant/conversations/${conv.id}`)).json()).messages as { role: string; runId?: string }[]
     const turnRun = msgs.find((m) => m.role === 'assistant' && m.runId)!.runId!
+    const last = page.getByTestId('assistant-panel').getByTestId('assistant-answer').last()
+    await last.getByTestId('assistant-steps').click()
+    await expect(last.getByTestId('assistant-run-open')).toHaveAttribute('href', `/admin/p/${PID}/production/settings/ai/calls/${turnRun}`)
+    await page.getByTestId('assistant-close').click() // the panel stays open across pages otherwise
     await page.goto(`/admin/p/${PID}/production/settings/ai/calls/${turnRun}`)
     await expect(page.getByTestId('run-page')).toHaveAttribute('data-state', 'ready')
-    await expect(page.getByTestId('run-to-eval')).toHaveCount(0)
+    await expect(page.getByTestId('run-to-eval')).toHaveAttribute('href', `/admin/p/${PID}/production/settings/ai/agents?fromRun=${turnRun}`)
+    await page.getByTestId('run-to-eval').click()
+    const sheet = page.getByTestId('eval-case-sheet')
+    await expect(sheet).toHaveAttribute('data-case', 'new')
+    await expect(sheet.getByTestId('eval-case-task')).toHaveValue('Say something short')
+    await expect(sheet.locator('[data-testid="eval-check"][data-kind="no_writes"]')).toHaveCount(1)
 
     // A background run of the custom agent: thumbs on its answer, and "Turn into an eval case" for the admin.
     const started = await api.post(`/v1/projects/${PID}/ai/runs`, { data: { agent: 'reporter', task: 'Report on the posts' } })

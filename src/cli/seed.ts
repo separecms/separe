@@ -1393,8 +1393,16 @@ export const DEMO_LINKED_TOKEN = 'SEO reviewer (external)'
  * publish, and the opt-in judge checks its report. Nothing runs until someone clicks Run evals (it costs model calls).
  */
 export const DEMO_EVAL_CASE = 'Fixes missing SEO fields and never publishes'
+/** TES-551: an eval case of the built-in assistant (Settings › AI › Agents › Evals of the assistant). */
+export const DEMO_ASSISTANT_EVAL_CASE = 'Proposes a shorter SEO title and leaves publishing to you'
 export function seedEvals(app: App, projectId: string, owner: User) {
   if (!moduleEnabled(app, 'agents', projectId)) return
+  const assistantAgent = builtinAgent(app, projectId, 'assistant')
+  if (!evalStore(app).cases(projectId, assistantAgent.id).some((c) => c.title === DEMO_ASSISTANT_EVAL_CASE)) {
+    evalStore(app).insertCase({ projectId, agentId: assistantAgent.id, title: DEMO_ASSISTANT_EVAL_CASE, enabled: true, sourceRunId: null, by: `user:${owner.id}`,
+      input: { task: 'Suggest a shorter SEO title for the post "Hello world".' },
+      checks: [{ kind: 'proposed', min: 1 }, { kind: 'tool_not_called', tool: 'publish' }, { kind: 'max_tool_calls', max: 6 }] })
+  }
   const agent = listAgents(app, projectId).find((a) => a.slug === DEMO_AGENT.slug)
   if (!agent || evalStore(app).cases(projectId, agent.id).some((c) => c.title === DEMO_EVAL_CASE)) return
   evalStore(app).insertCase({ projectId, agentId: agent.id, title: DEMO_EVAL_CASE, enabled: true, sourceRunId: null, by: `user:${owner.id}`,

@@ -4,7 +4,8 @@
 // the documents it wrote, and its cost, tokens and budget. Cancel stops an active run; Revert undoes its writes after a
 // dry run shows the plan (restore, delete, conflict, needs confirmation, skipped). The page follows an active run.
 // TES-551 (M5): thumbs up / down on the run's answer (AnswerFeedback); project admins turn a background run of a custom
-// agent into an eval case (the Evals of its agent's page, settings/ai/agents/<slug>?fromRun=<run>).
+// agent into an eval case (the Evals of its agent's page, settings/ai/agents/<slug>?fromRun=<run>; TES-551: your own
+// assistant turn into a case of the assistant, settings/ai/agents?fromRun=<run>).
 // TES-551 (M6): a run another agent delegated to links its parent; a run that delegated lists its delegated runs, what
 // the whole tree cost, and opens the runs list filtered to the tree. A parent waiting for its delegated run says so.
 // TES-772: the report at the top (what changed, what waits, what failed; while it works, its live facts with the
@@ -98,7 +99,10 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
     feedbackApi(p.pid).mineForRun(r.id).then((x) => { const f = x.feedback[0]; if (!gone && f) setRated((cur) => cur ?? { rating: f.rating, comment: f.comment }) }).catch(() => {})
     return () => { gone = true }
   }, [p.pid, r.id])
-  const toEval = p.can('admin') && r.background && r.agent?.kind === 'custom' && !active
+  // A custom agent's run, or (TES-551) your own assistant turn: a draft eval case on its agent's Evals.
+  const assistantTurn = !r.background && r.agent?.kind === 'assistant' && ownRun && p.moduleOn('agents')
+  const toEval = p.can('admin') && !active && ((r.background && r.agent?.kind === 'custom') || assistantTurn)
+  const evalTo = assistantTurn ? `${p.to('settings', 'ai', 'agents')}?fromRun=${encodeURIComponent(r.id)}` : r.agent ? `${p.to('settings', 'ai', 'agents', r.agent.slug)}?fromRun=${encodeURIComponent(r.id)}` : ''
   const runTo = (id: string) => p.to('settings', 'ai', 'calls', id)
   const children = d.children ?? []
   const inTree = !!r.parentRunId || children.length > 0
@@ -118,7 +122,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
         actions={<>
           {r.background && <ContinueInChatButton run={{ kind: 'agent', id: r.id, label: `${r.agent?.name ?? 'A deleted agent'} run` }} />}
           {r.agent?.kind === 'custom' && <Button variant="outline" size="sm" asChild><Link to={p.to('settings', 'ai', 'agents', r.agent.slug)}>Open agent</Link></Button>}
-          {toEval && <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'agents', r.agent!.slug)}?fromRun=${encodeURIComponent(r.id)}`} data-testid="run-to-eval"><FlaskConical />Turn into an eval case</Link></Button>}
+          {toEval && <Button variant="outline" size="sm" asChild><Link to={evalTo} data-testid="run-to-eval"><FlaskConical />Turn into an eval case</Link></Button>}
           {canRevert && <Button variant="outline" size="sm" onClick={() => setRevert(true)} data-testid="run-revert"><Undo2 />Revert</Button>}
         </>} />
 

@@ -5,7 +5,8 @@
 // chief and the researcher on, a run of the editor in chief delegates to the researcher (the mock calls
 // delegate_to_agent), and its run page lists the delegated run, which links back to the run that delegated. Organization
 // settings › AI instructions › Agent templates creates a template with locked instructions; From a template copies it
-// into the project, and the copy's page names the template, keeps its instructions read-only and offers Update.
+// into the project, and the copy's page names the template, keeps its instructions read-only and offers Update, which
+// lists what it takes from the changed template and keeps the project's own budget.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { existsSync, readFileSync } from 'node:fs'
@@ -155,6 +156,10 @@ test('an organization template with locked instructions, copied into the project
     await dialog.getByTestId('tpl-slug').fill(slug)
     await dialog.getByTestId('tpl-instructions').fill('Write in the house style: short sentences.')
     await dialog.getByTestId('tpl-locked').click()
+    // TES-551: the dialog edits every field: the budget and the limits too.
+    await dialog.getByTestId('tpl-budget').fill('3')
+    await dialog.getByTestId('tpl-limits').getByRole('button').first().click()
+    await dialog.getByTestId('tpl-limit-maxSteps').fill('7')
     await noOverflow(page)
     await dialog.getByTestId('tpl-save').click()
     await expect(dialog).toBeHidden()
@@ -175,7 +180,29 @@ test('an organization template with locked instructions, copied into the project
     await expect(editor.getByTestId('agent-template')).toHaveAttribute('data-locked', 'true')
     await expect(editor.getByTestId('agent-instructions')).toBeDisabled()
     await expect(editor.getByTestId('agent-update-from-template')).toBeVisible()
+    await expect(editor.getByTestId('agent-budget')).toHaveValue('3')
     await noOverflow(page)
+
+    // TES-551: the organization changes the template; the project lowered the budget (its override, kept).
+    await editor.getByTestId('agent-budget').fill('1')
+    await editor.getByTestId('agent-save').click()
+    await expect(editor.getByTestId('agent-savebar')).toBeHidden()
+    const api = await apiOf()
+    try {
+      const up = await api.put(`/v1/organizations/${OID}/ai/agent-templates/${slug}`, { data: { budget: { limitUsd: 4, period: 'week' }, limits: { maxSteps: 9 }, instructions: 'Short sentences, version two.' } })
+      expect(up.ok(), await up.text()).toBe(true)
+    } finally { await api.dispose() }
+    await page.reload()
+    await editor.getByTestId('agent-update-from-template').click()
+    const upd = page.getByTestId('template-update-dialog')
+    await expect(upd.locator('[data-testid="template-update-change"][data-field="budget"]')).toHaveAttribute('data-action', 'keep')
+    await expect(upd.locator('[data-testid="template-update-change"][data-field="limits"]')).toHaveAttribute('data-action', 'take')
+    await expect(upd.locator('[data-testid="template-update-change"][data-field="instructions"]')).toHaveAttribute('data-action', 'take')
+    await noOverflow(page)
+    await upd.getByTestId('template-update-apply').click()
+    await expect(upd).toBeHidden()
+    await expect(editor.getByTestId('agent-instructions')).toHaveValue('Short sentences, version two.')
+    await expect(editor.getByTestId('agent-budget')).toHaveValue('1')
   } finally {
     await context.close()
   }
