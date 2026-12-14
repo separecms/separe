@@ -186,8 +186,10 @@ export function RunActions({ pid, run, onNewRun }: { pid: string; run: Run; onNe
   const failed = run.steps.find((s) => s.status === 'failed')
   if (run.dryRun) {
     if (isActive(run.status)) return null
-    const again = () => automationsApi(pid).dryRunSaved(run.automationId, run.trigger.documentId ? { documentId: run.trigger.documentId } : { sample: run.scope ?? undefined })
-    return <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act('retry', again)} title="Dry-run the saved draft again with the same trigger data" data-testid="test-again">{busy === 'retry' ? <Loader2 className="animate-spin" /> : <FlaskConical />}Test again</Button>
+    // TES-774: the same test again: its trigger data, the steps it performed and, when it ran them, the AI steps on the model.
+    const again = () => automationsApi(pid).dryRunSaved(run.automationId, { ...(run.trigger.documentId ? { documentId: run.trigger.documentId } : { sample: run.scope ?? undefined }),
+      ...(run.perform?.length ? { perform: run.perform } : {}), ...(run.ai ? { ai: true } : {}) })
+    return <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act('retry', again)} title={run.ai ? 'Test the saved draft again with the same trigger data, its AI steps on the model' : 'Test the saved draft again with the same trigger data'} data-testid="test-again">{busy === 'retry' ? <Loader2 className="animate-spin" /> : <FlaskConical />}Test again</Button>
   }
   if (isActive(run.status)) {
     return <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act('cancel', () => automationsApi(pid).cancel(run.id))} data-testid="cancel-run">{busy === 'cancel' ? <Loader2 className="animate-spin" /> : <Ban />}Cancel run</Button>

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Automations: testing, runs and security
@@ -101,7 +101,7 @@ The Studio's **Test** panel shows the total above the steps. A [translation job'
 
 Dry runs are stored like runs (`dryRun: true`), and readable with `GET …/automation-runs/:runId` for 7 days.
 
-**Test again.** A dry run's page has **Test again**: it tests the saved draft once more with the same document or trigger data, after you fix something. A dry run cannot be retried (`409 dry_run`).
+**Test again.** A dry run's page has **Test again**: it tests the saved draft once more with the same document or trigger data, after you fix something. It keeps the steps you let perform (`perform`) and, when the test ran its AI steps on the model (`ai`), runs them on the model again; a dry run's `run` says both. A dry run cannot be retried (`409 dry_run`).
 
 In the Studio, "really send" on a single step performs that one step for real. In the API, it is `perform: ["stepId"]`. That needs `automations:run`, and it is never available to agents over MCP.
 

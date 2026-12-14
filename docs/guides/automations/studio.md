@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Automations in the Studio
@@ -56,7 +56,7 @@ The builder has four tabs: **Steps**, **Settings**, **Runs** and **Versions**.
   - Zoom-to-fit sits in a corner. A minimap joins it from eight steps on.
   - With the keyboard: `Tab` moves between the nodes, `Enter` opens one, `Alt+↑`/`Alt+↓` moves the selected step within its branch, and `Delete` removes it.
   - Hover or click a line between two steps for its actions. The line's tooltip says what it means.
-    - **Insert a step here** (`+`) puts the new step on the line: between the two steps, at the head of a branch, or at the start of the flow. On a jump (`next`), the step before flows into the new step, which jumps on.
+    - **Insert a step here** (`+`) puts the new step on the line: between the two steps, at the head of a branch, or at the start of the flow. On a jump (`next`), the step before flows into the new step, which jumps on. The new step sits right under the step before it, and the steps below move down to make room.
     - **Remove the connection** changes what the line means in the definition. A jump goes away, and the flow continues with the step that follows. A plain line ends the flow, or the branch, after the step before it (`next: null`). The steps after it stay where they are, unconnected, with a *can never run* problem until you connect them again.
     - The lines into a branch, out of a branch and from the trigger have no remove action: they are not a field of the definition. Move or delete the step instead.
     - With the keyboard: `Tab` reaches the lines too. `Enter` selects one, `Enter` again inserts a step there, and `Delete` removes it.
@@ -95,7 +95,7 @@ The **Runs** tab, per automation and project-wide on the Automations page, lists
 - Open one for its page (`/automations/<id>/runs/<run>`): the status, version, start, end and duration, the trigger and its input, what a waiting run waits for, and the step timeline with each step's input, output, error, attempts and timing. Open runs refresh every 1.5 seconds. Its back link returns to the list with its filters and page, which are in the list's address (`runs.status`, `runs.doc`, `runs.page`).
 - A retry is a new run, and its page opens.
 - **Retry** a failed run from the start, from the failed step, or from any step after you fix the definition.
-- A test run (the flask icon) has **Test again** instead: it tests the saved draft once more with the same document or trigger data. It needs `automations:write`.
+- A test run (the flask icon) has **Test again** instead: it tests the saved draft once more with the same document or trigger data, the same steps performed and, when the test ran them, the AI steps on the model again. It needs `automations:write`.
 - **Cancel** a running or waiting one.
 - Both need `automations:run`.
 

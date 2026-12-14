@@ -718,6 +718,7 @@ export class AutomationServiceImpl implements AutomationService {
     const estimates = r.dryRun ? steps.map((s) => (s.output as { estimate?: AiEstimate } | undefined)?.estimate).filter((e): e is AiEstimate => !!e && typeof e === 'object' && 'priced' in e) : []
     return {
       ...(estimates.length ? { aiEstimate: sumEstimates(estimates) } : {}),
+      ...(r.dryRun && r.perform.length ? { perform: r.perform } : {}), ...(r.dryRun && r.state?.ai ? { ai: true } : {}), // TES-774: Test again
       id: r.id, automationId: r.automationId, version: r.version, projectId: r.projectId, status: r.status, dryRun: r.dryRun,
       trigger: { type: r.triggerType as Run['trigger']['type'], summary: r.triggerSummary, ...(r.documentId ? { documentId: r.documentId } : {}) },
       scope: redact(r.scope), steps: steps.map((s) => ({ ...s, input: redact(s.input), output: redact(s.output) })) as StepRun[],

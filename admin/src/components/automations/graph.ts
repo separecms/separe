@@ -483,10 +483,25 @@ export function placeNear(def: Def, where: Where, metas?: Map<string, StepTypeMe
     const ys = Object.values(pos)
     at = ys.length ? [ys.reduce((a, p) => a + p[0], 0) / ys.length, Math.max(...ys.map((p) => p[1])) + NODE_H + GAP_Y] : [0, NODE_H + GAP_Y]
   }
-  // Step down until the spot does not overlap a node.
-  const taken = Object.values(pos)
-  for (let i = 0; i < 50 && taken.some((p) => Math.abs(p[0] - at[0]) < NODE_W && Math.abs(p[1] - at[1]) < NODE_H); i++) at = [at[0], at[1] + NODE_H / 2 + 8]
   return at
+}
+
+/**
+ * TES-774: makes room for a step placed at `at` (placeNear) on a canvas with saved positions, as n8n does: when a node
+ * is in the way (a step inserted on a line, or after a step that has a successor), every saved node at or below the
+ * spot moves down one row, so the new step sits right under the one before it and nothing overlaps.
+ */
+export function makeRoom(def: Def, at: [number, number], metas?: Map<string, StepTypeMeta>): Def {
+  const saved = def.ui?.positions
+  if (!saved || !def.steps.some((s) => saved[s.id])) return def
+  const pos = positionsFor(def, metas)
+  const blocked = Object.entries(pos).some(([id, p]) => id !== TRIGGER && Math.abs(p[0] - at[0]) < NODE_W && Math.abs(p[1] - at[1]) < NODE_H)
+  if (!blocked) return def
+  const dy = NODE_H + GAP_Y
+  const top = at[1] - NODE_H / 2
+  const positions: Record<string, [number, number]> = {}
+  for (const [id, p] of Object.entries(saved)) positions[id] = p[1] >= top ? [p[0], p[1] + dy] : p
+  return { ...def, ui: { ...def.ui, positions } }
 }
 
 // ---------------------------------------------------------------- validation issues

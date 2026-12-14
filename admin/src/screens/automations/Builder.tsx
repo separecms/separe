@@ -35,7 +35,7 @@ import { ErrorState, modKey } from '@/components/app/common'
 import { HookKeyDialog, takeHookKey, type OnceSecrets } from '@/components/automations/HookKeyDialog'
 import { confirmDialog } from '@/components/app/confirm'
 import { BuilderCtx, useBuilder, type BuilderCtxValue, type Selection } from '@/components/automations/context'
-import { addStep as addStepTo, branchesOf, emptyBranches, idFromType, issuesByNode, placeNear, removeStep as removeStepFrom, setPosition, uniqueId, type Def, type Where } from '@/components/automations/graph'
+import { addStep as addStepTo, branchesOf, emptyBranches, idFromType, issuesByNode, makeRoom, placeNear, removeStep as removeStepFrom, setPosition, uniqueId, type Def, type Where } from '@/components/automations/graph'
 import { StepsView } from '@/components/automations/StepsView'
 import { SidePanel } from '@/components/automations/SidePanel'
 import { StepPalette } from '@/components/automations/StepPalette'
@@ -140,7 +140,8 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
     const sid = uniqueId(draft, idFromType(type))
     const step = { id: sid, type, ...emptyBranches(type, meta) } as Step
     const at = placeNear(draft, palette, metas)
-    edit((d) => { let next = addStepTo(d, step, palette, metas); if (at) next = setPosition(next, sid, at); return next })
+    // TES-774: the steps below move down to make room, so an inserted step lands right under the one before it.
+    edit((d) => { let next = addStepTo(at ? makeRoom(d, at, metas) : d, step, palette, metas); if (at) next = setPosition(next, sid, at); return next })
     select(sid)
     setPalette(null)
   }

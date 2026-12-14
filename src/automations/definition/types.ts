@@ -241,6 +241,10 @@ export interface Run {
   depth: number
   startedAt: string
   finishedAt?: string
+  /** TES-774: dry runs: the steps whose side effects really ran (DryRunInput.perform) and whether the AI steps ran on the
+   *  model (DryRunInput.ai), so Test again repeats the test as it was. */
+  perform?: string[]
+  ai?: boolean
   /** TES-589: dry runs: what the mocked AI steps would cost (the sum of their output.estimate). */
   aiEstimate?: { usd: number | null; maxUsd: number | null; inputTokens: number; outputTokens: number; priced: boolean; steps: number }
 }

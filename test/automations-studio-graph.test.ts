@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import type { AutomationDefinition, StepTypeMeta, TriggerTypeMeta } from '../src/automations/definition/types.ts'
 import {
   addStep, autoLayout, branchesOf, connect, disconnect, duplicateStep, earlierSteps, idFromType, issueTarget, moveStep, moveToSequence, outline,
-  removeStep, renameStep, scopeCompletions, slugify, successor, uniqueId, TRIGGER, NODE_W, NODE_H,
+  removeStep, renameStep, scopeCompletions, slugify, successor, uniqueId, TRIGGER, NODE_W, NODE_H, makeRoom, placeNear, setPosition,
 } from '../admin/src/components/automations/graph.ts'
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on
 
@@ -242,4 +242,22 @@ test('parallel: moving and connecting steps between branches', () => {
   const pos = autoLayout(d)
   assert.ok(pos.a1[0] < pos.b1[0] && pos.a1[1] === pos.b1[1])
   assert.ok(pos['+fan:branches.2'])
+})
+
+test('TES-774: a step inserted on a line lands under the step before it; the steps below move down to make room', () => {
+  const d = { id: 'x', title: 'X', trigger: { type: 'manual' }, steps: [{ id: 'a', type: 'set' }, { id: 'b', type: 'set' }, { id: 'c', type: 'set' }],
+    ui: { positions: { a: [0, 140], b: [0, 280], c: [300, 420] } } } as unknown as AutomationDefinition
+  const at = placeNear(d, { after: 'a', before: 'b' })!
+  assert.deepEqual(at, [0, 140 + NODE_H + 64], 'right under the step before it')
+  const roomy = makeRoom(d, at)
+  const pos = roomy.ui!.positions!
+  assert.deepEqual(pos.a, [0, 140], 'the step above stays')
+  assert.deepEqual(pos.b, [0, 280 + NODE_H + 64], 'the step in the way moves down a row')
+  assert.deepEqual(pos.c, [300, 420 + NODE_H + 64], 'and so does everything below it')
+  const placed = setPosition(addStep(roomy, { id: 'n', type: 'set' } as never, { after: 'a', before: 'b' }), 'n', at)
+  const all = Object.entries(placed.ui!.positions!)
+  for (const [i, p] of all) for (const [j, q] of all) if (i < j) assert.ok(Math.abs(p[0] - q[0]) >= NODE_W || Math.abs(p[1] - q[1]) >= NODE_H, `${i} and ${j} overlap`)
+  // At the end of the flow nothing is in the way: nothing moves.
+  const end = placeNear(d, { after: 'c' })!
+  assert.equal(makeRoom(d, end), d)
 })
