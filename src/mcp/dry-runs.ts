@@ -7,6 +7,18 @@ import { MEDIA_DRY_RUN_ROUTES } from '../media/dry-run-routes.ts'
 
 export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   ...MEDIA_DRY_RUN_ROUTES,
+  'POST /v1/instance/notification-channels', // the notifications module
+  'PATCH /v1/instance/notification-channels/:id', // the notifications module
+  'POST /v1/instance/notification-rules', // the notifications module
+  'PATCH /v1/instance/notification-rules/:id', // the notifications module
+  'POST /v1/organizations/:oid/notification-channels', // the notifications module
+  'PATCH /v1/organizations/:oid/notification-channels/:id', // the notifications module
+  'POST /v1/organizations/:oid/notification-rules', // the notifications module
+  'PATCH /v1/organizations/:oid/notification-rules/:id', // the notifications module
+  'POST /v1/projects/:pid/notification-channels', // the notifications module
+  'PATCH /v1/projects/:pid/notification-channels/:id', // the notifications module
+  'POST /v1/projects/:pid/notification-rules', // the notifications module
+  'PATCH /v1/projects/:pid/notification-rules/:id', // the notifications module
   'DELETE /p/:pid/:ver/notes/:dataset/:id',
   'DELETE /v1/dashboards/:scope/:id/definition', // TES-725
   'DELETE /p/:pid/:ver/notes/:dataset/notebooks/:id',
@@ -149,6 +161,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PUT /v1/projects/:pid/ai/agents/:id/goals/:goal', // TES-773
   'PUT /v1/projects/:pid/ai/evals/cases/:id',
   'PUT /v1/projects/:pid/ai/instructions/:id',
+  'PUT /v1/projects/:pid/approval-rules', // TES-771
   'PUT /v1/projects/:pid/automations/:id',
   'PUT /v1/projects/:pid/datasets/:dataset/types/:type/default-template',
   'PUT /v1/projects/:pid/i18n/dictionary',

@@ -139,6 +139,11 @@ export interface ProjectSettings {
    * PUT/DELETE /v1/projects/:pid/type-locks/:type. A type without an entry follows its schema's options.locked.
    */
   typeLocks?: Record<string, import('../content/type-lock.ts').TypeLockOverride> | null
+  /**
+   * TES-771: approval rules (who must approve what, how many people) and the Needs you reminders (src/inbox/rules.ts),
+   * changed only through PUT /v1/projects/:pid/approval-rules.
+   */
+  approvals?: import('../inbox/rules.ts').ApprovalSettings
 }
 
 export interface Project {

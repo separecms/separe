@@ -63,6 +63,7 @@ The same pages are in three more places:
 | [Maps](guides/maps.md) | The map field: a point, points, a line or an area, address search and bounds; the map style in Settings › Media › Maps; querying with `geo::*` and rendering with MapLibre or Leaflet. |
 | [User profiles and author pages](guides/profiles.md) | A profile per person with an audience per field, custom profile fields, public profiles and author archives. |
 | [Comments](guides/comments.md) | Private comment threads on a document, a field or a block: replies, `@mentions`, reactions, the side panel, Waiting for me, notifications, MCP tools. An optional module, turned on per type. |
+| [Inbox](guides/inbox.md) | Your Needs you, Updates and My work in one place: snooze, done, review requests, followed views, email per kind, approval rules (two approvers for publishing) and reminders. |
 | [Collaboration](guides/collaboration.md) | Several people and agents in one document: who is here and in which field, carets in rich text, presence in document lists, live edits, merging edits made at the same time, conflicts with "Use theirs", offline. |
 | [Notes](guides/notes.md) | Team notes in notebooks, written in the page editor: personal or shared with the project, pinned, linked to documents, with subscribers, reminders, versions and a discussion. An optional module; never on a website. |
 | [Discussions](guides/discussions.md) | A forum for each project's team: discussions with a title and replies, categories, pin, lock and the answer, `@mentions`, files and reactions, follow and unread, Waiting for me, emails, MCP tools. An optional module. |
@@ -121,6 +122,7 @@ The same pages are in three more places:
 | [Visual editing](guides/visual-editing.md) | Click-to-edit on the draft-mode site: the Presentation tool, content source maps and stega. |
 | [Live content](guides/live-content.md) | Server-Sent Events of content changes for websites, the Studio and agents. |
 | [Webhooks](guides/webhooks.md) | Events, deploy hooks for Vercel, Netlify, Cloudflare Pages and GitHub Actions, waiting for more changes, filters and projections, signing secrets, recipes. |
+| [Notifications to channels](guides/notification-channels.md) | Send chosen activity to Google Chat, Slack, Microsoft Teams, Discord, signed JSON, email addresses or SMS: channels, rules with a preview, bursts, limits, quiet hours and the delivery log, at the server, an organization or a project. An optional module. |
 
 ## SEO and AI search
 

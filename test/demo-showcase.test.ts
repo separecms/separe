@@ -38,6 +38,8 @@ import { commentsEnabled } from '../src/schema/dates.ts'
 import { notes } from '../src/notes/service.ts' // TES-586
 import { discussions } from '../src/discussions/service.ts' // TES-585
 import { previewLinks } from '../src/preview-links/service.ts' // TES-561
+import { notifications } from '../src/notifications/service.ts' // TES-842
+import { secretKeyMaterial } from '../src/lib/secrets.ts'
 import { knowledgeBase } from '../src/knowledge/bases.ts' // TES-763
 import { knowledgeEntry, knowledgeOutline } from '../src/knowledge/service.ts'
 import { DEMO_KNOWLEDGE_BASE } from '../src/cli/seed/knowledge.ts'
@@ -330,6 +332,21 @@ test('feat/comment-attachments: rich demo threads: a selection, object blocks, a
   const waiting = comments(app).list(actx, { awaiting: 'me' }) as { threads: { documentId: string; waiting: { reason: string } }[] }
   assert.ok(waiting.threads.length >= 2, JSON.stringify(waiting).slice(0, 300))
   assert.deepEqual([...new Set(waiting.threads.map((t) => t.waiting.reason))].sort(), ['mention', 'reply'])
+})
+
+test('TES-842: notifications to channels: an email channel and the rule "Published posts to the team", off', () => {
+  assert.equal(moduleEnabled(app, 'notifications', pid), true, 'the seed turns the module on')
+  const svc = notifications(app)
+  const owner = { organizationId: null, projectId: pid }
+  const channels = svc.channels(owner)
+  const inbox = channels.find((c) => c.name === 'Editorial team inbox')!
+  assert.equal(inbox.kind, 'email')
+  assert.ok(channels.every((c) => !JSON.stringify(c).includes('hooks.example.com/separe-demo')), 'a channel never shows its URL')
+  if (secretKeyMaterial()) assert.ok(channels.some((c) => c.name === 'Team chat (sample)'))
+  const rule = svc.rules(owner).find((r) => r.name === 'Published posts to the team')!
+  assert.deepEqual([rule.enabled, rule.filters.action, rule.filters.docType], [false, ['document.published'], ['post']])
+  assert.equal(rule.channels.length, channels.length)
+  assert.equal(svc.deliveries(owner, {}).total, 0, 'the seed sends nothing')
 })
 
 test('TES-561: preview links: a draft post and the open release are shared, one link expired and one was revoked', () => {
@@ -1023,6 +1040,21 @@ test('TES-771: the review inbox has a finished run of the SEO reviewer with prop
   assert.ok(image?.after.asset?._ref, 'the share image is an image proposal')
   assert.ok((hello.details as { refs?: Record<string, { url?: string }> }).refs?.[image!.after.asset!._ref]?.url, 'the inbox shows its thumbnail')
   assert.ok(tasks.some((t) => t.kind === 'ai_instruction' && t.title === 'Headlines in sentence case'), 'the proposed instruction waits in Needs you too')
+})
+
+test('TES-771: the Inbox: updates of every kind (one read, one snoozed), a followed saved view and an approval rule', async () => {
+  const { inboxList } = await import('../src/inbox/service.ts')
+  const { subscriptionsOf } = await import('../src/inbox/jobs.ts')
+  const up = inboxList(app, ctx.access, { tab: 'updates', limit: 200 })
+  const kinds = new Set(up.items.filter((x) => x.source === 'notification').map((x) => x.kind))
+  for (const k of ['review.requested', 'review.reminder', 'agents.escalated', 'agents.goals', 'automations.failed']) assert.ok(kinds.has(k), k)
+  assert.ok(up.items.some((x) => x.kind === 'agents.goals' && x.readAt), 'one is read')
+  const snoozed = inboxList(app, ctx.access, { tab: 'updates', snoozed: true })
+  assert.ok(snoozed.items.some((x) => x.kind === 'views.matched'), 'the saved view match is snoozed until tomorrow')
+  assert.deepEqual(subscriptionsOf(app, ctx.access).map((x) => x.viewId), ['reading-list'])
+  const rules = app.project(pid).settings.approvals?.rules ?? []
+  assert.equal(rules[0]?.count, 2)
+  assert.deepEqual(rules[0]?.actions, ['publish'])
 })
 
 test('TES-551 (M6): two workflow recipes (agents off, a draft automation) and a finished delegation tree', async () => {

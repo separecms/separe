@@ -30,6 +30,14 @@ export const NOTIFICATION_KINDS: NotificationKind[] = [
   { id: 'tasks.approval', label: 'Approvals', description: 'An automation waits for your approval in Tasks (and a reminder a day before it times out), or an agent\'s call that its connection holds for approval waits for you (in a project\'s Tasks, or outside projects for you as an administrator)', audience: 'everyone' },
   { id: 'automations.alert', label: 'Automation alerts', description: 'An automation that names you or your role keeps failing, or was paused', audience: 'everyone' },
   { id: 'publishing.failed', label: 'Scheduled publishing', description: 'A publish you scheduled (a document or a release) failed', audience: 'everyone' },
+  // TES-771: the Inbox's own kinds (in the Studio's Inbox always; these switches are for email).
+  { id: 'review.waiting', label: 'New in Needs you', description: 'Something new waits for your decision: an AI agent\'s proposal or held call, a proposed instruction, a draft an agent wrote', audience: 'everyone' },
+  { id: 'review.requested', label: 'Review requests', description: 'Someone asks you to review a document', audience: 'everyone' },
+  { id: 'review.reminder', label: 'Needs you reminders', description: 'An item in Needs you still waits for you, or expires within a day', audience: 'everyone' },
+  { id: 'agents.escalated', label: 'Agent questions', description: 'An AI agent asks you, or your role, to decide or answer something', audience: 'everyone' },
+  { id: 'agents.goals', label: 'Agent goal reports', description: 'A standing goal of an AI agent found issues', audience: 'everyone' },
+  { id: 'automations.failed', label: 'Failed automation runs', description: 'An automation run failed after its retries', audience: 'everyone' },
+  { id: 'views.matched', label: 'Saved view updates', description: 'A document enters a saved view you follow', audience: 'everyone' },
   { id: 'agents.run', label: 'Agent runs', description: 'An AI agent run you started waits for an approval, failed, or finished with changes or proposals', audience: 'everyone' }, // TES-551 (M2)
   { id: 'tokens.expiring', label: 'Expiring tokens', description: 'A token you created expires in 7 days', audience: 'everyone' },
   { id: 'comments.mention', label: 'Comment mentions', description: 'Someone mentions you in a comment', audience: 'everyone' }, // TES-521
@@ -51,7 +59,8 @@ const KNOWN = new Set(NOTIFICATION_KINDS.map((k) => k.id))
  * Kinds the daily digest can hold: work that can wait a few hours. Alerts, security and account mail never wait, and
  * neither does the approval reminder (a day before the deadline: the digest could arrive after it).
  */
-export const DIGEST_KINDS = ['submissions.assigned', 'tasks.approval', 'comments.mention', 'comments.reply', 'content.mention', 'discussions.reply', 'discussions.mention', 'notes.updated'] as const
+export const DIGEST_KINDS = ['submissions.assigned', 'tasks.approval', 'comments.mention', 'comments.reply', 'content.mention', 'discussions.reply', 'discussions.mention', 'notes.updated',
+  'review.waiting', 'review.requested', 'agents.escalated', 'agents.goals', 'automations.failed', 'views.matched'] as const // TES-771
 const DIGESTIBLE = new Set<string>(DIGEST_KINDS)
 /** The hour of the digest when the person chose none (in their time zone). */
 export const DEFAULT_DIGEST_HOUR = 8
@@ -137,7 +146,9 @@ export function notificationSettings(app: App, user: User) {
     digestHour: schedule.hour,
     timeZone: isTimeZone(s.timeZone) ? s.timeZone : null,
     digestTimeZone: { zone: schedule.timeZone, source: schedule.source },
-    kinds: mine.map(({ id, label, description }) => ({ id, label, description, email: off[id] !== false, digestible: DIGESTIBLE.has(id), ...(DIGESTIBLE.has(id) ? { digest: digest[id] === true } : {}) })),
+    // TES-771: delivery, the same two switches as one choice: immediate (an email each time), daily (the digest) or off.
+    kinds: mine.map(({ id, label, description }) => ({ id, label, description, email: off[id] !== false, digestible: DIGESTIBLE.has(id), ...(DIGESTIBLE.has(id) ? { digest: digest[id] === true } : {}),
+      delivery: off[id] === false ? 'off' : digest[id] === true ? 'daily' : 'immediate' })),
   }
 }
 
@@ -150,9 +161,9 @@ const kindsHint = () => `Kinds: ${NOTIFICATION_KINDS.map((k) => k.id).join(', ')
  * Everything is checked before anything is saved.
  */
 export function updateNotificationSettings(app: App, user: User, body: unknown) {
-  const shape = 'Send { "email": { "<kind>": true | false } }, "digest": true | false | { "<kind>": true | false }, "digestHour": 0–23 or "timeZone": "Europe/Bratislava"'
-  if (!isObj(body) || !['email', 'digest', 'digestHour', 'timeZone'].some((k) => k in body)) throw new SepareError(400, 'bad_request', shape, { hint: kindsHint() })
-  for (const k of Object.keys(body)) if (!['email', 'digest', 'digestHour', 'timeZone'].includes(k)) throw new SepareError(400, 'bad_request', `Unknown field "${k}"`, { details: { field: k }, hint: shape })
+  const shape = 'Send { "delivery": { "<kind>": "immediate" | "daily" | "off" } }, { "email": { "<kind>": true | false } }, "digest": true | false | { "<kind>": true | false }, "digestHour": 0–23 or "timeZone": "Europe/Bratislava"'
+  if (!isObj(body) || !FIELDS.some((k) => k in body)) throw new SepareError(400, 'bad_request', shape, { hint: kindsHint() })
+  for (const k of Object.keys(body)) if (!FIELDS.includes(k)) throw new SepareError(400, 'bad_request', `Unknown field "${k}"`, { details: { field: k }, hint: shape })
   // An atomic read-change-write (compare-and-set on the stored text): an unsubscribe link and a Studio save at the same
   // moment both land, also from two server processes.
   for (let attempt = 0; attempt < 10; attempt++) {
@@ -165,9 +176,24 @@ export function updateNotificationSettings(app: App, user: User, body: unknown) 
   throw new SepareError(409, 'conflict', 'The notification settings changed while they were saved', { hint: 'Try again' })
 }
 
+const FIELDS = ['delivery', 'email', 'digest', 'digestHour', 'timeZone']
+export const DELIVERIES = ['immediate', 'daily', 'off'] as const
+
 /** The settings after a checked patch (throws 400 before anything is saved). */
 function applyPatch(cur: Stored, body: Record<string, unknown>): Stored {
   const next: Stored = { ...cur, email: { ...(isObj(cur.email) ? cur.email as Record<string, boolean> : {}) }, digest: { ...digestOf(cur) } }
+  // TES-771: delivery per kind sets both switches: off (no email), daily (the digest), immediate (an email each time).
+  if (body.delivery !== undefined) {
+    if (!isObj(body.delivery)) throw new SepareError(400, 'bad_request', 'delivery must be an object of kinds', { hint: kindsHint() })
+    for (const [k, v] of Object.entries(body.delivery)) {
+      if (!KNOWN.has(k)) throw new SepareError(400, 'bad_request', `Unknown notification kind "${k}"`, { details: { kind: k }, hint: kindsHint() })
+      if (!(DELIVERIES as readonly unknown[]).includes(v)) throw new SepareError(400, 'bad_request', `delivery.${k} must be "immediate", "daily" or "off"`, { details: { kind: k }, hint: 'immediate sends an email each time, daily holds it for the daily digest, off sends none (the Studio\'s Inbox shows it either way)' })
+      if (v === 'daily' && !DIGESTIBLE.has(k)) throw new SepareError(400, 'bad_request', `"${k}" always goes out at once: the daily digest does not hold it`, { details: { kind: k }, hint: `Kinds the daily digest can hold: ${DIGEST_KINDS.join(', ')}` })
+      if (v === 'off') next.email![k] = false
+      else delete next.email![k]
+      if (DIGESTIBLE.has(k)) next.digest![k] = v === 'daily'
+    }
+  }
   if (body.email !== undefined) {
     if (!isObj(body.email)) throw new SepareError(400, 'bad_request', 'email must be an object of kinds', { hint: kindsHint() })
     for (const [k, v] of Object.entries(body.email)) {

@@ -300,6 +300,10 @@ const SUMMARIES = {
   'project.transferred': (d) => `Moved the project ${quote(d.name)} to another organization`.replace('  ', ' '),
   'project.i18n_updated': (d) => `Changed the language settings${fields(d.fields)}`,
   'project.sites_updated': (d) => `Changed the sites of the project${fields(d.sites)}`,
+  // TES-771: approval rules, approvals that wait for more people, review requests.
+  'project.approval_rules_updated': (d) => `Changed the approval rules${num(d.count) !== null ? ` (${count(d.count, 'rule')})` : ''}`,
+  'task.approval_recorded': (d, l) => `Approved ${l ? quote(l) : 'a task'}${num(d.need) !== null ? ` (${num(d.have)! + 1} of ${d.need} approvals)` : ''}`,
+  'document.review_requested': (d, _l, t) => `Asked ${count(Array.isArray(d.users) ? d.users.length : d.users, 'person', 'people')} to review ${docName(t.label, t.id)}`,
   // TES-725: the project dashboard's definition.
   'dashboard.updated': (d) => `${d.via === 'code' ? 'Deployed' : 'Changed'} the project dashboard${d.via === 'code' ? ' from code' : ''}${num(d.widgets) !== null ? ` (${count(d.widgets, 'widget')} in ${count(d.sections, 'section')})` : ''}`,
   'dashboard.reset': () => 'Reset the project dashboard to the default',
@@ -485,6 +489,19 @@ const SUMMARIES = {
     secret_rotated: 'Made a new secret for', tested: (d, l) => `Sent a test delivery to ${the('webhook', named(d, l, 'name'))}${num(d.status) !== null ? ` (HTTP ${d.status})` : ''}`,
     delivery_retried: () => 'Retried a webhook delivery',
   }, (d, l) => the('webhook', named(d, l, 'name'))),
+
+  // The notifications module: channels and rules that send activity outside Separe
+  ...family('notification', {
+    channel_created: (d, l) => `Added the notification channel ${quote(named(d, l, 'name'))}${str(d.format) ? ` (${d.format})` : str(d.provider) ? ` (${d.provider})` : str(d.kind) ? ` (${d.kind})` : ''}`,
+    channel_updated: (d, l) => `${d.resumed === true ? 'Resumed' : 'Changed'} the notification channel ${quote(named(d, l, 'name'))}${d.resumed === true ? '' : fields(d.fields)}`,
+    channel_deleted: (d, l) => `Deleted the notification channel ${quote(named(d, l, 'name'))}`,
+    channel_tested: (d, l) => `Sent a test message to the notification channel ${quote(named(d, l, 'name'))}${d.ok === false ? ' (it failed)' : ''}`,
+    channel_paused: (d, l) => `Paused the notification channel ${quote(named(d, l, 'name'))} after repeated failures`,
+    rule_created: (d, l) => `Added the notification rule ${quote(named(d, l, 'name'))}`,
+    rule_updated: (d, l) => `Changed the notification rule ${quote(named(d, l, 'name'))}${fields(d.fields)}`,
+    rule_deleted: (d, l) => `Deleted the notification rule ${quote(named(d, l, 'name'))}`,
+    delivery_retried: () => 'Sent a notification again',
+  }),
 
   // Security: firewall, instance tokens
   'firewall.ban': (d, l) => `Banned ${d.ip ?? l}${num(d.seconds) !== null ? ` for ${Math.round(d.seconds / 60)} minutes` : ''}${str(d.reason) ? ` (${d.reason})` : ''}`,

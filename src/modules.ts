@@ -25,7 +25,7 @@ import type { App } from './server/context.ts'
 import { SepareError } from './lib/errors.ts'
 import { checkSwitchChanges, instanceSwitches, organizationOfProject, organizationSwitches, readSwitchMap, resolveSwitch, setInstanceSwitches, setOrganizationSwitches, type SwitchMap, type SwitchState } from './lib/switches.ts'
 
-export const MODULES = ['ai', 'agents', 'forms', 'automations', 'firewall', 'translation', 'analytics', 'profiles', 'calendar', 'comments', 'discussions', 'notes', 'feeds', 'type_locks', 'magic_link', 'reach_probe', 'client_details', 'preview_links', 'knowledge'] as const
+export const MODULES = ['ai', 'agents', 'forms', 'automations', 'notifications', 'firewall', 'translation', 'analytics', 'profiles', 'calendar', 'comments', 'discussions', 'notes', 'feeds', 'type_locks', 'magic_link', 'reach_probe', 'client_details', 'preview_links', 'knowledge'] as const
 export type ModuleName = (typeof MODULES)[number]
 
 /** `source` is the level that decided: the default, the instance, the organization or the project. */
@@ -74,6 +74,11 @@ export const MODULE_INFO: Record<ModuleName, ModuleInfo> = {
     whenOff: 'Form types stay in the schema and their submissions stay readable in Content for members. The intake answers 404 module_disabled, so the website\'s forms stop accepting submissions; the Submissions screen and form settings are hidden. Retention keeps deleting submissions past their retention period.' },
   automations: { title: 'Automations', summary: 'Visual flows with triggers, steps, approvals and runs', offSummary: 'Automations stop running, and their screens and tools are hidden. The flows and their runs are kept, and turning it on again brings everything back.', category: 'content', docs: 'guides/automations', description: 'Visual automation flows: triggers, steps, approvals, runs and alerts.',
     whenOff: 'Webhooks, scheduled publishing and releases keep working. Automations are kept but do not run, and their screens and tools are hidden. Waiting runs continue when it is on again; schedules and date-relative triggers that come due meanwhile are skipped.' },
+  // Admin-defined rules that send chosen activity to channels outside Separe (src/notifications/). Not a person's own
+  // notifications (Account › Notifications, core): those never depend on this module.
+  notifications: { title: 'Notifications', summary: 'Send chosen activity to chats, webhooks, email addresses and SMS', offSummary: 'No activity is sent to channels, and the Notifications pages, routes and tools are hidden. Channels, rules and the delivery log are kept, and turning it on again brings everything back.', category: 'collaboration', docs: 'guides/notification-channels',
+    description: 'Rules that send chosen activity of the server, an organization or a project to channels outside Separe: a chat (Google Chat, Slack, Microsoft Teams, Discord) or any URL as signed JSON over a webhook, email addresses through the email pipeline, and text messages through Twilio, Vonage or an HTTP gateway (with a daily cap). A rule names the activity (actions with wildcards, document types, datasets, who acted), its channels, a message template, a burst window, a limit per hour and quiet hours, and sends only what its level\'s administrators read in their activity log; private types stay out unless the rule opts in. Deliveries retry with backoff and are logged; a channel that keeps failing pauses itself. The notification tools for agents preview a rule on recent activity before it is saved.',
+    whenOff: 'A person\'s own notifications (the bell, Account › Notifications and their emails) keep working: they are not part of this module. No activity is sent to channels, the Notifications pages and tools are hidden, and the routes answer 404 module_disabled. Channels, rules and the delivery log are kept; deliveries that wait go out when it is on again.' },
   firewall: { title: 'Firewall', summary: 'Request rules, bot lists, rate limits and bans', offSummary: 'Requests are served without the firewall\'s rules, lists and bans. The rules are kept, and turning it on again brings everything back.', category: 'security', docs: 'self-hosting/firewall', description: 'Request rules, bot and AI-crawler lists, rate limits and bans for the API and the website.',
     whenOff: 'Requests are served without these rules; sign-in protection and per-token rate limits keep working.' },
   translation: { title: 'Translation workflow', summary: 'Translation jobs, review and a glossary', offSummary: 'Translation jobs, review and the glossary are hidden. Their data is kept, and turning it on again brings everything back.', category: 'content', docs: 'guides/localization', description: 'Translation jobs (with the server\'s AI or an agent), review and the glossary.',
@@ -265,6 +270,10 @@ export function requireModule(app: App, name: ModuleName, projectId?: string) {
 const ROUTE_RULES: [RegExp, ModuleName, ModuleName[]?][] = [
   [/^\/v1\/projects\/([^/]+)\/(?:automations|automation-runs|automation-secrets|automation-alerts)(?:\/|$)/, 'automations'],
   [/^\/p\/([^/]+)\/[^/]+\/automations\//, 'automations'],
+  // The notifications module: the channels, rules and delivery log of a project and of the server. An organization's
+  // (/v1/organizations/:oid/notification-*) are checked by their routes at the organization's level.
+  [/^\/v1\/projects\/([^/]+)\/notification-(?:channels|rules|deliveries)(?:\/|$)/, 'notifications'],
+  [/^\/v1\/instance\/notification-(?:channels|rules|deliveries)(?:\/|$)/, 'notifications'],
   [/^\/v1\/projects\/([^/]+)\/analytics(?:\/|$)/, 'analytics'],
   [/^\/v1\/instance\/analytics(?:\/|$)/, 'analytics'],
   [/^\/v1\/projects\/([^/]+)\/firewall(?:\/|$)/, 'firewall'],

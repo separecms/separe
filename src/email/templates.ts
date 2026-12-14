@@ -299,6 +299,26 @@ export function automationEmail(o: { to: string; subject: string; heading: strin
   })
 }
 
+/**
+ * The notifications module: activity a rule sends to an email channel (src/notifications/). One entry, or a burst as
+ * a list. The footer names the rule and where an administrator changes it: the addresses are typed into a channel,
+ * so there is no personal opt-out link.
+ */
+export function channelNotificationEmail(o: { to: string; title: string; text: string; url: string | null; list: { label: string; text: string; url: string | null }[]; more: number; rule: string; where: string; manageUrl: string; subtitle?: string | null; facts?: { label: string; value: string }[]; brand?: Brand }): EmailMessage {
+  const paragraphs = [o.subtitle ?? '', o.text, ...(o.more > 0 ? [`And ${o.more} more.`] : [])].map((p) => p.trim()).filter(Boolean)
+  return render(o.to, subjectOf(o.title.slice(0, 150)), 'notification-channel', {
+    preheader: (o.text || o.title).slice(0, 120),
+    heading: o.title,
+    paragraphs,
+    ...(o.list.length ? { list: o.list.map((i) => ({ label: i.label, text: i.text, url: i.url ?? '', action: 'Open in Separe' })) } : {}),
+    ...(o.facts?.length ? { rows: o.facts } : {}),
+    ...(o.url ? { button: { label: 'Open in Separe', url: o.url } } : {}),
+    footer: `Sent by the notification rule “${o.rule}” of ${o.where}. An administrator changes it in Notifications to channels.`,
+    manage: { label: 'Notifications to channels', url: o.manageUrl },
+    brand: o.brand,
+  })
+}
+
 /** WS-N: a form submission notification (fields as a table; none when the form sets notify.includeData: false). */
 export function formSubmissionEmail(o: { to: string[]; subject: string; formName: string; project: string; receivedAt: string; fields: { label: string; value: string }[]; url: string; brand?: Brand; details?: EmailDetail[] }): EmailMessage {
   return { ...render(o.to[0] ?? '', o.subject, 'form.submitted', {
@@ -365,6 +385,25 @@ export function mentionEmail(o: { to: string; by: string; what: string; title: s
     button: { label: 'Open the page', url: o.url },
     footer: `You receive this because you were mentioned in ${o.project}.`,
     manage: manageOf(o.manage, 'Turn off page mention emails'),
+    brand: o.brand,
+  })
+}
+
+/**
+ * TES-771: a notification of the Inbox (src/inbox/notify.ts): something waits in Needs you, a review request, a
+ * reminder, an agent's question or goal report, a failed automation run, a document that entered a saved view. Like the
+ * other item emails, the subject names the kind and the project, never a document; the body has the line (written for
+ * this person: it names a document only when they may read it).
+ */
+export function inboxEmail(o: { to: string; kind: string; subject: string; heading: string; line: string; text?: string | null; project: string; url: string; button: string; footer: string; manage: Manage; manageLabel: string; brand?: Brand; details?: EmailDetail[] }): EmailMessage {
+  return render(o.to, subjectOf(`${o.subject} · ${o.project}`), o.kind, {
+    details: o.details,
+    preheader: o.line.slice(0, 120),
+    heading: o.heading,
+    paragraphs: [o.line, ...(o.text ? [o.text] : [])],
+    button: { label: o.button, url: o.url },
+    footer: o.footer,
+    manage: manageOf(o.manage, o.manageLabel),
     brand: o.brand,
   })
 }

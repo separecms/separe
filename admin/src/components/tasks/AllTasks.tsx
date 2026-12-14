@@ -15,6 +15,8 @@ import { DataTable, useTableState, type Column } from '@/components/app/data-tab
 import { ListHeader, useListDensity, useListDisplay, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header'
 import type { ListDisplaySpec } from '@/lib/list-view'
 import { BulkDecideButtons } from './BulkDecide' // TES-796
+import { ApprovalProgress } from './ReviewInbox' // TES-771
+import { TaskRowActions } from './TaskRowActions' // TES-771
 
 export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   draft_review: 'Agent draft', tool_call: 'Request', ai_call: 'AI agent call', ai_proposal: 'AI agent proposal', automation_step: 'Automation approval', schedule_failed: 'Failed schedule',
@@ -22,7 +24,7 @@ export const TASK_KIND_LABEL: Record<TaskKind, string> = {
 }
 /** The tab of Tasks that decides a task of this kind. */
 export const TASK_KIND_TAB: Record<TaskKind, string> = {
-  draft_review: 'drafts', tool_call: 'requests', ai_call: 'review', ai_proposal: 'review', automation_step: 'automations', schedule_failed: 'schedules', ai_instruction: 'review', // TES-771: Needs you
+  draft_review: 'drafts', tool_call: 'requests', ai_call: 'review', ai_proposal: 'review', automation_step: 'automations', schedule_failed: 'schedules', ai_instruction: 'review', // TES-771: AI review
 }
 const AGES = [{ value: '1', label: 'A day or longer' }, { value: '7', label: 'A week or longer' }, { value: '30', label: 'A month or longer' }]
 const SORTS: ListSort[] = [{ id: 'time', label: 'Created', kind: 'time' }, { id: 'title', label: 'Title', kind: 'text', firstOrder: 'asc' }, { id: 'kind', label: 'Kind', kind: 'text', firstOrder: 'asc' }]
@@ -76,13 +78,18 @@ export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | un
 
   const columns: Column<Task>[] = [
     { id: 'title', header: 'Task', primary: true, className: 'max-w-0', sortable: true, firstOrder: 'asc', cell: (task) => (
-      <span className="block min-w-0"><span className="block truncate font-medium">{task.title}</span>{task.summary && <span className="block truncate text-xs text-muted-foreground">{task.summary}</span>}</span>
+      <span className="flex min-w-0 items-start gap-2">
+        <span className="block min-w-0 flex-1"><span className="block truncate font-medium">{task.title}</span>{task.summary && <span className="block truncate text-xs text-muted-foreground">{task.summary}</span>}</span>
+        {task.approval && <ApprovalProgress a={task.approval} />}
+      </span>
     ) },
     { id: 'kind', header: 'Kind', width: '11rem', sortable: true, firstOrder: 'asc', className: 'text-muted-foreground', cell: (task) => TASK_KIND_LABEL[task.kind] },
     { id: 'document', header: 'Document', width: '14rem', className: 'text-muted-foreground', cell: (task) => (task.document ? <span className="block max-w-[14rem] truncate" title={`${task.document.type} · ${task.document.id}`}>{task.document.title || task.document.id}</span> : '—') },
     { id: 'requestedBy', header: 'Requested by', width: '11rem', className: 'text-muted-foreground', cell: (task) => <span className="block max-w-[11rem] truncate">{task.requestedBy?.label ?? '—'}</span> },
     { id: 'time', header: 'Waiting since', width: '9rem', align: 'right', sortable: true, className: 'text-muted-foreground tabular-nums', cell: (task) => <span title={fullDate(task.createdAt)}>{ago(task.createdAt)}</span> },
   ]
+  // TES-771: the row's ⋯ menu (open, snooze, copy link, and actions other areas register) is always the last column.
+  const actions: Column<Task> = { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', align: 'right', cell: (task) => <TaskRowActions task={task} href={tabHref(task)} /> }
 
   return (
     <div className="space-y-3" data-testid="tasks-all">
@@ -93,7 +100,7 @@ export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | un
         count={rows ? `${rows.length.toLocaleString()} ${rows.length === 1 ? 'task' : 'tasks'}` : undefined}
         selection={{ count: chosen.length, total: decidable.length, onSelectAll: () => setSelected(new Set(decidable.map((task) => task.id))), onClear: () => setSelected(new Set()), testId: 'tasks-selection',
           actions: <BulkDecideButtons tasks={chosen} onDone={() => setSelected(new Set())} /> }} />
-      <DataTable label="Open tasks" testId="tasks-all-list" rows={rows} rowKey={(task) => task.id} columns={display.columns(columns)} state={t} hidePager pageKeys dense={density.value === 'compact'}
+      <DataTable label="Open tasks" testId="tasks-all-list" rows={rows} rowKey={(task) => task.id} columns={[...display.columns(columns), actions]} state={t} hidePager pageKeys dense={density.value === 'compact'}
         selection={{ selected, onChange: setSelected, disabled: (task) => !task.canDecide, label: (task) => `Select ${task.title}`, allLabel: 'Select all tasks you may decide' }}
         group={display.group ? { id: display.group, key: groupKey[display.group], label: (k) => (display.group === 'kind' ? TASK_KIND_LABEL[k as TaskKind] ?? k : k || (display.group === 'type' ? 'No document' : 'Unknown')) } : undefined}
         loading={list.isLoading} fetching={list.isFetching} error={list.error} onRetry={() => list.refetch()} rowHref={tabHref} rowLabel={(task) => `Open ${task.title}`} itemLabel="tasks"

@@ -33,11 +33,13 @@ import { live } from './live/index.ts' // TES-008
 import { closeSubscriptions } from './mcp/subscriptions.ts' // TES-728
 import { automations } from './automations/service.ts' // TES-281
 import { emailService } from './email/service.ts' // WS-N
+import { notifications } from './notifications/service.ts' // the notifications module
 import { fileFollow } from './media/follow.ts' // TES-477
 import { imageWarm } from './media/warm.ts' // TES-707
 import { startSiteAddressSync } from './setup/site-address.ts' // TES-396
 import { JOB_LIMITS } from './plugins/jobs.ts' // TES-534
 import { startNotices } from './email/notices.ts' // TES-530
+import { startInbox } from './inbox/jobs.ts' // TES-771
 import { startUpdaterResults } from './updates/updater.ts' // TES-775
 import { backfillImageHashes } from './media/similar.ts' // TES-548
 import { agentRunner } from './ai/runtime/runner.ts' // TES-551 (M2): background runs of AI agents
@@ -85,6 +87,7 @@ export async function start(overrides: Partial<Config> = {}) {
   startAiMemoryJobs(app) // TES-551 (M4): proposed instructions nobody decided expire after 30 days
   startTelemetryExport(app) // TES-551 (M5): the optional OTLP trace export of the AI log (off by default)
   emailService(app).start() // WS-N: email outbox (retries, retention)
+  notifications(app).start() // the notifications module: deliveries to channels (retries, auto-pause, retention)
   firewall(app).start() // WS-F (TES-269): shared buckets/bans sync, curated-list updates
   startSecurityLog(app) // TES-767: hourly retention of the security log (default 7 days)
   startSiteAddressSync(app) // TES-396: a change by another process (CLI, a second server) takes effect within 10 s
@@ -93,6 +96,7 @@ export async function start(overrides: Partial<Config> = {}) {
   app.jobs.every('plugin-jobs', { intervalMs: JOB_LIMITS.tickMs, firstMs: JOB_LIMITS.tickMs, run: () => app.plugins.runDueJobs(Date.now(), { wait: false }) }) // the worker does not wait for slow runs // TES-534: ctx.jobs of plugins
   startNotesJobs(app) // TES-586: note reminders (due rows of note_reminders) and the grouped emails about note changes
   startUpdaterResults(app) // TES-775: with the opt-in updater, record each finished update once (activity, email to instance admins)
+  startInbox(app) // TES-771: new Needs you items, reminders and saved view subscriptions (every minute; reminders hourly)
   startNotices(app) // TES-530: hourly notices (tokens, disk, quotas, failing webhooks, approval reminders, security releases, certificate and site address) and the daily digests every 15 minutes
   startFileHygiene(app) // TES-587: daily expiry of unsent uploads and the orphans scan; queued scans every 15 seconds
   fileFollow(app).start() // TES-477, TES-509: finish file moves a previous process left, retry failed ones (files follow their documents)

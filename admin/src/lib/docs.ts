@@ -97,6 +97,7 @@ export const TOOL_HELP: Record<string, string> = {
   automations: 'guides/automations.md', // TES-281
   analytics: 'self-hosting/analytics.md', // 0.32 (TES-362): was Settings › Traffic
   tasks: 'guides/ai-agents.md', // 0.17: one Tasks queue (agent drafts, approval requests, automation steps)
+  inbox: 'guides/inbox.md', // TES-771: the one Inbox (Needs you, Updates, My work)
   activity: 'guides/activity.md', // 0.34 (TES-365): replaces the Agent activity feed
   email: 'self-hosting/email.md', // TES-517: Insights › Email log
   trash: 'guides/drafts-and-publishing/trash.md', // 0.40 (TES-387); TES-721: its own page

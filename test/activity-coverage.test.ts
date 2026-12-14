@@ -58,6 +58,11 @@ const RECORDED: [RegExp, string][] = [
   [/^PATCH \/v1\/projects\/:pid\/preview-links\/settings$/, "'preview_link.settings_updated'"],
   [/^PUT \/v1\/projects\/:pid\/knowledge$/, "'knowledge.settings_updated'"], // TES-763
   [/^POST \/v1\/projects\/:pid\/calendar\/feeds$/, "'calendar.feed_created'"], [/^DELETE \/v1\/calendar\/feeds\/:id$/, "'calendar.feed_revoked'"],
+  // The notifications module (src/notifications/service.ts), the same routes at the server, an organization and a project.
+  [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels$/, "'notification.channel_created'"], [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels\/:id$/, "'notification.channel_updated'"],
+  [/^DELETE \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels\/:id$/, "'notification.channel_deleted'"], [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels\/:id\/test$/, "'notification.channel_tested'"],
+  [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-rules$/, "'notification.rule_created'"], [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-rules\/:id$/, "'notification.rule_updated'"],
+  [/^DELETE \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-rules\/:id$/, "'notification.rule_deleted'"], [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-deliveries\/:id\/retry$/, "'notification.delivery_retried'"],
   // TES-586: notes (src/notes/service.ts). Shared notes only: a personal note leaves no trace for others.
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset$/, "'note.created'"], [/^PATCH \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.updated'"], [/^DELETE \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.deleted'"],
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset\/:id\/revisions\/restore$/, "'note.restored'"],
@@ -203,6 +208,8 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/calls\/:id\/run$/, "'ai.call_approved'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/calls\/:id\/cancel$/, "'ai.call_rejected'"], // 2026-11-24: assistant tools
   [/^PATCH \/v1\/instance\/modules$/, "'instance.modules'"], [/^PATCH \/v1\/organizations\/:oid\/modules$/, "'organization.modules'"], [/^PATCH \/v1\/organizations\/:oid\/plugins$/, "'organization.plugins'"],
   [/^POST \/v1\/projects\/:pid\/tasks\/(:id\/)?decide$/, "'agent_approval.rejected'"],
+  [/^PUT \/v1\/projects\/:pid\/approval-rules$/, "'project.approval_rules_updated'"], // TES-771
+  [/^POST \/v1\/projects\/:pid\/inbox\/review-requests$/, "'document.review_requested'"], // TES-771
   [/^POST \/v1\/(instance|organizations\/:oid)\/approvals\/:id\/decide$/, "'agent_approval.rejected'"], // TES-694: approvals outside projects (src/agent/approvals.ts)
   [/^PUT \/v1\/instance\/site-address$/, "'instance.site_address_changed'"], [/^PUT \/v1\/instance\/site-address\/base-domain$/, "'instance.base_domain_changed'"], [/^DELETE \/v1\/instance\/site-address\/previous$/, "'instance.site_address_redirect_ended'"],
   [/^PUT \/v1\/instance\/site-address\/reach-probe$/, "'instance.reach_probe_changed'"], // TES-399
@@ -227,6 +234,8 @@ const EXEMPT: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/ai\/evals\/cases\/from-run$/, 'TES-551 (M5): a read: the draft of an eval case made from a run; nothing is saved'],
   [/^PUT \/v1\/projects\/:pid\/datasets\/:name\/operation-freeze\/:id$/, 'TES-531: renews the expiry of a freeze its starter holds; the start and the end are recorded (dataset.updated)'],
   [/^POST \/v1\/projects\/:pid\/comments\/notifications\/read$/, 'TES-521: a person marks their own notifications read (their own view state)'],
+  [/^POST \/v1\/projects\/:pid\/inbox\/state$/, 'TES-771: a person snoozes, finishes or reads their own Inbox items (their own view state)'],
+  [/^PUT \/v1\/projects\/:pid\/inbox\/subscriptions$/, 'TES-771: a person follows a saved view for themselves (their own notifications)'],
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset\/:id\/read$/, 'TES-586: a person marks their own notices about a note read when they open it (their own view state)'],
   [/^POST \/p\/:pid\/:ver\/comments\/:dataset\/counts$/, 'TES-538: a read with its ids in the body (long lists); it writes nothing'],
   [/^(POST|DELETE) (\/p\/:pid\/:ver\/ai\/assistant\/:dataset|\/v1\/ai\/assistant)\/attachments(\/:id)?$/, 'TES-770: a person\'s private upload for their next assistant message (or its removal) before sending; the message that sends it records ai.assistant_message'],
