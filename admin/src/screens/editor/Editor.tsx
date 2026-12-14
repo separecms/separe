@@ -183,8 +183,11 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   // every field ungrouped showed an empty tab. Ungrouped fields are on "All fields"; a built-in featured image counts for
   // the default group, where it is shown.
   // TES-826: the publish date (options.dates.published) is edited in the footer (its date control and Schedule… in ⋯),
-  // so the form does not show it twice. A release's version has no such control: there it stays a field.
-  const footerDate = versionMode ? null : publishDatesOf(typeDef).published?.name ?? null
+  // so the form does not show it twice. A release's version has no such control, and a translation keeps it where the
+  // date is a synced copy of the source (its Synced badge and Unlink sit on the field): there it stays a field.
+  const publishedField = publishDatesOf(typeDef).published?.name ?? null
+  const syncedCopy = !!publishedField && typeof doc?._translationOf === 'string' && !!typeDef.translationSync && docI18n && p.translateModes[typeDef.name]?.[publishedField] === 'copy'
+  const footerDate = versionMode || syncedCopy ? null : publishedField
   const groups = useMemo(() => {
     const all = typeDef.groups ?? []
     const featuredIn = featuredImageField(typeDef) ? (featuredImageField(typeDef)?.group ?? all.find((g) => g.default)?.name ?? all[0]?.name) : undefined

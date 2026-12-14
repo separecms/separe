@@ -18,7 +18,7 @@ test('SEO › Content types: grouped like Content, with summaries; private group
   await expect(list.locator('li[data-type="post"]')).toBeVisible()
   expect(await outline(list)).toEqual([
     'siteSettings', 'page', '[Content collections]', 'post', 'author', 'category', '§Taxonomies', 'topic', 'country', 'fieldShowcase',
-    'handbook', 'task', 'guide', 'policy', 'pressRelease', '[Form submissions]', '[Other types]',
+    'handbook', 'task', 'guide', 'policy', 'pressRelease', '[Other types]', // TES-826: the forms are not in Content
   ])
   // Structure titles and icons, the type title and name as secondary text.
   await expect(list.getByTestId('seo-applies-post')).toContainText('Blog posts')
@@ -26,22 +26,19 @@ test('SEO › Content types: grouped like Content, with summaries; private group
   const collections = list.locator('[data-group="g:collections"]')
   await expect(collections.getByTestId('type-tree-summary').first()).toHaveText('4 of 6 get SEO') // TES-483 authors, TES-810 policies: pages with a URL and an SEO field
   await expect(collections.getByRole('button', { name: /Content collections/ })).toHaveAttribute('aria-expanded', 'true')
-  // Form submissions: all private, so collapsed and marked private; expanding shows the private rows.
-  const forms = list.locator('[data-group="g:forms"]')
-  await expect(forms).toHaveAttribute('data-collapsed', 'true')
-  await expect(forms.getByTestId('private-badge')).toBeVisible()
-  await expect(forms.getByTestId('type-tree-summary')).toHaveText('0 of 7 get SEO')
-  await expect(list.getByTestId('seo-applies-jobApplication')).toHaveCount(0)
-  const formsButton = forms.getByRole('button', { name: /Form submissions/ })
-  await formsButton.focus()
-  await page.keyboard.press('Enter') // a real button: the keyboard opens it
-  await expect(formsButton).toHaveAttribute('aria-expanded', 'true')
-  await expect(list.getByTestId('seo-applies-jobApplication').getByRole('switch')).toBeDisabled()
-  await expect(list.getByTestId('seo-applies-jobApplication').getByTestId('private-badge')).toBeVisible()
-  // Types the structure does not reach (the handbook's synced blocks, TES-482) come last, private so collapsed too.
+  // Types the structure does not reach come last: the seven forms (TES-826: they live in Submissions) and the handbook's
+  // synced blocks (TES-482). All private, so collapsed and marked private; expanding shows the private rows.
   const other = list.locator('[data-group="other"]')
   await expect(other).toHaveAttribute('data-collapsed', 'true')
-  await expect(other.getByTestId('type-tree-summary')).toHaveText('0 of 1 get SEO')
+  await expect(other.getByTestId('private-badge')).toBeVisible()
+  await expect(other.getByTestId('type-tree-summary')).toHaveText('0 of 8 get SEO')
+  await expect(list.getByTestId('seo-applies-jobApplication')).toHaveCount(0)
+  const otherButton = other.getByRole('button', { name: /Other types/ })
+  await otherButton.focus()
+  await page.keyboard.press('Enter') // a real button: the keyboard opens it
+  await expect(otherButton).toHaveAttribute('aria-expanded', 'true')
+  await expect(list.getByTestId('seo-applies-jobApplication').getByRole('switch')).toBeDisabled()
+  await expect(list.getByTestId('seo-applies-jobApplication').getByTestId('private-badge')).toBeVisible()
   await noOverflow(page)
   // Collapse state is remembered for this screen.
   await collections.getByRole('button', { name: /Content collections/ }).click()
@@ -87,11 +84,11 @@ test('SEO › Sitemap and Share images: the same grouping', async ({ page }) => 
   await expect(og.getByTestId('og-type-post')).toBeVisible()
   expect(await outline(og)).toEqual([
     'siteSettings', 'page', '[Content collections]', 'post', 'author', 'category', '§Taxonomies', 'topic', 'country', 'fieldShowcase',
-    'handbook', 'task', 'guide', 'policy', 'pressRelease', '[Form submissions]', '[Other types]',
+    'handbook', 'task', 'guide', 'policy', 'pressRelease', '[Other types]', // TES-826: the forms are not in Content
   ])
   await expect(og.locator('[data-group="g:collections"]').getByTestId('type-tree-summary').first()).toHaveText(/\d of 6 get cards/)
-  const forms = og.locator('[data-group="g:forms"]')
-  await expect(forms).toHaveAttribute('data-collapsed', 'true')
-  await expect(forms.getByTestId('private-badge')).toBeVisible()
+  const other = og.locator('[data-group="other"]')
+  await expect(other).toHaveAttribute('data-collapsed', 'true')
+  await expect(other.getByTestId('private-badge')).toBeVisible()
   await noOverflow(page)
 })

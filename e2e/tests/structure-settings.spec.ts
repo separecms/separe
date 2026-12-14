@@ -49,10 +49,10 @@ test('structure: drill in and back, inspect, JSON highlight, checks, open in Con
   await page.getByRole('button', { name: 'Show items[1] in the preview' }).click()
   await expect(page.getByTestId('structure-preview-title')).toHaveText('Pages')
 
-  // Checks: validation and coverage (0.54: the demo's form types are reachable under Form submissions).
+  // Checks: validation and coverage (TES-826: the demo's form types are not in Content; coverage lists them under Form submissions, read in Submissions).
   await page.getByRole('tab', { name: /Checks/ }).click()
   await expect(page.getByTestId('structure-coverage')).toContainText('document types are reachable from Content')
-  await expect(page.getByTestId('coverage-type-contact')).toHaveCount(0)
+  await expect(page.getByTestId('structure-coverage')).toContainText(/Form submissions \(\d+\)/)
 
   // No horizontal page scroll (matters at 375 px).
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
