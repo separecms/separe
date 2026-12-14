@@ -14,7 +14,7 @@ const str = (v: unknown) => (v === undefined || v === null ? null : JSON.stringi
 
 export type MessageStatus = 'queued' | 'sent' | 'captured' | 'failed' | 'suppressed' | 'delivered' | 'bounced' | 'complained'
 export const MESSAGE_STATUSES: MessageStatus[] = ['queued', 'sent', 'captured', 'failed', 'suppressed', 'delivered', 'bounced', 'complained']
-export const SOURCES = ['automation', 'form', 'alert', 'analytics', 'invite', 'account', 'test', 'plugin', 'resend', 'system', 'notification'] as const // TES-530: system = server and organization notices, notification = mail to a person about their work
+export const SOURCES = ['automation', 'form', 'alert', 'analytics', 'invite', 'account', 'test', 'plugin', 'resend', 'system', 'notification', 'channel'] as const // TES-530: system = server and organization notices, notification = mail to a person about their work; channel = an email channel of the notifications module
 export type Source = (typeof SOURCES)[number]
 
 /** 0.22 (TES-333): which level's transport sent a message (null for rows logged before 0.22). */

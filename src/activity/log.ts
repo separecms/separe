@@ -147,6 +147,8 @@ export class ActivityLog {
   pluginOrigin?: () => string | null
   /** Called after each new event (tests, embedders); errors are swallowed. */
   onEntry?: (e: ActivityEvent) => void
+  /** Listeners of new events (listen()): the notifications module, person notifications. */
+  #listeners = new Set<(e: ActivityEvent) => void>()
   /** 0.121 (H): a person's name (else email) by user id, for the person an agent acted for (set by the App). */
   userLabel?: (id: string) => string | null
   /** TES-700: records the client of a new event made in a request (the client details module; set by the App). */
@@ -160,6 +162,16 @@ export class ActivityLog {
   #now(): string { const t = Math.max(Date.now(), this.#last + 1); this.#last = t; return new Date(t).toISOString() }
 
   constructor(db: DatabaseSync) { this.store = new ActivityStore(db) }
+
+  /**
+   * Hear every new event (not the coalesced updates of an edit), after it is stored. A listener must be cheap (a
+   * lookup in memory); I/O goes into a queue or runs later. It never breaks recording: errors are swallowed.
+   * Returns the function that stops listening.
+   */
+  listen(fn: (e: ActivityEvent) => void): () => void {
+    this.#listeners.add(fn)
+    return () => { this.#listeners.delete(fn) }
+  }
 
   /** Record an event. Recording never breaks the request that caused it; returns the event id (null on failure). */
   record(e: ActivityInput): string | null {
@@ -294,5 +306,6 @@ export class ActivityLog {
     if (this.hub.size) { try { this.hub.publish(e, kind) } catch { /* live never breaks recording */ } }
     if (kind === 'created' && this.clientHook && (e.ip || e.userAgent)) { try { this.clientHook(e) } catch { /* never breaks recording */ } }
     if (kind === 'created' && this.onEntry) { try { this.onEntry(e) } catch { /* ignore */ } }
+    if (kind === 'created') for (const fn of this.#listeners) { try { fn(e) } catch { /* never breaks recording */ } }
   }
 }
