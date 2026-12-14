@@ -2,6 +2,7 @@
 // dataset; every route needs a signed-in caller with content:read who may read the document:
 //   GET    /p/:pid/:ver/access/:dataset          the restricted documents the caller reads, with how (list badges)
 //   GET    /p/:pid/:ver/access/:dataset/:id      who has access to a document, the caller's level, what they may change
+//   GET    /p/:pid/:ver/access/:dataset/:id/people  the members who may be invited (?q= words), for who may change access
 //   PATCH  /p/:pid/:ver/access/:dataset/:id      { restricted?, add?: [{ user, level }], remove?: [user], dryRun? }
 import { Hono, type Context } from 'hono'
 import type { App } from '../context.ts'
@@ -24,6 +25,10 @@ export function registerSharing(http: Http, app: App, h: Helpers) {
   r.get('/access/:dataset/:id', (c) => {
     c.header('Cache-Control', 'private, no-store')
     return c.json(app.sharing.describe(ctxOf(c), c.req.param('id')))
+  })
+  r.get('/access/:dataset/:id/people', (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(app.sharing.candidates(ctxOf(c), c.req.param('id'), c.req.query('q') ?? ''))
   })
   r.patch('/access/:dataset/:id', async (c) => {
     const ctx = ctxOf(c)

@@ -99,6 +99,7 @@ import { WRITE_PARAM, WritingModeCtx, ptFieldAt, setAtPath, type WritingModeApi 
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { CommentsCtx } from '@/lib/comments' // TES-521
 import { CommentsButton, EditorCommentsPanel, useEditorComments } from '@/components/comments/EditorComments' // TES-521
+import { RestrictedBadge, ShareButton, useDocumentRestricted } from '@/components/sharing/Share' // TES-556
 import { StatePanel } from '@/components/app/StateScreen' // TES-808
 
 function docTitle(t: TypeDef, doc: Record<string, any> | null, locale: string) {
@@ -135,6 +136,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const [scheduleOpen, setScheduleOpen] = useState(false)
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false) // TES-482
   const [sharePreviewOpen, setSharePreviewOpen] = useState(false) // TES-561
+  const [shareOpen, setShareOpen] = useState(false) // TES-556
+  const restricted = useDocumentRestricted(baseId(id), typeDef.visibility === 'private' || typeDef.perDocumentVisibility === true)
   const info = useMemo<DocInfo | undefined>(() => {
     if (!versionMode) return infoQ.data
     const v = versionQ.data
@@ -769,6 +772,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const isTemplateDoc = doc?._template === true // TES-482
   // TES-561: a preview link shows the draft to someone without an account (the preview_links module). Not for a version
   // in a release (the release is shared from its own page), a template, or a private type (records, never shared).
+  // TES-556: share with chosen people: documents of a type that can be private (private, or per-document visibility).
+  const canShare = !versionMode && !isTemplateDoc && !formDoc && (typeDef.visibility === 'private' || typeDef.perDocumentVisibility === true)
   const canSharePreview = !versionMode && !isTemplateDoc && p.moduleOn('preview_links') && p.can('preview:share') && !(typeDef.visibility === 'private' && typeDef.perDocumentVisibility !== true)
   const menuTitle = doc ? docTitle(typeDef, doc, effLocale) : ''
   const docLink = `${window.location.origin}/admin${p.to('content', typeDef.name, baseId(id))}`
@@ -808,6 +813,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     ...(pinAction ? [pinAction] : []),
     ...(!versionMode && !typeDef.singleton && canAddInStudio(typeDef, p.can) ? [{ id: 'document.duplicate', disabled: !canWrite, run: duplicate } satisfies ScreenAction] : []),
     ...(!versionMode && !isTemplateDoc && templatesFor(p, typeDef) ? [{ id: 'document.saveTemplate', disabled: !canWrite, testId: 'save-as-template', afterMenu: true, run: () => setSaveTemplateOpen(true) } satisfies ScreenAction] : []),
+    ...(canShare ? [{ id: 'document.share', testId: 'menu-share', afterMenu: true, run: () => setShareOpen(true) } satisfies ScreenAction] : []),
     ...(canSharePreview ? [{ id: 'document.sharePreview', disabled: !info?.draft && !info?.published, testId: 'share-preview', afterMenu: true, run: () => setSharePreviewOpen(true) } satisfies ScreenAction] : []),
     { id: 'document.export', testId: 'export-archive', run: async () => { await autosave.flush(); openItemsExport([id], { label: menuTitle ? `“${menuTitle}”` : 'this document', documents: true }) } },
     { id: 'document.copyLink', paletteOnly: true, run: () => void copy(docLink, 'Link copied') },
@@ -896,7 +902,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
               : [{ title: 'Content', href: p.to('content') }, { title: typeDef.title ?? typeDef.name, href: typeDef.singleton ? p.to('content') : p.to('content', typeDef.name), icon: TypeIcon }]),
               ...trail.ancestors.map((a) => ({ title: a.title || 'Untitled', href: nav.docHref(a.id, typeDef.name), icon: nav.pageIcon?.(a.id) ?? null }))]}
             page={typeDef.singleton ? undefined : title || <span className="text-muted-foreground italic">Untitled</span>}
-            after={<>{isTemplateDoc ? <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 text-xs font-medium text-primary" data-testid="template-badge"><LayoutTemplate className="size-3" aria-hidden />Template</span> : isPrivate(typeDef) ? <PrivateBadge /> : privateDoc && <PrivateBadge kind="document" />}<AiProvenanceBadge id={baseId(id)} ai={info.ai} canWrite={canWrite && !versionMode} onReviewed={reload} /><AgentRunChip id={baseId(id)} /><PluginDocumentBadges id={id} type={typeDef.name} typeDef={typeDef} document={doc} locale={effLocale} /></>} />
+            after={<>{isTemplateDoc ? <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 text-xs font-medium text-primary" data-testid="template-badge"><LayoutTemplate className="size-3" aria-hidden />Template</span> : isPrivate(typeDef) ? <PrivateBadge /> : privateDoc && <PrivateBadge kind="document" />}{canShare && restricted && <RestrictedBadge />}<AiProvenanceBadge id={baseId(id)} ai={info.ai} canWrite={canWrite && !versionMode} onReviewed={reload} /><AgentRunChip id={baseId(id)} /><PluginDocumentBadges id={id} type={typeDef.name} typeDef={typeDef} document={doc} locale={effLocale} /></>} />
           <div className="flex min-w-0 shrink-0 items-center gap-0.5 sm:flex-wrap" data-testid="editor-toolbar">{/* TES-517: one row at 375 px */}
             <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} parts="lang" />
             {p.locales.length > 1 && !docI18n && localizable && <LocaleSwitcher value={effLocale} onChange={setLocale} info={{ ...info, validation: { ...info.validation, errors } }} />}
@@ -914,6 +920,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
               <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} parts="sites" sites={{ open: sitesOpen, onOpenChange: setSitesOpen }} />
             </span>
             <PresenceAvatars others={presenceQ.others} label={fieldLabel} compact={phone} />{/* TES-434 */}
+            {canShare && <ShareButton id={baseId(id)} typeTitle={typeDef.title ?? typeDef.name} open={shareOpen} onOpenChange={setShareOpen} />}{/* TES-556 */}
             {comments.on && <CommentsButton count={comments.openCount} open={comments.open} onToggle={() => comments.setOpen(!comments.open)} />}
             <DropdownMenu>
               <Tooltip><TooltipTrigger asChild><DropdownMenuTrigger asChild>

@@ -39,6 +39,8 @@ import { commentsEnabled } from '../src/schema/dates.ts'
 import { notes } from '../src/notes/service.ts' // TES-586
 import { discussions } from '../src/discussions/service.ts' // TES-585
 import { previewLinks } from '../src/preview-links/service.ts' // TES-561
+import { DEMO_RESTRICTED } from '../src/cli/seed/restricted.ts' // TES-556
+import { isPrivateDoc, privacyOf } from '../src/content/visibility.ts'
 import { notifications } from '../src/notifications/service.ts' // TES-842
 import { secretKeyMaterial } from '../src/lib/secrets.ts'
 import { knowledgeBase } from '../src/knowledge/bases.ts' // TES-763
@@ -348,6 +350,22 @@ test('TES-842: notifications to channels: an email channel and the rule "Publish
   assert.deepEqual([rule.enabled, rule.filters.action, rule.filters.docType], [false, ['document.published'], ['post']])
   assert.equal(rule.channels.length, channels.length)
   assert.equal(svc.deliveries(owner, {}).total, 0, 'the seed sends nothing')
+})
+
+test('TES-556: a guide page restricted to the admin and Mira; the page below it inherits; other members never see either', () => {
+  const as = (email: string): Ctx => ({ ...ctx, access: app.identity.userAccess(pid, app.admin.userByEmail(email)!)! })
+  const ids = [DEMO_RESTRICTED.id, DEMO_RESTRICTED.child]
+  const read = (c: Ctx) => ids.filter((id) => { const d = app.store.load(c.ds).get(id); return !!d && app.content.canRead(c, d) })
+  assert.ok(app.store.load(ctx.ds).has(DEMO_RESTRICTED.id), 'seeded'); assert.ok(app.sharing.rows(ctx.ds).has(DEMO_RESTRICTED.id), 'restricted')
+  assert.deepEqual(read(as('mira@example.com')), ids)
+  assert.deepEqual(read(as('leo@example.com')), [])
+  assert.deepEqual(read(as('ines@example.com')), [])
+  assert.deepEqual(read(as(DEMO_ADMIN.email)), ids)
+  const info = app.sharing.describe(as('mira@example.com'), DEMO_RESTRICTED.child)
+  assert.deepEqual([info.restricted, info.own, info.inheritedFrom, info.level], [true, false, DEMO_RESTRICTED.id, 'edit'])
+  // Private, so never on the website.
+  const privacy = privacyOf(app.schemas.get(pid))
+  for (const id of ids) assert.equal(isPrivateDoc(app.store.load(ctx.ds).get(id)!, privacy), true, id)
 })
 
 test('TES-561: preview links: a draft post and the open release are shared, one link expired and one was revoked', () => {

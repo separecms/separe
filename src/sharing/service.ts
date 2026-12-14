@@ -17,6 +17,7 @@ import { docName } from '../activity/actions.ts'
 import { nowIso } from '../lib/ids.ts'
 import { isAccessLevel, ACCESS_LEVELS } from './model.ts'
 import { stmt, tx as runTx } from '../store/sqlite/db.ts'
+import { mentionable } from '../content/people.ts'
 import type { SchemaIndex } from '../schema/builtins.ts'
 import { isTreeDef } from '../tree/expand.ts'
 import { baseOf } from '../lib/names.ts'
@@ -371,6 +372,24 @@ export class SharingService {
   }
 
   /** A person who may be invited: an account that reads private content of the dataset (a project member, an organization administrator). */
+  /**
+   * The people the caller may invite to a document (the Studio's picker): project members and organization
+   * administrators who read the dataset and the document's type, minus those already on its list. Only for callers
+   * who may change its access (full, or project admins). Emails only for Studio sessions (src/content/people.ts).
+   */
+  candidates(ctx: Ctx, id: string, q = ''): { people: { id: string; name: string; email?: string }[] } {
+    const info = this.describe(ctx, id)
+    if (!info.canManage && !info.canRestrict) throw sharingForbidden(info.id)
+    const on = new Set(info.people.map((p) => p.userId))
+    const words = q.trim().toLowerCase()
+    const people = mentionable(this.app, ctx.project, ctx.access, (u) => {
+      if (on.has(u.id) || u.status === 'disabled') return false
+      const a = this.app.identity.access({ kind: 'user', user: u }, ctx.project.id)
+      return can(a, 'content:read', ctx.ds.name) && this.app.content.canReadType({ ...ctx, access: a }, info.type, 'private')
+    }).filter((p) => !words || `${p.name} ${p.email ?? ''}`.toLowerCase().includes(words))
+    return { people: people.slice(0, 50) }
+  }
+
   #member(ctx: Ctx, ref: string): string {
     const id = this.#userId(ref)
     const user = this.app.admin.userById(id)

@@ -382,3 +382,14 @@ test('MCP: get_document_access, share_document and unshare_document (annotations
   const t = await h.call('PATCH', `${P}/access/production/handbook`, { token: readToken, body: { restricted: true } })
   assert.ok(t.status === 403, t.text)
 })
+
+test('the people picker: members who read the document\'s type, not already invited; only for who may change access', async () => {
+  const a = await h.call('GET', `${P}/access/production/team/people`, alice)
+  assert.equal(a.status, 200, a.text)
+  const ids = a.json.people.map((p: { id: string }) => p.id)
+  assert.ok(ids.includes(bobId))
+  assert.ok(!ids.includes(carolId) && !ids.includes(aliceId))
+  assert.equal((await h.call('GET', `${P}/access/production/team/people?q=bob`, alice)).json.people.length, 1)
+  assert.equal((await h.call('GET', `${P}/access/production/team/people`, bob)).status, 404)
+  assert.equal((await h.call('GET', `${P}/access/production/team/people`, carol)).status, 403)
+})
