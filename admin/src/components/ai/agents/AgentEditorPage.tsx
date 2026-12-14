@@ -19,7 +19,8 @@ import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
 import { agentApi, agentKeys, SPECIAL_TOOLSETS } from '@/lib/agent'
 import { documentTypes } from '@/lib/schema'
-import { ago } from '@/lib/time'
+import { ago, browserZone } from '@/lib/time'
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { fmtUsd, PERIOD_NOUN, type BudgetPeriod } from '@/lib/ai-governance'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { instructionKeys } from '@/lib/instructions'
@@ -59,7 +60,7 @@ interface Draft {
   limits: LimitsText
   /** TES-773 */ trust: Record<string, TrustLevel>; quietOn: boolean; quietFrom: string; quietTo: string; quietTz: string
 }
-const localTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
+const localTz = () => browserZone()
 const SLUG_RE = /^[a-z][a-z0-9-]{1,39}$/
 /** Fields a fresh form leaves empty: their errors wait until the field was left or a Create was tried. */
 const GATED = new Set(['name', 'slug'])
@@ -424,10 +425,10 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
           {d.quietOn ? (
             <div className="grid gap-4 sm:grid-cols-3" data-testid="agent-quiet">
               <Field id={fid('quiet-from')} label="From">
-                <Input id={fid('quiet-from')} type="time" value={d.quietFrom} disabled={disabled} onChange={(e) => set({ quietFrom: e.target.value })} data-testid="agent-quiet-from" />
+                <DateTimeInput kind="time" id={fid('quiet-from')} value={d.quietFrom} disabled={disabled} onChange={(v) => set({ quietFrom: v })} className="w-full" timeClassName="w-full" data-testid="agent-quiet-from" />
               </Field>
               <Field id={fid('quiet-to')} label="Until">
-                <Input id={fid('quiet-to')} type="time" value={d.quietTo} disabled={disabled} onChange={(e) => set({ quietTo: e.target.value })} data-testid="agent-quiet-to" />
+                <DateTimeInput kind="time" id={fid('quiet-to')} value={d.quietTo} disabled={disabled} onChange={(v) => set({ quietTo: v })} className="w-full" timeClassName="w-full" data-testid="agent-quiet-to" />
               </Field>
               <Field id={fid('quiet-tz')} label="Time zone" error={err('quietHours')}>
                 <Input id={fid('quiet-tz')} value={d.quietTz} disabled={disabled} onChange={(e) => set({ quietTz: e.target.value })} className="font-mono text-[13px]" placeholder="Europe/Bratislava" data-testid="agent-quiet-tz" />

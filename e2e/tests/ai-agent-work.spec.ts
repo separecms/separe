@@ -28,8 +28,8 @@ test('trust per action and quiet hours on the agent page; a goal that proposes f
 
   // Quiet hours: on, 20:00 to 07:00.
   await expect(page.getByTestId('agent-quiet-switch')).toBeChecked()
-  await expect(page.getByTestId('agent-quiet-from')).toHaveValue('20:00')
-  await expect(page.getByTestId('agent-quiet-to')).toHaveValue('07:00')
+  await expect(page.getByTestId('agent-quiet-from')).toHaveValue(/^(20:00|8:00\s?PM)$/)
+  await expect(page.getByTestId('agent-quiet-to')).toHaveValue(/^(07:00|7:00\s?AM)$/)
 
   // The goal in mode Propose fixes, and the mode in its dialog.
   const goal = page.getByTestId('goal-row').filter({ hasText: 'Every post has an excerpt' })
