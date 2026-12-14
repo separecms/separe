@@ -429,7 +429,7 @@ An example:
 
 ## Document access
 
-Restrict a document to chosen people ([Sharing a document with chosen people](../../guides/access-control/document-sharing.md)). The tools are in the toolset `content` and call the [HTTP routes](../http-api/documents.md#document-access) as the agent, so the same checks and [errors](../http-api/error-codes/content-features.md#document-access-error-codes) apply. An agent that acts for a person reads and shares as that person. A project token without a person sees no restricted document.
+Restrict a document to chosen people ([Sharing a document with chosen people](../../guides/access-control/document-sharing.md)). The tools are in the toolset `collaboration` and call the [HTTP routes](../http-api/documents.md#document-access) as the agent, so the same checks and [errors](../http-api/error-codes/content-features.md#document-access-error-codes) apply. An agent that acts for a person reads and shares as that person. A project token without a person sees no restricted document.
 
 - **`get_document_access`** `{ id?, dataset? }`: who may open a document, and at which level. Without `id`: the restricted documents you may open. Group `content.read`, read-only.
 - **`share_document`** `{ id, restricted?, add?, dryRun?, dataset? }`: `restricted: true` restricts the document and gives you full access. `add: [{ user, level }]` invites people (id or email; `view`, `comment`, `edit`, `full`). Group `content.publish`.

@@ -74,7 +74,7 @@ In a page tree, the pages below a restricted page are restricted to the same peo
 
 ## For agents
 
-Three MCP tools, in the `content` toolset:
+Three MCP tools, in the `collaboration` toolset:
 
 - **`get_document_access`**: who may open a document, and at which level. Without `id`: the restricted documents you may open.
 - **`share_document`**: restrict a document (`restricted: true`) and add people at a level.
