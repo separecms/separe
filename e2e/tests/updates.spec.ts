@@ -27,11 +27,13 @@ test('Server admin › Updates: newer releases, the security flag, highlights, t
   const steps = page.locator('pre').filter({ hasText: `v${v.minor}` })
   await expect(steps).toBeVisible()
   await expect(page.getByText('The Studio does not upgrade the server')).toBeVisible()
-  // The quiet badge: on Updates in the Server admin sidebar and on Admin in the top bar (desktop), or both in the navigation
-  // sheet (phones).
+  // The quiet badge: on Updates in the Server admin sidebar, and "Update available" on Server admin in the account menu
+  // (desktop), or both in the navigation sheet (phones).
   if (info.project.name === 'desktop') {
     await expect(page.getByTestId('admin-sidebar').getByTestId('updates-dot')).toBeVisible()
-    await expect(page.getByTestId('server-admin-link').getByTestId('admin-update-dot')).toBeVisible()
+    await page.getByRole('button', { name: /^Account menu for/ }).click()
+    await expect(page.getByTestId('account-server-admin')).toContainText('Update available')
+    await page.keyboard.press('Escape')
   } else {
     await page.getByRole('button', { name: 'Open navigation' }).click()
     await expect(page.getByRole('dialog').getByTestId('sheet-server-admin')).toBeVisible()

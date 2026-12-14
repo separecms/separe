@@ -76,10 +76,7 @@ export const TOUR_STEPS: TourStep[] = [
     'nav-tasks': 'Approvals and reviews that wait for you are in Tasks.',
     search: 'Search opens any screen, including Tasks, where approvals and reviews wait for you.',
   } },
-  { id: 'help', title: 'Help', anchors: ['help', 'account'], body: {
-    help: 'Guides for every screen are in Help, and so is this tour.',
-    account: 'Help, your account and the Studio\'s look are in this menu, and Help can replay this tour.',
-  } },
+  { id: 'help', title: 'Help', anchors: ['account'], body: 'Help, your account and the Studio\'s look are in this menu, and Help can replay this tour.' },
 ]
 
 /** A step as it runs: the anchor that was found and the sentence for it. */

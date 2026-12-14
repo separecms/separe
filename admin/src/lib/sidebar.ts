@@ -1,5 +1,5 @@
 // The project sidebar's collapsed state (icons only), remembered in this browser. A store, so the sidebar's own button,
-// its edge handle (the calm look, TES-779) and the ⌘K command "Collapse the sidebar" share it.
+// its edge handle (TES-779) and the ⌘K command "Collapse the sidebar" share it.
 import { create } from '@/components/app/store'
 import { storage } from './hooks'
 

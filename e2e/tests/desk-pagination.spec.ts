@@ -11,17 +11,22 @@ test('desk list: pages of 50, load more, infinite scroll, server search, sort an
 
   // A failure midway must not leave 120 categories in the shared demo project (other specs browse the desk).
   try {
-    await page.goto(studio('/content/category'))
-    const list = page.getByTestId('doc-list')
+    // TES-822: on desktop a type's list alone opens wide; beside an open document it is the pane.
+    const phone = (page.viewportSize()?.width ?? 0) < 1024
+    await page.goto(studio(phone ? '/content/category' : `/content/category/${tag}-119`))
+    const desk = page.getByTestId('desk-list')
+    const list = desk.getByTestId('doc-list')
     const rows = list.locator('[data-desk-item]')
     await expect(rows).toHaveCount(50)
-    const total = Number((await page.getByTestId('doc-count').textContent())!.replace(/\D/g, ''))
+    const count = desk.getByTestId('list-count')
+    const total = Number((await count.getAttribute('title'))!.replace(/\D/g, ''))
     expect(total).toBeGreaterThanOrEqual(120)
     await expect(list.getByText(`Showing 50 of ${total.toLocaleString('en-US')}`)).toBeVisible()
 
     // Server search: only this test's 120 posts match the tag.
-    await page.getByRole('textbox', { name: 'Search documents' }).fill(tag)
-    await expect(page.getByTestId('doc-count')).toHaveText('120')
+    const search = desk.getByRole('textbox', { name: 'Search documents' })
+    await search.fill(tag)
+    await expect(count).toHaveAttribute('title', '120 documents')
     await expect(rows).toHaveCount(50)
     await expect(list.getByText('Showing 50 of 120')).toBeVisible()
     // "Load more" by click (keyboard users), then by scrolling it into view (infinite scroll).
@@ -34,27 +39,27 @@ test('desk list: pages of 50, load more, infinite scroll, server search, sort an
     await expect(list.getByTestId('load-more')).toHaveCount(0)
 
     // Sort by title runs on the server too: the first row is item 000, the last loaded page ends at item 049.
-    // TES-517: the sort is in the list's one Filter panel.
-    await page.getByTestId('doc-filter').click()
-    await page.getByTestId('doc-filter-sort').click()
+    // TES-822: the sort is in the list's Display.
+    await desk.getByTestId('list-display').click()
+    await page.getByTestId('content-list-sort').click()
     await page.getByRole('option', { name: 'Title', exact: true }).click()
     await page.keyboard.press('Escape')
-    await expect(page.getByTestId('doc-filter-panel')).toHaveCount(0)
+    await expect(page.getByTestId('list-display-panel')).toHaveCount(0)
     await expect(rows.first()).toContainText(`${tag} item 000`)
     await expect(rows).toHaveCount(50)
     await expect(rows.nth(49)).toContainText(`${tag} item 049`)
 
     // A narrower search keeps working with the sort; no matches shows the empty state.
-    await page.getByRole('textbox', { name: 'Search documents' }).fill(`${tag} 007`)
+    await search.fill(`${tag} 007`)
     await expect(rows).toHaveCount(1)
-    await page.getByRole('textbox', { name: 'Search documents' }).fill(`${tag}zzz`)
+    await search.fill(`${tag}zzz`)
     await expect(page.getByTestId('no-matches')).toBeVisible()
 
     // Selection: opening a row marks it as current (desktop keeps the list visible next to the editor).
-    await page.getByRole('textbox', { name: 'Search documents' }).fill(tag)
+    await search.fill(tag)
     await expect(rows).toHaveCount(50)
     await rows.nth(3).click()
-    await expect(page).toHaveURL(new RegExp(`/${tag}-3$`))
+    await expect(page).toHaveURL(new RegExp(`/${tag}-3(\\?|$)`)) // the list's search and sort stay in the URL
     await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(`${tag} item 003`)
     if ((page.viewportSize()?.width ?? 0) >= 1024) await expect(list.locator('[aria-current="page"]')).toContainText(`${tag} item 003`)
 
@@ -70,7 +75,7 @@ test('duplicate: the copy is a new draft with a unique slug', async ({ page, api
   const slug = uid('dup-')
   const id = await createDoc(api, 'post', { title: `Duplicate me ${slug}`, slug: { _type: 'slug', current: slug } })
   await openDoc(page, 'post', id)
-  await page.getByRole('button', { name: 'More document actions' }).click()
+  await page.getByRole('button', { name: 'Document panels and actions' }).click()
   await page.getByRole('menuitem', { name: 'Duplicate' }).click()
   await expect(page.getByText('Duplicated as a new draft')).toBeVisible()
   await expect(page).not.toHaveURL(new RegExp(`/${id}$`))

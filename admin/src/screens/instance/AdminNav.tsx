@@ -7,8 +7,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Search, ShieldCheck } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import { useCalm } from '@/components/app/theme'
-import { matchesWords } from '@/lib/calm-nav' // TES-779
+import { matchesWords } from '@/lib/nav-rules' // TES-779
 import { useUpdateBadge } from '@/lib/updates' // TES-355
 import { orgHomePath, useCurrentOrg } from '@/lib/organizations'
 import { SERVER_ADMIN_HINT, SERVER_ADMIN_LABEL } from '@/components/app/ServerNav'
@@ -67,16 +66,15 @@ export function ServerAdminCrumb() {
 
 /** Desktop sidebar (lg and up): collapses to icons and remembers it. Phones and tablets get the list in the sheet. */
 export function AdminSidebar() {
-  const calm = useCalm()
   return (
     <CollapsibleSidebar storageKey={COLLAPSED_KEY} testId="admin-sidebar" heading={(collapsed) => <ServerAdminHeading collapsed={collapsed} />}>
-      {(collapsed) => (calm && !collapsed ? <AdminNavSearch /> : <AdminNavList collapsed={collapsed} />)}
+      {(collapsed) => (collapsed ? <AdminNavList collapsed /> : <AdminNavSearch />)}
     </CollapsibleSidebar>
   )
 }
 
 /**
- * TES-779 (the calm look): a search over every Server admin page and sub-page (label, hint and keywords) above the
+ * TES-779: a search over every Server admin page and sub-page (label, hint and keywords) above the
  * grouped list; while there is a query its matches replace the list. Enter opens the first, Escape clears.
  */
 function AdminNavSearch() {

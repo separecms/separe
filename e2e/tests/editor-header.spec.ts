@@ -1,7 +1,9 @@
 // TES-335: the editor header after the 0.20 screenshot pass. Plugin panels are grouped by kind (one SEO menu when
 // several plugins add SEO panels, and the AI panels inside the AI assist menu), so the toolbar stays on one line at 1280 and 1440 px and stays usable at
 // 375 px. Date-time fields show one locale-aware format, with UTC only in a tooltip. TES-350: the title's room.
-import { test, expect, studio, createDoc, uid } from '../support/fixtures.ts'
+// TES-792, TES-822: the other panels (History, Referenced by, the plugin panels such as SEO insights) are items of the
+// header's Document panels menu.
+import { test, expect, studio, createDoc, uid, editorControl } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
 const DOC = '/content/collections/post/hello-world'
@@ -22,14 +24,15 @@ for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(studio(DOC))
     const bar = page.getByTestId('editor-toolbar')
-    await expect(bar.getByRole('button', { name: 'History' })).toBeVisible()
-    await expect(bar.getByRole('button', { name: 'SEO insights', exact: true })).toBeVisible()
+    await expect(bar.getByTestId('editor-panels-menu')).toBeVisible()
+    await expect(bar.getByRole('button', { name: 'History' })).toHaveCount(0)
+    await expect(bar.getByRole('button', { name: 'SEO insights', exact: true })).toHaveCount(0)
     // Badges and fonts settle after the first paint: measure once the layout is stable.
     await expect.poll(async () => (await spread(page)).toolbar).toBeLessThanOrEqual(4)
     await expect.poll(async () => (await spread(page)).header).toBeLessThanOrEqual(4) // the breadcrumb shares the line
     await expect(page.locator('header').filter({ has: bar }).getByText('Hello world')).toBeVisible() // the title is not squeezed out
-    // TES-517: the SEO plugin has no header button (its analysis is the SEO analysis tab), so the one SEO panel left
-    // is a plain button; the AI panels stay inside the AI menu.
+    // TES-517: the SEO plugin has no header button (its analysis is the SEO analysis tab); the AI panels stay inside
+    // the AI menu.
     await expect(bar.getByRole('button', { name: 'SEO', exact: true })).toHaveCount(0)
     await expect(bar.getByRole('button', { name: 'AI readiness' })).toHaveCount(0)
   })
@@ -55,50 +58,61 @@ for (const width of [1280, 1440]) {
   })
 }
 
-test('desk: narrowing the documents list keeps the collapsed Content pane collapsed; the search box keeps its room (TES-350)', async ({ page }) => {
+test('desk: narrowing the documents list keeps the folded structure folded; the search box keeps its room (TES-350)', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(studio('/content/post/type-for-long-articles'))
   await expect(page.getByTestId('editor-footer')).toBeVisible()
-  const expandContent = page.getByRole('button', { name: 'Expand Content', exact: true })
-  await expect(expandContent).toBeVisible()
+  // TES-793: the structure left of the list is folded into the breadcrumb (no pane, no strip).
+  const folded = page.locator('[data-desk-pane][data-folded]')
+  await expect(folded).toHaveCount(2)
   const handle = page.getByRole('separator', { name: 'Resize Blog posts' })
   await handle.focus()
   for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowLeft') // 340 → 260 px, the minimum
   await expect(handle).toHaveAttribute('aria-valuenow', '260')
-  await expect(expandContent).toBeVisible()
-  // At 260 px Filter shows as its icon, so the search box keeps its room next to it (TES-517: one row).
-  const search = page.getByRole('textbox', { name: 'Search documents' })
-  expect((await search.boundingBox())!.width).toBeGreaterThanOrEqual(160)
-  await expect(page.getByTestId('doc-filter')).toBeVisible()
-  expect((await page.getByTestId('doc-filter').boundingBox())!.width).toBeLessThanOrEqual(34)
-  // Expanding it by hand still works.
-  await expandContent.click()
-  await expect(expandContent).toHaveCount(0)
+  await expect(folded).toHaveCount(2)
+  // At 260 px Filter and Display show as icons, so the search box keeps its room (TES-517: one row).
+  const toolbar = page.getByTestId('desk-list').getByTestId('content-list-toolbar')
+  const search = toolbar.getByRole('textbox', { name: 'Search documents' })
+  expect((await search.boundingBox())!.width).toBeGreaterThanOrEqual(120)
+  await expect(toolbar.getByTestId('add-filter')).toBeVisible()
+  expect((await toolbar.getByTestId('add-filter').boundingBox())!.width).toBeLessThanOrEqual(34)
+  // A crumb still shows a folded pane by hand (a narrow breadcrumb keeps the middle ones in "Show N more levels").
+  const crumb = page.getByTestId('structure-crumb').filter({ hasText: 'Content collections' })
+  if (await crumb.isVisible()) {
+    await crumb.click()
+    await expect(crumb).toHaveAttribute('aria-expanded', 'true')
+  } else {
+    await page.getByRole('button', { name: /^Show \d+ more levels?$/ }).click()
+    await page.getByRole('menuitem', { name: 'Content collections' }).click()
+  }
+  await expect(page.getByRole('navigation', { name: 'Content collections' })).toBeVisible()
 })
 
-test('editor header: plugin panels open from their button and the AI menu; one row at 375 px', async ({ page }) => {
+test('editor header: plugin panels open from the Document panels menu and the AI menu; one row at 375 px', async ({ page }) => {
   for (const width of [1440, 375]) {
     await page.setViewportSize({ width, height: 812 })
     await page.goto(studio(DOC))
     const bar = page.getByTestId('editor-toolbar')
     if (width === 375) {
-      // TES-517: one header row on a phone; release, validation, history and links are items of the document menu.
+      // TES-517: one header row on a phone.
       expect((await spread(page)).header).toBeLessThanOrEqual(4)
-      for (const id of ['release-picker', 'open-history', 'referenced-by']) await expect(bar.getByTestId(id)).not.toBeVisible()
-      await page.getByTestId('publish-menu').click()
-      await page.getByTestId('menu-links').click()
+    }
+    // History and links are items of the Document panels menu; release and validation too, unless the document is in a
+    // release or has issues (other specs can put it in one), when they are header buttons (TES-792).
+    for (const id of ['open-history', 'referenced-by']) await expect(bar.getByTestId(id)).not.toBeVisible()
+    {
+      await editorControl(page, 'links')
       await expect(page.getByTestId('referenced-by-popover')).toBeVisible()
       await page.keyboard.press('Escape')
-      await page.getByTestId('publish-menu').click()
-      await page.getByTestId('menu-validation').click()
+      await editorControl(page, 'validation')
       await expect(page.getByRole('dialog').filter({ hasText: /No issues|Click an issue/ })).toBeVisible()
       await page.keyboard.press('Escape')
-      await page.getByTestId('publish-menu').click()
-      await page.getByTestId('menu-release').click()
+      await editorControl(page, 'release')
       await expect(page.getByRole('menuitemradio', { name: 'Published' })).toBeVisible() // TES-820: a published document's main version
       await page.keyboard.press('Escape')
     }
-    await bar.getByRole('button', { name: 'SEO insights', exact: true }).click()
+    await page.getByTestId('editor-panels-menu').click()
+    await page.getByRole('menuitemcheckbox', { name: /^SEO insights/ }).click()
     await expect(page.getByRole('complementary', { name: 'SEO insights' })).toBeVisible()
     await page.getByRole('button', { name: 'Close panel' }).click()
 

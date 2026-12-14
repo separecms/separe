@@ -1,12 +1,13 @@
-// TES-779: the calm Studio's sidebar. A person sees Dashboard, the tools of their role, their pins and "More" (every
-// other tool, searchable, with a pin button); Settings sits at the bottom. Everything stays in ⌘K. The defaults are
-// fixed by permissions (no admin setting): an editor gets Content, Media and Tasks; a developer (schema:write) also
-// Schema and Query; an admin Content, Media, Releases, Tasks and Activity. The usual rules still apply inside a set
-// (permissions, modules), which ProjectNav checks with lib/nav.ts. Pins are stored on the server (kind `pin` of the
-// saved views, src/views/pins.ts); this file maps their targets to Studio paths. No imports: node's test runner loads
-// it (test/calm-nav.test.ts).
+// TES-779, TES-822: the rules of the Studio's navigation that need no React. The project sidebar: a person sees
+// Dashboard, the tools of their role, their pins and "More" (every other tool, searchable, with a pin button); Settings
+// sits at the bottom. Everything stays in ⌘K. The defaults are fixed by permissions (no admin setting): an editor gets
+// Content, Media and Tasks; a developer (schema:write) also Schema and Query; an admin Content, Media, Releases, Tasks
+// and Activity. The usual rules still apply inside a set (permissions, modules), which ProjectNav checks with
+// lib/nav.ts. Pins are stored on the server (kind `pin` of the saved views, src/views/pins.ts); this file maps their
+// targets to Studio paths. Also the word search of the settings and Server admin navigations. No imports: node's test
+// runner loads it (test/nav-rules.test.ts).
 
-/** The tool ids a role sees in the calm sidebar, in order (Dashboard above them and Settings below are always there). */
+/** The tool ids a role sees in the sidebar, in order (Dashboard above them and Settings below are always there). */
 export function roleDefaults(who: { admin: boolean; can: (perm: string) => boolean }): string[] {
   if (who.admin) return ['content', 'media', 'releases', 'tasks', 'activity']
   if (who.can('schema:write')) return ['content', 'media', 'tasks', 'schema', 'query']
@@ -50,18 +51,6 @@ export function pinPath(target: string): { segs: string[]; search: string } | nu
 /** The tool id of a tool pin ("media", "seo/seo"), or null. */
 export const pinnedTool = (target: string) => (target.startsWith('tool:') ? target.slice(5) : null)
 
-/**
- * The calm look groups the project settings by task (Classic keeps Project, Access and Operations). Every section of
- * SETTINGS_SECTIONS (lib/nav.ts) is in exactly one group (test/calm-nav.test.ts).
- */
-export const CALM_SETTINGS_GROUPS: { label: string; ids: string[] }[] = [
-  { label: 'Project', ids: ['general', 'websites', 'languages', 'structure'] },
-  { label: 'Content and AI', ids: ['media', 'feeds', 'ai'] },
-  { label: 'People and access', ids: ['members', 'preview-links', 'api'] },
-  { label: 'Data and safety', ids: ['data', 'retention', 'client-details', 'firewall'] },
-  { label: 'Delivery and extensions', ids: ['email', 'plugins'] },
-]
-
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const queryWords = (q: string) => fold(q).split(/\s+/).filter(Boolean)
 /** Does the text have every word of the query (case and accents ignored)? The settings and Server admin searches. */
@@ -71,7 +60,7 @@ export const matchesWords = (text: string, q: string) => { const t = fold(text);
 export interface SettingsHit { id: string; label: string; tab?: { id: string; label: string } }
 
 /**
- * Settings search (the calm look), in the navigation's order: a section whose label, hint or id has every word, then
+ * Settings search, in the navigation's order: a section whose label, hint or id has every word, then
  * its tabs that the words name (every word in "<section> <tab>", one of them in the tab's label). Case and accents are
  * ignored.
  */

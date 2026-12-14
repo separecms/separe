@@ -74,7 +74,7 @@ export function onPaneKeyDown(e: KeyboardEvent<HTMLElement>) {
   }
 }
 
-/** TES-779: a Structure item's ⋯ (the calm look): Pin to the sidebar, or Unpin. Shown on hover and focus, over the row's end. */
+/** TES-779: a Structure item's ⋯: Pin to the sidebar, or Unpin. Shown on hover and focus, over the row's end. */
 function ItemMenu({ target, label }: { target: string; label: string }) {
   const p = useProject()
   const pin = usePinAction(p, 'place.pin', target, label)
@@ -109,7 +109,7 @@ export function StructurePane({ title, icon, items, selectedId, focused, hrefFor
   problems?: number
   /** TT: extra header buttons (the root pane's Import). */
   actions?: ReactNode
-  /** TES-779 (the calm look): an item's pin target; each row gets a ⋯ with Pin to the sidebar. */
+  /** TES-779: an item's pin target; each row gets a ⋯ with Pin to the sidebar. */
   pinFor?: (item: ResolvedItem) => string | null
 }) {
   const HeaderIcon = icon ? structureIcon(icon, FolderIcon) : null

@@ -88,7 +88,7 @@ test('the document menu opens again while it fades out, and keeps the focus wher
   await openDoc(page, 'author', 'ada-lovelace')
   await cdp.send('Animation.enable')
   await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.1 })
-  const trigger = page.getByTestId('publish-menu')
+  const trigger = page.getByTestId('editor-panels-menu') // TES-792: Inspect is in the Document panels menu
   const box = (await trigger.boundingBox())!
   const closing = page.locator('[role=menu][data-state=closed]')
 

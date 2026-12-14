@@ -1,12 +1,12 @@
 // 2026-11-16 (owner): the project sidebar in sections (admin/src/lib/nav-sections.ts): Content, Work, Insights and
 // Developer, in that order; plugin tools pick theirs with `section`, unknown or missing ones go to Developer; empty
-// sections are left out; the open state per section falls back to each section's default.
+// sections are left out.
 // TES-517 (C1): a tool with `parent` is a tab of that tool's page, not a sidebar entry. SEO is one
 // entry (Insights) with the tabs Audit, Search insights, AI visibility and Share images; "SEO & AI" is gone.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { groupNav, NAV_SECTIONS, navSectionOf, parentTool, PLUGIN_TOOL_ORDER, sectionsOpen, toolKey, toolTabs, topTools, type NavSectionId } from '../admin/src/lib/nav-sections.ts'
+import { groupNav, NAV_SECTIONS, navSectionOf, parentTool, PLUGIN_TOOL_ORDER, toolKey, toolTabs, topTools, type NavSectionId } from '../admin/src/lib/nav-sections.ts'
 
 const core = (id: string, section: NavSectionId) => ({ id, section })
 const plugin = (p: string, name: string, section?: unknown, parent?: string) => ({ plugin: p, name, section, ...(parent ? { parent } : {}) })
@@ -79,13 +79,6 @@ test('groupNav: plugin sections, the Developer fallback and load order for unkno
 test('navSectionOf: a known section or Developer', () => {
   for (const s of ['content', 'work', 'insights', 'developer']) assert.equal(navSectionOf(s), s)
   for (const v of [undefined, null, '', 'seo', 'SEO', 'marketing', 3, {}]) assert.equal(navSectionOf(v), 'developer')
-})
-
-test('sectionsOpen: stored booleans win, the rest uses the defaults (Developer starts collapsed)', () => {
-  assert.deepEqual(sectionsOpen(null), { content: true, work: true, insights: true, developer: false })
-  assert.deepEqual(sectionsOpen({ developer: true, seo: false, extra: true, work: 'no' }), { content: true, work: true, insights: true, developer: true })
-  assert.deepEqual(sectionsOpen([true]), sectionsOpen(undefined))
-  assert.deepEqual(sectionsOpen('broken'), sectionsOpen(undefined))
 })
 
 test('the built-in plugins set the section and the parent their tools sit in', () => {

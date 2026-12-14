@@ -1,7 +1,7 @@
 // 2026-11-17 (owner, TES-468): a new, blank document does not show "Required" on every field. Required errors appear
 // for the fields the person edits, and all of them once they try to publish (or open Validation). The server validates
 // as before. TES-472: the Validation panel names fields by their titles, with the path as a second line.
-import { test, expect, createDoc, openDoc, PID, seeded } from '../support/fixtures.ts'
+import { test, expect, createDoc, openDoc, openDocumentMenu, PID, seeded } from '../support/fixtures.ts'
 
 const validation = (page: import('@playwright/test').Page) => page.getByRole('button', { name: /^Validation: / })
 
@@ -9,7 +9,12 @@ test('editor: a blank post shows no Required errors until publishing is tried; t
   const id = await createDoc(api, 'post', {})
   await openDoc(page, 'post', id)
   const form = page.getByRole('main')
-  await expect(validation(page)).toHaveAttribute('aria-label', /Validation: 0 errors/)
+  // No issues: Validation is an item of the Document panels menu, not a header button (TES-792, TES-822).
+  await expect(page.getByTestId('editor-footer')).toBeVisible()
+  await expect(validation(page)).toHaveCount(0)
+  await openDocumentMenu(page)
+  await expect(page.getByTestId('menu-validation')).toContainText('No issues')
+  await page.keyboard.press('Escape')
   await expect(form.getByText('Required', { exact: true })).toHaveCount(0)
 
   // Trying to publish shows every error, in the panel with the fields' titles first and the path second.

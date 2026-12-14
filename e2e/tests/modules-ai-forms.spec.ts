@@ -3,7 +3,7 @@
 // a mock connection for the length of the test, one test at a time: withInstanceLlm) and Settings › AI; turning `forms` off hides Submissions, makes the
 // intake answer 404 module_disabled and lists the submissions in Content with a notice; turning them on restores both.
 // Server admin › Modules & plugins says what modules are, how they differ from plugins and (in each row's Details) what stays when each is off.
-import { test, expect, uid, ASSISTANT_OPEN, seeded, withInstanceLlm, type APIRequestContext } from '../support/fixtures.ts'
+import { test, expect, uid, ASSISTANT_OPEN, seeded, withInstanceLlm, type APIRequestContext, sidebarHas } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 1024
@@ -37,8 +37,7 @@ async function navHas(page: Page, id: string) {
     await page.keyboard.press('Escape')
     return n > 0
   }
-  await expect(page.getByRole('navigation', { name: 'Project' }).first()).toBeVisible()
-  return (await page.getByRole('navigation', { name: 'Project' }).first().locator(`[data-nav="${id}"]`).count()) > 0
+  return sidebarHas(page, id) // TES-822: a row of the sidebar or an item of More
 }
 
 test('ai off for a project: no ✨ menus and no Settings › AI; on again: they are back', async ({ page, api }) => { await withInstanceLlm(async () => {

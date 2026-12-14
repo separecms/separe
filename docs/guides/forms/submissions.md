@@ -35,8 +35,7 @@ The Submissions screen has three columns:
 
   Selecting submissions swaps the header for the bulk bar with **Assign…**, **Mark as…** and **Delete**. The export icon downloads CSV or JSON of the filtered list: the search, the period and the field filters too.
   - Each row shows who sent it, the page, the start of the message, the follow-up date, the assignee, the status and when it arrived.
-  - New ones are bold with a dot. Test submissions carry a **Test** label.
-  - In the [Calm look](../studio.md#appearance-classic-or-calm), new ones are bold without the dot; the form's *new* label still counts them.
+  - New ones are bold, with a dot in the Classic look ([Appearance](../studio.md#appearance-classic-or-calm)); the form's *new* label counts them. Test submissions carry a **Test** label.
   - **Form settings** (the sliders icon) opens the form's settings page (`submissions/<form>/settings`). It has the endpoint and embed code, **Send a test submission**, the protections, the retention, the notifications and the statuses. **Edit settings** changes them, and **Edit fields** the fields while the schema is edited live. The back link returns to the list with its status tab.
 - **Right:** the submission. It has a status radio group, the assignee and the follow-up date, metadata (received, heading shown, page, site, origin, received via), field values, consent records, attachments with short-lived links and internal notes.
   - A reference field shows each linked document's title, with a link that opens it. A document deleted since shows **Deleted document**, and an unpublished one **Not published**, each with its id.
@@ -57,7 +56,7 @@ The Submissions screen is a work queue. Each submission can have someone who han
 
 - **Assignee.** Pick a project member under **Assignee**, or select several submissions and choose **Assign…**. Only members whose role may read the form can be assigned. They get an email with a link to the submission, never its content.
 - **Follow-up.** Set a date under **Follow up**. On that day the submission shows under **Follow-up due**, until it is resolved or marked as spam.
-- **Assigned to me.** The **Assignee** filter, and the link under each form on the left, list the open submissions assigned to you. In the Calm look, one **Assigned to me** view at the top of the left column lists them across every form (`submissions/all-forms?assignee=me`), in place of a link under each form.
+- **Assigned to me.** The **Assignee** filter of a form's list narrows it to the open submissions assigned to you. **Assigned to me**, at the top of the left column, lists them across every form (`submissions/all-forms?assignee=me`).
 - **Notes.** Write what happened (*Called back, sends the specs tomorrow*). Notes stay with your team: the person who sent the form never sees them, and they are erased with the submission. You can delete your own notes; admins can delete any.
 
 Changing the assignee, the follow-up date or a note needs the same right as changing the status (`content:publish`). They are kept with the status in `_submission`, so queries see them:

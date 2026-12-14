@@ -4,7 +4,7 @@
 // (filters, category, search, empty state), a new discussion with a mention picked from the @ list, a reply, marking the
 // answer, follow and unfollow, the admin's pin and lock (a locked discussion hides the composer for a viewer), the
 // viewer's bell opening the discussion at the post, ⌘K "New discussion", keyboard reachability and no horizontal scroll.
-import { test, expect, uid, adminApi, seeded, isPhoneWidth } from '../support/fixtures.ts'
+import { test, expect, uid, adminApi, seeded, isPhoneWidth, sidebarTool } from '../support/fixtures.ts'
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 
 const DS = 'production'
@@ -69,8 +69,8 @@ test.afterAll(async () => {
 
 test('the sidebar entry with its unread badge, the list, filters, category, search and the empty state', async ({ page }) => {
   await page.goto(`/admin/p/${PID}/${DS}/content`)
-  const nav = await projectNav(page)
-  const entry = nav.locator('[data-nav="discussions"]')
+  // TES-822: a row of the sidebar or an item of More on desktop, the sheet's entry on a phone.
+  const entry = isPhoneWidth(page) ? (await projectNav(page)).locator('[data-nav="discussions"]') : await sidebarTool(page, 'discussions')
   await expect(entry).toBeVisible()
   await expect(entry).toContainText('1 unread')
   await entry.click()

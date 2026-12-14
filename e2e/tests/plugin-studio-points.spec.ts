@@ -153,10 +153,10 @@ test('editor: an asset source in the image picker, badges after the title and a 
   }).toMatch(/^image-/)
 })
 
-// TES-803: a document panel's own count (useBadge) shows beside its item in the Calm Document panels menu, as a quiet
-// number like Validation's; Classic keeps the panel's header button without a count. Desktop only.
-test('editor (Calm): a plugin panel shows its own count in the Document panels menu', async ({ page, api }, info) => {
-  test.skip(info.project.name !== 'desktop', 'the Calm look is checked at 1280 px')
+// TES-803, TES-822: a document panel's own count (useBadge) shows beside its item in the Document panels menu, as a
+// quiet number like Validation's, in both looks. Desktop only.
+test('editor: a plugin panel shows its own count in the Document panels menu', async ({ page, api }, info) => {
+  test.skip(info.project.name !== 'desktop', 'desktop only')
   const { pid, id } = await setup(api)
   await page.addInitScript(() => { if (!sessionStorage.getItem('look-set')) { localStorage.setItem('separe.look', 'calm'); sessionStorage.setItem('look-set', '1') } })
   await page.goto(`/admin/p/${pid}/production/content/article/${id}`)
@@ -177,10 +177,12 @@ test('editor (Calm): a plugin panel shows its own count in the Document panels m
   await expect(page.getByTestId('panel-toggle-studio-points-example.words').getByTestId('panel-count')).toHaveText('1')
   await page.keyboard.press('Escape')
 
-  // Classic: the panel keeps its header button, and no count shows anywhere.
+  // Classic: the same menu item with its count; no header button.
   await page.evaluate(() => localStorage.setItem('separe.look', 'classic'))
   await page.reload()
   await expect(page.getByTestId('editor-footer')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Title words' })).toBeVisible()
-  await expect(page.getByTestId('panel-count')).toHaveCount(0)
+  await expect(page.getByTestId('editor-toolbar').getByRole('button', { name: 'Title words' })).toHaveCount(0)
+  await page.getByTestId('editor-panels-menu').click()
+  await expect(page.getByTestId('panel-toggle-studio-points-example.words').getByTestId('panel-count')).toHaveText(/^\d+$/) // the saved title's words
+  await page.keyboard.press('Escape')
 })

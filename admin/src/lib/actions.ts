@@ -51,12 +51,12 @@ export const ACTIONS = defs({
   'document.makePublic': { label: 'Make public…', icon: Globe, keywords: 'visibility public', mcp: 'run_document_actions' },
   'document.makePrivate': { label: 'Make private…', icon: Lock, keywords: 'visibility private hide', mcp: 'run_document_actions' },
   'document.resetVisibility': { label: 'Reset to inherited…', icon: Undo2, keywords: 'visibility inherit parent', mcp: 'run_document_actions' },
-  'document.pin': { label: 'Pin to the sidebar', icon: Pin, keywords: 'pin unpin sidebar favourite favorite bookmark keep', mcp: 'upsert_view' }, // TES-779 (the calm look)
+  'document.pin': { label: 'Pin to the sidebar', icon: Pin, keywords: 'pin unpin sidebar favourite favorite bookmark keep', mcp: 'upsert_view' }, // TES-779
   'document.delete': { label: 'Delete', icon: Trash2, destructive: true, keywords: 'remove trash', mcp: 'delete_document' },
   // ---------------------------------------------------------------- the open place of Content: a view, a Structure list (TES-779)
   'view.pin': { label: 'Pin this view', icon: Pin, keywords: 'pin unpin sidebar favourite favorite bookmark database view', mcp: 'upsert_view' },
   'place.pin': { label: 'Pin this place', icon: Pin, keywords: 'pin unpin sidebar favourite favorite bookmark structure folder list', mcp: 'upsert_view' },
-  'place.openWide': { label: 'Open the list full width', icon: Maximize2, keywords: 'expand wide database view table columns full width close editor' }, // TES-803: the list beside the open document, wide (the Calm look)
+  'place.openWide': { label: 'Open the list full width', icon: Maximize2, keywords: 'expand wide database view table columns full width close editor' }, // TES-803: the list beside the open document, wide
   // ---------------------------------------------------------------- the rows selected in a list (the selection bar)
   'selection.publish': { label: 'Publish', icon: Send, keywords: 'bulk live', mcp: 'run_bulk_action' },
   'selection.unpublish': { label: 'Unpublish', icon: Undo2, keywords: 'bulk take down', mcp: 'run_bulk_action' },

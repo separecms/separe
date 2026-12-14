@@ -1,8 +1,7 @@
-// TES-779: the calm sidebar's role defaults and the Studio paths of pins (admin/src/lib/calm-nav.ts).
+// TES-779, TES-822: the sidebar's role defaults, the Studio paths of pins and the settings search (admin/src/lib/nav-rules.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { CALM_SETTINGS_GROUPS, pinPath, pinTarget, pinnedTool, roleDefaults, searchSettings } from '../admin/src/lib/calm-nav.ts'
+import { pinPath, pinTarget, pinnedTool, roleDefaults, searchSettings } from '../admin/src/lib/nav-rules.ts'
 
 const role = (perms: string[], admin = false) => ({ admin, can: (x: string) => admin || perms.includes(x) })
 
@@ -28,16 +27,6 @@ test('pin targets: the keys the server takes and where they open', () => {
   for (const bad of ['media', 'doc:post', 'file:x', 'tool:', 'view:a/b/c']) assert.equal(pinPath(bad), null, bad)
   assert.equal(pinnedTool('tool:media'), 'media')
   assert.equal(pinnedTool('doc:post/x'), null)
-})
-
-test('calm settings groups: every settings section in exactly one group', () => {
-  const nav = readFileSync(new URL('../admin/src/lib/nav.ts', import.meta.url), 'utf8')
-  const block = nav.slice(nav.indexOf('export const SETTINGS_SECTIONS'), nav.indexOf('export const SETTINGS_GROUPS'))
-  const ids = [...block.matchAll(/^ {2}\{ id: '([a-z-]+)'/gm)].map((m) => m[1])
-  assert.ok(ids.length >= 15, `found ${ids.length} sections`)
-  const grouped = CALM_SETTINGS_GROUPS.flatMap((g) => g.ids)
-  assert.deepEqual([...grouped].sort(), [...ids].sort())
-  assert.equal(new Set(grouped).size, grouped.length)
 })
 
 test('settings search: sections by label, hint and id; tabs by their label', () => {

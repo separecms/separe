@@ -1,11 +1,11 @@
 // Editor extension points for Studio plugins: document actions (footer menu), document side panels, and (0.30) badges after the title and full-width views.
 import { useState } from 'react'
-import { Search, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import { describeError } from '@/lib/api'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { useMediaQuery } from '@/lib/hooks'
@@ -69,7 +69,7 @@ export function usePanelGroups(type: string): Record<PanelKind | 'other', Panel[
 }
 
 /**
- * Panel toggles as menu items (a check marks the open one). TES-803: with `badgeProps` (the Calm Document panels menu),
+ * Panel toggles as menu items (a check marks the open one). TES-803: with `badgeProps` (the Document panels menu),
  * a panel's own `useBadge` shows as a quiet number at the right, like Validation's count; a crashing hook shows nothing.
  */
 export function PluginPanelMenuItems({ panels, open, onToggle, label = 'Panels', badgeProps }: { panels: Panel[]; open: string | null; onToggle: (key: string | null) => void; label?: string | null; badgeProps?: DocumentBadgeProps }) {
@@ -106,47 +106,9 @@ function PanelCount({ panel, props, checked }: { panel: Panel; props: DocumentBa
   return <span className={cn('ml-auto max-w-24 truncate pl-2 text-xs text-muted-foreground tabular-nums', !checked && '-mr-6')} title={d.title} data-testid="panel-count" data-badge={panelKey(panel)}>{d.label}</span>
 }
 
-function PanelButton({ panel, open, onToggle }: { panel: Panel; open: string | null; onToggle: (key: string | null) => void }) {
-  const key = panelKey(panel)
-  const Icon = pluginIcon(panel.icon)
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={panel.title} aria-pressed={open === key} className={cn(open === key && 'bg-accent text-foreground')} onClick={() => onToggle(open === key ? null : key)}><Icon /></Button>
-      </TooltipTrigger>
-      <TooltipContent>{panel.title}</TooltipContent>
-    </Tooltip>
-  )
-}
-
 /**
- * Header toggles for plugin panels: one SEO menu for the SEO panels (a plain button when there is only one), and a
- * button for each panel of no known kind. AI panels are listed in the AI assist menu (AgentDocMenu) instead.
- */
-export function PluginPanelButtons({ type, open, onToggle }: { type: string; open: string | null; onToggle: (key: string | null) => void }) {
-  const groups = usePanelGroups(type)
-  const seoOpen = groups.seo.some((x) => panelKey(x) === open)
-  return (
-    <>
-      {groups.seo.length === 1 && <PanelButton panel={groups.seo[0]} open={open} onToggle={onToggle} />}
-      {groups.seo.length > 1 && (
-        <DropdownMenu>
-          <Tooltip><TooltipTrigger asChild><DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="SEO" data-testid="editor-seo-menu" className={cn(seoOpen && 'bg-accent text-foreground')}><Search /></Button>
-          </DropdownMenuTrigger></TooltipTrigger><TooltipContent>SEO</TooltipContent></Tooltip>
-          <DropdownMenuContent align="end" className="w-56 max-w-[calc(100vw-2rem)]">
-            <PluginPanelMenuItems panels={groups.seo} open={open} onToggle={onToggle} label="SEO panels" />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-      {groups.other.map((x) => <PanelButton key={panelKey(x)} panel={x} open={open} onToggle={onToggle} />)}
-    </>
-  )
-}
-
-/**
- * TES-792 (the Calm look): the same panels as menu items of the editor's Document panels menu (the SEO panels and the
- * rest; AI panels stay in the AI menu). A panel is a toggle wherever it is listed; TES-803: here its `useBadge` shows
+ * TES-792: the plugin panels as menu items of the editor's Document panels menu (the SEO panels and the rest; AI
+ * panels stay in the AI menu). A panel is a toggle wherever it is listed; TES-803: here its `useBadge` shows
  * as a count beside its item.
  */
 export function PluginPanelItems({ type, open, onToggle, badgeProps }: { type: string; open: string | null; onToggle: (key: string | null) => void; /** TES-803: the panels' counts. */ badgeProps?: DocumentBadgeProps }) {

@@ -30,9 +30,9 @@ async function project(api: APIRequestContext) {
 test('embargo: the notice, Publish disabled, schedule for the embargo time, the list badge and the calendar entry', async ({ page, api }) => {
   const p = await project(api)
   try {
-    // The list marks the draft.
-    await page.goto(p.studio('/content/pressRelease'))
-    const row = page.locator('[data-desk-item]').filter({ hasText: 'Launch on Thursday' })
+    // The list beside the document marks the draft (TES-822: a type's list alone opens wide on desktop).
+    await page.goto(p.studio(`/content/pressRelease/${p.id}`))
+    const row = page.getByTestId('desk-list').locator('[data-desk-item]').filter({ hasText: 'Launch on Thursday' })
     await expect(row.getByTestId('row-embargoed')).toBeVisible()
     await expect(row.getByTestId('row-embargoed')).toHaveAttribute('aria-label', /^Embargoed until /)
     await noOverflow(page)

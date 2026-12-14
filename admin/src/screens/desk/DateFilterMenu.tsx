@@ -1,7 +1,7 @@
 // 0.29: the date filter of a document list: a date of the type (published / updated date fields from options.dates,
 // Created, Last edited) and a range (the shared single-choice DateChoice: Today, Last 7 days, Last 30 days, This year,
 // Custom range; TES-824). The list keeps it in the URL (?date=…), so it survives a reload and is shareable; the server
-// does the filtering (lib/datefilter.ts). TES-517 (A9): the controls are a part of the list's one Filter panel.
+// does the filtering (lib/datefilter.ts). TES-824: the controls are the Date filter of the list header's filter bar.
 import { useState } from 'react'
 import type { DateFieldOption, DateFilter } from '@/lib/datefilter'
 import { Label } from '@/components/ui/label'
@@ -9,8 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DateChoice } from '@/components/app/filter-bar/DateChoice'
 
 /**
- * The date part of the list's Filter panel (./ListFilter.tsx; TES-517: it was a button of its own). `onDone` closes
- * the panel after a range is chosen.
+ * The date part of the list's Filter (./content-list.tsx). `onDone` closes the editor after a range is chosen.
  */
 export function DateFilterFields({ value, options, onChange, onDone }: { value: DateFilter | null; options: DateFieldOption[]; onChange: (f: DateFilter | null) => void; onDone: () => void }) {
   const [field, setField] = useState(value?.field && options.some((o) => o.field === value.field) ? value.field : options[0]?.field ?? '_updatedAt')

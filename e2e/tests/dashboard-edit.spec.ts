@@ -42,8 +42,11 @@ async function keepingDefinition(fn: (api: APIRequestContext) => Promise<void>, 
 
 test('defined in code: read-only with a notice; Edit in the Studio hands it to live editing after a confirm', async ({ page }) => keepingDefinition(async (api) => {
   await page.goto(DASHBOARD)
+  // TES-822: the header's Managed in code chip opens the note.
+  const chip = page.getByTestId('dashboard-owner-chip')
+  await chip.click()
   const note = page.getByTestId('dashboard-owner')
-  await expect(note).toContainText('Managed in code')
+  await expect(note).toContainText('managed in code')
   await expect(note).toContainText('separe.config.ts')
   await expect(page.getByTestId('dashboard-edit')).toHaveCount(0)
   expect(await overflowX(page)).toBeLessThanOrEqual(0)
@@ -57,12 +60,13 @@ test('defined in code: read-only with a notice; Edit in the Studio hands it to l
   await expect(dialog.getByRole('heading', { name: 'Arrange the dashboard in the Studio?' })).toBeVisible()
   await expect(dialog).toContainText('--takeover')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(note).toBeVisible()
+  await expect(chip).toBeVisible()
   expect((await (await api.get(DEF)).json()).dashboard.owner).toBe('code')
+  if (!(await note.isVisible())) await chip.click()
   await note.getByTestId('dashboard-owner-live').focus()
   await page.keyboard.press('Enter')
   await dialog.getByRole('button', { name: 'Edit in the Studio' }).click()
-  await expect(note).toHaveCount(0)
+  await expect(chip).toHaveCount(0)
   await expect(page.getByTestId('dashboard-edit')).toBeVisible()
   expect((await (await api.get(DEF)).json()).dashboard.owner).toBe('live')
 }, { live: false }))

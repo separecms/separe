@@ -75,8 +75,9 @@ export interface DimSource {
 }
 
 /** A dimension filter as a chip: "Via is MCP, API", "Outcome is not Success"; click edits, × removes. */
-export function FilterChip({ source, def, value, onChange }: { source: DimSource; def: FilterDimDef; value: DimFilter; onChange: (v: DimFilter | null) => void }) {
-  const [open, setOpen] = useState(false)
+export function FilterChip({ source, def, value, onChange, onOpenChange }: { source: DimSource; def: FilterDimDef; value: DimFilter; onChange: (v: DimFilter | null) => void; /** Its editor opened or closed. */ onOpenChange?: (open: boolean) => void }) {
+  const [open, setOpenState] = useState(false)
+  const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o) }
   const label = (v: string) => (def.range ? def.range.format(v) : source.label(def.id, v))
   const parts: ReactNode[] = []
   if (def.range) { // "Duration ≥ 500 ms", "Duration not 100–500 ms"
@@ -115,7 +116,7 @@ export function FilterChip({ source, def, value, onChange }: { source: DimSource
  * "Filter +": pick a dimension, then its values. TES-779: `count` shows how many filters are on (the list header), and
  * `shortcut` opens it with F (the page's main list).
  */
-export function AddFilter({ source, value, onApply, count, shortcut = false, labelClassName }: { source: DimSource; value: (dim: string) => DimFilter | undefined; onApply: (dim: string, v: DimFilter | null) => void; count?: number; shortcut?: boolean; /** The word "Filter" (a narrow pane hides it). */ labelClassName?: string }) {
+export function AddFilter({ source, value, onApply, count, shortcut = false, compact = false }: { source: DimSource; value: (dim: string) => DimFilter | undefined; onApply: (dim: string, v: DimFilter | null) => void; count?: number; shortcut?: boolean; /** An icon button (a narrow pane): no word, no plus. */ compact?: boolean }) {
   const [open, setOpen] = useState(false)
   const [dim, setDimSel] = useState<string | null>(null)
   useEffect(() => { if (!open) setDimSel(null) }, [open])
@@ -125,9 +126,9 @@ export function AddFilter({ source, value, onApply, count, shortcut = false, lab
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={cn(!!count && 'border-primary/50 text-primary')} aria-label={name} aria-keyshortcuts={shortcut ? 'F' : undefined} title={shortcut ? `${name} (F)` : undefined} data-testid="add-filter" data-filters={count ?? undefined}>
-          <Filter className="opacity-60" /><span className={labelClassName}>Filter</span>
-          {count ? <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 font-medium text-primary-foreground tabular-nums" aria-hidden>{count}</span> : <Plus className="size-3.5 opacity-60" />}
+        <Button variant="outline" size={compact && !count ? 'icon-sm' : 'sm'} className={cn(!!count && 'border-primary/50 text-primary')} aria-label={name} aria-keyshortcuts={shortcut ? 'F' : undefined} title={shortcut ? `${name} (F)` : undefined} data-testid="add-filter" data-filters={count ?? undefined}>
+          <Filter className="opacity-60" /><span className={compact ? 'sr-only' : undefined}>Filter</span>
+          {count ? <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 font-medium text-primary-foreground tabular-nums" aria-hidden>{count}</span> : !compact && <Plus className="size-3.5 opacity-60" />}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={16} className="w-[min(22rem,calc(100vw-2rem))] p-0">

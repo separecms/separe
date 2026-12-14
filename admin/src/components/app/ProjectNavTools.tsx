@@ -1,13 +1,13 @@
-// TES-779: the project sidebar of the calm look. Dashboard, the tools of the person's role (lib/calm-nav.ts
-// roleDefaults), their pins (up to 7: documents, views, Structure places, tools), then More: every other tool,
-// searchable, grouped by section, each with a pin button; Settings stays at the bottom (ProjectLayout). Nothing is
-// removed: every tool is in More and in ⌘K. Classic keeps its sectioned sidebar (ProjectLayout's ProjectNav).
+// TES-779, TES-822: the tools of the project sidebar, in every look. Dashboard, the tools of the person's role
+// (lib/nav-rules.ts roleDefaults), their pins (up to 7: documents, views, Structure places, tools), then More: every
+// other tool, searchable, grouped by section, each with a pin button; Settings stays at the bottom (ProjectLayout).
+// Nothing is removed: every tool is in More and in ⌘K.
 import { useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { ArrowDown, ArrowUp, FileText, Folder, MoreHorizontal, Pin as PinIcon, PinOff, Search, Table2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { NAV_SECTIONS, type NavSectionId } from '@/lib/nav-sections'
-import { PIN_LIMIT, pinPath, pinTarget, pinnedTool, roleDefaults, type Pin } from '@/lib/calm-nav'
+import { PIN_LIMIT, pinPath, pinTarget, pinnedTool, roleDefaults, type Pin } from '@/lib/nav-rules'
 import { pinOf, usePinActions, usePins } from '@/lib/pins'
 import { matchScore } from '@/lib/palette'
 import { Button } from '@/components/ui/button'
@@ -19,27 +19,27 @@ import { modKey } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 
 /** A sidebar entry as ProjectLayout builds it: a built-in tool (with its section) or a plugin's tool. */
-export interface CalmEntry {
+export interface NavToolEntry {
   key: string; href: string; label: string; icon: ComponentType<{ className?: string }>; active: boolean; badge: number
   section?: unknown
-  /** A count shown as a quiet number, not a pill (only Tasks and the bell are pills in the calm look). */
+  /** A count a person does not act on (every tool but Tasks): a quiet number in the Calm style, a pill in Classic (CSS, data-quiet-count). */
   quiet?: boolean
   /** Words the More search also matches (the tool's hint). */
   hint?: string
 }
 
 const KIND_ICON = { doc: FileText, view: Table2, place: Folder } as const
-const sectionOf = (e: CalmEntry): NavSectionId => (NAV_SECTIONS.some((s) => s.id === e.section) ? (e.section as NavSectionId) : 'developer')
+const sectionOf = (e: NavToolEntry): NavSectionId => (NAV_SECTIONS.some((s) => s.id === e.section) ? (e.section as NavSectionId) : 'developer')
 /** The words after a count in More ("16 new", "4 unread"). */
 const COUNT_WORD: Record<string, string> = { submissions: 'new', discussions: 'unread', tasks: 'waiting' }
 
-export function CalmNav({ collapsed, dashboard, tools, renderItem, onNavigate }: {
+export function ProjectNavTools({ collapsed, dashboard, tools, renderItem, onNavigate }: {
   collapsed: boolean
-  dashboard: CalmEntry
+  dashboard: NavToolEntry
   /** Every tool the person may open (built-in in sidebar order, then plugins), with its count. */
-  tools: CalmEntry[]
+  tools: NavToolEntry[]
   /** One sidebar row (an `li`); `extra` goes inside it, after the link. */
-  renderItem: (e: CalmEntry, extra?: ReactNode) => ReactNode
+  renderItem: (e: NavToolEntry, extra?: ReactNode) => ReactNode
   onNavigate?: () => void
 }) {
   const p = useProject()
@@ -49,7 +49,7 @@ export function CalmNav({ collapsed, dashboard, tools, renderItem, onNavigate }:
   const actions = usePinActions(p)
   const keep = roleDefaults({ admin: p.perms.has('admin'), can: p.can })
   const byKey = new Map(tools.map((t) => [t.key, t]))
-  const kept = keep.map((k) => byKey.get(k)).filter((x): x is CalmEntry => !!x).map((t) => ({ ...t, quiet: t.key !== 'tasks' }))
+  const kept = keep.map((k) => byKey.get(k)).filter((x): x is NavToolEntry => !!x).map((t) => ({ ...t, quiet: t.key !== 'tasks' }))
   const hidden = tools.filter((t) => !keep.includes(t.key))
 
   // A pin opens where its target lives; a tool pin is the tool's entry (unavailable when the tool is not open to you).
@@ -62,13 +62,13 @@ export function CalmNav({ collapsed, dashboard, tools, renderItem, onNavigate }:
     const available = x.available && !!href && (!tool || !!entry)
     const icon = entry?.icon ?? (x.kind === 'tool' ? PinIcon : KIND_ICON[x.kind])
     const active = !!href && !entry && (loc.pathname + loc.search === href || (x.kind !== 'view' && loc.pathname.startsWith(href.split('?')[0] + '/')))
-    return { pin: x, available, entry: { key: `pin:${x.id}`, href, label: entry && !x.label.includes('/') ? x.label === tool ? entry.label : x.label : x.label, icon, active: entry ? entry.active : active, badge: entry?.badge ?? 0, quiet: entry?.key !== 'tasks' } as CalmEntry }
+    return { pin: x, available, entry: { key: `pin:${x.id}`, href, label: entry && !x.label.includes('/') ? x.label === tool ? entry.label : x.label : x.label, icon, active: entry ? entry.active : active, badge: entry?.badge ?? 0, quiet: entry?.key !== 'tasks' } as NavToolEntry }
   })
   const shownPins = pinned.filter((x) => x.available)
   const list = (entries: ReactNode[], label?: string) => <ul className={cn('flex flex-col gap-0.5', collapsed && 'items-center')} aria-label={label}>{entries}</ul>
 
   return (
-    <div className={cn('flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto py-2', collapsed ? 'items-center px-2' : 'px-2.5')} data-testid="nav-tools" data-calm-nav="">
+    <div className={cn('flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto py-2', collapsed ? 'items-center px-2' : 'px-2.5')} data-testid="nav-tools">
       {list([dashboard, ...kept].map((e) => renderItem(e)), 'Tools')}
       {shownPins.length > 0 && (
         <div className="mt-3.5" role="group" aria-label="Pinned" data-testid="nav-pinned">
@@ -89,7 +89,7 @@ export function CalmNav({ collapsed, dashboard, tools, renderItem, onNavigate }:
 }
 
 /** A tool's id for a pin: a built-in tool's key, or "<plugin>/<tool>" from a plugin tool's path. */
-function toolId(t: CalmEntry, to: (...segs: string[]) => string) {
+function toolId(t: NavToolEntry, to: (...segs: string[]) => string) {
   const plugins = to('plugins') + '/'
   return t.href.startsWith(plugins) ? t.href.slice(plugins.length).split('/').map(decodeURIComponent).join('/') : t.key
 }
@@ -120,8 +120,8 @@ function PinMenu({ pin, first, last, onUnpin, onMove }: { pin: Pin; first: boole
  * listed at the end, to remove.
  */
 function MoreTools({ collapsed, tools, pins, unavailable, onPin, onUnpin, pinTargetOf, onNavigate }: {
-  collapsed: boolean; tools: CalmEntry[]; pins: Pin[]; unavailable: Pin[]
-  onPin: (t: CalmEntry) => void; onUnpin: (x: Pin) => void; pinTargetOf: (t: CalmEntry) => string; onNavigate?: () => void
+  collapsed: boolean; tools: NavToolEntry[]; pins: Pin[]; unavailable: Pin[]
+  onPin: (t: NavToolEntry) => void; onUnpin: (x: Pin) => void; pinTargetOf: (t: NavToolEntry) => string; onNavigate?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')

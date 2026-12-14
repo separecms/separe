@@ -5,7 +5,7 @@ import { test, expect, studio, adminNav } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
 const GROUPS = { people: 'People', monitoring: 'Monitoring', platform: 'Platform', security: 'Security', services: 'Services' }
-const SECTIONS = ['users', 'activity', 'health', 'database', 'analytics', 'updates', 'modules', 'firewall', 'sign-in', 'sessions', 'email', 'ai', 'backups']
+const SECTIONS = ['users', 'activity', 'health', 'database', 'analytics', 'updates', 'modules', 'firewall', 'sign-in', 'email', 'ai', 'backups'] // TES-825: Sessions is part of Sign-in methods
 const desktop = (page: Page) => (page.viewportSize()?.width ?? 1440) >= 1024
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
@@ -15,10 +15,10 @@ test('the groups and their sections, in order; a link opens its section and mark
   const nav = await adminNav(page)
   await expect(nav.getByRole('heading', { level: 2 })).toHaveText(Object.values(GROUPS)) // TES-517: no Plugin settings group
   // People: Users (and Organizations on servers with organizations) · Monitoring · Platform · Security · Services.
-  await expect(nav.getByTestId('admin-nav-group-monitoring').getByRole('link')).toHaveText(['Activity', 'Health', 'Database', 'Storage', 'Analytics']) // 2026-11-16: Database; Storage
-  await expect(nav.getByTestId('admin-nav-group-platform').getByRole('link')).toHaveText(['Site address', /^Updates/, 'Modules & plugins']) // Updates may carry the update dot; TES-396: Site address
-  await expect(nav.getByTestId('admin-nav-group-security').getByRole('link')).toHaveText(['Sign-ins', 'Live traffic', 'Firewall', 'Sign-in methods', 'Sessions', 'Tokens', 'Approvals', 'Client details', 'Search engines']) // TES-694: Approvals; TES-700: Client details; TES-765: Search engines (every module is on in e2e); TES-429: Sessions; TES-475: Tokens; TES-537: Sign-in methods
-  await expect(nav.getByTestId('admin-nav-group-services').getByRole('link')).toHaveText(['Email', 'Address search', 'AI', 'Backups']) // TES-430: Backups while its module is on (the e2e server has every module); TES-655: Address search
+  await expect(nav.getByTestId('admin-nav-group-monitoring').getByRole('link')).toHaveText(['Activity', 'Health', 'Database & storage', 'Analytics']) // 2026-11-16: Database; TES-825: & storage
+  await expect(nav.getByTestId('admin-nav-group-platform').getByRole('link')).toHaveText(['Site address', /^Updates/, 'Modules & plugins']) // TES-825: Search engines and Address search are parts of Site address // Updates may carry the update dot; TES-396: Site address
+  await expect(nav.getByTestId('admin-nav-group-security').getByRole('link')).toHaveText(['Live traffic', 'Firewall', 'Sign-in methods', 'Tokens', 'Approvals', 'Client details']) // TES-694: Approvals; TES-700: Client details; TES-475: Tokens; TES-537: Sign-in methods; TES-825: Sign-ins a tab of Live traffic, Sessions part of Sign-in methods
+  await expect(nav.getByTestId('admin-nav-group-services').getByRole('link')).toHaveText(['Email', 'AI', 'Backups']) // TES-430: Backups while its module is on (the e2e server has every module)
   await expect(nav.getByTestId('admin-nav-group-plugin-settings')).toHaveCount(0)
   await expect(nav.getByTestId('admin-nav-plugins')).toHaveCount(0) // one entry: Modules & plugins
   for (const s of SECTIONS) await expect(nav.getByTestId(`admin-nav-${s}`), s).toBeVisible()
@@ -110,7 +110,7 @@ test('⌘K on a Server admin page lists every Server admin section and opens one
   const palette = page.getByRole('dialog', { name: 'Command palette' })
   await expect(palette).toBeVisible()
   // 0.37 (TES-374): "(?! ›)" skips the sub-pages (Server admin › AI › Usage).
-  for (const s of ['Users', 'Health', 'Updates', 'Firewall', 'Sign-in methods', 'Sessions', 'Email', 'AI']) await expect(palette.getByRole('option', { name: new RegExp(`^Server admin › ${s}\\b(?! ›)`) }), s).toBeAttached()
+  for (const s of ['Users', 'Health', 'Updates', 'Firewall', 'Sign-in methods', 'Email', 'AI']) await expect(palette.getByRole('option', { name: new RegExp(`^Server admin › ${s}\\b(?! ›)`) }), s).toBeAttached()
   await palette.getByRole('combobox').fill('firewall')
   await palette.getByRole('option', { name: /^Server admin › Firewall/ }).click()
   await expect(page).toHaveURL(/\/admin\/instance\/firewall$/)

@@ -128,27 +128,23 @@ test('dictionary: the list scrolls to its last key', async ({ page }) => {
   expect(gap).toBeGreaterThanOrEqual(-1)
 })
 
-test('editor: History is a header button, and an item of the document menu on phones (TES-517)', async ({ page }) => {
+test('editor: History is an item of the Document panels menu (TES-792, TES-822)', async ({ page }) => {
   await page.goto(studio('/content/collections/post/hello-world'))
-  const history = page.getByTestId('editor-toolbar').getByRole('button', { name: 'History' })
-  if (isPhone(page)) {
-    // One header row: release, validation, history and links are in the document menu.
-    await expect(history).toHaveCount(0)
-    const header = page.locator('header').filter({ has: page.getByTestId('editor-toolbar') })
-    expect((await header.boundingBox())!.height).toBeLessThanOrEqual(56)
-    await page.getByTestId('publish-menu').click()
-    for (const item of ['menu-release', 'menu-validation', 'menu-history', 'menu-links']) await expect(page.getByTestId(item)).toBeVisible()
-    await page.getByTestId('menu-history').click()
-    await expect(page.getByTestId('history-view')).toBeVisible()
-    return
-  }
-  await expect(history).toBeVisible()
-  const box = await history.boundingBox()
+  await expect(page.getByTestId('editor-toolbar').getByRole('button', { name: 'History' })).toHaveCount(0)
+  const header = page.locator('header').filter({ has: page.getByTestId('editor-toolbar') })
+  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(56)
+  const menu = page.getByTestId('editor-panels-menu')
+  const box = await menu.boundingBox()
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
-  // The publish menu does not repeat History there.
+  // The publish menu keeps the publishing actions: no History, no Inspect.
   await page.getByTestId('publish-menu').click()
-  await expect(page.getByTestId('inspect-item')).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'History' })).toHaveCount(0)
+  await expect(page.getByTestId('inspect-item')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await menu.click()
+  for (const item of ['menu-validation', 'menu-history', 'menu-links', 'inspect-item']) await expect(page.getByTestId(item)).toBeVisible()
+  await page.getByTestId('menu-history').click()
+  await expect(page.getByTestId('history-view')).toBeVisible()
 })
 
 test('settings: grouped sections on desktop, a section picker on phones', async ({ page }) => {
@@ -159,7 +155,7 @@ test('settings: grouped sections on desktop, a section picker on phones', async 
     await page.getByRole('option', { name: 'API' }).click()
   } else {
     const nav = page.getByRole('navigation', { name: 'Settings sections' })
-    for (const g of ['Project', 'Access', 'Operations']) await expect(nav.getByRole('heading', { name: g })).toBeVisible()
+    for (const g of ['Project', 'Content and AI', 'People and access', 'Data and safety', 'Delivery and extensions']) await expect(nav.getByRole('heading', { name: g, exact: true })).toBeVisible()
     await nav.getByRole('link', { name: 'API', exact: true }).click()
   }
   await expect(page).toHaveURL(/\/settings\/api$/)
@@ -191,11 +187,18 @@ test('instance navigation: every destination is reachable at any width', async (
   await expect(page.getByRole('dialog')).toHaveCount(0) // the sheet closes on navigation
   expect(await overflowX(page)).toBeLessThanOrEqual(1)
   if (isPhone(page)) await page.getByRole('button', { name: 'Open navigation' }).click()
-  // 2026-11-22: the organization's links on the left, Server admin and Help on the right (in the sheet: "Server").
+  // 2026-11-22: the organization's links on the left. TES-822: Server admin and Help are in the account menu on desktop
+  // (in the phone's sheet: "Server").
   await expect(page.getByRole('navigation', { name: 'Organization' }).filter({ visible: true }).locator('[data-testid$="org-nav-projects"]')).toBeVisible()
-  const server = isPhone(page) ? page.getByRole('dialog').getByRole('navigation', { name: 'Server' }) : page.locator('header').first()
-  await expect(server.getByRole('link', { name: 'Server admin', exact: true })).toHaveAttribute('aria-current', 'page')
-  await server.getByRole('link', { name: 'Help', exact: true }).click()
+  if (isPhone(page)) {
+    const server = page.getByRole('dialog').getByRole('navigation', { name: 'Server' })
+    await expect(server.getByRole('link', { name: 'Server admin', exact: true })).toHaveAttribute('aria-current', 'page')
+    await server.getByRole('link', { name: 'Help', exact: true }).click()
+  } else {
+    await page.getByRole('button', { name: /^Account menu for/ }).click()
+    await expect(page.getByTestId('account-server-admin')).toBeVisible()
+    await page.getByRole('menuitem', { name: 'Help', exact: true }).click()
+  }
   await expect(page).toHaveURL(/\/admin\/help/)
 })
 
@@ -203,10 +206,12 @@ test('project navigation: Submissions is in the sidebar and in ⌘K', async ({ p
   await page.goto(studio(''))
   if (isPhone(page)) await page.getByRole('button', { name: 'Open navigation' }).click()
   const nav = page.getByRole('navigation', { name: 'Project' }).filter({ visible: true })
-  // 2026-11-16: the tools sit in sections with quiet headers, in the sidebar and in the phone's sheet, without sideways scroll.
-  for (const label of ['Content', 'Work', 'Insights', 'Developer']) await expect(nav.getByRole('button', { name: `${label} section` })).toBeVisible()
+  // TES-822: the role's tools, then More with every other tool in its section, without sideways scroll.
   expect(await nav.getByTestId('nav-tools').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-  await nav.getByRole('link', { name: /^Submissions/ }).click()
+  await nav.getByTestId('nav-more').click()
+  const more = page.getByTestId('nav-more-popover')
+  for (const label of ['Content', 'Work', 'Insights', 'Developer']) await expect(more.getByRole('group', { name: label })).toBeVisible()
+  await more.getByRole('link', { name: /^Submissions/ }).click()
   await expect(page).toHaveURL(new RegExp(`/p/${PID}/production/submissions`))
   // The palette reaches every screen, not only Dashboard, Media and Schema.
   await page.getByRole('button', { name: /^Search or jump to/ }).first().click()
@@ -239,9 +244,16 @@ test('projects home: the same instance navigation as every instance page', async
   await expect(nav.locator('[data-testid$="org-nav-projects"]')).toHaveText('Projects')
   await expect(nav.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
   await expect(nav.locator('[data-testid$="org-nav-projects"]')).toHaveAttribute('aria-current', 'page')
-  const server = isPhone(page) ? page.getByRole('dialog').getByRole('navigation', { name: 'Server' }) : page.locator('header').first()
-  await expect(server.getByRole('link', { name: 'Help', exact: true })).toBeVisible()
-  await server.getByRole('link', { name: 'Server admin', exact: true }).click()
+  if (isPhone(page)) {
+    const server = page.getByRole('dialog').getByRole('navigation', { name: 'Server' })
+    await expect(server.getByRole('link', { name: 'Help', exact: true })).toBeVisible()
+    await server.getByRole('link', { name: 'Server admin', exact: true }).click()
+  } else {
+    // TES-822: Server admin and Help are in the account menu.
+    await page.getByRole('button', { name: /^Account menu for/ }).click()
+    await expect(page.getByRole('menuitem', { name: 'Help', exact: true })).toBeVisible()
+    await page.getByTestId('account-server-admin').click()
+  }
   await expect(page).toHaveURL(/\/admin\/instance\/users$/)
   await expect(page.getByRole('heading', { name: 'Users', level: 1 })).toBeVisible()
 })

@@ -4,17 +4,18 @@ import { test, expect, uid, groq, createDoc, openDoc, studio } from '../support/
 test('site switcher filters the desk to one site', async ({ page }) => {
   await page.goto(studio('/content/collections/post'))
   // Other specs add posts to the shared demo project, so a seeded post need not be on the list's first page: search for
-  // it, and wait until the search has run (the box's spinner is gone) before reading the rows. A new site starts the
-  // list afresh (an empty search box).
-  const desk = page.getByTestId('desk-list')
-  const search = desk.getByRole('textbox', { name: 'Search documents' })
+  // it, and wait until the search has run (the table is not busy) before reading the rows. TES-822: the type's list
+  // opens wide, a table.
+  const table = page.getByTestId('view-table')
+  const search = page.getByTestId('content-list-toolbar').getByRole('textbox', { name: 'Search documents' })
   const find = async (words: string) => {
     await search.fill(words)
-    await expect(search.locator('xpath=..').locator('.animate-spin')).toHaveCount(0)
     await expect(search).toHaveValue(words)
+    await expect(page).toHaveURL(new RegExp(`[?&]q=${encodeURIComponent(words).replace(/%20/g, '(\\+|%20)')}`))
+    await expect(table).not.toHaveAttribute('aria-busy', 'true')
   }
-  const agent = desk.getByRole('link', { name: /^Connect an AI agent/ })
-  const hello = desk.getByRole('link', { name: /^Hello world/ })
+  const agent = table.getByTestId('view-title-cell').getByRole('link', { name: /^Connect an AI agent/ })
+  const hello = table.getByTestId('view-title-cell').getByRole('link', { name: /^Hello world/ })
   await find('Connect an AI agent')
   await expect(agent).toBeVisible()
 

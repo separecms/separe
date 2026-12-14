@@ -1,17 +1,15 @@
-// TES-792, TES-793, TES-794: the Content screens in the Calm look, decided in one place. Everything here is Calm only:
-// with Classic every function answers what the Content screens did before (the desk's `?full=1` wide list, the header's
-// buttons, the list's own state), so a screen asks this file instead of checking the look itself. The look comes from
-// `useCalm()` (components/app/theme.tsx); this file is pure (no imports), so test/content-calm.test.ts runs it under node.
+// TES-792, TES-793, TES-794: how the Content screens behave, decided in one place (TES-822: one behaviour in both
+// looks; Classic and Calm differ only in CSS). This file is pure (no imports), so test/content-screens.test.ts runs it
+// under node.
 //
 //   deskPlan(…)           the desk: the content root's Recently edited, a type list wide until a document opens, the
 //                         structure folded into the breadcrumb, the list's crumb that opens it wide (TES-803)
 //   readContentList(…)    the Content list's view in the URL: the search, the language, the visibility, the sort and
-//                         the view's own filters (with `view` and `date`, which both looks keep in the URL)
+//                         the view's own filters (with `view` and `date`)
 //   editorPanels(…)       the editor header: what stays a button, what goes into the Document panels menu
 
 // ------------------------------------------------------------------------------------------------ the desk (TES-793)
 export interface DeskPlanInput {
-  calm: boolean
   /** A desktop desk (the panes sit side by side). */
   wide: boolean
   /** The URL is the content root: the root structure list, nothing chosen in it. */
@@ -22,8 +20,6 @@ export interface DeskPlanInput {
   docList: boolean
   /** A document is open (or opening). */
   docOpen: boolean
-  /** The `full` URL parameter (Classic: "1" opens the list full width). */
-  full: string | null
 }
 
 export interface DeskPlan {
@@ -33,15 +29,12 @@ export interface DeskPlan {
   wideList: boolean
   /** The structure panes left of the list fold into the breadcrumb: no pane, no strip, until a crumb opens one. */
   fold: boolean
-  /**
-   * TES-803: the list's own crumb in the editor's breadcrumb opens the list wide, and the list pane has no "Open full
-   * width" button (Classic keeps the button; the palette offers `place.openWide` while this is true).
-   */
+  /** TES-803: the list's own crumb in the editor's breadcrumb opens the list wide (the palette offers `place.openWide` while this is true). */
   wideCrumb: boolean
 }
 
+/** Phones keep one pane at a time: nothing folds, nothing opens wide. */
 export function deskPlan(i: DeskPlanInput): DeskPlan {
-  if (!i.calm) return { recent: false, wideList: i.viewsList && !i.docOpen && i.wide && i.full === '1', fold: false, wideCrumb: false }
   return { recent: i.atRoot && i.wide, wideList: i.viewsList && !i.docOpen && i.wide, fold: i.wide && (i.docList || i.viewsList), wideCrumb: i.wide && i.viewsList && i.docOpen }
 }
 
@@ -137,9 +130,6 @@ export function keepListParams(href: string, params: URLSearchParams, keep: read
 export type PanelId = 'history' | 'references' | 'validation' | 'release' | 'plugins' | 'sites' | 'inspect'
 
 export interface EditorPanelsInput {
-  calm: boolean
-  /** Classic: the phone header (or an editor column under 35rem) keeps these panels in the footer menu. */
-  phone: boolean
   /** The document is in a release, or a release's version is open: the release picker has something to say. */
   inRelease: boolean
   /** Validation errors and warnings. */
@@ -151,24 +141,17 @@ export interface EditorPanelsInput {
 export interface EditorPanels {
   /** Panels with their own button in the header. */
   header: PanelId[]
-  /** Calm: the Document panels menu in the header, in its order (empty in Classic: the header has no such menu). */
+  /** The Document panels menu in the header, in its order. */
   menu: PanelId[]
-  /** Panels the footer's ⋯ lists (Classic: Inspect, and on a phone the header's panels; Calm: none, publishing only). */
-  footer: PanelId[]
 }
 
 /**
- * Calm keeps three to five controls in the header (language, AI, comments, presence; release and validation only while
- * they have something to say) and puts every other panel into one labelled menu. Classic is the header as it was.
+ * The header keeps three to five controls (language, AI, comments, presence; release and validation only while they
+ * have something to say) and puts every other panel into one labelled menu, at every width. The footer's ⋯ holds the
+ * publishing actions only.
  */
 export function editorPanels(i: EditorPanelsInput): EditorPanels {
-  if (!i.calm) {
-    const panels: PanelId[] = ['release', 'validation', 'history', 'references']
-    return i.phone
-      ? { header: [...(i.sites ? ['sites' as const] : []), 'plugins'], menu: [], footer: [...panels, 'inspect'] }
-      : { header: [...(i.sites ? ['sites' as const] : []), ...panels, 'plugins'], menu: [], footer: ['inspect'] }
-  }
   const header: PanelId[] = [...(i.inRelease ? ['release' as const] : []), ...(i.issues > 0 ? ['validation' as const] : [])]
   const all: PanelId[] = ['history', 'references', 'validation', 'release', 'plugins', ...(i.sites ? ['sites' as const] : []), 'inspect']
-  return { header, menu: all.filter((x) => !header.includes(x)), footer: [] }
+  return { header, menu: all.filter((x) => !header.includes(x)) }
 }

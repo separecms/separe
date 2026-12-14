@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Studio: lists and views
@@ -24,6 +24,14 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 - With one, it shows the folders, filtered lists and links you configured.
 - Items that point at a document type the schema no longer has are skipped. Admins see a warning row at the top that links to Settings › Structure ([Problems and stale items](../structure.md#problems-and-stale-items)).
 
+From 1024 px, Content keeps few panes in view:
+
+- **The content root** shows **Recently edited** next to the Structure list: the documents changed last, of every type you can read. A row opens the document. The hint under it names `⌘K` to find any other one.
+- **A type list opens wide**: the type's view across the desk ([The wide list](#the-wide-list)). Opening a document brings the list back to its pane, next to the editor.
+- **The list's crumb opens it wide again**: with a document open, click the list's crumb in the editor's breadcrumb, such as *Blog posts*. The list keeps its view, search, filters and sort. `Tab` reaches the crumb, and `⌘K` offers **Open the list full width**.
+- **The Structure folds into the breadcrumb** while a list is open: *Content › Content collections › Blog posts*. Click a crumb to show that pane beside the list. Click it again, or the pane's collapse button, to fold it back.
+- **Strips** show only when the panes do not fit ([Panes](#panes)).
+
 ### Types
 
 **Types** lists the document types with counts. Singletons, and per-site singletons, open their one document directly.
@@ -35,8 +43,8 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 The list is the type's **saved views**, the same views as a [Notion-style database](../notion-style-pages/database-views.md#database-views). Every type has them:
 
 - **View tabs** sit above the list once the type has more than one view, or while the open view has unsaved changes, one tab per view. A type without saved views has its default **Table** (and **Board**, when it has a field to group by). A type with one view is a plain list without tabs. Pick a tab to switch views. The open view is kept in the URL (`?view=`), so opening a document keeps it.
-- **Add view**, in the list's menu (**⋯** next to the search), adds a view: **Table**, **Board**, **List**, **Gallery**, **Calendar**, **Timeline**, **Map**, **Chart** or **Record**, for everyone or only for you. A layout the type cannot use is not offered: **Board** needs a field to group by, **Calendar** and **Timeline** a date field, **Map** a location field, and **Record** the right to create documents.
-- **View settings** (the sliders button at the end of the tabs, or next to **Filter** while there are no tabs) changes the open view: its layout, a board's group, a gallery's card image and size, a calendar's date, a timeline's start and end, a map's location, a chart's group and measure, and the properties it shows (a record view's fields).
+- **Add view**, in the toolbar's **⋯**, adds a view: **Table**, **Board**, **List**, **Gallery**, **Calendar**, **Timeline**, **Map**, **Chart** or **Record**, for everyone or only for you. A layout the type cannot use is not offered: **Board** needs a field to group by, **Calendar** and **Timeline** a date field, **Map** a location field, and **Record** the right to create documents.
+- **Display** in the toolbar changes the sort and the open view: its layout, a board's group, a gallery's card image and size, a calendar's date, a timeline's start and end, a map's location, a chart's group and measure, and the properties it shows (a record view's fields).
 - **The tab menu** (**⋯** on the open tab) renames, duplicates, exports or deletes the view.
 - A changed view marks its tab **Edited**. The tab menu then starts with **Save view** (for everyone; needs write access to the type), **Save for me** (a personal view) and **Reset changes**.
 
@@ -53,7 +61,22 @@ How each layout looks in the pane:
 
 Moving dates saves the document's draft, like an edit in the editor. People who cannot edit the type see the dates without moving them, and a record view tells them they cannot create documents. More: [Notion-style pages › Layouts](../notion-style-pages/database-views.md#layouts).
 
-**Open full width** (the arrows in the list header, from 1024 px) shows the view itself across the desk: the table with every column, the board, the list, the gallery or the view's layout, with **Filter**, **Sort**, **Properties** and a search box. The header shows the database's cover and description, the same in every view of the type: **Add cover** and **Add description** change them in place ([The database header](../notion-style-pages/database-views.md#the-database-header)). The other panes fold to strips. Opening a document brings the list back to its pane, next to the editor. **Back to the list pane** (the arrows in the header) returns without opening one.
+#### The wide list
+
+A type list opens wide from 1024 px: the view itself across the desk, the table with every column, the board, the list, the gallery or the view's layout, with the same toolbar as the pane. The header shows the database's cover and description, the same in every view of the type: **Add cover** and **Add description** change them in place ([The database header](../notion-style-pages/database-views.md#the-database-header)).
+
+**New** in the header creates the document and opens it in the editor; the list moves to its pane beside it. The table's **New** row at the bottom stays for quick entry. It names the type, such as *Title of the new blog post*. A board's **New** row in each column does the same.
+
+A type with no documents yet shows **Create the first one**. When another dataset of the project has documents of the type, a note says how many and switches to it. A locked type shows a padlock next to its name.
+
+**Keyboard** in the wide list, as in the pane:
+
+- `J` and `K`, or `↑` and `↓`, move the focus between the rows of the table. The list stays wide.
+- `Enter` opens the focused document.
+- `Space` peeks at it. `Space` again, or `Esc`, closes the peek.
+- `X` selects or deselects it. The row's checkbox works by click too.
+
+In the other layouts, `J` and `K` open the next and the previous document.
 
 The demo's blog posts have five views: **All posts** (a table), **Covers** (a gallery of the post images), **Reading list** (a list with the author and the published date), **Calendar** (the posts on their publish date) and **By category** (a chart). The handbook has a **Review timeline**, and the field showcase a map of its venues (**Venues**).
 
@@ -65,15 +88,40 @@ Each row shows:
 - a release badge for documents in an open release or with a pending schedule;
 - for translated types, language badges.
 
-**The toolbar** is one row: the search box, **Filter** and the list's **⋯** menu. The search box uses [search](../search.md): the list shows the type's documents that match, the best match first (unless the view has a sort of its own), with the matched words under each title. Typos are corrected, and the filters still apply. A view with a sort of its own sorts the best 5,000 matches; with more, the list says so. While the search index is being updated, the list says that some matches may be missing. **Filter** holds the sort, the language (translated types), the visibility (types with per-document visibility), the date and the view's property filters. The button shows how many filters are on, and each active filter is a chip under the toolbar with its own clear button. **Clear filters and sort** resets all of them.
+**The toolbar** is one row, in the pane and wide, from left to right:
 
-The sort and the property filters belong to the open view: changing them changes the view, and **Save view** keeps them. The search, the language, the visibility and the date are the list's own. They apply to every view and are not saved with one.
+- **Search**: `/` puts the cursor in it.
+- **Filter**: the same Filter menu and chips as every other list. Pick **Language** (translated types), **Visibility** (types with per-document visibility), **Date** (a date of the type, then a range) or **Properties** (the view's property filters). Each active filter is a chip under the toolbar: click it to change it, or its × to remove it. `F` opens the menu.
+- **Display**: the sort, then the open view's layout and properties, and **Sub-pages** in a tree type's table.
+- **The count**, such as "21 documents". In the pane it is the number alone, such as "21".
+- **Copy link to this view** (the link icon).
+- **⋯**: **How to get this list…**, **Select documents…**, **Add view**, the CSV export and import, and **Import…**.
 
-Lists load **50 documents at a time** from the server, with the total next to the title. **Load more** at the end of the list loads the next 50. It also loads by itself when you scroll to it. A type with 20,000 documents opens as fast as one with 20.
+The search uses [search](../search.md): the list shows the type's documents that match, the best match first (unless the view has a sort of its own), with the matched words under each title. Typos are corrected, and the filters still apply. A view with a sort of its own sorts the best 5,000 matches; with more, the list says so. While the search index is being updated, the list says that some matches may be missing.
+
+The sort and the property filters belong to the open view: changing them changes the view (its tab is marked **Edited**), and **Save view** keeps them. The search, the language, the visibility and the date are the list's own. They apply to every view and are not saved with one.
+
+**The view is in the address.** The open view, the search, the filters and the sort are URL parameters. A reload, the back button and a copied link show the same list, and opening a document keeps them:
+
+```text
+/content/collections/post?view=all&q=summit&language=de&visibility=public&date=publishedAt:7d&sort=title:asc
+```
+
+- `view`: the saved view.
+- `q`: the search.
+- `language`: a language of a translated type, such as `de`.
+- `visibility`: `public` or `private`, for types with per-document visibility.
+- `date`: the date filter.
+- `sort`: the sort, when it is not the view's own: `field:asc` or `field:desc`, several separated by commas.
+- `filter`: the view's property filters, when they are not the view's own, as the JSON of the view definition's `filter`.
+
+A sort or a property filter in the address changes the open view without saving it: the open tab is marked **Edited** and its menu offers **Save view**. Picking another view drops them.
+
+Lists load **50 documents at a time** from the server, with the total in the toolbar. **Load more** at the end of the list loads the next 50. It also loads by itself when you scroll to it. A type with 20,000 documents opens as fast as one with 20.
 
 **Search** with `/`. The server searches every document of the list, not only the loaded ones. Each word must start a word of the preview title, a slug or the id: `hel wor` finds "Hello world".
 
-**Sort** (in **Filter**) with the type's `orderings`, by title, or by last update. You can also sort by creation (**Recently created**). Types with [publishing dates](../drafts-and-publishing.md#publishing-dates) can sort newest first by the published or updated date. The view's own sort is the default. **Custom (this view)** is a sort set in the full-width view's **Sort** menu. Sorting, filters and the site switcher run on the server too, so they apply to the whole list and its count.
+**Sort** (in **Display**) with the type's `orderings`, by title, or by last update. You can also sort by creation (**Recently created**). Types with [publishing dates](../drafts-and-publishing.md#publishing-dates) can sort newest first by the published or updated date. The view's own sort is the default. **Custom (this view)** is a sort of the view's own that is none of these, such as one saved with the view or set in the address. Sorting, filters and the site switcher run on the server too, so they apply to the whole list and its count.
 
 **Filter by a property** in **Filter › Properties**: **Add filter** adds a row (a field, an operator, a value), and **Add OR group** a group that holds when one of its rows does. They are the view's filters ([Me, today and OR groups](../notion-style-pages/database-views.md#me-today-and-or-groups)).
 
@@ -82,7 +130,7 @@ Lists load **50 documents at a time** from the server, with the total next to th
 1. Pick a date of the type: its published and updated dates (`options.dates`), **Created** or **Last edited**.
 2. Pick one range: **Any time**, **Today**, **Last 7 days**, **Last 30 days**, **This year** or **Custom range…**. A custom range has a from and a to day, both included, and applies with **Apply range**. Either day may be left open. The media library's **Uploaded** filter offers the same choices.
 
-Days follow your browser's time zone. The active filter shows as a chip under the toolbar, with a clear button. It is kept in the URL (`?date=publishedAt:7d`), so it survives a reload and can be shared. Opening a document keeps it. It combines with search and the language filter.
+Days follow your browser's time zone. The active filter shows as a chip under the toolbar. It is kept in the URL (`?date=publishedAt:7d`), so it survives a reload and can be shared. Opening a document keeps it. It combines with search and the language filter.
 
 **An empty list** says so when another dataset has documents of the type, and **Switch to <dataset>** opens the same screen there. Datasets you cannot read count as empty.
 
@@ -90,7 +138,7 @@ Days follow your browser's time zone. The active filter shows as a chip under th
 
 Act on many documents at once from the selection bar.
 
-1. Open **⋯ → Select documents…**. The rows (or gallery cards) turn into checkboxes. In the full-width view, the table has a checkbox in each title cell and **select all** in the header; the list and gallery layouts have **Select** in the toolbar.
+1. Open **⋯ → Select documents…**. The rows (or gallery cards) turn into checkboxes. In the wide list, the table has a checkbox in each title cell and **select all** in the header; the list and gallery layouts have **Select** in the toolbar.
 2. Tick documents. `Shift`-click selects the range from the last one you ticked. **Select all** (or `⌘A` / `Ctrl+A` in the list) selects every loaded row. In the document list, `X` selects or unselects the focused row (`J` and `K` move the focus).
 3. Open **Actions** in the bar at the bottom, or press `⌘K`: the palette lists the same actions first, under "N selected". Pick one:
    - **Publish** and **Unpublish**;
@@ -125,13 +173,13 @@ A list of several types (a [Structure](../structure.md) list with more than one 
 A type with [`editor: { mode: "document" }`](../notion-style-pages.md#make-a-type-notion-style) opens as its **home** instead of a document list:
 
 - **A page sidebar**: the type's page tree, or its pages A–Z for a type without `tree`, with **New page**, a filter and a row menu (**Rename**, **Duplicate**, **Move to…**, **Delete…**). Rows show the page icons.
-- **The database**: the view's cover and description, tabs for the type's saved views, **Add view** (the layouts the type can use), a search box, and **Layout**, the layout's own fields, **Filter**, **Sort**, **Group**, **Cards** and **Properties** for the open view. **Save view** stores the changes for everyone. It is the same database as a document list opened full width.
+- **The database**: the view's cover and description, tabs for the type's saved views, **Add view** (the layouts the type can use) and the list's toolbar: **Search**, **Filter** and **Display** (the sort, the layout and its fields, a board's group, a gallery's cards and the properties). **Save view** stores the changes for everyone. It is the same database as a type's [wide list](#the-wide-list).
 - **Table cells edit in place**, and board cards move between columns by drag or from their menu. Both save the page's draft with ordinary edits.
 - **An open page** shows in the main area, next to the sidebar. Its trail shows the parent pages' icons.
 - **The Content pane collapses** to a strip while the type is open. **‹ Content** in the sidebar header brings it back. Leaving the type restores it.
 - **Resize the sidebar** by dragging its edge, or focus the edge and press `←` / `→`. Double-click resets it to 300 px.
 - **Hide the sidebar** with `⌘\` (`Ctrl+\`), the header buttons or the command palette. **Pages** brings it back. Width and hidden state are kept per type.
-- **Sub-pages** in a tree type's table shows the rows as the page tree. Save the view to keep it.
+- **Sub-pages** (in **Display**) in a tree type's table shows the rows as the page tree. Save the view to keep it.
 
 Below 1024 px the sidebar opens as a sheet from the **Pages** button. The table and the board scroll sideways inside their frames.
 
@@ -145,8 +193,7 @@ The path shows in small type above the document title, for example *Content › 
 
 - The title has a line of its own.
 - The document's tools sit on the right. They move to a row of their own when the title would get too narrow.
-- On a phone the header is one row. Release, validation, history, "Referenced by" and Inspect are the **View** group of the document menu (the **⋯** button next to **Publish**), and open the same panels.
-- In the Calm look the header keeps a few controls and one **Document panels** menu ([The editor in Calm](#the-editor-in-calm)).
+- The header keeps a few controls and one **Document panels** menu ([Document panels](#document-panels)).
 - A document of a private type shows a **Private** badge with a crossed-out eye on the title's line, centred with the title. Badges from plugins sit there too.
 
 ### How the Studio shows private types and datasets
@@ -194,54 +241,7 @@ The desk keeps the editor wide enough for its form, however deep the Structure i
 - Below 1024 px, the desk shows one pane at a time, with a back button in each header.
 - Width changes animate, except when your system asks for reduced motion.
 
-### Content in the Calm look
-
-In the [Calm look](../studio.md#appearance-classic-or-calm), Content keeps the same Structure, views and panels, laid out with fewer panes and controls in view. Classic stays as described above. From 1024 px:
-
-- **The content root** shows **Recently edited** next to the Structure list: the documents changed last, of every type you can read. A row opens the document. The hint under it names `⌘K` to find any other one.
-- **A type list opens wide**: the type's view across the desk, as **Open full width** does in Classic. Opening a document brings the list back to its pane, next to the editor.
-- **The list's crumb opens it wide again**: with a document open, click the list's crumb in the editor's breadcrumb, such as *Blog posts*. The list keeps its view, search, filters and sort. The pane has no **Open full width** button. `Tab` reaches the crumb, and `⌘K` offers **Open the list full width**.
-- **The Structure folds into the breadcrumb** while a list is open: *Content › Content collections › Blog posts*. Click a crumb to show that pane beside the list. Click it again, or the pane's collapse button, to fold it back.
-- **Strips** show only when the panes do not fit.
-- **Saved-view tabs** have no icons, and their counts are plain numbers.
-
-**One toolbar**, in the pane and wide, from left to right:
-
-- **Search**: `/` puts the cursor in it.
-- **Filter**: the same Filter menu and chips as every other list. Pick **Language**, **Visibility**, **Date** (a date of the type, then a range) or **Properties** (the view's property filters). Each active filter is a chip under the toolbar: click it to change it, or its × to remove it. `F` opens the menu.
-- **Display**: the sort, then the open view's layout and properties (what **View settings** holds in Classic).
-- **The count**, such as "21 documents". In the pane it is the number alone, such as "21", and the pane's title has no count.
-- **Copy link to this view** (the link icon).
-- **⋯**: **How to get this list…**, **Select documents…**, **Add view**, the CSV export and import, and **Import…**.
-
-**The view is in the address.** The open view, the search, the filters and the sort are URL parameters. A reload, the back button and a copied link show the same list, and opening a document keeps them:
-
-```text
-/content/collections/post?view=all&q=summit&language=de&visibility=public&date=publishedAt:7d&sort=title:asc
-```
-
-- `view`: the saved view (as in Classic).
-- `q`: the search.
-- `language`: a language of a translated type, such as `de`.
-- `visibility`: `public` or `private`, for types with per-document visibility.
-- `date`: the date filter, as in Classic.
-- `sort`: the sort, when it is not the view's own: `field:asc` or `field:desc`, several separated by commas.
-- `filter`: the view's property filters, when they are not the view's own, as the JSON of the view definition's `filter`.
-
-A sort or a property filter in the address changes the open view without saving it: the open tab is marked **Edited** and its menu offers **Save view**, as in Classic. Picking another view drops them.
-
-**Keyboard** in the wide list, as in the pane:
-
-- `J` and `K`, or `↑` and `↓`, move the focus between the rows of the table. The list stays wide.
-- `Enter` opens the focused document.
-- `Space` peeks at it. `Space` again, or `Esc`, closes the peek.
-- `X` selects or deselects it. The row's checkbox works by click too.
-
-In the other layouts, `J` and `K` open the next and the previous document. Classic's full-width table has the same keys.
-
-**New** in the header creates the document and opens it in the editor; the list moves to its pane beside it. The table's **New** row at the bottom stays for quick entry. It names the type, such as *Title of the new blog post*. A board's **New** row in each column does the same.
-
-#### The editor in Calm
+### Document panels
 
 The editor header keeps three to five controls: the language, the AI menu, presence, comments, and **⋯**, the **Document panels** menu. **Release** and **Validation** come back into the header while they have something to say: the document is in a release, or it has errors or warnings.
 
@@ -252,7 +252,7 @@ The **Document panels** menu, in this order:
 - **Document**: **Pin to the sidebar**, Duplicate, Save as template…, Share preview…, Export…, the type's automations and plugin actions.
 - The document's visibility, then **Delete**.
 
-The **⋯** next to **Publish** keeps only the publishing actions: Unpublish, Schedule…, Discard changes and Minor change. The command palette (`⌘K`) lists every item of both menus, as in Classic.
+The **⋯** next to **Publish** keeps only the publishing actions: Unpublish, Schedule…, Discard changes and Minor change. The command palette (`⌘K`) lists every item of both menus.
 
 Plugin panels keep their API: each one is a menu item that opens the same panel beside the form ([Document panels](../../reference/plugin-api/studio.md#document-panels)).
 
@@ -289,14 +289,14 @@ Of each document, the draft is imported when the archive has one. Files go throu
 The list screens have one header, with the same controls in the same places:
 
 - **Tasks**: **All** and each kind's tab;
-- **Submissions**: each form, **All forms** and, in Calm, **Assigned to me**;
+- **Submissions**: each form, **All forms** and **Assigned to me**;
 - **Activity**;
 - the email logs: **Email › Log**, **Server admin › Email** and **Organization settings › Email**;
 - **Media** (the library) and the dialog that picks a file for a field;
 - the **Trash**: documents, comments, notes and discussions;
 - the AI runs: **Settings › AI › Calls › Runs**.
 
-The Content lists have their own toolbar in Classic ([Content](#content) above). In the Calm look they use this header too ([Content in the Calm look](#content-in-the-calm-look)).
+The Content lists use this header too ([Documents](#documents)).
 
 Tabs above the header are views of the list, such as the statuses of **Submissions** and the kinds of **Tasks**. **All** comes first, and each tab shows how many rows it has.
 

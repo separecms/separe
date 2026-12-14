@@ -10,7 +10,7 @@
 // title cell expand / collapse (← on a closed or leaf row goes to its parent).
 // TES-533: `selection`: a checkbox in each title cell (shown on hover, and always once a row is picked or on touch) and
 // "select all" in the title header; Shift-click selects a range, X (the screen's shortcut) and Ctrl/⌘+A select from the keyboard.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, ArrowUpNarrowWide, ChevronDown, ChevronRight, EyeOff, FileText, Filter, Loader2, Maximize2, Plus } from 'lucide-react'
 import { useProject } from '@/lib/project'
@@ -48,6 +48,8 @@ export interface TableProps {
   loadingMore: boolean
   onLoadMore: () => void
   onCreate?: (title: string) => Promise<void>
+  /** What an empty table says (the page's empty state); a one-line message by default. */
+  empty?: ReactNode
   /** Header actions: sort by a column, add a filter on it, hide it, move it. */
   onSort: (field: string, dir: 'asc' | 'desc') => void
   onFilter: (field: string) => void
@@ -238,7 +240,7 @@ export function TableView(props: TableProps) {
           ) })}
           {/* No rows: the message first, then the new row under it. */}
           {!props.loading && rows.length === 0 && (
-            <tr><td colSpan={columns.length + 2} className="border-b p-0"><p className="sticky left-0 w-fit px-4 py-6 text-sm text-muted-foreground" data-testid="view-empty">No {unitOf(typeDef)}s match this view.</p></td></tr>
+            <tr><td colSpan={columns.length + 2} className="border-b p-0">{props.empty ?? <p className="sticky left-0 w-fit px-4 py-6 text-sm text-muted-foreground" data-testid="view-empty">No {unitOf(typeDef)}s match this view.</p>}</td></tr>
           )}
           {props.onCreate && <NewRow colSpan={columns.length + 2} unit={unitOf(typeDef)} onCreate={props.onCreate} />}
         </tbody>

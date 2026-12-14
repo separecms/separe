@@ -47,7 +47,6 @@ import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 import { PeriodPicker } from '@/components/app/filter-bar'
 import { LIST_RANGES, useListPeriod } from '@/lib/list-period' // TES-799
 import { groupRows, type ListDisplaySpec } from '@/lib/list-view' // TES-797
-import { useCalm } from '@/components/app/theme' // TES-800
 
 /** TES-799: the address of the list across every form (`submissions/all-forms`; a type name never has a hyphen). */
 const ALL_FORMS = 'all-forms'
@@ -137,7 +136,6 @@ function FormsPane({ forms, onCreate }: { forms: FormSummary[]; onCreate?: () =>
   const p = useProject()
   const { type } = useParams()
   const [sp] = useSearchParams()
-  const calm = useCalm()
   const mineView = type === ALL_FORMS && sp.get('assignee') === 'me'
   const assignedToMe = forms.reduce((n, f) => n + (f.assignedToMe ?? 0), 0)
   // 0.16 WS-J: both numbers are labelled ("3 new", then the total), at 375 px they were two bare numbers.
@@ -160,25 +158,17 @@ function FormsPane({ forms, onCreate }: { forms: FormSummary[]; onCreate?: () =>
         {onCreate && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Create a form" onClick={onCreate}><Plus /></Button></TooltipTrigger><TooltipContent>Create a form</TooltipContent></Tooltip>}
       </div>
       <nav aria-label="Forms" className="flex-1 space-y-3 overflow-y-auto p-2">
-        {/* TES-799: one list across every form; TES-800 (Calm): "Assigned to me" is one view across the forms, in its URL. */}
-        {forms.length > 1 || calm ? (
-          <div className="space-y-0.5 border-b pb-2" data-testid="submissions-views">
-            {forms.length > 1 && item(p.to('submissions', ALL_FORMS), type === ALL_FORMS && !mineView, 'All forms', forms.reduce((n, f) => n + f.total, 0), 0, '', false, Layers, 'inbox-all-forms')}
-            {calm && item(`${p.to('submissions', ALL_FORMS)}?assignee=me`, mineView, 'Assigned to me', assignedToMe, 0, '', false, UserRound, 'inbox-mine')}
-          </div>
-        ) : null}
+        {/* TES-799: one list across every form; TES-800: "Assigned to me" is one view across the forms, in its URL. */}
+        <div className="space-y-0.5 border-b pb-2" data-testid="submissions-views">
+          {forms.length > 1 && item(p.to('submissions', ALL_FORMS), type === ALL_FORMS && !mineView, 'All forms', forms.reduce((n, f) => n + f.total, 0), 0, '', false, Layers, 'inbox-all-forms')}
+          {item(`${p.to('submissions', ALL_FORMS)}?assignee=me`, mineView, 'Assigned to me', assignedToMe, 0, '', false, UserRound, 'inbox-mine')}
+        </div>
         {forms.map((f) => {
           const first = f.statuses[0]?.value
           const newLabel = label(f.statuses[0]?.title, p.defaultLocale, first || 'new').toLowerCase()
           return (
             <div key={f.type} className="space-y-0.5">
               {item(p.to('submissions', f.type), type === f.type, f.title, f.total, f.unread, newLabel)}
-              {/* TES-486: the open items assigned to me, one click away (Classic; Calm has one view across the forms, TES-800). */}
-              {!calm && (f.assignedToMe ?? 0) > 0 && (
-                <Link to={`${p.to('submissions', f.type)}?assignee=me`} className="flex h-7 items-center gap-2 rounded-md pr-2.5 pl-8 text-[13px] text-muted-foreground hover:bg-accent/60 hover:text-foreground max-md:h-9" data-testid="inbox-mine">
-                  <span className="flex-1 truncate">Assigned to me</span><span className="text-xs tabular-nums">{f.assignedToMe}</span>
-                </Link>
-              )}
             </div>
           )
         })}
@@ -427,7 +417,7 @@ function GroupHeading({ children }: { children: ReactNode }) {
 /**
  * One submission in a list (a form's, or All forms): its title (bold while it is new), the details, the message, and
  * the received time, attachments, follow-up, assignee and status, each shown as Display › Properties says. TES-800: the
- * Calm look has no unread dot; the bolder title and the form's count say what is new.
+ * bolder title and the form's count say what is new; the unread dot is part of the Classic style only (data-calm-hide).
  */
 function SubmissionRow({ d, typeDef, statuses, display, to, active, check, formTitle }: {
   d: Submission; typeDef: TypeDef; statuses: FormStatus[]; display: ListDisplay; to: string; active: boolean
@@ -436,7 +426,6 @@ function SubmissionRow({ d, typeDef, statuses, display, to, active, check, formT
   formTitle?: string
 }) {
   const p = useProject()
-  const calm = useCalm()
   const memberName = useMemberName()
   const h = heading(typeDef, d)
   const m = d._submission ?? {}
@@ -449,7 +438,7 @@ function SubmissionRow({ d, typeDef, statuses, display, to, active, check, formT
       <Link to={to} aria-current={active ? 'page' : undefined} className="flex min-w-0 flex-1 items-center gap-3">
         <span className="min-w-0 flex-1">
           <span className={cn('flex min-w-0 items-center gap-1.5 text-sm', isNew ? 'font-semibold' : 'font-medium text-foreground/90')}>
-            {isNew && !calm && <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden data-testid="submission-unread-dot" />}
+            {isNew && <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden data-testid="submission-unread-dot" data-calm-hide="" />}
             <span className="truncate">{h.title}</span>
             {m.test && <span className="shrink-0 rounded border px-1 text-[10px] font-medium text-muted-foreground">Test</span>}
             {formTitle && show('form') && <span className="shrink-0 rounded border px-1 text-[10px] font-normal text-muted-foreground" data-testid="submission-form">{formTitle}</span>}
@@ -474,7 +463,7 @@ function SubmissionRow({ d, typeDef, statuses, display, to, active, check, formT
 /**
  * TES-799: every form's submissions in one list (`submissions/all-forms`): one search, the period, who it is assigned
  * to and the follow-up (GET …/forms/:dataset/submissions; the same filters as list_submissions without a type). A row
- * opens in place (its form is `?form=`). TES-800: in the Calm look, "Assigned to me" is this list with assignee=me.
+ * opens in place (its form is `?form=`). TES-800: "Assigned to me" is this list with assignee=me.
  * Status changes and deletions stay in each form's own list, where its statuses are.
  */
 function AllFormsList({ forms, selected }: { forms: FormSummary[]; selected?: string }) {

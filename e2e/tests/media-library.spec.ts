@@ -120,26 +120,21 @@ test('media: the quick look of an image field saves its details and opens the fu
   await expect(page.getByTestId('asset-page').locator('#asset-title')).toHaveValue('Quick title')
 })
 
-// TES-802: the tile's usage badge ("Used in N documents"): always in Classic; in Calm only on hover or keyboard focus.
-test('media: a tile shows how many documents use it; in Calm only on hover or keyboard focus', async ({ page }) => {
+// TES-802, TES-822: the tile's usage badge ("Used in N documents") shows on hover or keyboard focus, in both looks.
+test('media: a tile shows how many documents use it on hover or keyboard focus', async ({ page }) => {
   await page.goto(studio('/media?usage=used'))
   await expect(page.getByRole('heading', { name: 'Media', level: 1 })).toBeVisible()
   const tile = page.locator('[data-asset-id]').filter({ has: page.getByTestId('asset-usage') }).first()
   const badge = tile.getByTestId('asset-usage')
   await expect(badge).toHaveAttribute('title', /^Used in \d+ documents?$/)
+  await page.mouse.move(0, 0)
+  await expect(badge).toHaveCSS('opacity', '0')
+  await tile.hover()
   await expect(badge).toHaveCSS('opacity', '1')
-
-  await page.evaluate(() => localStorage.setItem('separe.look', 'calm'))
-  try {
-    await page.reload()
-    await expect(badge).toHaveCSS('opacity', '0')
-    await tile.hover()
-    await expect(badge).toHaveCSS('opacity', '1')
-    await page.mouse.move(0, 0)
-    await expect(badge).toHaveCSS('opacity', '0')
-    await tile.getByRole('button').first().focus()
-    await expect(badge).toHaveCSS('opacity', '1')
-  } finally { await page.evaluate(() => localStorage.removeItem('separe.look')) }
+  await page.mouse.move(0, 0)
+  await expect(badge).toHaveCSS('opacity', '0')
+  await tile.getByRole('button').first().focus()
+  await expect(badge).toHaveCSS('opacity', '1')
 })
 
 test('media: upload an SVG and a PDF; sanitized vector, PDF pages and first-page preview', async ({ page, api }) => {

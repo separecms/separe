@@ -4,7 +4,11 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 type Theme = 'system' | 'light' | 'dark'
-/** TES-779: the Studio's look, per person (this browser): Classic (default) or Calm (html[data-calm] in index.css). */
+/**
+ * TES-779: the Studio's look, per person (this browser): Classic (default) or Calm (html[data-calm] in index.css).
+ * TES-822: a look is a visual style only (surfaces, borders, icons, pills, density), all of it in CSS; the Studio
+ * behaves the same in both, so no component reads the look to decide what to show.
+ */
 export type Look = 'classic' | 'calm'
 /** High contrast: the calm look's contrast value (html[data-calm="high"]). */
 export type Contrast = 'standard' | 'high'
@@ -15,8 +19,6 @@ interface ThemeCtx {
 }
 const Ctx = createContext<ThemeCtx>({ theme: 'system', resolved: 'light', setTheme: () => {}, look: 'classic', setLook: () => {}, contrast: 'standard', setContrast: () => {} })
 export const useTheme = () => useContext(Ctx)
-/** Is the calm look on? (Navigation, the top bar and the settings read it; styles go through html[data-calm].) */
-export const useCalm = () => useContext(Ctx).look === 'calm'
 
 /** The keys in local storage (index.html reads them before the first paint, so nothing flashes). */
 export const THEME_KEY = 'separe.theme'

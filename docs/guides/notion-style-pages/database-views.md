@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Notion-style pages: database views
@@ -114,10 +114,10 @@ Each is described below. Their own keys (`date`, `endDate`, `geo`, `chart`) appl
 In the Studio:
 
 - **+ Add view** offers the layouts the type can use: a board needs a field to group by, a calendar and a timeline a date field, a map a geopoint field, and a form the right to create pages.
-- **View settings** in the document list, or **Layout** in the full-width database, switches the open view to another layout. Switching keeps the filters, the sort and the properties, and picks the new layout's fields: the first date field, the first location field, the first select field to chart.
-- Change those fields under **View settings**, or with the layout's own button in the full-width toolbar (**Date**, **Dates**, **Location**, **Chart**).
+- **Display › Layout**, in the list's toolbar, switches the open view to another layout. Switching keeps the filters, the sort and the properties, and picks the new layout's fields: the first date field, the first location field, the first select field to chart.
+- Change those fields under the layout in **Display** (**Show documents on**, **Start** and **End**, **Location**, the chart's **Group by** and **Measure**).
 
-Every layout works in the desk's narrow document list and full width, down to 375 px.
+Every layout works in the desk's narrow document list and in the wide list, down to 375 px.
 
 #### Calendar
 

@@ -1,4 +1,5 @@
-// TES-533: bulk actions in the document list. Select documents in the desk pane (⋯ → Select documents…), pick an
+// TES-533: bulk actions in the document list. Select documents in the desk pane beside an open document (⋯ → Select
+// documents…; TES-822: a type's list alone opens wide, with the table's checkboxes), pick an
 // action in the selection bar, read the dry run's summary (how many change, which are skipped and why, with links),
 // run it and read the result. Publish and Move to Trash at desktop and 375 px; the full-width table's checkboxes
 // (Shift-click range, select all) and Set a field on desktop. Each test works in a project of its own.
@@ -36,10 +37,10 @@ test('desk list: select, the dry run summary with skips, publish, then move to t
     { _id: 'b3', title: 'Bulk three' }, // already published
     { _id: 'drafts.b4' }, // no title: invalid, cannot publish
   ])
-  await page.goto(`/admin/p/${pid}/production/content/post`)
-  const list = page.getByTestId('doc-list')
+  await page.goto(`/admin/p/${pid}/production/content/post/b3`) // the list in its pane beside a document
+  const list = page.getByTestId('desk-list').getByTestId('doc-list')
   await expect(list.getByRole('link')).toHaveCount(4)
-  await page.getByTestId('doc-list-menu').click()
+  await page.getByTestId('desk-list').getByTestId('list-menu').click()
   await page.getByRole('menuitem', { name: 'Select documents…' }).click()
   const bar = page.getByTestId('doc-selection-bar')
   await expect(bar).toContainText('0 selected')
@@ -70,7 +71,7 @@ test('desk list: select, the dry run summary with skips, publish, then move to t
   expect(await published(api, pid)).toEqual(['b1', 'b2', 'b3'])
 
   // Move two to the Trash: the dry run, then the run.
-  await page.getByTestId('doc-list-menu').click()
+  await page.getByTestId('desk-list').getByTestId('list-menu').click()
   await page.getByRole('menuitem', { name: 'Select documents…' }).click()
   await list.getByRole('checkbox', { name: /Bulk one/ }).click()
   await list.getByRole('checkbox', { name: /Bulk two/ }).click()
@@ -92,7 +93,7 @@ test('desk list: select, the dry run summary with skips, publish, then move to t
 test('full-width table: checkboxes with a Shift range and select all, then Set a field', async ({ page, api }) => {
   test.skip(test.info().project.name === 'mobile', 'The full-width database is a desktop view')
   const pid = await project(api, ['one', 'two', 'three', 'four'].map((n, i) => ({ _id: `drafts.t${i + 1}`, title: `Row ${n}` })))
-  await page.goto(`/admin/p/${pid}/production/content/post?full=1`)
+  await page.goto(`/admin/p/${pid}/production/content/post`) // TES-822: a type's list opens wide
   const table = page.getByTestId('view-table')
   await expect(table.getByTestId('view-row')).toHaveCount(4)
   const box = (title: string) => table.getByRole('checkbox', { name: `Select ${title}` })
@@ -128,11 +129,11 @@ test('TES-688 publish with a note for readers: only the already published docume
   const logged = { types: [{ ...SCHEMA.types[0], options: { corrections: true } }] }
   const deploy = await api.post(`/v1/projects/${pid}/schema/deploy`, { data: { schema: logged } })
   expect(deploy.status(), await deploy.text()).toBe(200)
-  await page.goto(`/admin/p/${pid}/production/content/post`)
-  await page.getByTestId('doc-list-menu').click()
+  await page.goto(`/admin/p/${pid}/production/content/post/n1`)
+  await page.getByTestId('desk-list').getByTestId('list-menu').click()
   await page.getByRole('menuitem', { name: 'Select documents…' }).click()
   const bar = page.getByTestId('doc-selection-bar')
-  await page.getByTestId('doc-list').getByRole('checkbox', { name: /Live story/ }).click()
+  await page.getByTestId('desk-list').getByTestId('doc-list').getByRole('checkbox', { name: /Live story/ }).click()
   await bar.getByTestId('bulk-select-all').click()
   await expect(bar).toContainText('2 selected')
   await bar.getByTestId('bulk-actions').click()

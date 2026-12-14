@@ -13,20 +13,23 @@ const noOverflow = async (page: Page) => {
 test('document menu: a ⋯ button with grouped items, Delete last, on screen', async ({ page, api }) => {
   const id = await createDoc(api, 'post', { title: 'Menu groups' })
   await openDoc(page, 'post', id)
-  const trigger = page.getByTestId('publish-menu')
-  await expect(trigger).toHaveAccessibleName('More document actions')
-  await expect(trigger.locator('svg.lucide-ellipsis')).toHaveCount(1)
+  // TES-792, TES-822: the footer's ⋯ holds the publishing actions; the header's Document panels menu the panels, then the
+  // document's own actions, Delete last.
+  const publishing = page.getByTestId('publish-menu')
+  await expect(publishing).toHaveAccessibleName('More document actions')
+  await expect(publishing.locator('svg.lucide-ellipsis')).toHaveCount(1)
+  await publishing.click()
+  await expect(page.getByRole('menu').locator('[data-slot="dropdown-menu-label"]')).toHaveText(['Publishing'])
+  await page.keyboard.press('Escape')
+  const trigger = page.getByTestId('editor-panels-menu')
+  await expect(trigger).toHaveAccessibleName('Document panels and actions')
   await trigger.click()
   const menu = page.getByRole('menu')
   await expect(menu).toBeVisible()
   const labels = await menu.locator('[data-slot="dropdown-menu-label"]').allInnerTexts()
-  const phone = isPhoneWidth(page)
-  expect(labels.slice(0, phone ? 3 : 2)).toEqual(phone ? ['View', 'Publishing', 'Document'] : ['Publishing', 'Document'])
-  if (phone) {
-    // The header's views come first, before any action.
-    const items = await menu.getByRole('menuitem').allInnerTexts()
-    expect(items.slice(0, 5).map((t) => t.split('\n')[0])).toEqual(['Release', 'Validation', 'History', 'Referenced by', 'Inspect'])
-  }
+  expect(labels.slice(0, 2)).toEqual(['Panels', 'Document'])
+  const items = await menu.getByRole('menuitem').allInnerTexts()
+  expect(items.slice(0, 4).map((t) => t.split('\n')[0])).toEqual(['History', 'Referenced by', 'Validation', 'Release'])
   await expect(menu.getByRole('menuitem').last()).toHaveText('Delete')
   const box = (await menu.boundingBox())!
   const width = page.viewportSize()!.width

@@ -4,7 +4,7 @@
 // confirmation; plan a draft on a day; a private iCal feed made and revoked in the Subscribe dialog; the module
 // switched off and on for the project.
 import { request, type APIRequestContext, type Page } from '@playwright/test'
-import { test, expect, uid, seeded } from '../support/fixtures.ts'
+import { test, expect, uid, seeded, sidebarTool, sidebarHas } from '../support/fixtures.ts'
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 640
 const noOverflow = async (page: Page) => {
@@ -48,7 +48,7 @@ test('calendar: month, week and list; colours, empty days, filters and a saved v
     // The sidebar has Calendar in the Content section (the sheet on phones).
     await page.goto(p.studio('/content'))
     if (isPhone(page)) { await page.getByRole('button', { name: 'Open navigation' }).click(); await page.getByRole('dialog').locator('[data-nav="calendar"]').click() }
-    else await page.getByRole('navigation', { name: 'Project' }).first().locator('[data-nav="calendar"]').click()
+    else await (await sidebarTool(page, 'calendar')).click() // TES-822: a row of the sidebar or an item of More
     await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toBeVisible()
     // Phones start with the list; wider screens with the month.
     await expect(page.getByTestId(isPhone(page) ? 'calendar-list' : 'calendar-month')).toBeVisible()
@@ -259,8 +259,7 @@ test('calendar off for a project: no navigation item, the page says so, the API 
       await page.keyboard.press('Escape')
       return n > 0
     }
-    await expect(page.getByRole('navigation', { name: 'Project' }).first()).toBeVisible()
-    return (await page.getByRole('navigation', { name: 'Project' }).first().locator('[data-nav="calendar"]').count()) > 0
+    return sidebarHas(page, 'calendar')
   }
   const set = async (on: boolean) => expect((await api.patch(`/v1/projects/${p.PID}/modules`, { data: { modules: { calendar: on } } })).status()).toBe(200)
   try {

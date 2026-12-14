@@ -9,7 +9,7 @@ test('table cells: a primary item and taxonomy terms show their titles', async (
   const saved = await api.put(views, { data: { type: 'post', name: uid('Cells '), kind: 'table', columns: ['primaryCategory', 'topics'] } })
   expect(saved.ok(), await saved.text()).toBe(true)
   try {
-    await page.goto(studio(`/content/collections/post?full=1&view=${id}`))
+    await page.goto(studio(`/content/collections/post?view=${id}`))
     const row = page.getByTestId('view-title-cell').filter({ hasText: 'Hello world' }).first().locator('xpath=..')
     const primary = row.locator('[data-testid=view-cell][data-field=primaryCategory]')
     await expect(primary).toHaveText(/News/)

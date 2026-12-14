@@ -1,9 +1,8 @@
 // Instance-level page shell (an organization's home and settings, All organizations, Server admin, Help, Account): the
 // top bar. 2026-11-22 (studio-nav-levels): two levels, never mixed. Left, the organization: the logo, the organization
 // switcher, Projects (a menu: All projects and the organization's projects) and Settings (the organization's settings;
-// every member has some, administrators edit). Right,
-// after the tools (⌘K, theme): Help as an icon and, for the superadmin, Server admin (an outline button with a shield,
-// set apart by a rule) for the administration of the whole server; the project bar has the same right-hand group.
+// every member has some, administrators edit). Right: ⌘K, the assistant and the account menu, as on the project bar
+// (TES-779, TES-822: the theme, Help and, for the superadmin, Server admin are in the account menu).
 // Below lg the links move into the navigation sheet under "This organization" and "Server".
 // 0.37 (TES-376): Server admin brings a left sidebar (from lg up; in the sheet below), and every instance page has ⌘K.
 // TES-781: and the assistant, in the instance scope (its tools follow the person's role on the server).
@@ -17,13 +16,12 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { BrandMark } from '@/components/app/Brand'
 import { HomeLogo } from '@/components/app/HomeLogo'
-import { ThemeToggle, useCalm } from '@/components/app/theme'
 import { UserMenu } from '@/components/app/UserMenu'
 import { SkipLink } from '@/components/app/SkipLink'
 import { ConnectionBar } from '@/components/app/StateScreen'
 import { OrgSwitcher } from '@/components/app/OrgSwitcher'
 import { ProjectsMenu } from '@/components/app/ProjectsMenu'
-import { HelpButton, SERVER_ADMIN_LABEL, ServerAdminButton, ServerSheetGroup, SheetGroup, SheetLink, isServerAdminPath } from '@/components/app/ServerNav'
+import { SERVER_ADMIN_LABEL, ServerSheetGroup, SheetGroup, SheetLink, isServerAdminPath } from '@/components/app/ServerNav'
 import { orgSettingsPath, showOrgSwitcher, useCurrentOrg, useSingleOrganization } from '@/lib/organizations'
 import { cn } from '@/lib/utils'
 import { PAGE_WIDTH } from '@/components/app/layout'
@@ -62,7 +60,6 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav }
   // Below lg the page name stands in for the links (the organization switcher takes its place on phones).
   const pageName = current?.label ?? (isServerAdminPath(loc.pathname) ? SERVER_ADMIN_LABEL : loc.pathname.startsWith('/help') ? 'Help' : undefined)
   const close = () => setOpen(false)
-  const calm = useCalm() // TES-779
   return (
     <div className="min-h-svh bg-muted/20">
       <SkipLink />
@@ -89,10 +86,7 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav }
           {/* 0.37 (TES-376): ⌘K on every instance page; TES-517 (B17): the same palette as inside a project. */}
           <Button variant="ghost" size="icon-sm" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} title={`Search or jump to… (${modKey}K)`} onClick={() => paletteStore.set(true)}><Search /></Button>
           <AssistantButton />{/* TES-781: the assistant outside projects (help with the server, organizations and Separe) */}
-          {/* TES-779 (calm): the theme, Help and Server admin are in the account menu. */}
-          {!calm && <ThemeToggle />}
-          {!calm && <HelpButton className="hidden lg:inline-flex" />}
-          {!calm && <span className="hidden items-center lg:flex"><ServerAdminButton /></span>}
+          {/* TES-779, TES-822: the theme, Help and Server admin are in the account menu. */}
           <UserMenu />
         </div>
       </header>

@@ -1,8 +1,7 @@
 // Signed-in user menu for every top bar: avatar + name (email when no name is set), with account actions and log out.
-// 0.17: no duplicates of the organization's links (Users, Analytics and Firewall are in Server admin). 2026-11-22: Server admin
-// (superadmin) and Help are here as well as on the right of the bar, so they stay one click away when the bar collapses.
-// TES-779: Appearance (theme, Classic or Calm, high contrast); in the calm look the bar keeps only search, Ask, the bell
-// and this menu.
+// 0.17: no duplicates of the organization's links (Users, Analytics and Firewall are in Server admin).
+// TES-779: Appearance (theme, Classic or Calm, high contrast). TES-822: the bar keeps only search, Ask, the bell and
+// this menu, so the theme, Help and Server admin are here.
 import { useLocation, useNavigate } from 'react-router'
 import { ChevronDown, CircleHelp, Contrast, LogOut, Monitor, Moon, Palette, Settings, ShieldCheck, Sparkles, Sun, UserRound } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
@@ -40,8 +39,8 @@ export function accountRoles(me: Me, pathname: string): { label: string; where: 
 
 /**
  * TES-779: Appearance in the account menu: the theme (Light, Dark, System), the look (Classic or Calm) and high contrast
- * (a setting of the calm look). Per person, kept in this browser like the theme. In the calm look the top bar has no
- * theme button, so this is where the theme is.
+ * (a setting of the Calm look). Per person, kept in this browser like the theme. TES-822: a look is a visual style
+ * only; the Studio works the same in both.
  */
 export function AppearanceMenu() {
   const { theme, setTheme, look, setLook, contrast, setContrast } = useTheme()
@@ -59,7 +58,7 @@ export function AppearanceMenu() {
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Studio look</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={look} onValueChange={(v) => setLook(v as Look)}>
           <DropdownMenuRadioItem value="classic" onSelect={(e) => e.preventDefault()} data-testid="appearance-classic">Classic</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="calm" onSelect={(e) => e.preventDefault()} data-testid="appearance-calm">Calm<span className="ml-auto text-[11px] text-muted-foreground">fewer tools, quieter</span></DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="calm" onSelect={(e) => e.preventDefault()} data-testid="appearance-calm">Calm<span className="ml-auto text-[11px] text-muted-foreground">quieter surfaces</span></DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuCheckboxItem checked={contrast === 'high'} disabled={look !== 'calm'} onSelect={(e) => e.preventDefault()} onCheckedChange={(on) => setContrast(on ? 'high' : 'standard')} data-testid="appearance-high-contrast">
@@ -75,7 +74,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const project = useOptionalProject() // inside a project, Help opens the project's Help
-  const update = useUpdateBadge() // TES-779: the calm top bar has no Server admin button, so the dot is here too
+  const update = useUpdateBadge() // TES-779: the top bar has no Server admin button, so the update note is here
   if (!me) return null
   const { user } = me
   const label = user.name?.trim() || user.email

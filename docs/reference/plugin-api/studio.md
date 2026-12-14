@@ -146,15 +146,14 @@ Saving the plugin's options refreshes the Studio's plugin list, so the entries f
 documentPanels: [{ name, title, icon?, types?, component, useBadge? }]
 ```
 
-Each panel adds a toggle button to the editor header (in the Calm look, an item of the header's **Document panels** menu). The panel docks to the right of the form on wide screens, and overlays it on small ones. The component receives `{ id, document, typeDef, locale }` and re-renders as the editor types.
+Each panel adds an item to the editor header's **Document panels** menu. AI panels go to the **AI assist** menu instead. The panel docks to the right of the form on wide screens, and overlays it on small ones. The component receives `{ id, document, typeDef, locale }` and re-renders as the editor types.
 
-`useBadge` is optional. It gives the panel a count, shown beside the panel's item in the **Document panels** menu of the Calm look:
+`useBadge` is optional. It gives the panel a count, shown beside the panel's item in the **Document panels** menu:
 
 - It is a React hook, like a [document badge](#document-badges)'s, so it may call `useQuery`. It gets `{ id, type, typeDef, document, locale }`, with unsaved edits.
 - It returns `{ label, title? }` or `null`. Keep `label` short, such as `3`. `title` is the tooltip.
 - The count is a quiet number, like the counts of **Validation** and **Referenced by**. `tone` is not shown there.
 - It runs while the menu is open. A hook that throws shows no count, and the panel's item stays.
-- The Classic header buttons show no count.
 
 ```js
 documentPanels: [{
@@ -172,9 +171,9 @@ documentPanels: [{
 tools: [{ name, title, icon?, section?, parent?, tabTitle?, component }]
 ```
 
-Each tool adds a page at `/admin/p/<project>/<dataset>/plugins/<plugin>/<tool>`, a sidebar entry and a page in the command palette.
+Each tool adds a page at `/admin/p/<project>/<dataset>/plugins/<plugin>/<tool>`, an entry in the sidebar's **More** (a person can pin it) and a page in the command palette.
 
-`section` picks the sidebar section of the entry:
+`section` picks the section of **More** the entry is listed in:
 
 - `'content'`: with Content, Media, Releases, Translations and Trash.
 - `'work'`: with Submissions, Tasks and Automations.

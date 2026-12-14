@@ -149,11 +149,11 @@ test('delegate a selection to an agent, then continue its run in the chat', asyn
   const { context, page } = await signedIn(browser)
   try {
     await page.goto(studio('/content/post'))
-    const list = page.getByTestId('doc-list')
-    await expect(list.getByRole('link')).toHaveCount(2)
-    await page.getByTestId('doc-list-menu').click()
-    await page.getByRole('menuitem', { name: 'Select documents…' }).click()
+    // TES-822: the type's list opens wide; its table selects with the row checkboxes.
+    const list = page.getByTestId('view-table')
+    await expect(list.getByTestId('view-row')).toHaveCount(2)
     const bar = page.getByTestId('doc-selection-bar')
+    await list.getByTestId('view-row').first().hover()
     await list.getByRole('checkbox', { name: /First post/ }).click()
     await list.getByRole('checkbox', { name: /Second post/ }).click()
     await expect(bar).toContainText('2 selected')
