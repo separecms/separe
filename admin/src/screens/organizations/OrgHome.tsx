@@ -1,9 +1,10 @@
 // TES-416 (0.43): the organization home (/organizations/<id>; /projects opens the current organization's). Only this
 // organization: its name, the person's role, the members and the actions they may take (New project, Invite people,
 // Organization settings), then the dashboard.
-// TES-518, TES-640: the dashboard is built from widgets (GET /v1/dashboards/organization/<id>), fixed and role-aware:
-// the projects with their setup and health, what needs the person, usage, recent activity (the components in
-// ./home-widgets.tsx).
+// TES-518, TES-640: the dashboard is built from widgets (GET /v1/dashboards/organization/<id>), role-aware: the
+// projects with their setup and health, what needs the person, usage, recent activity (the components in
+// ./home-widgets.tsx). TES-817 (K3): its administrators arrange it like a project dashboard (Edit dashboard: tabs for
+// organization roles, sections, widgets, notes; components/dashboard/ArrangedDashboard.tsx) and save templates.
 // Every figure is shown once: there is no row of stat cards repeating the lists.
 // Data: GET /v1/organizations/:oid/overview (also the MCP tool get_organization { overview: true }).
 // Opening it makes the organization the current one (the switcher and /projects follow).
@@ -20,7 +21,7 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState, ErrorState, PageHeader } from '@/components/app/common'
-import { DashboardBody } from '@/components/dashboard/Dashboard'
+import { ArrangedDashboard, useArrangedDashboard } from '@/components/dashboard/ArrangedDashboard'
 import { ServerAttentionLink } from '@/components/dashboard/InstanceDashboard'
 import { InstanceShell } from '@/screens/identity/Shell'
 import { ProjectsSkeleton } from '@/screens/Projects'
@@ -98,12 +99,14 @@ function Members({ o }: { o: OrgOverview }) {
 function OrgHome({ o, serverToo }: { o: OrgOverview; serverToo: boolean }) {
   const oid = o.organization.id
   const s = o.organization.suspended
+  const a = useArrangedDashboard({ target: { scope: 'organization', id: oid }, ctx: { overview: o } })
   return (
     <>
       <PageHeader title={<span className="min-w-0" data-testid="org-home-title">{o.organization.name}</span>} badge={<><RoleBadge o={o} />{s && <Badge variant="outline" className="gap-1 border-warning/50 text-warning"><Ban className="size-3" aria-hidden />Suspended</Badge>}</>}
         description={<Members o={o} />}
         actions={<>
           {serverToo && <ServerAttentionLink />}
+          {a.editButton}
           {o.can.invite && <Button variant="outline" asChild><Link to={`${orgSettingsPath(oid, 'members')}?invite=1`} data-testid="org-home-invite"><UserPlus />Invite people</Link></Button>}
           {o.can.createProject && <Button asChild><Link to={newProjectPath(oid)} data-testid="org-home-new-project"><Plus />New project</Link></Button>}
         </>} />
@@ -113,7 +116,7 @@ function OrgHome({ o, serverToo }: { o: OrgOverview; serverToo: boolean }) {
           <div className="min-w-0"><p className="font-medium">{SUSPENDED_TEXT.title}</p><p className="text-muted-foreground">{SUSPENDED_TEXT.description}</p></div>
         </div>
       )}
-      <DashboardBody scope="organization" id={oid} ctx={{ overview: o }} label="Organization dashboard" testId="org-dashboard" />
+      <ArrangedDashboard a={a} label="Organization dashboard" testId="org-dashboard" />
     </>
   )
 }

@@ -4,6 +4,9 @@
 // project admin arranges it: then it is the project's stored definition (./definition.ts), sections of placed widgets
 // with their widths and settings, and each viewer still sees only the widgets their access allows (`visible` stays on
 // the server). Only project admins change it; there are no personal layouts.
+// TES-817 (K3): an organization dashboard is arranged the same way by the organization's administrators (stored in the
+// organization settings; never from code), and an organization saves dashboards as templates for its projects and its
+// own dashboard (./saved-templates.ts). The instance dashboard stays fixed.
 //
 // Routes: src/server/routes/dashboards.ts. MCP: get_dashboard, get_widget_data (src/mcp/tools/dashboards.ts) and
 // update_settings section "dashboard". Docs: docs/guides/dashboards.md.
@@ -11,7 +14,8 @@ import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
 import { can } from '../auth/permissions.ts'
 import type { Dataset, Permission, Project } from '../store/types.ts'
-import { callerProjectIds, type OrgCaller } from '../organizations/access.ts'
+import { callerProjectIds, orgCaller, type OrgCaller } from '../organizations/access.ts'
+import { ORGANIZATION_ROLES } from '../organizations/store.ts'
 import { SepareError, badRequest } from '../lib/errors.ts'
 import { isObj, stableStringify } from '../lib/json.ts'
 import { checkJsonSchema } from '../automations/jsonschema.ts'
@@ -30,6 +34,7 @@ import { hasLegacyQuickLinks } from './settings.ts'
 import { projectPurposes } from './purposes.ts'
 import { PROJECT_TEMPLATES, appendSections, buildRecommended, buildTemplate, templateById, type TemplateFacts } from './templates.ts'
 import { SavedViewStore, datasetScope } from '../views/store.ts'
+import { assertRoom, checkTemplateText, notSavedHere, savedTemplateId, savedTemplatesOf, unknownSaved, SAVED_TEMPLATE_LIMIT, type SavedDashboardTemplate } from './saved-templates.ts'
 import { readKnowledgeSettings } from '../knowledge/bases.ts'
 
 /** The dashboard a request is about and who asks (resolved by the route with its access helpers). */
@@ -190,9 +195,36 @@ export class Dashboards {
    * default dashboard, in order, at its width; a project that saved Quick links before TES-725 keeps the widget, TES-801).
    */
   definition(place: DashboardPlace, ctx?: WidgetContext): { tabs: DashboardTab[]; custom: boolean; updatedAt: string | null; updatedBy: string | null } {
-    const stored = place.scope === 'project' && place.project ? storedDefinition(place.project.settings) : null
+    const settings = this.#settings(place)
+    const stored = settings ? storedDefinition(settings) : null
     if (stored) return { ...stored, custom: true }
     return { custom: false, updatedAt: null, updatedBy: null, tabs: [{ key: MAIN_TAB, sections: this.#unarranged(place, ctx) }] }
+  }
+
+  /** TES-817 (K3): the settings a place's dashboard is stored in: the project's or the organization's (the instance's is fixed). */
+  #settings(place: DashboardPlace): { dashboard?: StoredDashboard | null } | null {
+    if (place.scope === 'project') return place.project?.settings ?? null
+    if (place.scope === 'organization' && place.id) return this.app.identity.orgs.get(place.id)?.settings ?? null
+    return null
+  }
+
+  /** TES-817 (K3): store a place's dashboard (null: back to the default) and record it. */
+  #store(place: DashboardPlace, next: StoredDashboard | null, action: 'dashboard.updated' | 'dashboard.reset', details: Record<string, unknown>) {
+    if (place.scope === 'project') {
+      const project = place.project!
+      this.app.admin.updateProject(project.id, { settings: { dashboard: next } as never })
+      this.app.activity.record({ action, projectId: project.id, actor: place.projectAccess!, target: { type: 'dashboard', id: project.id, label: project.name }, details })
+      return
+    }
+    const org = this.app.identity.orgs.get(place.id!)!
+    const { dashboard: _was, ...rest } = org.settings
+    this.app.identity.orgs.update(org.id, { settings: (next ? { ...rest, dashboard: next } : rest) as typeof org.settings })
+    this.app.activity.record({ action, organizationId: org.id, actor: place.principal, target: { type: 'dashboard', id: org.id, label: org.name }, details: { ...details, scope: 'organization' } })
+  }
+
+  /** Who saves: the project credential's author, or the person (null for an organization token). */
+  #author(place: DashboardPlace): string | null {
+    return place.projectAccess?.author ?? place.person
   }
 
   /**
@@ -205,8 +237,13 @@ export class Dashboards {
     return tabs.filter((t) => !t.roles?.length || t.roles.some((r) => mine.has(r)))
   }
 
-  /** TES-817 (K2): the role names and custom role ids a tab's `roles` may name in this project. */
-  #roleRefs(project: Project): Set<string> {
+  /**
+   * TES-817 (K2): the role names and custom role ids a tab's `roles` may name in this project; K3: an organization
+   * dashboard's tabs name organization roles.
+   */
+  #roleRefs(place: DashboardPlace): Set<string> {
+    if (place.scope === 'organization') return new Set<string>(ORGANIZATION_ROLES)
+    const project = place.project!
     const store = this.app.identity.store
     const org = this.app.identity.orgs.ofProject(project.id)
     return new Set<string>([...BUILTIN_ROLES, ...store.roles(project.id).map((r) => r.id), ...(org ? store.orgRoles(org).map((r) => r.id) : [])])
@@ -274,25 +311,93 @@ export class Dashboards {
   templates(place: DashboardPlace) {
     configurable(place)
     const ctx = this.context(place)
+    const count = (d: DashboardDefinition) => d.sections.reduce((n, s) => n + s.widgets.length, 0)
+    // TES-817 (K3): the organization's saved templates of this kind of dashboard, built for this place.
+    const orgId = this.#orgOf(place)
+    const saved = savedTemplatesOf(orgId ? this.app.identity.orgs.get(orgId)?.settings : null).filter((t) => t.scope === place.scope).map((t) => {
+      const built = this.#fit(place, ctx, t.sections)
+      return {
+        id: t.id, title: t.title, description: t.description ?? '', purposes: [], recommended: false, saved: true, savedAt: t.savedAt, savedBy: t.savedBy,
+        applicable: count(built.definition) > 0, widgets: count(built.definition), definition: built.definition, skipped: built.skipped,
+      }
+    })
+    const own = { saveable: this.#canSaveTemplates(place), limit: SAVED_TEMPLATE_LIMIT }
+    if (place.scope === 'organization') {
+      const definition = { sections: this.#defaultSections('organization') }
+      return {
+        dashboard: this.#about(place, this.definition(place, ctx), ctx), purposes: { primary: 'general', purposes: [] }, ...own,
+        templates: [{ id: 'default', title: 'Default', description: 'The built-in organization dashboard: every widget your role allows, in the built-in order.', purposes: [], recommended: false, applicable: true, widgets: count(definition), definition, skipped: [] }, ...saved],
+      }
+    }
     const facts = this.facts(place, ctx)
     const recommended = buildRecommended(facts)
     return {
       dashboard: this.#about(place, this.definition(place, ctx), ctx),
-      purposes: facts.purposes,
-      templates: PROJECT_TEMPLATES.map((t) => {
+      purposes: facts.purposes, ...own,
+      templates: [...PROJECT_TEMPLATES.map((t) => {
         const built = t.id === recommended.template ? recommended : buildTemplate(t, facts)
-        const widgets = built.definition.sections.reduce((n, s) => n + s.widgets.length, 0)
+        const widgets = count(built.definition)
         return {
           id: t.id, title: t.title, description: t.description, purposes: t.purposes, recommended: t.id === recommended.template,
           ...(t.id === recommended.template && recommended.includes.length ? { includes: recommended.includes } : {}),
           applicable: widgets > 0, widgets, definition: built.definition, skipped: built.skipped,
         }
-      }),
+      }), ...saved],
     }
   }
 
+  /** TES-817 (K3): the organization of a place: its own, or the project's (null for a project in no organization). */
+  #orgOf(place: DashboardPlace): string | null {
+    if (place.scope === 'organization') return place.id
+    if (place.scope === 'project' && place.project) return this.app.identity.orgs.ofProject(place.project.id)
+    return null
+  }
+
+  /** TES-817 (K3): the caller administers the whole organization of the place (it saves and deletes its templates). */
+  #canSaveTemplates(place: DashboardPlace): boolean {
+    const orgId = this.#orgOf(place)
+    if (!orgId) return false
+    try { orgCaller(this.app, place.principal, orgId, 'administrator', { write: true }); return true } catch { return false }
+  }
+
+  /**
+   * TES-817 (K3): sections saved elsewhere, built for this place: each widget known here, visible to this viewer, with
+   * settings that fit; the others are skipped with the reason, and a section left without widgets goes.
+   */
+  #fit(place: DashboardPlace, ctx: WidgetContext, sections: DashboardSection[]): { definition: DashboardDefinition; skipped: { widget: string; title: string; reason: string }[] } {
+    const known = new Map(this.known(place.scope).map((d) => [d.id, d]))
+    const skipped: { widget: string; title: string; reason: string }[] = []
+    const problem = (item: DashboardItem): string | null => {
+      const d = known.get(item.widget)
+      if (!d) return 'it is not available here (its plugin is not installed)'
+      if (!this.#visible(d, ctx)) return 'a module, plugin or permission it needs is off here'
+      const given = item.settings ?? {}
+      const issues = d.settings ? checkJsonSchema(d.settings, given) : Object.keys(given).length ? [{ path: '', message: 'takes no settings' }] : []
+      if (issues.length) return `its settings do not fit here: ${issues[0].path} ${issues[0].message}`.trim()
+      try { return d.check ? d.check(ctx, effectiveSettings(d, given)) : null } catch (e) { return e instanceof SepareError ? e.message : 'its settings cannot be checked here' }
+    }
+    const out = sections.map((s) => ({
+      ...s, widgets: s.widgets.filter((w) => {
+        const why = problem(w)
+        if (why) skipped.push({ widget: w.widget, title: w.title ?? known.get(w.widget)?.title ?? w.widget, reason: why })
+        return !why
+      }),
+    })).filter((s) => s.widgets.length)
+    return { definition: { sections: out }, skipped }
+  }
+
   /** A template built for this project (the suggested one with its stacked sections); 404 unknown_dashboard_template. */
-  #built(place: DashboardPlace, id: unknown, ctx: WidgetContext) {
+  #built(place: DashboardPlace, id: unknown, ctx: WidgetContext): { template: { id: string; title: string }; built: { definition: DashboardDefinition; skipped: { widget: string; title: string; reason: string }[] } } {
+    // TES-817 (K3): the organization's saved templates of this kind of dashboard, and the organization's default.
+    const orgId = this.#orgOf(place)
+    const saved = typeof id === 'string' ? savedTemplatesOf(orgId ? this.app.identity.orgs.get(orgId)?.settings : null).find((t) => t.id === id && t.scope === place.scope) : undefined
+    if (saved) return { template: saved, built: this.#fit(place, ctx, saved.sections) }
+    if (place.scope === 'organization') {
+      if (id === 'default') return { template: { id: 'default', title: 'Default' }, built: { definition: { sections: this.#defaultSections('organization') }, skipped: [] } }
+      throw new SepareError(404, 'unknown_dashboard_template', `There is no organization dashboard template "${String(id).slice(0, 60)}"`, {
+        details: { template: String(id).slice(0, 60) }, hint: 'The organization dashboard has the default and the templates the organization saved: GET /v1/dashboards/organization/<organization>/templates',
+      })
+    }
     const t = typeof id === 'string' ? templateById(id) : undefined
     if (!t) {
       throw new SepareError(404, 'unknown_dashboard_template', `There is no dashboard template "${String(id).slice(0, 60)}"`, {
@@ -301,7 +406,7 @@ export class Dashboards {
     }
     const facts = this.facts(place, ctx)
     const recommended = buildRecommended(facts)
-    return { template: t, facts, built: recommended.template === t.id ? recommended : buildTemplate(t, facts) }
+    return { template: t, built: recommended.template === t.id ? recommended : buildTemplate(t, facts) }
   }
 
   /**
@@ -312,16 +417,16 @@ export class Dashboards {
    * 400 template_not_applicable when the template places nothing here.
    */
   applyTemplate(place: DashboardPlace, id: unknown, o: { mode?: unknown; dryRun?: boolean; tab?: unknown } = {}) {
-    const project = configurable(place)
+    configurable(place)
     const mode = o.mode ?? 'replace'
     if (mode !== 'replace' && mode !== 'append') throw badRequest('mode must be "replace" or "append"', { mode }, 'replace makes the template the dashboard; append adds its sections below the current ones')
     if (o.tab !== undefined && o.tab !== null && (typeof o.tab !== 'string' || !ITEM_KEY.test(o.tab))) throw badRequest('tab must be a tab key (1–40 letters, digits or dashes)', { tab: o.tab }, 'GET …/definition lists the tabs; a new key adds a tab')
     const ctx = this.context(place)
     const { template, built } = this.#built(place, id, ctx)
     if (ownerOf(place) === 'code') {
-      throw new SepareError(409, 'dashboard_managed_in_code', `The dashboard of project "${project.id}" is managed in code`, {
+      throw new SepareError(409, 'dashboard_managed_in_code', `The dashboard of project "${place.id}" is managed in code`, {
         details: { owner: 'code', template: template.id },
-        hint: `Copy the template as code (GET /v1/dashboards/project/${project.id}/templates/${template.id}/code), put it in the site's separe.config.ts as \`dashboard\` and run \`separe schema deploy\`. Or hand the dashboard to live editing first: PUT /v1/dashboards/project/${project.id}/owner { "owner": "live" }.`,
+        hint: `Copy the template as code (GET /v1/dashboards/project/${place.id}/templates/${template.id}/code), put it in the site's separe.config.ts as \`dashboard\` and run \`separe schema deploy\`. Or hand the dashboard to live editing first: PUT /v1/dashboards/project/${place.id}/owner { "owner": "live" }.`,
       })
     }
     if (!built.definition.sections.length) {
@@ -337,7 +442,7 @@ export class Dashboards {
     const target: DashboardTab = index >= 0 ? tabs[index] : { key: tabKey, title: template.title, sections: [] }
     const others = new Set(tabs.filter((t) => t.key !== tabKey).flatMap((t) => [t.key, ...t.sections.flatMap((x) => [x.key, ...x.widgets.map((w) => w.key)])]))
     const current: DashboardDefinition = { sections: target.sections }
-    const placedHere = mode === 'append' ? appendSections(current, built.definition, (w) => !!this.known('project').find((d) => d.id === w)?.repeatable) : built.definition
+    const placedHere = mode === 'append' ? appendSections(current, built.definition, (w) => !!this.known(place.scope).find((d) => d.id === w)?.repeatable) : built.definition
     const next = { sections: rekey(placedHere.sections, others) }
     if (index < 0 && tabs.length >= DASHBOARD_LIMITS.tabs) throw invalidDashboard('tab', `a dashboard holds at most ${DASHBOARD_LIMITS.tabs} tabs`, 'Apply the template to a tab that exists (GET …/definition lists them)')
     if (mode === 'append' && index >= 0 && next.sections.length === current.sections.length) {
@@ -356,7 +461,7 @@ export class Dashboards {
 
   /** TES-817: a template built for this project as `defineDashboard` code (GET …/templates/:template/code). */
   templateCode(place: DashboardPlace, id: unknown): string {
-    configurable(place)
+    projectOnly(place)
     const { template, built } = this.#built(place, id, this.context(place))
     return dashboardToCode(built.definition, { custom: true, owner: 'code', from: `the "${template.title}" template` })
   }
@@ -376,7 +481,8 @@ export class Dashboards {
    */
   #about(place: DashboardPlace, def: { custom: boolean; updatedAt: string | null; updatedBy: string | null }, ctx: WidgetContext) {
     const owner = ownerOf(place)
-    return { scope: place.scope, id: place.id, custom: def.custom, owner, editable: place.scope === 'project' && owner === 'live' && ctx.access.can('admin'), updatedAt: def.updatedAt, updatedBy: def.updatedBy }
+    const arrangeable = place.scope === 'organization' || (place.scope === 'project' && owner === 'live') // K3: an organization's is never from code
+    return { scope: place.scope, id: place.id, custom: def.custom, owner, editable: arrangeable && ctx.access.can('admin'), updatedAt: def.updatedAt, updatedBy: def.updatedBy }
   }
 
   /**
@@ -421,7 +527,7 @@ export class Dashboards {
     // The default holds the widgets this admin sees; a stored one holds what was saved.
     const known = new Map(this.known(place.scope).map((d) => [d.id, d]))
     const tabs = def.custom ? def.tabs : def.tabs.map((t) => ({ ...t, sections: t.sections.map((s) => ({ ...s, widgets: s.widgets.filter((i) => { const d = known.get(i.widget); return !!d && this.#visible(d, ctx) }) })) }))
-    return { dashboard: this.#about(place, def, ctx), definition: layoutOf(tabs) }
+    return { dashboard: this.#about(place, def, ctx), definition: layoutOf(tabs), saveable: this.#canSaveTemplates(place) } // K3: may save it as a template
   }
 
   /**
@@ -434,28 +540,31 @@ export class Dashboards {
     const ctx = this.context(place)
     const known = new Map(this.known(place.scope).map((d) => [d.id, d]))
     const tabbed = 'tabs' in def
-    const refs = tabbed && def.tabs.some((t) => t.roles?.length) ? this.#roleRefs(configurable(place)) : null
+    configurable(place)
+    const refs = tabbed && def.tabs.some((t) => t.roles?.length) ? this.#roleRefs(place) : null
     tabsOf(def).forEach((tab, ti) => {
       const base = tabbed ? `tabs[${ti}].` : ''
       tab.roles?.forEach((r, k) => {
         if (refs && !refs.has(r)) {
-          throw invalidDashboard(`${base}roles[${k}]`, `there is no role "${r}" in this project`, `Roles: ${BUILTIN_ROLES.join(', ')} or a custom role's id (GET /v1/projects/<project>/roles)`)
+          throw invalidDashboard(`${base}roles[${k}]`, `there is no role "${r}" in this ${place.scope}`, place.scope === 'organization'
+            ? `Roles of an organization dashboard: ${ORGANIZATION_ROLES.join(', ')}`
+            : `Roles: ${BUILTIN_ROLES.join(', ')} or a custom role's id (GET /v1/projects/<project>/roles)`)
         }
       })
-      this.#checkSections(tab.sections, base, known, ctx)
+      this.#checkSections(place.scope, tab.sections, base, known, ctx)
     })
     return layoutOf(tabsOf(def)) // one plain tab is stored as { sections }
   }
 
   /** The widgets of one dashboard or tab: known, placed once unless repeatable, settings that fit. */
-  #checkSections(sections: DashboardSection[], base: string, known: Map<string, DashboardWidgetDef>, ctx: WidgetContext) {
+  #checkSections(scope: DashboardScope, sections: DashboardSection[], base: string, known: Map<string, DashboardWidgetDef>, ctx: WidgetContext) {
     const once = new Set<string>()
     sections.forEach((s, i) => s.widgets.forEach((item, j) => {
       const at = `${base}sections[${i}].widgets[${j}]`
       const d = known.get(item.widget)
       if (!d) {
-        throw new SepareError(400, 'unknown_dashboard_widget', `${at}.widget: there is no project dashboard widget "${item.widget}"`, {
-          details: { path: `${at}.widget`, widget: item.widget }, hint: 'GET /v1/dashboards/project/<project>/catalog lists the widgets (a plugin\'s widget needs its plugin installed)',
+        throw new SepareError(400, 'unknown_dashboard_widget', `${at}.widget: there is no ${scope} dashboard widget "${item.widget}"`, {
+          details: { path: `${at}.widget`, widget: item.widget }, hint: `GET /v1/dashboards/${scope}/<id>/catalog lists the widgets (a plugin's widget needs its plugin installed)`,
         })
       }
       if (!d.repeatable) {
@@ -514,15 +623,14 @@ export class Dashboards {
    * what would be stored. Records dashboard.updated.
    */
   saveDefinition(place: DashboardPlace, input: unknown, o: { dryRun?: boolean } = {}) {
-    const project = configurable(place)
+    configurable(place)
     assertLive(place)
     const def = this.checkDefinition(place, input)
-    const stored: StoredDashboard = { ...def, updatedAt: new Date().toISOString(), updatedBy: place.projectAccess!.author }
+    const stored: StoredDashboard = { ...def, updatedAt: new Date().toISOString(), updatedBy: this.#author(place) }
     const counts = countsOf(tabsOf(def))
     if (o.dryRun) return { dryRun: true, dashboard: { scope: place.scope, id: place.id, custom: true, owner: 'live' as const, editable: true, updatedAt: stored.updatedAt, updatedBy: stored.updatedBy }, definition: def }
-    const created = !storedDefinition(project.settings)
-    this.app.admin.updateProject(project.id, { settings: { dashboard: stored } })
-    this.app.activity.record({ action: 'dashboard.updated', projectId: project.id, actor: place.projectAccess!, target: { type: 'dashboard', id: project.id, label: project.name }, details: { ...counts, created } })
+    const created = !storedDefinition(this.#settings(place) ?? {})
+    this.#store(place, stored, 'dashboard.updated', { ...counts, created })
     return { dashboard: { scope: place.scope, id: place.id, custom: true, owner: 'live' as const, editable: true, updatedAt: stored.updatedAt, updatedBy: stored.updatedBy }, definition: def, created }
   }
 
@@ -574,14 +682,60 @@ export class Dashboards {
 
   /** TES-725: back to the default dashboard (DELETE …/definition). Records dashboard.reset when there was a definition. */
   resetDefinition(place: DashboardPlace, o: { dryRun?: boolean } = {}) {
-    const project = configurable(place)
+    configurable(place)
     assertLive(place)
-    const had = !!project.settings.dashboard
+    const had = !!this.#settings(place)?.dashboard
     const dashboard = { scope: place.scope, id: place.id, custom: false, owner: 'live' as const, editable: true, updatedAt: null, updatedBy: null }
     if (o.dryRun || !had) return { ...(o.dryRun ? { dryRun: true } : {}), reset: had, dashboard }
-    this.app.admin.updateProject(project.id, { settings: { dashboard: null } as never })
-    this.app.activity.record({ action: 'dashboard.reset', projectId: project.id, actor: place.projectAccess!, target: { type: 'dashboard', id: project.id, label: project.name }, details: {} })
+    this.#store(place, null, 'dashboard.reset', {})
     return { reset: true, dashboard }
+  }
+
+  /**
+   * TES-817 (K3): save the dashboard in effect (or one of its tabs) as a template of the organization (POST …/templates;
+   * the route checked that the caller administers the whole organization). The same title replaces a template; at
+   * most SAVED_TEMPLATE_LIMIT. dryRun returns the template without saving. Records dashboard.template_saved.
+   */
+  saveTemplate(place: DashboardPlace, input: unknown, o: { dryRun?: boolean } = {}) {
+    configurable(place)
+    const orgId = this.#orgOf(place)
+    if (!orgId) throw new SepareError(400, 'bad_request', 'This project belongs to no organization, so it has no saved templates', { hint: 'Move the project into an organization first' })
+    if (!isObj(input)) throw badRequest('The body is { "title", "description"?, "tab"?, "dryRun"? }', undefined, 'e.g. { "title": "Client site", "dryRun": true }')
+    const text = checkTemplateText(input)
+    const tabs = tabsOf(this.readDefinition(place).definition)
+    const tab = input.tab === undefined || input.tab === null ? tabs[0] : tabs.find((t) => t.key === input.tab)
+    if (!tab) throw invalidDashboard('tab', `there is no tab "${String(input.tab).slice(0, 40)}"`, `Tabs: ${tabs.map((t) => t.key).join(', ')} (GET …/definition)`)
+    if (!tab.sections.some((s) => s.widgets.length)) throw new SepareError(400, 'invalid_dashboard_template', 'This dashboard has no widgets to save', { details: { path: 'tab' }, hint: 'Place widgets first, or name a tab that has some' })
+    const org = this.app.identity.orgs.get(orgId)!
+    const list = savedTemplatesOf(org.settings)
+    const builtIn = place.scope === 'project' ? PROJECT_TEMPLATES.map((t) => t.id) : ['default']
+    const id = savedTemplateId(text.title, builtIn)
+    const scope = place.scope as SavedDashboardTemplate['scope']
+    assertRoom(list, id, scope)
+    const template: SavedDashboardTemplate = { id, ...text, scope, sections: structuredClone(tab.sections), savedAt: new Date().toISOString(), savedBy: this.#author(place) }
+    const same = (t: SavedDashboardTemplate) => t.id === id && t.scope === scope
+    const replaced = list.some(same)
+    if (o.dryRun) return { dryRun: true, template, replaced }
+    this.app.identity.orgs.update(org.id, { settings: { ...org.settings, dashboardTemplates: [...list.filter((t) => !same(t)), template] } })
+    this.app.activity.record({ action: 'dashboard.template_saved', organizationId: org.id, actor: place.projectAccess ?? place.principal, target: { type: 'dashboard_template', id, label: text.title }, details: { scope: place.scope, replaced, widgets: countsOf([tab]).widgets } })
+    return { template, replaced }
+  }
+
+  /** TES-817 (K3): delete a saved template of the organization (DELETE …/templates/:template). Records dashboard.template_deleted. */
+  deleteTemplate(place: DashboardPlace, id: string, o: { dryRun?: boolean } = {}) {
+    configurable(place)
+    const orgId = this.#orgOf(place)
+    const org = orgId ? this.app.identity.orgs.get(orgId) : null
+    const list = savedTemplatesOf(org?.settings)
+    const t = list.find((x) => x.id === id && x.scope === place.scope)
+    if (!t) {
+      if (PROJECT_TEMPLATES.some((x) => x.id === id) || id === 'default') throw notSavedHere(id)
+      throw unknownSaved(id, list.filter((x) => x.scope === place.scope).map((x) => x.id))
+    }
+    if (o.dryRun) return { dryRun: true, deleted: t.id }
+    this.app.identity.orgs.update(org!.id, { settings: { ...org!.settings, dashboardTemplates: list.filter((x) => x !== t) } })
+    this.app.activity.record({ action: 'dashboard.template_deleted', organizationId: org!.id, actor: place.projectAccess ?? place.principal, target: { type: 'dashboard_template', id, label: t.title }, details: { scope: t.scope } })
+    return { deleted: t.id }
   }
 
   /**
@@ -594,7 +748,7 @@ export class Dashboards {
    * thrown: the schema part of the deploy may be saved already.
    */
   deploy(place: DashboardPlace, input: unknown, o: { dryRun?: boolean; takeover?: boolean } = {}): DashboardDeployOutcome {
-    const project = configurable(place)
+    const project = projectOnly(place)
     const from = ownerOf(place)
     const stored = storedDefinition(project.settings)
     const firstDeploy = from === 'live' && !stored
@@ -631,7 +785,7 @@ export class Dashboards {
    * dashboard.owner_changed.
    */
   setOwner(place: DashboardPlace, owner: unknown, o: { dryRun?: boolean } = {}) {
-    const project = configurable(place)
+    const project = projectOnly(place)
     if (owner !== 'code' && owner !== 'live') throw badRequest('owner must be "code" or "live"', { example: { owner: 'live', dryRun: true } }, 'PUT …/owner { "owner": "live", "dryRun": true }')
     const from = ownerOf(place)
     const changed = from !== owner
@@ -649,7 +803,7 @@ export class Dashboards {
 
   /** TES-725 (0.135): the dashboard in effect as `defineDashboard` code (GET …/definition/code, separe schema pull --format dashboard). */
   code(place: DashboardPlace): string {
-    configurable(place)
+    projectOnly(place)
     const def = this.definition(place)
     return dashboardToCode(layoutOf(def.tabs), { custom: def.custom, owner: ownerOf(place) })
   }
@@ -805,10 +959,21 @@ export function projectPlace(app: App, access: Access): DashboardPlace {
   return { scope: 'project', id: project.id, principal: access.principal, person: null, superadmin: false, project, projectAccess: access, dataset: app.dataset(project) }
 }
 
-/** The project of a dashboard a project admin may arrange (the routes checked `admin`); others are fixed. */
-function configurable(place: DashboardPlace): Project {
+/**
+ * A dashboard that is arranged (the routes checked who may): a project's (its admins) or, TES-817 (K3), an
+ * organization's (its administrators). The instance dashboard is fixed.
+ */
+function configurable(place: DashboardPlace) {
+  if (place.scope === 'organization' && place.id && place.organization) return
+  projectOnly(place)
+}
+
+/** The project of a dashboard: code, its owner and the deploy are a project dashboard's only. */
+function projectOnly(place: DashboardPlace): Project {
   if (place.scope !== 'project' || !place.project || !place.projectAccess) {
-    throw new SepareError(404, 'not_found', `The ${place.scope} dashboard has no definition: it is fixed`, { hint: 'Project dashboards are arranged: /v1/dashboards/project/<project>/definition' })
+    throw new SepareError(404, 'not_found', place.scope === 'instance' ? 'The instance dashboard has no definition: it is fixed' : `The ${place.scope} dashboard has no code or owner: only a project dashboard is defined in code`, {
+      hint: place.scope === 'instance' ? 'Project dashboards (/v1/dashboards/project/<project>/definition) and organization dashboards (/v1/dashboards/organization/<organization>/definition) are arranged' : 'Organization dashboards are arranged in the Studio and over /v1/dashboards/organization/<organization>/definition',
+    })
   }
   return place.project
 }

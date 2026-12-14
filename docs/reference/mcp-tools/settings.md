@@ -111,6 +111,7 @@ Scope `organization`:
 | `clientDetails` | yes | – | yes | – | `organizations` |
 | `ai.personas` | yes | – | yes | yes | `organizations` |
 | `twoFactor` | yes | – | yes | yes | `organizations` |
+| `dashboard` | yes | – | yes | – | `organizations` |
 
 Scope `instance`:
 

@@ -3,7 +3,9 @@
 // that project, an organization dashboard as its organization principal, the instance dashboard as the superadmin's
 // personal agent token. Both tools only read; a project admin arranges the project dashboard with update_settings
 // section "dashboard" (TES-725). TES-817: list_dashboard_templates and apply_dashboard_template start the project
-// dashboard from a template built for the project's purpose (src/dashboards/templates.ts).
+// dashboard from a template built for the project's purpose (src/dashboards/templates.ts). TES-817 (K3): with scope
+// "organization" they act on the organization dashboard (its administrators); the organization's saved templates are
+// listed with saved: true (saving one: call_api POST /v1/dashboards/<scope>/<id>/templates).
 import { ANN, registerToolProvider, type Tool, type ToolHints } from '../registry.ts'
 import { callApi, type ApiCall } from '../dispatch.ts'
 import type { Principal } from '../../auth/permissions.ts'
@@ -17,8 +19,8 @@ const datasetArg = str('Project dashboards: the dataset widget data is read from
 const ann = (title: string, a: ToolHints) => ({ title, ...a })
 
 /** The dashboard path of a call and the principal to run it as. */
-function target(env: ScopeEnv, a: { scope?: unknown; organizationId?: unknown }): { path: string; as: Principal } {
-  const scope = scopeOf(env, a, SCOPES)
+function target(env: ScopeEnv, a: { scope?: unknown; organizationId?: unknown }, scopes: readonly ('project' | 'organization' | 'instance')[] = SCOPES): { path: string; as: Principal } {
+  const scope = scopeOf(env, a, scopes)
   if (scope === 'project') { const { project, access } = projectOf(env); return { path: `/v1/dashboards/project/${enc(project.id)}`, as: access.principal } }
   if (scope === 'organization') return { path: `/v1/dashboards/organization/${enc(organizationIdOf(env, a))}`, as: organizationAs(env) }
   return { path: `/v1/dashboards/instance/${INSTANCE_DASHBOARD_ID}`, as: instanceAs(env) }
@@ -36,7 +38,7 @@ registerScopedTools((env): ScopedTool[] => [
     name: 'get_dashboard', toolset: 'analytics', title: 'Get a dashboard', group: 'dashboards', annotations: ann('Get a dashboard', ANN.read),
     description: 'A dashboard (scope project, organization or instance) as this connection sees it: dashboard { custom (a project admin arranged it), editable }, sections [{ key, title, widgets }] and the same widgets in order as widgets, each with id, key, title, itemTitle (its own heading), description, category (technical, marketing, editorial), width (3–12 grid columns), ' +
       'plugin (null for built-in ones), data (whether get_widget_data returns more than its settings), settingsSchema (the parameters get_widget_data takes; null when none) and settings (the values the dashboard uses). ' +
-      'tabs [{ key, title }] and tab (the one shown): several dashboards, each for the roles it names. You see the widgets your permissions, modules and plugins allow. Read a widget\'s content with get_widget_data { widget: <id>, settings: <its settings> }. Project admins arrange the project dashboard with update_settings { section: "dashboard" }.',
+      'tabs [{ key, title }] (each for some roles) and tab (the one shown). You see the widgets your permissions, modules and plugins allow. Read a widget\'s content with get_widget_data { widget: <id>, settings: <its settings> }. Project admins arrange the project dashboard with update_settings { section: "dashboard" }.',
     inputSchema: { type: 'object', properties: { scope: scopeArg, organizationId: organizationIdProp, tab: str('A tab key (tabs lists them)') }, additionalProperties: false },
     run: async (a) => forAgents(await run(env, a, (path) => ({ method: 'GET', path, query: a.tab ? { tab: String(a.tab) } : undefined }))),
   },
@@ -60,26 +62,28 @@ registerScopedTools((env): ScopedTool[] => [
 // TES-817: starting dashboards by purpose. Project tools: they run the project routes as this credential, so only
 // project admins list and apply templates (403 for anyone else).
 registerToolProvider((tc): Tool[] => {
-  const base = `/v1/dashboards/project/${enc(tc.project.id)}/templates`
-  const call = (req: ApiCall) => callApi(tc.app, tc.access.principal, req)
-  const template = { type: 'string', description: 'website, workspace, knowledge, leads or default' }
+  const env: ScopeEnv = { app: tc.app, credential: tc.credential, project: tc.project, access: tc.access }
+  const at = (a: Record<string, unknown>) => target(env, a, ['project', 'organization'])
+  const call = (a: Record<string, unknown>, req: (base: string) => ApiCall) => { const t = at(a); return callApi(tc.app, t.as, req(`${t.path}/templates`)) }
+  const template = { type: 'string', description: 'A template id (list_dashboard_templates)' }
+  const scope = scopeProp(['project', 'organization'], 'Which dashboard')
   return [
     {
       name: 'list_dashboard_templates', toolset: 'analytics', perm: 'admin', title: 'List dashboard templates', group: 'dashboards', annotations: ann('List dashboard templates', ANN.read),
-      description: 'Project admins: the project\'s purposes { primary, purposes [{ id, score, signals }] } and each template built for it: { id, title, recommended, applicable, definition { sections }, skipped [{ widget, reason }] }. ' +
-        'An unarranged project shows its recommended template. Apply with apply_dashboard_template.',
-      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-      run: () => call({ method: 'GET', path: base }),
+      description: 'Admins: the project\'s purposes { primary, purposes [{ id, score, signals }] } and each template built for it: { id, title, recommended, saved, applicable, definition { sections }, skipped [{ widget, reason }] }. ' +
+        'Apply with apply_dashboard_template.',
+      inputSchema: { type: 'object', properties: { scope }, additionalProperties: false },
+      run: (a) => call(a, (path) => ({ method: 'GET', path })),
     },
     {
       name: 'apply_dashboard_template', toolset: 'analytics', perm: 'admin', title: 'Apply a dashboard template', group: 'settings', annotations: ann('Apply a dashboard template', ANN.destructive),
-      description: 'Dry-run first and show the changes. Mode replace (default) makes the template the project dashboard; append adds its sections below, without widgets already placed. Answers { definition, changes, skipped }. ' +
+      description: 'Dry-run first and show the changes. Mode replace (default) makes the template the dashboard; append adds its sections below (no widget twice). Answers { definition, changes, skipped }. ' +
         'Errors: 404 unknown_dashboard_template, 400 template_not_applicable, 409 dashboard_managed_in_code (then call_api GET /v1/dashboards/project/<project>/templates/<template>/code).',
       inputSchema: {
         type: 'object', additionalProperties: false, required: ['template'],
-        properties: { template, mode: { type: 'string', enum: ['replace', 'append'] }, tab: str('The tab it goes to (default the first; a new key adds a tab)'), dryRun: { type: 'boolean', description: 'Save nothing' } },
+        properties: { template, scope, mode: { type: 'string', enum: ['replace', 'append'] }, tab: str('Its tab (default the first; a new key adds one)'), dryRun: { type: 'boolean' } },
       },
-      run: (a) => call({ method: 'POST', path: `${base}/${enc(String(a.template))}/apply`, body: { ...(a.mode ? { mode: a.mode } : {}), ...(a.tab ? { tab: a.tab } : {}), ...(a.dryRun ? { dryRun: true } : {}) } }),
+      run: (a) => call(a, (path) => ({ method: 'POST', path: `${path}/${enc(String(a.template))}/apply`, body: { ...(a.mode ? { mode: a.mode } : {}), ...(a.tab ? { tab: a.tab } : {}), ...(a.dryRun ? { dryRun: true } : {}) } })),
     },
   ]
 })

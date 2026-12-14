@@ -10,7 +10,7 @@ Separe has three dashboards, each built from widgets:
 - **The organization dashboard**: the organization's home.
 - **The instance dashboard**: on **Server admin › Health**, for the superadmin.
 
-Every dashboard follows your role: you see only the widgets your permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets, their widths, headings and settings, several dashboards as tabs for different roles, or start from a template built for what the project is for. A developer can define it in code instead, next to the schema. The organization and instance dashboards are fixed. Agents read every widget's data over MCP and arrange the project dashboard too, and plugins add widgets of their own.
+Every dashboard follows your role: you see only the widgets your permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets, their widths, headings and settings, several dashboards as tabs for different roles, or start from a template built for what the project is for. A developer can define it in code instead, next to the schema. The organization's administrators arrange the organization dashboard the same way and save dashboards as templates for the organization's projects. The instance dashboard is fixed. Agents read every widget's data over MCP and arrange the dashboards too, and plugins add widgets of their own.
 
 **On this page**
 
@@ -18,6 +18,8 @@ Every dashboard follows your role: you see only the widgets your permissions, mo
 - [Arrange the project dashboard](#arrange-the-project-dashboard)
 - [Tabs for roles](#tabs-for-roles)
 - [Start from a template](#start-from-a-template)
+- [Templates of the organization](#templates-of-the-organization)
+- [Arrange the organization dashboard](#arrange-the-organization-dashboard)
 - [Define the dashboard in code](#define-the-dashboard-in-code)
 - [Saved view and Text](#saved-view-and-text)
 - [Quick links](#quick-links)
@@ -119,6 +121,30 @@ Each template is built from the project, so it never places a widget that would 
 - **Default**: the built-in dashboard.
 
 A dashboard [managed in code](#managed-in-code) cannot take a template in the Studio: the gallery's **Copy as code** puts the template on the clipboard as `defineDashboard` code for `separe.config.ts`.
+
+## Templates of the organization
+
+An administrator of the organization saves a dashboard as a template, and every project of the organization offers it in **Start from a template**:
+
+1. Arrange the dashboard and save it.
+2. Choose **Edit dashboard**, then **⋯ › Save as template**.
+3. Give it a name and, if you like, one line on what it is for, then **Save template**.
+
+On a dashboard with tabs, the open tab is saved. A template of the same name is replaced. The organization keeps up to 20 templates.
+
+In the gallery a saved template has the **Saved** badge, after the built-in ones. Like those, it is built for the project it is applied to: a widget the project cannot show, such as a saved view it does not have, is left out and named. The administrators delete a template with the bin on its card; dashboards that started from it stay as they are.
+
+A project admin who does not administer the organization uses the saved templates but does not save or delete them.
+
+## Arrange the organization dashboard
+
+The organization home is the organization dashboard. Its administrators arrange it like a project dashboard: choose **Edit dashboard** on the home, then add sections, widgets, a **Text** note for the whole organization and tabs.
+
+- A tab is for everyone in the organization or for some of its roles: **Developers** or **Members**. Administrators see every tab.
+- **Start from a template** offers **Default** (the built-in home) and the organization's own templates saved from its dashboard.
+- **Reset to default** brings back the built-in home.
+
+The organization dashboard is never managed in code. Each person still sees only the widgets their role allows, such as **Usage** for administrators.
 
 ## Define the dashboard in code
 
@@ -276,6 +302,7 @@ The Demo site's dashboard is arranged in three sections:
 
 ### Organization dashboard
 
+- **Text**: a Markdown note an administrator places (not on the built-in home).
 - **Projects**: the projects you can open, with setup progress and health. Without projects it offers the first one. While the server's Getting started (on Server admin › Health) asks for it, it only says there are none yet.
 - **Needs your attention**: open tasks you may decide and new form submissions.
 - **Usage** (administrators of the organization): projects, API requests and storage against the quotas.
@@ -302,7 +329,7 @@ Two read-only MCP tools, in the toolset `analytics` ([reference](../reference/mc
 - **`get_dashboard`**: the widgets you see, in order and by section, each with its key, width, heading, settings and description. A project dashboard with tabs lists the `tabs` you see and answers the first; `tab` reads another.
 - **`get_widget_data`**: what a widget's card shows, as data.
 
-Each takes `scope`: `project` (the default), `organization` or `instance`.
+Each takes `scope`: `project` (the default), `organization` or `instance`. An organization dashboard with tabs lists them too.
 
 `get_widget_data` reads a widget with its default settings. Pass a placed widget's `settings` from `get_dashboard` to read that card, or other settings for another report, such as another period:
 
@@ -337,7 +364,7 @@ A project admin's agent lists the templates built for the project with `list_das
 }
 ```
 
-`mode` is `replace` (the default) or `append`. On a dashboard with tabs, `tab` names the tab it changes (the first by default); a new key adds a tab. The answer lists `changes` and the widgets the template `skipped` with the reason. On a dashboard managed in code it answers `dashboard_managed_in_code`; `call_api GET /v1/dashboards/project/<id>/templates/<template>/code` returns the template as code instead.
+Both take `scope`: `project` (the default) or `organization`, the organization of the project; the organization's saved templates are listed with `saved: true`. `mode` is `replace` (the default) or `append`. On a dashboard with tabs, `tab` names the tab it changes (the first by default); a new key adds a tab. The answer lists `changes` and the widgets the template `skipped` with the reason. On a dashboard managed in code it answers `dashboard_managed_in_code`; `call_api GET /v1/dashboards/project/<id>/templates/<template>/code` returns the template as code instead.
 
 ### Arrange the project dashboard
 
@@ -368,6 +395,10 @@ A project admin's agent arranges the dashboard with `update_settings`, section `
 While the dashboard is [managed in code](#managed-in-code), `update_settings` answers `dashboard_managed_in_code`; an admin's agent hands it to live editing with `{ "section": "dashboard", "value": { "owner": "live" } }`, which keeps the definition.
 
 Several dashboards are `{ "tabs": [{ "key": "overview", "title": "Overview", "sections": [...] }, { "title": "Site health", "roles": ["developer"], "sections": [...] }] }`; every tab needs a `title`, and `roles` takes built-in role names or custom role ids.
+
+An administrator of the organization arranges the organization dashboard the same way, with `{ "scope": "organization", "section": "dashboard" }`; its tabs name the organization roles `developer` and `member`.
+
+To save a dashboard as a template of the organization, `call_api` with `POST /v1/dashboards/project/<id>/templates` and `{ "title": "Client site", "dryRun": true }` ([Over HTTP](#over-http)).
 
 `get_settings { section: "dashboard" }` reads the definition: the stored one, or the default to start from. `{ "sections": null }` resets the dashboard. To change one widget without resending the rest, `call_api` with `PATCH /v1/dashboards/project/<id>/definition` and `{ "widgets": { "<key>": { "width": 6 } } }`. The widgets an agent can place are in the catalogue, `call_api GET /v1/dashboards/project/<id>/catalog`.
 
@@ -410,12 +441,16 @@ GET  /v1/dashboards/project/:projectId/templates/:template/code
 
 `apply` takes `{ "mode": "replace", "tab": "overview", "dryRun": true }` and records `dashboard.updated`.
 
-The other two dashboards have the read routes and the catalogue under:
+Saving and deleting the organization's templates (its administrators):
 
-```text
-/v1/dashboards/organization/:organizationId
-/v1/dashboards/instance/server
+```http
+POST   /v1/dashboards/project/:projectId/templates
+DELETE /v1/dashboards/project/:projectId/templates/:template
 ```
+
+`POST` takes `{ "title": "Client site", "description": "…", "tab": "overview", "dryRun": true }` and saves the dashboard as it is stored (one tab of several). The activity log records `dashboard.template_saved` and `dashboard.template_deleted` on the organization.
+
+The organization dashboard has the same routes under `/v1/dashboards/organization/:organizationId`: the dashboard, widget data and catalogue for its members, and `definition` and `templates` for its administrators (no `owner` or `code`). The instance dashboard has the read routes and the catalogue under `/v1/dashboards/instance/server`.
 
 Details and errors: [HTTP API › Dashboards](../reference/http-api/organizations.md#dashboards).
 

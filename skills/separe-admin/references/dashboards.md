@@ -1,6 +1,6 @@
-# Dashboards: widgets, widget data and the project dashboard's definition
+# Dashboards: widgets, widget data, the definitions and templates
 
-The project dashboard, each organization dashboard and the instance dashboard (Server admin › Health, the superadmin's) are built from widgets. Every dashboard is role-aware: a person sees only the widgets their permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets with a width of a 12-column grid, their settings and headings. Organization and instance dashboards are fixed. Toolset `analytics`, policy group `dashboards` (reads, `list_dashboard_templates`) and `settings` (the definition, `apply_dashboard_template`). Guide: [Dashboards](../../../docs/guides/dashboards.md); tools: [MCP › Dashboards](../../../docs/reference/mcp-tools/instance.md#dashboards).
+The project dashboard, each organization dashboard and the instance dashboard (Server admin › Health, the superadmin's) are built from widgets. Every dashboard is role-aware: a person sees only the widgets their permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets with a width of a 12-column grid, their settings and headings. The organization's administrators arrange the organization dashboard the same way and save dashboards as templates for its projects. The instance dashboard is fixed. Toolset `analytics`, policy group `dashboards` (reads, `list_dashboard_templates`) and `settings` (the definition, `apply_dashboard_template`). Guide: [Dashboards](../../../docs/guides/dashboards.md); tools: [MCP › Dashboards](../../../docs/reference/mcp-tools/instance.md#dashboards).
 
 ## Read
 
@@ -23,7 +23,7 @@ Pick by the question:
   `view` is the id of a shared saved view of the dataset. Nobody types a query, and personal views are refused.
 - **Project, technical:** `api` (requests, error rate, p95; `period` 24h, 7d, 30d, 90d), `activity` (`period`), `health` (what needs fixing: failing emails, webhooks or backups; project admins), `backups` (the last snapshot, the next run, failing schedules; project admins), `webhook-deliveries` (project admins).
 - **Project, marketing:** `seo.score`, `seo-insights.search`, `geo.ai-visibility` (each only where its plugin is on).
-- **Organization:** `projects`, `attention`, `usage`, `activity`.
+- **Organization:** `projects`, `attention`, `usage`, `activity`; `text { text }` (a note an administrator places).
 - **Instance (the superadmin):** `server-setup`, `instance-health` (the doctor's quick checks, no content scan; `get_instance_status { part: "health" }` runs them all), `backups`, `storage` (free space of the data and backup disks, the database, the media the organizations hold), `updates` (the last daily check, never the network; `checked: false` until the first; nothing is installed).
 
 The data never holds more than the person could read directly; for details, follow up with the tool of that area (for example `get_instance_status`, `list_tasks`, or the analytics, seo, geo and seo-insights tools).
@@ -73,15 +73,30 @@ The limits:
 - Keys you leave out are assigned (`s1`, `w1`).
 - A Quick links `url` is a project screen such as `content/post`, a Studio path such as `/organizations` or an `https://` address; at most 12 links.
 
+## The organization dashboard and its templates (administrators of the organization)
+
+The organization dashboard follows the same rules as the project dashboard, with the organization's widgets:
+
+- Read and arrange it: `get_settings { scope: "organization", section: "dashboard" }`, then `update_settings { scope: "organization", section: "dashboard", value: { sections: [...] } | { tabs: [...] }, dryRun: true }`. Tab `roles` are `developer` and `member` (administrators see every tab). `{ sections: null }` resets it. It is never managed in code.
+- Its templates: `list_dashboard_templates { scope: "organization" }` (`default` and the ones saved from it), `apply_dashboard_template { scope: "organization", template, dryRun: true }`.
+
+Saved templates belong to the organization. Every project of it lists them in `list_dashboard_templates` with `saved: true`, built for that project like the built-in ones; `saveable: true` says the credential may save and delete them. Save one only when the user asks:
+
+1. Arrange and save the dashboard first: the stored definition is what is saved.
+2. `call_api POST /v1/dashboards/project/<id>/templates { "title": "Client site", "description": "…", "tab"?: "<key>", "dryRun": true }`, then without `dryRun` (`/v1/dashboards/organization/<id>/templates` saves the organization dashboard's). The same title replaces the template (`replaced: true`).
+3. Delete: `call_api DELETE /v1/dashboards/project/<id>/templates/<template>?dryRun=1`, then without it.
+
+At most 20 templates per organization (`400 dashboard_template_limit`); a title of 1 to 80 characters (`400 invalid_dashboard_template`). A project admin who does not administer the organization applies saved templates but gets `403` on saving or deleting.
+
 ## Errors
 
 - `400 invalid_dashboard`: the definition's shape, a width or a title (`details.path`).
 - `400 unknown_dashboard_widget`: no such widget in this project (`details.path`, `details.widget`); read the catalogue.
 - `400 invalid_widget_settings`: settings outside the widget's `settingsSchema`, or a saved view that is missing, personal or not readable (`details.path`, `details.issues`).
 - `403 dashboard_widget_hidden`: the widget needs a permission, a module or a plugin the caller does not have here. Explain which; do not look for a workaround.
-- `403` on the definition: arranging the dashboard needs `admin` on the project.
+- `403` on the definition: arranging the project dashboard needs `admin` on the project, the organization dashboard an administrator of the organization.
 - `409 dashboard_managed_in_code`: the dashboard is deployed from code. Change the code (`call_api GET …/definition/code` returns it), or hand it to live editing with `value: { owner: "live" }` when the user asks.
 - `404 unknown_dashboard_template`: no such template; the hint lists them.
 - `400 template_not_applicable`: the template places nothing here, or `append` would add nothing new. Pick another template.
-- `404 not_found` on an organization's or the instance's definition: those dashboards are fixed.
+- `404 not_found` on the instance's definition (it is fixed), or on an organization dashboard's `owner` or `code` (it is never in code).
 - `403 forbidden`: the instance dashboard is the superadmin's.

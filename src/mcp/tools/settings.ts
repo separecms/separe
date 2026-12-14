@@ -58,6 +58,8 @@ const TRANSPORT = 'kind smtp ({ smtp: { host, port, security: starttls | tls | n
   'The check answers verify { status: ok | warn, summary, steps }: report the steps (each { id, title, status: ok | warn | fail | skipped, message, hint }), a warn step\'s message and hint, not the transcript. ' +
   'A failed check is 422 email_transport_invalid with details.steps (the failing step has the message and the next step in hint; later steps are skipped). testTo in the value sends a test email (test.steps the same way)'
 
+/** TES-817 (K3): the definition route of an organization dashboard (c.base is /v1/organizations/<id>). */
+const orgDashboard = (c: Ctx) => `${c.base.replace('/v1/organizations/', '/v1/dashboards/organization/')}/definition`
 /** TES-725: the definition route of the project dashboard. */
 const dashboardDefinition = (c: Ctx) => `/v1/dashboards/project/${encodeURIComponent(c.pid ?? '')}/definition`
 
@@ -210,6 +212,13 @@ const PROJECT: Record<string, Section> = {
 }
 
 const ORGANIZATION: Record<string, Section> = {
+  // TES-817 (K3): the organization dashboard's definition, on the dashboard route (its administrators).
+  dashboard: { dryRun: true, group: 'organizations',
+    get: (c) => callApi(c.env.app, c.as(true), { method: 'GET', path: orgDashboard(c) }),
+    set: (c, value, _mode, extra) => value.sections === null
+      ? callApi(c.env.app, c.as(), { method: 'DELETE', path: orgDashboard(c), query: extra.dryRun ? { dryRun: '1' } : undefined })
+      : callApi(c.env.app, c.as(), { method: 'PUT', path: orgDashboard(c), body: { ...value, ...extra } }),
+    about: 'the organization dashboard (its administrators): the shape of the project section "dashboard" ({ sections } or { tabs: [{ title, roles?: administrator | developer | member, sections }] }; { sections: null } back to the default), with the organization widgets (call_api GET /v1/dashboards/organization/<id>/catalog). Never managed in code' },
   // 0.22 (TES-333): the transport of every project on provider "inherit" and of the organization's invitations.
   email: { read: '/email', merge: '/email', dryRun: true, confirm: true, group: 'organizations', in: emailBody,
     about: `the organization's email transport (administrators only), used by its projects on provider "inherit" and its invitations: ${TRANSPORT}. ` +

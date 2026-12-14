@@ -95,8 +95,15 @@ export interface DashboardTemplate {
   /** It places at least one widget here. */
   applicable: boolean; widgets: number
   definition: DashboardDefinition; skipped: SkippedWidget[]
+  /** TES-817 (K3): the organization saved it. */
+  saved?: boolean; savedAt?: string; savedBy?: string | null
 }
-export interface TemplateGallery { dashboard: DashboardInfo; purposes: ProjectPurposes; templates: DashboardTemplate[] }
+export interface TemplateGallery {
+  dashboard: DashboardInfo; purposes: ProjectPurposes; templates: DashboardTemplate[]
+  /** TES-817 (K3): this person may save and delete the organization's templates; how many it keeps. */
+  saveable: boolean; limit: number
+}
+export interface SavedTemplate { id: string; title: string; description?: string; scope: 'project' | 'organization'; sections: DefinitionSection[]; savedAt: string; savedBy: string | null }
 export interface DashboardChange { kind: string; key: string; section?: string; widget?: string; fields?: string[]; from?: string }
 export interface TemplateApplied { dryRun?: true; dashboard: DashboardInfo; definition: DashboardLayout; template: string; mode: 'replace' | 'append'; tab: string; changes: DashboardChange[]; skipped: SkippedWidget[] }
 
@@ -108,6 +115,12 @@ export const MAX_QUICK_LINKS = 12
 /** A screen of this project, a Studio path or an http(s) address (the server checks it again). */
 export const QUICK_LINK_URL = /^(https?:\/\/[^\s]+|\/?[A-Za-z0-9][A-Za-z0-9._~%/?#&=+,;@!*()'-]*)$/
 
+/** TES-817 (K3): a dashboard that is arranged: a project's (with the dataset its widgets read) or an organization's. */
+export interface DashboardTarget { scope: 'project' | 'organization'; id: string; dataset?: string }
+const dsQuery = (t: DashboardTarget) => (t.dataset ? { dataset: t.dataset } : {})
+/** The query keys of a target's editor data. */
+export const targetKey = (t: DashboardTarget) => [t.scope, t.id, t.dataset ?? null] as const
+
 export const dashboardPath = (scope: DashboardScope, id?: string | null) => `/v1/dashboards/${scope}/${scope === 'instance' ? 'server' : encodeURIComponent(id ?? '')}`
 export const dashboardKey = (scope: DashboardScope, id?: string | null) => ['dashboard', scope, id ?? null] as const
 
@@ -117,16 +130,22 @@ export const dashboardApi = {
     api<{ widget: CatalogWidget; settings: Record<string, unknown>; data: T }>(`${dashboardPath(scope, id)}/widgets/${encodeURIComponent(widget)}/data`, {
       query: { ...(q.dataset ? { dataset: q.dataset } : {}), ...(q.settings && Object.keys(q.settings).length ? { settings: JSON.stringify(q.settings) } : {}) },
     }),
-  catalog: (id: string, dataset?: string) => api<{ widgets: CatalogWidget[] }>(`${dashboardPath('project', id)}/catalog`, { query: dataset ? { dataset } : {} }),
-  definition: (id: string) => api<{ dashboard: DashboardInfo; definition: DashboardLayout }>(`${dashboardPath('project', id)}/definition`),
-  save: (id: string, def: DashboardLayout, dataset?: string) =>
-    api<{ dashboard: DashboardInfo; definition: DashboardLayout }>(`${dashboardPath('project', id)}/definition`, { method: 'PUT', body: def, query: dataset ? { dataset } : {} }),
-  reset: (id: string) => api<{ reset: boolean }>(`${dashboardPath('project', id)}/definition`, { method: 'DELETE' }),
-  /** TES-817: the project's purposes and each starting template built for it (project admins). */
-  templates: (id: string, dataset?: string) => api<TemplateGallery>(`${dashboardPath('project', id)}/templates`, { query: dataset ? { dataset } : {} }),
+  catalog: (t: DashboardTarget) => api<{ widgets: CatalogWidget[] }>(`${dashboardPath(t.scope, t.id)}/catalog`, { query: dsQuery(t) }),
+  /** saveable (K3): the person may save it as a template of the organization. */
+  definition: (t: DashboardTarget) => api<{ dashboard: DashboardInfo; definition: DashboardLayout; saveable?: boolean }>(`${dashboardPath(t.scope, t.id)}/definition`),
+  save: (t: DashboardTarget, def: DashboardLayout) =>
+    api<{ dashboard: DashboardInfo; definition: DashboardLayout }>(`${dashboardPath(t.scope, t.id)}/definition`, { method: 'PUT', body: def, query: dsQuery(t) }),
+  reset: (t: DashboardTarget) => api<{ reset: boolean }>(`${dashboardPath(t.scope, t.id)}/definition`, { method: 'DELETE' }),
+  /** TES-817: the project's purposes and each starting template built for it, the organization's saved ones too (admins). */
+  templates: (t: DashboardTarget) => api<TemplateGallery>(`${dashboardPath(t.scope, t.id)}/templates`, { query: dsQuery(t) }),
   /** TES-817: apply a template (replace or append; a dry run returns the changes and saves nothing). */
-  applyTemplate: (id: string, template: string, o: { mode: 'replace' | 'append'; dryRun?: boolean; tab?: string }, dataset?: string) =>
-    api<TemplateApplied>(`${dashboardPath('project', id)}/templates/${encodeURIComponent(template)}/apply`, { method: 'POST', body: o, query: dataset ? { dataset } : {} }),
+  applyTemplate: (t: DashboardTarget, template: string, o: { mode: 'replace' | 'append'; dryRun?: boolean; tab?: string }) =>
+    api<TemplateApplied>(`${dashboardPath(t.scope, t.id)}/templates/${encodeURIComponent(template)}/apply`, { method: 'POST', body: o, query: dsQuery(t) }),
+  /** TES-817 (K3): save the dashboard (or a tab) as a template of the organization (its administrators). */
+  saveTemplate: (t: DashboardTarget, o: { title: string; description?: string; tab?: string; dryRun?: boolean }) =>
+    api<{ template: SavedTemplate; replaced: boolean; dryRun?: true }>(`${dashboardPath(t.scope, t.id)}/templates`, { method: 'POST', body: o, query: dsQuery(t) }),
+  /** TES-817 (K3): delete a template the organization saved. */
+  deleteTemplate: (t: DashboardTarget, template: string) => api<{ deleted: string }>(`${dashboardPath(t.scope, t.id)}/templates/${encodeURIComponent(template)}`, { method: 'DELETE' }),
   /** TES-817: a template as defineDashboard code (a dashboard managed in code: Copy as code). */
   templateCode: (id: string, template: string, dataset?: string) => api<string>(`${dashboardPath('project', id)}/templates/${encodeURIComponent(template)}/code`, { text: true, query: dataset ? { dataset } : {} }),
   /** TES-725 (0.135): hand the dashboard to code or to live editing (project admins; a dry run first). */

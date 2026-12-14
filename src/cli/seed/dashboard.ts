@@ -18,7 +18,8 @@ import type { App } from '../../server/context.ts'
 import type { Project } from '../../store/types.ts'
 import type { Access } from '../../auth/permissions.ts'
 import type { TabbedDashboard } from '../../../sdk/dashboard.js'
-import { Dashboards, projectPlace } from '../../dashboards/service.ts'
+import { Dashboards, projectPlace, type DashboardPlace } from '../../dashboards/service.ts'
+import { orgCaller } from '../../organizations/access.ts'
 import { defineDashboard, section, tab, widget } from '../../../sdk/dashboard.js'
 
 export const DEMO_TEAM_NOTE = [
@@ -81,4 +82,53 @@ export function seedDemoDashboard(app: App, project: Project, access: Access) {
   const def = { tabs: DEMO_DASHBOARD.tabs.map((t) => ({ ...t, sections: t.sections.map((s) => ({ ...s, widgets: s.widgets.filter((w) => known.has(w.widget)) })) })) }
   const r = svc.deploy({ ...projectPlace(app, access), project }, def)
   if (r.error) throw new Error(`The demo dashboard does not deploy: ${r.code}: ${r.error}${r.hint ? ` (${r.hint})` : ''}`)
+}
+
+/** TES-817 (K3): the note on the Demo organization's home, for everyone in it. */
+export const DEMO_ORG_NOTE = [
+  '**Welcome to the Demo organization.** Each project is a website or a workspace of its own.',
+  '',
+  '- New project: start its dashboard from the **Editorial desk** template.',
+  '- Ask an administrator for access to a project you do not see.',
+].join('\n')
+
+/** TES-817 (K3): the note on the developers' tab of the Demo organization's home. */
+export const DEMO_ORG_DEV_NOTE = [
+  '**Before a new project goes live**',
+  '',
+  '1. Deploy its schema and dashboard from code: `separe schema deploy`.',
+  '2. Add the website\'s deploy hook in **Settings › API › Webhooks**.',
+  '3. Check **Project health** on its dashboard.',
+].join('\n')
+
+/** TES-817 (K3): the Demo organization's dashboard, arranged by its administrators: a Home for everyone, a tab for developers. */
+export const DEMO_ORG_DASHBOARD = {
+  tabs: [
+    { key: 'home', title: 'Home', sections: [
+      { key: 'welcome', widgets: [{ key: 'note', widget: 'text', width: 12, settings: { text: DEMO_ORG_NOTE } }] },
+      { key: 'work', widgets: [
+        { key: 'projects', widget: 'projects', width: 12 },
+        { key: 'attention', widget: 'attention', width: 6 },
+        { key: 'usage', widget: 'usage', width: 6 },
+        { key: 'activity', widget: 'activity', width: 12 },
+      ] },
+    ] },
+    { key: 'developers', title: 'Developers', roles: ['developer'], sections: [
+      { key: 'checklist', widgets: [{ key: 'go-live', widget: 'text', width: 12, title: 'Go-live checklist', settings: { text: DEMO_ORG_DEV_NOTE } }] },
+    ] },
+  ],
+}
+
+/**
+ * TES-817 (K3): the Demo organization's own dashboard and one template it saved from the demo project's Overview tab
+ * (Editorial desk), which every project of the organization offers in Start from a template.
+ */
+export function seedDemoOrgDashboard(app: App, project: Project, access: Access) {
+  const orgId = app.identity.orgs.ofProject(project.id)
+  if (!orgId) return
+  const svc = new Dashboards(app)
+  const organization = orgCaller(app, access.principal, orgId, 'administrator', { write: true })
+  const org: DashboardPlace = { scope: 'organization', id: orgId, principal: access.principal, person: null, superadmin: organization.superadmin, organization }
+  svc.saveDefinition(org, DEMO_ORG_DASHBOARD)
+  svc.saveTemplate({ ...projectPlace(app, access), project }, { title: 'Editorial desk', description: 'The Demo site\'s Overview: today\'s work, a team note and the blog at a glance.', tab: 'overview' })
 }

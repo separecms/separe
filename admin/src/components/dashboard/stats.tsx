@@ -5,6 +5,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { cn } from '@/lib/utils'
+import { TONE_TEXT } from '@/lib/tone'
 import { Skeleton } from '@/components/ui/skeleton'
 
 /** Is a rise good (more clicks), bad (more errors) or neither (more requests)? */
@@ -14,8 +15,7 @@ export type Trend = 'good' | 'bad' | 'neutral'
 export function ChangeBadge({ change, up = 'good', className }: { change: number | null | undefined; up?: Trend; className?: string }) {
   if (change == null || !Number.isFinite(change) || Math.abs(change) < 0.005) return null
   const rising = change > 0
-  const tone = up === 'neutral' ? 'text-muted-foreground'
-    : rising === (up === 'good') ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'
+  const tone = TONE_TEXT[up === 'neutral' ? 'muted' : rising === (up === 'good') ? 'ok' : 'bad']
   const pct = Math.round(change * 1000) / 10
   return <span className={cn('text-xs font-normal tabular-nums', tone, className)} data-change={rising ? 'up' : 'down'}>{rising ? '+' : ''}{pct}%</span>
 }

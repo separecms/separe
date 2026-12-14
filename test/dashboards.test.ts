@@ -65,7 +65,7 @@ test('a project dashboard: the built-in widgets in order, then the plugins\' one
   assert.equal(r.status, 200, r.text)
   assert.equal(r.headers.get('cache-control'), 'private, no-store')
   assert.deepEqual(r.json.dashboard, { scope: 'project', id: pid, custom: false, owner: 'live', editable: true, updatedAt: null, updatedBy: null })
-  assert.deepEqual(Object.keys(r.json).sort(), ['dashboard', 'sections', 'widgets'])
+  assert.deepEqual(Object.keys(r.json).sort(), ['dashboard', 'sections', 'tab', 'tabs', 'widgets'])
   assert.deepEqual(r.json.sections.map((s: any) => [s.key, s.title, s.widgets.length]), [['main', null, r.json.widgets.length]], 'the default: one section')
   // The analytics module is off in this harness: API traffic is not there (forms is on: Submissions is).
   assert.deepEqual(ids(r), ['tasks', 'recently-edited', 'getting-started', 'publish-blockers', 'submissions', 'activity', 'health', 'backups', 'webhook-deliveries', ...PULSE])
@@ -95,10 +95,10 @@ test('role-aware: an editor and a viewer see only the widgets their permissions 
   assert.ok(!ids(v).includes('activity') && !ids(v).includes('webhook-deliveries') && !ids(v).includes('health') && !ids(v).includes('backups') && !ids(v).includes('pulse.admins'))
 })
 
-test('the organization and instance dashboards are fixed; a project dashboard changes only through its definition', async () => {
+test('the instance dashboard is fixed (TES-817 K3: organization dashboards are arranged); a project dashboard changes only through its definition', async () => {
   const oid = app.admin.project(pid)!.organizationId
   for (const [method, path] of [['PUT', P], ['DELETE', P], ['PUT', `${P}/default`], ['DELETE', `${P}/default`], ['PUT', I], ['GET', '/v1/dashboards/instance'],
-    ['GET', `${I}/definition`], ['PUT', `${I}/definition`], ['DELETE', `/v1/dashboards/organization/${oid}/definition`]] as const) {
+    ['GET', `${I}/definition`], ['PUT', `${I}/definition`], ['PUT', `/v1/dashboards/organization/${oid}/owner`]] as const) {
     const r = await call(method, path, { body: method === 'PUT' ? { sections: [{ widgets: [{ widget: 'activity', width: 6 }] }] } : undefined })
     assert.equal(r.status, 404, `${method} ${path}: ${r.text}`)
   }

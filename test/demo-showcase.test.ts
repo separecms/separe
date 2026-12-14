@@ -959,6 +959,33 @@ test('TES-725: the project dashboard is arranged: Overview (Today, Blog) and Sit
   assert.deepEqual(svc.view({ ...place, scope: 'instance', id: null }).widgets.map((w) => w.id), ['server-setup', 'instance-health', 'backups', 'storage', 'updates'])
 })
 
+test('TES-817 (K3): the Demo organization arranged its home (Home for everyone, a checklist for developers) and saved Editorial desk', async () => {
+  const { Dashboards } = await import('../src/dashboards/service.ts')
+  const { orgCaller } = await import('../src/organizations/access.ts')
+  const { DEMO_ORG_NOTE } = await import('../src/cli/seed/dashboard.ts')
+  const svc = new Dashboards(app)
+  const oid = app.identity.orgs.ofProject(pid)!
+  const owner = app.admin.userByEmail(DEMO_ADMIN.email)!
+  const ownerP = { kind: 'user', user: owner } as never
+  const org = { scope: 'organization' as const, id: oid, principal: ownerP, person: owner.id, superadmin: true, organization: orgCaller(app, ownerP, oid) }
+  const v = svc.view(org)
+  assert.deepEqual([v.dashboard.custom, v.dashboard.editable], [true, true])
+  assert.deepEqual(v.tabs.map((t) => t.key), ['home', 'developers'])
+  assert.deepEqual(v.widgets.map((w) => w.id), ['text', 'projects', 'attention', 'usage', 'activity'])
+  assert.equal(v.widgets[0].settings.text, DEMO_ORG_NOTE)
+  // A member of the organization (Mira) sees Home only, without Usage.
+  const mira = app.admin.userByEmail('mira@example.com')!
+  const miraP = { kind: 'user', user: mira } as never
+  const m = svc.view({ ...org, principal: miraP, person: mira.id, superadmin: false, organization: orgCaller(app, miraP, oid) })
+  assert.deepEqual([m.tabs.map((t) => t.key), m.dashboard.editable], [['home'], false])
+  // The saved template: every project of the organization offers it, built for that project.
+  const place = { scope: 'project' as const, id: pid, principal: ownerP, person: owner.id, superadmin: true, project, projectAccess: app.identity.access(ownerP, pid), dataset: app.dataset(project) }
+  const t = svc.templates(place)
+  const desk = t.templates.find((x) => x.id === 'editorial-desk') as { saved?: boolean; widgets: number } | undefined
+  assert.ok(desk?.saved && desk.widgets >= 10, 'Editorial desk, saved from the Overview tab')
+  assert.equal(t.saveable, true)
+})
+
 test('TES-551: layered instructions: an instance default, the project voice, a dataset rule, the assistant persona, auto and on-request ones', async () => {
   const { compile } = await import('../src/ai/compiler.ts')
   const { builtinAgent } = await import('../src/ai/agents.ts')

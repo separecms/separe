@@ -56,7 +56,7 @@ import { seedKnowledge } from './seed/knowledge.ts' // TES-763
 import { seedAiHistory } from './seed/ai-history.ts' // TES-828: the AI area's history (calls, runs, a conversation; the Researcher on)
 import { seedHandbook } from './seed/handbook.ts' // 0.54 (TES-443): the Notion-style editorial handbook
 import { seedDemoViews } from './seed/views.ts' // C14, TES-522: the posts' table, gallery and list views
-import { seedDemoDashboard } from './seed/dashboard.ts' // TES-640, TES-725: the project dashboard, defined in code
+import { seedDemoDashboard, seedDemoOrgDashboard } from './seed/dashboard.ts' // TES-640, TES-725: the project dashboard, defined in code; TES-817 the organization's
 import { HANDBOOK_MEETING_TYPES, HANDBOOK_PRIORITIES } from './seed/handbook-pages.ts' // TES-650: the handbook's Priority and Meeting type fields
 // WS-G (0.15): the website forms (seven private types), their settings and submissions.
 import { DEMO_FORM_TYPES, DEMO_FORMS, DEMO_FORM_SETTINGS, seedSubmissions, seedRefusedUpload } from './seed/forms.ts'
@@ -1110,6 +1110,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   app.redirects.create(app.project(project.id), ctx.ds, { from: '/news', to: '/blog', status: 301, note: 'The old news section' })
   seedDemoViews(app, ctx) // C14, TES-522
   seedDemoDashboard(app, app.project(project.id), ctx.access) // TES-725: the dashboard, deployed from code (after the views it shows)
+  seedDemoOrgDashboard(app, app.project(project.id), ctx.access) // TES-817 (K3): the organization's dashboard and a saved template
   app.dictionary.set(app.project(project.id), DEMO_DICTIONARY, { author: null }) // TES-247
   for (const source of ['auto', 'extract'] as const) app.dictionary.register(app.project(project.id), DEMO_NEW_STRINGS[source], { source, author: null }) // TES-318
   // L2 field showcase (TES-188): one published document that fills every field type.

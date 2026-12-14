@@ -4,20 +4,23 @@
 //   GET    /v1/dashboards/:scope/:id                       the sections and widgets the caller sees, in order (?tab=: one of its tabs)
 //   GET    /v1/dashboards/:scope/:id/catalog               the widgets the caller could place here
 //   GET    /v1/dashboards/:scope/:id/widgets/:widget/data  one widget's data (?dataset=, ?settings=<json>)
-//   GET    /v1/dashboards/project/:id/definition           the stored definition, or the default (project admins)
-//   PUT    /v1/dashboards/project/:id/definition           replace it { sections | tabs, dryRun? } (project admins)
-//   PATCH  /v1/dashboards/project/:id/definition           change widgets by key, or a tab's sections { widgets?, sections?, tab?, dryRun? }
-//   DELETE /v1/dashboards/project/:id/definition           back to the default dashboard (?dryRun=1; project admins)
+//   GET    /v1/dashboards/:scope/:id/definition            the stored definition, or the default (project admins; organization administrators)
+//   PUT    /v1/dashboards/:scope/:id/definition            replace it { sections | tabs, dryRun? }
+//   PATCH  /v1/dashboards/:scope/:id/definition            change widgets by key, or a tab's sections { widgets?, sections?, tab?, dryRun? }
+//   DELETE /v1/dashboards/:scope/:id/definition            back to the default dashboard (?dryRun=1)
 //   GET    /v1/dashboards/project/:id/definition/code      the definition as defineDashboard code (schema:write)
 //   PUT    /v1/dashboards/project/:id/owner                code or live { owner, dryRun? } (project admins)
-//   GET    /v1/dashboards/project/:id/templates            the project's purposes and each template built for it (project admins)
-//   POST   /v1/dashboards/project/:id/templates/:template/apply  { mode: replace | append, tab?, dryRun? } (project admins)
+//   GET    /v1/dashboards/:scope/:id/templates             the templates built for the dashboard, the organization's saved ones too
+//   POST   /v1/dashboards/:scope/:id/templates/:template/apply  { mode: replace | append, tab?, dryRun? }
+//   POST   /v1/dashboards/:scope/:id/templates             save the dashboard (or a tab) as a template of the organization { title, description?, tab?, dryRun? }
+//   DELETE /v1/dashboards/:scope/:id/templates/:template   delete a saved template (?dryRun=1)
 //   GET    /v1/dashboards/project/:id/templates/:template/code   the template as defineDashboard code (schema:write)
 // TES-725 (0.135): a dashboard deployed from code (`dashboard` in separe.config.ts, POST /v1/projects/:pid/schema/deploy)
 // is owned by code: the write routes answer 409 dashboard_managed_in_code until an admin hands it back with …/owner.
 // Who: the instance dashboard is the superadmin's; an organization dashboard anyone who can see the organization; a
-// project dashboard anyone with access to the project, and only its admins arrange it. The organization and instance
-// dashboards are fixed: they have no definition.
+// project dashboard anyone with access to the project, and only its admins arrange it. TES-817 (K3): an organization's
+// administrators (of the whole organization) arrange its dashboard and save and delete its templates; the instance
+// dashboard is fixed: it has no definition.
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Env, Http, Helpers } from './shared.ts'
@@ -80,10 +83,23 @@ export function registerDashboards(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(svc.catalog(place))
   })
-  /** TES-725: a project dashboard's definition is its admins'; the others have none (404 with the hint). */
-  const adminPlace = (c: Context<Env>): DashboardPlace => {
+  /**
+   * TES-725: a project dashboard's definition is its admins'; TES-817 (K3) an organization dashboard's its
+   * administrators' (not one limited to some projects; agents read only unless their credential may administer). The
+   * instance dashboard has none (404 with the hint).
+   */
+  const adminPlace = (c: Context<Env>, o: { write?: boolean } = {}): DashboardPlace => {
     const place = placeOf(c)
     if (place.scope === 'project') h.need(place.projectAccess!, 'admin')
+    if (place.scope === 'organization') return { ...place, organization: orgCaller(app, place.principal, place.id!, 'administrator', { write: o.write }) }
+    return place
+  }
+  const writePlace = (c: Context<Env>) => adminPlace(c, { write: true })
+  /** TES-817 (K3): saving and deleting templates writes the organization's settings: its administrators only. */
+  const templatesAdmin = (c: Context<Env>): DashboardPlace => {
+    const place = writePlace(c)
+    const orgId = place.scope === 'organization' ? place.id : place.project ? app.identity.orgs.ofProject(place.project.id) : null
+    if (place.scope === 'project' && orgId) orgCaller(app, place.principal, orgId, 'administrator', { write: true })
     return place
   }
   http.get('/v1/dashboards/:scope/:id/definition', (c) => {
@@ -92,21 +108,21 @@ export function registerDashboards(http: Http, app: App, h: Helpers) {
     return c.json(svc.readDefinition(place))
   })
   http.put('/v1/dashboards/:scope/:id/definition', async (c) => {
-    const place = adminPlace(c)
+    const place = writePlace(c)
     const b = await h.body(c)
     if (!isObj(b)) throw badRequest('The body is the definition: { "sections": [...] }', undefined, 'GET …/definition returns the current one to start from')
     const { dryRun, ...def } = b
     return c.json(svc.saveDefinition(place, def, { dryRun: dryRun === true || h.bool(c.req.query('dryRun')) }))
   })
   http.patch('/v1/dashboards/:scope/:id/definition', async (c) => {
-    const place = adminPlace(c)
+    const place = writePlace(c)
     const b = await h.body(c)
     if (!isObj(b)) throw badRequest('The body is { "sections"?: [...], "widgets"?: { "<key>": { width?, title?, settings? } | null } }', undefined, 'GET …/definition shows the keys')
     const { dryRun, ...patch } = b
     return c.json(svc.patchDefinition(place, patch, { dryRun: dryRun === true || h.bool(c.req.query('dryRun')) }))
   })
   http.delete('/v1/dashboards/:scope/:id/definition', (c) => {
-    const place = adminPlace(c)
+    const place = writePlace(c)
     return c.json(svc.resetDefinition(place, { dryRun: h.bool(c.req.query('dryRun')) }))
   })
   // TES-725 (0.135): the definition as `defineDashboard` code for separe.config.ts. schema:write, as the deploy that
@@ -132,10 +148,21 @@ export function registerDashboards(http: Http, app: App, h: Helpers) {
     return c.json(svc.templates(place))
   })
   http.post('/v1/dashboards/:scope/:id/templates/:template/apply', async (c) => {
-    const place = adminPlace(c)
+    const place = writePlace(c)
     const b = await h.body(c)
     const body = isObj(b) ? b : {}
     return c.json(svc.applyTemplate(place, c.req.param('template'), { mode: body.mode, tab: body.tab, dryRun: body.dryRun === true || h.bool(c.req.query('dryRun')) }))
+  })
+  http.post('/v1/dashboards/:scope/:id/templates', async (c) => {
+    const place = templatesAdmin(c)
+    const b = await h.body(c)
+    const body = isObj(b) ? b : {}
+    const { dryRun, ...input } = body
+    return c.json(svc.saveTemplate(place, input, { dryRun: dryRun === true || h.bool(c.req.query('dryRun')) }))
+  })
+  http.delete('/v1/dashboards/:scope/:id/templates/:template', (c) => {
+    const place = templatesAdmin(c)
+    return c.json(svc.deleteTemplate(place, c.req.param('template'), { dryRun: h.bool(c.req.query('dryRun')) }))
   })
   http.get('/v1/dashboards/:scope/:id/templates/:template/code', (c) => {
     const place = placeOf(c)
