@@ -104,6 +104,8 @@ test('a signed JSON webhook: the URL is never shown, the test message is signed'
   const list = await call('GET', `${P}/notification-channels`)
   assert.doesNotMatch(list.text, /secret-path-123|whsec_/)
   assert.equal(list.json.channels[0].secrets.url.set, true)
+  assert.equal(list.json.channels[0].secrets.url.hint, `${base}/…`, 'a URL\'s hint is its origin, never its last characters (a chat\'s token)')
+  assert.doesNotMatch(list.text, /-123/)
 
   take()
   const t = await call('POST', `${P}/notification-channels/${hook}/test`)

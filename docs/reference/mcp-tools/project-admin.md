@@ -220,7 +220,7 @@ Single changes (add one member, change one role, resend or revoke an invitation)
 
 ## Notifications to channels
 
-The tools of the [notifications module](../../guides/notification-channels.md) (`notifications`), in the toolset `admin` and the policy group `admin.integrations` (`instance` and `organizations` for those scopes). Each takes `scope` (`project`, `organization` or `instance`) and `organizationId`, and runs the [HTTP routes](../http-api/automations-and-webhooks.md#notifications-to-channels) of that level, so the level's administrators may use them.
+The tools of the [notifications module](../../guides/notification-channels.md) (`notifications`), in the toolset `automations` and the policy group `admin.integrations` (`instance` and `organizations` for those scopes). Each takes `scope` (`project`, `organization` or `instance`) and `organizationId`, and runs the [HTTP routes](../http-api/automations-and-webhooks.md#notifications-to-channels) of that level, so the level's administrators may use them.
 
 | Tool | Permission | Purpose |
 |---|---|---|

@@ -168,7 +168,11 @@ export function channelState(c: Pick<Channel, 'enabled' | 'pausedAt' | 'consecut
 /** A channel as the API shows it: never a secret; a URL by its host. */
 export function channelView(c: Channel, extra: { smsToday?: number; usedBy?: { id: string; name: string }[] } = {}) {
   const url = c.secrets.url ? safeOpen(c.secrets, 'url') : null
-  const secrets = Object.fromEntries(secretKeysOf(c.kind, c.config).map((k) => [k, secretState(c.secrets, k)]))
+  // A URL's last characters are its credential (a chat's token): its hint is the origin, as the target shows it.
+  const secrets = Object.fromEntries(secretKeysOf(c.kind, c.config).map((k) => {
+    const st = secretState(c.secrets, k)
+    return [k, k === 'url' && st.set ? { ...st, hint: url ? `${new URL(url).origin}/…` : null } : st]
+  }))
   return {
     id: c.id, level: c.level, organizationId: c.organizationId, projectId: c.projectId, name: c.name, kind: c.kind, config: c.config,
     target: c.kind === 'webhook' ? (url ? `${new URL(url).origin}/…` : null) : c.kind === 'email' ? (c.config.addresses ?? []).join(', ') : c.config.provider ? `${SMS_TITLES[c.config.provider]}: ${(c.config.numbers ?? []).length} number${(c.config.numbers ?? []).length === 1 ? '' : 's'}` : null,

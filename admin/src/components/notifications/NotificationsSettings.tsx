@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { fullDate, inTime } from '@/lib/time'
+import { fullDate, inTime, browserZone } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -29,6 +29,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ActionError, CodeBlock, EmptyState, ErrorState, SecretOnce } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { LogList } from '@/components/app/LogList'
 import { StatusChip, type StatusInfo } from '@/components/app/ToneBadge'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -78,7 +79,6 @@ const CHANNEL_STATUS: Record<string, StatusInfo> = { active: null, failing: { la
 const DELIVERY_STATUS: Record<string, StatusInfo> = { sent: { label: 'Sent', tone: 'ok' }, pending: { label: 'Waiting', tone: 'info' }, failed: { label: 'Failed', tone: 'bad' }, skipped: { label: 'Skipped', tone: 'muted' } }
 const BATCH: { value: string; label: string }[] = [{ value: '0', label: 'Each entry on its own' }, { value: '60', label: 'Collect for 1 minute' }, { value: '300', label: 'Collect for 5 minutes' }, { value: '900', label: 'Collect for 15 minutes' }, { value: '3600', label: 'Collect for 1 hour' }]
 const lines = (s: string) => s.split(/[\n,]/).map((x) => x.trim()).filter(Boolean)
-const localZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
 
 export interface NotificationsSettingsProps {
   /** The level's API prefix: /v1/instance, /v1/organizations/<id>, /v1/projects/<id>. */
@@ -270,11 +270,11 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
               <div className="space-y-1.5"><Label htmlFor="rule-limit">Most messages an hour, per channel</Label><Input id="rule-limit" type="number" min={1} max={1000} value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="No limit" /></div>
             </div>
             <div className="space-y-2 pt-1">
-              <div className="flex items-center gap-2"><Switch id="rule-quiet" checked={!!quiet} onCheckedChange={(v) => setQuiet(v ? { from: '22:00', to: '07:00', timeZone: localZone() } : null)} /><Label htmlFor="rule-quiet">Quiet hours</Label></div>
+              <div className="flex items-center gap-2"><Switch id="rule-quiet" checked={!!quiet} onCheckedChange={(v) => setQuiet(v ? { from: '22:00', to: '07:00', timeZone: browserZone() } : null)} /><Label htmlFor="rule-quiet">Quiet hours</Label></div>
               {quiet && (
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="space-y-1.5"><Label htmlFor="quiet-from">From</Label><Input id="quiet-from" type="time" value={quiet.from} onChange={(e) => setQuiet({ ...quiet, from: e.target.value })} /></div>
-                  <div className="space-y-1.5"><Label htmlFor="quiet-to">Until</Label><Input id="quiet-to" type="time" value={quiet.to} onChange={(e) => setQuiet({ ...quiet, to: e.target.value })} /></div>
+                  <div className="space-y-1.5"><Label htmlFor="quiet-from">From</Label><DateTimeInput kind="time" id="quiet-from" value={quiet.from} onChange={(v) => setQuiet({ ...quiet, from: v })} timeClassName="w-full" /></div>
+                  <div className="space-y-1.5"><Label htmlFor="quiet-to">Until</Label><DateTimeInput kind="time" id="quiet-to" value={quiet.to} onChange={(v) => setQuiet({ ...quiet, to: v })} timeClassName="w-full" /></div>
                   <div className="space-y-1.5"><Label htmlFor="quiet-zone">Time zone</Label><Input id="quiet-zone" value={quiet.timeZone} onChange={(e) => setQuiet({ ...quiet, timeZone: e.target.value })} /></div>
                   <p className="text-xs text-muted-foreground sm:col-span-3">Activity during quiet hours waits and goes out as one message when they end.</p>
                 </div>

@@ -2,7 +2,7 @@
 
 Send chosen activity to a team chat, email addresses or phones: the notifications module (`notifications`), at the project, an organization or the server. Guide: [Notifications to channels](../../../docs/guides/notification-channels.md). A person's own notifications (Account › Notifications) are not this; they need no module.
 
-The tools are in the toolset `admin`; each takes `scope` (`project`, `organization`, `instance`) and needs the level's administrators: a project admin, an organization administrator, an instance admin's personal agent token. While the module is off they are hidden and the routes answer `404 module_disabled`: turn it on with `update_settings { section: "modules" }` (instance admins), or ask.
+The tools are in the toolset `automations` (connect with `?toolsets=core,automations`, or `call_tool`); each takes `scope` (`project`, `organization`, `instance`) and needs the level's administrators: a project admin, an organization administrator, an instance admin's personal agent token. While the module is off they are hidden and the routes answer `404 module_disabled`: turn it on with `update_settings { section: "modules" }` (instance admins), or ask.
 
 1. **Look first**: `list_notification_channels` and `list_notification_rules`. A channel with `state: "paused"` or `"failing"` has `pausedReason` or `lastError`: report it before you change anything.
 2. **Add a channel** with what the user gives you. Never invent a webhook URL or credentials, and never repeat them back: they are secrets, stored encrypted and never returned.

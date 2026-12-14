@@ -69,7 +69,10 @@ export class NotificationService {
     if (r && !r.list.length && this.now() - r.at < RULES_TTL_MS) return
     if (this.#pending.length > 5000) return // a runaway burst: the rest is dropped rather than held in memory
     this.#pending.push(e)
-    if (!this.#flushing) this.#flushing = new Promise<void>((resolve) => setImmediate(() => { try { this.#flush() } finally { this.#flushing = null; resolve() } }))
+    if (!this.#flushing) this.#flushing = new Promise<void>((resolve) => setImmediate(() => {
+      // The server may have closed its database meanwhile (a shutdown, the end of a test): nothing is left to match.
+      try { this.#flush() } catch (err) { if (!/not open|closed/i.test((err as Error).message)) console.error('[separe] notifications', (err as Error).message) } finally { this.#flushing = null; resolve() }
+    }))
   }
   /** Tests: wait until heard entries are matched and queued. */
   async settle() { while (this.#flushing) await this.#flushing }

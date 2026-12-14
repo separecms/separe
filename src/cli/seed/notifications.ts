@@ -10,7 +10,7 @@ import { secretKeyMaterial } from '../../lib/secrets.ts'
 
 export function seedNotifications(app: App, o: { projectId: string; owner: User }) {
   const svc = notifications(app)
-  const owner = { level: 'project' as const, organizationId: app.project(o.projectId).organizationId, projectId: o.projectId }
+  const owner = { level: 'project' as const, organizationId: null, projectId: o.projectId } // as the routes store a project's
   if (svc.channels(owner).length) return // a seed over an existing project keeps its channels
   const actor: Principal = { kind: 'user', user: o.owner }
   const ids = [svc.upsertChannel(owner, null, { name: 'Editorial team inbox', kind: 'email', addresses: ['editorial-team@example.com'] }, actor).channel.id]

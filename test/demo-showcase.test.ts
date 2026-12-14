@@ -319,7 +319,7 @@ test('feat/comment-attachments: rich demo threads: a selection, object blocks, a
 test('TES-842: notifications to channels: an email channel and the rule "Published posts to the team", off', () => {
   assert.equal(moduleEnabled(app, 'notifications', pid), true, 'the seed turns the module on')
   const svc = notifications(app)
-  const owner = { organizationId: project.organizationId, projectId: pid }
+  const owner = { organizationId: null, projectId: pid }
   const channels = svc.channels(owner)
   const inbox = channels.find((c) => c.name === 'Editorial team inbox')!
   assert.equal(inbox.kind, 'email')
