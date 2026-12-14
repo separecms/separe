@@ -3,7 +3,7 @@
 // 2026-11-16: History is a full-width view of the editor in the URL (?history=revisions, ?history=<rev>,
 // ?history=activity), not a sheet: a reload keeps the selected revision, the back link returns to the document.
 import { request, type Page } from '@playwright/test'
-import { test, expect, createDoc, openDoc, seeded, PID } from '../support/fixtures.ts'
+import { test, expect, createDoc, openDoc, seeded, PID, editorControl } from '../support/fixtures.ts'
 
 const noOverflow = async (page: Page) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
@@ -25,7 +25,7 @@ test('history: consecutive edits by one author are grouped and expand', async ({
     expect(grouped.groups[0].count).toBe(3)
 
     await openDoc(page, 'author', id)
-    await page.getByRole('button', { name: 'History', exact: true }).click()
+    await editorControl(page, 'history') // TES-792: an item of the Document panels menu
     const view = page.getByTestId('history-view')
     await expect(page).toHaveURL(/[?&]history=revisions/)
     await expect(page.getByRole('dialog')).toHaveCount(0)

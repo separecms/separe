@@ -1,7 +1,7 @@
 // 0.44 (TES-418): the SEO insights plugin with the mock Search Console (SEPARE_SEO_INSIGHTS_MOCK=1, key "mock"): the
 // Search insights page (overview, pages, opportunities, unlinked pages) and the document panel (Search and Links).
 // The server side is covered by test/plugin-seo-insights.test.ts. Desktop and 375 px.
-import { test, expect, studio, PID } from '../support/fixtures.ts'
+import { test, expect, studio, PID, openDocumentMenu } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
 const PAGE = studio('/plugins/seo-insights/insights')
@@ -55,8 +55,8 @@ test('the Search insights page: overview, pages, opportunities and unlinked page
 
 test('the document panel: search numbers, opportunities and link suggestions', async ({ page }) => {
   await page.goto(studio('/content/post/type-for-long-articles'))
-  const bar = page.getByTestId('editor-toolbar')
-  await bar.getByRole('button', { name: 'SEO insights', exact: true }).click()
+  await openDocumentMenu(page) // TES-792, TES-822: plugin panels are items of the Document panels menu
+  await page.getByRole('menuitemcheckbox', { name: /^SEO insights/ }).click()
   const panel = page.getByRole('complementary', { name: 'SEO insights' })
   await expect(panel.getByTestId('seo-insights-panel')).toBeVisible()
   await expect(panel.getByText('Avg. position')).toBeVisible()
