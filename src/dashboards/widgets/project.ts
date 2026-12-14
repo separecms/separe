@@ -34,6 +34,14 @@ const analyticsOverview = (ctx: WidgetContext, range: string) =>
   ctx.call<Record<string, any>>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/analytics/overview`, query: { range, 'not.source': 'studio' } })
 
 const TASKS_PAGE = 500
+/** by: "me" looks at this many times `limit` of the newest edits for the viewer's own. */
+const MINE_SCAN = 5
+/** Content at a glance: at most this many type tiles, each with a series of this many buckets over the period. */
+const STAT_TYPES = 6
+const SERIES = 12
+/** The knowledge widget reads at most this many bases. */
+const KNOWLEDGE_BASES = 5
+const PERIOD_MS: Record<string, number> = { '24h': 86_400_000, '7d': 7 * 86_400_000, '30d': 30 * 86_400_000, '90d': 90 * 86_400_000 }
 
 // TES-725: the generic data widgets read a saved view of the dataset the dashboard shows, as the viewer.
 const views = (ctx: WidgetContext) => ctx.memo('views', () => new ViewService(ctx.app))
@@ -89,16 +97,20 @@ export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
     },
   },
   {
-    id: 'recently-edited', scope: 'project', title: 'Recently edited', category: 'editorial', width: 6,
-    description: 'The newest edits, one row per document (a draft over its published version counts once), with its status.',
-    settings: settingsOf({ types: typesSetting, limit: rows(8) }),
+    // TES-817: repeatable (a workspace places "Your pages" and everyone's edits), and `by: "me"`: the documents whose
+    // newest revision is the viewer's (read from each candidate's history: the content layer keeps no editor field).
+    id: 'recently-edited', scope: 'project', title: 'Recently edited', category: 'editorial', width: 6, repeatable: true,
+    description: 'The newest edits, one row per document (a draft over its published version counts once), with its status. by: "me" lists only the documents you edited last.',
+    settings: settingsOf({ types: typesSetting, limit: rows(8), by: { type: 'string', enum: ['anyone', 'me'], title: 'Edited by', description: 'anyone (left out): every edit; me: only documents you edited last' } }),
     visible: projectCan('content:read'),
     data: (ctx, s) => {
       const c = pctx(ctx)
       const types = readableTypes(ctx, s)
       const limit = limitOf(s, 8)
-      if (!types.length) return { dataset: c.ds.name, types: [], documents: [] }
-      const found = (ctx.app.content.query(c, `*[_type in $types] | order(_updatedAt desc)[0...${limit * 2}]`, { types: types.map((t) => t.name) }, 'raw').result ?? []) as RecentRow[]
+      const mine = s.by === 'me'
+      if (!types.length || (mine && !ctx.access.person)) return { dataset: c.ds.name, types: types.map((t) => t.name), by: mine ? 'me' : 'anyone', documents: [] }
+      let found = (ctx.app.content.query(c, `*[_type in $types] | order(_updatedAt desc)[0...${limit * (mine ? MINE_SCAN : 2)}]`, { types: types.map((t) => t.name) }, 'raw').result ?? []) as RecentRow[]
+      if (mine) found = found.filter((d) => ctx.app.store.history(c.ds, d._id, 1)[0]?.author === ctx.access.person)
       const locale = getLocaleConfig(c.project.settings).defaultLocale
       const groups = new Map<string, { id: string; type: string; typeTitle: string; title: string; updatedAt: string; draft: boolean; published: boolean }>()
       for (const d of found) {
@@ -113,7 +125,7 @@ export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
       }
       const documents = [...groups.values()].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, limit)
         .map(({ draft, published, ...d }) => ({ ...d, title: d.title || d.id, status: draft && published ? 'changed' : draft ? 'draft' : 'published' }))
-      return { dataset: c.ds.name, types: types.map((t) => t.name), documents }
+      return { dataset: c.ds.name, types: types.map((t) => t.name), by: mine ? 'me' : 'anyone', documents }
     },
   },
   {
@@ -215,6 +227,124 @@ export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
     data: async (ctx) => {
       const r = await ctx.call<{ deliveries?: unknown[]; total?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/hooks/deliveries`, query: { pageSize: 6, sort: 'time', order: 'desc' } })
       return { total: r.total ?? 0, deliveries: r.deliveries ?? [] }
+    },
+  },
+  // TES-817: the widgets the purpose templates need (./templates.ts). Not on the default dashboard (a project that fits
+  // no purpose keeps today's list); the templates and the edit mode place them.
+  {
+    id: 'content-stats', scope: 'project', title: 'Content at a glance', category: 'editorial', width: 12, inDefault: false,
+    description: 'Stat tiles for the document types you can read (at most 6): how many documents, published and drafts, and how many were created in the period with the change against the period before.',
+    settings: settingsOf({ types: typesSetting, period: period('30d') }),
+    visible: projectCan('content:read'),
+    data: (ctx, s) => {
+      const c = pctx(ctx)
+      const p = String(s.period ?? '30d')
+      const span = PERIOD_MS[p] ?? PERIOD_MS['30d']
+      const now = Date.now()
+      const since = new Date(now - span).toISOString(), before = new Date(now - 2 * span).toISOString()
+      const types = readableTypes(ctx, s).filter((t) => !(t as { form?: unknown }).form).slice(0, STAT_TYPES)
+      const by = new Map(types.map((t) => [t.name, { type: t.name, title: t.title ?? t.name, ids: new Set<string>(), published: 0, drafts: 0, created: 0, createdBefore: 0, series: new Array<number>(SERIES).fill(0) }]))
+      const raw = ctx.app.content.viewFor(c, 'raw')
+      for (const row of by.values()) for (const d of raw.byType(row.type)) {
+        const draft = d._id.startsWith('drafts.')
+        const id = draft ? d._id.slice(7) : d._id
+        if (draft) row.drafts++
+        else row.published++
+        if (row.ids.has(id)) continue
+        row.ids.add(id)
+        const at = typeof d._createdAt === 'string' ? d._createdAt : ''
+        if (at >= since) { row.created++; row.series[Math.min(SERIES - 1, Math.floor((Date.parse(at) - (now - span)) / (span / SERIES)))]++ }
+        else if (at >= before) row.createdBefore++
+      }
+      return {
+        dataset: c.ds.name, period: p,
+        types: [...by.values()].map(({ ids, ...r }) => ({ ...r, total: ids.size, change: r.createdBefore ? (r.created - r.createdBefore) / r.createdBefore : null })),
+      }
+    },
+  },
+  {
+    id: 'upcoming', scope: 'project', title: 'Coming up', category: 'editorial', width: 6, inDefault: false,
+    description: 'Scheduled publishes, unpublishes, releases and planned dates of the next 7 days, from the publishing calendar.',
+    settings: settingsOf({ limit: rows(6, 3, 15) }),
+    visible: (a) => a.moduleOn('calendar') && a.can('content:read'),
+    data: async (ctx, s) => {
+      const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+      const r = await ctx.call<{ entries?: Record<string, any>[]; total?: number }>({ method: 'GET', path: `/p/${pid(ctx)}/v1/calendar/${enc(ctx.dataset!.name)}`,
+        query: { from: day(0), to: day(7), kind: 'publish,unpublish,release,planned', limit: String(limitOf(s, 6)) } })
+      const entries = (r.entries ?? []).map((e) => ({ id: e.id, kind: e.kind, status: e.status, at: e.at, date: e.date, allDay: !!e.allDay, title: e.title, type: e.type ?? null, typeTitle: e.typeTitle ?? null, documentId: e.documentId ?? null, releaseId: e.releaseId ?? null }))
+      return { dataset: ctx.dataset!.name, from: day(0), to: day(7), total: r.total ?? entries.length, entries }
+    },
+  },
+  {
+    id: 'comments-for-you', scope: 'project', title: 'Comments for you', category: 'editorial', width: 6, inDefault: false,
+    description: 'Your unread mentions and replies in this project, newest first, each linking to its document or discussion. People only.',
+    settings: settingsOf({ limit: rows(5, 3, 15) }),
+    visible: (a) => a.moduleOn('comments') && !!a.person && a.can('content:read'),
+    data: async (ctx, s) => {
+      const r = await ctx.call<{ notifications?: Record<string, any>[]; unread?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/comments/notifications`, query: { unread: 'true', limit: String(limitOf(s, 5)) } })
+      return { unread: r.unread ?? 0, notifications: (r.notifications ?? []).map((n) => ({ id: n.id, reason: n.reason, createdAt: n.createdAt, excerpt: n.comment?.excerpt ?? n.note?.excerpt ?? n.mention?.text ?? '', author: n.comment?.author?.name ?? n.note?.author?.name ?? null, document: n.document ?? null, discussion: n.discussion ?? null })) }
+    },
+  },
+  {
+    id: 'site-status', scope: 'project', title: 'Website', category: 'technical', width: 6, inDefault: false,
+    description: 'The project\'s websites (name and address), the last publish, the last deploy hook delivery with its status (project admins), and whether preview is set up.',
+    visible: projectCan('content:read'),
+    data: async (ctx) => {
+      const c = pctx(ctx)
+      const st = c.project.settings
+      const published = ctx.app.content.viewFor(c, 'published')
+      let last: { id: string; type: string; at: string } | null = null
+      for (const d of published.all()) if (typeof d._updatedAt === 'string' && (!last || d._updatedAt > last.at)) last = { id: d._id, type: d._type, at: d._updatedAt }
+      const t = last ? ctx.app.schemas.get(c.project.id).get(last.type) : undefined
+      const lastPublish = last ? { ...last, title: documentTitle(t, published.byId(last.id) as never, getLocaleConfig(st).defaultLocale) || last.id } : null
+      let delivery: Record<string, unknown> | null = null
+      if (ctx.access.can('admin')) {
+        const r = await ctx.call<{ deliveries?: Record<string, any>[] }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/hooks/deliveries`, query: { pageSize: 1, sort: 'time', order: 'desc' } })
+        const d = r.deliveries?.[0]
+        if (d) delivery = { webhook: d.webhookName ?? null, status: d.status, lastStatus: d.lastStatus ?? null, createdAt: d.createdAt, error: d.lastError ?? null }
+      }
+      return {
+        sites: (st.sites ?? []).map((x) => ({ id: x.id, name: x.name, url: x.url })),
+        preview: !!st.preview?.url || (st.sites ?? []).some((x) => !!x.previewUrl),
+        lastPublish, lastDelivery: delivery,
+      }
+    },
+  },
+  {
+    id: 'knowledge', scope: 'project', title: 'Knowledge bases', category: 'editorial', width: 12, inDefault: false,
+    description: 'Each knowledge base (at most 5) with its entries and the entries whose sources changed or are gone (stale), so agents read what is current.',
+    visible: (a) => a.moduleOn('knowledge') && a.can('content:read'),
+    data: async (ctx) => {
+      const r = await ctx.call<{ bases?: Record<string, any>[] }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/knowledge` })
+      const bases = await Promise.all((r.bases ?? []).slice(0, KNOWLEDGE_BASES).map(async (b) => {
+        if (b.entries === null) return { id: b.id, name: b.name, dataset: b.dataset, entries: null, stale: null }
+        const o = await ctx.call<{ total?: number; stale?: number; entries?: Record<string, any>[] }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/knowledge/${enc(b.id)}/outline`, query: { limit: '200' } }).catch(() => null)
+        return { id: b.id, name: b.name, dataset: b.dataset, entries: o?.total ?? b.entries ?? 0, stale: o ? (o.entries ?? []).filter((e) => e.stale).length : null }
+      }))
+      return { bases, total: (r.bases ?? []).length }
+    },
+  },
+  {
+    id: 'agent-activity', scope: 'project', title: 'AI agents', category: 'technical', width: 6, inDefault: false,
+    description: 'The agents\' background runs in the period: done, failed and waiting for approval, the last 3 runs, and (for project admins and analytics readers) the AI spend against the budget.',
+    settings: settingsOf({ period: period('7d') }),
+    visible: (a) => a.moduleOn('agents') && a.can('content:read'),
+    data: async (ctx, s) => {
+      const p = String(s.period ?? '7d')
+      const since = new Date(Date.now() - (PERIOD_MS[p] ?? PERIOD_MS['7d'])).toISOString()
+      const r = await ctx.call<{ runs?: Record<string, any>[] }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/ai/runs`, query: { kind: 'background', limit: '200' } })
+      const runs = (r.runs ?? []).filter((x) => String(x.createdAt ?? '') >= since)
+      const count = (...st: string[]) => runs.filter((x) => st.includes(x.status)).length
+      let budget: Record<string, unknown> | null = null
+      if (ctx.access.can('admin') || ctx.access.can('analytics:read')) {
+        const u = await ctx.call<{ budget?: Record<string, any> }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/ai/usage` }).catch(() => null)
+        if (u?.budget) budget = { period: u.budget.period, spentUsd: u.budget.spentUsd, limitUsd: u.budget.limitUsd, over: !!u.budget.over }
+      }
+      return {
+        period: p, total: runs.length, done: count('succeeded'), failed: count('failed', 'timed_out'), waiting: count('waiting'), running: count('queued', 'running'),
+        last: runs.slice(0, 3).map((x) => ({ id: x.id, status: x.status, agent: x.agent?.name ?? null, task: typeof x.task === 'string' ? x.task.slice(0, 120) : null, createdAt: x.createdAt, costUsd: x.costUsd ?? 0 })),
+        budget,
+      }
     },
   },
   // TES-725: the generic widgets. They need settings first, so they are in the catalogue, not on the default dashboard.

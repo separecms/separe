@@ -48,7 +48,7 @@ test('the catalogue: the widgets a viewer could place, with their widths, settin
   const byId = Object.fromEntries(r.json.widgets.map((w: any) => [w.id, w]))
   for (const id of ['recently-edited', 'quick-links', 'view', 'query', 'text', 'health']) assert.ok(byId[id], id)
   assert.deepEqual([byId.view.repeatable, byId.view.inDefault, byId.view.width], [true, false, 12])
-  assert.deepEqual([byId['recently-edited'].repeatable, byId['recently-edited'].inDefault], [false, true])
+  assert.deepEqual([byId['recently-edited'].repeatable, byId['recently-edited'].inDefault], [true, true], 'TES-817: repeatable (Your pages and everyone\'s edits)')
   assert.deepEqual(byId.query.settingsSchema.properties.display.enum, ['number', 'list', 'table', 'chart'])
   assert.equal(byId.query.settingsSchema.properties.query, undefined, 'no free query')
   const e = await call('GET', `${P}/catalog`, as(editor))

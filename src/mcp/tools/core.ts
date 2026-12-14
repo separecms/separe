@@ -37,6 +37,7 @@ import { schemaJsonSchema } from '../../schema/jsonschema.ts' // WS-R (TES-148)
 import { runActions, ACTION_TYPES } from '../../releases/actions.ts' // 0.17: Sanity actions
 import { decide, describePolicy, changesPublished } from '../policy.ts'
 import { registerToolProvider, toolHelpers, ANN, globalProviders, type Tool } from '../registry.ts'
+import { projectPurposes } from '../../dashboards/purposes.ts' // TES-817
 import { availableToolsets, coreToolsFor, inToolsets, listingFacts, projectDigest, projectTools, unknownToolsets, validToolsets } from '../toolsets.ts'
 
 const ds = toolHelpers.dataset
@@ -336,7 +337,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
     {
       name: 'get_project_context', toolset: 'content', group: 'context', annotations: { title: 'Project context: what can I do here?', ...ANN.read },
       description: 'Start here: your role, permissions, datasets and type scope in the project, document counts, locales and sites, the instructions for agents, tools that wait for approval, ' +
-        'the toolsets you can add, modules on and off, and the next setup step. Identity: whoami.',
+        'the toolsets you can add, modules on and off, the project\'s purposes (website, workspace, knowledge, leads; computed from its facts) and the next setup step. Identity: whoami.',
       inputSchema: obj({ tools: { type: 'boolean', description: 'Name the tools of each addable toolset' }, setup: { type: 'boolean', description: 'true: the whole setup checklist; false: none' } }),
       run: (a, ctx) => {
         const cred = credential
@@ -393,6 +394,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
           policySummary: describePolicy(cred?.policy),
           tools: { loaded, requireApproval: approval, unavailable: denied },
           modules: { on: modules.filter((m) => m.enabled).map((m) => m.name), off: modules.filter((m) => !m.enabled).map((m) => m.name) },
+          purposes: projectPurposes(app, project, ctx.ds), // TES-817: what the project is for (computed; the dashboard templates follow it)
           // TES-777: the assistant's personas here (with the ai module): change them with update_settings section ai.personas.
           ...(moduleEnabled(app, 'ai', project.id) ? { personas: ((v) => ({ default: v.default, list: v.personas.map((p) => ({ id: p.id, name: p.name, description: p.description, source: p.source, enabled: p.enabled })) }))(personasAt(app, { projectId: project.id })) } : {}),
           toolsets: { loaded: [...toolsets].filter((n) => !unknown.some((u) => u.name === n)), available,
