@@ -44,7 +44,8 @@ test('notifications: add a signed JSON channel, send a test, preview the demo ru
     const channels = (await (await api.get(`${base}/notification-channels`)).json()).channels as { id: string; name: string; target: string }[]
     const channel = channels.find((c) => c.name === name)!
     channelId = channel.id
-    expect(JSON.stringify(channels)).not.toContain('/hook') // the URL is a secret: its origin only
+    expect(channel.target).toBe(`${new URL(url).origin}/…`)
+    expect(JSON.stringify(channels)).not.toContain(url) // the URL is a secret: its origin only
 
     // Send a test: the receiver gets a signed body; the page shows its answer.
     const row = settings.getByRole('row').filter({ hasText: name })
