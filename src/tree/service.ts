@@ -5,6 +5,7 @@
 // taxonomies (src/taxonomy/service.ts move()).
 import { isTemplate } from '../content/templates.ts' // TES-482 (N1)
 import { filterView } from '../query/index.ts'
+import { carryByType, onViewCarry } from '../query/views.ts'
 import type { App } from '../server/context.ts'
 import type { Ctx, Mutation, WriteResult } from '../content/service.ts'
 import type { Doc } from '../query/index.ts'
@@ -65,6 +66,9 @@ interface BuiltTree {
   path: (id: string) => string[]
 }
 const builtCache = new WeakMap<DatasetView, Map<string, BuiltTree>>()
+// TES-757: a built tree reads the documents of its type alone (key: `<type>|…`): it follows the views over a write that
+// leaves that type alone.
+onViewCarry(carryByType(builtCache, (key) => key.slice(0, key.indexOf('|'))))
 
 export interface TreeNode {
   id: string
@@ -361,7 +365,8 @@ class TreeService {
 
   /**
    * The display order of a tree type (one language of a translatable one) in one view: titles, child pages per parent
-   * (sorted), each page's place and its ancestor path. Memoized per view (views are rebuilt when content changes),
+   * (sorted), each page's place and its ancestor path. Memoized per view (a write makes new views; TES-757: the tree moves
+   * to them when the write left its type alone),
    * language, locale and schema version, so paging through a large tree level by level costs one walk, not one per request.
    */
   #built(ctx: Ctx, t: TypeDef, view: DatasetView, lang: string | null, site: string | null): BuiltTree {

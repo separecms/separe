@@ -13,7 +13,7 @@ import { imageAlt } from './image-alt.ts' // OO
 import { videoSrc, videoPoster, videoTracks } from './video.ts' // TES-386
 import { isoInZone } from './zone.ts' // 0.93 (TES-482)
 import { eachRef, isObj, stableStringify, type Obj } from '../lib/json.ts'
-import { patchList, type ViewDelta } from './views.ts' // TES-735
+import { IncrementalMiss, patchList, type ViewDelta } from './views.ts' // TES-735
 
 export type Doc = Record<string, unknown> & { _id: string; _type: string }
 
@@ -208,6 +208,7 @@ function ev(n: Node, s: Scope, env: EvalEnv): unknown {
       return deref(base, env)
     }
     case 'order': {
+      if (OPTIMIZE) { const hit = sortedFilter(n, s, env, Infinity); if (hit) return hit }
       const base = ev(n.base, s, env)
       if (!Array.isArray(base)) return null
       charge(env, base.length * Math.max(1, Math.ceil(Math.log2(base.length + 1))))
@@ -284,6 +285,8 @@ function filterFirst(n: Extract<Node, { t: 'filter' }>, s: Scope, env: EvalEnv, 
  * full sort is cheaper (large k), null when the base is not an array (like `order` itself).
  */
 function orderTop(n: OrderNode, s: Scope, env: EvalEnv, k: number): unknown[] | null | undefined {
+  const hit = sortedFilter(n, s, env, k) // TES-757
+  if (hit) return hit
   const base = ev(n.base, s, env)
   if (!Array.isArray(base)) return null
   if (k === 0 || k > 256 || k * 8 > base.length) {
@@ -313,6 +316,115 @@ function orderTop(n: OrderNode, s: Scope, env: EvalEnv, k: number): unknown[] | 
     if (best.length > k) best.pop()
   }
   return best.map((x) => x.el)
+}
+
+// TES-757: sorted indexes. `*[_type == "post" && …] | order(publishedAt desc)[0...20]` evaluated the sort keys of every
+// document of the type on each query, and after a write no cached result or index spared that. A view keeps, per type
+// and order terms that read the document alone (its fields, literals, operators, a few pure functions: no `->`,
+// parameters, `^`, sub-queries or now()), the type's documents sorted by those terms, ties in scan order (exactly what
+// the stable sort of the filtered list gives). Built on the second use (whatever the size: one top-k scan costs less
+// than a build, so a view used once never builds), not charged to the query (TES-570), at most SORTED_INDEXES per view, and carried over writes by carryIndexes: the changed documents
+// leave and come at their sorted places. The query walks the list, runs its filter on each element (charged) and stops
+// when the page is full. Filters that other indexes narrow (a value, a reference, a word) or that read `^` keep their
+// own path: their candidates are few.
+interface SortedIndex { type: string; node: OrderNode; els: Doc[]; keys: unknown[][] }
+const sortedIndexes = new WeakMap<DatasetView, Map<string, SortedIndex | number | false>>()
+const SORTED_INDEXES = 8
+const DOC_CALLS = new Set(['defined', 'coalesce', 'count', 'length', 'lower', 'upper'])
+const DOC_OPS = new Set(['+', '-', '*', '/', '%', '**', '==', '!=', '<', '<=', '>', '>=', '&&', '||'])
+/** The expression reads the element alone (no scope, parameters, data, clock or locale). */
+function docLocal(n: Node): boolean {
+  switch (n.t) {
+    case 'lit': case 'this': return true
+    case 'attr': return n.base === null || docLocal(n.base)
+    case 'not': case 'neg': return docLocal(n.e)
+    case 'bin': return DOC_OPS.has(n.op) && docLocal(n.l) && docLocal(n.r)
+    case 'call': return DOC_CALLS.has(n.name) && n.args.every(docLocal)
+    case 'array': return n.items.every((it) => !it.spread && docLocal(it.e))
+    default: return false
+  }
+}
+const sortKeyOf = new WeakMap<OrderNode, string | null>()
+/** The index key of an order's terms (null: a term reads more than the element). */
+function sortKey(n: OrderNode): string | null {
+  let k = sortKeyOf.get(n)
+  if (k === undefined) sortKeyOf.set(n, (k = n.terms.every((t) => docLocal(t.e)) ? JSON.stringify(n.terms) : null))
+  return k
+}
+/** An env for sort keys (they read the element alone: docLocal). */
+const keyEnv = (data: DatasetView): EvalEnv => ({ data, params: {}, now: '' })
+const keysOf = (n: OrderNode, d: Doc, env: EvalEnv) => n.terms.map((t) => ev(t.e, { value: d, parent: null }, env))
+
+/**
+ * TES-757: the first `k` elements of `*[cond] | order(…)` through the view's sorted index of the type `cond` names, or
+ * null when the query is not of that shape or the index is not built (yet).
+ */
+function sortedFilter(n: OrderNode, s: Scope, env: EvalEnv, k: number): Doc[] | null {
+  if (n.base.t !== 'filter' || n.base.base.t !== 'everything') return null
+  const key = sortKey(n)
+  if (key === null) return null
+  const cond = n.base.cond
+  const hint = findHint(cond, s, env)
+  if (!hint?.type || hint.type.length !== 1 || correlated(cond) || findEq(cond, s, env) || findRefs(cond, s, env) || findRefIn(cond, s, env) || findMatch(cond, s, env)) return null
+  const view = env.data
+  const type = hint.type[0]
+  let perView = sortedIndexes.get(view)
+  if (!perView) sortedIndexes.set(view, (perView = new Map()))
+  const ikey = `${type}\0${key}`
+  let cur = perView.get(ikey)
+  if (cur === false) return null
+  if (cur === undefined || typeof cur === 'number') {
+    const uses = (cur ?? 0) + 1
+    const docs = view.byType(type)
+    if (uses < 2) { perView.set(ikey, uses); return null }
+    let built = 0
+    for (const v of perView.values()) if (typeof v === 'object') built++
+    if (built >= SORTED_INDEXES) return null
+    const kenv = keyEnv(view)
+    let keyed: { el: Doc; keys: unknown[]; i: number }[]
+    try { keyed = docs.map((el, i) => ({ el, keys: keysOf(n, el, kenv), i })) } catch { perView.set(ikey, false); return null }
+    keyed.sort((a, b) => compareKeys(n, a.keys, b.keys) || a.i - b.i)
+    indexBuilds++
+    perView.set(ikey, (cur = { type, node: n, els: keyed.map((x) => x.el), keys: keyed.map((x) => x.keys) }))
+  }
+  const out: Doc[] = []
+  let i = 0
+  for (; i < cur.els.length && out.length < k; i++) {
+    const el = cur.els[i]
+    if (evCond(cond, null, { value: el, parent: s }, env) === true) out.push(el)
+  }
+  charge(env, i)
+  return out
+}
+
+/** TES-757: a sorted index after a change of its type: `removed` leave, `added` come at their sorted places (in place). */
+function patchSorted(ix: SortedIndex, removed: Doc[], added: Doc[], order: (d: Doc) => number, env: EvalEnv): void {
+  if (removed.length > 32) {
+    const gone = new Set(removed)
+    const els: Doc[] = [], keys: unknown[][] = []
+    ix.els.forEach((d, i) => { if (!gone.has(d)) { els.push(d); keys.push(ix.keys[i]) } })
+    ix.els = els; ix.keys = keys
+  } else for (const d of removed) { const i = ix.els.indexOf(d); if (i >= 0) { ix.els.splice(i, 1); ix.keys.splice(i, 1) } }
+  if (!added.length) return
+  // Sorted by the terms, ties by the position in the store's order (the scan order of the view).
+  const cmp = (ak: unknown[], a: Doc, bk: unknown[], b: Doc) => compareKeys(ix.node, ak, bk) || order(a) - order(b)
+  const fresh = added.map((el) => ({ el, keys: keysOf(ix.node, el, env) })).sort((a, b) => cmp(a.keys, a.el, b.keys, b.el))
+  if (fresh.length <= 32) {
+    for (const f of fresh) {
+      let lo = 0, hi = ix.els.length
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (cmp(ix.keys[mid], ix.els[mid], f.keys, f.el) <= 0) lo = mid + 1; else hi = mid }
+      ix.els.splice(lo, 0, f.el); ix.keys.splice(lo, 0, f.keys)
+    }
+    return
+  }
+  const els: Doc[] = [], keys: unknown[][] = []
+  let j = 0
+  for (let i = 0; i < ix.els.length; i++) {
+    while (j < fresh.length && cmp(fresh[j].keys, fresh[j].el, ix.keys[i], ix.els[i]) < 0) { els.push(fresh[j].el); keys.push(fresh[j].keys); j++ }
+    els.push(ix.els[i]); keys.push(ix.keys[i])
+  }
+  for (; j < fresh.length; j++) { els.push(fresh[j].el); keys.push(fresh[j].keys) }
+  ix.els = els; ix.keys = keys
 }
 
 function getAttr(base: unknown, name: string): unknown {
@@ -819,8 +931,18 @@ export function carryIndexes(from: DatasetView, to: DatasetView, delta: ViewDelt
     return { removed: delta.removed.filter((d) => d._type === type), added: delta.added.filter((d) => d._type === type) }
   }
   // Taken from the old view first: if a patch fails (IncrementalMiss), the old view builds its indexes again.
-  const eq = eqIndexes.get(from), built = eqBuilt.get(from), refs = refIndexes.get(from), words = tokenIndexes.get(from), spent = tokenSpent.get(from)
-  eqIndexes.delete(from); eqBuilt.delete(from); refIndexes.delete(from); tokenIndexes.delete(from); tokenSpent.delete(from)
+  const eq = eqIndexes.get(from), built = eqBuilt.get(from), refs = refIndexes.get(from), words = tokenIndexes.get(from), spent = tokenSpent.get(from), sorted = sortedIndexes.get(from)
+  eqIndexes.delete(from); eqBuilt.delete(from); refIndexes.delete(from); tokenIndexes.delete(from); tokenSpent.delete(from); sortedIndexes.delete(from)
+  if (sorted) {
+    // TES-757: a key that cannot be computed for a new document drops that index (the query sorts as before).
+    const env = keyEnv(to)
+    for (const [k, ix] of sorted) {
+      if (typeof ix !== 'object' || !ix) continue
+      const c = of(ix.type)
+      try { patchSorted(ix, c.removed, c.added, order, env) } catch (e) { if (e instanceof IncrementalMiss) throw e; sorted.delete(k) }
+    }
+    sortedIndexes.set(to, sorted)
+  }
   if (eq) {
     for (const ix of eq.values()) {
       if (typeof ix === 'number') continue

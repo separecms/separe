@@ -6,7 +6,7 @@ import { runQuery, filterView, perspectiveViews, cacheTagsFor, prepareQuery, que
 import { evaluate, evaluateIn } from '../query/evaluate.ts'
 import { sourceMapFor } from '../query/sourcemap.ts'
 import { QueryCache, etagOf, type QueryPayload } from '../cache/query-cache.ts' // TES-195
-import { advanceView, IncrementalMiss, type PerspectiveViews } from '../query/views.ts'
+import { advanceView, carryViewCaches, onViewCarry, IncrementalMiss, type PerspectiveViews, type ViewStep } from '../query/views.ts'
 import { carryIndexes } from '../query/evaluate.ts' // TES-735
 import type { ContentStore, Dataset, Project, Perspective } from '../store/types.ts'
 import type { AdminStore } from '../store/sqlite/admin-store.ts'
@@ -43,8 +43,8 @@ export const readRefusal = {
 interface ViewCache { gen: number; views: Partial<Record<Perspective, DatasetView>>; persp?: PerspectiveViews; referrers?: Map<string, Set<string>>; scoped?: Map<string, DatasetView>; publicView?: { schema: unknown; view: DatasetView }
   /** TES-482: the types that have templates in this generation (with how many), and the views without them (by perspective key). */
   templateTypes?: Set<string>; templateCounts?: Map<string, number>; noTemplates?: Map<string, DatasetView>
-  /** TES-010: release perspective views, keyed by perspective + release generation. */
-  releases?: Map<string, DatasetView>
+  /** TES-010: release perspective views, keyed by perspective + release generation; TES-757: the schema they were made with. */
+  releases?: Map<string, DatasetView>; releasesSchema?: SchemaIndex
   /** TES-586: private files only notes use (noteOnlyAssets) and the notes outside the live store that hold them. */
   noteAssets?: Set<string>; noteAssetsTrash?: Map<string, Doc[]> }
 
@@ -119,10 +119,16 @@ export class ContentViews {
       const a = c.persp.advance(changes)
       if (!a) return undefined
       const next: ViewCache = { gen, views: {}, persp: a.views }
-      const carry = (from: DatasetView, step: { view: DatasetView; delta: { removed: Doc[]; added: Doc[] } } | null) => {
-        if (step) carryIndexes(from, step.view, step.delta, a.step.order)
+      const carry = (from: DatasetView, step: ViewStep | null) => {
+        if (step) { const order = step.order ?? a.step.order; carryIndexes(from, step.view, step.delta, order); carryViewCaches(from, step.view, step.delta, order) }
         return step?.view
       }
+      // TES-757: release views follow a change of documents the release leaves alone (the overlay refuses the others),
+      // made with the same schema, when no document with its own visibility changed (a version's visibility is the
+      // live document's, or inherited along live parent pages: releaseVersionDoc).
+      const schema = this.schemas.get(ds.projectId)
+      const per = privacyOf(schema).perDocument
+      a.step.overlays = !!c.releasesSchema && c.releasesSchema === schema && ![...a.changed.values()].some(({ before, after }) => (before && per.has(before._type)) || (after && per.has(after._type)))
       for (const p of ['raw', 'published', 'drafts'] as const) if (c.views[p]) next.views[p] = carry(c.views[p]!, a.step[p])
       // Template types: a type gains or loses its first template rarely; the views that depend on the set are then built again.
       let templatesChanged = false
@@ -134,6 +140,11 @@ export class ContentViews {
         templatesChanged = counts.size !== c.templateTypes.size || [...counts.keys()].some((t) => !c.templateTypes!.has(t))
         next.templateCounts = counts
         next.templateTypes = templatesChanged ? new Set(counts.keys()) : c.templateTypes
+      }
+      // TES-757: views that list the template types they hide cannot follow, nor anything built on them.
+      if (templatesChanged) {
+        if (c.publicView) a.step.done.set(c.publicView.view, null)
+        for (const v of c.noTemplates?.values() ?? []) a.step.done.set(v, null)
       }
       if (!templatesChanged) {
         if (c.publicView) {
@@ -147,9 +158,22 @@ export class ContentViews {
       }
       if (c.referrers) next.referrers = advanceReferrers(c.referrers, a.changed)
       // Files of notes: only notes, private files and references to private files change them.
-      if (c.noteAssets && ![...a.changed.values()].some(({ before, after }) => touchesNoteFiles(before) || touchesNoteFiles(after))) {
+      const files = [...a.changed.values()].some(({ before, after }) => touchesNoteFiles(before) || touchesNoteFiles(after))
+      if (c.noteAssets && !files) {
         next.noteAssets = c.noteAssets
         next.noteAssetsTrash = c.noteAssetsTrash
+      }
+      if (c.releases && a.step.overlays) {
+        next.releases = new Map()
+        next.releasesSchema = c.releasesSchema
+        for (const [k, from] of c.releases) { const v = carry(from, advanceView(from, a.step)); if (v) next.releases.set(k, v) }
+      }
+      // TES-757: views of readers with a type scope and the views without the files of notes. Their filter (canRead)
+      // reads the document alone, except for private files, which follow the documents that use them: they are carried
+      // when no change touches notes or private files (as noteAssets above), else built again when read.
+      if (c.scoped && !files) {
+        next.scoped = new Map()
+        for (const [k, from] of c.scoped) { const v = carry(from, advanceView(from, a.step)); if (v) next.scoped.set(k, v) }
       }
       return next
     } catch (e) {
@@ -186,6 +210,8 @@ export class ContentViews {
     if (hit) return hit
     const { ids, drafts } = releaseStack(perspective)
     if (!this.releases) throw new SepareError(404, 'release_not_found', `Release ${ids[0]} not found`)
+    const schema = this.schemas.get(ds.projectId)
+    if (c.releasesSchema !== schema) { c.releases.clear(); c.releasesSchema = schema }
     const merged = new Map<string, Doc | null>()
     for (const layer of this.releases.overrides(ds, ids)) for (const [id, d] of layer) if (!merged.has(id)) merged.set(id, d)
     // TES-455: visibility belongs to the document, not to a version: a version shows the live document's `_visibility`.
@@ -255,9 +281,9 @@ export class ContentViews {
     if (v === this.view(ctx.ds, perspective) && !isReleasePerspective(perspective)) return this.typeCounts(ctx.ds, perspective)
     let c = scopedCounts.get(v)
     if (!c) {
-      c = {}
-      for (const d of v.all()) c[d._type] = (c[d._type] ?? 0) + 1
-      scopedCounts.set(v, c)
+      const n: Record<string, number> = {}
+      for (const d of v.all()) n[d._type] = (n[d._type] ?? 0) + 1
+      scopedCounts.set(v, (c = byName(n)))
     }
     return c
   }
@@ -426,16 +452,18 @@ export class ContentViews {
       c.scoped ??= new Map()
       const okey = `${key}|note-files|${who}`
       let w = c.scoped.get(okey)
-      if (!w) c.scoped.set(okey, (w = filterView(v, (d) => !owned.has(d._id) || this.canRead(ctx, d, perspective), (t) => ASSET_TYPES.has(t))))
+      // TES-757: pure while the files of notes stay as they are (#advance carries it only then).
+      if (!w) c.scoped.set(okey, (w = filterView(v, (d) => !owned.has(d._id) || this.canRead(ctx, d, perspective), (t) => ASSET_TYPES.has(t), { pure: true })))
       return w
     }
     const c = this.#cache(ctx.ds)
-    const key = `${this.#perspectiveKey(ctx.ds, perspective)}|${typesKey(ctx.access)}|${this.schemas.get(ctx.project.id).version}${withTemplates ? '|templates' : ''}`
+    const key = `${this.#perspectiveKey(ctx.ds, perspective)}|${typesKey(ctx.access)}|${this.schemas.get(ctx.project.id).version}|${ctx.ds.visibility}${withTemplates ? '|templates' : ''}`
     c.scoped ??= new Map()
     const hit = c.scoped.get(key)
     if (hit) return hit
-    // TES-192: filtered lazily per type
-    const v = filterView(this.view(ctx.ds, perspective), withTemplates ? (d) => !isNoteType(d._type) && this.canRead(ctx, d, perspective) : (d) => !isNoteType(d._type) && !isTemplate(d) && this.canRead(ctx, d, perspective))
+    // TES-192: filtered lazily per type. TES-757: canRead reads the document alone (and the scope, schema and dataset
+    // visibility of the key) except for private files; #advance carries the view only over changes that leave those alone.
+    const v = filterView(this.view(ctx.ds, perspective), withTemplates ? (d) => !isNoteType(d._type) && this.canRead(ctx, d, perspective) : (d) => !isNoteType(d._type) && !isTemplate(d) && this.canRead(ctx, d, perspective), undefined, { pure: true })
     c.scoped.set(key, v)
     return v
   }
@@ -761,6 +789,32 @@ export class ContentViews {
     return { payload, status: enabled ? 'MISS' : 'BYPASS', ms, result, marks: [t0, tParsed, tEvaluated, performance.now()] }
   }
 
+  /**
+   * TES-757: a value computed from what the caller reads in `perspective`, kept with the caller's view of the dataset
+   * (so never shared between readers who see different documents). Until the next write a call returns it as it is.
+   * After writes, `compute` gets the previous value and the `_id`s (as the view names them) of the documents that
+   * changed, were added or left since, to update it; it gets nothing when there is no previous value (the first read,
+   * a change too large to follow, the views built again). Inside an AI tool call it always computes (the read tracker
+   * sees what it reads). `compute` may update `prev.value` in place (when it throws, the next call passes the same
+   * value and ids again), so hand out copies of what callers keep.
+   */
+  memo<T>(ctx: Ctx, perspective: Perspective, key: string, compute: (prev?: { value: T; changed: string[] }) => T): T {
+    if (readTracker()) return compute()
+    const view = this.#viewFor(ctx, perspective)
+    let m = memos.get(view)
+    if (!m) memos.set(view, (m = new Map()))
+    const hit = m.get(key)
+    if (hit && !hit.changed) { m.delete(key); m.set(key, hit); return hit.value as T }
+    const value = compute(hit ? { value: hit.value as T, changed: [...hit.changed!] } : undefined)
+    // The view of this generation may have changed meanwhile (compute wrote): keep the value only with the view it read.
+    if (this.#viewFor(ctx, perspective) === view) {
+      m.delete(key)
+      m.set(key, { value })
+      while (m.size > MEMO_ENTRIES) m.delete(m.keys().next().value as string)
+    }
+    return value
+  }
+
   /** Raw documents by id. Pass a Ctx to apply the principal's read scope (hidden documents come back as null). */
   getDocuments(target: Dataset | Ctx, ids: string[]): (Doc | null)[] {
     const ctx = 'ds' in target ? target : null
@@ -860,6 +914,54 @@ function viewId(v: DatasetView): number {
   if (id === undefined) viewIds.set(v, (id = ++nextViewId))
   return id
 }
+
+// TES-757: the counts per type of a scoped reader's view follow it over a write: what left the view and what came.
+onViewCarry((from, to, delta) => {
+  const c = scopedCounts.get(from)
+  if (!c) return
+  scopedCounts.delete(from)
+  const next = { ...c }
+  for (const d of delta.removed) next[d._type] = (next[d._type] ?? 0) - 1
+  for (const d of delta.added) next[d._type] = (next[d._type] ?? 0) + 1
+  for (const [t, n] of Object.entries(next)) {
+    if (n < 0) throw new IncrementalMiss(t) // a change the counts cannot follow: built again
+    if (!n) delete next[t]
+  }
+  scopedCounts.set(to, byName(next))
+})
+
+/** Counts with their types in name order (the same object however they were reached). */
+function byName(c: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const t of Object.keys(c).sort()) out[t] = c[t]
+  return out
+}
+
+/**
+ * TES-757: values derived from a reader's view (ContentViews.memo, plugins' ctx.content.memo), kept with the view. Over
+ * a write an entry moves to the next view with the ids that changed in it, and the next read updates it from them.
+ */
+interface Memo { value: unknown; changed?: Set<string> }
+const memos = new WeakMap<DatasetView, Map<string, Memo>>()
+/** Past this many changed ids an entry is computed again from scratch. */
+const MEMO_CHANGES = 2_000
+/** Entries per view (least recently used first out). */
+const MEMO_ENTRIES = 64
+onViewCarry((from, to, delta) => {
+  const m = memos.get(from)
+  if (!m) return
+  memos.delete(from)
+  const ids = new Set<string>()
+  for (const d of delta.removed) ids.add(d._id)
+  for (const d of delta.added) ids.add(d._id)
+  const next = new Map<string, Memo>()
+  for (const [k, e] of m) {
+    const changed = new Set(e.changed)
+    for (const id of ids) changed.add(id)
+    if (changed.size <= MEMO_CHANGES) next.set(k, { value: e.value, changed: changed.size ? changed : undefined })
+  }
+  if (next.size) memos.set(to, next)
+})
 
 /**
  * TES-735: the reverse reference index after a change (in place: the old generation's cache is discarded, and

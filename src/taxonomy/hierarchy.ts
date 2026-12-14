@@ -1,8 +1,10 @@
 // Term hierarchies over a dataset view: the parent/children index behind separe::descendants(), ::ancestors()
-// and ::path(). The index is memoized per (view, taxonomy type). Views are immutable snapshots that the content
-// service rebuilds whenever the store generation changes, so a WeakMap keyed by the view never goes stale.
+// and ::path(). The index is memoized per (view, taxonomy type). Views are immutable snapshots of one store generation,
+// so a WeakMap keyed by the view never goes stale. TES-757: when the views follow a write, the index of a type the write
+// did not touch moves to the next view (it reads that type's documents alone).
 import type { DatasetView, Doc } from '../query/evaluate.ts'
 import { isObj, type Obj } from '../lib/json.ts'
+import { carryByType, onViewCarry } from '../query/views.ts'
 
 export interface TermIndex {
   type: string
@@ -14,6 +16,7 @@ export interface TermIndex {
 }
 
 const cache = new WeakMap<DatasetView, Map<string, TermIndex>>()
+onViewCarry(carryByType(cache, (type) => type))
 
 /** The parent ref of a term document, or null. */
 export const parentOf = (d: Obj): string | null => (isObj(d.parent) && typeof d.parent._ref === 'string' ? d.parent._ref : null)

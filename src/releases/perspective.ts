@@ -1,6 +1,5 @@
 // TES-010: release perspectives. Client input (`release:<id>`, `"<id>,drafts"`, `["<id>", "drafts"]`) is parsed into one
 // canonical string (`release:<id>[,<id>…][,drafts]`), and a release view lays version documents over a base view.
-import type { DatasetView, Doc } from '../query/index.ts'
 import type { Perspective } from '../store/types.ts'
 import { SepareError } from '../lib/errors.ts'
 
@@ -46,30 +45,5 @@ export function parsePerspective(input: unknown, fallback: Perspective = 'publis
   return `release:${ids.join(',')}${drafts ? ',drafts' : ''}`
 }
 
-/**
- * A view of `base` where `overrides` replace documents by base id: a document replaces the base version (or is added),
- * null hides it (a release that unpublishes the document). Order follows the base view; added documents come last.
- */
-export function overlayView(base: DatasetView, overrides: Map<string, Doc | null>): DatasetView {
-  if (!overrides.size) return base
-  const added = [...overrides].filter(([id, d]) => d && !base.byId(id)).map(([, d]) => d!)
-  const swap = (list: Doc[]) => {
-    const out: Doc[] = []
-    for (const d of list) {
-      if (!overrides.has(d._id)) out.push(d)
-      else { const o = overrides.get(d._id); if (o) out.push(o) }
-    }
-    return out
-  }
-  let all: Doc[] | undefined
-  const types = new Map<string, Doc[]>()
-  return {
-    all: () => (all ??= [...swap(base.all()), ...added]),
-    byType: (t) => {
-      let l = types.get(t)
-      if (!l) types.set(t, (l = [...swap(base.byType(t)).filter((d) => d._type === t), ...added.filter((d) => d._type === t)]))
-      return l
-    },
-    byId: (id) => (overrides.has(id) ? overrides.get(id) ?? undefined : base.byId(id)),
-  }
-}
+// TES-757: the release overlay lives with the other views that follow a write (src/query/views.ts).
+export { overlayView } from '../query/views.ts'

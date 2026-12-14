@@ -810,6 +810,11 @@ export class PluginRuntime implements PluginStepHost {
     return {
       query: (q, params = {}, perspective = 'drafts') => this.app.content.query(ctx, q, params, perspective).result as never,
       getDocument: (id) => this.app.content.documentsFor(ctx, [id])[0] ?? null, // TES-217: with the caller's read rules
+      // TES-757: a value derived from what the caller reads, kept with the caller's view (per plugin and key).
+      memo: (key, compute, opts = {}) => {
+        if (typeof key !== 'string' || !key || key.length > 200) throw new TypeError('ctx.content.memo keys must be 1-200 characters')
+        return this.app.content.memo(ctx, opts.perspective ?? 'drafts', `${lp.name}\u0000${key}`, compute)
+      },
       actions: (actions, opts = {}) => guard(() => this.app.content.actions(ctx, actions as never, opts)),
       mutate: (mutations, opts = {}) => guard(() => this.app.content.mutate(ctx, mutations as never, opts)),
     }
