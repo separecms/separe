@@ -5,6 +5,7 @@
 import type { DatasetView, Doc } from './evaluate.ts'
 import { isObj, type Obj } from '../lib/json.ts'
 import { baseOf } from '../lib/names.ts'
+import { onViewCarry } from './views.ts'
 
 export interface LocaleEnv { defaultLocale?: string; fallbacks?: Record<string, string[]> }
 
@@ -28,14 +29,16 @@ export function localeValue(a: unknown, lang: unknown, env: LocaleEnv): unknown 
 /** The group root (base id) a document belongs to: its `_translationOf`, else its own base id. */
 export const groupRootOf = (doc: Obj): string => (typeof doc._translationOf === 'string' ? doc._translationOf : baseOf(String(doc._id)))
 
-// Translation groups per view (views are rebuilt on every content change, so a WeakMap cache is safe).
+// Translation groups per view (a view is one store generation, so a WeakMap cache is safe).
 const groupCache = new WeakMap<DatasetView, Map<string, Doc[]>>()
+/** The group a document is in, or undefined: documents without `_translationOf` or `_lang` are in none. */
+const rootOf = (d: Doc): string | undefined => (typeof d._translationOf === 'string' || typeof d._lang === 'string' ? groupRootOf(d) : undefined)
 function groups(view: DatasetView): Map<string, Doc[]> {
   let g = groupCache.get(view)
   if (g) return g
   g = new Map()
   for (const d of view.all()) {
-    const root = typeof d._translationOf === 'string' || typeof d._lang === 'string' ? groupRootOf(d) : undefined
+    const root = rootOf(d)
     if (!root) continue
     let l = g.get(root)
     if (!l) g.set(root, (l = []))
@@ -45,6 +48,27 @@ function groups(view: DatasetView): Map<string, Doc[]> {
   groupCache.set(view, g)
   return g
 }
+
+// TES-757: the groups follow the views over a write. Only the groups of the documents that changed are made again,
+// from their members that stay and the ones that came, in the order a build has: the group's root versions first (the
+// last one in the view's order first), then the translations in the view's order.
+onViewCarry((from, to, delta, order) => {
+  const g = groupCache.get(from)
+  if (!g) return
+  groupCache.delete(from)
+  const touched = new Set<string>()
+  for (const d of [...delta.removed, ...delta.added]) { const r = rootOf(d); if (r) touched.add(r) }
+  const gone = new Set(delta.removed)
+  for (const root of touched) {
+    const members = (g.get(root) ?? []).filter((d) => !gone.has(d))
+    for (const d of delta.added) if (rootOf(d) === root) members.push(d)
+    if (!members.length) { g.delete(root); continue }
+    const roots = members.filter((d) => baseOf(d._id) === root).sort((a, b) => order(b) - order(a))
+    const rest = members.filter((d) => baseOf(d._id) !== root).sort((a, b) => order(a) - order(b))
+    g.set(root, [...roots, ...rest])
+  }
+  groupCache.set(to, g)
+})
 
 function groupOf(idOrDoc: unknown, view: DatasetView): Doc[] {
   const id = isObj(idOrDoc) ? idOrDoc._id : idOrDoc

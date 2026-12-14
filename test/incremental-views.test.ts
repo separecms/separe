@@ -5,6 +5,8 @@
 // the public view, views without templates, a type-scoped reader's view) and queries that use the value, reference
 // and word indexes with views built from scratch. Changes the views cannot follow exactly (a write rolled back, a bulk
 // write, a dataset copied over) build them again, and anonymous readers never see private documents either way.
+// TES-757: also carried now, and compared the same way: release views, the type-scoped reader's views and counts, the
+// page tree, term hierarchies, translation groups and values kept with a view (ContentViews.memo).
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
@@ -14,6 +16,8 @@ import { viewAdvances } from '../src/content/views.ts'
 import { indexBuildCount } from '../src/query/evaluate.ts'
 import type { Ctx } from '../src/content/types.ts'
 import type { DatasetView } from '../src/query/index.ts'
+import { releases } from '../src/releases/service.ts'
+import { treeService } from '../src/tree/service.ts'
 
 const h = await securityHarness()
 after(() => h.cleanup())
@@ -27,6 +31,8 @@ const r = await h.call('POST', `/v1/projects/${h.pid}/schema/deploy`, { body: { 
   ] },
   { name: 'page', type: 'document', perDocumentVisibility: true, fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug' }, { name: 'category', type: 'string' }] },
   { name: 'lead', type: 'document', visibility: 'private', fields: [{ name: 'title', type: 'string' }, { name: 'email', type: 'string' }, { name: 'slug', type: 'slug' }] },
+  { name: 'topic', type: 'document', taxonomy: { hierarchical: true }, fields: [{ name: 'category', type: 'string' }] },
+  { name: 'chapter', type: 'document', tree: {}, fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug' }, { name: 'category', type: 'string' }] },
 ] } } })
 assert.equal(r.status, 200, r.text)
 
@@ -50,7 +56,7 @@ function rng(seed: number) {
   }
 }
 
-const TYPES = ['author', 'post', 'page', 'lead', 'missing']
+const TYPES = ['author', 'post', 'page', 'lead', 'topic', 'chapter', 'missing']
 const WORDS = ['alpha', 'bravo', 'charlie', 'delta', 'echo']
 const QUERIES: [string, Record<string, unknown>][] = [
   ['*[_type == "post" && slug.current == $s]{_id, title, _originalId}', { s: 'post-3' }],
@@ -65,6 +71,10 @@ const QUERIES: [string, Record<string, unknown>][] = [
   ['*[_type == "post"] | order(title asc)[0...5]{_id, title, "author": author->name}', {}],
   ['{"posts": count(*[_type == "post"]), "pages": count(*[_type == "page"]), "all": count(*)}', {}],
   ['*[_type == "post"]{_id, body}', {}],
+  // TES-757: term hierarchies and translation groups (carried with their views).
+  ['separe::descendants("topic-0")', {}],
+  ['separe::ancestors("topic-3")._id', {}],
+  ['*[_type == "post"]{_id, "group": separe::translations(_id)._id}', {}],
 ]
 
 /** Everything a reader of `v` can observe, as JSON (values, order, ids). */
@@ -82,11 +92,36 @@ function snapshot(ids: string[]) {
       if (who === 'owner') out[`${who}:${p}:templates`] = observe(content.viewFor(ctx(), p, { templates: true }), ids)
       out[`${who}:${p}:counts`] = JSON.stringify(content.typeCountsFor(ctx(), p))
       for (const [i, [q, params]] of QUERIES.entries()) out[`${who}:${p}:q${i}`] = JSON.stringify(content.query(ctx(), q, params, p).result)
+      out[`${who}:${p}:memo`] = JSON.stringify(titled(ctx(), p))
+    }
+    // TES-010 / TES-757: release views, over published and over drafts.
+    for (const p of (who === 'anon' ? [] : who === 'scoped' ? ['release:rel1,drafts'] : ['release:rel1', 'release:rel1,drafts']) as ('release:rel1')[]) {
+      out[`${who}:${p}`] = observe(content.viewFor(ctx(), p), ids)
+      out[`${who}:${p}:counts`] = JSON.stringify(content.typeCountsFor(ctx(), p))
+      for (const [i, [q, params]] of QUERIES.slice(0, 7).entries()) out[`${who}:${p}:q${i}`] = JSON.stringify(content.query(ctx(), q, params, p).result)
     }
   }
+  // TES-757: the page tree (memoized per view and type).
+  out.tree = JSON.stringify(treeService(app).tree(ownerCtx(), 'chapter'))
+  out.treePublished = JSON.stringify(treeService(app).tree(ownerCtx(), 'chapter', { perspective: 'published' }))
   out.referrers = JSON.stringify(['author-1', 'author-2', 'post-2', 'page-1'].map((id) => content.referrers(ds, id).sort()))
   out.templates = JSON.stringify([...content.templateTypes(ds)].sort())
   return out
+}
+
+/**
+ * TES-757: a value kept with a view (ContentViews.memo), updated from the ids the views report changed: the ids of the
+ * documents whose title holds "alpha". Compared with the value computed from scratch on fresh views.
+ */
+function titled(ctx: Ctx, p: 'raw' | 'published' | 'drafts'): string[] {
+  const has = (d: unknown) => { const t = (d as { title?: unknown } | undefined)?.title; return typeof t === 'string' && t.includes('alpha') }
+  return content.memo<string[]>(ctx, p, 'test:alpha', (prev) => {
+    const v = content.viewFor(ctx, p)
+    if (!prev) return v.all().filter(has).map((d) => d._id).sort()
+    const out = new Set(prev.value)
+    for (const id of prev.changed) { if (has(v.byId(id))) out.add(id); else out.delete(id) }
+    return [...out].sort()
+  })
 }
 
 /** The views as the content service holds them, and as it builds them from scratch: equal, entry by entry. */
@@ -117,13 +152,18 @@ function randomWrite(rand: () => number, step: number) {
   const raw = app.store.load(ds)
   const wants = kind === 'publish' || kind === 'edit' || kind === 'discard' ? (k: string) => k.startsWith('drafts.') : kind === 'unpublish' || kind === 'visibility' ? (k: string) => !k.startsWith('drafts.') : null
   const existing = wants ? [...raw.keys()].filter((k) => wants(k) && !k.includes('tpl-')).map((k) => k.replace(/^drafts\./, '')) : []
-  let type = pick(['post', 'post', 'post', 'page', 'author', 'lead'])
+  let type = pick(['post', 'post', 'post', 'page', 'author', 'lead', 'topic', 'chapter'])
   let id = `${type}-${n(type === 'author' ? 4 : 10)}`
   if (existing.length && rand() < 0.85) { id = pick(existing); type = (raw.get(id) ?? raw.get(`drafts.${id}`))!._type }
   // Slugs are unique per type: the document's own id.
   const body = (forId = id): Record<string, unknown> => {
     const base: Record<string, unknown> = { title: `${pick(WORDS)} ${pick(WORDS)} ${step}`, slug: { _type: 'slug', current: forId }, category: pick(['a', 'b', 'c']) }
     if (type === 'author') return { name: `Author ${step}` }
+    // TES-757: hierarchies (a parent of the same type, sometimes missing) and translation groups.
+    if ((type === 'topic' || type === 'chapter') && rand() < 0.7) base.parent = { _type: 'reference', _ref: `${type}-${n(10)}`, _weak: true }
+    if (type === 'chapter' && rand() < 0.5) base.order = n(5)
+    if (type === 'post' && rand() < 0.3) base._lang = pick(['en', 'sk'])
+    if (type === 'post' && rand() < 0.2) base._translationOf = `post-${n(10)}`
     if (type === 'post') {
       base.featured = rand() < 0.5
       // Weak references: a target that does not exist (yet) is no validation error.
@@ -169,6 +209,13 @@ test('a long random sequence of writes: after each one every held view equals on
   const rand = rng(735)
   // Some content, then the views and their indexes (each query twice: value indexes are built on their second use).
   for (let i = 0; i < 40; i++) randomWrite(rand, i)
+  // TES-757: a release that changes, adds and unpublishes documents (its views follow writes of other documents).
+  const rel = releases(app)
+  rel.create(ownerCtx(), { id: 'rel1', title: 'Release' })
+  const live = [...app.store.load(ds).values()].filter((d) => !d._id.startsWith('drafts.') && (d._type === 'post' || d._type === 'page'))
+  for (const d of live.slice(0, 3)) rel.putVersion(ownerCtx(), 'rel1', d._id, { patch: { set: { title: `alpha release ${d._id}` } } })
+  if (live[3]) rel.putVersion(ownerCtx(), 'rel1', live[3]._id, { action: 'unpublish' })
+  rel.putVersion(ownerCtx(), 'rel1', 'post-only-in-release', { type: 'post', document: { title: 'alpha new in the release', slug: { _type: 'slug', current: 'post-only-in-release' } } })
   for (let k = 0; k < 2; k++) assertSame('warm-up')
   const before = { ...viewAdvances }
   let writes = 0
@@ -197,6 +244,24 @@ test('a write does not cost the next reads their value indexes', () => {
   assert.deepEqual(content.query(anonCtx(), q, { s: 'post-1' }, 'published').result, ['post-1'])
   assert.deepEqual(content.query(anonCtx(), q, { s: 'post-2' }, 'published').result, content.withFreshViews(ds, () => content.query(anonCtx(), q, { s: 'post-2' }, 'published').result))
   assert.equal(indexBuildCount(), builds, 'the index was carried, not built again')
+})
+
+test('TES-757: a reader with a type scope and a release perspective keep their views and indexes over a write', () => {
+  const q = '*[_type == "post" && slug.current == $s]._id'
+  const readers: [string, () => Ctx, 'drafts' | 'release:rel1'][] = [['scoped', scopedCtx, 'drafts'], ['owner', ownerCtx, 'release:rel1'], ['scoped', scopedCtx, 'release:rel1,drafts' as never]]
+  for (const [who, ctx, p] of readers) {
+    for (let i = 0; i < 3; i++) content.query(ctx(), q, { s: 'post-1' }, p)
+    content.typeCountsFor(ctx(), p)
+    const before = { ...viewAdvances }
+    // A document neither the release nor the scope's private files involve.
+    mutate([{ createOrReplace: { _id: 'author-3', _type: 'author', name: `Author ${who} ${p}` } }])
+    const builds = indexBuildCount()
+    const got = content.query(ctx(), q, { s: 'post-2' }, p).result
+    assert.equal(indexBuildCount(), builds, `${who} ${p}: the index was carried, not built again`)
+    assert.equal(viewAdvances.rebuilt, before.rebuilt, `${who} ${p}: the views followed the write`)
+    assert.deepEqual(got, content.withFreshViews(ds, () => content.query(ctx(), q, { s: 'post-2' }, p).result))
+    assert.deepEqual(content.typeCountsFor(ctx(), p), content.withFreshViews(ds, () => content.typeCountsFor(ctx(), p)))
+  }
 })
 
 test('changes the views cannot follow build them again: a rolled-back write, a bulk write, a dataset copied over', () => {

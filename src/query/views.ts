@@ -46,14 +46,20 @@ export function viewFromDocs(docs: Doc[]): DatasetView {
  * changed (the new objects). A changed document is in both. Elements a view never held may be listed as removed.
  */
 export interface ViewDelta { removed: Doc[]; added: Doc[] }
-/** A view of the next generation and what changed in it. */
-export interface ViewStep { view: DatasetView; delta: ViewDelta }
+/**
+ * A view of the next generation and what changed in it. `order` (TES-757): the position of an element of this view
+ * when it is not the store's (a release overlay: versions and documents only the release has); views built on it
+ * order by it too. Default: the step's order.
+ */
+export interface ViewStep { view: DatasetView; delta: ViewDelta; order?: (d: Doc) => number }
 /** One advance of a dataset's views: the perspectives' steps, the order of the new elements, and the views advanced so far. */
 export interface AdvanceStep {
   raw: ViewStep; published: ViewStep; drafts: ViewStep
   /** The position of an element of a new view in the store's order (raises IncrementalMiss when it has none). */
   order: (d: Doc) => number
   done: Map<DatasetView, ViewStep | null>
+  /** TES-757: release overlays may follow this step (the content service decides: see ContentViews). */
+  overlays?: boolean
 }
 
 /** A view could not follow a change exactly: the caller builds the views again. */
@@ -65,6 +71,46 @@ const advancers = new WeakMap<DatasetView, (s: AdvanceStep) => ViewStep | null>(
  * the stored document): the order of an element is the order of the raw document at the end of this chain.
  */
 const origin = new WeakMap<Doc, Doc>()
+
+/**
+ * TES-757: what a cache keyed by a view does when the view advances: hand its entries, patched or as they are, to the
+ * next version (`to`), or drop them. `delta` and `order` as for carryIndexes (src/query/evaluate.ts). A carrier may
+ * raise IncrementalMiss: the views are then built again, and so is the cache.
+ */
+export type ViewCarrier = (from: DatasetView, to: DatasetView, delta: ViewDelta, order: (d: Doc) => number) => void
+const carriers: ViewCarrier[] = []
+/** TES-757: register a cache keyed by a view (the tree, term hierarchies, translation groups, scoped counts, memos). */
+export function onViewCarry(c: ViewCarrier): void { carriers.push(c) }
+/** TES-757: run every registered carrier for one advanced view (the content service calls it with carryIndexes). */
+export function carryViewCaches(from: DatasetView, to: DatasetView, delta: ViewDelta, order: (d: Doc) => number): void {
+  if (from === to) return
+  for (const c of carriers) c(from, to, delta, order)
+}
+
+/** The `_type`s a delta touches (a document that changed type: both). */
+export function deltaTypes(delta: ViewDelta): Set<string> {
+  const out = new Set<string>()
+  for (const d of delta.removed) out.add(d._type)
+  for (const d of delta.added) out.add(d._type)
+  return out
+}
+
+/**
+ * TES-757: a carrier for the common shape, a map of entries per view where each entry is computed from the documents
+ * of one type (`typeOf(key, entry)`; null: from more than one type, never carried). Entries of types the delta does
+ * not touch move to the next view as they are; the rest are dropped and built again when read.
+ */
+export function carryByType<T>(cache: WeakMap<DatasetView, Map<string, T>>, typeOf: (key: string, entry: T) => string | null): ViewCarrier {
+  return (from, to, delta) => {
+    const m = cache.get(from)
+    if (!m) return
+    cache.delete(from)
+    const touched = deltaTypes(delta)
+    const next = new Map<string, T>()
+    for (const [k, v] of m) { const t = typeOf(k, v); if (t !== null && !touched.has(t)) next.set(k, v) }
+    if (next.size) cache.set(to, next)
+  }
+}
 
 /** The next version of `v` for this step, or null when `v` cannot follow a change (it is then built again). */
 export function advanceView(v: DatasetView, s: AdvanceStep): ViewStep | null {
@@ -148,12 +194,13 @@ function makeFilterView(base: DatasetView, keep: (d: Doc) => boolean, typeFilter
   if (pure) advancers.set(view, (s) => {
     const b = advanceView(base, s)
     if (!b) return null
+    const order = b.order ?? s.order
     const delta = { removed: b.delta.removed.filter(keep), added: b.delta.added.filter(keep) }
     const removedBy = byTypeOf(delta.removed), addedBy = byTypeOf(delta.added)
     const next = new Map<string, Doc[]>()
-    for (const [t, l] of types) next.set(t, patchList(l, removedBy.get(t) ?? [], addedBy.get(t) ?? [], s.order))
-    const nextAll = all && patchList(all, delta.removed, delta.added, s.order)
-    return { view: makeFilterView(b.view, keep, typeFiltered, true, nextAll, next), delta }
+    for (const [t, l] of types) next.set(t, patchList(l, removedBy.get(t) ?? [], addedBy.get(t) ?? [], order))
+    const nextAll = all && patchList(all, delta.removed, delta.added, order)
+    return { view: makeFilterView(b.view, keep, typeFiltered, true, nextAll, next), delta, order: b.order }
   })
   return view
 }
@@ -182,10 +229,67 @@ function makeMappedView(base: DatasetView, map: (d: Doc) => Doc, all: Doc[] | un
     if (!b) return null
     const delta = { removed: b.delta.removed.map(map), added: b.delta.added.map(map) }
     const removedBy = byTypeOf(delta.removed), addedBy = byTypeOf(delta.added)
+    // A mapped element takes its base element's place (`origin` leads there for the store's order).
+    const order = b.order ? ((d: Doc) => b.order!(origin.get(d) ?? d)) : s.order
     const next = new Map<string, Doc[]>()
-    for (const [t, l] of byType) next.set(t, patchList(l, removedBy.get(t) ?? [], addedBy.get(t) ?? [], s.order))
-    const nextAll = all && patchList(all, delta.removed, delta.added, s.order)
-    return { view: makeMappedView(b.view, map, nextAll, next), delta }
+    for (const [t, l] of byType) next.set(t, patchList(l, removedBy.get(t) ?? [], addedBy.get(t) ?? [], order))
+    const nextAll = all && patchList(all, delta.removed, delta.added, order)
+    return { view: makeMappedView(b.view, map, nextAll, next), delta, order: b.order && order }
+  })
+  return view
+}
+
+/**
+ * TES-010: a view of `base` where `overrides` replace documents by base id: a document replaces the base version (or is
+ * added), null hides it (a release that unpublishes the document). Order follows the base view; added documents come
+ * last. TES-757: it advances with its base as long as the change names none of the overridden ids (the release
+ * perspective's views are then carried over the write; a change of a document the release holds builds them again).
+ */
+export function overlayView(base: DatasetView, overrides: Map<string, Doc | null>): DatasetView {
+  if (!overrides.size) return base
+  const added = [...overrides].filter(([id, d]) => d && !base.byId(id)).map(([, d]) => d!)
+  return makeOverlay(base, overrides, added, undefined, new Map())
+}
+
+function makeOverlay(base: DatasetView, overrides: Map<string, Doc | null>, added: Doc[], all: Doc[] | undefined, types: Map<string, Doc[]>): DatasetView {
+  const swap = (list: Doc[]) => {
+    const out: Doc[] = []
+    for (const d of list) {
+      if (!overrides.has(d._id)) out.push(d)
+      else { const o = overrides.get(d._id); if (o) out.push(o) }
+    }
+    return out
+  }
+  const view: DatasetView = {
+    all: () => (all ??= [...swap(base.all()), ...added]),
+    byType: (t) => {
+      let l = types.get(t)
+      if (!l) types.set(t, (l = [...swap(base.byType(t)).filter((d) => d._type === t), ...added.filter((d) => d._type === t)]))
+      return l
+    },
+    byId: (id) => (overrides.has(id) ? overrides.get(id) ?? undefined : base.byId(id)),
+  }
+  advancers.set(view, (s) => {
+    if (!s.overlays) return null
+    const b = advanceView(base, s)
+    if (!b) return null
+    const named = (d: Doc) => overrides.has(d._id)
+    if (b.delta.removed.some(named) || b.delta.added.some(named)) return null
+    // Elements of the change are base documents the overrides leave alone. A version takes its base document's
+    // place; the added documents stay last, in their order.
+    const addedAt = new Map(added.map((d, i) => [d, i]))
+    const pos = (d: Doc): number => {
+      const i = addedAt.get(d)
+      if (i !== undefined) return Number.MAX_SAFE_INTEGER - added.length + i
+      const order = b.order ?? s.order
+      if (overrides.has(d._id)) { const at = b.view.byId(d._id); if (!at) throw new IncrementalMiss(d._id); return order(at) }
+      return order(d)
+    }
+    const removedBy = byTypeOf(b.delta.removed), addedBy = byTypeOf(b.delta.added)
+    const next = new Map<string, Doc[]>()
+    for (const [t, l] of types) next.set(t, patchList(l, removedBy.get(t) ?? [], addedBy.get(t) ?? [], pos))
+    const nextAll = all && patchList(all, b.delta.removed, b.delta.added, pos)
+    return { view: makeOverlay(b.view, overrides, added, nextAll, next), delta: b.delta, order: pos }
   })
   return view
 }
@@ -314,9 +418,11 @@ function makePerspectives(st: PerspectiveState): PerspectiveViews {
       const gone = perspective === 'published' ? d._type : perspective === 'drafts' ? raw.get(d._id.slice(7))?._type : undefined
       if (gone !== undefined) c[gone]--
     }
-    for (const t of Object.keys(c)) if (!c[t]) delete c[t]
-    countMemo.set(perspective, c)
-    return c
+    // TES-757: in type name order, so the same counts read the same however the lists were reached (built or patched).
+    const sorted: Record<string, number> = {}
+    for (const t of Object.keys(c).sort()) if (c[t]) sorted[t] = c[t]
+    countMemo.set(perspective, sorted)
+    return sorted
   }
   const views: PerspectiveViews = { raw: rawView, published, drafts, counts, source: raw, advance: (changes) => advancePerspectives(st, views, changes) }
   advancers.set(rawView, (s) => s.raw)
