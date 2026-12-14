@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # MCP: settings
@@ -94,8 +94,9 @@ Scope `project`:
 | `feeds` | yes | – | yes | `settings` |
 | `clientDetails` | yes | – | yes | `settings` |
 | `previewLinks` | yes | – | yes | `settings` |
+| `knowledge` | yes | – | yes | `settings` |
 
-`translation`, `analytics`, `ai`, `ai.personas`, `feeds`, `clientDetails` and `previewLinks` exist while their module is on (`ai.personas` in every scope). The `get_settings` description lists the sections of every scope from the same table in the code. The firewall is `get_firewall` and `update_firewall`, in both scopes.
+`translation`, `analytics`, `ai`, `ai.personas`, `feeds`, `clientDetails`, `previewLinks` and `knowledge` exist while their module is on (`ai.personas` in every scope). The `get_settings` description lists the sections of every scope from the same table in the code. The firewall is `get_firewall` and `update_firewall`, in both scopes.
 
 Scope `organization`:
 

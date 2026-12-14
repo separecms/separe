@@ -76,9 +76,10 @@ registerToolProvider((tc): Tool[] => {
       name: 'search_documents', toolset: 'content', title: 'Search documents', group: 'content.read', annotations: { title: 'Search documents', ...ANN.read },
       description: 'Full-text search over the dataset\'s documents you may read, ranked by relevance (titles weigh most; options.search sets field weights). ' +
         'The last word matches as a prefix, the others as whole words, without accents, with English stems; when nothing matches, typos are corrected ' +
-        '(matched: "typos"), then words inside words (matched: "substring"). Returns hits { id, type, lang, title, score, highlights: [{ path, snippet with <mark> }] }, paging and, on request, facets; ' +
+        '(matched: "typos"), then words inside words ("substring"). Returns hits { id, type, lang, title, score, highlights: [{ path, snippet with <mark> }] }, paging and, on request, facets; ' +
         '`indexing` while the index catches up. Structured filters: query. Form submissions: list_submissions. ' +
-        'knowledge: true searches the AI knowledge sources (or dataset) instead: hits with snippet, breadcrumb and studioUrl (pageSize at most 25).',
+        'knowledge: true searches the AI knowledge sources (or dataset) instead: hits with snippet, breadcrumb and studioUrl (pageSize at most 25). ' +
+        'passages: true adds each hit\'s passage.',
       inputSchema: obj({
         q: str('The words to search for (as a person would type them)', { minLength: 1, maxLength: MAX_QUERY_CHARS }),
         dataset,
@@ -100,6 +101,7 @@ registerToolProvider((tc): Tool[] => {
         order: str('desc (default) or asc', { enum: ['asc', 'desc'] }),
         knowledge: bool('Search the knowledge sources'),
         docs: bool('With knowledge: also the Separe docs'),
+        passages: bool('With passages'),
       }, ['q']),
       run: (a, ctx) => {
         const { dataset: _ds, knowledge, lang, ...rest } = a as Record<string, unknown>

@@ -66,6 +66,12 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
     - The page *Templates* explains how to use them. **Templates…** in the menu edits them; a template opens with a **Template** bar.
     - **Automations** has *Weekly editorial notes*, off: every Monday at 08:30 (Europe/Bratislava) it would make meeting notes under *Meeting notes* (`content.from_template`).
   - **Drafts:** *Buddy system* and *Writing for translation* are new pages that are not published yet. *Technical SEO checks* and *Publishing schedule* have unpublished changes by Sam and Mira.
+- **Knowledge base:** *Editorial knowledge*, built from the handbook (`_type == "handbook"`), in **Knowledge** under **Work** ([Knowledge bases](../../guides/knowledge.md#try-it-in-the-demo)):
+  - six hand-written entries in a tree: *Writing* with *Voice and tone* and *Numbers, dates and units*, *Images* with *Alt text*, and *Publishing*;
+  - core and peripheral entries, each with a summary, critical facts and citations of the handbook passages it states;
+  - *Alt text* cites an older revision of its handbook page, so it shows **Source changed**.
+
+  Agents read its outline with `get_knowledge_outline`, and the assistant gets the outline in its prompt.
 - **Connected pages:** mentions, links to documents, backlinks and two-way relations ([Connected pages](../../guides/notion-style-pages/connected-pages.md#connected-pages)):
   - **Mentions:** *Onboarding* mentions the page *Meeting notes* and the author *Mira Novak*. The post *Connect an AI agent* mentions the post *Hello world* and the author *Sam Okafor*, and the website links both.
   - **Links to documents:** the pages of the handbook link each other with links to documents, none of them a URL. The guide's *Getting started* links *Your account*, *Your first page* and one block: the heading *Two-factor authentication*.

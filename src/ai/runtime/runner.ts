@@ -22,6 +22,7 @@
 // When a run ends (or waits for a person) its starter is notified (Account › Notifications › Agent runs), the
 // dataset's webhooks get ai.run.succeeded | ai.run.failed | ai.run.waiting, and an automation that waits for it
 // (the ai.agent step) wakes up.
+import { promptKnowledge } from '../../knowledge/service.ts' // TES-763
 import { runApprovedBy } from '../provenance.ts' // TES-560
 import type { App } from '../../server/context.ts'
 import type { Access } from '../../auth/permissions.ts'
@@ -896,7 +897,7 @@ export function agentDisabled(a: Pick<AgentProfile, 'name' | 'slug' | 'projectId
  */
 export function agentRunPrompt(app: App, agent: AgentProfile, ctx: Ctx, tools: Tool[], now: Date): { compiled: ReturnType<typeof compile>; offered: Tool[] } {
   const base = { app, project: ctx.project, surface: 'agent_run' as const, dataset: ctx.ds.name, agent, catalog: true, task: { type: null, locale: ctx.project.settings.i18n.defaultLanguage },
-    model: { text: `Content model (compact):\n${schemaSummary(app, ctx)}`, version: String(app.schemas.get(ctx.project.id).version ?? '') }, now }
+    model: { text: `Content model (compact):\n${schemaSummary(app, ctx)}`, version: String(app.schemas.get(ctx.project.id).version ?? '') }, knowledge: promptKnowledge(app, ctx), now } // TES-763
   const probe = compile({ ...base, platform: { text: '' } })
   const hasCatalog = probe.segments.some((x) => x.id === 'catalog')
   const offered = tools.filter((t) => t.name !== 'read_instruction' || hasCatalog)

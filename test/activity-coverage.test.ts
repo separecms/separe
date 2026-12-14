@@ -55,6 +55,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/preview-links$/, "'preview_link.created'"], [/^PATCH \/v1\/projects\/:pid\/preview-links\/:id$/, "'preview_link.updated'"],
   [/^(DELETE \/v1\/projects\/:pid\/preview-links\/:id|POST \/v1\/projects\/:pid\/preview-links\/revoke)$/, "'preview_link.revoked'"],
   [/^PATCH \/v1\/projects\/:pid\/preview-links\/settings$/, "'preview_link.settings_updated'"],
+  [/^PUT \/v1\/projects\/:pid\/knowledge$/, "'knowledge.settings_updated'"], // TES-763
   [/^POST \/v1\/projects\/:pid\/calendar\/feeds$/, "'calendar.feed_created'"], [/^DELETE \/v1\/calendar\/feeds\/:id$/, "'calendar.feed_revoked'"],
   // TES-586: notes (src/notes/service.ts). Shared notes only: a personal note leaves no trace for others.
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset$/, "'note.created'"], [/^PATCH \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.updated'"], [/^DELETE \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.deleted'"],

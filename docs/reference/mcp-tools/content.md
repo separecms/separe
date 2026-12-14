@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # MCP: content tools
@@ -15,6 +15,7 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 - [Mentions of people](#mentions-of-people)
 - [content.publish](#contentpublish)
 - [Preview links](#preview-links)
+- [Knowledge bases](#knowledge-bases)
 - [reviews](#reviews)
 
 ## content.read
@@ -423,6 +424,26 @@ An example:
 
 ```json
 { "name": "create_preview_link", "arguments": { "document": "editing-in-two-passes", "label": "Jana, legal", "expiresInDays": 7 } }
+```
+
+## Knowledge bases
+
+Passages, the text of uploaded files and the knowledge bases of the `knowledge` module ([Knowledge bases](../../guides/knowledge.md)). The tools are in the toolset `pages`, group `content.read`, read-only, and need `content:read` in the dataset.
+
+- **`get_passages`** `{ id?, q?, key?, rev?, filePage?, perspective?, page?, pageSize?, dataset? }`: core, no module.
+  - With `id`: the passages of a document or a file asset, `{ id, type, title, dataset, version, rev, changed?, file?, passages: [{ key, path, heading, lang, page, start, end, text, snippet? }], total, page, pageSize, pages }` (pageSize default 20, at most 50). `key` reads one passage (`404 passage_not_found` when it is gone); `rev` adds `changed`.
+  - Without `id`: `q` searches the text of the dataset's files, `{ query, hits: [{ id, title, mimeType, passage: { key, page, snippet } }], found, pending? }`.
+
+The knowledge tools are listed in a project with the module on and at least one base. They are also tools of the assistant and of custom agents. `base` names a base by id; without it, the base of `dataset`.
+
+- **`get_knowledge_outline`** `{ base?, format?, dataset? }`: `{ base, entries: [{ id, path, depth, title, tag, summary, stale, children }], total, truncated, stale }`, in tree order, at most 500 entries. `format: "text"` returns `{ base, total, stale, text }`, one indented line per entry.
+- **`get_knowledge_entry`** `{ entry, base?, dataset? }`: one entry by id or outline path. Returns the outline fields and `{ dataset, status, updatedAt, body (Markdown), critical, citations, builtFrom, builtAt, freshness, parent, childEntries, studioUrl }`. The assistant cites the entry.
+- **`search_knowledge_base`** `{ q, base?, sources?, pageSize?, dataset? }`: `{ query, hits: [{ kind, id, dataset, type, title, path?, summary?, score, passage? }], indexing? }`, entries first. `sources: true` adds hits of the base's sources; `pageSize` (1–25, default 10) caps each.
+
+The bases are the section `knowledge` of `get_settings` and `update_settings` ([Sections](settings.md#sections)). An example:
+
+```json
+{ "name": "get_knowledge_entry", "arguments": { "entry": "writing/numbers" } }
 ```
 
 ## reviews

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # HTTP API: querying and live content
@@ -11,6 +11,8 @@ Credentials, errors, paging and the other conventions of every route are on the 
 
 - [Querying](#querying)
 - [Search](#search)
+- [Passages and file text](#passages-and-file-text)
+- [Knowledge bases](#knowledge-bases)
 - [Live content](#live-content)
 - [Presence](#presence)
 - [Preview and visual editing](#preview-and-visual-editing)
@@ -152,6 +154,7 @@ The search options:
 - **`filter`**: a GROQ-lite condition each match must pass (the best 1,000 matches; `capped: true` when there were more). `params` holds its `$parameters`. At most 4,000 characters.
 - **`projection`**: a GROQ-lite projection in braces, applied to each hit's document as the caller reads it (`hit.document`). At most 4,000 characters. The filter and the projection share one query budget for the whole search.
 - **`typos`**: `false` turns typo corrections off.
+- **`passages`**: `true` adds each hit's `passage`, the passage that matched best: `{ key, path, heading, lang, start, end, rev, snippet, text }`. Cite it with the hit's id, `rev` and `key` ([Passages and file text](#passages-and-file-text)).
 - **`updatedFrom`**, **`updatedTo`**: documents last changed in this range (`_updatedAt`, filtered by the index).
 - **`dateField`** with **`dateFrom`**, **`dateTo`**: documents whose date or datetime field is in this range (a GROQ condition next to `filter`). Bounds are a date (`2026-01-31`) or a datetime with a zone; both ends are inclusive, a date as the end counts its whole UTC day.
 - **`page`**, **`pageSize`** (default 20, at most 100), **`sort`** (`relevance`, `updatedAt`, `title`), **`order`**: the [paging contract](../http-api.md#paged-lists). Pages reach the first 10,000 matches.
@@ -203,6 +206,89 @@ Errors:
   - a date bound that is not a date or a datetime with a zone, an end before the start, `dateFrom`/`dateTo` without `dateField`, or `dateField` without a bound.
 - `400 query_parse_error` and `422 query_too_expensive`: `filter` or `projection`.
 - `401`, `403 write_only_token` and `429 rate_limited`.
+
+## Passages and file text
+
+The text of documents and uploaded files, cut into passages with their place ([Knowledge bases: passages and citations](../../guides/knowledge.md#passages-and-citations)). Core: no module switch.
+
+The routes:
+
+- **`GET /p/:projectId/v1/passages/:dataset/:id`** (S, T with `content:read`): the passages of a document or a file asset.
+- **`GET /p/:projectId/v1/file-text/:dataset`** (S, T with `content:read`): the passages of the dataset's files that hold every word of `q`.
+
+The options of `…/passages/:dataset/:id`:
+
+- **`key`**: only this passage (a citation). An unknown key is `404 passage_not_found`.
+- **`rev`**: the revision a citation was made at. The answer says `changed: true` when the source is different now.
+- **`q`**: only the passages with these words, each with a `snippet`.
+- **`filePage`**: only this page of a file.
+- **`perspective`**: `drafts` (default: the draft when there is one) or `published`.
+- **`page`**, **`pageSize`** (default 20, at most 50).
+
+The answer:
+
+```text
+{ id, type, title, dataset, version: "draft" | "published", rev, changed?,
+  file?: { status, pages, chars, truncated, error, extractedAt },
+  passages: [{ key, path, heading, lang, page, start, end, text, snippet? }],
+  total, page, pageSize, pages }
+```
+
+- `key` stays the same while the text around it stays: `body#<block key>`, `summary@0`, `page:3#0`. A long block is cut in pieces (`body#<key>~1`).
+- `rev` is the document's revision; for a file, its content hash.
+- `file.status`: `pending` (not read yet), `ok`, `empty` (no text, such as a scanned PDF), `unsupported`, `too_large` (over 50 MB) or `failed` (`error`).
+
+The options of `…/file-text/:dataset`: `q` (required, at most 200 characters: exact words, the last one a prefix) and `limit` (default 10, at most 50; at most 3 passages per file). The answer: `{ query, hits: [{ id, title, mimeType, passage: { key, page, heading, snippet, text }, score }], pending? }`. `pending` counts the files not read yet; they are queued.
+
+Both routes answer only what the caller may read: a document of a type it may not read, or a private file without access, is `404 not_found`, like a missing one.
+
+```bash
+curl "$SEPARE/p/$PROJECT/v1/passages/production/handbook-alt-text?q=characters" -H "Authorization: Bearer $TOKEN"
+```
+
+## Knowledge bases
+
+The bases of the knowledge module, their outlines, entries and search ([Knowledge bases](../../guides/knowledge.md)). While the module is off for the project, the routes answer `404 module_disabled`. Every answer has `Cache-Control: private, no-store`.
+
+The routes:
+
+- **`GET /v1/projects/:projectId/knowledge`** (S, T with `content:read` in a dataset): `{ bases, entryType, limits, datasets }`. Each base: `{ id, name, purpose, dataset, sources: [{ dataset, filter? }], entries }`; `entries` is `null` when the caller may not read its dataset.
+- **`PUT /v1/projects/:projectId/knowledge`** (S, T with `admin`): `{ bases, dryRun? }` replaces the list and answers like the GET. `dryRun: true` checks it and saves nothing (`dryRun: true` in the answer).
+- **`GET /v1/projects/:projectId/knowledge/:base/outline`** (`content:read` in the base's dataset): `?limit=` (1–500).
+- **`GET /v1/projects/:projectId/knowledge/:base/entries/:entry`**: one entry, by id or outline path (`…/entries/writing/numbers`).
+- **`GET /v1/projects/:projectId/knowledge/:base/search`**: `?q=` (required, at most 200 characters), `limit` (1–25, default 10), `sources=true`.
+
+The outline:
+
+```text
+{ base: { id, name, purpose, dataset },
+  entries: [{ id, path, depth, title, tag: "core" | "peripheral" | null, summary, stale, children }],
+  total, truncated, stale }
+```
+
+An entry adds:
+
+```text
+{ dataset, status: "draft" | "published" | "changed", updatedAt, body (Markdown), critical,
+  citations: [{ dataset, document, revision?, passage?, note?, title }], builtFrom, builtAt,
+  freshness: { state: "fresh" | "stale" | "unknown", changed, missing, checked },
+  parent, childEntries }
+```
+
+The search: `{ query, hits: [{ kind: "entry" | "source", id, dataset, type, title, path?, summary?, score, passage? }], indexing? }`. Entries come first; `sources=true` adds hits of the base's sources.
+
+Read rules:
+
+- Entries are of the private type `knowledgeEntry`. A token reads them only with it in `types.read`, or with every type.
+- A cited document the caller may not read has `title: null` and counts as missing in `freshness`.
+- An entry the caller may not read is `404 knowledge_entry_not_found`, like a missing one.
+
+```bash
+curl -X PUT "$SEPARE/v1/projects/$PROJECT/knowledge" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{ "dryRun": true, "bases": [{ "name": "Support", "dataset": "production", "sources": [{ "dataset": "production", "filter": "_type == \"guide\"" }] }] }'
+```
+
+Errors: `400 invalid_knowledge_settings`, `404 knowledge_base_not_found`, `404 knowledge_entry_not_found` ([Error codes: knowledge bases](error-codes/content-features.md#knowledge-error-codes)).
 
 ## Live content
 

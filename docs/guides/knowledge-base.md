@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Knowledge base
@@ -9,6 +9,8 @@ Keep a **knowledge base** in a project: a handbook, internal docs, support answe
 - Editors browse it as a tree in the Studio.
 - The [AI assistant](ai-assistant.md) answers questions from it, with citations.
 - External agents search and read it over MCP.
+
+For entries compiled from it, with an outline agents read first and a badge when a source changes, read [Knowledge bases (the knowledge module)](knowledge.md).
 
 A knowledge base is ordinary content: a document type with the **`tree` option**. Every page is a document with drafts, publishing, history, references, webhooks, exports and the usual permissions. Add the **`editor` option** for Notion-style pages with icons, covers, properties and saved views ([Notion-style pages](notion-style-pages.md)).
 

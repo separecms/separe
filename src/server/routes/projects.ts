@@ -81,6 +81,8 @@ const OWN_ROUTE: Record<string, string> = {
   typeLocks: 'Lock or unlock a document type with PUT /v1/projects/<project>/type-locks/<type> { "locked": true | false, "until"?: "<ISO time>", "note"?: "…", "dryRun": true }; DELETE …/type-locks/<type> returns to the schema\'s options.locked (MCP set_type_locked)',
   // TES-561: the preview links module's settings.
   previewLinks: 'PATCH /v1/projects/<project>/preview-links/settings { "defaultExpiryDays"?: 1–365, "maxExpiryDays"?: 1–365, "releases"?: true | false, "retentionDays"?: 1–365, "dryRun": true } (null takes the default again; MCP update_settings { section: "previewLinks" }); needs the preview_links module',
+  // TES-763: the knowledge bases (the knowledge module; admins, a dry run, an activity entry).
+  knowledge: 'PUT /v1/projects/<project>/knowledge { "bases": [{ "name": "Support handbook", "purpose": "…", "dataset": "production", "sources": [{ "dataset": "production", "filter": "_type == \\"handbook\\"" }] }], "dryRun": true } (the whole list; MCP update_settings { section: "knowledge" })',
   // TES-725: the project dashboard's definition (admins, a dry run, an activity entry, every widget and its settings checked).
   dashboard: 'PUT /v1/dashboards/project/<project>/definition { "sections": [{ "title"?: "…", "widgets": [{ "widget": "recently-edited", "width": 6 }] }], "dryRun": true } replaces the dashboard; DELETE …/definition returns to the default (MCP update_settings { section: "dashboard" })',
   // TES-777: the assistant's personas (admins, a dry run, an activity entry, every persona checked).

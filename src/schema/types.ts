@@ -159,6 +159,8 @@ export interface TypeDef {
   form?: FormOptions
   /** WS-A: set on types contributed by a plugin (read-only marker; stripped on save). */
   plugin?: string
+  /** TES-763: set on types an optional module adds while it is on (src/knowledge/model.ts); never part of the stored schema. */
+  module?: string
   /**
    * WS-H, 0.17: a taxonomy (categories, regions, code lists). Its documents are terms with built-in title, slug, code,
    * description, parent (hierarchical), order; references to it accept term ids, slugs or codes (src/taxonomy/expand.ts).

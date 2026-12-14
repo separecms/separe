@@ -25,7 +25,7 @@ import type { App } from './server/context.ts'
 import { SepareError } from './lib/errors.ts'
 import { checkSwitchChanges, instanceSwitches, organizationOfProject, organizationSwitches, readSwitchMap, resolveSwitch, setInstanceSwitches, setOrganizationSwitches, type SwitchMap, type SwitchState } from './lib/switches.ts'
 
-export const MODULES = ['ai', 'agents', 'forms', 'automations', 'firewall', 'translation', 'analytics', 'profiles', 'calendar', 'comments', 'discussions', 'notes', 'feeds', 'type_locks', 'magic_link', 'reach_probe', 'client_details', 'preview_links'] as const
+export const MODULES = ['ai', 'agents', 'forms', 'automations', 'firewall', 'translation', 'analytics', 'profiles', 'calendar', 'comments', 'discussions', 'notes', 'feeds', 'type_locks', 'magic_link', 'reach_probe', 'client_details', 'preview_links', 'knowledge'] as const
 export type ModuleName = (typeof MODULES)[number]
 
 /** `source` is the level that decided: the default, the instance, the organization or the project. */
@@ -112,6 +112,12 @@ export const MODULE_INFO: Record<ModuleName, ModuleInfo> = {
   preview_links: { title: 'Preview links', summary: 'Share a draft or a release with someone who has no account, as a read-only page', offSummary: 'Every preview link stops opening, and sharing, the links screen and the link tools are hidden. Links are kept: the valid ones open again when it is on.', category: 'content', docs: 'guides/preview-links',
     description: 'A member with the preview:share permission shares the draft of a document, or a content release, with a person who has no account (a client, a reviewer): a link with an expiry that opens a read-only page on this server, without the Studio and without a website. The page shows the document as it reads (rich text, images, fields with their labels, a language switch) or the documents of the release as they will be once it is published. Links are managed per document, per release and for the whole project (Settings › Preview links): label, expiry, revoke, opens. The project sets the default and the longest expiry and whether releases can be shared. Agents use the preview link tools.',
     whenOff: 'Drafts, releases and draft previews on the website (Presentation, draft mode) keep working. Every preview link answers like an unknown link, the Share preview action, Settings › Preview links and the link tools are hidden, and the preview link routes answer 404 module_disabled. Stored links are kept and still expire; the ones that are still valid open again when the module is on.' },
+  // TES-763 (M2): compiled knowledge: knowledge bases of hand-written (later built) entries that agents read through an
+  // outline first. No embeddings: exact answers by keyword search and GROQ. Passages and file text (M1) are core.
+  knowledge: { title: 'Knowledge bases', summary: 'Compiled knowledge: one clean entry per topic, with an outline agents read first', offSummary: 'The Knowledge screen, the knowledge tools and the outline in the assistant\'s prompt are hidden. Entries and settings are kept, and turning it on again brings everything back.', category: 'ai', docs: 'guides/knowledge',
+    description: 'Knowledge bases for agents and people: a base (a name, a purpose, its sources as GROQ filters over datasets, a target dataset) holds entries, one clean document per topic, in a tree with a path, a summary, a core or peripheral tag, the body, critical facts and citations of the source passages they state. ' +
+      'Agents read the outline (every entry\'s path, title and summary) first, then open the entries they need, and search them by words; the assistant and custom agents get the outline in their prompt. An entry says when a source it cites changed after it was written. Entries are ordinary documents of the built-in type knowledgeEntry: the editor, history, review and permissions work as for any document.',
+    whenOff: 'Passages, file text and search keep working. The knowledgeEntry type leaves the schema (its documents are kept, unreadable until the module is on again), the Knowledge screen and settings, the knowledge routes (404 module_disabled) and tools are hidden, and no outline goes into a prompt. The knowledge base settings are kept.' },
   magic_link: { title: 'Magic link', summary: 'Sign in with a link sent by email', offSummary: 'Sign-in links stop working, and links sent earlier expire at once. People sign in with their password.', category: 'security', docs: 'guides/sign-in-methods', description: 'Sign in with a link sent by email instead of a password: single use, valid for 15 minutes and only in the browser that asked for it, with two-factor authentication when the account has it. Invitations can be accepted without choosing a password. Needs an email transport that delivers (Server admin › Email). For the whole server only: sign-in happens before any organization or project applies.',
     whenOff: 'People sign in with their password. Links sent earlier stop working. It cannot be turned off while password sign-in is off (that would lock everyone out): turn password sign-in on first in Server admin › Sign-in methods.',
     manage: { label: 'Sign-in methods', path: '/instance/sign-in' } },
@@ -307,6 +313,8 @@ const ROUTE_RULES: [RegExp, ModuleName, ModuleName[]?][] = [
   // TES-561: preview links: creating and managing them, and the project's settings. The public page (/preview/<token>)
   // names no project in its path: src/preview-links/service.ts answers like an unknown link while the module is off.
   [/^\/v1\/projects\/([^/]+)\/preview-links(?:\/|$)/, 'preview_links'],
+  // TES-763 (M2): knowledge bases (settings, outline, entries, search). Passages and file text (/p/…/passages, …/file-text) are core.
+  [/^\/v1\/projects\/([^/]+)\/knowledge(?:\/|$)/, 'knowledge'],
 ]
 
 const safeDecode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
