@@ -1,15 +1,14 @@
 // 0.54 (P, TES-448): a view's settings: filter (the Query builder's filter rows and operators), sort, group (board)
 // and the columns (show, hide, drag to reorder). Every change edits the view's unsaved definition; the database shows
 // it at once and "Save view" stores it for everyone (PUT …/views/:id).
-// C14, TES-522: the layout (table, board, list, gallery), a gallery's cover and card size, and the view settings of the
-// desk pane (ViewSettingsPanel: layout, group, cover, properties in one popover; the filter rows sit in the list's Filter).
-// TES-527: the desk pane loads this module when its settings or Filter popover opens (ViewToolbarLazy.tsx).
+// C14, TES-522: the layout (table, board, list, gallery), a gallery's cover and card size, in the view settings of a
+// Content list's Display (ViewSettingsPanel: layout, group, cover, properties; the filter rows sit in the list's Filter).
+// TES-527: a list loads this module when its Display or Filter first opens (ViewToolbarLazy.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Columns3, Eye, EyeOff, Filter, GripVertical, Group, Image as ImageIcon, ListTree, Plus, SlidersHorizontal, X } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Eye, EyeOff, Filter, GripVertical, Group, Plus, X } from 'lucide-react'
 import type { DocumentView } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -23,7 +22,6 @@ import { CARD_SIZES, LAYOUTS, NO_COVER, isFilterGroup, type CardSize, type ViewF
 import { viewFilterValue } from './FilterValue'
 import { LAYOUT_ICON } from './ViewTabs'
 import { Label } from '@/components/ui/label'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 type Change = (next: Partial<ViewDef>) => void
 const LIMITS = { sort: 5, filter: 20 }
@@ -36,37 +34,11 @@ function ToolButton({ icon: Icon, label, count, active, testId, ...rest }: { ico
   )
 }
 
-// ---------------------------------------------------------------- sub-pages
-
-/** Table views of a tree type: show the rows as the page tree (part of the view: Save view stores it). */
-export function SubPagesToggle({ draft, onChange }: { draft: ViewDef; onChange: Change }) {
-  const on = !!draft.nested
-  return (
-    <Tooltip><TooltipTrigger asChild>
-      <ToolButton icon={ListTree} label="Sub-pages" active={on} aria-pressed={on} testId="view-subpages" onClick={() => onChange({ nested: !on })} />
-    </TooltipTrigger><TooltipContent>{on ? 'Show every page as its own row' : 'Show sub-pages under their parent'}</TooltipContent></Tooltip>
-  )
-}
-
 // ---------------------------------------------------------------- filter
 
 /** A filter as the menu edits it: one row, or (TES-487) an OR group of rows. Incomplete rows live only in the menu. */
 type Item = { row: BuilderFilter } | { any: BuilderFilter[] }
 const itemsOf = (filter: ViewFilter[]): Item[] => filter.map((f) => (isFilterGroup(f) ? { any: f.any.map(toBuilderFilter) } : { row: toBuilderFilter(f) }))
-
-export function FilterMenu({ draft, fields, lang, onChange }: { draft: ViewDef; fields: ViewField[]; lang: string; onChange: Change }) {
-  const [open, setOpen] = useState(false)
-  const count = draft.filter.length
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild><ToolButton icon={Filter} label="Filter" count={count} active={count > 0} testId="view-filter" aria-label={`Filter${count ? ` (${count})` : ''}`} /></PopoverTrigger>
-      <PopoverContent align="start" className="@container w-[min(40rem,calc(100vw-2rem))] p-3" data-testid="view-filter-menu">
-        <p className="mb-2 text-xs text-muted-foreground">Pages match every filter. A group matches when any of its conditions does. “Me” and dates relative to today follow whoever views the page; “This page” is the page the view is linked in.</p>
-        <FilterRows draft={draft} fields={fields} lang={lang} onChange={onChange} open={open} />
-      </PopoverContent>
-    </Popover>
-  )
-}
 
 /**
  * The filter rows of a view (C14: also inside the desk list's Filter panel). Incomplete rows live only while `open`;
@@ -183,15 +155,6 @@ export function GroupMenu({ draft, fields, onChange }: { draft: ViewDef; fields:
 
 // ---------------------------------------------------------------- columns
 
-export function ColumnsMenu({ shown, fields, onChange, exclude, label = 'Properties' }: { shown: string[]; fields: ViewField[]; onChange: (columns: string[]) => void; exclude?: string | null; /** TES-522: "Form fields" in a form view. */ label?: string }) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild><ToolButton icon={Columns3} label={label} testId="view-columns" aria-label={label === 'Properties' ? 'Properties shown' : label} /></PopoverTrigger>
-      <PopoverContent align="end" className="w-72 p-1.5" data-testid="view-columns-menu"><ColumnsList shown={shown} fields={fields} onChange={onChange} exclude={exclude} /></PopoverContent>
-    </Popover>
-  )
-}
-
 /** The shown properties (drag to reorder, hide) and the hidden ones (show). */
 export function ColumnsList({ shown, fields, onChange, exclude }: { shown: string[]; fields: ViewField[]; onChange: (columns: string[]) => void; exclude?: string | null }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
@@ -222,45 +185,8 @@ export function ColumnsList({ shown, fields, onChange, exclude }: { shown: strin
 /** Why a layout cannot be picked for the type (viewState `unavailable`): no field to group by, no date or location. */
 export type Unavailable = Partial<Record<ViewLayout, string>>
 
-/** The open view's layout (unsaved until Save view). TES-825: a layout the type has no field for is not listed (unless it is the view's own). */
-export function LayoutMenu({ value, unavailable, onChange }: { value: ViewLayout; unavailable: Unavailable; onChange: (kind: ViewLayout) => void }) {
-  const Icon = LAYOUT_ICON[value]
-  const label = LAYOUTS.find((l) => l.id === value)?.label ?? 'Table'
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild><ToolButton icon={Icon} label={label} testId="view-layout" aria-label={`Layout: ${label}`} /></DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Layout</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as ViewLayout)}>
-          {LAYOUTS.filter((l) => !unavailable[l.id] || l.id === value).map((l) => { const I = LAYOUT_ICON[l.id]; const off = unavailable[l.id]; return (
-            <DropdownMenuRadioItem key={l.id} value={l.id} disabled={!!off} data-testid={`view-layout-${l.id}`}>
-              <I className="text-muted-foreground" /><span className="flex flex-col"><span>{l.label}</span><span className="text-xs text-muted-foreground">{off ?? l.hint}</span></span>
-            </DropdownMenuRadioItem>
-          ) })}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 /** TES-522: the fields the later layouts can use (viewState: dates, calendarDates, geos, numbers, chartable). */
 export interface LayoutFieldChoices { dates: ViewField[]; calendarDates: ViewField[]; geos: ViewField[]; numbers: ViewField[]; chartable: ViewField[] }
-const LAYOUT_OPTIONS: Partial<Record<ViewLayout, string>> = { calendar: 'Date', timeline: 'Dates', map: 'Location', chart: 'Chart' }
-export const hasLayoutOptions = (kind: ViewLayout) => kind in LAYOUT_OPTIONS
-
-/** TES-522: a calendar's date, a timeline's start and end, a map's location field, a chart's group, measure and look. */
-export function LayoutOptions({ draft, choices, fields, onChange }: { draft: ViewDef; choices: LayoutFieldChoices; fields: ViewField[]; onChange: Change }) {
-  const label = LAYOUT_OPTIONS[draft.kind]
-  if (!label) return null
-  const named = draft.kind === 'chart' ? draft.chart?.by : draft.kind === 'map' ? draft.geo : draft.date
-  return (
-    <Popover>
-      <PopoverTrigger asChild><ToolButton icon={SlidersHorizontal} label={`${label}: ${named ? fieldById(fields, named).label : 'pick a field'}`} testId="view-layout-options" aria-label={`${label} settings`} /></PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(18rem,calc(100vw-1.5rem))] p-3" data-testid="view-layout-options-menu"><LayoutFields draft={draft} choices={choices} onChange={onChange} /></PopoverContent>
-    </Popover>
-  )
-}
-
 const NONE = '__none'
 function FieldSelect({ id, label, value, options, onChange, none, testId }: { id: string; label: string; value: string | null | undefined; options: ViewField[]; onChange: (v: string | null) => void; none?: string; testId: string }) {
   return (
@@ -277,7 +203,7 @@ function FieldSelect({ id, label, value, options, onChange, none, testId }: { id
   )
 }
 
-/** The fields of LayoutOptions, also in the desk pane's view settings. */
+/** A calendar's date, a timeline's start and end, a map's location field, a chart's group, measure and look (TES-522). */
 export function LayoutFields({ draft, choices, onChange }: { draft: ViewDef; choices: LayoutFieldChoices; onChange: Change }) {
   if (draft.kind === 'calendar') {
     return <FieldSelect id="view-calendar-date" label="Show documents on" value={draft.date} options={choices.calendarDates} onChange={(date) => date && onChange({ date })} testId="view-date-field" />
@@ -314,16 +240,6 @@ export function LayoutFields({ draft, choices, onChange }: { draft: ViewDef; cho
   return null
 }
 
-/** A gallery's cover image (an image field, the type's preview image, or none) and its card size. */
-export function CoverMenu({ draft, images, onChange }: { draft: ViewDef; images: ViewField[]; onChange: Change }) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild><ToolButton icon={ImageIcon} label="Cards" testId="view-cover" aria-label="Card cover and size" /></PopoverTrigger>
-      <PopoverContent align="start" className="w-64 p-3" data-testid="view-cover-menu"><CoverFields draft={draft} images={images} onChange={onChange} /></PopoverContent>
-    </Popover>
-  )
-}
-
 function CoverFields({ draft, images, onChange }: { draft: ViewDef; images: ViewField[]; onChange: Change }) {
   const cover = draft.cover || ''
   return (
@@ -353,11 +269,10 @@ function CoverFields({ draft, images, onChange }: { draft: ViewDef; images: View
 }
 
 /**
- * C14: the desk pane's view settings in one popover: the layout, a board's group, a gallery's cards, (TES-522) the
- * fields of a calendar, timeline, map or chart, and the properties shown (a record view's fields). The filter rows and the sort
- * sit in the list's Filter panel.
+ * C14: the open view's settings in a Content list's Display: the layout, a board's group, a gallery's cards, (TES-522)
+ * the fields of a calendar, timeline, map or chart, and the properties shown (a record view's fields). The filter rows
+ * are in the list's Filter, the sort in Display above them. ViewToolbarLazy.tsx loads this on open.
  */
-/** The desk pane's view settings (the popover and its button are in ViewToolbarLazy.tsx, so the pane loads this on open). */
 export interface ViewSettingsProps {
   draft: ViewDef; fields: ViewField[]; images: ViewField[]; unavailable: Unavailable; choices: LayoutFieldChoices; recordFields: string[]; shown: string[]
   onLayout: (kind: ViewLayout) => void; onChange: Change; onColumns: (columns: string[]) => void

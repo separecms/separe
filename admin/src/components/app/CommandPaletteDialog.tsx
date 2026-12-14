@@ -376,9 +376,9 @@ function useGlobalRows(open: boolean, currentProject: string | undefined, curren
       value: `project:${x.id}`, label: x.name, trail: 'Projects', icon: FolderKanban, kind: 'Project', keywords: `${x.id} project open switch`,
       run: () => (needsDocumentLoad(x.id, x.settings) ? window.location.assign(`/admin/p/${x.id}`) : go(`/p/${x.id}`)) }))
     const theme: Row = { value: 'action:theme', label: `Switch to ${resolved === 'dark' ? 'light' : 'dark'} theme`, icon: resolved === 'dark' ? Sun : Moon, kind: 'Theme', keywords: 'toggle dark light mode appearance', run: () => run(() => setTheme(resolved === 'dark' ? 'light' : 'dark')) }
-    // TES-779: the Studio's look (Classic or Calm) and the calm look's high contrast, as in the account menu's Appearance.
+    // TES-779: the Studio's look (Classic or Calm, a visual style) and the Calm look's high contrast, as in the account menu's Appearance.
     const appearance: Row[] = [
-      { value: 'action:look', label: `Switch to the ${look === 'calm' ? 'Classic' : 'Calm'} look`, icon: PaletteIcon, kind: 'Theme', keywords: 'calm classic look appearance quiet simple sidebar style', run: () => run(() => setLook(look === 'calm' ? 'classic' : 'calm')) },
+      { value: 'action:look', label: `Switch to the ${look === 'calm' ? 'Classic' : 'Calm'} look`, icon: PaletteIcon, kind: 'Theme', keywords: 'calm classic look appearance quiet style surfaces', run: () => run(() => setLook(look === 'calm' ? 'classic' : 'calm')) },
       ...(look === 'calm' ? [{ value: 'action:contrast', label: `${contrast === 'high' ? 'Turn off' : 'Turn on'} high contrast`, icon: Contrast, kind: 'Theme', keywords: 'contrast accessibility appearance a11y', run: () => run(() => setContrast(contrast === 'high' ? 'standard' : 'high')) }] : []),
       ...(currentProject ? [{ value: 'action:sidebar', label: `${sidebarCollapsed ? 'Expand' : 'Collapse'} the sidebar`, icon: sidebarCollapsed ? PanelLeftOpen : PanelLeftClose, kind: 'Navigation', keywords: 'sidebar toggle navigation hide show icons', run: () => run(toggleSidebar) }] : []),
     ]

@@ -1,8 +1,8 @@
-// 2026-11-16 (owner): the project sidebar in sections instead of one "Developer" group that mixed editor, marketing,
-// operations and developer tools. Dashboard on top, then Content, Work, Insights and Developer, then Help and Settings.
-// Plugin tools pick their section with `section` in their Studio definition (docs/reference/plugin-api/studio.md#tools); an
-// unknown or missing section puts them in Developer. The sidebar, the collapsed sidebar, the navigation sheet and the
-// ⌘K palette all group with groupNav(). No imports: node's test runner loads it (test/nav-sections.test.ts).
+// 2026-11-16 (owner): the project's tools in sections instead of one "Developer" group that mixed editor, marketing,
+// operations and developer tools: Content, Work, Insights and Developer. Plugin tools pick their section with `section`
+// in their Studio definition (docs/reference/plugin-api/studio.md#tools); an unknown or missing section puts them in
+// Developer. TES-822: the sidebar orders its tools by section and its More groups them by section; the ⌘K palette
+// groups with groupNav() too. No imports: node's test runner loads it (test/nav-sections.test.ts).
 // TES-517 (C1): a plugin tool may name a `parent` tool ("<plugin>/<tool>"); it is then a tab of that
 // tool's page instead of a sidebar entry (SEO: Audit, Search insights, AI visibility, Share images). The "SEO & AI"
 // section went with it: SEO is one entry in Insights.
@@ -11,16 +11,14 @@ export type NavSectionId = 'content' | 'work' | 'insights' | 'developer'
 export interface NavSection {
   id: NavSectionId
   label: string
-  /** Open until the person collapses it (Developer starts collapsed, as the old group did). */
-  defaultOpen: boolean
 }
 
 /** The sections, in sidebar order. */
 export const NAV_SECTIONS: NavSection[] = [
-  { id: 'content', label: 'Content', defaultOpen: true },
-  { id: 'work', label: 'Work', defaultOpen: true },
-  { id: 'insights', label: 'Insights', defaultOpen: true },
-  { id: 'developer', label: 'Developer', defaultOpen: false },
+  { id: 'content', label: 'Content' },
+  { id: 'work', label: 'Work' },
+  { id: 'insights', label: 'Insights' },
+  { id: 'developer', label: 'Developer' },
 ]
 const IDS = new Set<string>(NAV_SECTIONS.map((s) => s.id))
 
@@ -77,10 +75,4 @@ export function groupNav<C extends { section: NavSectionId }, P extends { plugin
     section,
     items: [...core.filter((c) => c.section === section.id), ...sorted.filter((p) => navSectionOf(p.section) === section.id)] as (C | P)[],
   })).filter((g) => g.items.length > 0)
-}
-
-/** Which sections are open: the stored choice per section, else the section's default. */
-export function sectionsOpen(stored: unknown): Record<NavSectionId, boolean> {
-  const s = stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {}
-  return Object.fromEntries(NAV_SECTIONS.map((x) => [x.id, typeof s[x.id] === 'boolean' ? s[x.id] : x.defaultOpen])) as Record<NavSectionId, boolean>
 }

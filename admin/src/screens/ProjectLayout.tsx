@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronRight, ChevronsUpDown, Database, Menu, Search, Settings, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronsUpDown, Database, Menu, Search, Settings } from 'lucide-react'
 import { projectApi } from '@/lib/api'
 import { ProjectCtx, useProject, type ProjectCtxValue } from '@/lib/project'
 import { qk } from '@/lib/queries'
@@ -12,8 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { ThemeToggle, useCalm } from '@/components/app/theme'
-import { CalmNav } from '@/components/app/CalmNav' // TES-779
+import { ProjectNavTools } from '@/components/app/ProjectNavTools' // TES-779, TES-822
 import { sidebarCollapsedStore, toggleSidebar } from '@/lib/sidebar'
 import { CommandPalette, paletteStore } from '@/components/app/CommandPalette'
 import { GoToShortcuts } from '@/components/app/GoToShortcuts' // TES-786
@@ -26,7 +25,7 @@ import { WelcomeHost } from '@/components/onboarding/WelcomeHost' // TES-778: th
 import { BrandMark } from '@/components/app/Brand'
 import { HomeLogo } from '@/components/app/HomeLogo'
 import { UserMenu } from '@/components/app/UserMenu'
-import { HelpButton, ServerAdminButton, ServerSheetGroup, SheetGroup } from '@/components/app/ServerNav' // 2026-11-22
+import { ServerSheetGroup, SheetGroup } from '@/components/app/ServerNav' // 2026-11-22
 import { CommentNotifications } from '@/components/comments/CommentNotifications' // TES-521
 import { TOOL_HELP, docSlug } from '@/lib/docs'
 import { ConnectionBar, FullPageLoading, ProjectLoadError, RouteBoundary } from '@/components/app/StateScreen' // TES-808, TES-809
@@ -44,8 +43,7 @@ import { useOpenTaskCount } from '@/lib/tasks' // 0.17 (WS-C): the Tasks badge
 import { useNewLeadCount } from '@/lib/forms' // WS-C 0.12: the Submissions badge
 import { useUnreadDiscussions } from '@/lib/discussions' // TES-585: the Discussions badge
 import { DASHBOARD_NAV, PROJECT_NAV, PROJECT_SECTIONS, navShown } from '@/lib/nav' // shared with the ⌘K palette
-import { groupNav, sectionsOpen, toolTabs, topTools, type NavSectionId } from '@/lib/nav-sections' // 2026-11-16: the sidebar's sections; TES-517: tools with tabs
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { groupNav, toolTabs, topTools, type NavSectionId } from '@/lib/nav-sections' // 2026-11-16: the tools' sections (sidebar order, More); TES-517: tools with tabs
 import { SkipLink } from '@/components/app/SkipLink'
 import { OrgSwitcher } from '@/components/app/OrgSwitcher' // 0.18 (WS-O2)
 import { SUSPENDED_TEXT, lastOrgStore, orgApi, orgKeys, projectOrgId, showOrgSwitcher, useOrganizations } from '@/lib/organizations' // 0.18 (WS-O2)
@@ -53,9 +51,6 @@ import { PrivateIcon } from '@/components/app/Private'
 import { toastError } from '@/lib/toast'
 import { lockedNow, typeLocksApi, typeLocksKey, type TypeLockView } from '@/lib/type-locks' // TES-684
 
-/** Sidebar tools come from lib/nav.ts, grouped in sections (lib/nav-sections.ts) with the plugins' tools. */
-/** Which sections are open ({ developer: true, … }); a section without an entry uses its default. */
-const SECTIONS_KEY = 'nav.sections'
 /** 0.17: the project the person last worked in; the Studio opens it after sign-in (lib/landing in App.tsx). */
 export const LAST_PROJECT_KEY = 'lastProject'
 
@@ -246,9 +241,10 @@ type CoreEntry = NavEntry & { section: NavSectionId }
 type PluginEntry = NavEntry & { plugin: string; name: string; section?: unknown }
 
 /**
- * The project's navigation (2026-11-16): Dashboard, then the sections (Content, Work, Insights, Developer),
- * then Settings (2026-11-22: Help is on the right of the top bar, as on every level). Each section collapses and is remembered; the section of the page you are on opens by itself;
- * a section with nothing to show is left out. Icons only (collapsed): the sections are separated by a rule.
+ * The project's navigation (TES-779, TES-822: one sidebar in every look): Dashboard, the tools of the person's role,
+ * their pins and More (components/app/ProjectNavTools.tsx), then Settings. The tools keep the order of their sections
+ * (lib/nav-sections.ts), which More groups them by. Icons only when collapsed. Help is on the right of the top bar's
+ * account menu, `?` and ⌘K.
  */
 function ProjectNav({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const p = useProject()
@@ -261,7 +257,6 @@ function ProjectNav({ collapsed = false, onNavigate }: { collapsed?: boolean; on
   const state = { waiting }
   const base = `/p/${pid}/${ds}`
   const unreadDiscussions = useUnreadDiscussions() // TES-585
-  const calm = useCalm() // TES-779
   const badges: Record<string, number> = { tasks: waiting, submissions: leadCount, discussions: unreadDiscussions }
   const core: CoreEntry[] = PROJECT_NAV.filter((t) => navShown(p, state, t))
     .map((t) => ({ key: t.id, href: `${base}/${t.id}`, label: t.label, icon: t.icon, active: section === t.id, badge: badges[t.id] ?? 0, section: t.section }))
@@ -272,24 +267,19 @@ function ProjectNav({ collapsed = false, onNavigate }: { collapsed?: boolean; on
     return { key: href, href, label: t.title, icon: pluginIcon(t.icon), active, badge: 0, plugin: t.plugin, name: t.name, section: t.section }
   })
   const groups = groupNav<CoreEntry, PluginEntry>(core, plugins)
-  const activeSection = groups.find((g) => g.items.some((x) => x.active))?.section.id
-  const [open, setOpen] = useState(() => sectionsOpen(storage.get<unknown>(SECTIONS_KEY, null)))
-  const toggle = (id: NavSectionId, o: boolean) => setOpen((cur) => { const next = { ...cur, [id]: o }; storage.set(SECTIONS_KEY, next); return next })
-  // The section of the page you are on opens by itself (you can still collapse it while there).
-  useEffect(() => { if (activeSection && !open[activeSection]) toggle(activeSection, true) }, [activeSection])
 
-  /** One row; `extra` sits in the row after the link (a calm pin's ⋯ menu). */
+  /** One row; `extra` sits in the row after the link (a pin's ⋯ menu). */
   const item = (e: NavEntry & { quiet?: boolean }, extra?: ReactNode) => {
     const cls = cn('relative flex h-8 items-center gap-2.5 rounded-md text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
       collapsed ? 'w-8 justify-center' : 'w-full px-2.5', e.active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')
     const { icon: Icon, badge, label, key } = e
     const count = badge > 99 ? '99+' : String(badge)
-    // TES-779 (calm): only counts a person acts on are pills (Tasks); the others are quiet numbers, and no dot when collapsed.
+    // TES-779: a count is a pill; a count a person does not act on (every tool but Tasks) is a quiet number in the Calm
+    // style and has no dot when collapsed (CSS: data-quiet-count, data-calm-hide).
     const body = <><Icon className="size-4 shrink-0" /><span className={collapsed ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{label}</span>
       {badge > 0 && (collapsed
-        ? !e.quiet && <span className="absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-background" aria-hidden />
-        : e.quiet ? <span className="ml-auto text-xs text-muted-foreground tabular-nums" aria-hidden data-testid={`nav-badge-${key}`} data-quiet="">{count}</span>
-        : <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] leading-4 font-semibold text-primary-foreground tabular-nums" aria-hidden data-testid={`nav-badge-${key}`}>{count}</span>)}
+        ? <span className="absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-background" aria-hidden data-calm-hide={e.quiet ? '' : undefined} />
+        : <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] leading-4 font-semibold text-primary-foreground tabular-nums" aria-hidden data-testid={`nav-badge-${key}`} data-quiet-count={e.quiet ? '' : undefined}>{count}</span>)}
       {badge > 0 && <span className="sr-only">, {badge} {key === 'submissions' ? 'new' : key === 'discussions' ? 'unread' : 'waiting'}</span>}</>
     const link = <Link to={e.href} className={cls} aria-current={e.active ? 'page' : undefined} onClick={onNavigate} data-nav={key} data-tour={`nav-${key}`}>{body}</Link>
     if (!collapsed) return <li key={key} className={extra ? 'group/pin relative' : undefined}>{link}{extra}</li>
@@ -297,31 +287,12 @@ function ProjectNav({ collapsed = false, onNavigate }: { collapsed?: boolean; on
   }
   const list = (entries: NavEntry[], label?: string) => <ul className={cn('flex flex-col gap-0.5', collapsed && 'items-center')} aria-label={label}>{entries.map((e) => item(e))}</ul>
   const dashboard: NavEntry = { key: DASHBOARD_NAV.id, href: `${base}/${DASHBOARD_NAV.id}`, label: DASHBOARD_NAV.label, icon: DASHBOARD_NAV.icon, active: section === DASHBOARD_NAV.id, badge: 0 }
-  // TES-779: the calm look: the role's tools, the pins and More (components/app/CalmNav.tsx), in the sidebar's order.
   const hints = useMemo(() => new Map(PROJECT_NAV.map((t) => [t.id, t.hint])), [])
-  const calmTools = calm ? groups.flatMap((g) => g.items.map((x) => ({ ...x, section: g.section.id, hint: hints.get(x.key) }))) : []
+  const tools = groups.flatMap((g) => g.items.map((x) => ({ ...x, section: g.section.id, hint: hints.get(x.key) })))
   return (
     <nav aria-label="Project" className="flex min-h-0 flex-1 flex-col">
       {/* The tools scroll; Settings stays in view below them. */}
-      {calm ? <CalmNav collapsed={collapsed} dashboard={dashboard} tools={calmTools} renderItem={item} onNavigate={onNavigate} /> : <div className={cn('flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto py-2', collapsed ? 'items-center px-2' : 'px-2.5')} data-testid="nav-tools">
-      {list([dashboard])}
-      {groups.map(({ section: s, items }) => {
-        if (collapsed) return <div key={s.id} role="group" aria-label={s.label} data-nav-section={s.id} className="mt-2 border-t pt-2">{list(items)}</div>
-        const isOpen = open[s.id]
-        const waitingHere = items.reduce((n, x) => n + x.badge, 0)
-        return (
-          <Collapsible key={s.id} open={isOpen} onOpenChange={(o) => toggle(s.id, o)} className="mt-2.5" data-nav-section={s.id}>
-            <CollapsibleTrigger data-testid={`nav-section-${s.id}`} aria-label={`${s.label} section`}
-              className="group flex h-6 w-full items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
-              <span className="min-w-0 flex-1 truncate text-left">{s.label}</span>
-              {!isOpen && waitingHere > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 font-semibold tracking-normal text-primary-foreground tabular-nums normal-case" aria-hidden>{waitingHere > 99 ? '99+' : waitingHere}</span>}
-              <ChevronRight aria-hidden className={cn('size-3.5 shrink-0 transition-[transform,opacity] group-data-[state=open]:rotate-90', isOpen && 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100')} />
-            </CollapsibleTrigger>
-            <CollapsibleContent className="pt-0.5">{list(items, s.label)}</CollapsibleContent>
-          </Collapsible>
-        )
-      })}
-      </div>}
+      <ProjectNavTools collapsed={collapsed} dashboard={dashboard} tools={tools} renderItem={item} onNavigate={onNavigate} />
       <div className={cn('border-t py-2', collapsed ? 'flex justify-center px-2' : 'px-2.5')}>
         {list([
           { key: 'settings', href: `${base}/settings`, label: 'Settings', icon: Settings, active: section === 'settings', badge: 0 },
@@ -333,28 +304,20 @@ function ProjectNav({ collapsed = false, onNavigate }: { collapsed?: boolean; on
 
 /**
  * Desktop sidebar (lg and up); collapses to icons and remembers it (lib/sidebar.ts, shared with ⌘K). Phones and tablets
- * use the sheet in the top bar. TES-779 (calm): a handle on the sidebar's edge collapses it instead of the Collapse row.
+ * use the sheet in the top bar. TES-779: a handle on the sidebar's edge collapses and expands it.
  */
 function Sidebar() {
   const collapsed = sidebarCollapsedStore.use()
-  const calm = useCalm()
   const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
   return (
-    <aside className={cn('relative hidden shrink-0 flex-col border-r bg-muted/20 transition-[width] duration-150 lg:flex', collapsed ? 'w-12' : calm ? 'w-56' : 'w-52')} data-collapsed={collapsed || undefined} data-app-sidebar="">
+    <aside className={cn('relative hidden shrink-0 flex-col border-r bg-muted/20 transition-[width] duration-150 lg:flex', collapsed ? 'w-12' : 'w-56')} data-collapsed={collapsed || undefined} data-app-sidebar="">
       <ProjectNav collapsed={collapsed} />
-      {calm ? (
-        <Tooltip><TooltipTrigger asChild>
-          <button type="button" onClick={toggleSidebar} aria-label={label} aria-expanded={!collapsed} data-testid="sidebar-edge"
-            className="group/edge absolute inset-y-0 -right-1.5 z-10 flex w-3 cursor-pointer items-center justify-center outline-none">
-            <span className="h-10 w-1 rounded-full bg-transparent transition-colors group-hover/edge:bg-[var(--line-2)] group-focus-visible/edge:bg-ring" />
-          </button>
-        </TooltipTrigger><TooltipContent side="right">{label}</TooltipContent></Tooltip>
-      ) : <div className={cn('border-t p-2', collapsed ? 'flex justify-center' : 'px-2.5')}>
-        <Button variant="ghost" size="sm" onClick={toggleSidebar} aria-label={label} title={label}
-          className={cn('h-8 text-muted-foreground', collapsed ? 'w-8 px-0' : 'w-full justify-start gap-2.5 px-2.5 font-normal')}>
-          {collapsed ? <PanelLeftOpen className="size-4" /> : <><PanelLeftClose className="size-4" />Collapse</>}
-        </Button>
-      </div>}
+      <Tooltip><TooltipTrigger asChild>
+        <button type="button" onClick={toggleSidebar} aria-label={label} aria-expanded={!collapsed} data-testid="sidebar-edge"
+          className="group/edge absolute inset-y-0 -right-1.5 z-10 flex w-3 cursor-pointer items-center justify-center outline-none">
+          <span className="h-10 w-1 rounded-full bg-transparent transition-colors group-hover/edge:bg-[var(--line-2,var(--border))] group-focus-visible/edge:bg-ring" />
+        </button>
+      </TooltipTrigger><TooltipContent side="right">{label}</TooltipContent></Tooltip>
     </aside>
   )
 }
@@ -366,7 +329,6 @@ function Topbar() {
   const loc = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const help = useHelpHref()
-  const calm = useCalm() // TES-779
   const orgs = useOrganizations()
   const orgSwitcherShown = orgs.supported && showOrgSwitcher(orgs.orgs)
   const switchDs = (name: string) => navigate(loc.pathname.replace(new RegExp(`^/p/${pid}/${ds}`), `/p/${pid}/${name}`).replace(/(\/content\/[^/]+)\/.+$/, '$1'))
@@ -415,21 +377,15 @@ function Topbar() {
         <SiteSwitcher />
       </div>
       <div className="flex-1" />
-      <Button variant="outline" size="sm" className={cn('hidden w-64 shrink-0 justify-start gap-2 text-muted-foreground', calm ? 'min-[1440px]:inline-flex' : 'xl:inline-flex')} /* from xl: between 1024 and 1280 px the switchers need the room; TES-779 (calm): from 1440 px */ aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-tour="search">
+      <Button variant="outline" size="sm" className="hidden w-64 shrink-0 justify-start gap-2 text-muted-foreground min-[1440px]:inline-flex" /* TES-779: the search box from 1440 px, its icon below, so the breadcrumb has the room */ aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-tour="search">
         <Search className="size-3.5" /><span className="flex-1 text-left font-normal">Search or jump to…</span><ShortcutKeys id="palette" />
       </Button>
-      {calm ? (
-        <Tooltip><TooltipTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="min-[1440px]:hidden" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-testid="topbar-search" data-tour="search"><Search /></Button>
-        </TooltipTrigger><TooltipContent>Search or jump to… <ShortcutKeys id="palette" /></TooltipContent></Tooltip>
-      ) : <Button variant="ghost" size="icon-sm" className="xl:hidden" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-tour="search"><Search /></Button>}
+      <Tooltip><TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-sm" className="min-[1440px]:hidden" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-testid="topbar-search" data-tour="search"><Search /></Button>
+      </TooltipTrigger><TooltipContent>Search or jump to… <ShortcutKeys id="palette" /></TooltipContent></Tooltip>
       <AssistantButton />{/* 2026-11-24: the assistant one click away on every project screen */}
       <CommentNotifications />{/* TES-521: mentions and replies (the comments module) */}
-      {/* TES-779 (calm): the theme, Help and Server admin are in the account menu (Help also with ? and in ⌘K). */}
-      {!calm && <span className="hidden sm:inline-flex"><ThemeToggle /></span>}
-      {/* 2026-11-22: the same right-hand group as on the organization pages: Help, then Server admin (superadmin). */}
-      {!calm && <HelpButton to={help.href} active={help.active} className="hidden lg:inline-flex" />}
-      {!calm && <span className="hidden items-center lg:flex"><ServerAdminButton /></span>}
+      {/* TES-779, TES-822: the theme, Help and Server admin are in the account menu (Help also with ? and in ⌘K). */}
       <span className="shrink-0"><UserMenu compact /></span>
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" className="flex w-72 flex-col gap-0 p-0">

@@ -1,4 +1,4 @@
-// TES-779: pins of the calm Studio (src/views/pins.ts), kind `pin` of /v1/views/:kind and of the MCP view tools. A pin is
+// TES-779: pins of the Studio sidebar (src/views/pins.ts), kind `pin` of /v1/views/:kind and of the MCP view tools. A pin is
 // a person's own: documents, views, Structure places and tools, at most 7 per person and project, in their order.
 // Another person gets 404, anonymous 401, someone outside the project 403 or 404; a target that is gone shows unavailable.
 import { test, after } from 'node:test'

@@ -2,34 +2,31 @@
 // full-width database, screens/pages/): the view's layout, filters and sort, and view tabs once the type has a second
 // view (TES-636: a type with one view is a plain list; Add view is in the list's menu). In the pane it
 // is compact: a table or board view shows title-first rows (screens/pages/ListView.tsx) until the pane is 640 px wide
-// (tablets, where the list is the only pane); list and gallery views keep their layout. "Expand" (desktop) opens the
-// view full width (Desk.tsx, `?full=1`: screens/pages/Database.tsx). The page trees of tree types and the taxonomy
-// manager are not lists (Desk.tsx picks them first).
-// The list keeps what the desk list did: the server searches, filters, counts and pages (50 rows, "Load more" and
-// infinite scroll), one Filter button (sort, language, visibility, date, and the view's property filters), the date
-// filter and the view in the URL (`?date=`, `?view=`; row links keep them), selection for bulk actions and a JSON export (TES-533), arrow keys
-// (`data-desk-item`, Desk.tsx onPaneKeyDown), opening a document in the next pane, drafts and status, and empty,
-// loading and error states. A structure pane's filter and params narrow the rows (the rows route's `where`).
-// A pane listing several types, and the per-site rows of a per-site singleton, have no views: the same rows come from
-// the desk's list query (lib/doclist.ts).
-// TES-794 (the Calm look, lib/content-calm.ts): one toolbar in both widths (content-list.tsx: Search, Filter, Display,
-// the count, Copy link and ⋯), and the search, language, visibility, sort and the view's filters in the URL with the
-// view and the date. Classic keeps the toolbar and the state below as they were. TES-803: in Calm the count sits in
-// the toolbar (not beside the title), and the header has no "Open full width" (the list's crumb opens it wide).
+// (tablets, where the list is the only pane); list and gallery views keep their layout. On a desktop a one-type list
+// opens wide (screens/pages/Database.tsx) until a document opens; this pane is the list beside the editor, and its
+// crumb in the editor's breadcrumb opens it wide again (Desk.tsx, TES-803). The page trees of tree types and the
+// taxonomy manager are not lists (Desk.tsx picks them first).
+// The server searches, filters, counts and pages (50 rows, "Load more" and infinite scroll); selection for bulk
+// actions and a JSON export (TES-533), arrow keys (`data-desk-item`, Desk.tsx onPaneKeyDown), opening a document in
+// the next pane, drafts and status, and empty, loading and error states. A structure pane's filter and params narrow
+// the rows (the rows route's `where`). A pane listing several types, and the per-site rows of a per-site singleton,
+// have no views: the same rows come from the desk's list query (lib/doclist.ts).
+// TES-794, TES-822: one toolbar in both widths (content-list.tsx: Search, Filter, Display, the count, Copy link and ⋯),
+// and the search, language, visibility, sort, the view's filters, the view and the date in the URL (lib/content-screens.ts;
+// row links keep them). TES-803: the count sits in the toolbar.
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
 import { templatesFor } from '@/lib/templates'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CalendarRange, Code2, Eye, FileSpreadsheet, Filter as FilterIcon, Languages, ListChecks, Loader2, Lock, Maximize2, MoreHorizontal, Plus, Search, FileArchive, X } from 'lucide-react'
+import { ArrowLeft, CalendarRange, Code2, Eye, FileSpreadsheet, Filter as FilterIcon, Languages, ListChecks, Loader2, Lock, Plus, FileArchive } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useDocPages, type ListSort, type ListSpec } from '@/lib/doclist'
-import { useDebounced, useMediaQuery, useShortcut } from '@/lib/hooks'
+import { useShortcut } from '@/lib/hooks'
 import { typeIcon } from '@/lib/icons'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { openItemsExport, openItemsImport } from '@/components/items/store' // TT
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -48,26 +45,24 @@ import { hasDocumentVisibility, isFormType } from '@/lib/forms' // TES-455
 import { downloadCsv, openCsvImport } from '@/components/csv/store' // TES-489
 import { ListAccessSheet } from '@/components/access/ContentAccessPanel' // TES-484
 import { dateFieldOptions, formatDateFilter, parseDateFilter, type DateFilter } from '@/lib/datefilter' // 0.29
-import { FilterChips, ListFilter } from './ListFilter' // TES-517 (A9): one Filter button
 import { TypeElsewhere } from '@/components/app/TypeElsewhere'
 import { toastError } from '@/lib/toast'
 import { useViewState } from '@/screens/pages/viewState'
 import { AddViewSub, ViewTabs, hasSeveralViews } from '@/screens/pages/ViewTabs'
 import { ViewBody, ListSkeleton, useViewBody, type ShownLayout } from '@/screens/pages/ViewBody'
 import { ListView, LoadMore, itemOfDocRow, type ListItem } from '@/screens/pages/ListView'
-import { FilterRows, ViewSettings } from '@/screens/pages/ViewToolbarLazy' // TES-527: loaded on open
+import { FilterRows } from '@/screens/pages/ViewToolbarLazy' // TES-527: loaded on open
 import { Warnings } from '@/screens/pages/ViewNotices'
 import { useListWhere } from '@/screens/pages/listWhere'
 import { presetOf } from '@/screens/pages/model'
-import { useCalm } from '@/components/app/theme' // TES-794
-import { keepListParams } from '@/lib/content-calm'
-import { ContentListToolbar, presetSort, useContentListUrl, useSortPresets } from './content-list'
+import { keepListParams } from '@/lib/content-screens'
+import { ContentListToolbar, presetSort, useContentListUrl, useSortPresets, type Visibility } from './content-list'
 import { BulkBar, useBulkSelection } from '@/components/bulk/BulkActions' // TES-533
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 import { peekOpen } from '@/lib/peek' // TES-788
 
 /** WS-J: a structure-driven list (desk pane): filter, several types, ordering, initial values for "+ New", pane-relative links. */
-export interface DeskListPane { title: string; icon?: string; spec: DocumentListSpec; types: TypeDef[]; hrefFor: (id: string) => string; backHref?: string; /** C14: opens the list full width (desktop). */ expandHref?: string }
+export interface DeskListPane { title: string; icon?: string; spec: DocumentListSpec; types: TypeDef[]; hrefFor: (id: string) => string; backHref?: string }
 
 /** Pane width (px) from which a table or board view shows as itself instead of compact rows. */
 const WIDE = 640
@@ -79,47 +74,31 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   const p = useProject()
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const desktop = useMediaQuery('(min-width: 1024px)')
   const listTypes = pane?.types.length ? pane.types : [typeDef]
   const perSite = isPerSite(typeDef) && !pane?.spec.filter && listTypes.length === 1
   /** C14: one type: the type's views. Several types (or per-site rows): the desk's list query, no views. */
   const viewsMode = listTypes.length === 1 && !perSite
   const i18n = isDocI18n(typeDef) // WS-C: document-level translations
-  const calm = useCalm() // TES-794: the list's view in the URL and the one toolbar
-  const url = useContentListUrl()
-  const [langLocal, setLangLocal] = useState<string>('all')
-  const langFilter = calm ? url.language ?? 'all' : langLocal
-  const setLangFilter = (v: string) => (calm ? url.write({ language: v }) : setLangLocal(v))
+  const url = useContentListUrl() // TES-794: the list's view in the URL
+  const langFilter = url.language ?? 'all'
+  const setLangFilter = (v: string) => url.write({ language: v })
   // TES-455: lists of types with per-document visibility filter by it.
-  const [visLocal, setVisLocal] = useState<'all' | 'public' | 'private'>('all')
-  const visFilter = calm ? url.visibility ?? 'all' : visLocal
-  const setVisFilter = (v: 'all' | 'public' | 'private') => (calm ? url.write({ visibility: v }) : setVisLocal(v))
+  const visFilter: Visibility = url.visibility ?? 'all'
+  const setVisFilter = (v: Visibility) => url.write({ visibility: v })
   const [accessOpen, setAccessOpen] = useState(false) // TES-484: How to get this list
-  const [search, setSearch] = useState('')
   const [creating, setCreating] = useState(false)
-  const searchRef = useRef<HTMLInputElement>(null)
   const Icon = pane?.icon ? structureIcon(pane.icon, typeIcon(typeDef)) : typeIcon(typeDef)
   const listTitle = pane?.title ?? typeDef.title ?? typeDef.name
   const createTypes = listTypes.filter((t) => !t.singleton && !p.typeLocked(t.name)) // TES-684: no new documents of a locked type
-  // 0.29: the date filter lives in the URL (?date=field:preset); C14: so does the open view (?view=). Row links keep both.
+  // 0.29: the date filter lives in the URL (?date=field:preset); C14: so does the open view (?view=). Row links keep them.
   const [searchParams, setSearchParams] = useSearchParams()
   const dateOptions = useMemo(() => dateFieldOptions(listTypes), [listTypes])
   const dateParam = searchParams.get('date')
-  const viewParam = searchParams.get('view')
   const dateFilter = useMemo(() => { const f = parseDateFilter(dateParam); return f && dateOptions.some((o) => o.field === f.field) ? f : null }, [dateParam, dateOptions])
   const setDateFilter = (f: DateFilter | null) => setSearchParams((cur) => { const n = new URLSearchParams(cur); const v = formatDateFilter(f); if (v) n.set('date', v); else n.delete('date'); return n }, { replace: true })
-  const keep = (href: string) => {
-    if (calm) return keepListParams(href, searchParams)
-    const q = new URLSearchParams()
-    if (dateParam && dateFilter) q.set('date', dateParam)
-    if (viewParam && viewsMode) q.set('view', viewParam)
-    const s = q.toString()
-    return s ? `${href}${href.includes('?') ? '&' : '?'}${s}` : href
-  }
+  const keep = (href: string) => keepListParams(href, searchParams)
   const hrefFor = (id: string) => keep(pane ? pane.hrefFor(id) : p.to('content', typeDef.name, id))
-  useShortcut('search', (e) => { e.preventDefault(); searchRef.current?.focus() }, !calm) // TES-786: the registry's single-key rules (Calm: the list header's)
-  const debouncedLocal = useDebounced(search, 250)
-  const debounced = calm ? url.q : debouncedLocal
+  const debounced = url.q // TES-786: `/` focuses the list header's search
   const dateKind = dateOptions.find((o) => o.field === dateFilter?.field)?.kind ?? 'datetime'
   const date = dateFilter ? { filter: dateFilter, kind: dateKind } : null
 
@@ -129,7 +108,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
 
   // ---------------------------------------------------------------- views (one type)
   const structureSort = presets.find((x) => x.id === 'structure')?.sort
-  const s = useViewState(typeDef, { enabled: viewsMode, base: structureSort ? { sort: structureSort } : undefined, initialValues: pane?.spec.initialValues, url: calm })
+  const s = useViewState(typeDef, { enabled: viewsMode, base: structureSort ? { sort: structureSort } : undefined, initialValues: pane?.spec.initialValues })
   const list = useListWhere(p, typeDef, { search: debounced, language: i18n ? langFilter : undefined, visibility: visFilter, date }, pane ? { filter: pane.spec.filter, params: pane.spec.params, siteTypes: pane.spec.siteTypes ?? [] } : undefined)
   const rootRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -151,9 +130,8 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
 
   // ---------------------------------------------------------------- several types: the desk's list query
   const fixedOwn = paneOrdering ? 'structure' : 'updated'
-  const [fixedLocal, setFixedLocal] = useState(fixedOwn)
-  const fixedSort = calm ? (url.sort ? presetOf(url.sort, presets) : fixedOwn) : fixedLocal
-  const setFixedSort = (id: string) => (calm ? url.write({ sort: presetSort(presets, id, fixedOwn) }) : setFixedLocal(id))
+  const fixedSort = url.sort ? presetOf(url.sort, presets) : fixedOwn
+  const setFixedSort = (id: string) => url.write({ sort: presetSort(presets, id, fixedOwn) })
   const spec = useMemo<ListSpec>(() => pane
     ? { types: pane.types, filter: pane.spec.filter, params: pane.spec.params, siteTypes: pane.spec.siteTypes ?? [] }
     : { types: [typeDef], filter: null, params: { site: p.site ?? null }, siteTypes: p.site && isSiteScoped(typeDef) ? [typeDef.name] : [] }, [pane?.spec, pane?.types, typeDef, p.site]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -167,14 +145,12 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   const fixedRows = useMemo(() => fq.data?.pages.flatMap((pg) => pg.rows) ?? [], [fq.data])
 
   // ---------------------------------------------------------------- one shape for both
-  const rowsQ = viewsMode ? b.rowsQ : fq
   const ids = viewsMode ? b.rows.map((r) => r._id) : fixedRows.map((r) => r.id)
   const total = viewsMode ? b.first?.total : fq.data?.pages[0]?.total
   const loading = viewsMode ? (s.viewsQ.isLoading || b.rowsQ.isLoading) : fq.isLoading
   // TES-522: a view filtered by "This page" says so in ViewBody (it has rows only inside a page), not as an error.
   const rowsError = b.error instanceof ApiError && b.error.code === 'view_needs_page' ? null : b.error
   const error = viewsMode ? (s.viewsQ.error ?? rowsError) : (fq.error && !fq.data ? fq.error : null)
-  const searching = (!calm && search.trim() !== debounced.trim()) || (rowsQ.isFetching && rowsQ.isPlaceholderData)
 
   const create = async (t: TypeDef = createTypes[0] ?? typeDef) => {
     setCreating(true)
@@ -239,7 +215,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   const filtered = !!debounced.trim() || !!dateFilter || (i18n && langFilter !== 'all') || visFilter !== 'all' || viewFilters > 0
 
   const emptyState = debounced.trim()
-    ? <NoMatches query={debounced} onClear={() => setSearch('')} />
+    ? <NoMatches query={debounced} onClear={() => url.write({ q: null })} />
     : dateFilter
       ? <EmptyState icon={CalendarRange} title="Nothing in this date range" action={<Button size="sm" variant="outline" onClick={() => setDateFilter(null)}>Clear date filter</Button>}>Pick a wider range or another date.</EmptyState>
     : i18n && langFilter !== 'all'
@@ -253,19 +229,11 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
       : <EmptyState icon={Icon} title={`No ${typeDef.title ?? typeDef.name} documents yet`} action={<div className="flex flex-col items-center gap-3">{canWrite && createTypes.length > 0 && <Button size="sm" onClick={() => create()}><Plus />Create the first one</Button>}<TypeElsewhere type={typeDef.name} /></div>}>{typeDef.description}</EmptyState>
 
   const fixedItems = useMemo<ListItem[]>(() => fixedRows.map((r) => itemOfDocRow(r)), [fixedRows])
-  // TES-636: view tabs once the type has a second view; until then the view's settings sit next to Filter.
-  // TES-825: the strip also shows while the one view has unsaved changes (its tab's ⋯ saves or resets them); View
-  // settings stay next to Filter until there is a second view, so an open panel is not moved by its own change.
-  const several = viewsMode && !s.viewsQ.error && hasSeveralViews(s)
-  const tabs = several || (viewsMode && !s.viewsQ.error && s.dirty)
-  const viewSettings = viewsMode && !s.viewsQ.error && s.draft ? (
-    <ViewSettings draft={s.draft} fields={s.fields} images={s.images} unavailable={s.unavailable} choices={s} recordFields={s.recordFields} shown={b.shownIds.filter((c) => !(kind === 'board' && c === s.draft?.groupBy))}
-      onLayout={s.setLayout} onChange={s.change} onColumns={(columns) => s.change({ columns })} />
-  ) : null
-  // Classic only: in Calm the list's crumb in the editor's breadcrumb opens it wide (TES-803, Desk.tsx).
-  const expandHref = viewsMode && desktop && pane?.expandHref ? `${pane.expandHref}${(() => { const q = new URLSearchParams(); if (viewParam) q.set('view', viewParam); const x = q.toString(); return x ? `&${x}` : '' })()}` : undefined
+  // TES-636: view tabs once the type has a second view; TES-825: or while the one view has unsaved changes (its tab's
+  // ⋯ saves or resets them). The view's layout and properties are in the toolbar's Display.
+  const tabs = viewsMode && !s.viewsQ.error && (hasSeveralViews(s) || s.dirty)
 
-  // The list's ⋯ (Classic: next to Filter; Calm: the list header's, with Copy link to this view).
+  // The list's ⋯ (the list header's, with Copy link to this view).
   const listMenu = (
     <>
       {i18n && <><DropdownMenuItem asChild><Link to={p.to('translations', 'status', typeDef.name)} data-testid="doc-list-translations"><Languages />Translation status</Link></DropdownMenuItem><DropdownMenuSeparator /></>}
@@ -279,7 +247,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
       <DropdownMenuItem onSelect={() => setAccessOpen(true)} data-testid="doc-list-access"><Code2 />How to get this list…</DropdownMenuItem>
     </>
   )
-  // The list's filters: Classic's Filter panel, and (TES-824) the Calm list header's filter bar.
+  // The list's filters (TES-824: the list header's filter bar).
   const listFilters = {
     language: i18n ? { value: langFilter, onChange: setLangFilter } : undefined,
     visibility: perDocument ? { value: visFilter, onChange: setVisFilter } : undefined,
@@ -295,7 +263,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
         <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back"><Link to={pane?.backHref ?? p.to('content')}><ArrowLeft /></Link></Button>
         <Icon className="size-4 shrink-0 text-muted-foreground" />
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <h2 className="min-w-0 truncate text-sm font-semibold @max-sm/list:line-clamp-2 @max-sm/list:leading-tight @max-sm/list:whitespace-normal" title={typeof listTitle === 'string' ? listTitle : undefined}>{listTitle}{!calm && total !== undefined && !isPerSite(typeDef) && <span className="ml-2 font-normal text-muted-foreground tabular-nums" data-testid="doc-count">{total.toLocaleString()}</span>}</h2>
+          <h2 className="min-w-0 truncate text-sm font-semibold @max-sm/list:line-clamp-2 @max-sm/list:leading-tight @max-sm/list:whitespace-normal" title={typeof listTitle === 'string' ? listTitle : undefined}>{listTitle}</h2>
           {isPrivate(typeDef) && <PrivateIcon />}
           <TypeLockIcon type={typeDef.name} />
           <TemporaryUnlockLabel type={typeDef.name} className="hidden truncate sm:inline" />
@@ -317,46 +285,17 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
             <Button size="sm" onClick={() => create()} disabled={creating}>{creating ? <Loader2 className="animate-spin" /> : <Plus />}<span className={NEW_LABEL}>New</span></Button>
           </TooltipTrigger><TooltipContent>Create a new {createTypes[0].title ?? createTypes[0].name}{(pane && Object.keys(pane.spec.initialValues).length) || viewFilters ? ' in this list' : ''}</TooltipContent></Tooltip>
         )}
-        {expandHref && (
-          <Tooltip><TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" className="text-muted-foreground" asChild><Link to={expandHref} aria-label="Open full width" data-testid="doc-list-expand"><Maximize2 /></Link></Button>
-          </TooltipTrigger><TooltipContent>Open full width: the view's own layout, with every column</TooltipContent></Tooltip>
-        )}
         <PaneCollapseButton />
       </div>
       <SubmissionsNote typeDef={typeDef} />
-      {tabs && <ViewTabs s={s} compact menuAdd after={calm || !several ? undefined : viewSettings} invalid={b.invalid} />}
-      {calm ? (
-        // TES-794: the one toolbar of a Content list (content-list.tsx), as in the wide list.
+      {tabs && <ViewTabs s={s} compact menuAdd invalid={b.invalid} />}
+      {/* TES-794: the one toolbar of a Content list (content-list.tsx), as in the wide list. */}
         <ContentListToolbar compact search={{ value: url.q, onChange: (q) => url.write({ q }) }} filters={listFilters} menu={listMenu} clearAll={url.clearFilters}
           sort={{ value: viewsMode ? viewSort : fixedSort, sorts: sortChoices, own: viewsMode ? viewDefaultSort : fixedOwn, onChange: onSort }}
           view={viewsMode && !s.viewsQ.error && s.draft ? { s, shown: b.shownIds.filter((c) => !(kind === 'board' && c === s.draft?.groupBy)) } : null}
           count={total !== undefined && !isPerSite(typeDef) ? `${total.toLocaleString()} document${total === 1 ? '' : 's'}` : undefined}
           countShort={total !== undefined && !isPerSite(typeDef) ? total.toLocaleString() : undefined} />
-      ) : (
-      /* TES-517 (A9): search, one Filter button (sort, language, visibility, date, the view's properties) and the list's menu: one row at every pane width (in a narrow pane Filter is its icon, so the search box keeps its room; TES-350). */
-      <div className="@container/doctools flex shrink-0 items-center gap-2 border-b p-2">
-        <div className="relative min-w-0 flex-1">
-          {searching ? <Loader2 className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />
-            : <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />}
-          <Input ref={searchRef} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search…" aria-label="Search documents" className="h-8 pr-7 pl-8" />
-          {!search ? <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border px-1 text-[10px] text-muted-foreground">/</span>
-            : <Button variant="ghost" size="icon-sm" className="absolute top-1/2 right-0.5 size-7 -translate-y-1/2 text-muted-foreground" aria-label="Clear search" onClick={() => { setSearch(''); searchRef.current?.focus() }}><X /></Button>}
-        </div>
-        <ListFilter shortcut sort={viewsMode ? viewSort : fixedSort} sorts={sortChoices} onSort={onSort} defaultSort={viewsMode ? viewDefaultSort : paneOrdering ? 'structure' : 'updated'} {...listFilters} />
-        {!several && viewSettings}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="List actions" data-testid="doc-list-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            {listMenu}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-      )}
       <ListAccessSheet open={accessOpen} onOpenChange={setAccessOpen} typeDef={typeDef} target={{ kind: 'list', title: pane && pane.title !== (typeDef.title ?? typeDef.name) ? pane.title : undefined, filter: pane?.spec.filter ?? null, params: pane?.spec.params }} />
-      {!calm && <FilterChips language={i18n && langFilter !== 'all' ? { value: langFilter, onClear: () => setLangFilter('all') } : undefined}
-        visibility={perDocument && visFilter !== 'all' ? { value: visFilter, onClear: () => setVisFilter('all') } : undefined}
-        date={datable && dateFilter ? { value: dateFilter, options: dateOptions, onClear: () => setDateFilter(null) } : undefined} />}
       {viewsMode && <Warnings warnings={b.first?.warnings} />}
       {/* One scroll container: a view's layout scrolls itself (ViewBody), the rows of several types scroll here. */}
       <div className={cn('flex min-h-0 flex-1 flex-col', viewsMode ? 'overflow-hidden' : 'overflow-y-auto')}>

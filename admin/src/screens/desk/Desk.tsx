@@ -6,17 +6,15 @@
 // instead (screens/pages/PagesHome.tsx): a page sidebar plus the open page or the type's database, in one column. Its
 // column asks for focus: the structure panes collapse to strips while it is open (TES-447; expanding one keeps it open
 // until the path changes), and they come back as they were when the type is left.
-// C14 (TES-517): every other one-type list is the type's views (DocumentList.tsx). Its "Expand" (`?full=1`, desktop,
-// no document open) shows the view full width in the flexible column (screens/pages/Database.tsx), with focus like a
-// pages home; opening a document returns the list to its pane next to the editor.
-// TES-793 (the Calm look; lib/content-calm.ts deskPlan decides, Classic is unchanged): the content root shows Recently
-// edited instead of an empty pane, a type list opens wide (the database view) until a document opens, and the structure
-// panes left of a list fold into the breadcrumb (no pane, no strip) until a crumb shows one. TES-803: the list's own
-// crumb opens it wide again, in place of the pane's "Open full width" button.
+// C14 (TES-517): every other one-type list is the type's views (DocumentList.tsx).
+// TES-793 (lib/content-screens.ts deskPlan decides): the content root shows Recently edited instead of an empty pane, a
+// type list opens wide (the database view, screens/pages/Database.tsx, with focus like a pages home) until a document
+// opens, then it is the pane next to the editor; the structure panes left of a list fold into the breadcrumb (no pane,
+// no strip) until a crumb shows one. TES-803: the list's own crumb opens it wide again.
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { FileStack, Minimize2, MoreHorizontal, SearchX, FileArchive } from 'lucide-react'
+import { FileStack, MoreHorizontal, SearchX, FileArchive } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useMediaQuery } from '@/lib/hooks'
 import { namedType } from '@/lib/schema'
@@ -37,10 +35,9 @@ import { DeskEditorCtx, DeskStructureCtx, type DeskEditorControl, type DeskStruc
 import { PANE_STRIP, planPanes } from './paneLayout'
 import { useScreenActions } from '@/lib/actions'
 import { usePinAction } from '@/lib/pins' // TES-779
-import { pinTarget } from '@/lib/calm-nav'
-import { useCalm } from '@/components/app/theme'
+import { pinTarget } from '@/lib/nav-rules'
 import { PANE_WIDTH_LIMITS, PaneFrame, usePaneWidths } from '@/components/structure/PaneFrame' // TES-701: shared with Media's pane
-import { deskPlan, keepListParams } from '@/lib/content-calm' // TES-793
+import { deskPlan, keepListParams } from '@/lib/content-screens' // TES-793
 import { ContentRecent } from './ContentRecent'
 import { StatePanel } from '@/components/app/StateScreen' // TES-808
 
@@ -95,7 +92,6 @@ export function Desk() {
   const { search } = useLocation()
   const query = new URLSearchParams(search)
   const historyOpen = query.has('history') // the editor's History view (screens/editor/HistoryView.tsx)
-  const viewParam = query.get('view') // C14: the open view of a list (kept by its links)
   useEffect(() => {
     if (!data?.redirect || q.isPlaceholderData) return
     const target = segsOf(data.redirect)
@@ -113,9 +109,8 @@ export function Desk() {
   const rest = last ? segs.slice(segsOf(last.path).length) : []
   if (last?.kind === 'document' && rest[0] === last.documentId) rest.shift()
   const pending = q.isFetching && (q.isPlaceholderData || !data)
-  // TES-779: pin the open Structure place (the deepest list below the root) to the calm sidebar: ⌘K's "Pin this place"
-  // (lib/actions.ts `place.pin`); each Structure item's ⋯ pins that item (StructurePane's pinFor, the calm look only).
-  const calm = useCalm()
+  // TES-779: pin the open Structure place (the deepest list below the root) to the sidebar: ⌘K's "Pin this place"
+  // (lib/actions.ts `place.pin`); each Structure item's ⋯ pins that item (StructurePane's pinFor).
   const placePane = [...panes].reverse().find((x) => x.kind !== 'document' && segsOf(x.path).length > 0)
   const placePin = usePinAction(p, 'place.pin', placePane && !pending ? pinTarget.place(segsOf(placePane.path)) : null, placePane?.title ?? '')
   useScreenActions('place', placePin && placePane ? { kind: 'place', key: `place:${placePane.path}`, title: placePane.title, actions: [placePin] } : null)
@@ -139,18 +134,17 @@ export function Desk() {
   // 0.54: the deepest pane is the plain list of a document-mode type: its home takes the list and editor columns.
   const pagesType = docsPane && singleType && !docsPane.list.filter ? typeOf(singleType) : undefined
   const pagesHome = pagesType?.type === 'document' && pagesType.editor?.mode === 'document' && !pagesType.taxonomy ? pagesType : undefined
-  // C14: a one-type list (not a tree, a taxonomy or a pages home) opened full width, while no document is open (Classic:
-  // `?full=1`; Calm: always, TES-793).
+  // C14, TES-793: a one-type list (not a tree, a taxonomy or a pages home) opens full width while no document is open.
   const viewsType = docsPane && singleType ? typeOf(singleType) : undefined
   const viewsList = viewsType?.type === 'document' && !viewsType.taxonomy && !(viewsType.tree && !docsPane?.list.filter) && !pagesHome
   const docTypes = (docsPane?.list.types ?? []).map(typeOf).filter((t): t is TypeDef => !!t && t.type === 'document')
   const docList = !!docsPane && !pagesHome && docTypes.length > 0 && !(docTypes.length === 1 && (docTypes[0].taxonomy || docTypes[0].tree) && !docsPane.list.filter)
   const atRoot = panes.length === 1 && last?.kind === 'list' && !rest.length && !data?.notFound && !pending
-  const plan = deskPlan({ calm, wide, atRoot, viewsList, docList, docOpen: !!openDocId, full: query.get('full') })
+  const plan = deskPlan({ wide, atRoot, viewsList, docList, docOpen: !!openDocId })
   const fullList = plan.wideList ? viewsType : undefined
-  const withView = (to: string) => (calm ? keepListParams(to, query) : viewParam ? `${to}${to.includes('?') ? '&' : '?'}view=${encodeURIComponent(viewParam)}` : to)
-  // TES-803 (Calm): with a document open, the list's crumb opens the list wide (keeping its view, search, filters and
-  // sort); the pane has no "Open full width" button. ⌘K offers the same while the list is beside the editor.
+  const withView = (to: string) => keepListParams(to, query)
+  // TES-803: with a document open, the list's crumb opens the list wide (keeping its view, search, filters and sort).
+  // ⌘K offers the same while the list is beside the editor.
   const wideHref = plan.wideCrumb && docsPane ? withView(href(docsPane.path)) : null
   // One palette group with the place's pin (the same source key merges them).
   useScreenActions('list-wide', wideHref && docsPane ? { kind: 'place', key: `place:${docsPane.path}`, title: docsPane.title, actions: [{ id: 'place.openWide', run: () => navigate(wideHref) }] } : null)
@@ -166,7 +160,7 @@ export function Desk() {
         badge: undefined,
         node: <div data-pane-index={columns.length} className="h-full"><StructurePane title={i === 0 ? pane.title || 'Content' : pane.title} icon={i === 0 ? undefined : pane.icon} items={pane.items} selectedId={selectedId}
           focused={!next && !pending} hrefFor={(it) => (it.opens === 'tool' ? p.to('plugins', it.plugin, it.tool) : href(pane.path, it.id))} typeIcon={(t) => typeIcon(typeOf(t))}
-          pinFor={calm ? (it) => (it.opens === 'tool' && it.plugin && it.tool ? pinTarget.tool(`${it.plugin}/${it.tool}`) : it.opens && it.opens !== 'link' && it.opens !== 'tool' ? pinTarget.place([...segsOf(pane.path), it.id]) : null) : undefined}
+          pinFor={(it) => (it.opens === 'tool' && it.plugin && it.tool ? pinTarget.tool(`${it.plugin}/${it.tool}`) : it.opens && it.opens !== 'link' && it.opens !== 'tool' ? pinTarget.place([...segsOf(pane.path), it.id]) : null)}
           backHref={i > 0 ? href(panes[i - 1].path) : undefined} editHref={i === 0 && p.can('admin') ? p.to('settings', 'structure') : undefined}
           problems={i === 0 && p.can('admin') ? data?.warnings?.filter((w) => !!w.code).length ?? 0 : 0}
           actions={i === 0 && p.can('content:write') ? <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Import documents" onClick={openItemsImport} data-testid="content-import-archive"><FileArchive /></Button></TooltipTrigger><TooltipContent>Import documents and media (an export archive)</TooltipContent></Tooltip> : undefined} /></div>,
@@ -182,7 +176,7 @@ export function Desk() {
           // 0.37 (K1): an unfiltered list of a tree type is its page tree.
           ? <Suspense fallback={<PaneSkeleton rows={8} />}><PageTree key={pane.path} typeDef={types[0]} selected={rest[0]} pane={{ title: pane.title, icon: pane.icon, hrefFor: (id) => href(pane.path, id), listHref: href(pane.path), backHref: href(panes[i - 1]?.path ?? '') }} /></Suspense>
           : types.length
-          ? <DocumentList key={pane.path} typeDef={types[0]} selected={rest[0]} pane={{ title: pane.title, icon: pane.icon, spec: pane.list, types, hrefFor: (id) => href(pane.path, id), backHref: href(panes[i - 1]?.path ?? ''), expandHref: calm ? undefined : `${href(pane.path)}?full=1` }} />
+          ? <DocumentList key={pane.path} typeDef={types[0]} selected={rest[0]} pane={{ title: pane.title, icon: pane.icon, spec: pane.list, types, hrefFor: (id) => href(pane.path, id), backHref: href(panes[i - 1]?.path ?? '') }} />
           : <EmptyState className="h-full" icon={FileStack} title="No document types to show">This list's types are not in the schema or not readable for you.</EmptyState>}</div>,
       })
     }
@@ -212,8 +206,7 @@ export function Desk() {
       node: (
         <Suspense fallback={<EditorSkeleton />}>
           <Database typeDef={fullList} title={docsPane.title || fullList.title || fullList.name} icon={docsPane.icon} crumbs={nav.crumbs ?? []} hrefFor={(id) => withView(href(docsPane.path, id))}
-            pane={{ filter: docsPane.list.filter, params: docsPane.list.params, siteTypes: docsPane.list.siteTypes ?? [], initialValues: docsPane.list.initialValues, ordering: docsPane.list.ordering }}
-            actions={calm ? undefined : <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" className="text-muted-foreground" asChild><Link to={withView(href(docsPane.path))} aria-label="Back to the pane" data-testid="database-collapse"><Minimize2 /></Link></Button></TooltipTrigger><TooltipContent>Back to the list pane</TooltipContent></Tooltip>} />
+            pane={{ filter: docsPane.list.filter, params: docsPane.list.params, siteTypes: docsPane.list.siteTypes ?? [], initialValues: docsPane.list.initialValues, ordering: docsPane.list.ordering }} />
         </Suspense>
       ),
     })
@@ -270,7 +263,7 @@ const writeCollapsed = (keys: Set<string>) => { try { sessionStorage.setItem(SES
  * mounted while it is a strip (its search and scroll survive), animates the widths and wires the collapse controls.
  */
 function PaneColumns({ columns, settled, fold, wideHref }: { columns: Column[]; settled: boolean; fold: ReadonlySet<string>
-  /** TES-803: the wide list's link, for the crumb of the list beside the open document (Calm). */
+  /** TES-803: the wide list's link, for the crumb of the list beside the open document. */
   wideHref: string | null }) {
   const ref = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)

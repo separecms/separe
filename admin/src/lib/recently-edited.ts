@@ -1,6 +1,6 @@
 // The newest edits of a project, one row per document (a draft over its published version counts once), of every type
 // the person reads. One query for the dashboard's Recently edited widget (screens/dashboard/project-widgets.tsx) and
-// the content root of the Calm look (TES-793, screens/desk/ContentRecent.tsx), with the same cache key.
+// the content root (TES-793, screens/desk/ContentRecent.tsx), with the same cache key.
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useProject } from '@/lib/project'

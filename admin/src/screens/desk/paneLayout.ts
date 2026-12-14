@@ -10,7 +10,7 @@
 //   than when it collapsed, so narrowing a list never re-opens an older pane under the cursor.
 // - 0.54 (TES-447): a flexible column with `focus` (a Notion-style pages home, which has its own sidebar) collapses
 //   every older pane to a strip, except the one the user expanded. Not remembered: leaving it restores the panes.
-// - TES-793 (the Calm look): `fold` panes (the structure left of a type list) fold into the breadcrumb instead: no pane
+// - TES-793: `fold` panes (the structure left of a type list) fold into the breadcrumb instead: no pane
 //   and no strip, so the editor or the wide list gets their room. A crumb opens one (`expanded`); a folded pane that
 //   does not fit then folds again rather than becoming a strip. Strips are left for the list next to the editor, and
 //   only when it does not fit.

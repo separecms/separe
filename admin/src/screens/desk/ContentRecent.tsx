@@ -1,4 +1,4 @@
-// TES-793: the content root's flexible column in the Calm look. Instead of "Select an item" it lists the documents
+// TES-793: the content root's flexible column. Instead of "Select an item" it lists the documents
 // edited last (the dashboard's Recently edited query, lib/recently-edited.ts) and says where else to start. A row opens
 // the document in its place in the structure (the desk turns /content/<type>/<id> into the structure path).
 import { Link } from 'react-router'

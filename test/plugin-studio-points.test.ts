@@ -48,12 +48,10 @@ test('TES-803: a document panel may give its own count (useBadge), typed in both
   for (const f of ['sdk/studio.d.ts', 'admin/src/components/plugins/types.ts']) assert.match(panel(read(f)), /useBadge\?\(props: DocumentBadgeProps\): DocumentBadgeDescription \| null/, f)
   // Optional: a panel without it keeps working (the first-party panels have none).
   assert.ok(!read('plugins/seo-insights/studio/index.js').includes('useBadge'))
-  // The Calm Document panels menu shows it beside the panel's item, inside a silent plugin boundary; Classic passes no props.
+  // The Document panels menu shows it beside the panel's item, inside a silent plugin boundary.
   const slots = read('admin/src/components/plugins/EditorSlots.tsx')
   assert.match(slots, /x\.useBadge && badgeProps && \(\s*<PluginBoundary [^>]*silent>\s*<PanelCount/)
   assert.match(read('admin/src/screens/editor/Editor.tsx'), /<PluginPanelItems [^>]*badgeProps=\{\{ id, type: typeDef\.name, typeDef, document: doc, locale: effLocale \}\}/)
-  const classic = slots.slice(slots.indexOf('export function PluginPanelButtons'), slots.indexOf('export function PluginPanelItems'))
-  assert.ok(classic.includes('<PluginPanelMenuItems') && !classic.includes('badgeProps'), 'Classic header buttons and the SEO menu show no count')
   assert.match(read('e2e/support/plugins/studio-points-example/studio/index.js'), /documentPanels: \[\{ name: 'words'[^\n]*useBadge:/)
   assert.match(read('docs/reference/plugin-api/studio.md'), /documentPanels: \[\{ name, title, icon\?, types\?, component, useBadge\? \}\]/)
 })

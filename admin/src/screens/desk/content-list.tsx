@@ -1,23 +1,59 @@
 // TES-794: the parts of a Content list that its two widths share: the desk pane (DocumentList.tsx) and the wide list
-// (screens/pages/Database.tsx). The sorts a list offers, the list's view in the URL (Calm) and, in the Calm look, its one
-// toolbar: the shared list header (components/app/list-header) with Search, Filter (TES-824: the filter bar's menu and
-// chips, like every other list: the language, the visibility, a date in the shared DateChoice and the view's filter
-// rows), Display (the sort, then the view's layout and properties), the count, Copy link to this view and ⋯ (How to
-// get, Select, Add view, CSV, Import). Classic keeps each width's own toolbar (ListFilter.tsx).
+// (screens/pages/Database.tsx). The sorts a list offers, the list's view in the URL and its one toolbar (TES-822: in
+// both looks): the shared list header (components/app/list-header) with Search, Filter (TES-824: the filter bar's menu
+// and chips, like every other list: the language, the visibility, a date in the shared DateChoice and the view's
+// filter rows), Display (the sort, then the view's layout and properties), the count, Copy link to this view and ⋯
+// (How to get, Select, Add view, CSV, Import).
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import type { TypeDef } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { readContentList, writeContentList, type ContentListUrl, type SortTerm } from '@/lib/content-calm'
+import { readContentList, writeContentList, type ContentListUrl, type SortTerm } from '@/lib/content-screens'
 import { ListHeader, type ListDim, type ListViewApi, type DimFilter } from '@/components/app/list-header'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { presetOf, sortPresets, type SortPreset } from '@/screens/pages/model'
 import { ViewSettingsBody, preloadViewToolbar } from '@/screens/pages/ViewToolbarLazy'
 import type { ViewState } from '@/screens/pages/viewState'
-import { describeDateFilter, formatDateFilter, type DateFieldOption } from '@/lib/datefilter'
-import { SortSelect, useListLocales, type ContentListFilters, type Visibility } from './ListFilter'
+import { describeDateFilter, formatDateFilter, type DateFieldOption, type DateFilter } from '@/lib/datefilter'
+import { useProject } from '@/lib/project'
+import { siteLocales } from '@/lib/sites'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { DateFilterFields } from './DateFilterMenu'
+
+export type Visibility = 'all' | 'public' | 'private'
+
+/** The languages a list can be narrowed to: the current site's, or the project's. */
+export function useListLocales() {
+  const p = useProject()
+  const site = p.sites.find((s) => s.id === p.site)
+  return siteLocales(p.locales, site)
+}
+
+/** The filters of a Content list, as the list header's filter bar shows them. */
+export interface ContentListFilters {
+  /** Set for types with document-level translations. */
+  language?: { value: string; onChange: (v: string) => void }
+  /** Set for types with per-document visibility. */
+  visibility?: { value: Visibility; onChange: (v: Visibility) => void }
+  /** Set for lists that can be narrowed by a date. */
+  date?: { value: DateFilter | null; options: DateFieldOption[]; onChange: (f: DateFilter | null) => void }
+  /** C14: the open view's property filters (the view's filter rows; they belong to the view, Save view keeps them). */
+  properties?: { count: number; render: (open: boolean) => ReactNode; /** Removes every row (the chip's ×). */ onClear?: () => void }
+}
+
+/** Sort by: one of the list's sorts, in the list's Display. */
+export function SortSelect({ value, sorts, onChange, id }: { value: string; sorts: { id: string; label: string }[]; onChange: (id: string) => void; id: string }) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="text-xs font-medium text-muted-foreground">Sort by</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id} className="h-8 w-full" data-testid={id}><SelectValue /></SelectTrigger>
+        <SelectContent>{sorts.map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}</SelectContent>
+      </Select>
+    </div>
+  )
+}
 
 /** Field names that hold a title (lib/preview.ts TITLE_FIELDS), for the "Title" sort. */
 const TITLE_FIELDS = ['title', 'name', 'label', 'heading', 'siteName', 'headline']
@@ -41,7 +77,7 @@ export function useSortPresets(typeDef: TypeDef, { viewsMode, dates, paneOrderin
   }), [typeDef, dates, viewsMode, JSON.stringify(paneOrdering)]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** TES-794: the list's search, language and visibility in the URL (Calm), with setters that keep the rest of the URL. */
+/** TES-794: the list's search, language and visibility in the URL, with setters that keep the rest of the URL. */
 export function useContentListUrl() {
   const [params, setParams] = useSearchParams()
   const v: ContentListUrl = useMemo(() => readContentList(params), [params])
@@ -77,7 +113,7 @@ export interface ContentListToolbarProps {
   className?: string
 }
 
-/** The Calm look's one toolbar of a Content list, in the pane and wide. */
+/** The one toolbar of a Content list, in the pane and wide. */
 export function ContentListToolbar({ compact = false, search, filters, sort, view, count, countShort, menu, clearAll, className }: ContentListToolbarProps) {
   const { dims, active, setDim, valueLabel } = useContentListDims(filters)
   const api: ListViewApi = { q: search?.value ?? '', dims: active, setQ: (q) => search?.onChange(q), setDim, clearAll }

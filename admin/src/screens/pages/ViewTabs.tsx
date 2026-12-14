@@ -17,7 +17,7 @@ import { openCsvImport } from '@/components/csv/store' // TES-489
 import { ActionItems } from '@/components/app/ActionItems'
 import { useScreenActions } from '@/lib/actions'
 import { usePinAction } from '@/lib/pins' // TES-779
-import { pinTarget } from '@/lib/calm-nav'
+import { pinTarget } from '@/lib/nav-rules'
 import { LAYOUTS, type ViewLayout } from './model'
 import type { ViewState } from './viewState'
 import { UnsavedItems } from './ViewNotices'
@@ -89,7 +89,7 @@ export function ViewTabs({ s, compact, after, menuAdd, invalid = false }: {
 }) {
   const p = useProject()
   const { views, view, draft, dirty, drafts, viewsQ, canSave, canKeep } = s
-  // TES-779: pin the open view to the calm sidebar, from its ⋯ and from ⌘K (lib/actions.ts `view.pin`).
+  // TES-779: pin the open view to the sidebar, from its ⋯ and from ⌘K (lib/actions.ts `view.pin`).
   const viewLabel = view ? `${s.typeDef.title ?? s.type} · ${view.name}` : ''
   const pin = usePinAction(p, 'view.pin', view ? pinTarget.view(s.type, view.id) : null, viewLabel)
   useScreenActions('view', pin ? { kind: 'place', key: `view:${s.type}`, title: viewLabel, actions: [pin] } : null)

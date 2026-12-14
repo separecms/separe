@@ -33,11 +33,10 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { EmptyState, ErrorState, StatusBadge, copy } from '@/components/app/common'
 import { ShortcutKeys } from '@/components/app/ShortcutKeys' // TES-786
 import { ActionItems } from '@/components/app/ActionItems' // TES-785
-import { useCalm } from '@/components/app/theme' // TES-792
-import { editorPanels, type PanelId } from '@/lib/content-calm'
+import { editorPanels, type PanelId } from '@/lib/content-screens'
 import { useScreenActions, type ScreenAction } from '@/lib/actions' // TES-785
 import { usePinAction } from '@/lib/pins' // TES-779
-import { pinTarget } from '@/lib/calm-nav'
+import { pinTarget } from '@/lib/nav-rules'
 import { confirmDialog } from '@/components/app/confirm'
 import { movedToTrash } from '@/lib/trash' // 0.40 (TES-387)
 import { DocumentAutomationDialog, DocumentAutomationItems, DocumentTasks, useDocumentAutomationDialog } from '@/components/automations/DocumentAutomations' // TES-281
@@ -66,7 +65,7 @@ import { PageMedia } from './PageMedia'
 import { ChildPages, useTreeTrail } from '@/components/tree/EditorTree' // 0.37 (K1): page trees
 import { deletePage } from '@/components/tree/actions'
 import { invalidatePageTree } from '@/components/tree/api'
-import { PluginDocumentActionItems, PluginDocumentBadges, PluginDocumentView, PluginPanelAside, PluginPanelButtons, PluginPanelItems, PluginViewTabs, VIEW_TAB, viewKey } from '@/components/plugins/EditorSlots' // WS-A; 0.30 badges, views
+import { PluginDocumentActionItems, PluginDocumentBadges, PluginDocumentView, PluginPanelAside, PluginPanelItems, PluginViewTabs, VIEW_TAB, viewKey } from '@/components/plugins/EditorSlots' // WS-A; 0.30 badges, views
 import { usePluginDocumentViews } from '@/components/plugins/PluginsProvider'
 import { isDocI18n, isPerSite, siteOfId } from '@/lib/sites'
 import { DocumentSiteLangControls, PreviewButton, hasSitesPicker, sitesLabel } from '@/components/i18n/EditorControls'
@@ -210,10 +209,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const jsonOpen = viewOpen === JSON_VIEW // 0.44 (TES-420): the built-in JSON tab
   const accessOpen = viewOpen === ACCESS_VIEW // TES-484: the built-in "How to get" tab
   const builtinOpen = jsonOpen || accessOpen
-  // TES-517 (A2): on a phone the header is one row. Release, validation, history and links are items of the document
-  // menu; their panels open from there, anchored under the header.
-  // TES-730: the same holds for an editor column under 35rem (a page next to its page tree on a small laptop), where
-  // the buttons used to wrap to a second row.
+  // TES-517 (A2), TES-730: on a phone, or in an editor column under 35rem (a page next to its page tree on a small
+  // laptop), the header keeps to one row: the presence avatars go compact. The panels open from the Document panels
+  // menu at every width (TES-792).
   const [column, setColumn] = useState<HTMLDivElement | null>(null)
   const [narrowColumn, setNarrowColumn] = useState(false)
   useEffect(() => {
@@ -223,7 +221,6 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     return () => ro.disconnect()
   }, [column])
   const phone = useMediaQuery('(max-width: 639px)') || narrowColumn
-  const calm = useCalm() // TES-792: the Calm header (lib/content-calm.ts editorPanels)
   const [releaseOpen, setReleaseOpen] = useState(false)
   const [refsOpen, setRefsOpen] = useState(false)
   const [sitesOpen, setSitesOpen] = useState(false) // TES-792: the sites picker, opened from the Document panels menu
@@ -756,8 +753,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
 
   // ---------------------------------------------------------------- TES-785: the document's actions
   // One list (lib/actions.ts) for the document menu and the ⌘K palette: the menu renders its groups, the palette lists
-  // what is not disabled first. On a phone the header's views are menu items; elsewhere they are header buttons and the
-  // palette alone lists them. Each keeps the permission check and confirm dialog it had.
+  // what is not disabled first. The header's panels are items of the Document panels menu (TES-792). Each keeps the
+  // permission check and confirm dialog it had.
   const isTemplateDoc = doc?._template === true // TES-482
   // TES-561: a preview link shows the draft to someone without an account (the preview_links module). Not for a version
   // in a release (the release is shared from its own page), a template, or a private type (records, never shared).
@@ -765,10 +762,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const menuTitle = doc ? docTitle(typeDef, doc, effLocale) : ''
   const docLink = `${window.location.origin}/admin${p.to('content', typeDef.name, baseId(id))}`
   const issueCount = errors.length + warnings.length
-  // TES-792: which panels keep a header button, which go into the Calm header's Document panels menu, which into the footer's ⋯.
+  // TES-792: which panels keep a header button and which go into the header's Document panels menu (lib/content-screens.ts).
   const inRelease = !!persp || (docRelQ.data?.releases ?? []).some((r) => r.release.state === 'active' || r.release.state === 'scheduled')
   const sitesPicker = hasSitesPicker(typeDef, p.sites)
-  const panels = editorPanels({ calm, phone, inRelease, issues: issueCount, sites: sitesPicker })
+  const panels = editorPanels({ inRelease, issues: issueCount, sites: sitesPicker })
   const inHeader = (x: PanelId) => panels.header.includes(x)
   const inspect: ScreenAction = { id: 'document.inspect', testId: 'inspect-item', run: () => setViewOpen(JSON_VIEW) }
   const viewList: ScreenAction[] = [
@@ -776,11 +773,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     { id: 'document.validation', icon: errors.length ? AlertCircle : Check, iconClassName: errors.length ? 'text-destructive' : undefined, meta: issueCount ? String(issueCount) : undefined, testId: 'menu-validation', afterMenu: true, run: () => { revealErrors(); setIssuesOpen(true) } },
     { id: 'document.history', testId: 'menu-history', run: openHistory },
     { id: 'document.references', meta: refCount ? String(refCount) : undefined, testId: 'menu-links', afterMenu: true, run: () => setRefsOpen(true) },
-    ...(phone && !calm ? [inspect] : []),
   ]
-  const viewActions = phone && !calm ? viewList : viewList.map((a) => ({ ...a, paletteOnly: true }))
+  const viewActions = viewList.map((a) => ({ ...a, paletteOnly: true }))
   const sitesAction: ScreenAction | null = sitesPicker && doc ? { id: 'document.sites', meta: sitesLabel(doc, p.sites), testId: 'menu-sites', afterMenu: true, run: () => setSitesOpen(true) } : null
-  /** The Calm Document panels menu's items, in editorPanels' order (the palette lists them from viewActions). */
+  /** The Document panels menu's items, in editorPanels' order (the palette lists them from viewActions). */
   const panelActions = (ids: PanelId[]): ScreenAction[] => ids.flatMap((x): ScreenAction[] => {
     const at = { history: 'document.history', references: 'document.references', validation: 'document.validation', release: 'document.addToRelease' } as const
     if (x in at) { const a = viewList.find((v) => v.id === at[x as keyof typeof at]); return a ? [x === 'validation' && !issueCount ? { ...a, meta: 'No issues' } : a] : [] }
@@ -794,14 +790,13 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     ...(scheduling ? [{ id: 'document.schedule', label: scheduleChip ? 'Reschedule…' : undefined, disabled: (!info?.draft && !info?.published) || !canPublish, testId: 'schedule-item', run: () => openSchedule(embargoAt) } satisfies ScreenAction] : []),
     { id: 'document.discard', disabled: !(info?.draft && info?.published) || !canWrite, run: discard },
   ]
-  // TES-779: pin the document to the calm sidebar (only in the calm look; not a version in a release).
+  // TES-779: pin the document to the sidebar (not a version in a release).
   const pinAction = usePinAction(p, 'document.pin', !versionMode && info ? pinTarget.doc(typeDef.name, id) : null, menuTitle)
   const documentActions: ScreenAction[] = [
     ...(pinAction ? [pinAction] : []),
     ...(!versionMode && !typeDef.singleton ? [{ id: 'document.duplicate', disabled: !canWrite, run: duplicate } satisfies ScreenAction] : []),
     ...(!versionMode && !isTemplateDoc && templatesFor(p, typeDef) ? [{ id: 'document.saveTemplate', disabled: !canWrite, testId: 'save-as-template', afterMenu: true, run: () => setSaveTemplateOpen(true) } satisfies ScreenAction] : []),
     ...(canSharePreview ? [{ id: 'document.sharePreview', disabled: !info?.draft && !info?.published, testId: 'share-preview', afterMenu: true, run: () => setSharePreviewOpen(true) } satisfies ScreenAction] : []),
-    ...(phone || calm ? [] : [inspect]),
     { id: 'document.export', testId: 'export-archive', run: async () => { await autosave.flush(); openItemsExport([id], { label: menuTitle ? `“${menuTitle}”` : 'this document', documents: true }) } },
     { id: 'document.copyLink', paletteOnly: true, run: () => void copy(docLink, 'Link copied') },
     { id: 'document.copyId', paletteOnly: true, run: () => void copy(baseId(id), 'Document ID copied') },
@@ -812,7 +807,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     ...(inheritsVisibility(typeDef) && info?.visibilitySource === 'explicit' ? [{ id: 'document.resetVisibility', disabled: !canPublish, testId: 'reset-visibility', run: () => changeVisibility(null) } satisfies ScreenAction] : []),
   ] : []
   const deleteActions: ScreenAction[] = versionMode ? [] : [{ id: 'document.delete', disabled: !canPublish, run: remove }]
-  useScreenActions('editor', info && doc ? { kind: 'document', key: baseId(id), title: menuTitle || 'Untitled', actions: [...publishingActions, ...viewActions, ...(calm ? [inspect, ...(sitesAction ? [sitesAction] : [])] : []), ...documentActions, ...visibilityActions, ...deleteActions] } : null)
+  useScreenActions('editor', info && doc ? { kind: 'document', key: baseId(id), title: menuTitle || 'Untitled', actions: [...publishingActions, ...viewActions, inspect, ...(sitesAction ? [sitesAction] : []), ...documentActions, ...visibilityActions, ...deleteActions] } : null)
 
   // ---------------------------------------------------------------- states
   const TypeIcon = typeIcon(typeDef)
@@ -850,7 +845,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const closeAndOpen = (e: Event) => { const open = afterMenu.current; if (open) { afterMenu.current = null; e.preventDefault(); open() } }
   const releasePicker = readOnlyView && !persp ? null : <ReleasePicker id={id} type={typeDef.name} release={persp} onRelease={switchPerspective} canWrite={canWrite} flush={autosave.flush} open={releaseOpen} onOpenChange={setReleaseOpen} published={info?.status === 'published'} />
   const issuesPopover = <IssuesPopover type={typeDef.name} open={issuesOpen} onOpenChange={(o) => { if (o) revealErrors(); setIssuesOpen(o) }} errors={errors} warnings={warnings} translation={translation} onJump={jumpTo} />
-  // The Document group, then the visibility and Delete (Classic: the footer's ⋯; TES-792 Calm: the header's menu, after the panels).
+  // The Document group, then the visibility and Delete (TES-792: the header's menu, after the panels).
   const documentMenu = <>
     <DropdownMenuLabel className={MENU_GROUP}>Document</DropdownMenuLabel>
     <ActionItems actions={documentActions} afterMenu={fromMenu} />
@@ -891,43 +886,38 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
             page={typeDef.singleton ? undefined : title || <span className="text-muted-foreground italic">Untitled</span>}
             after={<>{isTemplateDoc ? <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 text-xs font-medium text-primary" data-testid="template-badge"><LayoutTemplate className="size-3" aria-hidden />Template</span> : isPrivate(typeDef) ? <PrivateBadge /> : privateDoc && <PrivateBadge kind="document" />}<AiProvenanceBadge id={baseId(id)} ai={info.ai} canWrite={canWrite && !versionMode} onReviewed={reload} /><AgentRunChip id={baseId(id)} /><PluginDocumentBadges id={id} type={typeDef.name} typeDef={typeDef} document={doc} locale={effLocale} /></>} />
           <div className="flex min-w-0 shrink-0 items-center gap-0.5 sm:flex-wrap" data-testid="editor-toolbar">{/* TES-517: one row at 375 px */}
-            <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} parts={calm ? 'lang' : 'all'} />
+            <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} parts="lang" />
             {p.locales.length > 1 && !docI18n && localizable && <LocaleSwitcher value={effLocale} onChange={setLocale} info={{ ...info, validation: { ...info.validation, errors } }} />}
             {!readOnlyView && <AgentDocMenu typeDef={typeDef} openPanel={pluginPanel} onTogglePanel={setPluginPanel} />}{/* TES-335: AI panels live in this menu */}
             {/* The assistant opens from the top bar's Ask on every screen (the open document goes along); no second sparkle here. */}
-            {/* TES-517 (A2): on a phone these three have no button here (the document menu opens them); the triggers stay
-                as the panels' anchor at the header's edge, out of sight and out of the tab order. */}
-            {/* TES-792 (Calm): release and validation keep a button only while they have something to say; the rest of
-                the panels open from the Document panels menu, their triggers kept below as the popovers' anchor. */}
-            {calm && inHeader('release') && releasePicker}
-            {calm && inHeader('validation') && issuesPopover}
-            <span className={phone || calm ? 'pointer-events-none invisible absolute right-2 bottom-0 flex h-0 w-px justify-end overflow-hidden' : 'contents'} inert={phone || calm} data-testid="editor-header-panels" data-collapsed={phone || calm || undefined}>
-              {!(calm && inHeader('release')) && releasePicker}
-              {!(calm && inHeader('validation')) && issuesPopover}
-              {!phone && !calm && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="History" onClick={openHistory} data-testid="open-history"><History /></Button></TooltipTrigger><TooltipContent>History</TooltipContent></Tooltip>}
+            {/* TES-792: release and validation keep a button only while they have something to say; the rest of the panels
+                open from the Document panels menu, their triggers kept below as the popovers' anchor at the header's edge,
+                out of sight and out of the tab order. */}
+            {inHeader('release') && releasePicker}
+            {inHeader('validation') && issuesPopover}
+            <span className="pointer-events-none invisible absolute right-2 bottom-0 flex h-0 w-px justify-end overflow-hidden" inert data-testid="editor-header-panels" data-collapsed="">
+              {!inHeader('release') && releasePicker}
+              {!inHeader('validation') && issuesPopover}
               <ReferencedBy id={baseId(id)} ids={info.referencedBy} title={title} open={refsOpen} onOpenChange={setRefsOpen} />
-              {calm && <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} parts="sites" sites={{ open: sitesOpen, onOpenChange: setSitesOpen }} />}
+              <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} parts="sites" sites={{ open: sitesOpen, onOpenChange: setSitesOpen }} />
             </span>
             <PresenceAvatars others={presenceQ.others} label={fieldLabel} compact={phone} />{/* TES-434 */}
             {comments.on && <CommentsButton count={comments.openCount} open={comments.open} onToggle={() => comments.setOpen(!comments.open)} />}
-            {!calm && <PluginPanelButtons type={typeDef.name} open={pluginPanel} onToggle={setPluginPanel} />}
-            {calm && (
-              <DropdownMenu>
-                <Tooltip><TooltipTrigger asChild><DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label="Document panels and actions" data-testid="editor-panels-menu"><MoreHorizontal /></Button>
-                </DropdownMenuTrigger></TooltipTrigger><TooltipContent>Document panels and actions</TooltipContent></Tooltip>
-                <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-2rem)]" onCloseAutoFocus={closeAndOpen}>
-                  <DropdownMenuLabel className={MENU_GROUP}>Panels</DropdownMenuLabel>
-                  <ActionItems actions={panelActions(panels.menu.filter((x) => x !== 'plugins' && x !== 'sites' && x !== 'inspect'))} afterMenu={fromMenu} />
-                  {panels.menu.includes('plugins') && <PluginPanelItems type={typeDef.name} open={pluginPanel} onToggle={setPluginPanel} badgeProps={{ id, type: typeDef.name, typeDef, document: doc, locale: effLocale }} />}
-                  <ActionItems actions={panelActions(panels.menu.filter((x) => x === 'sites'))} afterMenu={fromMenu} />
-                  <DropdownMenuSeparator />
-                  <ActionItems actions={panelActions(['inspect'])} afterMenu={fromMenu} />
-                  <DropdownMenuSeparator />
-                  {documentMenu}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+            <DropdownMenu>
+              <Tooltip><TooltipTrigger asChild><DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="Document panels and actions" data-testid="editor-panels-menu"><MoreHorizontal /></Button>
+              </DropdownMenuTrigger></TooltipTrigger><TooltipContent>Document panels and actions</TooltipContent></Tooltip>
+              <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-2rem)]" onCloseAutoFocus={closeAndOpen}>
+                <DropdownMenuLabel className={MENU_GROUP}>Panels</DropdownMenuLabel>
+                <ActionItems actions={panelActions(panels.menu.filter((x) => x !== 'plugins' && x !== 'sites' && x !== 'inspect'))} afterMenu={fromMenu} />
+                {panels.menu.includes('plugins') && <PluginPanelItems type={typeDef.name} open={pluginPanel} onToggle={setPluginPanel} badgeProps={{ id, type: typeDef.name, typeDef, document: doc, locale: effLocale }} />}
+                <ActionItems actions={panelActions(panels.menu.filter((x) => x === 'sites'))} afterMenu={fromMenu} />
+                <DropdownMenuSeparator />
+                <ActionItems actions={panelActions(['inspect'])} afterMenu={fromMenu} />
+                <DropdownMenuSeparator />
+                {documentMenu}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
         <TypeLockNotice type={typeDef.name} title={typeDef.title} />{/* TES-684: a locked type's documents are read-only */}
@@ -1013,7 +1003,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           {!versionMode && dates.published && <PublishDateControl field={dates.published} value={doc?.[dates.published.name]} disabled={!canWrite || !!busy} onChange={(v) => onField(dates.published!.name, v)} />}
           <div className="ml-auto flex items-center">{/* stays at the right edge when a narrow footer wraps it to a second row */}
             <AssistantDockButton />
-            {versionMode ? <Button size="sm" variant="outline" className={calm ? undefined : 'rounded-r-none'} asChild><Link to={p.to('releases', persp!)}><Layers2 />Open release</Link></Button> : readOnlyView ? null : (
+            {versionMode ? <Button size="sm" variant="outline" asChild><Link to={p.to('releases', persp!)}><Layers2 />Open release</Link></Button> : readOnlyView ? null : (
             <Tooltip>
               <TooltipTrigger asChild>
                 <span tabIndex={publishBlock ? 0 : -1} className="rounded-l-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
@@ -1026,26 +1016,14 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
               <TooltipContent className="max-w-64">{publishBlock || <span className="flex items-center gap-2">{scheduleAt ? `Publish ${formatInZone(scheduleAt)}` : minorChange && dates.updated ? 'Publish as a minor change (the updated date stays)' : 'Publish changes'} <ShortcutKeys id="editor.publish" /></span>}</TooltipContent>
             </Tooltip>
             )}
-            {!(calm && versionMode) && <DropdownMenu>
-              {/* TES-748: the Studio's overflow affordance (⋯), as everywhere else; on a phone it also holds the header's views.
-                  TES-792 (Calm): the publishing actions only; the document's own are in the header's menu. */}
+            {!versionMode && <DropdownMenu>
+              {/* TES-748: the Studio's overflow affordance (⋯), as everywhere else. TES-792: the publishing actions only;
+                  the document's own are in the header's menu. */}
               <DropdownMenuTrigger asChild><Button size="icon-sm" variant={publishIdle || versionMode || readOnlyView ? 'outline' : 'default'} className={cn(readOnlyView ? undefined : 'rounded-l-none', readOnlyView ? undefined : publishIdle || versionMode ? '-ml-px' : 'border-l border-primary-foreground/20')} aria-label="More document actions" title="More document actions" disabled={!!busy} data-testid="publish-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" side="top" className="w-60" onCloseAutoFocus={closeAndOpen}>
-                {/* TES-517 (A2): on a phone the header's release, validation, history and links are here, first (History is not
-                    repeated on wider screens, where it is a button of the header). TES-748: in labelled groups, the views apart
-                    from the publishing actions, and Delete last on its own. */}
-                {phone && !calm && <>
-                  <DropdownMenuLabel className={MENU_GROUP}>View</DropdownMenuLabel>
-                  <ActionItems actions={viewActions} afterMenu={fromMenu} />
-                  <DropdownMenuSeparator />
-                </>}
-                {!versionMode && <>
-                  <DropdownMenuLabel className={MENU_GROUP}>Publishing</DropdownMenuLabel>
-                  <ActionItems actions={publishingActions} afterMenu={fromMenu} />
-                  {dates.updated && <DropdownMenuCheckboxItem checked={minorChange} onCheckedChange={(v) => setMinorChange(v === true)} onSelect={(e) => e.preventDefault()} disabled={!canPublish || !!scheduleAt} data-testid="minor-change">Minor change (keep the updated date)</DropdownMenuCheckboxItem>}
-                  {!calm && <DropdownMenuSeparator />}
-                </>}
-                {!calm && documentMenu}
+                <DropdownMenuLabel className={MENU_GROUP}>Publishing</DropdownMenuLabel>
+                <ActionItems actions={publishingActions} afterMenu={fromMenu} />
+                {dates.updated && <DropdownMenuCheckboxItem checked={minorChange} onCheckedChange={(v) => setMinorChange(v === true)} onSelect={(e) => e.preventDefault()} disabled={!canPublish || !!scheduleAt} data-testid="minor-change">Minor change (keep the updated date)</DropdownMenuCheckboxItem>}
               </DropdownMenuContent>
             </DropdownMenu>}
           </div>

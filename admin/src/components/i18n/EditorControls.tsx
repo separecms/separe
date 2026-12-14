@@ -40,7 +40,7 @@ export function sitesLabel(doc: Record<string, any>, sites: { id: string; name: 
 }
 
 /**
- * The sites picker and the language menu. TES-792 (the Calm look): the editor shows them apart (`parts`): the language
+ * The sites picker and the language menu. TES-792: the editor shows them apart (`parts`): the language
  * stays a button, the sites picker opens from the Document panels menu (`sites`: its open state; the trigger stays as
  * the popover's anchor).
  */

@@ -4,9 +4,9 @@
 // "…" menu, and the parent (the document type in Presentation) stays and truncates. Every crumb has a tooltip.
 // `after` (plugin badges) sits at the end of the trail line, so the title keeps its whole line; without a trail it
 // follows the title.
-// TES-793 (the Calm look): a crumb whose structure pane is folded into the breadcrumb shows that pane instead of
-// leaving the editor (StructureCrumb; the desk's DeskStructureCtx says which crumbs fold). Classic has no folded panes.
-// TES-803: the crumb of the list beside the document opens that list wide, as the pane's "Open full width" does in Classic.
+// TES-793: a crumb whose structure pane is folded into the breadcrumb shows that pane instead of leaving the editor
+// (StructureCrumb; the desk's DeskStructureCtx says which crumbs fold). TES-803: the crumb of the list beside the
+// document opens that list wide.
 import { Fragment, type ComponentType, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Maximize2 } from 'lucide-react'

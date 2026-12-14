@@ -3,9 +3,9 @@
 // none), the open view (`?view=` in the URL), its unsaved definition and the actions on views. Saving a default view,
 // or adding a shared view while only the defaults exist, stores the defaults too, so no tab disappears.
 // TES-487: personal views (only their owner sees them; content:read is enough) come after the shared ones.
-// TES-794 (the Calm look, `url`): the open view's unsaved filters and sort live in the URL (`filter`, `sort`; the view
-// definition's names, lib/content-calm.ts), so a reload or a copied link shows the same view; the rest of an unsaved
-// change (layout, columns) stays in memory as in Classic.
+// TES-794: the open view's unsaved filters and sort live in the URL (`filter`, `sort`; the view definition's names,
+// lib/content-screens.ts), so a reload or a copied link shows the same view; the rest of an unsaved change (layout,
+// columns) stays in memory. A fixed view (a linked view in a page) leaves the URL alone.
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -22,7 +22,7 @@ import { downloadCsv } from '@/components/csv/store' // TES-489
 import { defOf, invalidateRows, linkedViewKey, newViewId, sameDef, savedIdOf, useDatabaseHeader, useViews, viewsApi, viewsKey, type ViewDef } from './api'
 import { columnsOf, fieldsForLayouts, viewFields } from './fields'
 import { LAYOUTS, newPageValues, type ViewFilter, type ViewLayout } from './model'
-import { parseFilter, parseSort, writeContentList } from '@/lib/content-calm'
+import { parseFilter, parseSort, writeContentList } from '@/lib/content-screens'
 
 export interface ViewStateOptions {
   /**
@@ -40,8 +40,6 @@ export interface ViewStateOptions {
    */
   fixedView?: DocumentView
   readOnly?: boolean
-  /** TES-794: keep the open view's unsaved filters and sort in the URL. */
-  url?: boolean
 }
 
 export type ViewState = ReturnType<typeof useViewState>
@@ -61,7 +59,7 @@ export function useViewState(typeDef: TypeDef, opts: ViewStateOptions = {}) {
   const [params, setParams] = useSearchParams()
   const wanted = params.get('view')
   const view = opts.fixedView ?? views.find((v) => v.id === wanted) ?? views[0]
-  const url = !!opts.url && !opts.fixedView
+  const url = !opts.fixedView
   /** TES-794: the URL's filters and sort belong to the open view; another view starts from its own. */
   const dropUrl = (n: URLSearchParams) => (url ? writeContentList(n, { filter: null, sort: null }) : n)
   const select = (id: string) => setParams((cur) => { const n = dropUrl(new URLSearchParams(cur)); n.set('view', id); return n }, { replace: true })

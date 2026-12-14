@@ -46,7 +46,7 @@ export type TypesFilter = string[] | ((typeDef: TypeDef, ctx: { options: Record<
 export interface DocumentPanelProps { id: string; document: Record<string, any>; typeDef: TypeDef; locale: string }
 export interface DocumentPanel {
   name: string; title: string; icon?: string | ComponentType<{ className?: string }>; types?: TypesFilter; component: ComponentType<DocumentPanelProps>
-  /** TES-803: a count beside the panel's item in the Document panels menu (the Calm look), a hook like `DocumentBadge.useBadge` (null shows nothing). */
+  /** TES-803: a count beside the panel's item in the editor's Document panels menu, a hook like `DocumentBadge.useBadge` (null shows nothing). */
   useBadge?(props: DocumentBadgeProps): DocumentBadgeDescription | null
 }
 

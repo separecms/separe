@@ -35,16 +35,14 @@ describe('the Studio side', () => {
     assert.deepEqual(TOUR_STEPS.map((s) => s.id), ['projects', 'content', 'ask', 'tasks', 'help'])
     const all = resolveTour(TOUR_STEPS, () => true)
     assert.equal(all.length, 5)
-    assert.deepEqual(all.map((s) => s.anchor), ['project-switcher', 'nav-content', 'ask', 'nav-tasks', 'help'])
+    assert.deepEqual(all.map((s) => s.anchor), ['project-switcher', 'nav-content', 'ask', 'nav-tasks', 'account'])
     for (const s of all) assert.ok(s.body.length > 10 && !/\.\s+\S/.test(s.body.trim()), `one sentence: ${s.body}`)
-    // Classic with nothing waiting and the AI module off: Tasks falls back to Search, Ask is left out.
-    const quiet = resolveTour(TOUR_STEPS, (a) => ['project-switcher', 'nav-content', 'search', 'help'].includes(a))
-    assert.deepEqual(quiet.map((s) => `${s.id}@${s.anchor}`), ['projects@project-switcher', 'content@nav-content', 'tasks@search', 'help@help'])
+    // Nothing waiting and the AI module off: Tasks falls back to Search, Ask is left out.
+    const quiet = resolveTour(TOUR_STEPS, (a) => ['project-switcher', 'nav-content', 'search', 'account'].includes(a))
+    assert.deepEqual(quiet.map((s) => `${s.id}@${s.anchor}`), ['projects@project-switcher', 'content@nav-content', 'tasks@search', 'help@account'])
     assert.match(quiet[2].body, /Search/)
-    // Calm: Help is in the account menu.
-    const calm = resolveTour(TOUR_STEPS, (a) => a === 'account')
-    assert.deepEqual(calm.map((s) => s.anchor), ['account'])
-    assert.match(calm[0].body, /menu/)
+    // Help is in the account menu (TES-822: the top bar has no Help button).
+    assert.match(quiet[3].body, /menu/)
     // A collapsed or narrow window: nothing to show.
     assert.deepEqual(resolveTour(TOUR_STEPS, () => false), [])
   })

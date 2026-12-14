@@ -73,7 +73,7 @@ export function RecentlyEditedWidget({ settings }: Settings) {
   const p = useProject()
   const only = Array.isArray(settings?.types) && settings.types.length ? new Set(settings.types as string[]) : null // TES-725: the placed widget's types
   const RECENT = typeof settings?.limit === 'number' ? settings.limit : 8
-  const { q, types, recent } = useRecentlyEdited(RECENT, only) // lib/recently-edited.ts: shared with the calm content root (TES-793)
+  const { q, types, recent } = useRecentlyEdited(RECENT, only) // lib/recently-edited.ts: shared with the content root (TES-793)
   const empty = !types.length
     ? <EmptyState className="py-2" title="No content types yet" action={p.can('admin') && <Button size="sm" asChild><Link to={p.to('schema')}><Plus />Add a content type</Link></Button>}>{p.can('admin') ? 'Describe what editors fill in: pages, posts, products. An agent can do it for you too.' : 'An admin defines the content types first.'}</EmptyState>
     : !recent.length ? <EmptyState className="py-2" title="Nothing edited yet" action={<Button size="sm" variant="outline" asChild><Link to={p.to('content')}>Open content</Link></Button>}>New and changed documents show up here.</EmptyState>
