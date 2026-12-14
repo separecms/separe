@@ -27,6 +27,7 @@ import type {
   Automation, AutomationDefinition, AutomationService, DryRunInput, Run, RunInput, RunStatus, StepRun, StepTypeMeta, TriggerTypeMeta, ValidationIssue, ValidationResult,
 } from './definition/types.ts'
 import { stepTypes, triggerTypes, validateDefinition } from './meta.ts'
+import { diffDefinitions } from './definition/diff.ts' // TES-774
 import { AutomationStore, TERMINAL, type AutomationRow, type PausedState, type RunRow, type TaskRow, type RunSort } from './store.ts'
 import { AutomationEngine, compile, framesFor, initialState, limits } from './engine.ts'
 import { TriggerDispatcher } from './triggers.ts'
@@ -342,7 +343,7 @@ export class AutomationServiceImpl implements AutomationService {
     return (def.steps ?? []).some((s) => !s.disabled && (meta.get(s.type)?.sideEffect === 'external' || DESTRUCTIVE.has(s.type)))
   }
 
-  save(ctx: unknown, def: AutomationDefinition, opts: { dryRun?: boolean; ifVersion?: number } = {}): Automation {
+  save(ctx: unknown, def: AutomationDefinition, opts: { dryRun?: boolean; ifVersion?: number; note?: string } = {}): Automation {
     const { project, access } = this.#ctx(ctx)
     this.#need(access, 'automations:write')
     assertWritable(this.app.admin, project.id)
@@ -364,11 +365,11 @@ export class AutomationServiceImpl implements AutomationService {
     this.store.transaction(() => {
       if (!existing) this.store.insertAutomation({ projectId: project.id, id: def.id, title: def.title, createdBy: access.author })
       const version = (existing?.draftVersion ?? 0) + 1
-      this.store.insertVersion(project.id, def.id, version, def, access.author)
+      this.store.insertVersion(project.id, def.id, version, def, access.author, opts.note ?? null)
       this.store.updateAutomation(project.id, def.id, { draftVersion: version, title: def.title })
     })
     const row = this.store.automation(project.id, def.id)!
-    this.#audit(access, project, 'automation.saved', def.id, { version: row.draftVersion, title: def.title })
+    this.#audit(access, project, 'automation.saved', def.id, { version: row.draftVersion, title: def.title, ...(opts.note ? { note: opts.note } : {}) })
     return this.#automation(project, row)
   }
 
@@ -551,6 +552,53 @@ export class AutomationServiceImpl implements AutomationService {
     return this.store.versions(project.id, row.id)
   }
 
+  /** A version by number, or 'draft' / 'active' (TES-774). */
+  #versionRef(project: Project, row: AutomationRow, ref: number | string | undefined, fallback: number | null): number | null {
+    if (ref === undefined || ref === null || ref === '') return fallback
+    if (ref === 'draft') return row.draftVersion
+    if (ref === 'active') {
+      if (row.activeVersion === null) throw new SepareError(409, 'no_active_version', `Automation ${row.id} has never been enabled`, { hint: 'Compare with the draft, or with a version number' })
+      return row.activeVersion
+    }
+    const n = Number(ref)
+    if (!Number.isInteger(n) || n < 1) throw badRequest('A version is a positive number, "draft" or "active"')
+    return n
+  }
+
+  /**
+   * TES-774: what changed between two saved versions, readable: the trigger, each step (added, removed, changed, with
+   * the fields), the order and the settings. `to` defaults to the draft, `from` to the version before `to`.
+   */
+  diff(ctx: unknown, id: string, refs: { from?: number | string; to?: number | string } = {}) {
+    const { project, access } = this.#ctx(ctx)
+    this.#need(access, 'automations:read')
+    const row = this.#row(project, id)
+    const to = this.#versionRef(project, row, refs.to, row.draftVersion)!
+    const from = this.#versionRef(project, row, refs.from, to > 1 ? to - 1 : null)
+    const after = this.#def(row, to)
+    const before = from === null ? null : this.#def(row, from)
+    return { id: row.id, from, to, ...diffDefinitions(before, after) }
+  }
+
+  /**
+   * TES-774: roll back: save the definition of an earlier version as a new draft version (noted "Restored from version
+   * n"); the history keeps every version. It does not enable it: set_automation_enabled (PATCH) does, with its checks.
+   * dryRun answers what would change against the current draft. Restoring what the draft is already changes nothing.
+   */
+  restore(ctx: unknown, id: string, version: number, opts: { dryRun?: boolean; ifVersion?: number } = {}) {
+    const { project, access } = this.#ctx(ctx)
+    this.#need(access, 'automations:write')
+    assertWritable(this.app.admin, project.id)
+    const row = this.#row(project, id)
+    const old = this.#def(row, version)
+    const diff = diffDefinitions(this.#def(row, row.draftVersion), old)
+    if (opts.dryRun) return { dryRun: true, restored: false, from: version, draftVersion: row.draftVersion, ...diff }
+    if (!diff.changes.length && stableStringify(old) === stableStringify(this.#def(row, row.draftVersion))) return { restored: false, from: version, automation: this.#automation(project, row), ...diff }
+    const saved = this.save(ctx, old, { ifVersion: opts.ifVersion ?? row.draftVersion, note: `Restored from version ${version}` })
+    this.#audit(access, project, 'automation.version_restored', row.id, { from: version, version: saved.draftVersion, title: saved.title })
+    return { restored: true, from: version, automation: saved, ...diff }
+  }
+
   // ---------------------------------------------------------------- runs
   /** $trigger for a dry run or a manual run on a document: the document as the trigger type describes it. */
   #documentScope(project: Project, access: Access, def: AutomationDefinition, documentId: string): { scope: Record<string, unknown>; doc: Doc } {
@@ -710,10 +758,19 @@ export class AutomationServiceImpl implements AutomationService {
       stepId: s.stepId, type: s.type, status: s.status, attempt: s.attempt, input: s.input ?? undefined, output: s.output ?? undefined, error: s.error ? { code: s.error.code, message: s.error.message, ...(s.error.hint ? { hint: s.error.hint } : {}) } : null,
       ...(s.iteration ? { iteration: Number(s.iteration.split('.').pop()), iterationPath: s.iteration } : {}), ...(s.startedAt ? { startedAt: s.startedAt } : {}), ...(s.finishedAt ? { finishedAt: s.finishedAt } : {}),
       ...(s.durationMs !== null ? { durationMs: s.durationMs } : {}), ...(s.dryRun ? { dryRun: s.dryRun } : {}),
-    })), redactorFor(this.app, project, access))
+      // TES-774: retries and fallbacks are visible: the earlier attempts, a scheduled retry, the onError that handled it.
+      ...(s.detail?.attempts?.length ? { retries: s.detail.attempts } : {}), ...(s.detail?.retry && s.status === 'failed' ? { retry: s.detail.retry } : {}),
+      ...(s.detail?.fallback ? { fallback: s.detail.fallback } : {}),
+    })), redactorFor(this.app, project, access), true)
   }
 
-  #run(r: RunRow, steps: StepRun[], redact: (v: unknown) => unknown): Run {
+  #run(r: RunRow, steps: StepRun[], redact: (v: unknown) => unknown, full = false): Run {
+    // TES-774: a waitFor step's wait, for one run: the event, its filter and the events whose filter was false.
+    let event: NonNullable<Run['waiting']>['event']
+    if (full && r.waiting?.kind === 'event' && r.waiting.waitId) {
+      const w = this.store.wait(r.waiting.waitId)
+      if (w) event = { type: w.eventType, filter: w.spec.filter ?? null, misses: w.misses ? redact(w.misses) as never : null }
+    }
     // TES-589: a dry run adds up what its mocked AI steps would cost.
     const estimates = r.dryRun ? steps.map((s) => (s.output as { estimate?: AiEstimate } | undefined)?.estimate).filter((e): e is AiEstimate => !!e && typeof e === 'object' && 'priced' in e) : []
     return {
@@ -722,7 +779,7 @@ export class AutomationServiceImpl implements AutomationService {
       id: r.id, automationId: r.automationId, version: r.version, projectId: r.projectId, status: r.status, dryRun: r.dryRun,
       trigger: { type: r.triggerType as Run['trigger']['type'], summary: r.triggerSummary, ...(r.documentId ? { documentId: r.documentId } : {}) },
       scope: redact(r.scope), steps: steps.map((s) => ({ ...s, input: redact(s.input), output: redact(s.output) })) as StepRun[],
-      error: r.error, waiting: r.waiting ? (({ waitId: _w, ...w }) => w)(r.waiting) : null, depth: r.depth, startedAt: r.startedAt, ...(r.finishedAt ? { finishedAt: r.finishedAt } : {}),
+      error: r.error, waiting: r.waiting ? { ...(({ waitId: _w, ...w }) => w)(r.waiting), ...(event ? { event } : {}) } : null, depth: r.depth, startedAt: r.startedAt, ...(r.finishedAt ? { finishedAt: r.finishedAt } : {}),
     }
   }
 

@@ -22,12 +22,15 @@ import { RUN_SORTS } from '../../automations/store.ts'
 import type { AutomationDefinition, AutomationService, DryRunInput, RunInput, RunStatus } from '../../automations/definition/types.ts'
 import { automations } from '../../automations/service.ts'
 import { triggerTypes } from '../../automations/definition/registry.ts'
-import { definitionSchema, LIMITS } from '../../automations/definition/schema.ts'
+import { definitionSchema, LIMITS, AUTOMATION_ID as AUTOMATION_ID_RE } from '../../automations/definition/schema.ts'
+
+const AUTOMATION_ID = new RegExp(AUTOMATION_ID_RE)
 import { validateDefinition } from '../../automations/definition/validate.ts'
 import { stepTypesFor } from '../../automations/plugin-steps.ts' // WS-K (0.10)
 import { type Env, type Http, type Helpers } from './shared.ts'
 import { isObj } from '../../lib/json.ts'
 import { moduleEnabled } from '../../modules.ts' // 0.54: the forms module hides form triggers
+import { AUTOMATION_RECIPES, installAndTest, recipeView } from '../../ai/recipes.ts' // TES-774: templates are recipes
 
 const RUN_STATUSES: RunStatus[] = ['queued', 'running', 'waiting', 'succeeded', 'failed', 'cancelled', 'timed_out']
 
@@ -168,6 +171,29 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
   })
   allowWhilePaused(r, 'POST', '/automations/dry-run') // TES-460: answers while saving is paused
 
+  // ---------------------------------------------------------------- templates (TES-774: recipes that make an automation)
+  r.get('/automations/templates', (c) => {
+    const ctx = ctxFor(c, 'automations:read')
+    return c.json({ templates: AUTOMATION_RECIPES.map((t) => recipeView(app, ctx.project.id, t, ctx.access)) })
+  })
+  // { params?, id?, title?, dryRun?, test? }: dryRun previews (the definition, its validation, a test run with test); without it the
+  // automation is saved as a draft (off). A recipe with agents also installs them (project admin).
+  r.post('/automations/templates/:tid', async (c) => {
+    const ctx = ctxFor(c, 'automations:write')
+    const b = await body(c)
+    const o = isObj(b) ? b : {}
+    const unknown = Object.keys(o).filter((k) => !['params', 'id', 'title', 'dryRun', 'test'].includes(k))
+    if (unknown.length) throw badRequest(`Unknown field: ${unknown.join(', ')}`, { known: ['params', 'id', 'title', 'dryRun', 'test'] })
+    if (o.params !== undefined && !isObj(o.params)) throw badRequest('params must be an object of the template\'s parameters')
+    if (o.id !== undefined && (typeof o.id !== 'string' || !AUTOMATION_ID.test(o.id))) throw badRequest('id must be lower case letters, digits and dashes (at most 64)')
+    if (o.title !== undefined && typeof o.title !== 'string') throw badRequest('title must be a string')
+    if (o.test !== undefined && !isObj(o.test)) throw badRequest('test must be { documentId?, sample?, input? }')
+    const dryRun = o.dryRun === true || h.bool(c.req.query('dryRun'))
+    const test = isObj(o.test) ? dryRunInput(c, ctx.access, { ...o.test, perform: undefined }) : undefined
+    const out = await installAndTest(app, ctx.access, c.req.param('tid'), { dryRun, ...(isObj(o.params) ? { params: o.params } : {}), ...(typeof o.id === 'string' ? { id: o.id } : {}), ...(typeof o.title === 'string' ? { title: o.title } : {}), ...(test ? { test } : {}) })
+    return c.json(out, dryRun ? 200 : 201)
+  })
+
   // ---------------------------------------------------------------- definitions
   r.get('/automations', (c) => c.json({ automations: service(app).list(ctxFor(c, 'automations:read')) }))
   r.get('/automations/:id', (c) => c.json(service(app).get(ctxFor(c, 'automations:read'), c.req.param('id'))))
@@ -219,6 +245,19 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
   })
   r.delete('/automations/:id/hook-secret', (c) => c.json({ signing: service(app).setHookSecret(ctxFor(c, 'automations:write'), c.req.param('id'), { clear: true }) }))
   r.get('/automations/:id/versions', (c) => c.json({ versions: service(app).versions(ctxFor(c, 'automations:read'), c.req.param('id')) }))
+  // TES-774: a readable diff of two versions (?from=&to=: a number, draft or active; default the draft and the version before it).
+  r.get('/automations/:id/diff', (c) => c.json(service(app).diff(ctxFor(c, 'automations:read'), c.req.param('id'), { from: c.req.query('from') || undefined, to: c.req.query('to') || undefined })))
+  // TES-774: roll back: the version's definition becomes a new draft version ({ dryRun?, ifVersion? }); enabling stays PATCH.
+  r.post('/automations/:id/versions/:version/restore', async (c) => {
+    const ctx = ctxFor(c, 'automations:write')
+    const b = await body(c)
+    const o = isObj(b) ? b : {}
+    const version = Number(c.req.param('version'))
+    if (!Number.isInteger(version) || version < 1) throw badRequest('version must be a positive integer', undefined, 'GET …/automations/<id>/versions lists the saved versions')
+    if (o.ifVersion !== undefined && (!Number.isInteger(o.ifVersion) || (o.ifVersion as number) < 0)) throw badRequest('ifVersion must be a non-negative integer (the draftVersion you last read)')
+    const dryRun = o.dryRun === true || h.bool(c.req.query('dryRun'))
+    return c.json(service(app).restore(ctx, c.req.param('id'), version, { dryRun, ...(o.ifVersion !== undefined ? { ifVersion: o.ifVersion as number } : {}) }))
+  })
   r.post('/automations/:id/run', async (c) => {
     const ctx = ctxFor(c, 'automations:run')
     const b = await body(c)

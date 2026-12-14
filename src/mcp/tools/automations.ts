@@ -25,8 +25,8 @@ const FORMAT = [
   'set: every key of with becomes $vars.<key>. forEach: $item and $index inside the body; with.concurrency (1-10) runs items side by side.',
   'parallel: branches is a list of step-id lists that run at the same time; their outputs are available after the parallel step, not in sibling branches.',
   'approval waits for a person (a task in Tasks; branch on $steps.<id>.decision == "approved"); waitFor waits for an event ($event in its filter) with a timeout. Both wait durably.',
-  'Workflow: upsert_automation { dryRun: true } (validation) → test_automation on a real document or submission → upsert_automation (draft) → set_automation_enabled { enabled: true }.',
-  'Debugging: get_automation_run (if/filter outputs: explain), retry_automation_run { fromStep }.',
+  'Workflow: upsert_automation { dryRun: true } (validation) → test_automation on a real document or submission → upsert_automation (draft) → set_automation_enabled { enabled: true }. Or start from list_automation_templates.',
+  'Debugging: get_automation_run (if/filter: explain; waitFor: why; steps: retries, fallback), retry_automation_run { fromStep }.',
   'Without a tool (call_api): DELETE /v1/projects/<project>/automations/<id>; secrets PUT|DELETE …/automation-secrets/<NAME> { value, hosts? }; alerts GET …/automation-alerts, POST …/automation-alerts/<id>/acknowledge.',
 ].join('\n')
 
@@ -98,6 +98,23 @@ registerToolProvider((tc: ToolContext): Tool[] => {
         return { ...automation, versions: v.versions }
       },
     },
+    // TES-774: templates (recipes that make an automation), readable version diffs and rollback.
+    t({ name: 'list_automation_templates', toolset: 'automations', title: 'List automation templates', group: 'automations.read', module: 'automations', perm: 'automations:read', ann: 'read',
+      description: 'Ready automations (notify on publish, approve before publishing, unpublish after a date, weekly digest, translate on a flag, form emails and reminders, an AI team), each with its steps and params with this project\'s options and defaults. Use one close to the request with create_automation_from_template.',
+      call: (_a, pid) => ({ method: 'GET', path: `${base(pid)}/automations/templates` }) }),
+    t({ name: 'create_automation_from_template', toolset: 'automations', egress: true, untrustedOutput: true, title: 'Create automation from template', group: 'automations.write', module: 'automations', perm: 'automations:write', ann: 'update',
+      description: 'Build an automation from a template and its params (omitted: the defaults). dryRun: true saves nothing and returns the definition and validation; test ({} = the newest matching document, or documentId | sample | input) adds a dry run. Without dryRun: a draft, off (id: the template\'s or a free one). 422 invalid_template_params names each bad param. Enable later with set_automation_enabled.',
+      props: { template: str('Template id'), params: objectArg('The template\'s params'), id: str('Automation id'), title: str('Title'),
+        test: objectArg('Dry-run it: {} | { documentId } | { sample } | { input }'), dryRun: toolHelpers.dryRun }, required: ['template'],
+      call: (a, pid) => ({ method: 'POST', path: `${base(pid)}/automations/templates/${enc(a.template)}`, body: { ...(a.params ? { params: a.params } : {}), ...(a.id ? { id: a.id } : {}), ...(a.title ? { title: a.title } : {}), ...(a.test ? { test: a.test } : {}), ...(a.dryRun ? { dryRun: true } : {}) } }) }),
+    t({ name: 'get_automation_version_diff', toolset: 'automations', title: 'Get automation version diff', group: 'automations.read', module: 'automations', perm: 'automations:read', ann: 'read',
+      description: 'What changed between two versions, in words: trigger, steps added, removed or changed (fields before and after), order, settings, and a summary line. Default: the draft against the version before it.',
+      props: { id, fromVersion: str('Version number, "draft" or "active"'), toVersion: str('Version number, "draft" or "active"') }, required: ['id'],
+      call: (a, pid) => ({ method: 'GET', path: `${base(pid)}/automations/${enc(a.id)}/diff`, query: { from: a.fromVersion === undefined ? undefined : String(a.fromVersion), to: a.toVersion === undefined ? undefined : String(a.toVersion) } }) }),
+    t({ name: 'restore_automation_version', toolset: 'automations', title: 'Restore automation version', group: 'automations.write', module: 'automations', perm: 'automations:write', ann: 'update',
+      description: 'Roll back: an earlier version becomes a new draft version (every version stays); the active one runs until set_automation_enabled. dryRun: true shows the changes first. ifVersion: the draftVersion you read.',
+      props: { id, version: int('The version to restore', { minimum: 1 }), ifVersion: int('The current draftVersion', { minimum: 0 }), dryRun: toolHelpers.dryRun }, required: ['id', 'version'],
+      call: (a, pid) => ({ method: 'POST', path: `${base(pid)}/automations/${enc(a.id)}/versions/${enc(String(a.version))}/restore`, body: { ...(a.dryRun ? { dryRun: true } : {}), ...(a.ifVersion !== undefined ? { ifVersion: a.ifVersion } : {}) } }) }),
     t({ name: 'test_automation', toolset: 'automations', untrustedOutput: true, egress: true, title: 'Dry-run automation', group: 'automations.write', module: 'automations', perm: 'automations:write', ann: 'update',
       description: 'Test an automation without side effects: pass id (the saved draft) or definition (unsaved), and the event to test with: documentId (content and date triggers build $trigger from that document) or sample (a $trigger payload, e.g. { "submission": { … } } for form.submitted). ' +
         'Every step reports its input, output and what the dry run did: ran (logic, queries), simulated (content writes validated but not saved, delays not waited) or skipped (AI calls, HTTP, webhooks, email: mocked output, e.g. ai.classify returns its first label). Over MCP nothing is ever really sent. ' +

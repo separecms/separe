@@ -30,7 +30,7 @@ Its **Runs** tab is the project-wide run history. **Secrets** holds the encrypte
 
 ![The "Route big leads" automation, made from the Lead routing example, open on the canvas: a form trigger, an AI classify step, a create step and an if step that branches to Slack or email](../../images/studio-automation-canvas.png)
 
-1. Click **New automation** and pick the **Trigger**: what starts a run. A trigger that needs settings (a schedule, a date, a condition) starts from its example.
+1. Click **New automation**. To start from a ready one, choose **From a template** ([Start from a template](../automations.md#start-from-a-template)): pick it, fill in its settings, check the preview and its test run, and click **Create draft**. Otherwise pick the **Trigger**: what starts a run. A trigger that needs settings (a schedule, a date, a condition) starts from its example.
 2. Give it a title. The id is derived from it, and cannot change later. Agents and the API use it. Click **Create automation**.
 3. The builder opens on its **Steps** tab: the canvas. Click the trigger to set what starts a run, for example **Content changed** with types `post` and events `published`.
 4. Click **Add step**. The palette is grouped like the canvas colours steps, and searchable. Pick a step, and its form opens in the side panel. A field takes a fixed value, an expression or a secret:
@@ -43,7 +43,7 @@ Its **Runs** tab is the project-wide run history. **Secrets** holds the encrypte
    - Dragging from a step's bottom handle sets `next`.
    - [Parallel branches, waits and approvals](#parallel-branches-waits-and-approvals-in-the-builder) has the details for those step types.
 6. Watch the validation status in the header, and the **Problems** bar. A step with a problem shows the first one on its node, in red for an error. Clicking a problem opens the step, and focuses the field.
-7. Click **Save draft** (`⌘S`). Every save is a version. The **Versions** tab compares them side by side, and restores and enables older ones.
+7. Click **Save draft** (`⌘S`). Every save is a version. The **Versions** tab says what changed between them, and restores and enables older ones.
 
 ### The builder's views
 
@@ -67,7 +67,12 @@ The builder has four tabs: **Steps**, **Settings**, **Runs** and **Versions**.
 
 The side panel is the selected step's form, generated from its JSON Schema (a sheet on narrow screens). Durations get a number and a unit. Its **Flow** tab sets `next`, error handling, retries and the timeout.
 
-The **Versions** tab lists every version with who saved it and when. The selected version sits beside the working draft or the active version, line by line (one column with the changes marked on phones). **Restore as draft** puts it into the working draft, and **Enable vN** makes it active. The selected version is in the address (`/automations/<id>/versions?version=<n>`).
+The **Versions** tab lists every version with who saved it, when, and its note (*From the template "…"*, *Restored from version 2*).
+
+- The selected version is compared with the working draft or the active version. First in words: the steps added, removed and changed, with each changed field before and after, the trigger, the order and the settings. Then line by line, side by side.
+- **Restore as new draft** saves the selected version as a new draft version, after you confirm. Nothing is lost: every version stays in the list. Unsaved changes in the builder are dropped.
+- **Enable vN** makes a version active. Until then, runs keep using the active version.
+- The selected version is in the address (`/automations/<id>/versions?version=<n>`).
 
 ### Test it
 
@@ -94,7 +99,10 @@ The **Runs** tab, per automation and project-wide on the Automations page, lists
 
 - Open one for its page (`/automations/<id>/runs/<run>`): the status, version, start, end and duration, the trigger and its input, what a waiting run waits for, and the step timeline with each step's input, output, error, attempts and timing. Open runs refresh every 1.5 seconds. Its back link returns to the list with its filters and page, which are in the list's address (`runs.status`, `runs.doc`, `runs.page`).
 - A retry is a new run, and its page opens.
-- **Retry** a failed run from the start, from the failed step, or from any step after you fix the definition.
+- **Retry** a failed run from the start, from the failed step, or from any step after you fix the definition. Each step of an ended run also has **Retry from here**, which asks first.
+- A step that was retried shows it: *Retry 3 of 4 at 10:42* while the next attempt waits, then *2 failed attempts*, with each attempt's error under **Attempts**.
+- A failed step whose `onError` let the run go on shows *Continued* or *Went to …*.
+- A **Wait for** step says why: the event that matched with the filter's checks, or why it timed out. While the run waits, the notice says how many events of that type the filter turned down, and **Why the last one did not match** shows the checks.
 - A test run (the flask icon) has **Test again** instead: it tests the saved draft once more with the same document or trigger data, the same steps performed and, when the test ran them, the AI steps on the model again. It needs `automations:write`.
 - **Cancel** a running or waiting one.
 - Both need `automations:run`.

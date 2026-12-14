@@ -434,6 +434,10 @@ const SUMMARIES = {
   'automation.hook_key_rotated': (d, l) => `Made a new webhook address for ${automation(d, l)}`,
   'automation.run': (d, l) => { const n = named(d, l, 'title', 'name'); return `${n ? `Automation ${quote(n)}` : 'An automation'} changed ${d.documents ?? 'some'} document${d.documents === 1 ? '' : 's'}` },
   'automation.retried': (d, l) => `Retried a run of ${automation(d, l)}`,
+  // TES-774: a run ended failed after its retries (or timed out); the Inbox notifies about it.
+  'automation.run.failed': (d, l) => `A run of ${automation(d, l)} ${d.status === 'timed_out' ? 'timed out' : 'failed'}${str(d.stepId) ? ` at step ${d.stepId}` : ''}${str(d.errorCode) ? ` (${String(d.errorCode).replace(/_/g, ' ')})` : ''}`,
+  'automation.version_restored': (d, l) => `Restored version ${d.from ?? '?'} of ${automation(d, l)} as version ${d.version ?? '?'}`,
+  'automation.created_from_template': (d, l) => `Created ${automation(d, l)} from the template ${quote(str(d.templateTitle) ?? str(d.template) ?? '')}`,
   'automation.run_cancelled': (d, l) => `Cancelled a run of ${automation(d, l)}`,
   'automation.task_decided': (d, l) => `Decided a task of ${automation(d, l)}${str(d.decision) ? ` (${d.decision})` : ''}`,
   'automation.alert_acknowledged': (d, l) => `Acknowledged the failure alert of ${automation(d, l)}`,

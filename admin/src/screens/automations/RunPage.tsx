@@ -7,13 +7,14 @@ import { ArrowLeft, FlaskConical, Loader2, SearchX } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { useProject } from '@/lib/project'
 import { fullDate } from '@/lib/time'
-import { durationLabel, isActive, runDuration, useAutomation, useRun, useStepTypes, type Run } from '@/lib/automations'
+import { autoKeys, durationLabel, isActive, runDuration, useAutomation, useRun, useStepTypes, type Run } from '@/lib/automations'
+import { useQueryClient } from '@tanstack/react-query'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ActionError, CopyButton, EmptyState, ErrorState, Page, SectionCard } from '@/components/app/common'
 import { JsonTree } from '@/components/app/JsonTree'
-import { ConditionWhy, RunActions, RunStatusBadge, StepTimeline, WaitingNotice, runHref, runWhy } from '@/components/automations/RunViews'
+import { ConditionWhy, RunActions, RunStatusBadge, StepTimeline, WaitingNotice, retryFromStep, runHref, runWhy } from '@/components/automations/RunViews'
 import { triggerIcon } from '@/components/automations/meta'
 import { useDocType } from '@/components/structure/api'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -77,6 +78,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 function RunBody({ run, title }: { run: Run; title?: string }) {
   const p = useProject()
+  const qc = useQueryClient()
   const navigate = useNavigate()
   const { search } = useLocation()
   const automation = useAutomation(p.pid, run.automationId)
@@ -154,7 +156,10 @@ function RunBody({ run, title }: { run: Run; title?: string }) {
 
       <div className="min-w-0" data-testid="run-steps">
         <SectionCard title="Steps" description={active ? 'The run is in progress; this page updates on its own.' : 'Open a step for its input, output, timing and error.'}>
-          <StepTimeline run={run} metas={metas} titles={titles} detailed />
+          <StepTimeline run={run} metas={metas} titles={titles} detailed
+            onRetryFromStep={canAct && !run.dryRun && !active ? (stepId) => void retryFromStep(p.pid, run, stepId, titles.get(stepId)).then((r) => {
+              if (r) { void qc.invalidateQueries({ queryKey: autoKeys.all(p.pid) }); navigate(runHref(p.to, { id: r.id, automationId: run.automationId }, search)) }
+            }) : undefined} />
         </SectionCard>
       </div>
       <AutomationAiRuns steps={run.steps} />

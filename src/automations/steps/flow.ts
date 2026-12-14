@@ -10,7 +10,7 @@ import { SepareError } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
 import { parseDuration, addDuration } from '../time.ts'
 import { groqRefs } from '../definition/validate.ts'
-import { assertNoSecrets } from '../expr.ts'
+import { assertNoSecrets, tryExplain } from '../expr.ts'
 import { defineStepRunner, type StepContext } from './index.ts'
 import { notifyApproval } from '../../email/notices.ts' // TES-530
 
@@ -133,12 +133,19 @@ defineStepRunner('waitFor', (ctx, input) => {
   }
   const filter = typeof input.filter === 'string' && input.filter.trim() ? input.filter : null
   const onTimeout = input.onTimeout === 'fail' ? 'fail' : 'continue'
+  // TES-774: the why of the step: what it waited for, and, for the event it got, the filter's checks.
+  const waitedFor = { type: String(event.type), filter, timeout: input.timeout ?? null }
+  const explainFor = (ev: unknown) => (filter ? tryExplain(filter, { ...ctx.scope, event: ev }, ctx.expr, ev) : undefined)
   if (ctx.dryRun) {
     ctx.mark('simulated')
     const s = sampleFor(ctx, 'event', 'events')
     // In a content.changed sample, `event` is the event name ("published"), not an event to wait for.
     const ev = s.found && (isObj(s.value) || s.value === null) ? s.value : null
-    return { event: ev ?? null, timedOut: !ev, dryRun: true }
+    if (!ev) return { event: null, timedOut: true, dryRun: true, why: { waitedFor, result: 'no_sample', message: `The test has no event: it counts as timed out. Add one as sample.event (or sample.events.${ctx.step.id}) to test the match.` } }
+    // A sample event the filter refuses would not wake the run: the step times out, as it would for real.
+    const explain = explainFor(ev)
+    if (filter && explain && !explain.result) return { event: null, timedOut: true, dryRun: true, why: { waitedFor, result: 'filter_false', message: 'The filter is false for the sample event: a real run would keep waiting and time out.', explain } }
+    return { event: ev, timedOut: false, dryRun: true, why: { waitedFor, result: 'matched', message: filter ? 'The sample event matches the filter.' : 'Any event of this type matches (no filter).', ...(explain ? { explain } : {}) } }
   }
   const store = ctx.store
   if (!store) throw new SepareError(500, 'internal_error', 'waitFor needs the automation store')
@@ -153,17 +160,20 @@ defineStepRunner('waitFor', (ctx, input) => {
       spec: { event, filter }, scope: filterScope(ctx, filter), until, createdAt: iso(ctx.now()) })
     w = store.wait(waitId)!
   }
+  const misses = w.misses ?? null
   if (w.event !== null && w.event !== undefined) {
     store.deleteWait(waitId)
-    return { event: w.event, timedOut: false }
+    const explain = explainFor(w.event)
+    return { event: w.event, timedOut: false, why: { waitedFor, result: 'matched', matchedAt: w.matchedAt, since: w.createdAt, message: `A ${w.eventType} event matched${filter ? ' the filter' : ''}.`, ...(explain ? { explain } : {}), ...(misses ? { misses } : {}) } }
   }
   if (Date.parse(w.until) <= ctx.now()) {
     store.deleteWait(waitId)
-    if (onTimeout === 'fail') throw new SepareError(422, 'wait_timed_out', `No ${w.eventType} event matched before ${w.until}`, { details: { until: w.until }, hint: 'Raise with.timeout, or use onTimeout "continue" and check $steps.<id>.timedOut' })
-    return { event: null, timedOut: true }
+    const message = `No ${w.eventType} event matched before ${w.until}${misses?.count ? `: ${misses.count} arrived, but the filter was false for ${misses.count === 1 ? 'it' : 'each'}` : ': none of that type arrived'}.`
+    if (onTimeout === 'fail') throw new SepareError(422, 'wait_timed_out', message, { details: { until: w.until, misses }, hint: 'Raise with.timeout, or use onTimeout "continue" and check $steps.<id>.timedOut' })
+    return { event: null, timedOut: true, why: { waitedFor, result: 'timed_out', since: w.createdAt, until: w.until, message, ...(misses ? { misses } : {}) } }
   }
   ctx.wait(w.until, 'event', { kind: 'event', waitId })
-  return { waitId, eventType: w.eventType, until: w.until }
+  return { waitId, eventType: w.eventType, until: w.until, why: { waitedFor, result: 'waiting', since: w.createdAt, until: w.until, message: `Waiting for a ${w.eventType} event${filter ? ' that matches the filter' : ''} until ${w.until}.` } }
 })
 
 // ---------------------------------------------------------------- parallel

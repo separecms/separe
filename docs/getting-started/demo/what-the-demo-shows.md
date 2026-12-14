@@ -249,7 +249,7 @@ Both websites have German under `/de`. What is not translated yet shows in Engli
 
 ## Automations
 
-**Automations** has seven ([Automations](../../guides/automations.md)). Three are enabled:
+**Automations** has nine ([Automations](../../guides/automations.md)). Three are enabled:
 
 - **Email the editors when a post is published:** publish a post, then open **Email log** in the sidebar. On a local server the email lands there, in the dev inbox.
 - **Ask an editor to review:** a **Run** button on posts. An editor approves the draft in **Tasks**, and the post is published. Its **Runs** tab also has a test run (the flask icon) on *Alt text checklist*: the approval answered *approved*, the publish was only simulated, and the *Approved?* step shows why it took the `then` branch ([Test a flow](../../guides/automations/runs-and-security.md#dry-runs)).
@@ -258,6 +258,10 @@ Both websites have German under `/de`. What is not translated yet shows in Engli
 - **Alt text for new images** (off, it needs AI): writes alt text on every uploaded image that has none ([Alt text for images](../../guides/automations/flows.md#alt-text-for-images)). Open it and choose **Test** with a sample: the AI step is mocked, and the result shows what it would cost ([Cost estimates](../../guides/automations/runs-and-security.md#cost-estimates)).
 - **Draft a post from a signed webhook** (off): an incoming hook that accepts only requests signed like Separe webhooks ([Signed incoming hooks](../../guides/automations/flows.md#signed-incoming-hooks)). Enabling it shows the hook URL and the signing secret once.
 - **Research, write, review** (off, it needs AI): installed from a [workflow recipe](../../guides/custom-agents.md#workflow-recipes). Three agents work in turn on a topic, and an editor approves the draft in **Tasks**.
+- **Take past events offline** (off): made from the template *Unpublish after a date* for the summit on the *Field showcase* page (its *Date* field) ([Start from a template](../../guides/automations.md#start-from-a-template)). Its **Versions** tab has three: v1 *From the template*, v2 a week after the date, and v3 *Restored from version 1*. Select v2 to read what changed in words, above the lines.
+- **Take a page offline** (off): two runs on a page that does not exist. In the first, the step's `onError` let the run go on (the *Continued* badge). The second was told to fail: it is *Failed* in **Runs**, with **Retry from here** on each step, and **Activity** has *A run of "Take a page offline" failed* ([Runs](../../guides/automations/runs-and-security.md#runs)).
+
+**New automation › From a template** lists the templates with this project's types, forms and your email filled in, and a test run on your newest document of that type before you save.
 
 ## Forms
 

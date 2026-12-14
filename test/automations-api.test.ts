@@ -35,8 +35,8 @@ test('static routes: schema, step and trigger types, validation', async () => {
   assert.ok(st.json.stepTypes.some((s: any) => s.type === 'http.request' && s.withSchema && s.dryRun === 'skip'))
   assert.equal(st.headers.get('cache-control'), 'private, no-store')
   assert.ok((await call('GET', `${A}/automations/trigger-types`, { token: readTok })).json.triggerTypes.some((t: any) => t.type === 'form.submitted' && t.scopeSchema))
-  // TES-517 C6: no built-in templates (the separe-automations skill has examples); the path is an automation id now.
-  assert.equal((await call('GET', `${A}/automations/templates`, { token: readTok })).json.error.code, 'not_found')
+  // TES-774: the templates (recipes that make an automation; test/automations-templates.test.ts has the rest).
+  assert.ok((await call('GET', `${A}/automations/templates`, { token: readTok })).json.templates.some((t: any) => t.id === 'notify-on-publish' && t.kind === 'automation'))
   const ok = await call('POST', `${A}/automations/validate`, { token: readTok, body: { definition: lead } })
   assert.equal(ok.json.valid, true)
   const bare = await call('POST', `${A}/automations/validate`, { token: readTok, body: { ...lead, steps: [{ id: 'x', type: 'nope' }] } })

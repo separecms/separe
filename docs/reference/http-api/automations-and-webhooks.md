@@ -172,7 +172,11 @@ Automations and their runs. Guide: [Automations](../../guides/automations.md). E
 | POST | `/v1/projects/:projectId/automations/:id/hook-key` | `automations:write` | A new secret key for the incoming hook URL (a lost or leaked key): `{ incoming: { url, key } }`, shown once; the old URL stops working. |
 | POST | `/v1/projects/:projectId/automations/:id/hook-secret` | `automations:write` | The signing secret of a signed incoming trigger (`trigger.signature`). |
 | DELETE | `/v1/projects/:projectId/automations/:id/hook-secret` | `automations:write` | Removes the signing secret: a trigger with `signature` then refuses every request (`401 hook_signature_unverifiable`). → `{ signing: { secretSet: false, scheme, header } }` |
-| GET | `/v1/projects/:projectId/automations/:id/versions` | `automations:read` | `{ versions: [{ version, savedBy, savedAt, definition }] }`, newest first. |
+| GET | `/v1/projects/:projectId/automations/templates` | `automations:read` | `{ templates }`: the [templates](../../guides/automations.md#start-from-a-template) with their params, this project's options and defaults. |
+| POST | `/v1/projects/:projectId/automations/templates/:templateId` | `automations:write` | `{ params?, id?, title?, test?, dryRun? }` → `201` a draft automation (off) made from the template; `200` with `dryRun`. |
+| GET | `/v1/projects/:projectId/automations/:id/versions` | `automations:read` | `{ versions: [{ version, savedBy, savedAt, definition, note? }] }`, newest first. |
+| GET | `/v1/projects/:projectId/automations/:id/diff` | `automations:read` | `?from=&to=` (a version number, `draft` or `active`) → `{ id, from, to, changes, summary }`: what changed, readable. |
+| POST | `/v1/projects/:projectId/automations/:id/versions/:version/restore` | `automations:write` | `{ dryRun?, ifVersion? }`: rollback. Saves that version's definition as a new draft version. |
 | POST | `/v1/projects/:projectId/automations/:id/run` | `automations:run` | `{ input?, documentId?, documentIds? (≤ 100) }` → `202` run, for `manual`, `mcp` and `schedule` triggers (`409 trigger_not_manual` otherwise; `409 automation_disabled` when not enabled). The answer waits up to 10 s. |
 | GET | `/v1/projects/:projectId/automation-runs` | `automations:read` | `{ runs, page, pageSize, total, pages, sort, order }` (runs without `steps`; dry runs included, with `dryRun: true`). Query: `automationId` (one automation's runs), `status=failed,running`, `documentId` and [paging](../http-api.md#paged-lists). |
 | GET | `/v1/projects/:projectId/automation-runs/:runId` | `automations:read` | One run (or dry run) with every step (`404 not_found`). |
@@ -224,6 +228,44 @@ Automations and their runs. Guide: [Automations](../../guides/automations.md). E
   - `paused` is `{ code, message, at }` when Separe [paused](../../guides/automations/runs-and-security.md#paused-automations) the automation because the person who enabled it was removed or demoted (`run_as_owner_removed`, `run_as_owner_demoted`), else `null`.
   - `alert` is set while a [failure alert](../../guides/automations/runs-and-security.md#failure-alerts) is open, else `null`. It is `{ state: "open" | "acknowledged", since, failures, error, lastRunId, lastFailureAt, acknowledgedBy, acknowledgedAt }`.
   - `error` (`{ code, message, stepId? }`) and `lastRunId` say what failed last, and in which run.
+- **GET `/v1/projects/:projectId/automations/templates`**: each template:
+
+  ```text
+  { id, kind: "automation" | "team", title, description, category, steps, modules, available, missingModules,
+    automation: { id, title, exists }, agents, params: [{ name, kind, title, description?, value, options? }] }
+  ```
+
+  - `value` is the default for this project: a document type with the fields the template needs, its field, the first form, the project's languages, the caller's email.
+  - `available: false` while a module the template needs is off (`missingModules`).
+  - `kind: "team"` templates also install AI agents (off); they need `admin` and the `agents` module.
+- **POST `/v1/projects/:projectId/automations/templates/:templateId`**: builds the definition from the params (omitted params take the defaults above).
+  - `dryRun: true` saves nothing and returns `{ dryRun: true, definition, validation: { valid, issues, needs, sideEffects }, params }`. `params` are the template's params with the values used and the options for them (a field's options follow the type given), so a form can preview as it changes.
+  - Without it, the automation is saved as a draft, off, under `id` (default: the template's id, or a free one next to it). Its first version is noted `From the template “…”`. The answer is `201 { installed: true, automation: { id, title, status, enabled }, definition, validation, next }`.
+  - `test` (`{ documentId }`, `{ sample }` or `{ input }`, as the dry-run route) adds `test`: a dry run of the preview or of the saved draft. It never performs steps. `test: {}` runs on the newest published document of the type (or form) the trigger is about.
+  - Errors: `404 ai_recipe_not_found`, `422 invalid_template_params` (`details.issues: [{ param, message }]`, `details.params`), `409 automation_exists` for a taken `id`, `403` for a missing module or permission.
+
+  ```bash
+  curl -X POST "$SEPARE/v1/projects/$PROJECT/automations/templates/unpublish-after-date" \
+    -H "Authorization: Bearer $TOKEN" \
+    -H 'Content-Type: application/json' \
+    -d '{ "params": { "type": "event", "offset": "P1D" }, "dryRun": true }'
+  ```
+- **GET `/v1/projects/:projectId/automations/:id/diff`**: `to` defaults to the draft, `from` to the version before `to`. Each change:
+
+  ```text
+  { kind: "title" | "description" | "trigger" | "settings" | "runAs" | "step.added" | "step.removed"
+      | "step.changed" | "steps.reordered",
+    stepId?, summary, fields?: [{ path, before, after }] }
+  ```
+
+  - `summary` reads like `2 steps changed, 1 added; the trigger changed` (`No changes` when they are the same).
+  - Canvas positions (`ui`) are not changes. `409 no_active_version` for `active` before the first enable; `404 version_not_found`.
+- **POST `/v1/projects/:projectId/automations/:id/versions/:version/restore`**: the rollback. Every version stays in the history.
+  - The new draft version is noted `Restored from version n`. The active version keeps running until you enable the draft.
+  - The answer is `{ restored: true, from, automation, changes, summary }`: the changes against the draft before it.
+  - `dryRun: true` saves nothing: `{ dryRun: true, restored: false, from, draftVersion, changes, summary }`.
+  - A version equal to the draft answers `restored: false` and saves nothing.
+  - `ifVersion` must be the current `draftVersion` (`409 version_mismatch`).
 - **GET `/v1/projects/:projectId/automations/step-types`**: includes the [plugin steps](../plugin-api/routes-and-tools.md#automation-steps) (`plugin:<plugin>/<step>`, with `plugin: { name, title }`) of plugins enabled in the project.
 - **GET `/v1/projects/:projectId/automations/trigger-types`**: the form and submission triggers are listed only while the `forms` module is on.
 - **PUT `/v1/projects/:projectId/automations/:id`**:
@@ -269,7 +311,10 @@ Errors of the automation routes come in the usual envelope; codes marked **run**
 | 403 | `run_as_scope_unsupported` | The enabler's role limits readable types, which a run-as credential cannot carry | Ask an admin to enable it, or set `runAs.credential` |
 | 403 | `approval_needs_person` | An agent decides an approval step meant for a person | A person (an assignee, owner or admin) decides it in the Studio under **Tasks**; or set `allowAgents: true` on the approval step |
 | 404 | `not_found` | Unknown automation, run, version step or secret; for incoming hooks also a wrong key, a disabled automation, another trigger type or an unknown or archived project (always the same body) | `list_automations` / `GET …/automations` |
-| 404 | `version_not_found` | `enable` with a version that was never saved | `GET …/automations/:id/versions` |
+| 404 | `version_not_found` | `enable`, `diff` or `restore` with a version that was never saved | `GET …/automations/:id/versions` |
+| 409 | `no_active_version` | `diff` with `from` or `to` `active` before the automation was ever enabled | Compare saved versions or the draft |
+| 409 | `automation_exists` | Creating from a template under an `id` that is taken | Leave `id` out (Separe picks a free one), or pick another |
+| 422 | `invalid_template_params` | Creating from a template with params that do not fit the project (`details.issues: [{ param, message }]`) | Pick from the options `GET …/automations/templates` lists |
 | 409 | `version_mismatch` | `ifVersion` is not the current `draftVersion` (`details.current`) | Reload, reapply the change, save with the current version |
 | 409 | `automation_disabled` | `run` on an automation that is not enabled | Enable it, or test with a dry run |
 | 409 | `trigger_not_manual` | `run` on an automation whose trigger is not `manual`, `mcp` or `schedule` | Dry-run it on a document instead |
