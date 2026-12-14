@@ -1,5 +1,6 @@
 // Forms and submissions (0.15: one website form = one type, read in Submissions, not the desk): a public submission lands
-// in Submissions; status changes from the Submissions screen and from the editor's submission bar; Content lists them under Form submissions (0.54).
+// in Submissions; status changes from the Submissions screen and from the editor's submission bar. TES-826: Content does not list
+// them, the editor of a submission has Apply changes instead of Publish, and a form with studioCreate lets admins add one by hand.
 import { test, expect, uid, groq, seeded, PID, studio } from '../support/fixtures.ts'
 import type { APIRequestContext } from '@playwright/test'
 import { readFileSync } from 'node:fs'
@@ -38,7 +39,7 @@ test('public form submission appears in Submissions; change its status there', a
   await expect(page.getByRole('link', { name: new RegExp(`^${name}`) })).toContainText('In progress')
 })
 
-test('submissions are read in the Submissions screen and listed under Form submissions; resolve a server submission from the editor', async ({ page, api, playwright }) => {
+test('submissions are read in the Submissions screen, not in Content; resolve a server submission from the editor', async ({ page, api, playwright }) => {
   const name = uid('Lead ')
   const server = await playwright.request.newContext() // the website's server action: write-only token, no session
   const id = await submit(server, name, seeded.tokens!.forms)
@@ -46,8 +47,8 @@ test('submissions are read in the Submissions screen and listed under Form submi
 
   await page.goto(studio('/content'))
   await expect(page.getByRole('link', { name: 'Content collections' }).first()).toBeVisible()
-  // 0.54 (owner): the first pane groups the forms under Form submissions, not one item per form.
-  await expect(page.getByRole('main').getByRole('link', { name: /Form submissions/ }).first()).toBeVisible()
+  // TES-826 (owner): forms live in Submissions; the demo's Content structure lists none of them.
+  await expect(page.getByRole('main').getByRole('link', { name: /Form submissions/ })).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('link', { name: /^(Contact requests|Newsletter signups|Quote requests)\b/ })).toHaveCount(0)
 
   // The editor (opened from the document URL) still has the submission bar.
@@ -57,9 +58,9 @@ test('submissions are read in the Submissions screen and listed under Form submi
   await expect.poll(() => statusOf(api, id)).toBe('resolved')
 })
 
-// 0.54: the open submission's actions sit next to its name: export it alone (CSV or JSON) and open it in the editor,
-// where it has a place in Content under Form submissions.
-test('submissions: export one submission and open it in the editor under Form submissions', async ({ page }) => {
+// 0.54: the open submission's actions sit next to its name: export it alone (CSV or JSON) and open it in the editor.
+// TES-826: the editor of a submission has Apply changes, no release picker and no AI actions.
+test('submissions: export one submission and open it in the editor without publishing or releases', async ({ page }) => {
   await page.goto(studio('/submissions/contact'))
   await page.locator('a[href*="/submissions/contact/"]:not([href*="/submissions/contact/settings"])').first().click()
   const id = decodeURIComponent(new URL(page.url()).pathname.split('/').pop()!)
@@ -71,8 +72,27 @@ test('submissions: export one submission and open it in the editor under Form su
   await page.getByRole('link', { name: 'Open in editor' }).click()
   await expect(page).toHaveURL(new RegExp(`/content/.*${id}`))
   await expect(page.getByTestId('editor-footer')).toBeVisible()
-  // The editor's breadcrumb follows its place in Content: Content › (Form submissions, folded when narrow) › Contact requests.
   await expect(page.getByTestId('editor-title-block')).toContainText('Contact requests')
+  await expect(page.getByTestId('publish-button')).toHaveText(/Apply changes/)
+  await expect(page.getByTestId('release-picker')).toHaveCount(0)
+  await expect(page.getByTestId('editor-ai-menu')).toHaveCount(0)
+  await expect(page.getByTestId('field-ai-assist')).toHaveCount(0)
+})
+
+// TES-826: a form with studioCreate (Consultation requests in the demo) lets a project admin add a submission by hand.
+test('submissions: a project admin adds a consultation by hand; a form without studioCreate has no button', async ({ page, api }) => {
+  await page.goto(studio('/submissions/contact'))
+  await expect(page.getByRole('heading', { name: /Contact requests/ }).first()).toBeVisible()
+  await expect(page.getByTestId('submission-new')).toHaveCount(0)
+  await page.goto(studio('/submissions/consultation'))
+  await page.getByTestId('submission-new').click()
+  await expect(page).toHaveURL(/\/content\/consultation\//)
+  const id = decodeURIComponent(new URL(page.url()).pathname.split('/').pop()!)
+  const name = uid('Phone ')
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill('phone.booking@example.com')
+  await expect(page.getByTestId('publish-button')).toHaveText(/Add submission/)
+  await expect.poll(() => groq(api, `*[_id == $id][0].name`, 'raw', { id: `drafts.${id}` })).toBe(name)
 })
 
 // TES-486: Submissions as a work queue: assign to yourself, a follow-up date, an internal note, "Assigned to me".
