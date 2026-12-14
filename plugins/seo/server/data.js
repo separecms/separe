@@ -90,8 +90,9 @@ export function currentDoc(ctx, id) {
  *    all of them (built when first asked for after a change).
  *  - The first read, and a read after a change too large to follow (an import, a bulk write, a dataset copied over),
  *    builds it with the one query. Later writes do not: the core hands over the ids of the documents that changed,
- *    came or left since, and only those are read again, by id, and replaced or dropped. A draft's keyphrase replaces
- *    the published one; publishing, unpublishing, discarding a draft and deleting report the id like any edit.
+ *    came or left since, and only those are read again, one lookup by id each (more than 256 of them: the one query),
+ *    and replaced or dropped. A draft's keyphrase replaces the published one; publishing, unpublishing, discarding a
+ *    draft and deleting report the id like any edit.
  *  - `applies` filters the rows on each call, so a change of the covered types needs no new index; the field name is
  *    part of the index key.
  * Servers without `ctx.content.memo` read every document each time.
@@ -106,6 +107,8 @@ export function keyphrases(ctx, seoField, applies) {
     return { id, type: r._type, rows: rows.filter((x) => typeof x.k === 'string' && x.k.trim()).map((x) => ({ id, title: titleOf(r.title, x.lang) ?? id, keyphrase: x.k, lang: x.lang })) }
   }
   const compute = (prev) => {
+    // Past a few hundred changed documents one read of everything is as cheap as a read per document.
+    if (prev && prev.changed.length > 256) prev = undefined
     const byId = prev ? prev.value.byId : new Map()
     let ids = prev ? prev.value.ids : null
     if (!prev) {
@@ -119,11 +122,12 @@ export function keyphrases(ctx, seoField, applies) {
       const changed = new Set(prev.changed.map((id) => String(id).replace(/^drafts\./, '')))
       for (const id of changed) byId.delete(id)
       const list = [...changed]
-      for (let i = 0; i < list.length; i += 500) {
-        for (const r of ctx.content.query(`*[_id in $ids && defined(${f}.focusKeyphrase)]${projection}`, { ids: list.slice(i, i + 500) }, 'drafts') ?? []) {
-          const e = entryOf(r)
-          if (e.rows.length) byId.set(e.id, e)
-        }
+      // One lookup by id each (`_id == $id` reads one document; `_id in $ids` would scan the dataset).
+      for (const id of list) {
+        const r = ctx.content.query(`*[_id == $id && defined(${f}.focusKeyphrase)][0]${projection}`, { id }, 'drafts')
+        if (!r) continue
+        const e = entryOf(r)
+        if (e.rows.length) byId.set(e.id, e)
       }
       // The order: the ids that stay, merged with the changed ones that have a keyphrase now.
       const kept = ids.filter((id) => !changed.has(id))

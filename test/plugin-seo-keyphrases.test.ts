@@ -117,7 +117,7 @@ test('after a write only the changed documents are read again; rows are in id or
   mutate([{ createOrReplace: { _id: 'drafts.kp-b', _type: 'post', title: 'B draft', seo: { _type: 'seo', focusKeyphrase: 'aeropress' } } }])
   const after = keyphrases(counting(ownerCtx()), 'seo')
   assert.equal(queries.length, 1, queries.join('\n'))
-  assert.match(queries[0], /_id in \$ids/)
+  assert.match(queries[0], /_id == \$id/)
   assert.deepEqual(after.filter((x: any) => x.id === 'kp-b').map((x: any) => [x.title, x.keyphrase]), [['B draft', 'aeropress']])
   // Discarding the draft brings the published keyphrase back.
   act([{ actionType: 'sanity.action.document.discard', draftId: 'drafts.kp-b' }])

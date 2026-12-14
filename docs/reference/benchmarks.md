@@ -154,8 +154,12 @@ What a write costs the reads after it, in process on a copy of a generated datas
 
 ```bash
 node --disable-warning=ExperimentalWarning bench/write-views.ts --data .bench/data/sqlite-50000 \
-  [--root ../other-checkout] [--seconds 8] [--json]
+  [--reads delivery|indexes|seo] [--root ../other-checkout] [--seconds 8] [--json]
 ```
+
+- `--reads indexes` reads through each index a write carries: posts of a category (`references()`), a word in the titles (`match`), a page of the Studio's post list (a sorted index) and a post by slug (a value index). It also times the first two reads on views built from scratch, what they cost after a write the server does not follow.
+- `--reads seo` gives a fifth of the posts a focus keyphrase and reads the SEO plugin's keyphrase list.
+- `--root` runs the server code of another checkout on the same data, for a before and after ([Reads after a write](#reads-after-a-write)).
 
 The validation pass after a large import: its time and the longest wait of the event loop ([Validation after an import](#validation-after-an-import)):
 
@@ -291,6 +295,33 @@ These requests do work for every document they cover, so they slow down as the d
 - **The issues report** reads only the documents that have errors or stray data, through two partial indexes. Its time grows with the number of those documents, not with the dataset.
 - **A view with rollups** finds each row's related documents once per version of the dataset, through the equality index of the relation. The first request after a write pays for every row; the next ones reuse the matches ([GROQ at 50,000 documents](#groq-at-50000-documents)).
 
+### Reads after a write
+
+Measured with `bench/write-views.ts` on the 50k SQLite dataset, the code before and after the sorted index and the caches carried over a write, back to back. The machine was busy (load average 4 to 20 on the 12 cores), so the figures are higher than on a quiet machine: compare before with after, not with the other tables.
+
+The first read after a publish, in milliseconds (uncached):
+
+| Read | Before | After | Warm views |
+|---|---:|---:|---:|
+| Latest 20 posts, derefs | 5.3 | 0.14 | 0.06 |
+| Studio list page (50 of 27,500 posts) | 6.6 | 1.2 | 1.0 |
+| Posts of a category (`references()`) | 0.06 | 0.06 | 0.02 |
+| A word in the titles (`match`) | 0.05 | 0.04 | 0.02 |
+| Post by slug | 0.05 | 0.04 | 0.01 |
+| SEO keyphrase list (5,500 keyphrases) | 5.8 | 0.65 | 0.05 |
+
+- **The indexes follow the write.** Built from scratch, the first two reads cost 20 to 55 ms each: the views and the index again. Carried over the write, the reference, word and value index reads cost what they cost on warm views.
+- **Sorted lists** read the type in sorted order from a sorted index, and a write moves only the changed documents.
+- **The SEO keyphrase list** is kept with the reader's view; after a write only the changed documents are read again.
+
+One publish per nine reads, reads served a second:
+
+| Reads | Before | After |
+|---|---:|---:|
+| The delivery queries | 855 | 1,720 |
+| The index reads | 530 | 850 to 1,120 |
+| The SEO keyphrase list | 216 | 1,410 |
+
 ### Startup and memory
 
 | Size | Startup ms | First query ms (mirror build) | RSS idle MB | RSS after first query MB | RSS after all scenarios MB |
@@ -328,7 +359,7 @@ The same run on a small cloud server: 4 shared cores (Intel Skylake, 2.0 GHz), 7
 - **Delivery reads do not depend on dataset size.** Lookups by slug, lists and full scans use the value index, top-k ordering and lazy views. With the cache, every repeated read is under 1 ms at p50 and about 2 ms at p99 at any size. Throughput is limited by HTTP handling, so it follows the speed of one core.
 - **Writes** do more than store the document: validation, history, the search index, the route index and the webhooks' outbox. A single writer creates 700 to 950 drafts a second on SQLite and about 400 on Postgres, and publishes about 200 edits a second on SQLite and 90 on Postgres. Concurrent writers serialize.
 - **The search index costs writes the most.** SQLite merges its text index between requests, after every 32 small writes or a pause of half a second, never inside a write. A client that writes without a pause waits for those steps. Measured in process on a copy of the 10k and 50k datasets (3,000 writes each, the event loop yielding between writes as it does between requests), a created draft costs 0.9 ms of CPU at 10,000 documents and 1.1 to 1.3 ms at 50,000, and an edit + publish 2.3 ms and 3.9 ms. Merging after every write, and building the dataset's public view for the webhooks on every publish, cost 15 to 20 % more.
-- **Mixed traffic** (one publish per nine reads) is bounded by writes. Every publish invalidates the dataset's cached results, so the first read of each query after a write evaluates it again. The dataset's views and their indexes follow the write instead of being built again ([Performance and caching](../self-hosting/performance-and-caching.md#how-a-read-is-served)): a lookup by slug right after a publish costs about what it costs on warm views. Queries that sort a whole type (the latest 20 posts) still read every post of it.
+- **Mixed traffic** (one publish per nine reads) is bounded by writes. Every publish invalidates the dataset's cached results, so the first read of each query after a write evaluates it again. The dataset's views and their indexes follow the write instead of being built again ([Performance and caching](../self-hosting/performance-and-caching.md#how-a-read-is-served)): a lookup by slug, or the latest 20 posts from a sorted index, right after a publish costs about what it costs on warm views ([Reads after a write](#reads-after-a-write)).
 - **Agents.** An MCP `query` is answered about 3,000 times a second, a `create_document` 500 to 600 times on SQLite.
 - **Cold image transforms** cost about 60 ms each (pool of 6). Cached transforms are served 8,000 to 10,000 times a second. Warm the sizes your site uses.
 - **The Studio's document list** loads 50 rows at a time ([Studio at scale](../self-hosting/performance-and-caching.md#studio-at-scale)). The command palette query is cached.
