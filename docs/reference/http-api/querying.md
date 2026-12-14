@@ -162,7 +162,7 @@ The search options:
 The answer: `{ query, perspective, matched, corrections?, capped?, hits, page, pageSize, total, pages, sort, order, facets?, indexing?, ms }`.
 
 - **`matched`**: `words`, `typos` (some words were corrected; `corrections: [{ word, matches }]` names the words of the hits they matched), `substring` (words inside words, in fields of weight 2 and more), or `none`.
-- **`capped`**: `total` is a lower bound. Anonymous totals stop at 1,000; a `filter`, or a search while the index is being updated by a caller who does not read everything, looks at the best 1,000 matches.
+- **`capped`**: `total` is a lower bound. Anonymous totals stop at 1,000, totals with a token or a session at 10,000 (as far as pages reach); a `filter`, or a search while the index is being updated by a caller who does not read everything, looks at the best 1,000 matches.
 - **`hits`**: `{ id, type, lang, title, score, updatedAt, highlights: [{ path, snippet }], document? }`. `id` is the document's id (without `drafts.`), `lang` the language it matched in, `score` higher for better matches. A snippet is HTML escaped with the matched words in `<mark>…</mark>`. A document whose text is being reindexed has no highlights until it is done.
 - **`facets`**: `{ type: [{ value, count, title?, capped? }], … }`. Without a token a facet counts the first 1,000 matching documents; `capped: true` marks a count that stopped there.
 - **`indexing`**: while the dataset's index is being built or caught up (results can be incomplete until then): `{ done, total }` for callers who read everything, `true` for others.

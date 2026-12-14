@@ -50,7 +50,7 @@ const Snippet = ({ snippet }: { snippet: string }) => <>{highlightParts(snippet)
 - A plain `<form method="get">` with an input named `q` works without JavaScript, and every state has a URL.
 - Mark result pages `noindex`.
 - Search from the website's server with the read token and `visibility: 'public'`. Then the CMS sees one address, the server's, and does not limit searches per visitor: limit them per visitor in the route (the example's `lib/search-limit.ts`: 30 a minute per address).
-- Without a token a search is anonymous: 120 a minute per address (an IPv6 /64 counts as one), totals and facet counts up to 1000 (`capped`), at most two facets. The example's page limits each visitor with or without a token, and shows a note on a `429`. From the browser, debounce as-you-type requests.
+- Without a token a search is anonymous: 120 a minute per address (an IPv6 /64 counts as one), totals and facet counts up to 1000 (`capped`), at most two facets. With a token, totals stop at 10,000 (`capped`), as far as pages reach. The example's page limits each visitor with or without a token, and shows a note on a `429`. From the browser, debounce as-you-type requests.
 
 ## Weights
 

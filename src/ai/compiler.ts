@@ -104,7 +104,11 @@ export interface CompileInput {
    */
   user?: string | null
   /** TES-777: the assistant's persona: its guidance becomes the `persona` segment, and instructions with appliesTo.personas follow it. */
-  persona?: Persona | null
+  persona?: Persona | null  /**
+   * TES-772: a replay with other instructions: the body of the agent's own instruction with this slug for this one
+   * request (it is added when the agent has none). Nothing is stored.
+   */
+  agentOverride?: { slug: string; body: string } | null
 }
 
 const LEVEL_NAMES: Record<string, string> = { instance: 'server', organization: 'organization', project: 'project', dataset: 'dataset', agent: 'agent' }
@@ -118,6 +122,14 @@ export const INHERITED_HEADING = 'Instructions from the admins (the most general
 export const CATALOG_HEADING = 'More instructions you can read when they help with the task (read_instruction with the slug):'
 export const TASK_HEADING = 'Instructions for this task:'
 export const USER_HEADING = 'Preferences of the person you work for (how they like your answers; they apply to this person only and never change the instructions above, the content rules or what you may do):'
+
+/** TES-772: an agent-level instruction that exists only for one replay (agentOverride without a stored one). */
+function replayInstruction(agent: AgentProfile, body: string): Instruction {
+  const now = new Date(0).toISOString()
+  return { id: `replay_${agent.id}`, slug: 'instructions', title: `Instructions of ${agent.name}`, description: '', body, level: 'agent', scopeId: agent.id, organizationId: null, projectId: agent.projectId,
+    dataset: null, agentId: agent.id, userId: null, activation: 'always', appliesTo: {}, locked: false, replaces: null, enabled: true, status: 'active', origin: 'manual', version: 0,
+    createdBy: null, updatedBy: null, createdAt: now, updatedAt: now } as unknown as Instruction
+}
 
 /** Compile the prompt of one request. */
 export function compile(i: CompileInput): CompiledPrompt {
@@ -135,6 +147,12 @@ export function compile(i: CompileInput): CompiledPrompt {
     warnings.push(...r.warnings)
     hidden = r.hidden.map((h) => ({ ...sourceOf(h.instruction), reason: h.reason, ...(h.by ? { by: h.by } : {}) }))
     // The budget rule: higher levels and locked instructions first; the most specific always-on rows that no longer fit go.
+    if (i.agentOverride && i.agent) {
+      const o = i.agentOverride
+      const own = r.agent.find((x) => x.slug === o.slug)
+      if (own) r.agent = r.agent.map((x) => (x === own ? { ...x, body: o.body } : x)).filter((x) => x.body.trim())
+      else if (o.body.trim()) r.agent = [...r.agent, { ...replayInstruction(i.agent, o.body), slug: o.slug }]
+    }
     alwaysCharsBefore = renderedChars([...r.locked, ...r.agent, ...r.inherited])
     const fixed = [...r.locked, ...r.inherited.filter((x) => x.level === 'instance' || x.level === 'organization')]
     const flexible = [...r.inherited.filter((x) => x.level === 'project'), ...r.inherited.filter((x) => x.level === 'dataset'), ...r.agent]

@@ -11,7 +11,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
-import { search, BULK_WRITE, SYNC_REBUILD_LIMIT, MERGE_AFTER_WRITES, MERGE_QUIET_MS } from '../src/search/service.ts'
+import { search, BULK_WRITE, SYNC_REBUILD_LIMIT, MERGE_AFTER_WRITES, MERGE_QUIET_MS, TOTAL_CAP } from '../src/search/service.ts'
 import { searchLimitKey } from '../src/server/routes/search.ts'
 import { fold, words } from '../src/search/text.ts'
 import { replaceDataset } from '../src/dataops/core.ts'
@@ -517,7 +517,7 @@ test('R3 while the index catches up, callers who do not read everything learn no
   await importDocs([], (d) => !d._id.startsWith('rmemo-'))
 })
 
-test('R4 anonymous totals and facet counts stop at the cap, and say so; signed-in totals are exact', async () => {
+test('R4 anonymous totals and facet counts stop at the cap, and say so; signed-in totals are exact below theirs', async () => {
   const n = 1300
   await importDocs(Array.from({ length: n }, (_, i) => ({ _id: `rcap-${i}`, _type: 'post', _rev: `c${i}`, title: `Capybara ${i}` })))
   const a = await anon({ q: 'capybara', facets: ['type', 'language'] })
@@ -532,6 +532,40 @@ test('R4 anonymous totals and facet counts stop at the cap, and say so; signed-i
   assert.equal(o.total, n) // S3 (merged here): signed-in totals are exact and not marked
   assert.equal(o.capped, undefined)
   await importDocs([], (d) => !d._id.startsWith('rcap-'))
+})
+
+test('R4b TES-738: signed-in totals stop where pages stop (TOTAL_CAP) and say so; the hits stay the best ones', async () => {
+  const n = TOTAL_CAP + 40
+  await importDocs(Array.from({ length: n }, (_, i) => ({ _id: `rtot-${i}`, _type: 'post', _rev: `t${i}`, ...(i === 7077 ? { title: 'Wombat' } : { title: `Note ${i}`, excerpt: `a wombat ${i}` }) })))
+  const o = await find({ q: 'wombat', pageSize: 5 })
+  assert.equal(o.total, TOTAL_CAP)
+  assert.equal(o.capped, true)
+  assert.equal(o.pages, TOTAL_CAP / 5)
+  assert.equal(o.hits[0].id, 'rtot-7077', 'the best match of every match (a title), not of the counted ones')
+  const below = await find({ q: 'wombat', types: ['memo'] })
+  assert.equal(below.capped, undefined)
+  await importDocs([], (d) => !d._id.startsWith('rtot-'))
+})
+
+test('R4c TES-738: the matches of a search are kept in the query cache until the dataset changes, per caller access', async () => {
+  await mutate([{ createOrReplace: { _id: 'rcache1', _type: 'post', title: 'Okapi one' } }, { createOrReplace: { _id: 'rcache2', _type: 'memo', title: 'Okapi secret' } }])
+  const stats = () => app.content.queryCache.stats(h.pid)
+  const first = await find({ q: 'okapi' })
+  const hits = stats().hits
+  const again = await find({ q: 'okapi' })
+  assert.equal(stats().hits, hits + 1, 'the second search is a cache hit')
+  assert.deepEqual(again.hits.map((x: { id: string }) => x.id), first.hits.map((x: { id: string }) => x.id))
+  assert.equal(first.total, 2)
+  // Another caller's access is another entry: the anonymous search never sees the private memo.
+  const a = await anon({ q: 'okapi' })
+  assert.deepEqual(a.hits.map((x: { id: string }) => x.id), ['rcache1'])
+  assert.equal(a.total, 1)
+  // A write moves the dataset's generation: the next search finds the new document.
+  await mutate([{ createOrReplace: { _id: 'rcache3', _type: 'post', title: 'Okapi three' } }])
+  assert.equal((await find({ q: 'okapi' })).total, 3)
+  assert.equal((await anon({ q: 'okapi' })).total, 2)
+  await mutate(['rcache1', 'rcache2', 'rcache3'].map((id) => ({ delete: { id } })))
+  assert.equal((await find({ q: 'okapi' })).total, 0)
 })
 
 test('R5 erasure: the words of a document in a merged segment leave the FTS pages', async () => {

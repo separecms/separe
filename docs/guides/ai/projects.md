@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Server AI: projects, budgets and the AI log
@@ -38,6 +38,7 @@ The generic `PATCH /v1/projects/<project>` refuses `settings.ai`.
 - **`roles`** (default `["owner", "admin"]`): built-in role names and custom role ids whose members may use AI. A custom role's name is accepted, and stored as its id.
 - **`knowledge`** (default `{ sources: [] }`): datasets (and optionally document types) that the assistant may read as knowledge besides the open dataset, as `[{ dataset, types? }]`. It always reads with the user's own access. Datasets and types must exist.
 - **`privateMedia`** (default `false`, **AI may send files of private datasets**): whether AI features may send the files of the project's private datasets to a provider: alt text, AI focal points, AI image edits, [AI tags](../../extending/ai-assets.md#tags) and [transcripts](../images-and-media/video-and-audio.md#transcripts). While it is off, they answer `403 ai_private_media` there, and `GET /p/<project>/v1/agent/status` lists those datasets in `mediaBlockedDatasets` (the Studio does not offer them there). Private files (form uploads) are never sent. See [Private datasets and AI](../images-and-media/other-files-and-privacy.md#private-datasets-and-ai).
+- **`suggestions`** (default `[]`, **Agent suggestions**): what happens to an agent's suggested edit, per document type and field: `[{ type, field, mode: "show" | "hide" | "apply" }]`. See [Agent suggestions](../custom-agents.md#agent-suggestions).
 
 Two things are not AI settings:
 

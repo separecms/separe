@@ -459,8 +459,12 @@ function DecideDialog({ ask, busy, onClose, onDecide }: { ask: Ask | null; busy:
   const agent = t ? agentOf(t) : null
   const canLearn = !approve && (t?.kind === 'ai_call' || t?.kind === 'ai_proposal')
   const close = () => { onClose(); setComment(''); setLearn(false) }
+  // TES-773: an agent's question to a person (escalate_to_person) is answered with the comment.
+  const question = t?.kind === 'ai_call' && det<CallDetails>(t).reason === 'escalation'
   const what = t?.kind === 'ai_call' ? det<CallDetails>(t).tool : t?.kind === 'tool_call' ? (t.details as { tool?: string }).tool ?? t.title : t?.title
-  const describe = !t ? '' : approve
+  const describe = !t ? '' : question
+    ? (approve ? `${agent?.name ?? 'The agent'} gets your answer and goes on.` : `${agent?.name ?? 'The agent'} is told nobody answers and goes on without it.`)
+    : approve
     ? (t.kind === 'ai_call' ? `${agent?.name ?? 'The agent'} runs exactly these arguments once, as its next step, with its own credential. You need the same permission yourself.`
       : 'The call runs now with the agent\'s permissions. You need the same permission yourself.')
     : t.kind === 'ai_call' ? `${agent?.name ?? 'The agent'} is told the call was rejected, with your reason, and goes on without it.`
@@ -471,11 +475,11 @@ function DecideDialog({ ask, busy, onClose, onDecide }: { ask: Ask | null; busy:
     <Dialog open={!!ask} onOpenChange={(o) => { if (!o && !busy) close() }}>
       <DialogContent className="sm:max-w-md" data-testid="ai-call-decide-dialog">
         <DialogHeader>
-          <DialogTitle className="[overflow-wrap:anywhere]">{approve ? `Approve ${what}?` : `Reject ${what}?`}</DialogTitle>
+          <DialogTitle className="[overflow-wrap:anywhere]">{question ? (approve ? `Answer ${agent?.name ?? 'the agent'}` : `Decline to answer ${agent?.name ?? 'the agent'}?`) : approve ? `Approve ${what}?` : `Reject ${what}?`}</DialogTitle>
           <DialogDescription>{describe}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-1.5">
-          <Label htmlFor="ai-call-comment">{approve ? 'Comment' : 'Reason'} <span className="font-normal text-muted-foreground">(optional{canLearn && learn ? ', needed to offer it' : ''})</span></Label>
+          <Label htmlFor="ai-call-comment">{question && approve ? 'Answer' : approve ? 'Comment' : 'Reason'} <span className="font-normal text-muted-foreground">(optional{canLearn && learn ? ', needed to offer it' : ''})</span></Label>
           <Textarea id="ai-call-comment" rows={3} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={approve ? 'Why it is fine' : 'Why not, so the agent can do better'} data-testid="ai-call-comment" />
         </div>
         {canLearn && (
@@ -489,9 +493,9 @@ function DecideDialog({ ask, busy, onClose, onDecide }: { ask: Ask | null; busy:
         )}
         <DialogFooter>
           <Button variant="outline" onClick={close} disabled={busy}>Cancel</Button>
-          <Button variant={approve ? 'default' : 'destructive'} disabled={busy || (learn && canLearn && !comment.trim())} data-testid="ai-call-decide-confirm"
+          <Button variant={approve ? 'default' : 'destructive'} disabled={busy || (learn && canLearn && !comment.trim()) || (question && approve && !comment.trim())} data-testid="ai-call-decide-confirm"
             onClick={() => { onDecide({ ...(comment.trim() ? { comment: comment.trim() } : {}), ...(learn && canLearn ? { learn: true } : {}) }); setComment(''); setLearn(false) }}>
-            {busy ? <Loader2 className="animate-spin" /> : approve ? <Check /> : <X />}{approve ? 'Approve' : 'Reject'}
+            {busy ? <Loader2 className="animate-spin" /> : approve ? <Check /> : <X />}{question ? (approve ? 'Send answer' : 'Decline') : approve ? 'Approve' : 'Reject'}
           </Button>
         </DialogFooter>
       </DialogContent>

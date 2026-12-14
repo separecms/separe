@@ -326,7 +326,7 @@ export class PostgresSearchEngine implements SearchEngine {
    * The match condition and the score expression (higher is better), with their parameters in `p`. The score is a
    * function: a statement that does not rank (a count) must not hold parameters it never uses.
    */
-  #match(q: EngineQuery, p: Params): { where: string; score: () => string } | null {
+  #match(q: EngineQuery, p: Params): { from?: string; where: string; score: () => string } | null {
     if (q.mode === 'substring') {
       const grams = q.tokens.filter((t) => [...t.text].length >= 3)
       if (!grams.length || !this.#trgm) return null
@@ -346,24 +346,37 @@ export class PostgresSearchEngine implements SearchEngine {
       })
       return { name, query: terms.join(' && ') }
     })
-    return {
-      where: `(${queries.map((x) => `(d.config = ${x.name}::text AND d.tsv @@ (${x.query}))`).join(' OR ')})`,
-      score: () => `CASE d.config ${queries.map((x) => `WHEN ${x.name}::text THEN ts_rank(${RANK_WEIGHTS}, d.tsv, ${x.query}, 1)`).join(' ')} ELSE 0 END`,
-    }
+    const match = (x: { name: string; query: string }) => `d.config = ${x.name}::text AND d.tsv @@ (${x.query})`
+    const score = () => `CASE d.config ${queries.map((x) => `WHEN ${x.name}::text THEN ts_rank(${RANK_WEIGHTS}, d.tsv, ${x.query}, 1)`).join(' ')} ELSE 0 END`
+    if (queries.length === 1) return { where: match(queries[0]), score }
+    // TES-738: several configurations are one branch each. As `(config = a AND tsv @@ qa) OR (config = b AND tsv @@ qb)`
+    // the index scans were exact, but the heap scan matched every row's tsvector against the query again: most of a
+    // count's time for a word that most rows have.
+    return { from: `(${queries.map((x) => `SELECT * FROM search_docs d WHERE ${match(x)}`).join(' UNION ALL ')}) AS d`, where: 'TRUE', score }
   }
 
-  #select(q: EngineQuery, cols: (score: () => string) => string, tail: (p: Params) => string, skip?: FacetName, extraFrom = ''): { sql: string; params: unknown[] } | null {
+  #select(q: EngineQuery, cols: (score: () => string) => string, tail: (p: Params) => string, skip?: FacetName, extraFrom = ''): { sql: string; params: unknown[]; p: Params } | null {
     const p = new Params()
     const m = this.#match(q, p)
     if (!m) return null
     const f = filterSql(q.filters, contains, skip)
     const select = cols(m.score)
     const where = `${m.where} AND ${p.inline(f.sql, f.params)}`
-    return { sql: `SELECT ${select} FROM search_docs d${extraFrom} WHERE ${where} ${tail(p)}`, params: p.values }
+    return { sql: `SELECT ${select} FROM ${m.from ?? 'search_docs d'}${extraFrom} WHERE ${where} ${tail(p)}`, params: p.values, p }
+  }
+
+  /**
+   * A select over the matches ranked one by one before they are grouped (TES-738): `d` has the columns the grouping
+   * reads and `d.score`. Ranked inside the grouping, every match's tsvector went through the sort by document (and
+   * spilled to disk for a word that most rows have); OFFSET 0 keeps Postgres from folding the subquery back in.
+   */
+  #ranked(q: EngineQuery, cols: string, tail: (p: Params) => string): { sql: string; params: unknown[] } | null {
+    const s = this.#select(q, (score) => `d.base_id, d.updated_at, d.title, d.type, d.lang, d.sites, d.terms, ${score()} AS score`, () => 'OFFSET 0')
+    return s && { sql: `SELECT ${cols} FROM (${s.sql}) AS d ${tail(s.p)}`, params: s.p.values }
   }
 
   hits(q: EngineQuery, limit: number, offset: number): Hit[] {
-    const s = this.#select(q, (score) => `d.base_id, MAX(${score()}) AS score, MAX(d.updated_at) AS updated, lower(MIN(d.title)) AS title_key`,
+    const s = this.#ranked(q, 'd.base_id, MAX(d.score) AS score, MAX(d.updated_at) AS updated, lower(MIN(d.title)) AS title_key',
       (p) => `GROUP BY d.base_id ${orderSql(q)} LIMIT ${p.add(limit)} OFFSET ${p.add(offset)}`)
     if (!s) return []
     return this.#all(s).map((r) => ({ base: String(r.base_id), score: Number(r.score) }))
@@ -399,7 +412,7 @@ export class PostgresSearchEngine implements SearchEngine {
   }
 
   candidates(q: EngineQuery, max: number): Candidate[] {
-    const s = this.#select(q, (score) => `d.base_id, MAX(${score()}) AS score, MAX(d.updated_at) AS updated, lower(MIN(d.title)) AS title_key, MIN(d.type) AS type,
+    const s = this.#ranked(q, `d.base_id, MAX(d.score) AS score, MAX(d.updated_at) AS updated, lower(MIN(d.title)) AS title_key, MIN(d.type) AS type,
       string_agg(d.lang, ' ') AS langs, MIN(d.sites) AS sites, MIN(d.terms) AS terms`, (p) => `GROUP BY d.base_id ${orderSql(q)} LIMIT ${p.add(max)}`)
     if (!s) return []
     return this.#all(s).map((r) => ({ base: String(r.base_id), score: Number(r.score), type: String(r.type), langs: String(r.langs ?? '').split(' ').filter(Boolean),

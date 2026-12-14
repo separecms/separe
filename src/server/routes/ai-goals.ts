@@ -1,5 +1,5 @@
-// TES-773: standing goals of custom AI agents (src/ai/goals/), dry run only: a check writes a report, the fixes run as
-// proposals. Project admins, the agents module on; never an agent's own credential.
+// TES-773: standing goals of custom AI agents (src/ai/goals/): a check writes a report; the fixes run as proposals on a
+// person's click, or by the goal's mode (propose or act) after a scheduled or event check. Project admins, the agents module on; never an agent's own credential.
 //
 //   GET     /v1/projects/:pid/ai/agents/:id/goals                          the agent's goals, each with its newest report
 //   POST    /v1/projects/:pid/ai/agents/:id/goals                          create a goal (dryRun) → 201

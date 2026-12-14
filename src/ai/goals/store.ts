@@ -14,12 +14,16 @@ export type GoalSpec =
   | { kind: 'translations'; types?: string[] }
 /** When a goal is checked besides its events: the shape of an automation's schedule trigger. */
 export interface GoalSchedule { cron?: string; everyMinutes?: number; timezone?: string }
-export type GoalEvent = 'document.published' | 'asset.uploaded'
+export type GoalEvent = 'document.published' | 'asset.uploaded' | /** TES-773 */ 'form.submitted' | 'goal.issues_found'
+/** TES-773: what an automatic check does with what it finds: only report it, start the fixes as proposals, or act. */
+export type GoalMode = 'dry_run' | 'propose' | 'act'
 export type GoalTrigger = 'schedule' | 'event' | 'manual'
 
 export interface Goal {
   id: string; projectId: string; agentId: string; title: string; spec: GoalSpec; fix: string; dataset: string | null
   schedule: GoalSchedule | null; events: GoalEvent[]; enabled: boolean
+  /** TES-773: the mode, and who set a mode that starts runs (they start as this person: principal key). */
+  mode: GoalMode; actBy: string | null
   nextCheckAt: string | null; lastCheckedAt: string | null; pendingSince: string | null
   createdBy: string | null; createdAt: string; updatedAt: string
 }
@@ -27,7 +31,7 @@ export interface Goal {
 /** One document of a report: its id, type, title and why it misses the goal. */
 export interface ReportDocument { id: string; type: string; title: string; why?: string }
 export interface ReportPlan {
-  autonomy: 'suggest'; batch: number; documents: number; runs: number; task: string; summary: string; canFix: boolean
+  /** TES-773: suggest (proposals), or the agent's own autonomy for a goal in mode act */ autonomy: 'suggest' | 'approve' | 'auto'; batch: number; documents: number; runs: number; task: string; summary: string; canFix: boolean
   blocked: { code: string; message: string; hint?: string } | null
 }
 export interface ReportData {
@@ -42,7 +46,9 @@ export interface ReportData {
   dataset: string
   ms: number
   /** Who started the fixes and when (the run is fix_run_id). */
-  fix?: { by: string; at: string; documents: number } | null
+  fix?: { by: string; at: string; documents: number; /** TES-773: started by the goal's mode */ auto?: boolean } | null
+  /** TES-773: why the goal's mode did not start the fixes after this check (null: it did, or nothing to start). */
+  autoFix?: { code: string; message: string } | null
 }
 export interface Report {
   id: string; goalId: string; projectId: string; trigger: GoalTrigger; status: 'ok' | 'error'
@@ -54,7 +60,7 @@ const bool = (v: unknown) => v === 1 || v === true || v === '1'
 const goalOf = (r: Row): Goal => ({
   id: String(r.id), projectId: String(r.project_id), agentId: String(r.agent_id), title: String(r.title), spec: parseJsonColumn<GoalSpec>(r.spec, { kind: 'validation' }),
   fix: String(r.fix ?? ''), dataset: s(r.dataset), schedule: parseJsonColumn<GoalSchedule | null>(r.schedule, null), events: parseJsonColumn<GoalEvent[]>(r.events, []),
-  enabled: bool(r.enabled), nextCheckAt: s(r.next_check_at), lastCheckedAt: s(r.last_checked_at), pendingSince: s(r.pending_since),
+  enabled: bool(r.enabled), mode: r.mode === 'propose' || r.mode === 'act' ? r.mode : 'dry_run', actBy: s(r.act_by), nextCheckAt: s(r.next_check_at), lastCheckedAt: s(r.last_checked_at), pendingSince: s(r.pending_since),
   createdBy: s(r.created_by), createdAt: String(r.created_at), updatedAt: String(r.updated_at),
 })
 const reportOf = (r: Row): Report => ({
@@ -64,7 +70,7 @@ const reportOf = (r: Row): Report => ({
 })
 
 /** The fields a goal is saved with. */
-export interface GoalFields { title: string; spec: GoalSpec; fix: string; dataset: string | null; schedule: GoalSchedule | null; events: GoalEvent[]; enabled: boolean; nextCheckAt: string | null }
+export interface GoalFields { title: string; spec: GoalSpec; fix: string; dataset: string | null; schedule: GoalSchedule | null; events: GoalEvent[]; enabled: boolean; nextCheckAt: string | null; mode: GoalMode; actBy: string | null }
 
 export class GoalStore {
   readonly db: DatabaseSync
@@ -84,15 +90,15 @@ export class GoalStore {
   insert(projectId: string, agentId: string, f: GoalFields, by: string | null): Goal {
     const id = newId('goal')
     const now = nowIso()
-    stmt(this.db, `INSERT INTO ai_agent_goals (id, project_id, agent_id, title, spec, fix, dataset, schedule, events, enabled, next_check_at, created_by, created_at, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, projectId, agentId, f.title, JSON.stringify(f.spec), f.fix, f.dataset, f.schedule ? JSON.stringify(f.schedule) : null,
-      JSON.stringify(f.events), f.enabled ? 1 : 0, f.nextCheckAt, by, now, now)
+    stmt(this.db, `INSERT INTO ai_agent_goals (id, project_id, agent_id, title, spec, fix, dataset, schedule, events, enabled, next_check_at, created_by, created_at, updated_at, mode, act_by)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, projectId, agentId, f.title, JSON.stringify(f.spec), f.fix, f.dataset, f.schedule ? JSON.stringify(f.schedule) : null,
+      JSON.stringify(f.events), f.enabled ? 1 : 0, f.nextCheckAt, by, now, now, f.mode, f.actBy)
     return this.get(projectId, id)!
   }
   update(g: Goal, f: GoalFields): Goal {
     stmt(this.db, `UPDATE ai_agent_goals SET title = ?, spec = ?, fix = ?, dataset = ?, schedule = ?, events = ?, enabled = ?, next_check_at = ?, pending_since = CASE WHEN ? = 1 THEN pending_since ELSE NULL END,
-      updated_at = ? WHERE id = ?`).run(f.title, JSON.stringify(f.spec), f.fix, f.dataset, f.schedule ? JSON.stringify(f.schedule) : null, JSON.stringify(f.events), f.enabled ? 1 : 0, f.nextCheckAt,
-      f.enabled ? 1 : 0, nowIso(), g.id)
+      mode = ?, act_by = ?, updated_at = ? WHERE id = ?`).run(f.title, JSON.stringify(f.spec), f.fix, f.dataset, f.schedule ? JSON.stringify(f.schedule) : null, JSON.stringify(f.events), f.enabled ? 1 : 0, f.nextCheckAt,
+      f.enabled ? 1 : 0, f.mode, f.actBy, nowIso(), g.id)
     return this.get(g.projectId, g.id)!
   }
   delete(id: string) { stmt(this.db, 'DELETE FROM ai_agent_goals WHERE id = ?').run(id) }
@@ -147,6 +153,10 @@ export class GoalStore {
     const out = new Map<string, Report>()
     for (const id of goalIds) { const r = this.reports(id, 1)[0]; if (r) out.set(id, r) }
     return out
+  }
+  /** TES-773: why the goal's mode did not start the fixes after this report's check. */
+  setAutoFix(r: Report, autoFix: NonNullable<ReportData['autoFix']>) {
+    stmt(this.db, 'UPDATE ai_agent_goal_reports SET data = ? WHERE id = ?').run(JSON.stringify({ ...r.data, autoFix }), r.id)
   }
   setFix(r: Report, runId: string, fix: NonNullable<ReportData['fix']>) {
     stmt(this.db, 'UPDATE ai_agent_goal_reports SET fix_run_id = ?, data = ? WHERE id = ?').run(runId, JSON.stringify({ ...r.data, fix }), r.id)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # MCP: AI tools
@@ -84,11 +84,11 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 | `delete_ai_instruction` (confirm) | `admin` | destructive, idempotent | `id`, `level?`, `reason?`, `dryRun?` |
 | `preview_ai_prompt` | `admin` | read-only | `surface?`, `agent?`, `dataset?`, `documentId?`, `location?`, `asUser?`, `text?` |
 | `list_ai_agents` | `content:read` | read-only | `agent?` |
-| `upsert_ai_agent` | `admin` | idempotent | `agent?`, `name?`, `slug?`, `description?`, `enabled?`, `role?`, `instructions?`, `tools?`, `scope?`, `autonomy?`, `requireApproval?`, `budget?`, `limits?`, `models?`, `dryRun?` |
+| `upsert_ai_agent` | `admin` | idempotent | `agent?`, `name?`, `slug?`, `description?`, `enabled?`, `role?`, `instructions?`, `tools?`, `scope?`, `autonomy?`, `requireApproval?`, `trust?`, `quietHours?`, `budget?`, `limits?`, `models?`, `dryRun?` |
 | `delete_ai_agent` (confirm) | `admin` | destructive, idempotent | `agent`, `dryRun?` |
 | `set_ai_agents_paused` | `admin` | idempotent | `scope?` (`project`, `organization`, `instance`), `paused` |
 | `list_ai_goals` | `admin` | read-only | `agent`, `goal?`, `report?` |
-| `upsert_ai_goal` | `admin` | idempotent | `agent`, `goal?`, `title?`, `check?`, `fix?`, `dataset?`, `schedule?`, `events?`, `enabled?`, `dryRun?` |
+| `upsert_ai_goal` | `admin` | idempotent | `agent`, `goal?`, `title?`, `check?`, `fix?`, `dataset?`, `schedule?`, `events?`, `mode?`, `enabled?`, `dryRun?` |
 | `delete_ai_goal` (confirm) | `admin` | destructive, idempotent | `agent`, `goal`, `dryRun?` |
 | `check_ai_goal` | `admin` | write | `agent`, `goal` |
 | `run_ai_goal_fixes` | `admin` + `ai:use` | write | `agent`, `goal`, `report?`, `documents?` |
@@ -96,7 +96,8 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 | `ask_assistant` | `content:read` + `ai:use`, a person's own connection | write, open world | `message`, `conversationId?`, `documentId?`, `dataset?`, `run?`, `attachments?`, `persona?` |
 | `start_ai_run` | `content:read` + `ai:use` | write, [task](connecting.md#tasks) support | `agent`, `task`, `input?`, `dataset?`, `budgetUsd?`, `dryRun?`, `documents?` |
 | `cancel_ai_run` | `content:read` | idempotent | `id` |
-| `revert_ai_run` (confirm) | `content:write` | destructive, idempotent | `id`, `published?`, `dryRun?` |
+| `revert_ai_run` (confirm) | `content:write` | destructive, idempotent | `id`, `step?`, `published?`, `dryRun?` |
+| `replay_ai_run` | `content:read` + `ai:use` | write | `id`, `options?`, `mode?`, `model?`, `instructions?` |
 
 - **`level`**: `instance` and `organization` reach those levels (the project's organization). `project` (the default), `dataset` and `agent` belong to the project. `organization` in a project without one answers `422 no_organization`.
 - **`list_ai_instructions`**: without `level`, the project's own instructions (levels project, dataset and agent; `dataset` and `agent` narrow them) and what it inherits, each with its `state` (`active`, `replaced`, `switched_off`, `disabled`). With `level: "instance"` or `"organization"`, that level.
@@ -126,10 +127,12 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - **`delete_ai_agent`**: the agent, its credential and its instructions; its active runs are cancelled.
   - **`set_ai_agents_paused`** (group `admin.agents`): the kill switch of every custom agent in the project, its organization or the server. The assistant and AI actions are not affected.
   - **`start_ai_run`** (group `ai.runs`): starts a background run and returns at once (status `queued`). With protocol `2025-11-25` it runs as an MCP [task](connecting.md#tasks) when the call has `task`; with `2026-07-28` it answers a task handle when the client declares the Tasks extension. `documents` hands the run up to 50 documents you can read; its task names them ([Delegate documents](../../guides/custom-agents.md#delegate-documents)). Errors: `ai_forbidden`, `ai_agent_exceeds_starter`, `ai_budget_exceeded` (`details.scope: "agent"`), `ai_run_limit`, `ai_agents_paused`, `ai_agent_disabled`, `document_not_found`, `too_many_documents`.
-  - **`cancel_ai_run`**, **`revert_ai_run`** (group `ai.runs`): `revert_ai_run` with `dryRun: true` returns the plan per document (`restore`, `delete`, `conflict`, `needs_confirm`, `skipped`); `published: true` also puts published documents back.
+  - **`cancel_ai_run`**, **`revert_ai_run`** (group `ai.runs`): `revert_ai_run` with `dryRun: true` returns the plan per document (`restore`, `delete`, `conflict`, `needs_confirm`, `skipped`); `published: true` also puts published documents back. `step` reverts one step of the timeline ([Revert one step](../../guides/custom-agents.md#revert-one-step)); errors `ai_run_step_not_found`, `ai_run_step_delegated`.
+  - **`replay_ai_run`** (group `ai.runs`): runs a finished run's task again as a new run linked to it, `mode` `dry_run` (the default), `proposals` or `live`, with another `model` or other `instructions` ([Replay a run](../../guides/custom-agents.md#replay-a-run)). `options: true` lists the modes, models, instructions and earlier replays and starts nothing. Errors: `ai_run_conflict`, `ai_model_not_allowed`, and those of `start_ai_run`.
+  - **`escalate_to_person`** (group `escalation`): offered only inside a custom agent's background run. It asks a person (`question`, `reason?`, `to`: `starter`, `admins` or `editors`) and waits for the answer ([Ask a person](../../guides/custom-agents.md#ask-a-person)). At most 3 per run.
   - **Standing goals** (group `admin.agents`; [Standing goals](../../guides/custom-agents.md#standing-goals)): a goal is a plain statement with a check (`query`, `validation`, `references`, `translations`) that finds the documents missing it. Checks are dry runs: a report, no writes, no model call.
     - **`list_ai_goals { agent }`**: the goals with their newest report; `goal`: one goal and its newest reports; `goal` and `report`: one report with all its documents, the plan and the estimated cost.
-    - **`upsert_ai_goal`**: without `goal` it creates one (off unless `enabled: true`), with `goal` it changes one; `dryRun: true` checks it. Errors: `invalid_ai_goal` (`details.field`), `invalid_cron`, `invalid_timezone`, `ai_goal_limit`, `self_modification`.
+    - **`upsert_ai_goal`**: without `goal` it creates one (off unless `enabled: true`), with `goal` it changes one; `dryRun: true` checks it. `mode`: `dry_run` (the default), `propose` or `act`, what an automatic check does with what it finds ([Modes](../../guides/custom-agents.md#modes)); a mode that starts runs needs your `ai:use`. `events` adds `form.submitted` and `goal.issues_found`. Errors: `invalid_ai_goal` (`details.field`), `invalid_cron`, `invalid_timezone`, `ai_goal_limit`, `ai_forbidden`, `self_modification`.
     - **`delete_ai_goal`**: the goal and its reports.
     - **`check_ai_goal`**: checks it now with the agent's access and returns the report. `ai_goal_check_rate_limited` within 10 seconds.
     - **`run_ai_goal_fixes`**: a run of the agent at autonomy suggest, handed the report's documents; every change is a proposal in Tasks. Errors: `ai_goal_not_checked`, `ai_goal_nothing_to_fix`, `ai_goal_fix_started`, `ai_goal_document_not_in_report`, and those of `start_ai_run`.

@@ -94,7 +94,11 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 403 | `ai_floor` | Inside an agent run, a delete no person approved. The run holds such calls in Tasks. |
 | 429 | `ai_run_limit` | A start past the agent's `limits.runsPerDay` (`details.limit: "runs_per_day"`). |
 | 409 | `ai_run_finished` | Cancelling a run that already ended. |
-| 409 | `ai_run_conflict` | Reverting a run that is still active. Cancel it first. |
+| 409 | `ai_run_conflict` | Reverting or replaying a run that is still active. Cancel it first. |
+| 404 | `ai_run_step_not_found` | Reverting a step of a run that wrote nothing (`details.step`). Pick a step the timeline marks **Wrote**. |
+| 409 | `ai_run_step_delegated` | Reverting a step that delegated to another run. Revert that run instead (`details.runId`). |
+| 422 | `ai_model_not_allowed` | Replaying a run with a model outside the project's set. `GET …/runs/:id/replay` lists the models. |
+| 409 | `ai_model_unavailable` | A replay's model is no longer in the project's set or its connection is gone. Replay again with another model. |
 | 502 | `ai_run_failed` | The `ai.agent` automation step: its run failed, was cancelled or ran out of time (`details.runId`, `details.error`). |
 | 409 | `agent_credential` | Changing or deleting an AI agent's credential as a token. Change or delete the agent. |
 | 422 | `run_as_agent_credential` | An automation's `runAs.credential` is an AI agent's credential. Run the agent with an `ai.agent` step. Automations saved with one are paused at start. |

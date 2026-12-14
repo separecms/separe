@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Benchmarks
@@ -269,8 +269,10 @@ These requests do work for every document they cover, so they slow down as the d
 
 | Scenario | Size | SQLite | Postgres |
 |---|---:|---:|---:|
-| Full-text search, one common word | 10k | 53 (580.4) | 17 (1817.6) |
-| Full-text search, one common word | 50k | 10 (1692.4) | 2.4 (6096.6) |
+| Full-text search, one common word, first time | 10k | 44 (774) | 25 (1282) |
+| Full-text search, one common word, first time | 50k | 12 (1773) | 2.8 (4380) |
+| Full-text search, one common word, repeated | 10k | 1,865 (68) | 99 (394) |
+| Full-text search, one common word, repeated | 50k | 2,417 (41) | 75 (495) |
 | Custom feed of every post | 10k | 1,900 (7.1) | 1,744 (7.7) |
 | Custom feed of every post | 50k | 1,003 (11.9) | 910 (14.5) |
 | One sitemap file of the index | 10k | 356 (46.5) | 343 (56.4) |
@@ -283,6 +285,8 @@ These requests do work for every document they cover, so they slow down as the d
 | Every post in one query, unpaged | 50k | 16 (679.0) | 16 (577.6) |
 
 - **Full-text search** is measured with words that almost every post has, 16 searches at a time: the slow case of [Search](#search). A single search of a rare word takes a few milliseconds.
+  - "First time" runs with the query cache off (`--env SEPARE_QUERY_CACHE_MAX_MB=0`): every search ranks every match. "Repeated" is the default: what a search found stays in the query cache until the dataset changes, and a repeated search reads only the page's highlights.
+  - These four rows were measured on a busy machine (load average about 20 on the 12 cores), so they are lower than the rest of the table. Measured back to back on the same machine, in process with the cache off, one search of a common word takes 55 ms on SQLite and 225 ms on Postgres at 50,000 documents.
 - **Every post in one query** is not what the Studio sends: its lists load 50 rows at a time (the "Studio list page" row above).
 - **The issues report** reads only the documents that have errors or stray data, through two partial indexes. Its time grows with the number of those documents, not with the dataset.
 - **A view with rollups** finds each row's related documents once per version of the dataset, through the equality index of the relation. The first request after a write pays for every row; the next ones reuse the matches ([GROQ at 50,000 documents](#groq-at-50000-documents)).
@@ -557,7 +561,7 @@ A custom feed has its own memory budget (128 MB), so large exports never push th
 
 ## Search
 
-`bench/search.ts` measures the [search engine](../guides/search.md) in process at 50,000 generated posts (a title of 6 words, an excerpt of 25, three paragraphs of 60), with a vocabulary where a few words are in almost every post. Measured on an Apple M4 Pro (12 cores), with other work on the machine, as a signed-in reader of everything.
+`bench/search.ts` measures the [search engine](../guides/search.md) in process at 50,000 generated posts (a title of 6 words, an excerpt of 25, three paragraphs of 60), with a vocabulary where a few words are in almost every post. Measured on an Apple M4 Pro (12 cores), with other work on the machine, as a signed-in reader of everything, with the query cache off (the bench measures the engine).
 
 ```bash
 node --disable-warning=ExperimentalWarning bench/search.ts --docs 50000
@@ -572,25 +576,25 @@ Background work (the catch-up after an import, a rebuild) runs in chunks. The be
 - Full rebuild in place (`database rebuild-search`): 26.5 s (0.53 ms per document).
 - Chunks of background work: most under 60 ms. The longest in four runs were 40 to 260 ms: a large merge of the text index or a garbage collection.
 - A single-document edit: 2.5 ms with the index, 0.5 ms without (the listener: 0.8 ms, with the vocabulary counts). SQLite merges the text index between requests, never inside a write.
-- Queries, p50 / p95: a rare word 6.1 / 32 ms, two words 9.6 / 32 ms, a typo 10 / 42 ms, a word in almost every post 34 / 94 ms, a 4-letter prefix 26 / 162 ms, words inside words 24 / 129 ms.
+- Queries, p50 / p95, on a busy machine: a rare word 5.4 / 24 ms, two words 9.3 / 33 ms, a typo 13 / 39 ms, a word in almost every post 24 / 76 ms, a 4-letter prefix 20 / 151 ms, words inside words 17 / 89 ms.
 
 **Postgres 17 (tsvector, pg_trgm), in Docker on the same machine:**
 
 - Import: 9.6 s for the commit, then the index catches up in 99 s (2.0 ms per document). Longest chunk 106 ms.
 - Full rebuild in place: 45 s (0.9 ms per document). Longest chunk 126 ms.
 - A single-document edit: 7.4 ms with the index, 3.1 ms without. The index write rides with the commit's own statements, so the commit waits for no extra round trip.
-- Queries, p50 / p95: a rare word 16 / 107 ms, two words 19 / 85 ms, a typo 155 / 266 ms, a word in almost every post 107 / 181 ms, a 4-letter prefix 88 / 225 ms, words inside words 166 / 416 ms.
+- Queries, p50 / p95, on a busy machine: a rare word 11 / 103 ms, two words 18 / 80 ms, a typo 173 / 275 ms, a word in almost every post 115 / 209 ms, a 4-letter prefix 88 / 230 ms, words inside words 197 / 488 ms.
 
 What the numbers say:
 
-- A search is as fast as its rarest word. A word that almost every document has is ranked in every document: the slow case, and the one to fix first if large sites need it.
+- A search is as fast as its rarest word. A word that almost every document has is ranked in every document: the slow case. The query cache keeps what a search found until the dataset changes, so a repeated search skips the ranking, and totals with a token stop at 10,000 matches, so the count stops early.
 - Writes stay fast, and a large write never waits for the index: a write of more than 500 documents (an import, a restore, a promotion) updates the rows' facts in its transaction and leaves the text to the catch-up.
 - A catch-up is slower than a rebuild because every word of a new document is counted into the vocabulary.
 - On Postgres the planner prices a prefix query on the GIN index too high and would pick a sequential scan, 20 to 30 times slower. The engine runs the statements of a search in one transaction with `enable_seqscan` off.
 
 ## Analytics
 
-`bench/analytics.ts` measures [analytics](../self-hosting/analytics.md) (`analytics.db`, always SQLite) in process. It creates 10 projects in a temp data directory and gives each the demo traffic history: a website, the Studio, agents, scripts and bots, over 30 days per minute and 335 older days per hour. That is 51 million requests, and `analytics.db` grows to 1.1 GB. Measured on the Apple M4 Pro with other work on the machine:
+`bench/analytics.ts` measures [analytics](../self-hosting/analytics.md) (`analytics.db`, always SQLite) in process. It creates 10 projects in a temp data directory and gives each the demo traffic history: a website, the Studio, agents, scripts and bots, over 30 days per minute and 335 older days per hour. That is 51 million requests, and `analytics.db` grows to 1.1 GB. Measured on the Apple M4 Pro with much other work on the machine, so the numbers are relative: compare them with each other, not with other machines.
 
 ```bash
 node --disable-warning=ExperimentalWarning bench/analytics.ts --projects 10 --days 30 --history 335
@@ -598,31 +602,38 @@ node --disable-warning=ExperimentalWarning bench/analytics.ts --projects 10 --da
 
 Writing the rollups:
 
-- **The collector's flush:** 10.9 ms per 1,000 requests. That covers 20,000 real requests through the in-process server, aggregated into every rollup and written in batches of 4,000.
-- **Filling the history:** 38.0 s for the 51 million synthetic requests.
-- **Rolling the history up into day and month rows:** 13.4 s in 183 steps of two days, the longest step 243 ms.
-- **The retention job** (`compact`, every ten minutes) on the full file: 203 ms on its first run, which also rebuilds the day and month at the retention cut. The runs after it take about 1 ms.
-- **The roll-up of one hour** (after each compaction): 17 ms.
+- **The collector's flush:** 17 ms per 1,000 requests. That covers 20,000 real requests through the in-process server, aggregated into every rollup and written in batches of 4,000.
+- **Filling the history:** 61 s for the 51 million synthetic requests.
+- **Rolling the history up into day and month rows:** 20 s in 183 steps of two days, the longest step 478 ms.
+- **The retention job** (`compact`, every ten minutes) on the full file: 605 ms on its first run, which also rebuilds the day and month at the retention cut. The runs after it take about 1 ms.
+- **The roll-up of one hour** (after each compaction): 13 ms.
 
-The reports, the median of five, for one project and for the instance (all 10 projects):
+The reports, the median of five, for one project and for the instance (all 10 projects). The timeseries is in UTC (the default zone) and in a zone east of UTC (`tz=Europe/Bratislava`):
 
-| Period | Overview: project | Overview: instance | Timeseries: instance | Routes: instance | Filtered breakdown: instance |
-|---|---|---|---|---|---|
-| 1 h | 9 ms | 51 ms | 3 ms | 3 ms | 4 ms |
-| 24 h | 52 ms | 584 ms | 45 ms | 3 ms | 66 ms |
-| 7 d | 24 ms | 211 ms | 26 ms | 4 ms | 58 ms |
-| 30 d | 46 ms | 443 ms | 106 ms | 8 ms | 214 ms |
-| 90 d | 40 ms | 386 ms | 179 ms | 6 ms | 261 ms |
-| 1 y | 52 ms | 523 ms | 540 ms | 8 ms | 525 ms |
+| Period | Overview: project | Overview: instance | Timeseries: instance | Timeseries in a zone: instance | Routes: instance | Filtered breakdown: instance |
+|---|---|---|---|---|---|---|
+| 1 h | 10 ms | 47 ms | 2 ms | 2 ms | 2 ms | 3 ms |
+| 24 h | 39 ms | 619 ms | 74 ms | 66 ms | 3 ms | 116 ms |
+| 7 d | 55 ms | 177 ms | 28 ms | 29 ms | 6 ms | 64 ms |
+| 30 d | 32 ms | 325 ms | 153 ms | 121 ms | 8 ms | 263 ms |
+| 90 d | 30 ms | 269 ms | 21 ms | 314 ms | 9 ms | 140 ms |
+| 1 y | 35 ms | 305 ms | 80 ms | 711 ms | 11 ms | 198 ms |
 
-Queries over the instance take 42 ms for a year. One project's timeseries, routes and queries stay under 40 ms for every period.
+Queries over the instance take 53 ms for a year. One project's timeseries, routes and queries stay under 15 ms for every period in UTC; its timeseries of a year in a zone takes 60 ms.
 
 How the reports stay fast:
 
-- **Day and month rows.** The hourly rollups, routes, queries and filterable rollups also keep rows per UTC day and month. A report over a range reads whole months and days from them, and only the hours at the edges per hour. A year of the instance's filterable rollups is about 55,000 rows instead of 1.9 million.
+- **Day and month rows.** The hourly rollups, routes, queries, filterable rollups, agent tool calls and firewall decisions also keep rows per UTC day and month. A report over a range reads whole months and days from them, and only the hours at the edges per hour. A year of the instance's filterable rollups is about 55,000 rows instead of 1.9 million.
+- **Charts by UTC day.** A chart whose points are whole UTC days (90 days and longer, in UTC or a zone at UTC+0 when the range starts) reads the day rows, and the hours at its edges.
+- **One grouping for the top lists.** The overview's top sources, origins, clients, tags and document types come from one grouping of the filterable rollups by all five, summed per list.
 - **Histogram sums in SQL.** The aggregate adds the latency histograms of the rows into an array as it reads them: totals over a year of the instance's hourly rows take 126 ms.
 - **Instance reads per project.** The tables without a bucket index (the filterable rollups, routes, queries, agents, firewall) are read as one key range per project: two hours of the filterable rollups over the instance take 11 ms.
-- **What is left.** A year's instance overview spends about 300 ms in its five top lists (sources, origins, clients, tags, types), each a grouping of about 55,000 rows, and about 120 ms in agent and firewall counts, which stay hourly. The timeseries and the filtered breakdown's chart read hourly rows too: their days start at midnight in the reader's time zone, which UTC days do not fit.
+
+What stays slower, and why:
+
+- **Charts by day in a zone east or west of UTC** read hourly rows (711 ms for a year of the instance). Their days start at midnight in the reader's zone, and such a day holds no whole UTC day, so no day row fits it. Zones with a half-hour offset could not use rows of any whole hour either. Charts in steps under a day (up to 30 days) read hourly rows in every zone.
+- **The overview of 24 hours** reads per-minute rows (the rollups and the filterable rollups keep minutes for short ranges): most of its time goes to the breakdowns and the top lists.
+- **A year's instance overview** spends about a third of its time in the one grouping for the top lists (about 55,000 rows), and a fifth in the latest errors of the request log (in a profile of three projects).
 
 ## Validation after an import
 

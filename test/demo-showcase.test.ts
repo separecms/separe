@@ -1075,6 +1075,27 @@ test('TES-773: the SEO reviewer has a standing goal, off, with a stored report o
   assert.ok(full.documents.every((d) => d.type === 'post'))
 })
 
+test('TES-772, TES-773: agent work: trust and quiet hours, a goal that proposes fixes, a replay of a run, a suggestion rule', async () => {
+  const { getAgent } = await import('../src/ai/agents.ts')
+  const { listGoals } = await import('../src/ai/goals/service.ts')
+  const { RunStore } = await import('../src/ai/runtime/store.ts')
+  const { readProjectAiSettings } = await import('../src/ai/settings.ts')
+  const { DEMO_TRUST, DEMO_QUIET_HOURS, DEMO_PROPOSE_GOAL, DEMO_REPLAY_INSTRUCTIONS, DEMO_SUGGESTION_RULE } = await import('../src/cli/seed/agent-work.ts')
+  const a = getAgent(app, pid, 'seo-reviewer')
+  assert.deepEqual([a.trust, a.quietHours, a.enabled], [DEMO_TRUST, DEMO_QUIET_HOURS, false])
+  const g = listGoals(app, ctx.access, a).goals.find((x) => x.title === DEMO_PROPOSE_GOAL)!
+  assert.deepEqual([g.enabled, g.mode, g.events], [false, 'propose', ['document.published', 'goal.issues_found']])
+  const chief = getAgent(app, pid, 'editor-in-chief')
+  const runs = new RunStore(app.admin.db)
+  const original = runs.list(pid, { agentId: chief.id }).find((r) => !r.parentRunId && !r.replayOf)!
+  const [replay] = runs.list(pid, { replayOf: original.id })
+  assert.ok(replay, 'the run has a replay')
+  assert.equal(replay.status, 'succeeded')
+  assert.equal(replay.dryRun, true)
+  assert.deepEqual(replay.origin && replay.origin.kind === 'replay' ? [replay.origin.mode, replay.origin.instructions] : null, ['dry_run', DEMO_REPLAY_INSTRUCTIONS])
+  assert.deepEqual(readProjectAiSettings(app, pid).suggestions, [DEMO_SUGGESTION_RULE])
+})
+
 test('TES-771: the review inbox has a finished run of the SEO reviewer with proposals to decide, and the proposed instruction', () => {
   if (!moduleEnabled(app, 'agents', pid)) return
   const { tasks } = listTasks(app, ctx.access, { status: 'open', kind: ['ai_proposal', 'ai_instruction'], full: true })
@@ -1118,7 +1139,7 @@ test('TES-551 (M6): two workflow recipes (agents off, a draft automation) and a 
     assert.deepEqual(a.draft?.steps?.map((x) => x.type), ['ai.agent', 'ai.agent', 'ai.agent', 'approval'])
   }
   const runs = new RunStore(app.admin.db)
-  const root = runs.list(pid, { agentId: getAgent(app, pid, 'editor-in-chief')!.id }).find((r) => r.task === DEMO_TREE_TASK)!
+  const root = runs.list(pid, { agentId: getAgent(app, pid, 'editor-in-chief')!.id }).find((r) => r.task === DEMO_TREE_TASK && !r.replayOf)! // TES-772: not its replay
   assert.equal(root.status, 'succeeded')
   const children = runs.children(root.id)
   assert.equal(children.length, 2)

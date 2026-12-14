@@ -20,6 +20,8 @@ export interface AiCallScope {
   writes: number
   /** TES-551 (M3): the run had read untrusted input before this call: its writes are marked untrusted (src/ai/provenance.ts). */
   tainted?: boolean
+  /** TES-772: the step (tool call) of a background run: its writes are recorded per step too (revert per step). */
+  seq?: number
 }
 
 const store = new AsyncLocalStorage<AiCallScope>()

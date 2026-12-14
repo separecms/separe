@@ -15,6 +15,28 @@
 import { covers } from '../mcp/policy.ts'
 import type { ToolAnnotations } from '../mcp/registry.ts'
 
+// TES-773: trust per action. An agent's `trust` maps a tool name or a policy entry (a group such as content.write or
+// content.publish, "media", "automations") to how it acts on calls it covers, inside its autonomy and under the floor:
+//
+//   propose   the change becomes a proposal a person applies (also when the autonomy would write)
+//   notify    it acts and tells the run's starter (activity ai.agent.acted; the Inbox shows it as an update)
+//   silent    it acts and tells nobody (the timeline and the activity log still have it)
+//
+// The floor holds first, then the ask-first list (the agent's requireApproval united with the starter's policy): trust
+// never lifts either. notify and silent let an agent at autonomy suggest act on that action; a run started lower than
+// its agent (a delegated run, a replay or a goal's fixes as proposals) does not raise (`raise: false`).
+export const TRUST_LEVELS = ['propose', 'notify', 'silent'] as const
+export type TrustLevel = (typeof TRUST_LEVELS)[number]
+
+/** The trust entry that covers a call: its tool name first, else the longest entry that covers it; null when none. */
+export function trustOf(trust: Readonly<Record<string, TrustLevel>> | null | undefined, facts: { name: string; group: string; readOnly: boolean; also?: string[] }): TrustLevel | null {
+  if (!trust) return null
+  if (trust[facts.name]) return trust[facts.name]
+  let best: string | null = null
+  for (const k of Object.keys(trust)) if (covers(k, facts) && (!best || k.length > best.length)) best = k
+  return best ? trust[best] : null
+}
+
 export const AUTONOMY_LEVELS = ['suggest', 'approve', 'auto'] as const
 export type Autonomy = (typeof AUTONOMY_LEVELS)[number]
 export const DEFAULT_AUTONOMY: Autonomy = 'approve'
@@ -94,7 +116,8 @@ export function floorReason(t: RuntimeToolFacts, run: RunFacts): FloorReason | n
 
 /** What the runtime does with one tool call. */
 export type CallDecision =
-  | { kind: 'run' }
+  /** TES-773: `notify`: the agent's trust says to tell the run's starter after it acted. */
+  | { kind: 'run'; notify?: boolean }
   /** suggest: the change becomes a proposal (or, for a tool without a proposal form, it is refused with a hint). */
   | { kind: 'propose' }
   /** The call waits for a person in Tasks; `floor` when the fixed floor decided, not the policy. */
@@ -104,7 +127,9 @@ export type CallDecision =
  * Decide one call: the floor first (every level), then the level. `requireApproval` is the union of the credential's
  * policy and the agent's own list (a union only adds checkpoints).
  */
-export function decideCall(autonomy: Autonomy, t: RuntimeToolFacts, run: RunFacts, requireApproval: readonly string[] = []): CallDecision {
+export function decideCall(autonomy: Autonomy, t: RuntimeToolFacts, run: RunFacts, requireApproval: readonly string[] = [],
+  /** TES-773: the agent's trust per action; `raise` false keeps a lowered run from acting above its autonomy. */
+  o: { trust?: Readonly<Record<string, TrustLevel>> | null; raise?: boolean } = {}): CallDecision {
   const floor = floorReason(t, run)
   if (floor) return { kind: 'approval', floor }
   if (t.proposes) return { kind: 'run' }
@@ -114,9 +139,11 @@ export function decideCall(autonomy: Autonomy, t: RuntimeToolFacts, run: RunFact
     if (t.egress && requireApproval.some((e) => covers(e, { name: t.name, group: t.group, readOnly: false, also: t.also }))) return { kind: 'approval', floor: null }
     return { kind: 'run' }
   }
-  if (autonomy === 'suggest') return { kind: 'propose' }
-  // TES-551 review: approve and auto alike: the ask-first list holds (the starter's policy is part of it).
   const facts = { name: t.name, group: t.group, readOnly: false, also: t.also }
+  const level = trustOf(o.trust, facts)
+  if (autonomy === 'suggest' && !(level && level !== 'propose' && o.raise !== false)) return { kind: 'propose' }
+  // TES-551 review: approve and auto alike: the ask-first list holds (the starter's policy is part of it).
   if (requireApproval.some((e) => covers(e, facts))) return { kind: 'approval', floor: null }
-  return { kind: 'run' }
+  if (level === 'propose') return { kind: 'propose' }
+  return level === 'notify' ? { kind: 'run', notify: true } : { kind: 'run' }
 }

@@ -36,10 +36,10 @@ const forAgents = <T extends { widgets?: unknown[] }>(v: T) => {
 registerScopedTools((env): ScopedTool[] => [
   {
     name: 'get_dashboard', toolset: 'analytics', title: 'Get a dashboard', group: 'dashboards', annotations: ann('Get a dashboard', ANN.read),
-    description: 'A dashboard (scope project, organization or instance) as this connection sees it: dashboard { custom (a project admin arranged it), editable }, sections [{ key, title, widgets }] and the same widgets in order as widgets, each with id, key, title, itemTitle (its own heading), description, category (technical, marketing, editorial), width (3–12 grid columns), ' +
-      'plugin (null for built-in ones), data (whether get_widget_data returns more than its settings), settingsSchema (the parameters get_widget_data takes; null when none) and settings (the values the dashboard uses). ' +
-      'tabs [{ key, title }] (each for some roles) and tab (the one shown). You see the widgets your permissions, modules and plugins allow. Read a widget\'s content with get_widget_data { widget: <id>, settings: <its settings> }. Project admins arrange the project dashboard with update_settings { section: "dashboard" }.',
-    inputSchema: { type: 'object', properties: { scope: scopeArg, organizationId: organizationIdProp, tab: str('A tab key (tabs lists them)') }, additionalProperties: false },
+    description: 'A dashboard (scope project, organization or instance) as this connection sees it: dashboard { custom, editable }, sections [{ key, title, widgets }] and widgets in order, each with id, key, title, itemTitle (its own heading), description, category, width (3–12 grid columns), ' +
+      'plugin, data (whether get_widget_data returns more than its settings), settingsSchema (what get_widget_data takes) and settings (the values it uses). ' +
+      'tabs [{ key, title }] (each for some roles) and tab (the one shown). You see the widgets your permissions, modules and plugins allow. Read a widget\'s content with get_widget_data { widget: <id>, settings: <its settings> }. Admins arrange it with update_settings { section: "dashboard" }.',
+    inputSchema: { type: 'object', properties: { scope: scopeArg, organizationId: organizationIdProp, tab: str('A tab key') }, additionalProperties: false },
     run: async (a) => forAgents(await run(env, a, (path) => ({ method: 'GET', path, query: a.tab ? { tab: String(a.tab) } : undefined }))),
   },
   {
@@ -70,15 +70,15 @@ registerToolProvider((tc): Tool[] => {
   return [
     {
       name: 'list_dashboard_templates', toolset: 'analytics', perm: 'admin', title: 'List dashboard templates', group: 'dashboards', annotations: ann('List dashboard templates', ANN.read),
-      description: 'Admins: the project\'s purposes { primary, purposes [{ id, score, signals }] } and each template built for it: { id, title, recommended, saved, applicable, definition { sections }, skipped [{ widget, reason }] }. ' +
+      description: 'Admins: the project\'s purposes { primary, purposes [{ id, signals }] } and each template built for it: { id, title, recommended, saved, applicable, definition { sections }, skipped [{ widget, reason }] }. ' +
         'Apply with apply_dashboard_template.',
       inputSchema: { type: 'object', properties: { scope }, additionalProperties: false },
       run: (a) => call(a, (path) => ({ method: 'GET', path })),
     },
     {
       name: 'apply_dashboard_template', toolset: 'analytics', perm: 'admin', title: 'Apply a dashboard template', group: 'settings', annotations: ann('Apply a dashboard template', ANN.destructive),
-      description: 'Dry-run first and show the changes. Mode replace (default) makes the template the dashboard; append adds its sections below (no widget twice). Answers { definition, changes, skipped }. ' +
-        'Errors: 404 unknown_dashboard_template, 400 template_not_applicable, 409 dashboard_managed_in_code (then call_api GET /v1/dashboards/project/<project>/templates/<template>/code).',
+      description: 'Dry-run first; show the changes. Mode replace (default) makes the template the dashboard; append adds its sections below (no widget twice). Answers { definition, changes, skipped }. ' +
+        'On 409 dashboard_managed_in_code: call_api GET /v1/dashboards/project/<project>/templates/<template>/code.',
       inputSchema: {
         type: 'object', additionalProperties: false, required: ['template'],
         properties: { template, scope, mode: { type: 'string', enum: ['replace', 'append'] }, tab: str('Its tab (default the first; a new key adds one)'), dryRun: { type: 'boolean' } },

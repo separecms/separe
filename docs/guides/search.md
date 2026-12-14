@@ -179,7 +179,10 @@ The answer:
 
 - **`projection`** is a GROQ-lite projection of each hit's document, read with the caller's access. `->` and `separe::url` work as in a query. Without it, hits carry no `document`.
 - **Paging** follows the [paging contract](../reference/http-api.md#paged-lists): `page`, `pageSize` (default 20, at most 100), `sort` (`relevance`, `updatedAt` or `title`) and `order`. Pages reach the first 10,000 matches. A page beyond them is a `400` with a hint to narrow the search.
-- **`"capped": true`** says that `total` is a lower bound: show it as "1000+". Anonymous totals stop at 1,000, and a `filter` looks at the best 1,000 matches.
+- **`"capped": true`** says that `total` is a lower bound: show it as "1000+".
+  - Anonymous totals stop at 1,000.
+  - Totals with a token or a session stop at 10,000, as far as pages reach.
+  - A `filter` looks at the best 1,000 matches.
 
 `separe/search` has the helpers for a search page:
 
@@ -409,6 +412,8 @@ SEPARE_DATABASE_URL=postgres://… \
 The numbers of the last run are in [Benchmarks](../reference/benchmarks.md#search).
 
 - A search of a word that most documents contain is the slowest case: every match is ranked.
+- What a search found is kept in the query cache until the dataset changes, so a repeated search costs only its highlights ([Search matches](../self-hosting/performance-and-caching.md#search-matches)).
+- Totals with a token or a session stop at 10,000 matches (`capped`), so a common word is not counted in full.
 - Background work (a catch-up after an import, a rebuild) runs in chunks of about 30 ms, and requests are served between them.
 
 ## Errors
