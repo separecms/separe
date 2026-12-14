@@ -720,7 +720,7 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
  * grant, an in-process call), as the principal of their account routes. Project, organization and instance tokens act
  * for nobody, and a read-only credential must not silence its person's alerts (it may read them).
  */
-function personOf(tc: ToolContext, readOnly: boolean): Principal {
+export function personOf(tc: ToolContext, readOnly: boolean): Principal {
   const cred = tc.credential
   const forPerson = !!cred && (cred.kind === 'personal' || cred.kind === 'local' || (cred.kind === 'token' && !!cred.client))
   const user = forPerson && cred?.user ? tc.app.admin.userById(cred.user.id) : null

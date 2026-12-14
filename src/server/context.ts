@@ -56,6 +56,7 @@ import { installInstanceEmail } from '../email/instance.ts' // 0.19 (WS-Q)
 import { installSessionSettings } from '../identity/session-settings.ts' // TES-429
 import { moduleEnabled, type ModuleName } from '../modules.ts'
 import { installNotes } from '../notes/install.ts' // TES-586
+import { installInbox } from '../inbox/jobs.ts' // TES-771
 import { installAiMemory } from '../ai/memory.ts' // TES-551 (M4)
 import { installWelcome } from '../setup/welcome.ts' // TES-778
 import { Jobs } from '../lib/jobs.ts'
@@ -208,6 +209,7 @@ export class App {
     installAiMemory(this) // TES-551 (M4): a deleted account takes its AI preferences, feedback and open proposals
     installWelcome(this) // TES-778: when the welcome started on this server; a deleted account takes its welcome state
     installDiscussions(this) // TES-585: discussion notifications in the bell
+    installInbox(this) // TES-771: the Inbox's notifications join the bell; mapped activity entries notify people
     installSearch(this) // TES-432: the search index follows every commit
     installKnowledge(this) // TES-763: passages of documents and the text of files follow every commit; the knowledge module's entry type
     installRunWrites(this) // TES-551 (M2): the documents an AI agent run writes (revert_ai_run)

@@ -103,6 +103,7 @@ const BY_ACTION: Record<string, Category> = {
   'redirect.settings_updated': 'settings', 'submissions.exported': 'data',
   'search.reindexed': 'data', // TES-432: a rebuild of the search index
   'type.locked': 'schema', 'type.unlocked': 'schema', // TES-684: type locks
+  'task.approval_recorded': 'content', // TES-771: an approval that waits for more people
 }
 const BY_PREFIX: Record<string, Category> = {
   document: 'content', release: 'content', schedule: 'content', history: 'content', dictionary: 'content',

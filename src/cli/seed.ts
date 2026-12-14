@@ -831,7 +831,7 @@ export async function seed(app: App, opts: Parameters<typeof seedDemo>[1] = {}) 
 /** Removes what the seed's writes queued for accounts that are not demo people: bell items and digest lines of the demo project. */
 function forgetNotifications(app: App, projectId: string, userIds: string[]) {
   const marks = userIds.map(() => '?').join(', ')
-  for (const table of ['comment_notifications', 'mention_notifications', 'note_notifications', 'notification_digest'])
+  for (const table of ['comment_notifications', 'mention_notifications', 'note_notifications', 'inbox_notifications', 'notification_digest'])
     stmt(app.admin.db, `DELETE FROM ${table} WHERE project_id = ? AND user_id IN (${marks})`).run(projectId, ...userIds)
 }
 

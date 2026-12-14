@@ -15,7 +15,7 @@
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import type { User } from '../store/types.ts'
-import { SepareError, badRequest } from '../lib/errors.ts'
+import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { nowIso } from '../lib/ids.ts'
@@ -133,7 +133,7 @@ export function saveApprovalSettings(app: App, access: Access, body: unknown, o:
   const affected = next.rules.map((r) => ({ rule: r.id, tasks: o.openTasks().filter((t) => matches(r, t.facts)).slice(0, 20).map((t) => ({ id: t.id, title: t.title })) }))
   if (o.dryRun) return { dryRun: true, approvals: next, affected }
   const project = app.project(access.projectId)
-  app.admin.updateProject(project.id, { settings: { approvals: next.rules.length || next.remindAfterHours !== undefined ? next : undefined } as never })
+  app.admin.updateProject(project.id, { settings: { approvals: (next.rules.length || next.remindAfterHours !== undefined ? next : null) as ApprovalSettings } })
   app.activity.record({ action: 'project.approval_rules_updated', projectId: project.id, actor: access, target: { type: 'project', id: project.id }, details: { rules: next.rules.map((r) => r.id), count: next.rules.length, remindAfterHours: next.remindAfterHours ?? null } })
   return { dryRun: false, approvals: approvalSettings(app, project.id), affected }
 }
@@ -248,11 +248,4 @@ export function approvalGate(app: App, access: Access, task: Parameters<typeof a
 /** Forget a task's approvals (it was decided, rejected or closed). */
 export function clearApprovals(app: App, projectId: string, taskId: string): void {
   stmt(app.admin.db, 'DELETE FROM task_approvals WHERE project_id = ? AND task_id = ?').run(projectId, taskId)
-}
-
-/** The rules a request body names that do not exist (for a clear 400 on reads by id). */
-export function ruleById(app: App, projectId: string, id: string): ApprovalRule {
-  const r = approvalSettings(app, projectId).rules.find((x) => x.id === id)
-  if (!r) throw badRequest(`No approval rule "${id}"`, undefined, 'GET /v1/projects/<project>/approval-rules lists them')
-  return r
 }

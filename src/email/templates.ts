@@ -348,6 +348,25 @@ export function mentionEmail(o: { to: string; by: string; what: string; title: s
 }
 
 /**
+ * TES-771: a notification of the Inbox (src/inbox/notify.ts): something waits in Needs you, a review request, a
+ * reminder, an agent's question or goal report, a failed automation run, a document that entered a saved view. Like the
+ * other item emails, the subject names the kind and the project, never a document; the body has the line (written for
+ * this person: it names a document only when they may read it).
+ */
+export function inboxEmail(o: { to: string; kind: string; subject: string; heading: string; line: string; text?: string | null; project: string; url: string; button: string; footer: string; manage: Manage; manageLabel: string; brand?: Brand; details?: EmailDetail[] }): EmailMessage {
+  return render(o.to, subjectOf(`${o.subject} · ${o.project}`), o.kind, {
+    details: o.details,
+    preheader: o.line.slice(0, 120),
+    heading: o.heading,
+    paragraphs: [o.line, ...(o.text ? [o.text] : [])],
+    button: { label: o.button, url: o.url },
+    footer: o.footer,
+    manage: manageOf(o.manage, o.manageLabel),
+    brand: o.brand,
+  })
+}
+
+/**
  * TES-586: a note the person follows: it changed (`updated`, rapid edits grouped), someone commented on it (`comment`)
  * or one of its reminders is due (`reminder`). Kinds notes.updated (changes and comments) and notes.reminder. Like
  * commentEmail: the subject names no note, the body does (the log shows it only to people who may read the note).
