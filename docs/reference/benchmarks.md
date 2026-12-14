@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Benchmarks
@@ -561,7 +561,7 @@ A custom feed has its own memory budget (128 MB), so large exports never push th
 
 ## Search
 
-`bench/search.ts` measures the [search engine](../guides/search.md) in process at 50,000 generated posts (a title of 6 words, an excerpt of 25, three paragraphs of 60), with a vocabulary where a few words are in almost every post. Measured on an Apple M4 Pro (12 cores), with other work on the machine, as a signed-in reader of everything.
+`bench/search.ts` measures the [search engine](../guides/search.md) in process at 50,000 generated posts (a title of 6 words, an excerpt of 25, three paragraphs of 60), with a vocabulary where a few words are in almost every post. Measured on an Apple M4 Pro (12 cores), with other work on the machine, as a signed-in reader of everything, with the query cache off (the bench measures the engine).
 
 ```bash
 node --disable-warning=ExperimentalWarning bench/search.ts --docs 50000
@@ -576,14 +576,14 @@ Background work (the catch-up after an import, a rebuild) runs in chunks. The be
 - Full rebuild in place (`database rebuild-search`): 26.5 s (0.53 ms per document).
 - Chunks of background work: most under 60 ms. The longest in four runs were 40 to 260 ms: a large merge of the text index or a garbage collection.
 - A single-document edit: 2.5 ms with the index, 0.5 ms without (the listener: 0.8 ms, with the vocabulary counts). SQLite merges the text index between requests, never inside a write.
-- Queries, p50 / p95: a rare word 6.1 / 32 ms, two words 9.6 / 32 ms, a typo 10 / 42 ms, a word in almost every post 34 / 94 ms, a 4-letter prefix 26 / 162 ms, words inside words 24 / 129 ms.
+- Queries, p50 / p95, on a busy machine: a rare word 5.4 / 24 ms, two words 9.3 / 33 ms, a typo 13 / 39 ms, a word in almost every post 24 / 76 ms, a 4-letter prefix 20 / 151 ms, words inside words 17 / 89 ms.
 
 **Postgres 17 (tsvector, pg_trgm), in Docker on the same machine:**
 
 - Import: 9.6 s for the commit, then the index catches up in 99 s (2.0 ms per document). Longest chunk 106 ms.
 - Full rebuild in place: 45 s (0.9 ms per document). Longest chunk 126 ms.
 - A single-document edit: 7.4 ms with the index, 3.1 ms without. The index write rides with the commit's own statements, so the commit waits for no extra round trip.
-- Queries, p50 / p95: a rare word 16 / 107 ms, two words 19 / 85 ms, a typo 155 / 266 ms, a word in almost every post 107 / 181 ms, a 4-letter prefix 88 / 225 ms, words inside words 166 / 416 ms.
+- Queries, p50 / p95, on a busy machine: a rare word 11 / 103 ms, two words 18 / 80 ms, a typo 173 / 275 ms, a word in almost every post 115 / 209 ms, a 4-letter prefix 88 / 230 ms, words inside words 197 / 488 ms.
 
 What the numbers say:
 
