@@ -7,6 +7,8 @@
 //   query_hour      per hour × dataset × query fingerprint; `queries` holds the text, a sample and first/last seen; `query_callers` who runs it
 //   mcp_hour        MCP tool calls per hour × tool × credential × outcome
 //   firewall_hour   firewall decisions per hour × source (cms | website) × action × rule
+//   <family>_day, <family>_month   TES-508: the hourly rollups summed per UTC day and month (rollup, route, query, dim,
+//                   mcp, firewall; see TIER_FAMILIES)
 //   route_minute, query_minute   WS-A (TES-255): route and query statistics per minute for short ranges (48 hours)
 //   alert_state, alert_events    WS-A (TES-253): alert rule state per project and the fired / resolved history
 // Buckets are epoch seconds.
@@ -48,17 +50,32 @@ export type CubeDim = typeof CUBE_DIMS[number]
  * the day and the month that the retention cut falls in. Without a watermark (a file from before 0.81.1, until the first
  * roll-up has caught up) reports read the hourly rows, so results never depend on the roll-up having run.
  */
-const TIER_FAMILIES = {
-  rollup: { keys: ['dataset', 'grp', 'principal'], extra: [] as string[], sums: ['n', 's2', 's3', 's4', 's5', 'ms_sum', 'bytes', 'hit', 'miss', 'nm', 'fw_block', 'fw_limit', 'fw_log'] },
-  route: { keys: ['dataset', 'method', 'route'], extra: ['grp'], sums: ['n', 's4', 's5', 'ms_sum', 'bytes', 'hit', 'miss'] },
-  query: { keys: ['dataset', 'fp'], extra: [] as string[], sums: ['n', 'ms_sum', 'bytes', 'hit', 'miss', 'bypass', 'errors'] },
-  dim: { keys: [...CUBE_DIMS] as string[], extra: [] as string[], sums: ['n', 'ms_sum', 'bytes'] },
+interface FamilyDef {
+  /** The key columns after (project, bucket). */
+  keys: string[]
+  /** Columns that depend on the key (a day row takes the maximum of its hours); `latest` ones are refreshed by later hours when not null. */
+  extra: string[]
+  latest?: string[]
+  /** Columns that add up. */
+  sums: string[]
+  /** The family keeps a latency maximum and histogram (ms_max, hist). */
+  stats: boolean
 }
+const TIER_FAMILIES = {
+  rollup: { keys: ['dataset', 'grp', 'principal'], extra: [], sums: ['n', 's2', 's3', 's4', 's5', 'ms_sum', 'bytes', 'hit', 'miss', 'nm', 'fw_block', 'fw_limit', 'fw_log'], stats: true },
+  route: { keys: ['dataset', 'method', 'route'], extra: ['grp'], sums: ['n', 's4', 's5', 'ms_sum', 'bytes', 'hit', 'miss'], stats: true },
+  query: { keys: ['dataset', 'fp'], extra: [], sums: ['n', 'ms_sum', 'bytes', 'hit', 'miss', 'bypass', 'errors'], stats: true },
+  dim: { keys: [...CUBE_DIMS], extra: [], sums: ['n', 'ms_sum', 'bytes'], stats: true },
+  // 0.202 (analytics.db step 002): the agent (MCP) tool calls and the firewall decisions.
+  mcp: { keys: ['tool', 'credential', 'outcome'], extra: ['cred_kind', 'label'], latest: ['label'], sums: ['n', 'ms_sum'], stats: false },
+  firewall: { keys: ['source', 'action', 'rule'], extra: [], sums: ['n'], stats: false },
+} satisfies Record<string, FamilyDef>
 type TierFamily = keyof typeof TIER_FAMILIES
-const FAMILY_OF: Record<string, TierFamily> = { rollup_hour: 'rollup', route_hour: 'route', query_hour: 'query', dim_hour: 'dim' }
+const familyDef = (f: TierFamily): FamilyDef => TIER_FAMILIES[f]
+const FAMILY_OF: Record<string, TierFamily> = { rollup_hour: 'rollup', route_hour: 'route', query_hour: 'query', dim_hour: 'dim', mcp_hour: 'mcp', firewall_hour: 'firewall' }
 const FAMILIES = Object.keys(TIER_FAMILIES) as TierFamily[]
 /** Every column of a family's rows, in one order (the arms of a UNION ALL). */
-const familyColumns = (f: TierFamily) => { const x = TIER_FAMILIES[f]; return ['project', 'bucket', ...x.keys, ...x.extra, ...x.sums, 'ms_max', 'hist'] }
+const familyColumns = (f: TierFamily) => { const x = familyDef(f); return ['project', 'bucket', ...x.keys, ...x.extra, ...x.sums, ...(x.stats ? ['ms_max', 'hist'] : [])] }
 /** Tables keyed (project, bucket, …) that also have an index on bucket: every other one is read per project in instance views. */
 const BUCKET_INDEXED = new Set(['rollup_minute', 'rollup_hour', 'route_minute', 'query_minute', 'query_caller_hour'])
 /**
@@ -105,16 +122,21 @@ export function tierSpans(from: number, to: number, until: number | null, coarse
   return out
 }
 
-/** TES-508: add one aggregate into another of the same shape (counts add up, msMax is the maximum, histograms merge). */
-function mergeAgg<T extends { msMax: number; hist: Hist }>(into: T, from: T) {
-  for (const k of Object.keys(from) as (keyof T & string)[]) {
-    if (k === 'hist') { for (const [b, n] of from.hist) into.hist.set(b, (into.hist.get(b) ?? 0) + n) }
-    else if (k === 'msMax') into.msMax = Math.max(into.msMax, from.msMax)
-    else if (typeof from[k] === 'number') (into as any)[k] = ((into as any)[k] ?? 0) + (from[k] as number)
+/**
+ * TES-508: add one aggregate into another of the same shape (counts add up, msMax is the maximum, histograms merge;
+ * other values keep the first one, except a label, where the latest one that is set wins, as in the hourly rows).
+ */
+function mergeAgg<T extends object>(into: T, from: T) {
+  const a = into as Record<string, any>, b = from as Record<string, any>
+  for (const k of Object.keys(b)) {
+    if (k === 'hist') { for (const [x, n] of b.hist as Hist) a.hist.set(x, (a.hist.get(x) ?? 0) + n) }
+    else if (k === 'msMax') a.msMax = Math.max(a.msMax, b.msMax)
+    else if (k === 'label') a.label = b.label ?? a.label
+    else if (typeof b[k] === 'number') a[k] = (a[k] ?? 0) + b[k]
   }
 }
 /** The entries of an hourly map before `until`, re-keyed by their day or month and summed (key: project, bucket, …). */
-function unitMap<T extends { msMax: number; hist: Hist }>(map: Map<string, T> | undefined, until: number, tier: 'day' | 'month'): Map<string, T> {
+function unitMap<T extends object>(map: Map<string, T> | undefined, until: number, tier: 'day' | 'month'): Map<string, T> {
   const out = new Map<string, T>()
   if (!map) return out
   for (const [k, v] of map) {
@@ -124,7 +146,7 @@ function unitMap<T extends { msMax: number; hist: Hist }>(map: Map<string, T> | 
     const key = k.slice(0, i + 1) + unitOf(tier, bucket) + k.slice(j)
     const have = out.get(key)
     if (have) mergeAgg(have, v)
-    else out.set(key, { ...v, hist: new Map(v.hist) })
+    else { const h = (v as { hist?: Hist }).hist; out.set(key, (h ? { ...v, hist: new Map(h) } : { ...v })) }
   }
   return out
 }
@@ -256,7 +278,7 @@ export class AnalyticsStore {
       // TES-508: hours before the watermark are already in the day and month rows: they add themselves there too.
       const until = this.tiersUntil()
       let late = false
-      const tiers = <T extends { msMax: number; hist: Hist }>(map: Map<string, T> | undefined, family: TierFamily): [string, Map<string, T>][] => {
+      const tiers = <T extends object>(map: Map<string, T> | undefined, family: TierFamily): [string, Map<string, T>][] => {
         if (until === null || !map?.size) return []
         const out: [string, Map<string, T>][] = [[`${family}_day`, unitMap(map, until, 'day')], [`${family}_month`, unitMap(map, until, 'month')]]
         if (out[0][1].size) late = true
@@ -324,10 +346,11 @@ export class AnalyticsStore {
           ON CONFLICT DO UPDATE SET n = n + excluded.n, last = max(last, excluded.last), status = coalesce(excluded.status, status), message = coalesce(excluded.message, message), hint = coalesce(excluded.hint, hint)`)
         for (const [k, e] of b.queryErrors) { const [project, bucket, dataset, fp, code] = k.split(SEP); up.run(project, Number(bucket), dataset, fp, code, e.status, e.message, e.hint, e.n, e.last) }
       }
-      if (b.mcp.size) {
-        const up = this.#s(`INSERT INTO mcp_hour (project, bucket, tool, credential, cred_kind, label, outcome, n, ms_sum) VALUES (?,?,?,?,?,?,?,?,?)
+      for (const [table, map] of [['mcp_hour', b.mcp], ...tiers(b.mcp, 'mcp')] as [string, Map<string, McpAgg>][]) {
+        if (!map.size) continue
+        const up = this.#s(`INSERT INTO ${table} (project, bucket, tool, credential, cred_kind, label, outcome, n, ms_sum) VALUES (?,?,?,?,?,?,?,?,?)
           ON CONFLICT DO UPDATE SET n = n + excluded.n, ms_sum = ms_sum + excluded.ms_sum, label = coalesce(excluded.label, label)`)
-        for (const [k, m] of b.mcp) { const [project, bucket, tool, credential, outcome] = k.split(SEP); up.run(project, Number(bucket), tool, credential, m.credKind, m.label, outcome, m.n, m.msSum) }
+        for (const [k, m] of map) { const [project, bucket, tool, credential, outcome] = k.split(SEP); up.run(project, Number(bucket), tool, credential, m.credKind, m.label, outcome, m.n, m.msSum) }
       }
       // TES-362: the filterable rollups.
       for (const [table, map] of [['dim_hour', b.dimHour], ['dim_minute', b.dimMinute], ...tiers(b.dimHour, 'dim')] as [string, Map<string, CubeAgg> | undefined][]) {
@@ -339,16 +362,18 @@ export class AnalyticsStore {
           up.run(p[0], Number(p[1]), ...p.slice(2).map((v, i) => (CUBE_DIMS[i] === 'status' ? Number(v) : v)), x.n, x.msSum, x.msMax, x.bytes, encode(x.hist))
         }
       }
-      if (late) this.setMeta('tiers_late', '1') // compaction rebuilds the day and month at the retention cut
       if (b.labels?.size) {
         const up = this.#s(`INSERT INTO dim_labels (project, dim, value, kind, label, last) VALUES (?, 'caller', ?, ?, ?, ?)
           ON CONFLICT DO UPDATE SET label = coalesce(excluded.label, label), kind = coalesce(excluded.kind, kind), last = max(last, excluded.last)`)
         for (const [k, l] of b.labels) { const [project, caller] = k.split(SEP); up.run(project, caller, l.kind, l.label, l.last) }
       }
-      if (b.firewall.size) {
-        const up = this.#s('INSERT INTO firewall_hour (project, bucket, source, action, rule, n) VALUES (?,?,?,?,?,?) ON CONFLICT DO UPDATE SET n = n + excluded.n')
-        for (const [k, n] of b.firewall) { const [project, bucket, source, action, rule] = k.split(SEP); up.run(project, Number(bucket), source, action, rule, n) }
+      const firewall = new Map([...b.firewall].map(([k, n]) => [k, { n }]))
+      for (const [table, map] of [['firewall_hour', firewall], ...tiers(firewall, 'firewall')] as [string, Map<string, { n: number }>][]) {
+        if (!map.size) continue
+        const up = this.#s(`INSERT INTO ${table} (project, bucket, source, action, rule, n) VALUES (?,?,?,?,?,?) ON CONFLICT DO UPDATE SET n = n + excluded.n`)
+        for (const [k, x] of map) { const [project, bucket, source, action, rule] = k.split(SEP); up.run(project, Number(bucket), source, action, rule, x.n) }
       }
+      if (late) this.setMeta('tiers_late', '1') // compaction rebuilds the day and month at the retention cut
       this.db.exec('COMMIT')
     } catch (e) {
       this.db.exec('ROLLBACK')
@@ -444,7 +469,7 @@ export class AnalyticsStore {
   /** The first hour of any hourly rollup (per project by the key where the table has no bucket index), or null. */
   #oldestHour(): number | null {
     let min: number | null = (this.#s('SELECT min(bucket) b FROM rollup_hour').get() as { b: number | null }).b
-    for (const t of ['route_hour', 'query_hour', 'dim_hour']) {
+    for (const t of ['route_hour', 'query_hour', 'dim_hour', 'mcp_hour', 'firewall_hour']) {
       for (const p of this.#projectsOf(t)) {
         const b = (this.#s(`SELECT min(bucket) b FROM ${t} WHERE project = ?`).get(p) as { b: number | null }).b
         if (b !== null && (min === null || b < min)) min = b
@@ -456,14 +481,15 @@ export class AnalyticsStore {
   /** Sum the rows of `spans` (finer tiers of one family) into its day or month rows, adding to rows that exist. */
   #roll(f: TierFamily, tier: 'day' | 'month', spans: Span[]) {
     if (!spans.length) return
-    const x = TIER_FAMILIES[f], cols = familyColumns(f)
+    const x = familyDef(f), cols = familyColumns(f)
     const unit = tier === 'day' ? `(bucket / ${DAY}) * ${DAY}` : `CAST(strftime('%s', bucket, 'unixepoch', 'start of month') AS INTEGER)`
     const arms = spans.map((s) => {
       const t = s.tier === 'hour' ? `${f}_hour` : `${f}_${s.tier}`
       return `SELECT ${cols.join(', ')} FROM ${t} WHERE ${BUCKET_INDEXED.has(t) ? '' : `${everyProject(t)} AND `}bucket >= ? AND bucket < ?`
     })
-    const sel = ['project', `${unit} AS u`, ...x.keys, ...x.extra.map((c) => `max(${c})`), ...x.sums.map((c) => `sum(${c})`), 'max(ms_max)', 'hist_sum(hist)']
-    const set = [...x.sums.map((c) => `${c} = ${c} + excluded.${c}`), 'ms_max = max(ms_max, excluded.ms_max)', 'hist = hist_merge(hist, excluded.hist)']
+    const sel = ['project', `${unit} AS u`, ...x.keys, ...x.extra.map((c) => `max(${c})`), ...x.sums.map((c) => `sum(${c})`), ...(x.stats ? ['max(ms_max)', 'hist_sum(hist)'] : [])]
+    const set = [...x.sums.map((c) => `${c} = ${c} + excluded.${c}`), ...(x.latest ?? []).map((c) => `${c} = coalesce(excluded.${c}, ${c})`),
+      ...(x.stats ? ['ms_max = max(ms_max, excluded.ms_max)', 'hist = hist_merge(hist, excluded.hist)'] : [])]
     this.#s(`INSERT INTO ${f}_${tier} (${cols.join(', ')}) SELECT ${sel.join(', ')} FROM (${arms.join(' UNION ALL ')}) WHERE true GROUP BY project, u, ${x.keys.join(', ')}
       ON CONFLICT DO UPDATE SET ${set.join(', ')}`).run(...spans.flatMap((s) => [s.from, s.to]))
   }
@@ -498,14 +524,14 @@ export class AnalyticsStore {
 
   /**
    * The FROM clause of a read of `table` in a range with `filters` (no bucket condition): the rows of the hourly
-   * rollups come from the day and month rows where whole ones fit (TES-508; not for series, `tiers` false; `columns`:
-   * the ones the query reads, when that is not all); instance views of tables without a bucket index read one key range
-   * per project.
+   * rollups come from the day and month rows where whole ones fit (TES-508; `tiers`: the coarsest rows to use, false
+   * for hourly rows only; `columns`: the ones the query reads, when that is not all); instance views of tables without
+   * a bucket index read one key range per project.
    */
-  #from(table: string, f: Filter, r: Range, filters: { w: string[]; a: (string | number)[] }, tiers = true, columns?: string[]): { sql: string; args: (string | number)[] } {
+  #from(table: string, f: Filter, r: Range, filters: { w: string[]; a: (string | number)[] }, tiers: 'month' | 'day' | false = 'month', columns?: string[]): { sql: string; args: (string | number)[] } {
     const from = Math.floor(r.from / 1000), to = Math.ceil(r.to / 1000)
     const family = tiers ? FAMILY_OF[table] : undefined
-    const spans = family ? tierSpans(from, to, this.tiersUntil()) : [{ tier: 'hour' as Tier, from, to }]
+    const spans = family && tiers ? tierSpans(from, to, this.tiersUntil(), tiers) : [{ tier: 'hour' as Tier, from, to }]
     const arm = (t: string, s: Span) => ({
       w: [...(f.project === null && !BUCKET_INDEXED.has(t) ? [everyProject(t)] : []), 'bucket >= ?', 'bucket < ?', ...filters.w].join(' AND '),
       a: [s.from, s.to, ...filters.a],
@@ -605,9 +631,9 @@ export class AnalyticsStore {
 
   /** `off` (seconds east of UTC) aligns day buckets to midnight in the reader's time zone (TES-362). */
   timeseries(f: Filter, r: Range, table: 'rollup_minute' | 'rollup_hour', step: number, off = 0) {
-    const w = this.#where(f, r)
+    const w = this.#from(table, f, r, this.#filters(f), seriesTiers(step, off))
     const rows = this.#s(`SELECT ((bucket + ${off}) / ${step}) * ${step} - ${off} t, sum(n) n, sum(s2) s2, sum(s3) s3, sum(s4) s4, sum(s5) s5, sum(ms_sum) ms_sum, max(ms_max) ms_max, sum(bytes) bytes,
-      sum(hit) hit, sum(miss) miss, sum(nm) nm, sum(fw_block) fw_block, sum(fw_limit) fw_limit, hist_sum(hist) hist FROM ${table} WHERE ${w.sql} GROUP BY t ORDER BY t`).all(...w.args) as any[]
+      sum(hit) hit, sum(miss) miss, sum(nm) nm, sum(fw_block) fw_block, sum(fw_limit) fw_limit, hist_sum(hist) hist FROM ${w.sql} GROUP BY t ORDER BY t`).all(...w.args) as any[]
     return fillSeries(rows, r, step, off)
   }
 
@@ -858,17 +884,23 @@ export class AnalyticsStore {
     return (this.#s('SELECT text, sample FROM queries WHERE project = ? AND fp = ?').get(project, fp) as { text: string; sample: string } | undefined) ?? null
   }
 
+  /**
+   * MCP tool calls in a range per tool, credential and outcome, and per `step` (UTC buckets) and outcome. TES-508: from
+   * the day and month rows where whole ones fit (the series: day rows when the step is whole days). A credential's
+   * kind and label are the greatest stored (one per credential, unless its label changed in the range).
+   */
   mcp(f: Filter, r: Range, step: number) {
     const w = this.#from('mcp_hour', f, r, this.#filters(f, {}))
-    const all = this.#s(`SELECT tool, credential, cred_kind, label, outcome, sum(n) n, sum(ms_sum) ms_sum FROM ${w.sql} GROUP BY tool, credential, outcome`).all(...w.args) as any[]
-    const series = this.#s(`SELECT (bucket / ${step}) * ${step} t, outcome, sum(n) n FROM ${w.sql} GROUP BY t, outcome ORDER BY t`).all(...w.args) as any[]
+    const all = this.#s(`SELECT tool, credential, max(cred_kind) cred_kind, max(label) label, outcome, sum(n) n, sum(ms_sum) ms_sum FROM ${w.sql} GROUP BY tool, credential, outcome`).all(...w.args) as any[]
+    const s = this.#from('mcp_hour', f, r, this.#filters(f, {}), seriesTiers(step, 0))
+    const series = this.#s(`SELECT (bucket / ${step}) * ${step} t, outcome, sum(n) n FROM ${s.sql} GROUP BY t, outcome ORDER BY t`).all(...s.args) as any[]
     return { all, series }
   }
 
   /** TES-362: MCP calls per bucket, tool, credential and outcome (the agent series under a tool or caller filter). */
   mcpByBucket(f: Filter, r: Range, step: number) {
-    const w = this.#where(f, r, {})
-    return this.db.prepare(`SELECT (bucket / ${step}) * ${step} t, tool, credential, outcome, sum(n) n FROM mcp_hour WHERE ${w.sql} GROUP BY t, tool, credential, outcome`).all(...w.args) as { t: number; tool: string; credential: string; outcome: string; n: number }[]
+    const w = this.#from('mcp_hour', f, r, this.#filters(f, {}), seriesTiers(step, 0))
+    return this.db.prepare(`SELECT (bucket / ${step}) * ${step} t, tool, credential, outcome, sum(n) n FROM ${w.sql} GROUP BY t, tool, credential, outcome`).all(...w.args) as { t: number; tool: string; credential: string; outcome: string; n: number }[]
   }
 
   firewall(f: Filter, r: Range) {
@@ -877,8 +909,8 @@ export class AnalyticsStore {
   }
 
   firewallSeries(f: Filter, r: Range, step: number) {
-    const w = this.#where(f, r, {})
-    return this.#s(`SELECT (bucket / ${step}) * ${step} t, source, action, sum(n) n FROM firewall_hour WHERE ${w.sql} GROUP BY t, source, action`).all(...w.args) as { t: number; source: string; action: string; n: number }[]
+    const w = this.#from('firewall_hour', f, r, this.#filters(f, {}), seriesTiers(step, 0))
+    return this.#s(`SELECT (bucket / ${step}) * ${step} t, source, action, sum(n) n FROM ${w.sql} GROUP BY t, source, action`).all(...w.args) as { t: number; source: string; action: string; n: number }[]
   }
 
   /** Rows stored per table (Studio settings: storage use). */
@@ -921,13 +953,13 @@ export class AnalyticsStore {
   }
 
   cubeTotals(f: Filter, r: Range, table: 'dim_minute' | 'dim_hour'): Totals {
-    const src = this.#from(table, f, r, this.#cubeFilters(f), true, CUBE_METRIC_COLUMNS)
+    const src = this.#from(table, f, r, this.#cubeFilters(f), 'month', CUBE_METRIC_COLUMNS)
     return totalsOf(this.db.prepare(`SELECT ${CUBE_METRICS} FROM ${src.sql}`).get(...src.args))
   }
 
   /** Points of a series; `off` aligns day buckets to midnight in the reader's time zone (seconds east of UTC). */
   cubeSeries(f: Filter, r: Range, table: 'dim_minute' | 'dim_hour', step: number, off = 0) {
-    const w = this.#from(table, f, r, this.#cubeFilters(f), false)
+    const w = this.#from(table, f, r, this.#cubeFilters(f), seriesTiers(step, off), ['bucket', ...CUBE_METRIC_COLUMNS])
     const rows = this.db.prepare(`SELECT ((bucket + ${off}) / ${step}) * ${step} - ${off} t, ${CUBE_METRICS} FROM ${w.sql} GROUP BY t ORDER BY t`).all(...w.args) as any[]
     return fillSeries(rows, r, step, off)
   }
@@ -937,16 +969,39 @@ export class AnalyticsStore {
    * split per type (a request that touched two types counts for both).
    */
   cubeGroup(f: Filter, r: Range, table: 'dim_minute' | 'dim_hour', by: CubeDim[] | ['project', ...CubeDim[]], opts: { skipDim?: string; limit?: number } = {}): CubeRow[] {
-    const src = this.#from(table, f, r, this.#cubeFilters(f, opts.skipDim), true, [...new Set([...by, ...CUBE_METRIC_COLUMNS])])
+    const src = this.#from(table, f, r, this.#cubeFilters(f, opts.skipDim), 'month', [...new Set([...by, ...CUBE_METRIC_COLUMNS])])
     const cols = by.join(', ')
     const rows = this.db.prepare(`SELECT ${cols}, ${CUBE_METRICS} FROM ${src.sql} GROUP BY ${cols} ORDER BY n DESC, ${cols}${opts.limit && !by.includes('types' as never) ? ` LIMIT ${Math.floor(opts.limit)}` : ''}`).all(...src.args) as any[]
-    const out = splitTypes(rows, by as string[])
-    return opts.limit ? out.slice(0, opts.limit) : out
+    return groupedRows(rows, by, opts.limit)
+  }
+
+  /**
+   * TES-508: `cubeGroup` by each of several single dimensions (the overview's top lists), from one grouping by all of
+   * them: the rows are read once, and each list is summed from the distinct combinations, with the same numbers,
+   * histograms and order as one grouping per dimension.
+   */
+  cubeGroupEach(f: Filter, r: Range, table: 'dim_minute' | 'dim_hour', dims: { dim: CubeDim; limit?: number }[]): CubeRow[][] {
+    const by = [...new Set(dims.map((d) => d.dim))]
+    const src = this.#from(table, f, r, this.#cubeFilters(f), 'month', [...new Set([...by, ...CUBE_METRIC_COLUMNS])])
+    const combos = this.db.prepare(`SELECT ${by.join(', ')}, ${CUBE_METRICS} FROM ${src.sql} GROUP BY ${by.join(', ')}`).all(...src.args) as any[]
+    return dims.map(({ dim, limit }) => {
+      const acc = new Map<unknown, { row: Record<string, any>; hist: HistAcc }>()
+      for (const x of combos) {
+        let a = acc.get(x[dim])
+        if (!a) acc.set(x[dim], (a = { row: { [dim]: x[dim], ms_max: x.ms_max }, hist: histAcc() }))
+        for (const k of SUMMED) a.row[k] = (a.row[k] ?? 0) + x[k]
+        a.row.ms_max = sqlMax(a.row.ms_max, x.ms_max)
+        accAdd(a.hist, x.hist)
+      }
+      // The order of ORDER BY n DESC, <dim> in SQLite (numbers before text, text by its UTF-8 bytes).
+      const rows = [...acc.values()].map((a): Record<string, any> => ({ ...a.row, hist: accEncode(a.hist) })).sort((a, b) => b.n - a.n || sqlCompare(a[dim], b[dim]))
+      return groupedRows(dim === 'types' || !limit ? rows : rows.slice(0, Math.floor(limit)), [dim], limit)
+    })
   }
 
   /** Series per group (explore): one row per bucket and group key. */
   cubeGroupSeries(f: Filter, r: Range, table: 'dim_minute' | 'dim_hour', by: CubeDim[] | ['project', ...CubeDim[]], step: number, off = 0): (CubeRow & { t: number })[] {
-    const w = this.#from(table, f, r, this.#cubeFilters(f), false)
+    const w = this.#from(table, f, r, this.#cubeFilters(f), seriesTiers(step, off), [...new Set(['bucket', ...by, ...CUBE_METRIC_COLUMNS])])
     const cols = by.join(', ')
     const rows = this.db.prepare(`SELECT ((bucket + ${off}) / ${step}) * ${step} - ${off} t, ${cols}, ${CUBE_METRICS} FROM ${w.sql} GROUP BY t, ${cols}`).all(...w.args) as any[]
     return splitTypes(rows, ['t', ...by]) as (CubeRow & { t: number })[]
@@ -1027,6 +1082,29 @@ export function metricsOf(x: any, h: Hist = decode(x?.hist)): Metrics {
     bytes: x?.bytes ?? 0, cacheHitRatio: ratio(x?.hit ?? 0, (x?.hit ?? 0) + (x?.miss ?? 0)), notModified: x?.nm ?? 0, blocked: x?.fw_block ?? 0, rateLimited: x?.fw_limit ?? 0 }
 }
 const SUMMED = ['n', 's2', 's3', 's4', 's5', 'ms_sum', 'bytes', 'hit', 'miss', 'nm', 'fw_block', 'fw_limit', 'fw_log']
+
+/** Rows grouped and sorted in SQL (or as SQL would) → CubeRows, at most `limit` of them. */
+function groupedRows(rows: any[], by: readonly string[], limit?: number): CubeRow[] {
+  const out = splitTypes(rows, by as string[])
+  return limit ? out.slice(0, limit) : out
+}
+/** SQLite's max() of two values, where NULL loses. */
+const sqlMax = (a: unknown, b: unknown) => (a === null || a === undefined ? b : b === null || b === undefined ? a : (a as number) >= (b as number) ? a : b)
+/** SQLite's order of two non-null values in ascending order: numbers first, then text by its bytes (BINARY). */
+function sqlCompare(a: unknown, b: unknown): number {
+  const na = typeof a === 'number' || typeof a === 'bigint', nb = typeof b === 'number' || typeof b === 'bigint'
+  if (na && nb) return Number(a) - Number(b)
+  if (na !== nb) return na ? -1 : 1
+  return Buffer.compare(Buffer.from(String(a)), Buffer.from(String(b)))
+}
+
+/**
+ * TES-508: the coarsest rows a series with `step` and alignment `off` can read: day rows when its buckets are whole
+ * UTC days (a step of whole days and an offset of whole days, which is no offset: UTC, or a zone at UTC+0 when the
+ * range starts); hourly rows otherwise. A day in a zone east or west of UTC contains no whole UTC day, so a chart by
+ * days in the reader's zone reads hours, and so do steps under a day.
+ */
+export const seriesTiers = (step: number, off: number): 'day' | false => (step % DAY === 0 && off % DAY === 0 ? 'day' : false)
 
 /** Grouped SQL rows → CubeRows; rows grouped by `types` are split into one row per type and merged again. */
 function splitTypes(rows: any[], by: string[]): CubeRow[] {

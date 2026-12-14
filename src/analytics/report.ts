@@ -64,12 +64,18 @@ export function breakdownFor(v: View, by: 'grp' | 'principal' | 'dataset' | 'pro
     avgMs: x.metrics.avgMs, p50: x.metrics.p50, p95: x.metrics.p95, bytes: x.metrics.bytes, cacheHitRatio: x.metrics.cacheHitRatio }))
 }
 
-/** Top values of a dimension (overview: sources, origins, clients, tags, types), from the filterable rollups. */
-export function topValues(v: View, dim: CubeDim, limit = 5) {
+/**
+ * Top values of dimensions (overview: sources, origins, clients, tags, types), from the filterable rollups: the values
+ * that are set, most requests first, at most `limit` each. TES-508: one read of the rows for every list.
+ */
+export function topValues(v: View, lists: { dim: CubeDim; limit: number }[]) {
   const store = v.c.store()
   const t = store.cubeTable(v.r, v.r.step, v.c.opts.minuteStatsHours)
-  return store.cubeGroup(v.f, v.r, t, [dim], { limit: limit + 1 }).filter((x) => x.key[dim] !== '').slice(0, limit)
-    .map((x) => ({ key: String(x.key[dim]), requests: x.metrics.requests, errors: x.metrics.errors, errorRate: x.metrics.errorRate, p95: x.metrics.p95 }))
+  return store.cubeGroupEach(v.f, v.r, t, lists.map((l) => ({ dim: l.dim, limit: l.limit + 1 }))).map((rows, i) => {
+    const { dim, limit } = lists[i]
+    return rows.filter((x) => x.key[dim] !== '').slice(0, limit)
+      .map((x) => ({ key: String(x.key[dim]), requests: x.metrics.requests, errors: x.metrics.errors, errorRate: x.metrics.errorRate, p95: x.metrics.p95 }))
+  })
 }
 
 /** Routes in the range: the route statistics tables, or the filterable rollups grouped by method and route. */
@@ -155,6 +161,7 @@ export function overview(c: Collector, f: Filter, r: ResolvedRange, s: Effective
   const top = <T>(xs: T[], n = 5) => xs.slice(0, n)
   const queryMs = queries.reduce((a, q) => a + (q.totalMs ?? 0), 0)
   const t = filtered(f) ? c.store().cubeTable(r, r.step, c.opts.minuteStatsHours) : c.store().rollupTable(r, r.step, c.opts.minuteDays)
+  const [sources, origins, clients, tags, types] = topValues(v, [{ dim: 'source', limit: 7 }, { dim: 'origin', limit: 5 }, { dim: 'client', limit: 5 }, { dim: 'tag', limit: 5 }, { dim: 'types', limit: 5 }])
   return {
     range: { ...rangeOut(r, t), statsResolution: stats },
     settings: s,
@@ -165,7 +172,7 @@ export function overview(c: Collector, f: Filter, r: ResolvedRange, s: Effective
     statusMix: { '2xx': totals.s2, '3xx': totals.s3, '4xx': totals.s4, '5xx': totals.s5 },
     groups, actorKinds, datasets,
     // TES-361: where the traffic comes from (filterable rollups).
-    sources: topValues(v, 'source', 7), origins: topValues(v, 'origin'), clients: topValues(v, 'client'), tags: topValues(v, 'tag'), types: topValues(v, 'types'),
+    sources, origins, clients, tags, types,
     routes: { top: top(routes), slowest: top([...routes].filter((x) => x.requests >= 3).sort((a, b) => (b.p95 ?? 0) - (a.p95 ?? 0))), failing: top(routes.filter((x) => x.errors > 0).sort((a, b) => b.errors - a.errors)) },
     queries: { distinct: queries.length, executions: queries.reduce((a, q) => a + q.count, 0), totalMs: round(queryMs), top: top(sortQueries(queries, 'count')).map(slim), slowest: top(slow).map(slim), expensive: top(sortQueries(queries, 'expensive')).map((q) => ({ ...slim(q), share: ratio(q.totalMs ?? 0, queryMs) })) },
     agents: { calls: agents.totals.calls, errors: agents.totals.errors, denied: agents.totals.denied, approvals: agents.totals.approvals, tools: top(agents.tools, 3) },

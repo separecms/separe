@@ -51,6 +51,35 @@ test('TES-555 analytics.db of 0.102.0 is upgraded in place, rows kept, and match
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
+test('TES-508 analytics.db step 002: the agent and firewall hours a file has rolled up get their day and month rows', () => {
+  const dir = temp()
+  try {
+    const old = join(dir, 'old.db')
+    const d1 = Date.UTC(2026, 10, 30) / 1000, d2 = Date.UTC(2026, 11, 1) / 1000 // the last day of November, the first of December
+    legacy(old, 'analytics', `INSERT INTO meta (k, v) VALUES ('tiers_until', '${d2 + 3600}');
+      INSERT INTO mcp_hour (project, bucket, tool, credential, cred_kind, label, outcome, n, ms_sum) VALUES
+        ('p1', ${d1 + 3600}, 'query', 'agent:a1', 'agent', NULL, 'ok', 2, 10.5), ('p1', ${d1 + 7200}, 'query', 'agent:a1', 'agent', 'Writer', 'ok', 3, 4.5),
+        ('p1', ${d2}, 'query', 'agent:a1', 'agent', 'Writer', 'ok', 5, 1), ('p1', ${d2 + 3600}, 'query', 'agent:a1', 'agent', 'Writer', 'ok', 7, 1);
+      INSERT INTO firewall_hour (project, bucket, source, action, rule, n) VALUES ('p1', ${d1}, 'website', 'block', 'r1', 4), ('p1', ${d1 + 3600}, 'website', 'block', 'r1', 6), ('p1', ${d2 + 3600}, 'cms', 'block', '', 1);`)
+    const a = new AnalyticsStore(old)
+    try {
+      const rows = (t: string) => a.db.prepare(`SELECT * FROM ${t} ORDER BY bucket${t.startsWith('firewall') ? ', source DESC' : ''}`).all().map((x) => ({ ...x }))
+      // Hours before the watermark only (the hour at it is rolled up by the next roll-up).
+      assert.deepEqual(rows('mcp_day'), [
+        { project: 'p1', bucket: d1, tool: 'query', credential: 'agent:a1', cred_kind: 'agent', label: 'Writer', outcome: 'ok', n: 5, ms_sum: 15 },
+        { project: 'p1', bucket: d2, tool: 'query', credential: 'agent:a1', cred_kind: 'agent', label: 'Writer', outcome: 'ok', n: 5, ms_sum: 1 },
+      ])
+      assert.deepEqual(rows('mcp_month').map((x) => [x.bucket, x.n]), [[Date.UTC(2026, 10, 1) / 1000, 5], [d2, 5]])
+      assert.deepEqual(rows('firewall_day').map((x) => [x.bucket, x.source, x.n]), [[d1, 'website', 10]])
+      assert.deepEqual(rows('firewall_month').map((x) => [x.bucket, x.n]), [[Date.UTC(2026, 10, 1) / 1000, 10]])
+      // The next roll-up adds the rest.
+      a.rollUp((d2 + 7200) * 1000)
+      assert.deepEqual(rows('mcp_day').map((x) => x.n), [5, 12])
+      assert.deepEqual(rows('firewall_day').map((x) => [x.source, x.n]), [['website', 10], ['cms', 1]])
+    } finally { a.close() }
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
 test('TES-555 the firewall shared state of 0.102.0 keeps its bans across the upgrade', () => {
   const dir = temp()
   try {
