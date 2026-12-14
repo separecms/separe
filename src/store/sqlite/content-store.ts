@@ -428,6 +428,7 @@ export class SqliteContentStore implements ContentStore {
     }
     if (q.allow) list('type', q.allow)
     if (q.deny?.length) list('type', q.deny, true)
+    if (q.exclude?.length) list('document_id', q.exclude, true) // TES-556
     if (q.types?.length) list('type', q.types)
     if (q.deletedBy) { w.push('deleted_by = ?'); p.push(q.deletedBy) }
     if (q.from) { w.push('deleted_at >= ?'); p.push(q.from) }
@@ -457,7 +458,7 @@ export class SqliteContentStore implements ContentStore {
     return { rows: rows.map((r) => this.#trashRow(r, false)), total }
   }
 
-  trashFacets(ds: Dataset, scope: Pick<TrashQuery, 'allow' | 'deny'>) {
+  trashFacets(ds: Dataset, scope: Pick<TrashQuery, 'allow' | 'deny' | 'exclude'>) {
     const { where, params } = this.#trashWhere(ds, scope)
     const types = (this.db.prepare(`SELECT type, COUNT(*) AS n FROM trash WHERE ${where} GROUP BY type ORDER BY type`).all(...(params as any[])) as any[]).map((r) => ({ type: r.type as string, count: Number(r.n) }))
     const deletedBy = (this.db.prepare(`SELECT deleted_by, COUNT(*) AS n FROM trash WHERE ${where} GROUP BY deleted_by ORDER BY n DESC`).all(...(params as any[])) as any[]).map((r) => ({ id: r.deleted_by as string, count: Number(r.n) }))

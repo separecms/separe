@@ -186,7 +186,8 @@ export class PreviewLinks {
     const raw = this.app.store.load(ds)
     const live = [raw.get(draftOf(r.target_id)), raw.get(r.target_id)].filter((d): d is Doc => !!d)
     if (live.length) return live.every((d) => this.app.content.canRead(ctx, d))
-    return !!r.target_type && this.app.content.canReadType(ctx, r.target_type, 'private') // a deleted document: only its type is left to judge by
+    // A deleted document: its type is left to judge by, and its restriction (TES-556; kept until the Trash purges it).
+    return !!r.target_type && this.app.content.canReadType(ctx, r.target_type, 'private') && !this.app.content.hiddenIn(ctx).has(r.target_id)
   }
 
   /** May the caller copy the link again: its creator, or a caller who reads every type of the dataset. */

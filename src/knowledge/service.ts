@@ -48,6 +48,12 @@ function readCtx(app: App, access: Access, dataset: string): Ctx | null {
   return { project, ds, access }
 }
 
+/** TES-556: is this source a restricted document the caller is not invited to? */
+function hiddenSource(app: App, access: Access, r: { dataset: string; document: string }): boolean {
+  const c = readCtx(app, access, r.dataset)
+  return !!c && app.content.hiddenIn(c).has(r.document.replace(/^drafts\./, ''))
+}
+
 /** The target dataset's context (403 when the caller may not read it). */
 function targetCtx(app: App, access: Access, base: KnowledgeBase): Ctx {
   const ctx = readCtx(app, access, base.dataset)
@@ -194,7 +200,8 @@ export function knowledgeEntry(app: App, access: Access, base: KnowledgeBase, re
     body: Array.isArray(d.body) ? blocksToMarkdown(d.body, (rid) => titleOf({ dataset: base.dataset, document: rid }) ?? undefined) : '',
     critical: (Array.isArray(d.critical) ? d.critical : []).filter((x): x is string => typeof x === 'string' && !!x.trim()),
     citations: sourceRefs(d.citations, base.dataset).map((c) => ({ ...c, title: titleOf(c) })),
-    builtFrom: sourceRefs(d.builtFrom, base.dataset).map(({ passage: _p, note: _n, ...r }) => r),
+    // TES-556: a source the caller may not read (a restricted document) is not named, not even by its id.
+    builtFrom: sourceRefs(d.builtFrom, base.dataset).filter((r) => !hiddenSource(app, access, r)).map(({ passage: _p, note: _n, ...r }) => r),
     builtAt: str(d.builtAt) || null,
     freshness, parent,
     childEntries: (t.children.get(id) ?? []).map((c) => ({ id: baseOf(c._id), path: t.path.get(baseOf(c._id)) ?? baseOf(c._id), title: documentTitle(schema.get(ENTRY_TYPE), c, locale) || baseOf(c._id) })),

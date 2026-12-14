@@ -108,8 +108,9 @@ function subjectsOf(app: App, project: Project, d: Doc): string[] {
  * document it may not read is left out of `usedIn`, and gives neither the uploader nor the email addresses the "files
  * of this person" filter matches.
  */
-function readableUse(app: App, ctx: Ctx, u: { doc: Doc | null; type: string }): boolean {
+function readableUse(app: App, ctx: Ctx, u: { doc: Doc | null; type: string; id?: string | null }): boolean {
   if (u.doc) return app.content.canRead(ctx, u.doc)
+  if (u.id && app.content.hiddenIn(ctx).has(u.id.replace(/^drafts\./, ''))) return false // TES-556: a restricted document out of the live store
   if (!u.type || isNoteType(u.type)) return false // TES-586: a note out of the live store (history, Trash) is named only through its own rule
   const priv = app.schemas.get(ctx.project.id).get(u.type)?.visibility === 'private'
   return app.content.canReadType(ctx, u.type, priv ? 'private' : 'any')
@@ -129,7 +130,7 @@ function toFile(app: App, ctx: Ctx, id: string, info: Info): SourceFile {
   // Holders outside the live store (review D4): releases, history, approvals; a document's id only when readable.
   for (const h of info.holders) {
     if (h.kind === 'trash') continue // listed above as a use in the Trash
-    const withDoc = !!h.documentId && !!h.documentType && readableUse(app, ctx, { doc: null, type: h.documentType })
+    const withDoc = !!h.documentId && !!h.documentType && readableUse(app, ctx, { doc: null, type: h.documentType, id: h.documentId })
     if (h.documentId && !withDoc) continue
     usedIn.push({
       kind: h.place === 'release' && h.kind === 'waiting' ? 'release' : h.kind === 'history' ? 'history' : 'other',

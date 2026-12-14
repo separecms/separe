@@ -446,16 +446,21 @@ export class CommentService {
   }
 
   /** The document of a comment write or list: readable, of a type with comments. */
-  #commentable(ctx: Ctx, id: unknown): Target {
+  #commentable(ctx: Ctx, id: unknown, write = false): Target {
     const d = this.document(ctx, id)
     if (!commentsEnabled(d.type)) throw notEnabled(d.doc._type)
+    // TES-556: on a restricted document, writing a comment takes the comment level (view reads the discussion only).
+    if (write && this.app.content.sharing?.any(ctx.project.id) && !this.app.content.sharing.allows(ctx, d.doc, 'comment')) {
+      throw new SepareError(403, 'document_view_only', `You may read ${d.id} but not comment on it`, {
+        details: { documentId: d.id }, hint: 'Someone with full access to the document can give you the comment level (GET …/access/<dataset>/<id> lists them)' })
+    }
     return d
   }
 
   /** feat/comment-attachments: before an upload, may the caller comment on this document at all? */
   assertCanComment(ctx: Ctx, documentId: unknown): void {
     this.check(ctx, { write: true })
-    this.#commentable(ctx, documentId)
+    this.#commentable(ctx, documentId, true)
   }
 
   /**
@@ -510,7 +515,7 @@ export class CommentService {
     const r = this.#row(ctx, id)
     if (r.deleted_at) throw new SepareError(409, 'comment_trashed', 'This comment is in the Trash', { hint: `Restore it first from the Trash: POST …/trash/<dataset>/restore { "kind": "comments", "id" } (MCP restore_deleted_document { kind: "comments" })` })
     if (!this.#isAuthor(ctx.access, r)) throw new SepareError(403, 'comment_not_yours', 'Only the author can edit a comment', { hint: 'Reply instead. Admins can move someone else\'s comment to the Trash, but nobody edits it' })
-    this.#commentable(ctx, r.document_id)
+    this.#commentable(ctx, r.document_id, true)
   }
 
   /** Is the caller the author (the person, or the project token itself)? */
@@ -921,8 +926,8 @@ export class CommentService {
       if (!n(live.n)) throw commentNotFound(String(input.threadId))
       if (input.documentId !== undefined && input.documentId !== '' && baseOf(String(input.documentId)) !== root.document_id) throw badRequest('threadId belongs to another document')
       if (input.anchor !== undefined && input.anchor !== null) throw badRequest('A reply has no anchor: the thread keeps the anchor of its first comment')
-      d = this.#commentable(ctx, root.document_id)
-    } else d = this.#commentable(ctx, input.documentId)
+      d = this.#commentable(ctx, root.document_id, true)
+    } else d = this.#commentable(ctx, input.documentId, true)
     const files = attachmentIds(input.attachments) ?? []
     const body = this.#body(input.body, files.length > 0)
     const anchor = root ? null : this.#anchor(input.anchor, d.type)
@@ -971,7 +976,7 @@ export class CommentService {
     if (!this.#isAuthor(ctx.access, r)) {
       throw new SepareError(403, 'comment_not_yours', 'Only the author can edit a comment', { hint: 'Reply instead. Admins can move someone else\'s comment to the Trash, but nobody edits it' })
     }
-    const d = this.#commentable(ctx, r.document_id)
+    const d = this.#commentable(ctx, r.document_id, true)
     const att = commentAttachments(this.app)
     const files = attachmentIds(input.attachments)
     const plan = files ? att.plan(ctx, files, r.id) : null

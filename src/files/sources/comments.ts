@@ -42,7 +42,7 @@ function view(app: App, ctx: Ctx, r: Joined): SourceFile | undefined {
   if (sameDoc) {
     if (!app.content.canRead(ctx, doc)) return undefined
     label = documentTitle(app.schemas.get(ctx.project.id).get(doc!._type), doc!, ctx.project.settings.i18n.defaultLanguage) || null
-  } else if (!can(ctx.access, 'content:read', ctx.ds.name, r.c_document_type ?? undefined)) return undefined
+  } else if (!can(ctx.access, 'content:read', ctx.ds.name, r.c_document_type ?? undefined) || app.content.hiddenIn(ctx).has(r.c_document_id)) return undefined // TES-556
   if (!sameDoc || r.c_deleted_at) state = 'trashed'
   return {
     ...base, state,

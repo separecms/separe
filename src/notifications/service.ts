@@ -43,6 +43,9 @@ const levelName = (o: Pick<Owner, 'level'>) => (o.level === 'instance' ? 'server
 export const channelNotFound = (id: string) => new SepareError(404, 'notification_channel_not_found', `No notification channel ${id} at this level`, { details: { id }, hint: 'List the channels of this level: GET …/notification-channels (MCP list_notification_channels)' })
 export const ruleNotFound = (id: string) => new SepareError(404, 'notification_rule_not_found', `No notification rule ${id} at this level`, { details: { id }, hint: 'List the rules of this level: GET …/notification-rules (MCP list_notification_rules)' })
 
+const NO_RESTRICTED: ReadonlySet<string> = new Set()
+const restrictedIds = new WeakMap<object, ReadonlySet<string>>()
+
 export class NotificationService {
   app: App
   store: NotificationStore
@@ -87,6 +90,19 @@ export class NotificationService {
     return this.#rules
   }
 
+  /** TES-556: the restricted documents of a dataset (base ids, deleted ones included); not cached here (the sharing service is, per generation). */
+  #restrictedOf = (projectId: string, dataset: string): ReadonlySet<string> => {
+    try {
+      if (!this.app.sharing.any(projectId)) return NO_RESTRICTED
+      const ds = this.app.admin.datasets(projectId).find((d) => d.name === dataset)
+      if (!ds) return NO_RESTRICTED
+      const map = this.app.sharing.restricted(ds)
+      let ids = restrictedIds.get(map)
+      if (!ids) restrictedIds.set(map, (ids = new Set(map.keys())))
+      return ids
+    } catch { return NO_RESTRICTED }
+  }
+
   #privateOf = (projectId: string): PrivateParts => {
     const hit = this.#private.get(projectId)
     if (hit && this.now() - hit.at < 10_000) return hit.parts
@@ -116,7 +132,7 @@ export class NotificationService {
     for (const e of events) {
       for (const rule of rules.list) {
         try {
-          const seen = visibleTo(e, rule, this.#privateOf)
+          const seen = visibleTo(e, rule, this.#privateOf, this.#restrictedOf)
           if (!seen || !eventMatches(seen, rules.dims.get(rule.id)!)) continue
           if (!this.moduleOn(rule, seen.projectId)) continue
           let matched = false
@@ -368,7 +384,7 @@ export class NotificationService {
     const recent = this.app.activity.store.latest(scope, limit)
     const dims = safeDims(r.filters)
     const rule = { ...draftRule(o), ...r }
-    const matched = recent.map((e) => visibleTo(e, rule, this.#privateOf)).filter((e): e is ActivityEvent => !!e && eventMatches(e, dims))
+    const matched = recent.map((e) => visibleTo(e, rule, this.#privateOf, this.#restrictedOf)).filter((e): e is ActivityEvent => !!e && eventMatches(e, dims))
     const first = matched[0]
     const ev = first ? deliveryEvent(first, this.eventUrl(first)) : null
     const message = ev ? this.message(rule, [ev], 1) : null

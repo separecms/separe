@@ -245,7 +245,9 @@ class TreeService {
   /** The current pages a move or delete works on: every page of the type, or (translatable types) the ones in `cur`'s language. */
   pagesLike(ctx: Ctx, t: TypeDef, cur: Doc): Doc[] {
     // TES-482 (N1): a template's pages move among templates, a page among pages (a move never renumbers the other kind).
-    const docs = this.app.content.view(ctx.ds, 'drafts').byType(t.name).filter((d) => isTemplate(d) === isTemplate(cur))
+    // TES-556: restricted pages the caller is not invited to are not among them (a move never names or renumbers them).
+    const hidden = this.app.content.hiddenIn(ctx)
+    const docs = this.app.content.view(ctx.ds, 'drafts').byType(t.name).filter((d) => isTemplate(d) === isTemplate(cur) && !hidden.has(baseOf(d._id)))
     if (t.i18n !== 'document') return docs
     const loc = ctx.project.settings.i18n.defaultLanguage
     const lang = pageLang(cur, loc)
@@ -437,7 +439,7 @@ class TreeService {
     const loc = ctx.project.settings.i18n.defaultLanguage
     if (t.i18n === 'document' && parent && !docs.some((d) => d._id === parent)) {
       const other = this.app.content.view(ctx.ds, 'drafts').byId(parent)
-      if (other && other._type === t.name) {
+      if (other && other._type === t.name && this.app.content.canRead(ctx, other)) {
         throw new SepareError(422, 'tree_parent_language', `Page ${parent} is in "${pageLang(other, loc)}"; ${id} is in "${pageLang(cur, loc)}"`, {
           hint: `Each language has its own page tree: pick a parent in "${pageLang(cur, loc)}", or translate ${parent} first` })
       }
@@ -451,7 +453,8 @@ class TreeService {
     const orderable = treeOptions(t).orderable
     const follow = t.i18n === 'document' && t.translationSync === true && pageLang(cur, loc) === loc
     const also = follow ? (patches: Patch[]) => {
-      const all = this.app.content.view(ctx.ds, 'drafts').byType(t.name)
+      const hidden = this.app.content.hiddenIn(ctx) // TES-556
+      const all = this.app.content.view(ctx.ds, 'drafts').byType(t.name).filter((d) => !hidden.has(baseOf(d._id)))
       const overlay = new Map(patches.map((p) => [p.id, p]))
       const to = ctx.project.settings.i18n.languages.map((l) => l.id).filter((l) => l !== loc)
       return structurePatches(all, { from: loc, to, only: new Set(overlay.keys()), overlay, orderable, defaultLocale: loc }).patches
@@ -474,7 +477,8 @@ class TreeService {
     const from = input.from || loc
     for (const l of [from, ...(input.to ?? [])]) if (!locales.includes(l)) throw new SepareError(422, 'unknown_locale', `Unknown locale "${l}"`, { hint: `Project locales: ${locales.join(', ')}` })
     const to = (input.to?.length ? input.to : locales).filter((l) => l !== from)
-    const all = this.app.content.view(ctx.ds, 'drafts').byType(t.name)
+    const hidden = this.app.content.hiddenIn(ctx) // TES-556: restricted pages the caller is not invited to are left alone
+    const all = this.app.content.view(ctx.ds, 'drafts').byType(t.name).filter((d) => !hidden.has(baseOf(d._id)))
     const r = structurePatches(all, { from, to, only: input.ids?.length ? new Set(input.ids.map(baseOf)) : undefined, orderable: treeOptions(t).orderable, defaultLocale: loc })
     const raw = this.app.store.load(ctx.ds)
     const writes: WriteResult[] = []
@@ -504,7 +508,8 @@ class TreeService {
     const kids = docs.filter((d) => parentOf(d) === id)
     // Child versions (draft or published) that still point here, also when the other version moved elsewhere.
     const pointing = new Set<string>()
-    for (const d of this.app.content.view(ctx.ds, 'raw').byType(t.name)) if (parentOf(d) === id && baseOf(d._id) !== id) pointing.add(baseOf(d._id))
+    const hidden = this.app.content.hiddenIn(ctx) // TES-556
+    for (const d of this.app.content.view(ctx.ds, 'raw').byType(t.name)) if (parentOf(d) === id && baseOf(d._id) !== id && !hidden.has(baseOf(d._id))) pointing.add(baseOf(d._id))
     if (input.children !== 'reparent' || !pointing.size) {
       return { ...applyPatches(this.app, ctx, raw, [], [id], input.dryRun), reparented: [] }
     }

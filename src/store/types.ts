@@ -405,6 +405,8 @@ export interface TrashQuery {
   allow?: string[] | null
   /** Never these types: private types the principal may not read. */
   deny?: string[]
+  /** TES-556: never these documents (restricted documents the principal is not invited to). */
+  exclude?: string[]
   types?: string[]
   deletedBy?: string
   /** Text in the title or the id (case-insensitive). */
@@ -469,7 +471,7 @@ export interface ContentStore {
   /** One page of Trash rows (without the versions) and the number of rows matching the query. */
   trashList(ds: Dataset, q: TrashQuery): { rows: TrashRow[]; total: number }
   /** Rows per type and per deleting author, within the reader's type scope (filters of the Trash screen). */
-  trashFacets(ds: Dataset, scope: Pick<TrashQuery, 'allow' | 'deny'>): { types: { type: string; count: number }[]; deletedBy: { id: string; count: number }[] }
+  trashFacets(ds: Dataset, scope: Pick<TrashQuery, 'allow' | 'deny' | 'exclude'>): { types: { type: string; count: number }[]; deletedBy: { id: string; count: number }[] }
   /** One row with its versions, or null. */
   trashItem(ds: Dataset, id: string): TrashRow | null
   /** Every id in the Trash (the stale-row sweep). */

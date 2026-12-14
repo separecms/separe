@@ -166,6 +166,12 @@ export interface Ctx { project: Project; ds: Dataset; access: Access }
 export interface SharingRule {
   any(projectId: string): boolean
   hidden(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>): ReadonlySet<string>
+  /**
+   * The copies a write makes (a duplicate, a translation, a page from a template: new base id → the document it copies)
+   * keep the restriction of what they copy: written in the write's own transaction, so a copy is never readable by
+   * more people than its source, not even for a moment.
+   */
+  copy(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, copies: { to: string; from: Doc }[]): void
   allows(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, doc: Doc, need?: 'view' | 'comment' | 'edit' | 'full'): boolean
   /**
    * The write pipeline's check (src/content/write.ts): every document a write changes, as it was (`before`) and as the

@@ -99,7 +99,7 @@ function email(app: App, project: Project, user: User, row: InboxRow): void {
   void notifyPerson(app, { user, kind: row.kind, projectId: project.id, source: 'notification', ref: { notificationId: row.id }, key: `inbox:${row.key}`,
     message: (to, manage) => inboxEmail({ to, kind: row.kind, subject: words.subject, heading: words.heading, line: row.subject.title, text: row.subject.text ?? null, project: project.name, url, button: words.button,
       footer: `${words.footer} in ${project.name}.`, manage, manageLabel: words.off, brand: app.email.brand(project.id) }),
-    digest: { line: row.subject.title, url, dataset: row.dataset, documentId: row.subject.documentId ?? null, ...(row.subject.taskId ? { taskId: row.subject.taskId } : {}) } })
+    digest: { line: row.subject.title, safeLine: `${words.heading} in ${project.name}`, url, dataset: row.dataset, documentId: row.subject.documentId ?? null, ...(row.subject.taskId ? { taskId: row.subject.taskId } : {}) } })
 }
 
 const rowById = (app: App, id: string): InboxRow | null => { const r = stmt(app.admin.db, 'SELECT * FROM inbox_notifications WHERE id = ?').get(id) as Record<string, unknown> | undefined; return r ? ROW(r) : null }

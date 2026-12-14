@@ -203,7 +203,20 @@ function callArgsVisible(app: App, access: Access, r: ApprovalRequest): boolean 
   const ds = app.admin.dataset(project.id, t.dataset)
   if (!ds || !can(access, 'content:read', ds.name)) return false
   const ctx = { project, ds, access }
+  if (namesHidden(app, ctx, r.args)) return false
   return t.type ? app.content.canReadType(ctx, t.type, 'private') : !limitsReads(access)
+}
+
+/**
+ * TES-556: do these arguments (or a proposal's result) name a restricted document the caller is not invited to? Then
+ * the caller sees neither them nor the decision: a held call or proposal about such a document is for its people.
+ */
+function namesHidden(app: App, ctx: Pick<Ctx, 'project' | 'ds' | 'access'>, value: unknown): boolean {
+  const hidden = app.content.hiddenIn(ctx)
+  if (!hidden.size || value === undefined || value === null) return false
+  const json = JSON.stringify(value)
+  for (const id of hidden) if (json.includes(`"${id}"`) || json.includes(`"drafts.${id}"`)) return true
+  return false
 }
 
 function callTask(app: App, access: Access, r: ApprovalRequest): Task {
@@ -382,6 +395,7 @@ function aiCallArgsVisible(app: App, access: Access, r: RunApproval): boolean {
   const project = app.project(access.projectId)
   const ds = app.admin.dataset(project.id, r.dataset)
   if (!ds) return false
+  if (namesHidden(app, { project, ds, access }, r.args)) return false // TES-556
   return type ? app.content.canReadType({ project, ds, access }, type, 'private') : !isScopedAccess({ ...access, datasets: null })
 }
 /**
@@ -491,6 +505,7 @@ function readsProposal(app: App, access: Access, p: StoredProposal): boolean {
   const project = app.project(access.projectId)
   const ds = app.admin.dataset(project.id, p.dataset)
   if (!ds) return false
+  if (namesHidden(app, { project, ds, access }, p.result)) return false // TES-556
   return typeof type === 'string' ? app.content.canReadType({ project, ds, access }, type, 'private') : !limitsReads(access)
 }
 /** TES-456 review: a schema change an assistant conversation sent to Tasks (who asked), or null. */

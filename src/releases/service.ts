@@ -907,7 +907,7 @@ class ReleaseService {
     return this.store.schedules(ctx.ds.id, { documentId: opts.documentId?.replace(/^drafts\./, ''), states: opts.states }).filter((s) => {
       const d = raw.get(`drafts.${s.documentId}`) ?? raw.get(s.documentId)
       // TES-450: the type of a deleted document is unknown, so its schedule is only shown to callers who read every type.
-      return d ? this.app.content.canRead(ctx, d) : !limitsReads(ctx.access)
+      return d ? this.app.content.canRead(ctx, d) : !limitsReads(ctx.access) && !this.app.content.hiddenIn(ctx).has(s.documentId) // TES-556
     })
   }
 

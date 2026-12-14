@@ -17,6 +17,7 @@ import { docName } from '../activity/actions.ts'
 import { nowIso } from '../lib/ids.ts'
 import { isAccessLevel, ACCESS_LEVELS } from './model.ts'
 import { stmt, tx as runTx } from '../store/sqlite/db.ts'
+import type { SchemaIndex } from '../schema/builtins.ts'
 import { isTreeDef } from '../tree/expand.ts'
 import { baseOf } from '../lib/names.ts'
 import { SepareError, badRequest, documentNotFound, forbidden } from '../lib/errors.ts'
@@ -76,7 +77,20 @@ export class SharingService {
     const hit = this.#restricted.get(ds.id)
     if (hit && hit.key === key) return hit.map
     const inherits = (t: string) => isTreeDef(schema.get(t))
-    const map = restrictedIn(this.app.store.load(ds).values(), rows, inherits)
+    const raw = this.app.store.load(ds)
+    const map = restrictedIn(raw.values(), rows, inherits)
+    // Deleted documents stay restricted (their activity, Trash rows and notifications): their own list, and for a page of
+    // a tree type in the Trash what its last versions inherit along their parents in today's tree.
+    for (const [id, l] of rows) if (!map.has(id)) map.set(id, [l])
+    let walk: ((d: Doc) => AccessList | null) | undefined
+    for (const id of this.app.store.trashIds(ds)) {
+      if (map.has(id) || raw.has(id) || raw.has(`drafts.${id}`)) continue
+      const row = this.app.store.trashItem(ds, id)
+      if (!row || !inherits(row.type)) continue
+      walk ??= listWalker((x) => raw.get(x), rows)
+      const lists = [...new Set([row.published, row.draft].map((d) => (d ? walk!(d) : null)).filter((x): x is AccessList => !!x))]
+      if (lists.length) map.set(id, lists)
+    }
     this.#restricted.set(ds.id, { key, map, hidden: new Map() })
     return map
   }
@@ -116,6 +130,24 @@ export class SharingService {
       entry.hidden.set(k, (out = s))
     }
     return out
+  }
+
+  /** SharingRule.copy: inside the write's transaction (no transaction of its own). */
+  copy(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, copies: { to: string; from: Doc }[]): void {
+    const db = this.app.admin.db
+    const now = new Date().toISOString()
+    const by = personOf(ctx.access) ?? ctx.access.author ?? 'system'
+    for (const { to, from } of copies) {
+      const lists = this.listsOf(ctx.ds, from)
+      if (!lists.length) continue
+      // Who reads the source reads the copy, each at their level on the source (the lowest across its lists).
+      const people = new Map<string, AccessLevel>()
+      for (const l of lists) for (const u of l.people.keys()) { const lv = levelIn(lists, u); if (lv) people.set(u, lv) }
+      stmt(db, 'INSERT INTO restricted_documents (project_id, dataset_id, doc_id, restricted_by, created_at) VALUES (?,?,?,?,?) ON CONFLICT (dataset_id, doc_id) DO NOTHING').run(ctx.project.id, ctx.ds.id, to, by, now)
+      for (const [u, lv] of people) {
+        stmt(db, 'INSERT INTO document_access (project_id, dataset_id, doc_id, user_id, level, added_by, created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT (dataset_id, doc_id, user_id) DO NOTHING').run(ctx.project.id, ctx.ds.id, to, u, lv, by, now)
+      }
+    }
   }
 
   /** The write pipeline's check (SharingRule.checkWrite, src/content/types.ts). */
@@ -294,6 +326,33 @@ export class SharingService {
     return { base, doc }
   }
 
+  /**
+   * A schema change may not open restricted documents: their type must stay private-capable (private, or with
+   * per-document visibility), and a page tree whose pages inherit a restriction must stay a page tree.
+   */
+  guardSchema(projectId: string, next: SchemaIndex): void {
+    if (!this.any(projectId)) return
+    const can = privacyOf(next).any
+    const bad = new Map<string, number>()
+    for (const ds of this.app.admin.datasets(projectId)) {
+      const rows = this.rows(ds)
+      if (!rows.size) continue
+      const raw = this.app.store.load(ds)
+      for (const [id, lists] of this.restricted(ds)) {
+        const type = (raw.get(`drafts.${id}`) ?? raw.get(id))?._type ?? this.app.store.trashItem(ds, id)?.type
+        if (!type) continue
+        const inherited = !rows.has(id) || lists.some((l) => l.id !== id)
+        if (!can.has(type) || (inherited && !isTreeDef(next.get(type)))) bad.set(type, (bad.get(type) ?? 0) + 1)
+      }
+    }
+    if (!bad.size) return
+    const list = [...bad].map(([t, n]) => `${t} (${n})`).join(', ')
+    throw new SepareError(409, 'restricted_documents_in_type', `The change would open restricted documents: ${list}`, {
+      details: { types: Object.fromEntries(bad) },
+      hint: 'Keep these types private-capable (visibility "private" or perDocumentVisibility) and their page trees, or open the restricted documents first: PATCH /p/<project>/v1/access/<dataset>/<id> { "restricted": false } (MCP unshare_document)',
+    })
+  }
+
   #available(ctx: Ctx, doc: Doc): { ok: true } | { ok: false; reason: string } {
     if (ASSET_TYPES.has(doc._type) || doc._type.startsWith('separe.')) return { ok: false, reason: 'Files follow the documents that use them' }
     if (isNoteType(doc._type)) return { ok: false, reason: 'Notes have their own sharing (personal or shared)' }
@@ -333,6 +392,7 @@ export class SharingService {
       hidden: (ctx) => this.hidden(ctx),
       allows: (ctx, doc, need = 'view') => (seesAllRestricted(ctx.access) || !this.any(ctx.project.id) ? true : atLeast(this.levelOn(ctx, doc), need)),
       checkWrite: (ctx, ids, before, after, isPrivate) => this.checkWrite(ctx, ids, before, after, isPrivate),
+      copy: (ctx, copies) => this.copy(ctx, copies),
     }
   }
 }
@@ -399,5 +459,6 @@ const NONE: ReadonlySet<string> = new Set()
 export function installSharing(app: App): SharingService {
   const svc = new SharingService(app)
   app.content.sharing = svc.rule()
+  app.schemas.guardSchema = (projectId, next) => svc.guardSchema(projectId, next)
   return svc
 }

@@ -76,6 +76,8 @@ export class SchemaService {
   typeLocksOn?: (projectId: string) => boolean
   /** TES-514: data the candidate schema no longer describes, per kind (set by the content service). */
   integrityOf?: (projectId: string, next: SchemaIndex, types: Set<string>) => IntegrityImpact
+  /** TES-556: throws when the schema would take a restricted document out of what may be restricted (src/sharing/service.ts). */
+  guardSchema?: (projectId: string, next: SchemaIndex) => void
   /** 0.17: number of stored documents per removed field path ("post.subtitle") that still hold a value (set by the content service). */
   removedFieldData?: (projectId: string, paths: string[]) => Record<string, number>
   /** Called after a schema change is saved (triggers re-validation). */
@@ -219,6 +221,7 @@ export class SchemaService {
     const result: SchemaSaveResult = { version: current.version, saved: false, changes, breaking, impact, forceRequired, warnings: notes, owner, ...(dataIntegrity ? { dataIntegrity } : {}),
       ...(via === 'code' && firstCodeDeploy(this.admin, projectId) ? { firstDeploy: true } : {}) }
     const takeover = via === 'code' && owner === 'live'
+    if (changes.length) this.guardSchema?.(projectId, next)
     if (opts.dryRun) return result
     if (changes.length === 0) { if (takeover) result.owner = this.#setOwner(projectId, 'code'); return result }
     if (forceRequired && !opts.force) {

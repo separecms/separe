@@ -5,9 +5,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
+import { visibleTo } from '../src/notifications/rules.ts'
+import { eventFor } from '../src/live/index.ts'
+import { setInstanceModules, onlyModules } from '../src/modules.ts'
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
+setInstanceModules(h.app, onlyModules(['comments', 'notifications']), { replace: true })
 const P = `/p/${h.pid}/v1`
 const slug = (current: string) => ({ _type: 'slug', current })
 const ref = (id: string) => ({ _type: 'reference', _ref: id })
@@ -32,7 +36,7 @@ const tool = async (auth: Auth, name: string, args: Record<string, unknown>) => 
 }
 
 const SCHEMA = { types: [
-  { name: 'doc', type: 'document', tree: {}, perDocumentVisibility: true, fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug' }, { name: 'body', type: 'text' }, { name: 'see', type: 'reference', to: [{ type: 'doc' }], weak: true }] },
+  { name: 'doc', type: 'document', tree: {}, perDocumentVisibility: true, options: { comments: true }, fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug' }, { name: 'body', type: 'text' }, { name: 'see', type: 'reference', to: [{ type: 'doc' }], weak: true }] },
   { name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'see', type: 'reference', to: [{ type: 'doc' }], weak: true }] },
 ] }
 
@@ -233,4 +237,117 @@ test('read path: search (hits, totals, typo corrections) and the public API', as
   const all = await h.call('GET', '/v1/search?q=zebracorn', bob)
   assert.equal(all.status, 200, all.text)
   assert.equal(JSON.stringify(all.json).match(/SECRET|salary/), null)
+})
+
+test('read path: the page tree, and tree moves that never name or renumber a hidden page', async () => {
+  const t = await h.call('GET', `${P}/tree/production/doc`, bob)
+  assert.equal(t.status, 200, t.text)
+  assert.equal(JSON.stringify(t.json).match(SECRET), null)
+  assert.ok(!/"(team|pay)"/.test(JSON.stringify(t.json)), t.text)
+  const c = await h.call('GET', `${P}/tree/production/doc`, carol)
+  assert.ok(JSON.stringify(c.json).includes('SECRET TEAM PLAN'))
+  // Bob moves "intro" among the pages he reads: the answer's order does not list the restricted pages.
+  const mv = await h.call('POST', `${P}/tree/production/doc/move`, { ...bob, body: { id: 'intro', parent: 'handbook', index: 0 } })
+  assert.equal(mv.status, 200, mv.text)
+  assert.ok(!/"(team|pay)"/.test(JSON.stringify(mv.json)), mv.text)
+})
+
+test('read path: comments (reading needs view, writing the comment level)', async () => {
+  const eve = await h.member('eve@sec.test', 'editor')
+  assert.equal((await share('team', { add: [{ user: eve.user.id, level: 'view' }] }, alice)).status, 200)
+  const C = `${P}/comments/production`
+  const a = await h.call('POST', C, { ...alice, body: { documentId: 'team', body: 'zebracorn remark' } })
+  assert.equal(a.status, 201, a.text)
+  const v = await h.call('POST', C, { ...eve, body: { documentId: 'team', body: 'hello' } })
+  assert.equal(v.status, 403, v.text)
+  assert.equal(v.json.error.code, 'document_view_only')
+  assert.equal((await h.call('GET', `${C}?documentId=team`, eve)).status, 200)
+  assert.equal((await h.call('POST', C, { ...bob, body: { documentId: 'team', body: 'hello' } })).status, 404)
+  assert.equal((await h.call('GET', `${C}?documentId=team`, bob)).status, 404)
+  const all = await h.call('GET', C, bob)
+  assert.equal(JSON.stringify(all.json).match(SECRET), null)
+  assert.equal((await share('team', { add: [{ user: eve.user.id, level: 'comment' }] }, alice)).status, 200)
+  assert.equal((await h.call('POST', C, { ...eve, body: { documentId: 'team', body: 'hello' } })).status, 201)
+})
+
+test('read path: the Trash (list, totals, facets, item) and the activity of deleted restricted pages', async () => {
+  const w = await act([
+    ...create('doc', 'vault', { title: 'SECRET VAULT', slug: slug('vault') }),
+    ...create('doc', 'vault-kid', { title: 'SECRET VAULT KID', slug: slug('vault-kid'), parent: ref('vault') }),
+  ], alice)
+  assert.equal(w.status, 200, w.text)
+  assert.equal((await share('vault', { restricted: true }, alice)).status, 200)
+  assert.equal((await act([{ actionType: 'sanity.action.document.delete', publishedId: 'vault-kid' }], alice)).status, 200)
+  assert.equal((await act([{ actionType: 'sanity.action.document.delete', publishedId: 'vault' }], alice)).status, 200)
+  const b = await h.call('GET', `${P}/trash/production`, bob)
+  assert.equal(b.status, 200, b.text)
+  assert.equal(JSON.stringify(b.json).match(SECRET), null)
+  assert.equal(b.json.total, 0, b.text)
+  assert.ok(!JSON.stringify(b.json.facets).includes('"doc"'), b.text)
+  assert.equal((await h.call('GET', `${P}/trash/production/vault`, bob)).status, 404)
+  assert.equal((await h.call('GET', `${P}/trash/production/vault-kid`, bob)).status, 404)
+  const a = await h.call('GET', `${P}/trash/production`, alice)
+  assert.deepEqual(a.json.items.map((i: { id: string }) => i.id).sort(), ['vault', 'vault-kid'])
+  // The activity of the deleted pages: not for Bob.
+  for (const id of ['vault', 'vault-kid']) assert.equal((await h.call('GET', `/v1/projects/${h.pid}/activity/documents/${id}?dataset=production`, bob)).status, 404)
+  assert.equal((await h.call('GET', `/v1/projects/${h.pid}/activity/documents/vault?dataset=production`, alice)).status, 200)
+  // Restoring needs access too.
+  assert.equal((await h.call('POST', `${P}/trash/production/restore`, { ...bob, body: { ids: ['vault'] } })).json?.restored?.length ?? 0, 0)
+})
+
+test('read path: the activity log (lists, bulk entries, per document) for a reader without access', async () => {
+  const tok = await h.token(['content:read', 'activity:read'], { types: { read: null } })
+  const r = await h.call('GET', `/v1/projects/${h.pid}/activity?limit=200`, { token: tok })
+  assert.equal(r.status, 200, r.text)
+  assert.equal(JSON.stringify(r.json).match(SECRET), null, 'no restricted title in the log')
+  assert.ok(!/"(team|pay|vault|vault-kid)"/.test(JSON.stringify(r.json.events ?? r.json.items ?? r.json)), 'no restricted id in the log')
+  const ad = await h.call('GET', `/v1/projects/${h.pid}/activity?limit=200`, admin2)
+  assert.ok(JSON.stringify(ad.json).includes('"team"'), 'an admin reads it all')
+  assert.equal((await h.call('GET', `/v1/projects/${h.pid}/activity/documents/team?dataset=production`, bob)).status, 404)
+  const intro = await h.call('GET', `/v1/projects/${h.pid}/activity/documents/intro?dataset=production`, bob)
+  assert.equal(intro.status, 200, intro.text)
+  assert.equal(JSON.stringify(intro.json).match(SECRET), null)
+})
+
+test('read path: notification channels never carry a restricted document, includePrivate or not', () => {
+  const rule = { level: 'project' as const, organizationId: null, projectId: h.pid, includePrivate: true }
+  const none = () => ({ types: new Set<string>(), datasets: new Set<string>() })
+  const restricted = () => new Set(['team', 'pay'])
+  const one = { id: 'e1', projectId: h.pid, dataset: 'production', target: { type: 'document', id: 'drafts.team', label: 'SECRET TEAM PLAN' }, docType: 'doc', details: {} }
+  assert.equal(visibleTo(one as never, rule as never, none, restricted), null)
+  const bulk = { ...one, target: { type: 'documents', id: null, label: null }, docType: null, details: { documents: [{ id: 'team', type: 'doc', title: 'SECRET TEAM PLAN' }, { id: 'intro', type: 'doc', title: 'Intro' }] } }
+  const seen = visibleTo(bulk as never, rule as never, none, restricted)
+  assert.ok(seen)
+  assert.equal(JSON.stringify(seen).match(SECRET), null)
+  assert.ok(JSON.stringify(seen).includes('Intro'))
+})
+
+test('read path: the live stream (SSE and MCP wait_for_changes) tells a reader without access nothing', () => {
+  const project = h.app.project(h.pid)
+  const ds = h.app.dataset(project, 'production')
+  const as = (email: string) => h.app.identity.userAccess(h.pid, h.app.admin.userByEmail(email)!)!
+  const rec = { seq: 1, id: 'x-1', at: new Date().toISOString(), projectId: h.pid, datasetId: ds.id, dataset: 'production', changes: [{ id: 'drafts.team', type: 'doc', private: false, visibility: 'private' as const }], author: 'u', agent: null }
+  assert.equal(eventFor(h.app, { ctx: { project, ds, access: as('bob@sec.test') }, perspective: 'drafts' } as never, rec as never), null)
+  const c = eventFor(h.app, { ctx: { project, ds, access: as('carol@sec.test') }, perspective: 'drafts' } as never, rec as never)
+  assert.ok(c && c.documentIds.includes('drafts.team'), JSON.stringify(c))
+})
+
+test('copies keep the restriction: a duplicate of a restricted page is restricted to the same people', async () => {
+  const d = await act([{ actionType: 'separe.action.document.duplicate', publishedId: 'team', newId: 'team-copy' }], alice)
+  assert.equal(d.status, 200, d.text)
+  assert.equal((await access('team-copy', bob)).status, 404)
+  const c = await access('team-copy', carol)
+  assert.equal(c.status, 200, c.text)
+  assert.equal(c.json.own, true)
+  assert.deepEqual(await query('*[_id in ["team-copy", "drafts.team-copy"]]._id', bob), [])
+})
+
+test('a schema change may not open restricted documents', async () => {
+  const open = { types: SCHEMA.types.map((t) => (t.name === 'doc' ? { ...t, perDocumentVisibility: false } : t)) }
+  const r = await h.call('POST', `/v1/projects/${h.pid}/schema/deploy`, { body: { schema: open } })
+  assert.equal(r.status, 409, r.text)
+  assert.equal(r.json.error.code, 'restricted_documents_in_type')
+  const flat = { types: SCHEMA.types.map((t) => (t.name === 'doc' ? { ...t, tree: undefined } : t)) }
+  const f = await h.call('POST', `/v1/projects/${h.pid}/schema/deploy`, { body: { schema: flat } })
+  assert.equal(f.status, 409, f.text)
 })

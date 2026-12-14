@@ -223,9 +223,12 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
    * C15: the reader's type scope as the log's filters, from the one read rule: the types it reads (null = every type)
    * and the types that can hold private documents whose private content it may not read (WS-S TES-217 R-01).
    */
-  const typeScope = (a: Access): Pick<ActivityScope, 'types' | 'hiddenTypes'> => {
+  const typeScope = (a: Access): Pick<ActivityScope, 'types' | 'hiddenTypes' | 'hiddenDocs'> => {
     const ctx = { access: a, project: app.project(a.projectId) }
-    return { types: app.content.readableTypes(ctx), hiddenTypes: [...privateTypes(app.schemas.get(a.projectId))].filter((t) => !app.content.canReadType(ctx, t, 'private')) }
+    // TES-556: and the restricted documents the reader is not invited to.
+    const hidden = app.content.hiddenByDataset(ctx)
+    return { types: app.content.readableTypes(ctx), hiddenTypes: [...privateTypes(app.schemas.get(a.projectId))].filter((t) => !app.content.canReadType(ctx, t, 'private')),
+      ...(hidden.size ? { hiddenDocs: Object.fromEntries([...hidden].map(([n, ids]) => [n, [...ids]])) } : {}) }
   }
   /** Events as this reader may see them: bulk events without the documents outside its type scope (narrowEvent). */
   const seen = (rd: Reader, events: ActivityEvent[]): ActivityEvent[] => (narrowsTypes(rd.scope) ? events.map((e) => narrowEvent(e, rd.scope)) : events)
@@ -580,6 +583,9 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
       // A deleted document: readable when its type (from its last event) is.
       const last = store().newest({ projectId: project.id, document: { dataset: ds.name, id } })
       if (!last || !app.content.canRead(ctx, { _id: id, _type: last.docType ?? 'unknown' } as never)) throw documentNotFound(id)
+      // TES-556: a deleted page below a restricted page: the read rule on its last versions (the Trash keeps them).
+      const trashed = app.store.trashItem(ds, id)
+      if (trashed && [trashed.published, trashed.draft].some((d) => d && !app.content.canRead(ctx, d))) throw documentNotFound(id)
     }
     // TES-528 (TES-465): emails, IPs and user agents only for readers of the activity log (activity:read); every other
     // reader of the document sees who (by name) and when.

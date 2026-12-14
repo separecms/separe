@@ -12,6 +12,7 @@
 //             its file.
 // Items are kept as long as revision history (settings.history.days): the retention job empties older ones
 // (expireTrash).
+import { isTreeDef } from '../tree/expand.ts' // TES-556
 import { assertNotAiDestroy } from '../ai/runtime/scope.ts' // TES-551 (security review)
 import { readFileSync, mkdirSync, renameSync } from 'node:fs'
 import { activeFreeze, assertDatasetWritable } from './freeze.ts' // TES-536
@@ -64,14 +65,34 @@ export interface TrashItem {
 // ------------------------------------------------------------------------------------------------ visibility
 
 /** The reader's type scope as SQL filters (C15 canReadType): a read list without "*" lists its types; private types it may not read are excluded. */
-function scopeOf(app: App, ctx: Ctx): { allow: string[] | null; deny: string[] } {
+function scopeOf(app: App, ctx: Ctx): { allow: string[] | null; deny: string[]; exclude?: string[] } {
   const schema = app.schemas.get(ctx.project.id)
   const priv = [...privateTypes(schema)]
   // TES-586: deleted notes and notebooks are not in the Trash lists (the notes routes restore them).
   const deny = [...new Set([...(canReadPrivate(ctx.access, ctx.ds.name) ? priv.filter((t) => !app.content.canReadType(ctx, t)) : priv), ...NOTE_TYPES])]
   const named = app.content.readableTypes(ctx)
   const allow = named ? [...new Set([...named, ...ASSET_TYPES])] : null
-  return { allow, deny }
+  const exclude = hiddenTrash(app, ctx)
+  return { allow, deny, ...(exclude.length ? { exclude } : {}) }
+}
+
+/**
+ * TES-556: Trash rows of restricted documents the caller is not invited to: the documents restricted by their own list
+ * (their rows outlive the deletion), and deleted pages of tree types that inherited a restriction from a page still in
+ * the tree (each judged by the read rule on its last versions). Empty where nothing is restricted, and for admins.
+ */
+function hiddenTrash(app: App, ctx: Ctx): string[] {
+  const own = app.content.hiddenIn(ctx)
+  if (!app.content.sharing?.any(ctx.project.id) || can(ctx.access, 'admin')) return []
+  const schema = app.schemas.get(ctx.project.id)
+  const out = new Set<string>()
+  for (const id of app.store.trashIds(ctx.ds)) {
+    if (own.has(id)) { out.add(id); continue }
+    const row = app.store.trashItem(ctx.ds, id)
+    if (!row || !isTreeDef(schema.get(row.type))) continue
+    if ([row.published, row.draft].some((d) => d && !app.content.canRead(ctx, d))) out.add(id)
+  }
+  return [...out]
 }
 
 /** May the caller see Trash rows of this type? (The SQL scope already filters; this is the per-row check.) */
@@ -88,6 +109,11 @@ function visible(app: App, ctx: Ctx, type: string): boolean {
  */
 function rowVisible(app: App, ctx: Ctx, row: Pick<TrashRow, 'id' | 'type'> & Partial<Pick<TrashRow, 'published' | 'draft'>>): boolean {
   if (!visible(app, ctx, row.type)) return false
+  // TES-556: a restricted document (or a page below one) only for its people: the read rule on its last versions.
+  if (app.content.sharing?.any(ctx.project.id) && !can(ctx.access, 'admin')) {
+    const full = row.published !== undefined || row.draft !== undefined ? row : app.store.trashItem(ctx.ds, row.id)
+    if (!full || [full.published, full.draft].some((d) => d && !app.content.canRead(ctx, d))) return false
+  }
   const privacy = privacyOf(app.schemas.get(ctx.project.id))
   if (!privacy.perDocument.has(row.type) || app.content.canReadType(ctx, row.type, 'private')) return true
   const full = row.published !== undefined || row.draft !== undefined ? row : app.store.trashItem(ctx.ds, row.id)
@@ -449,6 +475,7 @@ function removeForGood(app: App, at: Place, rows: TrashRow[]) {
   }
   app.store.trashRemove(at.ds, rows.map((r) => r.id))
   comments(app).forgetDocuments(at.ds, rows.filter((r) => !ASSET_TYPES.has(r.type)).map((r) => r.id)) // TES-521: a document gone for good takes its comments
+  app.sharing.purge(at.ds, rows.filter((r) => !ASSET_TYPES.has(r.type)).map((r) => r.id)) // TES-556: and who had access to it
   app.store.purgeHistory(at.ds, rows.flatMap((r) => [r.id, `drafts.${r.id}`]))
   if (notes.length) {
     app.content.forgetNoteFiles(at.ds)

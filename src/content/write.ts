@@ -919,7 +919,12 @@ function commit(svc: ContentService, w: WriteRun, mutations: (Mutation | CopyMut
     const wasPublic = (id: string) => { const prev = write.previous?.get(id); return !!prev && !isPrivateDoc(prev, privSet) }
     const publicChange = upserts.some((d) => !isDraftId(d._id) && (isPublic(d) || wasPublic(d._id))) || deletes.some((id) => !isDraftId(id) && isPublic(before.get(id)))
     // TES-477: files follow a visibility change, as a durable job of the same transaction.
-    svc.commit(ctx, write, { events, visibility: visChanges, inTransaction: opts.inTransaction, publicChange })
+    // TES-556: copies of a restricted document (duplicates, translations, pages from a template) stay restricted.
+    const copies = svc.sharing?.any(ctx.project.id) && opts.contentFrom
+      ? [...opts.contentFrom].filter(([id]) => isDraftId(id) && !raw.has(id) && !raw.has(baseOf(id)) && upserts.some((d) => d._id === id)).map(([id, from]) => ({ to: baseOf(id), from: from as Doc }))
+      : []
+    const inTransaction = copies.length ? () => { opts.inTransaction?.(); svc.sharing!.copy(ctx, copies) } : opts.inTransaction
+    svc.commit(ctx, write, { events, visibility: visChanges, inTransaction, publicChange })
   }
   return {
     transactionId: txId,
