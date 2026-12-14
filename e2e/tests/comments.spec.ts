@@ -317,7 +317,7 @@ test('replies hang under the first comment: "N replies", a long thread folds its
   await shot(page, 'comments-replies')
 })
 
-test('cards and rows: the open threads on gallery cards, board cards and list rows', async ({ page }) => {
+test('cards and rows: the open threads on gallery cards, board cards, list rows and table rows', async ({ page }) => {
   const id = await create('article', { title: 'Card with comments', stage: 'review' })
   const quiet = await create('article', { title: 'Card without comments', stage: 'review' })
   for (const body of ['First point', 'Second point']) expect((await api.post(`/p/${PID}/v1/comments/${DS}`, { data: { documentId: id, body } })).status()).toBe(201)
@@ -326,6 +326,7 @@ test('cards and rows: the open threads on gallery cards, board cards and list ro
     'art-gallery': { type: 'article', name: 'Gallery', kind: 'gallery' },
     'art-board': { type: 'article', name: 'Board', kind: 'board', groupBy: 'stage' },
     'art-list': { type: 'article', name: 'List', kind: 'list' },
+    'art-table': { type: 'article', name: 'Table', kind: 'table' },
   })) { const r = await api.put(views(v), { data: body }); expect(r.ok(), await r.text()).toBe(true) }
   const phone = (page.viewportSize()?.width ?? 1440) < 640
   const open = (v: string) => page.goto(`/admin/p/${PID}/${DS}/content/article?view=${v}`)
@@ -339,6 +340,13 @@ test('cards and rows: the open threads on gallery cards, board cards and list ro
   await expect(page.locator(phone ? `li[data-id="${id}"]` : `[data-testid=board-card][data-id="${id}"]`).getByTestId('row-comments')).toHaveText('2')
   await open('art-list')
   await expect(page.locator(`li[data-id="${id}"]`).getByTestId('row-comments')).toHaveText('2')
+  await noSideScroll(page)
+  // TES-840: the wide list's table rows too (a phone's pane shows a table as rows).
+  await open('art-table')
+  const tableRow = (doc: string) => page.locator(phone ? `li[data-id="${doc}"]` : `[data-testid=view-row][data-id="${doc}"]`)
+  await expect(tableRow(id).getByTestId('row-comments')).toHaveText('2')
+  await expect(tableRow(quiet)).toBeVisible()
+  await expect(tableRow(quiet).getByTestId('row-comments')).toHaveCount(0)
   await noSideScroll(page)
 })
 

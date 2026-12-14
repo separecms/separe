@@ -122,6 +122,11 @@ test('an admin: the admin welcome, replay from Help, and starting a member\'s we
     expect((await (await skipped).json()).welcome.status).toBe('skipped')
     await expect(dialog).toHaveCount(0)
     await expect(page.getByTestId('tour-step')).toHaveCount(0) // skipped: no tour
+    // TES-835: the demo project requires two-factor authentication of its admins; the prompt waits for the welcome.
+    const prompt = page.getByTestId('two-factor-prompt')
+    await expect(prompt).toBeVisible()
+    await prompt.getByTestId('two-factor-remind-later').click()
+    await expect(prompt).toHaveCount(0)
 
     // Help › Welcome and tour.
     await openProject(page, '/help')

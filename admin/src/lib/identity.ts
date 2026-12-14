@@ -48,6 +48,7 @@ export const isCustomRoleId = (v: string) => v.startsWith('rol_') || v.startsWit
 export const roleBody = (v: string) => (isCustomRoleId(v) ? { roleId: v } : { role: v })
 export interface BuiltinRole { id: Role; name: Role; builtin: true; permissions: string[]; datasets: null; types: TypeScope }
 export interface MemberRow extends User { role: Role; roleId: string | null; roleName: string | null; /** feat/org-roles */ roleSource?: RoleSource | null; twoFactor: boolean; joinedAt: string
+  /** TES-835: a policy requires two-factor authentication and the member lacks it (admins only). */ twoFactorRequired?: { state: import('./two-factor').TwoFactorState; deadline: string | null }
   /** 2026-12-04: whether the profile is public on the project's websites; only while the profiles module is on. */ profilePublic?: boolean }
 
 // ---------------------------------------------------------------- feat/org-roles: bulk role changes and bulk invitations
@@ -130,7 +131,7 @@ export interface SignIn {
 export interface SignInPage { signIns: SignIn[]; total: number; page: number; pageSize: number; pages: number }
 export interface AccountInfo { user: User; hasPassword: boolean; twoFactor: { enabled: boolean; enabledAt: string | null; recoveryCodesLeft: number }; sessions: SessionInfo[] }
 
-export interface UserRow extends User { twoFactor: boolean; projectCount: number; hasPassword: boolean
+export interface UserRow extends User { twoFactor: boolean; /** TES-835 */ twoFactorRequired?: { state: import('./two-factor').TwoFactorState; deadline: string | null }; projectCount: number; hasPassword: boolean
   /** TES-505: the organizations the person belongs to (sorted by name). */
   organizationCount: number; organizations: { id: string; name: string; role: OrganizationRole }[]
   /** TES-791: how many projects the person holds with each role, highest role first (the Role column). */
