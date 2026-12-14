@@ -34,7 +34,10 @@ export function seedAgentWork(app: App, { projectId, owner }: { projectId: strin
 
   // Trust per action and quiet hours of the SEO reviewer (it stays off).
   const reviewer = agent('seo-reviewer')
-  if (reviewer && !Object.keys(reviewer.trust ?? {}).length) updateCustomAgent(app, access, reviewer, { trust: { ...DEMO_TRUST }, quietHours: DEMO_QUIET_HOURS })
+  if (reviewer && !Object.keys(reviewer.trust ?? {}).length) updateCustomAgent(app, access, reviewer, {
+    // Publishing is a proposal instead of a held call, so it leaves the ask-first list (which would win over trust).
+    trust: { ...DEMO_TRUST }, quietHours: DEMO_QUIET_HOURS, requireApproval: reviewer.requireApproval.filter((e) => e !== 'content.publish'),
+  })
 
   // A goal whose automatic checks would start the fixes as proposals. Off: it is checked only on demand.
   const r2 = agent('seo-reviewer')
