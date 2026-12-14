@@ -24,6 +24,7 @@ export const widgetComponents: { [S in DashboardScope]: Record<string, WidgetCom
     attention: OrgAttentionWidget,
     usage: OrgUsageWidget,
     activity: OrgActivityWidget,
+    text: TextWidget, // TES-817 (K3): a note on the arranged organization dashboard
   },
   project: {
     'getting-started': GettingStartedWidget,

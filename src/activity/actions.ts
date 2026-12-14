@@ -309,8 +309,11 @@ const SUMMARIES = {
   'task.approval_recorded': (d, l) => `Approved ${l ? quote(l) : 'a task'}${num(d.need) !== null ? ` (${num(d.have)! + 1} of ${d.need} approvals)` : ''}`,
   'document.review_requested': (d, _l, t) => `Asked ${count(Array.isArray(d.users) ? d.users.length : d.users, 'person', 'people')} to review ${docName(t.label, t.id)}`,
   // TES-725: the project dashboard's definition.
-  'dashboard.updated': (d) => `${d.via === 'code' ? 'Deployed' : 'Changed'} the project dashboard${d.via === 'code' ? ' from code' : ''}${num(d.widgets) !== null ? ` (${count(d.widgets, 'widget')} in ${count(d.sections, 'section')})` : ''}`,
-  'dashboard.reset': () => 'Reset the project dashboard to the default',
+  'dashboard.updated': (d) => `${d.via === 'code' ? 'Deployed' : 'Changed'} the ${d.scope === 'organization' ? 'organization' : 'project'} dashboard${d.via === 'code' ? ' from code' : ''}${num(d.widgets) !== null ? ` (${count(d.widgets, 'widget')} in ${count(d.sections, 'section')})` : ''}`,
+  'dashboard.reset': (d) => `Reset the ${d.scope === 'organization' ? 'organization' : 'project'} dashboard to the default`,
+  // TES-817 (K3): the dashboards an organization saves as templates.
+  'dashboard.template_saved': (d, l) => `${d.replaced ? 'Updated' : 'Saved'} the dashboard template ${quote(l)}`,
+  'dashboard.template_deleted': (_d, l) => `Deleted the dashboard template ${quote(l)}`,
   // TES-725 (0.135): who arranges the dashboard: code (separe.config.ts) or live (the Studio).
   'dashboard.owner_changed': (d) => `Changed where the project dashboard is arranged${str(d.owner) ? ` (${d.owner})` : ''}`,
   'project.routes_rebuilt': () => 'Rebuilt the URL routes of the documents',

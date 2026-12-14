@@ -58,6 +58,8 @@ const TRANSPORT = 'kind smtp ({ smtp: { host, port, security: starttls | tls | n
   'The check answers verify { status: ok | warn, summary, steps }: report the steps (each { id, title, status: ok | warn | fail | skipped, message, hint }), a warn step\'s message and hint, not the transcript. ' +
   'A failed check is 422 email_transport_invalid with details.steps (the failing step has the message and the next step in hint; later steps are skipped). testTo in the value sends a test email (test.steps the same way)'
 
+/** TES-817 (K3): the definition route of an organization dashboard (c.base is /v1/organizations/<id>). */
+const orgDashboard = (c: Ctx) => `${c.base.replace('/v1/organizations/', '/v1/dashboards/organization/')}/definition`
 /** TES-725: the definition route of the project dashboard. */
 const dashboardDefinition = (c: Ctx) => `/v1/dashboards/project/${encodeURIComponent(c.pid ?? '')}/definition`
 
@@ -128,7 +130,7 @@ const PROJECT: Record<string, Section> = {
       : value.sections === null
         ? callApi(c.env.app, c.as(), { method: 'DELETE', path: dashboardDefinition(c), query: extra.dryRun ? { dryRun: '1' } : undefined })
         : callApi(c.env.app, c.as(), { method: 'PUT', path: dashboardDefinition(c), body: { ...value, ...extra } }),
-    about: 'the project dashboard (project admins): { sections: [{ key?, title?, widgets: [{ key?, widget, width: 3–12 grid columns (6 half, 12 the whole row), title?, settings? }] }] } replaces the whole dashboard; { sections: null } returns to the default dashboard (every widget the viewer may see, in the built-in order). ' +
+    about: 'the project dashboard (project admins): { sections: [{ key?, title?, widgets: [{ key?, widget, width: 3–12 grid columns (6 half, 12 the whole row), title?, settings? }] }] } replaces the whole dashboard; { tabs: [{ key?, title, roles?: [role names or custom role ids], sections }] } makes several, each for its roles (admins see all); { sections: null } returns to the default dashboard (every widget the viewer may see, in the built-in order). ' +
       'Reading returns dashboard { custom, owner, updatedAt, updatedBy } and definition (the default when custom is false). The widgets and their settingsSchema: call_api GET /v1/dashboards/project/<project>/catalog. ' +
       'owner "code": the dashboard is deployed from the site\'s separe.config.ts (defineDashboard, `separe schema deploy`) and every change here answers 409 dashboard_managed_in_code: change it in code (call_api GET /v1/dashboards/project/<project>/definition/code returns the separe.dashboard.ts module). { owner: "live" | "code" } alone hands it to live editing or back to code (dryRun first; the definition stays). ' +
       'Generic widgets: view { view: "<saved view id>" } (the view in its layout), query { view, display: number | list | table | chart, limit?, by? } (a saved view\'s documents; no free queries), text { text: Markdown }, quick-links { links: [{ label, url }] }; they can be placed more than once, the others once. ' +
@@ -230,6 +232,13 @@ const ORGANIZATION: Record<string, Section> = {
     set: (c, value) => callApi(c.env.app, c.as(), { method: 'PATCH', path: `${c.base}/plugins`, body: { plugins: value } }),
     about: 'plugins the organization turns off for its projects: { "<plugin>": false }; true or null inherits the server\'s setting again (list_plugin_catalog lists the installed plugins). The answer lists every plugin with the level that decided' },
   twoFactor: { read: '/two-factor', merge: '/two-factor', dryRun: true, confirm: true, group: 'organizations', about: TWO_FACTOR_ABOUT('the organization (administrators only)', '"administrator", "developer", "member"') }, // TES-835
+  // TES-817 (K3): the organization dashboard's definition, on the dashboard route (its administrators).
+  dashboard: { dryRun: true, group: 'organizations',
+    get: (c) => callApi(c.env.app, c.as(true), { method: 'GET', path: orgDashboard(c) }),
+    set: (c, value, _mode, extra) => value.sections === null
+      ? callApi(c.env.app, c.as(), { method: 'DELETE', path: orgDashboard(c), query: extra.dryRun ? { dryRun: '1' } : undefined })
+      : callApi(c.env.app, c.as(), { method: 'PUT', path: orgDashboard(c), body: { ...value, ...extra } }),
+    about: 'the organization dashboard (administrators), shaped like the project section "dashboard"; tab roles: developer, member; { sections: null } resets. Widgets: call_api GET /v1/dashboards/organization/<id>/catalog' },
 }
 
 /** Instance modules: { "<module>": true | false } changes those modules; mode "replace" stores exactly the given map. */

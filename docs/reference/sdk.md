@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # SDK reference
@@ -107,7 +107,7 @@ Each export has one entry point, listed here. The Next.js entries hold only what
 
 - **`separe/schema`** (`sdk/schema.js`): `defineConfig`, `defineType`, `defineField`, `defineArrayMember`, `defineSchema`, `defineFieldType`, `definePlugin`, `defineStep` ([automation steps](plugin-api/routes-and-tools.md#automation-steps)), `PluginError`, `PLUGIN_API_VERSION`, `SUPPORTED_PLUGIN_API_VERSIONS`. See [Content modeling](../guides/content-modeling/deploying.md#deploying-the-schema) and [Plugins](../extending/plugins.md).
 - **`separe/structure`** (`sdk/structure.js`): `S`, `defineStructure`, `StructureBuilderError` ([Structure](../guides/structure.md#structure-in-code-definestructure)).
-- **`separe/dashboard`** (`sdk/dashboard.js`): `defineDashboard`, `section`, `widget`, `DashboardDefinitionError`, `PROJECT_WIDGETS`, `DASHBOARD_LIMITS`, `GRID_COLUMNS`, `MIN_WIDTH`, with typed settings for the built-in widgets ([Dashboards › Define the dashboard in code](../guides/dashboards.md#define-the-dashboard-in-code)).
+- **`separe/dashboard`** (`sdk/dashboard.js`): `defineDashboard`, `tab`, `section`, `widget`, `DashboardDefinitionError`, `PROJECT_WIDGETS`, `DASHBOARD_LIMITS`, `GRID_COLUMNS`, `MIN_WIDTH`, with typed settings for the built-in widgets ([Dashboards › Define the dashboard in code](../guides/dashboards.md#define-the-dashboard-in-code)).
 - **`separe/migrate`** (`sdk/migrate.js`): `defineMigration` and the operation helpers (`set`, `unset`, `setIfMissing`, `inc`, `dec`, `insert`, `insertBefore`, `insertAfter`, `append`, `prepend`, `patch`, `create`, `createOrReplace`, `createIfNotExists`, `del`, `delete_`, `renameField`, …) ([Content migrations](../self-hosting/backups-and-migration.md)).
 - **`separe/studio`** (`sdk/studio.js`): `defineStudioPlugin`, `apiVersion`, and the types for Studio plugin modules. `separe/studio-env` holds only types ([Plugins](../extending/plugins.md)).
 

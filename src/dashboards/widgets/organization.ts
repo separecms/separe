@@ -2,6 +2,7 @@
 // computed once per request (GET /v1/organizations/:oid/overview).
 import { organizationOverview } from '../../organizations/overview.ts'
 import type { DashboardWidgetDef, WidgetContext } from '../types.ts'
+import { textWidget } from './shared.ts'
 
 /** The organization overview, computed once for every widget of one request (GET /v1/organizations/:oid/overview). */
 const overviewOf = (ctx: WidgetContext) => ctx.memo('organization-overview', () => organizationOverview(ctx.app, ctx.organization!, ctx.access.principal))
@@ -31,4 +32,6 @@ export const ORGANIZATION_WIDGETS: DashboardWidgetDef[] = [
     visible: (a) => a.can('activity:read'),
     data: (ctx) => overviewOf(ctx).activity,
   },
+  // TES-817 (K3): a note an administrator places on the arranged organization dashboard (not on the default one).
+  textWidget('organization'),
 ]

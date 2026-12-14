@@ -2,7 +2,7 @@
 // setting, a rows setting, and the project context of a widget.
 import type { Permission } from '../../store/types.ts'
 import type { Ctx } from '../../content/service.ts'
-import type { JsonSchema, WidgetContext } from '../types.ts'
+import type { DashboardWidgetDef, JsonSchema, WidgetContext } from '../types.ts'
 
 export const enc = encodeURIComponent
 
@@ -21,3 +21,11 @@ export const pctx = (ctx: WidgetContext): Ctx => ({ project: ctx.project!, ds: c
 export const pid = (ctx: WidgetContext) => enc(ctx.project!.id)
 export const projectCan = (perm: Permission) => (a: { can(p: string): boolean }) => a.can(perm)
 export const limitOf = (s: Record<string, unknown>, def: number) => (typeof s.limit === 'number' && Number.isInteger(s.limit) ? s.limit : def)
+
+/** The Text widget (TES-725): a Markdown note an admin places, on a project dashboard and (TES-817 K3) an organization's. */
+export const textWidget = (scope: 'project' | 'organization'): DashboardWidgetDef => ({
+  id: 'text', scope, title: 'Text', category: 'editorial', width: 6, repeatable: true, inDefault: false,
+  description: 'A note for everyone who opens the dashboard: Markdown text (headings, lists, links, bold), such as the team\'s house rules or this week\'s focus.',
+  settings: { type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: 'string', minLength: 1, maxLength: 4000, title: 'Text', description: 'Markdown: # headings, - lists, **bold**, [links](https://…)', 'x-widget': 'markdown' } } },
+  data: (_ctx, s) => ({ text: String(s.text ?? '') }),
+})

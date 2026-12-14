@@ -276,13 +276,13 @@ Agent calls that a connection's policy holds and that act on no project: they wa
 
 ## Dashboards
 
-The instance dashboard (All organizations), each organization dashboard and each project dashboard. Every dashboard is role-aware: you get only the widgets your permissions, modules and plugins allow. A dashboard nobody arranged lists every such widget of its scope, the built-in ones in their order and then the plugins' ones. A project admin can arrange the project dashboard ([The project dashboard's definition](#the-project-dashboards-definition)); the organization and instance dashboards are fixed. Guide: [Dashboards](../../guides/dashboards.md). MCP: `get_dashboard`, `get_widget_data`, `list_dashboard_templates`, `apply_dashboard_template`, and `update_settings` with section `dashboard`.
+The instance dashboard (All organizations), each organization dashboard and each project dashboard. Every dashboard is role-aware: you get only the widgets your permissions, modules and plugins allow. A dashboard nobody arranged lists every such widget of its scope, the built-in ones in their order and then the plugins' ones. A project admin can arrange the project dashboard ([The project dashboard's definition](#the-project-dashboards-definition)), and the organization's administrators the organization dashboard ([The organization dashboard's definition](#the-organization-dashboards-definition)); the instance dashboard is fixed. Guide: [Dashboards](../../guides/dashboards.md). MCP: `get_dashboard`, `get_widget_data`, `list_dashboard_templates`, `apply_dashboard_template`, and `update_settings` with section `dashboard`.
 
 The dashboards:
 
 - **`/v1/dashboards/instance/server`**: the superadmin's (`instance:admin`).
 - **`/v1/dashboards/organization/:organizationId`**: anyone who can see the organization (others get `404 organization_not_found`).
-- **`/v1/dashboards/project/:projectId`**: anyone with access to the project. `?dataset=` picks the dataset widget data is read from (default: the project's default dataset, or the first one a dataset-scoped token may use).
+- **`/v1/dashboards/project/:projectId`**: anyone with access to the project. `?dataset=` picks the dataset widget data is read from (default: the project's default dataset, or the first one a dataset-scoped token may use). `?tab=` picks a tab of a dashboard with several; an unknown tab, or one for other roles, answers the first tab you see.
 
 The project firewall applies to every `/v1/dashboards/project/:projectId` route; the organization and instance dashboards follow the instance firewall.
 
@@ -295,6 +295,8 @@ GET /v1/dashboards/:scope/:id
 ```json
 {
   "dashboard": { "scope": "project", "id": "p1", "custom": true, "owner": "live", "editable": true, "updatedAt": "2026-12-04T09:00:00.000Z", "updatedBy": "u1" },
+  "tabs": [{ "key": "overview", "title": "Overview", "roles": [] }, { "key": "site-health", "title": "Site health", "roles": ["developer"] }],
+  "tab": "overview",
   "sections": [{ "key": "today", "title": "Today", "widgets": [ … ] }],
   "widgets": [{
     "key": "recent", "section": "today",
@@ -307,8 +309,9 @@ GET /v1/dashboards/:scope/:id
 }
 ```
 
-- **`dashboard.custom`**: it has a stored definition; `owner`: `code` (deployed from `separe.config.ts`) or `live` (arranged in the Studio); `editable`: you may arrange it (a project admin, while the owner is `live`).
-- **`sections`**: the sections with their widgets; a dashboard nobody arranged has one section, `main`, without a title.
+- **`dashboard.custom`**: it has a stored definition; `owner`: `code` (deployed from `separe.config.ts`) or `live` (arranged in the Studio); `editable`: you may arrange it (a project admin while the owner is `live`; on the organization dashboard an administrator of the organization).
+- **`tabs`**: the tabs you see, in order; `tab` is the one answered. A dashboard without tabs has one, `main`, without a title. `roles` (project admins only) lists who sees a tab: built-in role names or custom role ids; empty means everyone. Owners and admins see every tab; a member with no tab gets the dashboard nobody arranged.
+- **`sections`**: the sections of the answered tab with their widgets; a dashboard nobody arranged has one section, `main`, without a title.
 - **`key`**: the placed widget's key (the widget id on a dashboard nobody arranged); `itemTitle` is its own heading, or `null`.
 - **`width`**: the columns it takes of a 12-column grid on a desktop (3–12).
 - **`settings`**: the values the card uses: the schema's defaults with the placed widget's settings on top.
@@ -353,7 +356,7 @@ DELETE /v1/dashboards/project/:projectId/definition?dryRun=1
 
 - **`GET`**: `{ dashboard, definition }`: the stored definition, or the default to start from (`dashboard.custom: false`).
 - **`PUT`**: replaces it. The body is the definition; `dryRun` (in the body or the query) checks it and saves nothing. The answer is `{ dashboard, definition, created }` with the keys filled in. The activity log records `dashboard.updated`.
-- **`PATCH`**: changes named parts on top of the stored definition (or the default). `widgets` changes placed widgets by key: `width`, `title` and `settings` replace theirs, `null` removes a title or the settings, and `null` for a widget removes it. `sections` replaces every section. The result is checked and recorded as `PUT` does; `dryRun` too. An unknown key answers `400 invalid_dashboard` with `details.path` `widgets.<key>`.
+- **`PATCH`**: changes named parts on top of the stored definition (or the default). `widgets` changes placed widgets by key, in any tab: `width`, `title` and `settings` replace theirs, `null` removes a title or the settings, and `null` for a widget removes it. `sections` replaces every section; on a dashboard with several tabs it needs `tab`, the key of the tab whose sections it replaces (`400 invalid_dashboard` with `details.path` `tab` otherwise). The result is checked and recorded as `PUT` does; `dryRun` too. An unknown key answers `400 invalid_dashboard` with `details.path` `widgets.<key>`.
 - **`DELETE`**: back to the built-in dashboard: `{ reset }` (`false` when there was nothing to reset). The activity log records `dashboard.reset`.
 
 A widget wider and with another heading, and one removed:
@@ -364,6 +367,8 @@ Content-Type: application/json
 
 { "widgets": { "posts": { "width": 6, "title": "All posts" }, "note": null } }
 ```
+
+The definition is `{ sections }` for one dashboard or `{ tabs }` for several (at most 8). A tab is `{ key?, title, roles?, sections }`: with several tabs each needs a `title`; `roles` takes built-in role names (`developer`, `editor`, `contributor`, `viewer`, …) or custom role ids of the project or its organization, and an unknown one answers `400 invalid_dashboard` at `tabs[i].roles[k]`. Keys are unique across the whole definition. One untitled tab without roles is stored as `{ sections }`.
 
 A whole definition:
 
@@ -398,7 +403,24 @@ The generic widgets take a saved view, never a query:
 
 The data runs with the viewer's permissions: a viewer who cannot read the view's type gets `400 invalid_widget_settings`, the same as for a view that does not exist.
 
-`PATCH /v1/projects/:projectId` refuses `settings.dashboard` with a hint to these routes. The organization and instance dashboards have no definition (`404 not_found`).
+`PATCH /v1/projects/:projectId` refuses `settings.dashboard` with a hint to these routes. The instance dashboard has no definition (`404 not_found`).
+
+### The organization dashboard's definition
+
+The organization's administrators (`administrator`, or the superadmin; an organization token with that role too) arrange the organization dashboard with the same routes and rules. The definition is stored in the organization settings (`settings.dashboard`).
+
+```http
+GET    /v1/dashboards/organization/:organizationId/definition
+PUT    /v1/dashboards/organization/:organizationId/definition
+PATCH  /v1/dashboards/organization/:organizationId/definition
+DELETE /v1/dashboards/organization/:organizationId/definition?dryRun=1
+```
+
+- **Widgets**: the organization's catalogue (`projects`, `attention`, `usage`, `activity`, `text` and the plugins' organization widgets); a project widget answers `400 unknown_dashboard_widget`.
+- **Tabs**: `roles` takes the organization roles `developer` and `member` (`administrator` sees every tab anyway); another answers `400 invalid_dashboard` at `tabs[i].roles[k]`.
+- **Never in code**: `…/owner` and `…/definition/code` answer `404 not_found`.
+- **Activity**: `dashboard.updated` and `dashboard.reset` on the organization.
+- **`403 forbidden`**: a member or developer of the organization, a project admin who does not administer it, or a limited token.
 
 ### Templates
 
@@ -432,8 +454,12 @@ GET  /v1/dashboards/project/:projectId/templates/:template/code
 - **`templates`**: `website`, `workspace`, `knowledge`, `leads` and `default`. Each `definition` is built for this project: its views, types, modules and plugins. A widget whose module, plugin, permission or saved view is missing is in `skipped` with the reason, never placed.
 - **`recommended`**: the primary purpose's template. `includes` names the other purposes whose sections it stacks below, without placing a widget twice. A project nobody arranged shows this template as its dashboard.
 - **`applicable`**: it places at least one widget here.
+- **`saved`**: a template the organization saved (below), built for this project like the others; `savedAt` and `savedBy` say when and by whom.
+- **`saveable`** (top level): you may save and delete the organization's templates; `limit` is how many it keeps (20).
 
-`POST …/apply` takes `{ "mode": "replace" | "append", "dryRun"?: true }` (`dryRun` also in the query). `replace` makes the template the dashboard; `append` adds its sections below the current ones, without the widgets already placed; a section whose title the dashboard already has takes the new widgets. The answer is the saved definition with `{ template, mode, changes, skipped }`; `changes` lists each `section_added`, `widget_added`, `widget_removed`, `widget_changed` and `widget_moved`. A dry run saves nothing. The activity log records `dashboard.updated`.
+The organization dashboard has the same `GET …/templates` and `POST …/apply` under `/v1/dashboards/organization/:organizationId` (its administrators): the template `default` (the built-in home) and the templates saved from the organization dashboard. `purposes` is `general` there.
+
+`POST …/apply` takes `{ "mode": "replace" | "append", "tab"?: "<key>", "dryRun"?: true }` (`dryRun` also in the query). On a dashboard with tabs it changes the tab named by `tab` (the first by default); a new key adds a tab titled after the template. `replace` makes the template the dashboard; `append` adds its sections below the current ones, without the widgets already placed; a section whose title the dashboard already has takes the new widgets. The answer is the saved definition with `{ template, mode, changes, skipped }`; `changes` lists each `tab_added`, `tab_removed`, `tab_changed`, `tab_moved`, `section_added`, `widget_added`, `widget_removed`, `widget_changed` and `widget_moved`. A dry run saves nothing. The activity log records `dashboard.updated`.
 
 `GET …/templates/:template/code` (`schema:write`) returns the template as a `separe.dashboard.ts` module, for a dashboard [defined in code](#a-dashboard-defined-in-code).
 
@@ -444,6 +470,26 @@ Errors:
 - **`400 bad_request`**: `mode` is not `replace` or `append`.
 - **`409 dashboard_managed_in_code`**: the dashboard is deployed from code; the hint names `…/templates/:template/code`.
 - **`403 forbidden`**: templates need `admin` on the project (the code route `schema:write`).
+
+#### Templates of the organization
+
+The organization's administrators save a dashboard as a template, which its projects (or, saved from the organization dashboard, the organization dashboard) offer next to the built-in ones. The templates are stored in the organization settings (`settings.dashboardTemplates`).
+
+```http
+POST   /v1/dashboards/:scope/:id/templates
+DELETE /v1/dashboards/:scope/:id/templates/:template?dryRun=1
+```
+
+- **`POST`** takes `{ "title": "Client site", "description"?: "…", "tab"?: "<key>", "dryRun"?: true }` and saves the stored dashboard (the tab named by `tab`, else the first). The id comes from the title (`client-site`); the same title replaces the template. The answer is `{ template, replaced }`; the activity log records `dashboard.template_saved` on the organization.
+- **`DELETE`** removes a saved template: `{ deleted }`; the activity log records `dashboard.template_deleted`. Dashboards that started from it keep their definition.
+
+Errors:
+
+- **`400 invalid_dashboard_template`**: a `title` of 1 to 80 characters is needed, a `description` takes up to 300.
+- **`400 dashboard_template_limit`**: the organization keeps 20 templates; delete one first.
+- **`400 bad_request`**: the dashboard has no widgets to save, or the template is built in.
+- **`404 unknown_dashboard_template`**: no saved template of that id.
+- **`403 forbidden`**: saving and deleting need an administrator of the organization (a project admin who is not one only applies them).
 
 ### A dashboard defined in code
 

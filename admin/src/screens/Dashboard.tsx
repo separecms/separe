@@ -7,49 +7,33 @@
 // TES-779, TES-822: that notice is a quiet chip in the header, its text and the button in a popover.
 // TES-817: Start from a template (the gallery, components/dashboard/TemplateGallery.tsx) from the empty dashboard, Edit
 // dashboard and, for a dashboard managed in code, the popover (Copy as code).
-import { lazy, Suspense, useState } from 'react'
+// TES-817 (K2): a dashboard with several tabs shows them above the widgets (the person's tabs; ?tab= in the address);
+// the tabs, the editor and the gallery are components/dashboard/ArrangedDashboard.tsx (the organization home uses it too).
+import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { LayoutTemplate, Loader2, Lock, Pencil, Unlock } from 'lucide-react'
+import { LayoutTemplate, Loader2, Lock, Unlock } from 'lucide-react'
 import { useProject } from '@/lib/project'
-import { dashboardApi, dashboardKey, useDashboard } from '@/lib/dashboards'
+import { dashboardApi, dashboardKey } from '@/lib/dashboards'
 import { Button } from '@/components/ui/button'
 import { confirmDialog } from '@/components/app/confirm'
 import { withCode } from '@/components/app/code-text'
 import { toastError } from '@/lib/toast'
 import { PageHeader } from '@/components/app/common'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { DashboardBody, GridSkeleton } from '@/components/dashboard/Dashboard'
+import { ArrangedDashboard, useArrangedDashboard } from '@/components/dashboard/ArrangedDashboard'
 import { GettingStartedRestore } from '@/components/onboarding/GettingStarted'
-import { TemplateGallery } from '@/components/dashboard/TemplateGallery'
-
-const DashboardEditor = lazy(() => import('@/components/dashboard/DashboardEditor'))
 
 export function Dashboard() {
   const p = useProject()
-  const q = useDashboard('project', p.pid)
-  const [editing, setEditing] = useState(false)
-  const [gallery, setGallery] = useState(false)
-  const managed = q.data?.dashboard.owner === 'code' && (p.can('admin') || p.can('schema:write'))
-  const editable = !!q.data?.dashboard.editable
-  const edit = editable && !editing && (
-    <Button variant="outline" size="sm" onClick={() => setEditing(true)} data-testid="dashboard-edit"><Pencil />Edit dashboard</Button>
-  )
-  const empty = editable && (
-    <div className="flex flex-wrap justify-center gap-2">
-      <Button size="sm" onClick={() => setGallery(true)} data-testid="dashboard-empty-templates"><LayoutTemplate />Start from a template</Button>
-      {edit}
-    </div>
-  )
+  const a = useArrangedDashboard({ target: { scope: 'project', id: p.pid, dataset: p.ds }, ctx: { project: p } })
+  const managed = a.q.data?.dashboard.owner === 'code' && (p.can('admin') || p.can('schema:write'))
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
         <PageHeader title={p.project.name} description={<>{p.datasets.length > 1 ? <>Dataset <span className="font-medium text-foreground">{p.ds}</span> · </> : null}{p.locales.map((l) => l.title || l.id.toUpperCase()).join(', ')}</>}
-          actions={<>{managed && <ManagedInCode onTemplates={() => setGallery(true)} />}{!editing && <GettingStartedRestore />}{edit}</>} />
-        {editing
-          ? <Suspense fallback={<GridSkeleton />}><DashboardEditor onDone={() => setEditing(false)} /></Suspense>
-          : <DashboardBody scope="project" id={p.pid} ctx={{ project: p }} label="Dashboard widgets" testId="dashboard-grid" emptyAction={empty} />}
-        {(editable || (managed && p.can('admin'))) && <TemplateGallery open={gallery} onOpenChange={setGallery} />}
+          actions={<>{managed && <ManagedInCode onTemplates={() => a.setGallery(true)} />}{!a.editing && <GettingStartedRestore />}{a.editButton}</>} />
+        <ArrangedDashboard a={a} label="Dashboard widgets" testId="dashboard-grid" galleryToo={managed && p.can('admin')} />
       </div>
     </div>
   )

@@ -6,6 +6,7 @@ import { TriangleAlert } from 'lucide-react'
 import { DashboardBody } from './Dashboard'
 import { useDashboard, useWidgetData } from '@/lib/dashboards'
 import { Button } from '@/components/ui/button'
+import { TONE_TEXT } from '@/lib/tone'
 
 /**
  * The instance dashboard under a heading; nothing while it has no widget to show. `exclude`: widgets the page already
@@ -40,7 +41,7 @@ export function ServerAttentionLink({ enabled = true }: { enabled?: boolean }) {
   const what = [problems ? `${problems} check${problems === 1 ? '' : 's'} to look at` : '', steps ? `${steps} setup step${steps === 1 ? '' : 's'} left` : ''].filter(Boolean).join(', ')
   return (
     <Button variant="outline" asChild>
-      <Link to="/instance/health" title={what} data-testid="server-attention"><TriangleAlert className="text-amber-600 dark:text-amber-400" />Server needs attention ({n})</Link>
+      <Link to="/instance/health" title={what} data-testid="server-attention"><TriangleAlert className={TONE_TEXT.warn} />Server needs attention ({n})</Link>
     </Button>
   )
 }

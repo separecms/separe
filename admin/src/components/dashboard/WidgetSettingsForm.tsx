@@ -15,7 +15,7 @@ import { sentenceCase } from '@/lib/labels'
 import { useId } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { DocumentView } from '@/lib/types'
-import { useProject } from '@/lib/project'
+import { useOptionalProject } from '@/lib/project'
 import { documentTypes } from '@/lib/schema'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -82,7 +82,7 @@ function Field({ name, s, value, onChange, required, views, all, error }: {
   views: DocumentView[] | undefined; all: Record<string, unknown>; error?: string
 }) {
   const id = useId()
-  const p = useProject()
+  const p = useOptionalProject() // null on the organization dashboard (no views or types there)
   const title = label(name, s)
   const help = s.description && <p id={`${id}-help`} className="text-xs text-muted-foreground">{s.description}</p>
   const err = error && <p id={`${id}-err`} role="alert" className="text-xs text-destructive" data-testid={`widget-setting-error-${name}`}>{error}</p>
@@ -109,19 +109,19 @@ function Field({ name, s, value, onChange, required, views, all, error }: {
   }
 
   if (s.type === 'string' && s['x-options'] === 'views') {
-    const typeTitle = (t: string) => p.schema.types.find((x) => x.name === t)?.title ?? t
-    const shared = (views ?? []).filter((v) => !v.personal && p.canReadType(v.type))
+    const typeTitle = (t: string) => p?.schema.types.find((x) => x.name === t)?.title ?? t
+    const shared = (views ?? []).filter((v) => !v.personal && !!p?.canReadType(v.type))
     if (views && !shared.length) return wrap(<p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">No shared saved views yet. Save one in Content (a type › New view), then pick it here.</p>)
     return select(shared.map((v) => ({ value: v.id, label: v.name, group: typeTitle(v.type) })), views ? 'Choose a view' : 'Loading the views…')
   }
   if (s.type === 'string' && s['x-options'] === 'chart-fields') {
     const view = (views ?? []).find((v) => v.id === all.view)
-    const t = view && p.schema.types.find((x) => x.name === view.type)
+    const t = view && p?.schema.types.find((x) => x.name === view.type)
     const fields = ((t as { fields?: { name: string; title?: string; type: string }[] } | undefined)?.fields ?? []).filter((f) => CHARTABLE.has(f.type))
     return select(fields.map((f) => ({ value: f.name, label: f.title ?? f.name })), view?.kind === 'chart' ? 'The view\'s own field' : 'Choose a field')
   }
   if (s.type === 'string' && s['x-options'] === 'sites') {
-    return select(p.sites.map((x) => ({ value: x.id, label: x.name })), 'The first site')
+    return select((p?.sites ?? []).map((x) => ({ value: x.id, label: x.name })), 'The first site')
   }
   if (s.type === 'string' && Array.isArray(s.enum)) {
     const def = typeof s.default === 'string' ? s.default : undefined
@@ -148,7 +148,7 @@ function Field({ name, s, value, onChange, required, views, all, error }: {
   }
   if (s.type === 'array' && s.items?.type === 'string' && s['x-options'] === 'types') {
     const chosen = new Set(Array.isArray(value) ? (value as string[]) : [])
-    const types = documentTypes(p.schema).filter((t) => p.canReadType(t.name))
+    const types = (p ? documentTypes(p.schema).filter((t) => p.canReadType(t.name)) : [])
     return (
       <fieldset className="space-y-1.5" data-testid={`widget-setting-${name}`} aria-describedby={described}>
         <legend className="text-sm font-medium">{title}</legend>

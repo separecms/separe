@@ -9,6 +9,8 @@ import { useWidgetData } from '@/lib/dashboards'
 import { ago, fullDate } from '@/lib/time'
 import { formatBytes, plural } from '@/lib/format'
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
+import { TONE_TEXT } from '@/lib/tone'
+import { cn } from '@/lib/utils'
 
 /** The project's widget data, read from the dataset the dashboard shows. */
 function useProjectWidget<T>(widget: string) {
@@ -26,12 +28,12 @@ export function HealthWidget() {
   const issues = q.data?.issues ?? []
   return (
     <WidgetCard id="dashboard-health" title="Project health" icon={HeartPulse} flush loading={q.isLoading && 2} error={q.error} onRetry={() => q.refetch()}
-      empty={q.data && !issues.length && <span className="flex items-center gap-2" data-testid="dashboard-health-ok"><CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />Emails, webhooks and backups have no failures.</span>}>
+      empty={q.data && !issues.length && <span className="flex items-center gap-2" data-testid="dashboard-health-ok"><CheckCircle2 className={cn('size-4 shrink-0', TONE_TEXT.ok)} aria-hidden />Emails, webhooks and backups have no failures.</span>}>
       <ul className="divide-y" data-testid="dashboard-health-issues">
         {issues.map((i) => (
           <li key={i.id}>
             <Link to={p.to(...i.href.split('/'))} className={widgetRowLinkClass}>
-              {i.level === 'error' ? <OctagonAlert className="size-4 shrink-0 text-destructive" aria-label="Error" /> : <AlertTriangle className="size-4 shrink-0 text-amber-600" aria-label="Warning" />}
+              {i.level === 'error' ? <OctagonAlert className="size-4 shrink-0 text-destructive" aria-label="Error" /> : <AlertTriangle className={cn('size-4 shrink-0', TONE_TEXT.warn)} aria-label="Warning" />}
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{i.title}</span><span className="block text-xs [overflow-wrap:anywhere] text-muted-foreground">{i.detail}</span></span>
               <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             </Link>
@@ -59,7 +61,7 @@ export function BackupsWidget() {
       loading={q.isLoading && 2} error={q.error} onRetry={() => q.refetch()}>
       {d && (
         <div className="space-y-3 text-sm" data-testid="dashboard-backups-body">
-          {!d.enabled && <p className="flex items-start gap-2 text-amber-700 dark:text-amber-400"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />An instance admin turned this project's backups off.</p>}
+          {!d.enabled && <p className={cn('flex items-start gap-2', TONE_TEXT.warn)}><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />An instance admin turned this project's backups off.</p>}
           <dl className="grid grid-cols-2 gap-3">
             <div className="min-w-0"><dt className="text-xs text-muted-foreground">Last snapshot</dt><dd className="truncate font-medium" title={d.last ? fullDate(d.last.createdAt) : undefined}>{d.last ? ago(d.last.createdAt) : 'None yet'}</dd>{d.last?.bytes != null && <dd className="text-xs text-muted-foreground">{formatBytes(d.last.bytes)}</dd>}</div>
             <div className="min-w-0"><dt className="text-xs text-muted-foreground">Next run</dt><dd className="truncate font-medium" title={d.nextRunAt ? fullDate(d.nextRunAt) : undefined}>{d.nextRunAt ? ago(d.nextRunAt) : 'Not scheduled'}</dd><dd className="text-xs text-muted-foreground">{plural(d.snapshots, 'snapshot')}</dd></div>
