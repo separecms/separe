@@ -102,6 +102,8 @@ const REMEMBER_ENDS: Record<string, string> = {
   signed_out_everywhere: 'signed out everywhere', email_changed: 'the email address changed', admin_changed_account: 'an administrator changed the account',
 }
 const person = (d: D, l: string) => named(d, l, 'email', 'user') ?? 'someone'
+/** TES-835: the level of a two-factor policy entry (an organization's or project's entry is scoped already). */
+const levelText = (v: unknown) => (v === 'instance' ? ' for the server' : '')
 const automation = (d: D, l: string) => the('automation', named(d, l, 'title', 'name'), 'an')
 const release = (_d: D, l: string) => the('release', l)
 
@@ -218,6 +220,9 @@ const SUMMARIES = {
   'auth.2fa.recovery_regenerated': () => 'Made new two-factor recovery codes',
   'auth.2fa.recovery_used': (d) => `Signed in with a two-factor recovery code${num(d.remaining) !== null ? ` (${count(d.remaining, 'code')} left)` : ''}`,
   'auth.2fa.reset': (d, l) => `Reset the two-factor authentication of ${person(d, l)}`,
+  // TES-835: required two-factor authentication.
+  'auth.2fa.policy_updated': (d) => d.required === false ? `Stopped requiring two-factor authentication${levelText(d.level)}` : `Required two-factor authentication${levelText(d.level)} for ${Array.isArray(d.roles) && d.roles.length ? d.roles.join(', ') : 'everyone'}${num(d.graceDays) !== null ? ` (${count(d.graceDays, 'day')} to set it up)` : ''}${num(d.affected) !== null ? `: ${count(d.affected, 'person', 'people')} without it` : ''}`,
+  'auth.2fa.reminders_sent': (d) => `Sent ${count(d.count, 'two-factor reminder')}${levelText(d.level)}`,
   'auth.email.change_requested': (d) => `Asked to change their email address${str(d.newEmail) ? ` to ${d.newEmail}` : ''}`,
   'auth.email.changed': (d) => `Changed their email address${fromTo(d)}`,
   'auth.password.changed': () => 'Changed their password',

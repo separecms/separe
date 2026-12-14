@@ -77,6 +77,8 @@ import { moduleForPath, moduleEnabled, moduleOff } from '../modules.ts' // 0.17 
 import { registerModules } from './routes/modules.ts' // 0.17 (WS-C)
 import { registerTypeLocks } from './routes/type-locks.ts' // TES-684
 import { registerSignIn } from './routes/sign-in.ts' // TES-537
+import { registerTwoFactor } from './routes/two-factor.ts' // TES-835
+import { twoFactorGate } from '../auth/two-factor-policy.ts' // TES-835
 import { registerTasks } from './routes/tasks.ts' // 0.17 (WS-C)
 import { registerInbox } from './routes/inbox.ts' // TES-771: the one Inbox, review requests, view subscriptions, approval rules
 import { registerApprovals } from './routes/approvals.ts' // TES-694
@@ -489,6 +491,8 @@ export function createHttpApp(app: App) {
         // TES-493: a session that sees Separe as another user acts as that user (with the limits of the mode) on every
         // route. Past the time limit this throws see_as_expired once and the session is the admin again.
         principal = seeAsPrincipal(app, s, clientIp(c)) ?? { kind: 'user', user: s.user, csrf: s.csrf }
+        // TES-835: past the deadline of a required two-factor authentication, the session opens the setup and sign-out only.
+        twoFactorGate(app, s.user, c.req.method, c.req.path)
         if (s.touched && s.session.remember) setSessionCookie(c, cookie!, s.session) // a remembered cookie slides with the session
       }
       else if (cookie) {
@@ -761,6 +765,7 @@ export function createHttpApp(app: App) {
   registerAgents(http, app, h) // WS-D: before the other routes, so its per-token rate limiter runs before every route
   registerAuth(http, app, h)
   registerSignIn(http, app, h) // TES-537: sign-in methods and the magic link
+  registerTwoFactor(http, app, h) // TES-835: required two-factor authentication
   registerDocs(http, app, h) // built-in documentation for the Studio's Help page
   registerSkills(http, app, h) // TES-270: agent skills (public)
   registerProjects(http, app, h)

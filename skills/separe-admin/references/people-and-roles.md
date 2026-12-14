@@ -136,6 +136,17 @@ With the `profiles` module on, every member has a profile: a picture, a display 
 
 Guide: [User profiles and author pages](../../../docs/guides/profiles.md).
 
+## Two-factor authentication required by policy
+
+A server, organization or project can require two-factor authentication of everyone or of some roles, with a grace period (0 to 90 days). The strictest policy wins. Guide: [Required by policy](../../../docs/guides/access-control/accounts.md#two-factor-authentication-required-by-policy).
+
+- `get_settings` with `section: "twoFactor"` (scope `project`, `organization` or `instance`): the policy, `counts` (`twoFactorOn`, `coveredOff`, `overdue`) and the `people` without it.
+- `update_settings` with `section: "twoFactor"` and `value: { required: true, roles: ["admin"], graceDays: 14 }` (`roles: null` is everyone). Always `dryRun: true` first and tell the user who it affects (`counts.coveredOff`, `people`). The server and organization scopes then need `confirm: true`. `required: false` turns it off.
+- `call_api` `POST /v1/projects/<project>/two-factor/reminders` (`{ userIds?, dryRun }`) emails people without it (`userIds`, or everyone): `dryRun: true` first. At most one reminder per person a day.
+- Members lists take `twoFactor=on|off` (`call_api` `GET …/members?twoFactor=off`, `GET /v1/instance/users?twoFactor=off`); a member a policy covers has `twoFactorRequired: { state, deadline }`.
+- `403 two_factor_required`: the person you act for must turn on 2FA before creating a personal agent token or connecting an app. Tell them to set it up in Account › Security; you cannot do it for them (it needs their authenticator).
+- `403 two_factor_setup_required`: the person's deadline passed; their Studio session only opens the setup. Your existing token keeps working.
+
 ## When a person cannot do something
 
 1. `call_api` `GET …/members` shows their role; compare it with what the action needs ([What each operation needs](../../../docs/reference/permissions.md#what-each-operation-needs)).

@@ -26,6 +26,7 @@ import { orgSettingsPath, showOrgSwitcher, useCurrentOrg, useSingleOrganization 
 import { cn } from '@/lib/utils'
 import { PAGE_WIDTH } from '@/components/app/layout'
 import { AssistantButton, AssistantHost } from '@/components/assistant/AssistantHost' // TES-781
+import { TwoFactorNotice } from '@/components/identity/TwoFactorPolicy' // TES-835
 
 /** TES-416: "Projects" opens the current organization's home; it stays current there and on All organizations (not in settings). */
 const projectsHome = (path: string) => path === '/projects' || path === '/organizations' || /^\/organizations\/[^/]+\/?$/.test(path)
@@ -87,6 +88,7 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav }
           <Button variant="ghost" size="icon-sm" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} title={`Search or jump to… (${modKey}K)`} onClick={() => paletteStore.set(true)}><Search /></Button>
           <AssistantButton />{/* TES-781: the assistant outside projects (help with the server, organizations and Separe) */}
           {/* TES-779, TES-822: the theme, Help and Server admin are in the account menu. */}
+          <TwoFactorNotice />{/* TES-835: a policy asks for two-factor authentication (the days left, the prompt) */}
           <UserMenu />
         </div>
       </header>

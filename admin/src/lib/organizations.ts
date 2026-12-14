@@ -50,7 +50,8 @@ export interface OrgUsage {
   limitedTo?: string[]
 }
 export interface OrgDetail { organization: Organization; role: OrgRole | null; usage?: OrgUsageValues }
-export interface OrgMember { userId: string; email: string; name: string; role: OrgRole }
+export interface OrgMember { userId: string; email: string; name: string; role: OrgRole
+  /** TES-835: administrators only. */ twoFactor?: boolean; twoFactorRequired?: { state: import('./two-factor').TwoFactorState; deadline: string | null } }
 export interface OrgInvitation { id: string; email: string; role: OrgRole; status?: string; createdAt?: string; expiresAt?: string }
 export interface OrgProject { id: string; name: string; createdAt?: string; archivedAt?: string | null; organizationId?: string; role?: string | null; settings?: { defaultDataset?: string } }
 export interface OrgToken { id: string; label: string; role: 'administrator' | 'developer'; prefix: string; createdAt: string; lastUsedAt: string | null; createdBy?: string | null
@@ -245,7 +246,7 @@ export function orgAccess(role: OrgRole | null | undefined, superadmin: boolean)
 /** May the person create projects in the organization (and move projects into it)? */
 export const canCreateIn = (o: Pick<OrgSummary, 'role' | 'suspended'>, superadmin: boolean) => !o.suspended && orgAccess(o.role, superadmin).developer
 
-export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details'
+export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details'
 export interface OrgSection { id: OrgSectionId; label: string; icon: LucideIcon; hint: string; group: 'Organization' | 'Access' | 'Resources'; allowed: (a: OrgAccess) => boolean; /** TES-823: shown only while this module is on for the organization. */ module?: 'client_details' }
 /**
  * Organization settings (/organizations/:oid/settings/<section>). Administrators see everything; developers see
@@ -263,6 +264,8 @@ export const ORG_SECTIONS: OrgSection[] = [
   { id: 'tokens', label: 'Tokens & connections', icon: KeyRound, group: 'Access', hint: 'Organization tokens, and the agents people connected with their own account', allowed: (a) => a.admin },
   // TES-694: agent calls on the organization (outside projects) that wait for an administrator.
   { id: 'approvals', label: 'Approvals', icon: Hand, group: 'Access', hint: 'Agent calls on the organization that wait for an administrator', allowed: (a) => a.admin },
+  // TES-835: required two-factor authentication for the organization's members.
+  { id: 'two-factor', label: 'Two-factor', icon: ShieldCheck, group: 'Access', hint: 'Require two-factor authentication of members or some roles', allowed: (a) => a.admin },
   { id: 'modules', label: 'Modules & plugins', icon: Blocks, group: 'Resources', hint: 'Optional modules and plugins for the organization\'s projects', allowed: (a) => a.admin },
   { id: 'email', label: 'Email', icon: Mail, group: 'Resources', hint: 'The email transport of the organization\'s projects and invitations', allowed: (a) => a.admin }, // 0.22 (TES-333)
   // TES-823: the client details module's settings, and the IP policy of every log, for the organization's projects (while the module is on).

@@ -18,6 +18,7 @@ import { useProject } from '@/lib/project'
 import { RequireModule } from '@/components/app/ModuleOff'
 import { RequireTool } from '@/components/app/RoleOff' // TES-472
 import { InstanceShell } from '@/screens/identity/Shell'
+import { TwoFactorRequiredScreen } from '@/components/identity/TwoFactorPolicy' // TES-835
 import { projectApi } from '@/lib/api'
 import { qk } from '@/lib/queries'
 import { storage } from '@/lib/hooks'
@@ -133,6 +134,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
   const state = useMemo(() => ({ from }), [from])
   if (loading || (!me && statusLoading)) return <FullPageLoading />
   if (!me) return status?.needsSetup ? <Navigate to="/setup" replace /> : <Navigate to="/login" replace state={state} />
+  // TES-835: past the deadline of a required two-factor authentication, the setup is the only screen (the confirmation
+  // link page stays: a person without a password confirms the setup with it).
+  if (me.twoFactorPolicy?.state === 'overdue' && !me.seeAs && loc.pathname !== '/step-up') return <TwoFactorRequiredScreen requirement={me.twoFactorPolicy} />
   return <>{children}</>
 }
 

@@ -263,6 +263,28 @@ export function securityNoticeEmail(o: { to: string; event: string; detail?: str
   })
 }
 
+/**
+ * TES-835: an administrator asks a person to turn on two-factor authentication (Send a reminder). `where` is the level
+ * that asks (an organization, a project or the server); `deadline` the person's deadline when a policy requires it.
+ */
+export function twoFactorReminderEmail(o: { to: string; where: string; by: string | null; required: boolean; deadline: string | null; url: string; details?: EmailDetail[] }): EmailMessage {
+  // "14 March 2027": English words in an English email, the day in UTC (the deadline is an instant).
+  const due = o.deadline ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(o.deadline)) : null
+  return render(o.to, o.required ? `Set up two-factor authentication${due ? ` by ${due}` : ''}` : 'Please set up two-factor authentication', 'two-factor-reminder', {
+    details: o.details,
+    preheader: o.required ? `${o.where} requires two-factor authentication.` : `${o.by ?? 'An administrator'} asks you to protect your account.`,
+    heading: 'Set up two-factor authentication',
+    paragraphs: [
+      o.required
+        ? `${o.where} requires two-factor authentication for your Separe account.${due ? ` Set it up by ${due} (UTC); after that day, signing in continues straight into the setup.` : ' Signing in continues straight into the setup.'}`
+        : `${o.by ?? 'An administrator'} of ${o.where} asks you to turn on two-factor authentication for your Separe account.`,
+      'It takes a minute: open Account › Security, scan a QR code with an authenticator app (1Password, Google Authenticator, Authy, Bitwarden) and save your recovery codes.',
+    ],
+    button: { label: 'Set up two-factor authentication', url: o.url },
+    footer: `Sent by ${o.by ?? 'an administrator'} of ${o.where}. Reminders about account security cannot be turned off.`,
+  })
+}
+
 /** TES-281: an email.send step of an automation (paragraphs from the text, separated by blank lines). */
 export function automationEmail(o: { to: string; subject: string; heading: string; text: string; button?: { label: string; url: string }; project: string; automation: string; brand?: Brand; details?: EmailDetail[] }): EmailMessage {
   const paragraphs = o.text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).slice(0, 50)

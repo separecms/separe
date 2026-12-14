@@ -317,6 +317,10 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - Mira signs in with an authenticator code, fails it once, and opens an expired sign-in link.
   - `203.0.113.66` sprays passwords: six addresses that have no account (`admin@example.com`, `root@example.com`, …), then Sam's account until it locks. It tops **Addresses**; click it to filter, or open its row and **Look up the client**.
   - Someone asks for a sign-in link and a password reset for addresses with no account; nothing was sent.
+- **Two-factor authentication required:** the Demo site requires it of its admins, with 90 days to set it up ([Required by policy](../../guides/access-control/accounts.md#two-factor-authentication-required-by-policy)).
+  - Sign in as `priya@example.com` or `jonas@example.com` (password `demo`): after the welcome, the prompt **Set up two-factor authentication** with **Remind me tomorrow**, and the days left in the top bar.
+  - **Settings › Members** with **Two-factor: off** shows both with **2FA required, … days left**. The policy is under the table.
+  - **Activity** has the policy change. Everyone else, the owner included, signs in as always.
 - **Live traffic:** **Server admin › Security › Live traffic** (the firewall module) shows the same week with **Live** off ([Live traffic](../../self-hosting/firewall.md#live-traffic)).
   - A scanner probes `/.env`, `/.git/config` and other secret paths.
   - An AI training crawler is blocked, sign-in posts are rate limited, and a monitor rule records an HTTP tool on sign-in.

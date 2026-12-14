@@ -45,7 +45,7 @@ export interface Organization {
   settings: OrganizationSettings
 }
 
-interface OrganizationMember { userId: string; email: string; name: string; role: OrganizationRole; status: string; joinedAt: string; isInstanceAdmin: boolean }
+interface OrganizationMember { userId: string; email: string; name: string; role: OrganizationRole; status: string; joinedAt: string; isInstanceAdmin: boolean; /** TES-835 */ twoFactor: boolean }
 
 /** An organization token (tsg_…): the agents' master token for one organization. */
 export interface OrganizationToken {
@@ -181,9 +181,9 @@ export class OrganizationStore {
     return this.#cache.get(`orgRole:${organizationId}:${userId}`, () => this.#get('SELECT role FROM organization_members WHERE organization_id = ? AND user_id = ?', organizationId, userId)?.role as OrganizationRole | undefined)
   }
   members(organizationId: string): OrganizationMember[] {
-    return this.#all(`SELECT m.role, m.created_at AS joined_at, u.id, u.email, u.name, u.status, u.is_instance_admin FROM organization_members m JOIN users u ON u.id = m.user_id
-      WHERE m.organization_id = ? ORDER BY m.created_at, u.email`, organizationId)
-      .map((r) => ({ userId: r.id, email: r.email, name: r.name, role: r.role, status: r.status, joinedAt: r.joined_at, isInstanceAdmin: !!r.is_instance_admin }))
+    return this.#all(`SELECT m.role, m.created_at AS joined_at, u.id, u.email, u.name, u.status, u.is_instance_admin, (t.enabled_at IS NOT NULL) AS two_factor FROM organization_members m JOIN users u ON u.id = m.user_id
+      LEFT JOIN user_totp t ON t.user_id = u.id WHERE m.organization_id = ? ORDER BY m.created_at, u.email`, organizationId)
+      .map((r) => ({ userId: r.id, email: r.email, name: r.name, role: r.role, status: r.status, joinedAt: r.joined_at, isInstanceAdmin: !!r.is_instance_admin, twoFactor: !!r.two_factor }))
   }
   /** TES-507: cached (organization_members is a table of the read cache); the list of organizations asks once per organization. */
   memberCount(organizationId: string): number {
