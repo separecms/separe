@@ -312,7 +312,8 @@ function ReleaseDetail({ id }: { id: string }) {
           )}
         </section>
 
-      {canAdd && <AddDocumentsDialog release={r} inRelease={inRelease} open={adding} onOpenChange={setAdding} onAdded={refresh} />}
+      {/* TES-841: stays mounted while open when the release stops being active meanwhile, so the dialog can say why */}
+      {(canAdd || (adding && canWrite)) && <AddDocumentsDialog release={r} inRelease={inRelease} open={adding} onOpenChange={setAdding} onChanged={refresh} />}
       {canSharePreview && <SharePreviewDialog target={{ kind: 'release', id: r.id, title: r.title }} open={sharing} onOpenChange={setSharing} />}
       <ReleaseFormDialog open={editing} onOpenChange={setEditing} release={r} onSubmit={async (v) => {
         await rapi.update(id, r.state === 'scheduled' ? { title: v.title, description: v.description } : v)

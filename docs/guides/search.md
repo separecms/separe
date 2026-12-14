@@ -323,7 +323,7 @@ A credential runs at most 60 such searches a minute (`429 rate_limited` with `Re
 ## In the Studio
 
 - **⌘K** searches the documents of the types you may read, with typos and the matched words under each title. Form submissions show under **Submissions** for people who may read them (found by title, slug and id). Type a document id to open it.
-- **The desk's search box** ranks the type's documents by relevance, and shows where the words matched. The list's other filters (site, language, visibility, date, a structure pane's filter) still apply.
+- **The desk's search box** ranks the type's documents by relevance, and shows where the words matched under each title, in the list beside a document and in the wide table. The list's other filters (site, language, visibility, date, a structure pane's filter) still apply.
 - **A view with a sort of its own** keeps that sort over the best 5,000 matches (a view without one ranks the best 1,000). With more matches, the list says so.
 - While the index is being updated, the desk and ⌘K say that some matches may be missing.
 
