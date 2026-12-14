@@ -350,8 +350,8 @@ export class PostgresSearchEngine implements SearchEngine {
     const score = () => `CASE d.config ${queries.map((x) => `WHEN ${x.name}::text THEN ts_rank(${RANK_WEIGHTS}, d.tsv, ${x.query}, 1)`).join(' ')} ELSE 0 END`
     if (queries.length === 1) return { where: match(queries[0]), score }
     // TES-738: several configurations are one branch each. As `(config = a AND tsv @@ qa) OR (config = b AND tsv @@ qb)`
-    // the index scans were exact, but the heap scan tested the whole condition again on every row: each row's tsvector
-    // read out of TOAST, most of a count's time for a word that most rows have.
+    // the index scans were exact, but the heap scan matched every row's tsvector against the query again: most of a
+    // count's time for a word that most rows have.
     return { from: `(${queries.map((x) => `SELECT * FROM search_docs d WHERE ${match(x)}`).join(' UNION ALL ')}) AS d`, where: 'TRUE', score }
   }
 
