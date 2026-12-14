@@ -5,7 +5,7 @@
 //
 // For lists and cards: useCommentCounts(typeDef, ids) answers { [documentId]: { open, resolved, comments } } for the
 // documents on screen (one request per page of ids); ViewBody provides it as CommentCountsCtx to every layout, and
-// CommentCount renders the open count on list rows, gallery cards and board cards.
+// CommentCount renders the open count on list rows, table rows, gallery cards and board cards.
 import { createContext, useContext } from 'react'
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, ApiError, getCsrf, studioHeaders } from './api'
