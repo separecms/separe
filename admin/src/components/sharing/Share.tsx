@@ -98,7 +98,7 @@ function AddPeople({ id, busy, onAdd }: { id: string; busy: boolean; onAdd: (use
           <ul className="max-h-40 overflow-y-auto" aria-label="People you can add">
             {(people.data ?? []).slice(0, 8).map((u) => (
               <Person key={u.id} name={u.name} email={u.email}>
-                <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => onAdd(u.id, level)} aria-label={`Add ${u.name} (${LEVEL_LABEL[level].toLowerCase()})`} data-testid="share-add-person">
+                <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => { onAdd(u.id, level); setQ('') }} aria-label={`Add ${u.name} (${LEVEL_LABEL[level].toLowerCase()})`} data-testid="share-add-person">
                   <UserPlus />Add
                 </Button>
               </Person>

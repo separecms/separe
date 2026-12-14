@@ -15,6 +15,7 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 - [Mentions of people](#mentions-of-people)
 - [content.publish](#contentpublish)
 - [Preview links](#preview-links)
+- [Document access](#document-access)
 - [Knowledge bases](#knowledge-bases)
 - [reviews](#reviews)
 
@@ -424,6 +425,20 @@ An example:
 
 ```json
 { "name": "create_preview_link", "arguments": { "document": "editing-in-two-passes", "label": "Jana, legal", "expiresInDays": 7 } }
+```
+
+## Document access
+
+Restrict a document to chosen people ([Sharing a document with chosen people](../../guides/access-control/document-sharing.md)). The tools are in the toolset `content` and call the [HTTP routes](../http-api/documents.md#document-access) as the agent, so the same checks and [errors](../http-api/error-codes/content-features.md#document-access-error-codes) apply. An agent that acts for a person reads and shares as that person. A project token without a person sees no restricted document.
+
+- **`get_document_access`** `{ id?, dataset? }`: who may open a document, and at which level. Without `id`: the restricted documents you may open. Group `content.read`, read-only.
+- **`share_document`** `{ id, restricted?, add?, dryRun?, dataset? }`: `restricted: true` restricts the document and gives you full access. `add: [{ user, level }]` invites people (id or email; `view`, `comment`, `edit`, `full`). Group `content.publish`.
+- **`unshare_document`** `{ id, remove?, open?, dryRun?, dataset? }`: `remove` takes people off the list; `open: true` lifts the restriction. Group `content.publish`, marked destructive.
+
+The writes need full access on the document, and `dryRun: true` answers the access they would leave. An example:
+
+```json
+{ "name": "share_document", "arguments": { "id": "guide-pay-review", "add": [{ "user": "leo@example.com", "level": "view" }], "dryRun": true } }
 ```
 
 ## Knowledge bases

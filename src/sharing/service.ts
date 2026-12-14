@@ -385,7 +385,8 @@ export class SharingService {
     const people = mentionable(this.app, ctx.project, ctx.access, (u) => {
       if (on.has(u.id) || u.status === 'disabled') return false
       const a = this.app.identity.access({ kind: 'user', user: u }, ctx.project.id)
-      return can(a, 'content:read', ctx.ds.name) && this.app.content.canReadType({ ...ctx, access: a }, info.type, 'private')
+      // Project admins always open it: they are not offered.
+      return !seesAllRestricted(a) && can(a, 'content:read', ctx.ds.name) && this.app.content.canReadType({ ...ctx, access: a }, info.type, 'private')
     }).filter((p) => !words || `${p.name} ${p.email ?? ''}`.toLowerCase().includes(words))
     return { people: people.slice(0, 50) }
   }

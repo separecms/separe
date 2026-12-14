@@ -95,6 +95,8 @@ In both cases, `->` returns `null` for anonymous readers. Private documents may 
 
 Make single documents private in a public type, or share single documents of a private type. It works like a private post in WordPress or **Share to web** in Notion.
 
+Private means every member who reads the type sees it. To keep a document from other members too, [share it with chosen people](document-sharing.md).
+
 1. Turn it on for the type with `perDocumentVisibility: true`. The type's `visibility` becomes the default of its documents:
 
    ```ts

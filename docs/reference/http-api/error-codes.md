@@ -50,6 +50,7 @@ Every error a Separe server returns, by area. The `code` is stable: match on it,
 - [Feeds](error-codes/content-features.md#feed-error-codes): 
 - [Templates](error-codes/content-features.md#template-error-codes): 
 - [Preview links](error-codes/content-features.md#preview-link-error-codes): `invalid_preview_link`, `preview_link_not_found`, `preview_link_revoked`, `too_many_preview_links`, `preview_releases_disabled`, `invalid_preview_link_settings`
+- [Document access](error-codes/content-features.md#document-access-error-codes): `invalid_access_level`, `sharing_forbidden`, `sharing_needs_person`, `document_view_only`, `restricted_section`, `user_not_found`, `not_restricted`, `sharing_last_full`, `restricted_document_public`, `restricted_documents_in_type`, `sharing_not_available`, `not_a_member`
 - [Knowledge bases and passages](error-codes/content-features.md#knowledge-error-codes): `invalid_knowledge_settings`, `knowledge_base_not_found`, `knowledge_entry_not_found`, `passage_not_found`
 - [Comments](error-codes/collaboration.md#comment-error-codes): 
 - [Discussions](error-codes/collaboration.md#discussion-error-codes): 
