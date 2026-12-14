@@ -984,6 +984,16 @@ export function commentsPatch(t: Json, on: boolean): Json {
   return { options: cleaned({ ...(isObj(t.options) ? t.options : {}), comments: on ? undefined : false }) }
 }
 
+/** TES-826: whether project admins may add a submission of a website form by hand in the Studio (`form.studioCreate`). */
+export const studioCreateOf = (t: Json): boolean => isObj(t.form) && t.form.studioCreate === true
+/** On stores `form.studioCreate: true`; off removes it (the default). */
+export function studioCreatePatch(t: Json, on: boolean): Json {
+  const form: Json = { ...(isObj(t.form) ? t.form : { enabled: true }) }
+  if (on) form.studioCreate = true
+  else delete form.studioCreate
+  return { form }
+}
+
 /** TES-567: the name of the built-in corrections log field (`options.corrections`), or null when the type keeps none. */
 export function correctionsLogOf(t: Json): string | null {
   return correctionsOption({ type: 'document', ...t } as unknown as TypeDef)?.field ?? null // TES-750: the server's own reading

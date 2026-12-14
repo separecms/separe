@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # SEO
@@ -161,7 +161,7 @@ Admins switch types in **Settings › Modules & plugins › SEO › Configure �
 - **A type in several places** shows once, in the first place Content shows it.
 - **Types the structure does not reach** go into a last **Other types** group.
 - **Each group** shows how many of its types get SEO, for example "2 of 6 get SEO". Click it, or press <kbd>Enter</kbd> on it, to collapse it.
-- **Groups of private types only**, such as **Form submissions**, start collapsed and show the crossed-out eye of private types.
+- **Groups of private types only**, such as **Other types** when it holds only form types, start collapsed and show the crossed-out eye of private types.
 - **Collapsed groups are remembered** for each screen, in this browser.
 
 Each row shows the structure's title (**Blog posts**). Under it are the type's title and name (**Blog post · post**) and why it is on or off. Private types show the lock and stay off. Types the schema decides show **Set in code**.

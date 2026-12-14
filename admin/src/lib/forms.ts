@@ -26,6 +26,8 @@ export interface FormOptions {
   errorRedirect?: string
   publishOnSubmit?: boolean
   requireToken?: boolean
+  /** TES-826: project admins may add a submission by hand in the Studio. */
+  studioCreate?: boolean
 }
 /** 0.17: a form's operational settings: project settings (PATCH …/forms/:type), never in the schema. */
 export const FORM_SETTING_KEYS = ['notify', 'origins', 'retentionDays', 'captcha', 'statuses', 'rateLimit', 'successRedirect', 'errorRedirect'] as const
@@ -102,6 +104,11 @@ export function documentVisibility(t: TypeDef | null | undefined, doc: Visibilit
 /** TES-455: the document never reaches the website (a private type, or a private document of a per-document type). */
 export const isPrivateDocument = (t: TypeDef | null | undefined, doc: VisibilityFields | null | undefined) => documentVisibility(t, doc) === 'private'
 export const isFormType = (t?: TypeDef | null) => !!(t && t.visibility === 'private' && t.form?.enabled)
+/**
+ * TES-826: may this person add a document of the type in the Studio? Any type but a form; a form only when it allows it
+ * (`form.studioCreate`) and the person is a project admin (the server's rule: src/content/write.ts).
+ */
+export const canAddInStudio = (t: TypeDef | null | undefined, can: (perm: string) => boolean) => !isFormType(t) || (t!.form?.studioCreate === true && can('admin'))
 export const formTypes = (schema: SchemaDef) => schema.types.filter((t) => t.type === 'document' && isFormType(t))
 export const statusesOf = (t?: TypeDef | null): FormStatus[] => (t?.form?.statuses?.length ? t.form.statuses : DEFAULT_STATUSES)
 

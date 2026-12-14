@@ -10,7 +10,7 @@ Docs: [Forms and private data](../../../docs/guides/forms.md).
 
 | Part | Lives in | Changed by |
 |---|---|---|
-| **Fields** and what the form accepts (`requireToken`, `siteScoped`, `maxFiles`, `maxFileMb`, `accept`, `honeypot`, `enabled`) | `defineForm` in code | Edit, `schema diff`, `schema deploy` |
+| **Fields** and what the form accepts (`requireToken`, `siteScoped`, `maxFiles`, `maxFileMb`, `accept`, `honeypot`, `enabled`, `studioCreate`: project admins may add a submission by hand in the Studio) | `defineForm` in code | Edit, `schema diff`, `schema deploy` |
 | **Settings**: who is notified, allowed origins, retention, captcha, statuses, rate limit, redirects | The project | The Studio (Submissions › the form › **Form settings**) or HTTP; never a deploy |
 
 Tokens: deploying and changing settings need `schema:write` (Developer, the same token as schema deploys); submitting needs a write-only form token; test submissions need `content:write`. A person creates tokens in the Studio. A project without a repository sets forms up in the Studio or through an agent with the server skill `separe-admin`.

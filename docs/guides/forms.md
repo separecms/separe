@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Forms and private data
@@ -238,7 +238,7 @@ Automations read the reference with GROQ. For example, `$trigger.submission.list
 Next to `name` and `fields`, `defineForm` takes what the form **accepts**:
 
 - the type keys `title`, `description`, `icon`, `siteScoped`, `i18n`, `preview`, `groups`, `fieldsets`, `orderings` and `validation`;
-- the [form options](#form-options) `enabled`, `requireToken`, `honeypot`, `maxFiles`, `maxFileMb`, `accept` and `publishOnSubmit`.
+- the [form options](#form-options) `enabled`, `requireToken`, `honeypot`, `maxFiles`, `maxFileMb`, `accept`, `publishOnSubmit` and `studioCreate`.
 
 Unknown keys are refused when the file loads, so typos never reach the server.
 
@@ -667,6 +667,7 @@ The `form` block of the schema says what the form accepts. Its settings (notific
 - **`honeypot`**: the name of a hidden decoy field. It must not be a real field. `defineForm` and `create_form` set the first free name of `website`, `homepage`, `url2` and `fax`.
 - **`maxFileMb`, `maxFiles`, `accept`** (defaults `10`, `5`, and images, PDF and text): upload limits, at most 100 MB and 20 files. SVG is never accepted.
 - **`publishOnSubmit`** (default `true`): `false` stores submissions as drafts.
+- **`studioCreate`** (default `false`): `true` lets project admins add a submission by hand in the Studio. See [Add a submission by hand](forms/submissions.md#add-a-submission-by-hand).
 
 Field options:
 

@@ -57,8 +57,9 @@ test('editor: required markers match what blocks publishing; Publish does not fl
   const marker = (path: string) => form.locator(`[data-path="${path}"]`).first().locator('[aria-label="required"]').first()
   await expect(marker('author')).toBeVisible()
   await expect(marker('title')).toBeVisible()
-  await expect(form.locator('[data-path="publishedAt"]')).toBeVisible()
-  await expect(form.locator('[data-path="publishedAt"] [aria-label="required"]')).toHaveCount(0)
+  // TES-826: the publish date is the footer's date control, not a form field (it has no Required marker to show).
+  await expect(form.locator('[data-path="publishedAt"]')).toHaveCount(0)
+  await expect(page.getByTestId('publish-date')).toBeVisible()
   await expect(form.locator('[data-path="mainImage.alt"] [aria-label="required"]')).toHaveCount(0)
 
   // Typing in another field: Publish stays disabled (the byline is still missing) through every save.

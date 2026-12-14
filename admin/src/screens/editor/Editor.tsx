@@ -71,7 +71,7 @@ import { usePluginDocumentViews } from '@/components/plugins/PluginsProvider'
 import { isDocI18n, isPerSite, siteOfId } from '@/lib/sites'
 import { DocumentSiteLangControls, PreviewButton, hasSitesPicker, sitesLabel } from '@/components/i18n/EditorControls'
 import { PrivateBadge, isPrivate } from '@/components/app/Private' // WS-I; 0.54: one lock everywhere
-import { documentVisibility, hasDocumentVisibility, inheritsVisibility } from '@/lib/forms' // TES-455, TES-477
+import { canAddInStudio, documentVisibility, hasDocumentVisibility, inheritsVisibility, isFormType } from '@/lib/forms' // TES-455, TES-477; TES-826
 import { SubmissionBar } from '@/components/forms/SubmissionBar' // WS-I
 import { SaveAsTemplateDialog, TemplateBanner } from '@/components/templates/SaveAsTemplate' // TES-482 (N1): templates
 import { SharePreviewDialog } from '@/components/preview-links/PreviewLinks' // TES-561: preview links
@@ -182,11 +182,17 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   // 2026-12-11: a group (tab) with no field in it is not shown, as in Sanity: a schema that declares a group and leaves
   // every field ungrouped showed an empty tab. Ungrouped fields are on "All fields"; a built-in featured image counts for
   // the default group, where it is shown.
+  // TES-826: the publish date (options.dates.published) is edited in the footer (its date control and Schedule… in ⋯),
+  // so the form does not show it twice. A release's version has no such control, and a translation keeps it where the
+  // date is a synced copy of the source (its Synced badge and Unlink sit on the field): there it stays a field.
+  const publishedField = publishDatesOf(typeDef).published?.name ?? null
+  const syncedCopy = !!publishedField && typeof doc?._translationOf === 'string' && !!typeDef.translationSync && docI18n && p.translateModes[typeDef.name]?.[publishedField] === 'copy'
+  const footerDate = versionMode || syncedCopy ? null : publishedField
   const groups = useMemo(() => {
     const all = typeDef.groups ?? []
     const featuredIn = featuredImageField(typeDef) ? (featuredImageField(typeDef)?.group ?? all.find((g) => g.default)?.name ?? all[0]?.name) : undefined
-    return all.filter((g) => g.name === featuredIn || typeDef.fields.some((f) => f.hidden !== true && f.group === g.name))
-  }, [typeDef])
+    return all.filter((g) => g.name === featuredIn || typeDef.fields.some((f) => f.hidden !== true && f.name !== footerDate && f.group === g.name))
+  }, [typeDef, footerDate])
   // 0.54 (TES-443): a Notion-style type opens on its page (the "all" tab, titled Page); its groups stay tabs.
   const pageMode = isDocumentMode(typeDef)
   const [group, setGroup] = useState(() => (pageMode ? 'all' : groups.find((g) => g.default)?.name ?? (groups.length ? groups[0].name : 'all')))
@@ -460,7 +466,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const readOnlyView = !canWrite && !versionMode
   // 0.29: the type's publishing dates (options.dates). A published date in the future turns Publish into Schedule.
   const dates = publishDatesOf(typeDef)
-  const scheduling = canSchedule(typeDef)
+  // TES-826: a form submission is private data, never published to a website: no release, schedule, Unpublish or AI.
+  // Its edits are a draft like any document's; "Apply changes" (the publish action) makes them the submission.
+  const formDoc = isFormType(typeDef)
+  const scheduling = canSchedule(typeDef) && !formDoc
   const publishAt = dates.published ? publishedInstant(dates.published, doc?.[dates.published.name]) : null
   const scheduleAt = scheduling && publishAt && Date.parse(publishAt) > Date.now() ? publishAt : null
   // TES-559: the embargo (options.embargo). While the draft's embargo time is ahead, Publish is disabled with the reason
@@ -485,9 +494,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const scheduledSame = !!scheduleChip && !!scheduleAt && Date.parse(scheduleChip.runAt) === Date.parse(scheduleAt)
   const publishBlock = versionMode ? 'This is a release version: publish the release instead.' : typeLocked ? 'This type is locked: its documents cannot be edited or published.' : !canPublish ? (p.can('content:publish') ? 'Your role cannot publish this document type.' : 'You need the content:publish permission to publish.')
     : embargoBlock ? embargoBlock
-    : errorCount ? `Fix ${errorCount} validation error${errorCount === 1 ? '' : 's'} before publishing.`
+    : errorCount ? `Fix ${errorCount} validation error${errorCount === 1 ? '' : 's'} before ${formDoc ? 'applying the changes' : 'publishing'}.`
     : scheduledSame ? `Scheduled: it publishes ${formatInZone(scheduleAt!)}. Change the published date to reschedule it; cancel it on the chip.`
-    : info?.status === 'published' && !settling ? 'Already published — there are no unpublished changes.' : ''
+    : info?.status === 'published' && !settling ? (formDoc ? 'No changes to apply.' : 'Already published — there are no unpublished changes.') : ''
   // TES-335: with nothing to publish both halves of the split button turn outline (the menu half stays usable), instead
   // of a pale Publish next to a solid cobalt menu button.
   const publishIdle = !!publishBlock
@@ -504,7 +513,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     if (!(await autosave.flush())) return
     const r = await p.papi.info(p.ds, id)
     qc.setQueryData(qk.info(p.pid, p.ds, id), r)
-    if (r.validation.errors.length) { revealErrors(); setIssuesOpen(true); toast.error(`Cannot ${scheduleAt ? 'schedule' : 'publish'}: ${r.validation.errors.length} validation error${r.validation.errors.length === 1 ? '' : 's'}`); return }
+    if (r.validation.errors.length) { revealErrors(); setIssuesOpen(true); toast.error(`Cannot ${scheduleAt ? 'schedule' : formDoc ? 'apply the changes' : 'publish'}: ${r.validation.errors.length} validation error${r.validation.errors.length === 1 ? '' : 's'}`); return }
     if (!r.draft) { toast('Nothing to publish'); return }
     if (scheduleAt) {
       // The schedule publishes the draft as it is then; an earlier pending publish of this document is replaced.
@@ -531,7 +540,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
       ...(note ? [{ actionType: 'separe.action.document.correction', publishedId: id, kind: note.kind, text: note.text }] : []),
       { actionType: 'sanity.action.document.publish', publishedId: id, ifDraftRevisionId: r.draft._rev, ...(minor ? { minorChange: true } : {}) },
     ])
-    toast.success(note ? 'Published with a note for readers' : minor ? 'Published as a minor change' : 'Published', { description: docTitle(typeDef, doc, effLocale) || undefined })
+    toast.success(formDoc ? (r.published ? 'Changes applied' : 'Submission added') : note ? 'Published with a note for readers' : minor ? 'Published as a minor change' : 'Published', { description: docTitle(typeDef, doc, effLocale) || undefined })
     for (const x of w.warnings ?? []) toast.warning(x.message, { description: x.hint })
     setMinorChange(false)
     invalidateLists(); await reload()
@@ -639,6 +648,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     setIssuesOpen(false)
     setViewOpen(null)
     const segs = pathSegments(path)
+    // TES-826: the publish date is the footer's control, not a field of the form.
+    if (footerDate && segs[0] === footerDate) { document.querySelector<HTMLElement>('[data-testid="publish-date"]')?.click(); return }
     const top = typeDef.fields.find((f) => f.name === segs[0])
     if (pageMode) setGroup('all') // every field is on the page (properties, or "more fields")
     else if (groups.length && group !== 'all' && top?.group !== group) setGroup(top?.group ?? 'all')
@@ -767,12 +778,12 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const issueCount = errors.length + warnings.length
   // TES-792: which panels keep a header button, which go into the Calm header's Document panels menu, which into the footer's ⋯.
   const inRelease = !!persp || (docRelQ.data?.releases ?? []).some((r) => r.release.state === 'active' || r.release.state === 'scheduled')
-  const sitesPicker = hasSitesPicker(typeDef, p.sites)
+  const sitesPicker = hasSitesPicker(typeDef, p.sites, p.project.settings)
   const panels = editorPanels({ calm, phone, inRelease, issues: issueCount, sites: sitesPicker })
   const inHeader = (x: PanelId) => panels.header.includes(x)
   const inspect: ScreenAction = { id: 'document.inspect', testId: 'inspect-item', run: () => setViewOpen(JSON_VIEW) }
   const viewList: ScreenAction[] = [
-    ...(readOnlyView && !persp ? [] : [{ id: 'document.addToRelease', menuLabel: 'Release', menuOnly: !canWrite || versionMode, meta: relEntry?.release?.title ?? (info?.status === 'published' ? 'Published' : 'Draft'), testId: 'menu-release', afterMenu: true, run: () => setReleaseOpen(true) } satisfies ScreenAction]),
+    ...((readOnlyView && !persp) || formDoc ? [] : [{ id: 'document.addToRelease', menuLabel: 'Release', menuOnly: !canWrite || versionMode, meta: relEntry?.release?.title ?? (info?.status === 'published' ? 'Published' : 'Draft'), testId: 'menu-release', afterMenu: true, run: () => setReleaseOpen(true) } satisfies ScreenAction]),
     { id: 'document.validation', icon: errors.length ? AlertCircle : Check, iconClassName: errors.length ? 'text-destructive' : undefined, meta: issueCount ? String(issueCount) : undefined, testId: 'menu-validation', afterMenu: true, run: () => { revealErrors(); setIssuesOpen(true) } },
     { id: 'document.history', testId: 'menu-history', run: openHistory },
     { id: 'document.references', meta: refCount ? String(refCount) : undefined, testId: 'menu-links', afterMenu: true, run: () => setRefsOpen(true) },
@@ -788,9 +799,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     if (x === 'inspect') return [inspect]
     return []
   })
+  const publishLabel = formDoc ? (info?.published ? 'Apply changes' : 'Add submission') : undefined
   const publishingActions: ScreenAction[] = versionMode ? [] : [
-    { id: 'document.publish', label: scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : undefined, icon: scheduleAt ? CalendarClock : undefined, disabled: publishBlock || !!busy, paletteOnly: true, run: publish },
-    { id: 'document.unpublish', disabled: !info?.published || !canPublish, run: unpublish },
+    { id: 'document.publish', label: scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : publishLabel, icon: scheduleAt ? CalendarClock : formDoc ? Check : undefined, disabled: publishBlock || !!busy, paletteOnly: true, run: publish },
+    ...(formDoc ? [] : [{ id: 'document.unpublish', disabled: !info?.published || !canPublish, run: unpublish } satisfies ScreenAction]),
     ...(scheduling ? [{ id: 'document.schedule', label: scheduleChip ? 'Reschedule…' : undefined, disabled: (!info?.draft && !info?.published) || !canPublish, testId: 'schedule-item', run: () => openSchedule(embargoAt) } satisfies ScreenAction] : []),
     { id: 'document.discard', disabled: !(info?.draft && info?.published) || !canWrite, run: discard },
   ]
@@ -798,7 +810,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const pinAction = usePinAction(p, 'document.pin', !versionMode && info ? pinTarget.doc(typeDef.name, id) : null, menuTitle)
   const documentActions: ScreenAction[] = [
     ...(pinAction ? [pinAction] : []),
-    ...(!versionMode && !typeDef.singleton ? [{ id: 'document.duplicate', disabled: !canWrite, run: duplicate } satisfies ScreenAction] : []),
+    ...(!versionMode && !typeDef.singleton && canAddInStudio(typeDef, p.can) ? [{ id: 'document.duplicate', disabled: !canWrite, run: duplicate } satisfies ScreenAction] : []),
     ...(!versionMode && !isTemplateDoc && templatesFor(p, typeDef) ? [{ id: 'document.saveTemplate', disabled: !canWrite, testId: 'save-as-template', afterMenu: true, run: () => setSaveTemplateOpen(true) } satisfies ScreenAction] : []),
     ...(canSharePreview ? [{ id: 'document.sharePreview', disabled: !info?.draft && !info?.published, testId: 'share-preview', afterMenu: true, run: () => setSharePreviewOpen(true) } satisfies ScreenAction] : []),
     ...(phone || calm ? [] : [inspect]),
@@ -843,12 +855,12 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   // 0.44 (TES-422): on "All fields" and on its own group (a built-in featured image: the default group), not on SEO.
   const featuredGroup = featured?.group ?? groups.find((g) => g.default)?.name ?? groups[0]?.name
   const showFeatured = !!featured && featured.hidden !== true && (!groups.length || group === 'all' || group === featuredGroup)
-  const visibleFields = typeDef.fields.filter((f) => f.hidden !== true && f !== featured && (group === 'all' || f.group === group))
+  const visibleFields = typeDef.fields.filter((f) => f.hidden !== true && f !== featured && f.name !== footerDate && (group === 'all' || f.group === group))
   const groupErrorCount = (g: string) => errors.filter((i) => { const top = typeDef.fields.find((f) => f.name === pathSegments(i.path)[0]); return g === 'all' || top?.group === g }).length
   const updatedAt = info.draft?._updatedAt ?? info.published?._updatedAt
   /** A menu's close hands the focus to the panel picked in it (afterMenu): the panel keeps it, not the menu's button. */
   const closeAndOpen = (e: Event) => { const open = afterMenu.current; if (open) { afterMenu.current = null; e.preventDefault(); open() } }
-  const releasePicker = readOnlyView && !persp ? null : <ReleasePicker id={id} type={typeDef.name} release={persp} onRelease={switchPerspective} canWrite={canWrite} flush={autosave.flush} open={releaseOpen} onOpenChange={setReleaseOpen} published={info?.status === 'published'} />
+  const releasePicker = (readOnlyView && !persp) || formDoc ? null : <ReleasePicker id={id} type={typeDef.name} release={persp} onRelease={switchPerspective} canWrite={canWrite} flush={autosave.flush} open={releaseOpen} onOpenChange={setReleaseOpen} published={info?.status === 'published'} />
   const issuesPopover = <IssuesPopover type={typeDef.name} open={issuesOpen} onOpenChange={(o) => { if (o) revealErrors(); setIssuesOpen(o) }} errors={errors} warnings={warnings} translation={translation} onJump={jumpTo} />
   // The Document group, then the visibility and Delete (Classic: the footer's ⋯; TES-792 Calm: the header's menu, after the panels).
   const documentMenu = <>
@@ -875,7 +887,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
       <CommentsCtx.Provider value={versionMode ? null : comments.ctx}>
       <WritingModeCtx.Provider value={writingApi}>
       <AgentAssistProvider id={id} typeDef={typeDef} locale={effLocale} readOnly={!canWrite || versionMode} flush={autosave.flush} onApplied={async () => { invalidateLists(); await reload() }} openPanel={setPluginPanel}>
-      <DocumentAiActions id={id} type={typeDef.name} title={title} />{/* TES-785: AI actions and Delegate in the palette */}
+      {!formDoc && <DocumentAiActions id={id} type={typeDef.name} title={title} />}{/* TES-785: AI actions and Delegate in the palette; TES-826: none on a submission */}
       {historyOpen ? <HistoryView id={id} typeDef={typeDef} title={title} currentRev={info.draft?._rev ?? info.published?._rev} current={doc as Doc} canWrite={canWrite} onRestore={restore} onRestorePart={async (r, part) => { await restorePart(r, part) }} /> : (
       <div className="flex h-full min-w-0 flex-col" ref={setColumn}>
         {/* header */}
@@ -1018,12 +1030,12 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
               <TooltipTrigger asChild>
                 <span tabIndex={publishBlock ? 0 : -1} className="rounded-l-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
                   <Button size="sm" variant={publishIdle ? 'outline' : 'default'} className="rounded-r-none" onClick={publish} disabled={!!publishBlock || !!busy} data-testid="publish-button" data-mode={scheduleAt ? 'schedule' : 'publish'}>
-                    {busy === 'publish' ? <Loader2 className="animate-spin" /> : errors.length ? <CircleAlert /> : scheduleAt ? <CalendarClock /> : <Upload />}{scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : 'Publish'}
+                    {busy === 'publish' ? <Loader2 className="animate-spin" /> : errors.length ? <CircleAlert /> : scheduleAt ? <CalendarClock /> : formDoc ? <Check /> : <Upload />}{scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : publishLabel ?? 'Publish'}
                     {!scheduleAt && dates.updated && minorChange && <span className="rounded bg-primary-foreground/20 px-1 text-[10px] leading-4 font-normal" data-testid="minor-badge">minor</span>}
                   </Button>
                 </span>
               </TooltipTrigger>
-              <TooltipContent className="max-w-64">{publishBlock || <span className="flex items-center gap-2">{scheduleAt ? `Publish ${formatInZone(scheduleAt)}` : minorChange && dates.updated ? 'Publish as a minor change (the updated date stays)' : 'Publish changes'} <ShortcutKeys id="editor.publish" /></span>}</TooltipContent>
+              <TooltipContent className="max-w-64">{publishBlock || <span className="flex items-center gap-2">{scheduleAt ? `Publish ${formatInZone(scheduleAt)}` : formDoc ? (info.published ? 'Make your edits the submission' : 'Add it to Submissions') : minorChange && dates.updated ? 'Publish as a minor change (the updated date stays)' : 'Publish changes'} <ShortcutKeys id="editor.publish" /></span>}</TooltipContent>
             </Tooltip>
             )}
             {!(calm && versionMode) && <DropdownMenu>
@@ -1040,7 +1052,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
                   <DropdownMenuSeparator />
                 </>}
                 {!versionMode && <>
-                  <DropdownMenuLabel className={MENU_GROUP}>Publishing</DropdownMenuLabel>
+                  <DropdownMenuLabel className={MENU_GROUP}>{formDoc ? 'Changes' : 'Publishing'}</DropdownMenuLabel>
                   <ActionItems actions={publishingActions} afterMenu={fromMenu} />
                   {dates.updated && <DropdownMenuCheckboxItem checked={minorChange} onCheckedChange={(v) => setMinorChange(v === true)} onSelect={(e) => e.preventDefault()} disabled={!canPublish || !!scheduleAt} data-testid="minor-change">Minor change (keep the updated date)</DropdownMenuCheckboxItem>}
                   {!calm && <DropdownMenuSeparator />}

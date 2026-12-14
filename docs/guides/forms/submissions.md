@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Forms: Submissions
@@ -86,7 +86,25 @@ The assignee is a member's user id or email address. Agents and the API take an 
 
 Keyboard: <kbd>j</kbd> / <kbd>k</kbd> to move, <kbd>x</kbd> to select, <kbd>1</kbd>–<kbd>9</kbd> to set a status, <kbd>/</kbd> to search.
 
-Opening a submission in the editor shows the same status switcher under the header.
+### A submission in the editor
+
+**Open in editor** (an open submission's header) shows the submission as a form of fields, with the same status switcher under the header. A submission holds a visitor's personal data and never reaches a website, so the editor leaves out what is for website content:
+
+- no **Publish**, release picker, **Schedule…** or **Unpublish**;
+- no ✨ AI actions on the document or its fields, and no saved AI actions or **Delegate** in ⌘K;
+- no SEO analysis, sites picker or preview.
+
+Your edits are saved as a draft, as for any document. **Apply changes** in the footer makes them the submission; **Discard changes** in the footer's **⋯** drops them. Both need `content:publish`, like changing the status.
+
+### Add a submission by hand
+
+A booking taken by phone or at the front desk can go into Submissions too, when the form allows it.
+
+1. Turn on **Project admins can add a submission by hand** in **Schema › the form › Settings › Submissions**. In code, set `studioCreate: true` in `defineForm`; agents send `studioCreate: true` with `update_form`, or `form.studioCreate` with `upsert_type`.
+2. A project admin opens the form in **Submissions** and clicks **+** (*Add a submission by hand*) in its header. The new submission opens in the editor.
+3. Fill it in and click **Add submission** in the footer. It lands in the form's list in the first status, with **Received via** *API / Studio* (`_submission.via` is `api`).
+
+Only project admins see the button. On the server, the rule is wider: a new document of a form type that does not come through its form is refused with `403 submission_create_denied` for everyone but project admins, in the Studio, the data API and MCP alike. The form endpoint, **Send a test submission** and write-only tokens are not affected, and editors still edit and triage existing submissions. Admins can create them through the API whatever the option says, for imports and copies.
 
 ### Try it in the demo
 
@@ -99,10 +117,11 @@ The [demo project](../../getting-started/demo/what-the-demo-shows.md#forms) has 
 5. Open **Job applications** and *Sofia Rossi*. Her CV is a private PDF with a link that is valid for five minutes.
 6. Open **Event registrations** and *Laura Meier*. **Event** links to the *Content Summit 2026* page: the event page sent its own id in a hidden input ([Link the document the page shows](../forms.md#link-the-document-the-page-shows)).
 7. In a form's header, **Export** downloads CSV or JSON of the form's submissions (the open tab's status). **Form settings** opens the form's settings page: the endpoint, the protections, the retention and who is notified.
-8. In an open submission's header, **Export** downloads just that submission as CSV or JSON, and **Open in editor** opens it in Content under **Form submissions** › the form.
+8. In an open submission's header, **Export** downloads just that submission as CSV or JSON, and **Open in editor** opens it in the editor, with **Apply changes** instead of **Publish**.
 9. Under a form, **Assigned to me** lists the submissions in progress: they are assigned to you, with follow-up dates. Add the filter **Follow-up** › **Follow-up due** for the overdue one and the one due today, and open *Peter Smith* to read its internal note.
 10. Open **Newsletter signups** and add the filter **Topics** › **Events**: each value shows how many signups picked it. Pick **Last 30 days** in the period.
 11. Open **All forms** and search for a sender's name: the rows come from several forms. In **Display**, group them by form.
+12. Open **Consultation requests**: it allows a submission added by hand, so its header has **+** for the project owner. Add a booking taken by phone ([Add a submission by hand](#add-a-submission-by-hand)).
 
 ### Agents and submissions
 

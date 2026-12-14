@@ -18,7 +18,7 @@ type FormSettingKey = (typeof FORM_SETTING_KEYS)[number]
 export type FormSettings = Partial<Pick<FormOptions, FormSettingKey>>
 
 /** Keys of the schema's `form` block. */
-export const FORM_SCHEMA_KEYS = ['enabled', 'fields', 'honeypot', 'maxFileMb', 'accept', 'maxFiles', 'publishOnSubmit', 'requireToken'] as const
+export const FORM_SCHEMA_KEYS = ['enabled', 'fields', 'honeypot', 'maxFileMb', 'accept', 'maxFiles', 'publishOnSubmit', 'requireToken', 'studioCreate'] as const
 
 interface SettingIssue { path: string; message: string }
 

@@ -340,11 +340,15 @@ function documentPreparer(svc: ContentService, w: WriteRun): (input: Obj, existi
       if ('folder' in doc && (doc.folder == null || doc.folder === '')) delete out.folder
       return out as Doc
     }
+    const sibling = get(isDraftId(id) ? baseOf(id) : draftOf(id))
+    // TES-826: submissions arrive through their form (the public intake and test submissions commit on their own, a
+    // write-only token is the server-side intake). A new document of a form type from anywhere else (the Studio's New,
+    // an agent, an import) is for project admins only; the Trash restores what existed.
+    if (def?.form && !existing && !sibling && !writeOnly && !opts.restoring && !can(access, 'admin', ds.name)) throw submissionCreateDenied(def)
     // WS-I: documents of form types created through the API get submission metadata too (submission status, filters).
     // Write-only writers can never forge it (status, IP hash, origin…).
     if (creating && !existing && def?.form?.enabled && (writeOnly || !isObj(doc._submission))) doc._submission = defaultSubmission(def, writeOnly ? 'token' : 'api', now)
     // The other version's creation time (a first publish keeps the draft's); 0.29: imports by admins may bring their own.
-    const sibling = get(isDraftId(id) ? baseOf(id) : draftOf(id))
     keepVisibility(doc, id, def, existing, sibling)
     keepTemplate(doc, id, type, def, existing, sibling) // TES-482 (N1)
     // TES-560: the content's AI stamp so far: the version's own (a new version: the other version's, whose content it
@@ -944,6 +948,11 @@ function importedCreatedAt(v: unknown): string | undefined {
 export const idNotWritable = (id: string) => new SepareError(403, 'forbidden', `This credential may not write document ${id}`, {
   details: { id },
   hint: 'Leave _id out to get a generated id, or choose another one. Ids of documents outside the credential\'s type scope, and of private documents it was not granted, cannot be written with it (MCP: get_project_context shows its scope).',
+})
+/** TES-826: a new document of a form type outside its form, by someone who is not a project admin. */
+export const submissionCreateDenied = (t: TypeDef) => new SepareError(403, 'submission_create_denied', `Only project admins add ${t.title ?? t.name} submissions by hand; submissions arrive through the form`, {
+  details: { type: t.name },
+  hint: `Send it through the form: POST /p/<project>/v1/forms/<dataset>/${t.name} (MCP: send_test_submission sends a test). A project admin can add one by hand (in the Studio when the form has form.studioCreate: true).`,
 })
 export const writeOnlyId = () => new SepareError(400, 'id_not_allowed', 'Write-only tokens cannot choose document ids (and cannot use createIfNotExists)',
   { hint: 'Omit _id: the server generates one. Use transactionId (or the forms Idempotency-Key header) for safe retries.' })

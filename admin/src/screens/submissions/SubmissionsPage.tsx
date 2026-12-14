@@ -13,7 +13,7 @@ import { singleKeyBlocked, useMediaQuery, useShortcut } from '@/lib/hooks'
 import { ago, fullDate } from '@/lib/time'
 import { namedType } from '@/lib/schema'
 import { display as displayValue, titleSelectExpr } from '@/lib/preview'
-import { formTypes, formsKey, label, sized, submissionsKey, updateSubmissions, useAllSubmissions, useAssetHref, useFormSummaries, useSubmission, useSubmissions, type FormStatus, type FormSummary, type Submission, type SubmissionPatch } from '@/lib/forms'
+import { canAddInStudio, formTypes, formsKey, label, sized, submissionsKey, updateSubmissions, useAllSubmissions, useAssetHref, useFormSummaries, useSubmission, useSubmissions, type FormStatus, type FormSummary, type Submission, type SubmissionPatch } from '@/lib/forms'
 import { Pagination, useTableState } from '@/components/app/data-table'
 import type { AssetDoc, FieldDef, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
@@ -34,6 +34,7 @@ import { ConnectAgentDialog } from '@/components/agent/ConnectAgentDialog' // TE
 import { CopyButton } from '@/components/app/common'
 import { withCode } from '@/components/app/code-text'
 import { cn } from '@/lib/utils'
+import { createDocument } from '@/screens/desk/actions' // TES-826
 import { saveBlob } from '@/lib/download'
 import { Avatar } from '@/fields/UserInput'
 import { AssigneePicker, FollowUpChip, FollowUpInput, SubmissionNotes, useMemberName } from '@/components/forms/WorkQueue' // TES-486
@@ -337,6 +338,7 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
         <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back to forms"><Link to={p.to('submissions')}><ArrowLeft /></Link></Button>
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{summary.title}<span className="ml-2 font-normal text-muted-foreground tabular-nums">{allCount}</span></h2>
+        {canAddInStudio(typeDef, p.can) && <AddSubmissionButton typeDef={typeDef} />}
         <DropdownMenu>
           <Tooltip><TooltipTrigger asChild><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Export"><Download /></Button></DropdownMenuTrigger></TooltipTrigger><TooltipContent>Export</TooltipContent></Tooltip>
           <DropdownMenuContent align="end">
@@ -399,6 +401,25 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
 }
 
 /** A group's heading row in a submissions list (Display › Group by). */
+/**
+ * TES-826: a submission added by hand (a phone call, a visit), for project admins when the form allows it
+ * (`form.studioCreate`). It opens in the editor as a draft; "Add submission" there puts it in this list.
+ */
+function AddSubmissionButton({ typeDef }: { typeDef: TypeDef }) {
+  const p = useProject()
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const add = async () => {
+    setBusy(true)
+    try { navigate(p.to('content', typeDef.name, await createDocument(p, typeDef.name))) } catch (e) { toastError(e) } finally { setBusy(false) }
+  }
+  return (
+    <Tooltip><TooltipTrigger asChild>
+      <Button variant="ghost" size="icon-sm" onClick={add} disabled={busy} aria-label="Add a submission by hand" data-testid="submission-new">{busy ? <Loader2 className="animate-spin" /> : <Plus />}</Button>
+    </TooltipTrigger><TooltipContent>Add a submission by hand</TooltipContent></Tooltip>
+  )
+}
+
 function GroupHeading({ children }: { children: ReactNode }) {
   return <li className="flex items-center gap-2 px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground first:pt-1" data-testid="submissions-group">{children}</li>
 }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-14
 ---
 
 # Error codes: media, files and forms
@@ -25,6 +25,7 @@ Errors of the public form endpoint (`POST /p/:projectId/v1/forms/:dataset/:type`
 | 422 | `invalid_screen` | `_screen` is not `"<width>x<height>"` with whole numbers from 1 to 16384 (for example `"1440x900"`). |
 | 403 | `private_type_not_granted` | Reading a form or its submissions with `content:read` when the credential's type scope does not name the private type (`details.type`). |
 | 401 | `token_required` | The form has `requireToken: true` and the request has no token. |
+| 403 | `submission_create_denied` | A new document of a form type through the data API, an action or MCP, by someone who is not a project admin. Submissions arrive through the form endpoint (MCP: `send_test_submission` sends a test); a project admin can add one by hand ([Add a submission by hand](../../../guides/forms/submissions.md#add-a-submission-by-hand)). |
 | 403 | `origin_not_allowed` | The browser `Origin` may not post the form: it is not in the form's `origins`, or, when the form has none, not in the project's CORS origins. `details.allowedBy` names the list that applies. Add the site's origin there. |
 | 400 | `captcha_failed` | The captcha token is missing or did not verify. |
 | 409 | `idempotency_in_progress` | Another request with the same `Idempotency-Key` is still being processed (a captcha check or file upload). Retry with the same key once it finishes: the retry returns that submission. |

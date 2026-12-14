@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Share images
@@ -232,7 +232,7 @@ The settings, by section:
   - **Fallback background**: fills the image area of Split and Banner when there is no image at all.
 - **Types and templates**
   - **Default template**: for every type without a template of its own.
-  - **Each type**, grouped like **Content**. Each group says how many of its types get cards and can collapse. Groups of private types only, such as **Form submissions**, start collapsed with the lock.
+  - **Each type**, grouped like **Content**. Each group says how many of its types get cards and can collapse. Groups of private types only, such as **Other types** when it holds only form types, start collapsed with the lock.
   - **Each row**: the type's title and name, whether it gets cards and why, and its template. Private types show the lock and stay off.
 - **Templates**: the built-in ones and those your schema defines.
 

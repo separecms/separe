@@ -38,6 +38,7 @@ export const consultation = defineForm({
     INTERNAL_NOTE,
   ],
   maxFileMb: 10, accept: 'image/*,application/pdf', maxFiles: 1,
+  studioCreate: true, // TES-826: a booking taken by phone is added by hand (project admins, Submissions › New)
 })
 
 export const metrologyOrder = defineForm({

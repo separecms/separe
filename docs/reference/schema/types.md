@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-14
 ---
 
 # Schema: type definition
@@ -86,7 +86,8 @@ Keys of document types:
 - **`editor`**: `{ mode?, title?, body?, properties?, icon?, cover?, mentions? }`. Notion-style pages. See [Document mode](#document-mode).
 - **`options`**: publishing options and plugin options. See [Type options](#type-options).
 - **`form`** (private types): makes the private type a public form. Write it with [`defineForm`](checks-and-changes.md#forms-in-code-defineform).
-  - Shape: `{ enabled, fields?, honeypot?, maxFileMb?, accept?, maxFiles?, publishOnSubmit?, requireToken? }`.
+  - Shape: `{ enabled, fields?, honeypot?, maxFileMb?, accept?, maxFiles?, publishOnSubmit?, requireToken?, studioCreate? }`.
+  - `studioCreate: true` lets project admins add a submission by hand in the Studio ([Add a submission by hand](../../guides/forms/submissions.md#add-a-submission-by-hand)).
   - Operational settings (notifications, origins, retention, captcha, statuses, rate limit, redirects) are not schema. They are per-form settings. See [Forms](../../guides/forms.md#form-options).
 
 ```json
