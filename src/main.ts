@@ -38,6 +38,7 @@ import { imageWarm } from './media/warm.ts' // TES-707
 import { startSiteAddressSync } from './setup/site-address.ts' // TES-396
 import { JOB_LIMITS } from './plugins/jobs.ts' // TES-534
 import { startNotices } from './email/notices.ts' // TES-530
+import { startUpdaterResults } from './updates/updater.ts' // TES-775
 import { backfillImageHashes } from './media/similar.ts' // TES-548
 import { agentRunner } from './ai/runtime/runner.ts' // TES-551 (M2): background runs of AI agents
 import { startAiGoalChecks } from './ai/goals/service.ts' // TES-773
@@ -91,6 +92,7 @@ export async function start(overrides: Partial<Config> = {}) {
   startInstanceTokenRetention(app) // TES-528: daily, instance tokens revoked or expired more than 90 days ago
   app.jobs.every('plugin-jobs', { intervalMs: JOB_LIMITS.tickMs, firstMs: JOB_LIMITS.tickMs, run: () => app.plugins.runDueJobs(Date.now(), { wait: false }) }) // the worker does not wait for slow runs // TES-534: ctx.jobs of plugins
   startNotesJobs(app) // TES-586: note reminders (due rows of note_reminders) and the grouped emails about note changes
+  startUpdaterResults(app) // TES-775: with the opt-in updater, record each finished update once (activity, email to instance admins)
   startNotices(app) // TES-530: hourly notices (tokens, disk, quotas, failing webhooks, approval reminders, security releases, certificate and site address) and the daily digests every 15 minutes
   startFileHygiene(app) // TES-587: daily expiry of unsent uploads and the orphans scan; queued scans every 15 seconds
   fileFollow(app).start() // TES-477, TES-509: finish file moves a previous process left, retry failed ones (files follow their documents)

@@ -10,6 +10,9 @@
 #                                            # docs/self-hosting/storage.md#docker-compose-with-postgres-and-s3)
 #   docker compose --profile postgres up -d  # Postgres alone, media in the data volume (SEPARE_POSTGRES_PASSWORD and
 #                                            # SEPARE_DATABASE_URL in .env first)
+#   docker compose --profile updater up -d   # also start the opt-in updater: Update in Server admin › Updates (set
+#                                            # SEPARE_UPDATER_SECRET in .env first; install.sh --with updater does both:
+#                                            # docs/self-hosting/updater.md)
 #   docker compose --profile mail up -d      # also start Mailpit (inbox on http://localhost:8025); in Server admin › Email choose
 #                                            # SMTP with host mailpit, port 1025, no TLS (docs/self-hosting/email.md)
 #
@@ -58,6 +61,9 @@ services:
       - "127.0.0.1:${SEPARE_HOST_PORT:-4400}:4400"
     volumes:
       - separe-data:/data
+      # The opt-in updater's socket (the updater profile below); an empty folder without it. Read-only: the server only
+      # connects to the socket.
+      - updater-run:/run/separe-updater:ro
     read_only: true
     tmpfs:
       - /tmp:size=256m,mode=1777
@@ -113,6 +119,36 @@ services:
     security_opt: ["no-new-privileges:true"]
     logging: *logging
     # mem_limit: 256m
+
+  # TES-775: the opt-in updater (docs/self-hosting/updater.md), added by install.sh --with updater. The only service with
+  # rights over Docker and the host: Separe asks it over the socket in updater-run, with SEPARE_UPDATER_SECRET, to update
+  # to a release of the official channel, and it runs `separe-server upgrade` (the installer) in a helper container on
+  # the host. Only the secret comes from .env: it never sees the server's other secrets.
+  updater:
+    profiles: ["updater"]
+    image: ${SEPARE_IMAGE:-separe:local}
+    restart: unless-stopped
+    init: true
+    # Root, with the Docker socket: it creates the helper containers. SEPARE_RUN_AS empty keeps it root (the image sets 1000:1000).
+    user: "0:0"
+    command: ["updater", "serve"]
+    environment:
+      SEPARE_UPDATER_SECRET: ${SEPARE_UPDATER_SECRET:-}
+      SEPARE_RUN_AS: ""
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - updater-run:/run/separe-updater
+      - updater-state:/var/lib/separe-updater
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      disable: true
+    cap_drop: [ALL]
+    # CHOWN: the socket belongs to Separe's user (1000:1000), mode 0600.
+    cap_add: [CHOWN]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
 
   # WS-N: a local mail catcher for development (docs/self-hosting/email.md#mailpit). Not for production.
   mailpit:
@@ -176,6 +212,8 @@ services:
 
 volumes:
   separe-data:
+  updater-run:
+  updater-state:
   postgres-data:
   s3-data:
   caddy-data:

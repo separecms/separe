@@ -232,7 +232,7 @@ export function formInputFields(type) {
 // ------------------------------------------------------------------------------------------------ defineForm
 
 const FORM_TYPE_KEYS = new Set(['name', 'title', 'description', 'icon', 'fields', 'preview', 'siteScoped', 'i18n', 'groups', 'fieldsets', 'orderings', 'validation'])
-const FORM_SCHEMA_KEYS = new Set(['enabled', 'honeypot', 'maxFileMb', 'accept', 'maxFiles', 'publishOnSubmit', 'requireToken'])
+const FORM_SCHEMA_KEYS = new Set(['enabled', 'honeypot', 'maxFileMb', 'accept', 'maxFiles', 'publishOnSubmit', 'requireToken', 'studioCreate'])
 
 function fail(message) {
   throw new TypeError(`[separe/forms] ${message}`)

@@ -60,6 +60,7 @@ Forms are defined in the site's code with `defineForm` (client skill `separe-bes
 6. A write-only token for the website: `create_token` with `permissions: ["content:create"]` and `types: { write: ["contact", …] }`; hand the secret to the user once for the site's `SEPARE_FORMS_TOKEN`.
 7. Triage when the user asks: `list_submissions` (`assignee: "me"`, `due: true` for the work queue) and `update_submission_status` (status, `assignee` as a member's user id or `"me"`, `followUp` as `YYYY-MM-DD`). A new assignee gets an email. `add_submission_note` records what was done (internal; the submitter never sees it). Both write tools need `content:publish`.
 8. Export when the user asks: `call_api` `GET /p/<project>/v1/forms/<dataset>/<type>/export` (CSV, or `format: "json"`; `status`, or `ids` for 1–1000 chosen submissions). A token needs the form type in `types.read`.
+9. Submissions come from the form. Never create one with `create_document` or a mutation: it answers `403 submission_create_denied` unless you act as a project admin. To let project admins add one by hand in the Studio (a booking taken by phone), `update_form` with `studioCreate: true` (a schema change; in code, `studioCreate: true` in `defineForm`).
 
 Forms are the `forms` module (on by default). While it is off, the intake and Submissions answer `404 module_disabled` and the form tools are gone; submissions stay readable as documents. Turning it back on is an admin decision ([modules-and-plugins](modules-and-plugins.md)).
 

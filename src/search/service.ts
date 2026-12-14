@@ -38,6 +38,7 @@ import { extractRows, factsOf, indexedTypes, indexSignature, isIndexedType, rowW
 import { distance, fold, snippet, stem, stemsEnglish, typoBudget, words, type WordMatcher } from './text.ts'
 import { FACETS, STALE_REV, isPub, type AccessFilter, type Candidate, type EngineQuery, type FacetName, type Filters, type Hit, type IndexWrite, type QueryToken, type SearchEngine, type StoredRow } from './engine.ts'
 import { SqliteSearchEngine } from './sqlite.ts'
+import { passages } from '../knowledge/passages.ts' // TES-763
 import { PostgresSearchEngine } from './postgres.ts'
 
 /**
@@ -102,6 +103,8 @@ export interface SearchInput {
   params?: Obj
   /** false: no typo corrections. */
   typos?: boolean
+  /** TES-763: each hit with the passage that matched best (src/knowledge/passages.ts), for citations. */
+  passages?: boolean
   /**
    * TES-664: documents last changed in this range (`updatedFrom` inclusive, `updatedTo` inclusive: a date covers its
    * whole UTC day), and documents whose `dateField` (a date or datetime field, e.g. publishedAt or _createdAt) is in
@@ -126,8 +129,13 @@ export interface SearchHit {
   score: number
   updatedAt: string | null
   highlights: { path: string; snippet: string }[]
+  /** TES-763 (`passages: true`): the passage that matched best, with where it is: cite it with the document id, rev and key. */
+  passage?: HitPassage
   document?: unknown
 }
+
+/** TES-763: a search hit's passage: its stable key, the field path, the heading trail, offsets and text, and the document revision. */
+export interface HitPassage { key: string; path: string; heading: string; lang: string; start: number; end: number; rev: string; snippet: string; text: string }
 
 /** A facet value and its count; \`capped\`: the count is a lower bound (callers whose totals are capped count up to the cap). */
 export interface FacetAnswer { value: string; count: number; title?: string; capped?: boolean }
@@ -966,8 +974,15 @@ export class SearchService {
       }
       const t = schema.get(doc._type)
       const lang = best?.lang ?? (typeof doc._lang === 'string' ? doc._lang : ctx.project.settings.i18n.defaultLanguage)
-      out.push({ id: h.base, type: doc._type, lang, title: best?.title || documentTitle(t, doc, lang) || h.base, score: Math.round(h.score * 1e6) / 1e6,
-        updatedAt: typeof doc._updatedAt === 'string' ? doc._updatedAt : null, highlights: best?.highlights ?? [] })
+      const hit: SearchHit = { id: h.base, type: doc._type, lang, title: best?.title || documentTitle(t, doc, lang) || h.base, score: Math.round(h.score * 1e6) / 1e6,
+        updatedAt: typeof doc._updatedAt === 'string' ? doc._updatedAt : null, highlights: best?.highlights ?? [] }
+      // TES-763: the passage that matched, from the stored version the caller reads (cut again when it changed).
+      if (input.passages) {
+        const stored = raw.get(String(doc._id)) ?? doc
+        const p = passages(this.app).best(passages(this.app).ensure(ctx.project, ctx.ds, stored), this.#matcher(q, lang, matched, seen, lexemes), lang)
+        if (p) hit.passage = { key: p.passage.key, path: p.passage.path, heading: p.passage.heading, lang: p.passage.lang, start: p.passage.start, end: p.passage.end, rev: p.passage.rev, snippet: p.snippet, text: p.passage.text }
+      }
+      out.push(hit)
       docs.push(doc)
     }
     if (input.projection) {
@@ -1094,11 +1109,13 @@ export function readSearchInput(raw: Record<string, unknown>): SearchInput {
   if (typeof params === 'string') { try { params = JSON.parse(params) } catch { throw badRequest('params must be a JSON object', { params }) } }
   if (params !== undefined && !isObj(params)) throw badRequest('params must be an object of GROQ parameters', { params })
   const typos = raw.typos === undefined || raw.typos === '' ? undefined : raw.typos === true || raw.typos === 'true' || raw.typos === '1' ? true : raw.typos === false || raw.typos === 'false' || raw.typos === '0' ? false : (() => { throw badRequest('typos must be true or false', { typos: raw.typos }) })()
+  const passagesFlag = raw.passages === undefined || raw.passages === '' ? undefined : raw.passages === true || raw.passages === 'true' || raw.passages === '1' ? true : raw.passages === false || raw.passages === 'false' || raw.passages === '0' ? false : (() => { throw badRequest('passages must be true or false', { passages: raw.passages }) })()
   const projection = expr(raw.projection, 'projection')
   if (projection !== undefined && !projection.trim().startsWith('{')) throw badRequest('projection must be a GROQ projection in braces', { projection }, 'Example: {_id, title, "slug": slug.current}')
   return {
     q, types: list(raw.types ?? raw.type, 'types'), languages: list(raw.languages ?? raw.language, 'languages'), site: str(raw.site, 'site'), terms: list(raw.terms, 'terms'),
     perspective: perspective as SearchInput['perspective'], visibility: visibility as SearchInput['visibility'], facets, filter: expr(raw.filter, 'filter'), projection, params: params as Obj | undefined, typos,
+    ...(passagesFlag ? { passages: true } : {}),
     ...readDateInput(raw),
     page: raw.page, pageSize: raw.pageSize, sort: raw.sort, order: raw.order,
   }

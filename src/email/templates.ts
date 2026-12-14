@@ -669,6 +669,22 @@ export function approvalReminderEmail(o: { to: string; project: string; automati
   })
 }
 
+/** TES-775: an update through the updater finished: updated, rolled back, stopped before it changed anything, or failed. */
+export function serverUpdateEmail(o: { to: string; server: string; outcome: 'updated' | 'rolled_back' | 'unchanged' | 'failed'; version: string; from: string | null; message: string; url: string; manage?: Manage; details?: EmailDetail[] }): EmailMessage {
+  const host = hostOf(o.server)
+  const head = o.outcome === 'updated' ? `Separe was updated to ${o.version}` : o.outcome === 'rolled_back' ? `The update to Separe ${o.version} was rolled back` : o.outcome === 'unchanged' ? `The update to Separe ${o.version} did not start` : `The update to Separe ${o.version} failed`
+  const next = o.outcome === 'updated' ? 'Server admin › Updates has the log of the update.' : o.outcome === 'failed' ? 'Someone must look at the server now: Server admin › Updates has the log and the next step.' : 'Server admin › Updates has the log and what to do next.'
+  return render(o.to, subjectOf(`${head} · ${host}`), 'server.updates', {
+    details: o.details,
+    preheader: o.message.slice(0, 120),
+    heading: head,
+    paragraphs: [`${o.server}${o.from ? ` ran ${o.from}` : ''}. ${o.message}`, next],
+    button: { label: 'Open Server admin › Updates', url: o.url },
+    footer: 'You receive this because you are an instance admin and the server has the updater.',
+    ...(o.manage ? { manage: manageOf(o.manage, 'Turn off server update emails') } : {}),
+  })
+}
+
 /** TES-530: the update check found a newer Separe release with security fixes (once per release, to instance admins). */
 export function securityReleaseEmail(o: { to: string; server: string; current: string; version: string; versions: string[]; url: string; manage?: Manage; details?: EmailDetail[] }): EmailMessage {
   const others = o.versions.filter((v) => v !== o.version)

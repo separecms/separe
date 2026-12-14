@@ -41,7 +41,7 @@ import { PerSiteRows, newDocAttributes } from '@/components/sites/DeskExtras'
 import { SubmissionsShortcut, SubmissionsNote } from '@/components/forms/PrivacyBits' // WS-I
 import { PrivateIcon, isPrivate } from '@/components/app/Private'
 import { TemporaryUnlockLabel, TypeLockIcon } from '@/components/app/TypeLock' // TES-684
-import { hasDocumentVisibility, isFormType } from '@/lib/forms' // TES-455
+import { canAddInStudio, hasDocumentVisibility, isFormType } from '@/lib/forms' // TES-455
 import { downloadCsv, openCsvImport } from '@/components/csv/store' // TES-489
 import { ListAccessSheet } from '@/components/access/ContentAccessPanel' // TES-484
 import { dateFieldOptions, formatDateFilter, parseDateFilter, type DateFilter } from '@/lib/datefilter' // 0.29
@@ -89,7 +89,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   const [creating, setCreating] = useState(false)
   const Icon = pane?.icon ? structureIcon(pane.icon, typeIcon(typeDef)) : typeIcon(typeDef)
   const listTitle = pane?.title ?? typeDef.title ?? typeDef.name
-  const createTypes = listTypes.filter((t) => !t.singleton && !p.typeLocked(t.name)) // TES-684: no new documents of a locked type
+  const createTypes = listTypes.filter((t) => !t.singleton && !p.typeLocked(t.name) && canAddInStudio(t, p.can)) // TES-684: no new documents of a locked type; TES-826: a form's only when it allows it, for admins
   // 0.29: the date filter lives in the URL (?date=field:preset); C14: so does the open view (?view=). Row links keep them.
   const [searchParams, setSearchParams] = useSearchParams()
   const dateOptions = useMemo(() => dateFieldOptions(listTypes), [listTypes])

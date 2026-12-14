@@ -37,9 +37,9 @@ test('applies to: private types locked off; switching a public type off removes 
     await page.goto(studio('/settings/plugin-settings/seo'))
     const list = page.getByTestId('seo-applies-to')
     await expect(list).toBeVisible()
-    // Grouped like Content: the form types sit in "Form submissions", collapsed because they are all private.
-    await list.getByRole('button', { name: /Form submissions/ }).click()
+    // Grouped like Content: the form types are in no Content folder (TES-826), so they sit in "Other types".
     const job = list.getByTestId('seo-applies-jobApplication')
+    if (!(await job.isVisible())) await list.getByRole('button', { name: /Other types/ }).click()
     await expect(job).toContainText('Job applications')
     await expect(job).toContainText('jobApplication')
     await expect(job).toContainText('Private types never get SEO')
@@ -75,7 +75,7 @@ test('applies to: private types locked off; switching a public type off removes 
     // Share images: the same list under Types and templates; private types disabled with the lock. Switch topics off.
     await page.goto(studio('/plugins/og/share-images'))
     const ogTopic = page.getByTestId('og-type-topic')
-    await page.getByTestId('og-types').getByRole('button', { name: /Form submissions/ }).click()
+    if (!(await page.getByTestId('og-type-jobApplication').isVisible())) await page.getByTestId('og-types').getByRole('button', { name: /Other types/ }).click() // TES-826: forms are not in Content
     await expect(page.getByTestId('og-type-jobApplication').getByTestId('private-badge')).toBeVisible()
     await expect(page.getByTestId('og-type-jobApplication').getByRole('switch')).toBeDisabled()
     await ogTopic.getByRole('switch').click()

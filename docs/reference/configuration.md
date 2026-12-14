@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Configuration reference
@@ -59,6 +59,7 @@ It names variables it does not know, with the closest known name.
 - **`SEPARE_INSTALLER`**: How the install script installed this server. The script writes local for an install on a computer; Server admin › Updates and separe-server doctor then show the upgrade command of that install. Text.
 - **`SEPARE_INSTALL_DIR`**: The folder on the host that the install script installed this server in. The script writes it into .env, because a container does not see the host's folders; Server admin › Updates, GET /v1/instance/updates and separe-server doctor then show the upgrade command with the real folder. Unset: they show a placeholder instead. Read only in a container that the script installed. Text.
 - **`SEPARE_HOST_COMMAND`**: The command the install script installed on the host for this server (separe-server in /usr/local/bin): sudo separe-server upgrade upgrades the install, and every other command runs in the container. The script writes it into .env on a server install and removes it when it cannot install the command; Server admin › Updates, GET /v1/instance/updates and separe-server doctor then show sudo separe-server upgrade --version vX.Y.Z instead of the curl command. Read only in a container that the script installed. Text.
+- **`SEPARE_UPDATER_SOCKET`**: The Unix socket of the opt-in updater (TES-775). docker-compose.updater.yml mounts its folder into the server's container read-only; change it only for an updater outside Docker. Used only with `SEPARE_UPDATER_SECRET`. Text. Default: `/run/separe-updater/updater.sock`.
 - **`INVOCATION_ID`**: Set by systemd for a service; used to detect that systemd restarts the server. Text. Not a Separe variable: the platform or another tool sets it.
 - **`SEPARE_UPDATE_CHECK`**: The daily check for a new Separe version: at most one anonymous request a day to the npm registry, with no instance id and no telemetry. 0 turns it off (no request leaves the server), and Server admin › Updates, `get_instance_status` (part updates) and `separe doctor` say so. `1` or `0`. Default: `1`. See [Learning about new releases](../self-hosting/deployment.md#learning-about-new-releases).
 - **`SEPARE_UPDATE_URL`**: Where the update check reads releases from: a document in the npm registry's shape (dist-tags, versions, deprecated), such as a mirror or a test server. Default: `https://registry.npmjs.org/@separecms%2fserver`. Such a source may add releases with `tag_name` and body (the GitHub releases shape) for the notes; GitHub is asked only for the default source. Text.
@@ -82,6 +83,7 @@ It names variables it does not know, with the closest known name.
 
 - **`SEPARE_SECRET_KEY`**: The key that seals stored secrets (two-factor secrets, webhook signing secrets, backup-target, email, AI, automation and plugin credentials) and signs form tokens and private media URLs. Set it in production and never change it: data sealed with another key cannot be read. Unset: generated once into `secret.key` in the data directory (32 random bytes, mode 0600). Secret. See [The secret key](../self-hosting/install-and-configure.md#the-secret-key).
 - **`SEPARE_SETUP_TOKEN`**: The token the first-run setup page asks for, for scripted installs. Used only while the instance has no users, and never printed. A weak value stops the server with `setup_token_weak` on a public address, and is a warning on localhost. Unset: generated and printed once in the server log. Secret. See [The setup token](../self-hosting/install-and-configure.md#the-setup-token).
+- **`SEPARE_UPDATER_SECRET`**: The shared secret of the server and the opt-in updater (TES-775): the server sends it with every request on the updater socket, and the updater refuses any request without it. install.sh --with updater writes 64 random hex characters into .env (Docker installs); at least 32 characters. Set: Server admin › Updates offers Update to x.y.z, and doctor checks that the updater answers. Unset: no updater; Updates shows the upgrade command (docs/self-hosting/updater.md). Secret.
 - **`SEPARE_METRICS_TOKEN`**: The bearer token of `GET /v1/instance/metrics`, for Prometheus scrapers. Unset: only instance admins read metrics. Secret.
 
 ### Network and security

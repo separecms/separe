@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-14
 ---
 
 # Schema: checks, forms in code and changes
@@ -68,7 +68,7 @@ Every schema save is checked before anything is stored. Problems return `422 inv
 - `translatable` is refused: the key is `options.translate`.
 - Rollups and formulas are top-level fields of document types; their relations, properties, calcs, expressions and `returns` fit, and formulas do not name each other in a circle. Each problem has a `code` and a `hint` ([rollup](field-types.md#rollup), [formula](field-types.md#formula)).
 - `options.leafOnly` and `options.allowCreate` sit on references to one taxonomy. `leafOnly` needs a hierarchical one.
-- A form type's `form` holds only schema keys: `enabled`, `fields`, `honeypot`, `maxFileMb`, `accept`, `maxFiles`, `publishOnSubmit`, `requireToken`. Operational settings such as `notify` are rejected, with a pointer to the form settings.
+- A form type's `form` holds only schema keys: `enabled`, `fields`, `honeypot`, `maxFileMb`, `accept`, `maxFiles`, `publishOnSubmit`, `requireToken`, `studioCreate` (a boolean). Operational settings such as `notify` are rejected, with a pointer to the form settings.
 
 ## Forms in code (defineForm)
 
@@ -99,7 +99,7 @@ Every schema save is checked before anything is stored. Problems return `422 inv
 
 **Options.**
 
-- The schema keys of the form: `enabled`, `honeypot`, `maxFileMb`, `accept`, `maxFiles`, `publishOnSubmit`, `requireToken`.
+- The schema keys of the form: `enabled`, `honeypot`, `maxFileMb`, `accept`, `maxFiles`, `publishOnSubmit`, `requireToken`, `studioCreate`.
 - Type keys: `description`, `icon`, `preview`, `siteScoped`, `i18n`, `groups`, `fieldsets`, `orderings`, `validation`.
 - `honeypot` defaults to `website`, or to the first of `homepage`, `url2` and `fax` that no field uses when a field is named `website`. A preview is derived from the fields.
 - Operational settings are not code: `notify`, `origins`, `retentionDays`, `captcha`, `statuses`, `rateLimit`, `successRedirect`, `errorRedirect`. `defineForm` throws when it sees one. Editors change them in the Studio (Submissions → form settings), and agents with `update_form` / `PATCH /v1/projects/:projectId/forms/:type`.

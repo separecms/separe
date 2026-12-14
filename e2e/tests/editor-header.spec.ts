@@ -3,7 +3,7 @@
 // 375 px. Date-time fields show one locale-aware format, with UTC only in a tooltip. TES-350: the title's room.
 // TES-792, TES-822: the other panels (History, Referenced by, the plugin panels such as SEO insights) are items of the
 // header's Document panels menu.
-import { test, expect, studio, editorControl } from '../support/fixtures.ts'
+import { test, expect, studio, createDoc, uid, editorControl } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
 const DOC = '/content/collections/post/hello-world'
@@ -134,9 +134,12 @@ test('editor header: plugin panels open from the Document panels menu and the AI
 test.describe('date-time fields', () => {
   test.use({ locale: 'en-GB', timezoneId: 'Europe/Bratislava' })
 
-  test('show one locale-aware format; UTC only in the tooltip', async ({ page }) => {
-    await page.goto(studio(DOC))
-    const field = page.locator('[data-path="publishedAt"]')
+  test('show one locale-aware format; UTC only in the tooltip', async ({ page, api }) => {
+    // TES-826: the publish date lives in the footer, so the form's own date-time field is updatedAt.
+    const title = uid('Dates ')
+    const id = await createDoc(api, 'post', { title, author: 'ada-lovelace', _lang: 'en', updatedAt: '2026-11-01T09:00:00Z' })
+    await page.goto(studio(`/content/collections/post/${id}`))
+    const field = page.locator('[data-path="updatedAt"]')
     // TES-821: the Studio's date and time inputs, in the browser's format (en-GB: day first, 24-hour clock).
     await expect(field.locator('input').first()).toHaveValue('1 Nov 2026')
     await expect(field.getByLabel('Time', { exact: true })).toHaveValue('10:00') // 09:00 UTC is 10:00 CET

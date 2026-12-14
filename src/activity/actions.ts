@@ -322,6 +322,7 @@ const SUMMARIES = {
   'structure.updated': (d) => `Changed the Studio structure${num(d.version) !== null ? ` (version ${d.version})` : ''}`,
   'structure.reset': () => 'Reset the Studio structure to the default',
   'feeds.settings_updated': (d) => `Changed the feed settings${fields(d.fields)}`, // 0.99 (TES-557)
+  'knowledge.settings_updated': (d) => `Changed the knowledge bases${fields(d.bases)}`, // TES-763
   'feeds.websub_failed': (d) => `Could not notify the WebSub hub${str(d.hub) ? ` ${d.hub}` : ''}${errorOf(d)}`,
   'form.created': (_d, l) => `Created the form ${quote(l)}`.trim(),
   'form.updated': (d, l) => `Changed the form ${quote(l)}${fields(d.fields)}`,
@@ -510,6 +511,8 @@ const SUMMARIES = {
   'instance.site_address_changed': (d) => `Changed the site address${fromTo(d)}`,
   'instance.site_address_redirect_ended': () => 'Ended the redirect from the previous site address',
   'instance.base_domain_changed': (d) => `Changed the base domain${fromTo(d)}`,
+  'instance.update_started': (d) => `Started the update${str(d.from) && str(d.version) ? ` from ${d.from} to ${d.version}` : str(d.version) ? ` to ${d.version}` : ''} (updater)`, // TES-775
+  'instance.update_finished': (d) => `${d.outcome === 'updated' ? 'Updated' : d.outcome === 'rolled_back' ? 'Rolled back the update' : d.outcome === 'unchanged' ? 'Stopped the update before it changed anything,' : 'Failed to update'} ${str(d.from) && str(d.version) ? `from ${d.from} to ${d.version}` : str(d.version) ? `to ${d.version}` : ''}`.trim().replace(/,$/, ''), // TES-775
   'instance.reach_probe_changed': (d) => `Changed the reachability check${str(d.to) ? ` to ${d.to}` : ' (off)'}`,
 } satisfies Record<string, Sentence>
 

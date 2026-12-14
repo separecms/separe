@@ -51,6 +51,8 @@ export interface FormSchemaOptions {
   publishOnSubmit?: boolean
   /** Only a token with content:create may submit (server-side submissions). */
   requireToken?: boolean
+  /** Project admins may add a submission by hand in the Studio (New in Submissions). Default false. */
+  studioCreate?: boolean
 }
 
 /** A form's operational settings (project settings, never in the schema). */

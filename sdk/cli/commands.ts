@@ -38,6 +38,7 @@ export const CLI_COMMANDS: CliCommand[] = [
   { name: 'demo', subcommands: ['website'], group: 'Start', summary: 'the Demo site; demo website: its Next.js website',
     client: { subcommands: ['website'], group: 'Content', summary: 'the demo\'s Next.js website, set up and started' } }, // TES-818: was seed and example
   { name: 'upgrade', group: 'Start', summary: 'upgrade this server, or roll the upgrade back' }, // TES-355
+  { name: 'updater', subcommands: ['serve', 'status'], group: 'Server', summary: 'the opt-in updater service (Update in the Studio)' }, // TES-775
   // Website and code
   { name: 'login', group: 'Website and code', summary: 'sign in through the browser (logout signs out)', client: { group: 'Connect' } }, // TES-344
   { name: 'logout', group: 'Website and code', summary: 'revoke and delete a stored login', client: { group: 'Connect' } },

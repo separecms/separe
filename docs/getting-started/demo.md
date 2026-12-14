@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # The demo project
@@ -381,7 +381,7 @@ The desk's navigation is deployed with the schema ([Structure](../guides/structu
 7. **Press releases** (one under embargo)
 8. **Web**: a link to `http://localhost:3000`
 
-Form submissions are read in **Submissions** in the sidebar. Content also lists the seven forms under **Form submissions**, so **Open in editor** from Submissions lands under its form.
+Form submissions are not in Content: they are read in **Submissions** in the sidebar.
 
 ## Modules and plugins
 

@@ -5,7 +5,7 @@
 // project has forms the person may read, a preview, several languages or something waiting. A tool of an optional
 // module (src/modules.ts) appears only while the module is on. Everything the person may open stays in ⌘K.
 // 2026-11-16 (owner): the tools sit in sections (lib/nav-sections.ts): Content, Work, Insights, Developer.
-import { BarChart3, BrickWallShield, CalendarDays, Database, FileStack, History, Image, Inbox, KeyRound, Languages, Layers, Layers2, LayoutDashboard,
+import { BarChart3, BookMarked, BrickWallShield, CalendarDays, Database, FileStack, History, Image, Inbox, KeyRound, Languages, Layers, Layers2, LayoutDashboard,
   ListChecks, Mail, MailSearch, MessagesSquare, MonitorPlay, NotebookPen, MonitorSmartphone, PanelsTopLeft, Puzzle, Rss, Settings2, Sparkles, SquareTerminal, Timer, Trash2, Users, Workflow, type LucideIcon, Fingerprint, Link2,
 } from 'lucide-react'
 import type { ProjectCtxValue } from './project'
@@ -50,6 +50,8 @@ export const PROJECT_NAV: NavItem[] = [
   { id: 'submissions', label: 'Submissions', icon: Inbox, section: 'work', perm: 'content:read', module: 'forms', when: (p) => formTypes(p.schema).some((t) => p.canReadType(t.name)), hint: 'Submissions from your website\'s forms, private to your team' },
   // TES-586: project notes (the notes module): the team's notes next to the content, personal or shared.
   { id: 'notes', label: 'Notes', icon: NotebookPen, section: 'work', perm: 'content:read', module: 'notes', hint: 'Team notes in notebooks: personal or shared, linked to documents, with subscribers, reminders and a discussion' },
+  // TES-763: knowledge bases (the knowledge module): the outline of each base, entries whose sources changed, the bases.
+  { id: 'knowledge', label: 'Knowledge', icon: BookMarked, section: 'work', perm: 'content:read', module: 'knowledge', hint: 'Knowledge bases: one entry per topic, the outline agents read first, entries whose sources changed' },
   { id: 'tasks', label: 'Tasks', icon: ListChecks, section: 'work', when: (_p, s) => s.waiting > 0, hint: 'Approvals and reviews waiting for you' },
   // TES-585: the project's discussions (the discussions module), a forum for the team; the badge is the unread count.
   { id: 'discussions', label: 'Discussions', icon: MessagesSquare, section: 'work', perm: 'discussions:read', module: 'discussions', hint: 'Talk with your team: announcements, questions and ideas, with replies, mentions and files' },

@@ -24,9 +24,10 @@ test('the list follows the Content structure; a nested type folds; the code is h
   await expect(types.getByRole('button', { name: /Content collections/ })).toHaveAttribute('aria-expanded', 'true')
   await expect(types.getByRole('list', { name: 'Content collections' }).getByRole('link', { name: 'Blog post' })).toBeVisible()
   // A folder of private types starts folded (with the lock), like in the other type lists.
-  const forms = types.getByRole('button', { name: /Form submissions/ })
-  if ((await forms.getAttribute('aria-expanded')) === 'false') await forms.click()
-  await expect(types.getByRole('list', { name: 'Form submissions' }).getByRole('link', { name: /Contact requests/ })).toBeVisible()
+  // TES-826: the forms are not in Content, so they sit in "Other types".
+  const other = types.getByRole('button', { name: /Other types/ })
+  if ((await other.getAttribute('aria-expanded')) === 'false') await other.click()
+  await expect(types.getByRole('list', { name: 'Other types' }).getByRole('link', { name: /Contact requests/ })).toBeVisible()
   await expect(list.getByRole('region', { name: 'Taxonomies' }).getByRole('link', { name: 'Topic' })).toBeVisible()
   await expect(list.getByRole('region', { name: 'Object types' })).toContainText('From plugin seo')
   // A group folds; search keeps the group of a match.

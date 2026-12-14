@@ -55,6 +55,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/preview-links$/, "'preview_link.created'"], [/^PATCH \/v1\/projects\/:pid\/preview-links\/:id$/, "'preview_link.updated'"],
   [/^(DELETE \/v1\/projects\/:pid\/preview-links\/:id|POST \/v1\/projects\/:pid\/preview-links\/revoke)$/, "'preview_link.revoked'"],
   [/^PATCH \/v1\/projects\/:pid\/preview-links\/settings$/, "'preview_link.settings_updated'"],
+  [/^PUT \/v1\/projects\/:pid\/knowledge$/, "'knowledge.settings_updated'"], // TES-763
   [/^POST \/v1\/projects\/:pid\/calendar\/feeds$/, "'calendar.feed_created'"], [/^DELETE \/v1\/calendar\/feeds\/:id$/, "'calendar.feed_revoked'"],
   // TES-586: notes (src/notes/service.ts). Shared notes only: a personal note leaves no trace for others.
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset$/, "'note.created'"], [/^PATCH \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.updated'"], [/^DELETE \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.deleted'"],
@@ -212,6 +213,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/organizations\/:oid\/roles$/, "'organization.role.created'"], [/^PATCH \/v1\/organizations\/:oid\/roles\/:id$/, "'organization.role.updated'"], [/^DELETE \/v1\/organizations\/:oid\/roles\/:id$/, "'organization.role.deleted'"],
   [/^PATCH \/v1\/projects\/:pid\/members$/, "'member.role_changed'"], [/^PATCH \/v1\/organizations\/:oid\/members$/, "'member.role_changed'"],
   [/^POST \/v1\/instance\/file-moves\/retry$/, "'visibility.files_retried'"], // TES-509
+  [/^POST \/v1\/instance\/updates\/start$/, "'instance.update_started'"], // TES-775: the finish is instance.update_finished (src/updates/updater.ts)
   [/^POST \/v1\/instance\/tokens$/, "'instance_token.created'"], [/^DELETE \/v1\/instance\/tokens\/:id$/, "'instance_token.revoked'"],  [/^POST \/v1\/instance\/database\/maintenance$/, "'database.maintenance'"], // TES-460: one event per finished run (src/store/maintenance/)
 ]
 /** Routes that are not activity events, and why. */

@@ -85,7 +85,7 @@ describe('versions', () => {
     const s = summarizeNotes(span.map((r) => r.sections))
     assert.equal(s.security, 1)
     assert.equal(s.changed, 1)
-    assert.ok(!('breaking' in s), 'updates are versions with their notes: no breaking classification')
+    assert.deepEqual(s.breaking, [], 'TES-775: the entries under Breaking, for the Update dialog (none here)')
     assert.equal(s.highlights[0], 'Security: Session cookies')
     assert.ok(s.highlights.includes('Update check'))
     assert.ok(s.highlights.includes('A link fix'))

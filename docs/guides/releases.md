@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Releases and scheduled publishing
@@ -61,9 +61,11 @@ stateDiagram-v2
 1. Open **Releases** and click **New release**. Give it a title, a description and when it should publish: as soon as possible, at a date and time, or undecided.
 
    A date and time is the plan, not a schedule: the release shows **Planned for …, not scheduled yet** and publishes only after you schedule it in step 4. The Schedule dialog starts with the planned time.
-2. Open a document. In the editor header, use the release menu (**Add to release**) to put the document into an active release. The version starts from the current draft.
+2. Add documents. Each version starts from the document's current draft (or its published document when there is no draft); the draft itself is not changed. There are three ways:
 
-   To add many documents, select them in the document list and choose **Actions › Add to release…** ([Bulk actions](studio/lists-and-views.md#bulk-actions)). Documents already in the release are skipped.
+   - On the release's page, click **Add documents**. Search the documents you may edit, pick several (click, or **Enter** on the highlighted one), and click **Add**. Each row shows the document's type and status (draft, changed, published). Documents already in the release are marked **In this release** and cannot be picked again. The documents are added in one step: if one cannot be added, none is.
+   - In a document's editor, choose **Add to release** in the release menu of the header.
+   - In a document list, select documents and choose **Actions › Add to release…** ([Bulk actions](studio/lists-and-views.md#bulk-actions)). Documents already in the release are skipped.
 3. Use the perspective switcher next to the release menu to switch the form between the draft and the document's version in a release. Edits then save to that version, and the draft stays as it is. While you edit a version, the release menu shows the release's name and a bar under the header says **Editing the version in** *release*, with **Back to draft** (and the planned time of a scheduled release). The footer's **Open release** opens it.
 
    The release stays selected while you open other documents, so you can go through a release document by document. Opening a document from the release's page selects the release too. A document that is not in the selected release opens as its draft, as usual: the switcher says **Draft**, and a quiet line above the form names the release. **Add** there puts the document into the release; the **×** stops viewing the release, so every document opens as its draft again.
@@ -213,7 +215,19 @@ Version actions on the same release in one request form **one transaction**. Eve
 
 Add `"dryRun": true` to the body to only check the actions.
 
-Batch when you add many versions: one request is one transaction, which is much faster than one request per version.
+Batch when you add many versions: one request is one transaction, which is much faster than one request per version. Up to 500 versions fit in one request.
+
+Several documents, each starting from its draft, is one `version.create` action per document. **Add documents** on the release's page sends this request, and MCP `add_to_release` writes the same way:
+
+```bash
+curl -X POST "$SEPARE/p/$PROJECT/v1/data/actions/production" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{ "actions": [
+    { "actionType": "sanity.action.document.version.create",
+      "publishedId": "home", "versionId": "versions.spring.home" },
+    { "actionType": "sanity.action.document.version.create",
+      "publishedId": "about", "versionId": "versions.spring.about" } ] }'
+```
 
 ## Previewing a release: release perspectives
 

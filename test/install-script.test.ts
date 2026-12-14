@@ -1170,6 +1170,8 @@ test('the end screen of an upgrade names the backup, the way back, the database 
   const screen = (vars: string) => withLib(`LOCAL=1; MODE=local; DRY_RUN=0; HOST_PORT=1; INSTALL_DIR="$1"; SITE_URL=http://localhost:4400; PREVIOUS_IMAGE=separe:previous; ${vars}; migration_note >/dev/null; summary`, bin, { HOME: '/home/sam' }, dir)
   let out = screen('EXISTING=1; UPGRADING=1; FROM_VERSION=0.139.0; RUNNING_VERSION=0.140.0; UP_SINCE=2026-12-08T12:00:00Z; ARCHIVE_BACKUP=/data/backups/upgrade/separe-20261208-120000-abcdef.tar')
   assert.match(out, /Upgraded: {4}v0\.139\.0 to v0\.140\.0/)
+  // TES-395: a reinstall over kept data (no container ran) does not print "v?"
+  assert.match(screen('EXISTING=1; UPGRADING=1; FROM_VERSION=; RUNNING_VERSION=0.200.0'), /Installed: {3}v0\.200\.0 over the kept data \(the version before is unknown: no container ran\)/)
   assert.match(out, /Backup: {6}\/data\/backups\/upgrade\/separe-20261208-120000-abcdef\.tar \(a server backup archive in the data volume; Server admin › Backups, "Before upgrade"\)/)
   assert.match(out, /Database: {4}The database \/data\/separe\.db: recognized the database of an earlier release .* stamped it to the baseline of 0\.140\.0; nothing changed in the data/)
   assert.ok(out.includes(`Roll back:   curl -fsSL https://separe.dev/install.sh | bash -s -- --rollback --dir ${dir} (the previous image is separe:previous: `), out)
@@ -1649,4 +1651,74 @@ test('TES-775: --rollback refuses without an upgrade, without a backup, and for 
   r = rollbackHost({ ok: false, exitCode: 1, action: 'rollback', version: '0.139.0', previousVersion: '0.140.0', backup: '/data/backups/server/a.tar' }).run('--dry-run')
   assert.equal(r.code, 0, r.out)
   assert.match(r.out, /back from v0\.140\.0 to v0\.139\.0/)
+})
+
+test('TES-775 (step 2): --with updater writes the secret and the profile once, needs the host command, and is ignored on a computer', () => {
+  const { dir, env, file } = hostInstall()
+  const run = (code: string, f = file, d = dir) => withLibRun(`LOCAL=0; DRY_RUN=0; INSTALL_DIR="$1"; ${code}`, undefined, { TEST_HOST_COMMAND_FILE: f }, d)
+  // Without --with updater and without the profile: nothing.
+  let r = run('install_host_command "$1/.env"; setup_updater "$1/.env"')
+  assert.equal(r.code, 0, r.out)
+  assert.doesNotMatch(readFileSync(env, 'utf8'), /UPDATER/)
+  r = run('install_host_command "$1/.env"; WITH_UPDATER=1; setup_updater "$1/.env"')
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /changed COMPOSE_PROFILES in \.env/)
+  assert.match(r.out, /added SEPARE_UPDATER_SECRET in \.env/)
+  assert.doesNotMatch(r.out, /SEPARE_UPDATER_SECRET=[0-9a-f]/, 'the secret is never printed')
+  const written = readFileSync(env, 'utf8')
+  assert.match(written, /^COMPOSE_PROFILES=tls,updater$/m)
+  assert.match(written, /^SEPARE_UPDATER_SECRET=[0-9a-f]{64}$/m)
+  assert.equal(statSync(env).mode & 0o777, 0o600)
+  // An upgrade keeps it (the profile in .env), without --with: no change, the same secret.
+  r = run('install_host_command "$1/.env"; setup_updater "$1/.env"')
+  assert.equal(r.code, 0, r.out)
+  assert.equal(readFileSync(env, 'utf8'), written)
+  // The dry run says what it would do, without a secret.
+  const fresh = hostInstall()
+  r = withLibRun('LOCAL=0; DRY_RUN=1; INSTALL_DIR="$1"; host_command_check; WITH_UPDATER=1; setup_updater "$1/.env"', undefined, { TEST_HOST_COMMAND_FILE: fresh.file }, fresh.dir)
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /would change COMPOSE_PROFILES=tls,updater in \.env/)
+  assert.match(r.out, /would add SEPARE_UPDATER_SECRET=<generated>/)
+  assert.doesNotMatch(readFileSync(fresh.env, 'utf8'), /updater/)
+  // Without the host command (another separe-server in its place): no updater, and why.
+  const other = hostInstall()
+  writeFileSync(other.file, '#!/bin/sh\necho npm separe-server\n', { mode: 0o755 })
+  r = run('install_host_command "$1/.env"; WITH_UPDATER=1; setup_updater "$1/.env"', other.file, other.dir)
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /No updater: it runs the host command separe-server, and this install has none/)
+  assert.doesNotMatch(readFileSync(other.env, 'utf8'), /updater/i)
+  // On this computer: ignored with a warning.
+  const local = hostInstall('# separe-install: local\nSEPARE_INSTALLER=local\n')
+  r = withLibRun('LOCAL=1; DRY_RUN=0; INSTALL_DIR="$1"; WITH_UPDATER=1; setup_updater "$1/.env"', undefined, { TEST_HOST_COMMAND_FILE: local.file }, local.dir)
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /--with updater is ignored: the updater is for server installs/)
+  // --with updater is accepted with the others; an unknown one names the three.
+  const bad = install('--with', 'cache', '--dry-run')
+  assert.equal(bad.code, 2)
+  assert.match(bad.out, /supported: storage, postgres, updater/)
+})
+
+test('TES-775 (step 2): the host command passes --with on, and runs only the installer whose SHA-256 the updater pinned', () => {
+  const { dir, file } = hostInstall()
+  assert.equal(writeHostCommand(dir, file).code, 0)
+  const bin = mkdtempSync(join(tmp, 'bin-curl-'))
+  const installer = '#!/usr/bin/env bash\necho "installer: $*"\n'
+  const sum = createHash('sha256').update(installer).digest('hex')
+  writeFileSync(join(bin, 'installer.sh'), installer)
+  writeFileSync(join(bin, 'curl'), [
+    '#!/bin/bash',
+    'out=""; url=""; while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; --retry) shift ;; -*) ;; *) url="$1" ;; esac; shift; done',
+    `case "$url" in *.sha256) echo "${sum}  install.sh" >"$out" ;; *) cp "${join(bin, 'installer.sh')}" "$out" ;; esac`,
+  ].join('\n') + '\n', { mode: 0o755 })
+  const run = (args: string[]) => {
+    const r = spawnSync('bash', [file, 'upgrade', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: [bin, '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':') }, timeout: 30_000 })
+    return { code: r.status, out: r.stdout + r.stderr }
+  }
+  assert.equal(run(['--with', 'updater', '--dry-run']).out, `installer: --dir ${dir} --with updater --dry-run\n`)
+  assert.equal(run(['--installer-sha256', sum, '--version', 'v1.2.3', '--dry-run']).out, `installer: --dir ${dir} --version v1.2.3 --dry-run\n`)
+  const other = run(['--installer-sha256', 'f'.repeat(64), '--dry-run'])
+  assert.equal(other.code, 1)
+  assert.match(other.out, /The installer is not the one the updater checked/)
+  assert.doesNotMatch(other.out, /installer: /)
+  assert.equal(run(['--installer-sha256', 'not-a-sum', '--dry-run']).code, 2)
 })

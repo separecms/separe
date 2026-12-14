@@ -57,7 +57,7 @@ export function argsSummary(args: Record<string, unknown>): string {
  * terms, facets, projection, typos and visibility stay with the endpoint and MCP (each argument is sent to the model
  * on every turn).
  */
-const SEARCH_ARGS = ['q', 'perspective', 'types', 'lang', 'filter', 'params', 'updatedFrom', 'updatedTo', 'dateField', 'dateFrom', 'dateTo', 'page', 'pageSize', 'sort', 'order'] as const
+const SEARCH_ARGS = ['q', 'perspective', 'types', 'lang', 'filter', 'params', 'updatedFrom', 'updatedTo', 'dateField', 'dateFrom', 'dateTo', 'page', 'pageSize', 'sort', 'order', 'passages'] as const
 
 function searchDocumentsSchema(tc: ToolContext) {
   const languages = tc.project.settings.i18n.languages.map((l) => l.id)
@@ -79,6 +79,7 @@ function searchDocumentsSchema(tc: ToolContext) {
     pageSize: int('Hits per page (default 20, max 100)', { minimum: 1, maximum: 100 }),
     sort: str('relevance (default), updatedAt or title', { enum: [...SORTS] }),
     order: str('desc (default) or asc', { enum: ['asc', 'desc'] }),
+    passages: { type: 'boolean', description: 'With passages' }, // TES-763: as the MCP tool's
   }, ['q'])
 }
 

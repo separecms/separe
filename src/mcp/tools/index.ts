@@ -54,6 +54,7 @@ import './comments.ts' // TES-521: list_comments, add_comment, edit_comment, res
 import './integrity.ts' // TES-514: check_data_integrity, clean_up_document_data
 import './bulk.ts' // TES-533: run_bulk_action
 import './search.ts' // TES-432: search_documents, refresh_search_index
+import './knowledge-base.ts' // TES-763: get_passages; get_knowledge_outline, get_knowledge_entry, search_knowledge_base (module knowledge)
 import './dashboards.ts' // TES-518, TES-640: get_dashboard, get_widget_data
 import './transcripts.ts' // TES-457: transcribe_asset
 import './members.ts' // feat/org-roles: list_members, list_roles, update_members, invite_members
@@ -66,3 +67,4 @@ import './files.ts' // TES-587: list_other_files, delete_other_files, copy_file_
 import './type-locks.ts' // TES-684: set_type_locked (module type_locks)
 import './corrections.ts' // TES-567: add_correction
 import './approvals.ts' // TES-694: list_approvals, decide_approval (calls held outside projects)
+import './updates.ts' // TES-775: start_update (the opt-in updater)

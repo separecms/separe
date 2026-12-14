@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Error codes: operations
@@ -180,6 +180,29 @@ Server admin › Database & storage and `get_instance_status { part: "database" 
 | 502 | `reach_probe_refused` | The probe answered another status. `details.status` and `details.code` say which; a Separe server answers only with its `reach_probe` module on. |
 
 - **`reauth_required`**: `details.twoFactor` says whether a code is needed. Send them and try again; agents use the MCP tools.
+
+## Updater error codes
+
+The [updater](../../../self-hosting/updater.md) and `POST /v1/instance/updates/start`, `GET /v1/instance/updates/notes` and the MCP tool `start_update`. The updater's own codes pass through unchanged, with its hint.
+
+| Status | Code | When it happens · what to do |
+|---|---|---|
+| 409 | `updater_not_installed` | No `SEPARE_UPDATER_SECRET`: this install has no updater. The hint has `sudo separe-server upgrade --with updater` for a Docker server install by the script, else the upgrade steps. |
+| 503 | `updater_unreachable` | No socket, or nothing answers on it. Check the `updater` container (`docker compose ps updater`, `docker compose logs updater`). |
+| 401 | `updater_unauthorized` | The server and the updater have different secrets. Both read `SEPARE_UPDATER_SECRET` from `.env`; recreate both containers. |
+| — | `updater_misconfigured` | In `GET /v1/instance/updates` (`updater.problem`) and `separe-server updater`: the secret is shorter than 32 characters. |
+| 400 | `invalid_version` | The version is not a release version such as `0.201.0`. |
+| 409 | `update_not_newer` | The version is not newer than the running one: the updater never downgrades or reinstalls. Roll back with `sudo separe-server upgrade --rollback`. |
+| 422, 404 | `update_unknown_version` | The update check does not list the version. Check again (`?refresh=1`) and pick one of its versions. |
+| 409 | `update_in_progress` | An update runs. Wait for it: `GET /v1/instance/updates` shows its progress. |
+| 429 | `update_rate_limited` | Three updates in the last 24 hours. Wait, or upgrade on the server. |
+| 422 | `release_not_found` | The version is not published on npm, or is deprecated. |
+| 422 | `release_unverified` | The release failed a check against the official channel: provenance, the tag, or the installer's checksum. The message names the check. Try again later; report it when it persists. |
+| 503 | `channel_unreachable` | The updater could not reach npm, GitHub or separe.dev. Check the server's outbound HTTPS. |
+| 503 | `server_unreachable` | The updater got no answer from the server's `/healthz`. |
+| 400, 404, 405, 413 | `bad_request`, `not_found`, `method_not_allowed`, `payload_too_large` | The updater refused a request that is not one of its two: another path, method or field, or a body over 4 KB. |
+
+A finished job carries its own code in `updater.job.error`: `installer_failed` (the installer stopped before it switched; nothing changed), `update_rolled_back` (the new version was not healthy and the previous one is back), `rollback_failed` (run `sudo separe-server upgrade --rollback` on the server) or `updater_error`.
 
 ## Email error codes
 

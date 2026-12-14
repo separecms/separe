@@ -66,7 +66,10 @@ test('the demo structure: groups and order from the structure, dividers as sub-h
 })
 
 test('all-private groups start collapsed and carry the lock; mixed groups stay open; saved choices win', () => {
-  const tree = typeTree(DEMO_STRUCTURE as Structure, SCHEMA)
+  // A structure of code may list the forms in a group of their own (the demo's leaves them to Submissions, TES-826).
+  const withForms: Structure = { ...(DEMO_STRUCTURE as Structure), items: [...(DEMO_STRUCTURE as Structure).items,
+    { kind: 'group', id: 'forms', title: 'Form submissions', icon: 'inbox', children: forms.map((f) => ({ kind: 'type' as const, type: f.name, title: f.title })) }] }
+  const tree = typeTree(withForms, SCHEMA)
   const formsGroup = group(tree, 'Form submissions')
   assert.equal(formsGroup.private, true)
   assert.equal(startsCollapsed(formsGroup), true)

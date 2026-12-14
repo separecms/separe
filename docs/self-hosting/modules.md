@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Modules
@@ -303,6 +303,20 @@ The server's IP mode and retention are the most an organization or project may c
 
 When off: Separe records what it records without the module. Submissions keep the keyed hash of the sender's IP and the user agent, and sign-ins keep their device and the proxy's country in the activity log. The settings pages and routes keep only the IP address choice, which every log follows: `ip` can still be set, and another key answers `404 module_disabled`. Details recorded earlier are still shown, and the daily retention job keeps deleting them when their time is up.
 
+### Knowledge bases (`knowledge`)
+
+Compiled knowledge for agents: one clean entry per topic, an outline agents read first, and exact answers by words and GROQ. See [Knowledge bases](../guides/knowledge.md). It adds:
+
+- the **Knowledge** screen (under **Work**): the outline of each base as a tree, the badge **Source changed**, **New entry**, and the bases (name, purpose, dataset, sources) for admins;
+- the built-in document type `knowledgeEntry` (private, a page tree) in a project with at least one base;
+- the outline of the dataset's base in the prompt of the assistant and of custom agents;
+- the routes `/v1/projects/:projectId/knowledge`;
+- the MCP tools `get_knowledge_outline`, `get_knowledge_entry` and `search_knowledge_base`, and the settings section `knowledge`.
+
+It is off by default because it adds a type to the schema and text to agent prompts.
+
+When off: passages, file text and search keep working. The entry type leaves the schema (its documents are kept), the Knowledge screen, routes (`404 module_disabled`) and tools are hidden, and no outline goes into a prompt. The knowledge base settings are kept.
+
 ### Not modules
 
 Three areas that look optional are core and have no switch:
@@ -315,7 +329,7 @@ Three areas that look optional are core and have no switch:
 
 Every module has a `category`. The Studio groups the Modules tab by it, and `get_instance_status` (`modules`) and `GET /v1/instance/modules` return it with the list of categories in display order (`categories`). The set is small and stable: a new module joins one of these groups.
 
-- **AI** (`ai`): AI, AI agents.
+- **AI** (`ai`): AI, AI agents, Knowledge bases.
 - **Content and workflow** (`content`): Automations, Translation workflow, Publishing calendar, Preview links, Type locks.
 - **Collaboration** (`collaboration`): Comments, Discussions, Notes.
 - **Website and forms** (`website`): Forms and submissions, User profiles, Feeds.

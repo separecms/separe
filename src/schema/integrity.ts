@@ -109,7 +109,7 @@ export function integritySchema(schema: SchemaIndex): SchemaIndex {
     const { validation: _validation, ...rest } = t
     return { ...rest, fields: (t.fields ?? []).map(stripField) }
   }) }
-  s = new SchemaIndex(def, schema.version, { multiLocale: schema.multiLocale, formSettings: schema.formSettings })
+  s = new SchemaIndex(def, schema.version, { multiLocale: schema.multiLocale, formSettings: schema.formSettings, moduleTypes: schema.moduleTypes })
   stripped.set(schema, s)
   return s
 }

@@ -36,7 +36,7 @@ export interface StepUpState {
   remember?: { minutes: number } | null
 }
 /** The change a confirmation email names (the server knows these keys). */
-export type StepUpAction = 'restore' | 'download' | 'two-factor' | 'email' | 'password' | 'site-address' | 'sign-in-methods' | 'backups' | 'server-email' | 'database' | 'instance-admin' | 'instance-token' | 'agent-access' | 'admin-token' | 'admin-role' | 'sessions'
+export type StepUpAction = 'restore' | 'download' | 'two-factor' | 'email' | 'password' | 'site-address' | 'sign-in-methods' | 'backups' | 'server-email' | 'database' | 'instance-admin' | 'instance-token' | 'agent-access' | 'admin-token' | 'admin-role' | 'sessions' | 'server-update'
 export const stepUpKey = ['step-up'] as const
 
 /**
@@ -45,7 +45,7 @@ export const stepUpKey = ['step-up'] as const
  * (details.always), and useStepUpRetry passes that on. 'email' is your own or another account's address; the server's
  * email screens pass `always: false` from the server's answer.
  */
-const ALWAYS_ASKS: ReadonlySet<StepUpAction> = new Set<StepUpAction>(['restore', 'download', 'two-factor', 'email', 'password', 'sign-in-methods', 'instance-admin', 'instance-token', 'agent-access', 'sessions'])
+const ALWAYS_ASKS: ReadonlySet<StepUpAction> = new Set<StepUpAction>(['restore', 'download', 'two-factor', 'email', 'password', 'sign-in-methods', 'instance-admin', 'instance-token', 'agent-access', 'sessions', 'server-update'])
 export const alwaysAsks = (action: StepUpAction) => ALWAYS_ASKS.has(action)
 
 /** "3:45 PM" today, "Dec 2, 3:45 PM" another day. */

@@ -23,6 +23,8 @@ export interface PdfText {
   pages: number
   /** The text stopped at maxChars. */
   truncated: boolean
+  /** TES-763: the text of each page read, in order (an empty string for a page without text); one entry when the file had no page tree. */
+  pageTexts: string[]
 }
 
 interface Obj { dict: string; body: string; data?: Buffer | null; raw?: { start: number; end: number; filter: string } }
@@ -36,11 +38,13 @@ export function pdfText(buf: Uint8Array, o: { maxChars?: number } = {}): PdfText
   if (/\/Encrypt\s+\d+\s+\d+\s+R/.test(src) || /\/Encrypt\s*<</.test(src)) return null
   const doc = new PdfObjects(all, src)
   const out: string[] = []
+  const pageTexts: string[] = []
   let size = 0, truncated = false, pages = 0
-  const add = (t: string) => {
-    if (truncated) return
-    if (size + t.length > maxChars) { out.push(t.slice(0, maxChars - size)); size = maxChars; truncated = true; return }
+  const add = (t: string): string => {
+    if (truncated) return ''
+    if (size + t.length > maxChars) { const cut = t.slice(0, maxChars - size); out.push(cut); size = maxChars; truncated = true; return cut }
     out.push(t); size += t.length
+    return t
   }
   const pageList = doc.pages()
   if (pageList.length) {
@@ -49,7 +53,7 @@ export function pdfText(buf: Uint8Array, o: { maxChars?: number } = {}): PdfText
       pages++
       const fonts = doc.fontsOf(p)
       const text = showText(doc.contentsOf(p), fonts).trim()
-      if (text) add(`${pages > 1 && size ? '\n\n' : ''}${text}`)
+      pageTexts.push(text ? add(`${pages > 1 && size ? '\n\n' : ''}${text}`).trim() : '')
     }
   } else {
     // No page tree found (a damaged file): every content-like stream, with every font map known.
@@ -68,7 +72,9 @@ export function pdfText(buf: Uint8Array, o: { maxChars?: number } = {}): PdfText
   // Mostly control or replacement characters: the fonts' codes did not decode to text.
   const bad = (letters.match(/[\u0000-\u001f�-]/g) ?? []).length
   if (bad / letters.length > 0.3) return null
-  return { text, pages: pages || 1, truncated }
+  // Without a page tree the whole text is one page.
+  const perPage = pageList.length ? pageTexts.map((t) => t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')) : [text]
+  return { text, pages: pages || 1, truncated, pageTexts: perPage }
 }
 
 /** The objects of a PDF by number (the last definition wins, as in incremental updates), read lazily. */

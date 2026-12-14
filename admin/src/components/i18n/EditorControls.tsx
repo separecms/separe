@@ -16,7 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { isPrivateDocument } from '@/lib/forms' // WS-I; TES-455
+import { isPrivateDocument, isPrivateType } from '@/lib/forms' // WS-I; TES-455
 import { translatePage } from '@/components/tree/translate' // TES-412
 import { toastError } from '@/lib/toast'
 
@@ -31,8 +31,26 @@ export const stateLabel = (state: string) => STATE_STYLE[state]?.label ?? state
 
 type Props = { typeDef: TypeDef; id: string; doc: Record<string, any>; canWrite: boolean; onField: (name: string, v: unknown) => void }
 
-/** The editor header shows the sites picker for this type (site-scoped, not per site, and the project has sites). */
-export const hasSitesPicker = (typeDef: TypeDef, sites: unknown[]) => isSiteScoped(typeDef) && !isPerSite(typeDef) && sites.length > 0
+/** Names of the types with a URL: a permalink pattern of the project or of one of its sites (the SEO plugin's rule). */
+function routedTypes(settings: unknown): Set<string> {
+  const out = new Set<string>()
+  const add = (pl: unknown) => { if (pl && typeof pl === 'object') for (const [k, v] of Object.entries(pl)) if (v) out.add(k) }
+  const st = settings as { i18n?: { permalinks?: unknown }; sites?: { i18n?: { permalinks?: unknown } }[] } | null | undefined
+  add(st?.i18n?.permalinks)
+  for (const site of Array.isArray(st?.sites) ? st.sites : []) add(site?.i18n?.permalinks)
+  return out
+}
+/**
+ * TES-826: the sites picker (the globe) is for website content. Not for a private type (form submissions, the team's
+ * handbook) and, in a project that gives its types URLs (Settings › Languages & URLs), not for a type without one.
+ */
+const websiteType = (typeDef: TypeDef, settings: unknown) => {
+  if (isPrivateType(typeDef)) return false
+  const routed = routedTypes(settings)
+  return routed.size === 0 || routed.has(typeDef.name)
+}
+/** The editor header shows the sites picker for this type (site-scoped, not per site, website content, and the project has sites). */
+export const hasSitesPicker = (typeDef: TypeDef, sites: unknown[], settings: unknown) => isSiteScoped(typeDef) && !isPerSite(typeDef) && sites.length > 0 && websiteType(typeDef, settings)
 /** Which sites show the document, as the picker names them ("All sites", "No site", or their names). */
 export function sitesLabel(doc: Record<string, any>, sites: { id: string; name: string }[]): string {
   const value: string[] = Array.isArray(doc._sites) ? doc._sites : []
@@ -45,8 +63,9 @@ export function sitesLabel(doc: Record<string, any>, sites: { id: string; name: 
  * the popover's anchor).
  */
 export function DocumentSiteLangControls({ parts = 'all', sites, ...props }: Props & { parts?: 'all' | 'lang' | 'sites'; sites?: { open: boolean; onOpenChange: (o: boolean) => void } }) {
+  const p = useProject()
   return <>
-    {parts !== 'lang' && isSiteScoped(props.typeDef) && !isPerSite(props.typeDef) && <SitesPicker {...props} open={sites?.open} onOpenChange={sites?.onOpenChange} />}
+    {parts !== 'lang' && hasSitesPicker(props.typeDef, p.sites, p.project.settings) && <SitesPicker {...props} open={sites?.open} onOpenChange={sites?.onOpenChange} />}
     {parts !== 'sites' && isDocI18n(props.typeDef) && <TranslationsMenu {...props} />}
   </>
 }

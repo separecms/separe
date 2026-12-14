@@ -43,6 +43,7 @@ export const NOTIFICATION_KINDS: NotificationKind[] = [
   { id: 'organizations.quota', label: 'Organization quotas', description: 'Storage or API requests of an organization you administer near the limit', audience: 'organization' },
   { id: 'server.alerts', label: 'Server alerts', description: 'A failed server backup, a disk almost full, a certificate about to expire, the site address no longer pointing at the server', audience: 'instance' },
   { id: 'server.security', label: 'Security releases', description: 'A new Separe release fixes security issues', audience: 'instance' },
+  { id: 'server.updates', label: 'Server updates', description: 'An update started from the Studio or by an agent finished, was rolled back or failed', audience: 'instance' }, // TES-775
 ]
 const KNOWN = new Set(NOTIFICATION_KINDS.map((k) => k.id))
 

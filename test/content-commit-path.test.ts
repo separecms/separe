@@ -45,9 +45,9 @@ const owner = (): Ctx => ({ project: project(), ds: ds(), access: app.identity.a
 // ------------------------------------------------------------------------------------------------ instrumentation
 
 /** The listeners as the app registered them, in the order `listeners` gives. */
-const LISTENERS = ['routes', 'webhooks', 'asset-webhooks', 'search', 'ai-run-writes', 'activity', 'image-hashes', 'live', 'comments', 'notes', 'ai-goals', 'plugins', 'releases', 'analytics', 'agent', 'translation', 'preview-links', 'cdn-purge', 'feeds-websub']
+const LISTENERS = ['routes', 'webhooks', 'asset-webhooks', 'search', 'ai-run-writes', 'activity', 'image-hashes', 'live', 'comments', 'notes', 'passages', 'ai-goals', 'plugins', 'releases', 'analytics', 'agent', 'translation', 'preview-links', 'cdn-purge', 'feeds-websub']
 /** The listeners of every write (drafts included) after the commit; the others hear published changes only. */
-const EVERY_WRITE = ['activity', 'image-hashes', 'live', 'comments', 'notes', 'ai-goals', 'plugins', 'releases', 'analytics', 'agent', 'translation', 'preview-links'] // TES-561: preview links end with their deleted document; TES-773: standing goals mark the goals that listen to a publish or an upload
+const EVERY_WRITE = ['activity', 'image-hashes', 'live', 'comments', 'notes', 'passages', 'ai-goals', 'plugins', 'releases', 'analytics', 'agent', 'translation', 'preview-links'] // TES-763: passages (src/knowledge/passages.ts) after notes; TES-561: preview links end with their deleted document; TES-773: standing goals mark the goals that listen to a publish or an upload
 /** TES-432: every listener that hears every write: the search index (inside the transaction), then EVERY_WRITE. */
 const EVERY_COMMIT = ['routes', 'asset-webhooks', 'search', 'ai-run-writes', ...EVERY_WRITE] // TES-544: asset webhooks hear every write (inside the transaction); TES-551 (M2): an AI run's writes; TES-570: the route index follows every write
 
@@ -245,14 +245,14 @@ test('forms and Submissions', async () => {
 
 // ------------------------------------------------------------------------------------------------ quiet paths, failures
 
-test('an import without notify is stored and announced to nobody but the route and search indexes', async () => {
+test('an import without notify is stored and announced to nobody but the route and search indexes and the passages', async () => {
   const docs = [...raw().values(), { _id: 'quiet1', _type: 'post', title: 'Quiet' } as unknown as Doc]
   const r = await during(() => { replaceDataset(app, project(), ds(), docs, { author: 'test', kind: 'import' }) })
   assert.equal(raw().get('quiet1')?.title, 'Quiet')
   // TES-432: the search index is data derived inside the server (CommitListener.quiet); nothing leaves the server.
-  // TES-570: so is the route index.
-  assert.deepEqual(r.commits.map((c) => c.by), [['routes', 'search']])
-  assert.deepEqual(r.trace.filter((x) => LISTENERS.includes(x)), ['routes', 'search'])
+  // TES-570: so is the route index. TES-763: and the passages.
+  assert.deepEqual(r.commits.map((c) => c.by), [['routes', 'search', 'passages']])
+  assert.deepEqual(r.trace.filter((x) => LISTENERS.includes(x)), ['routes', 'search', 'passages'])
 })
 
 test('a throw inside the transaction rolls the write back; a throw after the commit is logged and nothing else', async (t) => {

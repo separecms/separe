@@ -85,6 +85,7 @@ export const CHECKS = {
   network: { title: 'Network exposure', area: 'network', docs: `${GUIDE}#network-and-version`, why: 'A server reached around its proxy, or one that does not see real client addresses, weakens rate limits and the firewall.' },
   geoip: { title: 'Country database', area: 'network', docs: 'docs/self-hosting/deployment.md#country-database', why: 'An old country database puts addresses that moved in the wrong country.' },
   version: { title: 'Version', area: 'version', docs: 'docs/self-hosting/deployment.md#upgrading', why: 'New releases bring fixes; install security fixes soon.' },
+  updater: { title: 'Updater', area: 'version', docs: 'docs/self-hosting/updater.md', why: 'Update in Server admin › Updates works only while the updater answers; the upgrade command on the server works without it.' }, // TES-775
 } satisfies Record<string, CheckInfo>
 export type CheckId = keyof typeof CHECKS
 /** Every check id, in the order they run. */
@@ -123,7 +124,7 @@ function screensOf(c: CheckResult): Pick<CheckResult, 'screen' | 'links' | 'call
         : { screen: { label: backupsScreenLabel(ids.length), path: '/instance/backups/projects' }, links: ids.slice(0, 12).map((id) => ({ label: names[id] ?? id, path: `${p(id)}/settings/data/backups` })) }
     }
     case 'server_backups': return { screen: /schedule|media|copy/i.test(c.message) ? { label: 'Server admin › Backups › Settings', path: '/instance/backups/settings' } : { label: 'Server admin › Backups', path: '/instance/backups/server' } }
-    case 'version': return { screen: { label: 'Server admin › Updates', path: '/instance/updates' } }
+    case 'version': case 'updater': return { screen: { label: 'Server admin › Updates', path: '/instance/updates' } }
     case 'email': return { screen: { label: 'Server admin › Email', path: '/instance/email' } }
     case 'project_email': {
       const list = (Array.isArray(d.projects) ? d.projects : []) as { id?: string; name?: string; mode?: string; ok?: boolean }[]

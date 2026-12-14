@@ -49,6 +49,7 @@ import { seedComments } from './seed/comments.ts' // feat/comment-attachments
 import { seedNotes } from './seed/notes.ts' // TES-586
 import { seedDiscussions } from './seed/discussions.ts' // TES-585
 import { seedPreviewLinks } from './seed/preview-links.ts' // TES-561
+import { seedKnowledge } from './seed/knowledge.ts' // TES-763
 import { seedHandbook } from './seed/handbook.ts' // 0.54 (TES-443): the Notion-style editorial handbook
 import { seedDemoViews } from './seed/views.ts' // C14, TES-522: the posts' table, gallery and list views
 import { seedDemoDashboard } from './seed/dashboard.ts' // TES-640, TES-725: the project dashboard, defined in code
@@ -571,10 +572,7 @@ export const DEMO_STRUCTURE: Structure = {
     { kind: 'type', type: 'policy', title: 'Policies', icon: 'scale' },
     // TES-559: press releases, one under embargo (the Embargoed badge shows here).
     { kind: 'type', type: 'pressRelease', title: 'Press releases', icon: 'megaphone' },
-    // Form submissions are read and triaged in Submissions; they also have a place in Content, so
-    // "Open in editor" from Submissions lands under its parent. Every form type is private (the lock shows here).
-    { kind: 'group', id: 'forms', title: 'Form submissions', icon: 'inbox', children: DEMO_FORM_TYPES.map((t) =>
-      ({ kind: 'type' as const, type: t.name, title: t.title ?? t.name, icon: (t as { icon?: string }).icon ?? 'inbox', ordering: [{ field: '_createdAt', direction: 'desc' as const }] })) },
+    // TES-826: form submissions live in Submissions (sidebar), not in Content.
     { kind: 'divider' },
     { kind: 'link', title: 'Web', url: 'http://localhost:3000', icon: 'globe' },
   ],
@@ -1216,6 +1214,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // 0.43 (TES-379), 0.54 (TES-443): the Notion-style editorial handbook (a private type in production), the assistant's
   // knowledge source (src/cli/seed/handbook.ts). After the showcase: its owners and person properties name the team.
   if (showcase) await seedHandbook(app, { ctx, owner, people: showcase.people, pdf: demoPdf })
+  // TES-763: the knowledge base "Editorial knowledge" over the handbook, with hand-written entries (src/cli/seed/knowledge.ts).
+  if (showcase && moduleEnabled(app, 'knowledge', project.id)) seedKnowledge(app, ctx)
   // TES-521, feat/comment-attachments: comment threads on handbook pages, posts and the home page (src/cli/seed/comments.ts).
   if (showcase && moduleEnabled(app, 'comments', project.id)) await seedComments(app, { ctx, owner, people: showcase.people, agentToken: agentTok, pdf: demoPdf })
   // TES-586: notebooks and notes of the demo team (src/cli/seed/notes.ts), with a discussion, subscribers and a reminder.

@@ -44,6 +44,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PATCH /v1/projects/:pid/datasets/:name',
   'PATCH /v1/projects/:pid/discussions/:id',
   'PATCH /v1/projects/:pid/preview-links/settings',
+  'PUT /v1/projects/:pid/knowledge', // TES-763
   'PATCH /v1/projects/:pid/discussions/posts/:postId',
   'PATCH /v1/projects/:pid/email',
   'PATCH /v1/projects/:pid/feeds',
@@ -90,6 +91,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'POST /v1/instance/invitations',
   'POST /v1/instance/plugins/:name/install',
   'POST /v1/instance/plugins/:name/uninstall',
+  'POST /v1/instance/updates/start', // TES-775: dryRun checks the release with the updater
   'POST /v1/organizations/:oid/ai/agent-templates',
   'POST /v1/organizations/:oid/ai/instructions',
   'POST /v1/organizations/:oid/ai/instructions/:id/restore',

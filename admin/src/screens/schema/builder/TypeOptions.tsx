@@ -10,7 +10,7 @@
 import { Fragment, useId, useState, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import {
-  bylineOf, bylinePatch, commentsOf, commentsPatch, correctionsLogOf, correctionsLogPatch, mentionsOf, mentionsPatch, syncedBlocksOf, syncedBlocksPatch, linkedViewsOf, linkedViewsPatch, datesOf, datesPatch, embargoOf, embargoPatch, featuredOf, featuredPatch, fieldChoices, includePatch, includesOf, orderingPatch, orderingsOf, pagesPatch, previewOf, previewPatch, schedulePatch, treePatch, typeTraits,
+  bylineOf, bylinePatch, commentsOf, commentsPatch, correctionsLogOf, correctionsLogPatch, mentionsOf, mentionsPatch, syncedBlocksOf, syncedBlocksPatch, linkedViewsOf, linkedViewsPatch, datesOf, datesPatch, embargoOf, embargoPatch, featuredOf, featuredPatch, fieldChoices, includePatch, includesOf, orderingPatch, orderingsOf, pagesPatch, previewOf, previewPatch, schedulePatch, studioCreateOf, studioCreatePatch, treePatch, typeTraits,
   type BuilderContext, type Draft, type Json,
 } from '@separecms/type-editor'
 import { Button } from '@/components/ui/button'
@@ -51,6 +51,7 @@ export function optionSections(t: Json): { id: string; title: string }[] {
     !traits.singleton && !traits.taxonomy && { id: 'orderings', title: 'Sorting' },
     plain && { id: 'publishing', title: 'Publishing' },
     { id: 'visibility', title: 'Who can read it' },
+    traits.form && { id: 'submissions', title: 'Submissions' }, // TES-826
     plain && { id: 'featured', title: 'Featured image' },
     plain && !traits.singleton && { id: 'pages', title: 'Page layout' },
     !traits.form && { id: 'comments', title: 'Comments' }, // TES-521 (shown after Page layout)
@@ -389,6 +390,15 @@ export function TypeOptions({ draft, ctx, readOnly, multiLocale, update, addOpti
             </>
           )}
       </SettingsSection>
+
+      {traits.form && (
+        <SettingsSection id="submissions" title="Submissions" hint="Submissions arrive through the website's form. Someone who calls or visits can be added by hand too."
+          state={studioCreateOf(t) ? 'Admins can add them by hand' : 'Only from the form'}>
+          {readOnly ? <Facts items={[['Project admins can add a submission by hand', yesNo(studioCreateOf(t))]]} /> : (
+            <Toggle label="Project admins can add a submission by hand" hint="Shows New in Submissions for project admins; nobody else sees it. Off: submissions come only from the form." checked={studioCreateOf(t)} onChange={(v) => update(studioCreatePatch(t, v))} />
+          )}
+        </SettingsSection>
+      )}
 
       {has.has('featured') && (
         <SettingsSection id="featured" title="Featured image" hint="The document's presentation image: lists, references and the share image for social networks."

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Emails reference
@@ -141,6 +141,7 @@ The kinds:
 - `webhooks.failing`: people who administer a project (owners and admins, organization administrators, instance admins). A webhook has failed for 24 hours.
 - `server.alerts`: instance admins only. A failed server backup, a disk almost full, the site's certificate about to expire, the site address no longer pointing at the server.
 - `server.security`: instance admins only. A newer Separe release fixes security issues.
+- `server.updates`: instance admins only. An update through the [updater](../self-hosting/updater.md) finished: updated, rolled back, stopped before it changed anything, or failed.
 - `comments.mention`: someone mentions you in a comment ([Comments](../guides/comments.md)).
 - `comments.reply`: someone replies in a comment thread you wrote in.
 - `content.mention`: someone mentions you in the text of a page ([Mentions of people](../guides/notion-style-pages/connected-pages.md#mentions-of-people)).
@@ -408,6 +409,15 @@ Source `system`, logged in Server admin › Email. Sent through the server's tra
 - **Link:** Server admin › Updates.
 - **Opt-out:** `server.security`.
 - **Deduplication:** once per release (`notice:security:<version>`, kept in the database); a release whose email could not be logged is tried again on the next check.
+
+#### Server update
+
+- **Trigger:** an update through the [updater](../self-hosting/updater.md) finished (started in Server admin › Updates, or by an agent's `start_update` that a person approved). The first server process that reads the finished job records it (activity `instance.update_finished`) and sends this email, within a minute.
+- **Recipients:** every active instance admin.
+- **Template:** `serverUpdateEmail`, tag `server.updates`. Subject: `Separe was updated to <version> · <host>`, `The update to Separe <version> was rolled back · <host>`, `… did not start` or `… failed`. The body has the updater's message.
+- **Link:** Server admin › Updates.
+- **Opt-out:** `server.updates`.
+- **Deduplication:** once per update (`updater:recorded:<job>`, kept in the database). Updates older than a week are not mailed.
 
 #### Certificate expires soon
 

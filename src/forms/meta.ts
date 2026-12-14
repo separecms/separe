@@ -68,6 +68,8 @@ function checkForm(t: TypeDef, p: string, issues: MetaIssue[], byName: Map<strin
     else if (!FORM_KEYS.has(k)) issues.push({ path: `${fp}.${k}`, message: `Unknown form option "${k}" (schema keys: ${FORM_SCHEMA_KEYS.join(', ')})` })
   }
   if (typeof f.enabled !== 'boolean') issues.push({ path: `${fp}.enabled`, message: 'form.enabled must be true or false' })
+  // TES-826: project admins may add submissions by hand in the Studio.
+  if (f.studioCreate !== undefined && typeof f.studioCreate !== 'boolean') issues.push({ path: `${fp}.studioCreate`, message: 'form.studioCreate must be true or false (true: project admins can add a submission by hand in the Studio)' })
   if (t.type !== 'document') issues.push({ path: fp, message: 'Only document types can receive forms' })
   if (t.visibility !== 'private') issues.push({ path: `${p}.visibility`, message: 'Form types must be private: set "visibility": "private" (submissions are personal data)' })
   if (t.singleton) issues.push({ path: `${p}.singleton`, message: 'Form types cannot be singletons' })

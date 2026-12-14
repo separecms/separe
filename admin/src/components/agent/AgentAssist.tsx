@@ -31,6 +31,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ActionError, copy, EmptyState, Kbd, modKey } from '@/components/app/common'
 import { cn } from '@/lib/utils'
+import { isFormType } from '@/lib/forms' // TES-826
 
 type Req = Omit<AgentActionRequest, 'documentId' | 'dryRun'>
 /** What the review dialog shows, from a core agent action or a plugin's proposal. */
@@ -109,10 +110,13 @@ const SHORTEN = 'Make it about half as long. Keep the key information.'
  */
 type ProviderProps = { id: string; typeDef: TypeDef; locale: string; readOnly: boolean; flush: () => Promise<boolean>; onApplied: () => void | Promise<void>; openPanel?: (key: string) => void; children: ReactNode }
 
-/** 0.54: while the AI module is off there is no ✨ at all (no field buttons, no document menu, no status request). */
+/**
+ * 0.54: while the AI module is off there is no ✨ at all (no field buttons, no document menu, no status request).
+ * TES-826: nor on a form submission: it holds a visitor's personal data.
+ */
 export function AgentAssistProvider(props: ProviderProps) {
   const p = useProject()
-  return p.moduleOn('ai') ? <AgentAssistProviderOn {...props} /> : <>{props.children}</>
+  return p.moduleOn('ai') && !isFormType(props.typeDef) ? <AgentAssistProviderOn {...props} /> : <>{props.children}</>
 }
 
 function AgentAssistProviderOn({ id, typeDef, locale, readOnly, flush, onApplied, openPanel, children }: ProviderProps) {

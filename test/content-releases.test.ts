@@ -379,6 +379,30 @@ test('TES-291: bulk add to a release: one call, one transaction, all or nothing;
   assert.ok(t && t.annotations.readOnlyHint === false && t.annotations.destructiveHint === false)
 })
 
+test('TES-827: Add documents on the release page: version.create by id for several documents, one request; denials', async () => {
+  const A = `${api}/data/actions/production`
+  const id = (await call('POST', A, { token: writer, body: { actions: [{ actionType: 'sanity.action.release.create', metadata: { title: 'From the page' } }] } })).json.releases[0].id
+  // A draft-only document and a published one with a draft over it; the Studio sends ids only.
+  assert.equal((await act([{ actionType: 'sanity.action.document.create', publishedId: 'page-draft', attributes: { _type: 'post', title: 'Only a draft' } },
+    { actionType: 'sanity.action.document.edit', publishedId: 'p3', draftId: 'drafts.p3', patch: { set: { title: 'Third, edited' } } }])).status, 200)
+  const add = (ids: string[], token = writer) => call('POST', A, { token, body: { actions: ids.map((d) => ({ actionType: 'sanity.action.document.version.create', publishedId: d, versionId: `versions.${id}.${d}` })) } })
+  const ok = await add(['page-draft', 'p3', 'p1'])
+  assert.equal(ok.status, 200, JSON.stringify(ok.json))
+  assert.deepEqual([ok.json.releases[0].added, ok.json.releases[0].release.documentCount], [3, 3])
+  // Each version starts from the draft (the published document when there is none); the draft is not changed.
+  assert.equal((await q('*[_id == "page-draft"][0].title', `release:${id}`, reader)).json.result, 'Only a draft')
+  assert.equal((await q('*[_id == "p3"][0].title', `release:${id}`, reader)).json.result, 'Third, edited')
+  assert.equal((await q('*[_id == "drafts.p3"][0].title', 'raw', reader)).json.result, 'Third, edited')
+  // Denials: read-only token; a type-scoped token (authors only) with a post among its documents writes nothing.
+  assert.equal((await add(['p4-none'], reader)).status, 403)
+  await act([{ actionType: 'sanity.action.document.create', publishedId: 'page-author', attributes: { _type: 'author', name: 'Page author' } }])
+  const scoped = (await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'password1234', label: 'page-authors', permissions: ['content:read', 'content:write'], types: { read: ['*'], write: ['author'] } } })).json.secret
+  const denied = await add(['page-author', 'p1'], scoped)
+  assert.equal(denied.status, 403)
+  assert.equal(denied.json.error.code, 'type_not_allowed')
+  assert.equal((await call('GET', `${api}/releases/production/${id}`, { token: reader })).json.documents.length, 3, 'the author was not added either')
+})
+
 test('SDK: client.releases and perspective stacks', async () => {
   const { createClient } = await import('../sdk/index.js')
   const client = createClient({ apiHost: 'http://cms.test', projectId: pid, dataset: 'production', token: publisher, apiVersion: '2026-11-01',

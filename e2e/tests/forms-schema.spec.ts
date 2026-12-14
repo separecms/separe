@@ -19,7 +19,7 @@ test('schema: the Forms section and a code-defined form card; settings are edita
   // Endpoint and embed code.
   await expect(card.getByText(`/p/${PID}/v1/forms/production/metrologyOrder`).first()).toBeVisible()
   await expect(card.getByRole('tab', { name: 'Next.js' })).toBeVisible()
-  if ((page.viewportSize()?.width ?? 1440) >= 768) await expect(page.getByRole('complementary', { name: 'Types' }).getByRole('button', { name: /Form submissions/ })).toBeVisible()
+  if ((page.viewportSize()?.width ?? 1440) >= 768) await expect(page.getByRole('complementary', { name: 'Types' }).getByRole('button', { name: /Other types/ })).toBeVisible() // TES-826: the forms are not in the Content structure
   expect(await overflowX(page)).toBeLessThanOrEqual(1)
 
   // Settings are not code: notifications and websites change here.

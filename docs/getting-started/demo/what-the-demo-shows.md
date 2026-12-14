@@ -66,6 +66,12 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
     - The page *Templates* explains how to use them. **Templates…** in the menu edits them; a template opens with a **Template** bar.
     - **Automations** has *Weekly editorial notes*, off: every Monday at 08:30 (Europe/Bratislava) it would make meeting notes under *Meeting notes* (`content.from_template`).
   - **Drafts:** *Buddy system* and *Writing for translation* are new pages that are not published yet. *Technical SEO checks* and *Publishing schedule* have unpublished changes by Sam and Mira.
+- **Knowledge base:** *Editorial knowledge*, built from the handbook (`_type == "handbook"`), in **Knowledge** under **Work** ([Knowledge bases](../../guides/knowledge.md#try-it-in-the-demo)):
+  - six hand-written entries in a tree: *Writing* with *Voice and tone* and *Numbers, dates and units*, *Images* with *Alt text*, and *Publishing*;
+  - core and peripheral entries, each with a summary, critical facts and citations of the handbook passages it states;
+  - *Alt text* cites an older revision of its handbook page, so it shows **Source changed**.
+
+  Agents read its outline with `get_knowledge_outline`, and the assistant gets the outline in its prompt.
 - **Connected pages:** mentions, links to documents, backlinks and two-way relations ([Connected pages](../../guides/notion-style-pages/connected-pages.md#connected-pages)):
   - **Mentions:** *Onboarding* mentions the page *Meeting notes* and the author *Mira Novak*. The post *Connect an AI agent* mentions the post *Hello world* and the author *Sam Okafor*, and the website links both.
   - **Links to documents:** the pages of the handbook link each other with links to documents, none of them a URL. The guide's *Getting started* links *Your account*, *Your first page* and one block: the heading *Two-factor authentication*.
@@ -116,9 +122,10 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
 
   The Studio shows it read-only, with a **Managed in code** notice. **Edit in the Studio** on the notice hands it to live editing, and then **Edit dashboard** rearranges it ([Arrange the project dashboard](../../guides/dashboards.md#arrange-the-project-dashboard)); `separe schema deploy --takeover` in the Next.js example hands it back. Sign in as an editor and the technical widgets are gone, and so is the notice. **All organizations** shows the instance dashboard to the superadmin: server health, backups, disk and storage, and updates ([Dashboards](../../guides/dashboards.md)).
 - **Drafts:** *Connect an AI agent* has an unpublished change to its excerpt ([Drafts and publishing](../../guides/drafts-and-publishing.md)).
-- **Releases:** **Releases** has two:
+- **Releases:** **Releases** has three:
   - *Winter edition*: a new post, a new hero on the Journal's front page and a changed excerpt, scheduled two weeks after the demo was created, at 09:00 Bratislava time. Its **Summary** says what it adds and changes; with AI set up, **Draft again with AI** drafts a new one ([Release summary](../../guides/releases.md#release-summary));
-  - *Services rewrite*: open, without a date, with new copy for *Web design*.
+  - *Services rewrite*: open, without a date, with new copy for *Web design*. Open it and choose **Add documents** to put more pages into it ([In the Studio](../../guides/releases.md#in-the-studio)).
+  - *Year in review*: the Journal's look back at the year, planned for three weeks after the demo was created but not scheduled yet (it shows on the **Calendar** too).
 - **Preview links:** four [preview links](../../guides/preview-links.md), in **Settings › Preview links** (choose **All links** to see the ended ones):
   - the draft post *Edit in two passes*, shared by Mira with a freelance copy editor for a week;
   - the release *Services rewrite*, shared with a client for two weeks;
@@ -251,7 +258,7 @@ Seven website forms, defined in code with `defineForm` ([Forms](../../guides/for
 The 45 submissions arrived over the last five weeks, from the pages and sites the forms are on. Every form has submissions in every status, one or two of them spam:
 
 - **Contact requests** (`contact`): 8. Name, email, phone and message, under three headings on three pages (*Get in touch* on `/contact`, *Write to the editors* on the Journal, *How did we do?* on `/survey`).
-- **Consultation requests** (`consultation`): 5, with its own statuses (New, Scheduled, Done, Spam). A topic, a preferred date and a brief: *Tatra Outdoor* attached a PDF.
+- **Consultation requests** (`consultation`): 5, with its own statuses (New, Scheduled, Done, Spam). A topic, a preferred date and a brief: *Tatra Outdoor* attached a PDF. A booking taken by phone can be added by hand (`studioCreate: true`): the project owner has **+** in its header ([Add a submission by hand](../../guides/forms/submissions.md#add-a-submission-by-hand)).
 - **Metrology orders** (`metrologyOrder`): 4. Company, instrument, quantity (1 to 500) and pickup date.
 - **Newsletter signups** (`newsletter`): 8, from both sites. An email, an optional first name, the topics (a multi-select) and how often. The notification email leaves out the data.
 - **Job applications** (`jobApplication`): 6, from *About › Careers › Open positions*. The position, a portfolio link, the earliest start, a cover letter and a CV. Two carry a PDF (private, PDF only, up to 5 MB). Kept for 180 days.
