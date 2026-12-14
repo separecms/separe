@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Search
@@ -21,6 +21,7 @@ There is nothing to install. On SQLite the index is FTS5. On Postgres it is the 
 - [Filters and facets](#filters-and-facets)
 - [Date ranges](#date-ranges)
 - [Highlights](#highlights)
+- [Passages](#passages)
 - [Drafts and published documents](#drafts-and-published-documents)
 - [Who sees what](#who-sees-what)
 - [Every project at once](#every-project-at-once)
@@ -225,6 +226,14 @@ A bound that is not a date, an end before the start, `dateFrom` without `dateFie
 ## Highlights
 
 Each hit has up to three `highlights`: the field (`path`, the top-level field name) and a `snippet` of about 160 characters around the first match. The snippet is HTML escaped, with the matched words in `<mark>…</mark>`. Insert it as HTML, or split it with `highlightParts` from `separe/search`.
+
+## Passages
+
+`passages: true` adds each hit's `passage`: the piece of its text that matched best, about 1,200 characters, with its key, field, heading trail and the document's revision. Cite a hit by its id, `passage.rev` and `passage.key` ([Knowledge bases: passages and citations](knowledge.md#passages-and-citations)).
+
+```bash
+curl "$SEPARE/p/$PROJECT/v1/search/production?q=alt+text&passages=true"
+```
 
 ## Drafts and published documents
 

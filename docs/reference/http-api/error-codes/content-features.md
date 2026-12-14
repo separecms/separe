@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-14
 ---
 
-# Error codes: taxonomies, the calendar, corrections, feeds, templates and preview links
+# Error codes: taxonomies, the calendar, corrections, feeds, templates, preview links and knowledge
 
-The error codes of taxonomies, the publishing calendar, corrections, feeds, templates and preview links.
+The error codes of taxonomies, the publishing calendar, corrections, feeds, templates, preview links, knowledge bases and passages.
 
 Every code, with the page it is on, is listed on [Error codes](../error-codes.md). Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../../http-api.md) page.
 
@@ -16,6 +16,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 - [Feed error codes](#feed-error-codes)
 - [Template error codes](#template-error-codes)
 - [Preview link error codes](#preview-link-error-codes)
+- [Knowledge error codes](#knowledge-error-codes)
 
 ## Taxonomy error codes
 
@@ -98,3 +99,16 @@ A write that tries to change `_template` succeeds with the warning `template_unc
 - **`400 invalid_preview_link_settings`**: a setting that is not a whole number from 1 to 365 (or not `true` or `false` for `releases`), an unknown setting, or a default expiry longer than the maximum.
 
 The public page answers with HTML, not with these codes ([GET `/preview/:token`](../documents.md#preview-links)).
+
+## Knowledge error codes
+
+[Passages and file text](../querying.md#passages-and-file-text) and [Knowledge bases](../querying.md#knowledge-bases) list the routes.
+
+- **`400 invalid_knowledge_settings`**: knowledge settings that do not describe bases. `details.field` names the field, such as `bases[0].dataset`.
+  - An unknown key, a base without a name, a name over 80 characters, an id that is not lower case letters, digits and dashes, or a purpose over 1,000.
+  - An unknown dataset, or two bases with one dataset or one id.
+  - A source filter that is not a GROQ condition, or one over 1,000 characters.
+  - More than 10 bases, or more than 20 sources in one.
+- **`404 knowledge_base_not_found`**: no base with this id, or none for the dataset. `GET /v1/projects/:projectId/knowledge` lists them.
+- **`404 knowledge_entry_not_found`**: no entry with this id or path in the base, or one the caller may not read. The outline lists the paths.
+- **`404 passage_not_found`**: the document or file has no passage with this key, usually because its text changed since the citation. Read its passages again without `key`.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Separe documentation
@@ -78,6 +78,7 @@ The same pages are in three more places:
 | [Notion-style pages: templates](guides/notion-style-pages/templates.md) | Page templates, placeholders, default and repeating templates. |
 | [Notion-style pages: database views](guides/notion-style-pages/database-views.md) | Table, board, list, gallery, calendar, timeline, map, chart and record views, linked views, over HTTP and MCP. |
 | [Notion-style pages: the Studio tour](guides/notion-style-pages/studio.md) | The page editor, the page sidebar, views, the editable table and boards. |
+| [Knowledge bases (the knowledge module)](guides/knowledge.md) | Compiled knowledge for agents: entries per topic, the outline agents read first, freshness, passages and citations, the text of uploaded files. |
 | [Knowledge base](guides/knowledge-base.md) | Nested pages with the `tree` option, often private: the Studio's tree view, GROQ, the assistant and the MCP tools for reading the tree. |
 | [Social embeds](guides/social-embeds.md) | Social posts (X, Instagram, Facebook, TikTok, Threads, Bluesky, LinkedIn, Pinterest, Reddit, Mastodon) in `embed` fields: stored snapshots, privacy-friendly cards, load-on-click consent, the Meta app token. |
 | [Forms](guides/forms.md) | Website forms with `defineForm`, validation in the browser, write-only tokens, spam protection, forms set up by an agent from examples. |

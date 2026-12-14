@@ -92,6 +92,7 @@ export const TOOL_HELP: Record<string, string> = {
   releases: 'guides/releases.md', // TES-010
   calendar: 'guides/calendar.md', // TES-501
   notes: 'guides/notes.md', // TES-586
+  knowledge: 'guides/knowledge.md', // TES-763
   presentation: 'guides/visual-editing.md', // TES-009
   automations: 'guides/automations.md', // TES-281
   analytics: 'self-hosting/analytics.md', // 0.32 (TES-362): was Settings › Traffic
