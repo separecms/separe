@@ -1,12 +1,14 @@
 // TES-772: the short report of an AI run at the top of its page, from the server (GET …/ai/runs/:id report; no model
 // call): how it ended in one line, then what it changed (the documents, linked), what waits for you (proposals and held
 // calls in Tasks, delegated runs still working) and what failed (a click on a failed step scrolls to it in the
-// timeline). While the run works, the live bar beside it says what it is doing, for how long and at what cost, and
+// timeline; a call the assistant held in a chat links back to that conversation, TES-839). While the run works, the live bar beside it says what it is doing, for how long and at what cost, and
 // holds its controls (open Tasks, open the delegated run it waits for, cancel) in one place.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { CircleCheck, CircleDashed, CircleX, FilePen, FilePlus2, Hand, Loader2, OctagonX, Workflow, type LucideIcon } from 'lucide-react'
 import { useProject } from '@/lib/project'
+import { useAuth } from '@/lib/auth'
+import { openAssistant } from '@/lib/assistant'
 import { docPath } from '@/lib/links'
 import { fmtUsd } from '@/lib/ai-governance'
 import { fmtDuration, type ReportOutcome, type RunDetail } from '@/lib/ai-agents'
@@ -33,8 +35,15 @@ export function ReportLine({ outcome, line, className }: { outcome: ReportOutcom
   )
 }
 
+/** TES-839: whether the viewer started the run (an assistant turn's conversation opens only for its own person). */
+export function useOwnRun(starter: string) {
+  const { me } = useAuth()
+  return !!me && starter === `user:${me.user.id}`
+}
+
 export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => void }) {
   const p = useProject()
+  const own = useOwnRun(d.run.starter)
   const report = d.report
   if (!report) return null
   const r = d.run
@@ -76,9 +85,15 @@ export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => 
             {report.waiting.items.map((w) => (
               <li key={`${w.kind}/${w.id}`} className="flex min-w-0 items-center gap-1.5">
                 {w.kind === 'run' ? <Workflow className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <Hand className="size-3.5 shrink-0 text-amber-600" aria-hidden />}
-                <Link to={w.kind === 'run' ? runPath(p.to, w.id) : tasks} className="min-w-0 truncate text-xs underline-offset-4 hover:underline" title={w.label}>
-                  {w.kind === 'proposal' ? 'Review: ' : w.kind === 'approval' ? 'Approve: ' : 'Delegated: '}{w.title ? <><span className="font-medium">{w.title}</span><span className="text-muted-foreground">: {w.label}</span></> : w.label}
-                </Link>
+                {w.conversationId
+                  // TES-839: held on its card in the chat; only the person who asked may open the conversation.
+                  ? own
+                    ? <button type="button" onClick={() => openAssistant({ conversationId: w.conversationId })} title={w.label} data-testid="run-report-open-chat"
+                        className="min-w-0 truncate rounded-sm text-left text-xs underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">Approve in the chat: {w.label}</button>
+                    : <span className="min-w-0 truncate text-xs" title={w.label}>Waits in its chat: {w.label}</span>
+                  : <Link to={w.kind === 'run' ? runPath(p.to, w.id) : tasks} className="min-w-0 truncate text-xs underline-offset-4 hover:underline" title={w.label}>
+                      {w.kind === 'proposal' ? 'Review: ' : w.kind === 'approval' ? 'Approve: ' : 'Delegated: '}{w.title ? <><span className="font-medium">{w.title}</span><span className="text-muted-foreground">: {w.label}</span></> : w.label}
+                    </Link>}
               </li>
             ))}
           </Part>
@@ -95,7 +110,7 @@ export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => 
           </Part>
         </div>
       )}
-      {report.waiting.items.some((w) => w.kind !== 'run') && (
+      {report.waiting.items.some((w) => w.kind !== 'run' && !w.conversationId) && (
         <div className="flex flex-wrap items-center gap-2 border-t px-4 py-2.5 sm:px-5">
           <span className="mr-auto text-xs text-muted-foreground">Proposals and held calls are decided in Tasks.</span>
           <Button size="sm" variant="outline" asChild><Link to={tasks} data-testid="run-report-tasks">Open Tasks</Link></Button>

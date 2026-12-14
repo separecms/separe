@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Custom AI agents and background runs
@@ -367,7 +367,7 @@ Content-Type: application/json
 The timeline lists the steps of a run in order. Each step shows:
 
 - **What it is:** a model call (with the model), a tool call, a held call, a compaction of old rounds, or a note such as *Read untrusted input*.
-- **What it worked on:** the document it read or the words it searched.
+- **What it worked on:** the document it read or wrote, by its title (the id is in the tooltip, and in `targetId` over HTTP), or the words it searched.
 - **What came back:** one line, such as *3 documents*, *Created drafts.ab12* or the error.
 - **Its time:** from the start of the run, and how long it took.
 - **Its cost:** for a model call, with a link to its AI log entry.
@@ -386,7 +386,7 @@ The same timeline shows:
 The report is computed from the run's records. No model is asked. It says:
 
 - **Changed:** the documents the run wrote, by their titles and each linked (a document you may not read shows its id), and the proposals a person applied.
-- **Waits for you:** proposals to review and calls held for a person (both in **Tasks**), and delegated runs still working.
+- **Waits for you:** proposals to review and calls held for a person, and delegated runs still working. A background run's held calls are decided in **Tasks**. A call the assistant held in a chat waits on its card in that conversation: **Approve in the chat** opens it for the person who asked (the item has `conversationId` instead of `taskId`).
 - **Failed:** the run itself, its failed steps and its failed delegated runs. A click on a failed step scrolls to it in the timeline.
 - **Stopped at the step limit:** the agent's `maxSteps` rounds ran out before it finished, so the model had to answer early. The timeline has a note at that round, and when nothing changed and nothing waits the outcome is **Failed**, not **Done: nothing changed**. Give it more steps, or a smaller task.
 

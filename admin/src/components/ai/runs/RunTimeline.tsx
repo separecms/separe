@@ -129,7 +129,7 @@ function StepRow({ s, start, compact, testId, logTo, children }: { s: RunStepRow
             <ChevronRight className={cn('size-3 shrink-0 self-center text-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-90', !detail && 'invisible')} aria-hidden />
             <span className={cn('shrink-0 text-sm font-medium', name.mono && 'font-mono text-[13px]', compact && 'text-xs')}>{name.label}</span>
             {s.kind === 'model' && s.name && <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{s.name}</span>}
-            {s.kind !== 'model' && s.target && <span className="min-w-0 truncate text-xs text-muted-foreground" title={s.target}>{s.target}</span>}
+            {s.kind !== 'model' && s.target && <span className="min-w-0 truncate text-xs text-muted-foreground" title={s.targetId ?? s.target} data-testid="run-step-target">{s.target}</span>}
           </button>
           <span className={cn('inline-flex shrink-0 items-center gap-1 pt-1 text-xs', st.cls)} title={st.label}>
             <st.icon className={cn('size-3', s.status === 'running' && 'animate-spin motion-reduce:animate-none')} aria-hidden />

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # AI assistant
@@ -827,6 +827,7 @@ In the panel, each tool step is one line: what it did (**Read documents**), what
   ```
 
 - A run's steps name their AI log call, the tool with a short argument summary, and the size of the result.
+- An assistant run's page leads with its report. A call waiting for your click counts as waiting (**Done: it waits for you**), and **Open the conversation** takes you back to its card. The answer itself stays in the conversation.
 - When an admin reads another person's run, it is recorded as `ai.run_viewed`.
 - A run whose server stopped while it worked is marked `failed`, with the error `interrupted`, by the daily retention job.
 - Agents use `list_ai_runs` (`id` for one run).

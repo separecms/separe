@@ -1,6 +1,7 @@
 // TES-772: the run timeline, the report after a run and the agent's activity. Fake providers only, no model calls.
 // Covers: each step's detail (result summary, target, read, the run a delegation started) and the cost of each model
-// call; the report of a run that wrote, proposed, was held and failed a step (over HTTP and MCP); report lines in the
+// call; a step's document target by its title; the report of a run that wrote, proposed, was held and failed a step
+// (over HTTP and MCP), and of one that only proposed (TES-839); report lines in the
 // runs list; an agent's activity (success rate, cost, recent runs) for admins and only their own runs for others; and
 // the denial paths (another person's run, the activity of runs they did not start).
 import './all-modules.ts'
@@ -120,6 +121,8 @@ test('a run in the timeline: step detail and cost, the report (changed, waits, f
   assert.match(created.summary, /^Created drafts\./)
   assert.equal(steps.find((s) => s.name === 'no_such_tool').status, 'error')
   assert.equal(steps.find((s) => s.name === 'publish').status, 'held')
+  // A step that names its document by id shows the document's title, with the id beside it.
+  assert.deepEqual([steps.find((s) => s.name === 'publish').target, steps.find((s) => s.name === 'publish').targetId], ['Hello', 'p1'])
   const rep = d.json.report
   assert.equal(rep.outcome, 'working', 'a waiting run is still at work')
   assert.equal(rep.changed.documents, 1)
@@ -182,4 +185,23 @@ test('an agent\'s activity: the last 7 days and its latest runs; people other th
   assert.equal((await call('GET', `${R}/${id}`, as(other))).status, 404)
   // Built-in agents have no activity.
   assert.equal((await call('GET', `${A}/assistant`)).json.agent.activity, undefined)
+})
+
+test('TES-839: a run that proposes edits lists them as waiting, not as failed steps', async () => {
+  fake.script = [
+    () => ({ calls: [{ name: 'propose_edit', args: { documentId: 'p1', set: { title: 'Hello, again' }, summary: 'A warmer title' } }] }),
+    () => ({ calls: [{ name: 'propose_edit', args: { documentId: 'p1', set: { title: 'Hello there' }, summary: 'Another title' } }] }),
+    () => ({ text: 'Two proposals wait for you.' }),
+  ]
+  const id = await start({ agent: 'writer', task: 'Suggest a better title for p1' })
+  await settle()
+  const d = await call('GET', `${R}/${id}`, as(editor))
+  assert.equal(d.status, 200, d.text)
+  const proposeSteps = (d.json.steps as any[]).filter((s) => s.name === 'propose_edit')
+  assert.equal(proposeSteps.length, 2)
+  assert.deepEqual(proposeSteps.map((s) => s.status), ['ok', 'ok'], JSON.stringify(proposeSteps))
+  const rep = d.json.report
+  assert.equal(rep.failed.steps, 0, JSON.stringify(rep.failed))
+  assert.equal(rep.waiting.proposals, 2)
+  assert.equal(rep.outcome, 'review')
 })

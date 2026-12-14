@@ -15,7 +15,7 @@ import { feedbackApi } from '@/lib/ai-memory'
 import { Link, useLocation } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Bot, CircleAlert, CornerLeftUp, FilePen, FilePlus2, FlaskConical, History, Loader2, SearchX, Undo2, Workflow,
+  Bot, CircleAlert, CornerLeftUp, FilePen, FilePlus2, FlaskConical, History, Loader2, MessageSquare, SearchX, Undo2, Workflow,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
@@ -40,7 +40,8 @@ import { confirmDialog } from '@/components/app/confirm'
 import { AssistantMarkdown } from '@/components/assistant/AssistantMarkdown'
 import { ContinueInChatButton } from '@/components/assistant/ContinueInChat' // TES-770
 import { RunTimeline } from '@/components/ai/runs/RunTimeline' // TES-772
-import { RunReportCard } from '@/components/ai/runs/RunReport' // TES-772
+import { RunReportCard, useOwnRun } from '@/components/ai/runs/RunReport' // TES-772
+import { openAssistant } from '@/lib/assistant' // TES-839
 import { toastError } from '@/lib/toast'
 import { RunStatusBadge } from './parts'
 import { AnswerFeedback, type FeedbackValue } from '../AnswerFeedback'
@@ -88,6 +89,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
   const deeper = !!d.tree && d.tree.depth === 0 && d.tree.runs > kids.length + 1
   const canRevert = r.background && !r.dryRun && !active && ((d.writes?.length ?? 0) > 0 || kids.some((c) => c.writes > 0) || deeper) && p.can('content:write')
   const answer = r.result?.answer?.trim()
+  const ownRun = useOwnRun(r.starter) // TES-839
   const took = r.finishedAt && r.startedAt ? new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime() : null
   // Your earlier rating of this run (GET …/ai/feedback?run=<id>), then what you click.
   const [rated, setRated] = useState<FeedbackValue | null>(null)
@@ -142,7 +144,11 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
             footer={answer && !active ? <><span className="mr-auto text-xs text-muted-foreground">Was this answer helpful?</span><AnswerFeedback pid={p.pid} target={{ runId: r.id }} value={rated} onChange={setRated} /></> : undefined}>
             {answer ? <div data-testid="run-answer"><AssistantMarkdown text={answer} pid={p.pid} ds={r.dataset ?? p.ds} citations={[]} /></div>
               : active ? <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="size-4 animate-spin" aria-hidden />It is still working.</p>
-              : <p className="text-sm text-muted-foreground">No answer.</p>}
+              : !r.background && r.threadId
+                // TES-839: an assistant turn answers in its conversation; the run keeps only the link to it.
+                ? <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><p className="mr-auto text-sm text-muted-foreground">The answer is in the conversation{ownRun ? '' : ' of the person who asked'}.</p>
+                    {ownRun && <Button variant="outline" size="sm" onClick={() => openAssistant({ conversationId: r.threadId })} data-testid="run-open-chat"><MessageSquare />Open the conversation</Button>}</div>
+                : <p className="text-sm text-muted-foreground">No answer.</p>}
             {(r.result?.proposals?.length ?? 0) > 0 && <p className="mt-3 text-xs text-muted-foreground">{r.result!.proposals!.length} proposal{r.result!.proposals!.length === 1 ? '' : 's'} wait{r.result!.proposals!.length === 1 ? 's' : ''} in <Link className="underline underline-offset-4" to={`${p.to('tasks')}?tab=agents`}>Tasks</Link>.</p>}
           </SectionCard>
 

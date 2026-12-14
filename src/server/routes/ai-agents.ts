@@ -257,11 +257,15 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     return { activity: agentActivity(app.admin.db, runs(), week, recent, ACTIVITY_DAYS) }
   }
   /** TES-772: a step as the run timeline shows it: a model call with what it cost (from the AI log). */
-  const stepsOut = (r: Run, steps: RunStep[]) => {
+  /** TES-772: a step's target that is a document id (a write names its document by its arguments) shows the document's
+   *  title for the viewer, with the id in `targetId`; anything else (words searched, a type, a title) stays as it is. */
+  const DOC_ID = /^(drafts\.)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+  const stepsOut = (r: Run, steps: RunStep[], titleOf: (dataset: string, documentId: string) => string | null) => {
     const calls = steps.some((s) => s.callId) ? callsOfRun(app, r.id) : new Map()
     return steps.map((s) => {
       const c = calls.get(s.seq)
-      return { ...s, ...(c ? { costUsd: c.costUsd, tokens: { in: c.tokensIn, out: c.tokensOut, cached: c.tokensCached } } : {}) }
+      const title = s.kind !== 'model' && r.dataset && s.target && DOC_ID.test(s.target) ? titleOf(r.dataset, s.target) : null
+      return { ...s, ...(title ? { target: title, targetId: s.target } : {}), ...(c ? { costUsd: c.costUsd, tokens: { in: c.tokensIn, out: c.tokensOut, cached: c.tokensCached } } : {}) }
     })
   }
   /** A run as GET …/runs/:id and the events stream show it (without the lease holder and the starter reference). */
@@ -321,10 +325,11 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     // TES-551 (M6): the runs it delegated to (each with what its own tree spent), and what the whole tree below it spent.
     const children = r.background ? runs().children(r.id) : []
     const steps = runs().steps(r.id)
+    const titleOf = titleReader(app, a) // TES-772: documents by their titles, as the viewer may read them
     return c.json({
       run: runOut(r, names),
-      steps: stepsOut(r, steps),
-      report: withTitles(runReport(app.admin.db, runs(), r, steps), titleReader(app, a)), // TES-772
+      steps: stepsOut(r, steps, titleOf),
+      report: withTitles(runReport(app.admin.db, runs(), r, steps), titleOf), // TES-772
       ...(r.background ? {
         approvals: runApprovals(app.admin.db).list(a.projectId, { runId: r.id }).map((x) => ({ ...x, args: redact(x.args), taskId: `aicall:${x.id}` })),
         writes: runs().writes(r.id).map(({ before: _b, ...w }) => ({ ...w, created: _b === null })),

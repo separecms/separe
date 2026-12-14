@@ -18,7 +18,9 @@ export interface RunReport {
   line: string
   /** `title`: the document's title for the viewer (withTitles), null when it is gone or they may not read it. */
   changed: { documents: number; created: number; applied: number; items: { dataset: string; documentId: string; type: string | null; created: boolean; writes: number; title?: string | null }[] }
-  waiting: { proposals: number; approvals: number; runs: number; items: { kind: 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; dataset?: string; title?: string | null; taskId?: string }[] }
+  /** An approval of a background run is decided in Tasks (`taskId`); one the assistant held in a chat is decided on its
+   *  card in that conversation (`conversationId`). */
+  waiting: { proposals: number; approvals: number; runs: number; items: { kind: 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; dataset?: string; title?: string | null; taskId?: string; conversationId?: string }[] }
   failed: { run: { code: string; message: string } | null; steps: number; runs: number; items: { kind: 'step' | 'run'; id: string; label: string; error: string | null }[] }
 }
 
@@ -51,9 +53,11 @@ export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: Run
   const now = new Date().toISOString()
   const status = (p: (typeof proposals)[number]) => proposalStore(db).statusOf(p, now)
   const applied = proposals.filter((p) => status(p) === 'applied').length
-  // What waits: pending proposals, calls held for a person, delegated runs still working.
+  // What waits: pending proposals, calls held for a person (a background run's in Tasks, an assistant turn's on its card
+  // in the chat: TES-839), delegated runs still working.
   const pendingProposals = proposals.filter((p) => status(p) === 'pending')
-  const approvals = run.background && run.projectId ? runApprovals(db).list(run.projectId, { runId: run.id }).filter((a) => a.status === 'pending') : []
+  const approvals = run.projectId ? runApprovals(db).list(run.projectId, { runId: run.id }).filter((a) => a.status === 'pending' && a.expiresAt > now) : []
+  const chat = !run.background && run.threadId ? run.threadId : null
   const children = run.background ? runs.children(run.id) : []
   const activeChildren = children.filter((c) => ACTIVE.includes(c.status))
   // What failed: the run, its failed steps (a tool error the model may have recovered from counts too), its failed delegated runs.
@@ -94,7 +98,7 @@ export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: Run
       proposals: pendingProposals.length, approvals: approvals.length, runs: activeChildren.length,
       items: [
         ...pendingProposals.map((p) => ({ kind: 'proposal' as const, id: p.id, label: p.summary || `A change to ${p.documentId}`, documentId: p.documentId, dataset: p.dataset })),
-        ...approvals.map((a) => ({ kind: 'approval' as const, id: a.id, label: a.summary || a.tool, taskId: `aicall:${a.id}` })),
+        ...approvals.map((a) => ({ kind: 'approval' as const, id: a.id, label: a.summary || a.tool, ...(chat ? { conversationId: chat } : { taskId: `aicall:${a.id}` }) })),
         ...activeChildren.map((c) => ({ kind: 'run' as const, id: c.id, label: c.task.slice(0, 120) })),
       ].slice(0, REPORT_ITEMS),
     },

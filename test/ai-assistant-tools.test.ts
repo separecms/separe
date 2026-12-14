@@ -163,8 +163,24 @@ test('a cancelled call does not run and is reported to the model; it cannot be r
   fake.script = [() => ({ calls: [{ name: 'create_release', args: { title: 'Autumn' } }] }), () => ({ text: 'Waiting for you.' })]
   const events = await ask({ message: 'Create a release called Autumn', conversationId: heldConv }, editor)
   const id = of(events, 'call')[0].call.approvalId
+  // TES-839: the run's report counts the call waiting on its card in the chat, linked to the conversation (not to Tasks).
+  const runOf = async () => {
+    const list = await call('GET', `/v1/projects/${pid}/ai/runs?thread=${heldConv}&kind=assistant`, editor)
+    assert.equal(list.status, 200, list.text)
+    const r = await call('GET', `/v1/projects/${pid}/ai/runs/${list.json.runs[0].id}`, editor)
+    assert.equal(r.status, 200, r.text)
+    return r.json.report
+  }
+  const waiting = await runOf()
+  assert.equal(waiting.outcome, 'review')
+  assert.equal(waiting.waiting.approvals, 1)
+  assert.match(waiting.line, /1 call waits for approval/)
+  assert.deepEqual(waiting.waiting.items.map((w: any) => [w.kind, w.id, w.conversationId, w.taskId]), [['approval', id, heldConv, undefined]])
   const cancel = await call('POST', `/p/${pid}/v1/ai/assistant/production/calls/${id}/cancel`, { body: { conversationId: heldConv }, ...editor })
   assert.equal(cancel.json.status, 'cancelled')
+  const decided = await runOf()
+  assert.equal(decided.waiting.approvals, 0)
+  assert.equal(decided.outcome, 'nothing')
   const run = await call('POST', `/p/${pid}/v1/ai/assistant/production/calls/${id}/run`, { body: { conversationId: heldConv }, ...editor })
   assert.equal(run.status, 409)
   assert.ok(!releaseTitles().includes('Autumn'))

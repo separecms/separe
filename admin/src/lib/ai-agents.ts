@@ -79,7 +79,7 @@ export interface RunReportLine { outcome: ReportOutcome; line: string }
 /** TES-772: the report of a run, computed on the server from its records. */
 export interface RunReport extends RunReportLine {
   changed: { documents: number; created: number; applied: number; items: { dataset: string; documentId: string; type: string | null; created: boolean; writes: number; title?: string | null }[] }
-  waiting: { proposals: number; approvals: number; runs: number; items: { kind: 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; dataset?: string; title?: string | null; taskId?: string }[] }
+  waiting: { proposals: number; approvals: number; runs: number; items: { kind: 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; dataset?: string; title?: string | null; taskId?: string; /** TES-839: a call the assistant held in a chat, decided on its card there */ conversationId?: string }[] }
   failed: { run: { code: string; message: string } | null; steps: number; runs: number; items: { kind: 'step' | 'run'; id: string; label: string; error: string | null }[] }
 }
 export interface RunResult { answer?: string; proposals?: string[]; writes?: number; toolCalls?: number; model?: string | null; delegations?: { runId: string; agentId: string | null; status: RunStatus; costUsd: number }[]; treeCostUsd?: number }
@@ -89,7 +89,7 @@ export interface RunStepRow {
   status: 'running' | 'ok' | 'error' | 'skipped' | 'held'; callId: string | null; argsSummary: string | null; resultChars: number | null; error: string | null
   startedAt: string; finishedAt: string | null
   /** TES-772: the one-line result, what it worked on, whether it only read, the run a delegation started; a model call's cost and tokens. */
-  summary?: string | null; target?: string | null; read?: boolean; childRunId?: string | null
+  summary?: string | null; target?: string | null; /** TES-772: the document id when `target` is its title */ targetId?: string; read?: boolean; childRunId?: string | null
   costUsd?: number | null; tokens?: { in: number; out: number; cached: number }
 }
 export interface RunApprovalRow {
