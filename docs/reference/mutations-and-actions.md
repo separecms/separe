@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Mutations and actions
@@ -140,6 +140,8 @@ Versions are the documents of a [content release](../guides/releases.md). All ve
 - Fields: `publishedId`, `versionId`.
 
 A `version.create` followed by an `edit` of the same version in one request becomes one version write.
+
+Consecutive version actions on one release are one transaction of up to 500 versions: all are written or none. The Studio's **Add documents** on a release's page sends one `version.create` per picked document in one request, and MCP `add_to_release` writes the same way.
 
 A release with two documents, published later:
 
