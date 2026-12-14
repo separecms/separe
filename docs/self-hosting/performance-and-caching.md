@@ -43,8 +43,13 @@ flowchart LR
    - Anonymous callers and other non-readers never see private types. Custom roles see their types.
    - A view belongs to one *generation* of the dataset. Every commit starts a new generation.
    - A commit does not make the next read build the views again. The views of the new generation are made from the previous ones and the documents the commit changed, with the indexes queries built on them. Changes the server does not follow document by document build the views again on the next read: a large write (more than 4,096 documents or a quarter of the dataset, as most imports and restores are), a dataset copy, a write by another process, a write that was rolled back, and more than 32 writes with no read between them.
+   - What follows a commit: the views of every reader (custom roles with a type scope too), release views, the counts per type, the page trees, term hierarchies and translation groups, and the value, reference, word and sorted indexes.
+   - A few views are built again after some commits:
+     - views that show or hide private files, after a commit that changes a note, a private file or a reference to one;
+     - release views, after a commit that changes a document the release holds or a document with its own visibility setting;
+     - a page tree or a term hierarchy, after a commit that changes a document of its type.
 3. **Query cache.** The result is looked up by the view it would be computed on, plus the query, the parameters and the settings that influence evaluation ([The query result cache](#the-query-result-cache)).
-4. **Evaluation** (on a miss) runs in memory. `_type` filters only scan that type. Equality filters on fields use a value index. `order(...)[0...n]` keeps only the first `n`.
+4. **Evaluation** (on a miss) runs in memory. `_type` filters only scan that type. Equality filters on fields use a value index. `order(...)[0...n]` keeps only the first `n`, and a list of one type sorted by its own fields reads its documents in sorted order from a sorted index.
 5. **Headers.** A strong `ETag`, `Cache-Control` and CDN tags ([HTTP caching](#http-caching)). A matching `If-None-Match` returns `304` without a body.
 
 ## Configuration
@@ -363,7 +368,7 @@ Without a CDN, Separe still keeps images light. The settings are in **Settings â
 ## Tuning
 
 - **Filter by `_type` first**, and add conditions that use indexes: equality on fields (`slug.current == $slug`), `references($id)` or `match` on a field. The indexed condition must be joined with `&&` at the top level of the filter, not inside `||` or `!`. Conditions that only use ranges or functions scan the type.
-- **Slice ordered lists**, as in `| order(publishedAt desc)[0...20]`. The server keeps only the first 20 while sorting.
+- **Slice ordered lists**, as in `| order(publishedAt desc)[0...20]`. The server keeps only the first 20 while sorting. When the list is one type sorted by its own fields, it reads the first 20 from a sorted index ([GROQ-lite performance notes](../reference/groq-lite.md#performance-notes)).
 - **Project only what the page needs.** Results are serialized once and cached. Smaller results mean more of them fit in the cache.
 - **Avoid sub-queries in projections over many documents**, such as `*[_type == "post"]{"related": *[references(^._id)]}`. They multiply. Query related content for the one document you render, or slice both sides.
 - **Use parameters**, not string concatenation. The query text stays the same, so it is parsed once, and cache keys stay predictable.

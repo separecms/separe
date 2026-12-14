@@ -188,6 +188,30 @@ test('read path: GROQ (lists, counts, by id, references, dereferences) through t
   assert.deepEqual(await query('*[_id == "intro"][0]{ "t": see->title }', carol), { t: 'SECRET TEAM PLAN' })
 })
 
+test('read path: views and the values kept with them follow writes and access changes (TES-757 carried caches)', async () => {
+  const docs = (who: Auth) => query('*[_type == "doc"]._id | order(@ asc)', who)
+  const tree = async (who: Auth) => JSON.stringify((await h.call('GET', `${P}/tree/production/doc`, who)).json)
+  // Warm every cache, then write elsewhere: the carried views must still hide the restricted pages.
+  assert.deepEqual(await docs(bob), ['handbook', 'intro'])
+  assert.equal((await tree(bob)).match(SECRET), null)
+  assert.equal((await act([{ actionType: 'sanity.action.document.edit', draftId: 'drafts.intro', publishedId: 'intro', patch: { set: { title: 'Intro 2' } } }])).status, 200)
+  assert.deepEqual(await docs(bob), ['handbook', 'intro'])
+  assert.equal((await tree(bob)).match(SECRET), null)
+  // A write to the restricted page itself (by someone invited) tells Bob nothing.
+  assert.equal((await act([{ actionType: 'sanity.action.document.edit', draftId: 'drafts.team', publishedId: 'team', patch: { set: { body: 'zebracorn budget 2' } } }], carol)).status, 200)
+  assert.deepEqual(await docs(bob), ['handbook', 'intro'])
+  assert.equal((await tree(bob)).match(SECRET), null)
+  // Sharing with Bob opens it at once, without a content write; taking him off hides it again.
+  assert.equal((await share('team', { add: [{ user: bobId, level: 'view' }] }, alice)).status, 200)
+  assert.deepEqual(await docs(bob), ['handbook', 'intro', 'pay', 'team'])
+  assert.match(await tree(bob), SECRET)
+  assert.equal((await share('team', { remove: [bobId] }, alice)).status, 200)
+  assert.deepEqual(await docs(bob), ['handbook', 'intro'])
+  assert.equal((await tree(bob)).match(SECRET), null)
+  // Clean up the drafts the test made.
+  assert.equal((await act([{ actionType: 'sanity.action.document.discard', draftId: 'drafts.intro' }, { actionType: 'sanity.action.document.discard', draftId: 'drafts.team' }])).status, 200)
+})
+
 test('read path: documents by id, info, backlinks, history, revisions', async () => {
   const ids = await h.call('GET', `${P}/data/doc/production/team,pay,intro`, bob)
   assert.equal(ids.status, 200)

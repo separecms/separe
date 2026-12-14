@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Plugin API: the plugin context, jobs and widgets
@@ -44,7 +44,7 @@ Storage and logging:
 
 Content and schema:
 
-- **`content`**: `query(groq, params?, perspective?)`, `getDocument(id)`, `actions(actions, opts?)`, `mutate(mutations, opts?)`. `null` without a dataset.
+- **`content`**: `query(groq, params?, perspective?)`, `getDocument(id)`, [`memo(key, compute, opts?)`](#ctxcontentmemo), `actions(actions, opts?)`, `mutate(mutations, opts?)`. `null` without a dataset.
 - **`schema`**: [the project schema](#ctxschema) as the caller may see it.
 - **`routes`**: [the route index](#ctxroutes). `null` without a dataset.
 - **`assets`**: [the media pipeline](#ctxassets). `null` without a dataset.
@@ -328,6 +328,32 @@ When entries go:
 - Entries with `keepOnPublish` tagged `doc:<id>` or `type:<type>` are still dropped when that document, or a document of that type, is published.
 - Changing the plugin's options empties its cache in that project. A restart empties all of it.
 - At most 500 entries and 8 MB per plugin and project. The least recently used go first.
+
+### `ctx.content.memo`
+
+`memo(key, compute, { perspective? })` keeps a value computed from content, such as an index of the documents that have a field, and updates it after writes instead of reading everything again:
+
+- **The value lives with the caller's view of the dataset** (`perspective`, default `"drafts"`). Callers who see different documents (a custom role with a type scope, an anonymous caller) never share it.
+- **Until the next write**, a call returns the value without running `compute`.
+- **After writes**, `compute` gets `{ value, changed }`: the previous value and the `_id`s of the documents that changed, came or left since (base ids in the drafts perspective). Read those documents again and update the value.
+- **`compute` gets nothing** on the first call, and after a change too large to follow (an import, a bulk write, a dataset copy, a restart). Compute the value from scratch then.
+- `compute` may update `value` in place. If it throws, the next call passes the same value and ids again. Return copies of what callers keep.
+- Inside an AI tool call it always runs `compute`.
+- At most 64 keys per view; the least recently used go first.
+
+```js
+const kp = ctx.content.memo('keyphrases', (prev) => {
+  const read = (q, params) => ctx.content.query(q, params, 'drafts')
+  if (!prev) return new Map(read('*[defined(seo.focusKeyphrase)]{_id, "k": seo.focusKeyphrase}').map((d) => [d._id, d.k]))
+  for (const id of prev.changed) {
+    // `_id == $id` is one lookup; `_id in $ids` reads every document.
+    const d = read('*[_id == $id && defined(seo.focusKeyphrase)][0]{_id, "k": seo.focusKeyphrase}', { id })
+    if (d) prev.value.set(id, d.k)
+    else prev.value.delete(id)
+  }
+  return prev.value
+})
+```
 
 ### `ctx.configure`
 

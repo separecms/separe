@@ -503,6 +503,15 @@ export interface PluginLogger {
 export interface PluginContentApi {
   query<T = unknown>(query: string, params?: Record<string, unknown>, perspective?: Perspective): T
   getDocument(id: string): Doc | null
+  /**
+   * A value computed from the documents the caller reads in `perspective` (default "drafts"), kept with the caller's
+   * view of the dataset: until the next write a call returns it without running `compute`. After writes, `compute`
+   * gets the previous value and the `_id`s of the documents that changed, came or left since, to update it from them
+   * (`prev` is undefined on the first call and after changes too large to follow: compute it from scratch). Readers who
+   * see different documents never share a value. `compute` may update `prev.value` in place (if it throws, the next
+   * call passes the same value and ids again), so return copies of what your callers keep.
+   */
+  memo<T>(key: string, compute: (prev?: { value: T; changed: string[] }) => T, opts?: { perspective?: Perspective }): T
   actions(actions: unknown[], opts?: { dryRun?: boolean; strict?: boolean; transactionId?: string }): unknown
   mutate(mutations: unknown[], opts?: { dryRun?: boolean; strict?: boolean }): unknown
 }
