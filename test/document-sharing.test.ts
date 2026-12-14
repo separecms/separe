@@ -351,3 +351,34 @@ test('a schema change may not open restricted documents', async () => {
   const f = await h.call('POST', `/v1/projects/${h.pid}/schema/deploy`, { body: { schema: flat } })
   assert.equal(f.status, 409, f.text)
 })
+
+test('MCP: get_document_access, share_document and unshare_document (annotations, dry runs, denials)', async () => {
+  const list = await h.call('POST', `/mcp?project=${h.pid}&toolsets=all`, { token: aliceAgent, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })
+  const tools = new Map((list.json.result.tools as { name: string; annotations: Record<string, unknown> }[]).map((t) => [t.name, t.annotations]))
+  assert.equal(tools.get('get_document_access')?.readOnlyHint, true)
+  assert.equal(tools.get('share_document')?.readOnlyHint, false)
+  assert.equal(tools.get('share_document')?.idempotentHint, true)
+  assert.equal(tools.get('unshare_document')?.destructiveHint, true)
+  const a = JSON.parse((await tool({ token: aliceAgent }, 'get_document_access', { id: 'team' })).text)
+  assert.equal(a.restricted, true)
+  const mine = JSON.parse((await tool({ token: bobAgent }, 'get_document_access', {})).text)
+  assert.ok(!JSON.stringify(mine).includes('"team"'), 'Bob\'s list has no restricted document he is not invited to')
+  const b = await tool({ token: bobAgent }, 'get_document_access', { id: 'team' })
+  assert.equal(b.error, true)
+  assert.equal(b.text.match(SECRET), null)
+  // Bob cannot invite himself.
+  const self = await tool({ token: bobAgent }, 'share_document', { id: 'team', add: [{ user: bobId, level: 'view' }] })
+  assert.equal(self.error, true)
+  // A dry run changes nothing.
+  const dry = JSON.parse((await tool({ token: aliceAgent }, 'share_document', { id: 'team', add: [{ user: 'bob@sec.test', level: 'view' }], dryRun: true })).text)
+  assert.equal(dry.dryRun, true)
+  assert.equal((await access('team', bob)).status, 404)
+  // Share, then unshare.
+  assert.equal((await tool({ token: aliceAgent }, 'share_document', { id: 'team', add: [{ user: 'bob@sec.test', level: 'view' }] })).error, false)
+  assert.equal((await access('team', bob)).status, 200)
+  assert.equal((await tool({ token: aliceAgent }, 'unshare_document', { id: 'team', remove: ['bob@sec.test'] })).error, false)
+  assert.equal((await access('team', bob)).status, 404)
+  // A project token has no person: it cannot share.
+  const t = await h.call('PATCH', `${P}/access/production/handbook`, { token: readToken, body: { restricted: true } })
+  assert.ok(t.status === 403, t.text)
+})

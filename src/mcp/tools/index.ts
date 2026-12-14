@@ -68,5 +68,6 @@ import './notes.ts' // TES-586: list_notes, get_note, write_note, update_note, d
 import './files.ts' // TES-587: list_other_files, delete_other_files, copy_file_to_library, clean_up_orphaned_files (toolset media)
 import './type-locks.ts' // TES-684: set_type_locked (module type_locks)
 import './corrections.ts' // TES-567: add_correction
+import './sharing.ts' // TES-556: get_document_access, share_document, unshare_document
 import './approvals.ts' // TES-694: list_approvals, decide_approval (calls held outside projects)
 import './updates.ts' // TES-775: start_update (the opt-in updater)
