@@ -212,14 +212,14 @@ Switch datasets with the dataset switcher in the Studio's top bar (*organization
 `production` is public, but some types in it are private (`visibility: 'private'`):
 
 - **`handbook`**: the editorial handbook, the AI assistant's knowledge source.
-- **`task`**: the handbook's tasks. A reader who may read the handbook but not the tasks sees **Open tasks** as 0: a rollup counts only what its reader may read.
+- **`backlogItem`**: the handbook's backlog. A reader who may read the handbook but not the backlog sees **Open items** as 0: a rollup counts only what its reader may read.
 - **`contact`**, **`consultation`**, **`metrologyOrder`**, **`newsletter`**, **`jobApplication`**, **`eventRegistration`** and **`quoteRequest`**: the form submissions.
 
 Who reads them:
 
 - **The team** reads them in the Studio, like any document. A lock badge marks the types. The custom role *Translator* has a read scope without them, so Lena does not see them.
 - **Anonymous readers, the websites and their read tokens** never see them: not in queries, counts, references or `GET /data/doc`.
-- **Tokens** read a private type only when granted it. The Demo agent may read the handbook, its tasks, the submissions and private posts. The Form export token may read the submissions.
+- **Tokens** read a private type only when granted it. The Demo agent may read the handbook, its backlog, the submissions and private posts. The Form export token may read the submissions.
 
 **A private post.** Posts have per-document visibility (`perDocumentVisibility: true`), so a single post can be private:
 
@@ -353,8 +353,8 @@ Each type shows one part of the content model.
 - **`topic`** (Topic): a hierarchical taxonomy, 19 terms in three levels, such as Technology › Web development › Next.js, each with a description and (all but three) SEO texts in its `seo` field. [Taxonomies](../guides/taxonomies.md).
 - **`country`** (Country): a flat code list of 8 countries with ISO codes (`SK`, `CZ`, …) and flags.
 - **`fieldShowcase`** (Field showcase): every field type in one document, *Content Summit 2026*.
-- **`handbook`** (Handbook page): a private knowledge base, a private type in `production` (`visibility: 'private'`). 32 Notion-style pages in a tree four levels deep (`tree: { maxDepth: 4 }`), with icons, covers, eighteen properties, the computed properties *Related from*, *Tasks*, *Open tasks*, *Next task due* and *Overdue*, the posts' article blocks in the body and eight saved views. Its covers and images are generated gradients in the media library. [Knowledge base](../guides/knowledge-base.md), [Notion-style pages](../guides/notion-style-pages.md).
-- **`task`** (Task): the handbook's tasks, a private Notion-style type. Eight tasks with a status, an assignee, a due date, points and written notes (`notes`, the page's text), each pointing at a handbook page (`page`, with `inverse: { name: 'tasks' }`). Their due dates follow the day the demo was created. Two views: *Board* (by status) and *All tasks*. [Rollups and formulas](../guides/notion-style-pages/connected-pages.md#rollups-and-formulas).
+- **`handbook`** (Handbook page): a private knowledge base, a private type in `production` (`visibility: 'private'`). 32 Notion-style pages in a tree four levels deep (`tree: { maxDepth: 4 }`), with icons, covers, eighteen properties, the computed properties *Related from*, *Backlog*, *Open items*, *Next item due* and *Overdue*, the posts' article blocks in the body and eight saved views. Its covers and images are generated gradients in the media library. [Knowledge base](../guides/knowledge-base.md), [Notion-style pages](../guides/notion-style-pages.md).
+- **`backlogItem`** (Backlog item): the handbook's backlog, a private Notion-style type (**Content › Handbook backlog**). Eight items with a status, an assignee, a due date, points and written notes (`notes`, the page's text), each pointing at a handbook page (`page`, with `inverse: { name: 'backlog' }`). Their due dates follow the day the demo was created. Two views: *Board* (by status) and *All items*. [Rollups and formulas](../guides/notion-style-pages/connected-pages.md#rollups-and-formulas).
 - **`guide`** (Guide page): a translatable page tree. Nine English pages (two of them private: *Internal notes* and *Launch checklist*) and five German translations. [Translatable page trees](../guides/knowledge-base.md#translatable-page-trees).
 - **`policy`** (Policy): published legal texts, locked in the schema (`options.locked: true`): the privacy policy, the terms of use and the cookie policy, each with a version and an *in effect from* date. The demo writes them before it deploys the lock. [Locked types](../guides/content-modeling/deploying.md#locked-types).
 - **`pressRelease`** (Press release): announcements with an embargo (`options.embargo: "embargoUntil"`). One published, one under embargo with its publish scheduled for the embargo time. The website does not show them. [Embargoes](../guides/drafts-and-publishing.md#embargoes).
@@ -408,6 +408,7 @@ The demo project may use the server's models, for owners, admins and editors. Th
 
 - **Knowledge source:** the private type `handbook` in `production` (**Settings › AI**). The assistant reads it as you, so it answers from the handbook for every member who may read it.
 - **No model is set up.** Set up a provider in **Server admin › AI** first.
+- **A conversation already there:** the demo admin asked *How long can an SEO description be?* a few days ago. It is in the assistant's history and in **Settings › AI › Calls › Conversations**, with its calls and cost. Like the rest of the demo's AI history, it was written by the seed: no model ran ([Agents and AI](demo/what-the-demo-shows.md#agents-and-ai)).
 - Try it: ask "How long may a meta description be?". The answer cites *Titles, excerpts and meta descriptions*.
 - More questions the handbook answers: "Where do I set the focal point of an image?" (*Images and media*), "What does a reviewer check?" (*Review and approval*) and "What do I do in my first week?" (*Onboarding*).
 - Try the rest of Separe: ask "In which notes am I mentioned and waiting for my reply?" or "What is in the launch checklist note?". The assistant loads the notes and notification tools for it ([toolsets](../guides/ai-assistant.md#all-of-separe-toolsets)). Ask it to reply to the checklist's discussion: the reply waits as a card until you click **Run** ([Other changes](../guides/ai-assistant.md#other-changes-run-or-cancel)).

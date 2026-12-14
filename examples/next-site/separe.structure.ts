@@ -20,7 +20,7 @@ export default defineStructure({
       { kind: 'type', type: 'fieldShowcase', title: 'Field showcase', icon: 'sliders-horizontal' },
     ] },
     { kind: 'type', type: 'handbook', title: 'Editorial handbook', icon: 'book-open' },
-    { kind: 'type', type: 'task', title: 'Handbook tasks', icon: 'square-check' },
+    { kind: 'type', type: 'backlogItem', title: 'Handbook backlog', icon: 'square-check' },
     { kind: 'type', type: 'guide', title: 'User guide', icon: 'circle-help' },
     { kind: 'type', type: 'policy', title: 'Policies', icon: 'scale' },
     { kind: 'type', type: 'pressRelease', title: 'Press releases', icon: 'megaphone' },

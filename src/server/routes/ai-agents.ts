@@ -33,7 +33,7 @@ import { orgCaller } from '../../organizations/access.ts'
 import { getAgent, listAgents, updateAgent, type AgentProfile } from '../../ai/agents.ts'
 import { agentAccess, createAgent, customView, deleteAgent, updateCustomAgent, agentTokenOf } from '../../ai/custom-agents.ts'
 import { createTemplate, deleteTemplate, getTemplate, instantiateTemplate, listTemplates, projectTemplates, templateView, updateFromTemplate, updateTemplate } from '../../ai/agent-templates.ts' // TES-551 (M6)
-import { RECIPES, getRecipe, installRecipe, recipeView } from '../../ai/recipes.ts' // TES-551 (M6)
+import { TEAM_RECIPES, getRecipe, installRecipe, recipeView } from '../../ai/recipes.ts' // TES-551 (M6)
 import { agentToolList, MAX_AGENT_TOOLS } from '../../mcp/server.ts'
 import { pauseState, pausesOf, setAgentsPaused, type PauseLevel } from '../../ai/kill.ts'
 import { agentRunner, runNotFound } from '../../ai/runtime/runner.ts'
@@ -225,7 +225,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const a = projectAccess(c); h.need(a, 'admin')
     requireModule(app, 'agents', a.projectId)
     nocache(c)
-    return c.json({ recipes: RECIPES.map((r) => recipeView(app, a.projectId, r)) })
+    return c.json({ recipes: TEAM_RECIPES.map((r) => recipeView(app, a.projectId, r)) }) // TES-774: templates are in …/automations/templates
   })
   http.get('/v1/projects/:pid/ai/recipes/:id', (c) => {
     const a = projectAccess(c); h.need(a, 'admin')

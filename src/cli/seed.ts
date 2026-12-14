@@ -54,6 +54,7 @@ import { seedAgentWork } from './seed/agent-work.ts' // TES-772, TES-773
 import { seedPreviewLinks } from './seed/preview-links.ts' // TES-561
 import { seedNotifications } from './seed/notifications.ts' // TES-842
 import { seedKnowledge } from './seed/knowledge.ts' // TES-763
+import { seedAiHistory } from './seed/ai-history.ts' // TES-828: the AI area's history (calls, runs, a conversation; the Researcher on)
 import { seedHandbook } from './seed/handbook.ts' // 0.54 (TES-443): the Notion-style editorial handbook
 import { seedDemoViews } from './seed/views.ts' // C14, TES-522: the posts' table, gallery and list views
 import { seedDemoDashboard } from './seed/dashboard.ts' // TES-640, TES-725: the project dashboard, defined in code
@@ -197,7 +198,7 @@ const ARTICLE_BLOCKS: MemberDef[] = [
     { name: 'style', type: 'string', initialValue: 'line', options: { list: [{ value: 'line', title: 'Line' }, { value: 'dots', title: 'Dots' }, { value: 'space', title: 'Space' }], layout: 'radio' } },
   ] },
 ]
-/** TES-722: the handbook's pages and the tasks' notes add Notion's toggles and a table of contents (to-dos are on in every text). */
+/** TES-722: the handbook's pages and the backlog items' notes add Notion's toggles and a table of contents (to-dos are on in every text). */
 // TES-723: and columns, equations and buttons (the handbook's pages add a breadcrumb: they are a page tree).
 const HANDBOOK_BLOCKS: MemberDef[] = [...ARTICLE_BLOCKS, { type: 'toggle' }, { type: 'tableOfContents' }, ...LAYOUT_BLOCKS.filter((m) => m.type !== 'breadcrumb')]
 /**
@@ -394,8 +395,8 @@ export const DEMO_SCHEMA: SchemaDefinition = {
       // The properties show one field of each kind a property can be: select, person, multi-select, tags, dates,
       // number, checkbox, references and URL (src/cli/seed/handbook-pages.ts fills them in).
       // TES-482: `mentions` lets the body mention and link any document; `related` shows on the other page as "Related from".
-      // TES-482 (N2): pages with tasks show them (Tasks), how many are open, the next due date and whether one is overdue.
-      editor: { mode: 'document', properties: ['state', 'owner', 'team', 'audience', 'tags', 'reviewedAt', 'reviewDue', 'readingTime', 'confidential', 'related', 'relatedFrom', 'tasks', 'openTasks', 'nextTaskDue', 'overdue', 'sourceUrl', 'summary',
+      // TES-482 (N2): pages with backlog items show them (Backlog), how many are open, the next due date and whether one is overdue.
+      editor: { mode: 'document', properties: ['state', 'owner', 'team', 'audience', 'tags', 'reviewedAt', 'reviewDue', 'readingTime', 'confidential', 'related', 'relatedFrom', 'backlog', 'openItems', 'nextItemDue', 'overdue', 'sourceUrl', 'summary',
         'priority', 'meetingDate', 'meetingType', 'facilitator', 'decisions', 'actionItemsDone'],
         icon: true, cover: true, mentions: true },
       fields: [
@@ -420,21 +421,22 @@ export const DEMO_SCHEMA: SchemaDefinition = {
         { name: 'facilitator', type: 'user', title: 'Facilitator' },
         { name: 'decisions', type: 'number', title: 'Decisions' },
         { name: 'actionItemsDone', type: 'boolean', title: 'Action items done' },
-        // TES-482 (N2): computed properties over the page's tasks (a task's `page` shows here as Tasks): a rollup counts
-        // the open ones, another finds the next due date, and a formula flags the page when that date has passed.
-        { name: 'openTasks', type: 'rollup', title: 'Open tasks', description: 'Tasks of this page that are not done.', options: { relation: 'tasks', calc: 'count', where: 'status != "done"' } },
-        { name: 'nextTaskDue', type: 'rollup', title: 'Next task due', description: 'The earliest due date of the open tasks.', options: { relation: 'tasks', property: 'due', calc: 'earliest', where: 'status != "done"' } },
-        { name: 'overdue', type: 'formula', title: 'Overdue', description: 'An open task is past its due date.', options: { expression: 'defined(nextTaskDue) && nextTaskDue < string::split(now(), "T")[0]', returns: 'boolean' } },
+        // TES-482 (N2): computed properties over the page's backlog items (an item's `page` shows here as Backlog): a rollup
+        // counts the open ones, another finds the next due date, and a formula flags the page when that date has passed.
+        { name: 'openItems', type: 'rollup', title: 'Open items', description: 'Backlog items of this page that are not done.', options: { relation: 'backlog', calc: 'count', where: 'status != "done"' } },
+        { name: 'nextItemDue', type: 'rollup', title: 'Next item due', description: 'The earliest due date of the open backlog items.', options: { relation: 'backlog', property: 'due', calc: 'earliest', where: 'status != "done"' } },
+        { name: 'overdue', type: 'formula', title: 'Overdue', description: 'An open backlog item is past its due date.', options: { expression: 'defined(nextItemDue) && nextItemDue < string::split(now(), "T")[0]', returns: 'boolean' } },
         // TES-443: the article blocks of posts, for long pages; TES-522 (0.77): linked views of other databases.
         // TES-482 (N4): synced blocks show a snippet's body (Support contacts) in several pages.
         { name: 'body', type: 'array', of: [...HANDBOOK_BLOCKS, { type: 'breadcrumb' }, { type: 'databaseView' }, { type: 'syncedBlock', to: [{ type: 'snippet' }] }] },
       ],
     },
-    // TES-482 (N2): the handbook's tasks, a small project tracker. Each task belongs to a handbook page, which shows it
-    // under Tasks with its rollups (open tasks, next due date) and the Overdue formula. Private, like the handbook.
+    // TES-482 (N2): the handbook's backlog, a small project tracker. Each item belongs to a handbook page, which shows it
+    // under Backlog with its rollups (open items, next due date) and the Overdue formula. Private, like the handbook.
+    // TES-828: "Backlog item", not "Task": Work › Tasks is the queue of what waits for a person.
     {
-      name: 'task', type: 'document', title: 'Task', icon: 'square-check', visibility: 'private',
-      description: 'Work on the editorial handbook. Each task belongs to a handbook page. Private: the team reads it, the websites never do.',
+      name: 'backlogItem', type: 'document', title: 'Backlog item', icon: 'square-check', visibility: 'private',
+      description: 'Work on the editorial handbook. Each backlog item belongs to a handbook page. Private: the team reads it, the websites never do.',
       editor: { mode: 'document', properties: ['status', 'assignee', 'due', 'points', 'page'] },
       fields: [
         { name: 'title', type: 'string', validation: { required: true } },
@@ -442,8 +444,8 @@ export const DEMO_SCHEMA: SchemaDefinition = {
         { name: 'assignee', type: 'user', title: 'Assignee' },
         { name: 'due', type: 'date', title: 'Due' },
         { name: 'points', type: 'number', title: 'Points', description: 'The effort, from 1 to 5.', validation: { min: 1, max: 5 } },
-        { name: 'page', type: 'reference', title: 'Handbook page', to: [{ type: 'handbook' }], inverse: { name: 'tasks', title: 'Tasks' } },
-        // The article blocks: an image, a gallery, a video, an embed, code, a table and a callout in a task's notes (type "/").
+        { name: 'page', type: 'reference', title: 'Handbook page', to: [{ type: 'handbook' }], inverse: { name: 'backlog', title: 'Backlog' } },
+        // The article blocks: an image, a gallery, a video, an embed, code, a table and a callout in an item's notes (type "/").
         { name: 'notes', type: 'array', of: HANDBOOK_BLOCKS },
       ],
     },
@@ -568,8 +570,8 @@ export const DEMO_STRUCTURE: Structure = {
     ] },
     // 0.43 (TES-379): the editorial handbook, a private type read by the team only.
     { kind: 'type', type: 'handbook', title: 'Editorial handbook', icon: 'book-open' },
-    // TES-482 (N2): the handbook's tasks (a private type too).
-    { kind: 'type', type: 'task', title: 'Handbook tasks', icon: 'square-check' },
+    // TES-482 (N2): the handbook's backlog (a private type too).
+    { kind: 'type', type: 'backlogItem', title: 'Handbook backlog', icon: 'square-check' },
     // 0.43 (TES-412): the user guide, a translatable page tree (language switcher in the tree view).
     { kind: 'type', type: 'guide', title: 'User guide', icon: 'circle-help' },
     // TES-684: the policies, a locked type (the padlock shows here).
@@ -1191,7 +1193,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // WS-S (TES-217 R-01): tokens read private content only of the types their scope names (C15). The demo agent triages
   // the form submissions and follows the editorial handbook, so it may read both (and private posts); the Next.js read token
   // may not (the website never needs them).
-  app.admin.setTokenTypes(project.id, agentTok.id, { read: ['*', ...DEMO_FORMS, 'handbook', 'task', 'post', 'guide'], write: null }) // TES-455: and private posts; TES-477: and the guide's private section
+  app.admin.setTokenTypes(project.id, agentTok.id, { read: ['*', ...DEMO_FORMS, 'handbook', 'backlogItem', 'post', 'guide'], write: null }) // TES-455: and private posts; TES-477: and the guide's private section
   seedProposal(app, project.id, agentTok) // TES-551 (M4): the Demo agent proposes a project note; it waits in Settings › AI › Instructions › Proposed
   seedReviewRun(app, project.id, owner) // TES-771: a finished run of the SEO reviewer whose proposals wait in Tasks › Needs you
   // The website's tokens (the Next.js example's read, browser and write-only forms tokens): one definition with
@@ -1233,6 +1235,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   seedCorrections(app, ctx) // TES-567: a correction on Hello world (English and German) and an update on the video post (src/cli/seed/corrections.ts)
   seedGoals(app, project.id, owner) // TES-773: a standing goal of the SEO reviewer, checked once over the posts above (a stored report)
   seedAgentWork(app, { projectId: project.id, owner }) // TES-772, TES-773: trust, quiet hours, a goal that proposes fixes, a replay, a suggestion rule (src/cli/seed/agent-work.ts)
+  if (showcase) seedAiHistory(app, { ctx, owner, byKey: showcase.byKey, releaseId: showcase.releases.scheduled }) // TES-828 (src/cli/seed/ai-history.ts)
   // TES-771: demo@example.com's Inbox (updates of every kind, one snoozed), a followed view and an approval rule (src/cli/seed/inbox.ts).
   if (showcase) seedInbox(app, { projectId: project.id, dataset: ctx.ds.name, owner, people: showcase.people, policyType: POLICY_TYPE.name })
   // TES-587: the orphans report of Media › Other files, so the demo opens with one (the daily job keeps it current).

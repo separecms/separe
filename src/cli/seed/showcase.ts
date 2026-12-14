@@ -11,6 +11,7 @@ import { DEMO_WEBHOOK_SECRET } from '../../../sdk/cli/demo-website.ts'
 import sharp from 'sharp'
 import type { App } from '../../server/context.ts'
 import type { Ctx } from '../../content/service.ts'
+import { seedAutomationHistory } from './automations-history.ts' // TES-774
 import type { ApiToken, User } from '../../store/types.ts'
 import { seedTeam, seedTeamActivity, seedTeamProfiles, seedTeamReview } from './people.ts'
 import { resolveAccess } from '../../auth/permissions.ts'
@@ -260,6 +261,7 @@ export async function seedShowcase(app: App, { ctx, owner, agentToken, assets, i
     auto.save(ctx, { id: 'signed-partner-hook', title: 'Draft a post from a signed webhook', description: 'Off: a partner site posts { title } signed like Separe webhooks (separe-signature); unsigned or replayed requests are refused.',
       trigger: { type: 'incoming', signature: { scheme: 'separe' }, input: { type: 'object', required: ['title'], properties: { title: { type: 'string', maxLength: 200 } } } },
       steps: [{ id: 'draft', type: 'content.create', title: 'Draft the post', with: { type: 'post', document: { expr: '{ "title": $trigger.input.title }' } } }] } as never)
+    await seedAutomationHistory(app, ctx) // TES-774: a template's versions with a restore, a fallback and a failed run
   }
 
   return { people, byKey, translatorRole: translator, releases: { scheduled: winter.id, open: services.id }, automationTask }

@@ -25,7 +25,7 @@ import { SepareError, clientError } from '../lib/errors.ts'
 import { nowIso } from '../lib/ids.ts'
 import { queryBudget } from '../query/index.ts'
 import type { AutomationDefinition, ParallelStep, Step, StepTypeMeta, RunStatus } from './definition/types.ts'
-import { AutomationStore, type RunRow, type RunState, type Frame, type StepRow, type AutomationRow, type RunWaiting, type Thread } from './store.ts'
+import { AutomationStore, type RunRow, type RunState, type Frame, type StepRow, type StepDetail, type AutomationRow, type RunWaiting, type Thread } from './store.ts'
 import { resolveValue, plain, secretsIn, scrubSecrets, type Scope, type ExprContext } from './expr.ts'
 import { stepRunner, type StepContext } from './steps/index.ts'
 import { stepTypes } from './meta.ts'
@@ -63,6 +63,8 @@ const MAX_STEP_TIMEOUT_S = 600
 const TIME_LEASE = 'automations'
 /** TES-774: AI steps a dry run may run on the model (DryRunInput.ai): they write only when not in a dry run. ai.agent stays mocked. */
 export const AI_IN_DRY_RUNS = new Set(['ai.action', 'ai.saved_action', 'ai.classify', 'ai.extract'])
+/** TES-774: earlier attempts kept on a retried step (retry.attempts is at most 10). */
+const MAX_ATTEMPTS_SHOWN = 10
 /** forEach with.concurrency: at most this many items at a time. */
 const MAX_CONCURRENCY = 10
 
@@ -309,8 +311,10 @@ export class AutomationEngine {
       if (this.store.saveRun(run.id, this.holder, { status, error, ...(state ? { state } : {}), waiting: null, dueAt: null, finishedAt: nowIso(), leaseHolder: null, leaseUntil: null })) this.store.closeRun(run.id)
     })
     const r = this.store.run(run.id)
-    if (r) { this.onRunUpdate?.(r); onRunFinished(this, r) } // WS-K: failure alerts (src/automations/alerts.ts)
+    if (r) { this.onRunUpdate?.(r); onRunFinished(this, r) } // WS-K: failure alerts and TES-774's automation.run.failed entry (src/automations/alerts.ts)
   }
+
+
 
   async #loop(run: RunRow, def: AutomationDefinition, opts: { access?: Access; credential?: string | null }) {
     const c = compile(def)
@@ -433,7 +437,12 @@ export class AutomationEngine {
         const pass = state.passes?.[key] ?? 0
         const idempotencyKey = `${run.id}:${stepId}${iteration ? `@${iteration}` : ''}${pass ? `#${pass}` : ''}:${attempt}`
         const t0 = this.now()
-        const runningRow: StepRow = { runId: run.id, stepId, iteration, seq, type: step.type, status: 'running', attempt, input: resumed?.input ?? null, output: resumed?.output ?? null, error: null, dryRun: null, startedAt: resumed?.startedAt ?? started, finishedAt: null, durationMs: null }
+        // TES-774: a retry keeps the earlier attempts (each with its error and timing) visible on the step.
+        const carried: StepDetail | null = resumed ? resumed.detail ?? null
+          : previous && previous.status === 'failed' && previous.attempt === attempt - 1
+            ? { attempts: [...(previous.detail?.attempts ?? []), { attempt: previous.attempt, error: previous.error ? { code: previous.error.code, message: previous.error.message, ...(previous.error.hint ? { hint: previous.error.hint } : {}) } : null, startedAt: previous.startedAt, finishedAt: previous.finishedAt, durationMs: previous.durationMs }].slice(-MAX_ATTEMPTS_SHOWN) }
+            : null
+        const runningRow: StepRow = { runId: run.id, stepId, iteration, seq, type: step.type, status: 'running', attempt, input: resumed?.input ?? null, output: resumed?.output ?? null, error: null, dryRun: null, startedAt: resumed?.startedAt ?? started, finishedAt: null, durationMs: null, detail: carried }
         if (!save(runningRow)) return { kind: 'abort' }
         let input: Record<string, unknown> = {}
         let output: unknown
@@ -530,7 +539,7 @@ export class AutomationEngine {
           const backoff = Math.min((Number(step.retry?.backoffSeconds ?? 10) || 10) * 2 ** (attempt - 1), 3600) * 1000
           const until = new Date(this.now() + backoff).toISOString()
           state.attempts[key] = attempt + 1
-          if (!save({ ...runningRow, status: 'failed', error: scrubbed, finishedAt: finished, durationMs, dryRun: mode })) return { kind: 'abort' }
+          if (!save({ ...runningRow, status: 'failed', error: scrubbed, finishedAt: finished, durationMs, dryRun: mode, detail: { ...runningRow.detail, retry: { at: until, next: attempt + 1, of: retries + 1 } } })) return { kind: 'abort' }
           return { kind: 'wait', wait: { stepId, until, reason: 'retry', kind: 'delay' } }
         }
         const onError = step.onError ?? def.settings?.onError ?? 'stop'
@@ -541,14 +550,14 @@ export class AutomationEngine {
         if (onError === 'continue') {
           put(stepId, { error: scrubbed })
           frame.index++
-          if (!save(row)) return { kind: 'abort' }
+          if (!save({ ...row, detail: { ...row.detail, fallback: { onError: 'continue' } } })) return { kind: 'abort' }
           continue
         }
         if (typeof onError === 'string' && onError.startsWith('goto:') && c.byId.has(onError.slice(5))) {
           put(stepId, { error: scrubbed })
           state.vars.error = { stepId, ...scrubbed }
           if (!goto(onError.slice(5))) return badJump(stepId, onError.slice(5))
-          if (!save(row)) return { kind: 'abort' }
+          if (!save({ ...row, detail: { ...row.detail, fallback: { onError: 'goto', to: onError.slice(5) } } })) return { kind: 'abort' }
           continue
         }
         if (!save(row)) return { kind: 'abort' } // the lease was lost: another worker owns the run now
@@ -661,7 +670,8 @@ export class AutomationEngine {
       if (onError === 'continue' || (typeof onError === 'string' && onError.startsWith('goto:') && c.byId.has(onError.slice(5)))) {
         put({ ...output, error })
         if (onError !== 'continue') state.vars.error = { stepId: owner, ...error }
-        if (!save(failedRow)) return { kind: 'abort' }
+        const fallback = onError === 'continue' ? { onError: 'continue' as const } : { onError: 'goto' as const, to: onError.slice(5) }
+        if (!save(failedRow ? { ...failedRow, detail: { ...failedRow.detail, fallback } } : null)) return { kind: 'abort' }
         return onError === 'continue' ? 'continue' : { kind: 'goto', target: onError.slice(5) }
       }
       if (!save(failedRow)) return { kind: 'abort' }

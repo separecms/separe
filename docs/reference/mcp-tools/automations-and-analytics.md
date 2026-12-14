@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # MCP: automations, analytics and email
@@ -25,6 +25,10 @@ Groups: `automations.read`, `automations.write`, `automations.manage` and `autom
 | `automations.read` | `list_automation_step_types` | `automations:read` | read-only | `types?` |
 | `automations.read` | `list_automations` | `automations:read` | read-only | – |
 | `automations.read` | `get_automation` | `automations:read` | read-only | `id`, `versions?` |
+| `automations.read` | `list_automation_templates` | `automations:read` | read-only | – |
+| `automations.write` | `create_automation_from_template` | `automations:write` | open world | `template`, `params?`, `id?`, `title?`, `test?`, `dryRun?` |
+| `automations.read` | `get_automation_version_diff` | `automations:read` | read-only | `id`, `fromVersion?`, `toVersion?` |
+| `automations.write` | `restore_automation_version` | `automations:write` | | `id`, `version`, `ifVersion?`, `dryRun?` |
 | `automations.write` | `test_automation` | `automations:write` | idempotent | `id` or `definition`, `documentId?`, `sample?`, `input?`, `ai?` |
 | `automations.write` | `upsert_automation` | `automations:write` | idempotent | `definition`, `ifVersion?`, `dryRun?` |
 | `automations.manage` | `set_automation_enabled` | `automations:write` | destructive | `id`, `enabled`, `version?` |
@@ -38,7 +42,14 @@ Groups: `automations.read`, `automations.write`, `automations.manage` and `autom
 - **`list_automation_step_types`**: call it first.
   - Without `types`: the format and an index of every step and trigger type (type, title, what it does, side effect), plugin steps (`plugin:<plugin>/<step>`) of enabled plugins included.
   - With `types`: their full definitions (the `with` schema, output, needs, dry-run behaviour, example; for triggers the `$trigger` fields).
-- **Examples**: Separe has no built-in automation templates. The `separe-automations` skill has seven definitions to adapt (`references/examples.md`).
+- **`list_automation_templates`**: the [templates](../../guides/automations.md#start-from-a-template), each with its steps in words and its params with this project's options and defaults. `available: false` names the modules a template needs.
+- **`create_automation_from_template`**: builds the automation from the params (omitted ones take the defaults).
+  - `dryRun: true` saves nothing: the definition and its validation, and with `test` a dry run of it.
+  - Without it, a draft (off) under `id`, the template's id or a free one next to it. With `test`, a dry run of the saved draft.
+  - `422 invalid_template_params` lists each param's problem. A `team` template (agents) needs a project admin.
+- **Examples**: the `separe-automations` skill has the definitions as JSON to adapt (`references/examples.md`).
+- **`get_automation_version_diff`**: what changed between two versions (a number, `draft` or `active`; default: the draft against the version before it), with a one-line summary.
+- **`restore_automation_version`**: rollback. The version's definition becomes a new draft version; the active one keeps running until `set_automation_enabled`. `dryRun: true` shows the changes against the draft first.
 - **`list_automations`**: id, title, enabled, trigger type, versions, pending approval, last run, 24-hour counts, a pause and the open or acknowledged [failure alert](../../guides/automations/runs-and-security.md#failure-alerts) (`alert`: state, failures, since, `lastRunId`, error).
 - **`get_automation`**: the draft definition and state. `versions: true` adds the saved versions.
 - **`test_automation`**: every step's input, output and `dryRun` (`ran`, `simulated`, `skipped`). No `perform`: nothing is ever sent over MCP.
@@ -54,7 +65,7 @@ Groups: `automations.read`, `automations.write`, `automations.manage` and `autom
 - **`run_automation`**: a real run of an enabled automation (`mcp` and `manual` triggers).
   - `dryRun: true` tests the same run on the saved draft instead, without side effects, as `test_automation` with `id` does. It needs `automations:write`, and the automation need not be enabled.
 - **`list_automation_runs`**: newest first, without the trigger payload (`get_automation_run` has it).
-- **`get_automation_run`**: every step with its input (secrets redacted), output, error and timings.
+- **`get_automation_run`**: every step with its input (secrets redacted), output, error and timings; a retried step's earlier attempts (`retries`) and next one (`retry`), the `onError` that handled a failure (`fallback`); a `waitFor` step's `why`, and a waiting run's `waiting.event.misses` ([Why a wait goes on](../../guides/automations/runs-and-security.md#why-a-wait-goes-on)).
 - **`retry_automation_run`**: for failed, timed-out or cancelled runs.
 - **`cancel_automation_run`**: cancels the run's open approval tasks too.
 

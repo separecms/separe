@@ -1,5 +1,5 @@
 // TES-586: the demo's notes (the notes module; docs/getting-started/demo/what-the-demo-shows.md, checked by
-// test/demo-showcase.test.ts). Three notebooks (Team, Clients, Personal) and eight notes written by the demo team over
+// test/demo-showcase.test.ts). Three notebooks (Team, Clients, Scratchpad) and eight notes written by the demo team over
 // the last weeks: a pinned launch checklist linked to a post and the home page, with subscribers, a pending reminder,
 // a discussion with replies and reactions, and two versions to compare; a moodboard with two pictures drawn here (no
 // network; private files, as only a note uses them); client meeting notes; a personal note of the demo admin
@@ -62,7 +62,8 @@ export async function seedNotes(app: App, { ctx, owner, people }: { ctx: Ctx; ow
   const book = (id: string, title: string, icon: string, description: string) => svc.createNotebook(as('admin'), { id, title, icon, description }) as { id: string }
   const team = book('notebook-team', 'Team', '👥', 'How we work: launches, decisions and the editorial calendar.')
   const clients = book('notebook-clients', 'Clients', '💼', 'Calls, findings and follow-ups with client accounts.')
-  const personal = book('notebook-personal', 'Personal', '🔒', 'Your own notes. Keep them personal or share them when they are ready.')
+  // TES-828: "Scratchpad", not "Personal": Personal is a visibility (the filter of the Notes screen), not a notebook.
+  const scratchpad = book('notebook-scratchpad', 'Scratchpad', '✏️', 'Rough notes and first thoughts. Keep a note to yourself, or share it when it is ready.')
   // A cover from the media library: a drawn picture the seed uploaded (left out when the library does not have it).
   const library = (file: string) => {
     const a = [...raw.values()].find((d) => d._type === 'separe.imageAsset' && d.private !== true && d.originalFilename === file)
@@ -139,7 +140,7 @@ export async function seedNotes(app: App, { ctx, owner, people }: { ctx: Ctx; ow
 
   // ---------------------------------------------------------------- 5. the demo admin's personal note
   write('admin', 'note-my-priorities', 1, {
-    title: 'My priorities this week', notebook: personal.id, visibility: 'personal', icon: '🎯',
+    title: 'My priorities this week', notebook: scratchpad.id, visibility: 'personal', icon: '🎯',
     properties: [select('Focus', 'Planning', ['Planning', 'Writing', 'Reviews'])],
     body: '1. Review the winter launch checklist\n2. Answer the Acme brand questions\n3. Plan the Q1 editorial calendar',
   })
@@ -155,7 +156,7 @@ export async function seedNotes(app: App, { ctx, owner, people }: { ctx: Ctx; ow
   })
   // The editor's own note: personal, so nobody else (the demo admin included) can read it.
   write('editor', 'note-mira-draft', 2, {
-    title: 'Draft feedback for Leo', notebook: personal.id, visibility: 'personal',
+    title: 'Draft feedback for Leo', notebook: scratchpad.id, visibility: 'personal',
     body: 'Great first drafts. Next step: shorter intros and one idea per paragraph.',
   })
   // TES-649: a shared note the demo admin deleted, in Trash › Notes.
@@ -164,5 +165,5 @@ export async function seedNotes(app: App, { ctx, owner, people }: { ctx: Ctx; ow
     body: 'Replaced by the winter campaign launch checklist.',
   })
   svc.remove(as('admin'), 'note-old-launch-plan')
-  return { notebooks: [team.id, clients.id, personal.id], launch }
+  return { notebooks: [team.id, clients.id, scratchpad.id], launch }
 }

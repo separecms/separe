@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEMO_ADMIN, DEMO_SITEMAP_OVERRIDE, DEMO_FEEDS, BLOCKS_KIT, CONNECT_AGENT_CTA } from '../src/cli/seed.ts'
 import { DEMO_WEBHOOK_SECRET, AI_WRITTEN_POST } from '../src/cli/seed/showcase.ts'
+import { DEMO_TEMPLATE_AUTOMATION, DEMO_FALLBACK_AUTOMATION } from '../src/cli/seed/automations-history.ts' // TES-774
 import { DEMO_TEAM, DEMO_LOGINS, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, CLIENT_EDITOR_ROLE, TEAM_POSTS } from '../src/cli/seed/people.ts'
 import { can } from '../src/auth/permissions.ts'
 import type { Permission } from '../src/store/types.ts'
@@ -459,6 +460,20 @@ test('TES-774: a stored test run of Ask an editor to review, with why its condit
   assert.ok(app.store.load(ctx.ds).get('drafts.alt-text-checklist'), 'the simulated publish left the draft as it was')
 })
 
+test('TES-774: an automation from a template with a restored version; a run with a fallback and a failed run', () => {
+  if (!moduleEnabled(app, 'automations', pid)) return
+  const vs = automations(app).versions(ctx, DEMO_TEMPLATE_AUTOMATION)
+  assert.deepEqual(vs.map((v) => [v.version, v.note ?? null]), [[3, 'Restored from version 1'], [2, null], [1, 'From the template “Unpublish after a date”']])
+  assert.equal(automations(app).diff(ctx, DEMO_TEMPLATE_AUTOMATION, { from: 2, to: 3 }).summary, '1 step changed; the trigger changed')
+  const runs = automations(app).runs(ctx, { automationId: DEMO_FALLBACK_AUTOMATION, limit: 10 }).runs
+  assert.deepEqual(runs.map((r) => r.status).sort(), ['failed', 'succeeded'])
+  const handled = automations(app).getRun(ctx, runs.find((r) => r.status === 'succeeded')!.id)
+  assert.deepEqual(handled.steps[0].fallback, { onError: 'continue' })
+  const failed = runs.find((r) => r.status === 'failed')!
+  assert.equal(failed.error?.stepId, 'stop')
+  assert.ok(activityEvents(app, { projectId: pid, action: 'automation.run.failed' }).some((e) => e.details?.runId === failed.id), 'Activity has "A run of … failed"')
+})
+
 test('Approvals outside projects (TES-694): the owner\'s Ops assistant waits to create a project in the Demo organization', () => {
   const oid = app.project(pid).organizationId!
   const owner = app.admin.userByEmail(DEMO_ADMIN.email)!
@@ -777,12 +792,12 @@ test('TES-745: a fresh demo has no stray data: the Data check finds nothing and 
   assert.equal(check.status, 'ok', `${check.message} ${check.hint ?? ''}`)
 })
 
-test('TES-722: Notion\'s basic blocks: to-dos in two task notes and the Onboarding checklist, a table of contents, toggles and an attachment', () => {
-  for (const id of ['task-seo-redirects', 'task-seo-hreflang']) {
+test('TES-722: Notion\'s basic blocks: to-dos in the notes of two backlog items and the Onboarding checklist, a table of contents, toggles and an attachment', () => {
+  for (const id of ['backlog-seo-redirects', 'backlog-seo-hreflang']) {
     const todos = q(`*[_id == "${id}"][0].notes[listItem == "todo"]{ checked }`) as { checked?: boolean }[]
     assert.ok(todos.length >= 3, `${id}: ${todos.length} to-dos`)
   }
-  assert.equal(q('*[_id == "task-seo-hreflang"][0].notes[_type == "callout"][0].tone'), 'warning')
+  assert.equal(q('*[_id == "backlog-seo-hreflang"][0].notes[_type == "callout"][0].tone'), 'warning')
   const body = q('*[_id == "handbook-onboarding"][0].body') as { _type: string; listItem?: string; checked?: boolean; title?: string; body?: unknown[]; asset?: { _ref: string } }[]
   const kinds = body.map((b) => b._type)
   assert.equal(kinds[1], 'tableOfContents', kinds.join())
@@ -858,34 +873,34 @@ test('TES-482: handbook templates (one with child pages), the type\'s default, a
   }
 })
 
-test('TES-482 (N2): handbook pages with tasks show the open-task count (a rollup), the next due date and an Overdue flag (a formula)', async () => {
+test('TES-482 (N2), TES-828: handbook pages with backlog items show the open-item count (a rollup), the next due date and an Overdue flag (a formula)', async () => {
   const views = new ViewService(app)
-  // The Open work view filters and sorts on computed properties: pages with open tasks, the earliest due first.
+  // The Open work view filters and sorts on computed properties: pages with open backlog items, the earliest due first.
   const open = views.rows(ctx, 'open-work', { limit: 50 })
   assert.ok(!open.warnings, JSON.stringify(open.warnings))
   const byId = Object.fromEntries(open.rows.map((r) => [r._id, r.values]))
   assert.deepEqual(open.rows.map((r) => r._id), ['handbook-technical-seo', 'handbook-publishing-schedule', 'handbook-internal-linking'])
-  assert.deepEqual([byId['handbook-technical-seo'].openTasks, byId['handbook-technical-seo'].overdue], [2, true])
-  assert.deepEqual([byId['handbook-internal-linking'].openTasks, byId['handbook-internal-linking'].overdue], [2, false])
+  assert.deepEqual([byId['handbook-technical-seo'].openItems, byId['handbook-technical-seo'].overdue], [2, true])
+  assert.deepEqual([byId['handbook-internal-linking'].openItems, byId['handbook-internal-linking'].overdue], [2, false])
   assert.equal(byId['handbook-publishing-schedule'].overdue, true)
-  // A page whose tasks are all done has no open task; the page shows its tasks as the other side of `page`.
-  const alt = views.rows(ctx, 'all-pages', { limit: 200, view: { type: 'handbook', name: 'x', columns: ['openTasks', 'overdue', 'tasks'] } }).rows.find((r) => r._id === 'handbook-alt-text')!
-  assert.deepEqual([alt.values.openTasks, alt.values.overdue, (alt.values.tasks as unknown[]).length], [0, false, 2])
-  // The tasks have a board by status; the computed fields compile once per schema version.
-  assert.deepEqual(views.rows(ctx, 'task-board', {}).groups?.map((g) => [g.value, g.count]), [['todo', 3], ['doing', 2], ['done', 3], [null, 0]])
-  // Every task page has text: a heading and at least three blocks of notes.
-  for (const t of q('*[_type == "task"]{ _id, "blocks": count(notes), "headings": count(notes[style == "h2"]) }') as { _id: string; blocks: number; headings: number }[]) assert.ok(t.blocks >= 3 && t.headings >= 1, t._id)
+  // A page whose backlog items are all done has no open item; the page shows its items as the other side of `page`.
+  const alt = views.rows(ctx, 'all-pages', { limit: 200, view: { type: 'handbook', name: 'x', columns: ['openItems', 'overdue', 'backlog'] } }).rows.find((r) => r._id === 'handbook-alt-text')!
+  assert.deepEqual([alt.values.openItems, alt.values.overdue, (alt.values.backlog as unknown[]).length], [0, false, 2])
+  // The backlog has a board by status; the computed fields compile once per schema version.
+  assert.deepEqual(views.rows(ctx, 'backlog-board', {}).groups?.map((g) => [g.value, g.count]), [['todo', 3], ['doing', 2], ['done', 3], [null, 0]])
+  // Every backlog item has text: a heading and at least three blocks of notes.
+  for (const t of q('*[_type == "backlogItem"]{ _id, "blocks": count(notes), "headings": count(notes[style == "h2"]) }') as { _id: string; blocks: number; headings: number }[]) assert.ok(t.blocks >= 3 && t.headings >= 1, t._id)
   const handbook = app.schemas.get(pid).get('handbook')!
-  assert.deepEqual(['openTasks', 'nextTaskDue', 'overdue'].map((n) => (handbook.fields.find((f) => f.name === n) as { returns?: string }).returns), ['number', 'date', 'boolean'])
+  assert.deepEqual(['openItems', 'nextItemDue', 'overdue'].map((n) => (handbook.fields.find((f) => f.name === n) as { returns?: string }).returns), ['number', 'date', 'boolean'])
   // 0.93: Overdue binds the rollup it names once, and its today is the project's (separe::now()).
   const overdue = (handbook.fields.find((f) => f.name === 'overdue') as { groq: string }).groq
-  assert.match(overdue, /^\(@\{\.\.\., "nextTaskDue": .*\}\{"overdue": defined\(nextTaskDue\) && nextTaskDue < string::split\(separe::now\(\), "T"\)\[0\]\}\.overdue\)$/)
+  assert.match(overdue, /^\(@\{\.\.\., "nextItemDue": .*\}\{"overdue": defined\(nextItemDue\) && nextItemDue < string::split\(separe::now\(\), "T"\)\[0\]\}\.overdue\)$/)
   // The type builder shows the handbook's body options as switches.
   const def = app.schemas.get(pid).def.types.find((x) => x.name === 'handbook') as unknown as Json
   assert.deepEqual([mentionsOf(def).documents, mentionsOf(def).people, syncedBlocksOf(def).on, syncedBlocksOf(def).to], [true, true, true, ['snippet']])
-  // Anonymous readers and the website see neither the tasks nor the pages (both types are private).
-  assert.equal(q('count(*[_type == "task"])'), 8)
-  const web = await createHttpApp(app).request(`http://localhost/p/${pid}/v1/data/query/production?query=${encodeURIComponent('count(*[_type == "task"])')}`)
+  // Anonymous readers and the website see neither the backlog nor the pages (both types are private).
+  assert.equal(q('count(*[_type == "backlogItem"])'), 8)
+  const web = await createHttpApp(app).request(`http://localhost/p/${pid}/v1/data/query/production?query=${encodeURIComponent('count(*[_type == "backlogItem"])')}`)
   assert.equal(((await web.json()) as { result: number }).result, 0)
 })
 
@@ -1082,7 +1097,8 @@ test('TES-551 (M6): two workflow recipes (agents off, a draft automation) and a 
   const { getAgent } = await import('../src/ai/agents.ts')
   const { RunStore } = await import('../src/ai/runtime/store.ts')
   const { DEMO_TREE_TASK } = await import('../src/cli/seed.ts')
-  for (const slug of ['researcher', 'writer', 'reviewer', 'editor-in-chief']) assert.equal(getAgent(app, pid, slug)?.enabled, false, slug)
+  for (const slug of ['writer', 'reviewer', 'editor-in-chief']) assert.equal(getAgent(app, pid, slug)?.enabled, false, slug)
+  assert.equal(getAgent(app, pid, 'researcher')?.enabled, true, 'TES-828: the Researcher is on (a viewer: it changes nothing)')
   assert.equal(getAgent(app, pid, 'editor-in-chief')!.limits.maxDelegations, 3)
   if (moduleEnabled(app, 'automations', pid)) {
     const a = automations(app).get(ctx, 'research-write-review') as { enabled?: boolean; draft?: { steps?: { type?: string }[] } }
@@ -1105,6 +1121,49 @@ test('TES-551 (M6): two workflow recipes (agents off, a draft automation) and a 
   assert.ok([...callsOfRun(app, root.id).values()].every((c) => (c.costUsd ?? 0) > 0), 'each model call has its cost')
   assert.ok(runs.steps(children[0].id).some((x) => x.read && x.summary === '3 documents'))
   assert.equal(runReport(app.admin.db, runs, root).outcome, 'nothing')
+})
+
+test('TES-828: the AI area has a history: calls of the last two weeks, the Researcher on with runs, one assistant conversation', async () => {
+  if (!moduleEnabled(app, 'ai', pid)) return
+  const { listAiCalls, aiUsage } = await import('../src/ai/log.ts')
+  const { RunStore } = await import('../src/ai/runtime/store.ts')
+  const { runReport } = await import('../src/ai/runtime/report.ts')
+  const { ConversationStore } = await import('../src/ai/assistant/store.ts')
+  const { getAgent } = await import('../src/ai/agents.ts')
+  const { DEMO_AGENT_ON, DEMO_RESEARCH_TASKS, DEMO_CONVERSATION } = await import('../src/cli/seed/ai-history.ts')
+  const now = Date.now()
+  // The AI log: every feature the team uses, a provider error and a refused call, spread over the last two weeks.
+  const { calls } = listAiCalls(app, { projectId: pid }, { page: 1, pageSize: 200 })
+  for (const f of ['action', 'translate', 'assistant', 'agent']) assert.ok(calls.some((c) => c.feature === f), f)
+  assert.ok(calls.some((c) => c.status === 'error' && c.costUsd === null), 'a failed call costs nothing')
+  assert.ok(calls.some((c) => c.status === 'refused' && c.errorCode === 'ai_forbidden'), 'the translator may not use AI')
+  const days = new Set(calls.map((c) => c.ts.slice(0, 10)))
+  assert.ok(days.size >= 8, `calls on ${days.size} days`)
+  assert.ok(calls.every((c) => Date.parse(c.ts) <= now && Date.parse(c.ts) > now - 15 * 864e5), 'within the last two weeks, none in the future')
+  const usage = aiUsage(app, { projectId: pid, from: new Date(now - 30 * 864e5).toISOString(), to: new Date(now).toISOString() })
+  assert.ok(usage.total.costUsd > 0.1 && usage.total.costUsd < 2, `plausible spend: ${usage.total.costUsd}`)
+  // The Researcher is on and has four runs of its own: three answered, one failed; each with its timeline.
+  const agent = getAgent(app, pid, DEMO_AGENT_ON)!
+  assert.equal(agent.enabled, true)
+  const runs = new RunStore(app.admin.db)
+  const own = runs.list(pid, { agentId: agent.id }).filter((r) => !r.parentRunId)
+  assert.deepEqual(own.map((r) => r.task).sort(), [...DEMO_RESEARCH_TASKS].sort())
+  assert.deepEqual(own.map((r) => r.status).sort(), ['failed', 'succeeded', 'succeeded', 'succeeded'])
+  for (const r of own) {
+    assert.ok(r.finishedAt && r.createdAt < r.finishedAt && Date.parse(r.createdAt) < now - 864e5 / 2, `${r.id} is in the past`)
+    assert.ok(runs.steps(r.id).some((x) => x.kind === 'tool' && x.read), 'it read something')
+    assert.equal(runReport(app.admin.db, runs, r).outcome, r.status === 'failed' ? 'failed' : 'nothing')
+  }
+  // The demo admin's conversation: two turns, the handbook page cited, each answer a run with its calls.
+  const conv = new ConversationStore(app.admin.db).list({ projectId: pid, userId: owner.id }, { page: 1, pageSize: 20, offset: 0, sort: 'updated', order: 'desc' }).conversations.find((c) => c.title === DEMO_CONVERSATION)!
+  assert.ok(conv, 'the conversation')
+  const messages = new ConversationStore(app.admin.db).messages(conv.id)
+  assert.deepEqual(messages.map((m) => m.role), ['user', 'assistant', 'user', 'assistant'])
+  assert.ok(messages[1].citations.some((c) => c.id === 'handbook-titles-and-descriptions'))
+  for (const m of messages.filter((x) => x.role === 'assistant')) {
+    assert.ok(m.runId && runs.get(m.runId)?.threadId === conv.id && m.callIds.length === 2 && m.costUsd > 0, m.id)
+    assert.ok(calls.filter((c) => c.messageId === m.id).length === 2, 'its calls are in the AI log')
+  }
 })
 
 test('the journal has its own sitemap settings; the main site uses the project\'s', async () => {
@@ -1182,7 +1241,7 @@ test('TES-586: notes: three notebooks, eight notes (pinned, with pictures, perso
   assert.equal(moduleEnabled(app, 'notes', pid), true)
   const svc = notes(app)
   const list = svc.list(ctx)
-  assert.deepEqual(list.notebooks.map((b) => b.title), ['Clients', 'Personal', 'Team'])
+  assert.deepEqual(list.notebooks.map((b) => b.title), ['Clients', 'Scratchpad', 'Team']) // TES-828: no notebook named like the Personal filter
   assert.equal(list.total, 7, 'the demo admin reads seven of the eight: the editor\'s personal note is hers alone')
   assert.ok(!list.notes.some((n) => n.id === 'note-mira-draft'))
   assert.equal(list.notes[0].id, 'note-winter-launch', 'the pinned note comes first')
@@ -1202,7 +1261,7 @@ test('TES-586: notes: three notebooks, eight notes (pinned, with pictures, perso
   assert.equal(images.length, 2, 'a note with pictures')
   assert.ok(images.every((i) => app.store.load(ctx.ds).get(i.asset._ref)?.private === true), 'its files are private: only a note uses them')
   // Notes are pages: icons (notebooks too), covers (a library picture, the moodboard's private palette) and properties.
-  assert.deepEqual(list.notebooks.map((b) => b.icon), ['💼', '🔒', '👥'])
+  assert.deepEqual(list.notebooks.map((b) => b.icon), ['💼', '✏️', '👥'])
   assert.equal(launch.icon, '🚀')
   assert.ok(launch.cover && app.store.load(ctx.ds).get(launch.cover.asset._ref)?.private !== true, 'a cover from the media library')
   assert.deepEqual(launch.properties.map((p) => p.name), ['Status', 'Launch', 'Owner'])

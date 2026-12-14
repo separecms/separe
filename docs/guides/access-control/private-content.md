@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-14
 ---
 
 # Access control: private types, datasets and documents
@@ -49,7 +49,7 @@ A token without the grant gets `403 private_type_not_granted` from the form's su
 The [demo project](../../getting-started/demo.md#private-types-in-the-demo) keeps everything in one public dataset, `production`, with these private types in it:
 
 - **`handbook`**: the Editorial handbook, a Notion-style knowledge base and the AI assistant's knowledge source.
-- **`task`** and **`snippet`**: the handbook's tasks and its synced blocks.
+- **`backlogItem`** and **`snippet`**: the handbook's backlog and its synced blocks.
 - **`contact`**, **`consultation`**, **`metrologyOrder`**, **`newsletter`**, **`jobApplication`**, **`eventRegistration`** and **`quoteRequest`**: the seven website forms. Their submissions are read in Submissions.
 
 Its tokens show the grants:

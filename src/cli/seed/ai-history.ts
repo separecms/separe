@@ -1,0 +1,230 @@
+// TES-828: the AI area of the Demo site has a history, so Settings › AI (Usage, Calls, Runs, Conversations, Agents)
+// shows what a team that uses AI sees after two weeks. Nothing here calls a model: every row is written through the
+// stores the real paths use (the AI log, the run store, the conversation store), with made-up token counts, costs at
+// plausible prices and times relative to the seed (the stores stamp "now"; the times are moved back afterwards).
+//
+//   - The Researcher (a recipe agent: role viewer, it changes nothing) is turned on, with four runs over the last days:
+//     three answered with a report (model calls, the documents it searched and read), one failed when the provider did
+//     not answer in time.
+//   - One assistant conversation of the demo admin (demo@example.com) about SEO descriptions: two turns, the handbook
+//     page the answer cites, and the posts it found.
+//   - AI actions and translations of the team in the AI log: alt text, SEO fields, a summary, a release summary, a
+//     translation into German, a call the provider refused with an error, and one of the translator, whose role may not
+//     use AI (refused, no cost).
+// Checked by test/demo-showcase.test.ts; listed in docs/getting-started/demo/what-the-demo-shows.md (Agents and AI).
+import type { App } from '../../server/context.ts'
+import type { User } from '../../store/types.ts'
+import type { Ctx } from '../../content/service.ts'
+import { stmt } from '../../store/sqlite/db.ts'
+import { resolveAccess } from '../../auth/permissions.ts'
+import { moduleEnabled } from '../../modules.ts'
+import { builtinAgent, listAgents } from '../../ai/agents.ts'
+import { updateCustomAgent } from '../../ai/custom-agents.ts'
+import { recordAiUsage, type AiCallRecord } from '../../ai/log.ts'
+import { RunStore, type Run } from '../../ai/runtime/store.ts'
+import { ConversationStore, type Citation, type StepView } from '../../ai/assistant/store.ts'
+import { studioPath } from '../../ai/knowledge.ts'
+import { HANDBOOK_PAGES, handbookId } from './handbook-pages.ts'
+
+/** The recipe agent the demo turns on: a viewer that reads and reports, so it is safe to be on in a demo. */
+export const DEMO_AGENT_ON = 'researcher'
+/** The tasks of the Researcher's runs, oldest first; the last one failed. */
+export const DEMO_RESEARCH_TASKS = [
+  'What do our handbook and posts say about alt text? List the facts with their sources.',
+  'Which handbook pages are due for review next?',
+  'Collect the facts for the newsletter: what we published lately.',
+  'Compare what our posts say about structured content with the handbook page "Our two sites".',
+] as const
+/** The demo admin's assistant conversation (its first message is its title). */
+export const DEMO_CONVERSATION = 'How long can an SEO description be?'
+/** The models the made-up history names (no model ran): the large one for agents and the assistant, the small one for actions. */
+export const DEMO_MODELS = { large: 'demo-model', small: 'demo-model-mini' } as const
+/** USD per million tokens (input, output): what the history's costs are computed with. */
+const PRICE: Record<string, [number, number]> = { [DEMO_MODELS.large]: [3, 15], [DEMO_MODELS.small]: [0.15, 0.6] }
+
+const DAY = 864e5
+const iso = (ms: number) => new Date(ms).toISOString()
+const cost = (model: string, input: number, output: number) => Math.round(((input * PRICE[model][0] + output * PRICE[model][1]) / 1e6) * 1e6) / 1e6
+
+export interface AiHistory { agentId: string | null; runIds: string[]; conversationId: string | null; calls: number }
+
+/**
+ * The AI history of the demo project. `byKey` are the demo people (src/cli/seed/people.ts); `now` anchors the times
+ * (default: the time of the seed). Nothing is written while the AI module is off; the runs need the agents module too.
+ * Idempotent: a project that has the conversation already is left as it is.
+ */
+export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Record<string, User>; releaseId?: string | null; now?: number }): AiHistory {
+  const pid = o.ctx.project.id
+  const out: AiHistory = { agentId: null, runIds: [], conversationId: null, calls: 0 }
+  if (!moduleEnabled(app, 'ai', pid)) return out
+  const conversations = new ConversationStore(app.admin.db)
+  if (conversations.list({ projectId: pid, userId: o.owner.id }, { page: 1, pageSize: 50, offset: 0, sort: 'updated', order: 'desc' }).conversations.some((c) => c.title === DEMO_CONVERSATION)) return out
+  const now = o.now ?? Date.now()
+  const midnight = now - (now % DAY)
+  /** A time `days` before the seed's day at hour:minute UTC (the team works 8 to 17 in Bratislava), never in the future. */
+  const at = (days: number, hour: number, minute = 0) => Math.min(midnight - days * DAY + (hour * 60 + minute) * 60_000, now - 3_600_000)
+  const person = (k: string) => o.byKey[k] ?? o.owner
+  const runs = new RunStore(app.admin.db)
+  const db = app.admin.db
+
+  // ---------------------------------------------------------------- the AI log: actions and translations
+  const call = (ts: number, who: User, e: Omit<AiCallRecord, 'projectId' | 'ts' | 'principal' | 'provider' | 'status'> & { status?: AiCallRecord['status']; model?: string; tokens?: [number, number] }) => {
+    const model = e.model ?? DEMO_MODELS.small
+    const [input, output] = e.tokens ?? [0, 0]
+    const status = e.status ?? 'ok'
+    recordAiUsage(app, {
+      ...e, projectId: pid, ts: iso(ts), principal: { kind: 'user', user: who }, provider: 'demo', dataset: e.dataset ?? 'production', status, requestId: null,
+      modelRequested: model, modelAnswered: status === 'ok' ? model : null,
+      usage: status !== 'ok' ? null : { inputTokens: input, outputTokens: output, costUsd: cost(model, input, output) },
+      details: { ...(e.details ?? {}), demo: true },
+    })
+    out.calls++
+  }
+  call(at(13, 8, 42), person('mira'), { feature: 'action', tokens: [1850, 64], latencyMs: 2100, details: { action: 'altText', documentId: 'hello-world' } })
+  call(at(12, 13, 5), person('kenji'), { feature: 'action', tokens: [2420, 118], latencyMs: 2600, details: { action: 'seo', documentId: 'type-for-long-articles' } })
+  call(at(11, 9, 30), person('mira'), { feature: 'translate', tokens: [3120, 2980], latencyMs: 9400, details: { sourceLocale: 'en', targetLocale: 'de', segments: 14 } })
+  call(at(10, 10, 12), person('lena'), { feature: 'translate', status: 'refused', errorCode: 'ai_forbidden', errorMessage: 'Your role cannot use AI in this project', latencyMs: null, details: { sourceLocale: 'en', targetLocale: 'de', segments: 9 } })
+  call(at(8, 14, 20), person('amara'), { feature: 'action', tokens: [4210, 160], latencyMs: 3300, details: { action: 'summarize', documentId: 'how-we-review-posts' } })
+  // A provider error, then the same action again a minute later.
+  call(at(6, 11, 2), person('kenji'), { feature: 'action', status: 'error', errorCode: 'agent_provider_error', errorMessage: 'The provider answered 529: overloaded. Try again in a minute.', latencyMs: 30_000, details: { action: 'generate', documentId: 'plain-words-for-experts' } })
+  call(at(6, 11, 4), person('kenji'), { feature: 'action', tokens: [2980, 410], latencyMs: 5200, details: { action: 'generate', documentId: 'plain-words-for-experts' } })
+  call(at(4, 8, 55), person('mira'), { feature: 'action', tokens: [1790, 58], latencyMs: 1900, details: { action: 'altText', documentId: 'video-on-a-fast-website' } })
+  if (o.releaseId) call(at(3, 15, 40), o.owner, { feature: 'action', model: DEMO_MODELS.large, tokens: [5600, 240], latencyMs: 6100, details: { purpose: 'release_summary', releaseId: o.releaseId, documents: 3 } })
+  call(at(1, 9, 15), person('amara'), { feature: 'action', tokens: [2210, 96], latencyMs: 2300, details: { action: 'seo', documentId: 'summit-members-briefing' } })
+
+  // ---------------------------------------------------------------- the runs' and the conversation's times
+  /** Steps and model calls of one run on a clock of their own; `close` moves the run and its steps to those times. */
+  const timeline = (run: Run, start: number, who: { principal: AiCallRecord['principal']; principalLabel: string; feature: 'agent' | 'assistant'; agentId: string; conversationId?: string; messageId?: string }) => {
+    let t = start + 400
+    const times: [number, number, number][] = []
+    const callIds: string[] = []
+    const totals = { inputTokens: 0, outputTokens: 0, cachedTokens: 0, costUsd: 0 }
+    return {
+      callIds, totals, get t() { return t },
+      model(input: number, output: number, latencyMs: number, fail?: { code: string; message: string }) {
+        const st = runs.startStep(run.id, 'model', DEMO_MODELS.large)
+        const usd = fail ? 0 : cost(DEMO_MODELS.large, input, output)
+        const id = recordAiUsage(app, { projectId: pid, ...who, provider: 'demo', dataset: 'production', runId: run.id, stepSeq: st.seq, ts: iso(t), requestId: null,
+          modelRequested: DEMO_MODELS.large, modelAnswered: fail ? null : DEMO_MODELS.large, usage: fail ? null : { inputTokens: input, outputTokens: output, costUsd: usd }, latencyMs,
+          status: fail ? 'error' : 'ok', errorCode: fail?.code ?? null, errorMessage: fail?.message ?? null, details: { demo: true } })
+        out.calls++
+        callIds.push(id)
+        if (!fail) {
+          runs.addUsage(run.id, { inputTokens: input, outputTokens: output, costUsd: usd })
+          totals.inputTokens += input; totals.outputTokens += output; totals.costUsd = Math.round((totals.costUsd + usd) * 1e6) / 1e6
+        }
+        runs.finishStep(run.id, st.seq, fail ? { status: 'error', callId: id, error: fail.code } : { status: 'ok', callId: id })
+        times.push([st.seq, t, t + latencyMs]); t += latencyMs + 120
+      },
+      tool(name: string, args: Record<string, unknown>, ms: number, detail: { summary: string; target: string }, resultChars: number) {
+        const st = runs.startStep(run.id, 'tool', name, JSON.stringify(args))
+        runs.finishStep(run.id, st.seq, { status: 'ok', resultChars, detail: { ...detail, read: true } })
+        times.push([st.seq, t, t + ms]); t += ms + 80
+        return { id: `call_${run.id.slice(-8)}_${st.seq}`, tool: name, args: JSON.stringify(args), status: 'ok' as const, summary: detail.summary, target: detail.target, read: true, ms }
+      },
+      close() {
+        for (const [seq, a, b] of times) stmt(db, 'UPDATE ai_run_steps SET started_at = ?, finished_at = ? WHERE run_id = ? AND seq = ?').run(iso(a), iso(b), run.id, seq)
+        stmt(db, 'UPDATE ai_runs SET created_at = ?, started_at = ?, finished_at = ?, updated_at = ?, active_ms = ? WHERE id = ?').run(iso(start), iso(start + 200), iso(t), iso(t), t - start, run.id)
+      },
+    }
+  }
+
+  // ---------------------------------------------------------------- the Researcher: on, with four runs
+  const researcher = moduleEnabled(app, 'agents', pid) ? listAgents(app, pid).find((a) => a.slug === DEMO_AGENT_ON) : undefined
+  if (researcher) {
+    const ownerAccess = resolveAccess({ kind: 'user', user: o.owner }, pid, () => 'owner')
+    if (!researcher.enabled) updateCustomAgent(app, ownerAccess, researcher, { enabled: true })
+    const agent = listAgents(app, pid).find((a) => a.slug === DEMO_AGENT_ON) ?? researcher
+    out.agentId = agent.id
+    const who = { principal: `agent:${agent.id}`, principalLabel: agent.name, feature: 'agent' as const, agentId: agent.id }
+    const page = (id: string) => HANDBOOK_PAGES.find((p) => p.id === id)?.title ?? id
+    const research = (start: number, starter: User, task: string, work: (tl: ReturnType<typeof timeline>) => { answer: string; toolCalls: number } | { error: { code: string; message: string; hint?: string } }) => {
+      const run = runs.createQueued({ projectId: pid, dataset: 'production', trigger: 'studio', starter: `user:${starter.id}`, userId: starter.id, starterAs: { kind: 'user', id: starter.id }, state: {},
+        agentId: agent.id, agentVersion: agent.version, task, autonomy: agent.autonomy, budgetUsd: 0.2, reservedUsd: 0 })
+      const tl = timeline(run, start, who)
+      const r = work(tl)
+      if ('error' in r) runs.finishAny(run.id, 'failed', { error: r.error })
+      else runs.finishAny(run.id, 'succeeded', { result: { answer: r.answer, proposals: [], writes: 0, toolCalls: r.toolCalls, model: DEMO_MODELS.large } })
+      tl.close()
+      out.runIds.push(run.id)
+    }
+    research(at(9, 9, 20), person('mira'), DEMO_RESEARCH_TASKS[0], (tl) => {
+      tl.model(2100, 140, 2400)
+      tl.tool('search_documents', { query: 'alt text' }, 310, { summary: '6 documents', target: '“alt text”' }, 2860)
+      tl.tool('get_document', { id: handbookId('alt-text') }, 120, { summary: 'Found', target: page('alt-text') }, 5240)
+      tl.tool('get_document', { id: 'how-we-label-ai-writing' }, 110, { summary: 'Found', target: 'How we label AI-assisted writing' }, 4120)
+      tl.model(9800, 520, 7900)
+      return { toolCalls: 3, answer: `Four facts, each with its source:\n\n1. Alt text says what an image shows, not what it is (handbook, ${handbookId('alt-text')}).\n2. Decorative images get an empty alt text, and the handbook has an example (${handbookId('alt-text')}).\n3. The ten most read posts were audited for alt text this autumn (the handbook's backlog of ${handbookId('alt-text')}).\n4. AI-written alt text is reviewed by a person before it is published (how-we-label-ai-writing).\n\nMissing: no post explains alt text for readers; the handbook is the only full source.` }
+    })
+    // The pages whose review is due first, as the handbook has them.
+    const due = HANDBOOK_PAGES.filter((p) => p.reviewDue).sort((a, b) => String(a.reviewDue).localeCompare(String(b.reviewDue))).slice(0, 5)
+    research(at(5, 13, 5), o.owner, DEMO_RESEARCH_TASKS[1], (tl) => {
+      tl.model(1900, 120, 2100)
+      tl.tool('query', { query: '*[_type == "handbook" && defined(reviewDue)] | order(reviewDue asc)[0...5]{ _id, title, reviewDue, owner }' }, 140, { summary: `${due.length} documents`, target: 'Handbook page' }, 1180)
+      tl.model(3900, 330, 4300)
+      return { toolCalls: 1, answer: `The ${due.length} handbook pages due for review next, the earliest first:\n\n${due.map((p) => `- ${p.title} (${p.reviewDue}, ${handbookId(p.id)})`).join('\n')}\n\nEach page names its owner (Owner). Nothing was changed.` }
+    })
+    research(at(2, 8, 35), person('kenji'), DEMO_RESEARCH_TASKS[2], (tl) => {
+      tl.model(2000, 150, 2300)
+      tl.tool('query', { query: '*[_type == "post"] | order(publishedAt desc)[0...7]{ _id, title, excerpt }' }, 160, { summary: '7 documents', target: 'Post' }, 3420)
+      tl.tool('get_document', { id: 'live-content-summit-2026' }, 130, { summary: 'Found', target: 'Live: Content Summit 2026 in Bratislava' }, 6810)
+      tl.tool('get_document', { id: 'separe-sessions-1' }, 120, { summary: 'Found', target: 'Separe Sessions 1: structured content in plain words' }, 3950)
+      tl.model(12400, 610, 8800)
+      return { toolCalls: 3, answer: 'I read the seven latest posts. For the newsletter: the live blog of the Content Summit in Bratislava (the biggest story), the first episode of Separe Sessions, and the photo story of the venue. Each has an excerpt that works as the newsletter text. Not covered: what comes in January.' }
+    })
+    research(at(1, 14, 50), person('mira'), DEMO_RESEARCH_TASKS[3], (tl) => {
+      tl.model(2050, 130, 2200)
+      tl.tool('search_documents', { query: 'structured content' }, 290, { summary: '4 documents', target: '“structured content”' }, 2410)
+      tl.model(0, 0, 60_000, { code: 'agent_provider_error', message: 'The provider did not answer within 60 seconds' })
+      return { error: { code: 'agent_provider_error', message: 'The provider did not answer within 60 seconds', hint: 'Run it again; if it keeps failing, check the connection in Server admin › AI' } }
+    })
+  }
+
+  // ---------------------------------------------------------------- the demo admin's assistant conversation
+  const assistant = builtinAgent(app, pid, 'assistant')
+  const conv = conversations.create({ projectId: pid, userId: o.owner.id, agentId: assistant.id, dataset: 'production', title: DEMO_CONVERSATION })
+  out.conversationId = conv.id
+  const stamps: [string, number][] = []
+  const turn = (start: number, question: string, work: (tl: ReturnType<typeof timeline>) => { answer: string; steps: StepView[]; citations: Citation[] }) => {
+    const asked = conversations.addMessage({ conversationId: conv.id, role: 'user', content: question, steps: [], proposals: [], citations: [], transcript: [], inputTokens: 0, outputTokens: 0, cachedTokens: 0, costUsd: 0, callIds: [], model: null, error: null })
+    stamps.push([asked.id, start])
+    const messageId = `msg_${conv.id.slice(5, 17)}${stamps.length}`
+    const run = runs.create({ projectId: pid, dataset: 'production', agentId: assistant.id, agentVersion: assistant.version, threadId: conv.id, trigger: 'studio', starter: `user:${o.owner.id}`, userId: o.owner.id, task: question, autonomy: assistant.autonomy })
+    const tl = timeline(run, start + 1000, { principal: { kind: 'user', user: o.owner }, principalLabel: `${o.owner.name || o.owner.email} via AI`, feature: 'assistant', agentId: assistant.id, conversationId: conv.id, messageId })
+    const r = work(tl)
+    conversations.addMessage({ id: messageId, conversationId: conv.id, role: 'assistant', content: r.answer, steps: r.steps, proposals: [], citations: r.citations, transcript: [],
+      ...tl.totals, callIds: tl.callIds, model: DEMO_MODELS.large, error: null, runId: run.id })
+    runs.finish(run.id, 'succeeded', { result: { messageId, proposals: [], citations: r.citations.length } })
+    tl.close()
+    stamps.push([messageId, tl.t])
+    return tl.t
+  }
+  const pageId = handbookId('titles-and-descriptions')
+  const pageTitle = HANDBOOK_PAGES.find((p) => p.id === 'titles-and-descriptions')?.title ?? pageId
+  const first = at(3, 10, 14)
+  turn(first, DEMO_CONVERSATION, (tl) => {
+    tl.model(6200, 90, 1900)
+    const steps = [
+      tl.tool('search_knowledge', { q: 'SEO description length' }, 240, { summary: '2 matches · 1 in the docs', target: '“SEO description length”' }, 1640),
+      tl.tool('read_page', { id: pageId }, 90, { summary: 'Found', target: pageTitle }, 2380),
+    ]
+    tl.model(9100, 180, 3600)
+    return { steps, citations: [{ id: pageId, dataset: 'production', type: 'handbook', title: pageTitle, path: studioPath(pid, 'production', 'handbook', pageId), breadcrumb: ['Writing'] }],
+      answer: `Between 120 and 160 characters ([${pageTitle}](doc:${pageId})). Use the main search phrase once. If you have nothing better than the excerpt, leave it empty: the website then uses the excerpt. The SEO panel counts the characters as you type and warns at the limits.` }
+  })
+  // The posts the standing goal of the SEO reviewer finds too (the same filter), read at seed time.
+  const short = (app.content.query(o.ctx, '*[_type == "post" && (!defined(seo.metaDescription) || length(seo.metaDescription) < 120)] | order(title asc){ _id, title }', {}, 'published').result ?? []) as { _id: string; title: string }[]
+  turn(at(3, 10, 21), 'Which blog posts need a better one?', (tl) => {
+    tl.model(9800, 70, 1700)
+    const steps = [tl.tool('query', { query: '*[_type == "post" && (!defined(seo.metaDescription) || length(seo.metaDescription) < 120)]{ _id, title }' }, 130, { summary: `${short.length} document${short.length === 1 ? '' : 's'}`, target: 'Post' }, 90 + short.length * 70)]
+    tl.model(10_400, 150 + short.length * 20, 3100)
+    const list = short.slice(0, 5).map((d) => `- [${d.title}](doc:${d._id})`).join('\n')
+    return { steps, citations: short.slice(0, 5).map((d) => ({ id: d._id, dataset: 'production', type: 'post', title: d.title, path: studioPath(pid, 'production', 'post', d._id) })),
+      answer: short.length
+        ? `${short.length === 1 ? 'One post has' : `${short.length} posts have`} no SEO description or one under 120 characters:\n\n${list}\n\nThe SEO reviewer's standing goal *Every blog post has an SEO description* checks the same, and can propose descriptions once the agent is on.`
+        : 'Every blog post has an SEO description of at least 120 characters.' }
+  })
+  for (const [id, ts] of stamps) stmt(db, 'UPDATE ai_messages SET created_at = ? WHERE id = ?').run(iso(ts), id)
+  stmt(db, 'UPDATE ai_threads SET created_at = ?, updated_at = ? WHERE id = ?').run(iso(first), iso(stamps[stamps.length - 1][1]), conv.id)
+  return out
+}
