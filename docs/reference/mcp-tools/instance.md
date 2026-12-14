@@ -111,7 +111,7 @@ These two take `scope`:
 
 | Tool | Annotations | Arguments | What |
 |---|---|---|---|
-| `get_dashboard` | read-only | `scope?`, `organizationId?` | The widgets you see, in order: `key`, `section`, id, title, `itemTitle` (a project admin's heading), description, category, `width` (3–12 of a 12-column grid), plugin, `data`, `settingsSchema` and `settings`. Also `sections` (`key`, `title`, `widgets`) and `dashboard` (`custom`: a stored definition; `owner`: `code` or `live`; `editable`: you may arrange it). |
+| `get_dashboard` | read-only | `scope?`, `organizationId?`, `tab?` | The widgets you see, in order: `key`, `section`, id, title, `itemTitle` (a project admin's heading), description, category, `width` (3–12 of a 12-column grid), plugin, `data`, `settingsSchema` and `settings`. Also `tabs` (the project dashboard's tabs you see; `tab` picks one, the first by default), `sections` (`key`, `title`, `widgets`) and `dashboard` (`custom`: a stored definition; `owner`: `code` or `live`; `editable`: you may arrange it). |
 | `get_widget_data` | read-only | `widget`, `scope?`, `organizationId?`, `settings?`, `dataset?` | What the widget's card shows, as data: `{ widget: { id, title }, settings, dataset, data }` (the definition is `get_dashboard`'s). `settings` reads it with other values, such as `{ "period": "30d" }`. |
 
 The project dashboard's definition is the `dashboard` section of [`get_settings` / `update_settings`](settings.md#settings), for project admins:
@@ -130,7 +130,7 @@ Starting dashboards, for project admins:
 | Tool | Annotations | Arguments | What |
 |---|---|---|---|
 | `list_dashboard_templates` | read-only | `dataset?` | The project's purposes (computed from its sites, types, modules, plugins, webhooks, views and knowledge bases; never stored) and each template built for it: its sections, the widgets it leaves out and why, and the suggested one (`GET …/templates`). |
-| `apply_dashboard_template` | destructive, idempotent | `template`, `mode?`, `dryRun?`, `dataset?` | Makes a template the dashboard (`mode: "replace"`, the default) or adds its sections below (`"append"`). Run it with `dryRun: true` first and show the user `changes` (`POST …/templates/<template>/apply`). Group `settings`, like `update_settings`. |
+| `apply_dashboard_template` | destructive, idempotent | `template`, `mode?`, `tab?`, `dryRun?`, `dataset?` | Makes a template the dashboard (`mode: "replace"`, the default) or adds its sections below (`"append"`); on a dashboard with tabs, of the tab `tab` (the first by default; a new key adds a tab). Run it with `dryRun: true` first and show the user `changes` (`POST …/templates/<template>/apply`). Group `settings`, like `update_settings`. |
 
 On a dashboard managed in code, `apply_dashboard_template` answers `409 dashboard_managed_in_code`; `call_api GET /v1/dashboards/project/<project>/templates/<template>/code` returns the template as code instead. `get_project_context` names the project's `purposes` too. The routes and errors: [HTTP API › Templates](../http-api/organizations.md#templates).
 

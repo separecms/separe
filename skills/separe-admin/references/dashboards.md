@@ -4,7 +4,7 @@ The project dashboard, each organization dashboard and the instance dashboard (S
 
 ## Read
 
-1. `get_dashboard { scope?, organizationId? }`: the widgets this credential sees, in order. Each has `key`, `section`, `width` (3–12), `itemTitle` (its own heading or null), `settings` (the values the card uses) and `settingsSchema` (what `get_widget_data` takes). `sections` groups them; `dashboard.custom` says whether it has a stored definition, and `dashboard.owner` whether code (`separe.config.ts`) or the Studio (`live`) arranges it.
+1. `get_dashboard { scope?, organizationId?, tab? }`: the widgets this credential sees, in order. A project dashboard can have several tabs: `tabs` lists those this credential sees, the answer is the first, and `tab` reads another. Each has `key`, `section`, `width` (3–12), `itemTitle` (its own heading or null), `settings` (the values the card uses) and `settingsSchema` (what `get_widget_data` takes). `sections` groups them; `dashboard.custom` says whether it has a stored definition, and `dashboard.owner` whether code (`separe.config.ts`) or the Studio (`live`) arranges it.
 2. `get_widget_data { widget, settings?, dataset? }`: what a card shows, as data (recently edited documents, API traffic, activity, usage, a plugin's widget). Use it to answer "what is on my dashboard" or "what changed this week" without screenshots. Pass the placed widget's `settings` from `get_dashboard` to read that card, or other settings (`{ "period": "30d" }`) for another report.
 
 `scope` is `project` (the default while you have a project), `organization` (with `organizationId`, else the credential's organization) or `instance` (a personal agent token of the superadmin).
@@ -40,7 +40,7 @@ First check `dashboard.owner` in `get_dashboard`. While it is `code`, the site's
 Start from a template when the user wants a dashboard "for" something (a website, a workspace, a knowledge base, leads) or asks for a better one:
 
 1. `list_dashboard_templates`: the project's `purposes` (computed from its facts, never stored) and each template built for it, with `recommended`, its sections and what it `skipped` and why. Tell the user which one is suggested and what it leaves out.
-2. `apply_dashboard_template { template, mode: "replace" | "append", dryRun: true }`: show the user the `changes` ("adds 6 widgets, removes 3"), then run it without `dryRun` once they agree. `append` adds the template's sections below, without widgets already placed.
+2. `apply_dashboard_template { template, mode: "replace" | "append", tab?, dryRun: true }` (`tab`: the tab it changes on a dashboard with tabs, the first by default; a new key adds a tab): show the user the `changes` ("adds 6 widgets, removes 3"), then run it without `dryRun` once they agree. `append` adds the template's sections below, without widgets already placed.
 3. On a dashboard managed in code it answers `409 dashboard_managed_in_code`: `call_api GET /v1/dashboards/project/<id>/templates/<template>/code` returns the template as `defineDashboard` code for the repository.
 
 To arrange it by hand:
@@ -49,7 +49,8 @@ To arrange it by hand:
 2. See what can be placed: `call_api GET /v1/dashboards/project/<id>/catalog`. Each widget has its `width`, whether it is `repeatable`, and its `settingsSchema`.
 3. Send the whole definition with a dry run first: `update_settings { section: "dashboard", value: { sections: [...] }, dryRun: true }`, then without `dryRun`. That is `PUT …/definition`.
 4. Change one widget without resending the rest: `call_api PATCH /v1/dashboards/project/<id>/definition { "widgets": { "<key>": { "width": 6, "title": "Posts" } }, "dryRun": true }`. `null` for a title or settings removes it; `null` for the widget removes the widget. Keys come from step 1.
-5. Reset to the default: `update_settings { section: "dashboard", value: { sections: null } }` (`DELETE …/definition`).
+5. Tabs for roles: send `value: { tabs: [{ title: "Overview", sections: [...] }, { title: "Site health", roles: ["developer"], sections: [...] }] }`. Every tab needs a `title`; `roles` takes built-in role names or custom role ids (empty: everyone). Owners and admins see every tab. A `PATCH` with `sections` on a dashboard with tabs needs `tab`.
+6. Reset to the default: `update_settings { section: "dashboard", value: { sections: null } }` (`DELETE …/definition`).
 
 A definition looks like this:
 

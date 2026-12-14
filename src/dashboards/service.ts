@@ -20,7 +20,11 @@ import { moduleEnabled, type ModuleName } from '../modules.ts'
 import { pluginEnabled } from '../plugins/enablement.ts'
 import { BUILTIN_WIDGETS } from './builtin.ts'
 import type { DashboardScope, DashboardWidgetDef, WidgetAccess, WidgetContext } from './types.ts'
-import { DASHBOARD_LIMITS, checkDefinitionShape, dashboardOwner, invalidDashboard, storedDefinition, type DashboardDefinition, type DashboardItem, type DashboardOwner, type StoredDashboard } from './definition.ts'
+import {
+  DASHBOARD_LIMITS, ITEM_KEY, MAIN_TAB, checkDefinitionShape, dashboardOwner, invalidDashboard, layoutOf, storedDefinition, tabsOf,
+  type DashboardDefinition, type DashboardItem, type DashboardLayout, type DashboardOwner, type DashboardSection, type DashboardTab, type StoredDashboard,
+} from './definition.ts'
+import { BUILTIN_ROLES } from '../identity/service.ts'
 import { dashboardToCode } from './code.ts'
 import { hasLegacyQuickLinks } from './settings.ts'
 import { projectPurposes } from './purposes.ts'
@@ -185,10 +189,27 @@ export class Dashboards {
    * The definition a place shows: the project's stored one, else the default (every widget of the scope that is on the
    * default dashboard, in order, at its width; a project that saved Quick links before TES-725 keeps the widget, TES-801).
    */
-  definition(place: DashboardPlace, ctx?: WidgetContext): DashboardDefinition & { custom: boolean; updatedAt: string | null; updatedBy: string | null } {
+  definition(place: DashboardPlace, ctx?: WidgetContext): { tabs: DashboardTab[]; custom: boolean; updatedAt: string | null; updatedBy: string | null } {
     const stored = place.scope === 'project' && place.project ? storedDefinition(place.project.settings) : null
     if (stored) return { ...stored, custom: true }
-    return { custom: false, updatedAt: null, updatedBy: null, sections: this.#unarranged(place, ctx) }
+    return { custom: false, updatedAt: null, updatedBy: null, tabs: [{ key: MAIN_TAB, sections: this.#unarranged(place, ctx) }] }
+  }
+
+  /**
+   * TES-817 (K2): the tabs this viewer sees. A tab without roles is everyone's; one with roles shows to those roles
+   * (a built-in role name or the viewer's custom role id). Admins see every tab, so they can arrange them.
+   */
+  #tabsFor(tabs: DashboardTab[], ctx: WidgetContext, place: DashboardPlace): DashboardTab[] {
+    if (ctx.access.can('admin')) return tabs
+    const mine = new Set([ctx.access.role, place.projectAccess?.customRole?.id].filter((r): r is string => !!r))
+    return tabs.filter((t) => !t.roles?.length || t.roles.some((r) => mine.has(r)))
+  }
+
+  /** TES-817 (K2): the role names and custom role ids a tab's `roles` may name in this project. */
+  #roleRefs(project: Project): Set<string> {
+    const store = this.app.identity.store
+    const org = this.app.identity.orgs.ofProject(project.id)
+    return new Set<string>([...BUILTIN_ROLES, ...store.roles(project.id).map((r) => r.id), ...(org ? store.orgRoles(org).map((r) => r.id) : [])])
   }
 
   /**
@@ -290,10 +311,11 @@ export class Dashboards {
    * dryRun saves nothing. 409 dashboard_managed_in_code on a dashboard deployed from code (its hint names …/code);
    * 400 template_not_applicable when the template places nothing here.
    */
-  applyTemplate(place: DashboardPlace, id: unknown, o: { mode?: unknown; dryRun?: boolean } = {}) {
+  applyTemplate(place: DashboardPlace, id: unknown, o: { mode?: unknown; dryRun?: boolean; tab?: unknown } = {}) {
     const project = configurable(place)
     const mode = o.mode ?? 'replace'
     if (mode !== 'replace' && mode !== 'append') throw badRequest('mode must be "replace" or "append"', { mode }, 'replace makes the template the dashboard; append adds its sections below the current ones')
+    if (o.tab !== undefined && o.tab !== null && (typeof o.tab !== 'string' || !ITEM_KEY.test(o.tab))) throw badRequest('tab must be a tab key (1–40 letters, digits or dashes)', { tab: o.tab }, 'GET …/definition lists the tabs; a new key adds a tab')
     const ctx = this.context(place)
     const { template, built } = this.#built(place, id, ctx)
     if (ownerOf(place) === 'code') {
@@ -308,9 +330,17 @@ export class Dashboards {
         hint: 'Each widget it would place needs something this project lacks (see skipped: a module, a plugin, a shared saved view). Turn one on, or pick another template (GET …/templates lists what each would place).',
       })
     }
-    const current = this.readDefinition(place).definition
-    const next = mode === 'append' ? appendSections(current, built.definition, (w) => !!this.known('project').find((d) => d.id === w)?.repeatable) : built.definition
-    if (mode === 'append' && next.sections.length === current.sections.length) {
+    // TES-817 (K2): the tab it goes to: the one named (a new key adds a tab with the template's title), else the first.
+    const tabs = tabsOf(this.readDefinition(place).definition)
+    const tabKey = typeof o.tab === 'string' ? o.tab : tabs[0].key
+    const index = tabs.findIndex((t) => t.key === tabKey)
+    const target: DashboardTab = index >= 0 ? tabs[index] : { key: tabKey, title: template.title, sections: [] }
+    const others = new Set(tabs.filter((t) => t.key !== tabKey).flatMap((t) => [t.key, ...t.sections.flatMap((x) => [x.key, ...x.widgets.map((w) => w.key)])]))
+    const current: DashboardDefinition = { sections: target.sections }
+    const placedHere = mode === 'append' ? appendSections(current, built.definition, (w) => !!this.known('project').find((d) => d.id === w)?.repeatable) : built.definition
+    const next = { sections: rekey(placedHere.sections, others) }
+    if (index < 0 && tabs.length >= DASHBOARD_LIMITS.tabs) throw invalidDashboard('tab', `a dashboard holds at most ${DASHBOARD_LIMITS.tabs} tabs`, 'Apply the template to a tab that exists (GET …/definition lists them)')
+    if (mode === 'append' && index >= 0 && next.sections.length === current.sections.length) {
       throw new SepareError(400, 'template_not_applicable', `Every widget of the template "${template.id}" is on the dashboard already`, {
         details: { template: template.id, skipped: built.skipped }, hint: 'Use mode "replace" to start over from the template, or pick another one',
       })
@@ -318,9 +348,10 @@ export class Dashboards {
     if (next.sections.length > DASHBOARD_LIMITS.sections || next.sections.reduce((n, s) => n + s.widgets.length, 0) > DASHBOARD_LIMITS.widgets) {
       throw invalidDashboard('sections', `appending "${template.id}" would go over ${DASHBOARD_LIMITS.sections} sections or ${DASHBOARD_LIMITS.widgets} widgets`, 'Use mode "replace", or remove sections first')
     }
-    const changes = diffDefinitions(this.definition(place, ctx).sections, next.sections)
-    const saved = this.saveDefinition(place, next, { dryRun: o.dryRun })
-    return { ...saved, template: template.id, mode, changes, skipped: built.skipped }
+    const after: DashboardTab[] = index >= 0 ? tabs.map((t, i) => (i === index ? { ...t, sections: next.sections } : t)) : [...tabs.map((t, i) => (i === 0 && !t.title && tabs.length === 1 ? { ...t, title: 'Overview' } : t)), { ...target, sections: next.sections }]
+    const changes = diffDefinitions(this.definition(place, ctx).tabs, after)
+    const saved = this.saveDefinition(place, layoutOf(after), { dryRun: o.dryRun })
+    return { ...saved, template: template.id, mode, tab: tabKey, changes, skipped: built.skipped }
   }
 
   /** TES-817: a template built for this project as `defineDashboard` code (GET …/templates/:template/code). */
@@ -352,18 +383,28 @@ export class Dashboards {
    * The dashboard as GET /v1/dashboards/:scope/:id answers: its sections with the placed widgets this viewer sees (a
    * section keeps its place when none of its widgets shows), and the same widgets as one list in order.
    */
-  view(place: DashboardPlace) {
+  view(place: DashboardPlace, tab?: string) {
     const ctx = this.context(place)
     const def = this.definition(place, ctx)
     const known = new Map(this.known(place.scope).map((d) => [d.id, d]))
-    const sections = def.sections.map((s) => ({
+    // TES-817 (K2): the tabs this viewer may open, and the one asked for (else the first). A viewer no tab is for sees
+    // the dashboard of a project nobody arranged.
+    let tabs = this.#tabsFor(def.tabs, ctx, place)
+    if (!tabs.length) tabs = [{ key: MAIN_TAB, sections: this.#unarranged(place, ctx) }]
+    const shown = tabs.find((t) => t.key === tab) ?? tabs[0]
+    const admin = ctx.access.can('admin')
+    const sections = shown.sections.map((s) => ({
       key: s.key, title: s.title ?? null,
       widgets: s.widgets.flatMap((item) => {
         const d = known.get(item.widget)
         return d && this.#visible(d, ctx) ? [placed(d, item, s.key, ctx)] : [] // a widget this viewer may not see, or of a plugin that is gone
       }),
     }))
-    return { dashboard: this.#about(place, def, ctx), sections, widgets: sections.flatMap((s) => s.widgets) }
+    return {
+      dashboard: this.#about(place, def, ctx),
+      tabs: tabs.map((t) => ({ key: t.key, title: t.title ?? null, ...(admin ? { roles: t.roles ?? [] } : {}) })), tab: shown.key,
+      sections, widgets: sections.flatMap((s) => s.widgets),
+    }
   }
 
   /** The widgets a dashboard can hold here, for this viewer (the edit mode's catalogue): the visible ones, in order. */
@@ -379,8 +420,8 @@ export class Dashboards {
     const def = this.definition(place, ctx)
     // The default holds the widgets this admin sees; a stored one holds what was saved.
     const known = new Map(this.known(place.scope).map((d) => [d.id, d]))
-    const sections = def.custom ? def.sections : def.sections.map((s) => ({ ...s, widgets: s.widgets.filter((i) => { const d = known.get(i.widget); return !!d && this.#visible(d, ctx) }) }))
-    return { dashboard: this.#about(place, def, ctx), definition: { sections } }
+    const tabs = def.custom ? def.tabs : def.tabs.map((t) => ({ ...t, sections: t.sections.map((s) => ({ ...s, widgets: s.widgets.filter((i) => { const d = known.get(i.widget); return !!d && this.#visible(d, ctx) }) })) }))
+    return { dashboard: this.#about(place, def, ctx), definition: layoutOf(tabs) }
   }
 
   /**
@@ -388,13 +429,29 @@ export class Dashboards {
    * the scope, placed once unless it is repeatable, its settings fit its JSON schema and its own check (a View widget's
    * saved view exists here and is shared).
    */
-  checkDefinition(place: DashboardPlace, input: unknown): DashboardDefinition {
+  checkDefinition(place: DashboardPlace, input: unknown): DashboardLayout {
     const def = checkDefinitionShape(input)
     const ctx = this.context(place)
     const known = new Map(this.known(place.scope).map((d) => [d.id, d]))
+    const tabbed = 'tabs' in def
+    const refs = tabbed && def.tabs.some((t) => t.roles?.length) ? this.#roleRefs(configurable(place)) : null
+    tabsOf(def).forEach((tab, ti) => {
+      const base = tabbed ? `tabs[${ti}].` : ''
+      tab.roles?.forEach((r, k) => {
+        if (refs && !refs.has(r)) {
+          throw invalidDashboard(`${base}roles[${k}]`, `there is no role "${r}" in this project`, `Roles: ${BUILTIN_ROLES.join(', ')} or a custom role's id (GET /v1/projects/<project>/roles)`)
+        }
+      })
+      this.#checkSections(tab.sections, base, known, ctx)
+    })
+    return layoutOf(tabsOf(def)) // one plain tab is stored as { sections }
+  }
+
+  /** The widgets of one dashboard or tab: known, placed once unless repeatable, settings that fit. */
+  #checkSections(sections: DashboardSection[], base: string, known: Map<string, DashboardWidgetDef>, ctx: WidgetContext) {
     const once = new Set<string>()
-    def.sections.forEach((s, i) => s.widgets.forEach((item, j) => {
-      const at = `sections[${i}].widgets[${j}]`
+    sections.forEach((s, i) => s.widgets.forEach((item, j) => {
+      const at = `${base}sections[${i}].widgets[${j}]`
       const d = known.get(item.widget)
       if (!d) {
         throw new SepareError(400, 'unknown_dashboard_widget', `${at}.widget: there is no project dashboard widget "${item.widget}"`, {
@@ -413,7 +470,6 @@ export class Dashboards {
       if (problem) throw settingsError(`${at}.settings`, d.id, problem, [])
       item.width = widthOf(d, item, ctx)
     }))
-    return def
   }
 
   /**
@@ -461,8 +517,8 @@ export class Dashboards {
     const project = configurable(place)
     assertLive(place)
     const def = this.checkDefinition(place, input)
-    const stored = { ...def, updatedAt: new Date().toISOString(), updatedBy: place.projectAccess!.author }
-    const counts = { sections: def.sections.length, widgets: def.sections.reduce((n, s) => n + s.widgets.length, 0) }
+    const stored: StoredDashboard = { ...def, updatedAt: new Date().toISOString(), updatedBy: place.projectAccess!.author }
+    const counts = countsOf(tabsOf(def))
     if (o.dryRun) return { dryRun: true, dashboard: { scope: place.scope, id: place.id, custom: true, owner: 'live' as const, editable: true, updatedAt: stored.updatedAt, updatedBy: stored.updatedBy }, definition: def }
     const created = !storedDefinition(project.settings)
     this.app.admin.updateProject(project.id, { settings: { dashboard: stored } })
@@ -479,15 +535,23 @@ export class Dashboards {
   patchDefinition(place: DashboardPlace, input: unknown, o: { dryRun?: boolean } = {}) {
     configurable(place)
     assertLive(place)
-    if (!isObj(input)) throw badRequest('The body is { "sections"?: [...], "widgets"?: { "<key>": { width?, title?, settings? } | null } }', undefined, 'GET …/definition shows the keys')
-    const extra = Object.keys(input).filter((k) => k !== 'sections' && k !== 'widgets')
-    if (extra.length) throw invalidDashboard(extra[0], `unknown key "${extra[0]}"; PATCH takes sections and widgets`, 'PUT replaces the whole definition; PATCH changes sections or widgets by key')
+    if (!isObj(input)) throw badRequest('The body is { "tab"?, "sections"?: [...], "widgets"?: { "<key>": { width?, title?, settings? } | null } }', undefined, 'GET …/definition shows the keys')
+    const extra = Object.keys(input).filter((k) => k !== 'sections' && k !== 'widgets' && k !== 'tab')
+    if (extra.length) throw invalidDashboard(extra[0], `unknown key "${extra[0]}"; PATCH takes sections, widgets and tab`, 'PUT replaces the whole definition; PATCH changes sections or widgets by key')
     if (input.sections === undefined && input.widgets === undefined) throw invalidDashboard('', 'nothing to change: give sections or widgets', 'e.g. { "widgets": { "posts": { "width": 6 } } }')
-    const current = this.readDefinition(place).definition
-    let sections: Record<string, unknown>[] = input.sections !== undefined ? input.sections as Record<string, unknown>[] : structuredClone(current.sections) as unknown as Record<string, unknown>[]
+    const tabs = structuredClone(tabsOf(this.readDefinition(place).definition)) as unknown as (Record<string, unknown> & { key: string; sections: Record<string, unknown>[] })[]
+    // TES-817 (K2): `sections` replaces the sections of one tab: the one `tab` names, or the only one.
+    let at = 0
+    if (input.tab !== undefined) {
+      at = tabs.findIndex((t) => t.key === input.tab)
+      if (at < 0) throw invalidDashboard('tab', `there is no tab "${String(input.tab).slice(0, 40)}"`, `Tabs: ${tabs.map((t) => t.key).join(', ')} (GET …/definition)`)
+    } else if (input.sections !== undefined && tabs.length > 1) throw invalidDashboard('tab', 'this dashboard has tabs: name the one whose sections you replace', `e.g. { "tab": "${tabs[0].key}", "sections": [...] }`)
+    if (input.sections !== undefined) tabs[at].sections = input.sections as Record<string, unknown>[]
+    const all = tabs.flatMap((t) => (Array.isArray(t.sections) ? t.sections : []))
     if (input.widgets !== undefined) {
       if (!isObj(input.widgets)) throw invalidDashboard('widgets', 'widgets must be an object of changes by widget key', 'e.g. { "widgets": { "posts": { "width": 6 }, "note": null } }')
-      if (!Array.isArray(sections)) throw invalidDashboard('sections', 'sections must be an array')
+      if (!Array.isArray(tabs[at].sections)) throw invalidDashboard('sections', 'sections must be an array')
+      const sections = all
       for (const [key, change] of Object.entries(input.widgets)) {
         const at = `widgets.${key}`
         const section = sections.find((s) => Array.isArray(s.widgets) && (s.widgets as Record<string, unknown>[]).some((w) => w.key === key))
@@ -505,7 +569,7 @@ export class Dashboards {
         }
       }
     }
-    return this.saveDefinition(place, { sections }, o)
+    return this.saveDefinition(place, tabs.length === 1 && !tabs[0].title && !(tabs[0].roles as unknown[] | undefined)?.length ? { sections: tabs[0].sections } : { tabs }, o)
   }
 
   /** TES-725: back to the default dashboard (DELETE …/definition). Records dashboard.reset when there was a definition. */
@@ -538,10 +602,10 @@ export class Dashboards {
     try {
       if (from === 'live' && stored && !o.takeover) throw managedLive(project.id)
       const def = input === null ? null : this.checkDefinition(place, input)
-      const after = def ?? { sections: this.#unarranged(place) }
-      const changes = diffDefinitions(this.definition(place).sections, after.sections)
-      const changed = from !== 'code' || stableStringify(stored?.sections ?? null) !== stableStringify(def?.sections ?? null)
-      const counts = { sections: after.sections.length, widgets: after.sections.reduce((n, s) => n + s.widgets.length, 0) }
+      const after: DashboardLayout = def ?? { sections: this.#unarranged(place) }
+      const changes = diffDefinitions(this.definition(place).tabs, tabsOf(after))
+      const changed = from !== 'code' || stableStringify(stored ? layoutOf(stored.tabs) : null) !== stableStringify(def)
+      const counts = countsOf(tabsOf(after))
       const out = { ...base, saved: false, changed, owner: 'code' as const, source: def ? 'custom' as const : 'default' as const, ...counts, changes, definition: after }
       if (o.dryRun || !changed) return out
       const updatedAt = new Date().toISOString()
@@ -587,18 +651,18 @@ export class Dashboards {
   code(place: DashboardPlace): string {
     configurable(place)
     const def = this.definition(place)
-    return dashboardToCode({ sections: def.sections }, { custom: def.custom, owner: ownerOf(place) })
+    return dashboardToCode(layoutOf(def.tabs), { custom: def.custom, owner: ownerOf(place) })
   }
 }
 
 /** One difference between the dashboard in effect and a deployed one (the dry run's plan). */
 export interface DashboardChange {
-  kind: 'section_added' | 'section_removed' | 'section_changed' | 'section_moved' | 'widget_added' | 'widget_removed' | 'widget_changed' | 'widget_moved'
+  kind: 'tab_added' | 'tab_removed' | 'tab_changed' | 'tab_moved' | 'section_added' | 'section_removed' | 'section_changed' | 'section_moved' | 'widget_added' | 'widget_removed' | 'widget_changed' | 'widget_moved'
   key: string
   /** The section a widget is in (after the change; before it for a removed one). */
   section?: string
   widget?: string
-  /** What changed: title (a section), widget, width, title, settings (a widget). */
+  /** What changed: title, roles (a tab), title (a section), widget, width, title, settings (a widget). */
   fields?: string[]
   /** A widget moved to another section: the one it was in. */
   from?: string
@@ -619,7 +683,7 @@ export interface DashboardDeployOutcome {
   sections?: number
   widgets?: number
   changes?: DashboardChange[]
-  definition?: DashboardDefinition
+  definition?: DashboardLayout
   /** Not deployed: why, the error code (invalid_dashboard, dashboard_managed_live, …), its path and hint. */
   error?: string
   code?: string
@@ -630,8 +694,46 @@ export interface DashboardDeployOutcome {
 
 type Sections = DashboardDefinition['sections']
 
-/** The changes from one list of sections to another, by key (sections and widgets keep their keys across deploys). */
-export function diffDefinitions(before: Sections, after: Sections): DashboardChange[] {
+/** The number of sections and widgets of a dashboard, over its tabs (the activity entry's details). */
+const countsOf = (tabs: DashboardTab[]) => ({
+  ...(tabs.length > 1 ? { tabs: tabs.length } : {}),
+  sections: tabs.reduce((n, t) => n + t.sections.length, 0), widgets: tabs.reduce((n, t) => n + t.sections.reduce((m, s) => m + s.widgets.length, 0), 0),
+})
+
+/**
+ * TES-817 (K2): new keys for template sections and widgets that another tab uses already (keys are unique across the
+ * definition): `-2`, `-3`, … as appendSections does.
+ */
+function rekey(sections: Sections, used: Set<string>): Sections {
+  const taken = new Set(used)
+  const free = (k: string) => { if (!taken.has(k)) { taken.add(k); return k } let n = 2; while (taken.has(`${k}-${n}`)) n++; taken.add(`${k}-${n}`); return `${k}-${n}` }
+  return sections.map((s) => ({ ...s, key: free(s.key), widgets: s.widgets.map((w) => ({ ...w, key: free(w.key) })) }))
+}
+
+/**
+ * The changes from one dashboard to another, by key (tabs, sections and widgets keep their keys across deploys). A
+ * dashboard without tabs is one tab (`main`); its tab is not reported as added or removed when the other has one tab.
+ */
+export function diffDefinitions(beforeTabs: DashboardTab[], afterTabs: DashboardTab[]): DashboardChange[] {
+  const out: DashboardChange[] = []
+  if (beforeTabs.length > 1 || afterTabs.length > 1) {
+    const was = new Map(beforeTabs.map((t) => [t.key, t]))
+    const afterKeys = new Set(afterTabs.map((t) => t.key))
+    const order = lcs(beforeTabs.map((t) => t.key).filter((k) => afterKeys.has(k)), afterTabs.map((t) => t.key).filter((k) => was.has(k)))
+    for (const t of afterTabs) {
+      const old = was.get(t.key)
+      if (!old) { out.push({ kind: 'tab_added', key: t.key }); continue }
+      const fields = [...((old.title ?? null) !== (t.title ?? null) ? ['title'] : []), ...(stableStringify(old.roles ?? []) !== stableStringify(t.roles ?? []) ? ['roles'] : [])]
+      if (fields.length) out.push({ kind: 'tab_changed', key: t.key, fields })
+      if (!order.has(t.key)) out.push({ kind: 'tab_moved', key: t.key })
+    }
+    for (const t of beforeTabs) if (!afterKeys.has(t.key)) out.push({ kind: 'tab_removed', key: t.key })
+  }
+  return [...out, ...diffSections(beforeTabs.flatMap((t) => t.sections), afterTabs.flatMap((t) => t.sections))]
+}
+
+/** The changes from one list of sections to another, by key. */
+function diffSections(before: Sections, after: Sections): DashboardChange[] {
   const out: DashboardChange[] = []
   const at = (sections: Sections) => new Map(sections.flatMap((s) => s.widgets.map((w) => [w.key, { item: w, section: s.key }] as const)))
   const was = at(before)

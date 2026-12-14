@@ -904,15 +904,19 @@ test('TES-482 (N2), TES-828: handbook pages with backlog items show the open-ite
   assert.equal(((await web.json()) as { result: number }).result, 0)
 })
 
-test('TES-725: the project dashboard is arranged: Today, Blog and Site health, with the generic widgets on the demo\'s saved views', async () => {
+test('TES-725: the project dashboard is arranged: Overview (Today, Blog) and Site health as tabs, with the generic widgets on the demo\'s saved views', async () => {
   const place = { scope: 'project' as const, id: pid, principal: ctx.access.principal, person: owner.id, superadmin: true, project: app.project(pid), projectAccess: ctx.access, dataset: ctx.ds }
   const svc = new Dashboards(app)
-  const v = svc.view(place)
+  const overview = svc.view(place)
+  // TES-817 (K2): two tabs; Site health is for developers, and the owner sees both.
+  assert.deepEqual(overview.tabs.map((t) => [t.key, t.title, t.roles]), [['overview', 'Overview', []], ['site-health', 'Site health', ['developer']]])
+  const health = svc.view(place, 'site-health')
+  const v = { ...overview, sections: [...overview.sections, ...health.sections], widgets: [...overview.widgets, ...health.widgets] }
   assert.equal(v.dashboard.custom, true)
   // 0.135: defined in code (deployed as examples/next-site's separe.config.ts does; test/skills.test.ts compares the
   // two): read-only in the Studio.
   assert.deepEqual([v.dashboard.owner, v.dashboard.editable], ['code', false])
-  assert.deepEqual(v.sections.map((s) => s.title), ['Today', 'Blog', 'Site health'])
+  assert.deepEqual(v.sections.map((s) => s.title), ['Today', 'Blog', null])
   const blog = v.sections[1].widgets.map((w) => `${w.id}:${w.width}`)
   assert.deepEqual(blog, ['content-stats:12', 'query:3', 'query:3', 'query:6', 'query:6', 'query:6', 'view:12'])
   for (const id of ['getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility', 'content-stats', 'upcoming', 'comments-for-you', 'site-status', 'agent-activity', 'knowledge']) assert.ok(v.widgets.some((w) => w.id === id), id)
@@ -920,7 +924,8 @@ test('TES-725: the project dashboard is arranged: Today, Blog and Site health, w
   assert.deepEqual(v.sections[0].widgets.map((w) => w.id), ['tasks', 'recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'getting-started', 'publish-blockers'])
   assert.ok(!v.widgets.some((w) => w.id === 'quick-links'))
   // The stored definition passes the same checks an admin's save does (every view it names exists and is shared).
-  assert.doesNotThrow(() => svc.checkDefinition(place, { sections: v.sections.map((s) => ({ key: s.key, title: s.title, widgets: s.widgets.map((w) => ({ key: w.key, widget: w.id, width: w.width, ...(w.itemTitle ? { title: w.itemTitle } : {}), settings: w.settings })) })) }))
+  const asDefinition = (sections: typeof v.sections) => sections.map((s) => ({ key: s.key, ...(s.title ? { title: s.title } : {}), widgets: s.widgets.map((w) => ({ key: w.key, widget: w.id, width: w.width, ...(w.itemTitle ? { title: w.itemTitle } : {}), settings: w.settings })) }))
+  assert.doesNotThrow(() => svc.checkDefinition(place, { tabs: [{ key: 'overview', title: 'Overview', sections: asDefinition(overview.sections) }, { key: 'site-health', title: 'Site health', roles: ['developer'], sections: asDefinition(health.sections) }] }))
   // The generic widgets read the demo's posts.
   const item = (key: string) => v.widgets.find((w) => w.key === key)!
   const posts = await svc.data(place, 'query', item('posts').settings) as { data: { total: number } }
@@ -942,11 +947,12 @@ test('TES-725: the project dashboard is arranged: Today, Blog and Site health, w
   assert.equal(svc.templates(place).purposes.primary, 'website')
   // The demo server runs without the example plugins: their widget is not there.
   assert.ok(!v.widgets.some((w) => w.id === 'reading-time.longest-reads'))
-  // An editor (Mira) sees Today and Blog, and none of the technical widgets.
+  // An editor (Mira) sees the Overview tab only (Today and Blog), and none of the technical widgets.
   const mira = app.admin.userByEmail('mira@example.com')!
   const miraAccess = app.identity.access({ kind: 'user', user: mira } as never, pid)
   const e = svc.view({ ...place, principal: miraAccess.principal, person: mira.id, superadmin: false, projectAccess: miraAccess })
   assert.equal(e.dashboard.editable, false)
+  assert.deepEqual(e.tabs, [{ key: 'overview', title: 'Overview' }])
   assert.ok(!e.widgets.some((w) => ['activity', 'health', 'backups', 'webhook-deliveries'].includes(w.id)))
   assert.ok(e.widgets.some((w) => w.id === 'query') && e.widgets.some((w) => w.id === 'view'))
   // The instance dashboard is the built-in one.

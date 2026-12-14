@@ -36,9 +36,9 @@ registerScopedTools((env): ScopedTool[] => [
     name: 'get_dashboard', toolset: 'analytics', title: 'Get a dashboard', group: 'dashboards', annotations: ann('Get a dashboard', ANN.read),
     description: 'A dashboard (scope project, organization or instance) as this connection sees it: dashboard { custom (a project admin arranged it), editable }, sections [{ key, title, widgets }] and the same widgets in order as widgets, each with id, key, title, itemTitle (its own heading), description, category (technical, marketing, editorial), width (3–12 grid columns), ' +
       'plugin (null for built-in ones), data (whether get_widget_data returns more than its settings), settingsSchema (the parameters get_widget_data takes; null when none) and settings (the values the dashboard uses). ' +
-      'You see the widgets your permissions, modules and plugins allow. Read a widget\'s content with get_widget_data { widget: <id>, settings: <its settings> }. Project admins arrange the project dashboard with update_settings { section: "dashboard" }.',
-    inputSchema: { type: 'object', properties: { scope: scopeArg, organizationId: organizationIdProp }, additionalProperties: false },
-    run: async (a) => forAgents(await run(env, a, (path) => ({ method: 'GET', path }))),
+      'tabs [{ key, title }] and tab (the one shown): several dashboards, each for the roles it names. You see the widgets your permissions, modules and plugins allow. Read a widget\'s content with get_widget_data { widget: <id>, settings: <its settings> }. Project admins arrange the project dashboard with update_settings { section: "dashboard" }.',
+    inputSchema: { type: 'object', properties: { scope: scopeArg, organizationId: organizationIdProp, tab: str('A tab key (tabs lists them)') }, additionalProperties: false },
+    run: async (a) => forAgents(await run(env, a, (path) => ({ method: 'GET', path, query: a.tab ? { tab: String(a.tab) } : undefined }))),
   },
   {
     name: 'get_widget_data', toolset: 'analytics', untrustedOutput: true, title: 'Read a dashboard widget', group: 'dashboards', annotations: ann('Read a dashboard widget', ANN.read),
@@ -77,9 +77,9 @@ registerToolProvider((tc): Tool[] => {
         'Errors: 404 unknown_dashboard_template, 400 template_not_applicable, 409 dashboard_managed_in_code (then call_api GET /v1/dashboards/project/<project>/templates/<template>/code).',
       inputSchema: {
         type: 'object', additionalProperties: false, required: ['template'],
-        properties: { template, mode: { type: 'string', enum: ['replace', 'append'] }, dryRun: { type: 'boolean', description: 'Save nothing' } },
+        properties: { template, mode: { type: 'string', enum: ['replace', 'append'] }, tab: str('The tab it goes to (default the first; a new key adds a tab)'), dryRun: { type: 'boolean', description: 'Save nothing' } },
       },
-      run: (a) => call({ method: 'POST', path: `${base}/${enc(String(a.template))}/apply`, body: { ...(a.mode ? { mode: a.mode } : {}), ...(a.dryRun ? { dryRun: true } : {}) } }),
+      run: (a) => call({ method: 'POST', path: `${base}/${enc(String(a.template))}/apply`, body: { ...(a.mode ? { mode: a.mode } : {}), ...(a.tab ? { tab: a.tab } : {}), ...(a.dryRun ? { dryRun: true } : {}) } }),
     },
   ]
 })

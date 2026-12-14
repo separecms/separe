@@ -290,8 +290,8 @@ test('analytics: settings page and the dashboard card', async ({ page }) => {
   await expect(page.getByTestId('analytics-alerts')).toBeVisible()
   await expect(page.getByRole('table', { name: 'Alert history' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save settings' })).toHaveCount(0)
-  // Dashboard: the 7-day card opens Analytics.
-  await page.goto(studio('/dashboard'))
+  // Dashboard: the 7-day card (on the demo's Site health tab) opens Analytics.
+  await page.goto(studio('/dashboard?tab=site-health'))
   const card = page.getByTestId('dashboard-analytics')
   await expect(card.getByText('p95 latency')).toBeVisible()
   await card.getByRole('link', { name: 'Open analytics' }).click()

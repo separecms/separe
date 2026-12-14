@@ -27,7 +27,7 @@ const TOOLSETS: Record<string, [number, number]> = {
   'forms': [7, 18000], // TES-713: create_form and update_form, and the submission tools of the form type; TES-799: list_submissions' period, field filters and the search across forms (17954 measured)
   'automations': [24, 25500], // TES-774: templates (list, create from one) and versions (diff, restore), 25137 measured. the notifications module: its eight tools (channels, rules, the test send, the delivery log) sit with the automations, the other way activity leaves Separe
   'email': [7, 8300],
-  'analytics': [10, 25700], // TES-817: list_dashboard_templates and apply_dashboard_template (25600 measured)
+  'analytics': [10, 26000], // TES-817: list_dashboard_templates and apply_dashboard_template (25600 measured); K2: the tab of get_dashboard and apply_dashboard_template (25865)
   'ai': [34, 51500], // TES-773: the five standing-goal tools (list, upsert, delete, check now, run the fixes as proposals): the check's report with plan and estimate, and the fix workflow (report → run at autonomy suggest) are what the brief's agent path needs; descriptions kept short (51068 measured). TES-815: ask_assistant (the assistant's turn as one JSON answer, with media assets as attachments: call_api cannot read the chat stream). TES-770: draft_ai_action and the documents of start_ai_run (delegate); the AI log's filters on list_ai_calls and get_ai_usage (range, provider, agent, cost, latency, q, run, exclude, sort, compare): no new tool, descriptions shortened
   'admin': [32, 59900], // TES-767: update_settings names the instance section security
   'instance': [26, 37800],

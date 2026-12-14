@@ -7,7 +7,9 @@
 // TES-779, TES-822: that notice is a quiet chip in the header, its text and the button in a popover.
 // TES-817: Start from a template (the gallery, components/dashboard/TemplateGallery.tsx) from the empty dashboard, Edit
 // dashboard and, for a dashboard managed in code, the popover (Copy as code).
+// TES-817 (K2): a dashboard with several tabs shows them above the widgets (the person's tabs; ?tab= in the address).
 import { lazy, Suspense, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { LayoutTemplate, Loader2, Lock, Pencil, Unlock } from 'lucide-react'
@@ -19,6 +21,7 @@ import { withCode } from '@/components/app/code-text'
 import { toastError } from '@/lib/toast'
 import { PageHeader } from '@/components/app/common'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DashboardBody, GridSkeleton } from '@/components/dashboard/Dashboard'
 import { GettingStartedRestore } from '@/components/onboarding/GettingStarted'
 import { TemplateGallery } from '@/components/dashboard/TemplateGallery'
@@ -27,7 +30,9 @@ const DashboardEditor = lazy(() => import('@/components/dashboard/DashboardEdito
 
 export function Dashboard() {
   const p = useProject()
-  const q = useDashboard('project', p.pid)
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') || undefined
+  const q = useDashboard('project', p.pid, true, tab)
   const [editing, setEditing] = useState(false)
   const [gallery, setGallery] = useState(false)
   const managed = q.data?.dashboard.owner === 'code' && (p.can('admin') || p.can('schema:write'))
@@ -47,9 +52,22 @@ export function Dashboard() {
         <PageHeader title={p.project.name} description={<>{p.datasets.length > 1 ? <>Dataset <span className="font-medium text-foreground">{p.ds}</span> · </> : null}{p.locales.map((l) => l.title || l.id.toUpperCase()).join(', ')}</>}
           actions={<>{managed && <ManagedInCode onTemplates={() => setGallery(true)} />}{!editing && <GettingStartedRestore />}{edit}</>} />
         {editing
-          ? <Suspense fallback={<GridSkeleton />}><DashboardEditor onDone={() => setEditing(false)} /></Suspense>
-          : <DashboardBody scope="project" id={p.pid} ctx={{ project: p }} label="Dashboard widgets" testId="dashboard-grid" emptyAction={empty} />}
-        {(editable || (managed && p.can('admin'))) && <TemplateGallery open={gallery} onOpenChange={setGallery} />}
+          ? <Suspense fallback={<GridSkeleton />}><DashboardEditor tab={q.data?.tab} onDone={() => setEditing(false)} /></Suspense>
+          : (q.data?.tabs.length ?? 0) > 1 ? (
+            <Tabs value={q.data!.tab} onValueChange={(v) => setParams((prev) => { const n = new URLSearchParams(prev); if (v === q.data!.tabs[0].key) n.delete('tab'); else n.set('tab', v); return n }, { replace: true })}>
+              <TabsList aria-label="Dashboards" data-testid="dashboard-tabs">
+                {q.data!.tabs.map((t) => <TabsTrigger key={t.key} value={t.key} data-testid={`dashboard-tab-${t.key}`}>{t.title ?? 'Dashboard'}</TabsTrigger>)}
+              </TabsList>
+              <TabsContent value={q.data!.tab} className="mt-4">
+                <DashboardBody scope="project" id={p.pid} tab={tab} ctx={{ project: p }} label={`${q.data!.tabs.find((t) => t.key === q.data!.tab)?.title ?? 'Dashboard'} widgets`} testId="dashboard-grid" emptyAction={empty} />
+              </TabsContent>
+            </Tabs>
+          )
+          : <DashboardBody scope="project" id={p.pid} tab={tab} ctx={{ project: p }} label="Dashboard widgets" testId="dashboard-grid" emptyAction={empty} />}
+        {(editable || (managed && p.can('admin'))) && (
+          <TemplateGallery open={gallery} onOpenChange={setGallery}
+            tab={q.data && q.data.tabs.length > 1 ? { key: q.data.tab, title: q.data.tabs.find((t) => t.key === q.data!.tab)?.title ?? 'Dashboard' } : undefined} />
+        )}
       </div>
     </div>
   )

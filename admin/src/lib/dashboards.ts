@@ -61,8 +61,13 @@ export interface DashboardInfo {
   updatedAt: string | null
   updatedBy: string | null
 }
+/** TES-817 (K2): a tab of a dashboard with several; `roles` only for admins (empty: everyone). */
+export interface DashboardTabInfo { key: string; title: string | null; roles?: string[] }
 export interface DashboardView {
   dashboard: DashboardInfo
+  /** The tabs this person may open (one, `main`, for a dashboard without tabs) and the one shown. */
+  tabs: DashboardTabInfo[]
+  tab: string
   sections: DashboardSectionView[]
   widgets: DashboardWidget[]
 }
@@ -71,6 +76,12 @@ export interface DashboardView {
 export interface DefinitionItem { key: string; widget: string; width: number; title?: string; settings?: Record<string, unknown> }
 export interface DefinitionSection { key: string; title?: string; widgets: DefinitionItem[] }
 export interface DashboardDefinition { sections: DefinitionSection[] }
+/** TES-817 (K2): one of several dashboards, for the roles it names (built-in names or custom role ids; none: everyone). */
+export interface DefinitionTab { key: string; title?: string; roles?: string[]; sections: DefinitionSection[] }
+/** What a project stores: one dashboard or several as tabs. */
+export type DashboardLayout = DashboardDefinition | { tabs: DefinitionTab[] }
+export const MAIN_TAB = 'main'
+export const tabsOf = (l: DashboardLayout): DefinitionTab[] => ('tabs' in l ? l.tabs : [{ key: MAIN_TAB, sections: l.sections }])
 
 /** TES-817: a project's purposes (computed from its facts, never stored). */
 export type DashboardPurpose = 'website' | 'workspace' | 'knowledge' | 'leads'
@@ -87,7 +98,7 @@ export interface DashboardTemplate {
 }
 export interface TemplateGallery { dashboard: DashboardInfo; purposes: ProjectPurposes; templates: DashboardTemplate[] }
 export interface DashboardChange { kind: string; key: string; section?: string; widget?: string; fields?: string[]; from?: string }
-export interface TemplateApplied { dryRun?: true; dashboard: DashboardInfo; definition: DashboardDefinition; template: string; mode: 'replace' | 'append'; changes: DashboardChange[]; skipped: SkippedWidget[] }
+export interface TemplateApplied { dryRun?: true; dashboard: DashboardInfo; definition: DashboardLayout; template: string; mode: 'replace' | 'append'; tab: string; changes: DashboardChange[]; skipped: SkippedWidget[] }
 
 /** A link of a Quick links widget. */
 export interface QuickLink { label: string; url: string }
@@ -101,20 +112,20 @@ export const dashboardPath = (scope: DashboardScope, id?: string | null) => `/v1
 export const dashboardKey = (scope: DashboardScope, id?: string | null) => ['dashboard', scope, id ?? null] as const
 
 export const dashboardApi = {
-  get: (scope: DashboardScope, id?: string | null) => api<DashboardView>(dashboardPath(scope, id)),
+  get: (scope: DashboardScope, id?: string | null, tab?: string) => api<DashboardView>(dashboardPath(scope, id), { query: tab ? { tab } : {} }),
   data: <T = unknown>(scope: DashboardScope, id: string | null | undefined, widget: string, q: { dataset?: string; settings?: Record<string, unknown> } = {}) =>
     api<{ widget: CatalogWidget; settings: Record<string, unknown>; data: T }>(`${dashboardPath(scope, id)}/widgets/${encodeURIComponent(widget)}/data`, {
       query: { ...(q.dataset ? { dataset: q.dataset } : {}), ...(q.settings && Object.keys(q.settings).length ? { settings: JSON.stringify(q.settings) } : {}) },
     }),
   catalog: (id: string, dataset?: string) => api<{ widgets: CatalogWidget[] }>(`${dashboardPath('project', id)}/catalog`, { query: dataset ? { dataset } : {} }),
-  definition: (id: string) => api<{ dashboard: DashboardInfo; definition: DashboardDefinition }>(`${dashboardPath('project', id)}/definition`),
-  save: (id: string, def: DashboardDefinition, dataset?: string) =>
-    api<{ dashboard: DashboardInfo; definition: DashboardDefinition }>(`${dashboardPath('project', id)}/definition`, { method: 'PUT', body: def, query: dataset ? { dataset } : {} }),
+  definition: (id: string) => api<{ dashboard: DashboardInfo; definition: DashboardLayout }>(`${dashboardPath('project', id)}/definition`),
+  save: (id: string, def: DashboardLayout, dataset?: string) =>
+    api<{ dashboard: DashboardInfo; definition: DashboardLayout }>(`${dashboardPath('project', id)}/definition`, { method: 'PUT', body: def, query: dataset ? { dataset } : {} }),
   reset: (id: string) => api<{ reset: boolean }>(`${dashboardPath('project', id)}/definition`, { method: 'DELETE' }),
   /** TES-817: the project's purposes and each starting template built for it (project admins). */
   templates: (id: string, dataset?: string) => api<TemplateGallery>(`${dashboardPath('project', id)}/templates`, { query: dataset ? { dataset } : {} }),
   /** TES-817: apply a template (replace or append; a dry run returns the changes and saves nothing). */
-  applyTemplate: (id: string, template: string, o: { mode: 'replace' | 'append'; dryRun?: boolean }, dataset?: string) =>
+  applyTemplate: (id: string, template: string, o: { mode: 'replace' | 'append'; dryRun?: boolean; tab?: string }, dataset?: string) =>
     api<TemplateApplied>(`${dashboardPath('project', id)}/templates/${encodeURIComponent(template)}/apply`, { method: 'POST', body: o, query: dataset ? { dataset } : {} }),
   /** TES-817: a template as defineDashboard code (a dashboard managed in code: Copy as code). */
   templateCode: (id: string, template: string, dataset?: string) => api<string>(`${dashboardPath('project', id)}/templates/${encodeURIComponent(template)}/code`, { text: true, query: dataset ? { dataset } : {} }),
@@ -159,8 +170,12 @@ export function useWidgetData<T>(scope: DashboardScope, scopeId: string | null, 
   })
 }
 
-export function useDashboard(scope: DashboardScope, id?: string | null, enabled = true) {
-  return useQuery({ queryKey: dashboardKey(scope, id), queryFn: () => dashboardApi.get(scope, id), enabled: enabled && (scope === 'instance' || !!id), staleTime: 30_000 })
+export function useDashboard(scope: DashboardScope, id?: string | null, enabled = true, tab?: string) {
+  return useQuery({
+    queryKey: [...dashboardKey(scope, id), tab ?? null], queryFn: () => dashboardApi.get(scope, id, tab), enabled: enabled && (scope === 'instance' || !!id), staleTime: 30_000,
+    // TES-817 (K2): switching tabs keeps the tab shown until the next one is there (only within one dashboard).
+    placeholderData: (prev, q) => (q?.queryKey[1] === scope && q.queryKey[2] === (id ?? null) ? prev : undefined),
+  })
 }
 
 /** The period labels of the built-in `period` setting. */

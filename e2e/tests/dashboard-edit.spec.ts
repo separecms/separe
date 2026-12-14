@@ -6,7 +6,8 @@
 // changes asks before it discards them; Reset to default returns to the built-in dashboard. Desktop and 375 px (one
 // column, Move up / Move down on every tile, no horizontal scroll). An editor sees no Edit dashboard and cannot write
 // the definition. Every test holds the dashboard lock and puts the demo's definition back.
-// TES-817: Start from a template in edit mode (the suggested template, the dry run's change list, Replace) and Copy as
+// TES-817: tabs: the demo's two tabs in edit mode, Add tab with a name and roles, saved as { tabs }; the editor's
+// sections are the open tab's. Start from a template in edit mode (the suggested template, the dry run's change list, Replace) and Copy as
 // code while the dashboard is managed in code; Reset to default shows the template of the project's purpose.
 // TES-725 (0.135): the demo's dashboard is defined in code (owner "code"): the Studio shows it read-only with a notice
 // and the write routes answer 409 dashboard_managed_in_code; an admin's Edit in the Studio hands it to live editing
@@ -77,7 +78,7 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   await page.goto(DASHBOARD)
   await page.getByTestId('dashboard-edit').click()
   await expect(editor(page)).toBeVisible()
-  await expect(editor(page).locator('[data-edit-section]')).toHaveCount(3)
+  await expect(editor(page).locator('[data-edit-section]')).toHaveCount(2) // the Overview tab's
   expect(await tileKeys(page, 'blog')).toEqual(['stats', 'posts', 'covers', 'by-category', 'reading', 'latest', 'calendar'])
 
   // A new section with a title.
@@ -160,7 +161,7 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   }
   expect(await overflowX(page)).toBeLessThanOrEqual(0)
   const stored = await (await api.get(DEF)).json()
-  const section = stored.definition.sections.find((s: { key: string }) => s.key === sectionKey)
+  const section = stored.definition.tabs[0].sections.find((s: { key: string }) => s.key === sectionKey)
   expect(section.title).toBe('From the e2e test')
   expect(section.widgets.map((w: { widget: string; width: number }) => `${w.widget}:${w.width}`)).toEqual(['text:12', 'query:6'])
 }))
@@ -211,7 +212,7 @@ test('Start from a template: the suggested one, a dry run that says what changes
   await expect(confirm).toContainText(/Adds \d+ widgets?, removes \d+ widgets?/)
   await expect(confirm).not.toContainText('unsaved changes') // said only when the editor has some
   await confirm.getByRole('button', { name: 'Cancel' }).click()
-  expect((await (await api.get(DEF)).json()).definition.sections.map((s: { title?: string }) => s.title)).toContain('Blog')
+  expect((await (await api.get(DEF)).json()).definition.tabs[0].sections.map((s: { title?: string }) => s.title)).toContain('Blog')
   await workspace.getByTestId('dashboard-template-replace').click()
   await confirm.getByTestId('dashboard-template-apply').click()
   await expect(gallery).toHaveCount(0)
@@ -220,7 +221,9 @@ test('Start from a template: the suggested one, a dry run that says what changes
   await expect(grid.getByRole('heading', { level: 2, name: 'Work', exact: true })).toBeVisible()
   await expect(grid.getByRole('heading', { level: 2, name: 'Your pages' })).toBeVisible()
   const saved = (await (await api.get(DEF)).json()).definition
-  expect(saved.sections.map((s: { title?: string }) => s.title)).toEqual(['Today', 'Work', 'Team'])
+  // The template replaced the open tab only.
+  expect(saved.tabs.map((t: { key: string }) => t.key)).toEqual(['overview', 'site-health'])
+  expect(saved.tabs[0].sections.map((s: { title?: string }) => s.title)).toEqual(['Today', 'Work', 'Team'])
   // Managed in code: the gallery copies a template as code instead of applying it.
   expect((await api.put(OWNER, { data: { owner: 'code' } })).ok()).toBeTruthy()
   await page.reload()
@@ -230,6 +233,39 @@ test('Start from a template: the suggested one, a dry run that says what changes
   await expect(gallery.getByTestId('dashboard-template-code').first()).toBeEnabled()
   const code = await api.get(`/v1/dashboards/project/${PID}/templates/website/code`)
   expect(await code.text()).toContain('defineDashboard')
+}))
+
+test('tabs: add a tab with a name and roles, save; its widgets are the new tab\'s', async ({ page }) => keepingDefinition(async (api) => {
+  await page.goto(DASHBOARD)
+  await page.getByTestId('dashboard-edit').click()
+  await expect(editor(page)).toBeVisible()
+  await expect(page.getByTestId('dashboard-editor-tab-who')).toHaveText('Shown to: Everyone')
+  await page.getByTestId('dashboard-editor-tab-site-health').click()
+  await expect(page.getByTestId('dashboard-editor-tab-who')).toHaveText('Shown to: Developers')
+  // Add tab: the dialog asks for the name and who sees it; Enter applies.
+  await page.getByTestId('dashboard-editor-add-tab').click()
+  const dialog = page.getByTestId('dashboard-tab-dialog')
+  await expect(page.getByTestId('dashboard-tab-title')).toBeFocused()
+  await page.getByTestId('dashboard-tab-title').fill('')
+  await page.getByTestId('dashboard-tab-apply').click()
+  await expect(dialog).toContainText('needs a name')
+  await page.getByTestId('dashboard-tab-title').fill('Marketing')
+  await page.getByTestId('dashboard-tab-some').click()
+  await page.getByTestId('dashboard-tab-role-editor').click()
+  await page.getByTestId('dashboard-tab-apply').click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByTestId('dashboard-editor-tab-who')).toHaveText('Shown to: Editors')
+  await expect(editor(page).locator('[data-edit-section]')).toHaveCount(1)
+  const section = editor(page).locator('[data-edit-section]').first()
+  await section.getByTestId('dashboard-editor-add').click()
+  await page.getByTestId('dashboard-catalog-comments-for-you').click()
+  await page.getByTestId('dashboard-editor-save').click()
+  await expect(editor(page)).toHaveCount(0)
+  const tabs = page.getByTestId('dashboard-tabs')
+  await expect(tabs.getByRole('tab')).toHaveText(['Overview', 'Site health', 'Marketing'])
+  const stored = (await (await api.get(DEF)).json()).definition
+  expect(stored.tabs.map((t: { title: string; roles?: string[] }) => [t.title, t.roles ?? []])).toEqual([['Overview', []], ['Site health', ['developer']], ['Marketing', ['editor']]])
+  expect(stored.tabs[2].sections[0].widgets.map((w: { widget: string }) => w.widget)).toEqual(['comments-for-you'])
 }))
 
 test('an editor sees no Edit dashboard and cannot write the definition', async ({ browser }) => {

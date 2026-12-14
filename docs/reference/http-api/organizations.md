@@ -282,7 +282,7 @@ The dashboards:
 
 - **`/v1/dashboards/instance/server`**: the superadmin's (`instance:admin`).
 - **`/v1/dashboards/organization/:organizationId`**: anyone who can see the organization (others get `404 organization_not_found`).
-- **`/v1/dashboards/project/:projectId`**: anyone with access to the project. `?dataset=` picks the dataset widget data is read from (default: the project's default dataset, or the first one a dataset-scoped token may use).
+- **`/v1/dashboards/project/:projectId`**: anyone with access to the project. `?dataset=` picks the dataset widget data is read from (default: the project's default dataset, or the first one a dataset-scoped token may use). `?tab=` picks a tab of a dashboard with several; an unknown tab, or one for other roles, answers the first tab you see.
 
 The project firewall applies to every `/v1/dashboards/project/:projectId` route; the organization and instance dashboards follow the instance firewall.
 
@@ -295,6 +295,8 @@ GET /v1/dashboards/:scope/:id
 ```json
 {
   "dashboard": { "scope": "project", "id": "p1", "custom": true, "owner": "live", "editable": true, "updatedAt": "2026-12-04T09:00:00.000Z", "updatedBy": "u1" },
+  "tabs": [{ "key": "overview", "title": "Overview", "roles": [] }, { "key": "site-health", "title": "Site health", "roles": ["developer"] }],
+  "tab": "overview",
   "sections": [{ "key": "today", "title": "Today", "widgets": [ … ] }],
   "widgets": [{
     "key": "recent", "section": "today",
@@ -308,7 +310,8 @@ GET /v1/dashboards/:scope/:id
 ```
 
 - **`dashboard.custom`**: it has a stored definition; `owner`: `code` (deployed from `separe.config.ts`) or `live` (arranged in the Studio); `editable`: you may arrange it (a project admin, while the owner is `live`).
-- **`sections`**: the sections with their widgets; a dashboard nobody arranged has one section, `main`, without a title.
+- **`tabs`**: the tabs you see, in order; `tab` is the one answered. A dashboard without tabs has one, `main`, without a title. `roles` (project admins only) lists who sees a tab: built-in role names or custom role ids; empty means everyone. Owners and admins see every tab; a member with no tab gets the dashboard nobody arranged.
+- **`sections`**: the sections of the answered tab with their widgets; a dashboard nobody arranged has one section, `main`, without a title.
 - **`key`**: the placed widget's key (the widget id on a dashboard nobody arranged); `itemTitle` is its own heading, or `null`.
 - **`width`**: the columns it takes of a 12-column grid on a desktop (3–12).
 - **`settings`**: the values the card uses: the schema's defaults with the placed widget's settings on top.
@@ -353,7 +356,7 @@ DELETE /v1/dashboards/project/:projectId/definition?dryRun=1
 
 - **`GET`**: `{ dashboard, definition }`: the stored definition, or the default to start from (`dashboard.custom: false`).
 - **`PUT`**: replaces it. The body is the definition; `dryRun` (in the body or the query) checks it and saves nothing. The answer is `{ dashboard, definition, created }` with the keys filled in. The activity log records `dashboard.updated`.
-- **`PATCH`**: changes named parts on top of the stored definition (or the default). `widgets` changes placed widgets by key: `width`, `title` and `settings` replace theirs, `null` removes a title or the settings, and `null` for a widget removes it. `sections` replaces every section. The result is checked and recorded as `PUT` does; `dryRun` too. An unknown key answers `400 invalid_dashboard` with `details.path` `widgets.<key>`.
+- **`PATCH`**: changes named parts on top of the stored definition (or the default). `widgets` changes placed widgets by key, in any tab: `width`, `title` and `settings` replace theirs, `null` removes a title or the settings, and `null` for a widget removes it. `sections` replaces every section; on a dashboard with several tabs it needs `tab`, the key of the tab whose sections it replaces (`400 invalid_dashboard` with `details.path` `tab` otherwise). The result is checked and recorded as `PUT` does; `dryRun` too. An unknown key answers `400 invalid_dashboard` with `details.path` `widgets.<key>`.
 - **`DELETE`**: back to the built-in dashboard: `{ reset }` (`false` when there was nothing to reset). The activity log records `dashboard.reset`.
 
 A widget wider and with another heading, and one removed:
@@ -364,6 +367,8 @@ Content-Type: application/json
 
 { "widgets": { "posts": { "width": 6, "title": "All posts" }, "note": null } }
 ```
+
+The definition is `{ sections }` for one dashboard or `{ tabs }` for several (at most 8). A tab is `{ key?, title, roles?, sections }`: with several tabs each needs a `title`; `roles` takes built-in role names (`developer`, `editor`, `contributor`, `viewer`, …) or custom role ids of the project or its organization, and an unknown one answers `400 invalid_dashboard` at `tabs[i].roles[k]`. Keys are unique across the whole definition. One untitled tab without roles is stored as `{ sections }`.
 
 A whole definition:
 
@@ -433,7 +438,7 @@ GET  /v1/dashboards/project/:projectId/templates/:template/code
 - **`recommended`**: the primary purpose's template. `includes` names the other purposes whose sections it stacks below, without placing a widget twice. A project nobody arranged shows this template as its dashboard.
 - **`applicable`**: it places at least one widget here.
 
-`POST …/apply` takes `{ "mode": "replace" | "append", "dryRun"?: true }` (`dryRun` also in the query). `replace` makes the template the dashboard; `append` adds its sections below the current ones, without the widgets already placed; a section whose title the dashboard already has takes the new widgets. The answer is the saved definition with `{ template, mode, changes, skipped }`; `changes` lists each `section_added`, `widget_added`, `widget_removed`, `widget_changed` and `widget_moved`. A dry run saves nothing. The activity log records `dashboard.updated`.
+`POST …/apply` takes `{ "mode": "replace" | "append", "tab"?: "<key>", "dryRun"?: true }` (`dryRun` also in the query). On a dashboard with tabs it changes the tab named by `tab` (the first by default); a new key adds a tab titled after the template. `replace` makes the template the dashboard; `append` adds its sections below the current ones, without the widgets already placed; a section whose title the dashboard already has takes the new widgets. The answer is the saved definition with `{ template, mode, changes, skipped }`; `changes` lists each `tab_added`, `tab_removed`, `tab_changed`, `tab_moved`, `section_added`, `widget_added`, `widget_removed`, `widget_changed` and `widget_moved`. A dry run saves nothing. The activity log records `dashboard.updated`.
 
 `GET …/templates/:template/code` (`schema:write`) returns the template as a `separe.dashboard.ts` module, for a dashboard [defined in code](#a-dashboard-defined-in-code).
 

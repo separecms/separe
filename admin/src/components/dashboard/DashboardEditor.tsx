@@ -8,14 +8,21 @@
 //   are one "Saved view" entry whose Show as picks between them),
 //   removes them, and adds, titles, moves and removes sections.
 // TES-817: Start from a template opens the gallery (./TemplateGallery.tsx); applying one saves it and closes the editor.
+// TES-817 (K2): several dashboards as tabs: the tab bar adds, renames, moves and removes tabs and sets who sees each
+// (everyone, or the roles it names: built-in roles and the project's custom roles); the sections below are the open
+// tab's. One tab without a name or roles is saved as a dashboard without tabs.
 // The server checks the definition on save (unknown widgets, widths, settings, saved views); its error names the widget,
 // which is marked here. The tiles are placeholders: the widgets themselves load once the dashboard is saved.
 import { useMemo, useState } from 'react'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Checkbox } from '@/components/ui/checkbox'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { useProjectRoles } from '@/lib/queries'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowDown, ArrowUp, GripVertical, LayoutTemplate, Loader2, MoreHorizontal, Plus, RotateCcw, Search, Settings2, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, LayoutTemplate, Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, Search, Settings2, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
@@ -24,8 +31,8 @@ import { savedViewsApi } from '@/lib/saved-views'
 import type { DocumentView } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import {
-  WIDTHS, dashboardApi, dashboardKey,
-  type CatalogWidget, type DashboardDefinition, type DefinitionItem, type DefinitionSection, type WidgetCategory,
+  WIDTHS, dashboardApi, dashboardKey, tabsOf,
+  type CatalogWidget, type DashboardLayout, type DefinitionItem, type DefinitionSection, type DefinitionTab, type WidgetCategory,
 } from '@/lib/dashboards'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -42,7 +49,7 @@ import { TemplateGallery } from './TemplateGallery'
 
 const CATEGORY: Record<WidgetCategory, string> = { editorial: 'Content', marketing: 'Marketing', technical: 'Technical' }
 const CATEGORY_ORDER: WidgetCategory[] = ['editorial', 'marketing', 'technical']
-const LIMITS = { sections: 12, widgets: 48, sectionWidgets: 24 } // the server's (src/dashboards/definition.ts)
+const LIMITS = { tabs: 8, sections: 12, widgets: 48, sectionWidgets: 24 } // the server's (src/dashboards/definition.ts)
 
 /**
  * TES-825: the View widget (a saved view in its own layout) and the Query widget (the same view as a number, a list, a
@@ -70,26 +77,28 @@ function fromDialog(item: DefinitionItem, settings: Record<string, unknown>): Pi
   return { widget: 'query', settings }
 }
 
-/** The next free key of a kind (`s3`, `w12`), as the server assigns them. */
-function nextKey(prefix: 's' | 'w', used: Set<string>): string {
+/** The next free key of a kind (`t2`, `s3`, `w12`), as the server assigns them. */
+function nextKey(prefix: 't' | 's' | 'w', used: Set<string>): string {
   let n = 1
   while (used.has(`${prefix}${n}`)) n++
   used.add(`${prefix}${n}`)
   return `${prefix}${n}`
 }
-const keysOf = (sections: DefinitionSection[]) => new Set(sections.flatMap((s) => [s.key, ...s.widgets.map((w) => w.key)]))
+/** Keys are unique across the whole definition: every tab's, section's and widget's. */
+const keysOf = (tabs: DefinitionTab[]) => new Set(tabs.flatMap((t) => [t.key, ...t.sections.flatMap((s) => [s.key, ...s.widgets.map((w) => w.key)])]))
 
-/** The definition as the server takes it: empty titles and settings left out. */
-function clean(sections: DefinitionSection[]): DashboardDefinition {
-  return {
-    sections: sections.map((s) => ({
-      key: s.key, ...(s.title?.trim() ? { title: s.title.trim() } : {}),
-      widgets: s.widgets.map((w) => ({ key: w.key, widget: w.widget, width: w.width, ...(w.title?.trim() ? { title: w.title.trim() } : {}), ...(w.settings && Object.keys(w.settings).length ? { settings: w.settings } : {}) })),
-    })),
-  }
+const cleanSections = (sections: DefinitionSection[]): DefinitionSection[] => sections.map((s) => ({
+  key: s.key, ...(s.title?.trim() ? { title: s.title.trim() } : {}),
+  widgets: s.widgets.map((w) => ({ key: w.key, widget: w.widget, width: w.width, ...(w.title?.trim() ? { title: w.title.trim() } : {}), ...(w.settings && Object.keys(w.settings).length ? { settings: w.settings } : {}) })),
+}))
+/** The definition as the server takes it: empty titles and settings left out; one plain tab as `{ sections }`. */
+function clean(tabs: DefinitionTab[]): DashboardLayout {
+  if (tabs.length === 1 && !tabs[0].title?.trim() && !tabs[0].roles?.length) return { sections: cleanSections(tabs[0].sections) }
+  return { tabs: tabs.map((t) => ({ key: t.key, ...(t.title?.trim() ? { title: t.title.trim() } : {}), ...(t.roles?.length ? { roles: t.roles } : {}), sections: cleanSections(t.sections) })) }
 }
+const tabName = (t: DefinitionTab, i: number) => t.title?.trim() || (i === 0 ? 'Dashboard' : `Tab ${i + 1}`)
 
-export default function DashboardEditor({ onDone }: { onDone: () => void }) {
+export default function DashboardEditor({ onDone, tab }: { onDone: () => void; /** The tab shown when editing started. */ tab?: string }) {
   const p = useProject()
   const defQ = useQuery({ queryKey: ['dashboard-definition', p.pid], queryFn: () => dashboardApi.definition(p.pid), staleTime: 0, gcTime: 0 })
   const catQ = useQuery({ queryKey: ['dashboard-catalog', p.pid, p.ds], queryFn: () => dashboardApi.catalog(p.pid, p.ds), staleTime: 60_000 })
@@ -97,13 +106,18 @@ export default function DashboardEditor({ onDone }: { onDone: () => void }) {
   if (!defQ.data || !catQ.data) {
     return <div className="space-y-4" aria-busy="true" aria-label="Loading the dashboard editor"><Skeleton className="h-12 rounded-xl" /><Skeleton className="h-56 rounded-xl" /></div>
   }
-  return <Editor initial={defQ.data.definition} custom={defQ.data.dashboard.custom} catalog={catQ.data.widgets} onDone={onDone} />
+  return <Editor initial={defQ.data.definition} custom={defQ.data.dashboard.custom} catalog={catQ.data.widgets} onDone={onDone} startTab={tab} />
 }
 
-function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefinition; custom: boolean; catalog: CatalogWidget[]; onDone: () => void }) {
+function Editor({ initial, custom, catalog, onDone, startTab }: { initial: DashboardLayout; custom: boolean; catalog: CatalogWidget[]; onDone: () => void; startTab?: string }) {
   const p = useProject()
   const qc = useQueryClient()
-  const [sections, setSections] = useState<DefinitionSection[]>(() => structuredClone(initial.sections.length ? initial.sections : [{ key: 's1', widgets: [] }]))
+  const initialTabs = useMemo(() => tabsOf(initial).map((t) => ({ ...t, sections: t.sections.length ? t.sections : [{ key: 's1', widgets: [] }] })), [initial])
+  const [tabs, setTabs] = useState<DefinitionTab[]>(() => structuredClone(initialTabs))
+  const [active, setActive] = useState(() => (initialTabs.some((t) => t.key === startTab) ? startTab! : initialTabs[0].key))
+  const [tabDialog, setTabDialog] = useState<{ key: string; fresh?: boolean } | null>(null)
+  const ti = Math.max(0, tabs.findIndex((t) => t.key === active))
+  const sections = tabs[ti].sections
   const [saving, setSaving] = useState(false)
   const [adding, setAdding] = useState<string | null>(null) // the section a widget is added to
   const [editing, setEditing] = useState<{ section: string; key: string; fresh?: boolean } | null>(null)
@@ -116,11 +130,21 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
     queryFn: () => savedViewsApi<DocumentView>('documents', { scope: `project:${p.pid}`, dataset: p.ds }).list(),
     staleTime: 30_000,
   })
-  const dirty = JSON.stringify(clean(sections)) !== JSON.stringify(clean(initial.sections))
+  const dirty = JSON.stringify(clean(tabs)) !== JSON.stringify(clean(initialTabs))
   const total = sections.reduce((n, s) => n + s.widgets.length, 0)
   const placed = new Set(sections.flatMap((s) => s.widgets.map((w) => w.widget)))
 
-  const update = (fn: (draft: DefinitionSection[]) => DefinitionSection[]) => { setSections((s) => fn(structuredClone(s))); setProblem(null) }
+  const updateTabs = (fn: (draft: DefinitionTab[]) => DefinitionTab[]) => { setTabs((t) => fn(structuredClone(t))); setProblem(null) }
+  /** A change to the sections of the open tab. */
+  const update = (fn: (draft: DefinitionSection[]) => DefinitionSection[]) => updateTabs((d) => { const i = Math.max(0, d.findIndex((t) => t.key === active)); d[i].sections = fn(d[i].sections); return d })
+  const addTab = () => {
+    const used = keysOf(tabs)
+    const key = nextKey('t', used)
+    const section = nextKey('s', used)
+    updateTabs((d) => [...d.map((t, i) => (i === 0 && d.length === 1 && !t.title?.trim() ? { ...t, title: 'Overview' } : t)), { key, title: `Tab ${d.length + 1}`, sections: [{ key: section, widgets: [] }] }])
+    setActive(key)
+    setTabDialog({ key, fresh: true })
+  }
   const moveWidget = (key: string, by: -1 | 1) => update((d) => {
     const flat = d.flatMap((s, si) => s.widgets.map((w, wi) => ({ si, wi, w })))
     const at = flat.findIndex((x) => x.w.key === key)
@@ -143,7 +167,7 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
   const announce = (key: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-edit-key="${key}"] [data-tile-focus]`)?.focus())
 
   const add = (w: CatalogWidget, sectionKey: string) => {
-    const key = nextKey('w', keysOf(sections))
+    const key = nextKey('w', keysOf(tabs))
     update((d) => { d.find((s) => s.key === sectionKey)?.widgets.push({ key, widget: w.id, width: w.width }); return d })
     setAdding(null)
     // A widget that needs settings (a saved view, a text) opens them at once.
@@ -153,16 +177,21 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
   const save = async () => {
     setSaving(true)
     try {
-      await dashboardApi.save(p.pid, clean(sections), p.ds)
+      await dashboardApi.save(p.pid, clean(tabs), p.ds)
       await Promise.all([qc.invalidateQueries({ queryKey: dashboardKey('project', p.pid) }), qc.invalidateQueries({ queryKey: ['dashboard-widget-data', 'project', p.pid] })])
       toast.success('Dashboard saved')
       onDone()
     } catch (e) {
       if (e instanceof ApiError && e.status === 400) {
-        const m = /^sections\[(\d+)\](?:\.widgets\[(\d+)\])?/.exec(String(e.details?.path ?? ''))
-        const key = m ? (m[2] !== undefined ? sections[Number(m[1])]?.widgets[Number(m[2])]?.key : sections[Number(m[1])]?.key) ?? null : null
+        const path = String(e.details?.path ?? '')
+        const t = /^tabs\[(\d+)\]/.exec(path)
+        const tab = t ? tabs[Number(t[1])] : tabs.length === 1 ? tabs[0] : undefined
+        if (tab) setActive(tab.key)
+        const m = /(?:^|\.)sections\[(\d+)\](?:\.widgets\[(\d+)\])?/.exec(path)
+        const list = tab?.sections ?? []
+        const key = m ? (m[2] !== undefined ? list[Number(m[1])]?.widgets[Number(m[2])]?.key : list[Number(m[1])]?.key) ?? null : t ? tab?.key ?? null : null
         setProblem({ key, error: e })
-        if (key) document.querySelector(`[data-edit-key="${key}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        if (key) requestAnimationFrame(() => document.querySelector(`[data-edit-key="${key}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
       } else toastError(e)
     } finally { setSaving(false) }
   }
@@ -182,7 +211,7 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
       <div className="sticky top-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6" role="toolbar" aria-label="Edit dashboard">
         <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
           <p className="text-sm font-medium">Editing the dashboard</p>
-          <p className="text-xs text-muted-foreground">Everyone in the project sees it; each person sees the widgets their role allows.</p>
+          <p className="text-xs text-muted-foreground">{tabs.length > 1 ? 'Each person sees the tabs for everyone and for their role, with the widgets their role allows.' : 'Everyone in the project sees it; each person sees the widgets their role allows.'}</p>
         </div>
         <Button variant="outline" className="ml-auto sm:ml-0" onClick={() => setGallery(true)} disabled={saving} data-testid="dashboard-editor-templates"><LayoutTemplate />Start from a template</Button>
         <DropdownMenu>
@@ -198,6 +227,11 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
       {problem && (
         <ActionError error={problem.error} data-testid="dashboard-editor-problem" />
       )}
+
+      <TabBar tabs={tabs} active={tabs[ti].key} problem={problem?.key ?? null} onActive={setActive} onAdd={addTab} canAdd={tabs.length < LIMITS.tabs}
+        onEdit={(key) => setTabDialog({ key })}
+        onMove={(by) => updateTabs((d) => arrayMove(d, ti, ti + by))}
+        onRemove={() => { const next = tabs[ti === 0 ? 1 : ti - 1]?.key; updateTabs((d) => d.filter((_, i) => i !== ti)); if (next) setActive(next) }} />
 
       {sections.map((s, si) => (
         <SectionEditor key={s.key} section={s} index={si} count={sections.length} byId={byId} views={viewsQ.data} problem={problem?.key ?? null}
@@ -215,11 +249,22 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
       ))}
 
       <Button variant="outline" className="w-full border-dashed" disabled={sections.length >= LIMITS.sections} data-testid="dashboard-editor-add-section"
-        onClick={() => { const key = nextKey('s', keysOf(sections)); update((d) => [...d, { key, title: '', widgets: [] }]); requestAnimationFrame(() => document.getElementById(`section-title-${key}`)?.focus()) }}>
+        onClick={() => { const key = nextKey('s', keysOf(tabs)); update((d) => [...d, { key, title: '', widgets: [] }]); requestAnimationFrame(() => document.getElementById(`section-title-${key}`)?.focus()) }}>
         <Plus />Add section
       </Button>
 
-      <TemplateGallery open={gallery} onOpenChange={setGallery} dirty={dirty} onApplied={onDone} />
+      <TemplateGallery open={gallery} onOpenChange={setGallery} dirty={dirty} onApplied={onDone} tab={tabs.length > 1 ? { key: tabs[ti].key, title: tabName(tabs[ti], ti) } : undefined} />
+      {tabDialog && (() => {
+        const i = tabs.findIndex((t) => t.key === tabDialog.key)
+        if (i < 0) return null
+        return (
+          <TabDialog tab={tabs[i]} index={i} several={tabs.length > 1} fresh={!!tabDialog.fresh}
+            onClose={(next) => {
+              if (next) updateTabs((d) => { Object.assign(d[i], next); if (!next.roles?.length) delete d[i].roles; return d })
+              setTabDialog(null)
+            }} />
+        )
+      })()}
       <CatalogDialog open={!!adding} onOpenChange={(v) => !v && setAdding(null)} catalog={catalog} placed={placed} onPick={(w) => adding && add(w, adding)} />
       {editItem && editing && (
         <SettingsDialog item={editItem} def={byId.get(editItem.widget)} byId={byId} views={viewsQ.data} fresh={!!editing.fresh}
@@ -251,6 +296,113 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+/** TES-817 (K2): the tabs of the dashboard being edited, the open one's actions and Add tab. */
+function TabBar({ tabs, active, problem, canAdd, onActive, onAdd, onEdit, onMove, onRemove }: {
+  tabs: DefinitionTab[]; active: string; problem: string | null; canAdd: boolean
+  onActive: (key: string) => void; onAdd: () => void; onEdit: (key: string) => void; onMove: (by: -1 | 1) => void; onRemove: () => void
+}) {
+  const roles = useRoleNames()
+  const i = tabs.findIndex((t) => t.key === active)
+  const tab = tabs[i]
+  const who = tab.roles?.length ? tab.roles.map((r) => roles.get(r) ?? r).join(', ') : 'Everyone'
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="dashboard-editor-tabs">
+      <Tabs value={active} onValueChange={onActive} className="min-w-0">
+        <TabsList aria-label="Dashboards" className="max-w-full overflow-x-auto">
+          {tabs.map((t, n) => (
+            <TabsTrigger key={t.key} value={t.key} data-testid={`dashboard-editor-tab-${t.key}`} className={cn(problem === t.key && 'text-destructive')}>
+              {tabName(t, n)}{t.roles?.length ? <Users className="size-3.5 opacity-60" aria-label="For some roles" /> : null}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions of the ${tabName(tab, i)} tab`} data-testid="dashboard-editor-tab-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <DropdownMenuItem onSelect={() => onEdit(tab.key)} data-testid="dashboard-editor-tab-edit"><Pencil />Name and who sees it…</DropdownMenuItem>
+          <DropdownMenuItem disabled={i === 0} onSelect={() => onMove(-1)}><ArrowLeft />Move left</DropdownMenuItem>
+          <DropdownMenuItem disabled={i === tabs.length - 1} onSelect={() => onMove(1)}><ArrowRight />Move right</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" disabled={tabs.length <= 1} onSelect={onRemove} data-testid="dashboard-editor-tab-remove"><Trash2 />Remove tab</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Button variant="ghost" size="sm" onClick={onAdd} disabled={!canAdd} data-testid="dashboard-editor-add-tab"><Plus />Add tab</Button>
+      <p className="ml-auto text-xs text-muted-foreground" data-testid="dashboard-editor-tab-who">Shown to: <span className="text-foreground">{who}</span></p>
+    </div>
+  )
+}
+
+const BUILTIN_LABEL: Record<string, string> = { owner: 'Owners', admin: 'Admins', developer: 'Developers', editor: 'Editors', contributor: 'Contributors', viewer: 'Viewers' }
+/** Owners and admins see every tab, so the dialog does not offer them (one named over HTTP stays listed). */
+const SEES_ALL = new Set(['owner', 'admin'])
+/** The roles a tab can name, with their labels: the built-in ones, then the project's and its organization's. */
+function useRoleNames(): Map<string, string> {
+  const p = useProject()
+  const q = useProjectRoles(p.pid)
+  return useMemo(() => new Map([
+    ...Object.entries(BUILTIN_LABEL),
+    ...[...(q.data?.roles ?? []), ...(q.data?.organizationRoles ?? [])].map((r) => [r.id, r.name] as [string, string]),
+  ]), [q.data])
+}
+
+/** TES-817 (K2): a tab's name and who sees it: everyone, or the roles picked (admins always see every tab). */
+function TabDialog({ tab, index, several, fresh, onClose }: { tab: DefinitionTab; index: number; several: boolean; fresh: boolean; onClose: (next: Pick<DefinitionTab, 'title' | 'roles'> | null) => void }) {
+  const roles = useRoleNames()
+  const [title, setTitle] = useState(tab.title ?? '')
+  const [some, setSome] = useState(!!tab.roles?.length)
+  const [picked, setPicked] = useState<string[]>(tab.roles ?? [])
+  const [tried, setTried] = useState(false)
+  const missingTitle = several && !title.trim()
+  const missingRoles = some && !picked.length
+  const apply = (e: React.FormEvent) => {
+    e.preventDefault()
+    setTried(true)
+    if (missingTitle || missingRoles) return
+    onClose({ title: title.trim() || undefined, roles: some ? picked : undefined })
+  }
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose(null)}>
+      <DialogContent className="sm:max-w-md" data-testid="dashboard-tab-dialog">
+        <form onSubmit={apply} noValidate className="space-y-5">
+          <DialogHeader>
+            <DialogTitle>{fresh ? 'New tab' : `The ${tabName(tab, index)} tab`}</DialogTitle>
+            <DialogDescription>A tab is a dashboard of its own. Admins see every tab; others see the tabs for everyone and for their role.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="tab-title">Name</Label>
+            <Input id="tab-title" value={title} maxLength={80} autoFocus onFocus={(e) => fresh && e.currentTarget.select()} onChange={(e) => setTitle(e.target.value)} aria-invalid={tried && missingTitle} data-testid="dashboard-tab-title" />
+            {tried && missingTitle && <p className="text-xs text-destructive">Each tab of several needs a name.</p>}
+          </div>
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-medium">Who sees it</legend>
+            <RadioGroup value={some ? 'some' : 'everyone'} onValueChange={(v) => setSome(v === 'some')} className="gap-2">
+              <Label className="flex items-center gap-2 font-normal"><RadioGroupItem value="everyone" data-testid="dashboard-tab-everyone" />Everyone in the project</Label>
+              <Label className="flex items-center gap-2 font-normal"><RadioGroupItem value="some" data-testid="dashboard-tab-some" />Only some roles</Label>
+            </RadioGroup>
+            {some && (
+              <ul className="grid grid-cols-2 gap-2 rounded-lg border p-3" aria-label="Roles">
+                {[...roles].filter(([id]) => !SEES_ALL.has(id) || picked.includes(id)).map(([id, label]) => (
+                  <li key={id}>
+                    <Label className="flex items-center gap-2 font-normal">
+                      <Checkbox checked={picked.includes(id)} onCheckedChange={(v) => setPicked((x) => (v ? [...x, id] : x.filter((r) => r !== id)))} data-testid={`dashboard-tab-role-${id}`} />
+                      <span className="truncate">{label}</span>
+                    </Label>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {tried && missingRoles && <p className="text-xs text-destructive">Pick at least one role, or show the tab to everyone.</p>}
+          </fieldset>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onClose(null)}>Cancel</Button>
+            <Button type="submit" data-testid="dashboard-tab-apply">Apply</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

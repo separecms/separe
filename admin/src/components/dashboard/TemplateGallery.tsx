@@ -29,6 +29,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 export function changeSummary(r: Pick<TemplateApplied, 'changes'>): string {
   const n = (kind: string) => r.changes.filter((c) => c.kind === kind).length
   const parts = [
+    n('tab_added') && `adds ${plural(n('tab_added'), 'tab')}`,
     n('widget_added') && `adds ${plural(n('widget_added'), 'widget')}`,
     n('widget_removed') && `removes ${plural(n('widget_removed'), 'widget')}`,
     (n('widget_changed') + n('widget_moved')) && `changes or moves ${plural(n('widget_changed') + n('widget_moved'), 'widget')}`,
@@ -37,8 +38,10 @@ export function changeSummary(r: Pick<TemplateApplied, 'changes'>): string {
   return text[0].toUpperCase() + text.slice(1)
 }
 
-export function TemplateGallery({ open, onOpenChange, dirty, onApplied }: {
+export function TemplateGallery({ open, onOpenChange, dirty, onApplied, tab }: {
   open: boolean; onOpenChange: (open: boolean) => void
+  /** TES-817 (K2): the tab of a dashboard with several that the template goes to (its title in the confirmation). */
+  tab?: { key: string; title: string }
   /** The editor has unsaved changes (the confirmation says they are discarded). */
   dirty?: boolean
   /** After a template was applied (the editor reloads the definition). */
@@ -55,18 +58,18 @@ export function TemplateGallery({ open, onOpenChange, dirty, onApplied }: {
 
   const preview = async (t: DashboardTemplate, mode: 'replace' | 'append') => {
     setBusy(`${t.id}:${mode}`)
-    try { setPlan({ template: t, mode, dry: await dashboardApi.applyTemplate(p.pid, t.id, { mode, dryRun: true }, p.ds) }) } catch (e) { toastError(e) } finally { setBusy(null) }
+    try { setPlan({ template: t, mode, dry: await dashboardApi.applyTemplate(p.pid, t.id, { mode, dryRun: true, ...(tab ? { tab: tab.key } : {}) }, p.ds) }) } catch (e) { toastError(e) } finally { setBusy(null) }
   }
   const apply = async () => {
     if (!plan) return
     setBusy('apply')
     try {
-      await dashboardApi.applyTemplate(p.pid, plan.template.id, { mode: plan.mode }, p.ds)
+      await dashboardApi.applyTemplate(p.pid, plan.template.id, { mode: plan.mode, ...(tab ? { tab: tab.key } : {}) }, p.ds)
       await Promise.all([
         qc.invalidateQueries({ queryKey: dashboardKey('project', p.pid) }), qc.invalidateQueries({ queryKey: ['dashboard-definition', p.pid] }),
         qc.invalidateQueries({ queryKey: ['dashboard-widget-data', 'project', p.pid] }), qc.invalidateQueries({ queryKey: ['dashboard-templates', p.pid] }),
       ])
-      toast.success(plan.mode === 'replace' ? `The dashboard starts from ${plan.template.title} now` : `Added the sections of ${plan.template.title}`)
+      toast.success(plan.mode === 'replace' ? `${tab ? `The ${tab.title} tab` : 'The dashboard'} starts from ${plan.template.title} now` : `Added the sections of ${plan.template.title}`)
       setPlan(null)
       onOpenChange(false)
       onApplied?.()
@@ -108,9 +111,9 @@ export function TemplateGallery({ open, onOpenChange, dirty, onApplied }: {
       <AlertDialog open={!!plan} onOpenChange={(v) => !v && setPlan(null)}>
         <AlertDialogContent data-testid="dashboard-template-confirm">
           <AlertDialogHeader>
-            <AlertDialogTitle>{plan?.mode === 'append' ? `Add the sections of ${plan.template.title}?` : `Replace the dashboard with ${plan?.template.title}?`}</AlertDialogTitle>
+            <AlertDialogTitle>{plan?.mode === 'append' ? `Add the sections of ${plan.template.title}${tab ? ` to ${tab.title}` : ''}?` : tab ? `Replace the ${tab.title} tab with ${plan?.template.title}?` : `Replace the dashboard with ${plan?.template.title}?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              {plan && <>{changeSummary(plan.dry)}. Everyone in the project sees the new dashboard; each person sees the widgets their role allows.{dirty ? ' Your unsaved changes in the editor are discarded.' : ''}</>}
+              {plan && <>{changeSummary(plan.dry)}. {tab ? `Whoever sees the ${tab.title} tab sees the change` : 'Everyone in the project sees the new dashboard'}; each person sees the widgets their role allows.{dirty ? ' Your unsaved changes in the editor are discarded.' : ''}</>}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {plan && !!plan.dry.skipped.length && (
@@ -119,7 +122,7 @@ export function TemplateGallery({ open, onOpenChange, dirty, onApplied }: {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={(e) => { e.preventDefault(); void apply() }} disabled={busy === 'apply'} data-testid="dashboard-template-apply">
-              {busy === 'apply' && <Loader2 className="animate-spin" />}{plan?.mode === 'append' ? 'Add sections' : 'Replace dashboard'}
+              {busy === 'apply' && <Loader2 className="animate-spin" />}{plan?.mode === 'append' ? 'Add sections' : tab ? 'Replace tab' : 'Replace dashboard'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

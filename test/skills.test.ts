@@ -437,7 +437,7 @@ test('example: examples/next-site/separe.config.ts matches the seeded demo schem
     const { DEMO_DASHBOARD } = await import('../src/cli/seed/dashboard.ts')
     assert.deepEqual(cfg.config.dashboard, DEMO_DASHBOARD, 'examples/next-site/separe.dashboard.ts drifted from src/cli/seed/dashboard.ts')
     const known = new Set(new Dashboards(app).known('project').map((d) => d.id))
-    const served = { sections: DEMO_DASHBOARD.sections.map((s) => ({ ...s, widgets: s.widgets.filter((w) => known.has(w.widget)) })) } // the plugins this server loads
+    const served = { tabs: DEMO_DASHBOARD.tabs.map((t) => ({ ...t, sections: t.sections.map((s) => ({ ...s, widgets: s.widgets.filter((w) => known.has(w.widget)) })) })) } // the plugins this server loads
     const { systemAccess } = await import('../src/dataops/core.ts')
     const dashboard = new Dashboards(app).deploy(projectPlace(app, systemAccess(pid)), served, { dryRun: true })
     assert.deepEqual([dashboard.error, dashboard.changed, dashboard.changes], [undefined, false, []], JSON.stringify(dashboard))

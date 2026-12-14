@@ -10,12 +10,13 @@ Separe has three dashboards, each built from widgets:
 - **The organization dashboard**: the organization's home.
 - **The instance dashboard**: on **Server admin › Health**, for the superadmin.
 
-Every dashboard follows your role: you see only the widgets your permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets, their widths, headings and settings, or start from a template built for what the project is for. A developer can define it in code instead, next to the schema. The organization and instance dashboards are fixed. Agents read every widget's data over MCP and arrange the project dashboard too, and plugins add widgets of their own.
+Every dashboard follows your role: you see only the widgets your permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets, their widths, headings and settings, several dashboards as tabs for different roles, or start from a template built for what the project is for. A developer can define it in code instead, next to the schema. The organization and instance dashboards are fixed. Agents read every widget's data over MCP and arrange the project dashboard too, and plugins add widgets of their own.
 
 **On this page**
 
 - [Who sees which widget](#who-sees-which-widget)
 - [Arrange the project dashboard](#arrange-the-project-dashboard)
+- [Tabs for roles](#tabs-for-roles)
 - [Start from a template](#start-from-a-template)
 - [Define the dashboard in code](#define-the-dashboard-in-code)
 - [Saved view and Text](#saved-view-and-text)
@@ -72,7 +73,22 @@ An error names the widget, and edit mode marks its tile.
 
 A widget a plugin adds later does not appear on an arranged dashboard by itself; it is in the catalogue. A widget whose plugin was turned off stays in the definition and shows again when the plugin is back.
 
-Limits: 12 sections, 24 widgets in a section, 48 widgets in all.
+Limits: 12 sections, 24 widgets in a section, 48 widgets in all; with tabs, 8 tabs and these limits in each.
+
+## Tabs for roles
+
+A project can have several dashboards, shown as tabs above the widgets: an Overview for everyone and a Site health tab for developers, for example. Each tab has its own sections and widgets.
+
+To add one, choose **Edit dashboard**, then **Add tab**. A dialog asks for its name and who sees it:
+
+- **Everyone in the project**: every member sees the tab.
+- **Only some roles**: tick the roles, the built-in ones and the project's and organization's custom roles.
+
+Owners and admins see every tab. Others see the tabs for everyone and the tabs of their role, each with the widgets their role allows. A member with no tab of their own sees the dashboard nobody arranged.
+
+The tab's **⋯** menu renames it, changes who sees it, moves it and removes it. **Shown to** at the right of the tabs names the roles of the open tab. With several tabs every tab needs a name.
+
+The open tab is part of the address (`?tab=site-health`), so a link opens it. A dashboard with one tab for everyone shows no tab bar and is stored as plain sections, as before tabs existed. There are still no personal layouts.
 
 ## Start from a template
 
@@ -91,6 +107,8 @@ To use a template:
 2. The gallery shows a card per template: what it is for, a preview of its sections and widgets, and what it leaves out and why (for example "the Calendar module is off"). **Suggested** marks the template of the project's purpose. The sections of its other purposes are stacked below it.
 3. Choose **Replace** to make the template the dashboard, or **Add below** to add its sections under the current ones. Add below skips the widgets already placed, and a section of the same title, such as Today, takes the new widgets.
 4. The confirmation says what changes, such as "Adds 6 widgets, removes 3". Confirm, and everyone in the project sees the new dashboard.
+
+On a dashboard with tabs, a template replaces or extends the open tab only; the other tabs stay as they are.
 
 Each template is built from the project, so it never places a widget that would be empty or refused:
 
@@ -137,7 +155,19 @@ What the helpers do:
 
 - **`widget(id, options)`** places a widget: `width` (3 to 12 columns), `title`, `settings` and `key`. The settings of the built-in widgets are typed; View, Query and Text need theirs. A plugin's widget is `<plugin>.<name>`, such as `seo.score`.
 - **`section(title, widgets)`** groups widgets under a heading; `null` for a section without one.
-- **`defineDashboard`** checks the shape and fills in what you left out: each widget's own width, and keys from the widget id and the section title. Give a widget a `key` when you place one kind more than once, so a deploy can tell a moved widget from a changed one.
+- **`tab(title, sections, options)`** makes a tab: `key` and `roles` (built-in role names such as `developer`, or custom role ids). Without `roles` everyone sees it.
+- **`defineDashboard`** checks the shape and fills in what you left out: each widget's own width, and keys from the widget id and the section or tab title. Give a widget a `key` when you place one kind more than once, so a deploy can tell a moved widget from a changed one.
+
+Several tabs take `tabs` instead of `sections`:
+
+```ts
+export default defineDashboard({
+  tabs: [
+    tab('Overview', [section('Today', [widget('tasks'), widget('recently-edited')])]),
+    tab('Site health', [section(null, [widget('api'), widget('health'), widget('backups')])], { roles: ['developer'] }),
+  ],
+})
+```
 
 Preview and deploy:
 
@@ -147,7 +177,7 @@ npx separe schema deploy --dry-run
 npx separe schema deploy
 ```
 
-The dry run lists the sections and widgets that a deploy adds, removes, changes or moves. The server checks the dashboard as it checks a save in the Studio, and an error names the widget's path, such as `sections[1].widgets[0].settings.view`, with a hint. An invalid dashboard does not stop the schema: the schema deploys, the dashboard keeps what it had, and the command exits with 1.
+The dry run lists the tabs, sections and widgets that a deploy adds, removes, changes or moves. The server checks the dashboard as it checks a save in the Studio, and an error names the widget's path, such as `sections[1].widgets[0].settings.view`, with a hint. An invalid dashboard does not stop the schema: the schema deploys, the dashboard keeps what it had, and the command exits with 1.
 
 A config without `dashboard` leaves the project dashboard as it is. `dashboard: null` deploys the default dashboard, managed in code. `--skip-dashboard` deploys the schema only.
 
@@ -269,7 +299,7 @@ After the setup wizard, the superadmin lands on the organization's home, where *
 
 Two read-only MCP tools, in the toolset `analytics` ([reference](../reference/mcp-tools/instance.md#dashboards)):
 
-- **`get_dashboard`**: the widgets you see, in order and by section, each with its key, width, heading, settings and description.
+- **`get_dashboard`**: the widgets you see, in order and by section, each with its key, width, heading, settings and description. A project dashboard with tabs lists the `tabs` you see and answers the first; `tab` reads another.
 - **`get_widget_data`**: what a widget's card shows, as data.
 
 Each takes `scope`: `project` (the default), `organization` or `instance`.
@@ -307,7 +337,7 @@ A project admin's agent lists the templates built for the project with `list_das
 }
 ```
 
-`mode` is `replace` (the default) or `append`. The answer lists `changes` and the widgets the template `skipped` with the reason. On a dashboard managed in code it answers `dashboard_managed_in_code`; `call_api GET /v1/dashboards/project/<id>/templates/<template>/code` returns the template as code instead.
+`mode` is `replace` (the default) or `append`. On a dashboard with tabs, `tab` names the tab it changes (the first by default); a new key adds a tab. The answer lists `changes` and the widgets the template `skipped` with the reason. On a dashboard managed in code it answers `dashboard_managed_in_code`; `call_api GET /v1/dashboards/project/<id>/templates/<template>/code` returns the template as code instead.
 
 ### Arrange the project dashboard
 
@@ -337,12 +367,14 @@ A project admin's agent arranges the dashboard with `update_settings`, section `
 
 While the dashboard is [managed in code](#managed-in-code), `update_settings` answers `dashboard_managed_in_code`; an admin's agent hands it to live editing with `{ "section": "dashboard", "value": { "owner": "live" } }`, which keeps the definition.
 
+Several dashboards are `{ "tabs": [{ "key": "overview", "title": "Overview", "sections": [...] }, { "title": "Site health", "roles": ["developer"], "sections": [...] }] }`; every tab needs a `title`, and `roles` takes built-in role names or custom role ids.
+
 `get_settings { section: "dashboard" }` reads the definition: the stored one, or the default to start from. `{ "sections": null }` resets the dashboard. To change one widget without resending the rest, `call_api` with `PATCH /v1/dashboards/project/<id>/definition` and `{ "widgets": { "<key>": { "width": 6 } } }`. The widgets an agent can place are in the catalogue, `call_api GET /v1/dashboards/project/<id>/catalog`.
 
 ## Over HTTP
 
 ```http
-GET /v1/dashboards/project/:projectId
+GET /v1/dashboards/project/:projectId?tab=
 GET /v1/dashboards/project/:projectId/widgets/:widget/data
 GET /v1/dashboards/project/:projectId/catalog
 ```
@@ -356,7 +388,7 @@ PATCH  /v1/dashboards/project/:projectId/definition
 DELETE /v1/dashboards/project/:projectId/definition
 ```
 
-`PUT` replaces the definition, `PATCH` changes placed widgets by key (`{ "widgets": { "posts": { "width": 6 } } }`) or the sections, and `DELETE` resets it. Each takes `dryRun`. The activity log records them as `dashboard.updated` and `dashboard.reset`.
+`PUT` replaces the definition (`sections`, or `tabs`), `PATCH` changes placed widgets by key (`{ "widgets": { "posts": { "width": 6 } } }`) or the sections (of the tab named by `tab` when there are tabs), and `DELETE` resets it. Each takes `dryRun`. The activity log records them as `dashboard.updated` and `dashboard.reset`.
 
 A dashboard defined in code:
 
@@ -376,7 +408,7 @@ POST /v1/dashboards/project/:projectId/templates/:template/apply
 GET  /v1/dashboards/project/:projectId/templates/:template/code
 ```
 
-`apply` takes `{ "mode": "replace", "dryRun": true }` and records `dashboard.updated`.
+`apply` takes `{ "mode": "replace", "tab": "overview", "dryRun": true }` and records `dashboard.updated`.
 
 The other two dashboards have the read routes and the catalogue under:
 
