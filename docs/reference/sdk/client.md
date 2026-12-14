@@ -174,7 +174,7 @@ const { backlinks } = await client.getBacklinks('handbook-alt-text', { types: ['
 
 Options: `types`, `languages` (or `language`), `site`, `terms`, `perspective`, `visibility`, `facets`, `filter`, `projection`, `params`, `typos`, `page`, `pageSize`, `sort` (`relevance`, `updatedAt`, `title`), `order`, `token`, `signal`, `cache`, `next`, `tag`.
 
-- Without a token it searches the published, public documents of a public dataset, and with `useCdn` the request may be cached like a query. Anonymous totals stop at 1000 (`capped: true`: show "1000+").
+- Without a token it searches the published, public documents of a public dataset, and with `useCdn` the request may be cached like a query. Anonymous totals stop at 1000 (`capped: true`: show "1000+"), totals with a token at 10,000.
 - On a website's server, pass the read token and `visibility: 'public'`: public documents only, whatever the token reads. Limit searches per visitor in the route ([Search](../../guides/search.md#search-from-a-website)).
 - Short requests are a GET, long ones a POST ([Search](../http-api/querying.md#search)).
 
