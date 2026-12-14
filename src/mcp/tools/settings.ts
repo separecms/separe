@@ -212,13 +212,6 @@ const PROJECT: Record<string, Section> = {
 }
 
 const ORGANIZATION: Record<string, Section> = {
-  // TES-817 (K3): the organization dashboard's definition, on the dashboard route (its administrators).
-  dashboard: { dryRun: true, group: 'organizations',
-    get: (c) => callApi(c.env.app, c.as(true), { method: 'GET', path: orgDashboard(c) }),
-    set: (c, value, _mode, extra) => value.sections === null
-      ? callApi(c.env.app, c.as(), { method: 'DELETE', path: orgDashboard(c), query: extra.dryRun ? { dryRun: '1' } : undefined })
-      : callApi(c.env.app, c.as(), { method: 'PUT', path: orgDashboard(c), body: { ...value, ...extra } }),
-    about: 'the organization dashboard (administrators), shaped like the project section "dashboard"; tab roles: developer, member; { sections: null } resets. Widgets: call_api GET /v1/dashboards/organization/<id>/catalog' },
   // 0.22 (TES-333): the transport of every project on provider "inherit" and of the organization's invitations.
   email: { read: '/email', merge: '/email', dryRun: true, confirm: true, group: 'organizations', in: emailBody,
     about: `the organization's email transport (administrators only), used by its projects on provider "inherit" and its invitations: ${TRANSPORT}. ` +
@@ -239,6 +232,13 @@ const ORGANIZATION: Record<string, Section> = {
     set: (c, value) => callApi(c.env.app, c.as(), { method: 'PATCH', path: `${c.base}/plugins`, body: { plugins: value } }),
     about: 'plugins the organization turns off for its projects: { "<plugin>": false }; true or null inherits the server\'s setting again (list_plugin_catalog lists the installed plugins). The answer lists every plugin with the level that decided' },
   twoFactor: { read: '/two-factor', merge: '/two-factor', dryRun: true, confirm: true, group: 'organizations', about: TWO_FACTOR_ABOUT('the organization (administrators only)', '"administrator", "developer", "member"') }, // TES-835
+  // TES-817 (K3): the organization dashboard's definition, on the dashboard route (its administrators).
+  dashboard: { dryRun: true, group: 'organizations',
+    get: (c) => callApi(c.env.app, c.as(true), { method: 'GET', path: orgDashboard(c) }),
+    set: (c, value, _mode, extra) => value.sections === null
+      ? callApi(c.env.app, c.as(), { method: 'DELETE', path: orgDashboard(c), query: extra.dryRun ? { dryRun: '1' } : undefined })
+      : callApi(c.env.app, c.as(), { method: 'PUT', path: orgDashboard(c), body: { ...value, ...extra } }),
+    about: 'the organization dashboard (administrators), shaped like the project section "dashboard"; tab roles: developer, member; { sections: null } resets. Widgets: call_api GET /v1/dashboards/organization/<id>/catalog' },
 }
 
 /** Instance modules: { "<module>": true | false } changes those modules; mode "replace" stores exactly the given map. */

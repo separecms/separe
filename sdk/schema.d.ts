@@ -422,7 +422,7 @@ export interface SepareConfig {
    * `separe schema deploy`, after which the Studio shows it read-only. Left out: the deploy leaves the dashboard as it
    * is. `null`: the default dashboard, managed in code.
    */
-  dashboard?: import('./dashboard.js').Dashboard | { sections: import('./dashboard.js').DashboardSection[] } | null
+  dashboard?: import('./dashboard.js').Dashboard | import('./dashboard.js').TabbedDashboard | { sections: import('./dashboard.js').DashboardSection[] } | { tabs: import('./dashboard.js').DashboardTab[] } | null
   /** TES-818: the project settings file `separe deploy` sends and `separe pull settings` writes (default `separe.settings.json`). */
   settings?: string
   /**
