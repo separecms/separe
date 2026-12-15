@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # MCP: credentials, projects and policies
@@ -130,7 +130,7 @@ The groups:
 - `admin.schema`, `admin.datasets`, `admin.members`, `admin.tokens`, `admin.integrations`, `admin.audit`, `admin.firewall`;
 - `admin.agents`: the project's AI agents (`upsert_ai_agent` with its `enabled` switch, `delete_ai_agent`, `set_ai_agents_paused`);
 - `admin.discussions`: discussion moderation (`update_discussion` with `pinned` or `locked`; categories and other people's posts through `call_api`);
-- `ai`, `ai.runs` (agent runs: `list_ai_runs`, `start_ai_run`, `cancel_ai_run`, `revert_ai_run`; covered by `ai`) and `evals` (eval cases of custom agents and their runs);
+- `ai`, `ai.runs` (agent runs: `list_ai_runs`, `start_ai_run`, `cancel_ai_run`, `update_ai_run`, `revert_ai_run`; covered by `ai`) and `evals` (eval cases of custom agents and their runs);
 - `delegation`: `delegate_to_agent`, a tool of custom agents' runs only; put it on an agent's ask-first list to hold every delegation;
 - `ops.backups`, `ops.copy`;
 - `analytics`, `reviews`, `dashboards`;

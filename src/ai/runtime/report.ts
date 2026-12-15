@@ -68,9 +68,11 @@ export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: Run
   const stepLimit = steps.find((s) => s.kind === 'note' && s.name === 'step_limit')
 
   const parts: string[] = []
-  if (active) parts.push(run.status === 'queued' ? 'Queued' : run.status === 'waiting' ? 'Waiting' : `Working: ${plural(run.steps, 'step')} so far`)
+  // TES-844: a paused run (or one asked to pause while it works) and a run a person took over say so.
+  const paused = run.waiting?.kind === 'paused'
+  if (active) parts.push(paused ? (run.status === 'running' ? 'Pausing after this step' : `Paused${run.waiting?.by ? ` by ${run.waiting.by}` : ''}`) : run.status === 'queued' ? 'Queued' : run.status === 'waiting' ? 'Waiting' : `Working: ${plural(run.steps, 'step')} so far`)
   if (runFailed) parts.push(run.status === 'timed_out' ? 'Timed out' : `Failed${run.error ? `: ${run.error.message}` : ''}`)
-  if (run.status === 'cancelled') parts.push('Cancelled')
+  if (run.status === 'cancelled') parts.push(run.error?.code === 'ai_run_taken_over' ? run.error.message : 'Cancelled')
   if (run.dryRun && !active) parts.push('Dry run: nothing saved')
   if (writes.length) {
     const created = writes.filter((w) => w.created).length

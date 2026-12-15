@@ -31,7 +31,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { instructionKeys } from '@/lib/instructions'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import {
-  AUTONOMY_HINT, AUTONOMY_LABEL, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, TRUST_ACTIONS, TRUST_CHOICE_LABEL, ACTION_OUTCOME_TEXT, actionEffect, aiAgentKeys, customAgentsApi,
+  AUTONOMY_HINT, AUTONOMY_LABEL, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, TRUST_ACTIONS, TRUST_CHOICE_LABEL, ACTION_OUTCOME_TEXT, actionEffect, aiAgentKeys, customAgentsApi, withoutOverriddenTrust,
   type ActionEffect, type AgentInput, type AgentRole, type AgentView, type Autonomy, type TrustChoice, type TrustLevel,
 } from '@/lib/ai-agents'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -111,7 +111,7 @@ function inputOf(d: Draft, creating: boolean): AgentInput {
     autonomy: d.autonomy, requireApproval: d.requireApproval,
     budget: budgetOf(d),
     limits: limitsOf(d.limits),
-    trust: d.trust, quietHours: d.quietOn ? { from: d.quietFrom, to: d.quietTo, timezone: d.quietTz } : null,
+    trust: withoutOverriddenTrust(d.autonomy, d.requireApproval, d.trust), quietHours: d.quietOn ? { from: d.quietFrom, to: d.quietTo, timezone: d.quietTz } : null,
   }
 }
 

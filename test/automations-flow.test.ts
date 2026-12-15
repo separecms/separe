@@ -278,6 +278,47 @@ test('cancel cancels the task; retrying from the approval step creates a new tas
   assert.equal(run(again.id).status, 'cancelled')
 })
 
+test('TES-845: retry from a step inside an if branch keeps the branch\'s decision and runs from that step', async () => {
+  const def = (gate: boolean, boom: 'fail' | 'set') => ({
+    trigger: { type: 'manual' },
+    steps: [
+      { id: 'pre', type: 'content.unpublish', with: { id: 'no-such-page' }, onError: 'continue' },
+      { id: 'gate', type: 'if', with: { condition: gate }, then: ['first', 'boom'], else: ['other'] },
+      { id: 'first', type: 'set', with: { first: true } },
+      boom === 'fail' ? { id: 'boom', type: 'fail', with: { message: 'Boom' } } : { id: 'boom', type: 'set', with: { fixed: true } },
+      { id: 'other', type: 'set', with: { other: true } },
+      { id: 'after', type: 'set', with: { after: true } },
+    ],
+  }) as unknown as Pick<AutomationDefinition, 'trigger' | 'steps'>
+  const a = install(def(true, 'fail'))
+  const r = await svc.run(actx(ownerA), a.id, {})
+  assert.equal(r.status, 'failed')
+  assert.equal(r.error?.stepId, 'boom')
+  const gateBefore = r.steps.find((s) => s.stepId === 'gate')!
+  // The new version would decide the other way and no longer fails: a retry from boom keeps the original decision.
+  svc.save(actx(ownerA), { ...def(false, 'set'), id: a.id, title: 'Flow test' } as AutomationDefinition)
+  svc.enable(actx(ownerA), a.id)
+  const again = await svc.retry(actx(ownerA), r.id, { fromStep: 'boom' })
+  assert.equal(again.status, 'succeeded', JSON.stringify(again.error))
+  const ran = (id: string) => again.steps.find((s) => s.stepId === id)
+  assert.equal(ran('other'), undefined, 'the else branch never ran: the if was not decided again')
+  assert.deepEqual(ran('gate')?.output, gateBefore.output, 'the if keeps its original decision')
+  assert.equal(ran('gate')?.startedAt, gateBefore.startedAt, 'the if was not run again')
+  assert.equal(ran('first')?.startedAt, r.steps.find((s) => s.stepId === 'first')!.startedAt, 'the step before it in the branch was not run again')
+  assert.equal(ran('boom')?.status, 'succeeded')
+  assert.equal(ran('after')?.status, 'succeeded')
+  // The view says which steps were kept from the run it retries, and which run that was.
+  assert.deepEqual(again.retryOf, { runId: r.id, stepId: 'boom' })
+  assert.deepEqual(again.steps.filter((s) => s.kept).map((s) => s.stepId).sort(), ['first', 'gate', 'pre'].filter((id) => r.steps.find((x) => x.stepId === id)?.status === 'succeeded').sort())
+  assert.equal(ran('boom')?.kept, undefined)
+  // From an earlier step of the branch: only the steps before it keep their results.
+  const early = await svc.retry(actx(ownerA), r.id, { fromStep: 'first' })
+  assert.equal(early.status, 'succeeded')
+  assert.deepEqual(early.steps.filter((s) => s.kept).map((s) => s.stepId).sort(), ['gate', 'pre'].filter((id) => r.steps.find((x) => x.stepId === id)?.status === 'succeeded').sort())
+  assert.equal(early.steps.find((s) => s.stepId === 'other'), undefined)
+  svc.disable(actx(ownerA), a.id)
+})
+
 test('dry runs create no task and never wait; sample.approval and sample.event answer', async () => {
   const def = { id: 'dry-flow', title: 'Dry', ...approvalFlow({ form: undefined }) } as AutomationDefinition
   const d1 = await svc.dryRun(actx(ownerA), def, { documentId: 'p1' })

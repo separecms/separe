@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Modules
@@ -64,7 +64,7 @@ It adds:
 - held calls and proposals of runs in Tasks (kinds `ai_call` and `ai_proposal`);
 - the kill switches (project, organization, server);
 - the `ai.agent` automation step (also on a schedule);
-- the tools `delete_ai_agent`, `set_ai_agents_paused`, `start_ai_run`, `cancel_ai_run` and `revert_ai_run`, and custom agents in `upsert_ai_agent`.
+- the tools `delete_ai_agent`, `set_ai_agents_paused`, `start_ai_run`, `cancel_ai_run`, `update_ai_run` and `revert_ai_run`, and custom agents in `upsert_ai_agent`.
 
 When off:
 

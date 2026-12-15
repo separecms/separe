@@ -21,6 +21,8 @@ import type { AiPaths } from './AiCallPage'
 import { who } from './AiConversations'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { StepCards } from './StepCards'
+import { AssistantMarkdown, CiteNumber } from '@/components/assistant/AssistantMarkdown' // TES-844: answers as the chat shows them
+import { citationPath } from '@/lib/assistant'
 
 export function AiConversationPage({ scope, id, paths }: { scope: AiScope; id: string; paths: AiPaths }) {
   const { search } = useLocation()
@@ -94,7 +96,7 @@ function Body({ d, back, scope, paths }: { d: ConversationDetail; back: ReactNod
           )}
           <SectionCard title="Transcript" description={`Times in ${displayTz()}. Each answer shows its tool steps, proposals, sources and usage.`}>
             {d.messages.length === 0 ? <EmptyState icon={MessagesSquare} title="No messages" /> : (
-              <ol className="space-y-4" data-testid="ai-transcript">{d.messages.map((m) => <MessageItem key={m.id} m={m} />)}</ol>
+              <ol className="space-y-4" data-testid="ai-transcript">{d.messages.map((m) => <MessageItem key={m.id} m={m} pid={c.projectId ?? ''} ds={c.dataset} />)}</ol>
             )}
           </SectionCard>
         </div>
@@ -103,7 +105,7 @@ function Body({ d, back, scope, paths }: { d: ConversationDetail; back: ReactNod
   )
 }
 
-function MessageItem({ m }: { m: ConversationMessage }) {
+function MessageItem({ m, pid, ds }: { m: ConversationMessage; pid: string; ds: string }) {
   const user = m.role === 'user'
   return (
     <li className={cn('flex gap-2.5', user && 'flex-row-reverse')} data-testid="ai-transcript-message" data-role={m.role}>
@@ -114,7 +116,10 @@ function MessageItem({ m }: { m: ConversationMessage }) {
           // TES-770: the same step cards as the chat (a click shows the input and output).
           <StepCards steps={m.steps} testId="ai-transcript-step" extra={(s) => s.held ? <span className="mt-0.5 block pl-6 text-xs text-muted-foreground" data-testid="ai-transcript-call" data-status={s.held.status}>{CALL_STATUS[s.held.status]}{s.held.result ? `: ${s.held.result}` : ''}</span> : null} />
         )}
-        {m.content && <div className={cn('rounded-lg px-3 py-2 text-sm break-words whitespace-pre-wrap', user ? 'bg-primary text-primary-foreground' : 'border bg-card')}>{m.content}</div>}
+        {/* TES-844: the person's text as typed; an answer as the chat renders it (Markdown, its doc: links open the cited document). */}
+        {m.content && (user
+          ? <div className="rounded-lg bg-primary px-3 py-2 text-sm break-words whitespace-pre-wrap text-primary-foreground">{m.content}</div>
+          : <div className="rounded-lg border bg-card px-3 py-2" data-testid="ai-transcript-answer"><AssistantMarkdown text={m.content} pid={pid} ds={ds} citations={m.citations} /></div>)}
         {m.location && (
           // TES-776: where the person asked it (the screen, its dataset and the open document); the path on hover.
           <p className="flex min-w-0 items-center justify-end gap-1 text-xs text-muted-foreground" title={m.location.path} data-testid="ai-transcript-location" data-screen={m.location.screen?.id}>
@@ -141,7 +146,11 @@ function MessageItem({ m }: { m: ConversationMessage }) {
             )}
           </div>
         ))}
-        {m.citations.length > 0 && <p className="flex flex-wrap gap-1 text-xs text-muted-foreground">Sources: {m.citations.map((ci) => <Badge key={`${ci.dataset}/${ci.id}`} variant="outline" className="font-normal">{ci.title}</Badge>)}</p>}
+        {m.citations.length > 0 && (
+          <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground" data-testid="ai-transcript-sources">Sources: {m.citations.map((ci, i) => (
+            <Badge key={`${ci.dataset}/${ci.id}`} variant="outline" className="font-normal" asChild><Link to={citationPath(ci)} className="hover:bg-muted">{ci.title}<CiteNumber n={i + 1} /></Link></Badge>
+          ))}</p>
+        )}
         {!user && (m.inputTokens > 0 || m.costUsd > 0 || m.model) && (
           <p className="text-[11px] text-muted-foreground tabular-nums" data-testid="ai-transcript-usage">{[m.model, `${fmtTokens(m.inputTokens)} in · ${fmtTokens(m.outputTokens)} out`, m.cachedTokens ? `${fmtTokens(m.cachedTokens)} cached` : null, fmtUsd(m.costUsd)].filter(Boolean).join(' · ')}</p>
         )}

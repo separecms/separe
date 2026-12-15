@@ -87,7 +87,7 @@ function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed, onRe
   const timing = !!detailed && !!s.startedAt
   const hasDetail = s.input !== undefined || s.output !== undefined || !!s.error || timing || !!s.retries?.length || !!onRetry
   return (
-    <li data-step={s.stepId} data-status={s.status} className="rounded-lg border bg-card">
+    <li data-step={s.stepId} data-status={s.status} data-kept={s.kept || undefined} className={cn('rounded-lg border bg-card', s.kept && 'bg-muted/30 dark:bg-muted/20')}>
       <Collapsible open={open} onOpenChange={setOpen}>
         <div className="flex items-center gap-2 p-2 pr-3">
           {/* A failure the run carried on from (onError) is a warning, not a failed run. */}
@@ -104,6 +104,7 @@ function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed, onRe
               {s.dryRun && s.dryRun !== 'ran' && <Badge variant="outline" className="hidden h-5 px-1.5 text-[10px] font-normal sm:inline-flex">{DRY_LABEL[s.dryRun]}</Badge>}
               {s.retry && <ToneBadge tone="violet" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title={`Attempt ${s.retry.next} of ${s.retry.of} starts ${fullDate(s.retry.at)}`} data-testid="step-retry"><Repeat className="size-3" aria-hidden />Retry {s.retry.next} of {s.retry.of} at {clock(s.retry.at)}</ToneBadge>}
               {!s.retry && !!s.retries?.length && <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title="Attempts that failed before this one" data-testid="step-retries"><Repeat className="size-3" aria-hidden />{plural(s.retries.length, 'failed attempt')}</Badge>}
+              {s.kept && <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal text-muted-foreground" title="It ran in the run this one retries and did not run again; its result is kept" data-testid="step-kept"><History className="size-3" aria-hidden />Kept</Badge>}
               {s.fallback && <ToneBadge tone="warn" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title="The step failed; the automation is set to carry on" data-testid="step-fallback"><CornerDownRight className="size-3" aria-hidden />{s.fallback.onError === 'goto' ? `Went to ${s.fallback.to}` : 'Continued'}</ToneBadge>}
               <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{durationLabel(s.durationMs)}</span>
               {hasDetail && <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />}

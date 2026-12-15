@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Error codes: agents, AI and MCP
@@ -93,8 +93,12 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 422 | `ai_autonomy_not_allowed` | Autonomy `auto` for an agent whose role cannot publish. |
 | 403 | `ai_floor` | Inside an agent run, a delete no person approved. The run holds such calls in Tasks. |
 | 429 | `ai_run_limit` | A start past the agent's `limits.runsPerDay` (`details.limit: "runs_per_day"`). |
-| 409 | `ai_run_finished` | Cancelling a run that already ended. |
+| 409 | `ai_run_finished` | Cancelling, pausing or taking over a run that already ended. |
 | 409 | `ai_run_conflict` | Reverting or replaying a run that is still active. Cancel it first. |
+| 409 | `ai_run_paused` | Pausing a run that is paused already. Resume it, or take it over. |
+| 409 | `ai_run_not_paused` | Resuming a run that is not paused. |
+| — | `ai_run_taken_over` | The error of a run a person took over (not an HTTP answer). Its `result.handover` lists the drafts, proposals and next steps. |
+| 409 | `ai_trust_overridden` | A trust entry (`notify` or `silent`) that a wider ask-first entry covers, so it would never act. `details.field` names the entry, `details.requireApproval` the entry that wins. |
 | 404 | `ai_run_step_not_found` | Reverting a step of a run that wrote nothing (`details.step`). Pick a step the timeline marks **Wrote**. |
 | 409 | `ai_run_step_delegated` | Reverting a step that delegated to another run. Revert that run instead (`details.runId`). |
 | 422 | `ai_model_not_allowed` | Replaying a run with a model outside the project's set. `GET …/runs/:id/replay` lists the models. |

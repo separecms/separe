@@ -24,7 +24,7 @@ Editing an existing automation, starting and cancelling runs, explaining failure
 1. Find it: `list_automation_runs` with `status: ["failed"]`, or the alert's `lastRunId`.
 2. `get_automation_run`: explain the failing step and its error to the user in plain words. When a branch went the wrong way, the `if` or `filter` step's `output.explain` lists each check of the condition with the values it read ([Why a condition matched](../../../docs/guides/automations/runs-and-security.md#why-a-condition-matched)).
 3. Fix the definition (validate, dry-run, save, enable) or the data.
-4. `retry_automation_run` from the failed step, or from an earlier one with `fromStep`. Retrying from an approval step creates a new task.
+4. `retry_automation_run` from the failed step, or from an earlier one with `fromStep`. The steps before it keep their outputs (`kept: true` in the new run, which has `retryOf`); a step inside an `if` or `switch` branch keeps the branch, and one inside a `forEach` or `parallel` runs the whole step again. Retrying from an approval step creates a new task.
 
 A step outside the automation's run-as permissions fails at run time; `needs` from `upsert_automation` with `dryRun: true` tells you what it requires.
 

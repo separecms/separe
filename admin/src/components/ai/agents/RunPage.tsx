@@ -19,7 +19,7 @@ import { feedbackApi } from '@/lib/ai-memory'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  CircleAlert, CornerLeftUp, FilePen, FilePlus2, FlaskConical, History, Loader2, MessageSquare, Repeat, SearchX, Undo2, Workflow,
+  CircleAlert, CornerLeftUp, FilePen, FilePlus2, FlaskConical, Hand, HandHelping, History, ListTodo, Loader2, MessageSquare, Repeat, SearchX, Undo2, Workflow,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
@@ -30,8 +30,9 @@ import { aiActivityList } from '@/lib/detail-pages'
 import { docPath } from '@/lib/links'
 import {
   HOLD_REASON, REPLAY_MODE_HINT, REPLAY_MODE_LABEL, RUN_TRIGGER_LABEL, aiAgentKeys, aiRunsApi, fmtDuration, isActive, starterLabel, useRunEvents,
-  type ReplayMode, type RevertPlan, type RunApprovalRow, type RunDetail, type RunWriteRow,
+  type ReplayMode, type RevertPlan, type RunApprovalRow, type RunDetail, type RunHandover, type RunWriteRow,
 } from '@/lib/ai-agents'
+import { stepLabel } from '@/components/ai/StepCards'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
@@ -90,6 +91,19 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
     if (!(await confirmDialog({ title: 'Cancel this run?', description: 'It stops before its next step. What it wrote so far stays; revert it afterwards if you need to.', confirmLabel: 'Cancel run', destructive: true }))) return
     try { await aiRunsApi(p.pid).cancel(r.id); toast.success('Run cancelled'); refresh() } catch (e) { toastError(e) }
   }
+  // TES-844: pause and resume act at once (both are undone by the other); take over ends the run, so it asks first.
+  const pause = async () => {
+    try { const x = await aiRunsApi(p.pid).pause(r.id); toast.success(x.status === 'running' ? 'It pauses after the step it is on' : 'Run paused'); refresh() } catch (e) { toastError(e) }
+  }
+  const resume = async () => {
+    try { await aiRunsApi(p.pid).resume(r.id); toast.success('Run resumed'); refresh() } catch (e) { toastError(e) }
+  }
+  const takeOver = async () => {
+    if (!(await confirmDialog({ title: 'Take over this run?', confirmLabel: 'Take over',
+      description: 'The run ends, and you go on by hand. The drafts it wrote stay as drafts, its proposals stay in Tasks, and the page lists the steps it had not done yet. The calls it held for approval end with it.' }))) return
+    try { await aiRunsApi(p.pid).takeOver(r.id); toast.success('The run is yours now', { description: 'Its drafts and next steps are on this page.' }); refresh() } catch (e) { toastError(e) }
+  }
+
   // TES-551 (M6): a run whose delegated runs wrote reverts them too.
   // TES-730: Revert needs something to undo: the run's own writes, a delegated run's, or runs below those (their
   // counts are not in this response, so a deeper tree keeps the button).
@@ -99,6 +113,8 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
   const stepRevert = r.background && !r.dryRun && p.can('content:write') ? (s: { seq: number }) => setRevert({ step: s.seq }) : undefined
   const answer = r.result?.answer?.trim()
   const ownRun = useOwnRun(r.starter) // TES-839
+  // TES-844: who may act on an active run: its starter or a project admin (the server checks again); taking over needs content:write.
+  const controlled = active && r.background && (ownRun || p.can('admin'))
   // TES-772: a finished run of a custom agent replays (its starter or a project admin; the server checks again).
   const canReplay = r.background && !active && r.agent?.kind === 'custom' && (ownRun || p.can('admin')) && p.can('content:read')
   const took = r.finishedAt && r.startedAt ? new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime() : null
@@ -122,7 +138,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
       <DetailHeader back={back}
         title={<>{r.agent?.name ?? 'A deleted agent'} <span className="font-normal text-muted-foreground">run</span></>}
         badges={<>
-          <RunStatusBadge status={r.status} />
+          <RunStatusBadge status={r.status} waiting={r.waiting} />
           {r.dryRun && <Badge variant="outline" className="font-normal">Dry run</Badge>}
           {r.tainted && <ToneBadge tone="warn" className="font-normal" title="It read untrusted input (a form submission, a fetched page); sending data out now waits for a person">Read untrusted input</ToneBadge>}
           {!r.background && <Badge variant="secondary" className="font-normal">Assistant turn</Badge>}
@@ -137,9 +153,12 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
         </>} />
 
       {/* TES-772: the report first: how it ended, what changed, what waits, what failed; while it works, its live facts and controls. */}
-      <RunReportCard d={d} onCancel={active && r.background ? cancel : undefined} />
+      <RunReportCard d={d} onCancel={active && r.background ? cancel : undefined}
+        onPause={controlled ? pause : undefined} onResume={controlled ? resume : undefined} onTakeOver={controlled && p.can('content:write') ? takeOver : undefined} />
+      {r.result?.handover && <HandoverCard h={r.result.handover} />}
 
-      {r.error && (
+      {/* TES-844: a run taken over ends with ai_run_taken_over; the Taken over card above says it, not an error box. */}
+      {r.error && r.error.code !== 'ai_run_taken_over' && (
         <div className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm" role="alert" data-testid="run-error" data-code={r.error.code}>
           <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
           {r.error.code === 'llm_not_configured' ? (
@@ -166,6 +185,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
           <SectionCard title="Answer" description="The agent's report." actions={r.result?.model ? <span className="font-mono text-xs text-muted-foreground">{r.result.model}</span> : undefined}
             footer={answer && !active ? <><span className="mr-auto text-xs text-muted-foreground">Was this answer helpful?</span><AnswerFeedback pid={p.pid} target={{ runId: r.id }} value={rated} onChange={setRated} /></> : undefined}>
             {answer ? <div data-testid="run-answer"><AssistantMarkdown text={answer} pid={p.pid} ds={r.dataset ?? p.ds} citations={[]} /></div>
+              : active && r.status === 'waiting' && r.waiting?.kind === 'paused' ? <p className="text-sm text-muted-foreground" role="status">Paused: it answers after someone resumes it.</p>
               : active ? <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="size-4 animate-spin" aria-hidden />It is still working.</p>
               : !r.background && r.threadId
                 // TES-839: an assistant turn answers in its conversation; the run keeps only the link to it.
@@ -229,7 +249,8 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
               </FactRow>
             )}
             {inTree && d.tree && <FactRow label="Tree">{fmtUsd(d.tree.treeCostUsd)} <span className="text-xs text-muted-foreground">with the runs below it</span>{treeTo && <Link to={treeTo} className="block text-xs underline-offset-4 hover:underline">{d.tree.runs} runs in the tree</Link>}</FactRow>}
-            <FactRow label="Cost">{fmtUsd(r.costUsd)}{r.budgetUsd !== null && <span className="block text-xs text-muted-foreground">of {fmtUsd(r.budgetUsd)} reserved for it</span>}{active && r.reservedUsd > 0 && <span className="block text-xs text-muted-foreground">{fmtUsd(r.reservedUsd)} held now</span>}</FactRow>
+            {/* TES-844: the budget is the run's cap; only an active run holds (reserves) money, so "held" shows only then. */}
+            <FactRow label="Cost"><span data-testid="run-cost">{fmtUsd(r.costUsd)}</span>{r.budgetUsd !== null && r.budgetUsd > 0 && <span className="block text-xs text-muted-foreground" data-testid="run-budget">of its {fmtUsd(r.budgetUsd)} budget</span>}{active && r.reservedUsd > 0 && <span className="block text-xs text-muted-foreground" data-testid="run-held">{fmtUsd(r.reservedUsd)} held while it works</span>}</FactRow>
             <FactRow label="Tokens">{fmtTokens(r.tokensIn)} in · {fmtTokens(r.tokensOut)} out{r.tokensCached > 0 && <span className="block text-xs text-muted-foreground">{fmtTokens(r.tokensCached)} cached</span>}</FactRow>
             <FactRow label="Work">{r.steps} step{r.steps === 1 ? '' : 's'} · {r.toolCalls} tool call{r.toolCalls === 1 ? '' : 's'} · {r.writes} write{r.writes === 1 ? '' : 's'}</FactRow>
             {r.dataset && <FactRow label="Dataset" mono>{r.dataset}</FactRow>}
@@ -260,6 +281,66 @@ function ApprovalRow({ a, members }: { a: RunApprovalRow; members?: Map<string, 
       </div>
       {a.status === 'pending' && <Button size="sm" variant="outline" asChild><Link to={`${p.to('tasks')}?tab=agents`}>Decide in Tasks</Link></Button>}
     </li>
+  )
+}
+
+/**
+ * TES-844: a run a person took over: what is now theirs. The drafts it wrote (still drafts), its proposals that wait in
+ * Tasks, and the steps it had not done: the calls it held for approval (they ended with the run) and the calls it planned
+ * next, each with its arguments, to do by hand.
+ */
+function HandoverCard({ h }: { h: RunHandover }) {
+  const p = useProject()
+  const empty = !h.drafts.length && !h.proposals.length && !h.next.length
+  return (
+    <div data-testid="run-handover">
+    <SectionCard title={<span className="inline-flex items-center gap-2"><HandHelping className="size-4 text-muted-foreground" aria-hidden />Left to finish by hand</span>}
+      description={<>{h.byName} took the run over <TimeAgo date={h.at} />. {empty ? 'It had left nothing to finish.' : 'What it wrote and what it had not done yet.'}</>}
+      bodyClassName={empty ? undefined : 'px-0 py-0 sm:px-0'}>
+      {!empty && (
+        <div className="grid min-w-0 divide-y md:grid-cols-3 md:divide-x md:divide-y-0">
+          <HandoverPart title="Drafts it wrote" empty="None" count={h.drafts.length} testId="run-handover-drafts">
+            {h.drafts.map((d) => {
+              const id = d.documentId.replace(/^drafts\./, '')
+              return (
+                <li key={`${d.dataset}/${d.documentId}`} className="flex min-w-0 items-center gap-1.5 text-xs">
+                  <FilePen className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  {d.type && d.dataset === p.ds ? <Link to={docPath(p.to, d.type, id)} className="min-w-0 truncate font-mono underline-offset-4 hover:underline">{id}</Link> : <span className="min-w-0 truncate font-mono">{id}</span>}
+                  {d.type && <span className="shrink-0 text-muted-foreground">{d.type}</span>}
+                </li>
+              )
+            })}
+          </HandoverPart>
+          <HandoverPart title="Proposals in Tasks" empty="None" count={h.proposals.length} testId="run-handover-proposals">
+            {h.proposals.map((x) => (
+              <li key={x.id} className="flex min-w-0 items-center gap-1.5 text-xs">
+                <Hand className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <Link to={`${p.to('tasks')}?tab=review`} className="min-w-0 truncate underline-offset-4 hover:underline" title={x.summary}>{x.summary || x.documentId}</Link>
+              </li>
+            ))}
+          </HandoverPart>
+          <HandoverPart title="Next steps it had planned" empty="None" count={h.next.length} testId="run-handover-next">
+            {h.next.map((n, i) => (
+              <li key={`${n.tool}-${i}`} className="min-w-0 text-xs" data-why={n.why}>
+                <span className="flex min-w-0 items-center gap-1.5"><ListTodo className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /><span className="min-w-0 truncate font-medium">{stepLabel({ tool: n.tool })}</span>
+                  <Badge variant="outline" className="h-4 shrink-0 px-1 text-[10px] font-normal">{n.why === 'held' ? 'was held for approval' : 'not started'}</Badge></span>
+                {n.summary && <span className="block truncate pl-5 font-mono text-muted-foreground" title={n.summary}>{n.summary}</span>}
+              </li>
+            ))}
+          </HandoverPart>
+        </div>
+      )}
+    </SectionCard>
+    </div>
+  )
+}
+
+function HandoverPart({ title, empty, count, testId, children }: { title: string; empty: string; count: number; testId: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0 space-y-1.5 px-4 py-3 sm:px-5" data-testid={testId} data-count={count}>
+      <h3 className="text-xs font-medium text-muted-foreground">{title}{count > 0 && <span className="ml-1 tabular-nums">{count}</span>}</h3>
+      {count > 0 ? <ul className="min-w-0 space-y-1.5">{children}</ul> : <p className="text-xs text-muted-foreground">{empty}</p>}
+    </div>
   )
 }
 

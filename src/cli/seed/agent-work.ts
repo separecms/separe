@@ -24,7 +24,7 @@ export const DEMO_TRUST = { 'content.write': 'notify', 'content.publish': 'propo
 export const DEMO_QUIET_HOURS = { from: '20:00', to: '07:00', timezone: 'Europe/Bratislava' }
 export const DEMO_PROPOSE_GOAL = 'Every post has an excerpt'
 export const DEMO_REPLAY_INSTRUCTIONS = 'Plan posts for editors new to structured content. Keep the outline to four sections and name one existing post to link from each.'
-export const DEMO_SUGGESTION_RULE = { type: '*', field: 'slug', mode: 'hide' } as const
+export const DEMO_SUGGESTION_RULE = { type: '*', field: 'slug', mode: 'hide', agent: '*' } as const
 const REPLAY_MODEL = 'demo-model-large'
 
 export function seedAgentWork(app: App, { projectId, owner }: { projectId: string; owner: User }) {

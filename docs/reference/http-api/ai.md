@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # HTTP API: agents and AI actions
@@ -505,8 +505,8 @@ curl "$SEPARE/v1/projects/$PROJECT/ai/calls?range=yesterday&tz=Europe/Bratislava
 | GET, PUT | `/v1/organizations/:oid/ai/agents/pause` | S, O | read: members; write: administrators | The organization's kill switch. |
 | GET, POST | `/v1/organizations/:oid/ai/agent-templates` | S, O | read: members; write: administrators | The organization's agent templates (`agents` module). |
 | GET, PUT, DELETE | `/v1/organizations/:oid/ai/agent-templates/:id` | S, O | read: members; write: administrators | One template, by id or slug. |
-| GET | `/v1/projects/:pid/ai/agent-templates` | S, T | `admin` | The templates this project can copy. |
-| POST | `/v1/projects/:pid/ai/agents/from-template` | S, T | `admin` | Copy a template into the project as a custom agent. |
+| GET | `/v1/projects/:pid/ai/agent-templates` | S, T | `admin` | The templates this project can copy, and the ready agents. |
+| POST | `/v1/projects/:pid/ai/agents/from-template` | S, T | `admin` | Create a custom agent from a template or a ready agent. |
 | POST | `/v1/projects/:pid/ai/agents/:id/update-from-template` | S, T | `admin` | Take the template's current fields into a copy; the project's overrides stay. |
 | GET | `/v1/projects/:pid/ai/recipes`, `/v1/projects/:pid/ai/recipes/:id` | S, T | `admin` | The workflow recipes, with what the project has already. |
 | POST | `/v1/projects/:pid/ai/recipes/:id/install` | S, T | `admin` (and `automations:write`) | Install a recipe: its agents (off) and its automation (a draft). |
@@ -521,6 +521,9 @@ curl "$SEPARE/v1/projects/$PROJECT/ai/calls?range=yesterday&tz=Europe/Bratislava
 | GET | `/v1/projects/:pid/ai/runs/:id` | S, T | the starter, or `admin` | One run with its steps. |
 | GET | `/v1/projects/:pid/ai/runs/:id/events` | S, T | the starter, or `admin` | The run's progress as Server-Sent Events. |
 | POST | `/v1/projects/:pid/ai/runs/:id/cancel` | S, T | the starter, or `admin` | Cancel an active run. |
+| POST | `/v1/projects/:pid/ai/runs/:id/pause` | S, T | `content:read`; the starter, or `admin` | Pause an active run. |
+| POST | `/v1/projects/:pid/ai/runs/:id/resume` | S, T | `content:read`; the starter, or `admin` | Resume a paused run. |
+| POST | `/v1/projects/:pid/ai/runs/:id/take-over` | S, T | `content:write`; the starter, or `admin` | End a run and take over its work. |
 | POST | `/v1/projects/:pid/ai/runs/:id/revert` | S, T | `content:write`; the starter, or `admin` | Undo what a finished run wrote, or one step of it. |
 | GET, POST | `/v1/projects/:pid/ai/runs/:id/replay` | S, T | `content:read`; the starter, or `admin`; POST also `ai:use` | Replay a finished run as a new run. |
 
@@ -761,8 +764,13 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   - The fields are an agent's (`slug`, `name`, `description`, `icon`, `role`, `tools`, `autonomy`, `requireApproval`, `budget`, `limits`, `instructions`) plus `instructionsLocked`. `scope`, `models` and `enabled` are set per project, on the copy (`400 invalid_ai_agent_template`).
   - At most 50 templates per organization (`409 ai_agent_template_limit`). A taken slug answers `409 ai_agent_template_slug_taken`.
 - **GET|PUT|DELETE `/v1/organizations/:oid/ai/agent-templates/:id`**: one template, by id or slug. A change is a new `version`; copies keep what they copied until a project admin updates them. `PUT` merges `limits` with the stored ones (one limit changes, the others stay). `DELETE` (`?dryRun=true`) answers `{ deleted, copies }`: the copies stay as agents of their projects. Unknown: `404 ai_agent_template_not_found`.
-- **GET `/v1/projects/:pid/ai/agent-templates`** (admin): the templates of the project's organization.
+- **GET `/v1/projects/:pid/ai/agent-templates`** (admin): `{ templates, builtIn }`. `templates` are those of the project's organization. `builtIn` are the ready agents: `{ id, title, description, icon, category, steps, params, issues, agent? }`.
+  - Each param has its `options` and `value` (this project's default). A type param defaults to a type with the fields the template prefers, else its preferred type, else the type with the most documents.
+  - `issues` lists a param that has no default in this project. `agent` (`role`, `autonomy`, `toolsets`, `writes`) is what the defaults create.
 - **POST `/v1/projects/:pid/ai/agents/from-template`** (admin): `{ template, slug?, name?, enabled?, dryRun? }` → `201 { agent, created, template }`.
+  - A ready agent (`template` is a `builtIn` id that no organization template has as id or slug) takes `params` too, and only these fields (`400 bad_request` names another).
+  - Its params are checked against this project: `422 invalid_template_params` with `details: { template, issues: [{ param, message, hint? }] }`.
+  - Its slug is the template's or the next free one (`seo-reviewer-2`). The answer has `template: { id, source: "built-in", title }` and the `params` used. Activity: `ai.agent_template_copied` with `details.builtIn: true`.
   - The copy starts off unless `enabled: true`. Its role must stay within your access (`403 ai_agent_exceeds_owner`); its `template` names `templateId`, `organizationId`, `slug`, `version` and `locked`.
   - Change the rest (scope, limits, budget) on the agent afterwards.
 - **POST `/v1/projects/:pid/ai/agents/:id/update-from-template`** (admin, `{ take?, dryRun? }`): takes the template's current description, icon, role, tools, autonomy, ask-first list, budget, limits and instructions into the copy. A field the project changed since its copy (or last update) is kept unless `take` names it (`["budget", …]` or `"all"`); locked instructions are always taken → `{ from, to, locked, changes: [{ field, project, template, action: "take" | "keep", why }], taken, kept, instructionsChanged, changed, agent }` (the dry run's `agent` is the agent as it would be). The agent's own checks apply (`403 ai_agent_exceeds_owner`, `422 ai_autonomy_not_allowed`). A custom agent made in the project answers `409 ai_agent_not_from_template` ([the rule](../../guides/custom-agents.md#organization-templates)).
@@ -830,7 +838,7 @@ The routes:
 - **GET|PUT `/v1/organizations/:oid/ai/agents/pause`**: read by who sees the organization, changed by its administrators.
 - **GET|PUT `/v1/projects/:pid/ai/agents/pause`**: read with `content:read` (the answer adds `levels`: every level's state), changed by project admins (`agents` module).
 
-**Runs.** Each assistant turn is a run of the assistant agent; custom agents run in the background (`background: true`). MCP: `list_ai_runs`, `start_ai_run`, `cancel_ai_run`, `revert_ai_run`.
+**Runs.** Each assistant turn is a run of the assistant agent; custom agents run in the background (`background: true`). MCP: `list_ai_runs`, `start_ai_run`, `cancel_ai_run`, `update_ai_run`, `revert_ai_run`.
 
 - **GET `/v1/projects/:pid/ai/runs?agent=&status=&trigger=&kind=&thread=&parent=&tree=&document=&active=&dataset=&q=&from=&to=&sort=&order=&report=`**: `{ runs }`, at most 200, newest first: your own runs, or every run for project admins.
   - `report=1`: each run with its `report` (`{ outcome, line }`; [The report after a run](../../guides/custom-agents.md#the-report-after-a-run)). At most 50 runs then.
@@ -908,6 +916,9 @@ The routes:
   - `404 ai_run_not_found` for a run you may not read. At most 10 streams per person or token: `429 too_many_connections`.
   - [Follow a run live](../../guides/custom-agents.md#follow-a-run-live).
 - **POST `/v1/projects/:pid/ai/runs/:id/cancel`**: the starter or a project admin. A queued or waiting run ends now; a working run stops before its next step. `409 ai_run_finished` when it already ended.
+- **POST `/v1/projects/:pid/ai/runs/:id/pause`**: the starter or a project admin (`content:read`) → `{ run }`. A queued or waiting run waits at once (`status: "waiting"`, `waiting: { kind: "paused", id, by, at }`); a working run keeps `running` with that `waiting` and pauses after its current step. A decided approval or the end of a delegated run does not wake it. `409 ai_run_paused` when it is paused already, `409 ai_run_finished` when it ended, other people's runs `404 ai_run_not_found`. Activity: `ai.run_paused`.
+- **POST `/v1/projects/:pid/ai/runs/:id/resume`**: the same callers → `{ run }`, queued again (or, while it still works on its step, not paused). `409 ai_run_not_paused`; the kill switches answer their error (`403 ai_agents_paused`). Activity: `ai.run_resumed`.
+- **POST `/v1/projects/:pid/ai/runs/:id/take-over`**: the same callers with `content:write` → `{ run }`, cancelled with the error `ai_run_taken_over`. `result.handover` is `{ by, byName, at, drafts: [{ documentId, dataset, type }], proposals: [{ id, taskId, documentId, summary }], next: [{ tool, summary, args, why: "held" | "planned" }] }`. Drafts and proposals stay; held calls are cancelled. Activity: `ai.run_taken_over`.
 - **POST `/v1/projects/:pid/ai/runs/:id/revert`** (`content:write`; the starter or a project admin): `{ dryRun?, confirm?, step? }`. Puts each document the run wrote back to its state before the run, through the write pipeline as you. With `step` (a step's `seq`), only what that step wrote ([Revert one step](../../guides/custom-agents.md#revert-one-step)): `404 ai_run_step_not_found` for a step that wrote nothing, `409 ai_run_step_delegated` for a step that delegated, `400 bad_request` for a step that is not a whole number. A run's steps carry `wrote` (the documents) and `reverted`.
 
   ```text

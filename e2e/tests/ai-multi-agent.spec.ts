@@ -6,7 +6,8 @@
 // delegate_to_agent), and its run page lists the delegated run, which links back to the run that delegated. Organization
 // settings › AI instructions › Agent templates creates a template with locked instructions; From a template copies it
 // into the project, and the copy's page names the template, keeps its instructions read-only and offers Update, which
-// lists what it takes from the changed template and keeps the project's own budget.
+// lists what it takes from the changed template and keeps the project's own budget. TES-844: the same gallery adds a
+// ready agent (link checker) after a dry run of it.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { existsSync, readFileSync } from 'node:fs'
@@ -170,11 +171,14 @@ test('an organization template with locked instructions, copied into the project
     await page.goto(studio('/settings/ai/agents'))
     await page.getByTestId('agents-new-more').click() // TES-825: in New agent's menu
     await page.getByTestId('agents-from-template').click()
-    const copy = page.getByTestId('copy-template-dialog')
-    await copy.locator(`[data-slug="${slug}"]`).click()
-    await expect(copy.getByTestId('copy-template-slug')).toHaveValue(slug)
+    // TES-844: the gallery lists the organization's templates above the ready agents.
+    const copy = page.getByTestId('agent-gallery')
+    await expect(copy.getByTestId('agent-gallery-template').first()).toBeVisible()
     await noOverflow(page)
-    await copy.getByTestId('copy-template-go').click()
+    await copy.locator(`[data-testid="agent-gallery-org"][data-slug="${slug}"]`).getByTestId('agent-gallery-use').click()
+    await expect(copy.getByTestId('agent-gallery-slug')).toHaveValue(slug)
+    await noOverflow(page)
+    await copy.getByTestId('agent-gallery-create').click()
     const editor = page.getByTestId('agent-editor')
     await expect(editor).toHaveAttribute('data-agent', slug)
     await expect(editor.getByTestId('agent-template')).toHaveAttribute('data-locked', 'true')
@@ -203,6 +207,32 @@ test('an organization template with locked instructions, copied into the project
     await expect(upd).toBeHidden()
     await expect(editor.getByTestId('agent-instructions')).toHaveValue('Short sentences, version two.')
     await expect(editor.getByTestId('agent-budget')).toHaveValue('1')
+  } finally {
+    await context.close()
+  }
+})
+
+// TES-844: the ready agents of the gallery: cards to compare, a dry run of the agent with this project's defaults, and
+// the agent added off. The project has no document types, so the templates that need one ask for it first.
+test('a ready agent from the template gallery', async ({ browser }, info) => {
+  const { context, page } = await signedIn(browser, info.project.name === 'mobile')
+  try {
+    await page.goto(studio('/settings/ai/agents'))
+    await page.getByTestId('agents-new-more').click()
+    await page.getByTestId('agents-from-template').click()
+    const gallery = page.getByTestId('agent-gallery')
+    const seo = gallery.locator('[data-testid="agent-gallery-template"][data-slug="seo-reviewer"]')
+    await expect(seo).toContainText('Pick its settings first')
+    await expect(gallery.locator('[data-testid="agent-gallery-template"][data-slug="link-checker"]')).toContainText('Only reads')
+    await noOverflow(page)
+    await gallery.locator('[data-testid="agent-gallery-template"][data-slug="link-checker"]').getByTestId('agent-gallery-use').click()
+    await expect(gallery.getByTestId('agent-gallery-instructions')).toContainText('check_data_integrity')
+    await gallery.getByTestId('agent-gallery-name').fill('Broken links')
+    await noOverflow(page)
+    await gallery.getByTestId('agent-gallery-create').click()
+    const editor = page.getByTestId('agent-editor')
+    await expect(editor).toHaveAttribute('data-agent', 'link-checker')
+    await expect(editor.getByTestId('agent-name')).toHaveValue('Broken links')
   } finally {
     await context.close()
   }

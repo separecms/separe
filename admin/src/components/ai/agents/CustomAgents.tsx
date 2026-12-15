@@ -2,7 +2,7 @@
 // custom agent (role, autonomy, budget, on/off, why it is paused) with Run and Edit, and New agent. An agent opens on
 // its own page (settings/ai/agents/<slug>, AgentEditorPage); Run asks for the task in a dialog (RunAgentDialog) and
 // opens the run's page. While the module is off the section says where to turn it on. TES-551 (M6): From a recipe
-// (RecipesDialog) and From a template (AgentTemplates.tsx). TES-825: both are in New agent's menu; the switch says on or
+// (RecipesDialog) and From a template (AgentGallery.tsx: ready agents and the organization's templates, TES-844). TES-825: both are in New agent's menu; the switch says on or
 // off by itself (no Off chip).
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -29,7 +29,7 @@ import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { PauseCard } from './parts'
-import { CopyTemplateDialog } from './AgentTemplates'
+import { AgentGalleryDialog } from './AgentGallery' // TES-844
 import { RecipesDialog } from './RecipesDialog'
 
 export function CustomAgentsSection() {
@@ -87,7 +87,7 @@ export function CustomAgentsSection() {
         </ul>
       )}
       <RunAgentDialog agent={run} onClose={() => setRun(null)} />
-      {canWrite && <CopyTemplateDialog open={fromTemplate} onClose={() => setFromTemplate(false)} />}
+      {canWrite && <AgentGalleryDialog open={fromTemplate} onClose={() => setFromTemplate(false)} />}
       {canWrite && <RecipesDialog open={recipes} onClose={() => setRecipes(false)} />}
     </div>
   )

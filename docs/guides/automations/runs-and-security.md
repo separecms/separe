@@ -171,7 +171,9 @@ Act on runs:
 
 - **Start:** `POST /v1/projects/:pid/automations/:id/run` starts a `manual`, `mcp` or `schedule` automation on request. Others answer `409 trigger_not_manual`.
 - **Retry:** `POST /v1/projects/:pid/automation-runs/:runId/retry` retries a failed run from the failed step, or from `{ fromStep }`. Fix the definition first.
-  - The new run uses the active version. It keeps the outputs of the steps that succeeded, and runs from `fromStep` on.
+  - The new run uses the active version. The steps that ran before `fromStep` keep their outputs and do not run again; `fromStep` and the steps after it run.
+  - A step inside a branch of an `if` or a `switch` keeps the branch: the `if` is not decided again, and the run goes on from that step in the same branch. A step inside a `forEach` or a `parallel` branch runs the whole `forEach` or `parallel` again.
+  - The new run has `retryOf: { runId, stepId }`, and the steps it kept from the old run have `kept: true` (the run page marks them *Kept* and links the run it retries).
   - To find the cause, open the run: each step has its input, output and error, and `if` and `filter` steps say [why their condition matched](#why-a-condition-matched).
   - A `waitFor` step says why it is still waiting, or why it timed out ([Why a wait goes on](#why-a-wait-goes-on)).
 - **Cancel:** `POST …/cancel` cancels a queued, running or waiting run, with its open approval tasks.

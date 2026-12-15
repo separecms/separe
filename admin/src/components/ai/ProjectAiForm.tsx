@@ -338,14 +338,25 @@ function KnowledgeCard({ ctx, sources, onChange, disabled }: { ctx: AiProjectCtx
  */
 function SuggestionsCard({ ctx, rules, onChange, disabled }: { ctx: AiProjectCtx; rules: SuggestionRule[]; onChange: (r: SuggestionRule[]) => void; disabled: boolean }) {
   const setAt = (i: number, patch: Partial<SuggestionRule>) => onChange(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  // TES-844: the rules cover custom agents only; a rule names one of them or every one.
+  const agents = useAgents(ctx.pid)
+  const custom = (agents.data ?? []).filter((a) => a.kind === 'custom')
   return (
     <SectionCard id="ai-suggestions-card" title={<CardTitle icon={ListChecks} owner="project">Agent suggestions</CardTitle>}
-      description="What happens when an agent suggests an edit. Show leaves it as a proposal in Tasks, Hide drops it, Apply writes it into the draft at once; the run can revert it. The most specific rule wins. New documents and schema changes are always shown.">
+      description="What happens when a custom agent suggests an edit in a run. Show leaves it as a proposal in Tasks, Hide drops it, Apply writes it into the draft at once; the run can revert it. The most specific rule wins. New documents and schema changes are always shown, and the Studio assistant's proposals always wait for the person who asked.">
       <div className="space-y-3" data-testid="ai-suggestions">
-        {rules.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="ai-suggestions-empty">No rules: every suggestion is shown as a proposal.</p> : (
+        {rules.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="ai-suggestions-empty">No rules: every suggestion of a custom agent is shown as a proposal.</p> : (
           <ul className="divide-y rounded-lg border">
             {rules.map((r, i) => (
-              <li key={i} className="grid items-center gap-2 px-3 py-2 sm:grid-cols-[12rem_minmax(0,1fr)_12rem_auto]" data-testid="ai-suggestion-rule">
+              <li key={i} className="grid items-center gap-2 px-3 py-2 sm:grid-cols-[11rem_10rem_minmax(0,1fr)_10rem_auto]" data-testid="ai-suggestion-rule">
+                <Select value={r.agent ?? '*'} onValueChange={(v) => setAt(i, { agent: v })} disabled={disabled}>
+                  <SelectTrigger className="w-full" aria-label={`Rule ${i + 1}: agent`} data-testid="ai-suggestion-agent"><SelectValue /></SelectTrigger>
+                  <SelectContent position="popper">
+                    <SelectItem value="*">Every custom agent</SelectItem>
+                    {custom.map((a) => <SelectItem key={a.slug} value={a.slug}>{a.name}</SelectItem>)}
+                    {r.agent && r.agent !== '*' && !custom.some((a) => a.slug === r.agent) && <SelectItem value={r.agent}>{r.agent}</SelectItem>}
+                  </SelectContent>
+                </Select>
                 <Select value={r.type} onValueChange={(v) => setAt(i, { type: v })} disabled={disabled}>
                   <SelectTrigger className="w-full" aria-label={`Rule ${i + 1}: document type`}><SelectValue /></SelectTrigger>
                   <SelectContent position="popper">
@@ -363,7 +374,7 @@ function SuggestionsCard({ ctx, rules, onChange, disabled }: { ctx: AiProjectCtx
             ))}
           </ul>
         )}
-        {!disabled && <Button type="button" size="sm" variant="outline" onClick={() => onChange([...rules, { type: '*', field: '*', mode: 'show' }])} disabled={rules.length >= 50} data-testid="ai-suggestion-add"><Plus />Add a rule</Button>}
+        {!disabled && <Button type="button" size="sm" variant="outline" onClick={() => onChange([...rules, { type: '*', field: '*', mode: 'show', agent: '*' }])} disabled={rules.length >= 50} data-testid="ai-suggestion-add"><Plus />Add a rule</Button>}
         <p className="text-xs text-muted-foreground">Apply needs an agent that may write the type, and never applies a change that waits for a person (its “Ask a person first” list) or a run that read untrusted content.</p>
       </div>
     </SectionCard>
