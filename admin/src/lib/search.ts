@@ -62,6 +62,20 @@ export function snippetParts(snippet: string): { text: string; mark: boolean }[]
   return out
 }
 
+/**
+ * TES-849: the parts of a snippet that start near its first match: when more than `lead` characters come before it (about a third of a narrow list),
+ * they give way to "…" and the words just before the match, so a one-line snippet cut at its end still shows the match.
+ */
+export function focusParts(parts: { text: string; mark: boolean }[], lead = 24): { text: string; mark: boolean }[] {
+  const first = parts.findIndex((p) => p.mark)
+  if (first <= 0) return parts
+  const before = parts.slice(0, first).map((p) => p.text).join('')
+  if (before.length <= lead) return parts
+  const tail = before.slice(before.length - lead)
+  const word = tail.search(/\s\S/) // start at a word, not in the middle of one
+  return [{ text: `…${word >= 0 && word < lead - 8 ? tail.slice(word + 1) : tail.trimStart()}`, mark: false }, ...parts.slice(first)]
+}
+
 /** The snippet's text without marks. */
 export const snippetText = (snippet: string): string => snippetParts(snippet).map((p) => p.text).join('')
 

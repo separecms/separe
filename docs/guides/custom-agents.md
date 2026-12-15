@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Custom AI agents and background runs
@@ -202,7 +202,7 @@ Each `call_api` call is judged by its route, like a tool:
 
 ## Autonomy and approvals
 
-- **`suggest`**: it proposes changes and writes nothing. Each proposal waits in **Tasks › AI review** (kind `ai_proposal`): approve applies it to the draft, all of it or some fields, with your edits ([AI review](ai-agents.md#ai-review)). A rejection's reason reaches the run.
+- **`suggest`**: it proposes changes and writes nothing. Each proposal waits in **Tasks › AI proposals** (kind `ai_proposal`): approve applies it to the draft, all of it or some fields, with your edits ([AI proposals](ai-agents.md#ai-proposals)). A rejection's reason reaches the run.
 - **`approve`** (the default): it writes drafts. Calls its ask-first list covers wait in Tasks.
 - **`auto`**: it acts within its role, budget and limits. Only for the `editor` role. The fixed floor and the ask-first list still hold calls: to let an auto agent publish alone, take `content.publish` off its list.
 

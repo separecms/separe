@@ -26,7 +26,7 @@ import { Badge } from '@/components/ui/badge'
 import { EmptyState, StatusBadge } from '@/components/app/common'
 import { TaskRowLink } from '@/components/tasks/TaskRowLink'
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
-import { StatGrid, StatTile } from '@/components/dashboard/stats'
+import { Sparkline, StatGrid, StatTile } from '@/components/dashboard/stats'
 import { ActorAvatar, actorName, OutcomeBadge, ViaBadge } from '@/screens/activity/parts'
 import { activityBase } from '@/screens/activity/source'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -178,23 +178,38 @@ export function SubmissionsWidget() {
   )
 }
 
-/** The project's API over the period (default 7 days): requests, error rate, p95, without the Studio's own requests. */
+/**
+ * The project's API over the period (default 7 days): requests, error rate, p95, without the Studio's own requests.
+ * TES-849: the requests over the period fill the rest of the card (the timeseries of the same filter), and the error rate
+ * and p95 tiles have their line, so a wide or tall card is not empty.
+ */
 export function ApiWidget({ settings }: Settings) {
   const p = useProject()
   const range = periodOf(settings, '7d')
-  const q = useQuery({ queryKey: analyticsKeys.of(p.pid, 'dashboard', { range, 'not.source': 'studio' }), queryFn: () => analyticsApi(`/v1/projects/${p.pid}/analytics`).overview({ range, 'not.source': 'studio' }), staleTime: 60_000, retry: false })
+  const filter = { range, 'not.source': 'studio' }
+  const q = useQuery({ queryKey: analyticsKeys.of(p.pid, 'dashboard', filter), queryFn: () => analyticsApi(`/v1/projects/${p.pid}/analytics`).overview(filter), staleTime: 60_000, retry: false })
+  const ts = useQuery({ queryKey: analyticsKeys.of(p.pid, 'dashboard-series', filter), queryFn: () => analyticsApi(`/v1/projects/${p.pid}/analytics`).timeseries(filter), staleTime: 60_000, retry: false, enabled: !q.error })
   const arranged = useArranged()
   if (q.error && !arranged) return null
   const t = q.data?.totals
   const ch = q.data?.change
+  const pts = ts.data?.points ?? []
+  const line = (f: (x: (typeof pts)[number]) => number | null) => (pts.some((x) => x.requests > 0) ? pts.map((x) => f(x) ?? 0) : undefined)
+  const requests = line((x) => x.requests)
   return (
     <WidgetCard id="dashboard-analytics" title={`API, ${PERIOD_LABEL[range].toLowerCase()}`} icon={BarChart3} hint="Websites, apps and agents" link={{ to: p.to('analytics'), label: 'Open analytics' }} flush
-      error={q.error} onRetry={() => { void q.refetch() }}>
+      error={q.error} onRetry={() => { void q.refetch() }} className="flex flex-col">
       <StatGrid>
         <StatTile label="Requests" value={t && fmtCount(t.requests)} change={ch?.requests} up="neutral" />
-        <StatTile label="Error rate" value={t && fmtPct(t.errorRate)} change={ch?.errorRate} up="bad" />
-        <StatTile label="p95 latency" value={t && fmtMs(t.p95)} change={ch?.p95} up="bad" />
+        <StatTile label="Error rate" value={t && fmtPct(t.errorRate)} change={ch?.errorRate} up="bad" series={line((x) => (x.requests ? (x.s4 + x.s5) / x.requests : 0))} />
+        <StatTile label="p95 latency" value={t && fmtMs(t.p95)} change={ch?.p95} up="bad" series={line((x) => x.p95)} />
       </StatGrid>
+      {requests && (
+        <div className="flex min-h-24 flex-1 flex-col px-4 pt-3 pb-4 sm:px-5" data-testid="dashboard-api-requests">
+          <span className="text-xs text-muted-foreground">Requests over the period</span>
+          <Sparkline values={requests} label={`Requests, ${PERIOD_LABEL[range].toLowerCase()}`} className="mt-2 h-auto min-h-14 flex-1" />
+        </div>
+      )}
     </WidgetCard>
   )
 }

@@ -54,7 +54,7 @@ export const PROJECT_NAV: NavItem[] = [
   // TES-771: the person's one Inbox (Needs you, Updates, My work), the starting point: in every role's sidebar with the
   // Needs you count; the bell in the top bar opens it too. Tasks is the project's full list (More, ⌘K, the Inbox's header).
   { id: 'inbox', label: 'Inbox', icon: Bell, section: 'work', hint: 'What needs your decision, your notifications and your work in flight' },
-  { id: 'tasks', label: 'Tasks', icon: ListChecks, section: 'work', hint: 'Every task of the project: AI review, agent drafts, requests, automation approvals and failed schedules' },
+  { id: 'tasks', label: 'Tasks', icon: ListChecks, section: 'work', hint: 'Every task of the project: AI proposals, agent drafts, requests, automation approvals and failed schedules' },
   // TES-585: the project's discussions (the discussions module), a forum for the team; the badge is the unread count.
   { id: 'discussions', label: 'Discussions', icon: MessagesSquare, section: 'work', perm: 'discussions:read', module: 'discussions', hint: 'Talk with your team: announcements, questions and ideas, with replies, mentions and files' },
   { id: 'automations', label: 'Automations', icon: Workflow, section: 'work', perm: 'automations:read', module: 'automations', hint: 'Run steps when content changes' },

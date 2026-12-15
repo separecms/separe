@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # AI assistant
@@ -564,7 +564,7 @@ What the card offers depends on who you are and where the schema lives:
   ```
 
 - **Read-only** (you may not change the schema). The card says why and who can apply it.
-- **Send to Tasks for approval** (on a read-only card). The change waits in **Tasks › AI review** for a week, with the same rules as **Apply**. People who may apply it see it there with its impact. The card in the conversation reads **Sent to Tasks for approval**, and the activity log records `ai.proposal_sent_to_tasks`. Deleting the conversation withdraws it.
+- **Send to Tasks for approval** (on a read-only card). The change waits in **Tasks › AI proposals** for a week, with the same rules as **Apply**. People who may apply it see it there with its impact. The card in the conversation reads **Sent to Tasks for approval**, and the activity log records `ai.proposal_sent_to_tasks`. Deleting the conversation withdraws it.
 - **Dismiss** drops the proposal. Nothing is written.
 
 Who can apply:
@@ -591,7 +591,7 @@ What is recorded:
 
 ### Custom agents
 
-[Custom agents](custom-agents.md) propose schema changes with the same tool. An agent's role never has `schema:write`, so its proposal waits in **Tasks › AI review** at every autonomy level, also **auto**. A person who may apply it decides there; a destructive change is marked on the task. Tokens cannot decide.
+[Custom agents](custom-agents.md) propose schema changes with the same tool. An agent's role never has `schema:write`, so its proposal waits in **Tasks › AI proposals** at every autonomy level, also **auto**. A person who may apply it decides there; a destructive change is marked on the task. Tokens cannot decide.
 
 External MCP clients do not have `propose_schema_change`. They change a live schema with `get_schema` and `upsert_type` (dry run first) and `rename_field`.
 

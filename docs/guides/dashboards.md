@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Dashboards
@@ -97,7 +97,7 @@ The open tab is part of the address (`?tab=site-health`), so a link opens it. A 
 A template is a whole dashboard built for one purpose. Separe works out what the project is for from what it has:
 
 - **Website**: websites, public types with a slug, the SEO plugins, feeds or analytics, webhooks.
-- **Workspace**: pages, a private dataset, notes, the calendar, board or timeline views.
+- **Workspace**: pages, a private dataset, notes, the calendar, board or timeline views, page or database templates.
 - **Knowledge**: knowledge bases.
 - **Leads**: forms.
 
@@ -271,7 +271,7 @@ The built-in project dashboard puts what an editor needs first. In its order:
 - **Getting started**: the setup checklist and the next step. It hides itself when everything is done.
 - **Documents that cannot be published**: documents with a required field left empty or a value that no longer fits the schema.
 - **Submissions**: new form submissions per form.
-- **API traffic**: requests, error rate and p95 latency over the last 7 days, without the Studio's own requests.
+- **API traffic**: requests, error rate and p95 latency over the last 7 days, without the Studio's own requests, with the requests over the period as a chart and a curve for the error rate and p95.
 - **Recent activity**: the newest events of the last 30 days.
 - **Project health** (project admins): what needs fixing, such as failing emails, webhooks or backups, or an archived project. Each issue opens the screen that fixes it.
 - **Backups** (project admins): the last snapshot, the next scheduled run, and schedules whose last run failed. **Backups** opens Settings › Data › Backups.

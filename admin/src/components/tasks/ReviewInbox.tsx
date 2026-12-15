@@ -1,4 +1,4 @@
-// TES-771: Tasks › AI review, one review inbox for what AI work waits for a person to decide:
+// TES-771: Tasks › AI proposals, one review inbox for what AI work waits for a person to decide:
 //   ai_proposal     a change an AI agent proposed (or a schema change the assistant sent here): the field diff, a checkbox
 //                   per field (partial approve), Edit (change a text value before approving), Apply or Reject
 //   ai_call         a call an agent's run holds ("Ask a person first", the fixed floor): Approve (with a comment) or Reject

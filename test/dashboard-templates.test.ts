@@ -20,7 +20,7 @@ const T = `${P}/templates`
 const editor = await h.member('editor@tpl.test', 'editor')
 const as = (s: { cookie: string; csrf: string }) => ({ cookie: s.cookie, csrf: s.csrf })
 
-const none: PurposeFacts = { sites: false, publicSlugType: false, plugins: [], modules: [], webhooks: 0, pages: false, privateDataset: false, viewLayouts: [], knowledgeBases: 0, formTypes: 0 }
+const none: PurposeFacts = { sites: false, publicSlugType: false, plugins: [], modules: [], webhooks: 0, pages: false, privateDataset: false, viewLayouts: [], templates: false, knowledgeBases: 0, formTypes: 0 }
 
 test('purposes: computed from the facts; 2 points apply; knowledge and leads on their own signal; ties in order', () => {
   assert.deepEqual(scorePurposes(none), { primary: 'general', purposes: [] })
@@ -29,6 +29,9 @@ test('purposes: computed from the facts; 2 points apply; knowledge and leads on 
   assert.deepEqual(web.purposes, [{ id: 'website', score: 5, signals: ['sites', 'public pages with a slug', 'SEO plugin', 'analytics', 'webhooks'] }])
   const work = scorePurposes({ ...none, pages: true, privateDataset: true, viewLayouts: ['board'] })
   assert.deepEqual([work.primary, work.purposes[0].score], ['workspace', 3])
+  // TES-849: page and database templates are a workspace signal (the design's fourth); with pages they make one.
+  assert.deepEqual(scorePurposes({ ...none, pages: true, templates: true }).purposes, [{ id: 'workspace', score: 2, signals: ['pages', 'templates'] }])
+  assert.equal(scorePurposes({ ...none, templates: true }).primary, 'general', 'templates alone are one signal')
   assert.equal(scorePurposes({ ...none, modules: ['knowledge'], knowledgeBases: 1 }).primary, 'knowledge')
   assert.equal(scorePurposes({ ...none, modules: ['knowledge'], knowledgeBases: 0 }).primary, 'general', 'the module alone is not a knowledge base')
   assert.equal(scorePurposes({ ...none, modules: ['forms'], formTypes: 1 }).primary, 'leads')

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # MCP: credentials, projects and policies
@@ -193,7 +193,7 @@ Content-Type: application/json
 - drafts agents wrote that wait for review (`draft_review`, id `review:<dataset>:<documentId>`);
 - automation approval steps (`automation_step`, id `step:<taskId>`);
 - single-document schedules that failed (`schedule_failed`, id `schedule:<scheduleId>`);
-- custom agents' held calls and proposals (`ai_call`, `ai_proposal`) and proposed instructions (`ai_instruction`, id `aiinstr:<instructionId>`): what waits in the Studio's **Tasks › AI review** ([AI review](../../guides/ai-agents.md#ai-review)).
+- custom agents' held calls and proposals (`ai_call`, `ai_proposal`) and proposed instructions (`ai_instruction`, id `aiinstr:<instructionId>`): what waits in the Studio's **Tasks › AI proposals** ([AI proposals](../../guides/ai-agents.md#ai-proposals)).
 
 `decide_task` decides an automation step only when the step sets `allowAgents` (`403 approval_needs_person` otherwise). A decided task answers `409 task_closed`.
 

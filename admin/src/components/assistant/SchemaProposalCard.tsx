@@ -21,7 +21,7 @@ import { timeOnly } from '@/lib/time'
 const STATUS: Record<Proposal['status'], string> = { pending: '', applied: 'Applied to the schema', discarded: 'Dismissed', expired: 'Expired' }
 const statusText = (p: Proposal) => (p.status === 'discarded' && p.sentToTasks ? 'Sent to Tasks for approval' : STATUS[p.status])
 
-/** The diff and the impact of a schema proposal (also used by Tasks › AI review). */
+/** The diff and the impact of a schema proposal (also used by Tasks › AI proposals). */
 export function SchemaChangeBody({ card }: { card: SchemaCard }) {
   return (
     <div className="space-y-3">
