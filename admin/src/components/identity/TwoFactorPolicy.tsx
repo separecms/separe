@@ -5,11 +5,15 @@
 //   TwoFactorRequiredScreen  after the deadline: the setup in the sign-in frame and nothing else (RequireAuth renders it
 //                            instead of every screen); Sign out stays in reach. The server refuses every other request
 //                            of the session (403 two_factor_setup_required).
+//   AgentCredentialsNotice   TES-846: on the screens that make agent credentials (Account › Connections, Connect an
+//                            agent, the consent screen): no new personal agent tokens or app connections until the
+//                            person sets it up (the server answers 403 two_factor_required), with Set up now in place.
+//                            useAgentCredentialsBlocked() is the same question for a screen's own state.
 // All three read the same way: who requires it (in bold), then the deadline row (the date and the days left in bold).
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, Loader2, LogOut, ShieldAlert, X } from 'lucide-react'
+import { CalendarClock, KeyRound, Loader2, LogOut, ShieldAlert, X } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { TONE_CLASS, TONE_TEXT } from '@/lib/tone'
@@ -27,8 +31,8 @@ const DISMISSED = 'separe.twoFactorNotice.dismissed'
 const dismissed = () => { try { return sessionStorage.getItem(DISMISSED) === '1' } catch { return false } }
 
 const DAY = 86_400_000
-/** Under two days left: the deadline row turns to a warning. */
-const urgent = (r: TwoFactorRequirement) => r.state === 'grace' && r.daysLeft !== null && r.daysLeft < 2
+/** Under two days left (a started day counts as one): the deadline row turns to a warning. */
+const urgent = (r: TwoFactorRequirement) => r.state === 'grace' && r.daysLeft !== null && r.daysLeft <= 2
 /** "Remind me tomorrow" would snooze past the deadline. */
 const lastDay = (r: TwoFactorRequirement) => !!r.deadline && Date.parse(r.deadline) - Date.now() <= DAY
 
@@ -149,5 +153,35 @@ export function TwoFactorRequiredScreen({ requirement }: { requirement: TwoFacto
           intro={<div className="space-y-4"><PolicyLead r={requirement} className="text-sm" /><DeadlineRow r={requirement} /><SetupSteps /></div>} />
       </AuthCard>
     </AuthFrame>
+  )
+}
+
+/** TES-846: a policy requires two-factor authentication of the person signed in and it is off (agent credentials wait). */
+export function useAgentCredentialsBlocked(): TwoFactorRequirement | null {
+  const { me } = useAuth()
+  const r = me?.twoFactorPolicy
+  return r && r.required && !r.enabled && !me?.seeAs ? r : null
+}
+
+/**
+ * TES-846: the in-place state of a screen that makes agent credentials while a policy requires two-factor authentication
+ * and the person has not set it up: who requires it, that existing tokens and apps keep working, and Set up now.
+ * Renders nothing otherwise. `what`: what waits, as a sentence's subject ("New personal agent tokens").
+ */
+export function AgentCredentialsNotice({ what = 'New agent tokens and app connections', className }: { what?: string; className?: string }) {
+  const r = useAgentCredentialsBlocked()
+  const [setup, setSetup] = useState(false)
+  if (!r) return null
+  return (
+    <div role="status" data-testid="agent-credentials-two-factor" className={cn('flex flex-wrap items-start gap-3 rounded-xl border px-4 py-3 text-sm', TONE_CLASS.warn, className)}>
+      <KeyRound className={cn('mt-0.5 size-4 shrink-0', TONE_TEXT.warn)} aria-hidden />
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="font-medium">{what} wait for two-factor authentication.</p>
+        <PolicyLead r={r} className="text-muted-foreground" />
+        <p className="text-muted-foreground">Set it up first; the agent tokens and connected apps you already have keep working.{r.deadline && <> Set it up by <strong className="font-semibold text-foreground">{deadlineDate(r.deadline)}</strong>.</>}</p>
+      </div>
+      <Button size="sm" onClick={() => setSetup(true)} className="shrink-0" data-testid="agent-credentials-set-up">Set up now</Button>
+      <TwoFactorSetupDialog open={setup} onOpenChange={setSetup} />
+    </div>
   )
 }

@@ -145,10 +145,13 @@ export class AdminStore {
   updateUser(id: string, patch: { name?: string; names?: NameParts | null; passwordHash?: string; isInstanceAdmin?: boolean; status?: User['status'] }) {
     const u = this.#get('SELECT * FROM users WHERE id = ?', id)
     if (!u) return
-    this.#run('UPDATE users SET name=?, name_parts=?, password_hash=?, is_instance_admin=?, status=?, updated_at=? WHERE id=?',
+    const now = nowIso()
+    // TES-846: when the person becomes an instance admin (a two-factor policy of instance admins counts from then).
+    const promoted = patch.isInstanceAdmin === true && !u.is_instance_admin
+    this.#run('UPDATE users SET name=?, name_parts=?, password_hash=?, is_instance_admin=?, admin_since=?, status=?, updated_at=? WHERE id=?',
       patch.name ?? u.name, patch.names === undefined ? u.name_parts ?? null : patch.names ? JSON.stringify(patch.names) : null,
       patch.passwordHash ?? u.password_hash, patch.isInstanceAdmin === undefined ? u.is_instance_admin : patch.isInstanceAdmin ? 1 : 0,
-      patch.status ?? u.status, nowIso(), id)
+      promoted ? now : u.admin_since ?? null, patch.status ?? u.status, now, id)
   }
   deleteUser(id: string) {
     const run = () => {
@@ -312,7 +315,9 @@ export class AdminStore {
     return this.cache.get(`membership:${projectId}:${userId}`, () => this.#get('SELECT role FROM memberships WHERE project_id = ? AND user_id = ?', projectId, userId)?.role)
   }
   setMember(projectId: string, userId: string, role: Role) {
-    this.#run('INSERT INTO memberships (project_id,user_id,role,created_at) VALUES (?,?,?,?) ON CONFLICT (project_id,user_id) DO UPDATE SET role = excluded.role',
+    // TES-846: role_since, when the role changes (a two-factor policy of some roles counts from then).
+    this.#run(`INSERT INTO memberships (project_id,user_id,role,created_at) VALUES (?,?,?,?) ON CONFLICT (project_id,user_id) DO UPDATE SET role = excluded.role,
+      role_since = CASE WHEN memberships.role <> excluded.role THEN excluded.created_at ELSE memberships.role_since END`,
       projectId, userId, role, nowIso())
     joinOrganizationOfProject(this.db, projectId, userId) // 0.18 (WS-O1)
   }

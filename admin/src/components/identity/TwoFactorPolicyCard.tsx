@@ -1,15 +1,17 @@
 // TES-835: the two-factor policy of a level and who lacks it, the same card in Server admin › Sign-in methods,
 // Organization settings › Two-factor and Project settings › Members.
 //   TwoFactorPolicyCard  require it (everyone here, or some roles), the grace period, Save with a preview of who is
-//                        affected (the server's dry run), the counts, and the people without it with Send a reminder.
-//   TwoFactorChip        the members lists' chip: only the exception ("2FA off", "2FA required, 4 days left").
-//   useTwoFactorReminder Send a reminder to one person or to everyone here without it.
+//                        affected (the server's dry run), the counts, and the people without it: Remind everyone, a
+//                        selection with Remind selected (TES-846), and one person from the row's menu.
+//   TwoFactorChip        the members lists' chip: only the exception ("2FA off", "2FA: 4 days left"), in
+//                        their Status column (MemberStatusCell, TES-846).
+//   useTwoFactorReminder Send a reminder to some people or to everyone here without it.
 import { cn } from '@/lib/utils'
 import { TONE_TEXT } from '@/lib/tone'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Mail, ShieldCheck } from 'lucide-react'
+import { Loader2, Mail, MoreHorizontal, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
 import { toastError } from '@/lib/toast'
@@ -27,7 +29,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { EmptyState, SectionCard } from '@/components/app/layout'
 import { ErrorState } from '@/components/app/common'
 import { SaveBar } from '@/components/app/SaveBar'
-import { ToneBadge } from '@/components/app/ToneBadge'
+import { ACCOUNT_STATUS, StatusChip, ToneBadge } from '@/components/app/ToneBadge'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PersonCell } from '@/components/app/UserAvatar'
 import { confirmDialog } from '@/components/app/confirm'
 
@@ -37,6 +40,16 @@ export function TwoFactorChip({ member, className }: { member: { twoFactor?: boo
   const c = twoFactorChip(member)
   if (!c) return null
   return <ToneBadge tone={c.tone} title={c.title} className={className} data-testid="two-factor-chip">{c.label}</ToneBadge>
+}
+
+/** TES-846: a members list's Status cell: the account's status and, for admins, the two-factor exception next to it. */
+export function MemberStatusCell({ member }: { member: { status?: string; twoFactor?: boolean; twoFactorRequired?: { state: TwoFactorState; deadline: string | null } } }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" data-testid="member-status">
+      <StatusChip status={member.status ?? 'active'} map={ACCOUNT_STATUS} />
+      <TwoFactorChip member={member} />
+    </div>
+  )
 }
 
 /** The members lists' "Two-factor: on / off" filter, kept in the URL (?twoFactor=on|off). */
@@ -61,7 +74,7 @@ export function TwoFactorFilter({ value, onChange }: { value: 'on' | 'off' | und
   )
 }
 
-/** Send a reminder (one person, or everyone here without two-factor authentication when `userIds` is left out). */
+/** Send a reminder (to the people named, or to everyone here without two-factor authentication when `userIds` is left out). */
 export function useTwoFactorReminder(level: PolicyLevel, id?: string | null) {
   const qc = useQueryClient()
   return useMutation({
@@ -80,7 +93,10 @@ interface Draft { required: boolean; everyone: boolean; roles: string[]; graceDa
 const draftOf = (v: TwoFactorLevelView): Draft => ({ required: v.policy.required, everyone: !v.policy.roles, roles: v.policy.roles ?? [], graceDays: String(v.policy.graceDays) })
 const same = (a: Draft, b: Draft) => a.required === b.required && (!a.required || (a.everyone === b.everyone && (a.everyone || [...a.roles].sort().join() === [...b.roles].sort().join()) && a.graceDays === b.graceDays))
 
-export function TwoFactorPolicyCard({ level, id, canManage, showPeople = true, title = 'Two-factor authentication' }: { level: PolicyLevel; id?: string | null; canManage: boolean; showPeople?: boolean; /** "Policy" under a page header that already names it */ title?: string }) {
+export function TwoFactorPolicyCard({ level, id, canManage, showPeople = true, title = 'Two-factor authentication', description }: {
+  level: PolicyLevel; id?: string | null; canManage: boolean; showPeople?: boolean; /** "Policy" under a page header that already names it */ title?: string
+  /** TES-846: null under a page header that already says what the policy does. */ description?: string | null
+}) {
   const qc = useQueryClient()
   const base = levelBase(level, id)
   const q = useQuery({ queryKey: twoFactorKey(level, id), queryFn: () => twoFactorApi.level(base) })
@@ -90,6 +106,7 @@ export function TwoFactorPolicyCard({ level, id, canManage, showPeople = true, t
   const [preview, setPreview] = useState<TwoFactorLevelView | null>(null)
   const [saving, setSaving] = useState(false)
   const remind = useTwoFactorReminder(level, id)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!v || !draft) return <div aria-busy="true" aria-label="Loading two-factor authentication"><Skeleton className="h-56" /></div>
   const dirty = !same(draft, draftOf(v))
@@ -123,18 +140,22 @@ export function TwoFactorPolicyCard({ level, id, canManage, showPeople = true, t
   }
   const c = v.counts
   const missing = v.people
+  const chosen = missing.filter((p) => picked.has(p.id))
+  const remindSome = (ids: string[]) => remind.mutate(ids, { onSuccess: () => setPicked((s) => new Set([...s].filter((x) => !ids.includes(x)))) })
+  const allPicked = missing.length > 0 && chosen.length === missing.length
   const toggleRole = (r: string, on: boolean) => setDraft({ ...draft, roles: on ? [...draft.roles, r] : draft.roles.filter((x) => x !== r) })
   const ro = !canManage
   return (
     <div className="space-y-6">
       <SectionCard title={title} id={`two-factor-${level}`}
-        description={`Require people ${WHERE[level]} to sign in with an authenticator app. When several policies apply, the strictest wins.`}
+        description={description === null ? undefined : description ?? `Require people ${WHERE[level]} to sign in with an authenticator app. When several policies apply, the strictest wins.`}
         footer={canManage && <SaveBar variant="inline" dirty={dirty} saving={saving} disabled={invalid} onSave={() => void save()} onReset={() => setDraft(draftOf(v))} label={draft.required ? 'Review and save' : 'Save'} testId="two-factor-save" />}>
         <div className="space-y-5" data-testid="two-factor-policy">
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-0.5">
               <Label htmlFor={`tf-required-${level}`} className="text-sm font-medium">Require two-factor authentication</Label>
-              <p className="text-sm text-muted-foreground">{v.policy.required && v.policy.since ? `Required since ${deadlineDate(v.policy.since)}.` : 'Off: people choose for themselves in Account › Security.'}</p>
+              <p className="text-sm text-muted-foreground">{v.policy.required && v.policy.since ? `Required since ${deadlineDate(v.policy.since)}.` : 'Off: people choose for themselves in Account › Security.'}
+                {v.policy.demo && <span data-testid="two-factor-demo"> The demo's policy: its grace period starts again every {Math.max(1, Math.floor(v.policy.graceDays / 3))} days, so nobody is locked out. Saving it makes it an ordinary policy.</span>}</p>
             </div>
             <Switch id={`tf-required-${level}`} checked={draft.required} disabled={ro} onCheckedChange={(on) => setDraft({ ...draft, required: on })} data-testid="two-factor-required-switch" />
           </div>
@@ -178,10 +199,30 @@ export function TwoFactorPolicyCard({ level, id, canManage, showPeople = true, t
           {!missing.length ? (
             <EmptyState icon={ShieldCheck} title="Everyone has two-factor authentication on" size="compact" className="m-4" />
           ) : (
-            <ul className="divide-y" data-testid="two-factor-people">
-              {missing.map((p) => <PersonRow key={p.id} p={p} canManage={canManage} busy={remind.isPending && remind.variables?.[0] === p.id} onRemind={() => remind.mutate([p.id])} />)}
-              {v.truncated && <li className="px-4 py-3 text-xs text-muted-foreground sm:px-5">Only the first 1000 are listed.</li>}
-            </ul>
+            <>
+              {canManage && (
+                // TES-846: one action for the people ticked; one person is also in the row's menu.
+                <div role="region" aria-label="Selection" className="flex min-h-11 flex-wrap items-center gap-3 border-b bg-muted/30 px-4 py-1.5 text-sm sm:px-5" data-testid="two-factor-selection">
+                  <label className="flex items-center gap-2.5">
+                    <Checkbox checked={allPicked ? true : chosen.length ? 'indeterminate' : false} onCheckedChange={(on) => setPicked(on === true ? new Set(missing.map((p) => p.id)) : new Set())} aria-label="Select everyone listed" data-testid="two-factor-select-all" />
+                    <span className="text-muted-foreground">{chosen.length ? `${chosen.length} selected` : `${missing.length} ${missing.length === 1 ? 'person' : 'people'}`}</span>
+                  </label>
+                  {chosen.length > 0 && (
+                    <div className="ml-auto flex items-center gap-2">
+                      <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Clear</Button>
+                      <Button size="sm" disabled={remind.isPending} onClick={() => remindSome(chosen.map((p) => p.id))} data-testid="two-factor-remind-selected">
+                        {remind.isPending && (remind.variables?.length ?? 0) > 1 ? <Loader2 className="animate-spin" /> : <Mail />}Remind {chosen.length === 1 ? '1 person' : `${chosen.length} people`}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+              <ul className="divide-y" data-testid="two-factor-people">
+                {missing.map((p) => <PersonRow key={p.id} p={p} canManage={canManage} picked={picked.has(p.id)} onPick={(on) => setPicked((s) => { const n = new Set(s); if (on) n.add(p.id); else n.delete(p.id); return n })}
+                  busy={remind.isPending && remind.variables?.length === 1 && remind.variables[0] === p.id} onRemind={() => remindSome([p.id])} />)}
+                {v.truncated && <li className="px-4 py-3 text-xs text-muted-foreground sm:px-5">Only the first 1000 are listed.</li>}
+              </ul>
+            </>
           )}
         </SectionCard>
       )}
@@ -214,12 +255,21 @@ export function TwoFactorPolicyCard({ level, id, canManage, showPeople = true, t
   )
 }
 
-function PersonRow({ p, canManage, busy, onRemind }: { p: TwoFactorPerson; canManage: boolean; busy: boolean; onRemind: () => void }) {
+function PersonRow({ p, canManage, picked, onPick, busy, onRemind }: { p: TwoFactorPerson; canManage: boolean; picked: boolean; onPick: (on: boolean) => void; busy: boolean; onRemind: () => void }) {
   return (
     <li className="flex items-center gap-3 px-4 py-2.5 sm:px-5" data-testid="two-factor-person">
-      <div className="min-w-0 flex-1"><PersonCell name={p.name} email={p.email} below={p.covered ? <TwoFactorChip member={{ twoFactor: false, twoFactorRequired: { state: p.state, deadline: p.deadline } }} className="mt-1" /> : undefined} /></div>
-      {p.remindedAt && <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">Reminded {ago(p.remindedAt)}</span>}
-      {canManage && <Button size="sm" variant="ghost" disabled={busy} onClick={onRemind} aria-label={`Send a reminder to ${p.email}`}>{busy ? <Loader2 className="animate-spin" /> : <Mail />}Send a reminder</Button>}
+      {canManage && <Checkbox checked={picked} onCheckedChange={(on) => onPick(on === true)} aria-label={`Select ${p.name || p.email}`} />}
+      <div className="min-w-0 flex-1"><PersonCell name={p.name} email={p.email} /></div>
+      {p.covered && <TwoFactorChip member={{ twoFactor: false, twoFactorRequired: { state: p.state, deadline: p.deadline } }} className="shrink-0" />}
+      <span className="hidden w-32 shrink-0 text-right text-xs text-muted-foreground md:inline">{p.remindedAt ? `Reminded ${ago(p.remindedAt)}` : 'Not reminded'}</span>
+      {canManage && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" disabled={busy} aria-label={`Actions for ${p.email}`} data-testid="two-factor-person-menu">{busy ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}</Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={onRemind} data-testid="two-factor-remind-one"><Mail />Send a reminder</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </li>
   )
 }

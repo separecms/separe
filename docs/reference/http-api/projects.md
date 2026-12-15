@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # HTTP API: projects, members and tokens
@@ -155,7 +155,7 @@ A project's setup as one file, for review and for another project ([Project sett
 | Method | Path | Permission | Body | Description |
 |---|---|---|---|---|
 | GET | `/v1/projects/:projectId/members` | `content:read` (sessions), `admin` (API tokens) | `?role=&profile=` | `{ members: [{ ...user, role, roleId, roleName, roleSource, profilePublic? }] }`. |
-| GET | `/v1/projects/:projectId/members/export` | `content:read` (sessions), `admin` (API tokens) | `?format=&ids=&role=&profile=` | The members as a CSV or JSON file, with the profile fields the caller may see ([Export the members](#export-the-members)). |
+| GET | `/v1/projects/:projectId/members/export` | `content:read` (sessions), `admin` (API tokens) | `?format=&ids=&role=&profile=&twoFactor=` | The members as a CSV or JSON file, with the profile fields the caller may see ([Export the members](#export-the-members)). |
 | GET | `/v1/projects/:projectId/members/:userId` | `content:read` (sessions), `admin` (API tokens) | – | `{ member }`: one member with the details. `:userId` may be `me`. |
 | POST | `/v1/projects/:projectId/members` | `admin` | `{ email, role? \| roleId? }` | Adds an existing user who already belongs to the project's organization (an organization role or another of its projects) as a member (default role `editor`). Another address gets an invitation. An owner's address is `409 already_owner`; the instance admin's is `409 instance_admin_not_member` (they reach every project without a seat). |
 | PATCH | `/v1/projects/:projectId/members` | `admin` | `{ userIds, role \| roleId \| remove, dryRun? }` | One role for several people, or removal ([Bulk member changes](#bulk-member-changes)). |
@@ -224,10 +224,11 @@ curl -H "Authorization: Bearer $TOKEN" \
 - **`ids`**: user ids, comma separated or repeated: only those members. More than 1000 is `400 bad_request`.
 - **`role`**: only the members with that role, as in [Filter members by role](#filter-members-by-role).
 - **`profile`**: `public` or `private`, with the profiles module on: only the members whose profile is (not) public on the websites.
+- **`twoFactor`**: `on` or `off`: only the members with (without) two-factor authentication, as the member list's filter. Admins only: anyone else gets `403 forbidden`; another value is `400 bad_request` with `details.allowed`.
 - **JSON**: `{ project: { id, name }, exportedAt, count, members, definition? }`. Each member has the fields of `GET …/members/:userId` the caller gets, without `organization`, and with the profiles module on `profilePublic` and `profile` (as `GET …/profiles` shows it to the caller) and `definition` (the custom fields in the file: `[{ name, title, audience }]`).
 - **CSV**: UTF-8 with a byte order mark, one row per member. The columns are `id, name, firstName, middleName, lastName, nickname, nameDisplay, email, role, status, joined, lastSignIn, twoFactor`. `status`, `lastSignIn` and `twoFactor` are for admins, and `email` as in [Who sees which member fields](#members). `name` is the display name; the name parts are empty for an account with a single name. With the profiles module on: `profileName, title, pronouns, bio, links, phone, profile, slug` and `fields.<name>` per custom field. `profileName` is the name on the profile; `profile` is `public` or `private`. `phone` is left out when the caller sees no phone number. A cell that starts with `=`, `+`, `-` or `@` is written as text.
 - **Profile fields**: the caller's view. Admins (and instance admins) get every custom field; others the public and team fields. Private basic fields (the phone number by default) only reach the person and instance admins.
-- **Activity**: `member.exported` (Data) with `{ format, count, selected, role?, profile? }`.
+- **Activity**: `member.exported` (Data) with `{ format, count, selected, role?, profile?, twoFactor? }`.
 
 ### Filter members by role
 

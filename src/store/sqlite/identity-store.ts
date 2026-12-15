@@ -14,7 +14,12 @@ import { joinOrganizationOfProject } from '../../organizations/store.ts' // 0.18
 
 type Row = Record<string, any>
 /** TES-835: a person of a level, as a two-factor policy sees them (IdentityStore.twoFactorPeople). */
-export interface TwoFactorPerson { id: string; email: string; name: string; status: string; isInstanceAdmin: boolean; createdAt: string; role: string | null; roleId: string | null; joinedAt: string; twoFactor: boolean; snoozedUntil: string | null; remindedAt: string | null; remindedBy: string | null }
+export interface TwoFactorPerson {
+  id: string; email: string; name: string; status: string; isInstanceAdmin: boolean; createdAt: string; role: string | null; roleId: string | null; joinedAt: string
+  /** TES-846: when the person's role there started (instance: when they became an instance admin); joinedAt when it never changed. */
+  roleSince: string
+  twoFactor: boolean; snoozedUntil: string | null; remindedAt: string | null; remindedBy: string | null
+}
 const json = <T>(v: string | null | undefined): T | null => (v ? JSON.parse(v) : null)
 const list = (v: string[] | null | undefined) => (v && v.length ? JSON.stringify([...new Set(v)]) : null)
 
@@ -149,7 +154,7 @@ export class IdentityStore {
   /** Members on the role fall back to their base role ("viewer"); pending invitations too. */
   deleteRole(projectId: string, id: string, reassign?: { role: Role; roleId: string | null; orgRoleId?: string | null }) {
     tx(this.db, () => {
-      if (reassign) this.#run('UPDATE memberships SET role = ?, role_id = ?, org_role_id = ? WHERE project_id = ? AND role_id = ?', reassign.role, reassign.roleId, reassign.orgRoleId ?? null, projectId, id)
+      if (reassign) this.#run('UPDATE memberships SET role = ?, role_id = ?, org_role_id = ?, role_since = ? WHERE project_id = ? AND role_id = ?', reassign.role, reassign.roleId, reassign.orgRoleId ?? null, nowIso(), projectId, id)
       this.#run('DELETE FROM roles WHERE project_id = ? AND id = ?', projectId, id)
     })
   }
@@ -207,7 +212,7 @@ export class IdentityStore {
       const to = reassign ?? { role: 'viewer' as Role, orgRoleId: null }
       if (reassign) {
         // Archived projects are read-only: their memberships are not moved and fall back to the base role (viewer).
-        this.#run('UPDATE memberships SET role = ?, role_id = NULL, org_role_id = ? WHERE org_role_id = ? AND project_id IN (SELECT id FROM projects WHERE organization_id = ? AND archived_at IS NULL)', to.role, to.orgRoleId, id, organizationId)
+        this.#run('UPDATE memberships SET role = ?, role_id = NULL, org_role_id = ?, role_since = ? WHERE org_role_id = ? AND project_id IN (SELECT id FROM projects WHERE organization_id = ? AND archived_at IS NULL)', to.role, to.orgRoleId, nowIso(), id, organizationId)
         this.#run("UPDATE invitations SET role = ?, role_id = NULL, org_role_id = ? WHERE org_role_id = ? AND status = 'pending' AND project_id IN (SELECT id FROM projects WHERE organization_id = ? AND archived_at IS NULL)", to.role, to.orgRoleId, id, organizationId)
       }
       for (const inv of this.orgRoleInvitations(id).filter((i) => i.projectGrants.length)) {
@@ -238,8 +243,11 @@ export class IdentityStore {
   }
   /** A membership with a built-in role, or a custom role (`roleId`: a project role; `orgRoleId`: an organization role) with `role` as its fallback. */
   setMember(projectId: string, userId: string, role: Role, roleId: string | null, orgRoleId: string | null = null) {
+    // TES-846: role_since, when the role changes (a two-factor policy of some roles counts from then).
     this.#run(`INSERT INTO memberships (project_id,user_id,role,role_id,org_role_id,created_at) VALUES (?,?,?,?,?,?)
-      ON CONFLICT (project_id,user_id) DO UPDATE SET role = excluded.role, role_id = excluded.role_id, org_role_id = excluded.org_role_id`, projectId, userId, role, roleId, orgRoleId ?? null, nowIso())
+      ON CONFLICT (project_id,user_id) DO UPDATE SET role = excluded.role, role_id = excluded.role_id, org_role_id = excluded.org_role_id,
+        role_since = CASE WHEN memberships.role <> excluded.role OR COALESCE(memberships.role_id, '') <> COALESCE(excluded.role_id, '') OR COALESCE(memberships.org_role_id, '') <> COALESCE(excluded.org_role_id, '')
+          THEN excluded.created_at ELSE memberships.role_since END`, projectId, userId, role, roleId, orgRoleId ?? null, nowIso())
     joinOrganizationOfProject(this.db, projectId, userId) // 0.18 (WS-O1): project member ⇒ organization member
   }
   ownerCount(projectId: string): number {
@@ -486,16 +494,24 @@ export class IdentityStore {
     const now = nowIso()
     this.#run('INSERT INTO two_factor_prompts (user_id,reminded_at,reminded_by,updated_at) VALUES (?,?,?,?) ON CONFLICT (user_id) DO UPDATE SET reminded_at = excluded.reminded_at, reminded_by = excluded.reminded_by, updated_at = excluded.updated_at', userId, now, by, now)
   }
-  /** The organizations of the person whose settings hold a two-factor policy, with the person's role and when they joined. */
-  twoFactorOrgMemberships(userId: string): { id: string; name: string; settings: string; role: string; joinedAt: string }[] {
-    return this.#all(`SELECT o.id, o.name, o.settings, m.role, m.created_at FROM organization_members m JOIN organizations o ON o.id = m.organization_id
-      WHERE m.user_id = ? AND o.settings LIKE '%"twoFactor"%'`, userId).map((r) => ({ id: r.id, name: r.name, settings: r.settings, role: r.role, joinedAt: r.created_at }))
+  /**
+   * The organizations of the person whose settings hold a two-factor policy, with the person's role, when they joined
+   * and (TES-846) when their role there started.
+   */
+  twoFactorOrgMemberships(userId: string): { id: string; name: string; settings: string; role: string; joinedAt: string; roleSince: string }[] {
+    return this.#all(`SELECT o.id, o.name, o.settings, m.role, m.created_at, m.role_since FROM organization_members m JOIN organizations o ON o.id = m.organization_id
+      WHERE m.user_id = ? AND o.settings LIKE '%"twoFactor"%'`, userId).map((r) => ({ id: r.id, name: r.name, settings: r.settings, role: r.role, joinedAt: r.created_at, roleSince: r.role_since ?? r.created_at }))
   }
   /** The projects (not archived) of the person whose settings hold a two-factor policy, with the person's role. */
-  twoFactorProjectMemberships(userId: string): { id: string; name: string; settings: string; role: string; roleId: string | null; joinedAt: string }[] {
-    return this.#all(`SELECT p.id, p.name, p.settings, m.role, m.role_id, m.org_role_id, m.created_at FROM memberships m JOIN projects p ON p.id = m.project_id
+  twoFactorProjectMemberships(userId: string): { id: string; name: string; settings: string; role: string; roleId: string | null; joinedAt: string; roleSince: string }[] {
+    return this.#all(`SELECT p.id, p.name, p.settings, m.role, m.role_id, m.org_role_id, m.created_at, m.role_since FROM memberships m JOIN projects p ON p.id = m.project_id
       WHERE m.user_id = ? AND p.archived_at IS NULL AND p.settings LIKE '%"twoFactor"%'`, userId)
-      .map((r) => ({ id: r.id, name: r.name, settings: r.settings, role: r.role, roleId: r.role_id ?? r.org_role_id ?? null, joinedAt: r.created_at }))
+      .map((r) => ({ id: r.id, name: r.name, settings: r.settings, role: r.role, roleId: r.role_id ?? r.org_role_id ?? null, joinedAt: r.created_at, roleSince: r.role_since ?? r.created_at }))
+  }
+  /** TES-846: when the person last became an instance admin (their account's creation when they always were one). */
+  twoFactorAdminSince(userId: string): string | null {
+    const r = this.#get('SELECT admin_since, created_at FROM users WHERE id = ?', userId)
+    return r ? r.admin_since ?? r.created_at : null
   }
   /**
    * The people of a level (every account that is not disabled, an organization's members, a project's members) with
@@ -504,14 +520,15 @@ export class IdentityStore {
    */
   twoFactorPeople(level: 'instance' | 'organization' | 'project', id?: string): TwoFactorPerson[] {
     const cols = `u.id, u.email, u.name, u.status, u.is_instance_admin, u.created_at AS user_created, (t.enabled_at IS NOT NULL) AS two_factor, f.snoozed_until, f.reminded_at, f.reminded_by`
+    // TES-846: role_since, when the role there started (instance: when the person became an instance admin).
     const joins = 'LEFT JOIN user_totp t ON t.user_id = u.id LEFT JOIN two_factor_prompts f ON f.user_id = u.id'
     const rows = level === 'instance'
-      ? this.#all(`SELECT ${cols}, NULL AS role, NULL AS role_id, u.created_at AS joined_at FROM users u ${joins} WHERE u.status <> 'disabled' ORDER BY LOWER(u.email)`)
+      ? this.#all(`SELECT ${cols}, NULL AS role, NULL AS role_id, u.created_at AS joined_at, u.admin_since AS role_since FROM users u ${joins} WHERE u.status <> 'disabled' ORDER BY LOWER(u.email)`)
       : level === 'organization'
-        ? this.#all(`SELECT ${cols}, m.role, NULL AS role_id, m.created_at AS joined_at FROM organization_members m JOIN users u ON u.id = m.user_id ${joins} WHERE m.organization_id = ? AND u.status <> 'disabled' ORDER BY LOWER(u.email)`, id)
-        : this.#all(`SELECT ${cols}, m.role, COALESCE(m.role_id, m.org_role_id) AS role_id, m.created_at AS joined_at FROM memberships m JOIN users u ON u.id = m.user_id ${joins} WHERE m.project_id = ? AND u.status <> 'disabled' ORDER BY LOWER(u.email)`, id)
+        ? this.#all(`SELECT ${cols}, m.role, NULL AS role_id, m.created_at AS joined_at, m.role_since FROM organization_members m JOIN users u ON u.id = m.user_id ${joins} WHERE m.organization_id = ? AND u.status <> 'disabled' ORDER BY LOWER(u.email)`, id)
+        : this.#all(`SELECT ${cols}, m.role, COALESCE(m.role_id, m.org_role_id) AS role_id, m.created_at AS joined_at, m.role_since FROM memberships m JOIN users u ON u.id = m.user_id ${joins} WHERE m.project_id = ? AND u.status <> 'disabled' ORDER BY LOWER(u.email)`, id)
     return rows.map((r) => ({ id: r.id, email: r.email, name: r.name ?? '', status: r.status, isInstanceAdmin: !!r.is_instance_admin, createdAt: r.user_created, role: r.role ?? null, roleId: r.role_id ?? null,
-      joinedAt: r.joined_at, twoFactor: !!r.two_factor, snoozedUntil: r.snoozed_until ?? null, remindedAt: r.reminded_at ?? null, remindedBy: r.reminded_by ?? null }))
+      joinedAt: r.joined_at, roleSince: r.role_since ?? r.joined_at, twoFactor: !!r.two_factor, snoozedUntil: r.snoozed_until ?? null, remindedAt: r.reminded_at ?? null, remindedBy: r.reminded_by ?? null }))
   }
 
 }

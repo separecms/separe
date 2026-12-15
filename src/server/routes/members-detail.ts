@@ -1,5 +1,5 @@
 // Members and profiles: one member of a project, and the export of the member list.
-//   GET /v1/projects/:pid/members/export?format=csv|json&ids=&role=&profile=   the members, with the profile fields the caller may see
+//   GET /v1/projects/:pid/members/export?format=csv|json&ids=&role=&profile=&twoFactor=   the members, with the profile fields the caller may see
 //   GET /v1/projects/:pid/members/:uid                                one member (the Studio's member page; agents)
 // Both answer whoever may list the members (GET /v1/projects/:pid/members): people signed in to the Studio with
 // content:read, and API tokens with admin (member emails are personal data, WS-S). The profile part follows the profile
@@ -9,7 +9,7 @@ import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Access } from '../../auth/permissions.ts'
 import { can, isSuperadmin } from '../../auth/permissions.ts'
-import { badRequest, notFound } from '../../lib/errors.ts'
+import { SepareError, badRequest, notFound } from '../../lib/errors.ts'
 import { toCsv } from '../../lib/csv.ts'
 import type { Obj } from '../../lib/json.ts'
 import type { MemberRow } from '../../store/sqlite/identity-store.ts'
@@ -73,11 +73,16 @@ export function registerMemberDetail(http: Http, app: App, h: Helpers) {
     if (profQ && !['public', 'private'].includes(profQ)) throw badRequest(`Unknown profile filter "${profQ}"`, { allowed: ['public', 'private'] }, 'profile=public or profile=private')
     if (profQ && !moduleEnabled(app, 'profiles', a.projectId)) throw moduleDisabled('profiles', a.projectId)
     const publicRows = profQ ? profiles(app).store.projectRows(a.projectId) : null
+    // TES-846: twoFactor=on|off (admins), as in the list: the members with two-factor authentication on or off.
+    const tfQ = q.twoFactor?.trim()
+    if (tfQ && tfQ !== 'on' && tfQ !== 'off') throw badRequest(`Unknown twoFactor filter "${tfQ}"`, { allowed: ['on', 'off'] }, 'twoFactor=on or twoFactor=off')
+    if (tfQ && !admin) throw new SepareError(403, 'forbidden', 'Only project admins see who has two-factor authentication', { hint: 'Leave twoFactor out' })
     const pick = new Set(ids)
     const rows = store.members(a.projectId)
       .filter((m) => !ids.length || pick.has(m.id))
       .filter((m) => !ref || (want ? m.roleId === want : !m.roleId && m.role === ref.role))
       .filter((m) => !publicRows || !!publicRows.get(m.id)?.public === (profQ === 'public'))
+      .filter((m) => !tfQ || m.twoFactor === (tfQ === 'on'))
       .sort((x, y) => (x.name || (emails ? x.email : '')).localeCompare(y.name || (emails ? y.email : '')) || x.id.localeCompare(y.id))
     const views = profilesFor(a)
     const project = app.project(a.projectId)
@@ -86,7 +91,7 @@ export function registerMemberDetail(http: Http, app: App, h: Helpers) {
     const level = can(a, 'admin') || isSuperadmin(a.principal) ? 'admin' : 'members'
     const custom = views ? svc.customFields(a.projectId).filter((f) => seesCustom(f.audience as Audience, level)) : []
     app.activity.record({ action: 'member.exported', category: 'data', projectId: a.projectId, actor: a, target: { type: 'project', id: a.projectId, label: project.name },
-      details: { format, count: rows.length, selected: ids.length > 0, ...(roleQ ? { role: ref?.label ?? roleQ } : {}), ...(profQ ? { profile: profQ } : {}) } })
+      details: { format, count: rows.length, selected: ids.length > 0, ...(roleQ ? { role: ref?.label ?? roleQ } : {}), ...(profQ ? { profile: profQ } : {}), ...(tfQ ? { twoFactor: tfQ } : {}) } })
     c.header('Cache-Control', 'private, no-store')
     const stamp = new Date().toISOString()
     const file = `members-${project.id}-${stamp.slice(0, 10)}.${format}`

@@ -80,12 +80,12 @@ export const memberKey = (pid: string, uid: string) => ['members', pid, 'one', u
 export const membersApi = {
   one: (pid: string, uid: string) => api<{ member: MemberDetail }>(`/v1/projects/${encodeURIComponent(pid)}/members/${encodeURIComponent(uid)}`).then((r) => r.member),
   /**
-   * The export (GET …/members/export), downloaded as a file: every member (with `role`, the members of a role) or the
-   * selected ones (`ids`), with the profile fields the caller may see.
+   * The export (GET …/members/export), downloaded as a file: every member (with `role`, `profile` and `twoFactor`, the
+   * members the list's filters show) or the selected ones (`ids`), with the profile fields the caller may see.
    */
-  async download(pid: string, opts: { format: 'csv' | 'json'; ids?: string[]; role?: string; profile?: 'public' | 'private' }): Promise<number> {
+  async download(pid: string, opts: { format: 'csv' | 'json'; ids?: string[]; role?: string; profile?: 'public' | 'private'; twoFactor?: 'on' | 'off' }): Promise<number> {
     const path = `/v1/projects/${encodeURIComponent(pid)}/members/export`
-    const text = await api<string>(path, { query: { format: opts.format, ids: opts.ids?.length ? opts.ids.join(',') : undefined, role: opts.role, profile: opts.profile }, text: true })
+    const text = await api<string>(path, { query: { format: opts.format, ids: opts.ids?.length ? opts.ids.join(',') : undefined, role: opts.role, profile: opts.profile, twoFactor: opts.twoFactor }, text: true })
     const name = `members-${pid}-${new Date().toISOString().slice(0, 10)}.${opts.format}`
     saveBlob(text, name, opts.format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json')
     return opts.format === 'json' ? (JSON.parse(text).count as number) : Math.max(0, text.trim().split('\r\n').length - 1)

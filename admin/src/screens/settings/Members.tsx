@@ -32,11 +32,10 @@ import { ReadOnlyNotice, SettingsHeader } from './shared'
 import { toastError } from '@/lib/toast'
 import { profilesApi, projectProfilesKey } from '@/lib/profiles'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { ACCOUNT_STATUS, StatusChip } from '@/components/app/ToneBadge' // TES-824
 import { PersonCell } from '@/components/app/UserAvatar' // TES-824
 import { ProfileVisibilityBadge } from '@/components/profiles/ProfileVisibility'
 import { welcomeApi } from '@/lib/welcome-state' // TES-778
-import { TwoFactorChip, TwoFactorFilter, TwoFactorPolicyCard, useTwoFactorFilter } from '@/components/identity/TwoFactorPolicyCard' // TES-835
+import { MemberStatusCell, TwoFactorFilter, TwoFactorPolicyCard, useTwoFactorFilter } from '@/components/identity/TwoFactorPolicyCard' // TES-835, TES-846
 
 /** The role select of a form (the invite dialog): names only. Changing a member's role uses ChangeRoleDialog. */
 function RoleSelect({ value, onChange, label, className, roles, id }: { value: string; onChange: (v: string) => void; label: string; className?: string; roles: RoleOptions; id?: string }) {
@@ -111,8 +110,7 @@ function MembersTable() {
   const tfQ = ro ? undefined : tfFilter
   const t = useTableState({ defaultSort: 'name', defaultOrder: 'asc', resetOn: [roleFilter, profileQ, tfQ] })
   const query = { ...t.query, ...(roleFilter === 'all' ? {} : { role: roleFilter }), ...(profileQ ? { profile: profileQ } : {}), ...(tfQ ? { twoFactor: tfQ } : {}) }
-  const exportFiltered = roleFilter !== 'all' || !!profileQ // the export follows the role and profile filters
-  const filtered = exportFiltered || !!tfQ
+  const filtered = roleFilter !== 'all' || !!profileQ || !!tfQ // TES-846: the export follows every filter (role, profile, two-factor)
   const q = useQuery({ queryKey: ['members', p.pid, 'page', query], placeholderData: (prev) => prev,
     queryFn: () => p.papi.send<{ members: MemberRow[]; total: number }>('/members', { method: 'GET', query }) })
   const reload = () => qc.invalidateQueries({ queryKey: ['members', p.pid] })
@@ -127,7 +125,7 @@ function MembersTable() {
   const download = async (format: 'csv' | 'json', ids?: string[]) => {
     setExporting(true)
     try {
-      const n = await membersApi.download(p.pid, { format, ids, role: ids?.length || roleFilter === 'all' ? undefined : roleFilter, profile: ids?.length ? undefined : profileQ })
+      const n = await membersApi.download(p.pid, { format, ids, role: ids?.length || roleFilter === 'all' ? undefined : roleFilter, profile: ids?.length ? undefined : profileQ, twoFactor: ids?.length ? undefined : tfQ })
       toast.success(`Exported ${n} member${n === 1 ? '' : 's'} as ${format.toUpperCase()}`)
     } catch (e) { toastError(e) } finally { setExporting(false) }
   }
@@ -147,8 +145,7 @@ function MembersTable() {
     // cut only when the row has no room for it.
     { id: 'name', header: 'Member', sortable: true, firstOrder: 'asc', className: 'w-full max-w-0', cell: (m) => (
       <PersonCell name={m.name} email={m.email} src={avatars.get(m.id)} you={m.id === me?.user.id} nameTestId="member-name"
-        badges={m.twoFactor ? <ShieldCheck className={cn('size-3.5 shrink-0', TONE_TEXT.ok)} aria-label="Two-factor on" /> : undefined}
-        below={!m.twoFactor && !ro && m.twoFactorRequired ? <TwoFactorChip member={m} className="mt-1" /> : undefined} />) },
+        badges={m.twoFactor ? <ShieldCheck className={cn('size-3.5 shrink-0', TONE_TEXT.ok)} aria-label="Two-factor on" /> : undefined} />) },
     { id: 'role', header: 'Role', sortable: true, firstOrder: 'asc', cell: (m) => (
       // A label: the role changes in a dialog (⋯ › Change role…, the member's page, the selection bar).
       <div className="flex max-w-20 flex-wrap items-center gap-1.5 sm:max-w-56" data-testid="member-role" /* a long role name is cut here, not the member's name: 80 px on a phone fits the built-in role names and leaves a 16-character name whole */>
@@ -159,7 +156,8 @@ function MembersTable() {
     ...(profilesOn ? [{ id: 'profile', header: 'Profile', sortable: true, firstOrder: 'desc', showFrom: 'xl', cell: (m) => (
       <ProfileVisibilityBadge isPublic={!!m.profilePublic} testId="member-profile" />) } satisfies Column<MemberRow>] : []),
     // TES-743: account details (status, second factor, sign-ins) are for admins; the list leaves them out for others.
-    ...(ro ? [] : [{ id: 'status', header: 'Status', showFrom: 'lg', cell: (m) => <StatusChip status={m.status} map={ACCOUNT_STATUS} /> } satisfies Column<MemberRow>]),
+    // TES-846: with the two-factor exception ("2FA: 4 days left") next to the account's status.
+    ...(ro ? [] : [{ id: 'status', header: 'Status', showFrom: 'lg', cell: (m) => <MemberStatusCell member={m} /> } satisfies Column<MemberRow>]),
     { id: 'joined', header: 'Joined', sortable: true, showFrom: '3xl', className: 'whitespace-nowrap text-muted-foreground', cell: (m) => <TimeAgo date={m.joinedAt} /> },
     // TES-493: one menu per row, so the role select and the actions fit at 375 px. "See as this user" is for admins: not
     // as an owner unless they are one, not as an account that is not active, never while already seeing as someone.
@@ -201,8 +199,8 @@ function MembersTable() {
         )}
         {!ro && <TwoFactorFilter value={tfFilter} onChange={(v) => { setTfFilter(v); setSelected(new Set()) }} />}
         {filtered && <Button size="sm" variant="ghost" onClick={() => { setRoleFilter('all'); setProfileFilter('all'); setTfFilter(undefined) }}>Show all</Button>}
-        <ExportMenu className="ml-auto" busy={exporting} label={exportFiltered ? 'Export these' : 'Export'} onPick={(f) => download(f)} testId="members-export"
-          heading={!exportFiltered ? 'Every member' : [roleFilter !== 'all' && `the role ${roles.label(roleFilter)}`, profileQ && `a ${profileQ} profile`].filter(Boolean).join(' and ').replace(/^/, 'Members with ')} />
+        <ExportMenu className="ml-auto" busy={exporting} label={filtered ? 'Export these' : 'Export'} onPick={(f) => download(f)} testId="members-export"
+          heading={!filtered ? 'Every member' : [roleFilter !== 'all' && `the role ${roles.label(roleFilter)}`, profileQ && `a ${profileQ} profile`, tfQ && `two-factor ${tfQ}`].filter(Boolean).join(' and ').replace(/^/, 'Members with ')} />
       </div>
       {!ro && picked.length > 0 && (
         <div role="region" aria-label="Selection" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm" data-testid="member-selection">
@@ -219,7 +217,7 @@ function MembersTable() {
         loading={q.isLoading} fetching={q.isFetching && !q.isLoading} error={q.error} onRetry={() => q.refetch()} rowProps={(m) => ({ 'data-testid': 'member-row', 'data-email': m.email })}
         rowHref={memberTo} rowLabel={(m) => `Open ${m.name || m.email}`}
         selection={ro ? undefined : { selected, onChange: setSelected, label: (m) => `Select ${m.name || m.email}`, disabled: (m) => m.id === me?.user.id }}
-        empty={filtered ? <EmptyState icon={Filter} title={roleFilter !== 'all' ? 'Nobody matches' : `No ${profileQ} profiles`}>Pick another filter or show all members.</EmptyState> : <EmptyState icon={Users} title="No members">Invite someone to work on this project.</EmptyState>} />
+        empty={filtered ? <EmptyState icon={Filter} title={roleFilter !== 'all' || !profileQ ? 'Nobody matches' : `No ${profileQ} profiles`}>Pick another filter or show all members.</EmptyState> : <EmptyState icon={Users} title="No members">Invite someone to work on this project.</EmptyState>} />
       <BulkMembers mode={bulk} members={picked} roles={roles} onClose={() => setBulk(null)} onDone={() => { setSelected(new Set()); reload() }} />
       <div className="grid gap-2 rounded-xl border bg-muted/30 p-4 text-sm sm:grid-cols-2">
         {(Object.keys(ROLE_DESC) as Role[]).map((r) => <div key={r}><span className="font-medium capitalize">{r}</span> <span className="text-muted-foreground">— {ROLE_DESC[r]}</span></div>)}

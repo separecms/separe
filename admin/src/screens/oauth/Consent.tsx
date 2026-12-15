@@ -14,6 +14,8 @@
 // What Allow and Deny send is unchanged (lib/consent.ts approveBody and datasetChoice; test/consent-presets.test.ts).
 // TES-805: "Not you? Sign out" signs out and comes back to this request after the next sign-in; an unverified app says
 // when it registered itself; the preset last allowed for an app is preselected the next time (only in this browser).
+// TES-846: while a policy requires two-factor authentication and the person has not set it up, the screen says so in
+// place (Set up now, then the consent itself; Deny stays) instead of a refusal after Allow (403 two_factor_required).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -35,6 +37,8 @@ import { cn } from '@/lib/utils'
 import { useStepUpRetry } from '@/components/identity/StepUp' // TES-596 (review)
 import { isHttpUrl } from '@/lib/urls'
 import { ActionError } from '@/components/app/common'
+import { PolicyLead, useAgentCredentialsBlocked } from '@/components/identity/TwoFactorPolicy' // TES-846
+import { TwoFactorSetupDialog } from '@/components/identity/TwoFactorSetup'
 
 const H2 = 'text-sm font-semibold'
 /** TES-805: the preset last allowed per app (client id → preset), in this browser only. */
@@ -91,6 +95,8 @@ export function OAuthConsent() {
     return () => window.removeEventListener('pageshow', onShow)
   }, [refetch])
 
+  const blocked = useAgentCredentialsBlocked() // TES-846
+  const [setup, setSetup] = useState(false)
   const stepUp = useStepUpRetry() // TES-596 (review): an instance admin's instance-wide grant asks "Confirm it's you"
   const finish = async (kind: 'allow' | 'deny', chosen?: PresetId) => {
     setBusy(kind); setError(null)
@@ -115,6 +121,23 @@ export function OAuthConsent() {
     <Problem title="No projects yet" message="You are not a member of any project on this server, so there is nothing to connect. Ask an admin to invite you to a project, then connect again."
       // TES-805: often the wrong account: sign in as another one and come back to this request.
       after={<Button type="button" variant="ghost" size="lg" className="w-full" disabled={leaving} onClick={signOut} data-testid="consent-sign-out"><LogOut />Not {me?.user.email ?? 'you'}? Sign out</Button>} />
+  )
+
+  // TES-846: two-factor authentication first; after the setup the consent shows as usual.
+  if (blocked) return (
+    <AuthLayout title={`Set up two-factor authentication to connect ${info.client.name}`} icon={<ShieldAlert />} tone="warning"
+      subtitle={<>Connecting an app needs it on your account. The apps and agent tokens you already have keep working.</>}>
+      <div className="space-y-4" data-testid="consent-two-factor">
+        <PolicyLead r={blocked} className="text-sm text-muted-foreground" />
+        <div className="space-y-2">
+          <Button type="button" size="lg" className="w-full" onClick={() => setSetup(true)} data-testid="consent-two-factor-set-up">Set up now</Button>
+          <Button type="button" variant="outline" size="lg" className="w-full" disabled={!!busy} onClick={() => finish('deny')} data-testid="consent-deny">{busy === 'deny' && <Loader2 className="animate-spin" />}Deny</Button>
+          <Button type="button" variant="ghost" size="lg" className="w-full" disabled={leaving} onClick={signOut}><LogOut />Not {me?.user.email ?? 'you'}? Sign out</Button>
+        </div>
+        {error ? <ActionError error={error} /> : null}
+      </div>
+      <TwoFactorSetupDialog open={setup} onOpenChange={setSetup} />
+    </AuthLayout>
   )
 
   const presets = offeredPresets(info.requested)

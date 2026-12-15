@@ -10,7 +10,8 @@ export function OrgTwoFactor() {
   return (
     <div className="space-y-4" data-testid="org-two-factor">
       <SettingsHeader title="Two-factor authentication" description={`Who in ${org.name} must sign in with an authenticator app. A server or project policy can ask for more; the strictest one applies.`} />
-      <TwoFactorPolicyCard level="organization" id={oid} canManage={canManage} title="Policy" />
+      {/* TES-846: the header says what the policy does; the card does not repeat it. */}
+      <TwoFactorPolicyCard level="organization" id={oid} canManage={canManage} title="Policy" description={null} />
     </div>
   )
 }
