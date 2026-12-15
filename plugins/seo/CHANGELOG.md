@@ -6,6 +6,11 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [3.28.0] - 2026-12-15
+
+### Changed
+- **The keyphrase check reads only what changed.** Every analysis and site audit compared the document's focus keyphrase with every other document's, and read all of them each time. The keyphrases are now kept with the reader's view of the content (`ctx.content.memo`), and after a write only the changed documents are read again. Readers with a type scope keep their own list, so they never see keyphrases or titles of documents they cannot read. The list of other keyphrases is in document id order.
+
 ## [3.27.3] - 2026-12-09
 
 ### Fixed

@@ -3,7 +3,7 @@
   "name": "geo",
   "title": "AI visibility",
   "description": "AI visibility (GEO): get found and cited by AI answer engines: the website's llms.txt and Markdown pages, robots rules that split AI training from AI search crawlers, FAQ, how-to and author structured data, citation-readiness checks and AI crawler hits.",
-  "version": "2.15.0",
+  "version": "2.16.0",
   "author": { "name": "Jan Horecny", "url": "https://github.com/separecms/separe" },
   "license": "AGPL-3.0-only",
   "keywords": ["geo", "aeo", "ai-seo", "llms.txt", "markdown", "robots.txt", "ai-crawlers", "json-ld", "faq", "citations"],
@@ -12,7 +12,7 @@
   "builtin": true,
   "defaultEnabled": true,
   "calls": ["seo"],
-  "compatibility": { "separe": ">=0.80.0 <1.0.0", "pluginApi": 2, "node": ">=24" },
+  "compatibility": { "separe": ">=0.202.0 <1.0.0", "pluginApi": 2, "node": ">=24" },
   "extensionPoints": ["options", "schemaTypes", "validators", "routes", "mcpTools", "skills", "studio.documentPanels", "studio.tools", "dashboardWidgets", "studio.dashboardWidgets"],
   "provides": {
     "skills": ["geo"],

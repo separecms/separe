@@ -6,6 +6,12 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-15
+
+### Changed
+- **The AI visibility widget uses the Studio's stat tiles.** Crawler visits and citation readiness look like the other dashboard figures.
+- **Needs Separe 0.202.0 or later** (the stat tiles come from the Studio of 0.202.0).
+
 ## [2.15.0] - 2026-12-10
 
 ### Changed

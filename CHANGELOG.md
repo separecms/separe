@@ -4,6 +4,51 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.202.0] - 2026-12-15
+
+### Added
+- Two-factor authentication can be required by policy at the server, an organization or a project, for everyone or some roles, with a grace period, a prompt and a forced setup after the deadline (TES-835).
+- Policy pages show who lacks it and send reminders; members lists filter by two-factor; recovery codes can be printed and renewed when few are left.
+- Replay an AI run with another model or other instructions (a dry run by default), and revert one step of a run from its timeline (TES-772).
+- Agents get trust per action (propose, act and notify, act silently), quiet hours, and can ask a person a question; standing goals can propose or make their fixes after a check, and project admins choose per field whether an agent's suggestion is shown, hidden or applied (TES-773).
+- Automations start from templates: New automation › From a template, and `create_automation_from_template` over MCP, with this project's types and forms filled in and a test run before saving (TES-774).
+- Versions say what changed in words and roll back to a new draft version; runs show retried attempts, onError fallbacks and why a Wait for step waits; each step has Retry from here.
+- A failed run is the activity entry `automation.run.failed`, which the Notifications module can send to chat or SMS.
+- **Dashboards by purpose.** Separe works out whether a project is a website, a workspace, a knowledge base or a lead inbox, and **Start from a template** builds the matching dashboard from its own views, types and modules, with a dry run and the list of changes. Agents use `list_dashboard_templates` and `apply_dashboard_template`.
+- **Six new dashboard widgets:** Content at a glance, Coming up, Comments for you, Website, Knowledge bases and AI agents; Recently edited can list only your own edits.
+- **Calmer dashboard cards:** shared stat tiles with curves (for plugins too), widgets that keep their place with an all-clear line on an arranged dashboard, and wider board and calendar views.
+- Several project dashboards as tabs, each for everyone or for chosen roles: arranged in the Studio, over HTTP and MCP, or in code with `tab()`.
+- Organization administrators arrange the organization home like a project dashboard, and save dashboards as templates that every project of the organization offers.
+- The dashboard editor shows each widget live while you arrange it; Start from a template is a wide dialog with comparable cards.
+- Share one document with chosen people, like a private page in Notion: a restricted document is visible only to the people on its list (view, comment, edit, full) and to project admins, and pages below it follow it (TES-556).
+- Everything else in the project leaves it out for everyone else: lists, counts, search, the page tree, references, history, the Trash, activity, notifications, Tasks, the AI assistant and MCP.
+- New module **Notifications**: rules send chosen activity of the server, an organization or a project to Google Chat, Slack, Microsoft Teams, Discord, signed JSON, email addresses or SMS (Twilio, Vonage or an HTTP gateway), with a preview, bursts, hourly limits, quiet hours and a delivery log.
+- Inbox: one place per person for Needs you, Updates and My work, with snooze, done and read; the bell is its Updates, and the Tasks badge counts the same tasks as Needs you.
+- Approval rules: ask for two approvers for publishing or schema changes, or approvals from given roles or people; enforced on every approval (Studio, HTTP, `decide_task`), with a dry run, and reminders for tasks that wait or expire.
+- Notifications for review requests, new tasks, reminders, agents' questions and goal reports, failed automation runs and saved view matches, each by email right away, in the daily digest or off.
+
+### Changed
+- Analytics over long ranges is faster: the agent and firewall counts have day and month rows, the overview's five top lists come from one grouping, and charts by UTC day read day rows (TES-508).
+- The demo's AI area has two weeks of history: AI calls, runs of the Researcher (now on) and an assistant conversation, written by the seed without a model call (TES-828).
+- In the demo, the handbook's "Task" type is now "Backlog item" and the notebook "Personal" is "Scratchpad", so neither is mistaken for Tasks or the Personal filter.
+- More of what the server keeps in memory follows a write instead of being built again on the next read: views of custom roles, release views, page trees, term hierarchies and translation groups, and a new sorted index for lists of one type sorted by its own fields (the latest posts, the Studio's lists) (TES-757).
+- The SEO plugin's keyphrase check reads only the documents that changed since the last analysis, through the new plugin API `ctx.content.memo`.
+- A search of a word that most documents contain takes about half the time on both engines, and a repeated search answers from the query cache until the dataset changes (TES-738).
+- Inbox in the sidebar: one "needs you" count everywhere (sidebar, Inbox, the bell's new Needs you tab, My work); Tasks moves to More.
+- An agent's page has one section, What this agent may do, with the effect of each action and which setting decides it.
+- Polish of tonight's screens: automation templates in a wide dialog, run pages, approval and notification rule pickers, two-factor placement, tones in light and dark.
+
+### Fixed
+- Content: the wide table shows each document's open comment threads and, while searching, the matched words under the title, as the list rows do.
+- Releases: when **Add documents** fails because the release changed meanwhile, the page refreshes at once and the dialog says why.
+
+### Plugins
+- **AI visibility** (`geo`) 2.15.0 → 2.16.0 ([changelog](https://github.com/separecms/separe/blob/v0.202.0/plugins/geo/CHANGELOG.md))
+- **SEO** (`seo`) 3.27.3 → 3.28.0 ([changelog](https://github.com/separecms/separe/blob/v0.202.0/plugins/seo/CHANGELOG.md))
+- **SEO insights** (`seo-insights`) 2.15.1 → 2.16.0 ([changelog](https://github.com/separecms/separe/blob/v0.202.0/plugins/seo-insights/CHANGELOG.md))
+
+[Detailed notes for 0.202.0](docs/releases/0.202.0.md)
+
 ## [0.201.0] - 2026-12-14
 
 ### Breaking

@@ -6,6 +6,12 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-15
+
+### Changed
+- **The Search insights widget uses the Studio's stat tiles.** Clicks and impressions look like the other dashboard figures, and a fall in clicks shows in red.
+- **Needs Separe 0.202.0 or later** (the stat tiles come from the Studio of 0.202.0).
+
 ## [2.15.1] - 2026-12-14
 
 ### Fixed

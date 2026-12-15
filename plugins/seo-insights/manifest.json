@@ -1,7 +1,7 @@
 {
   "manifestVersion": 1,
   "name": "seo-insights",
-  "version": "2.15.1",
+  "version": "2.16.0",
   "title": "SEO insights",
   "description": "Search performance from Google Search Console next to every document: clicks, impressions, CTR, position, top queries and trends, with opportunities and next steps. Prominent words and internal link suggestions, also without Google.",
   "author": { "name": "Jan Horecny", "url": "https://github.com/separecms/separe" },
@@ -11,7 +11,7 @@
   "category": "seo",
   "firstParty": true,
   "defaultEnabled": false,
-  "compatibility": { "separe": ">=0.80.0 <1.0.0", "pluginApi": 2, "node": ">=24" },
+  "compatibility": { "separe": ">=0.202.0 <1.0.0", "pluginApi": 2, "node": ">=24" },
   "extensionPoints": ["options", "routes", "mcpTools", "automationSteps", "jobs", "skills", "studio", "studio.documentPanels", "studio.tools", "dashboardWidgets", "studio.dashboardWidgets"],
   "provides": {
     "routes": [
