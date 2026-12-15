@@ -52,7 +52,7 @@ import { seedDiscussions } from './seed/discussions.ts' // TES-585
 import { seedInbox } from './seed/inbox.ts' // TES-771
 import { seedAgentWork } from './seed/agent-work.ts' // TES-772, TES-773
 import { seedPreviewLinks } from './seed/preview-links.ts' // TES-561
-import { seedRestricted } from './seed/restricted.ts' // TES-556
+import { seedRestricted, seedLocked } from './seed/restricted.ts' // TES-556, TES-852
 import { seedNotifications } from './seed/notifications.ts' // TES-842
 import { seedKnowledge } from './seed/knowledge.ts' // TES-763
 import { seedAiHistory } from './seed/ai-history.ts' // TES-828: the AI area's history (calls, runs, a conversation; the Researcher on)
@@ -1234,6 +1234,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase && moduleEnabled(app, 'preview_links', project.id)) seedPreviewLinks(app, { ctx, owner, people: showcase.people, release: showcase.releases.open })
   // TES-556: a guide page restricted to the demo admin and Mira, with a page below it that inherits (src/cli/seed/restricted.ts).
   if (showcase) seedRestricted(app, { ctx, owner })
+  // TES-852: the guide page "Publishing" locked: everyone reads it, Mira and the project admins edit it (src/cli/seed/restricted.ts).
+  if (showcase) seedLocked(app, { ctx, owner })
   // TES-842, TES-847: an email channel, a sample signed JSON channel, the rule "Published posts to the team" (on, with a
   // sent delivery) and a night digest rule, off (src/cli/seed/notifications.ts).
   if (showcase && moduleEnabled(app, 'notifications', project.id)) await seedNotifications(app, { projectId: project.id, owner })

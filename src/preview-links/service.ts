@@ -20,6 +20,7 @@
 // handed out again only to the link's creator and to callers who read everything in the dataset: a link can show
 // documents (a whole release) its creator reads, which a type-limited caller must not gain by copying it.
 import { sharingForbidden } from '../sharing/service.ts'
+import { hidesReads } from '../sharing/model.ts'
 import type { App } from '../server/context.ts'
 import type { Ctx } from '../content/service.ts'
 import type { Dataset, Project } from '../store/types.ts'
@@ -147,7 +148,7 @@ export class PreviewLinks {
     if (as === 'asset') return true
     // TES-556 (security review S3): a restricted document shows on a link (as its target, in a release, by its title as
     // a reference) only while the link's maker has full access to it: a link shares it with anyone who has the URL.
-    if (this.app.sharing.listsOf(ctx.ds, doc).length && this.app.sharing.levelOn(ctx, doc) !== 'full') return false
+    if (hidesReads(this.app.sharing.listsOf(ctx.ds, doc)) && this.app.sharing.levelOn(ctx, doc) !== 'full') return false // TES-852: a lock hides nothing
     const schema = this.app.schemas.get(ctx.project.id)
     if (isPrivateType(schema.get(doc._type))) return false
     return as === 'target' || !isPrivateDoc(doc, privacyOf(schema))
@@ -280,7 +281,7 @@ export class PreviewLinks {
       // TES-556 (security review S3): a link shows a restricted document to anyone who has it, which changes who reads
       // it: only who may change its access (full) makes one.
       const level = this.app.sharing.levelOn(ctx, doc)
-      if (level !== 'full') throw sharingForbidden(targetId, 'A preview link shows it to anyone with the link, so it needs full access')
+      if (hidesReads(this.app.sharing.listsOf(ctx.ds, doc)) && level !== 'full') throw sharingForbidden(targetId, 'A preview link shows it to anyone with the link, so it needs full access')
       const def = this.app.schemas.get(project.id).get(doc._type)
       type = doc._type
       title = documentTitle(def, doc, project.settings.i18n.defaultLanguage, { max: 200 })

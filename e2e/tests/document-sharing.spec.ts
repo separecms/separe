@@ -87,3 +87,59 @@ test('share a post with chosen people: restrict, add with the picker, badges, ou
   await dialog.getByRole('button', { name: 'Open to all members' }).click()
   await expect(page.getByTestId('restricted-badge')).toHaveCount(0)
 })
+
+// TES-852: Lock editing. The admin locks a page from the editor's document menu (a confirmation dialog), the header says
+// who may edit, the Share popover shows General access (Can view) and adds Mira with Can edit. Leo (a contributor not on
+// the list) still reads it everywhere (the list marks it), but his editor is read-only with the reason, and a save over
+// the API is refused with document_locked and its hint. Unlock says who edits again, then the lock is gone.
+test('lock editing: the menu locks, the badge says who edits, others read it read-only, unlock gives editing back', async ({ page, api, browser }) => {
+  const tag = uid('lck')
+  const id = await createDoc(api, 'post', { title: `${tag} travel policy`, author: 'ada-lovelace', _sites: ['main'] }, { publish: true })
+
+  await openDoc(page, 'post', id)
+  await expect(page.getByTestId('locked-badge')).toHaveCount(0)
+  await page.getByTestId('editor-panels-menu').click()
+  await page.getByTestId('menu-lock').click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText('Everyone keeps reading')
+  await dialog.getByRole('button', { name: 'Lock editing' }).click()
+  await expect(page.getByTestId('locked-badge')).toContainText('Locked · Only you can edit')
+
+  // The Share popover: General access is Can view; add Mira with Can edit.
+  await page.getByTestId('share-button').click()
+  const pop = page.getByTestId('share-popover')
+  await expect(pop.getByTestId('share-locked')).toBeVisible()
+  await expect(pop.getByTestId('share-general-access')).toContainText('Can view')
+  await expect(pop.getByTestId('share-general-hint')).toContainText('Everyone in the project can open it')
+  await expect(pop.getByTestId('share-level').last()).toContainText('Can edit') // the picker's level on a locked document
+  await pop.getByTestId('share-search').fill('mira')
+  await pop.getByRole('button', { name: /^Add Mira/ }).click()
+  await expect(pop.getByRole('list', { name: 'People with access' }).getByTestId('share-person').filter({ hasText: 'Mira' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('locked-badge')).toContainText('Locked · You and 1 other can edit')
+
+  // Leo reads it (the list marks it), but may not change it.
+  const leo = await signIn(browser, 'leo@example.com')
+  expect(await countAs(leo, id)).toBeGreaterThan(0)
+  await openDoc(leo, 'post', id)
+  await expect(leo.getByTestId('locked-badge')).toContainText(/and 1 other can edit/)
+  await expect(leo.getByTestId('editor-read-only')).toContainText('Locked: only')
+  await expect(leo.getByTestId('editor-read-only')).toContainText('Ask someone with full access')
+  const csrf = (await (await leo.request.get('/v1/auth/me')).json()).csrfToken as string
+  const save = await leo.request.post(`/p/${PID}/v1/data/actions/production`, { headers: { 'x-csrf-token': csrf }, data: { actions: [{ actionType: 'sanity.action.document.edit', publishedId: id, patch: { set: { title: 'Leo was here' } } }] } })
+  expect(save.status()).toBe(403)
+  const err = (await save.json()).error
+  expect(err.code).toBe('document_locked')
+  expect(err.hint).toMatch(/full access/)
+  const desk = leo.getByTestId('desk-list')
+  await desk.getByRole('textbox', { name: 'Search documents' }).fill(tag)
+  await expect(desk.getByTestId('row-locked')).toHaveCount(1)
+  await leo.context().close()
+
+  // Unlock: the confirmation names who edits again; then the badge is gone.
+  await page.getByTestId('editor-panels-menu').click()
+  await page.getByTestId('menu-unlock').click()
+  await expect(dialog).toContainText('can change it again:')
+  await dialog.getByRole('button', { name: 'Unlock' }).click()
+  await expect(page.getByTestId('locked-badge')).toHaveCount(0)
+})

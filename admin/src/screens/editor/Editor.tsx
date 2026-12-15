@@ -99,7 +99,8 @@ import { WRITE_PARAM, WritingModeCtx, ptFieldAt, setAtPath, type WritingModeApi 
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { CommentsCtx } from '@/lib/comments' // TES-521
 import { CommentsButton, EditorCommentsPanel, useEditorComments } from '@/components/comments/EditorComments' // TES-521
-import { RestrictedBadge, ShareButton, useDocumentRestricted } from '@/components/sharing/Share' // TES-556
+import { LockBadge, RestrictedBadge, ShareButton, useDocumentAccess, useLockActions } from '@/components/sharing/Share' // TES-556, TES-852
+import { editorsPhrase, LEVEL_LABEL } from '@/lib/sharing' // TES-852
 import { StatePanel } from '@/components/app/StateScreen' // TES-808
 
 function docTitle(t: TypeDef, doc: Record<string, any> | null, locale: string) {
@@ -137,7 +138,12 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false) // TES-482
   const [sharePreviewOpen, setSharePreviewOpen] = useState(false) // TES-561
   const [shareOpen, setShareOpen] = useState(false) // TES-556
-  const restricted = useDocumentRestricted(baseId(id), typeDef.visibility === 'private' || typeDef.perDocumentVisibility === true)
+  // TES-556, TES-852: who may open and change the document (restricted, locked): its badges, the read-only state and Lock/Unlock.
+  const accessQ = useDocumentAccess(baseId(id), !isFormType(typeDef))
+  const access = accessQ.data
+  const restricted = !!access?.restricted
+  const lockedDoc = !!access?.locked
+  const locks = useLockActions(baseId(id), typeDef.title ?? typeDef.name)
   const info = useMemo<DocInfo | undefined>(() => {
     if (!versionMode) return infoQ.data
     const v = versionQ.data
@@ -457,8 +463,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const allWarnings = info?.validation.warnings ?? []
   const warnings = useMemo(() => allWarnings.filter((i) => !isTranslationIssue(i)), [info?.validation])
   const translation = useMemo(() => allWarnings.filter(isTranslationIssue), [info?.validation])
-  const canWrite = p.can('content:write') && p.canWriteType(typeDef.name) // WS-B type scope
-  const canPublish = p.can('content:publish') && p.canWriteType(typeDef.name)
+  // TES-852: a locked (or view-only shared) document the person may not change is read-only, whatever the role allows.
+  const levelBlocks = !!access && !access.canEdit
+  const canWrite = p.can('content:write') && p.canWriteType(typeDef.name) && !levelBlocks // WS-B type scope
+  const canPublish = p.can('content:publish') && p.canWriteType(typeDef.name) && !levelBlocks
   const dirty = autosave.state === 'dirty' || autosave.state === 'saving' || autosave.state === 'offline'
   const typeLocked = p.typeLocked(typeDef.name) // TES-684
   // TES-820: a person who may not change this document (a viewer, a type outside their scope, a locked type) gets a
@@ -773,7 +781,12 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   // TES-561: a preview link shows the draft to someone without an account (the preview_links module). Not for a version
   // in a release (the release is shared from its own page), a template, or a private type (records, never shared).
   // TES-556: share with chosen people: documents of a type that can be private (private, or per-document visibility).
-  const canShare = !versionMode && !isTemplateDoc && !formDoc && (typeDef.visibility === 'private' || typeDef.perDocumentVisibility === true)
+  // TES-852: any other document can be locked; its Share button shows once it is (to manage who edits).
+  const lockable = !versionMode && !isTemplateDoc && !formDoc && !!access && !access.unavailable
+  const canShare = !versionMode && !isTemplateDoc && !formDoc && ((typeDef.visibility === 'private' || typeDef.perDocumentVisibility === true) || (lockable && lockedDoc))
+  const lockActions: ScreenAction[] = !lockable || !access || access.restricted ? []
+    : access.locked ? (access.own && access.canManage ? [{ id: 'document.unlock', testId: 'menu-unlock', afterMenu: true, run: () => void locks.unlock() }] : [])
+    : access.canLock ? [{ id: 'document.lock', testId: 'menu-lock', afterMenu: true, run: () => void locks.lock() }] : []
   const canSharePreview = !versionMode && !isTemplateDoc && p.moduleOn('preview_links') && p.can('preview:share') && !(typeDef.visibility === 'private' && typeDef.perDocumentVisibility !== true)
   const menuTitle = doc ? docTitle(typeDef, doc, effLocale) : ''
   const docLink = `${window.location.origin}/admin${p.to('content', typeDef.name, baseId(id))}`
@@ -814,6 +827,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     ...(!versionMode && !typeDef.singleton && canAddInStudio(typeDef, p.can) ? [{ id: 'document.duplicate', disabled: !canWrite, run: duplicate } satisfies ScreenAction] : []),
     ...(!versionMode && !isTemplateDoc && templatesFor(p, typeDef) ? [{ id: 'document.saveTemplate', disabled: !canWrite, testId: 'save-as-template', afterMenu: true, run: () => setSaveTemplateOpen(true) } satisfies ScreenAction] : []),
     ...(canShare ? [{ id: 'document.share', testId: 'menu-share', afterMenu: true, run: () => setShareOpen(true) } satisfies ScreenAction] : []),
+    ...lockActions,
     ...(canSharePreview ? [{ id: 'document.sharePreview', disabled: !info?.draft && !info?.published, testId: 'share-preview', afterMenu: true, run: () => setSharePreviewOpen(true) } satisfies ScreenAction] : []),
     { id: 'document.export', testId: 'export-archive', run: async () => { await autosave.flush(); openItemsExport([id], { label: menuTitle ? `“${menuTitle}”` : 'this document', documents: true }) } },
     { id: 'document.copyLink', paletteOnly: true, run: () => void copy(docLink, 'Link copied') },
@@ -902,7 +916,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
               : [{ title: 'Content', href: p.to('content') }, { title: typeDef.title ?? typeDef.name, href: typeDef.singleton ? p.to('content') : p.to('content', typeDef.name), icon: TypeIcon }]),
               ...trail.ancestors.map((a) => ({ title: a.title || 'Untitled', href: nav.docHref(a.id, typeDef.name), icon: nav.pageIcon?.(a.id) ?? null }))]}
             page={typeDef.singleton ? undefined : title || <span className="text-muted-foreground italic">Untitled</span>}
-            after={<>{isTemplateDoc ? <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 text-xs font-medium text-primary" data-testid="template-badge"><LayoutTemplate className="size-3" aria-hidden />Template</span> : isPrivate(typeDef) ? <PrivateBadge /> : privateDoc && <PrivateBadge kind="document" />}{canShare && restricted && <RestrictedBadge />}<AiProvenanceBadge id={baseId(id)} ai={info.ai} canWrite={canWrite && !versionMode} onReviewed={reload} /><AgentRunChip id={baseId(id)} /><PluginDocumentBadges id={id} type={typeDef.name} typeDef={typeDef} document={doc} locale={effLocale} /></>} />
+            after={<>{isTemplateDoc ? <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 text-xs font-medium text-primary" data-testid="template-badge"><LayoutTemplate className="size-3" aria-hidden />Template</span> : isPrivate(typeDef) ? <PrivateBadge /> : privateDoc && <PrivateBadge kind="document" />}{canShare && restricted && <RestrictedBadge />}{lockedDoc && access && <LockBadge info={access} />}<AiProvenanceBadge id={baseId(id)} ai={info.ai} canWrite={canWrite && !versionMode} onReviewed={reload} /><AgentRunChip id={baseId(id)} /><PluginDocumentBadges id={id} type={typeDef.name} typeDef={typeDef} document={doc} locale={effLocale} /></>} />
           <div className="flex min-w-0 shrink-0 items-center gap-0.5 sm:flex-wrap" data-testid="editor-toolbar">{/* TES-517: one row at 375 px */}
             <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} parts="lang" />
             {p.locales.length > 1 && !docI18n && localizable && <LocaleSwitcher value={effLocale} onChange={setLocale} info={{ ...info, validation: { ...info.validation, errors } }} />}
@@ -940,7 +954,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           </div>
         </header>
         <TypeLockNotice type={typeDef.name} title={typeDef.title} />{/* TES-684: a locked type's documents are read-only */}
-        {readOnlyView && !typeLocked && <ReadOnlyLine reason={p.can('content:write') ? 'Your role cannot change documents of this type.' : 'Your role can read documents, not change them.'} />}
+        {readOnlyView && !typeLocked && <ReadOnlyLine reason={levelBlocks && access && p.can('content:write') && p.canWriteType(typeDef.name)
+          ? (access.locked ? lockedLine(editorsPhrase(access.people, me?.user.id))
+            : `It is shared with you at ${LEVEL_LABEL[access.level ?? 'view']}. Ask someone with full access to give you Can edit.`)
+          : p.can('content:write') ? 'Your role cannot change documents of this type.' : 'Your role can read documents, not change them.'} />}
         {persp && <VersionBanner release={relEntry?.release ?? selectedRelease} inRelease={versionMode} action={relEntry?.action} canWrite={canWrite}
           onDraft={() => switchPerspective(null)}
           onAdd={() => run('add', async () => { await autosave.flush(); await releasesApi(p.pid, p.ds).putVersion(persp, id, { type: typeDef.name, from: 'draft' }); requestReplace(); invalidateReleases(qc, p.pid, p.ds) })} />}
@@ -1099,6 +1116,12 @@ function KeptEditsNotice({ edits, typeDef, onRestore, onDiscard }: { edits: Unsa
 
 /** TES-820: inputs of a read-only editor look read-only (muted, no shadow), not like fields waiting for text. */
 const READ_ONLY_FORM = '[&_input[readonly]]:bg-muted/40 [&_input[readonly]]:shadow-none [&_textarea[readonly]]:bg-muted/40 [&_textarea[readonly]]:shadow-none [&_[contenteditable=false]]:cursor-default'
+
+/** TES-852: why a locked document is read-only, and how to get access ("Locked: only Mira and 1 other can edit it …"). */
+function lockedLine(phrase: string): string {
+  const who = phrase.startsWith('Only') ? phrase.charAt(0).toLowerCase() + phrase.slice(1) : `only ${phrase}`
+  return `Locked: ${who} it${phrase.includes('project admins') ? '' : ' (and project admins)'}. Ask someone with full access, or a project admin, for Can edit.`
+}
 
 /** TES-820: the one line a read-only editor shows, above the fields. */
 function ReadOnlyLine({ reason }: { reason: string }) {

@@ -30,6 +30,7 @@ import { checkRule, quietUntil, visibleTo, type CheckedRule, type PrivateParts, 
 import { buildMessage, deliveryEvent, shortLinkOf, smsText, webhookPayload, type RenderContext } from './render.ts'
 import { dayStart, sendOnce, type Attempt } from './send.ts'
 import type { Channel, Delivery, DeliveryEvent, DeliveryStatus, Owner, Rule } from './types.ts'
+import { hidesReads } from '../sharing/model.ts' // TES-852
 
 /** Entries a delivery keeps by name (a burst counts the rest). */
 const MAX_STORED_EVENTS = 20
@@ -99,7 +100,7 @@ export class NotificationService {
       if (!ds) return NO_RESTRICTED
       const map = this.app.sharing.restricted(ds)
       let ids = restrictedIds.get(map)
-      if (!ids) restrictedIds.set(map, (ids = new Set(map.keys())))
+      if (!ids) restrictedIds.set(map, (ids = new Set([...map].filter(([, lists]) => hidesReads(lists)).map(([id]) => id)))) // TES-852: not the locked ones (everyone reads them)
       return ids
     } catch { return NO_RESTRICTED }
   }

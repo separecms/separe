@@ -450,10 +450,8 @@ export class CommentService {
     const d = this.document(ctx, id)
     if (!commentsEnabled(d.type)) throw notEnabled(d.doc._type)
     // TES-556: on a restricted document, writing a comment takes the comment level (view reads the discussion only).
-    if (write && this.app.content.sharing?.any(ctx.project.id) && !this.app.content.sharing.allows(ctx, d.doc, 'comment')) {
-      throw new SepareError(403, 'document_view_only', `You may read ${d.id} but not comment on it`, {
-        details: { documentId: d.id }, hint: 'Someone with full access to the document can give you the comment level (GET …/access/<dataset>/<id> lists them)' })
-    }
+    // TES-852: on a locked one too: its general access "view" reads the discussion, "comment" also writes in it.
+    if (write) { const no = this.app.sharing.refusal(ctx, d.doc, 'comment'); if (no) throw no }
     return d
   }
 

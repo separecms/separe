@@ -1,20 +1,25 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
-# Access control: sharing a document with chosen people
+# Access control: sharing and locking a document
 
 Restrict one document to the people you choose, like a private page in Notion. Everyone else in the project, whatever their role, does not see it anywhere: not in lists, search, the page tree, references, history, activity, notifications or answers of the AI assistant.
+
+Or lock it: everyone still sees it by their role, but only the people you choose change it, like a Google Doc that others can only view. A finished policy, a page legal signed off, the guide one team owns.
 
 Roles and private types are on [Access control](../access-control.md) and [Private types, datasets and documents](private-content.md).
 
 **On this page**
 
 - [Share a document](#share-a-document)
+- [Lock a document](#lock-a-document)
+- [General access](#general-access)
 - [Levels](#levels)
 - [Who may share](#who-may-share)
 - [Page trees](#page-trees)
 - [What restricted means](#what-restricted-means)
+- [What locked means](#what-locked-means)
 - [For agents](#for-agents)
 - [How it works](#how-it-works)
 - [Limits](#limits)
@@ -32,6 +37,29 @@ To change a level, pick another one next to the person. To take someone off, cho
 
 Only documents that can be private can be restricted: documents of a private type, or of a type with per-document visibility (`perDocumentVisibility: true`). Files, notes, templates and form submissions have their own rules.
 
+## Lock a document
+
+1. Open the document.
+2. Choose **⋯ › Lock editing** in the editor's header (or **Lock editing** in the command palette).
+
+You get full access, and everyone else keeps reading it. The header shows **Locked** with who may edit, for example **Locked · Mira and 2 others can edit**, and the lists and the page tree mark the document with a lock.
+
+To let someone edit it, open **Share**, find them and add them with **Can edit**. To unlock it, choose **⋯ › Unlock**. The confirmation names who edits it again.
+
+Any document can be locked, of any type, public or private. Files, notes, templates and form submissions cannot.
+
+## General access
+
+**General access** in the Share popover says what everyone in the project who is not on the list may do:
+
+- **Restricted:** nothing. Only the people on the list and project admins open it.
+- **Can view:** everyone reads it by their role. Only the list with **Can edit** or **Full access**, and project admins, change it. The document is locked.
+- **Can comment:** the same, and everyone may also comment.
+
+A document without a list is open: everyone reads and edits it by their role. **Open to all members** (restricted) and **Unlock** (locked) remove the list.
+
+Changing the general access needs full access and `content:publish` on the type. **Restricted** needs a type that can be private, and makes the document private.
+
 ## Levels
 
 - **Can view:** reads the document and its comments.
@@ -39,25 +67,26 @@ Only documents that can be private can be restricted: documents of a private typ
 - **Can edit:** changes its content and publishes it, as far as the person's role allows.
 - **Full access:** also changes who has access.
 
-A level never adds a permission the person's role lacks. A viewer with **Can edit** still cannot edit.
+A level never adds a permission the person's role lacks. A viewer with **Can edit** still cannot edit. On a locked document, a person on the list has the higher of their level and the general access.
 
 **Project admins always have full access.** That includes organization administrators and instance admins. They see every restricted document and may change its list.
 
 ## Who may share
 
-- **Restricting a document** needs `content:publish` on its type. You must be a person (a session, or an agent credential that acts for you) or a project admin.
-- **Changing the list** (adding, removing, changing a level, opening the document) needs **Full access**.
+- **Restricting or locking a document** needs `content:publish` on its type. You must be a person (a session, or an agent credential that acts for you) or a project admin.
+- **Changing the list** (adding, removing, changing a level or the general access, opening or unlocking the document) needs **Full access**.
 - **The last person with full access** cannot be removed, except by a project admin.
 - **People you add** must be members who read the dataset and the document's type.
 
-A project token without a person never reads a restricted document and cannot share one. An agent that acts for a person (a personal agent token, an OAuth grant) reads exactly what that person reads.
+A project token without a person never reads a restricted document, never edits a locked one, and cannot share or lock one. An agent that acts for a person (a personal agent token, an OAuth grant) reads and edits exactly what that person does.
 
 ## Page trees
 
-In a page tree, the pages below a restricted page are restricted to the same people. The Share popover of such a page says so and links to the page that decides.
+In a page tree, the pages below a restricted page are restricted to the same people, and the pages below a locked page are locked the same way. The Share popover of such a page says so and links to the page that decides.
 
-- **Restricting a page below** gives it its own list, starting with the people it inherits.
-- **Moving a page out** of a restricted section changes who may read it, so it needs full access. A moved draft stays restricted until it is published.
+- **Restricting or locking a page below** gives it its own list, starting with the people it inherits.
+- **Moving a page out** of a restricted or locked section changes who may read or change it, so it needs full access. A moved draft stays restricted until it is published.
+- **A new page in a locked section,** or a page moved into one, needs **Can edit** on the section.
 - **A page made public** below a restricted page leaves the restriction, so it needs full access too.
 
 ## What restricted means
@@ -72,13 +101,26 @@ In a page tree, the pages below a restricted page are restricted to the same peo
 - **Anyone with `content:publish`** on a type can restrict a document of it they can read, including someone else's. They then decide who else opens it; project admins can always change that.
 - **Schema changes** that would open restricted documents are refused with `409 restricted_documents_in_type` (making the type always public, or removing its page tree).
 
+## What locked means
+
+- **Reading is unchanged.** Lists, search, the page tree, references, history, the website and the API show a locked document to everyone exactly as without a lock. A lock never makes a document private or public.
+- **Every write is refused** for people who may not edit it, with `403 document_locked`: edits, publishing, unpublishing, deleting, discarding a draft, restoring from history or the Trash, document actions, bulk actions, imports, copies over its id, release versions and schedules. Dry runs say so too. The error names your level and how to get access.
+- **The editor is read-only** for them, with a line that says who may edit, instead of saves that fail.
+- **Comments:** with **Can view** everyone reads the discussion; with **Can comment** everyone may also comment.
+- **Tokens and agents:** a token without a person never edits a locked document. An agent that acts for a person edits it only when that person may. An agent that may not edit it gets `document_locked`, like any other refusal, and leaves the change to a person.
+- **Releases:** adding a locked document to a release, and publishing or scheduling a release that holds one, needs **Can edit** on it.
+- **Schedules:** scheduling a locked document needs **Can edit**. When the schedule runs, the person who made it must still be allowed to edit it; otherwise the schedule fails and they get the failure notice. Scheduled releases follow the same rule for the person who scheduled them.
+- **Copies:** a duplicate or a translation of a locked document is not locked: its maker edits it.
+- **Dataset copies, promotions and snapshot restores** keep the lock, like a restriction.
+- **Preview links** work as for any document.
+
 ## For agents
 
 Three MCP tools, in the `collaboration` toolset:
 
-- **`get_document_access`**: who may open a document, and at which level. Without `id`: the restricted documents you may open.
-- **`share_document`**: restrict a document (`restricted: true`) and add people at a level.
-- **`unshare_document`**: take people off the list, or open the document (`open: true`).
+- **`get_document_access`**: who may open and change a document, and at which level (`locked`, `canEdit`). Without `id`: the restricted and locked documents you may open.
+- **`share_document`**: restrict a document (`restricted: true`) or lock it (`generalAccess: "view"` or `"comment"`), and add people at a level.
+- **`unshare_document`**: take people off the list, or remove it (`open: true`): open a restricted document, unlock a locked one.
 
 Both writes take `dryRun: true`. Restrict a document and invite an editor:
 
@@ -86,11 +128,19 @@ Both writes take `dryRun: true`. Restrict a document and invite an editor:
 { "id": "pay-review", "restricted": true, "add": [{ "user": "mira@example.com", "level": "edit" }] }
 ```
 
+Lock a page so that only Mira and you edit it:
+
+```json
+{ "id": "travel-policy", "generalAccess": "view", "add": [{ "user": "mira@example.com", "level": "edit" }] }
+```
+
+The dry run of an unlock (`unshare_document { id, open: true, dryRun: true }`) answers `editBack`: who edits the document again.
+
 The HTTP routes are in the [HTTP API reference](../../reference/http-api/documents.md#document-access).
 
 ## How it works
 
-One rule decides every read: the content views (`ContentViews.canRead`, `src/content/views.ts`) ask the sharing service (`src/sharing/service.ts`) for each document. Every reader goes through that rule:
+One rule decides every read and every write: the content views (`ContentViews.canRead`, `src/content/views.ts`) ask the sharing service (`src/sharing/service.ts`) for each document. Every reader goes through that rule:
 
 - GROQ, document routes, lists, views and boards;
 - references, backlinks and history;
@@ -110,11 +160,14 @@ The query cache keys each reader's view by the set of documents it may not read.
 
 The website and every public path never see a restricted document because it is always private.
 
-The list is stored per document in two tables (`restricted_documents` and `document_access`), not in the document. Who may read a document is never a field an editor could change by accident or with a restore.
+Every write goes through the write pipeline (`src/content/write.ts`), which asks the same service whether the caller may edit each document it changes. Releases, schedules and comments ask it before they act; the scheduler checks the person who made the schedule.
+
+The list is stored per document in two tables (`restricted_documents`, with the general access, and `document_access`), not in the document. Who may read a document is never a field an editor could change by accident or with a restore.
 
 ## Limits
 
 - People only: roles, groups and guests without an account cannot be on a list yet.
+- A lock holds for one dataset: a document with the same id in another dataset has its own list.
 - A preview link cannot show a restricted document.
 - The Trash keeps a deleted document's list until it is purged.
 - Snapshots and copies to another server hold the documents, not their lists. A snapshot restored into the same dataset keeps the restrictions. Restored into a new dataset or on another server, the documents are private but not restricted: restrict them again.
