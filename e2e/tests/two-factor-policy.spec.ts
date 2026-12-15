@@ -131,7 +131,9 @@ test('the compliance view: the chip in the Status column, and reminders for the 
     expect((await api.patch(`/v1/organizations/${oid}/two-factor`, { data: { required: true, roles: ['member'], graceDays: 30 } })).status()).toBe(200)
     await page.goto(`/admin/organizations/${oid}/settings/two-factor`)
     const list = page.getByTestId('two-factor-people')
-    await expect(list.getByTestId('two-factor-person')).toHaveCount(2)
+    // Everyone here without it: the administrator (not covered: no chip) and the two members (covered).
+    await expect(list.getByTestId('two-factor-person')).toHaveCount(3)
+    await expect(list.getByTestId('two-factor-chip')).toHaveCount(2)
     await expect(list.getByTestId('two-factor-remind-one')).toHaveCount(0) // one person's reminder is in the row's menu
     for (const e of mails.slice(1)) await list.getByRole('checkbox', { name: `Select Orla ${mails.indexOf(e) + 1}` }).check()
     const sent = page.waitForResponse((r) => r.url().endsWith(`/v1/organizations/${oid}/two-factor/reminders`) && r.request().method() === 'POST')
@@ -142,7 +144,7 @@ test('the compliance view: the chip in the Status column, and reminders for the 
     await expect(page.getByTestId('two-factor-remind-selected')).toHaveCount(0) // the people reminded leave the selection
     await expect(list.getByText(/^Reminded /)).toHaveCount(2)
     // One person again, from the row's menu: at most one reminder a day.
-    await list.getByTestId('two-factor-person-menu').first().click()
+    await list.getByTestId('two-factor-person').filter({ hasText: mails[1] }).getByTestId('two-factor-person-menu').click()
     const again = page.waitForResponse((x) => x.url().endsWith('/two-factor/reminders') && x.request().method() === 'POST')
     await page.getByTestId('two-factor-remind-one').click()
     expect((await (await again).json()).skipped[0].reason).toBe('reminded_recently')
