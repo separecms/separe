@@ -1225,7 +1225,7 @@ test('TES-828: the AI area has a history: calls of the last two weeks, the Resea
   assert.deepEqual(own.map((r) => r.task).sort(), [...DEMO_RESEARCH_TASKS].sort())
   assert.deepEqual(own.map((r) => r.status).sort(), ['failed', 'succeeded', 'succeeded', 'succeeded'])
   for (const r of own) {
-    assert.ok(r.finishedAt && r.createdAt < r.finishedAt && Date.parse(r.createdAt) < now - 864e5 / 2, `${r.id} is in the past`)
+    assert.ok(r.finishedAt && r.createdAt < r.finishedAt && Date.parse(r.createdAt) <= now - 3_600_000, `${r.id} is in the past`) // the seed's at() keeps every start an hour back at least (after midnight UTC yesterday's afternoon is under 12 h ago)
     assert.ok(runs.steps(r.id).some((x) => x.kind === 'tool' && x.read), 'it read something')
     assert.equal(runReport(app.admin.db, runs, r).outcome, r.status === 'failed' ? 'failed' : 'nothing')
   }
