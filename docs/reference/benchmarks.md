@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Benchmarks
@@ -225,16 +225,16 @@ Each cell is requests per second, with p99 in milliseconds in parentheses.
 | Query with `resultSourceMap` | 50k | 14,635 (2.3) | 12,905 (3.3) |
 | MCP `query` | 10k | 2,985 (9.1) | 3,339 (5.0) |
 | MCP `query` | 50k | 3,178 (5.3) | 3,297 (5.4) |
-| Create a draft, 1 writer | 10k | 965 (4.5) | 374 (6.8) |
-| Create a draft, 1 writer | 50k | 703 (10.0) | 455 (5.9) |
-| Edit + publish, 1 writer | 10k | 235 (15.0) | 97 (16.2) |
-| Edit + publish, 1 writer | 50k | 178 (17.7) | 82 (23.8) |
-| Create drafts, 16 writers | 10k | 910 (31.6) | 378 (64.7) |
-| Create drafts, 16 writers | 50k | 930 (28.1) | 406 (70.4) |
-| 90 % reads / 10 % publishes | 10k | 708 (39.6) | 596 (53.4) |
-| 90 % reads / 10 % publishes | 50k | 268 (84.2) | 229 (107.9) |
-| MCP `create_document` | 10k | 597 (11.1) | 238 (18.2) |
-| MCP `create_document` | 50k | 510 (14.7) | 258 (19.2) |
+| Create a draft, 1 writer | 10k | 627 (5.2) | 171 (16.9) |
+| Create a draft, 1 writer | 50k | 413 (13.6) | 171 (22.2) |
+| Edit + publish, 1 writer | 10k | 262 (10.7) | 55 (38.3) |
+| Edit + publish, 1 writer | 50k | 204 (16.1) | 56 (34.5) |
+| Create drafts, 16 writers | 10k | 357 (87.1) | 199 (148.8) |
+| Create drafts, 16 writers | 50k | 357 (114.7) | 200 (165.5) |
+| 90 % reads / 10 % publishes | 10k | 1,896 (17.2) | 649 (44.3) |
+| 90 % reads / 10 % publishes | 50k | 1,579 (22.1) | 611 (47.8) |
+| MCP `create_document` | 10k | 267 (19.9) | 155 (28.4) |
+| MCP `create_document` | 50k | 246 (20.0) | 153 (37.9) |
 | Image transform, cache hit | 10k | 9,668 (7.2) | 9,934 (7.8) |
 | Image transform, cache hit | 50k | 7,837 (14.1) | 7,260 (18.1) |
 
@@ -273,44 +273,44 @@ These requests do work for every document they cover, so they slow down as the d
 
 | Scenario | Size | SQLite | Postgres |
 |---|---:|---:|---:|
-| Full-text search, one common word, first time | 10k | 44 (774) | 25 (1282) |
-| Full-text search, one common word, first time | 50k | 12 (1773) | 2.8 (4380) |
-| Full-text search, one common word, repeated | 10k | 1,865 (68) | 99 (394) |
-| Full-text search, one common word, repeated | 50k | 2,417 (41) | 75 (495) |
+| Full-text search, one common word, first time | 10k | 68 (448) | 31 (1001) |
+| Full-text search, one common word, first time | 50k | 19 (1397) | 5.0 (2404) |
+| Full-text search, one common word, repeated | 10k | 4,832 (6.6) | 279 (185) |
+| Full-text search, one common word, repeated | 50k | 4,154 (8.2) | 240 (184) |
 | Custom feed of every post | 10k | 1,900 (7.1) | 1,744 (7.7) |
 | Custom feed of every post | 50k | 1,003 (11.9) | 910 (14.5) |
-| One sitemap file of the index | 10k | 356 (46.5) | 343 (56.4) |
-| One sitemap file of the index | 50k | 354 (43.1) | 319 (50.4) |
-| Issues report | 10k | 564 (12.5) | 500 (17.5) |
-| Issues report | 50k | 97 (74.2) | 62 (113.7) |
-| View with 3 rollups and a formula | 10k | 114 (66.1) | 114 (66.8) |
-| View with 3 rollups and a formula | 50k | 29 (261.6) | 27 (265.7) |
+| One sitemap file of the index | 10k | 1,644 (9.0) | 1,415 (11.0) |
+| One sitemap file of the index | 50k | 1,489 (10.5) | 1,502 (8.3) |
+| Issues report | 10k | 19,467 (0.4) | 3,195 (3.2) |
+| Issues report | 50k | 16,592 (0.8) | 2,929 (4.0) |
+| View with 3 rollups and a formula | 10k | 1,304 (5.8) | 1,236 (6.7) |
+| View with 3 rollups and a formula | 50k | 741 (10.6) | 764 (9.7) |
 | Every post in one query, unpaged | 10k | 418 (19.6) | 443 (16.2) |
 | Every post in one query, unpaged | 50k | 16 (679.0) | 16 (577.6) |
 
 - **Full-text search** is measured with words that almost every post has, 16 searches at a time: the slow case of [Search](#search). A single search of a rare word takes a few milliseconds.
   - "First time" runs with the query cache off (`--env SEPARE_QUERY_CACHE_MAX_MB=0`): every search ranks every match. "Repeated" is the default: what a search found stays in the query cache until the dataset changes, and a repeated search reads only the page's highlights.
-  - These four rows were measured on a busy machine (load average about 20 on the 12 cores), so they are lower than the rest of the table. Measured back to back on the same machine, in process with the cache off, one search of a common word takes 55 ms on SQLite and 225 ms on Postgres at 50,000 documents.
+  - In process with the cache off, one search of a common word takes 20 ms on SQLite and 108 ms on Postgres at 50,000 documents ([Search](#search)).
 - **Every post in one query** is not what the Studio sends: its lists load 50 rows at a time (the "Studio list page" row above).
 - **The issues report** reads only the documents that have errors or stray data, through two partial indexes. Its time grows with the number of those documents, not with the dataset.
 - **A view with rollups** finds each row's related documents once per version of the dataset, through the equality index of the relation. The first request after a write pays for every row; the next ones reuse the matches ([GROQ at 50,000 documents](#groq-at-50000-documents)).
 
 ### Reads after a write
 
-Measured with `bench/write-views.ts` on the 50k SQLite dataset, the code before and after the sorted index and the caches carried over a write, back to back. The machine was busy (load average 4 to 20 on the 12 cores), so the figures are higher than on a quiet machine: compare before with after, not with the other tables.
+Measured with `bench/write-views.ts` on the 50k SQLite dataset, the code before and after the sorted index and the caches carried over a write, back to back. The machine was the Apple M4 Pro (12 cores), quiet (load average below 3).
 
 The first read after a publish, in milliseconds (uncached):
 
 | Read | Before | After | Warm views |
 |---|---:|---:|---:|
-| Latest 20 posts, derefs | 5.3 | 0.14 | 0.06 |
-| Studio list page (50 of 27,500 posts) | 6.6 | 1.2 | 1.0 |
-| Posts of a category (`references()`) | 0.06 | 0.06 | 0.02 |
-| A word in the titles (`match`) | 0.05 | 0.04 | 0.02 |
-| Post by slug | 0.05 | 0.04 | 0.01 |
-| SEO keyphrase list (5,500 keyphrases) | 5.8 | 0.65 | 0.05 |
+| Latest 20 posts, derefs | 4.7 | 0.15 | 0.05 |
+| Studio list page (50 of 27,500 posts) | 6.3 | 1.3 | 0.87 |
+| Posts of a category (`references()`) | 0.05 | 0.06 | 0.03 |
+| A word in the titles (`match`) | 0.05 | 0.05 | 0.02 |
+| Post by slug | 0.04 | 0.05 | 0.02 |
+| SEO keyphrase list (5,500 keyphrases) | 5.6 | 0.48 | 0.05 |
 
-- **The indexes follow the write.** Built from scratch, the first two reads cost 20 to 55 ms each: the views and the index again. Carried over the write, the reference, word and value index reads cost what they cost on warm views.
+- **The indexes follow the write.** Built from scratch, the first two reads cost 30 to 50 ms each: the views and the index again. Carried over the write, the reference, word and value index reads cost what they cost on warm views.
 - **Sorted lists** read the type in sorted order from a sorted index, and a write moves only the changed documents.
 - **The SEO keyphrase list** is kept with the reader's view; after a write only the changed documents are read again.
 
@@ -318,9 +318,9 @@ One publish per nine reads, reads served a second:
 
 | Reads | Before | After |
 |---|---:|---:|
-| The delivery queries | 855 | 1,720 |
-| The index reads | 530 | 850 to 1,120 |
-| The SEO keyphrase list | 216 | 1,410 |
+| The delivery queries | 1,030 | 2,050 |
+| The index reads | 510 | 1,050 to 1,310 |
+| The SEO keyphrase list | 210 | 1,840 to 1,900 |
 
 ### Startup and memory
 
@@ -357,10 +357,11 @@ The same run on a small cloud server: 4 shared cores (Intel Skylake, 2.0 GHz), 7
 ### What the numbers say
 
 - **Delivery reads do not depend on dataset size.** Lookups by slug, lists and full scans use the value index, top-k ordering and lazy views. With the cache, every repeated read is under 1 ms at p50 and about 2 ms at p99 at any size. Throughput is limited by HTTP handling, so it follows the speed of one core.
-- **Writes** do more than store the document: validation, history, the search index, the route index and the webhooks' outbox. A single writer creates 700 to 950 drafts a second on SQLite and about 400 on Postgres, and publishes about 200 edits a second on SQLite and 90 on Postgres. Concurrent writers serialize.
+- **Writes** do more than store the document: validation, history, the search index, the route index and the webhooks' outbox. A single writer creates 400 to 630 drafts a second on SQLite and about 170 on Postgres, and publishes 200 to 260 edits a second on SQLite and about 55 on Postgres. Concurrent writers serialize.
+  - The table measures writes after the read scenarios, on a server that holds what those reads warmed (search results, views with rollups). On a server that has served no reads, a single writer creates about 890 drafts a second on SQLite at 10,000 documents.
 - **The search index costs writes the most.** SQLite merges its text index between requests, after every 32 small writes or a pause of half a second, never inside a write. A client that writes without a pause waits for those steps. Measured in process on a copy of the 10k and 50k datasets (3,000 writes each, the event loop yielding between writes as it does between requests), a created draft costs 0.9 ms of CPU at 10,000 documents and 1.1 to 1.3 ms at 50,000, and an edit + publish 2.3 ms and 3.9 ms. Merging after every write, and building the dataset's public view for the webhooks on every publish, cost 15 to 20 % more.
 - **Mixed traffic** (one publish per nine reads) is bounded by writes. Every publish invalidates the dataset's cached results, so the first read of each query after a write evaluates it again. The dataset's views and their indexes follow the write instead of being built again ([Performance and caching](../self-hosting/performance-and-caching.md#how-a-read-is-served)): a lookup by slug, or the latest 20 posts from a sorted index, right after a publish costs about what it costs on warm views ([Reads after a write](#reads-after-a-write)).
-- **Agents.** An MCP `query` is answered about 3,000 times a second, a `create_document` 500 to 600 times on SQLite.
+- **Agents.** An MCP `query` is answered about 3,000 times a second, a `create_document` about 250 times on SQLite.
 - **Cold image transforms** cost about 60 ms each (pool of 6). Cached transforms are served 8,000 to 10,000 times a second. Warm the sizes your site uses.
 - **The Studio's document list** loads 50 rows at a time ([Studio at scale](../self-hosting/performance-and-caching.md#studio-at-scale)). The command palette query is cached.
 - **Startup** is about 1 s at any size. The dataset mirror loads on the first query (1.4 s at 50k).
@@ -484,16 +485,16 @@ node --disable-warning=ExperimentalWarning bench/explain.ts --compare before.jso
 
 ### Requests on the large instance
 
-Measured on Postgres 17 (default `en_US.utf8` collation, same host) with the data set above. The request times are from a machine busy with other work; the statement counts are exact.
+Measured on Postgres 17 (default `en_US.utf8` collation, same host) with the data set above, on the Apple M4 Pro with a load average of about 3. The statement counts are exact.
 
 | Request | Statements | Time |
 |---|---|---|
-| Trash, first page | 4 | 20 ms |
-| Profiles of a project with 2,000 members | 7 | 23 ms |
-| Activity of one document | 2 | 38 ms |
-| Activity, page 200 | 3 | 55 ms |
-| Activity, first page | 2 | 55 ms |
-| Due webhook deliveries (50) | 5 | 2.5 ms |
+| Trash, first page | 4 | 22 ms |
+| Profiles of a project with 2,000 members | 7 | 39 ms |
+| Activity of one document | 3 | 36 ms |
+| Activity, page 200 | 4 | 38 ms |
+| Activity, first page | 3 | 24 ms |
+| Due webhook deliveries (50) | 5 | 2.3 ms |
 
 - User lookups by id are cached with the other admin rows. The profiles of a project load in two statements. A webhook is read once per batch of deliveries.
 - Events over several documents of a project have a partial index on both engines (`audit_bulk_documents`). On SQLite the activity of one document takes 3 ms.
@@ -592,7 +593,7 @@ A custom feed has its own memory budget (128 MB), so large exports never push th
 
 ## Search
 
-`bench/search.ts` measures the [search engine](../guides/search.md) in process at 50,000 generated posts (a title of 6 words, an excerpt of 25, three paragraphs of 60), with a vocabulary where a few words are in almost every post. Measured on an Apple M4 Pro (12 cores), with other work on the machine, as a signed-in reader of everything, with the query cache off (the bench measures the engine).
+`bench/search.ts` measures the [search engine](../guides/search.md) in process at 50,000 generated posts (a title of 6 words, an excerpt of 25, three paragraphs of 60), with a vocabulary where a few words are in almost every post. Measured on an Apple M4 Pro (12 cores), quiet (load average below 3), as a signed-in reader of everything, with the query cache off (the bench measures the engine).
 
 ```bash
 node --disable-warning=ExperimentalWarning bench/search.ts --docs 50000
@@ -603,18 +604,18 @@ Background work (the catch-up after an import, a rebuild) runs in chunks. The be
 
 **SQLite (FTS5):**
 
-- Import of 50,000 posts: 1.9 s for the commit, then the index catches up in 19.5 s (0.39 ms per document).
-- Full rebuild in place (`database rebuild-search`): 26.5 s (0.53 ms per document).
+- Import of 50,000 posts: 1.5 s for the commit, then the index catches up in 19.7 s (0.39 ms per document).
+- Full rebuild in place (`database rebuild-search`): 25.8 s (0.52 ms per document).
 - Chunks of background work: most under 60 ms. The longest in four runs were 40 to 260 ms: a large merge of the text index or a garbage collection.
-- A single-document edit: 2.5 ms with the index, 0.5 ms without (the listener: 0.8 ms, with the vocabulary counts). SQLite merges the text index between requests, never inside a write.
-- Queries, p50 / p95, on a busy machine: a rare word 5.4 / 24 ms, two words 9.3 / 33 ms, a typo 13 / 39 ms, a word in almost every post 24 / 76 ms, a 4-letter prefix 20 / 151 ms, words inside words 17 / 89 ms.
+- A single-document edit: 2.7 ms with the index, 0.56 ms without (the listener: 0.85 ms, with the vocabulary counts). SQLite merges the text index between requests, never inside a write.
+- Queries, p50 / p95: a rare word 4.7 / 19 ms, two words 8.0 / 29 ms, a typo 9.3 / 33 ms, a word in almost every post 20 / 64 ms, a 4-letter prefix 18 / 100 ms, words inside words 17 / 85 ms.
 
 **Postgres 17 (tsvector, pg_trgm), in Docker on the same machine:**
 
-- Import: 9.6 s for the commit, then the index catches up in 99 s (2.0 ms per document). Longest chunk 106 ms.
-- Full rebuild in place: 45 s (0.9 ms per document). Longest chunk 126 ms.
-- A single-document edit: 7.4 ms with the index, 3.1 ms without. The index write rides with the commit's own statements, so the commit waits for no extra round trip.
-- Queries, p50 / p95, on a busy machine: a rare word 11 / 103 ms, two words 18 / 80 ms, a typo 173 / 275 ms, a word in almost every post 115 / 209 ms, a 4-letter prefix 88 / 230 ms, words inside words 197 / 488 ms.
+- Import: 10.4 s for the commit, then the index catches up in 106 s (2.1 ms per document). Longest chunk 210 ms.
+- Full rebuild in place: 47 s (0.94 ms per document). Longest chunk 144 ms.
+- A single-document edit: 9.9 ms with the index, 7.1 ms without. The index write rides with the commit's own statements, so the commit waits for no extra round trip.
+- Queries, p50 / p95: a rare word 16 / 108 ms, two words 21 / 85 ms, a typo 156 / 263 ms, a word in almost every post 108 / 215 ms, a 4-letter prefix 88 / 266 ms, words inside words 187 / 416 ms.
 
 What the numbers say:
 
