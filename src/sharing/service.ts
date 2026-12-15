@@ -1,7 +1,9 @@
 // TES-556: restricted documents, the service. The rows (migration 080) are read through the admin store's read cache
 // (both tables are tracked: a change by any process drops it), and turned into the one read rule the content views ask
 // (ContentViews.sharing, src/content/views.ts): which documents of a dataset a caller may not read (`hidden`), and the
-// caller's level on one document (`levelOn`). The model and its rules are in ./model.ts.
+// caller's level on one document (`levelOn`). The model and its rules are in ./model.ts. TES-852: a list's general access
+// ('none' restricted, 'view' or 'comment' locked) decides what everyone who is not on it may do; a locked document is
+// read by everyone as if it had no list and changed only by its people with edit or full (and project admins).
 import type { App } from '../server/context.ts'
 import type { Ctx, SharingRule } from '../content/types.ts'
 import type { Dataset } from '../store/types.ts'
@@ -22,13 +24,21 @@ import type { SchemaIndex } from '../schema/builtins.ts'
 import { isTreeDef } from '../tree/expand.ts'
 import { baseOf } from '../lib/names.ts'
 import { SepareError, badRequest, documentNotFound, forbidden } from '../lib/errors.ts'
-import { restrictedIn, listWalker, listsOf, listsKey, levelIn, atLeast, type AccessLevel, type AccessList, type DatasetAccess } from './model.ts'
+import { restrictedIn, listWalker, listsOf, listsKey, levelIn, atLeast, hidesReads, isLock, isGeneralAccess, SCHEDULER_AUTHOR, type AccessLevel, type AccessList, type DatasetAccess, type GeneralAccess } from './model.ts'
+import type { Principal } from '../auth/permissions.ts'
 
-interface Row { doc_id: string; user_id: string | null; level: AccessLevel | null }
-interface Loaded { sig: string; rows: [string, [string, AccessLevel][]][] }
+interface Row { doc_id: string; general_access: GeneralAccess; user_id: string | null; level: AccessLevel | null }
+interface Loaded { sig: string; rows: [string, GeneralAccess, [string, AccessLevel][]][] }
 
-/** May the caller read and manage every restricted document (project admins, the server's own work)? */
-export const seesAllRestricted = (a: Access): boolean => can(a, 'admin')
+/**
+ * May the caller read and manage every restricted document (project admins, the server's own work)? TES-852: the
+ * scheduler too: a schedule is checked against the person who made it when it runs (SharingService.assertScheduled).
+ */
+export const seesAllRestricted = (a: Access): boolean => can(a, 'admin') || (a.principal.kind === 'anonymous' && a.author === SCHEDULER_AUTHOR)
+
+/** TES-852: the API's name of a general access ('restricted' for 'none'). */
+export type GeneralAccessName = 'restricted' | 'view' | 'comment'
+const nameOf = (g: GeneralAccess): GeneralAccessName => (g === 'none' ? 'restricted' : g)
 
 export class SharingService {
   app: App
@@ -44,7 +54,7 @@ export class SharingService {
     const loaded = this.app.admin.cache.get(`sharing:${ds.id}`, () => this.#load(ds.id))
     let m = this.#maps.get(`${ds.id}|${loaded.sig}`)
     if (!m) {
-      m = new Map(loaded.rows.map(([id, people]) => [id, { id, people: new Map(people) }]))
+      m = new Map(loaded.rows.map(([id, general, people]) => [id, { id, general, people: new Map(people) }]))
       if (this.#maps.size > 256) this.#maps.clear()
       this.#maps.set(`${ds.id}|${loaded.sig}`, m)
     }
@@ -52,19 +62,19 @@ export class SharingService {
   }
 
   #load(dsId: string): Loaded {
-    const rows = stmt(this.app.admin.db, `SELECT r.doc_id AS doc_id, a.user_id AS user_id, a.level AS level FROM restricted_documents r
+    const rows = stmt(this.app.admin.db, `SELECT r.doc_id AS doc_id, r.general_access AS general_access, a.user_id AS user_id, a.level AS level FROM restricted_documents r
       LEFT JOIN document_access a ON a.dataset_id = r.dataset_id AND a.doc_id = r.doc_id WHERE r.dataset_id = ? ORDER BY r.doc_id, a.user_id`).all(dsId) as unknown as Row[]
-    const by = new Map<string, [string, AccessLevel][]>()
+    const by = new Map<string, [string, GeneralAccess, [string, AccessLevel][]]>()
     for (const r of rows) {
       let l = by.get(r.doc_id)
-      if (!l) by.set(r.doc_id, (l = []))
-      if (r.user_id && r.level) l.push([r.user_id, r.level])
+      if (!l) by.set(r.doc_id, (l = [r.doc_id, isGeneralAccess(r.general_access) ? r.general_access : 'none', []]))
+      if (r.user_id && r.level) l[2].push([r.user_id, r.level])
     }
-    const out = [...by.entries()]
+    const out = [...by.values()]
     return { sig: JSON.stringify(out), rows: out }
   }
 
-  /** Does the project have any restricted document (any dataset)? The fast path of every reader: usually false. */
+  /** Does the project have any restricted or locked document (any dataset)? The fast path of every reader: usually false. */
   any(projectId: string): boolean {
     return this.app.admin.cache.get(`sharing:any:${projectId}`, () => !!stmt(this.app.admin.db, 'SELECT 1 AS x FROM restricted_documents WHERE project_id = ? LIMIT 1').get(projectId))
   }
@@ -139,7 +149,9 @@ export class SharingService {
     const now = new Date().toISOString()
     const by = personOf(ctx.access) ?? ctx.access.author ?? 'system'
     for (const { to, from } of copies) {
-      const lists = this.listsOf(ctx.ds, from)
+      // TES-852: a copy keeps a restriction (it must never be read by more people than its source), not a lock: a copy
+      // of a locked page is a new document its maker edits.
+      const lists = this.listsOf(ctx.ds, from).filter((l) => l.general === 'none')
       if (!lists.length) continue
       // Who reads the source reads the copy, each at their level on the source (the lowest across its lists).
       const people = new Map<string, AccessLevel>()
@@ -165,7 +177,7 @@ export class SharingService {
       bases.add(baseOf(id))
       // A restricted version stays private, whoever writes it: its own list, or the one it inherits along its own tree.
       const d = after(id)
-      if (d && (rows.has(baseOf(id)) || (inherits(d._type) && walkAfter(d))) && !isPrivate(d)) throw restrictedPublic(baseOf(id))
+      if (d && !isPrivate(d) && (rows.get(baseOf(id)) ?? (inherits(d._type) ? walkAfter(d) : null))?.general === 'none') throw restrictedPublic(baseOf(id))
     }
     if (admin) return
     for (const base of bases) {
@@ -175,10 +187,12 @@ export class SharingService {
       if (was.length) {
         const level = levelIn(was, person)
         if (!level) throw documentNotFound(base)
-        if (!atLeast(level, 'edit')) throw viewOnly(base, level)
-        if (!gone && listsKey(was) !== listsKey(now) && level !== 'full') throw sharingForbidden(base, 'This write would change who may read it (a move out of its restricted section, or a page below it made public)')
+        if (!atLeast(level, 'edit')) throw isLock(was) ? documentLocked(base, level, was) : viewOnly(base, level)
+        if (!gone && listsKey(was) !== listsKey(now) && level !== 'full') throw sharingForbidden(base, 'This write would change who may read or change it (a move out of its restricted or locked section, or a page below it made public)')
       }
-      if (now.length && !atLeast(levelIn(now, person), 'edit')) {
+      const inside = levelIn(now, person)
+      if (now.length && !atLeast(inside, 'edit')) {
+        if (inside && isLock(now)) throw documentLocked(base, inside, now, true)
         throw new SepareError(403, 'restricted_section', `${base} would be inside a restricted section you cannot edit`, { details: { id: base },
           hint: 'Pages below a restricted page are shared with the same people. Ask someone with full access to that page to share it with you (Share in the editor, or share_document), or put the page elsewhere' })
       }
@@ -193,23 +207,28 @@ export class SharingService {
     const own = rows.get(base) ?? null
     const lists = this.listsOf(ctx.ds, doc)
     const level = this.levelOn(ctx, doc)!
-    const shown = own ?? lists[0] ?? null
-    const available = this.#available(ctx, doc)
+    const shown = own ?? lists.find((l) => l.general === 'none') ?? lists[0] ?? null
+    const usable = this.#usable(ctx, doc)
+    const privacy = this.#privateCapable(ctx, doc)
     const showEmails = ctx.access.principal.kind !== 'token' || can(ctx.access, 'admin')
     const people = shown ? [...shown.people].map(([userId, lv]) => this.#person(userId, lv, showEmails)).sort((a, b) => ACCESS_LEVELS.indexOf(b.level) - ACCESS_LEVELS.indexOf(a.level) || a.name.localeCompare(b.name)) : []
+    const mayList = can(ctx.access, 'content:publish', ctx.ds.name, doc._type) && (lists.length === 0 || level === 'full') && (!!personOf(ctx.access) || seesAllRestricted(ctx.access))
     return {
-      id: base, type: doc._type, restricted: lists.length > 0, own: !!own, inheritedFrom: !own && shown ? shown.id : null,
-      people, level, admins: 'Project admins always have full access',
-      canManage: level === 'full' && available.ok,
-      canRestrict: !own && available.ok && can(ctx.access, 'content:publish', ctx.ds.name, doc._type) && (lists.length === 0 || level === 'full') && (!!personOf(ctx.access) || seesAllRestricted(ctx.access)),
-      ...(available.ok ? {} : { unavailable: available.reason }),
+      id: base, type: doc._type, restricted: hidesReads(lists), locked: isLock(lists), generalAccess: lists.length ? nameOf(generalOf(lists)) : null,
+      own: !!own, inheritedFrom: !own && shown ? shown.id : null,
+      people, level, canEdit: atLeast(level, 'edit'), admins: 'Project admins always have full access',
+      canManage: level === 'full' && usable.ok,
+      canRestrict: !own && usable.ok && privacy.ok && mayList,
+      canLock: !own && usable.ok && !hidesReads(lists) && mayList,
+      ...(usable.ok ? {} : { unavailable: usable.reason }),
+      ...(usable.ok && !privacy.ok ? { restrictUnavailable: privacy.reason } : {}),
     }
   }
 
-  /** The documents of a dataset the caller reads that are restricted, with how (the badges of the Studio's lists). */
-  list(ctx: Ctx): { dataset: string; documents: { id: string; type: string; own: boolean; inheritedFrom: string | null; level: AccessLevel }[] } {
+  /** The documents of a dataset the caller reads that are restricted or locked, with how (the badges of the Studio's lists). */
+  list(ctx: Ctx): { dataset: string; documents: ListedDocument[] } {
     if (!can(ctx.access, 'content:read', ctx.ds.name)) throw forbidden('content:read')
-    const out: { id: string; type: string; own: boolean; inheritedFrom: string | null; level: AccessLevel }[] = []
+    const out: ListedDocument[] = []
     const rows = this.rows(ctx.ds)
     if (rows.size) {
       const raw = this.app.store.load(ctx.ds)
@@ -217,7 +236,8 @@ export class SharingService {
         const doc = raw.get(`drafts.${id}`) ?? raw.get(id)
         if (!doc || !this.app.content.canRead(ctx, doc)) continue
         const own = rows.has(id)
-        out.push({ id, type: doc._type, own, inheritedFrom: own ? null : lists[0].id, level: this.levelOn(ctx, doc) ?? 'view' })
+        const level = this.levelOn(ctx, doc) ?? 'view'
+        out.push({ id, type: doc._type, own, inheritedFrom: own ? null : lists[0].id, level, restricted: hidesReads(lists), locked: isLock(lists), generalAccess: nameOf(generalOf(lists)), canEdit: atLeast(level, 'edit') })
       }
     }
     out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -226,63 +246,82 @@ export class SharingService {
 
   /**
    * Change a document's access (PATCH …/access/:dataset/:id, share_document, unshare_document). `restricted: true`
-   * restricts it (the caller and the people it inherited first, then `add`); `add` invites people or changes their
-   * level; `remove` takes people off; `restricted: false` opens it to every member again (pages below a restricted
-   * page then inherit that page's list again). Restricting needs content:publish on the type (like visibility);
-   * every change of a restricted document's list needs full access to it.
+   * restricts it (the caller and the people it inherited first, then `add`); `generalAccess` sets what everyone not on
+   * the list may do ('restricted', or 'view' / 'comment': a lock), giving it a list of its own when it has none; `add`
+   * invites people or changes their level; `remove` takes people off; `restricted: false` removes the list (opens or
+   * unlocks it; pages below a restricted page then inherit that page's list again). Restricting, locking and changing
+   * the general access need content:publish on the type (like visibility); every change of a document's list needs
+   * full access to it.
    */
-  update(ctx: Ctx, id: string, input: AccessInput): AccessInfo & { dryRun: boolean; changed: boolean; visibility?: 'private' } {
+  update(ctx: Ctx, id: string, input: AccessInput): AccessInfo & { dryRun: boolean; changed: boolean; visibility?: 'private'; editBack?: EditBack } {
     const { base, doc } = this.#readable(ctx, id)
     const dryRun = input.dryRun === true
-    if (input.restricted !== undefined && typeof input.restricted !== 'boolean') throw badRequest('restricted must be true or false', undefined, 'Send restricted: true to share the document with chosen people only, false to open it to every member')
+    if (input.restricted !== undefined && typeof input.restricted !== 'boolean') throw badRequest('restricted must be true or false', undefined, 'Send restricted: true to share the document with chosen people only, false to remove its list (open or unlock it)')
+    const general = parseGeneral(input.generalAccess)
+    if (general !== undefined && input.restricted === false) throw badRequest('restricted: false removes the list, generalAccess sets it: send one of them', undefined, 'To unlock or open the document send { "restricted": false }; to lock it { "generalAccess": "view" }')
+    if (general !== undefined && general !== 'none' && input.restricted === true) throw badRequest('restricted: true is generalAccess "restricted": send one of them', undefined, 'Restrict: { "restricted": true }. Lock (everyone reads it, only the list edits it): { "generalAccess": "view" }')
     const add = parsePeople(input.add)
     const remove = parseRemove(input.remove)
-    if (input.restricted === undefined && !add.length && !remove.length) throw badRequest('Nothing to change', undefined, 'Send add: [{ user, level }], remove: [user], or restricted: true | false')
-    const available = this.#available(ctx, doc)
-    if (!available.ok) throw new SepareError(422, 'sharing_not_available', available.reason, { details: { id: base, type: doc._type },
-      hint: 'Only documents that can be private can be restricted: a private type, or a type with per-document visibility (perDocumentVisibility: true). Notes, files and templates have their own rules' })
+    if (input.restricted === undefined && general === undefined && !add.length && !remove.length) throw badRequest('Nothing to change', undefined, 'Send add: [{ user, level }], remove: [user], generalAccess: "restricted" | "view" | "comment", or restricted: true | false')
+    const usable = this.#usable(ctx, doc)
+    if (!usable.ok) throw new SepareError(422, 'sharing_not_available', usable.reason, { details: { id: base, type: doc._type },
+      hint: 'Notes, files, templates and form submissions have their own rules; share or lock the documents that use them' })
     const rows = this.rows(ctx.ds)
     const own = rows.get(base) ?? null
     const lists = this.listsOf(ctx.ds, doc)
     const level = this.levelOn(ctx, doc)
     const me = personOf(ctx.access)
     const admin = seesAllRestricted(ctx.access)
-    const restricting = !own && (input.restricted === true || add.length > 0)
+    const target = general ?? (input.restricted === true ? 'none' : undefined)
+    const creating = !own && (target !== undefined || add.length > 0)
     const opening = !!own && input.restricted === false
+    const nextGeneral: GeneralAccess = target ?? own?.general ?? 'none'
+    const generalChanged = !!own && !opening && nextGeneral !== own.general
+    // Reads become limited to the list (a new restricted list, or a lock made restricted): the document must be private.
+    const hiding = (creating || generalChanged) && nextGeneral === 'none'
     if (!own && input.restricted === false) {
-      if (remove.length) throw new SepareError(409, 'not_restricted', `${base} has no list of its own`, { details: { id: base, inheritedFrom: lists[0]?.id ?? null }, hint: lists.length ? `It is shared with the people of ${lists[0].id}: change that page's access` : 'It is open to every member already' })
+      if (remove.length) throw new SepareError(409, 'not_restricted', `${base} has no list of its own`, { details: { id: base, inheritedFrom: lists[0]?.id ?? null }, hint: lists.length ? `It follows the list of ${lists[0].id}: change that page's access` : 'It is open to every member already' })
       return { ...this.describe(ctx, base), dryRun, changed: false }
     }
-    if (!own && remove.length && !restricting) throw new SepareError(409, 'not_restricted', `${base} has no list of its own`, { details: { id: base }, hint: lists.length ? `It is shared with the people of ${lists[0].id}: change that page's access, or restrict this page with its own list (restricted: true)` : 'Restrict it first (restricted: true, or add people)' })
-    // Who may change it: full access to what applies now; restricting also needs the publish permission (it changes
-    // who reads the document, like its visibility), and a person (a token without one could not read it afterwards).
+    if (!own && remove.length && !creating) throw new SepareError(409, 'not_restricted', `${base} has no list of its own`, { details: { id: base }, hint: lists.length ? `It follows the list of ${lists[0].id}: change that page's access, or give this page its own list (restricted: true, or generalAccess)` : 'Restrict or lock it first (restricted: true, generalAccess: "view", or add people)' })
+    // Who may change it: full access to what applies now; restricting, locking and the general access also need the
+    // publish permission (they change who reads or edits the document, like its visibility), and a person (a token
+    // without one could not read or edit the document afterwards).
     if (lists.length && level !== 'full') throw sharingForbidden(base)
-    if (restricting || opening) {
+    if (creating || opening || generalChanged) {
       if (!can(ctx.access, 'content:publish', ctx.ds.name, doc._type)) throw forbidden('content:publish')
-      if (!me && !admin) throw new SepareError(403, 'sharing_needs_person', 'Only a person (or a project admin) can restrict a document', { details: { id: base }, hint: 'A token without a person could not read the document afterwards. Use a member\'s session or their agent credential, or an admin token' })
+      if (!me && !admin) throw new SepareError(403, 'sharing_needs_person', 'Only a person (or a project admin) can restrict or lock a document', { details: { id: base }, hint: 'A token without a person could not read or edit the document afterwards. Use a member\'s session or their agent credential, or an admin token' })
+    }
+    if (hiding) {
+      const privacy = this.#privateCapable(ctx, doc)
+      if (!privacy.ok) throw new SepareError(422, 'sharing_not_available', privacy.reason, { details: { id: base, type: doc._type },
+        hint: 'Only documents that can be private can be restricted: a private type, or a type with per-document visibility (perDocumentVisibility: true). Any document can be locked instead (generalAccess: "view")' })
     }
     // The list as the change leaves it.
-    const next = new Map<string, AccessLevel>(own ? own.people : restricting ? (lists[0]?.people ?? []) : [])
-    if (restricting && me) next.set(me, 'full')
+    const next = new Map<string, AccessLevel>(own ? own.people : creating ? (lists[0]?.people ?? []) : [])
+    if (creating && me) next.set(me, 'full')
     for (const p of add) {
       const user = this.#member(ctx, p.user)
       next.set(user, p.level)
     }
     for (const u of remove) next.delete(this.#userId(u))
-    if (!opening && !admin && me && (own || restricting) && next.get(me) !== 'full' && ![...next.values()].includes('full')) {
+    if (!opening && !admin && me && (own || creating) && next.get(me) !== 'full' && ![...next.values()].includes('full')) {
       throw new SepareError(409, 'sharing_last_full', `${base} would have nobody with full access`, { details: { id: base }, hint: 'Keep at least one person with full access (or ask a project admin: admins always have full access)' })
     }
-    // Restricting makes the document private (a restricted document never reaches the public), on every version.
+    // Restricting makes the document private (a restricted document never reaches the public), on every version. A lock
+    // changes nothing about who reads it, so its visibility stays.
     const type = this.app.schemas.get(ctx.project.id).get(doc._type)
     const versions = [this.app.store.load(ctx.ds).get(`drafts.${base}`), this.app.store.load(ctx.ds).get(base)].filter((d): d is Doc => !!d)
-    const makePrivate = restricting && type?.perDocumentVisibility === true && versions.some((d) => (d as { _visibility?: unknown })._visibility !== 'private')
+    const makePrivate = hiding && type?.perDocumentVisibility === true && versions.some((d) => (d as { _visibility?: unknown })._visibility !== 'private')
     // A dry run checks the visibility change now; a real one makes it in the transaction that writes the rows (below), so
     // no reader ever sees the document private but not yet restricted (the activity of that write included).
     if (makePrivate && dryRun) this.app.content.actions(ctx, [{ actionType: 'setVisibility', id: base, visibility: 'private' }], { dryRun })
     const priv = privacyOf(this.app.schemas.get(ctx.project.id))
-    if (restricting && !makePrivate && versions.some((d) => !isPrivateDoc(d, priv))) throw new SepareError(422, 'sharing_not_available', `${base} is public and its type has no per-document visibility`, { details: { id: base }, hint: 'Make the type private, or turn on per-document visibility (perDocumentVisibility: true)' })
+    if (hiding && !makePrivate && versions.some((d) => !isPrivateDoc(d, priv))) throw new SepareError(422, 'sharing_not_available', `${base} is public and its type has no per-document visibility`, { details: { id: base }, hint: 'Make the type private, or turn on per-document visibility (perDocumentVisibility: true). Or lock it instead (generalAccess: "view"): everyone reads it, only the list edits it' })
     const before = own ? [...own.people] : []
-    const changed = restricting || opening || JSON.stringify([...next].sort()) !== JSON.stringify(before.sort())
+    const changed = creating || opening || generalChanged || JSON.stringify([...next].sort()) !== JSON.stringify(before.sort())
+    // Unlocking gives editing back to everyone whose role edits the type: say who (the Studio's confirmation, dry runs).
+    const editBack = opening && own && own.general !== 'none' ? this.#editBack(ctx, doc._type, own) : undefined
     if (!dryRun && changed) {
       const db = this.app.admin.db
       const now = nowIso()
@@ -293,38 +332,56 @@ export class SharingService {
           stmt(db, 'DELETE FROM restricted_documents WHERE dataset_id = ? AND doc_id = ?').run(ctx.ds.id, base)
           return
         }
-        if (restricting) stmt(db, 'INSERT INTO restricted_documents (project_id, dataset_id, doc_id, restricted_by, created_at) VALUES (?,?,?,?,?) ON CONFLICT (dataset_id, doc_id) DO NOTHING').run(ctx.project.id, ctx.ds.id, base, by, now)
+        if (creating) stmt(db, 'INSERT INTO restricted_documents (project_id, dataset_id, doc_id, restricted_by, created_at, general_access) VALUES (?,?,?,?,?,?) ON CONFLICT (dataset_id, doc_id) DO NOTHING').run(ctx.project.id, ctx.ds.id, base, by, now, nextGeneral)
+        if (generalChanged) stmt(db, 'UPDATE restricted_documents SET general_access = ? WHERE dataset_id = ? AND doc_id = ?').run(nextGeneral, ctx.ds.id, base)
         stmt(db, 'DELETE FROM document_access WHERE dataset_id = ? AND doc_id = ?').run(ctx.ds.id, base)
         for (const [u, lv] of next) stmt(db, 'INSERT INTO document_access (project_id, dataset_id, doc_id, user_id, level, added_by, created_at) VALUES (?,?,?,?,?,?,?)').run(ctx.project.id, ctx.ds.id, base, u, lv, by, now)
       }
       if (makePrivate) this.app.content.actions(ctx, [{ actionType: 'setVisibility', id: base, visibility: 'private' }], { inTransaction: tx })
       else runTx(db, tx)
       const ref = documentRef(this.app, ctx, base)
-      const action = restricting ? 'document_access.restricted' : opening ? 'document_access.opened' : 'document_access.updated'
-      this.app.activity.record({ action, projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: { type: 'document', id: base, label: ref.label }, docType: ref.type,
-        summary: `${restricting ? 'Restricted' : opening ? 'Opened to every member' : 'Changed who has access to'} ${docName(ref.label, base)}`,
-        details: { documentId: base, people: opening ? 0 : next.size, added: add.map((p) => this.#userId(p.user)), removed: remove.map((u) => this.#userId(u)) } })
+      const wasLock = !!own && own.general !== 'none'
+      const action = creating ? (nextGeneral === 'none' ? 'document_access.restricted' : 'document_access.locked')
+        : opening ? (wasLock ? 'document_access.unlocked' : 'document_access.opened') : 'document_access.updated'
+      const name = docName(ref.label, base)
+      const summary = { 'document_access.restricted': `Restricted ${name}`, 'document_access.locked': `Locked ${name}`, 'document_access.unlocked': `Unlocked ${name}`,
+        'document_access.opened': `Opened ${name} to every member`, 'document_access.updated': `Changed who has access to ${name}` }[action]
+      this.app.activity.record({ action, projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: { type: 'document', id: base, label: ref.label }, docType: ref.type, summary,
+        details: { documentId: base, people: opening ? 0 : next.size, ...(opening ? {} : { generalAccess: nameOf(nextGeneral) }), added: add.map((p) => this.#userId(p.user)), removed: remove.map((u) => this.#userId(u)) } })
     }
+    const extra = { ...(makePrivate ? { visibility: 'private' as const } : {}), ...(editBack ? { editBack } : {}) }
     if (dryRun) {
       const people = opening ? [] : [...next].map(([u, lv]) => this.#person(u, lv, true))
-      return { ...this.describe(ctx, base), restricted: !opening && (restricting || !!own || lists.length > 0), own: !opening && (restricting || !!own), people, dryRun, changed, ...(makePrivate ? { visibility: 'private' as const } : {}) }
+      const listed = !opening && (creating || !!own)
+      const nextLists = listed ? [{ id: base, general: nextGeneral, people: next }] : opening ? [] : lists
+      return { ...this.describe(ctx, base), restricted: hidesReads(nextLists), locked: isLock(nextLists), generalAccess: nextLists.length ? nameOf(generalOf(nextLists)) : null, own: listed, people, dryRun, changed, ...extra }
     }
-    return { ...this.describe(ctx, base), dryRun, changed, ...(makePrivate ? { visibility: 'private' as const } : {}) }
+    return { ...this.describe(ctx, base), dryRun, changed, ...extra }
+  }
+
+  /** TES-852: the people who edit a document again when its lock goes: members whose role writes the type, below edit on the list now. */
+  #editBack(ctx: Ctx, type: string, list: AccessList): EditBack {
+    const people = mentionable(this.app, ctx.project, ctx.access, (u) => {
+      if (u.status === 'disabled' || atLeast(list.people.get(u.id), 'edit')) return false
+      const a = this.app.identity.access({ kind: 'user', user: u }, ctx.project.id)
+      return !seesAllRestricted(a) && can(a, 'content:write', ctx.ds.name, type)
+    })
+    return { count: people.length, names: people.slice(0, 5).map((p) => p.name) }
   }
 
   /**
-   * Dataset copy and promote (security review B2): the restricted documents that move to `dst` stay restricted there,
-   * to the same people. `ids` null: a copy of the whole dataset, so the rows are copied as they are (pages below keep
-   * inheriting). With ids (a promotion): each moving document restricted in `src` gets its list in `dst`; one that only
+   * Dataset copy and promote (security review B2): the restricted and locked documents that move to `dst` keep their
+   * lists there. `ids` null: a copy of the whole dataset, so the rows are copied as they are (pages below keep
+   * inheriting). With ids (a promotion): each moving document with a list in `src` gets its list in `dst`; one that only
    * inherits gets its own list with the people it inherits (the target's tree may not hold the page it inherits from).
-   * A document restricted in `dst` only stays restricted. Call it before the documents move (no window where they are
-   * open), inside the caller's transaction when there is one. Answers how many documents keep their people.
+   * A document with a list in `dst` only keeps it. Call it before the documents move (no window where they are open),
+   * inside the caller's transaction when there is one. Answers how many documents keep their lists.
    */
   carry(src: Dataset, dst: Dataset | null, ids: Iterable<string> | null, opts: { dryRun?: boolean } = {}): number {
     const rows = this.rows(src)
     if (!rows.size) return 0
-    const lists = new Map<string, Map<string, AccessLevel>>()
-    if (!ids) for (const [id, l] of rows) lists.set(id, new Map(l.people))
+    const lists = new Map<string, { general: GeneralAccess; people: Map<string, AccessLevel> }>()
+    if (!ids) for (const [id, l] of rows) lists.set(id, { general: l.general, people: new Map(l.people) })
     else {
       const map = this.restricted(src)
       for (const id of new Set([...ids].map((x) => baseOf(x)))) {
@@ -334,15 +391,15 @@ export class SharingService {
         const people = new Map<string, AccessLevel>()
         if (own) for (const [u, lv] of own.people) people.set(u, lv)
         else for (const l of held) for (const u of l.people.keys()) { const lv = levelIn(held, u); if (lv) people.set(u, lv) }
-        lists.set(id, people)
+        lists.set(id, { general: own ? own.general : generalOf(held), people })
       }
     }
     if (opts.dryRun || !dst || !lists.size) return lists.size
     const db = this.app.admin.db
     const now = nowIso()
     runTx(db, () => {
-      for (const [id, people] of lists) {
-        stmt(db, 'INSERT INTO restricted_documents (project_id, dataset_id, doc_id, restricted_by, created_at) VALUES (?,?,?,?,?) ON CONFLICT (dataset_id, doc_id) DO NOTHING').run(dst.projectId, dst.id, id, 'system', now)
+      for (const [id, { general, people }] of lists) {
+        stmt(db, 'INSERT INTO restricted_documents (project_id, dataset_id, doc_id, restricted_by, created_at, general_access) VALUES (?,?,?,?,?,?) ON CONFLICT (dataset_id, doc_id) DO UPDATE SET general_access = excluded.general_access').run(dst.projectId, dst.id, id, 'system', now, general)
         stmt(db, 'DELETE FROM document_access WHERE dataset_id = ? AND doc_id = ?').run(dst.id, id)
         for (const [u, lv] of people) stmt(db, 'INSERT INTO document_access (project_id, dataset_id, doc_id, user_id, level, added_by, created_at) VALUES (?,?,?,?,?,?,?)').run(dst.projectId, dst.id, id, u, lv, 'system', now)
       }
@@ -370,7 +427,7 @@ export class SharingService {
 
   /**
    * A schema change may not open restricted documents: their type must stay private-capable (private, or with
-   * per-document visibility), and a page tree whose pages inherit a restriction must stay a page tree.
+   * per-document visibility), and a page tree whose pages inherit a restriction or a lock must stay a page tree.
    */
   guardSchema(projectId: string, next: SchemaIndex): void {
     if (!this.any(projectId)) return
@@ -384,25 +441,78 @@ export class SharingService {
         const type = (raw.get(`drafts.${id}`) ?? raw.get(id))?._type ?? this.app.store.trashItem(ds, id)?.type
         if (!type) continue
         const inherited = !rows.has(id) || lists.some((l) => l.id !== id)
-        if (!can.has(type) || (inherited && !isTreeDef(next.get(type)))) bad.set(type, (bad.get(type) ?? 0) + 1)
+        if ((hidesReads(lists) && !can.has(type)) || (inherited && !isTreeDef(next.get(type)))) bad.set(type, (bad.get(type) ?? 0) + 1)
       }
     }
     if (!bad.size) return
     const list = [...bad].map(([t, n]) => `${t} (${n})`).join(', ')
-    throw new SepareError(409, 'restricted_documents_in_type', `The change would open restricted documents: ${list}`, {
+    throw new SepareError(409, 'restricted_documents_in_type', `The change would open restricted or locked documents: ${list}`, {
       details: { types: Object.fromEntries(bad) },
-      hint: 'Keep these types private-capable (visibility "private" or perDocumentVisibility) and their page trees, or open the restricted documents first: PATCH /p/<project>/v1/access/<dataset>/<id> { "restricted": false } (MCP unshare_document)',
+      hint: 'Keep these types private-capable (visibility "private" or perDocumentVisibility) and their page trees, or open or unlock the documents first: PATCH /p/<project>/v1/access/<dataset>/<id> { "restricted": false } (MCP unshare_document)',
     })
   }
 
-  #available(ctx: Ctx, doc: Doc): { ok: true } | { ok: false; reason: string } {
+  /** May the document have a list at all (restricted or locked)? */
+  #usable(ctx: Ctx, doc: Doc): { ok: true } | { ok: false; reason: string } {
     if (ASSET_TYPES.has(doc._type) || doc._type.startsWith('separe.')) return { ok: false, reason: 'Files follow the documents that use them' }
     if (isNoteType(doc._type)) return { ok: false, reason: 'Notes have their own sharing (personal or shared)' }
     if (isTemplate(doc)) return { ok: false, reason: 'Templates are for everyone who creates documents' }
     // Security review S1: Submissions (the list, CSV and the inbox) read a form's submissions by type, not one by one.
     if (this.app.schemas.get(ctx.project.id).get(doc._type)?.form) return { ok: false, reason: 'Form submissions follow the access of their form (Submissions)' }
+    return { ok: true }
+  }
+
+  /** May the document be restricted (it must be able to be private)? A lock needs nothing of the kind. */
+  #privateCapable(ctx: Ctx, doc: Doc): { ok: true } | { ok: false; reason: string } {
     if (!privacyOf(this.app.schemas.get(ctx.project.id)).any.has(doc._type)) return { ok: false, reason: `"${doc._type}" documents are always public: the type is not private and has no per-document visibility` }
     return { ok: true }
+  }
+
+  /**
+   * TES-852: why the caller may not act on a document at `need` (comment or edit), or null when they may: 404 when they
+   * may not read it, 403 document_locked on a locked document, 403 document_view_only on a restricted one. For paths
+   * outside the write pipeline (releases, schedules, comments); the pipeline asks checkWrite.
+   */
+  refusal(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, doc: Doc, need: 'comment' | 'edit'): SepareError | null {
+    if (seesAllRestricted(ctx.access) || !this.any(ctx.project.id)) return null
+    const lists = this.listsOf(ctx.ds, doc)
+    const level = levelIn(lists, personOf(ctx.access))
+    if (atLeast(level, need)) return null
+    const id = baseOf(doc._id)
+    if (!level) return documentNotFound(id)
+    if (isLock(lists)) return documentLocked(id, level, lists, false, need)
+    if (need === 'comment') return new SepareError(403, 'document_view_only', `You may read ${id} but not comment on it`, { details: { documentId: id, id, level },
+      hint: 'Someone with full access to the document can give you the comment level (GET …/access/<dataset>/<id> lists them)' })
+    return viewOnly(id, level)
+  }
+
+  /**
+   * TES-852: the scheduler publishes what a person scheduled. When a schedule or a scheduled release runs, the person
+   * (or token) who made it must still be allowed to edit each restricted or locked document it changes; else it fails
+   * with their refusal, as their own publish would.
+   */
+  assertScheduled(ctx: Ctx, ids: Iterable<string>, by: string | null | undefined): void {
+    if (!this.any(ctx.project.id)) return
+    const raw = this.app.store.load(ctx.ds)
+    let who: Access | null | undefined
+    for (const id of ids) {
+      const base = baseOf(id)
+      const doc = raw.get(`drafts.${base}`) ?? raw.get(base)
+      if (!doc || !this.listsOf(ctx.ds, doc).length) continue
+      who ??= this.#accessOf(ctx.project.id, by)
+      const as: Access = who ?? { principal: { kind: 'anonymous' }, projectId: ctx.project.id, perms: new Set(), datasets: null, types: ctx.access.types, author: by ?? 'anonymous' }
+      const no = this.refusal({ ...ctx, access: as }, doc, 'edit')
+      if (no) throw no
+    }
+  }
+
+  /** The access of the person or token an author id names (who made a schedule), or null when it is gone or disabled. */
+  #accessOf(projectId: string, author: string | null | undefined): Access | null {
+    if (!author) return null
+    const u = this.app.admin.userById(author)
+    if (u) return u.status === 'disabled' ? null : this.app.identity.access({ kind: 'user', user: u }, projectId)
+    const t = this.app.admin.tokens(projectId).find((x) => x.id === author)
+    return t ? this.app.identity.access({ kind: 'token', token: t, via: 'api' } as Principal, projectId) : null
   }
 
   #userId(ref: string): string {
@@ -422,14 +532,16 @@ export class SharingService {
    */
   candidates(ctx: Ctx, id: string, q = ''): { people: { id: string; name: string; email?: string }[] } {
     const info = this.describe(ctx, id)
-    if (!info.canManage && !info.canRestrict) throw sharingForbidden(info.id)
+    if (!info.canManage && !info.canRestrict && !info.canLock) throw sharingForbidden(info.id)
+    // TES-852: a locked document is read by everyone who reads its type; a restricted one needs its private content.
+    const reads = info.locked ? 'any' : 'private'
     const on = new Set(info.people.map((p) => p.userId))
     const words = q.trim().toLowerCase()
     const people = mentionable(this.app, ctx.project, ctx.access, (u) => {
       if (on.has(u.id) || u.status === 'disabled') return false
       const a = this.app.identity.access({ kind: 'user', user: u }, ctx.project.id)
       // Project admins always open it: they are not offered.
-      return !seesAllRestricted(a) && can(a, 'content:read', ctx.ds.name) && this.app.content.canReadType({ ...ctx, access: a }, info.type, 'private')
+      return !seesAllRestricted(a) && can(a, 'content:read', ctx.ds.name) && this.app.content.canReadType({ ...ctx, access: a }, info.type, reads)
     }).filter((p) => !words || `${p.name} ${p.email ?? ''}`.toLowerCase().includes(words))
     return { people: people.slice(0, 50) }
   }
@@ -463,22 +575,45 @@ export class SharingService {
 const EMPTY = new Map<string, AccessList[]>()
 
 export interface AccessPerson { userId: string; name: string; email?: string; level: AccessLevel }
+/** TES-852: who edits a document again when it is unlocked (up to five names). */
+export interface EditBack { count: number; names: string[] }
+export interface ListedDocument { id: string; type: string; own: boolean; inheritedFrom: string | null; level: AccessLevel; restricted: boolean; locked: boolean; generalAccess: GeneralAccessName; canEdit: boolean }
 export interface AccessInfo {
   id: string; type: string
   /** The document is shared with chosen people only (its own list, or one it inherits from a page above it). */
   restricted: boolean
+  /** TES-852: everyone reads it by their role, only its people with edit or full (and project admins) change it. */
+  locked: boolean
+  /** TES-852: what everyone not on its list may do: 'restricted' (nothing), 'view', 'comment'; null without a list. */
+  generalAccess: GeneralAccessName | null
   /** The list is the document's own (false: inherited from `inheritedFrom`, or not restricted). */
   own: boolean
   inheritedFrom: string | null
   people: AccessPerson[]
-  /** The caller's level ('full' for project admins and documents that are not restricted). */
+  /** The caller's level ('full' for project admins and documents without a list). */
   level: AccessLevel
+  /** The level allows changing it (the role decides the rest). */
+  canEdit: boolean
   admins: string
   canManage: boolean
   canRestrict: boolean
+  /** TES-852: may the caller lock it (give it a list with general access view or comment)? */
+  canLock: boolean
   unavailable?: string
+  /** Why it cannot be restricted (it can still be locked). */
+  restrictUnavailable?: string
 }
-export interface AccessInput { restricted?: unknown; add?: unknown; remove?: unknown; dryRun?: unknown }
+export interface AccessInput { restricted?: unknown; generalAccess?: unknown; add?: unknown; remove?: unknown; dryRun?: unknown }
+
+/** The general access of a set of lists: 'none' when one restricts, else the lowest of their locks. */
+export const generalOf = (lists: readonly AccessList[]): GeneralAccess => (hidesReads(lists) ? 'none' : lists.some((l) => l.general === 'view') ? 'view' : 'comment')
+
+function parseGeneral(v: unknown): GeneralAccess | undefined {
+  if (v === undefined || v === null) return undefined
+  if (v === 'restricted' || v === 'none') return 'none'
+  if (v === 'view' || v === 'comment') return v
+  throw new SepareError(400, 'invalid_general_access', `Unknown general access ${JSON.stringify(v)}`, { hint: 'generalAccess: "restricted" (only the list opens it), "view" or "comment" (everyone reads it, only the list edits it: a lock)' })
+}
 
 function parsePeople(v: unknown): { user: string; level: AccessLevel }[] {
   if (v === undefined || v === null) return []
@@ -503,6 +638,17 @@ function parseRemove(v: unknown): string[] {
 export function viewOnly(id: string, level: AccessLevel) {
   return new SepareError(403, 'document_view_only', `You can ${level === 'comment' ? 'view and comment on' : 'view'} ${id}, not edit it`, { details: { id, level },
     hint: 'This document is shared with you at the ' + level + ' level. Ask someone with full access to raise it to edit (Share in the editor, or share_document)' })
+}
+
+/**
+ * TES-852: 403 document_locked: the caller reads a locked document (or would put a page inside a locked section) but
+ * may not change it (`need` edit), or may not comment on it (`need` comment, general access view).
+ */
+export function documentLocked(id: string, level: AccessLevel, lists: readonly AccessList[], section = false, need: 'edit' | 'comment' = 'edit') {
+  const from = lists.find((l) => l.id !== id)?.id ?? null
+  const message = section ? `${id} would be inside a locked section you cannot edit` : need === 'comment' ? `${id} is locked: you can view it, not comment on it` : `${id} is locked: you can ${level === 'comment' ? 'view and comment on' : 'view'} it, not change it`
+  return new SepareError(403, 'document_locked', message, { details: { id, level, ...(from ? { lockedBy: from } : {}) },
+    hint: `Only the people on its Share list with Can edit or Full access, and project admins, change it${from ? ` (the lock is on ${from})` : ''}. Ask someone with full access to it or a project admin to give you Can edit (Share in the editor, or share_document), or to unlock it. A token without a person never edits a locked document: use the agent credential of a person who may` })
 }
 
 /** 403: changing who may read a restricted document needs `full` on it. */

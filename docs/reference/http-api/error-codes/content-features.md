@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Error codes: taxonomies, the calendar, corrections, feeds, templates, preview links, document access and knowledge
@@ -106,16 +106,18 @@ The public page answers with HTML, not with these codes ([GET `/preview/:token`]
 [Document access](../documents.md#document-access) lists the routes. A restricted document you are not on the list of answers `404 not_found` everywhere, as if it did not exist.
 
 - **`400 invalid_access_level`**: a level other than `view`, `comment`, `edit` or `full`.
+- **`400 invalid_general_access`**: a `generalAccess` other than `restricted`, `view` or `comment`.
 - **`403 sharing_forbidden`**: a change to who has access without full access, restricting without `content:publish` on the type, or a preview link to a restricted document. `details.required` is the level needed.
-- **`403 sharing_needs_person`**: a project token without a person tried to restrict a document. It could not read the document afterwards.
+- **`403 sharing_needs_person`**: a project token without a person tried to restrict or lock a document. It could not read or edit the document afterwards.
 - **`403 document_view_only`**: a write (an edit, a publish, a comment) above your level on the document. `details.level` is your level.
+- **`403 document_locked`**: a write to a locked document, or a page below one, by someone who may not edit it: an edit, a publish, an unpublish, a delete, a restore, a release version, a schedule, an import, a comment when its general access is `view`. A new page or a move into a locked section too. `details.level` is your level, `details.lockedBy` the page above that holds the lock. Ask someone with full access or a project admin for **Can edit**. A token without a person never edits a locked document.
 - **`403 restricted_section`**: a move or a new page would put a page in a restricted section you cannot edit. Taking a page out of a section without full access is `sharing_forbidden`.
 - **`404 user_not_found`**: no account with that email.
 - **`409 not_restricted`**: a removal on a document without its own list. `details.inheritedFrom` names the page it inherits from.
 - **`409 sharing_last_full`**: the change would leave nobody with full access. Project admins may do it.
 - **`409 restricted_document_public`**: a write that would make a restricted document public. Open it first.
-- **`409 restricted_documents_in_type`**: a schema change that would open restricted documents: the type becomes always public, or it loses its page tree while pages inherit a restriction. `details.types` counts them per type.
-- **`422 sharing_not_available`**: the document cannot be restricted: its type is always public, or it is a file, a note, a template or a form submission.
+- **`409 restricted_documents_in_type`**: a schema change that would open restricted or locked documents: the type of a restricted document becomes always public, or the type loses its page tree while pages inherit a restriction or a lock. `details.types` counts them per type.
+- **`422 sharing_not_available`**: the document cannot be restricted (its type is always public), or it cannot have a list at all (a file, a note, a template or a form submission). A document of an always-public type can be locked.
 - **`422 not_a_member`**: the person is not a member who reads the dataset and the document's type.
 
 ## Knowledge error codes

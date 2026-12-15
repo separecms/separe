@@ -4,6 +4,7 @@
 //  - Publishing writes every version in one transaction through ContentService (validation, reference integrity,
 //    history, webhooks, cache invalidation); scheduled releases publish from the in-process scheduler.
 //  - Single documents can be scheduled to publish or unpublish without a release (document_schedules).
+import { SCHEDULER_AUTHOR } from '../sharing/model.ts'
 import { assertNotAiDestroy } from '../ai/runtime/scope.ts' // TES-551 (security review)
 import { randomUUID } from 'node:crypto'
 import type { App } from '../server/context.ts'
@@ -46,7 +47,7 @@ const TYPES: ReleaseType[] = ['asap', 'scheduled', 'undecided']
 /** Ids that would shadow the static routes under /releases/:dataset/…. */
 const RESERVED = new Set(['membership', 'documents', 'schedules'])
 const OPEN: ReleaseState[] = ['active', 'scheduled']
-const SCHEDULER = 'system:scheduler'
+const SCHEDULER = SCHEDULER_AUTHOR // TES-852: the sharing rule knows it (src/sharing/model.ts)
 
 /** TES-770: the longest stored summary (characters). */
 export const MAX_SUMMARY_CHARS = 8000
@@ -249,6 +250,16 @@ class ReleaseService {
       throw new SepareError(403, 'type_not_allowed', `The release contains ${outside.length} document(s) outside your type scope`, {
         details: { documents: outside.length }, hint: 'Ask someone whose role covers every document type in the release',
       })
+    }
+  }
+
+  /** TES-852: every document of the release that is restricted or locked must be editable by the caller. */
+  #assertEditable(ctx: Ctx, versions: ReleaseVersion[]) {
+    const raw = this.app.store.load(ctx.ds)
+    for (const v of versions) {
+      const d = raw.get(`drafts.${v.documentId}`) ?? raw.get(v.documentId)
+      const no = d && this.app.sharing.refusal(ctx, d, 'edit')
+      if (no) throw no
     }
   }
 
@@ -515,6 +526,9 @@ class ReleaseService {
     const pub = raw.get(docId)
     const draft = raw.get(`drafts.${docId}`)
     for (const d of [pub, draft]) if (d && (!this.app.content.canRead(ctx, d))) throw documentNotFound(docId)
+    // TES-852: a version of a restricted or locked document only from someone who may edit it (dry runs too).
+    const current = draft ?? pub
+    if (current) { const no = this.app.sharing.refusal(ctx, current, 'edit'); if (no) throw no }
     const existing = versions ? versions.get(docId) : this.store.version(ctx.ds.id, id, docId)
     if (input.ifRevisionID && existing && existing.rev !== input.ifRevisionID) {
       throw new SepareError(409, 'revision_mismatch', `The version of ${docId} changed (rev ${existing.rev})`, { details: { current: existing.rev, expected: input.ifRevisionID }, hint: 'Someone else changed the version meanwhile: read it again (get_release with documentId), apply your change to it and send it with the new rev (details.current)' })
@@ -659,6 +673,8 @@ class ReleaseService {
     let result
     try {
       this.#assertNoEmbargo(ctx, versions) // TES-559: every embargoed document named at once (the write refuses the first anyway)
+      // TES-852: the scheduler publishes a restricted or locked document only while who scheduled the release may edit it.
+      if (opts.scheduled) this.app.sharing.assertScheduled(ctx, versions.map((v) => v.documentId), r.scheduledBy ?? r.createdBy)
       // TES-482 (N3): a scheduled publish notifies the people it newly mentions in the name of who scheduled it.
       result = this.app.content.publishVersions(ctx, this.#items(versions), { transactionId: txId, inTransaction: finish, ...(opts.scheduled ? { mentionsBy: r.scheduledBy ?? r.createdBy } : {}) })
       if (!result.transactionId) this.store.transaction(finish) // every version was an unpublish of an offline document
@@ -695,6 +711,7 @@ class ReleaseService {
     if (Date.parse(publishAt) <= Date.now()) throw new SepareError(422, 'publish_at_in_past', `publishAt ${publishAt} is in the past`, { hint: 'Pick a future time, or publish it now (sanity.action.release.publish)' })
     const versions = this.store.versions(ctx.ds.id, id)
     this.#assertScope(ctx, versions, 'content:publish') // WS-Y (Y-09): the scheduler publishes with full rights later
+    this.#assertEditable(ctx, versions) // TES-852: and checks the lock again against who scheduled it
     this.#assertNoEmbargo(ctx, versions, publishAt) // TES-559: not before an embargo (checked again when it runs)
     const report = this.#check(ctx, r, versions, publishAt)
     if (!report.valid) {
@@ -855,6 +872,8 @@ class ReleaseService {
     const doc = draft ?? pub
     if (!doc || !this.app.content.canRead(ctx, doc) || (pub && !this.app.content.canRead(ctx, pub))) throw documentNotFound(docId)
     if (!can(ctx.access, 'content:publish', ctx.ds.name, doc._type)) throw new SepareError(403, 'type_not_allowed', `You may not publish "${doc._type}" documents`)
+    const locked = this.app.sharing.refusal(ctx, doc, 'edit') // TES-852: a restricted or locked document by who may edit it
+    if (locked) throw locked
     assertTypesUnlocked(this.app, ctx.project.id, [doc._type]) // TES-684: a locked type's documents are not scheduled
     if (!schedulingEnabled(this.app.schemas.get(ctx.project.id).get(doc._type))) { // 0.29: options.schedule false
       throw new SepareError(422, 'scheduling_disabled', `"${doc._type}" documents cannot be scheduled (the type sets options.schedule to false)`,
@@ -940,6 +959,8 @@ class ReleaseService {
     const d = draft ?? pub
     if (!d || !this.#readableDoc(ctx, d) || (pub && !this.#readableDoc(ctx, pub))) throw missing()
     if (!can(ctx.access, 'content:publish', ctx.ds.name, d._type)) throw new SepareError(403, 'type_not_allowed', `You may not publish "${d._type}" documents`)
+    const locked = this.app.sharing.refusal(ctx, d, 'edit') // TES-852
+    if (locked) throw locked
     if (s.state !== 'scheduled' && s.state !== 'failed') throw new SepareError(409, 'schedule_state', `Schedule ${scheduleId} is ${s.state}`, { hint: 'Only pending and failed schedules can move; make a new one with schedule_document' })
     if (!schedulingEnabled(this.app.schemas.get(ctx.project.id).get(d._type))) {
       throw new SepareError(422, 'scheduling_disabled', `"${d._type}" documents cannot be scheduled (the type sets options.schedule to false)`, { details: { type: d._type }, hint: 'Cancel the schedule, or let an admin remove options.schedule from the type' })
@@ -996,6 +1017,7 @@ class ReleaseService {
     const txId = newTxId()
     let claimed = false
     try {
+      this.app.sharing.assertScheduled(ctx, [s.documentId], s.createdBy) // TES-852: who scheduled it may still edit it
       const w = this.app.content.actions(ctx, [{ actionType: s.action, id: s.documentId }], {
         mentionsBy: s.createdBy, // TES-482 (N3): new mentions are notified in the name of who scheduled it
         transactionId: txId,
