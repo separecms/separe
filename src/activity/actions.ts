@@ -179,6 +179,9 @@ const SUMMARIES = {
   'ai.run_started': (d, l) => `Started ${l && l !== 'AI run' ? `the AI agent ${quote(l)}` : 'an AI agent run'}${d.dryRun ? ' (dry run)' : ''}`,
   'ai.run_finished': (d) => `An AI agent run ended${str(d.status) ? ` (${String(d.status).replace(/_/g, ' ')})` : ''}`,
   'ai.run_cancelled': () => 'Cancelled an AI agent run',
+  'ai.run_paused': () => 'Paused an AI agent run', // TES-844
+  'ai.run_resumed': () => 'Resumed a paused AI agent run', // TES-844
+  'ai.run_taken_over': (d) => `Took over an AI agent run${num(d.drafts) ? ` (${d.drafts} ${d.drafts === 1 ? 'draft' : 'drafts'} to finish)` : ''}`, // TES-844
   'ai.run_reverted': (d) => `Reverted ${num(d.step) !== null ? `step ${d.step} of ` : 'the changes of '}an AI agent run`,
   'ai.run_replayed': (d, l) => `Replayed a run of ${l ? `the AI agent ${quote(l)}` : 'an AI agent'}${str(d.mode) ? ` (${String(d.mode).replace(/_/g, ' ')})` : ''}`, // TES-772
   'ai.agent.escalated': (d, l) => `${l ? `The AI agent ${quote(l)}` : 'An AI agent'} asked a person${str(d.reason) ? `: ${String(d.reason)}` : ''}`, // TES-773
@@ -188,7 +191,7 @@ const SUMMARIES = {
   'ai.agent_template_updated': (_d, l) => `Changed the AI agent template ${l ? quote(l) : ''}`.trim(),
   'ai.agent_template_deleted': (_d, l) => `Deleted the AI agent template ${l ? quote(l) : ''}`.trim(),
   'ai.recipe_installed': (d, l) => `Installed the workflow recipe ${l ? quote(l) : ''}${Array.isArray(d.created) && d.created.length ? ` (${d.created.length} new agents)` : ''}`.replace(/\s+/g, ' ').trim(),
-  'ai.agent_template_copied': (d, l) => `Added the AI agent ${l ? quote(l) : ''} from the organization template ${str(d.template) ? quote(String(d.template)) : ''}`.replace(/\s+/g, ' ').trim(),
+  'ai.agent_template_copied': (d, l) => `Added the AI agent ${l ? quote(l) : ''} from the ${d.builtIn ? 'built-in' : 'organization'} template ${str(d.template) ? quote(String(d.template)) : ''}`.replace(/\s+/g, ' ').trim(), // TES-844: builtIn
   // TES-773: standing goals of agents (the label is the goal's title).
   ...family('ai', { goal_created: 'Added', goal_updated: 'Changed', goal_deleted: 'Deleted' }, (_d, l) => the('standing goal', l)),
   'ai.goal_checked': (d, l) => `Checked ${the('standing goal', l)}${num(d.missing) !== null ? `: ${count(d.missing, 'document')} miss it` : ''}`,

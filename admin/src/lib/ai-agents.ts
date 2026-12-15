@@ -2,7 +2,7 @@
 // server: src/server/routes/ai-agents.ts, internal/PLAN-0.86.md "Interface"). The built-in agents (assistant, actions)
 // keep their small client in lib/instructions.ts (agentsApi); this one has the full shapes:
 //   agents   GET|POST /v1/projects/:pid/ai/agents, GET|PUT|DELETE …/:id (PUT { enabled } is the switch; dryRun on writes)
-//   runs     GET|POST /v1/projects/:pid/ai/runs, GET …/:id, POST …/:id/cancel, POST …/:id/revert { dryRun, confirm }
+//   runs     GET|POST /v1/projects/:pid/ai/runs, GET …/:id, POST …/:id/cancel|pause|resume|take-over, POST …/:id/revert { dryRun, confirm }
 //   events   GET /v1/projects/:pid/ai/runs/:id/events (SSE: welcome, step, run, end; TES-551 M3: the pages stop polling)
 //   pause    GET|PUT /v1/instance/ai/agents/pause, /v1/organizations/:oid/ai/agents/pause, /v1/projects/:pid/ai/agents/pause
 //   templates (TES-551 M6) GET|POST /v1/organizations/:oid/ai/agent-templates, GET|PUT|DELETE …/:id; GET /v1/projects/:pid/ai/agent-templates,
@@ -97,6 +97,14 @@ export function coversAction(e: string, entry: string): boolean {
   if (e.startsWith('writes:')) return coversAction(e.slice(7), entry)
   return e === entry || entry.startsWith(`${e}.`)
 }
+/**
+ * TES-844: the trust entries the ask-first list overrides (src/ai/autonomy.ts trustOverride): an ask-first entry covers
+ * them, so they never decide, and the server refuses them (409 ai_trust_overridden). "propose" at autonomy Suggest stays.
+ * The editor drops them when it saves, as its rows show them locked.
+ */
+export function withoutOverriddenTrust(autonomy: Autonomy, requireApproval: readonly string[], trust: Readonly<Record<string, TrustLevel>>): Record<string, TrustLevel> {
+  return Object.fromEntries(Object.entries(trust).filter(([k, v]) => (autonomy === 'suggest' && v === 'propose') || !requireApproval.some((e) => coversAction(e, k))))
+}
 /** The trust level that applies to an action: its own entry, else the longest entry that covers it (trustOf). */
 function trustFor(trust: EffectInput['trust'], entry: string): TrustLevel | null {
   if (!trust) return null
@@ -120,7 +128,9 @@ export type RunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed
 export type RunTrigger = 'studio' | 'mcp' | 'api' | 'automation' | 'schedule'
 export interface RunListItem {
   id: string; projectId: string; dataset: string | null; agentId: string | null; agent: { id: string; slug: string; name: string; kind: AgentKind } | null
-  trigger: RunTrigger; starter: string; status: RunStatus; waiting: { kind: string; id: string } | null; tainted: boolean
+  trigger: RunTrigger; starter: string; status: RunStatus
+  /** What a waiting run waits for; TES-844: `paused` by a person (`by`, `at`); on a running run, a pause it takes after its step. */
+  waiting: { kind: string; id: string; by?: string; at?: string } | null; tainted: boolean
   steps: number; toolCalls: number; tokensIn: number; tokensOut: number; tokensCached: number; costUsd: number; budgetUsd: number | null; reservedUsd: number
   writes: number; activeMs: number; dryRun: boolean; attempts: number; error: { code: string; message: string; hint?: string } | null
   createdAt: string; startedAt: string | null; finishedAt: string | null; background: boolean; automationRunId?: string | null; threadId?: string | null
@@ -157,7 +167,16 @@ export interface RunReport extends RunReportLine {
   waiting: { proposals: number; approvals: number; runs: number; items: { kind: 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; dataset?: string; title?: string | null; taskId?: string; /** TES-839: a call the assistant held in a chat, decided on its card there */ conversationId?: string }[] }
   failed: { run: { code: string; message: string } | null; steps: number; runs: number; items: { kind: 'step' | 'run'; id: string; label: string; error: string | null }[] }
 }
-export interface RunResult { answer?: string; proposals?: string[]; writes?: number; toolCalls?: number; model?: string | null; delegations?: { runId: string; agentId: string | null; status: RunStatus; costUsd: number }[]; treeCostUsd?: number }
+export interface RunResult { answer?: string; proposals?: string[]; writes?: number; toolCalls?: number; model?: string | null; delegations?: { runId: string; agentId: string | null; status: RunStatus; costUsd: number }[]; treeCostUsd?: number
+  /** TES-844: a run a person took over: what is now theirs. */
+  handover?: RunHandover }
+/** TES-844: what a person who took over a run continues with: the drafts it wrote, its proposals in Tasks, the calls it held or planned. */
+export interface RunHandover {
+  by: string; byName: string; at: string
+  drafts: { documentId: string; dataset: string; type: string | null }[]
+  proposals: { id: string; taskId: string; documentId: string; summary: string }[]
+  next: { tool: string; summary: string; args: unknown; why: 'held' | 'planned' }[]
+}
 export interface RunDetailRun extends RunListItem { task: string; input: unknown; result: RunResult | null; autonomy: Autonomy }
 export interface RunStepRow {
   runId: string; seq: number; kind: 'model' | 'tool' | 'approval' | 'proposal' | 'compaction' | 'note'; name: string
@@ -216,6 +235,20 @@ export const customAgentsApi = (pid: string) => ({
   setPaused: (paused: boolean) => api<PauseState>(`${base(pid)}/agents/pause`, { method: 'PUT', body: { paused } }),
 })
 
+/** TES-844: a parameter of a built-in agent template, with this project's options and default (src/ai/agent-gallery.ts). */
+export interface AgentGalleryParam {
+  name: string; title: string; description?: string; kind: 'type' | 'locale' | 'locales' | 'text' | string
+  value: unknown; options?: { value: string; label: string }[]
+}
+/** TES-844: a built-in agent template: a ready agent filled in for this project. `agent` is what it creates with the defaults. */
+export interface AgentGalleryTemplate {
+  id: string; title: string; description: string; icon: string; category: string; steps: string[]
+  params: AgentGalleryParam[]; issues: { param: string; message: string; hint?: string }[]
+  agent?: { role: AgentRole; autonomy: Autonomy; toolsets: string[]; writes: string[] }
+}
+/** TES-844: POST …/agents/from-template with a built-in template: the agent (with its instructions on a dry run). */
+export interface AgentFromTemplate { agent: AgentView & { instructions?: string }; created: boolean; dryRun?: boolean; template: { id: string; source: 'built-in' | 'organization'; title: string }; params?: Record<string, unknown> }
+
 export const agentTemplatesApi = {
   org: (oid: string) => {
     const b = `/v1/organizations/${enc(oid)}/ai/agent-templates`
@@ -228,6 +261,10 @@ export const agentTemplatesApi = {
   },
   project: (pid: string) => ({
     list: () => api<{ templates: AgentTemplate[] }>(`${base(pid)}/agent-templates`).then((r) => r.templates),
+    /** TES-844: the organization's templates and the built-in ones, in one answer (the gallery). */
+    gallery: () => api<{ templates: AgentTemplate[]; builtIn: AgentGalleryTemplate[] }>(`${base(pid)}/agent-templates`),
+    /** TES-844: a built-in template: its params; dryRun returns the agent it would create. */
+    fromBuiltIn: (body: { template: string; params?: Record<string, unknown>; slug?: string; name?: string; dryRun?: boolean }) => api<AgentFromTemplate>(`${base(pid)}/agents/from-template`, { method: 'POST', body }),
     copy: (body: { template: string; slug?: string; name?: string; enabled?: boolean }) => api<{ agent: AgentView }>(`${base(pid)}/agents/from-template`, { method: 'POST', body }).then((r) => r.agent),
     update: (agent: string, o: { dryRun?: boolean; take?: TemplateField[] } = {}) => api<TemplateUpdate>(`${base(pid)}/agents/${enc(agent)}/update-from-template`, { method: 'POST', body: { ...(o.dryRun ? { dryRun: true } : {}), ...(o.take?.length ? { take: o.take } : {}) } }),
   }),
@@ -250,13 +287,17 @@ export const recipesApi = (pid: string) => ({
   list: () => api<{ recipes: Recipe[] }>(`${base(pid)}/recipes`).then((r) => r.recipes),
   install: (id: string, dryRun = false) => api<RecipeInstall>(`${base(pid)}/recipes/${enc(id)}/install`, { method: 'POST', body: dryRun ? { dryRun: true } : {} }),
 })
-export const agentTemplateKeys = { org: (oid: string) => ['ai-agent-templates', 'org', oid] as const, project: (pid: string) => ['ai-agent-templates', 'project', pid] as const }
+export const agentTemplateKeys = { org: (oid: string) => ['ai-agent-templates', 'org', oid] as const, project: (pid: string) => ['ai-agent-templates', 'project', pid] as const, gallery: (pid: string) => ['ai-agent-templates', 'gallery', pid] as const }
 
 export const aiRunsApi = (pid: string) => ({
   list: (q: RunQuery = {}) => api<{ runs: RunListItem[] }>(`${base(pid)}/runs`, { query: { ...q } }).then((r) => r.runs),
   get: (id: string) => api<RunDetail>(`${base(pid)}/runs/${enc(id)}`),
   start: (body: StartRunInput) => api<{ run: RunListItem }>(`${base(pid)}/runs`, { method: 'POST', body }).then((r) => r.run),
   cancel: (id: string) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/cancel`, { method: 'POST', body: {} }).then((r) => r.run),
+  /** TES-844: pause, resume and take over (the starter or project admins). */
+  pause: (id: string) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/pause`, { method: 'POST', body: {} }).then((r) => r.run),
+  resume: (id: string) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/resume`, { method: 'POST', body: {} }).then((r) => r.run),
+  takeOver: (id: string) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/take-over`, { method: 'POST', body: {} }).then((r) => r.run),
   revert: (id: string, o: { dryRun?: boolean; confirm?: boolean; /** TES-772: one step */ step?: number }) => api<RevertPlan>(`${base(pid)}/runs/${enc(id)}/revert`, { method: 'POST', body: o }),
   replayOptions: (id: string) => api<ReplayOptions>(`${base(pid)}/runs/${enc(id)}/replay`),
   replay: (id: string, body: { mode: ReplayMode; model?: string; instructions?: string }) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/replay`, { method: 'POST', body }).then((r) => r.run),

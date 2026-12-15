@@ -60,8 +60,8 @@ registerToolProvider((tc: ToolContext): Tool[] => {
       description: 'The project\'s AI agents: the built-in assistant (the Studio assistant) and actions (AI actions and saved actions), and with the agents module its custom agents (their role, tools, autonomy, budget, limits, owner and whether they are on or paused). ' +
         'paused names a kill switch that stops every agent run (instance, organization or project). Their instructions are level agent (list_ai_instructions with agent). ' +
         'agent (an id or slug): that one agent; a custom agent comes with its instructions, spend (spentUsd, reservedUsd, remainingUsd, resetsAt of its budget period) and toolList (offered, max, leftOut: tools its toolsets add beyond the cap), and activity (7 days of runs, successRate, costUsd, recent runs with report.line).',
-      props: { agent: str('One agent (id or slug)') },
-      call: (a) => ({ method: 'GET', path: a.agent ? `/v1/projects/${pid}/ai/agents/${enc(a.agent)}` : `/v1/projects/${pid}/ai/agents` }),
+      props: { agent: str('One agent (id or slug)'), templates: bool('Instead: the agent templates (admins), with params') },
+      call: (a) => ({ method: 'GET', path: a.templates ? `/v1/projects/${pid}/ai/agent-templates` : a.agent ? `/v1/projects/${pid}/ai/agents/${enc(a.agent)}` : `/v1/projects/${pid}/ai/agents` }),
     }),
     apiTool(tc, {
       name: 'upsert_ai_agent', toolset: 'ai', title: 'Create or change an AI agent', group: 'admin.agents', module: 'ai', perm: 'admin', ann: 'update',
@@ -69,10 +69,15 @@ registerToolProvider((tc: ToolContext): Tool[] => {
         'A custom agent acts with its own credential: its role (viewer, contributor, editor) and scope, which must stay within your own access (403 ai_agent_exceeds_owner); you become its owner when you set its role, scope or autonomy or turn it on, and it stops when you lose that access. ' +
         'autonomy auto needs role editor (422 ai_autonomy_not_allowed). New agents start off, with autonomy approve, a budget of 5 USD a day and per-run limits. An agent\'s own credential cannot call this (403 self_modification). Always dryRun first. ' +
         'enabled is the kill switch of one agent ({ agent, enabled: false }): the assistant off answers 403 ai_assistant_disabled in the Studio (instance admins keep it); the actions agent off makes AI actions and saved actions answer 403 ai_agent_disabled; ' +
-        'a custom agent off ends its queued and waiting runs now and stops a working run before its next step. Turning a custom agent on makes you its owner. Every custom agent at once: set_ai_agents_paused.',
-      props: { agent: str('The agent to change (id or slug); leave out to create a custom agent'), ...agentFields },
+        'a custom agent off ends its queued and waiting runs now and stops a working run before its next step. Turning a custom agent on makes you its owner. Every custom agent at once: set_ai_agents_paused. ' +
+        'template (new; list_ai_agents { templates: true }) with params, slug, name, enabled: from a template.',
+      props: { agent: str('The agent to change (id or slug); leave out to create a custom agent'), template: str('Template id'), params: { type: 'object', description: 'Its params' }, ...agentFields },
       call: (a) => {
-        const { agent, ...body } = a
+        const { agent, template, params, ...body } = a
+        if (template && !agent) {
+          const pick = Object.fromEntries(['slug', 'name', 'enabled', 'dryRun'].filter((k) => body[k] !== undefined).map((k) => [k, body[k]]))
+          return { method: 'POST', path: `/v1/projects/${pid}/ai/agents/from-template`, body: { template, ...(params ? { params } : {}), ...pick } }
+        }
         return agent ? { method: 'PUT', path: `/v1/projects/${pid}/ai/agents/${enc(agent)}`, body } : { method: 'POST', path: `/v1/projects/${pid}/ai/agents`, body }
       },
     }),
@@ -157,6 +162,13 @@ registerToolProvider((tc: ToolContext): Tool[] => {
       description: 'Cancel a background run (yours, or any for project admins): a queued or waiting run ends now, a working run stops before its next step. Its held calls are cancelled. What it already wrote stays (revert_ai_run undoes it).',
       props: { id: str('The run id') }, required: ['id'],
       call: (a) => ({ method: 'POST', path: `/v1/projects/${pid}/ai/runs/${enc(a.id)}/cancel` }),
+    }),
+    // TES-844: pause, resume and take over a run (one tool: the three routes share the run and its rules).
+    apiTool(tc, {
+      name: 'update_ai_run', toolset: 'ai', title: 'Pause, resume or take over an AI agent run', group: 'ai.runs', module: 'agents', perm: 'content:read', ann: 'update',
+      description: 'Yours, or any for project admins. pause: it waits (a working run after its current step) with its state and budget; approvals do not wake it. resume: it goes on. take_over (content:write): it ends (ai_run_taken_over); result.handover lists the drafts, proposals in Tasks and next calls (held, planned) now yours.',
+      props: { id: str('The run id'), action: str('What to do', { enum: ['pause', 'resume', 'take_over'] }) }, required: ['id', 'action'],
+      call: (a) => ({ method: 'POST', path: `/v1/projects/${pid}/ai/runs/${enc(a.id)}/${a.action === 'take_over' ? 'take-over' : a.action === 'resume' ? 'resume' : 'pause'}` }),
     }),
     apiTool(tc, {
       name: 'revert_ai_run', toolset: 'ai', title: 'Undo an AI agent run', group: 'ai.runs', module: 'agents', perm: 'content:write', ann: 'destructive', confirm: true,

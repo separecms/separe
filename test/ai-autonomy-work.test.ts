@@ -206,3 +206,46 @@ test('suggestion rules: apply writes a proposed edit into the draft, hide drops 
   assert.ok(d.writes.some((w: { documentId: string }) => w.documentId === 'drafts.p2'), 'the run can revert what it applied')
   await call('PATCH', AI, { body: { suggestions: [] } })
 })
+
+test('TES-844: a suggestion rule names the custom agent it is for ("*" every one); other agents\' proposals wait', async () => {
+  const AI = `/v1/projects/${pid}/ai`
+  await agent('scoped-a', { autonomy: 'suggest', requireApproval: [] })
+  await agent('scoped-b', { autonomy: 'suggest', requireApproval: [] })
+  const bad = await call('PATCH', AI, { body: { suggestions: [{ type: 'post', field: 'title', mode: 'apply', agent: 'assistant' }] } })
+  assert.equal(bad.status, 400, 'only a custom agent or "*"')
+  assert.match(bad.json.error.hint ?? '', /scoped-a/)
+  const set = await call('PATCH', AI, { body: { suggestions: [{ type: 'post', field: 'title', mode: 'apply', agent: 'scoped-a' }] } })
+  assert.equal(set.status, 200, set.text)
+  const read = (await call('GET', AI)).json
+  const rules = (read.settings ?? read).suggestions
+  assert.deepEqual(rules, [{ type: 'post', field: 'title', mode: 'apply', agent: 'scoped-a' }])
+  // An unscoped rule reads back for every custom agent.
+  await call('PATCH', AI, { body: { suggestions: [{ type: 'post', field: 'title', mode: 'show' }, { type: 'post', field: 'title', mode: 'apply', agent: 'scoped-a' }] } })
+  const both = (await call('GET', AI)).json
+  assert.deepEqual((both.settings ?? both).suggestions.map((r: { agent: string }) => r.agent), ['*', 'scoped-a'])
+  fake.script = [() => ({ calls: [{ name: 'propose_edit', args: { documentId: 'p2', set: { title: 'From A' }, summary: 'A' } }] })]
+  const a = await run('scoped-a', 'Improve p2')
+  assert.equal(a.run.result.proposals.length, 0, 'applied for scoped-a')
+  assert.equal((await doc('drafts.p2')).title, 'From A')
+  fake.script = [() => ({ calls: [{ name: 'propose_edit', args: { documentId: 'p2', set: { title: 'From B' }, summary: 'B' } }] })]
+  const b = await run('scoped-b', 'Improve p2')
+  assert.equal(b.run.result.proposals.length, 1, 'the "*" rule shows it: a proposal waits for scoped-b')
+  assert.equal((await doc('drafts.p2')).title, 'From A')
+  await call('PATCH', AI, { body: { suggestions: [] } })
+})
+
+test('TES-844: trust that a wider ask-first entry overrides is refused with ai_trust_overridden', async () => {
+  const r = await call('POST', A, { body: { enabled: true, name: 'overridden', slug: 'overridden', role: 'editor', autonomy: 'auto', requireApproval: ['content'], trust: { edit_document: 'silent' } } })
+  assert.equal(r.status, 409, r.text)
+  assert.equal(r.json.error.code, 'ai_trust_overridden')
+  assert.equal(r.json.error.details.field, 'trust.edit_document')
+  assert.equal(r.json.error.details.requireApproval, 'content')
+  assert.ok(r.json.error.hint)
+  // The same trust without the wider ask-first entry is fine; adding it later is refused too.
+  await agent('overridden', { autonomy: 'auto', requireApproval: [], trust: { edit_document: 'silent' } })
+  const later = await call('PUT', `${A}/overridden`, { body: { requireApproval: ['content.write'] } })
+  assert.equal(later.status, 409, later.text)
+  assert.equal(later.json.error.code, 'ai_trust_overridden')
+  // A suggest agent's "propose" under an ask-first entry is not a conflict (it only proposes either way).
+  assert.equal((await call('PUT', `${A}/overridden`, { body: { autonomy: 'suggest', requireApproval: ['content'], trust: { edit_document: 'propose' } } })).status, 200)
+})

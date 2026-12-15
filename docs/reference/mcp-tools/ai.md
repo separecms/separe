@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # MCP: AI tools
@@ -83,8 +83,8 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 | `upsert_ai_instruction` | `admin` | idempotent | `id?`, `level?`, `dataset?`, `agent?`, `slug?`, `title?`, `description?`, `body?`, `activation?`, `appliesTo?`, `locked?`, `replaces?`, `enabled?`, `restoreVersion?`, `dryRun?` |
 | `delete_ai_instruction` (confirm) | `admin` | destructive, idempotent | `id`, `level?`, `reason?`, `dryRun?` |
 | `preview_ai_prompt` | `admin` | read-only | `surface?`, `agent?`, `dataset?`, `documentId?`, `location?`, `asUser?`, `text?` |
-| `list_ai_agents` | `content:read` | read-only | `agent?` |
-| `upsert_ai_agent` | `admin` | idempotent | `agent?`, `name?`, `slug?`, `description?`, `enabled?`, `role?`, `instructions?`, `tools?`, `scope?`, `autonomy?`, `requireApproval?`, `trust?`, `quietHours?`, `budget?`, `limits?`, `models?`, `dryRun?` |
+| `list_ai_agents` | `content:read` | read-only | `agent?`, `templates?` |
+| `upsert_ai_agent` | `admin` | idempotent | `agent?`, `name?`, `slug?`, `description?`, `enabled?`, `role?`, `instructions?`, `tools?`, `scope?`, `autonomy?`, `requireApproval?`, `trust?`, `quietHours?`, `budget?`, `limits?`, `models?`, `template?`, `params?`, `dryRun?` |
 | `delete_ai_agent` (confirm) | `admin` | destructive, idempotent | `agent`, `dryRun?` |
 | `set_ai_agents_paused` | `admin` | idempotent | `scope?` (`project`, `organization`, `instance`), `paused` |
 | `list_ai_goals` | `admin` | read-only | `agent`, `goal?`, `report?` |
@@ -96,6 +96,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 | `ask_assistant` | `content:read` + `ai:use`, a person's own connection | write, open world | `message`, `conversationId?`, `documentId?`, `dataset?`, `run?`, `attachments?`, `persona?` |
 | `start_ai_run` | `content:read` + `ai:use` | write, [task](connecting.md#tasks) support | `agent`, `task`, `input?`, `dataset?`, `budgetUsd?`, `dryRun?`, `documents?` |
 | `cancel_ai_run` | `content:read` | idempotent | `id` |
+| `update_ai_run` | `content:read` | idempotent | `id`, `action` |
 | `revert_ai_run` (confirm) | `content:write` | destructive, idempotent | `id`, `step?`, `published?`, `dryRun?` |
 | `replay_ai_run` | `content:read` + `ai:use` | write | `id`, `options?`, `mode?`, `model?`, `instructions?` |
 
@@ -121,12 +122,14 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - `surface`: `assistant` (default), `agent_run` (a custom agent's run: pass `agent`), `action`, `automation`, `translation`, `plugin` or `mcp`.
   - `asUser`: a member's user id or email (not for `agent_run`).
 - **`ask_assistant`** (group `ai.runs`, the `ai` module): one turn of the Studio assistant as yourself, answered as one JSON object: `answer`, `citations`, `proposals`, `waiting` (calls that wait for your click in the Studio), `title`, `usage`, `error`. Only a person's own connection (a personal agent token or an OAuth connection); a project token or an agent's own credential gets `403 forbidden`. The conversation is yours in the Studio; `conversationId` continues one. `run: { kind: "agent" | "automation", id }` asks about a run you may read. `attachments`: up to 4 media asset ids, with the upload's checks (`ai_attachment_limit`, `ai_attachment_too_large`, `ai_attachment_type`, `llm_vision_unavailable`, `llm_pdf_unavailable`, `ai_private_media`). Spends the project's AI budget ([Ask it from your agent](../../guides/ai-assistant.md#ask-it-from-your-agent)).
-- **`list_ai_agents`**: the built-in agents `assistant` (the Studio assistant, autonomy `suggest`) and `actions` (AI actions and saved actions), with their tools, scope, autonomy, limits and version, and the custom agents. Their instructions are level `agent`. `agent` (an id or slug): that one agent; a custom agent comes with its instructions and spend.
+- **`list_ai_agents`**: the built-in agents `assistant` (the Studio assistant, autonomy `suggest`) and `actions` (AI actions and saved actions), with their tools, scope, autonomy, limits and version, and the custom agents. Their instructions are level `agent`. `agent` (an id or slug): that one agent; a custom agent comes with its instructions and spend. `templates: true` (project admins) answers the templates instead: the organization's (`templates`) and the ready agents (`builtIn`, with their params filled for this project).
 - **Custom agents** (the `agents` [module](../../self-hosting/modules.md#ai-agents-agents), toolset `ai`): see [Custom AI agents](../../guides/custom-agents.md).
-  - **`upsert_ai_agent`** without `agent` creates a custom agent; with `agent` it changes one. Always call it with `dryRun: true` first. The fields are those of `POST /v1/projects/:pid/ai/agents` ([HTTP API](../http-api/ai.md#agents-and-ai-actions)). Errors: `invalid_ai_agent`, `ai_agent_slug_taken`, `ai_agent_exceeds_owner`, `ai_autonomy_not_allowed`, `self_modification`.
+  - **`upsert_ai_agent`** without `agent` creates a custom agent; with `agent` it changes one. Always call it with `dryRun: true` first. The fields are those of `POST /v1/projects/:pid/ai/agents` ([HTTP API](../http-api/ai.md#agents-and-ai-actions)). Errors: `invalid_ai_agent`, `ai_agent_slug_taken`, `ai_agent_exceeds_owner`, `ai_autonomy_not_allowed`, `ai_trust_overridden`, `self_modification`.
+  - With `template` (and no `agent`) it creates the agent from a template: a ready agent with its `params`, or an organization template; `slug`, `name` and `enabled` are optional. Errors: `invalid_template_params` (`details.issues`), `ai_agent_template_not_found` ([Start from a template](../../guides/custom-agents.md#start-from-a-template)).
   - **`delete_ai_agent`**: the agent, its credential and its instructions; its active runs are cancelled.
   - **`set_ai_agents_paused`** (group `admin.agents`): the kill switch of every custom agent in the project, its organization or the server. The assistant and AI actions are not affected.
   - **`start_ai_run`** (group `ai.runs`): starts a background run and returns at once (status `queued`). With protocol `2025-11-25` it runs as an MCP [task](connecting.md#tasks) when the call has `task`; with `2026-07-28` it answers a task handle when the client declares the Tasks extension. `documents` hands the run up to 50 documents you can read; its task names them ([Delegate documents](../../guides/custom-agents.md#delegate-documents)). Errors: `ai_forbidden`, `ai_agent_exceeds_starter`, `ai_budget_exceeded` (`details.scope: "agent"`), `ai_run_limit`, `ai_agents_paused`, `ai_agent_disabled`, `document_not_found`, `too_many_documents`.
+  - **`update_ai_run`** (group `ai.runs`): `action` is `pause`, `resume` or `take_over` (`take_over` needs `content:write`). The run's starter or a project admin. `take_over` ends the run and returns `result.handover`. Errors: `ai_run_paused`, `ai_run_not_paused`, `ai_run_finished` ([Pause or take over a run](../../guides/custom-agents.md#pause-or-take-over-a-run)).
   - **`cancel_ai_run`**, **`revert_ai_run`** (group `ai.runs`): `revert_ai_run` with `dryRun: true` returns the plan per document (`restore`, `delete`, `conflict`, `needs_confirm`, `skipped`); `published: true` also puts published documents back. `step` reverts one step of the timeline ([Revert one step](../../guides/custom-agents.md#revert-one-step)); errors `ai_run_step_not_found`, `ai_run_step_delegated`.
   - **`replay_ai_run`** (group `ai.runs`): runs a finished run's task again as a new run linked to it, `mode` `dry_run` (the default), `proposals` or `live`, with another `model` or other `instructions` ([Replay a run](../../guides/custom-agents.md#replay-a-run)). `options: true` lists the modes, models, instructions and earlier replays and starts nothing. Errors: `ai_run_conflict`, `ai_model_not_allowed`, and those of `start_ai_run`.
   - **`escalate_to_person`** (group `escalation`): offered only inside a custom agent's background run. It asks a person (`question`, `reason?`, `to`: `starter`, `admins` or `editors`) and waits for the answer ([Ask a person](../../guides/custom-agents.md#ask-a-person)). At most 3 per run.
