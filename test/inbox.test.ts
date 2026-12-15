@@ -203,6 +203,10 @@ test('mapped activity entries notify their people, within their read permissions
 })
 
 test('the job: new Needs you items notify the deciders, not the backlog; a reminder goes out once', async () => {
+  await draft('j0', 'Backlog draft') // opened before the Inbox first ran for the project, as after an upgrade (TES-851)
+  await flush()
+  app.admin.settings.delete(`inbox:since:${pid}`)
+  scanNew(app, pid, [], Date.now()) // the Inbox's first pass: it records when it started
   await runInbox(app, Date.now(), { all: true }) // the mark
   await draft('j1', 'Fresh draft')
   const open = listTasks(app, systemAccess(pid), { status: 'open', limit: 500 }).tasks
@@ -214,6 +218,11 @@ test('the job: new Needs you items notify the deciders, not the backlog; a remin
   const first = remind(app, pid, open, later)
   assert.ok(first > 0)
   assert.equal(remind(app, pid, open, later), 0, 'once')
+  const reminders = (await call('GET', `${I}?tab=updates&limit=200`, as(admin))).json.items.filter((x: any) => x.kind === 'review.reminder')
+  assert.ok(reminders.some((x: any) => x.notification.inbox.taskId === 'review:production:j1'), 'a task opened since the first scan is reminded')
+  assert.ok(!reminders.some((x: any) => x.notification.inbox.taskId === 'review:production:j0'), 'the backlog an upgrade finds is not reminded about')
+  const text = reminders.find((x: any) => x.notification.inbox.taskId === 'review:production:j1').notification.inbox.text
+  assert.match(text, /^Waiting since \d{1,2} \w{3} \d{4}, \d{2}:\d{2} \S+\.$/, 'a date for people, not ISO text')
 })
 
 test('saved view subscriptions notify new matches only', async () => {

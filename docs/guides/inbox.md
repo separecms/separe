@@ -151,7 +151,7 @@ Everyone reads the rules. Admins change them.
 
 ## Reminders
 
-A task that waits longer than the project's reminder time reminds the people it waits for, once. The default is 24 hours; 0 turns waiting reminders off. Set it under **Approval rules › Reminders**.
+A task that waits longer than the project's reminder time reminds the people it waits for, once. The default is 24 hours; 0 turns waiting reminders off. Tasks that were already open when the Inbox started (the first time it ran for the project, for example after an upgrade) count as the backlog: they get no waiting reminder, only the one before their deadline. Set it under **Approval rules › Reminders**.
 
 A task that expires within a day, such as a held agent call or an approval step with a due time, reminds them too. People who snoozed the task or already approved it are not reminded.
 

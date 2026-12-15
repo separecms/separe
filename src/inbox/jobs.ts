@@ -5,7 +5,8 @@
 //     The first scan of a project only sets the mark (no notifications about the backlog).
 //   - reminders (hourly): an open task that expires within a day, or that waited longer than the project's
 //     remindAfterHours (approval rules, default 24), reminds the people it waits for once (review.reminder). A person who
-//     snoozed the item, or approved it already, is not reminded.
+//     snoozed the item, or approved it already, is not reminded. Waiting is counted only for tasks opened since the
+//     Inbox first scanned the project (TES-851): the backlog an upgrade finds is not reminded about, as it is not news.
 //   - saved view subscriptions: a document that entered a followed view notifies the follower (views.matched).
 //   - review requests: requestReview() asks people to review a document (review.requested).
 //   - clean-up (hourly): read notifications older than 90 days, snooze and done of items long gone, stale approvals.
@@ -25,6 +26,7 @@ import { taskPath, waitsFor } from './service.ts'
 import { ViewService } from '../views/service.ts'
 import { documentTitle } from '../schema/title.ts'
 import { personMayRead } from '../comments/mentions.ts'
+import { readerDate } from '../lib/time-zone.ts'
 
 const HOUR = 3600e3
 const DAY = 24 * HOUR
@@ -91,12 +93,22 @@ export function decidersOf(app: App, projectId: string, taskId: string): User[] 
 }
 
 const markKey = (pid: string) => `inbox:scan:${pid}`
+/** When the Inbox first scanned the project: tasks opened before it are the backlog (no waiting reminders). */
+const sinceKey = (pid: string) => `inbox:since:${pid}`
+const sinceOf = (app: App, pid: string, now: number): string => {
+  const since = app.admin.settings.get<string>(sinceKey(pid))
+  if (typeof since === 'string') return since
+  const stamp = new Date(now).toISOString()
+  app.admin.settings.set(sinceKey(pid), stamp)
+  return stamp
+}
 
 /** New open tasks since the last scan: tell the people they wait for. */
 export function scanNew(app: App, pid: string, open: Task[], now = Date.now()): number {
   const mark = app.admin.settings.get<string>(markKey(pid))
   const stamp = new Date(now).toISOString()
   app.admin.settings.set(markKey(pid), stamp)
+  sinceOf(app, pid, now)
   if (typeof mark !== 'string') return 0 // the first scan: the backlog is not news
   let sent = 0
   const project = app.project(pid)
@@ -115,18 +127,20 @@ const expiresOf = (t: Task): string | null => { const d = t.details as { expires
 export function remind(app: App, pid: string, open: Task[], now = Date.now()): number {
   const after = remindAfterHours(app, pid)
   const project = app.project(pid)
+  const since = sinceOf(app, pid, now)
+  const when = (iso: string) => readerDate(iso, { locale: 'en-GB', timeZone: project.settings.timeZone || 'UTC', time: true })
   let sent = 0
   for (const t of open) {
     const exp = expiresOf(t)
     const expiring = !!exp && Date.parse(exp) > now && Date.parse(exp) - now <= DAY
-    const long = after > 0 && now - Date.parse(t.createdAt) >= after * HOUR
+    const long = after > 0 && t.createdAt >= since && now - Date.parse(t.createdAt) >= after * HOUR
     if (!expiring && !long) continue
     const snoozed = new Set((stmt(app.admin.db, 'SELECT user_id FROM inbox_state WHERE project_id = ? AND item_id = ? AND snoozed_until > ?').all(pid, t.id, new Date(now).toISOString()) as { user_id: string }[]).map((r) => r.user_id))
     const users = decidersOf(app, pid, t.id).filter((u) => !snoozed.has(u.id))
     if (!users.length) continue
     sent += notify(app, users, { kind: 'review.reminder', projectId: pid, dataset: t.document?.dataset ?? project.settings.defaultDataset,
       key: expiring ? `reminder:expiring:${t.id}` : `reminder:waiting:${t.id}`, email: !(expiring && EMAILED_BEFORE_DEADLINE.has(t.kind)),
-      subject: { title: expiring ? `Expires within a day: ${t.title}` : `Still waits for your decision: ${t.title}`, text: expiring ? `Decide by ${exp}; after that it expires.` : `Waiting since ${t.createdAt}.`, path: taskPath(t), taskId: t.id } }).length
+      subject: { title: expiring ? `Expires within a day: ${t.title}` : `Still waits for your decision: ${t.title}`, text: expiring ? `Decide by ${when(exp!)}; after that it expires.` : `Waiting since ${when(t.createdAt)}.`, path: taskPath(t), taskId: t.id } }).length
   }
   return sent
 }
