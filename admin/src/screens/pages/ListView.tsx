@@ -7,7 +7,7 @@
 // TES-527: `compact` is the page sidebar of a Notion-style type without a tree (FlatPages.tsx): one line per row (the
 // page's icon, the title, a status dot) with slots for the editable icon, an inline rename and the row menu.
 import { useRestrictedIds } from '@/lib/sharing' // TES-556
-import { RestrictedBadge } from '@/components/sharing/Share'
+import { LockBadge, RestrictedBadge } from '@/components/sharing/Share' // TES-852: and the Locked mark
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Loader2, type LucideIcon } from 'lucide-react'
@@ -94,7 +94,7 @@ export function itemOfDocRow(r: DocRow, icon?: string | null): ListItem {
 
 export function ListView({ items, columns = [], label, selected, hrefFor, typeOf, iconOf, perDocument, selecting, busy, footer, compact, lead, editing, actions }: ListViewProps) {
   const p = useProject()
-  const restricted = useRestrictedIds(p.pid, p.ds) // TES-556: the Restricted mark
+  const restricted = useRestrictedIds(p.pid, p.ds) // TES-556: the Restricted mark; TES-852: and the Locked one
   return (
     <ul role="list" aria-label={label} aria-busy={busy || undefined} data-testid="doc-list" data-peek-list="" className={cn('@container/doclist p-1.5 transition-opacity', busy && 'opacity-70')}
       onKeyDown={(e) => {
@@ -150,7 +150,8 @@ export function ListView({ items, columns = [], label, selected, hrefFor, typeOf
         const snippet = r.snippet ? <Snippet snippet={r.snippet} focus className="col-span-2 col-start-2 block text-xs text-muted-foreground" /> : null
         const badges = (<>
           {perDocument && hasDocumentVisibility(t) && documentVisibility(t, { _visibility: r.visibility }) === 'private' && <span data-testid="row-private"><PrivateIcon inline kind="document" /></span>}
-          {restricted.has(r.id) && <span data-testid="row-restricted"><RestrictedBadge inline /></span>}
+          {restricted.get(r.id)?.restricted && <span data-testid="row-restricted"><RestrictedBadge inline /></span>}
+          {restricted.get(r.id)?.locked && <span data-testid="row-locked"><LockBadge inline /></span>}
           <DocRowBadges row={{ id: r.id, lang: r.lang, sites: r.sites, translationOf: r.translationOf } as DocRow} typeDef={t} />
           <EmbargoBadge value={r.embargo} status={r.status} />{/* TES-559 */}
           <RowProblems row={{ errors: r.errors ?? 0, stray: r.stray }} />

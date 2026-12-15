@@ -47,6 +47,8 @@ import { PageStatus } from '@/screens/pages/PageStatus'
 import { PageIcon } from '@/screens/pages/PageIcon'
 import { TypeElsewhere } from '@/components/app/TypeElsewhere'
 import { PrivateIcon, isPrivate } from '@/components/app/Private'
+import { useRestrictedIds, type ListedDocument } from '@/lib/sharing' // TES-556, TES-852: the Restricted and Locked marks
+import { LockBadge, RestrictedBadge } from '@/components/sharing/Share'
 import { toastError } from '@/lib/toast'
 import { SearchField } from '@/components/app/SearchField'
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
@@ -66,6 +68,7 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
   const p = useProject()
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const marks = useRestrictedIds(p.pid, p.ds) // TES-556, TES-852
   const type = typeDef.name
   const tapi = useMemo(() => treeApi(p.papi, p.ds, type), [p.papi, p.ds, type])
   // TES-412: one language at a time in a translatable tree type (URL state, so links and reloads keep it).
@@ -343,7 +346,7 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
   dragItems.forEach((n, i) => {
     if (i === addRowIndex) rows.push(addRow)
     rows.push(
-      <PageRow key={n.id} n={n} indent={indent} depth={drag?.id === n.id && projection ? projection.depth : n.depth} href={pane.hrefFor(n.id)}
+      <PageRow key={n.id} n={n} access={marks.get(n.id)} indent={indent} depth={drag?.id === n.id && projection ? projection.depth : n.depth} href={pane.hrefFor(n.id)}
         selected={selected === n.id} focused={tabbable === n.id} hit={!!matches?.hits.has(n.id)} busy={busy === n.id}
         collapsed={collapsed.has(n.id) && !q} loading={treeQ.loadingLevels.has(n.id)} media={pageMedia.enabled ? { value: pageMedia.media.get(n.id), icon: TypeIcon, pid: p.pid, ds: p.ds } : undefined}
         notion={notion ? { icon: <PageIcon typeDef={typeDef} id={n.id} title={n.title} icon={pageIcons.get(n.id)} canWrite={canWrite} />, renaming: renaming?.id === n.id ? renaming.value : undefined, canRename: titled,
@@ -444,6 +447,8 @@ interface RowProps {
   /** TES-412: the project's languages (translatable tree types), for the row's translation status. */ locales?: string[]
   /** TES-413: the page's thumbnail (undefined while it loads, null without one); left out for types without media. */
   media?: { value: PageMedia | undefined; icon: ReturnType<typeof typeIcon>; pid: string; ds: string }
+  /** TES-556, TES-852: the page is restricted or locked (its own list or the one it inherits). */
+  access?: ListedDocument
   /** 0.54: the Notion-style sidebar: the page's emoji icon, inline rename and duplicate. */
   notion?: { icon: ReactNode; renaming?: string; canRename: boolean; onRenameStart: () => void; onRenameChange: (v: string) => void; onRename: (v: string | null) => void; onDuplicate: () => void }
   dragDisabled: boolean; canWrite: boolean; canPublish: boolean; orderable: boolean; canAddChild: boolean; canIndent: boolean; siblings: PageNode[]
@@ -528,6 +533,8 @@ function PageRow(props: RowProps) {
           </Link>
         )}
         {notion && notion.renaming === undefined && <PageStatus status={n.status} className="mx-0.5" />}
+        {props.access?.restricted && <span data-testid="tree-restricted"><RestrictedBadge inline /></span>}
+        {props.access?.locked && <span data-testid="tree-locked"><LockBadge inline /></span>}
         {notion && n.children > 0 && collapsed && <span className="shrink-0 text-[10px] text-muted-foreground/70 tabular-nums" aria-label={childLabel} title={childLabel} data-testid="page-child-count">{n.children}</span>}
         {notion && <span className="flex-1" />}
         {(busy || props.loading) && <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />}

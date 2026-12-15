@@ -39,7 +39,7 @@ import { commentsEnabled } from '../src/schema/dates.ts'
 import { notes } from '../src/notes/service.ts' // TES-586
 import { discussions } from '../src/discussions/service.ts' // TES-585
 import { previewLinks } from '../src/preview-links/service.ts' // TES-561
-import { DEMO_RESTRICTED } from '../src/cli/seed/restricted.ts' // TES-556
+import { DEMO_RESTRICTED, DEMO_LOCKED } from '../src/cli/seed/restricted.ts' // TES-556, TES-852
 import { isPrivateDoc, privacyOf } from '../src/content/visibility.ts'
 import { notifications } from '../src/notifications/service.ts' // TES-842
 import { secretKeyMaterial } from '../src/lib/secrets.ts'
@@ -374,6 +374,21 @@ test('TES-556: a guide page restricted to the admin and Mira; the page below it 
   // Private, so never on the website.
   const privacy = privacyOf(app.schemas.get(pid))
   for (const id of ids) assert.equal(isPrivateDoc(app.store.load(ctx.ds).get(id)!, privacy), true, id)
+})
+
+test('TES-852: the guide page "Publishing" is locked: everyone reads it (the website too), only Mira and the admins edit it', () => {
+  const as = (email: string): Ctx => ({ ...ctx, access: app.identity.userAccess(pid, app.admin.userByEmail(email)!)! })
+  const raw = app.store.load(ctx.ds)
+  for (const id of [DEMO_LOCKED.id, DEMO_LOCKED.child]) {
+    assert.ok(app.content.canRead(as(DEMO_LOCKED.reader), raw.get(id)!), `${id}: Leo reads it`)
+    assert.equal(isPrivateDoc(raw.get(id)!, privacyOf(app.schemas.get(pid))), false, `${id}: still public`)
+  }
+  const leo = app.sharing.describe(as(DEMO_LOCKED.reader), DEMO_LOCKED.child)
+  assert.deepEqual([leo.locked, leo.restricted, leo.canEdit, leo.inheritedFrom], [true, false, false, DEMO_LOCKED.id])
+  const mira = app.sharing.describe(as(DEMO_LOCKED.editor), DEMO_LOCKED.id)
+  assert.deepEqual([mira.locked, mira.level, mira.canEdit], [true, 'edit', true])
+  assert.deepEqual(app.sharing.describe(as(DEMO_ADMIN.email), DEMO_LOCKED.id).level, 'full')
+  assert.throws(() => app.content.actions(as(DEMO_LOCKED.reader), [{ actionType: 'edit', id: DEMO_LOCKED.id, patch: { set: { title: 'x' } } }], { dryRun: true }), (e: any) => e?.code === 'document_locked')
 })
 
 test('TES-561: preview links: a draft post and the open release are shared, one link expired and one was revoked', () => {

@@ -16,6 +16,10 @@
 //    page public below a restricted one needs `full` on it).
 //  - Levels: view (read, and read its discussions), comment (also comment), edit (also write and, with the role's
 //    permission, publish), full (also change who has access). The level never adds a permission the role lacks.
+//  - TES-852: a list has a general access for everyone in the project who is not on it: 'none' (restricted: they do
+//    not read it, everything above), 'view' or 'comment' (locked: they read it by their role as if it had no list, and
+//    comment with 'comment', but only the people on the list with edit or full, and project admins, change it). A
+//    locked document is not private by itself: the website and every public path see it as they would without a list.
 //
 // This file is pure: the read rule is a function of the rows and the documents, so the content views, the write
 // pipeline and every reader ask the same question (src/sharing/service.ts wires it to the store).
@@ -28,13 +32,26 @@ export const ACCESS_LEVELS = ['view', 'comment', 'edit', 'full'] as const
 export type AccessLevel = (typeof ACCESS_LEVELS)[number]
 
 export const isAccessLevel = (v: unknown): v is AccessLevel => typeof v === 'string' && (ACCESS_LEVELS as readonly string[]).includes(v)
+
+/** TES-852: what everyone in the project who is not on a list may do: nothing ('none', restricted), view or comment (locked). */
+export const GENERAL_ACCESS = ['none', 'view', 'comment'] as const
+export type GeneralAccess = (typeof GENERAL_ACCESS)[number]
+export const isGeneralAccess = (v: unknown): v is GeneralAccess => typeof v === 'string' && (GENERAL_ACCESS as readonly string[]).includes(v)
 /** Is `have` at least `need`? */
 export const atLeast = (have: AccessLevel | null | undefined, need: AccessLevel): boolean => !!have && ACCESS_LEVELS.indexOf(have) >= ACCESS_LEVELS.indexOf(need)
 /** The lower of two levels. */
 export const lowerOf = (a: AccessLevel, b: AccessLevel): AccessLevel => (ACCESS_LEVELS.indexOf(a) <= ACCESS_LEVELS.indexOf(b) ? a : b)
 
-/** One restricted document's list: the people (user id → level). The document id is the base id. */
-export interface AccessList { id: string; people: ReadonlyMap<string, AccessLevel> }
+/** The higher of two levels. */
+export const higherOf = (a: AccessLevel, b: AccessLevel): AccessLevel => (ACCESS_LEVELS.indexOf(a) >= ACCESS_LEVELS.indexOf(b) ? a : b)
+
+/** One restricted or locked document's list: the people (user id → level) and the general access of everyone else. The document id is the base id. */
+export interface AccessList { id: string; general: GeneralAccess; people: ReadonlyMap<string, AccessLevel> }
+
+/** TES-852: do these lists hide the document from people who are not on them (a restricted list among them)? */
+export const hidesReads = (lists: readonly AccessList[]): boolean => lists.some((l) => l.general === 'none')
+/** TES-852: are these lists a lock (the document is read by everyone, changed only by its people)? */
+export const isLock = (lists: readonly AccessList[]): boolean => lists.length > 0 && !hidesReads(lists)
 
 /** The rows of one dataset: restricted base id → its list. */
 export type DatasetAccess = ReadonlyMap<string, AccessList>
@@ -124,17 +141,21 @@ export function listsOf(base: string, get: (id: string) => Doc | undefined, rows
 export const listsKey = (lists: readonly AccessList[]): string => lists.map((l) => l.id).sort().join(',')
 
 /**
- * The level a person has on a document held to `lists` (every list must name them; the lowest level wins). null:
- * no access. Callers handle admins and the server's own work before asking.
+ * The level a person has on a document held to `lists` (per list: their own level or its general access, the higher;
+ * across lists the lowest wins). null: no access. `person` null: a caller without a person (a project token), who gets the
+ * general access only. Callers handle admins and the server's own work before asking.
  */
 export function levelIn(lists: readonly AccessList[], person: string | null): AccessLevel | null {
   if (!lists.length) return 'full'
-  if (!person) return null
   let level: AccessLevel = 'full'
   for (const l of lists) {
-    const x = l.people.get(person)
+    const own = person ? l.people.get(person) : undefined
+    const x = l.general === 'none' ? own : own ? higherOf(own, l.general) : l.general
     if (!x) return null
     level = lowerOf(level, x)
   }
   return level
 }
+
+/** TES-852: the author of the scheduler's writes (src/releases/service.ts): it publishes what an allowed person scheduled. */
+export const SCHEDULER_AUTHOR = 'system:scheduler'
