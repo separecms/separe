@@ -1,8 +1,8 @@
 // TES-843: two approvers on a shared project (desktop). An approval rule asks two people to approve a publish; an agent
 // writes a draft, so a "draft to publish" task waits in both people's Inbox. The owner approves it in Tasks › All
-// (1 of 2: the draft stays a draft, and approving again is refused), the second person sees "1 of 2 approvals" in their
-// Inbox and approves, and the draft is published. The owner's Inbox, open the whole time, drops the item without a
-// reload (the live Inbox stream). The spec starts its own throwaway server: an approval rule on the shared project
+// (1 of 2: the draft stays a draft, and approving again is refused). The second person's Inbox, open the whole time,
+// shows "1 of 2 approvals" without a reload (the live Inbox stream), and the owner's no longer lists it. The second
+// person approves, and the draft is published. The spec starts its own throwaway server: an approval rule on the shared project
 // would hold every other spec's publish.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -45,7 +45,7 @@ test.beforeAll(async ({}, info) => {
   await ok(api.put(`/v1/projects/${PID}/schema/owner`, { data: { owner: 'live' } }))
   await ok(api.put(`/v1/projects/${PID}/schema`, { data: { types: [{ name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string', title: 'Title' }] }] } }))
   await ok(api.post('/v1/instance/users', { data: SECOND }))
-  await ok(api.post(`/v1/projects/${PID}/members`, { data: { email: SECOND.email, role: 'admin' } }))
+  await ok(api.post(`/v1/projects/${PID}/members`, { data: { email: SECOND.email, role: 'admin', currentPassword: 'owner-password-1' } }))
   await ok(api.put(`/v1/projects/${PID}/approval-rules`, { data: { rules: [{ id: 'two-for-publish', title: 'Two people publish', actions: ['publish'], count: 2 }] } }))
   agent = (await (await ok(api.post(`/v1/projects/${PID}/tokens`, { data: { currentPassword: 'owner-password-1', label: 'Writer agent', permissions: ['content:read', 'content:write'] } }))).json()).secret
   // The agent writes a draft: a "draft to publish" task for the people who may publish.
@@ -95,11 +95,13 @@ test('two approvers: the first approval waits for a second person, whose approva
     return (r.documents ?? []).length > 0
   }
   try {
-    // The owner's Inbox: the draft waits, with the rule's 0 of 2.
+    // Both Inboxes: the draft waits, with the rule's 0 of 2. The second person's stays open from here on.
     await first.goto(studio('/inbox'))
     const item = first.getByTestId('inbox-item').filter({ hasText: TITLE })
-    await expect(item).toBeVisible()
     await expect(item.getByTestId('inbox-approvals')).toHaveText('0 of 2 approvals')
+    await second.goto(studio('/inbox'))
+    const waiting = second.getByTestId('inbox-item').filter({ hasText: TITLE })
+    await expect(waiting.getByTestId('inbox-approvals')).toHaveText('0 of 2 approvals')
 
     // The first approval: recorded, not published; the same person cannot approve it again.
     await approve(first)
@@ -111,18 +113,16 @@ test('two approvers: the first approval waits for a second person, whose approva
     await expect(first.getByTestId('tasks-bulk-item')).toContainText('Skipped')
     await first.keyboard.press('Escape')
 
-    // Back on the Inbox, which stays open while the second person decides.
+    // The second person's open Inbox shows 1 of 2 without a reload (the live Inbox stream; without it the list polls
+    // every 30 s). The owner's Inbox no longer lists it: they approved, and it waits for someone else.
+    await expect(waiting.getByTestId('inbox-approvals')).toHaveText('1 of 2 approvals', { timeout: 10_000 })
     await first.goto(studio('/inbox'))
-    await expect(item.getByTestId('inbox-approvals')).toHaveText('1 of 2 approvals')
+    await expect(first.getByLabel('Loading the Inbox')).toHaveCount(0)
+    await expect(item).toHaveCount(0)
 
-    // The second person: the same item in their Inbox, 1 of 2; their approval publishes.
-    await second.goto(studio('/inbox'))
-    await expect(second.getByTestId('inbox-item').filter({ hasText: TITLE }).getByTestId('inbox-approvals')).toHaveText('1 of 2 approvals')
+    // The second approval publishes.
     await approve(second)
     await expect.poll(published, { timeout: 10_000 }).toBe(true)
-
-    // The owner's Inbox drops the item without a reload (its list polls every 30 s only while the stream is down).
-    await expect(item).toHaveCount(0, { timeout: 10_000 })
   } finally {
     await first.context().close()
     await second.context().close()

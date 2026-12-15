@@ -52,8 +52,8 @@ export function registerInbox(http: Http, app: App, h: Helpers) {
     const hub = inboxLive(app)
     const slot = hub.admit(`user:${userId}`)
     if (!slot) {
-      throw new SepareError(429, 'too_many_connections', `Too many open Inbox streams (at most ${INBOX_LIVE.maxPerUser} per person)`, {
-        details: { limit: INBOX_LIVE.maxPerUser }, hint: 'Close Studio tabs you no longer use; GET …/inbox/counts answers the same numbers', headers: { 'Retry-After': '10' } })
+      const hint = 'Close Studio tabs you no longer use; GET …/inbox/counts answers the same numbers'
+      throw new SepareError(429, 'too_many_connections', `Too many open Inbox streams (at most ${INBOX_LIVE.maxPerUser} per person)`, { details: { limit: INBOX_LIVE.maxPerUser }, hint, headers: { 'Retry-After': '10' } })
     }
     try {
       const current = principalRecheck(app, c, (p) => p)
