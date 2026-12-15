@@ -182,7 +182,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
       props: { runId }, required: ['runId'],
       call: (a, pid) => ({ method: 'GET', path: `${base(pid)}/automation-runs/${enc(a.runId)}` }) }),
     t({ name: 'retry_automation_run', toolset: 'automations', untrustedOutput: true, egress: true, title: 'Retry automation run', group: 'automations.run', module: 'automations', perm: 'automations:run', ann: 'write',
-      description: 'Retry a failed, timed-out or cancelled run, from the failed step (default) or from fromStep, with the automation\'s current active version. Fix the cause first (get_automation_run shows it).',
+      description: 'Retry a failed, timed-out or cancelled run, from the failed step (default) or from fromStep, with the automation\'s current active version. Earlier steps keep their outputs; an if/switch branch is kept. Fix the cause first (get_automation_run shows it).',
       props: { runId, fromStep: str('Step id to restart from') }, required: ['runId'],
       call: (a, pid) => ({ method: 'POST', path: `${base(pid)}/automation-runs/${enc(a.runId)}/retry`, body: a.fromStep ? { fromStep: a.fromStep } : {} }) }),
     t({ name: 'cancel_automation_run', toolset: 'automations', title: 'Cancel automation run', group: 'automations.run', module: 'automations', perm: 'automations:run', ann: 'destructive',

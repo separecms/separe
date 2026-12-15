@@ -1236,8 +1236,9 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase) seedRestricted(app, { ctx, owner })
   // TES-852: the guide page "Publishing" locked: everyone reads it, Mira and the project admins edit it (src/cli/seed/restricted.ts).
   if (showcase) seedLocked(app, { ctx, owner })
-  // TES-842: an email channel, a sample signed JSON channel and the rule "Published posts to the team", off (src/cli/seed/notifications.ts).
-  if (showcase && moduleEnabled(app, 'notifications', project.id)) seedNotifications(app, { projectId: project.id, owner })
+  // TES-842, TES-847: an email channel, a sample signed JSON channel, the rule "Published posts to the team" (on, with a
+  // sent delivery) and a night digest rule, off (src/cli/seed/notifications.ts).
+  if (showcase && moduleEnabled(app, 'notifications', project.id)) await seedNotifications(app, { projectId: project.id, owner })
   seedCorrections(app, ctx) // TES-567: a correction on Hello world (English and German) and an update on the video post (src/cli/seed/corrections.ts)
   seedGoals(app, project.id, owner) // TES-773: a standing goal of the SEO reviewer, checked once over the posts above (a stored report)
   seedAgentWork(app, { projectId: project.id, owner }) // TES-772, TES-773: trust, quiet hours, a goal that proposes fixes, a replay, a suggestion rule (src/cli/seed/agent-work.ts)

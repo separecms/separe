@@ -229,6 +229,8 @@ export interface StepRun {
   retry?: { at: string; next: number; of: number }
   /** TES-774: the step failed and its onError handled it: the run continued, or jumped to `to`. */
   fallback?: { onError: 'continue' | 'goto'; to?: string }
+  /** TES-845: a retry: the step ran in the run it retries and was not run again (its output, an if's decision, is kept). */
+  kept?: true
 }
 export interface Run {
   id: string
@@ -247,6 +249,8 @@ export interface Run {
   waiting?: { stepId: string; until?: string; reason: string; kind?: 'delay' | 'approval' | 'event'; taskId?: string
     /** TES-774: a waitFor step: the event it waits for, its filter, and the events of that type whose filter was false. */
     event?: { type: string; filter: string | null; misses: { count: number; last: { at: string; summary: string | null; explain?: unknown } | null } | null } } | null
+  /** TES-845: a retry: the run it retries and the step it started from. */
+  retryOf?: { runId: string; stepId: string }
   /** Chain depth (automation writes triggering automations). */
   depth: number
   startedAt: string

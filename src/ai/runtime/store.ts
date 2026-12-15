@@ -23,7 +23,9 @@ export interface Run {
   /** TES-781: '' for a run of the instance-scope assistant (project_id NULL: no project). */
   id: string; projectId: string; dataset: string | null; agentId: string | null; agentVersion: number | null; threadId: string | null; parentRunId: string | null
   trigger: RunTrigger; automationRunId: string | null; starter: string; userId: string | null; identity: 'delegated' | 'own'
-  task: string; input: unknown; autonomy: Autonomy; dryRun: boolean; status: RunStatus; waiting: { kind: string; id: string } | null; tainted: boolean
+  task: string; input: unknown; autonomy: Autonomy; dryRun: boolean; status: RunStatus
+  /** What a waiting run waits for: an approval, a delegated run, or (TES-844) `paused` by a person (`by`, `at`); a running run with `paused` parks at its next step. */
+  waiting: { kind: string; id: string; by?: string; at?: string } | null; tainted: boolean
   steps: number; toolCalls: number; tokensIn: number; tokensOut: number; tokensCached: number; costUsd: number; budgetUsd: number | null; prefixVersion: string | null
   leaseHolder: string | null; leaseUntil: string | null; attempts: number; result: unknown; error: { code: string; message: string; hint?: string; details?: unknown } | null
   createdAt: string; startedAt: string | null; finishedAt: string | null; updatedAt: string
@@ -66,6 +68,11 @@ export interface RunStep {
 }
 /** TES-772: what a step's end may add for the run timeline (saved as JSON in ai_run_steps.detail). */
 export interface StepDetail { summary?: string | null; target?: string | null; read?: boolean; childRunId?: string | null }
+
+/** TES-844: a paused run's `waiting` (`{"kind":"paused",…}`, JSON.stringify keeps that order). */
+const PAUSED = `COALESCE(waiting, '') LIKE '{"kind":"paused"%'`
+/** TES-844: is the run paused (or asked to pause while it works)? */
+export const isPaused = (r: Pick<Run, 'waiting'>) => r.waiting?.kind === 'paused'
 
 /** This process: the holder of the leases it takes. */
 export const PROCESS_ID = `proc_${randomUUID().slice(0, 8)}`
@@ -346,7 +353,8 @@ export class RunStore {
    * process that died: the run resumes from its last saved step). One conditional UPDATE, so one process wins.
    */
   claim(id: string, holder: string, now: string, until: string): Run | null {
-    const r = stmt(this.db, `UPDATE ai_runs SET lease_holder = ?, lease_until = ?, status = 'running', waiting = NULL, due_at = NULL, attempts = attempts + 1, started_at = COALESCE(started_at, ?), updated_at = ?
+    // TES-844: a running run keeps a pause asked for while it worked (its next step parks it).
+    const r = stmt(this.db, `UPDATE ai_runs SET lease_holder = ?, lease_until = ?, status = 'running', waiting = CASE WHEN status = 'running' THEN waiting ELSE NULL END, due_at = NULL, attempts = attempts + 1, started_at = COALESCE(started_at, ?), updated_at = ?
       WHERE id = ? AND state IS NOT NULL AND ((status = 'queued' AND (due_at IS NULL OR due_at <= ?)) OR (status = 'running' AND (lease_until IS NULL OR lease_until < ?)))`).run(holder, until, now, now, id, now, now)
     return Number(r.changes) === 1 ? this.get(id) : null
   }
@@ -364,14 +372,45 @@ export class RunStore {
     return Number(stmt(this.db, "UPDATE ai_runs SET state = ?, active_ms = active_ms + ?, writes = writes + ?, lease_until = ?, updated_at = ? WHERE id = ? AND lease_holder = ? AND status = 'running'")
       .run(JSON.stringify(state), Math.max(0, Math.round(o.activeMs ?? 0)), o.writes ?? 0, o.until, nowIso(), id, holder).changes) === 1
   }
-  /** The run waits for a person (an approval): no lease; woken by wake() or when due_at passes. */
+  /**
+   * The run waits for a person (an approval): no lease; woken by wake() or when due_at passes. TES-844: a pause asked
+   * for meanwhile wins (the run waits paused; when it resumes, the step checks its approval again).
+   */
   setWaiting(id: string, holder: string, waiting: { kind: string; id: string }, dueAt: string | null): boolean {
-    return Number(stmt(this.db, "UPDATE ai_runs SET status = 'waiting', waiting = ?, due_at = ?, lease_holder = NULL, lease_until = NULL, updated_at = ? WHERE id = ? AND lease_holder = ? AND status = 'running'")
+    return Number(stmt(this.db, `UPDATE ai_runs SET status = 'waiting', waiting = CASE WHEN ${PAUSED} THEN waiting ELSE ? END, due_at = CASE WHEN ${PAUSED} THEN NULL ELSE ? END,
+      lease_holder = NULL, lease_until = NULL, updated_at = ? WHERE id = ? AND lease_holder = ? AND status = 'running'`)
       .run(JSON.stringify(waiting), dueAt, nowIso(), id, holder).changes) === 1
   }
-  /** A waiting run goes back to the queue (its approval was decided). */
+  /** A waiting run goes back to the queue (its approval was decided); a paused run stays paused (TES-844). */
   wake(id: string): boolean {
-    return Number(stmt(this.db, "UPDATE ai_runs SET status = 'queued', due_at = NULL, updated_at = ? WHERE id = ? AND status = 'waiting'").run(nowIso(), id).changes) === 1
+    return Number(stmt(this.db, `UPDATE ai_runs SET status = 'queued', due_at = NULL, updated_at = ? WHERE id = ? AND status = 'waiting' AND NOT (${PAUSED})`).run(nowIso(), id).changes) === 1
+  }
+
+  // ---------------------------------------------------------------------------------------------- pause (TES-844)
+
+  /**
+   * A person pauses a run. A queued or waiting run waits paused at once (no lease, no due time: only resume, take over,
+   * cancel or a kill switch end the pause); a working run keeps `waiting` as the pause, and its next step parks it.
+   * False when the run ended or is paused already.
+   */
+  pause(id: string, by: { key: string; name: string; at: string }): 'paused' | 'pausing' | null {
+    const w = JSON.stringify({ kind: 'paused', id: by.key, by: by.name, at: by.at })
+    const now = nowIso()
+    if (Number(stmt(this.db, `UPDATE ai_runs SET status = 'waiting', waiting = ?, due_at = NULL, lease_holder = NULL, lease_until = NULL, updated_at = ? WHERE id = ? AND state IS NOT NULL
+      AND (status = 'queued' OR (status = 'waiting' AND NOT (${PAUSED})))`).run(w, now, id).changes) === 1) return 'paused'
+    if (Number(stmt(this.db, "UPDATE ai_runs SET waiting = ?, updated_at = ? WHERE id = ? AND state IS NOT NULL AND status = 'running' AND waiting IS NULL").run(w, now, id).changes) === 1) return 'pausing'
+    return null
+  }
+  /** The working run's step parks it (a pause was asked for): it waits paused and lets go of its lease. */
+  park(id: string, holder: string): boolean {
+    return Number(stmt(this.db, `UPDATE ai_runs SET status = 'waiting', due_at = NULL, lease_holder = NULL, lease_until = NULL, updated_at = ? WHERE id = ? AND lease_holder = ? AND status = 'running' AND ${PAUSED}`)
+      .run(nowIso(), id, holder).changes) === 1
+  }
+  /** Resume a paused run: back to the queue (a step that waited for a person checks again); a pause not yet parked is dropped. */
+  resume(id: string): boolean {
+    const now = nowIso()
+    if (Number(stmt(this.db, `UPDATE ai_runs SET status = 'queued', waiting = NULL, due_at = NULL, updated_at = ? WHERE id = ? AND status = 'waiting' AND ${PAUSED}`).run(now, id).changes) === 1) return true
+    return Number(stmt(this.db, `UPDATE ai_runs SET waiting = NULL, updated_at = ? WHERE id = ? AND status = 'running' AND ${PAUSED}`).run(now, id).changes) === 1
   }
   /** Waiting runs whose due_at passed (an approval that expired): back to the queue. */
   wakeDue(now: string): number {

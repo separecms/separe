@@ -8,6 +8,7 @@
 //     their people (automation.run.failed, ai.agent.escalated, ai.goal.issues_found, ai.agent.acted)
 //   - the job: new Needs you items notify the deciders (not the backlog), reminders once, saved view subscriptions
 //   - delivery: immediate | daily | off per kind, on Account › Notifications and over MCP
+//   - TES-843: the live Inbox stream: a person hears of their own Inbox only; tokens and anonymous callers are refused
 import './all-modules.ts'
 import { test, after, before } from 'node:test'
 import assert from 'node:assert/strict'
@@ -17,6 +18,8 @@ import { runInbox, scanNew, remind } from '../src/inbox/jobs.ts'
 import { listTasks } from '../src/agent/tasks.ts'
 import { systemAccess } from '../src/dataops/core.ts'
 import { stmt } from '../src/store/sqlite/db.ts'
+import { readSse } from './sse-helpers.ts'
+import { inboxLive } from '../src/inbox/live.ts'
 
 const h = await securityHarness()
 const { app, call, pid } = h
@@ -271,4 +274,39 @@ test('MCP: update_settings { section: "approvals" } with a dry run, merge keeps 
   const denied = await call1(agentToken, { section: 'approvals', value: { rules: [] } })
   assert.ok(denied.isError, JSON.stringify(denied))
   assert.equal((await call('PUT', RULES, { body: { rules: [] } })).status, 200)
+})
+
+test('TES-843: the live Inbox stream: a person hears of their own Inbox only; tokens and anonymous callers are refused', async () => {
+  const E = `http://cms.test${I}/events`
+  const open = (w: Who) => h.http.request(E, { headers: { cookie: w.cookie } }) as Promise<Response>
+  const tok = await h.http.request(E, { headers: { authorization: `Bearer ${agentToken}` } }) as Response
+  assert.equal(tok.status, 403)
+  assert.equal((await tok.json()).error.code, 'inbox_people_only')
+  assert.equal((await h.http.request(E) as Response).status, 401)
+  const [ed, vi] = await Promise.all([open(editor), open(viewer)])
+  assert.equal(ed.status, 200)
+  assert.match(ed.headers.get('content-type') ?? '', /text\/event-stream/)
+  const before = (await call('GET', `${I}/counts`, as(editor))).json
+  const edEvents = readSse(ed, (ev) => ev.some((e) => e.event === 'inbox'), 4000)
+  const viEvents = readSse(vi, () => false, 1500)
+  // A review request to the editor only: the editor's stream sends the new counts, the viewer's sends nothing.
+  await call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: [{ createOrReplace: { _id: 'live1', _type: 'post', title: 'Live' } }] } })
+  assert.equal((await call('POST', `${I}/review-requests`, { body: { documentId: 'live1', users: ['editor@inbox.test'] } })).status, 200)
+  await new Promise((r) => setTimeout(r, 400))
+  inboxLive(app).flush()
+  const got = await edEvents
+  assert.equal(got[0].event, 'welcome')
+  assert.deepEqual(got[0].data.counts, before)
+  const update = got.find((e) => e.event === 'inbox')
+  assert.ok(update, JSON.stringify(got))
+  assert.equal(update!.data.counts.updates, before.updates + 1)
+  assert.deepEqual(Object.keys(update!.data).sort(), ['at', 'counts', 'type'], 'counts only: no item, id or title')
+  const other = await viEvents
+  assert.equal(other[0].event, 'welcome')
+  assert.ok(!other.some((e) => e.event === 'inbox'), JSON.stringify(other))
+  // Six streams of one person: the sixth is refused.
+  const many = await Promise.all([0, 1, 2, 3, 4].map(() => open(viewer)))
+  const sixth = await open(viewer)
+  assert.equal(sixth.status, 429)
+  for (const r of many) await r.body!.cancel()
 })

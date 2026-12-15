@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { diffDefinitions } from '../src/automations/definition/diff.ts'
+import { AUTOMATION_TEMPLATES, resolveParams } from '../src/automations/templates.ts'
 import type { AutomationDefinition } from '../src/automations/definition/types.ts'
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on
 
@@ -164,4 +165,26 @@ test('diffDefinitions: trigger type, removed and reordered steps, title', () => 
   assert.equal(d.changes[1].summary, 'The trigger changed from manual to schedule')
   assert.equal(d.summary, 'Steps: 1 removed, reordered; the trigger changed; the title changed')
   assert.equal(diffDefinitions(null, a).changes.filter((c) => c.kind === 'step.added').length, 3, 'a first version: every step is added')
+})
+
+test('TES-845: a template\'s type default fits it: a preferred field, a preferred type, the most used type, else it asks', () => {
+  const project = { settings: { i18n: { languages: [{ id: 'en' }], defaultLanguage: 'en' } } } as never
+  const T = (name: string, fields: { name: string; type: string }[] = []) => ({ name, type: 'document', fields }) as never
+  const tpl = (id: string) => AUTOMATION_TEMPLATES.find((t) => t.id === id)!
+  const value = (r: ReturnType<typeof resolveParams>, name: string) => r.params.find((p) => p.name === name)?.value
+  // A post's publish date is no reason to unpublish it: no type has an end date, so it asks for the type and the field.
+  const posts = resolveParams(tpl('unpublish-after-date'), { project, types: [T('post', [{ name: 'publishedAt', type: 'datetime' }]), T('news', [{ name: 'publishedAt', type: 'datetime' }])] })
+  assert.equal(value(posts, 'type'), null)
+  assert.equal(value(posts, 'field'), null)
+  assert.deepEqual(posts.issues.map((i) => i.param), ['type', 'field'])
+  assert.match(posts.issues[0].hint ?? '', /One of: post, news/)
+  // A type with a preferred field wins over the types listed first.
+  const events = resolveParams(tpl('unpublish-after-date'), { project, types: [T('post', [{ name: 'publishedAt', type: 'datetime' }]), T('event', [{ name: 'endDate', type: 'date' }])] })
+  assert.deepEqual([value(events, 'type'), value(events, 'field')], ['event', 'endDate'])
+  // No preferred type: the one with the most documents; with no documents and two types, it asks.
+  const counts: Record<string, number> = { product: 12, author: 3 }
+  assert.equal(value(resolveParams(tpl('notify-on-publish'), { project, types: [T('author'), T('product')], count: (t) => counts[t] ?? 0 }), 'type'), 'product')
+  assert.equal(value(resolveParams(tpl('notify-on-publish'), { project, types: [T('author'), T('product')] }), 'type'), null)
+  assert.equal(value(resolveParams(tpl('notify-on-publish'), { project, types: [T('product')] }), 'type'), 'product', 'the only type')
+  assert.equal(value(resolveParams(tpl('notify-on-publish'), { project, types: [T('author'), T('post')] }), 'type'), 'post', 'a preferred type')
 })

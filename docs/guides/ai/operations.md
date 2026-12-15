@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-15
 ---
 
 # Server AI: security, agents and troubleshooting
@@ -94,7 +94,7 @@ Per project:
 - **`get_ai_usage`** (`by: "agent"` for the cost per agent), and **`list_ai_calls`** read the usage totals and the AI log (`id`: one call with its body, for admins only).
 - **Instructions**: `list_ai_instructions` (`id`, `versions: true`), `upsert_ai_instruction` (`restoreVersion`), `delete_ai_instruction` and `preview_ai_prompt`. `level: "instance"` reaches the server's instructions.
 - **Agents and runs**: `list_ai_agents` (`agent` for one), `upsert_ai_agent` (also its `enabled` switch) and `list_ai_runs` (`id` for one). The assistant's conversations are `list_ai_runs { kind: "conversation" }` and `list_ai_runs { id: "conv_…" }` (project admins; `instance: true` for every project).
-- **Custom agents** (the `agents` module): `delete_ai_agent`, `set_ai_agents_paused` (`scope: "instance"` pauses every agent of the server), `start_ai_run`, `cancel_ai_run` and `revert_ai_run`. Load them with `?toolsets=core,ai`.
+- **Custom agents** (the `agents` module): `delete_ai_agent`, `set_ai_agents_paused` (`scope: "instance"` pauses every agent of the server), `start_ai_run`, `cancel_ai_run`, `update_ai_run` and `revert_ai_run`. Load them with `?toolsets=core,ai`.
 
 See [MCP tools: AI](../../reference/mcp-tools/ai.md#ai), [MCP tools: Instance](../../reference/mcp-tools/instance.md#instance), and the `separe-admin` skill.
 

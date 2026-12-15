@@ -12,14 +12,17 @@
 //   GET             /v1/projects/:pid/ai/runs/:id                     the starter or admins: steps (TES-772: with cost, summary, target), held calls, writes, the runs it delegated to (TES-551 M6), its report (TES-772)
 //   GET             /v1/projects/:pid/ai/runs/:id/events              the starter or admins: progress as SSE (welcome, step, run, end; Last-Event-ID resumes)
 //   POST            /v1/projects/:pid/ai/runs/:id/cancel              the starter or admins
+//   POST            /v1/projects/:pid/ai/runs/:id/pause               TES-844: the starter or admins (a working run parks after its step)
+//   POST            /v1/projects/:pid/ai/runs/:id/resume              TES-844: the starter or admins
+//   POST            /v1/projects/:pid/ai/runs/:id/take-over           TES-844: the starter or admins with content:write: the run ends, result.handover lists its drafts, proposals and next steps
 //   POST            /v1/projects/:pid/ai/runs/:id/revert              the starter or admins  { dryRun?, confirm?, step? } (TES-772: step reverts one tool call)
 //   GET|POST        /v1/projects/:pid/ai/runs/:id/replay              TES-772: the starter or admins: the options; replay it { mode?, model?, instructions?, budgetUsd? } → 202
 //   GET|PUT         /v1/organizations/:oid/ai/agents/pause            read: who sees the organization; write: its administrators
 //   GET|PUT         /v1/instance/ai/agents/pause                      instance admins
 //   GET|POST        /v1/organizations/:oid/ai/agent-templates         TES-551 (M6): read: who sees the organization; write: its administrators (dryRun)
 //   GET|PUT|DELETE  /v1/organizations/:oid/ai/agent-templates/:id     the same (?dryRun=true on DELETE)
-//   GET             /v1/projects/:pid/ai/agent-templates              admin, agents module: the organization's templates this project can copy
-//   POST            /v1/projects/:pid/ai/agents/from-template         admin, agents module  { template, slug?, name?, enabled?, dryRun? } → 201
+//   GET             /v1/projects/:pid/ai/agent-templates              admin, agents module: the organization's templates this project can copy, and (TES-844) builtIn: the gallery's ready agents
+//   POST            /v1/projects/:pid/ai/agents/from-template         admin, agents module  { template, params? (built-in), slug?, name?, enabled?, dryRun? } → 201
 //   POST            /v1/projects/:pid/ai/agents/:id/update-from-template   admin  { take?, dryRun? }: the template's current fields, the project's overrides kept (src/ai/agent-templates.ts)
 //   GET             /v1/projects/:pid/ai/recipes                     admin, agents module: the workflow recipes (src/ai/recipes.ts)
 //   POST            /v1/projects/:pid/ai/recipes/:id/install         admin (+ automations:write), not an agent  { dryRun? } → 201
@@ -34,6 +37,7 @@ import { getAgent, listAgents, updateAgent, type AgentProfile } from '../../ai/a
 import { agentAccess, createAgent, customView, deleteAgent, updateCustomAgent, agentTokenOf } from '../../ai/custom-agents.ts'
 import { createTemplate, deleteTemplate, getTemplate, instantiateTemplate, listTemplates, projectTemplates, templateView, updateFromTemplate, updateTemplate } from '../../ai/agent-templates.ts' // TES-551 (M6)
 import { TEAM_RECIPES, getRecipe, installRecipe, recipeView } from '../../ai/recipes.ts' // TES-551 (M6)
+import { createFromAgentTemplate, getAgentTemplate, listAgentTemplates } from '../../ai/agent-gallery.ts' // TES-844
 import { agentToolList, MAX_AGENT_TOOLS } from '../../mcp/server.ts'
 import { pauseState, pausesOf, setAgentsPaused, type PauseLevel } from '../../ai/kill.ts'
 import { agentRunner, runNotFound } from '../../ai/runtime/runner.ts'
@@ -204,11 +208,20 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const a = projectAccess(c); h.need(a, 'admin')
     requireModule(app, 'agents', a.projectId)
     nocache(c)
-    return c.json({ templates: projectTemplates(app, a.projectId).map((t) => templateView(app, t)), organizationId: app.admin.project(a.projectId)?.organizationId ?? null })
+    // TES-844: builtIn: the gallery's ready agents, their parameters filled from this project (src/ai/agent-gallery.ts).
+    return c.json({ templates: projectTemplates(app, a.projectId).map((t) => templateView(app, t)), builtIn: listAgentTemplates(app, a), organizationId: app.admin.project(a.projectId)?.organizationId ?? null })
   })
   http.post('/v1/projects/:pid/ai/agents/from-template', async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     const { dry, rest } = dryOf(c, await body(c))
+    // TES-844: an organization template wins over a built-in one of the same id or slug.
+    const id = typeof rest.template === 'string' ? rest.template : ''
+    const builtIn = getAgentTemplate(id)
+    if (builtIn && !projectTemplates(app, a.projectId).some((t) => t.id === id || t.slug === id)) {
+      const extra = Object.keys(rest).filter((k) => !['template', 'params', 'slug', 'name', 'enabled'].includes(k))
+      if (extra.length) throw new SepareError(400, 'bad_request', `Unknown field ${extra[0]}`, { hint: 'template, params, slug, name, enabled; change the rest on the agent afterwards' })
+      return c.json(createFromAgentTemplate(app, a, builtIn, rest, { dryRun: dry }), dry ? 200 : 201)
+    }
     const r = instantiateTemplate(app, a, rest, { dryRun: dry })
     return c.json(r, dry ? 200 : 201)
   })
@@ -385,6 +398,22 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const a = projectAccess(c); h.need(a, 'content:read')
     requireModule(app, 'agents', a.projectId)
     return c.json({ run: runner().cancel(a, c.req.param('id')!) })
+  })
+  // TES-844: pause, resume and take over (the starter or admins, like cancel); taking over continues the work by hand.
+  http.post('/v1/projects/:pid/ai/runs/:id/pause', (c) => {
+    const a = projectAccess(c); h.need(a, 'content:read')
+    requireModule(app, 'agents', a.projectId)
+    return c.json({ run: runner().pause(a, c.req.param('id')!) })
+  })
+  http.post('/v1/projects/:pid/ai/runs/:id/resume', (c) => {
+    const a = projectAccess(c); h.need(a, 'content:read')
+    requireModule(app, 'agents', a.projectId)
+    return c.json({ run: runner().resume(a, c.req.param('id')!) })
+  })
+  http.post('/v1/projects/:pid/ai/runs/:id/take-over', (c) => {
+    const a = projectAccess(c); h.need(a, 'content:write')
+    requireModule(app, 'agents', a.projectId)
+    return c.json({ run: runner().takeOver(a, c.req.param('id')!) })
   })
   http.post('/v1/projects/:pid/ai/runs/:id/revert', async (c) => {
     const a = projectAccess(c); h.need(a, 'content:write')

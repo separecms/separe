@@ -21,6 +21,7 @@ import { systemAccess } from '../dataops/core.ts'
 import { getTask, listTasks, type Task } from '../agent/tasks.ts'
 import { notify, installInboxNotices } from './notify.ts'
 import { onActivity } from './events.ts'
+import { inboxChanged } from './live.ts'
 import { remindAfterHours } from './rules.ts'
 import { taskPath, waitsFor } from './service.ts'
 import { ViewService } from '../views/service.ts'
@@ -43,6 +44,7 @@ export function installInbox(app: App): void {
   app.activity.listen((e) => {
     if (e.projectId) dirty.add(e.projectId)
     onActivity(app, e)
+    inboxChanged(app, e.projectId) // TES-843: the project's live Inbox streams check their person's Inbox
   })
 }
 

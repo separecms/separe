@@ -95,7 +95,7 @@ export function RunsView({ listPath }: { listPath: string }) {
           {r.parentRunId && <CornerDownRight className="size-3.5 shrink-0 text-muted-foreground" aria-label="Delegated by another agent's run" />}
           <span className="truncate font-medium">{r.agent?.name ?? 'A deleted agent'}</span>
           {r.dryRun && <Badge variant="outline" className="h-4 px-1 text-[10px] font-normal">Dry run</Badge>}
-          {r.status === 'waiting' && (r.waiting?.kind === 'child_run'
+          {r.status === 'waiting' && r.waiting?.kind !== 'paused' && (r.waiting?.kind === 'child_run'
             ? <Badge variant="outline" className="h-4 gap-0.5 px-1 text-[10px] font-normal" data-testid="run-waiting-child"><Workflow className="size-2.5" aria-hidden />Waits for an agent</Badge>
             : <Badge variant="outline" className="h-4 gap-0.5 border-amber-500/40 px-1 text-[10px] font-normal text-amber-700 dark:text-amber-400" data-testid="run-waiting-badge"><Hand className="size-2.5" aria-hidden />Needs a person</Badge>)}
         </div>
@@ -113,7 +113,7 @@ export function RunsView({ listPath }: { listPath: string }) {
     { id: 'tokens', header: 'Tokens in / out', showFrom: 'xl', width: '8rem', align: 'right', className: 'tabular-nums whitespace-nowrap text-muted-foreground', cell: (r) => `${fmtTokens(r.tokensIn)} / ${fmtTokens(r.tokensOut)}` },
     { id: 'cost', header: 'Cost', sortable: true, showFrom: 'sm', width: '5.5rem', align: 'right', className: 'tabular-nums', cell: (r) => fmtUsd(r.costUsd) },
     { id: 'time-spent', header: 'Took', showFrom: 'lg', width: '6rem', align: 'right', className: 'tabular-nums whitespace-nowrap text-muted-foreground', cell: (r) => (r.finishedAt && r.startedAt ? fmtDuration(new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime()) : r.activeMs ? fmtDuration(r.activeMs) : '–') },
-    { id: 'status', header: 'Status', width: '7.5rem', cell: (r) => <RunStatusBadge status={r.status} /> },
+    { id: 'status', header: 'Status', width: '7.5rem', cell: (r) => <RunStatusBadge status={r.status} waiting={r.waiting} /> },
   ], [members])
   const empty = active > 0
     ? <EmptyState icon={ListTree} title="No runs match these filters" variant="card" action={<Button variant="outline" size="sm" onClick={clearAll}>Clear filters</Button>}>Remove a filter to see more.</EmptyState>

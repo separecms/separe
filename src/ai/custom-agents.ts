@@ -28,7 +28,8 @@ import { originOf } from '../agent/origin.ts'
 import { normalizePolicy } from '../mcp/policy.ts'
 import { credentialFromRef } from '../mcp/credential.ts'
 import { assertKnownToolsets } from '../mcp/toolsets.ts' // TES-713
-import { AUTONOMY_LEVELS, TRUST_LEVELS, type Autonomy, type TrustLevel } from './autonomy.ts'
+import { AUTONOMY_LEVELS, TRUST_LEVELS, trustOverride, type Autonomy, type TrustLevel } from './autonomy.ts'
+import { providers } from '../mcp/registry.ts' // TES-844: a trust entry that names a tool is judged by the tool's group
 import { BUDGET_PERIODS, type AiBudget } from './budget.ts'
 import { validateProjectModels } from './settings.ts'
 import { agentFieldsText, agentView, getAgent, listAgents, type AgentLimits, type AgentProfile, type QuietHours } from './agents.ts'
@@ -318,6 +319,23 @@ export function validate(app: App, access: Access, b: Record<string, unknown>, p
         next[k] = v as TrustLevel
       }
       trust = next
+    }
+  }
+  // TES-844: a trust entry the ask-first list overrides never decides (the list wins), so it is refused, like the Studio
+  // locks it: remove the wider ask-first entry, or the trust entry. Checked when one of the three changes.
+  if (has('trust') || has('requireApproval') || has('autonomy')) {
+    let tools: Map<string, { group: string; also?: string[] }> | null = null
+    const toolOf = (name: string) => {
+      if (!access.projectId || !/^[a-z][a-z0-9_]*$/.test(name)) return null
+      tools ??= new Map(providers.flatMap((pr) => { try { return pr({ app, project: app.project(access.projectId), access, digest: '' } as never) } catch { return [] } })
+        .map((t) => [t.name, { group: String(t.group ?? ''), also: (t as { also?: string[] }).also }] as const))
+      return tools.get(name) ?? null
+    }
+    const o = trustOverride(autonomy, requireApproval, trust, toolOf)
+    if (o) {
+      throw new SepareError(409, 'ai_trust_overridden', `trust.${o.entry} (${o.level}) never decides: "Ask a person first" lists ${o.by === o.entry ? 'the same entry' : `${o.by}, which covers it`}, and that list wins`, {
+        details: { field: `trust.${o.entry}`, entry: o.entry, level: o.level, requireApproval: o.by },
+        hint: o.by === o.entry ? `Keep one of the two: remove ${o.entry} from requireApproval, or remove trust.${o.entry}` : `Remove ${o.by} from requireApproval (then ${o.entry} follows its trust entry), or remove trust.${o.entry}` })
     }
   }
   let quietHours: QuietHours | null = prev?.quietHours ?? null

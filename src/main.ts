@@ -40,6 +40,7 @@ import { startSiteAddressSync } from './setup/site-address.ts' // TES-396
 import { JOB_LIMITS } from './plugins/jobs.ts' // TES-534
 import { startNotices } from './email/notices.ts' // TES-530
 import { startInbox } from './inbox/jobs.ts' // TES-771
+import { inboxLive } from './inbox/live.ts' // TES-843: the live Inbox streams end with the server
 import { startUpdaterResults } from './updates/updater.ts' // TES-775
 import { backfillImageHashes } from './media/similar.ts' // TES-548
 import { agentRunner } from './ai/runtime/runner.ts' // TES-551 (M2): background runs of AI agents
@@ -118,7 +119,7 @@ export async function start(overrides: Partial<Config> = {}) {
   node.keepAliveTimeout = 65_000
   node.headersTimeout = 66_000
   const stop = () => {
-    closeSubscriptions(app); live(app).close(); app.jobs.stopAll(); app.activity.hub.close(); server.close(); analytics(app).close(); void app.plugins.dispose()
+    closeSubscriptions(app); live(app).close(); inboxLive(app).close(); app.jobs.stopAll(); app.activity.hub.close(); server.close(); analytics(app).close(); void app.plugins.dispose()
     ;(app.admin.db as unknown as { flush?: () => void }).flush?.() // WS-X: Postgres write-behind (audit log, activity) lands before exit
     flushOnStop(app) // TES-460: SQLite writes that waited for a locked file (heavy maintenance) land too, if the file is free
   }

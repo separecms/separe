@@ -190,6 +190,9 @@ const RECORDED: [RegExp, string][] = [
   [/^PUT \/v1\/(instance|organizations\/:oid|projects\/:pid)\/ai\/agents\/pause$/, "'ai.agents_paused'"],
   [/^POST \/v1\/projects\/:pid\/ai\/runs$/, "'ai.run_started'"],
   [/^POST \/v1\/projects\/:pid\/ai\/runs\/:id\/cancel$/, "'ai.run_cancelled'"],
+  [/^POST \/v1\/projects\/:pid\/ai\/runs\/:id\/pause$/, "'ai.run_paused'"], // TES-844
+  [/^POST \/v1\/projects\/:pid\/ai\/runs\/:id\/resume$/, "'ai.run_resumed'"],
+  [/^POST \/v1\/projects\/:pid\/ai\/runs\/:id\/take-over$/, "'ai.run_taken_over'"],
   [/^POST \/v1\/projects\/:pid\/ai\/runs\/:id\/revert$/, "'ai.run_reverted'"],
   [/^POST \/v1\/projects\/:pid\/ai\/runs\/:id\/replay$/, "'ai.run_replayed'"], // TES-772
   // TES-773: standing goals of custom agents (src/ai/goals/service.ts).

@@ -5,7 +5,8 @@
 //
 //   - The Researcher (a recipe agent: role viewer, it changes nothing) is turned on, with four runs over the last days:
 //     three answered with a report (model calls, the documents it searched and read), one failed when the provider did
-//     not answer in time.
+//     not answer in time. TES-844: two more runs of the demo admin: one paused (Resume or Take over on its page) and
+//     one the demo admin took over, whose page lists the step it had planned next.
 //   - One assistant conversation of the demo admin (demo@example.com) about SEO descriptions: two turns, the handbook
 //     page the answer cites, and the posts it found.
 //   - AI actions and translations of the team in the AI log: alt text, SEO fields, a summary, a release summary, a
@@ -22,6 +23,7 @@ import { builtinAgent, listAgents } from '../../ai/agents.ts'
 import { updateCustomAgent } from '../../ai/custom-agents.ts'
 import { recordAiUsage, type AiCallRecord } from '../../ai/log.ts'
 import { RunStore, type Run } from '../../ai/runtime/store.ts'
+import { agentRunner } from '../../ai/runtime/runner.ts' // TES-844: pause and take over, as a person does
 import { ConversationStore, type Citation, type StepView } from '../../ai/assistant/store.ts'
 import { studioPath } from '../../ai/knowledge.ts'
 import { HANDBOOK_PAGES, handbookId } from './handbook-pages.ts'
@@ -35,6 +37,9 @@ export const DEMO_RESEARCH_TASKS = [
   'Collect the facts for the newsletter: what we published lately.',
   'Compare what our posts say about structured content with the handbook page "Our two sites".',
 ] as const
+/** TES-844: the demo admin's paused run of the Researcher, and the run the demo admin took over. */
+export const DEMO_PAUSED_TASK = 'Which posts still link to the old pricing page?'
+export const DEMO_TAKEN_OVER_TASK = 'Check the handbook page "Our two sites" against what the latest posts say.'
 /** The demo admin's assistant conversation (its first message is its title). */
 export const DEMO_CONVERSATION = 'How long can an SEO description be?'
 /** The models the made-up history names (no model ran): the large one for agents and the assistant, the small one for actions. */
@@ -178,6 +183,30 @@ export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Recor
       tl.model(0, 0, 60_000, { code: 'agent_provider_error', message: 'The provider did not answer within 60 seconds' })
       return { error: { code: 'agent_provider_error', message: 'The provider did not answer within 60 seconds', hint: 'Run it again; if it keeps failing, check the connection in Server admin › AI' } }
     })
+
+    // TES-844: the demo admin paused a run after its first search, and took over another one: its page lists the
+    // document the agent meant to read next. Both through the runner, as the run page's buttons do (no model call).
+    const started = (task: string, state: Record<string, unknown>, work: (tl: ReturnType<typeof timeline>) => void) => {
+      const run = runs.createQueued({ projectId: pid, dataset: 'production', trigger: 'studio', starter: `user:${o.owner.id}`, userId: o.owner.id, starterAs: { kind: 'user', id: o.owner.id }, state,
+        agentId: agent.id, agentVersion: agent.version, task, autonomy: agent.autonomy, budgetUsd: 0.2, reservedUsd: 0 })
+      const tl = timeline(run, Date.now() - 600_000, who)
+      work(tl)
+      tl.close()
+      stmt(db, 'UPDATE ai_runs SET finished_at = NULL WHERE id = ?').run(run.id) // still active: the runner ends it
+      out.runIds.push(run.id)
+      return run
+    }
+    const paused = started(DEMO_PAUSED_TASK, {}, (tl) => {
+      tl.model(1800, 90, 1900)
+      tl.tool('search_documents', { query: 'pricing' }, 260, { summary: '3 documents', target: '“pricing”' }, 1940)
+    })
+    agentRunner(app).pause(ownerAccess, paused.id)
+    const next = { id: 'call_sites_1', name: 'get_document', arguments: { id: handbookId('our-sites') } }
+    const taken = started(DEMO_TAKEN_OVER_TASK, { messages: [], pending: [next], round: 1, toolCalls: 1, writes: 0, answer: ['The five latest posts name both sites; next I read the handbook page.'], model: 'demo-model', final: false, proposals: [] }, (tl) => {
+      tl.model(1700, 110, 2000)
+      tl.tool('query', { query: '*[_type == "post"] | order(publishedAt desc)[0...5]{ _id, title, excerpt }' }, 150, { summary: '5 documents', target: 'Post' }, 2210)
+    })
+    agentRunner(app).takeOver(ownerAccess, taken.id)
   }
 
   // ---------------------------------------------------------------- the demo admin's assistant conversation

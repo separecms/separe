@@ -330,6 +330,40 @@ test('SMS through Twilio and Vonage: E.164 numbers, the daily cap', async () => 
   assert.equal(take()[0].json.to, '421900123456')
 })
 
+test('TES-847: SMS short links: the text carries /n/<code>, which leads to the Studio link and nowhere else', async () => {
+  const ch = await call('POST', `${P}/notification-channels`, { body: { name: 'Short phones', kind: 'sms', provider: 'vonage', numbers: ['+421900123456'], sender: 'Separe', apiKey: 'abc123', apiSecret: 'sec', shortLinks: true } })
+  assert.equal(ch.status, 201, ch.text)
+  assert.equal(ch.json.channel.config.shortLinks, true)
+  take()
+  const t = await call('POST', `${P}/notification-channels/${ch.json.channel.id}/test`)
+  assert.equal(t.json.ok, true, t.text)
+  const text = take()[0].json.text as string
+  const m = /(https?:\/\/\S+)\/n\/([0-9a-z]+)$/i.exec(text)
+  assert.ok(m, text)
+  assert.equal(m![1], app.config.publicUrl.replace(/\/$/, ''))
+  assert.doesNotMatch(text, /\/admin\//, 'the long Studio link is not in the text')
+  const go = await h.http.request(`http://cms.test/n/${m![2]}`, { redirect: 'manual' }) as Response
+  assert.equal(go.status, 302)
+  assert.ok(go.headers.get('location')!.startsWith(`${app.config.publicUrl.replace(/\/$/, '')}/admin/`), go.headers.get('location')!)
+  assert.equal(go.headers.get('cache-control'), 'no-store')
+  // An unknown or malformed code, and a delivery whose link is not a Studio link: 404.
+  for (const code of ['0000000000000000000z', 'x', '../admin']) {
+    const r = await h.http.request(`http://cms.test/n/${encodeURIComponent(code)}`, { redirect: 'manual' }) as Response
+    assert.equal(r.status, 404, code)
+    assert.equal((await r.json()).error.code, 'short_link_not_found')
+  }
+  const d = svc.store.delivery(`ndl_${m![2]}`)!
+  const { stmt } = await import('../src/store/sqlite/db.ts')
+  stmt(svc.store.db, 'UPDATE notification_deliveries SET message = ? WHERE id = ?').run(JSON.stringify({ ...d.message, url: 'https://evil.example/' }), d.id)
+  assert.equal((await h.http.request(`http://cms.test/n/${m![2]}`, { redirect: 'manual' }) as Response).status, 404, 'never a redirect off the Studio')
+  // Without the option the text keeps the Studio link.
+  await call('PATCH', `${P}/notification-channels/${ch.json.channel.id}`, { body: { shortLinks: false } })
+  take()
+  await call('POST', `${P}/notification-channels/${ch.json.channel.id}/test`)
+  assert.match(take()[0].json.text, /\/admin\//)
+  await call('DELETE', `${P}/notification-channels/${ch.json.channel.id}`)
+})
+
 test('email: typed-in addresses go through the email pipeline', async () => {
   const bad = await call('POST', `${P}/notification-channels`, { body: { name: 'Mail', kind: 'email', addresses: ['nope'] } })
   assert.equal(bad.status, 422)
@@ -381,6 +415,37 @@ test('the server and an organization have their own channels and rules', async (
   // Deleting a channel removes it from the rules that used it.
   const d = await call('DELETE', `/v1/organizations/${oid}/notification-channels/${o.json.channel.id}`)
   assert.equal(d.status, 200, d.text)
+})
+
+test('TES-847: the project picker: an organization\'s rule names its own projects only; the catalog lists them', async () => {
+  const oid = app.admin.project(pid)!.organizationId!
+  const other = (await call('POST', '/v1/organizations', { body: { name: 'Elsewhere' } })).json.organization.id as string
+  const foreign = (await call('POST', `/v1/organizations/${other}/projects`, { body: { name: 'Not ours' } })).json.project.id as string
+  // An organization administrator who is not a server admin.
+  const { hashPassword } = await import('../src/auth/password.ts')
+  const ada = app.admin.createUser({ email: 'ada@orgadmin.test', name: 'Ada', passwordHash: await hashPassword('member-password-1'), status: 'active' })
+  app.identity.orgs.setMember(oid, ada.id, 'administrator')
+  const who = await h.login('ada@orgadmin.test', 'member-password-1')
+  const as = { cookie: who.cookie, csrf: who.csrf }
+  const cat = await call('GET', `/v1/organizations/${oid}/notification-rules/actions`, as)
+  assert.equal(cat.status, 200, cat.text)
+  assert.ok(cat.json.projects.some((x: any) => x.id === pid && x.name), 'the organization\'s projects, with their names')
+  assert.ok(!cat.json.projects.some((x: any) => x.id === foreign), 'not another organization\'s')
+  assert.equal((await call('GET', `${P}/notification-rules/actions`)).json.projects, undefined, 'a project\'s rule picks no project')
+  const ch = await call('POST', `/v1/organizations/${oid}/notification-channels`, { body: { name: 'Org picker chat', kind: 'webhook', format: 'json', url: `${base}/picker` }, ...as })
+  assert.equal(ch.status, 201, ch.text)
+  const rule = (filters: Record<string, string[]>) => call('POST', `/v1/organizations/${oid}/notification-rules`, { body: { name: 'Picked', filters: { action: ['document.*'], ...filters }, channels: [ch.json.channel.id], dryRun: true }, ...as })
+  const denied = await rule({ project: [pid, foreign] })
+  assert.equal(denied.status, 422)
+  assert.equal(denied.json.error.code, 'invalid_notification_rule')
+  assert.deepEqual(denied.json.error.details.unknown, [foreign])
+  assert.ok(denied.json.error.hint)
+  assert.equal((await rule({ 'not.project': [foreign] })).status, 422, 'a left-out project counts too')
+  assert.equal((await rule({ project: [pid] })).status, 200)
+  // The server's rules name any project.
+  const all = await call('GET', '/v1/instance/notification-rules/actions')
+  assert.ok(all.json.projects.some((x: any) => x.id === foreign) && all.json.projects.some((x: any) => x.id === pid))
+  await call('DELETE', `/v1/organizations/${oid}/notification-channels/${ch.json.channel.id}`)
 })
 
 test('MCP: the tools reach the same routes, and are refused without the permission', async () => {

@@ -6,13 +6,18 @@
 // proposal cards and the editor's AI assist dialog. TES-771: references and images as chips with the titles and
 // thumbnails the server resolved for the viewer (`refs`), and edit before approve: a text field of the list becomes a
 // text area the person changes before approving (`editing`). Used by the review inbox (Tasks › AI review) too.
+// TES-843: references and images are edited too: the chips get a remove button, and the person picks another document
+// (the document picker, of the field's types) or another image (the media library) before approving.
 import { useState, type ReactNode } from 'react'
 import { diffWords, type WordOp } from '@separecms/pt-diff'
-import { FileText, ImageIcon, RotateCcw } from 'lucide-react'
+import { FileText, ImageIcon, Plus, Replace, RotateCcw, X } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { DocumentPicker } from '@/components/app/DocumentPicker'
+import { AssetPickerDialog } from '@/components/media/AssetPickerDialog'
 import { thumb } from '@/lib/asset-urls'
+import { newKey } from '@/lib/pt'
 import { cn } from '@/lib/utils'
 
 /** TES-771: the documents and images a diff names, as the viewer may see them (the server's `refs` of a proposal task). */
@@ -123,16 +128,76 @@ export function FieldDiff({ before, after, refs, className }: { before: unknown;
 }
 
 /** TES-815: one field of a proposal: `key` is unique in the list (a path, or a document and a path). */
-export interface FieldChangeItem { key: string; label: string; path?: string; before: unknown; after: unknown; badge?: ReactNode }
+export interface FieldChangeItem { key: string; label: string; path?: string; before: unknown; after: unknown; badge?: ReactNode
+  /** TES-843: the document types a reference field may point to (the document picker's); default: the types it refers to now. */
+  refTypes?: string[] }
 
-/** TES-771: a proposed value the person may edit before approving: text (a string, a number, Portable Text as its text). */
-export const editableChange = (c: Pick<FieldChangeItem, 'after'>) => typeof c.after === 'string' || typeof c.after === 'number'
+/** TES-843: a value of references or images the person may edit (one, or a list); null for anything else. */
+export const refsOf = (v: unknown): { kind: 'ref' | 'image'; many: boolean } | null => {
+  const r = asRefs(v)
+  if (!r?.length) return null
+  return { kind: r[0].kind, many: Array.isArray(v) }
+}
+/**
+ * TES-771: a proposed value the person may edit before approving: text (a string, a number, Portable Text as its text).
+ * TES-843: and references and images (one, or a list of them).
+ */
+export const editableChange = (c: Pick<FieldChangeItem, 'after'>) => typeof c.after === 'string' || typeof c.after === 'number' || !!refsOf(c.after)
+/** Is an edited value the proposed one (text as its text, references and images as their JSON)? */
+export const sameAsProposed = (edited: unknown, after: unknown) => (typeof edited === 'string' ? edited === asText(after) : JSON.stringify(edited) === JSON.stringify(after))
 
 /**
- * TES-771: edit before approve. `values`: the edited text per key (absent: as proposed); `open`: the list shows text
- * areas for the editable fields; `set(key, undefined)` takes the proposed value back.
+ * TES-771: edit before approve. `values`: the edited value per key (text as a string; TES-843: references and images as
+ * their value), absent: as proposed; `open`: the list shows the editors of the editable fields; `set(key, undefined)`
+ * takes the proposed value back. `picked`: titles and thumbnails of what the person picked (the server's `refs` name
+ * only what the proposal refers to).
  */
-export interface FieldEditing { open: boolean; values: Readonly<Record<string, string>>; set: (key: string, value: string | undefined) => void; disabled?: boolean }
+export interface FieldEditing { open: boolean; values: Readonly<Record<string, unknown>>; set: (key: string, value: unknown, picked?: DiffRefs) => void; picked?: DiffRefs; disabled?: boolean }
+
+/**
+ * TES-843: references or images being edited: each chip can be removed; one value is replaced with Change, a list gets
+ * Add. Documents come from the document picker (of `types`), images from the media library. Items keep their keys.
+ */
+function RefsEditor({ value, kind, many, types, refs, label, disabled, onChange }: {
+  value: unknown; kind: 'ref' | 'image'; many: boolean; types: string[]; refs?: DiffRefs; label: string; disabled?: boolean
+  onChange: (value: unknown, picked?: DiffRefs) => void
+}) {
+  const [library, setLibrary] = useState(false)
+  const items = (Array.isArray(value) ? value : value === null || value === undefined ? [] : [value]) as Record<string, unknown>[]
+  const list = asRefs(value) ?? []
+  const make = (id: string, base?: Record<string, unknown>): Record<string, unknown> => {
+    const keep = base ? Object.fromEntries(Object.entries(base).filter(([k]) => !['_ref', 'asset', 'hotspot', 'crop', '_weak'].includes(k))) : {}
+    const v: Record<string, unknown> = kind === 'image' ? { _type: 'image', ...keep, asset: { _type: 'reference', _ref: id } } : { _type: 'reference', ...keep, _ref: id }
+    return many && !v._key ? { ...v, _key: newKey() } : v
+  }
+  const emit = (next: Record<string, unknown>[], picked?: DiffRefs) => onChange(many ? next : next[0] ?? null, picked)
+  const add = (id: string, ref: DiffRefs[string]) => {
+    if (list.some((r) => r.id === id)) return
+    emit(many ? [...items, make(id)] : [make(id, items[0])], { [id]: ref })
+  }
+  return (
+    <div className="space-y-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/5 p-1.5" data-testid="proposal-edit-refs">
+      <div className="flex flex-wrap gap-1.5">
+        {list.map((r, i) => (
+          <span key={`${r.id}-${i}`} className="inline-flex max-w-full min-w-0 items-center gap-0.5">
+            <RefChip r={r} refs={refs} tone="added" />
+            <Button type="button" variant="ghost" size="icon-xs" className="text-muted-foreground" disabled={disabled} aria-label={`Remove ${refs?.[r.id]?.title ?? r.id}`}
+              onClick={() => emit(items.filter((_, j) => j !== i))} data-testid="proposal-edit-ref-remove"><X /></Button>
+          </span>
+        ))}
+        {!list.length && <span className="px-1 text-xs text-muted-foreground italic">Cleared</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {kind === 'image'
+          ? <Button type="button" variant="outline" size="xs" disabled={disabled} onClick={() => setLibrary(true)} data-testid="proposal-edit-image">{many || !list.length ? <Plus /> : <Replace />}{many || !list.length ? 'Add an image' : 'Change image'}</Button>
+          : <DocumentPicker types={types.length ? types : undefined} value="" label={`${many || !list.length ? 'Add to' : 'Change'} ${label}`} emptyLabel={many || !list.length ? 'Add a document…' : 'Change to…'} className="h-7 w-auto max-w-64 text-xs"
+              onChange={(id, doc) => { if (id && doc) add(id, { title: doc.title, type: doc.type }) }} />}
+      </div>
+      {kind === 'image' && <AssetPickerDialog open={library} onOpenChange={setLibrary} kind="image"
+        onSelect={(a) => { add(a._id, { title: a.title || a.originalFilename || a._id, type: a._type, ...(a.url ? { url: a.url } : {}) }); setLibrary(false) }} />}
+    </div>
+  )
+}
 
 const NONE: ReadonlySet<string> = new Set()
 /**
@@ -175,8 +240,10 @@ export function FieldChangeList({ changes, selection, notApplied, edited, editin
       {changes.slice(0, max).map((c) => {
         const off = selection ? selection.skipped.has(c.key) : !!notApplied?.has(c.key)
         const id = `${idPrefix}-${c.key}`
-        const changedByPerson = !!editing && editing.values[c.key] !== undefined && editing.values[c.key] !== asText(c.after)
+        const changedByPerson = !!editing && editing.values[c.key] !== undefined && !sameAsProposed(editing.values[c.key], c.after)
         const editOpen = !!editing?.open && !off && editableChange(c)
+        const refKind = refsOf(c.after)
+        const allRefs = editing?.picked ? { ...refs, ...editing.picked } : refs
         return (
           <li key={c.key} className="space-y-1" data-testid="proposal-change" data-path={c.path ?? c.key} data-skipped={off || undefined}>
             <div className="flex min-w-0 items-center gap-2">
@@ -191,10 +258,14 @@ export function FieldChangeList({ changes, selection, notApplied, edited, editin
               {changedByPerson && !off && <Button type="button" variant="ghost" size="sm" className="ml-auto h-6 px-1.5 text-[11px]" disabled={editing!.disabled} onClick={() => editing!.set(c.key, undefined)}
                 data-testid="proposal-edit-reset"><RotateCcw className="size-3" aria-hidden />As proposed</Button>}
             </div>
-            {editOpen
-              ? <Textarea value={editing!.values[c.key] ?? asText(c.after) ?? ''} onChange={(e) => editing!.set(c.key, e.target.value)} disabled={editing!.disabled} rows={Math.min(8, Math.max(2, Math.ceil(String(editing!.values[c.key] ?? c.after ?? '').length / 70)))}
+            {editOpen && refKind
+              ? <RefsEditor value={editing!.values[c.key] !== undefined ? editing!.values[c.key] : c.after} kind={refKind.kind} many={refKind.many} label={c.label} refs={allRefs} disabled={editing!.disabled}
+                  types={c.refTypes ?? [...new Set([...(asRefs(c.before) ?? []), ...(asRefs(c.after) ?? [])].map((r) => refs?.[r.id]?.type).filter((t): t is string => !!t))]}
+                  onChange={(v, picked) => editing!.set(c.key, v, picked)} />
+              : editOpen
+              ? <Textarea value={String(editing!.values[c.key] ?? asText(c.after) ?? '')} onChange={(e) => editing!.set(c.key, e.target.value)} disabled={editing!.disabled} rows={Math.min(8, Math.max(2, Math.ceil(String(editing!.values[c.key] ?? c.after ?? '').length / 70)))}
                   className="text-xs" aria-label={`Edit ${c.label}`} data-testid="proposal-edit-value" />
-              : <FieldDiff before={c.before} after={changedByPerson ? editing!.values[c.key] : c.after} refs={refs} className={cn(off && 'opacity-50')} />}
+              : <FieldDiff before={c.before} after={changedByPerson ? editing!.values[c.key] : c.after} refs={allRefs} className={cn(off && 'opacity-50')} />}
           </li>
         )
       })}

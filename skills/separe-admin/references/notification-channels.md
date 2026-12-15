@@ -9,11 +9,12 @@ The tools are in the toolset `automations` (connect with `?toolsets=core,automat
    - A chat: `upsert_notification_channel { kind: "webhook", format: "google_chat" | "slack" | "teams" | "discord", url, name }`. Where the user finds the URL: the guide's setup sections. Google Chat replies in one thread per document, rule or run; `threads: false` posts each message on its own.
    - Any URL: `format: "json"`. The answer's `signingSecret` goes to the user once.
    - Email: `{ kind: "email", addresses: [...] }`, sent through the level's email settings.
-   - SMS: `{ kind: "sms", provider: "twilio" | "vonage" | "http", numbers: ["+421…"], sender, dailyCap }` with the provider's credentials. SMS costs money: keep `dailyCap` low and say so.
+   - SMS: `{ kind: "sms", provider: "twilio" | "vonage" | "http", numbers: ["+421…"], sender, dailyCap, shortLinks: true }` with the provider's credentials. SMS costs money: keep `dailyCap` low and say so. `shortLinks` sends a short `/n/<code>` link of the server (valid 30 days) instead of the long Studio link.
+   - An instance admin may give a secret as an environment reference (`"url": "env:TEAM_CHAT_WEBHOOK"`); anyone else gets `403 env_reference_forbidden`.
    - `dryRun: true` checks a body without saving. `warnings` (a URL that does not look like the chosen chat) go to the user.
 3. **Test** it: `test_notification_channel { id }` sends a message that starts with `Separe test:`. Report `ok`, `status` and, on failure, `error` and `response`.
 4. **Write the rule with a preview**: `upsert_notification_rule { name, filters: { action: [...] }, channels: [id], dryRun: true }`.
-   - `list_notification_rules { actions: true }` lists the actions by area. Patterns: `document.published`, `forms.*`, `auth.2fa.*`, `*`. Narrow with `docType`, `dataset`, `actorKind`, `project` (organization and server rules).
+   - `list_notification_rules { actions: true }` lists the actions by area and, at an organization or the server, the `projects` a rule may name. Patterns: `document.published`, `forms.*`, `auth.2fa.*`, `*`. Narrow with `docType`, `dataset`, `actorKind`, `project` (organization and server rules; an organization's own projects only).
    - Show the user `preview.matched` of `preview.checked` and the message of one channel, then send the same call without `dryRun`.
    - A rule sends only its level's activity, and private types only with `includePrivate: true`: ask before you set it, a chat is outside Separe.
 5. **Pace**: `batchSeconds` (one message per burst), `maxPerHour` per channel, `quietHours { from, to, timeZone }`.

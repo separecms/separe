@@ -437,6 +437,92 @@ test('cancel: the starter or an admin; queued runs end at once', async () => {
   assert.equal(c.json.run.status, 'cancelled')
   assert.equal((await call('POST', `${R}/${s.json.run.id}/cancel`, as(editor))).json.error.code, 'ai_run_finished')
 })
+test('TES-844: pause and resume: a queued run waits paused; a working run parks after its step; a decided approval does not wake it', async () => {
+  // A queued run: paused at once, not claimed while paused; denials; resume finishes it.
+  fake.script = [() => ({ text: 'Done.' })]
+  const q = await start({ agent: 'writer', task: 'pause me' }, editor)
+  const id = q.json.run.id
+  assert.equal((await call('POST', `${R}/${id}/pause`, as(contributor))).status, 404, 'not the starter: no such run')
+  assert.equal((await call('POST', `${R}/${id}/resume`, as(editor))).json.error.code, 'ai_run_not_paused')
+  const p = await call('POST', `${R}/${id}/pause`, as(editor))
+  assert.equal(p.status, 200, p.text)
+  assert.deepEqual([p.json.run.status, p.json.run.waiting?.kind], ['waiting', 'paused'])
+  assert.equal((await call('POST', `${R}/${id}/pause`, as(editor))).json.error.code, 'ai_run_paused')
+  await runner.runToEnd(id)
+  assert.equal(runner.runs.get(id)!.status, 'waiting', 'a paused run is not claimed')
+  const r = await call('POST', `${R}/${id}/resume`)
+  assert.equal(r.status, 200, r.text)
+  assert.equal(r.json.run.status, 'queued')
+  assert.equal((await runner.runToEnd(id))!.status, 'succeeded')
+  assert.equal((await call('POST', `${R}/${id}/pause`, as(editor))).json.error.code, 'ai_run_finished')
+
+  // A working run: the pause waits for the step it is on; the next step parks it (here after a restart).
+  fake.script = [
+    () => ({ calls: [{ name: 'create_document', args: { type: 'post', attributes: { title: 'After the pause' } } }] }),
+    () => ({ text: 'Wrote it after the pause.' }),
+  ]
+  const w = await start({ agent: 'writer', task: 'pause while working' }, editor)
+  await runner.execute(w.json.run.id, { maxSteps: 1 }) // the model call; the lease holds
+  const pausing = await call('POST', `${R}/${w.json.run.id}/pause`, as(editor))
+  assert.deepEqual([pausing.json.run.status, pausing.json.run.waiting?.kind], ['running', 'paused'], 'it finishes its step first')
+  const { AgentRunner } = await import('../src/ai/runtime/runner.ts')
+  const other = new AgentRunner(app)
+  other.holder = 'proc_pause'
+  other.now = () => Date.now() + RUNNER.leaseMs + 5_000
+  await other.execute(w.json.run.id)
+  const parked = runner.runs.get(w.json.run.id)!
+  assert.deepEqual([parked.status, parked.waiting?.kind, parked.leaseHolder], ['waiting', 'paused', null])
+  assert.equal(runner.runs.steps(parked.id).filter((x) => x.name === 'create_document').length, 0, 'nothing ran while paused')
+  await call('POST', `${R}/${w.json.run.id}/resume`, as(editor))
+  const done = await runner.runToEnd(w.json.run.id)
+  assert.equal(done!.status, 'succeeded', JSON.stringify(done!.error))
+  assert.equal(runner.runs.steps(done!.id).filter((x) => x.name === 'create_document').length, 1)
+
+  // Waiting for an approval: paused, the decision does not wake it; resumed, it runs the approved call.
+  assert.equal((await call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: [{ createOrReplace: { _id: 'paused-gone', _type: 'post', title: 'Delete me later' } }] } })).status, 200)
+  fake.script = [() => ({ calls: [{ name: 'delete_document', args: { ids: ['paused-gone'], confirm: true } }] }), () => ({ text: 'Deleted.' })]
+  const a = await start({ agent: 'cleaner', task: 'Delete paused-gone' }, editor)
+  await runner.runToEnd(a.json.run.id)
+  const apr = runner.runs.get(a.json.run.id)!.waiting!.id
+  await call('POST', `${R}/${a.json.run.id}/pause`, as(editor))
+  assert.equal((await decide(`aicall:${apr}`, 'approve', { ...as(editor) })).status, 200)
+  assert.deepEqual([runner.runs.get(a.json.run.id)!.status, runner.runs.get(a.json.run.id)!.waiting?.kind], ['waiting', 'paused'], 'the decision does not end the pause')
+  await call('POST', `${R}/${a.json.run.id}/resume`, as(editor))
+  assert.equal((await runner.runToEnd(a.json.run.id))!.status, 'succeeded')
+  assert.ok(!app.store.load(app.dataset(app.project(pid), 'production')).has('paused-gone'))
+  const log = JSON.stringify((await call('GET', `/v1/projects/${pid}/activity?pageSize=200`)).json)
+  assert.match(log, /ai\.run_paused/)
+  assert.match(log, /ai\.run_resumed/)
+})
+
+test('TES-844: take over: the run ends, its handover lists the drafts it wrote, the call it held and what it planned; denials', async () => {
+  fake.script = [
+    () => ({ calls: [{ name: 'create_document', args: { type: 'post', attributes: { title: 'Half done' } } }] }),
+    () => ({ calls: [{ name: 'delete_document', args: { ids: ['p1'], confirm: true } }, { name: 'query', args: { query: '*[_type == "post"][0...3]' } }] }),
+  ]
+  const s = await start({ agent: 'cleaner', task: 'Tidy up' }, editor)
+  await runner.runToEnd(s.json.run.id)
+  const id = s.json.run.id
+  assert.equal(runner.runs.get(id)!.waiting?.kind, 'approval')
+  const apr = runner.runs.get(id)!.waiting!.id
+  const reader = await h.token(['content:read'])
+  assert.equal((await call('POST', `${R}/${id}/take-over`, { token: reader })).status, 403, 'taking over needs content:write')
+  assert.equal((await call('POST', `${R}/${id}/take-over`, as(contributor))).status, 404, 'not the starter: no such run')
+  const t = await call('POST', `${R}/${id}/take-over`, as(editor))
+  assert.equal(t.status, 200, t.text)
+  assert.equal(t.json.run.status, 'cancelled')
+  assert.equal(t.json.run.error.code, 'ai_run_taken_over')
+  const ho = t.json.run.result.handover
+  assert.equal(ho.drafts.length, 1)
+  assert.ok(ho.drafts[0].documentId.startsWith('drafts.'))
+  assert.ok(app.store.load(app.dataset(app.project(pid), 'production')).get(ho.drafts[0].documentId), 'the draft stays')
+  assert.deepEqual(ho.next.map((n: any) => [n.tool, n.why]), [['delete_document', 'held'], ['query', 'planned']])
+  assert.equal(runApprovals(app.admin.db).get(apr)!.status, 'cancelled', 'the held call ends with the run')
+  assert.ok(app.store.load(app.dataset(app.project(pid), 'production')).has('p1'))
+  assert.equal((await call('POST', `${R}/${id}/take-over`, as(editor))).json.error.code, 'ai_run_finished')
+  assert.match(JSON.stringify((await call('GET', `/v1/projects/${pid}/activity?pageSize=200`)).json), /ai\.run_taken_over/)
+})
+
 test('TES-779: the runs list searches the id, task and error and sorts by time or cost; a search finds no one else\'s runs; denials', async () => {
   const tag = `zebra${Date.now().toString(36)}`
   const cheap = (await start({ agent: 'writer', task: `${tag} cheap one` }, editor)).json.run.id as string
@@ -641,8 +727,14 @@ test('MCP: the agent tools (toolsets agents, ai.runs), denials for non-admins, a
   assert.equal(runner.runs.get(runId)!.trigger, 'mcp')
   const got = await mcp(aiTok, 'list_ai_runs', { id: runId })
   assert.equal(got.json.result.structuredContent.run.id, runId)
+  // TES-844: pause and resume over MCP (toolset ai).
+  const paused = await mcp(aiTok, 'update_ai_run', { id: runId, action: 'pause' }, 'core,ai')
+  assert.equal(paused.json.result?.isError, false, JSON.stringify(paused.json))
+  assert.equal(paused.json.result.structuredContent.run.waiting.kind, 'paused')
+  assert.equal((await mcp(aiTok, 'update_ai_run', { id: runId, action: 'resume' }, 'core,ai')).json.result.structuredContent.run.status, 'queued')
   const cancelled = await mcp(aiTok, 'cancel_ai_run', { id: runId })
   assert.equal(cancelled.json.result.structuredContent.run.status, 'cancelled')
+  assert.match(JSON.stringify((await mcp(aiTok, 'update_ai_run', { id: runId, action: 'take_over' }, 'core,ai')).json), /ai_run_finished/)
   const deleted = await mcp(adminTok, 'delete_ai_agent', { agent: 'mcp-agent', confirm: true })
   assert.equal(deleted.json.result?.isError, false, JSON.stringify(deleted.json))
   // Saved actions as prompts.

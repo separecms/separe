@@ -2,10 +2,10 @@
 // call): how it ended in one line, then what it changed (the documents, linked), what waits for you (proposals and held
 // calls, decided in Tasks › AI review and listed in the Inbox's Needs you; delegated runs still working) and what failed (a click on a failed step scrolls to it in the
 // timeline; a call the assistant held in a chat links back to that conversation, TES-839). While the run works, the live bar beside it says what it is doing, for how long and at what cost, and
-// holds its controls (open Needs you, open the delegated run it waits for, cancel) in one place.
+// holds its controls (open Needs you, open the delegated run it waits for, pause, resume, take over, cancel) in one place.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { CircleCheck, CircleDashed, CircleX, FilePen, FilePlus2, Hand, Loader2, OctagonX, Workflow, type LucideIcon } from 'lucide-react'
+import { CircleCheck, CircleDashed, CirclePause, CirclePlay, CircleX, FilePen, FilePlus2, Hand, HandHelping, Loader2, OctagonX, Workflow, type LucideIcon } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
 import { openAssistant } from '@/lib/assistant'
@@ -54,13 +54,20 @@ export function useOwnRun(starter: string) {
   return !!me && starter === `user:${me.user.id}`
 }
 
-export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => void }) {
+/** The controls of an active run (TES-844: pause, resume and take over beside cancel); each is left out when it does not apply. */
+export interface RunControls { onCancel?: () => void; onPause?: () => void; onResume?: () => void; onTakeOver?: () => void }
+
+export function RunReportCard({ d, ...controls }: { d: RunDetail } & RunControls) {
   const p = useProject()
   const own = useOwnRun(d.run.starter)
   const report = d.report
   if (!report) return null
   const r = d.run
-  const o = OUTCOME[report.outcome] ?? OUTCOME.nothing
+  // TES-844: a paused run is active but not working: no spinner, its own title.
+  const paused = report.outcome === 'working' && r.status === 'waiting' && r.waiting?.kind === 'paused'
+  const takenOver = r.status === 'cancelled' && r.error?.code === 'ai_run_taken_over'
+  const o = paused ? { title: 'Paused', icon: CirclePause, cls: TONE_TEXT.muted, box: '' }
+    : takenOver ? { title: 'Taken over', icon: HandHelping, cls: TONE_TEXT.muted, box: '' } : OUTCOME[report.outcome] ?? OUTCOME.nothing
   const tasks = `${p.to('tasks')}?tab=review` // where a proposal or a held call is decided (Tasks › AI review)
   const scrollTo = (seq: string) => {
     const el = document.getElementById(`run-step-${r.id}-${seq}`)
@@ -70,14 +77,14 @@ export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => 
   }
   const anyPart = report.changed.documents + report.changed.applied + report.waiting.items.length + report.failed.items.length > 0
   return (
-    <section className={cn('min-w-0 rounded-xl border bg-card', o.box)} aria-labelledby="run-report-title" data-testid="run-report" data-outcome={report.outcome}>
+    <section className={cn('min-w-0 rounded-xl border bg-card', o.box)} aria-labelledby="run-report-title" data-testid="run-report" data-outcome={paused ? 'paused' : takenOver ? 'taken_over' : report.outcome}>
       <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
-        <o.icon className={cn('mt-0.5 size-5 shrink-0', o.cls, report.outcome === 'working' && 'animate-spin motion-reduce:animate-none')} aria-hidden />
+        <o.icon className={cn('mt-0.5 size-5 shrink-0', o.cls, report.outcome === 'working' && !paused && 'animate-spin motion-reduce:animate-none')} aria-hidden />
         <div className="min-w-0 flex-1 space-y-0.5">
-          <h2 id="run-report-title" className="text-sm font-semibold">{reportTitle(report)}</h2>
+          <h2 id="run-report-title" className="text-sm font-semibold">{paused || takenOver ? o.title : reportTitle(report)}</h2>
           <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="run-report-text">{report.outcome === 'nothing' && report.line === 'Nothing changed' ? 'No document changed, and nothing waits for you.' : report.line}</p>
         </div>
-        {report.outcome === 'working' && <LiveFacts d={d} onCancel={onCancel} />}
+        {report.outcome === 'working' && <LiveFacts d={d} {...controls} />}
       </div>
       {anyPart && (
         <div className="grid min-w-0 gap-x-6 gap-y-3 border-t px-4 py-3 sm:px-5 md:grid-cols-3">
@@ -143,7 +150,7 @@ function Part({ title, empty, count, testId, children }: { title: string; empty:
 }
 
 /** While the run works: how long, at what cost, and the controls that act on it. */
-function LiveFacts({ d, onCancel }: { d: RunDetail; onCancel?: () => void }) {
+function LiveFacts({ d, onCancel, onPause, onResume, onTakeOver }: { d: RunDetail } & RunControls) {
   const p = useProject()
   const r = d.run
   const [now, setNow] = useState(() => Date.now())
@@ -151,11 +158,16 @@ function LiveFacts({ d, onCancel }: { d: RunDetail; onCancel?: () => void }) {
   const since = Date.parse(r.startedAt ?? r.createdAt)
   const child = r.status === 'waiting' && r.waiting?.kind === 'child_run' ? r.waiting.id : null
   const approval = r.status === 'waiting' && r.waiting?.kind === 'approval'
+  // TES-844: paused (it waits for a person to resume or take it over), or asked to pause while it finishes a step.
+  const paused = r.waiting?.kind === 'paused'
   return (
-    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto" data-testid="run-live" data-status={r.status}>
+    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto" data-testid="run-live" data-status={paused ? (r.status === 'running' ? 'pausing' : 'paused') : r.status}>
       <span className="text-xs text-muted-foreground tabular-nums" role="timer" aria-live="off">{fmtDuration(Math.max(0, now - since))} · {fmtUsd(r.costUsd)}{r.reservedUsd > 0 ? ` of ${fmtUsd(r.reservedUsd)} held` : ''}</span>
       {approval && <Button size="sm" asChild><Link to={p.to('inbox')} data-testid="run-open-tasks"><Hand />Open Needs you</Link></Button>}
-      {child && <Button size="sm" variant="outline" asChild><Link to={runPath(p.to, child)} data-testid="run-open-child"><Workflow />Open its run</Link></Button>}
+      {child && !paused && <Button size="sm" variant="outline" asChild><Link to={runPath(p.to, child)} data-testid="run-open-child"><Workflow />Open its run</Link></Button>}
+      {paused && onResume && <Button size="sm" onClick={onResume} data-testid="run-resume"><CirclePlay />{r.status === 'running' ? 'Keep it working' : 'Resume'}</Button>}
+      {!paused && onPause && <Button variant="outline" size="sm" onClick={onPause} data-testid="run-pause"><CirclePause />Pause</Button>}
+      {onTakeOver && <Button variant="outline" size="sm" onClick={onTakeOver} data-testid="run-take-over"><HandHelping />Take over</Button>}
       {onCancel && <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={onCancel} data-testid="run-cancel"><OctagonX />Cancel run</Button>}
     </div>
   )

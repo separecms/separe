@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Custom AI agents and background runs
@@ -78,6 +78,35 @@ To see what its runs send to the model, open **Preview prompt** on the agent's p
 ```
 
 [Preview the prompt](ai-instructions.md#preview-the-prompt) describes the answer.
+
+### Start from a template
+
+**New agent › From a template…** opens the template gallery: cards you compare, each with what the agent does, its role, its autonomy and what it may write.
+
+- **Ready agents** come with Separe: SEO reviewer, Copy editor, Translator, Freshness reviewer, Link checker and Alt text writer. Each is filled in for this project: the document type it writes (a type with the fields it needs first, else the type with the most documents), and the languages of a translator.
+- **Your organization's templates** come first when your organization has any ([Organization templates](#organization-templates)).
+
+Pick a card, check its settings and the dry run of the agent it adds, then **Add agent**. The agent starts **off**, and its page opens.
+
+Over HTTP, list the templates with their parameters, then create one:
+
+```http
+GET /v1/projects/<project>/ai/agent-templates
+```
+
+```http
+POST /v1/projects/<project>/ai/agents/from-template
+Content-Type: application/json
+
+{ "template": "seo-reviewer", "params": { "type": "post" }, "dryRun": true }
+```
+
+- `builtIn` in the list has the ready agents, each with its `params` (options and this project's default) and the `agent` it creates.
+- Leave out `params` to take the defaults. A value that does not fit answers `422 invalid_template_params` with `details.issues`, one per parameter.
+- `slug`, `name` and `enabled` are optional. The slug is the template's, or the next free one (`seo-reviewer-2`). Change the rest on the agent afterwards.
+- An organization template with the same id or slug wins over a ready agent.
+
+Over MCP, `list_ai_agents { "templates": true }` lists them, and `upsert_ai_agent { "template": "seo-reviewer", "params": { … } }` creates one (with `dryRun`).
 
 ## Fields
 
@@ -256,6 +285,7 @@ Over HTTP and MCP, `trust` maps a tool name or a policy group to a level:
 - Trust never lifts the fixed floor or the ask-first list. An action on both the ask-first list and `trust` waits for a person.
 - A run started lower than its agent keeps only `propose`: a delegated run, a replay, and a goal's fixes as proposals.
 - Unknown levels and keys that are not tool or group names answer `400 invalid_ai_agent` with `details.field`.
+- An entry that a wider ask-first entry covers would never act: saving `notify` or `silent` for `edit_document` while `requireApproval` holds `content` answers `409 ai_trust_overridden`. `details.field` names the entry and `details.requireApproval` the entry that wins. Remove one of the two. `propose` is allowed, since it holds the call too. The Studio leaves such entries out when it saves.
 
 ### Ask a person
 
@@ -272,7 +302,7 @@ When an agent cannot decide safely, it asks a person with its tool **`escalate_t
 
 ### Agent suggestions
 
-A project admin decides what happens to an agent's suggested edit of a document (a `propose_edit`), per document type and field, in **Settings › AI › Agent suggestions**:
+A project admin decides what happens to a custom agent's suggested edit of a document (a `propose_edit`), per document type, field and agent, in **Settings › AI › Agent suggestions**:
 
 - **Show as a proposal** (`show`, the default): it waits in **Tasks**.
 - **Hide** (`hide`): it is dropped. The run's timeline keeps it.
@@ -284,10 +314,12 @@ Over HTTP, the project's AI settings take `suggestions`:
 PATCH /v1/projects/<project>/ai
 Content-Type: application/json
 
-{ "suggestions": [{ "type": "product", "field": "seo", "mode": "apply" }, { "type": "*", "field": "*", "mode": "show" }] }
+{ "suggestions": [{ "type": "product", "field": "seo", "mode": "apply", "agent": "seo-reviewer" }, { "type": "*", "field": "*", "mode": "show" }] }
 ```
 
-- `type` is a document type or `*`; `field` a field path (`seo` covers `seo.title`) or `*`. The most specific rule wins. At most 50 rules.
+- The rules cover the runs of **custom agents** only. The Studio assistant and the AI actions always show their suggestions as proposals.
+- `agent` is one custom agent's slug, or `*` for every custom agent (the default). A name that is not a custom agent of the project answers `400 invalid_ai_settings`, and its hint lists the agents.
+- `type` is a document type or `*`; `field` a field path (`seo` covers `seo.title`) or `*`. The most specific rule wins: the type first, then the field, then one agent over every agent. At most 50 rules.
 - **Apply** writes only when the agent may write the type, the run read no untrusted content, and the edit is not on the agent's ask-first list (`content.write` or `edit_document`). Otherwise the suggestion is shown.
 - New documents (`propose_create`), schema changes and the proposals of a replay are always shown.
 
@@ -410,7 +442,7 @@ A run's page shows:
 
 **Continue in chat** opens the assistant about the run, to ask follow-ups or correct it ([Continue a run in the chat](ai-assistant.md#continue-a-run-in-the-chat)).
 
-**Cancel run** ends a run that is still active. It sits in the report while the run works, next to **Open Tasks** (a call waits for a person) and **Open its run** (it waits for a run it delegated to). **Revert** undoes what a finished run wrote:
+**Cancel run** ends a run that is still active. It sits in the report while the run works, next to **Open Tasks** (a call waits for a person), **Open its run** (it waits for a run it delegated to), **Pause** and **Take over** ([Pause or take over a run](#pause-or-take-over-a-run)). **Revert** undoes what a finished run wrote:
 
 ```http
 POST /v1/projects/<project>/ai/runs/<run>/revert
@@ -423,6 +455,31 @@ Content-Type: application/json
 - A document someone changed after the run is a **conflict** and stays as it is.
 - Published documents only with `"confirm": true`. Files are not reverted.
 - Only the run's starter or a project admin reverts it.
+
+### Pause or take over a run
+
+The person who started a background run, and project admins, can stop it for a while or finish its work by hand.
+
+- **Pause**: the run stops before its next step and waits. A run that works on a step finishes that step first (the report says **Pausing after this step**). A paused run keeps its saved state and its reserved budget. A decision in Tasks, or the end of a run it delegated to, does not wake it.
+- **Resume**: the run goes on from where it stopped. A call held for a person that was decided meanwhile runs then.
+- **Take over** (needs `content:write`): the run ends as **Cancelled** with `ai_run_taken_over`, and you finish its work. The run's page says **Taken over** and lists, under **Left to finish by hand**, what is now yours:
+  - **Drafts it wrote**: they stay as drafts. Publish, change or revert them.
+  - **Proposals in Tasks**: they stay there for a person to apply.
+  - **Next steps it had planned**: the calls held for approval (they end with the run) and the calls it had not started, each with its arguments.
+
+Over HTTP:
+
+```http
+POST /v1/projects/<project>/ai/runs/<run>/pause
+```
+
+- `…/resume` and `…/take-over` work the same way, with an empty body.
+- A paused run has the status `waiting` with `waiting.kind` `paused`, and `waiting.by` names who paused it.
+- `409 ai_run_paused`: it is paused already. `409 ai_run_not_paused`: there is nothing to resume. `409 ai_run_finished`: the run ended.
+- The kill switches still cancel a paused run. A resume while the agents are paused, or while the agent is off, answers that switch's error (such as `403 ai_agents_paused`).
+- Take over returns the run with `result.handover` (`drafts`, `proposals`, `next`).
+
+Over MCP: `update_ai_run { "id": "<run>", "action": "pause" }`, with `resume` or `take_over`. The activity log records `ai.run_paused`, `ai.run_resumed` and `ai.run_taken_over`.
 
 ### Revert one step
 
@@ -629,7 +686,7 @@ Content-Type: application/json
 - A template has an agent's fields. Datasets, types, models and the on switch are set per project, on the copy.
 - Every change is a new version.
 
-**Copy it into a project.** Settings › AI › Agents, the arrow next to **New agent**, **From a template** (project admins):
+**Copy it into a project.** Settings › AI › Agents, the arrow next to **New agent**, **From a template** (project admins). The organization's templates are the first cards of the gallery ([Start from a template](#start-from-a-template)):
 
 ```http
 POST /v1/projects/<project>/ai/agents/from-template
@@ -875,7 +932,7 @@ External agents manage and start agents with these tools ([MCP tools](../referen
 The tools:
 
 - `list_ai_agents` (`agent` for one, with its `activity`), `upsert_ai_agent` (also its `enabled` switch), `delete_ai_agent`, `set_ai_agents_paused`;
-- `start_ai_run` (`documents` hands it documents), `list_ai_runs` (`id` for one run, with its timeline steps and its `report`; `report: true` adds each run's report line; `document` and `active` for the runs on a document; `q` searches the id, task and error; `sort: "cost"` puts the dearest first), `cancel_ai_run`, `revert_ai_run`;
+- `start_ai_run` (`documents` hands it documents), `list_ai_runs` (`id` for one run, with its timeline steps and its `report`; `report: true` adds each run's report line; `document` and `active` for the runs on a document; `q` searches the id, task and error; `sort: "cost"` puts the dearest first), `cancel_ai_run`, `update_ai_run` (pause, resume, take over), `revert_ai_run`;
 - `list_ai_goals`, `upsert_ai_goal`, `delete_ai_goal`, `check_ai_goal`, `run_ai_goal_fixes` ([standing goals](#standing-goals));
 - `list_tasks`, `decide_task` (people decide `ai_call`, `ai_proposal` and `ai_instruction` tasks in the Studio).
 
@@ -955,6 +1012,6 @@ The Demo site has one: the token *SEO reviewer (external)* acts as the SEO revie
 - **No widening.** The agent's credential, its owner and its starter all bound what it does, at every step.
 - **People decide.** The fixed floor and the ask-first list hold calls for a person; an approval runs one call, once, with the approved arguments, and needs an approver who could make the call.
 - **Undo.** Every write of a run is recorded with the state before it, so the run can be reverted.
-- **Audit.** Starting, cancelling, reverting, approving and the agents' settings are activity events (`ai.run_started`, `ai.run_finished`, `ai.run_cancelled`, `ai.run_reverted`, `ai.call_approved`, `ai.call_rejected`, `ai.agent_created`, `ai.agent_updated`, `ai.agent_deleted`, `ai.agent_paused`, `ai.agents_paused`, `ai.agents_resumed`). Each model call is in the AI log.
+- **Audit.** Starting, pausing, taking over, cancelling, reverting, approving and the agents' settings are activity events (`ai.run_started`, `ai.run_finished`, `ai.run_cancelled`, `ai.run_paused`, `ai.run_resumed`, `ai.run_taken_over`, `ai.run_reverted`, `ai.call_approved`, `ai.call_rejected`, `ai.agent_created`, `ai.agent_updated`, `ai.agent_deleted`, `ai.agent_paused`, `ai.agents_paused`, `ai.agents_resumed`). Each model call is in the AI log.
 
 Reference: [HTTP API: Instructions, agents and runs](../reference/http-api/ai.md#instructions-agents-and-runs).

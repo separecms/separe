@@ -111,11 +111,34 @@ function missingModules(app: App, projectId: string, r: Recipe): string[] {
   return [...new Set(need)].filter((m) => !moduleEnabled(app, m as never, projectId))
 }
 
-/** TES-774: a template's parameters for this project, and the automation they build. */
-function templateParts(app: App, access: Access | null, r: Recipe, given?: Record<string, unknown>) {
+/**
+ * What a template's parameters are resolved against: the project, its document types, the caller's email and (TES-845)
+ * how many documents of each type the project's default dataset has (the most used type is the default when the
+ * template prefers none). TES-844: the agent templates use the same.
+ */
+export function templateEnv(app: App, access: Access | null) {
   const project = app.project(access?.projectId ?? '')
   const email = access?.principal.kind === 'user' ? access.principal.user.email : null
-  const p = resolveParams(r.template!, { project, types: app.schemas.get(project.id).documentTypes(), email }, given)
+  let counts: Map<string, number> | null = null
+  const count = (type: string) => {
+    if (!counts) {
+      counts = new Map()
+      const seen = new Set<string>()
+      for (const d of app.store.load(app.dataset(project)).values()) {
+        const id = d._id.replace(/^drafts\./, '')
+        if (seen.has(id) || id.includes('.')) continue
+        seen.add(id)
+        counts.set(String(d._type), (counts.get(String(d._type)) ?? 0) + 1)
+      }
+    }
+    return counts.get(type) ?? 0
+  }
+  return { project, types: app.schemas.get(project.id).documentTypes(), email, count }
+}
+
+/** TES-774: a template's parameters for this project, and the automation they build. */
+function templateParts(app: App, access: Access | null, r: Recipe, given?: Record<string, unknown>) {
+  const p = resolveParams(r.template!, templateEnv(app, access), given)
   return { ...p, definition: p.issues.length ? null : r.template!.build(p.values) }
 }
 

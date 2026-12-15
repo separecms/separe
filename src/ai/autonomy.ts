@@ -37,6 +37,24 @@ export function trustOf(trust: Readonly<Record<string, TrustLevel>> | null | und
   return best ? trust[best] : null
 }
 
+/**
+ * TES-844: a trust entry the ask-first list overrides: an ask-first entry covers every call the trust entry covers (it is
+ * the same entry, a wider group, "writes" or "*"), so the trust entry never decides (decideCall checks the list first).
+ * The one exception is "propose" on an agent at autonomy suggest: suggest decides before the list, so it stays. Returns
+ * the first conflict, or null. `toolOf` gives a tool's group (a trust entry may name a tool), when it is known.
+ */
+export function trustOverride(autonomy: Autonomy, requireApproval: readonly string[], trust: Readonly<Record<string, TrustLevel>>,
+  toolOf: (name: string) => { group: string; also?: string[] } | null = () => null): { entry: string; level: TrustLevel; by: string } | null {
+  for (const [entry, level] of Object.entries(trust)) {
+    if (autonomy === 'suggest' && level === 'propose') continue
+    const t = toolOf(entry)
+    const facts = { name: entry, group: t?.group ?? entry, readOnly: false, also: t?.also }
+    const by = requireApproval.find((e) => covers(e, facts))
+    if (by) return { entry, level, by }
+  }
+  return null
+}
+
 export const AUTONOMY_LEVELS = ['suggest', 'approve', 'auto'] as const
 export type Autonomy = (typeof AUTONOMY_LEVELS)[number]
 export const DEFAULT_AUTONOMY: Autonomy = 'approve'

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # HTTP API: comments, discussions, notes and the Inbox
@@ -469,6 +469,7 @@ A person's Inbox in a project: Needs you, Updates and My work, with snooze, done
 |---|---|---|---|
 | GET | `/v1/projects/:projectId/inbox` | a person with `content:read` | `?tab=needs\|updates\|mine&snoozed=&done=&unread=&limit=` (default 100, at most 200). |
 | GET | `/v1/projects/:projectId/inbox/counts` | a person with `content:read` | `{ needs, tasks, threads, updates, snoozed }`: the Tasks badge (`tasks`) and the bell (`updates`). |
+| GET | `/v1/projects/:projectId/inbox/events` | a person with `content:read` | The person's live Inbox: Server-Sent Events `welcome` and `inbox`, each with the counts. |
 | POST | `/v1/projects/:projectId/inbox/state` | a person with `content:read` | `{ ids, snoozeUntil?, done?, read? }` → `{ changed, ids }`. |
 | POST | `/v1/projects/:projectId/inbox/review-requests` | `content:read` | `{ documentId, users, dataset?, note? }` → `{ asked, skipped }`. |
 | GET | `/v1/projects/:projectId/inbox/subscriptions` | a person with `content:read` | `{ subscriptions: [{ viewId, type, dataset }] }`. |
@@ -500,6 +501,14 @@ POST /v1/projects/<project>/inbox/state
 ```
 
 **Review requests.** `users` are 1 to 20 user ids or emails of members. Each one who may read the document gets a `review.requested` notification. `skipped` names the others with `not_a_member` or `cannot_read`. The activity log records `document.review_requested`.
+
+**Live Inbox.** `GET …/inbox/events` streams one person's Inbox in one project, so a client needs no polling:
+
+- `welcome`: `{ type, counts, heartbeatSeconds, at }` when the stream opens.
+- `inbox`: `{ type, counts, at }` whenever the person's Inbox changed: a new task or notification, a decision, a snooze that ended, their own read, snooze or done in another tab. Read the lists again when it comes.
+- A heartbeat every 15 seconds keeps the connection open and checks the reader again. After an hour the stream ends with `reconnect`; open it again.
+
+An event carries the person's own counts only, never an item, an id or anything of another person's Inbox. At most 5 streams per person: the sixth is `429 too_many_connections` (`Retry-After`), and `GET …/inbox/counts` answers the same numbers.
 
 **Subscriptions.** Following stores what the view matches now; the `inbox` job (every minute, after activity in the project) notifies the new matches with `views.matched`. A view the person may not read is `404 not_found`.
 

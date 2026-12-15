@@ -30,7 +30,8 @@ export interface ProjectAiSettings {
   suggestions?: SuggestionRule[]
 }
 export type SuggestionMode = 'show' | 'hide' | 'apply'
-export interface SuggestionRule { type: string; field: string; mode: SuggestionMode }
+/** TES-844: `agent`: the custom agent it covers (its slug), or "*" for every custom agent. The assistant is never covered. */
+export interface SuggestionRule { type: string; field: string; mode: SuggestionMode; agent?: string }
 export const SUGGESTION_MODE_LABEL: Record<SuggestionMode, string> = { show: 'Show as a proposal', hide: 'Hide', apply: 'Apply to the draft' }
 export const INSTANCE_AI_FIELDS = ['enabled', 'models', 'budget', 'logRetentionDays'] as const
 export const MAX_PROJECT_MODELS = 10

@@ -1,20 +1,17 @@
 // TES-551 (M6): organization agent templates. OrgAgentTemplates is the card in Organization settings › AI › Instructions:
 // the organization's templates (role, version, locked instructions, how many projects copied one), and for its
 // administrators New, Edit and Delete in a dialog that edits every field of a template (role, autonomy, toolsets, single
-// tools, the ask-first list, budget, limits, instructions and the lock). CopyTemplateDialog is "From a template" in a
-// project's Settings › AI › Agents: pick a template, check the slug and name, and the copy opens on its agent page (it
-// starts off). A copy is an agent of the project, not a link. TemplateUpdateDialog is the agent page's "Update from
+// tools, the ask-first list, budget, limits, instructions and the lock). A project copies one with "From a template"
+// (AgentGallery.tsx, TES-844); a copy is an agent of the project, not a link. TemplateUpdateDialog is the agent page's "Update from
 // template": what the update takes and what it keeps (the project's own changes), with "Take the template's" per kept
 // field, checked with a dry run before it applies.
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Bot, ChevronRight, Copy, Loader2, Lock, Pencil, Plus, Puzzle, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowRight, Bot, ChevronRight, Loader2, Lock, Pencil, Plus, Puzzle, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
 import {
-  AUTONOMY_LABEL, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, TEMPLATE_FIELD_LABEL, agentTemplateKeys, agentTemplatesApi, aiAgentKeys,
+  AUTONOMY_LABEL, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, TEMPLATE_FIELD_LABEL, agentTemplateKeys, agentTemplatesApi,
   type AgentLimits, type AgentRole, type AgentTemplate, type AgentTemplateInput, type AgentTools, type AgentView, type Autonomy, type TemplateChange, type TemplateField, type TemplateUpdate,
 } from '@/lib/ai-agents'
 import { SPECIAL_TOOLSETS } from '@/lib/agent'
@@ -321,76 +318,6 @@ export function TemplateUpdateDialog({ pid, agent, open, onClose }: { pid: strin
         <DialogFooter>
           <Button variant="outline" onClick={close} disabled={busy}>Cancel</Button>
           <Button onClick={apply} disabled={busy || !p || !p.changed || !!refused || plan.isFetching} data-testid="template-update-apply">{busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}Update</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/** Settings › AI › Agents › From a template: copy one of the organization's templates into the project. */
-export function CopyTemplateDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const p = useProject()
-  const qc = useQueryClient()
-  const navigate = useNavigate()
-  const q = useQuery({ queryKey: agentTemplateKeys.project(p.pid), queryFn: () => agentTemplatesApi.project(p.pid).list(), enabled: open, retry: false })
-  const [pick, setPick] = useState<string | null>(null)
-  const [slug, setSlug] = useState('')
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<ApiError | null>(null)
-  const chosen = q.data?.find((t) => t.id === pick) ?? null
-  const close = () => { if (!busy) { onClose(); setPick(null); setSlug(''); setName(''); setError(null) } }
-  const choose = (t: AgentTemplate) => { setPick(t.id); setSlug(t.slug); setName(t.name); setError(null) }
-  const copy = async () => {
-    if (!chosen) return
-    setBusy(true); setError(null)
-    try {
-      const a = await agentTemplatesApi.project(p.pid).copy({ template: chosen.id, slug: slug.trim() || undefined, name: name.trim() || undefined })
-      await qc.invalidateQueries({ queryKey: aiAgentKeys.list(p.pid) })
-      toast.success(`${a.name} added`, { description: 'It starts off: check its datasets and budget, then turn it on.' })
-      onClose(); setPick(null)
-      navigate(p.to('settings', 'ai', 'agents', a.slug))
-    } catch (e) { if (e instanceof ApiError) setError(e); else toastError(e) } finally { setBusy(false) }
-  }
-  return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) close() }}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" data-testid="copy-template-dialog">
-        <DialogHeader>
-          <DialogTitle>Add an agent from a template</DialogTitle>
-          <DialogDescription>Your organization's agents, ready to copy. The copy belongs to this project; a locked template keeps its instructions.</DialogDescription>
-        </DialogHeader>
-        {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
-          : !q.data ? <div className="space-y-2" aria-busy="true" aria-label="Loading templates"><Skeleton className="h-14" /><Skeleton className="h-14" /></div>
-          : q.data.length === 0 ? <EmptyState size="compact" icon={Bot} title="No templates in your organization" data-testid="copy-template-empty">Organization administrators add them in Organization settings › AI › Instructions.</EmptyState>
-          : (
-            <form id="copy-template-form" className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void copy() }}>
-              <RadioGroup value={pick ?? ''} onValueChange={(v) => { const t = q.data!.find((x) => x.id === v); if (t) choose(t) }} aria-label="Template" className="grid gap-2" data-testid="copy-template-list">
-                {q.data.map((t) => (
-                  <label key={t.id} htmlFor={`ct-${t.id}`} className="flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 has-[[data-state=checked]]:border-brand/50 has-[[data-state=checked]]:bg-brand/5" data-slug={t.slug}>
-                    <RadioGroupItem id={`ct-${t.id}`} value={t.id} className="mt-0.5" />
-                    <span className="min-w-0 flex-1 space-y-0.5">
-                      <span className="flex flex-wrap items-baseline gap-x-2"><span className="text-sm font-medium">{t.name}</span><span className="text-xs text-muted-foreground">{ROLE_LABEL[t.role]} · version {t.version}</span>{t.instructionsLocked && <Lock className="size-3 self-center text-muted-foreground" aria-label="Locked instructions" />}</span>
-                      {t.description && <span className="line-clamp-2 block text-xs text-muted-foreground">{t.description}</span>}
-                    </span>
-                  </label>
-                ))}
-              </RadioGroup>
-              {chosen && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="grid gap-1.5"><Label htmlFor="ct-name">Name</Label><Input id="ct-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} data-testid="copy-template-name" /></div>
-                  <div className="grid gap-1.5"><Label htmlFor="ct-slug">Slug</Label><Input id="ct-slug" value={slug} maxLength={40} onChange={(e) => setSlug(e.target.value)} className="font-mono" data-testid="copy-template-slug" /></div>
-                </div>
-              )}
-              {error && <ActionError error={error} data-testid="copy-template-error" />}
-            </form>
-          )}
-        <DialogFooter>
-          {q.data?.length === 0 ? <Button variant="outline" onClick={close}>Close</Button> : (
-            <>
-              <Button variant="outline" onClick={close} disabled={busy}>Cancel</Button>
-              <Button type="submit" form="copy-template-form" disabled={busy || !chosen} data-testid="copy-template-go">{busy ? <Loader2 className="animate-spin" /> : <Copy />}Add agent</Button>
-            </>
-          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

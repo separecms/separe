@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEMO_ADMIN, DEMO_SITEMAP_OVERRIDE, DEMO_FEEDS, BLOCKS_KIT, CONNECT_AGENT_CTA } from '../src/cli/seed.ts'
 import { DEMO_WEBHOOK_SECRET, AI_WRITTEN_POST } from '../src/cli/seed/showcase.ts'
-import { DEMO_TEMPLATE_AUTOMATION, DEMO_FALLBACK_AUTOMATION } from '../src/cli/seed/automations-history.ts' // TES-774
+import { DEMO_TEMPLATE_AUTOMATION, DEMO_FALLBACK_AUTOMATION, DEMO_WAITING_AUTOMATION } from '../src/cli/seed/automations-history.ts' // TES-774, TES-845
 import { DEMO_TEAM, DEMO_LOGINS, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, CLIENT_EDITOR_ROLE, TEAM_POSTS } from '../src/cli/seed/people.ts'
 import { can } from '../src/auth/permissions.ts'
 import type { Permission } from '../src/store/types.ts'
@@ -337,7 +337,7 @@ test('feat/comment-attachments: rich demo threads: a selection, object blocks, a
   assert.deepEqual([...new Set(waiting.threads.map((t) => t.waiting.reason))].sort(), ['mention', 'reply'])
 })
 
-test('TES-842: notifications to channels: an email channel and the rule "Published posts to the team", off', () => {
+test('TES-842, TES-847: notifications to channels: the rule "Published posts to the team", on, with a sent delivery; a night digest, off', () => {
   assert.equal(moduleEnabled(app, 'notifications', pid), true, 'the seed turns the module on')
   const svc = notifications(app)
   const owner = { organizationId: null, projectId: pid }
@@ -347,9 +347,15 @@ test('TES-842: notifications to channels: an email channel and the rule "Publish
   assert.ok(channels.every((c) => !JSON.stringify(c).includes('hooks.example.com/separe-demo')), 'a channel never shows its URL')
   if (secretKeyMaterial()) assert.ok(channels.some((c) => c.name === 'Team chat (sample)'))
   const rule = svc.rules(owner).find((r) => r.name === 'Published posts to the team')!
-  assert.deepEqual([rule.enabled, rule.filters.action, rule.filters.docType], [false, ['document.published'], ['post']])
-  assert.equal(rule.channels.length, channels.length)
-  assert.equal(svc.deliveries(owner, {}).total, 0, 'the seed sends nothing')
+  assert.deepEqual([rule.enabled, rule.filters.action, rule.filters.docType], [true, ['document.published'], ['post']])
+  assert.deepEqual(rule.channels.map((c) => c.id), [inbox.id], 'to the email channel only (example.com: nothing leaves the server)')
+  const night = svc.rules(owner).find((r) => r.name === 'Night digest (sample)')!
+  assert.equal(night.enabled, false)
+  assert.ok(night.quietHours, 'quiet hours')
+  const log = svc.deliveries(owner, { ruleId: rule.id, status: ['sent'] })
+  assert.ok(log.total >= 1, 'a sent delivery in the log')
+  assert.equal(log.deliveries[0].channelId, inbox.id)
+  assert.ok(svc.deliveries(owner, {}).deliveries.every((d) => d.channelId === inbox.id), 'nothing to the sample webhook')
 })
 
 test('TES-556: a guide page restricted to the admin and Mira; the page below it inherits; other members never see either', () => {
@@ -499,12 +505,29 @@ test('TES-774: an automation from a template with a restored version; a run with
   assert.deepEqual(vs.map((v) => [v.version, v.note ?? null]), [[3, 'Restored from version 1'], [2, null], [1, 'From the template “Unpublish after a date”']])
   assert.equal(automations(app).diff(ctx, DEMO_TEMPLATE_AUTOMATION, { from: 2, to: 3 }).summary, '1 step changed; the trigger changed')
   const runs = automations(app).runs(ctx, { automationId: DEMO_FALLBACK_AUTOMATION, limit: 10 }).runs
-  assert.deepEqual(runs.map((r) => r.status).sort(), ['failed', 'succeeded'])
-  const handled = automations(app).getRun(ctx, runs.find((r) => r.status === 'succeeded')!.id)
+  assert.deepEqual(runs.map((r) => r.status).sort(), ['failed', 'succeeded', 'succeeded'])
+  const handled = automations(app).getRun(ctx, runs.find((r) => r.status === 'succeeded' && !r.trigger.summary.startsWith('retry of'))!.id)
   assert.deepEqual(handled.steps[0].fallback, { onError: 'continue' })
   const failed = runs.find((r) => r.status === 'failed')!
   assert.equal(failed.error?.stepId, 'stop')
   assert.ok(activityEvents(app, { projectId: pid, action: 'automation.run.failed' }).some((e) => e.details?.runId === failed.id), 'Activity has "A run of … failed"')
+  // TES-845: version 2 records the missing page; the failed run retried from that step keeps the if's decision.
+  const retried = automations(app).getRun(ctx, runs.find((r) => r.trigger.summary.startsWith('retry of'))!.id)
+  assert.deepEqual(retried.retryOf, { runId: failed.id, stepId: 'stop' })
+  assert.equal(retried.version, 2)
+  assert.deepEqual(retried.steps.map((s) => [s.stepId, s.status, !!s.kept]), [['strict', 'succeeded', true], ['stop', 'succeeded', false]])
+})
+
+test('TES-845: a run waits for a hook that reported another page (a missed event, with the filter\'s checks)', () => {
+  if (!moduleEnabled(app, 'automations', pid)) return
+  const runs = automations(app).runs(ctx, { automationId: DEMO_WAITING_AUTOMATION, limit: 10 }).runs
+  assert.equal(runs.length, 1)
+  const run = automations(app).getRun(ctx, runs[0].id)
+  assert.equal(run.status, 'waiting')
+  assert.equal(run.waiting?.kind, 'event')
+  assert.equal(run.waiting?.event?.type, 'incoming')
+  assert.equal(run.waiting?.event?.misses?.count, 1)
+  assert.equal((run.waiting?.event?.misses?.last?.explain as { result?: boolean } | undefined)?.result, false)
 })
 
 test('Approvals outside projects (TES-694): the owner\'s Ops assistant waits to create a project in the Demo organization', () => {
@@ -1127,6 +1150,13 @@ test('TES-772, TES-773: agent work: trust and quiet hours, a goal that proposes 
   assert.equal(replay.dryRun, true)
   assert.deepEqual(replay.origin && replay.origin.kind === 'replay' ? [replay.origin.mode, replay.origin.instructions] : null, ['dry_run', DEMO_REPLAY_INSTRUCTIONS])
   assert.deepEqual(readProjectAiSettings(app, pid).suggestions, [DEMO_SUGGESTION_RULE])
+  // TES-844: the ready agents of the template gallery, filled in for the Demo site.
+  const { listAgentTemplates } = await import('../src/ai/agent-gallery.ts')
+  const gallery = new Map(listAgentTemplates(app, ctx.access).map((t) => [t.id, t]))
+  assert.equal(gallery.size, 6)
+  assert.deepEqual(gallery.get('seo-reviewer')!.agent?.writes, ['post'])
+  const tr = gallery.get('translator')!
+  assert.deepEqual([tr.issues, tr.params.find((x) => x.name === 'from')?.value], [[], 'en'])
 })
 
 test('TES-771: the review inbox has a finished run of the SEO reviewer with proposals to decide, and the proposed instruction', async () => {
@@ -1220,7 +1250,7 @@ test('TES-828: the AI area has a history: calls of the last two weeks, the Resea
   const { runReport } = await import('../src/ai/runtime/report.ts')
   const { ConversationStore } = await import('../src/ai/assistant/store.ts')
   const { getAgent } = await import('../src/ai/agents.ts')
-  const { DEMO_AGENT_ON, DEMO_RESEARCH_TASKS, DEMO_CONVERSATION } = await import('../src/cli/seed/ai-history.ts')
+  const { DEMO_AGENT_ON, DEMO_RESEARCH_TASKS, DEMO_CONVERSATION, DEMO_PAUSED_TASK, DEMO_TAKEN_OVER_TASK } = await import('../src/cli/seed/ai-history.ts')
   const now = Date.now()
   // The AI log: every feature the team uses, a provider error and a refused call, spread over the last two weeks.
   const { calls } = listAiCalls(app, { projectId: pid }, { page: 1, pageSize: 200 })
@@ -1232,11 +1262,20 @@ test('TES-828: the AI area has a history: calls of the last two weeks, the Resea
   assert.ok(calls.every((c) => Date.parse(c.ts) <= now && Date.parse(c.ts) > now - 15 * 864e5), 'within the last two weeks, none in the future')
   const usage = aiUsage(app, { projectId: pid, from: new Date(now - 30 * 864e5).toISOString(), to: new Date(now).toISOString() })
   assert.ok(usage.total.costUsd > 0.1 && usage.total.costUsd < 2, `plausible spend: ${usage.total.costUsd}`)
-  // The Researcher is on and has four runs of its own: three answered, one failed; each with its timeline.
+  // The Researcher is on and has four finished runs of its own: three answered, one failed; each with its timeline.
   const agent = getAgent(app, pid, DEMO_AGENT_ON)!
   assert.equal(agent.enabled, true)
   const runs = new RunStore(app.admin.db)
-  const own = runs.list(pid, { agentId: agent.id }).filter((r) => !r.parentRunId)
+  const all = runs.list(pid, { agentId: agent.id }).filter((r) => !r.parentRunId)
+  // TES-844: the demo admin paused one run and took over another; the page of each offers what comes next.
+  const paused = all.find((r) => r.task === DEMO_PAUSED_TASK)!
+  assert.deepEqual([paused.status, paused.waiting?.kind, paused.waiting?.by, paused.starter], ['waiting', 'paused', 'Demo Admin', `user:${owner.id}`])
+  const taken = all.find((r) => r.task === DEMO_TAKEN_OVER_TASK)!
+  assert.deepEqual([taken.status, taken.error?.code, taken.starter], ['cancelled', 'ai_run_taken_over', `user:${owner.id}`])
+  const handover = (taken.result as { handover?: { next: { tool: string; why: string }[] } }).handover!
+  assert.deepEqual(handover.next.map((n) => [n.tool, n.why]), [['get_document', 'planned']])
+  assert.ok(runs.steps(taken.id).some((x) => x.kind === 'tool' && x.read), 'it read something before')
+  const own = all.filter((r) => r !== paused && r !== taken)
   assert.deepEqual(own.map((r) => r.task).sort(), [...DEMO_RESEARCH_TASKS].sort())
   assert.deepEqual(own.map((r) => r.status).sort(), ['failed', 'succeeded', 'succeeded', 'succeeded'])
   for (const r of own) {

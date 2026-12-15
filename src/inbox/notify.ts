@@ -18,6 +18,7 @@ import { registerNoticeSource, type CommentNotification, type NoticeSource } fro
 import { notifyPerson, projectUrl } from '../email/notices.ts'
 import { inboxEmail } from '../email/templates.ts'
 import { getTask } from '../agent/tasks.ts'
+import { inboxChanged } from './live.ts'
 
 /** What a notification shows and where it leads. `path` is a Studio path inside the project and dataset (tasks?tab=review, content/post/abc). */
 export interface InboxSubject {
@@ -89,6 +90,7 @@ export function notify(app: App, users: (User | undefined | null)[], n: InboxNot
       out.push(row)
       if (n.email !== false && !n.noEmail?.has(u.id)) email(app, project, u, row)
     }
+    if (out.length) inboxChanged(app, project.id, out.map((r) => r.userId)) // TES-843: their live Inbox
   } catch (e) { console.error('[separe] inbox notification failed:', (e as Error).message) }
   return out
 }

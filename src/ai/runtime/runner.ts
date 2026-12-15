@@ -69,7 +69,7 @@ import { fullyPrivateTypes } from '../../content/visibility.ts'
 import { documentTitle } from '../../schema/title.ts' // TES-772: the handed documents' titles
 import { argsHash, runApprovals, type RunApproval } from './approvals.ts'
 import { workUnderLease } from '../../lib/leased-work.ts'
-import { PROCESS_ID, RunStore, type Run, type RunOrigin, type RunStatus, type RunTrigger, type StarterRef } from './store.ts'
+import { PROCESS_ID, RunStore, isPaused, type Run, type RunOrigin, type RunStatus, type RunTrigger, type StarterRef } from './store.ts'
 import { AGENT_INSTRUCTIONS_SLUG } from '../agent-template-lock.ts' // TES-772: a replay's instructions
 import { quietUntil } from './quiet.ts' // TES-773
 import { suggestionMode } from '../settings.ts' // TES-773
@@ -397,9 +397,81 @@ export class AgentRunner {
     // Runs are read by their starter and project admins only: to anyone else a run does not exist.
     if (principalKey(access.principal) !== run.starter && !can(access, 'admin')) throw runNotFound(runId, access.projectId)
     if (TERMINAL.includes(run.status)) throw new SepareError(409, 'ai_run_finished', `The run already ${run.status === 'succeeded' ? 'succeeded' : 'ended'} (${run.status})`, { hint: 'Nothing to cancel; revert_ai_run undoes its writes' })
-    this.#stopRun(run, 'cancelled', err('cancelled', `Cancelled by ${access.principal.kind === 'user' ? (access.principal.user.name || access.principal.user.email) : 'an API caller'}`))
+    this.#stopRun(run, 'cancelled', err('cancelled', `Cancelled by ${personName(access)}`))
     this.app.activity.record({ action: 'ai.run_cancelled', category: 'agents', projectId: run.projectId, actor: access, target: { type: 'ai_run', id: run.id, label: 'AI run' }, details: { runId: run.id } })
     return this.runs.get(runId)!
+  }
+
+  /** The run as its starter or a project admin may act on it (others: not found); `verb` names the action in the 409. */
+  #ownRun(access: Access, runId: string, verb: string): Run {
+    const run = this.runs.get(runId)
+    if (!run || run.projectId !== access.projectId || !run.background) throw runNotFound(runId, access.projectId)
+    if (principalKey(access.principal) !== run.starter && !can(access, 'admin')) throw runNotFound(runId, access.projectId)
+    if (TERMINAL.includes(run.status)) throw new SepareError(409, 'ai_run_finished', `The run already ${run.status === 'succeeded' ? 'succeeded' : 'ended'} (${run.status}): nothing to ${verb}`, { hint: 'revert_ai_run undoes its writes; replay_ai_run runs it again' })
+    return run
+  }
+
+  /**
+   * TES-844: pause a run (its starter, project admins). A queued or waiting run waits paused at once; a working run
+   * finishes the step it is on and then waits. A paused run keeps its budget reservation and its state; nothing ends
+   * the pause but resume, take over, cancel or a kill switch (a decided approval does not wake it).
+   */
+  pause(access: Access, runId: string, again = 0): Run {
+    const run = this.#ownRun(access, runId, 'pause')
+    if (isPaused(run)) throw new SepareError(409, 'ai_run_paused', 'The run is paused already', { hint: 'Resume it (POST …/resume, MCP update_ai_run { action: "resume" }), or take it over (…/take-over, action "take_over")' })
+    const by = personName(access)
+    const r = this.runs.pause(run.id, { key: principalKey(access.principal) ?? '', name: by, at: iso(this.now()) })
+    if (!r) {
+      // It moved meanwhile (ended, woke, was claimed): decide again on its new state, once.
+      if (again < 2) return this.pause(access, runId, again + 1)
+      throw new SepareError(409, 'ai_run_conflict', 'The run changed while it was being paused', { hint: 'Open the run and try again' })
+    }
+    this.app.activity.record({ action: 'ai.run_paused', category: 'agents', projectId: run.projectId, actor: access, target: { type: 'ai_run', id: run.id, label: 'AI run' }, details: { runId: run.id, agentId: run.agentId } })
+    return this.runs.get(run.id)!
+  }
+
+  /** TES-844: resume a paused run: it goes back to the queue (a step that waited for a person checks again). */
+  resume(access: Access, runId: string): Run {
+    const run = this.#ownRun(access, runId, 'resume')
+    if (!isPaused(run)) throw new SepareError(409, 'ai_run_not_paused', `The run is not paused (${run.status})`, { hint: 'Pause it first (POST …/pause, MCP update_ai_run { action: "pause" })' })
+    // The agent's switches and the project's kill switch still hold: a paused run of an agent that was turned off ends.
+    const stopped = agentsStopped(this.app, run.projectId)
+    if (stopped) throw stopped
+    if (this.runs.resume(run.id)) this.kick()
+    this.app.activity.record({ action: 'ai.run_resumed', category: 'agents', projectId: run.projectId, actor: access, target: { type: 'ai_run', id: run.id, label: 'AI run' }, details: { runId: run.id, agentId: run.agentId } })
+    return this.runs.get(run.id)!
+  }
+
+  /**
+   * TES-844: a person takes over a run and goes on by hand. The run ends (cancelled, `ai_run_taken_over`) and its result
+   * gets `handover`: what it wrote (drafts, left as they are: nothing is reverted or published), its proposals that wait
+   * in Tasks (they stay for a person to decide), and the steps it had not done (the calls it held for approval, which end
+   * with the run, and the calls it planned next), with what the agent said so far. A working run ends before its next step.
+   */
+  takeOver(access: Access, runId: string): Run {
+    const run = this.#ownRun(access, runId, 'take over')
+    const state = this.runs.state<LoopState>(run.id)
+    const held = runApprovals(this.app.admin.db).list(run.projectId, { runId: run.id, status: ['pending'] })
+    const proposals = proposalStore(this.app.admin.db).forRun(run.id).filter((p) => proposalStore(this.app.admin.db).statusOf(p) === 'pending')
+    const byName = personName(access)
+    const at = iso(this.now())
+    const heldKeys = new Set(held.map((a) => a.callKey))
+    const handover = {
+      by: principalKey(access.principal) ?? '', byName, at,
+      drafts: this.runs.writes(run.id).map((w) => ({ documentId: w.documentId, dataset: w.dataset, type: w.type })),
+      proposals: proposals.map((p) => ({ id: p.id, taskId: `aiprop:${p.id}`, documentId: p.documentId, summary: p.summary })),
+      next: [
+        ...held.map((a) => ({ tool: a.tool, summary: a.summary, args: a.args, why: 'held' as const })),
+        ...(state?.pending ?? []).filter((tc) => !heldKeys.has(`${run.id}:r${state!.round}:${tc.id}`))
+          .map((tc) => ({ tool: tc.name, summary: argsSummary(tc.arguments ?? {}), args: tc.arguments ?? {}, why: 'planned' as const })),
+      ],
+    }
+    const ended = this.runs.finishAny(run.id, 'cancelled', { error: err('ai_run_taken_over', `Taken over by ${byName}`, 'The run\'s drafts, proposals and next steps are in its handover'), result: { ...this.#result(run), handover } })
+    if (!ended) throw new SepareError(409, 'ai_run_finished', 'The run ended meanwhile', { hint: 'Open the run: its result says how it ended' })
+    this.#after(this.runs.get(run.id)!)
+    this.app.activity.record({ action: 'ai.run_taken_over', category: 'agents', projectId: run.projectId, actor: access, target: { type: 'ai_run', id: run.id, label: 'AI run' },
+      details: { runId: run.id, agentId: run.agentId, drafts: handover.drafts.length, proposals: handover.proposals.length, next: handover.next.length } })
+    return this.runs.get(run.id)!
   }
 
   /**
@@ -432,6 +504,8 @@ export class AgentRunner {
     const t0 = Date.now()
     const run = this.runs.get(id)
     if (!run || run.status !== 'running' || run.leaseHolder !== this.holder) return 'stop'
+    // TES-844: a person paused it while it worked: it waits paused (the step it was on is done; its state is saved).
+    if (isPaused(run)) { this.runs.park(id, this.holder); return 'stop' }
     const state = this.runs.state<LoopState>(id) ?? initialState()
     const writesBefore = state.writes
     const app = this.app
@@ -990,6 +1064,9 @@ export function credentialMissing(a: AgentProfile): SepareError {
   return new SepareError(409, 'ai_agent_credential_missing', `The ${a.name} agent has no credential`, { details: { agent: a.slug },
     hint: `A project admin saves the agent again (PUT /v1/projects/${a.projectId}/ai/agents/${a.slug} { "role": "${a.role ?? 'contributor'}" }), which creates a new one` })
 }
+/** Who acted, for a run's error and handover: a person's name or email, else "an API caller". */
+const personName = (access: Access) => access.principal.kind === 'user' ? (access.principal.user.name || access.principal.user.email) : 'an API caller'
+
 export function runNotFound(id: string, projectId: string): SepareError {
   return new SepareError(404, 'ai_run_not_found', `Run ${id} not found`, { hint: `GET /v1/projects/${projectId}/ai/runs lists the runs you may read` })
 }
@@ -997,7 +1074,8 @@ export function runNotFound(id: string, projectId: string): SepareError {
 // ------------------------------------------------------------------------------------------------ notifications
 
 /**
- * TES-773: what the project's suggestion rules say about one proposed edit: show (the default), hide or apply. Only an
+ * TES-773: what the project's suggestion rules say about one proposed edit: show (the default), hide or apply. TES-844:
+ * only a custom agent's run comes here (the Studio assistant's proposals never do), and a rule may name the agent. Only an
  * edit of an existing document (not a new document or a schema plan), never in a replay, and apply only when the run read
  * no untrusted input and the agent's ask-first list does not hold edits. Every changed field must say the same.
  */
@@ -1006,7 +1084,7 @@ function suggestionRule(app: App, run: Run, agent: AgentProfile, c: Ctx, x: { ac
   const rules = projectAiSettings(app, run.projectId).suggestions
   const changes = Array.isArray(x.view.changes) ? x.view.changes as { path?: unknown }[] : []
   if (!rules.length || !changes.length || typeof x.view.type !== 'string') return 'show'
-  const modes = new Set(changes.map((ch) => suggestionMode(rules, x.view.type as string, String(ch.path ?? ''))))
+  const modes = new Set(changes.map((ch) => suggestionMode(rules, x.view.type as string, String(ch.path ?? ''), agent.slug)))
   if (modes.size !== 1) return 'show'
   const mode = [...modes][0]
   if (mode !== 'apply') return mode

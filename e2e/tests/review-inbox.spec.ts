@@ -2,7 +2,7 @@
 // so the spec starts its own throwaway server with the AI and agents modules on. An agent with autonomy suggest proposes
 // changes to two posts in one run; the inbox groups them under the run, shows the field diff (text and a reference as a
 // chip with the person's name), and the keyboard moves the focus. The first proposal is applied in part (one field
-// unticked) with an edited excerpt; the second is rejected with `R`, a reason and "Suggest this reason as an
+// unticked) with an edited excerpt and another author picked in place of the proposed one (TES-843); the second is rejected with `R`, a reason and "Suggest this reason as an
 // instruction", which then waits in the same inbox and is accepted. The API confirms what was written.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
@@ -83,6 +83,7 @@ test.beforeAll(async ({}, info) => {
   await ok(api.patch(`/v1/projects/${PID}/ai`, { data: { enabled: true } }))
   await ok(api.post(`/p/${PID}/v1/data/mutate/production`, { data: { mutations: [
     { createOrReplace: { _id: 'ada', _type: 'person', name: 'Ada Lovelace' } },
+    { createOrReplace: { _id: 'grace', _type: 'person', name: 'Grace Hopper' } },
     { createOrReplace: { _id: 'p1', _type: 'post', title: 'Hello world', excerpt: 'Old excerpt' } },
     { createOrReplace: { _id: 'p2', _type: 'post', title: 'Second post' } },
   ] } }))
@@ -141,13 +142,19 @@ test('review inbox: group by run, field diff, keyboard, apply some fields with a
     await expect(item('Hello world')).toHaveAttribute('data-focused', 'true')
     await page.keyboard.press('e')
     await p1.getByRole('textbox', { name: 'Edit Excerpt' }).fill('My own excerpt')
+    // TES-843: the proposed author is a chip with Change: pick another person.
+    await expect(p1.getByTestId('proposal-edit-refs')).toContainText('Ada Lovelace')
+    await p1.getByRole('combobox', { name: 'Change Author' }).click()
+    await page.getByTestId('document-picker-option').filter({ hasText: 'Grace Hopper' }).click()
+    await expect(p1.getByTestId('proposal-edit-refs')).toContainText('Grace Hopper')
+    await expect(p1.getByTestId('proposal-edit-refs')).not.toContainText('Ada Lovelace')
     await p1.getByTestId('ai-proposal-apply').click()
     await expect(page.getByText('Applied to the draft')).toBeVisible()
     await expect(p1).toHaveCount(0)
     const draft = (await (await api.get(`/p/${PID}/v1/data/doc/production/drafts.p1`)).json()).documents?.[0]
     expect(draft.title).toBe('Hello world')
     expect(draft.excerpt).toBe('My own excerpt')
-    expect(draft.author?._ref).toBe('ada')
+    expect(draft.author?._ref).toBe('grace')
 
     // Reject the second with R, a reason and "Suggest this reason as an instruction".
     await expect(item('Second post')).toHaveAttribute('data-focused', 'true')

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Error codes: operations
@@ -131,10 +131,11 @@ The [notifications module](../../../guides/notification-channels.md).
 | Status | Code | When it happens · what to do |
 |---|---|---|
 | 422 | `invalid_notification_channel` | A channel body with a missing or wrong field: a URL that is not https, an address that is not an email, a number not in E.164, a missing credential. The `hint` says what to fix. |
-| 422 | `invalid_notification_rule` | A rule body with a missing or wrong field: no action, a channel of another level, an unknown placeholder, a value out of range. |
+| 422 | `invalid_notification_rule` | A rule body with a missing or wrong field: no action, a channel of another level, an unknown placeholder, a value out of range, a project outside the organization (`details.unknown`). |
 | 422 | `invalid_activity_filter` | `filters` with an unknown name or a value of the wrong shape. The filter names are in `GET …/notification-rules/actions` (`filters`). |
 | 404 | `notification_channel_not_found` | No channel with that id at this level. List them with `GET …/notification-channels`. |
 | 404 | `notification_rule_not_found` | No rule with that id at this level. List them with `GET …/notification-rules`. |
+| 404 | `short_link_not_found` | `GET /n/:code`: an SMS short link that does not exist or has expired (deliveries are kept 30 days). Open the Studio and find the change in the activity log. |
 
 A delivery that is skipped or fails says why in its `lastError`:
 

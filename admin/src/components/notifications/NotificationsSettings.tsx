@@ -23,7 +23,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { PageTabs } from '@/components/app/PageTabs'
-import { DatasetPicker, TypePicker } from '@/components/app/scope-pickers'
+import { PageHeader } from '@/components/app/layout'
+import { DatasetPicker, ProjectPicker, TypePicker } from '@/components/app/scope-pickers'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -41,7 +42,7 @@ export type NotificationLevel = 'instance' | 'organization' | 'project'
 type Kind = 'webhook' | 'email' | 'sms'
 type Format = 'google_chat' | 'slack' | 'teams' | 'discord' | 'json'
 type Provider = 'twilio' | 'vonage' | 'http'
-interface ChannelConfig { format?: Format; threads?: boolean; addresses?: string[]; provider?: Provider; sender?: string; numbers?: string[]; dailyCap?: number; accountSid?: string; apiKey?: string }
+interface ChannelConfig { format?: Format; threads?: boolean; addresses?: string[]; provider?: Provider; sender?: string; numbers?: string[]; dailyCap?: number; accountSid?: string; apiKey?: string; shortLinks?: boolean }
 interface Channel {
   id: string; name: string; kind: Kind; config: ChannelConfig; target: string | null; secrets: Record<string, { set: boolean; hint: string | null }>
   enabled: boolean; state: 'active' | 'failing' | 'paused' | 'off'; pausedAt: string | null; pausedReason: string | null; consecutiveFailures: number
@@ -54,7 +55,9 @@ interface Rule {
   id: string; name: string; enabled: boolean; filters: Filters; channels: { id: string; name: string; kind: string; state: string }[]; template: Template | null
   batchSeconds: number; maxPerHour: number | null; quietHours: Quiet | null; includePrivate: boolean; lastMatchedAt: string | null
 }
-interface Catalog { groups: { category: string; title: string; actions: { action: string; description: string }[] }[]; wildcards: { pattern: string; description: string }[]; placeholders: Record<string, string>; defaultTemplate: Required<Template> }
+interface Catalog { groups: { category: string; title: string; actions: { action: string; description: string }[] }[]; wildcards: { pattern: string; description: string }[]; placeholders: Record<string, string>; defaultTemplate: Required<Template>
+  /** TES-847: the projects an organization's or the server's rule may name (absent for a project's rule). */
+  projects?: { id: string; name: string }[] }
 interface Message { title: string; text: string; url: string | null; lines: { text: string; url: string | null }[]; more: number; subtitle?: string | null; facts?: { label: string; value: string }[] }
 interface Preview {
   checked: number; matched: number; entries: { id: string; ts: string; action: string; summary: string; actor: string | null; url: string }[]; message: Message | null
@@ -85,22 +88,36 @@ export interface NotificationsSettingsProps {
   /** The level's API prefix: /v1/instance, /v1/organizations/<id>, /v1/projects/<id>. */
   base: string
   level: NotificationLevel
-  /** Where the other levels' rules live, for the line under the title (a link each when the person may open it). */
+  /** TES-847: the page's header (as on the other module settings pages): what the level's rules send, in one sentence. */
+  description: ReactNode
+  /** Where the other levels' rules live, for the header's description (a link each when the person may open it). */
   related?: { label: string; to?: string }[]
 }
 
-export function NotificationsSettings({ base, level, related = [] }: NotificationsSettingsProps) {
+/**
+ * The page of a level: its header (TES-847: the title, the description with the other levels, and the open tab's New
+ * rule or New channel, as on the other module settings pages), then the tabs Rules, Channels and Delivery log.
+ */
+export function NotificationsSettings({ base, level, description, related = [] }: NotificationsSettingsProps) {
   const [tab, setTab] = useState<'rules' | 'channels' | 'log'>('rules')
+  const [ruleEditing, setRuleEditing] = useState<Rule | 'new' | null>(null)
+  const [channelEditing, setChannelEditing] = useState<Channel | 'new' | null>(null)
   const channels = useQuery({ queryKey: ['notifications', base, 'channels'], queryFn: () => api<{ canManage: boolean; channels: Channel[] }>(`${base}/notification-channels`) })
   const rules = useQuery({ queryKey: ['notifications', base, 'rules'], queryFn: () => api<{ canManage: boolean; rules: Rule[] }>(`${base}/notification-rules`) })
   const canManage = channels.data?.canManage ?? rules.data?.canManage ?? false
   const failing = (channels.data?.channels ?? []).filter((c) => c.state === 'paused' || c.state === 'failing')
+  // The open tab's New button (an empty list offers it in its empty state instead).
+  const action = !canManage ? null
+    : tab === 'rules' && (rules.data?.rules.length ?? 0) > 0 ? <Button onClick={() => setRuleEditing('new')} disabled={channels.data?.channels.length === 0} data-testid="notifications-new-rule"><Plus />New rule</Button>
+    : tab === 'channels' && (channels.data?.channels.length ?? 0) > 0 ? <Button onClick={() => setChannelEditing('new')} data-testid="notifications-new-channel"><Plus />New channel</Button>
+    : null
   return (
-    <div className="space-y-5" data-testid="notifications-settings" data-level={level}>
-      <p className="text-sm text-muted-foreground">
+    <div className="space-y-6" data-testid="notifications-settings" data-level={level}>
+      <PageHeader title="Notifications to channels" actions={action} description={<>
+        {description}{' '}
         {related.length > 0 && <>Rules of {related.map((r, i) => <span key={r.label}>{i > 0 && (i === related.length - 1 ? ' and ' : ', ')}{r.to ? <Link className="underline underline-offset-4 hover:text-foreground" to={r.to}>{r.label}</Link> : r.label}</span>)} apply as well.</>}
         {related.length > 0 && ' '}Your own notifications are in <Link className="underline underline-offset-4 hover:text-foreground" to="/account/notifications">Account › Notifications</Link>.
-      </p>
+      </>} />
       {failing.length > 0 && (
         <Alert variant="destructive" data-testid="notifications-failing">
           <AlertTitle>{failing.length === 1 ? `The channel “${failing[0].name}” ${failing[0].state === 'paused' ? 'is paused' : 'is failing'}` : `${failing.length} channels need attention`}</AlertTitle>
@@ -110,8 +127,8 @@ export function NotificationsSettings({ base, level, related = [] }: Notificatio
       <div className="space-y-3">
         <PageTabs label="Notifications" value={tab} onChange={setTab} testIdPrefix="notifications-tab-"
           tabs={[{ id: 'rules', label: 'Rules', count: rules.data?.rules.length }, { id: 'channels', label: 'Channels', count: channels.data?.channels.length }, { id: 'log', label: 'Delivery log' }]} />
-        {tab === 'rules' && <RulesTab base={base} level={level} rules={rules} channels={channels.data?.channels} canManage={canManage} goChannels={() => setTab('channels')} />}
-        {tab === 'channels' && <ChannelsTab base={base} q={channels} canManage={canManage} />}
+        {tab === 'rules' && <RulesTab base={base} level={level} rules={rules} channels={channels.data?.channels} canManage={canManage} goChannels={() => setTab('channels')} editing={ruleEditing} setEditing={setRuleEditing} />}
+        {tab === 'channels' && <ChannelsTab base={base} q={channels} canManage={canManage} editing={channelEditing} setEditing={setChannelEditing} />}
         {tab === 'log' && <DeliveriesTab base={base} channels={channels.data?.channels ?? []} rules={rules.data?.rules ?? []} canManage={canManage} />}
       </div>
     </div>
@@ -124,12 +141,12 @@ const useRefresh = (base: string) => {
 }
 
 // ---------------------------------------------------------------------------------------------------------------- rules
-function RulesTab({ base, level, rules, channels, canManage, goChannels }: {
+function RulesTab({ base, level, rules, channels, canManage, goChannels, editing, setEditing }: {
   base: string; level: NotificationLevel; rules: ReturnType<typeof useQuery<{ canManage: boolean; rules: Rule[] }>>; channels?: Channel[]; canManage: boolean; goChannels: () => void
+  editing: Rule | 'new' | null; setEditing: (r: Rule | 'new' | null) => void
 }) {
   const refresh = useRefresh(base)
   const catalog = useCatalog(base)
-  const [editing, setEditing] = useState<Rule | 'new' | null>(null)
   const toggle = async (r: Rule) => {
     try { await api(`${base}/notification-rules/${r.id}`, { method: 'PATCH', body: { enabled: !r.enabled } }); toast.success(r.enabled ? 'Rule off' : 'Rule on', { description: r.name }); refresh() } catch (e) { toastError(e) }
   }
@@ -158,7 +175,6 @@ function RulesTab({ base, level, rules, channels, canManage, goChannels }: {
   const noChannels = channels && channels.length === 0
   return (
     <div className="space-y-3">
-      {canManage && (rules.data?.rules.length ?? 0) > 0 && <div className="flex justify-end"><Button onClick={() => setEditing('new')} disabled={noChannels}><Plus />New rule</Button></div>}
       <DataTable label="Notification rules" columns={columns} rows={rules.data?.rules} rowKey={(r) => r.id} loading={rules.isLoading} error={rules.error} onRetry={() => rules.refetch()} maxHeight={null}
         onRowClick={canManage ? (r) => setEditing(r) : undefined} rowLabel={(r) => `Edit the rule ${r.name}`} rowProps={(r) => ({ 'data-rule': r.id })} itemLabel="rules" hidePager testId="notification-rules"
         empty={noChannels
@@ -191,7 +207,7 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
   const [actions, setActions] = useState<string[]>(rule?.filters.action ?? [])
   const [docType, setDocType] = useState<string[]>(rule?.filters.docType ?? [])
   const [dataset, setDataset] = useState<string[]>(rule?.filters.dataset ?? [])
-  const [project, setProject] = useState((rule?.filters.project ?? []).join(', '))
+  const [project, setProject] = useState<string[]>(rule?.filters.project ?? [])
   const [actor, setActor] = useState((rule?.filters.actorKind ?? []).join(',') || 'any')
   const [chosen, setChosen] = useState<string[]>(rule?.channels.map((c) => c.id) ?? (channels.length === 1 ? [channels[0].id] : []))
   const [title, setTitle] = useState(rule?.template?.title ?? '')
@@ -207,7 +223,7 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
   const body = () => ({
     name: name.trim(), enabled, channels: chosen,
     filters: { ...others, action: actions, ...(docType.length ? { docType } : {}), ...(dataset.length ? { dataset } : {}),
-      ...(level !== 'project' && lines(project).length ? { project: lines(project) } : {}), ...(actor !== 'any' ? { actorKind: actor.split(',') } : {}) },
+      ...(level !== 'project' && project.length ? { project } : {}), ...(actor !== 'any' ? { actorKind: actor.split(',') } : {}) },
     template: title.trim() || text.trim() ? { ...(title.trim() ? { title: title.trim() } : {}), ...(text.trim() ? { text: text.trim() } : {}) } : null,
     batchSeconds: Number(batch), maxPerHour: limit.trim() ? Number(limit) : null, quietHours: quiet, includePrivate: priv,
   })
@@ -245,7 +261,7 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
                   <SelectTrigger id="rule-actor" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent><SelectItem value="any">Anyone</SelectItem><SelectItem value="user">People</SelectItem><SelectItem value="agent,token">Agents and tokens</SelectItem><SelectItem value="system">Separe itself (schedules, jobs)</SelectItem></SelectContent>
                 </Select></div>
-              {level !== 'project' && <div className="space-y-1.5"><Label htmlFor="rule-projects">Project IDs</Label><Input id="rule-projects" value={project} onChange={(e) => setProject(e.target.value)} placeholder="All projects" /></div>}
+              {level !== 'project' && <div className="space-y-1.5"><Label htmlFor="rule-projects">Projects</Label><ProjectPicker id="rule-projects" value={project} onChange={setProject} options={catalog.data?.projects ?? []} disabled={!catalog.data} placeholder={level === 'organization' ? 'All its projects' : 'All projects'} testId="rule-projects" /></div>}
             </div>
             <div className="flex items-start gap-2 pt-1"><Checkbox id="rule-private" checked={priv} onCheckedChange={(v) => setPriv(v === true)} className="mt-0.5" />
               <Label htmlFor="rule-private" className="block font-normal leading-snug">Include private types and datasets<span className="block text-xs text-muted-foreground">Their activity stays in the Studio unless you choose this: a chat or a phone is outside Separe.</span></Label></div>
@@ -406,9 +422,9 @@ function ChatBubble({ text }: { text: string }) {
 }
 
 // ------------------------------------------------------------------------------------------------------------- channels
-function ChannelsTab({ base, q, canManage }: { base: string; q: ReturnType<typeof useQuery<{ canManage: boolean; channels: Channel[] }>>; canManage: boolean }) {
+function ChannelsTab({ base, q, canManage, editing, setEditing }: { base: string; q: ReturnType<typeof useQuery<{ canManage: boolean; channels: Channel[] }>>; canManage: boolean
+  editing: Channel | 'new' | null; setEditing: (c: Channel | 'new' | null) => void }) {
   const refresh = useRefresh(base)
-  const [editing, setEditing] = useState<Channel | 'new' | null>(null)
   const [testing, setTesting] = useState<string | null>(null)
   const [result, setResult] = useState<{ name: string; ok: boolean; status: number | null; response: string | null; error: string | null } | null>(null)
   const test = async (c: Channel) => {
@@ -450,7 +466,6 @@ function ChannelsTab({ base, q, canManage }: { base: string; q: ReturnType<typeo
   ]
   return (
     <div className="space-y-3">
-      {canManage && (q.data?.channels.length ?? 0) > 0 && <div className="flex justify-end"><Button onClick={() => setEditing('new')}><Plus />New channel</Button></div>}
       {result && (
         <Alert variant={result.ok ? 'default' : 'destructive'} data-testid="channel-test-result">
           <AlertTitle className="flex items-center justify-between gap-2">{result.ok ? `Test sent to “${result.name}”` : `The test to “${result.name}” failed`}{result.status ? ` · HTTP ${result.status}` : ''}
@@ -478,6 +493,7 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
   const [numbers, setNumbers] = useState((channel?.config.numbers ?? []).join('\n'))
   const [sender, setSender] = useState(channel?.config.sender ?? '')
   const [cap, setCap] = useState(String(channel?.config.dailyCap ?? 50))
+  const [short, setShort] = useState(channel ? channel.config.shortLinks === true : true) // TES-847: on for a new SMS channel
   const [sid, setSid] = useState(channel?.config.accountSid ?? '')
   const [apiKey, setApiKey] = useState(channel?.config.apiKey ?? '')
   const [secret, setSecret] = useState('')
@@ -492,7 +508,7 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
     if (kind === 'webhook') { b.format = format; if (url.trim()) b.url = url.trim(); if (format === 'google_chat') b.threads = threads }
     if (kind === 'email') b.addresses = lines(addresses)
     if (kind === 'sms') {
-      Object.assign(b, { provider, numbers: lines(numbers), sender: sender.trim(), dailyCap: Number(cap) })
+      Object.assign(b, { provider, numbers: lines(numbers), sender: sender.trim(), dailyCap: Number(cap), shortLinks: short })
       if (provider === 'twilio') { b.accountSid = sid.trim(); if (secret.trim()) b.authToken = secret.trim() }
       if (provider === 'vonage') { b.apiKey = apiKey.trim(); if (secret.trim()) b.apiSecret = secret.trim() }
       if (provider === 'http') { if (url.trim()) b.url = url.trim(); if (secret.trim()) b.token = secret.trim() }
@@ -565,6 +581,11 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
               {provider === 'http' && <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5"><Label htmlFor="ch-url">Gateway URL</Label><Input id="ch-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={has('url') ? 'Saved' : 'https://sms.example.com/send'} className="font-mono text-xs" autoComplete="off" /></div>
                 <div className="space-y-1.5"><Label htmlFor="ch-secret">Bearer token</Label><Input id="ch-secret" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={has('token') ? 'Saved' : 'Optional'} autoComplete="off" /></div></div>}
+              <div className="flex items-start gap-3 rounded-lg border p-3">
+                <Switch id="ch-short" checked={short} onCheckedChange={setShort} className="mt-0.5" data-testid="channel-short-links" />
+                <div className="space-y-0.5"><Label htmlFor="ch-short">Short links</Label>
+                  <p className="text-xs text-muted-foreground">The link in the text is a short one of this server (/n/…), which opens the Studio page. It leaves room for the title and works for 30 days.</p></div>
+              </div>
             </>}
             {channel?.state === 'paused' && <Alert variant="destructive"><AlertTitle>Paused</AlertTitle><AlertDescription>{channel.pausedReason} Save, then resume it from the list.</AlertDescription></Alert>}
             {error ? <ActionError error={error} /> : null}

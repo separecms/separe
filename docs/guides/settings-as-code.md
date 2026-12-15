@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-15
 ---
 
 # Project settings as code
@@ -30,13 +30,15 @@ Keep a project's setup in one reviewable file: pull it, commit it, review change
   - `ai.instructions`: the project's own [instructions](ai-instructions.md#instructions-as-code) (levels project, dataset and agent), matched by level, dataset or agent and slug. Instance and organization instructions are not in the file.
 - **`retention`**: the values of **Settings › Data retention**: `activity`, `analytics`, `email` and `ai` in days, `history` in days (`null` keeps every revision) and `historyKeepLast`. Only what the project keeps is listed.
 - **`views`**: the shared saved views of each dataset (table, board, list and the other layouts), by dataset and id. Filters travel as they are, with values such as `@me`. Personal views stay their owner's.
+- **`notifications`**: the project's [notification channels and rules](notification-channels.md#in-the-settings-file), by name. A rule names its channels by name. A channel's secret is there only as an environment reference.
 
-`forms` is left out while the Forms module is off, and `ai` while the AI module is off.
+`forms` is left out while the Forms module is off, `ai` while the AI module is off, and `notifications` while the notifications module is off.
 
 It never holds a secret:
 
 - Secret settings are left out: the preview secret, API keys and tokens. An environment reference such as `"apiToken": "env:CF_PURGE_TOKEN"` stays, because it names a variable on the server, not its value. Only an instance admin can deploy a file that adds or changes one (`env_reference_forbidden`).
 - Plugin secrets and the options only a server admin sets stay on the server.
+- A notification channel's URL, tokens and keys are left out, unless one is an environment reference (`"url": "env:TEAM_CHAT_WEBHOOK"`), which only an instance admin can deploy.
 - Webhook secrets and headers are left out. So are webhook URLs: a deploy hook's URL is its key. The file shows the URL's `host` and `"url": null`. The URL of a generic CDN purge is left out for the same reason; a deploy without it keeps the project's.
 
 These are not in the file. Change them where they live:
@@ -88,8 +90,8 @@ The file is `separe.settings.json` next to `separe.config.*`. `settings: './conf
 - **Everything is checked first, against the project as it is.** Unknown keys, secrets, plugins this server does not have, datasets the project does not have and invalid values are listed together, and nothing is written (`422 invalid_settings_file`).
 - **Ids of another project are dropped.** Alert webhooks (`analytics.alerts.webhooks`) that are not the project's, and plugin image options that name an asset it does not have, are left out, with a warning each.
 - **It merges.** A key the file leaves out stays as it is. `null` clears a key. Lists, such as `sites` and a role's permissions, are replaced.
-- **It never deletes.** Plugins, roles and webhooks are matched by name (webhooks by name and dataset), forms by type, views by dataset and id, and instructions by level and slug, and created or updated. Remove one in the Studio or with the API.
-- **Modules first.** `settings.modules` is saved before the other settings and sections. A file that turns the AI or Forms module on can carry its `ai` or `forms` section. A file that turns a module off and changes its section is refused (`module_disabled`).
+- **It never deletes.** Plugins, roles, webhooks, notification channels and rules are matched by name (webhooks by name and dataset), forms by type, views by dataset and id, and instructions by level and slug, and created or updated. Remove one in the Studio or with the API.
+- **Modules first.** `settings.modules` is saved before the other settings and sections. A file that turns the AI, Forms or notifications module on can carry its `ai`, `forms` or `notifications` section. A file that turns a module off and changes its section is refused (`module_disabled`).
 - **Views.** Shared views count against the limit of 50 per type for the whole file. A personal view with the id of a view in the file is a `conflict`.
 - **Custom roles by name.** The AI settings name custom roles by name. A role the same file creates is created first, so the AI settings can name it.
 - **Secrets stay.** Secrets the target project has are kept: the file cannot clear them, because it never names them.

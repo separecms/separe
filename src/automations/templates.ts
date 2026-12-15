@@ -180,17 +180,42 @@ export interface ParamIssue { param: string; message: string; hint?: string }
 const ROLES = ['admin', 'editor', 'developer', 'contributor', 'owner']
 const SECRET = /^[A-Z][A-Z0-9_]{0,63}$/
 
-interface ParamEnv { project: Project; types: TypeDef[]; email?: string | null }
+interface ParamEnv { project: Project; types: TypeDef[]; email?: string | null
+  /** TES-845: how many documents of a type the project has (the most used type is the default when nothing is preferred). */
+  count?: (type: string) => number }
 
 const typeLabel = (t: TypeDef) => t.title ? `${t.title} (${t.name})` : t.name
 const pick = (options: ParamOption[], prefer: string[] = []) => (prefer.find((x) => options.some((o) => o.value === x)) ?? options[0]?.value ?? null)
+/**
+ * TES-845: the default of a field: a preferred name, the only option of a parameter that prefers none, else nothing: a
+ * guess (a post's publish date for "unpublish after a date") could do harm, so the person or the agent picks it.
+ */
+const pickField = (options: ParamOption[], prefer?: string[]) => {
+  const hit = prefer?.find((x) => options.some((o) => o.value === x))
+  return hit ?? (!prefer?.length && options.length ? options[0].value : null)
+}
+/**
+ * TES-845: the default document type, the one that fits the template best: a type with a preferred field (when the
+ * template's field depends on it), then a type the template prefers, then the type with the most documents. When none of
+ * that tells the types apart, the only type, else nothing (the person or the agent picks one: no silent first type).
+ */
+function pickType(options: ParamOption[], prefer: string[] = [], hasPreferredField: ((type: string) => boolean) | null, count: (type: string) => number): string | null {
+  if (!options.length) return null
+  const rank = (v: string) => [hasPreferredField?.(v) ? 1 : 0, prefer.includes(v) ? prefer.length - prefer.indexOf(v) : 0, count(v)] as const
+  const scored = options.map((o) => ({ v: o.value, r: rank(o.value) })).sort((a, b) => b.r[0] - a.r[0] || b.r[1] - a.r[1] || b.r[2] - a.r[2])
+  const best = scored[0]
+  // With a field that has preferred names, a type is a fit only when it has one of them (else its field is not known).
+  if (hasPreferredField && !best.r[0]) return options.length === 1 ? best.v : null
+  if (!best.r[0] && !best.r[1] && !best.r[2]) return options.length === 1 ? best.v : null
+  return best.v
+}
 
 /**
  * The parameters of a template for this project: each with its options and value (the one given, else the default
  * from the project), plus what is wrong with them. Values are checked here; the built automation is validated by
  * the automation service like any definition.
  */
-export function resolveParams(t: AutomationTemplate, env: ParamEnv, given: Record<string, unknown> = {}): { params: ResolvedParam[]; values: Record<string, unknown>; issues: ParamIssue[] } {
+export function resolveParams(t: Pick<AutomationTemplate, 'params'>, env: ParamEnv, given: Record<string, unknown> = {}): { params: ResolvedParam[]; values: Record<string, unknown>; issues: ParamIssue[] } {
   const values: Record<string, unknown> = {}
   const issues: ParamIssue[] = []
   const params: ResolvedParam[] = []
@@ -201,9 +226,14 @@ export function resolveParams(t: AutomationTemplate, env: ParamEnv, given: Recor
     let options: ParamOption[] | undefined
     let fallback: unknown = p.default
     switch (p.kind) {
-      case 'type': options = docTypes.filter((x) => !p.fieldTypes || fieldsOf(x.name, p.fieldTypes).length).map((x) => ({ value: x.name, label: typeLabel(x) })); fallback = pick(options, p.prefer); break
+      case 'type': {
+        options = docTypes.filter((x) => !p.fieldTypes || fieldsOf(x.name, p.fieldTypes).length).map((x) => ({ value: x.name, label: typeLabel(x) }))
+        const field = t.params.find((x) => x.kind === 'field' && (x.of ?? 'type') === p.name && x.prefer?.length)
+        fallback = pickType(options, p.prefer, field ? (type) => fieldsOf(type, field.fieldTypes).some((f) => field.prefer!.includes(f.name)) : null, env.count ?? (() => 0))
+        break
+      }
       case 'formType': options = env.types.filter((x) => isFormType(x as { form?: unknown })).map((x) => ({ value: x.name, label: typeLabel(x) })); fallback = pick(options, p.prefer); break
-      case 'field': options = fieldsOf(values[p.of ?? 'type'], p.fieldTypes).map((f) => ({ value: f.name, label: f.title ? `${f.title} (${f.name})` : f.name })); fallback = pick(options, p.prefer); break
+      case 'field': options = fieldsOf(values[p.of ?? 'type'], p.fieldTypes).map((f) => ({ value: f.name, label: f.title ? `${f.title} (${f.name})` : f.name })); fallback = pickField(options, p.prefer); break
       case 'role': options = ROLES.map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1) })); break
       case 'locale': options = langs.map((l) => ({ value: l.id, label: l.id })); fallback = env.project.settings.i18n?.defaultLanguage ?? options[0]?.value ?? null; break
       case 'locales': { options = langs.map((l) => ({ value: l.id, label: l.id })); const from = values.from ?? env.project.settings.i18n?.defaultLanguage; fallback = options.map((o) => o.value).filter((x) => x !== from); break }
@@ -218,7 +248,9 @@ export function resolveParams(t: AutomationTemplate, env: ParamEnv, given: Recor
     const inOptions = (v: unknown) => !!options?.some((o) => o.value === v)
     switch (p.kind) {
       case 'type': case 'formType': case 'field':
-        if (value === null) bad(`${p.title}: ${options?.length ? 'pick one' : p.kind === 'formType' ? 'the project has no forms' : p.kind === 'field' ? `the type has no ${p.fieldTypes?.join(' or ') ?? ''} field` : p.fieldTypes ? `no document type has a ${p.fieldTypes.join(' or ')} field` : 'the project has no document types'}`, p.kind === 'formType' ? 'Create a form first (Forms › New form)' : 'Add the field to a type in the schema first')
+        if (value === null && p.kind === 'field' && (values[p.of ?? 'type'] === null || values[p.of ?? 'type'] === undefined)) bad(`${p.title}: pick the document type first`)
+        else if (value === null) bad(`${p.title}: ${options?.length ? 'pick one' : p.kind === 'formType' ? 'the project has no forms' : p.kind === 'field' ? `the type has no ${p.fieldTypes?.join(' or ') ?? ''} field` : p.fieldTypes ? `no document type has a ${p.fieldTypes.join(' or ')} field` : 'the project has no document types'}`,
+          options?.length ? `One of: ${options.map((o) => o.value).join(', ')}` : p.kind === 'formType' ? 'Create a form first (Forms › New form)' : 'Add the field to a type in the schema first')
         else if (!inOptions(value)) bad(`${p.title}: ${String(value)} is not one of ${options!.map((o) => o.value).join(', ') || '(none)'}`)
         break
       case 'role': if (!inOptions(value)) bad(`${p.title}: one of ${ROLES.join(', ')}`); break
