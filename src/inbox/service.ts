@@ -25,6 +25,8 @@ import { releases } from '../releases/service.ts'
 import { RunStore } from '../ai/runtime/store.ts'
 import { documentTitle } from '../schema/title.ts'
 import { moduleEnabled } from '../modules.ts'
+import { createHash } from 'node:crypto'
+import { inboxChanged } from './live.ts'
 
 export const INBOX_TABS = ['needs', 'updates', 'mine'] as const
 export type InboxTab = (typeof INBOX_TABS)[number]
@@ -190,16 +192,32 @@ function openNeeds(app: App, access: Access, project: Project, state: Map<string
  *   updates  unread Updates, neither snoozed nor done: the bell's badge and the Updates tab's count
  *   snoozed  snoozed items of both tabs
  */
-export function inboxCounts(app: App, access: Access): { needs: number; tasks: number; threads: number; updates: number; snoozed: number } {
+export function inboxCounts(app: App, access: Access): InboxCounts {
+  return inboxPulse(app, access).counts
+}
+export interface InboxCounts { needs: number; tasks: number; threads: number; updates: number; snoozed: number }
+
+/**
+ * TES-843: the counts and a signature of the person's Inbox (the items of both tabs with their read, snooze and done
+ * state, and what a task waits for). The live stream (./live.ts) sends the counts when the signature changes.
+ */
+export function inboxPulse(app: App, access: Access): { counts: InboxCounts; sig: string } {
   const userId = inboxPerson(access)
   const project = app.project(access.projectId)
   const state = stateOf(app, userId, project.id)
   const now = nowIso()
   const all = needsItems(app, access, project)
+  const updates = updateItems(app, access, project, 100)
   const needs = all.filter((it) => isOpen(state.get(it.id), now))
   const n = countsOf(all, state, now)
-  const u = countsOf(updateItems(app, access, project, 100), state, now)
-  return { needs: needs.length, tasks: needs.filter((x) => x.source === 'task').length, threads: needs.filter((x) => x.source === 'thread').length, updates: u.unread, snoozed: u.snoozed + n.snoozed }
+  const u = countsOf(updates, state, now)
+  const counts = { needs: needs.length, tasks: needs.filter((x) => x.source === 'task').length, threads: needs.filter((x) => x.source === 'thread').length, updates: u.unread, snoozed: u.snoozed + n.snoozed }
+  const parts = [...all, ...updates].map((it) => {
+    const s = state.get(it.id)
+    const a = it.task?.approval
+    return `${it.id}|${it.readAt ? 1 : 0}|${s?.snoozed_until && s.snoozed_until > now ? 1 : 0}|${s?.done_at ? 1 : 0}|${a ? `${a.by.length}/${a.need}` : ''}|${it.createdAt}`
+  })
+  return { counts, sig: createHash('sha1').update(parts.sort().join('\n')).digest('base64url') }
 }
 
 export interface InboxStateInput { ids?: unknown; snoozeUntil?: unknown; done?: unknown; read?: unknown }
@@ -244,6 +262,7 @@ export function setInboxState(app: App, access: Access, b: InboxStateInput): { c
   if (b.read === false) changed += markUnread(app, userId, access.projectId, ids)
   // A done update is read too: it leaves the bell's count.
   if (b.done === true && b.read === undefined) comments(app).markRead(access, access.projectId, { ids })
+  inboxChanged(app, access.projectId, [userId]) // TES-843: the person's other tabs follow at once
   return { changed, ids }
 }
 

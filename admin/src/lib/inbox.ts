@@ -1,8 +1,12 @@
 // TES-771: the one Inbox (GET/POST /v1/projects/:pid/inbox…): what waits for the person's decision (Needs you), what
 // happened that concerns them (Updates: the bell's notifications), and My work; snooze, done and read per item; review
 // requests; saved view subscriptions; the approval rules (GET/PUT /v1/projects/:pid/approval-rules).
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+// TES-843: one live stream per project (GET …/inbox/events, useInboxStream in the project layout) keeps the counts,
+// the lists, the bell and the Tasks badge current without polling; they poll only while the stream is down.
+import { useEffect, useSyncExternalStore } from 'react'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api } from './api'
+import { useEventStream } from './live-stream'
 import { commentKeys, type CommentNotification } from './comments'
 import type { Task } from './tasks'
 
@@ -65,22 +69,75 @@ export const inboxKeys = {
   subscriptions: (pid: string) => ['inbox', pid, 'subscriptions'] as const,
 }
 
+// ------------------------------------------------------------------------------------------------ live (TES-843)
+/** The projects whose Inbox stream is open in this tab (their queries stop polling). */
+const live = new Set<string>()
+const watchers = new Set<() => void>()
+const setLive = (pid: string, on: boolean) => {
+  if (live.has(pid) === on) return
+  if (on) live.add(pid); else live.delete(pid)
+  for (const w of watchers) w()
+}
+/** Is the project's Inbox stream open (the Inbox's queries need no polling then)? */
+export const useInboxLive = (pid: string) => useSyncExternalStore((cb) => { watchers.add(cb); return () => { watchers.delete(cb) } }, () => live.has(pid))
+/** How often an Inbox query polls: never while the stream is open, else every `ms`. */
+export const usePoll = (pid: string, ms: number): number | false => (useInboxLive(pid) ? false : ms)
+
+/** Is this browser tab in front? */
+const useTabVisible = () => useSyncExternalStore((cb) => { document.addEventListener('visibilitychange', cb); return () => document.removeEventListener('visibilitychange', cb) }, () => document.visibilityState !== 'hidden')
+
+/**
+ * TES-843: the project's live Inbox (GET …/inbox/events). `welcome` and `inbox` carry the person's counts; on `inbox`
+ * the lists, the bell and Tasks read again. While the stream is down the queries poll as before (60 s and on focus).
+ * Only a tab in front holds the stream: a browser opens few connections per server over HTTP/1.1, and every tab already
+ * holds the dataset's live stream. A tab that comes back opens it again, and `welcome` brings it up to date.
+ */
+export function useInboxStream(pid: string, enabled = true) {
+  const qc = useQueryClient()
+  const visible = useTabVisible()
+  const mode = useEventStream(enabled && visible ? () => {
+    const counts = (data: string) => qc.setQueryData(inboxKeys.counts(pid), (JSON.parse(data) as { counts: InboxCounts }).counts)
+    return {
+      url: () => `/v1/projects/${enc(pid)}/inbox/events`,
+      on: {
+        welcome: (d) => { counts(d); refreshLists(qc, pid) }, // a reconnect may have missed changes
+        inbox: (d) => { counts(d); refreshLists(qc, pid) },
+      },
+      poll: () => qc.invalidateQueries({ queryKey: inboxKeys.counts(pid) }), pollMs: 60_000,
+    }
+  } : null, pid)
+  useEffect(() => { setLive(pid, mode === 'live'); return () => setLive(pid, false) }, [pid, mode])
+  return mode
+}
+
+/** The lists, the bell and the Tasks badge read again (not the counts: the stream brought them). */
+function refreshLists(qc: QueryClient, pid: string) {
+  void qc.invalidateQueries({ queryKey: inboxKeys.all(pid), predicate: (q) => q.queryKey[2] !== 'counts' && q.queryKey[2] !== 'rules' && q.queryKey[2] !== 'subscriptions' })
+  void qc.invalidateQueries({ queryKey: commentKeys.notifications(pid) })
+  void qc.invalidateQueries({ queryKey: ['tasks', pid] })
+}
+
 /**
  * The Inbox's numbers (one function on the server, src/inbox/service.ts inboxCounts): `needs` is Needs you (the tab, the
- * sidebar's Inbox badge, the bell's Needs you row, My work); `updates` the unread Updates (the bell's badge). Every 60 s and on focus.
+ * sidebar's Inbox badge, the bell's Needs you row, My work); `updates` the unread Updates (the bell's badge). Live from
+ * the stream; every 60 s and on focus while it is down.
  */
-export const useInboxCounts = (pid: string, enabled = true) =>
-  useQuery({ queryKey: inboxKeys.counts(pid), queryFn: () => inboxApi(pid).counts(), enabled, refetchInterval: 60_000, refetchOnWindowFocus: true, retry: false })
+export const useInboxCounts = (pid: string, enabled = true) => {
+  const poll = usePoll(pid, 60_000)
+  return useQuery({ queryKey: inboxKeys.counts(pid), queryFn: () => inboxApi(pid).counts(), enabled, refetchInterval: poll, refetchOnWindowFocus: poll !== false, retry: false })
+}
 
 /**
  * The bell: the Inbox's open Updates (snoozed and done ones left out), as notifications, and their unread count. The
  * same query as the Inbox page's Updates tab, so the bell, its badge and the tab never disagree.
  */
-export const useBellNotifications = (pid: string) =>
-  useQuery({
-    queryKey: inboxKeys.list(pid, 'updates', 'open'), queryFn: () => inboxApi(pid).list('updates'), refetchInterval: 60_000, refetchOnWindowFocus: true, retry: false,
+export const useBellNotifications = (pid: string) => {
+  const poll = usePoll(pid, 60_000)
+  return useQuery({
+    queryKey: inboxKeys.list(pid, 'updates', 'open'), queryFn: () => inboxApi(pid).list('updates'), refetchInterval: poll, refetchOnWindowFocus: poll !== false, retry: false,
     select: (r) => ({ notifications: r.items.flatMap((i) => (i.notification ? [i.notification] : [])), unread: r.counts.unread }),
   })
+}
 
 /** After a change: the Inbox, its counts, the bell and the Tasks badge read again. */
 export function refreshInbox(qc: QueryClient, pid: string) {

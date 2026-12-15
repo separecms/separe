@@ -470,3 +470,78 @@ test('TES-531 review: the view limit holds for the whole push; a personal view\'
   f3.forms[src.form].notify.webhook = false
   assert.deepEqual((await push(f3, '?dryRun=true', src.pid)).json.changes.map((c: any) => c.path), [`forms.${src.form}.notify.webhook`])
 })
+
+test('TES-847: notification channels and rules travel by name; secrets only as env: references, set by an instance admin', async () => {
+  const ok = async (r: Promise<any>, status = 200) => { const x = await r; assert.equal(x.status, status, x.text); return x.json }
+  await ok(h.call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: true } } }))
+  process.env.SEPARE_TEST_TEAM_CHAT = 'https://chat.example.test/hook/KEY-IN-ENV-ONLY'
+  try {
+    const src = await project('Notify source')
+    const dst = await project('Notify target')
+    const S = `/v1/projects/${src.pid}/notification-channels`
+    const mail = (await ok(h.call('POST', S, { body: { name: 'Editors', kind: 'email', addresses: ['editors@agency.test'] } }), 201)).channel
+    // A webhook by an env: reference (the owner is an instance admin); its URL is the variable's.
+    const chat = (await ok(h.call('POST', S, { body: { name: 'Team chat', kind: 'webhook', format: 'slack', url: 'env:SEPARE_TEST_TEAM_CHAT' } }), 201)).channel
+    assert.equal(chat.secrets.url.set, true)
+    assert.equal(chat.target, 'https://chat.example.test/…')
+    await ok(h.call('POST', `/v1/projects/${src.pid}/notification-rules`, { body: { name: 'Publishes', filters: { action: ['document.published'] }, channels: [mail.id, chat.id], batchSeconds: 60 } }), 201)
+
+    const file = (await pull(src.pid)).json
+    assert.deepEqual(file.notifications.channels.map((c: any) => c.name), ['Editors', 'Team chat'])
+    assert.equal(file.notifications.channels[1].url, 'env:SEPARE_TEST_TEAM_CHAT', 'an env: reference travels')
+    assert.doesNotMatch(JSON.stringify(file), /KEY-IN-ENV-ONLY/, 'never the value')
+    assert.deepEqual(file.notifications.rules[0].channels, ['Editors', 'Team chat'], 'rules name their channels by name')
+    assert.equal(file.notifications.rules[0].batchSeconds, 60)
+
+    // To another project: the channels first, then the rule with the new channels' ids.
+    const plan = await ok(h.call('PUT', `/v1/projects/${dst.pid}/settings-file?dryRun=true`, { body: file }))
+    assert.deepEqual(plan.changes.filter((c: any) => c.section === 'notifications').map((c: any) => `${c.action} ${c.path}`),
+      ['create notifications.channels["Editors"]', 'create notifications.channels["Team chat"]', 'create notifications.rules["Publishes"]'])
+    await ok(push(file, '', dst.pid))
+    const D = `/v1/projects/${dst.pid}`
+    const chans = (await ok(h.call('GET', `${D}/notification-channels`))).channels
+    const rules = (await ok(h.call('GET', `${D}/notification-rules`))).rules
+    assert.deepEqual(rules[0].channels.map((c: any) => c.id).sort(), chans.map((c: any) => c.id).sort())
+    // Pushing the same file again changes nothing.
+    assert.equal((await ok(push(file, '?dryRun=true', dst.pid))).changes.length, 0)
+
+    // A changed setting updates the channel by name; null keeps the target's secret.
+    const edited = structuredClone(file)
+    edited.notifications.channels[0].addresses = ['editors@agency.test', 'chief@agency.test']
+    edited.notifications.channels[1].url = null
+    const r = await ok(push(edited, '', dst.pid))
+    assert.deepEqual(r.changes.map((c: any) => c.path), ['notifications.channels["Editors"].addresses'])
+    assert.equal((await ok(h.call('GET', `${D}/notification-channels`))).channels.find((c: any) => c.name === 'Team chat').secrets.url.set, true)
+
+    // Refused, every problem at once, nothing written: a plain secret, the Vonage key, an unknown channel name, an unknown key.
+    const bad = structuredClone(file)
+    bad.notifications.channels[1].url = 'https://chat.example.test/hook/PLAIN-SECRET'
+    bad.notifications.channels.push({ name: 'Phones', kind: 'sms', provider: 'vonage', numbers: ['+421900123456'], sender: 'Separe', apiKey: 'abc123' })
+    bad.notifications.rules.push({ name: 'Ghost', filters: { action: ['*'] }, channels: ['Nobody'] })
+    bad.notifications.extra = true
+    const refused = await push(bad, '', dst.pid)
+    assert.equal(refused.status, 422)
+    const codes = refused.json.error.details.problems.map((p: any) => `${p.path} ${p.code}`)
+    assert.ok(codes.includes('notifications.extra unknown_key'), codes.join('; '))
+    const shape = await push({ ...bad, notifications: { channels: bad.notifications.channels, rules: bad.notifications.rules } }, '?dryRun=true', dst.pid)
+    const all = shape.json.error.details.problems.map((p: any) => `${p.path} ${p.code}`)
+    assert.ok(all.includes('notifications.channels[1].url secret_in_file'), all.join('; '))
+    assert.ok(all.includes('notifications.channels[2].apiKey secret_in_file'), all.join('; '))
+    assert.ok(all.some((x: string) => x.startsWith('notifications.rules[1] invalid_notification_rule')), all.join('; '))
+    assert.doesNotMatch(refused.text + shape.text, /PLAIN-SECRET/)
+
+    // A project admin who is not an instance admin may not set an env: reference.
+    const third = await project('Notify third')
+    const admin3 = await h.token(['admin'], {}, third.pid)
+    const denied = await push(file, '?dryRun=true', third.pid, admin3)
+    assert.equal(denied.status, 422)
+    assert.ok(denied.json.error.details.problems.some((p: any) => p.path === 'notifications.channels[1]' && p.code === 'env_reference_forbidden'), denied.text)
+    // The same channel through the route: 403.
+    const direct = await h.call('POST', `/v1/projects/${third.pid}/notification-channels`, { token: admin3, body: { name: 'Team chat', kind: 'webhook', format: 'slack', url: 'env:SEPARE_TEST_TEAM_CHAT' } })
+    assert.equal(direct.status, 403)
+    assert.equal(direct.json.error.code, 'env_reference_forbidden')
+  } finally {
+    delete process.env.SEPARE_TEST_TEAM_CHAT
+    await h.call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: false } } })
+  }
+})

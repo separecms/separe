@@ -31,8 +31,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { FieldChangeList, asText, editableChange, type DiffRefs } from '@/components/app/FieldDiff'
+import { FieldChangeList, editableChange, sameAsProposed, type DiffRefs } from '@/components/app/FieldDiff'
 import { ShortcutKeys } from '@/components/app/ShortcutKeys'
+import { namedType, resolveFields } from '@/lib/schema'
+import type { FieldDef, MemberDef, SchemaDef } from '@/lib/types'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { SchemaChangeBody } from '@/components/assistant/SchemaProposalCard'
 import { ApprovalBadge, ApprovalCard, ApprovalQueue, CallArgs, HIDDEN_ARGS } from '@/components/agent/ApprovalQueue'
@@ -60,9 +62,13 @@ interface InstructionDetails {
 }
 const det = <T,>(t: Task) => t.details as unknown as T
 
-/** A proposal's draft in the inbox: the fields the person unticked and the values they edited. */
-interface Draft { skipped: ReadonlySet<string>; values: Readonly<Record<string, string>>; editing: boolean }
+/**
+ * A proposal's draft in the inbox: the fields the person unticked and the values they edited (text as a string;
+ * TES-843: references and images as their value, with the titles and thumbnails of what they picked in `picked`).
+ */
+interface Draft { skipped: ReadonlySet<string>; values: Readonly<Record<string, unknown>>; picked?: DiffRefs; editing: boolean }
 const EMPTY: Draft = { skipped: new Set(), values: {}, editing: false }
+const textOf = (v: unknown, fallback: string) => (typeof v === 'string' ? v : fallback)
 
 /** The agent a task comes from (learn offers the reason to it). */
 const agentOf = (t: Task): AgentRef => (t.kind === 'ai_call' ? det<CallDetails>(t).agent : t.kind === 'ai_proposal' ? det<ProposalDetails>(t).agent ?? null : null)
@@ -241,6 +247,23 @@ const DONE: Record<Task['kind'], { approve: string; reject: string }> = {
   draft_review: { approve: 'Published', reject: 'Discarded' }, automation_step: { approve: 'Approved', reject: 'Rejected' }, schedule_failed: { approve: '', reject: 'Schedule cancelled' },
 }
 
+/**
+ * TES-843: the document types a reference field of the proposal may point to (its `to`, or its array's members'), for
+ * the document picker of edit before approve; undefined when the schema does not say (the picker then offers the types
+ * the proposal refers to).
+ */
+function refTypesOf(schema: SchemaDef | undefined, type: string | undefined, path: string): string[] | undefined {
+  let fields = type ? namedType(schema, type)?.fields : undefined
+  let field: FieldDef | MemberDef | undefined
+  for (const seg of path.split('.')) {
+    field = fields?.find((f) => f.name === seg.replace(/\[.*$/, ''))
+    if (!field) return undefined
+    fields = resolveFields(field, schema)
+  }
+  const to = field?.to ?? field?.of?.flatMap((m) => m.to ?? [])
+  return to?.length ? to.map((t) => t.type) : undefined
+}
+
 /** The fields to apply and the edited values of a proposal; null when no field is ticked. */
 function proposalSelection(t: Task, d: Draft): DecideExtra | null {
   const changes = det<ProposalDetails>(t).view?.changes ?? []
@@ -250,8 +273,8 @@ function proposalSelection(t: Task, d: Draft): DecideExtra | null {
   const values: Record<string, unknown> = {}
   for (const c of changes) {
     const v = d.values[c.path]
-    if (v === undefined || !kept.includes(c.path) || v === asText(c.after)) continue
-    values[c.path] = typeof c.after === 'number' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : v
+    if (v === undefined || !kept.includes(c.path) || sameAsProposed(v, c.after)) continue
+    values[c.path] = typeof c.after === 'number' && typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : v
   }
   return { ...(kept.length < all.length ? { fields: kept } : {}), ...(Object.keys(values).length ? { values } : {}) }
 }
@@ -363,10 +386,10 @@ function ProposalItem({ draft, onDraft, ...props }: ItemProps & { draft: Draft; 
         {v.kind === 'schema' && v.schema ? <div className="pt-1"><SchemaChangeBody card={v.schema} /></div> : changes.length > 0 && (
           <div className="pt-1" data-testid="ai-proposal-changes">
             <FieldChangeList idPrefix={`review-${t.id}`} refs={d.refs} max={30}
-              changes={changes.map((c) => ({ key: c.path, label: c.label || c.path, path: c.label && c.label !== c.path ? c.path : undefined, before: c.before, after: c.after }))}
+              changes={changes.map((c) => ({ key: c.path, label: c.label || c.path, path: c.label && c.label !== c.path ? c.path : undefined, before: c.before, after: c.after, refTypes: refTypesOf(p.schema, v.type, c.path) }))}
               selection={open && changes.length > 1 ? { skipped: draft.skipped, disabled: !!busy, toggle: (k, on) => onDraft((x) => { const s = new Set(x.skipped); if (on) s.delete(k); else s.add(k); return { ...x, skipped: s } }) } : undefined}
               notApplied={!open && d.decision?.skippedPaths ? new Set(d.decision.skippedPaths) : null} edited={!open && d.decision?.editedPaths ? new Set(d.decision.editedPaths) : null}
-              editing={open ? { open: draft.editing, values: draft.values, disabled: !!busy, set: (k, val) => onDraft((x) => { const { [k]: _old, ...rest } = x.values; return { ...x, values: val === undefined ? rest : { ...rest, [k]: val } } }) } : undefined} />
+              editing={open ? { open: draft.editing, values: draft.values, picked: draft.picked, disabled: !!busy, set: (k, val, picked) => onDraft((x) => { const { [k]: _old, ...rest } = x.values; return { ...x, values: val === undefined ? rest : { ...rest, [k]: val }, picked: picked ? { ...x.picked, ...picked } : x.picked } }) } : undefined} />
           </div>
         )}
       </ApprovalCard>
@@ -417,7 +440,7 @@ function InstructionItem({ draft, onDraft, ...props }: ItemProps & { draft: Draf
     <Item {...props}>
       <ApprovalCard icon={d.memory ? Bot : BookOpenCheck} data-testid="ai-instruction-task" data-id={t.id} data-status={t.status} aria-label={t.title}
         header={<>
-          <span className="min-w-0 truncate text-sm font-medium">{draft.values.title ?? t.title}</span>
+          <span className="min-w-0 truncate text-sm font-medium">{textOf(draft.values.title, t.title)}</span>
           <Badge variant="secondary" className="h-5 text-[11px] font-normal">{d.memory ? 'Your preference' : d.agent ? `For ${d.agent.name}` : d.level === 'dataset' ? `Dataset ${d.dataset}` : 'Project instruction'}</Badge>
           {t.status !== 'open' && <ApprovalBadge status={t.status} />}{/* TES-771: an open item needs no "Waiting" chip */}
         </>}
@@ -435,11 +458,11 @@ function InstructionItem({ draft, onDraft, ...props }: ItemProps & { draft: Draf
         {open && draft.editing ? (
           <div className="grid gap-2 pt-1">
             <div className="grid gap-1"><Label htmlFor={`instr-title-${t.id}`} className="text-xs">Title</Label>
-              <Input id={`instr-title-${t.id}`} value={draft.values.title ?? d.title} onChange={(e) => set('title', e.target.value)} disabled={!!busy} maxLength={80} className="h-8 text-sm" data-testid="ai-instruction-title" /></div>
+              <Input id={`instr-title-${t.id}`} value={textOf(draft.values.title, d.title)} onChange={(e) => set('title', e.target.value)} disabled={!!busy} maxLength={80} className="h-8 text-sm" data-testid="ai-instruction-title" /></div>
             <div className="grid gap-1"><Label htmlFor={`instr-body-${t.id}`} className="text-xs">Instruction</Label>
-              <Textarea id={`instr-body-${t.id}`} value={draft.values.body ?? d.body} onChange={(e) => set('body', e.target.value)} disabled={!!busy} rows={4} className="text-sm" data-testid="ai-instruction-body" /></div>
+              <Textarea id={`instr-body-${t.id}`} value={textOf(draft.values.body, d.body)} onChange={(e) => set('body', e.target.value)} disabled={!!busy} rows={4} className="text-sm" data-testid="ai-instruction-body" /></div>
           </div>
-        ) : <p className="rounded-md border bg-muted/20 p-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]" data-testid="ai-instruction-text">{draft.values.body ?? d.body}</p>}
+        ) : <p className="rounded-md border bg-muted/20 p-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]" data-testid="ai-instruction-text">{textOf(draft.values.body, d.body)}</p>}
       </ApprovalCard>
     </Item>
   )

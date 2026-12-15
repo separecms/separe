@@ -32,6 +32,16 @@ export function DatasetPicker({ id, value, onChange, disabled, placeholder = 'An
   return <div data-testid={testId}><MultiPicker id={id} label="Datasets" values={value} options={options} onChange={onChange} placeholder={placeholder} free={!p} disabled={disabled} fill /></div>
 }
 
+/**
+ * TES-847: projects by name, as removable chips; none picked means every project the level sees. `options` are the
+ * projects the level may name (an organization's own, every project of the server); a stored id that is not one of
+ * them is marked.
+ */
+export function ProjectPicker({ id, value, onChange, options, disabled, placeholder = 'All projects', testId }: ListPickerProps & { options: { id: string; name: string }[] }) {
+  const opts: PickOption[] = options.map((o) => ({ value: o.id, label: o.name }))
+  return <div data-testid={testId}><MultiPicker id={id} label="Projects" values={value} options={opts} onChange={onChange} placeholder={placeholder} disabled={disabled} invalid={value.filter((v) => !options.some((o) => o.id === v))} fill /></div>
+}
+
 export type Assignees = { roles?: string[]; users?: string[] }
 
 /**

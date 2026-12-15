@@ -1,6 +1,7 @@
 // TES-842: notifications to channels (the module is on in the demo). Settings › Notifications lists the demo rule;
 // a signed JSON channel added in the Studio shows its signing secret once, Send a test reaches a local receiver and
 // shows its answer, the rule editor previews the recent activity without saving, and Esc closes it. Desktop width.
+// TES-847: the demo rule is on and its delivery is in the log; the tab's New button is in the page header.
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, expect, uid, PID, studio } from '../support/fixtures.ts'
@@ -30,7 +31,7 @@ test('notifications: add a signed JSON channel, send a test, preview the demo ru
 
     // A channel: signed JSON to the local receiver. Its signing secret is shown once.
     await settings.getByRole('tab', { name: /Channels/ }).click()
-    await settings.getByRole('button', { name: 'New channel' }).click()
+    await page.getByTestId('notifications-new-channel').click()
     const sheet = page.getByTestId('notification-channel-sheet')
     await sheet.getByLabel('Name').fill(name)
     await sheet.getByLabel('Sends to').click()
@@ -67,11 +68,15 @@ test('notifications: add a signed JSON channel, send a test, preview the demo ru
     await page.keyboard.press('Escape')
     await expect(editor).toBeHidden()
     const rule = ((await (await api.get(`${base}/notification-rules`)).json()).rules as { name: string; enabled: boolean }[]).find((r) => r.name === 'Published posts to the team')!
-    expect(rule.enabled).toBe(false)
+    expect(rule.enabled).toBe(true)
 
-    // The delivery log has the test.
+    // The delivery log has the test and the demo rule's sent delivery.
     await settings.getByRole('tab', { name: 'Delivery log' }).click()
     await expect(settings.getByText(/Separe test: notifications to/).first()).toBeVisible()
+    const sent = (await (await api.get(`${base}/notification-deliveries?status=sent&pageSize=200`)).json()).deliveries as { ruleName?: string | null; message: { title: string } }[]
+    const seeded = sent.find((d) => d.ruleName === 'Published posts to the team')
+    expect(seeded, 'the seed\'s delivery').toBeTruthy()
+    await expect(settings.getByText(seeded!.message.title).first()).toBeVisible()
   } finally {
     if (channelId) await api.delete(`${base}/notification-channels/${channelId}`)
   }

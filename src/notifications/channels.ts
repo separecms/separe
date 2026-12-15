@@ -5,9 +5,9 @@
 import { SepareError } from '../lib/errors.ts'
 import { randomSecret } from '../lib/ids.ts'
 import { isObj } from '../lib/json.ts'
-import { openSecret, sealSecrets, secretState, type StoredSecrets } from '../lib/secrets.ts'
+import { isEnvRef, openSecret, sealSecrets, secretState, type StoredSecrets } from '../lib/secrets.ts'
 import { isEmail } from '../email/mailer.ts'
-import { CHANNEL_KINDS, FORMAT_TITLES, SMS_PROVIDERS, SMS_TITLES, WEBHOOK_FORMATS, type Channel, type ChannelConfig, type ChannelKind, type SecretKey, type SmsProvider, type WebhookFormat } from './types.ts'
+import { CHANNEL_KINDS, FORMAT_TITLES, SECRET_KEYS, SMS_PROVIDERS, SMS_TITLES, WEBHOOK_FORMATS, type Channel, type ChannelConfig, type ChannelKind, type SecretKey, type SmsProvider, type WebhookFormat } from './types.ts'
 
 export const MAX_EMAILS = 20
 export const MAX_NUMBERS = 10
@@ -65,9 +65,19 @@ export interface CheckedChannel {
 /**
  * Check a channel body and seal its secrets. `prev` is the stored channel (an update: absent fields keep their value,
  * a secret field set to null removes it). `allowHttp`: http URLs (private networks allowed on this server).
+ * TES-847: `envRefs`: a secret field may be an environment reference ("env:TEAM_CHAT_WEBHOOK", an instance admin's
+ * choice, as in project settings): it is checked with the variable's value and stored as the reference, unencrypted.
  */
-export function checkChannel(b: ChannelInput, prev: Channel | null, o: { allowHttp: boolean }): CheckedChannel {
+export function checkChannel(b: ChannelInput, prev: Channel | null, o: { allowHttp: boolean; envRefs?: boolean }): CheckedChannel {
   if (!isObj(b)) throw bad('The body must be a channel object', 'Send { name, kind, … }: see the guide Notifications to channels')
+  const refs: Record<string, string> = {}
+  for (const k of SECRET_KEYS) {
+    const v = b[k]
+    if (!isEnvRef(v)) continue
+    if (!o.envRefs) throw new SepareError(403, 'env_reference_forbidden', `Only an instance admin may set environment references (${k})`, { details: { field: k }, hint: 'Paste the value itself, or ask an instance admin to set the env: reference' })
+    refs[k] = v
+    b = { ...b, [k]: openSecret(v, k) } // checked as the value it stands for; secret_env_missing when the variable is not set
+  }
   const has = (k: string) => b[k] !== undefined
   const name = has('name') ? String(b.name ?? '').trim() : prev?.name ?? ''
   if (!name || name.length > 100) throw bad('name is 1 to 100 characters', 'Name the channel after where it sends: “Team chat”, “On-call phones”')
@@ -118,6 +128,7 @@ export function checkChannel(b: ChannelInput, prev: Channel | null, o: { allowHt
     const n = cap === undefined || cap === null ? DEFAULT_DAILY_CAP : Number(cap)
     if (!Number.isInteger(n) || n < 1 || n > MAX_DAILY_CAP) throw bad(`dailyCap is a whole number from 1 to ${MAX_DAILY_CAP}`, 'The most text messages a day (UTC); SMS costs money, so keep it low')
     config.dailyCap = n
+    if (keep('shortLinks') === true) config.shortLinks = true // TES-847: /n/<code> in place of the Studio link
     if (provider === 'twilio') {
       const sid = String(keep('accountSid') ?? '')
       if (!/^AC[0-9a-fA-F]{32}$/.test(sid)) throw bad('accountSid is the Twilio Account SID (AC followed by 32 characters)', 'Copy it from the Twilio Console › Account info')
@@ -138,7 +149,9 @@ export function checkChannel(b: ChannelInput, prev: Channel | null, o: { allowHt
   const allowed = new Set<string>(secretKeysOf(kind, config))
   for (const k of Object.keys(prev?.secrets ?? {})) if (!allowed.has(k) && !(k in changes)) changes[k] = null
   for (const k of Object.keys(changes)) if (!allowed.has(k)) delete changes[k]
-  const secrets = Object.values(changes).some((v) => v !== null) ? sealSecrets(prev?.secrets ?? {}, changes) : dropSecrets(prev?.secrets ?? {}, changes)
+  const sealed = Object.fromEntries(Object.entries(changes).filter(([k, v]) => !(v !== null && refs[k])))
+  const secrets = Object.values(sealed).some((v) => v !== null) ? sealSecrets(prev?.secrets ?? {}, sealed) : dropSecrets(prev?.secrets ?? {}, sealed)
+  for (const [k, ref] of Object.entries(refs)) if (k in changes && changes[k] !== null) secrets[k] = { value: ref, hint: ref, updatedAt: new Date().toISOString() }
   const missing = requiredSecrets(kind, config).filter((k) => !secrets[k])
   if (missing.length) throw bad(`Missing ${missing.join(', ')}`, kind === 'webhook' ? 'Paste the webhook URL (url): Google Chat › the space › Apps and integrations › Webhooks; Slack › Incoming Webhooks; Teams › Workflows; Discord › Integrations › Webhooks' : `Send ${missing.join(', ')} of the ${SMS_TITLES[config.provider!]} account`, { missing })
   return { name, kind, enabled, config, secrets, newSigningSecret, resume: b.paused === false, warnings }

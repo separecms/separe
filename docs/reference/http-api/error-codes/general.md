@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-15
 ---
 
 # Error codes: general, content and delivery
@@ -13,7 +13,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | Status | Code | Raised by |
 |---|---|---|
 | 400, 422 | `invalid_settings_file` | `PUT /v1/projects/:projectId/settings-file` with a file that is not a JSON object (`400`) or that has problems (`422`). |
-| 403 | `env_reference_forbidden` | A settings change that adds or changes an `env:NAME` reference (CDN purge tokens and headers), by someone who is not an instance admin, also in a settings-file push. |
+| 403 | `env_reference_forbidden` | A settings change that adds or changes an `env:NAME` reference (CDN purge tokens and headers, a notification channel's secret), by someone who is not an instance admin, also in a settings-file push. |
 | 409 | `dataset_frozen` | A write to a frozen dataset. |
 | 409 | `dataset_exists` | `POST /v1/projects/:id/datasets` or MCP `update_dataset { create }` with the name of a dataset that exists. The hint says to change it with `PATCH …/datasets/<name>` or `update_dataset { dataset }`. |
 | 403, 200 (MCP error) | `write_only_token` | A write-only token (`content:create` only, a website's form intake) that reads content, changes a document or opens the live stream (`403`), or calls a tool over MCP. |

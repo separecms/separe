@@ -40,7 +40,7 @@ import { SiteSwitcher } from '@/components/sites/SiteSwitcher'
 import { useLiveUpdates } from '@/lib/live' // TES-008
 import { useLinksLive } from '@/lib/links' // TES-482
 import { needsCspReload, needsDocumentLoad, reloadForCsp } from '@/lib/csp' // TES-287, TES-311
-import { useInboxCounts } from '@/lib/inbox' // TES-771: the Inbox badge (Needs you)
+import { useInboxCounts, useInboxStream } from '@/lib/inbox' // TES-771: the Inbox badge (Needs you); TES-843: its live stream
 import { useNewLeadCount } from '@/lib/forms' // WS-C 0.12: the Submissions badge
 import { useUnreadDiscussions } from '@/lib/discussions' // TES-585: the Discussions badge
 import { DASHBOARD_NAV, PROJECT_NAV, PROJECT_SECTIONS, navShown } from '@/lib/nav' // shared with the ⌘K palette
@@ -234,7 +234,9 @@ function useHelpHref() {
 /** How many things need this person: the Inbox's Needs you count (one rule on the server, src/inbox/service.ts openNeeds). */
 function useWaiting() {
   const { pid } = useProject()
-  // Every signed-in member may be an assignee, so everyone polls the count (60 s and on focus).
+  // Every signed-in member may be an assignee: TES-843: the live Inbox stream keeps the count (and the Inbox, the bell
+  // and Tasks) current; while it is down the count polls (60 s and on focus).
+  useInboxStream(pid)
   return useInboxCounts(pid).data?.needs ?? 0
 }
 

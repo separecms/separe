@@ -7,6 +7,8 @@
 // dataset (personal views stay their owner's). The AI log retention is in `retention`, not in `ai`.
 // TES-551: `ai.instructions`, the project's own instructions (levels project, dataset and agent), matched by level,
 // dataset or agent and slug; and `ai.agents`, the built-in agents' name and switch.
+// TES-847: `notifications`, the project's notification channels and rules, matched by name; a channel's secrets only as
+// environment references (src/notifications/settings-file.ts).
 //
 //   GET /v1/projects/:pid/settings-file                  the file (admin)
 //   PUT /v1/projects/:pid/settings-file?dryRun=true      what a push would change, every problem at once (admin)
@@ -42,6 +44,7 @@ import { BUILTIN_AGENTS, builtinAgent, updateAgent } from '../ai/agents.ts'
 import { ViewService } from '../views/service.ts'
 import { datasetScope } from '../views/store.ts'
 import { VIEW_LIMITS } from '../views/types.ts'
+import { exportableNotifications, planNotifications, type NotificationsSection } from '../notifications/settings-file.ts' // TES-847
 
 export const SETTINGS_FILE_FORMAT = 'separe-project-settings'
 export const SETTINGS_FILE_VERSION = 1
@@ -63,7 +66,7 @@ const NOT_IN_FILE: Record<string, string> = {
 }
 /** Retention values are set on Data retention (PATCH …/retention), not in settings: the file's "retention" section. */
 const RETENTION: Record<string, string[]> = { analytics: ['retentionDays'], activity: ['retentionDays'], history: ['retention', 'days', 'keepLast'] }
-const TOP_KEYS = ['format', 'version', 'project', 'settings', 'plugins', 'roles', 'webhooks', 'forms', 'ai', 'retention', 'views']
+const TOP_KEYS = ['format', 'version', 'project', 'settings', 'plugins', 'roles', 'webhooks', 'forms', 'ai', 'retention', 'views', 'notifications']
 const PLUGIN_KEYS = ['enabled', 'options']
 const ROLE_KEYS = ['name', 'description', 'permissions', 'datasets', 'types']
 const WEBHOOK_KEYS = ['name', 'dataset', 'url', 'host', 'events', 'filter', 'projection', 'includePrivate', 'debounceSeconds', 'enabled']
@@ -108,10 +111,12 @@ export interface SettingsFile {
   retention?: Partial<Record<(typeof RETENTION_FILE_KEYS)[number], number | null>>
   /** TES-531: the shared saved views of each dataset, matched by dataset and id. */
   views?: Obj[]
+  /** TES-847: the project's notification channels and rules, by name. Absent while the notifications module is off. */
+  notifications?: NotificationsSection
 }
 
 export interface SettingsChange {
-  section: 'settings' | 'plugins' | 'roles' | 'webhooks' | 'forms' | 'ai' | 'retention' | 'views'
+  section: 'settings' | 'plugins' | 'roles' | 'webhooks' | 'forms' | 'ai' | 'retention' | 'views' | 'notifications'
   /** settings.cache.maxAge, plugins.seo.options.titleTemplate, roles["Translator"], webhooks["Deploy" in production] */
   path: string
   action: 'set' | 'clear' | 'create' | 'update'
@@ -258,6 +263,7 @@ export async function exportSettingsFile(app: App, projectId: string, principal?
     ...(ai ? { ai: sorted(ai) } : {}),
     ...(retention ? { retention: sorted(retentionValues(retention)) } : {}),
     views: sorted(exportableViews(app, projectId)),
+    ...(moduleEnabled(app, 'notifications', projectId) ? { notifications: sorted(exportableNotifications(app, projectId)) } : {}),
   }
 }
 
@@ -292,7 +298,8 @@ export interface SettingsPlan {
   changes: SettingsChange[]
   problems: SettingsProblem[]
   warnings: string[]
-  steps: { label: string; method: 'PATCH' | 'PUT' | 'POST'; path: string; body: unknown; query?: Record<string, string> }[]
+  /** `resolve`: the body as it is sent, computed when the step runs (TES-847: a rule's channel names become the ids of channels the same push created). */
+  steps: { label: string; method: 'PATCH' | 'PUT' | 'POST'; path: string; body: unknown; query?: Record<string, string>; resolve?: (body: unknown) => unknown }[]
 }
 
 const keysOf = (v: Obj, allowed: string[], path: string, problems: SettingsProblem[], hint: string) => {
@@ -317,7 +324,7 @@ export async function planSettingsFile(app: App, projectId: string, file: unknow
   keysOf(file, TOP_KEYS, '', problems, `Top-level keys: ${TOP_KEYS.join(', ')}`)
   if (file.format !== SETTINGS_FILE_FORMAT) problems.push({ path: 'format', code: 'invalid', message: `format must be "${SETTINGS_FILE_FORMAT}"`, hint: 'Pull a settings file: separe pull settings' })
   if (file.version !== SETTINGS_FILE_VERSION) problems.push({ path: 'version', code: 'invalid', message: `version must be ${SETTINGS_FILE_VERSION}`, hint: 'This server reads version 1 settings files' })
-  for (const k of ['settings', 'plugins', 'forms', 'ai', 'retention'] as const) if (file[k] !== undefined && !isObj(file[k])) problems.push({ path: k, code: 'invalid', message: `${k} must be an object` })
+  for (const k of ['settings', 'plugins', 'forms', 'ai', 'retention', 'notifications'] as const) if (file[k] !== undefined && !isObj(file[k])) problems.push({ path: k, code: 'invalid', message: `${k} must be an object` })
   for (const k of ['roles', 'webhooks', 'views'] as const) if (file[k] !== undefined && !Array.isArray(file[k])) problems.push({ path: k, code: 'invalid', message: `${k} must be an array` })
   if (problems.length) return { changes, problems, warnings, steps }
   const project = app.project(projectId)
@@ -504,11 +511,13 @@ export async function planSettingsFile(app: App, projectId: string, file: unknow
   planAi(app, projectId, file.ai, base, principal, newRoles, mods, { changes, problems, steps })
   await planRetention(app, projectId, file.retention, base, principal, mods, { changes, problems, steps })
   planViews(app, projectId, file.views, principal, { changes, problems, steps })
+  planNotifications(app, projectId, file.notifications, base, principal, mods.after('notifications'), { changes, problems, steps, moduleOff: () => moduleOff('notifications', 'the "notifications" section', mods) })
   return { changes, problems, warnings, steps }
 }
 
 /** A module's state now and once the file's settings.modules are saved. */
-interface Mods { now(m: 'ai' | 'forms' | 'analytics'): boolean; after(m: 'ai' | 'forms' | 'analytics'): boolean }
+type ModName = 'ai' | 'forms' | 'analytics' | 'notifications'
+interface Mods { now(m: ModName): boolean; after(m: ModName): boolean }
 
 type PlanOut = Pick<SettingsPlan, 'changes' | 'problems' | 'steps'>
 const leafChanges = (cur: unknown, want: unknown) => { const leaf: { parts: string[]; from: unknown; to: unknown }[] = []; mergeChanges(cur, want, [], leaf); return leaf }
@@ -528,7 +537,7 @@ const secretKeyIn = (v: unknown, allow: string[] = []): string | null => {
  * Off already: turn it on in the file (its settings step runs first) or in the project. Turned off by this file: drop
  * the section's changes or keep the module on.
  */
-const moduleOff = (name: 'ai' | 'forms' | 'analytics', section: string, mods: Mods) => (mods.now(name)
+const moduleOff = (name: ModName, section: string, mods: Mods) => (mods.now(name)
   ? { code: 'module_disabled', message: `The file turns the ${name} module off and changes ${section}`, hint: `Remove the changes of ${section} from the file, or keep the module on (leave settings.modules.${name} out, or set it to true)` }
   : { code: 'module_disabled', message: `The ${name} module is off in this project`, hint: `Turn it on in this file ("settings": { "modules": { "${name}": true } }, saved before ${section}) or with PATCH /v1/projects/<project> { "settings": { "modules": { "${name}": true } } }, or remove ${section} from the file` })
 
@@ -780,7 +789,7 @@ export async function pushSettingsFile(app: App, principal: Principal, projectId
   if (o.dryRun) return out
   for (const s of plan.steps) {
     try {
-      await callApi(app, principal, { method: s.method, path: s.path, body: s.body, query: s.query })
+      await callApi(app, principal, { method: s.method, path: s.path, body: s.resolve ? s.resolve(s.body) : s.body, query: s.query })
     } catch (e) {
       const x = e as SepareError
       throw new SepareError(x.status ?? 500, x.code ?? 'internal_error', `Push stopped at ${s.label}: ${x.message}`, {

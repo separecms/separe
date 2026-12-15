@@ -220,8 +220,19 @@ export function webhookPayload(format: WebhookFormat, m: Message, meta: PayloadM
   }
 }
 
-/** An SMS: the title and the link, within two segments. */
-export function smsText(m: Message): string {
-  const link = m.url ? ` ${m.url}` : ''
+/**
+ * An SMS: the title and the link, within two segments. `shortUrl`: TES-847: the channel's short link in place of the
+ * Studio link (the server's /n/<code>, which redirects to it).
+ */
+export function smsText(m: Message, shortUrl?: string | null): string {
+  const link = m.url ? ` ${shortUrl ?? m.url}` : ''
   return `${clip(m.title, Math.max(40, 300 - link.length))}${link}`
 }
+
+/**
+ * TES-847: SMS short links. A delivery's link becomes `<public URL>/n/<code>`, the code being the delivery id without
+ * its `ndl_` prefix (20 random characters, about 100 bits): GET /n/:code (src/server/routes/notification-channels.ts)
+ * redirects to the delivery's Studio link while the delivery is kept (30 days), and answers 404 after that.
+ */
+export const SHORT_LINK_PATH = '/n/'
+export const shortLinkOf = (publicUrl: string, deliveryId: string) => `${publicUrl.replace(/\/$/, '')}${SHORT_LINK_PATH}${deliveryId.replace(/^ndl_/, '')}`

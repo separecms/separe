@@ -3,7 +3,7 @@
 //   - the proposal task carries its run, the references and images its diff names (titles, URLs) and, after the
 //     decision, what was decided;
 //   - partial approve (some fields) and edit before approve (the edited value is the reviewer's own write, after the
-//     AI's), the dry run, and the 400s of a selection that does not match;
+//     AI's; text, a reference and an image), the dry run, and the 400s of a selection that does not match;
 //   - reject with a reason: stored on the proposal, in the run's detail, and offered as a proposed instruction for the
 //     agent (learn), which is itself a task (aiinstr:) a project admin accepts with edits;
 //   - a held call rejected with a reason: the run reads it, and learn offers it too;
@@ -69,6 +69,7 @@ before(async () => {
   asset = up.json.document._id
   const mut = await call('POST', `${P}/data/mutate/production`, { body: { mutations: [
     { createOrReplace: { _id: 'ada', _type: 'person', name: 'Ada Lovelace' } },
+    { createOrReplace: { _id: 'grace', _type: 'person', name: 'Grace Hopper' } },
     { createOrReplace: { _id: 'p1', _type: 'post', title: 'Hello world', excerpt: 'Old excerpt' } },
     { createOrReplace: { _id: 'p2', _type: 'post', title: 'Second post' } },
   ] } })
@@ -122,16 +123,17 @@ test('partial approve and edit before approve: the kept fields as the AI wrote t
   // A viewer may not apply it.
   assert.equal((await decide(prop.p1, { decision: 'approve', fields: ['title'] }, viewer)).json.results[0].error.status, 403)
 
-  const r = await decide(prop.p1, { decision: 'approve', fields: ['title', 'body', 'author', 'cover'], values: { title: 'Hello, edited world' } }, editor)
+  // TES-843: references and images are edited too: another author, and the cover the AI proposed cleared.
+  const r = await decide(prop.p1, { decision: 'approve', fields: ['title', 'body', 'author', 'cover'], values: { title: 'Hello, edited world', author: { _type: 'reference', _ref: 'grace' }, cover: null } }, editor)
   assert.equal(r.json.results[0].ok, true, r.text)
   const task = r.json.results[0].task
   assert.equal(task.status, 'approved')
-  assert.deepEqual(task.details.decision, { appliedPaths: ['title', 'body', 'author', 'cover'], skippedPaths: ['excerpt'], editedPaths: ['title'] })
+  assert.deepEqual(task.details.decision, { appliedPaths: ['title', 'body', 'author', 'cover'], skippedPaths: ['excerpt'], editedPaths: ['title', 'author', 'cover'] })
   const draft = ds().get('drafts.p1')!
   assert.equal(draft.title, 'Hello, edited world', 'the edited value')
   assert.equal(draft.excerpt, 'Old excerpt', 'the skipped field is untouched')
-  assert.equal((draft.author as { _ref: string })._ref, 'ada')
-  assert.equal(((draft.cover as { asset: { _ref: string } }).asset)._ref, asset)
+  assert.equal((draft.author as { _ref: string })._ref, 'grace', 'the edited reference')
+  assert.equal(draft.cover, undefined, 'the cleared image')
   assert.equal(((draft.body as { children: { text: string }[] }[])[0]).children[0].text, 'A first paragraph.')
   // Provenance: the AI's write (approved by the editor) first, then the editor's own edit of the title.
   const revs = app.store.history(app.dataset(app.project(pid), 'production'), 'p1', 5) as unknown as Record<string, unknown>[]
@@ -141,7 +143,7 @@ test('partial approve and edit before approve: the kept fields as the AI wrote t
   assert.equal((ds().get('drafts.p1')?._ai as { review?: string } | undefined)?.review, 'approval')
   const act = await call('GET', `/v1/projects/${pid}/activity?action=ai.proposal_applied`)
   const row = (act.json.events ?? act.json.items ?? []).find((e: { details?: { proposalId?: string } }) => `aiprop:${e.details?.proposalId}` === prop.p1)
-  assert.deepEqual(row?.details?.editedPaths, ['title'])
+  assert.deepEqual(row?.details?.editedPaths, ['title', 'author', 'cover'])
   // Decided once.
   assert.equal((await decide(prop.p1, { decision: 'approve' }, editor)).json.results[0].error.status, 409)
 })

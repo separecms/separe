@@ -337,7 +337,7 @@ test('feat/comment-attachments: rich demo threads: a selection, object blocks, a
   assert.deepEqual([...new Set(waiting.threads.map((t) => t.waiting.reason))].sort(), ['mention', 'reply'])
 })
 
-test('TES-842: notifications to channels: an email channel and the rule "Published posts to the team", off', () => {
+test('TES-842, TES-847: notifications to channels: the rule "Published posts to the team", on, with a sent delivery; a night digest, off', () => {
   assert.equal(moduleEnabled(app, 'notifications', pid), true, 'the seed turns the module on')
   const svc = notifications(app)
   const owner = { organizationId: null, projectId: pid }
@@ -347,9 +347,15 @@ test('TES-842: notifications to channels: an email channel and the rule "Publish
   assert.ok(channels.every((c) => !JSON.stringify(c).includes('hooks.example.com/separe-demo')), 'a channel never shows its URL')
   if (secretKeyMaterial()) assert.ok(channels.some((c) => c.name === 'Team chat (sample)'))
   const rule = svc.rules(owner).find((r) => r.name === 'Published posts to the team')!
-  assert.deepEqual([rule.enabled, rule.filters.action, rule.filters.docType], [false, ['document.published'], ['post']])
-  assert.equal(rule.channels.length, channels.length)
-  assert.equal(svc.deliveries(owner, {}).total, 0, 'the seed sends nothing')
+  assert.deepEqual([rule.enabled, rule.filters.action, rule.filters.docType], [true, ['document.published'], ['post']])
+  assert.deepEqual(rule.channels.map((c) => c.id), [inbox.id], 'to the email channel only (example.com: nothing leaves the server)')
+  const night = svc.rules(owner).find((r) => r.name === 'Night digest (sample)')!
+  assert.equal(night.enabled, false)
+  assert.ok(night.quietHours, 'quiet hours')
+  const log = svc.deliveries(owner, { ruleId: rule.id, status: ['sent'] })
+  assert.ok(log.total >= 1, 'a sent delivery in the log')
+  assert.equal(log.deliveries[0].channelId, inbox.id)
+  assert.ok(svc.deliveries(owner, {}).deliveries.every((d) => d.channelId === inbox.id), 'nothing to the sample webhook')
 })
 
 test('TES-556: a guide page restricted to the admin and Mira; the page below it inherits; other members never see either', () => {

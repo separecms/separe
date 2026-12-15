@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Agent policies, AI actions and Tasks
@@ -419,7 +419,7 @@ Items are grouped by the run they come from, with the agent, the run's task and 
 
 **Apply some fields.** Untick a field to leave it as it is. **Apply 2 of 3** writes the ticked fields only. To apply some documents of a run, decide its proposals one by one: each is one document.
 
-**Edit before you apply.** **Edit** (or `E`) turns the text fields into text areas. Change the wording, then **Apply**. The agent's fields are written first, marked as an AI write a person approved. Your edits are a second write, under your name, so the history shows who wrote what. **As proposed** takes your edit back.
+**Edit before you apply.** **Edit** (or `E`) turns the text fields into text areas, and references and images into chips you can change. Change the wording, remove a chip, or pick another document or image (**Change**, **Add an image**), then **Apply**. The agent's fields are written first, marked as an AI write a person approved. Your edits are a second write, under your name, so the history shows who wrote what. **As proposed** takes your edit back.
 
 **Reject with a reason.** **Reject** (or `R`) asks for a reason. The agent reads it:
 
