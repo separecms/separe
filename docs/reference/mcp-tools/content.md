@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # MCP: content tools
@@ -429,16 +429,16 @@ An example:
 
 ## Document access
 
-Restrict a document to chosen people ([Sharing a document with chosen people](../../guides/access-control/document-sharing.md)). The tools are in the toolset `collaboration` and call the [HTTP routes](../http-api/documents.md#document-access) as the agent, so the same checks and [errors](../http-api/error-codes/content-features.md#document-access-error-codes) apply. An agent that acts for a person reads and shares as that person. A project token without a person sees no restricted document.
+Restrict a document to chosen people, or lock it so that only chosen people change it ([Sharing and locking a document](../../guides/access-control/document-sharing.md)). The tools are in the toolset `collaboration` and call the [HTTP routes](../http-api/documents.md#document-access) as the agent, so the same checks and [errors](../http-api/error-codes/content-features.md#document-access-error-codes) apply. An agent that acts for a person reads, shares and edits as that person. A project token without a person sees no restricted document and edits no locked one.
 
-- **`get_document_access`** `{ id?, dataset? }`: who may open a document, and at which level. Without `id`: the restricted documents you may open. Group `content.read`, read-only.
-- **`share_document`** `{ id, restricted?, add?, dryRun?, dataset? }`: `restricted: true` restricts the document and gives you full access. `add: [{ user, level }]` invites people (id or email; `view`, `comment`, `edit`, `full`). Group `content.publish`.
-- **`unshare_document`** `{ id, remove?, open?, dryRun?, dataset? }`: `remove` takes people off the list; `open: true` lifts the restriction. Group `content.publish`, marked destructive.
+- **`get_document_access`** `{ id?, dataset? }`: who may open and change a document, and at which level (`restricted`, `locked`, `generalAccess`, `canEdit`). Without `id`: the restricted and locked documents you may open. Group `content.read`, read-only.
+- **`share_document`** `{ id, restricted?, generalAccess?, add?, dryRun?, dataset? }`: `restricted: true` restricts the document and gives you full access. `generalAccess: "view"` (or `"comment"`) locks it: everyone still reads it, only the list edits it. `add: [{ user, level }]` invites people (id or email; `view`, `comment`, `edit`, `full`). Group `content.publish`.
+- **`unshare_document`** `{ id, remove?, open?, dryRun?, dataset? }`: `remove` takes people off the list; `open: true` removes the list (opens a restricted document, unlocks a locked one; `editBack` names who edits it again). Group `content.publish`, marked destructive.
 
-The writes need full access on the document, and `dryRun: true` answers the access they would leave. An example:
+The writes need full access on the document, and `dryRun: true` answers the access they would leave. Lock a page and let Mira edit it:
 
 ```json
-{ "name": "share_document", "arguments": { "id": "guide-pay-review", "add": [{ "user": "leo@example.com", "level": "view" }], "dryRun": true } }
+{ "name": "share_document", "arguments": { "id": "guide-publishing", "generalAccess": "view", "add": [{ "user": "mira@example.com", "level": "edit" }], "dryRun": true } }
 ```
 
 ## Knowledge bases

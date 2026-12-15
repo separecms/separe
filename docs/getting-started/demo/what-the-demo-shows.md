@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # What the demo shows
@@ -142,6 +142,9 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
   - Signed in as `mira@example.com`, both pages show **Restricted**, and **Share** in the editor lists who may open them.
   - Signed in as `leo@example.com`, neither page exists: not in the page tree, search or the activity log.
   - Signed in as `demo@example.com` (a project admin), you see them and may change the list.
+- **A locked document:** the guide page *Publishing* is locked: everyone reads it, on the website too, but only Mira and the project admins change it. *Scheduled releases* below it follows ([Sharing and locking a document](../../guides/access-control/document-sharing.md#lock-a-document)).
+  - Signed in as `leo@example.com`, both pages show **Locked · Demo and 1 other can edit** (the demo admin and Mira), the fields are read-only, and a save is refused with `document_locked`.
+  - Signed in as `mira@example.com`, you edit them as usual. **⋯ › Unlock** needs full access: the demo admin has it.
 - **Scheduling one document:** Leo's post *Five questions to ask before a redesign* is scheduled to publish three days after the demo was created ([Releases and scheduling](../../guides/releases.md)).
 - **Publishing dates:** posts have a published and an updated date.
 - **Publishing calendar:** **Calendar** shows the coming weeks ([Publishing calendar](../../guides/calendar.md)):

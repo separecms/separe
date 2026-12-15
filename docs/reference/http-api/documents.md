@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # HTTP API: documents and publishing
@@ -1136,16 +1136,16 @@ The public page, as HTML. It needs no credential: the token in the path is one.
 
 ## Document access
 
-Restrict a document to chosen people, at a level ([Sharing a document with chosen people](../../guides/access-control/document-sharing.md)). A restricted document is private, and anyone not on its list gets `404` for it on every route.
+Restrict a document to chosen people, or lock it so that only chosen people change it, at a level ([Sharing and locking a document](../../guides/access-control/document-sharing.md)). A restricted document is private, and anyone not on its list gets `404` for it on every route. A locked document reads as before for everyone; writes by anyone not allowed to edit it answer `403 document_locked`.
 
 Every route needs a signed-in caller (a session, or a token) with `content:read` in the dataset, and read access to the document. A project token without a person sees no restricted document. The answers carry `Cache-Control: private, no-store`.
 
 | Method | Path | Permission | Description |
 |---|---|---|---|
-| GET | `/p/:projectId/v1/access/:dataset` | `content:read` | `{ dataset, documents }`: the restricted documents you may open, with your level. |
-| GET | `/p/:projectId/v1/access/:dataset/:id` | `content:read` | Who may open the document. |
+| GET | `/p/:projectId/v1/access/:dataset` | `content:read` | `{ dataset, documents }`: the restricted and locked documents you may open, with your level. |
+| GET | `/p/:projectId/v1/access/:dataset/:id` | `content:read` | Who may open and change the document. |
 | GET | `/p/:projectId/v1/access/:dataset/:id/people` | full access | `?q=` → `{ people }`: members who may be added, at most 50. |
-| PATCH | `/p/:projectId/v1/access/:dataset/:id` | `content:publish`, full access | Restrict, add, remove, change levels or open. `?dryRun=1` answers without saving. |
+| PATCH | `/p/:projectId/v1/access/:dataset/:id` | `content:publish`, full access | Restrict, lock, add, remove, change levels, open or unlock. `?dryRun=1` answers without saving. |
 
 `GET …/access/:dataset/:id` and `PATCH` answer the document's access:
 
@@ -1154,28 +1154,36 @@ Every route needs a signed-in caller (a session, or a token) with `content:read`
   "id": "pay-review",
   "type": "guide",
   "restricted": true,
+  "locked": false,
+  "generalAccess": "restricted",
   "own": true,
   "inheritedFrom": null,
   "people": [{ "userId": "u_…", "name": "Mira Novak", "email": "mira@example.com", "level": "edit" }],
   "level": "full",
+  "canEdit": true,
   "canManage": true,
-  "canRestrict": true
+  "canRestrict": false,
+  "canLock": false
 }
 ```
 
-- `own: false` with `inheritedFrom`: a page below a restricted page, with the people of that page.
-- `level`: yours. Project admins get `full`.
-- `unavailable`: why the document cannot be restricted (a type that is always public, a file, a note, a template, a form submission).
+- `generalAccess`: what everyone not on the list may do. `restricted`: nothing. `view` or `comment`: they read it (and comment with `comment`), but cannot change it; `locked` is then `true`. `null`: the document has no list.
+- `own: false` with `inheritedFrom`: a page below a restricted or locked page, with the list of that page.
+- `level`: yours. Project admins get `full`. `canEdit`: your level lets you change it (your role decides the rest).
+- `unavailable`: why the document cannot have a list (a file, a note, a template, a form submission). `restrictUnavailable`: why it cannot be restricted (its type is always public); it can still be locked.
 - `email`: only for callers who may change the list.
+
+The list of `GET …/access/:dataset` has, per document, `id`, `type`, `own`, `inheritedFrom`, `level`, `restricted`, `locked`, `generalAccess` and `canEdit`.
 
 The `PATCH` body:
 
 ```json
-{ "restricted": true, "add": [{ "user": "mira@example.com", "level": "edit" }], "remove": ["u_…"] }
+{ "generalAccess": "view", "add": [{ "user": "mira@example.com", "level": "edit" }], "remove": ["u_…"] }
 ```
 
-- `restricted: true` restricts the document and gives you full access. It needs `content:publish` on the type, and a person or a project admin.
-- `restricted: false` opens it again. The document stays private.
+- `restricted: true` restricts the document and gives you full access. It needs `content:publish` on the type, a type that can be private, and a person or a project admin.
+- `generalAccess`: `restricted`, `view` or `comment`. `view` or `comment` locks the document; a document without a list gets one, with you at full access. The same permissions as restricting; a lock needs no private type and leaves the visibility as it is.
+- `restricted: false` removes the list: a restricted document opens to every member and stays private; a locked document is unlocked. The answer of an unlock has `editBack: { count, names }`: the members who edit it again (up to five names).
 - `add`: user ids or emails, each with `view`, `comment`, `edit` or `full`. A person on the list gets the new level.
 - `remove`: user ids or emails.
 
