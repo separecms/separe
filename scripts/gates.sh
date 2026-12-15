@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
-# Runs every gate and exits non-zero if any fails. Usage: scripts/gates.sh [--postgres] [--e2e [spec ...]]
+# Runs every gate and exits non-zero if any fails.
+# Usage: scripts/gates.sh --auto [--since <ref>] [--plan] [--postgres] [spec ...]   (the usual way: the plan picks)
+#        scripts/gates.sh [--postgres] [--e2e [spec ...]]
+#   --auto            scripts/gates-plan.mjs reads what changed (since the last passing --auto run here, the branch's fork
+#                     point or the latest tag; --since <ref> names it) and picks the e2e specs, whether the gates also run
+#                     on Postgres (and with which specs) and whether `docker build .` runs. Specs named after it are
+#                     added, --postgres forces the Postgres run, --plan only prints the plan. On success it notes HEAD
+#                     as the next base. Everything else runs as below, cached.
 #   --e2e             the whole Playwright suite (before merging to main and releasing)
 #   --e2e media ui    only the specs whose file names match (a workstream checks its own area)
 #   --postgres        the gates that depend on the database engine, on Postgres instead of SQLite: the unit tests
@@ -16,6 +23,40 @@ if [[ "${SEPARE_GATES_PRIORITY:-low}" != "normal" && -z "${SEPARE_GATES_NICED:-}
   # Not `taskpolicy -c utility` (2026-11-29): on Apple Silicon it keeps the run on the efficiency cores, which made the
   # unit tests slower and timing tests (event-loop stalls) fail. nice yields the CPU to interactive work just the same.
   exec nice -n 10 "$0" "$@"
+fi
+if [[ "${1:-}" == "--auto" ]]; then
+  shift; plan_args=(); only_plan=0; force_pg=0; extra=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --since) plan_args+=(--since "${2:?--since needs a commit}"); shift 2 ;;
+      --plan) only_plan=1; shift ;;
+      --postgres) force_pg=1; shift ;;
+      -*) echo "scripts/gates.sh --auto: unknown option $1" >&2; exit 2 ;;
+      *) extra+=("$1"); shift ;;
+    esac
+  done
+  plan_out=$(node scripts/gates-plan.mjs --shell "${plan_args[@]+"${plan_args[@]}"}") || exit 2
+  eval "$plan_out"
+  [[ $force_pg == 1 && $PLAN_PG == 0 ]] && echo "  postgres: yes (--postgres)"
+  (( ${#extra[@]} )) && echo "  e2e, named: ${extra[*]}"
+  [[ $only_plan == 1 ]] && exit 0
+  # shellcheck disable=SC2206
+  e2e_specs=($PLAN_E2E "${extra[@]+"${extra[@]}"}"); pg_specs=($PLAN_PG_E2E)
+  status=0
+  if (( ${#e2e_specs[@]} )); then "$0" --e2e "${e2e_specs[@]}" || status=1; else "$0" || status=1; fi
+  if [[ $PLAN_PG == 1 || $force_pg == 1 ]]; then
+    log="${SEPARE_GATES_LOG:-}"; [[ -n "$log" ]] && log="${log%.log}-postgres.log"
+    if (( ${#pg_specs[@]} )); then SEPARE_GATES_LOG="$log" "$0" --postgres --e2e "${pg_specs[@]}" || status=1
+    else SEPARE_GATES_LOG="$log" "$0" --postgres || status=1; fi
+  fi
+  # The image is built and removed again: only whether it builds counts (SEPARE_GATES_DOCKER=0 skips it).
+  if [[ $PLAN_DOCKER == 1 && "${SEPARE_GATES_DOCKER:-1}" != "0" ]]; then
+    t0=$(date +%s); img="separe-gates-check:$$"
+    if docker build -q -t "$img" . >/dev/null 2>"${TMPDIR:-/tmp}/separe-gates-docker.$$.log"; then echo "ok   docker build ($(( $(date +%s) - t0 ))s)"; docker rmi -f "$img" >/dev/null 2>&1
+    else echo "FAIL docker build (log: ${TMPDIR:-/tmp}/separe-gates-docker.$$.log)"; tail -15 "${TMPDIR:-/tmp}/separe-gates-docker.$$.log"; status=1; fi
+  fi
+  if [[ $status == 0 ]]; then mkdir -p "$(dirname "$PLAN_GREEN")" && git rev-parse HEAD >"$PLAN_GREEN"; fi
+  exit $status
 fi
 e2e=0; pg=0; specs=()
 if [[ "${1:-}" == "--postgres" ]]; then pg=1; shift; fi
@@ -77,6 +118,10 @@ GATES_CACHE="${SEPARE_GATES_CACHE_DIR:-/tmp/separe-gates-cache}"; mkdir -p "$GAT
 cache_on=1; [[ "${SEPARE_GATES_CACHE:-1}" == "0" ]] && cache_on=0
 stamped=$(node scripts/gates-deps.mjs stamped) || stamped=""
 unstamped=(); while IFS=$'\t' read -r f _; do [[ -n "$f" ]] && unstamped+=(":(exclude)$f"); done <<<"$stamped"
+# The same with admin/package.json versionless too (key_src): the Studio typecheck and the e2e passes do not depend on
+# the version the Studio build embeds, so a release's version bump re-runs neither of them.
+stamped_all=$(node scripts/gates-deps.mjs stamped --all) || stamped_all=""
+unstamped_all=(); while IFS=$'\t' read -r f _; do [[ -n "$f" ]] && unstamped_all+=(":(exclude)$f"); done <<<"$stamped_all"
 key_of() { # key_of <gate command> <path ...>: a content hash of the paths (relative to the repo root)
   local cmd="$1"; shift
   {
@@ -89,6 +134,7 @@ key_of() { # key_of <gate command> <path ...>: a content hash of the paths (rela
     git ls-files --others --exclude-standard -z -- "$@" "${unstamped[@]}" 2>/dev/null | xargs -0 shasum 2>/dev/null
   } | shasum -a 256 | cut -c1-40
 }
+key_src() { local stamped="$stamped_all"; local unstamped=("${unstamped_all[@]+"${unstamped_all[@]}"}"); key_of "$@"; }
 dur() { local s=$(( $(date +%s) - $1 )); if (( s >= 60 )); then printf '%dm%02ds' $((s / 60)) $((s % 60)); else printf '%ds' "$s"; fi; }
 # A gate may leave a note for its ok line in $GATES_TMP/info-<name> (the unit tests: how many files ran, how many were cached).
 info_of() { local n="$1"; echo "$GATES_TMP/info-${n//[^a-z]/-}"; }
@@ -101,10 +147,15 @@ gate() { # gate <name> <paths, space-separated> <command ...>: run, or skip when
   local name="$1" paths="$2"; shift 2; local key=""
   if [[ $cache_on == 1 ]]; then
     # shellcheck disable=SC2086
-    key=$(key_of "$*" $paths)
+    if [[ "$name" == "studio typecheck" ]]; then key=$(key_src "$*" $paths); else key=$(key_of "$*" $paths); fi
     if [[ -f "$GATES_CACHE/$key" && ( "$name" != "studio build" || "$(cat admin/dist/.gates-key 2>/dev/null)" == "$key" ) ]]; then echo "ok   $name (cached)"; return; fi
   fi
-  if run "$name" "$@" && [[ -n "$key" ]]; then touch "$GATES_CACHE/$key"; [[ "$name" == "studio build" ]] && echo "$key" >admin/dist/.gates-key; fi
+  if run "$name" "$@" && [[ -n "$key" ]]; then
+    touch "$GATES_CACHE/$key"
+    # shellcheck disable=SC2086
+    [[ "$name" == "studio build" ]] && { echo "$key" >admin/dist/.gates-key; key_src "$*" $paths >admin/dist/.gates-src-key; }
+  fi
+  return 0
 }
 # Gates in parallel: the unit tests run in the background while the gates that only read the tree run
 # in the foreground. bg_start starts one; bg_wait prints the output of each, in the order they were started.
@@ -181,9 +232,10 @@ if [[ $e2e == 1 ]]; then
   e2e_key=""
   if [[ $cache_on == 1 ]]; then
     # shellcheck disable=SC2086
-    e2e_key=$(key_of "e2e pg=$pg ${specs[*]+"${specs[*]}"}" $E2E)
+    e2e_key=$(key_src "e2e pg=$pg ${specs[*]+"${specs[*]}"}" $E2E)
     # shellcheck disable=SC2086
-    if [[ -f "$GATES_CACHE/$e2e_key" && "$(cat admin/dist/.gates-key 2>/dev/null)" == "$(key_of "npm run -s build:admin" $STUDIO)" ]]; then
+    # admin/dist must be built from these Studio sources; the version it embeds does not matter (key_src).
+    if [[ -f "$GATES_CACHE/$e2e_key" && "$(cat admin/dist/.gates-src-key 2>/dev/null)" == "$(key_src "npm run -s build:admin" $STUDIO)" ]]; then
       if [[ $pg == 1 ]]; then echo "ok   e2e on postgres${specs[*]:+ (${specs[*]})} (cached)"; else echo "ok   e2e${specs[*]:+ (${specs[*]})} (cached)"; fi; exit $fail
     fi
   fi

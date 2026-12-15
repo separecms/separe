@@ -41,7 +41,7 @@ const NOT_INPUTS = new Set(['node_modules', '.git', 'TODO.md', 'internal'])
  * TES-663: server code that holds SQL (statements, clauses, prepared statements). Over-matching only costs a re-run on
  * Postgres; a file without any of these cannot change what the database is asked.
  */
-const HOLDS_SQL = /\b(?:SELECT|INSERT (?:OR \w+ )?INTO|UPDATE \w+ SET|DELETE FROM|CREATE (?:TABLE|INDEX|UNIQUE INDEX|TRIGGER|VIEW)|ALTER TABLE|DROP (?:TABLE|INDEX)|ON CONFLICT|PRAGMA|WHERE|ORDER BY|GROUP BY|JOIN|COALESCE|RETURNING|COLLATE)\b|\b(?:stmt|prepare)\(|\b(?:db|database|conn|client|tx)\w*\.(?:exec|query|all|get|run)\(/
+export const HOLDS_SQL = /\b(?:SELECT|INSERT (?:OR \w+ )?INTO|UPDATE \w+ SET|DELETE FROM|CREATE (?:TABLE|INDEX|UNIQUE INDEX|TRIGGER|VIEW)|ALTER TABLE|DROP (?:TABLE|INDEX)|ON CONFLICT|PRAGMA|WHERE|ORDER BY|GROUP BY|JOIN|COALESCE|RETURNING|COLLATE)\b|\b(?:stmt|prepare)\(|\b(?:db|database|conn|client|tx)\w*\.(?:exec|query|all|get|run)\(/
 /** Inputs of every unit test file (with the Node version and the engine). */
 export const GLOBAL_INPUTS = [
   'package.json', 'package-lock.json', 'admin/package-lock.json', 'plugins/og/package-lock.json', 'tsconfig.json',
@@ -182,6 +182,13 @@ export class Repo {
     return e
   }
 
+  /** The files a source imports at runtime (without `import type`): what really runs when it runs. */
+  runtimeEdges(f) {
+    let e = (this.runtimeMemo ??= new Map()).get(f)
+    if (!e) { e = [...new Set(this.parse(f).runtimeSpecs.flatMap((spec) => this.resolveSpec(spec, f)))]; this.runtimeMemo.set(f, e) }
+    return e
+  }
+
   /** The transitive local import closure of a file (itself included), as a sorted array of repo paths. */
   closure(rel) {
     let c = this.closures.get(rel)
@@ -205,7 +212,8 @@ export class Repo {
    *  - paths: the closure, the global inputs, and the repo paths the test-side sources of the closure name (test/,
    *    scripts/, bench/: data files, folders they read, entry points they spawn; code among them adds its closure);
    *  - markers: named paths that are not in the listing (admin/dist, a generated file): their kind on disk;
-   *  - git: 'full' (HEAD, tags, index and status) or 'tags' when a file of the closure runs git;
+   *  - git: 'full' (HEAD, tags, index and status) or 'tags' when a test-side file of the closure (test/, scripts/,
+   *    bench/) runs git; git that server-side code runs is recorded by the tracer when it runs (a `g` read);
    *  - unsure: a test-side file imports a module whose name is computed: all of src/, sdk/ and plugins/ count.
    */
   testInputs(testFile) {
@@ -224,8 +232,10 @@ export class Repo {
         if (scanned.has(g)) continue
         scanned.add(g)
         const p = this.parse(g)
-        if (p.git) git = git === 'full' || p.git === 'full' ? 'full' : 'tags'
+        // Server-side code runs in the traced processes: scripts/test-trace.mjs records the git it really runs (the
+        // doctor's version check is in the closure of almost every test, and used to re-run them all after each tag).
         if (SERVER_SIDE.test(g)) continue
+        if (p.git) git = git === 'full' || p.git === 'full' ? 'full' : 'tags'
         if (p.dynamicImport) unsure = true
         for (const named of this.namedPaths(g)) {
           if (named.kind === 'file') { paths.add(named.path); if (CODE.test(named.path)) queue.push(named.path) }
@@ -406,6 +416,9 @@ export function parseSource(raw) {
   const src = stripComments(raw)
   const specs = []
   for (const m of src.matchAll(/\b(?:from|import)\s*(['"])([^'"\n]+)\1/g)) specs.push(m[2])
+  // Specifiers only `import type` / `export type` name: erased at runtime (Repo.runtimeEdges, scripts/gates-plan.mjs).
+  const typeOnly = new Set(), valueFrom = new Set()
+  for (const m of src.matchAll(/^[ \t]*(import|export)\b([^;'"]*?)\bfrom\s*(['"])([^'"\n]+)\3/gm)) (/^\s*type\b/.test(m[2]) ? typeOnly : valueFrom).add(m[4])
   for (const m of src.matchAll(/(?<![\w$.])(?:import|require|import\.meta\.resolve)\s*\(\s*(['"`])([^'"`$\n]+)\1\s*[,)]/g)) specs.push(m[2])
   for (const m of src.matchAll(/(['"`])(\.{1,2}\/[^'"`$\n]*)\1\s*,\s*import\.meta\.url/g)) specs.push(m[2])
   for (const m of raw.matchAll(/^\/\/\/\s*<reference\s+path\s*=\s*['"]([^'"]+)['"]/gm)) specs.push(m[1].startsWith('.') ? m[1] : './' + m[1])
@@ -443,7 +456,8 @@ export function parseSource(raw) {
   const engineEnv = /SEPARE_(?:DATABASE|TEST_DB|TEST_PG)/.test(src) || /from\s*['"](?:node:)?process['"]/.test(src) ||
     [...src.matchAll(/process\.env\b/g)].some((m) => !/^\s*(?:\?\.|\.)\s*[A-Za-z_]|^\s*\[\s*(['"`])\w+\1\s*\]/.test(src.slice(m.index + 11, m.index + 80)))
   const processes = /['"](?:node:)?(?:child_process|worker_threads|cluster)['"]/.test(src) || PROCESS_CALL.test(src)
-  return { specs, dynamicImport, literals, calls, git, engineEnv, processes }
+  const runtimeSpecs = specs.filter((sp) => !typeOnly.has(sp) || valueFrom.has(sp))
+  return { specs, runtimeSpecs, dynamicImport, literals, calls, git, engineEnv, processes }
 }
 
 // ---- CLI ------------------------------------------------------------------------------------------------------------
@@ -454,7 +468,7 @@ if (import.meta.main) {
   const rel = (f) => toRel(resolve(f))
   if (cmd === 'studio') console.log(repo.studioInputs().join('\n'))
   else if (cmd === 'closure') for (const f of rest) console.log(repo.closure(rel(f)).join('\n'))
-  else if (cmd === 'stamped') { const r = new Repo(); for (const f of GATE_STAMPED) console.log(`${f}\t${r.hash(f)}`) } // scripts/gates.sh key_of
+  else if (cmd === 'stamped') { const r = new Repo(); for (const f of rest[0] === '--all' ? VERSION_STAMPED : GATE_STAMPED) console.log(`${f}\t${r.hash(f)}`) } // scripts/gates.sh key_of, key_src
   else if (cmd === 'key') for (const f of rest) console.log(`${repo.staticKey(rel(f)).key}  ${rel(f)}`)
   else if (cmd === 'explain') {
     for (const f of rest) {

@@ -3,6 +3,7 @@ import { test as base, expect, request, type APIRequestContext, type Browser, ty
 import { mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { AUTH_FILE, SERVERS_FILE, TMP, type ServerInfo } from './paths.ts'
+import { Recorder, specName } from '../../scripts/e2e-map.mjs'
 
 export const servers = JSON.parse(readFileSync(SERVERS_FILE, 'utf8')) as { seeded: ServerInfo; empty: ServerInfo; empty2: ServerInfo; /** TES-537 */ signin: ServerInfo; /** TES-537: only with SEPARE_TEST_MAILPIT=1 */ mailpit?: ServerInfo }
 export const seeded = servers.seeded
@@ -42,23 +43,75 @@ const welcomeOff = (context: BrowserContext) => context.addInitScript((key) => {
 export const welcomeOn = (context: BrowserContext) => context.addInitScript((key) => { try { localStorage.removeItem(key) } catch { /* about:blank */ } }, WELCOME_SWITCH)
 const PATCHED = Symbol('welcome-off')
 
-export const test = base.extend<{ api: APIRequestContext }, { browser: Browser }>({
+/**
+ * The e2e usage map (scripts/e2e-map.mjs, read by scripts/gates-plan.mjs): while a test runs, every page it opens
+ * records the Studio functions that ran (browser coverage) and every browser context the requests it made to the test
+ * servers; the worker writes them out and e2e/global-teardown.ts merges them. SEPARE_E2E_RECORD=0 turns it off.
+ * Recording never fails a test.
+ */
+const RECORD = process.env.SEPARE_E2E_RECORD !== '0'
+export const USAGE_DIR = join(TMP, 'usage')
+// The servers under test (servers.json, and those a spec starts itself) all listen on this machine.
+const LOCAL = /^(?:127\.0\.0\.1|localhost|\[::1\])$/
+let active: { spec: string; recorder: Recorder; pages: Set<Page> } | null = null
+const tracked = new WeakSet<object>()
+async function stopCoverage(page: Page) {
+  const a = active
+  if (!a || !a.pages.delete(page) || page.isClosed()) return
+  try { a.recorder.coverage(a.spec, await page.coverage.stopJSCoverage()) } catch { /* the page went away */ }
+}
+async function startCoverage(page: Page) {
+  if (!active || tracked.has(page)) return
+  tracked.add(page)
+  const a = active
+  a.pages.add(page)
+  const close = page.close.bind(page)
+  page.close = async (...args) => { await stopCoverage(page); return close(...args) }
+  try { await page.coverage.startJSCoverage({ resetOnNavigation: false }) } catch { a.pages.delete(page) /* not Chromium */ }
+}
+function trackContext(context: BrowserContext) {
+  if (!RECORD || tracked.has(context)) return
+  tracked.add(context)
+  context.on('request', (req) => {
+    const a = active
+    if (!a) return
+    try { const u = new URL(req.url()); if (LOCAL.test(u.hostname)) a.recorder.request(a.spec, req.url(), u.origin, PID) } catch { /* not a URL */ }
+  })
+  context.on('page', (page) => { void startCoverage(page) })
+  const close = context.close.bind(context)
+  context.close = async (...args) => { for (const p of context.pages()) await stopCoverage(p); return close(...args) }
+}
+
+export const test = base.extend<{ api: APIRequestContext; usage: void }, { browser: Browser; recorder: Recorder | null }>({
+  recorder: [async ({}, use) => {
+    const r = RECORD ? new Recorder() : null
+    await use(r)
+    try { r?.flush(USAGE_DIR) } catch { /* the map is a cache */ }
+  }, { scope: 'worker' }],
+  // Each test: what it runs is recorded under its spec; pages still open at the end give their coverage then.
+  usage: [async ({ recorder }, use, testInfo) => {
+    active = recorder ? { spec: specName(testInfo.file), recorder, pages: new Set() } : null
+    await use()
+    if (active) for (const p of [...active.pages]) await stopCoverage(p)
+    active = null
+  }, { auto: true }],
   browser: [async ({ browser }, use) => {
     const b = browser as Browser & { [PATCHED]?: true }
     if (!b[PATCHED]) {
       const newContext = b.newContext.bind(b)
-      b.newContext = async (...args) => { const c = await newContext(...args); await welcomeOff(c); return c }
+      b.newContext = async (...args) => { const c = await newContext(...args); trackContext(c); await welcomeOff(c); return c }
       const newPage = b.newPage.bind(b)
-      b.newPage = async (...args) => { const pg = await newPage(...args); await welcomeOff(pg.context()); return pg }
+      b.newPage = async (...args) => { const pg = await newPage(...args); trackContext(pg.context()); await startCoverage(pg); await welcomeOff(pg.context()); return pg }
       b[PATCHED] = true
     }
     await use(b)
   }, { scope: 'worker' }],
-  context: async ({ context }, use) => { await welcomeOff(context); await use(context) },
+  context: async ({ context }, use) => { trackContext(context); await welcomeOff(context); await use(context) },
   baseURL: seeded.url,
   storageState: AUTH_FILE,
   page: async ({ page }, use) => {
     await page.route(MAP_STYLE_HOST, (route) => route.fulfill({ json: MAP_STUB_STYLE }))
+    await startCoverage(page)
     await use(page)
   },
   api: async ({}, use) => {

@@ -1,6 +1,6 @@
 import path from 'node:path'
-import { readFileSync, realpathSync } from 'node:fs'
-import { defineConfig } from 'vite'
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
@@ -10,15 +10,33 @@ const proxied = ['/v1', '/p', '/images', '/files', '/thumbs', '/media', '/mcp', 
 // TES-361: the Studio names itself `separe-studio/<version>` in X-Separe-Client (src/lib/requestTags.ts).
 const version = (JSON.parse(readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8')) as { version: string }).version
 
+// The gates' e2e planner (scripts/gates-plan.mjs, scripts/e2e-map.mjs): the e2e fixtures record which functions of
+// the Studio each spec runs (browser coverage), and the source maps say which source file each one is. The maps go to
+// .tmp/studio-maps/ next to the checkout, never into dist (the build stays as it was: `hidden` adds no comment).
+const REPO = path.resolve(import.meta.dirname, '..')
+const MAPS = path.join(REPO, '.tmp', 'studio-maps')
+const mapsOutside = (): Plugin => ({
+  name: 'separe-maps-outside',
+  apply: 'build',
+  generateBundle(_options, bundle) {
+    try { rmSync(MAPS, { recursive: true, force: true }); mkdirSync(MAPS, { recursive: true }) } catch { /* best effort */ }
+    for (const [name, file] of Object.entries(bundle)) {
+      if (file.type !== 'asset' || !name.endsWith('.map')) continue
+      try { writeFileSync(path.join(MAPS, path.basename(name)), file.source) } catch { /* the planner falls back to names */ }
+      delete bundle[name]
+    }
+  },
+})
+
 export default defineConfig({
   base: '/admin/',
   define: { __SEPARE_STUDIO_VERSION__: JSON.stringify(version) },
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), mapsOutside()],
   // WS-K: the server's pure permalink engine, bundled as is (one implementation for the server and the Studio preview).
   // L2: pure field helpers shared with the server (conditions, choices, link values), so both sides agree.
   resolve: { alias: { '@separecms/permalinks': path.resolve(import.meta.dirname, '../src/i18n/permalinks.ts'), '@separecms/fields': path.resolve(import.meta.dirname, '../src/schema/fields/shared/index.ts'), '@separecms/media-kinds': path.resolve(import.meta.dirname, '../src/media/kinds.ts') /* WS-P */, '@separecms/automations': path.resolve(import.meta.dirname, '../src/automations/definition/types.ts') /* TES-281: types only */, '@separecms/groq-format': path.resolve(import.meta.dirname, '../src/query/format.ts') /* TES-358 */, '@separecms/embed': path.resolve(import.meta.dirname, '../sdk/embed.js') /* TES-388 */, '@separecms/countries': path.resolve(import.meta.dirname, '../sdk/countries.js') /* TES-445 */, '@separecms/schema-builder': path.resolve(import.meta.dirname, '../src/schema/builder.ts') /* Schema screen: the wizard's generator */, '@separecms/type-editor': path.resolve(import.meta.dirname, '../src/schema/type-editor.ts') /* TES-480: the type builder's model */, '@separecms/pt-diff': path.resolve(import.meta.dirname, '../src/content/pt-diff.ts') /* TES-482 (N4): the history's rich-text diff */, '@separecms/automation-diff': path.resolve(import.meta.dirname, '../src/automations/definition/diff.ts') /* TES-774: what changed between versions */, '@': path.resolve(import.meta.dirname, './src') } },
   build: {
-    outDir: 'dist', emptyOutDir: true, sourcemap: false, chunkSizeWarningLimit: 900,
+    outDir: 'dist', emptyOutDir: true, sourcemap: 'hidden', chunkSizeWarningLimit: 900,
     // TES-015: named vendor chunks. Libraries every page needs (React, the router, TanStack Query) change rarely, so they
     // get their own long-cached chunks; libraries only lazy screens use (the Portable Text editor, charts, Mermaid)
     // are grouped so those screens share one chunk. Never group a library used by both the shell and a lazy screen

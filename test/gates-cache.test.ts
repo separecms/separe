@@ -40,6 +40,8 @@ const FIXTURE = {
   'test/plugins.test.ts': 'const name = process.argv[2]\nawait import(name)\n',
   'test/release.test.ts': "import { spawnSync } from 'node:child_process'\nspawnSync('git', ['describe', '--tags'])\n",
   'test/store.test.ts': "import { open } from '../src/store/db.ts'\nopen()\n",
+  'src/setup/doctor.ts': "import { execFileSync } from 'node:child_process'\nexport const latest = () => execFileSync('git', ['-C', ROOT, 'tag', '--list'])\n",
+  'test/doctor.test.ts': "import { latest } from '../src/setup/doctor.ts'\nlatest()\n",
 }
 
 test('the closure follows imports, re-exports, .js → .ts, type imports and package self-references', () => {
@@ -123,6 +125,8 @@ test('a computed import falls back to all of src, sdk and plugins; git use adds 
   assert.ok(plugins.paths.includes('src/unrelated.ts') && plugins.paths.includes('sdk/schema.js'))
   assert.equal(repo.testInputs('test/release.test.ts').git, 'full')
   assert.equal(repo.testInputs('test/query.test.ts').git, null)
+  // git in server code is not a static input: the tracer records it when the code really runs it.
+  assert.equal(repo.testInputs('test/doctor.test.ts').git, null)
   assert.equal(parseSource("execFileSync('git', ['-C', ROOT, 'tag', '--list'])").git, 'tags')
   assert.equal(parseSource("const git = (...a) => spawnSync('git', a)").git, 'full')
 })
@@ -170,6 +174,26 @@ test('the tracer records reads, listings and module loads inside the repository,
   assert.equal(lines[0], `#${join(dir, 'x.test.ts')}`)
   for (const l of ['rdata/a.txt', 'ldata', 'snope', 'rlib/m.mjs', 'rmain.mjs']) assert.ok(lines.includes(l), `${l} in ${lines.join(', ')}`)
   assert.ok(!lines.some((l) => l.includes('hosts')), 'nothing outside the repository')
+})
+
+test('the tracer records git run in the repository (tags or full), not git in another repository', () => {
+  const dir = repoWith({ 'a.txt': 'a' })
+  const other = repoWith({ 'b.txt': 'b' })
+  const run = (script: string) => {
+    const traces = mkdtempSync(join(tmpdir(), 'separe-gates-trace-'))
+    writeFileSync(join(dir, 'main.mjs'), script)
+    const r = spawnSync(process.execPath, ['main.mjs'], {
+      cwd: dir, encoding: 'utf8',
+      env: { ...process.env, NODE_OPTIONS: `--import=${pathToFileURL(join(ROOT, 'scripts/test-trace.mjs')).href}`, GATES_TRACE_DIR: traces, GATES_TRACE_ROOT: dir, GATES_TRACE_FOR: join(dir, 'x.test.ts') },
+    })
+    assert.equal(r.status, 0, r.stderr)
+    return readdirSync(traces).flatMap((f) => readFileSync(join(traces, f), 'utf8').split('\n')).filter((l) => l.startsWith('g'))
+  }
+  const pre = "import { execFileSync, execSync } from 'node:child_process'\n"
+  assert.deepEqual(run(`${pre}execFileSync('git', ['-C', ${JSON.stringify(dir)}, 'tag', '--list'])\n`), ['gtags'])
+  assert.deepEqual(run(`${pre}execSync('git status --porcelain')\n`), ['gfull'])
+  assert.deepEqual(run(`${pre}execFileSync('git', ['status'], { cwd: ${JSON.stringify(other)} })\nexecFileSync('git', ['-C', ${JSON.stringify(other)}, 'rev-parse', '--git-dir'], { stdio: 'ignore' })\n`).length ? 'recorded' : 'none', 'none')
+  assert.deepEqual(run(`${pre}execFileSync('node', ['-e', '1'])\n`), [])
 })
 
 test('the reporter lists only files that passed cleanly (a crash, a failure or a failing todo is not a pass)', () => {

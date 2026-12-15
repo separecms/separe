@@ -8,6 +8,7 @@
 //   l  a folder listing: readdir*, opendir*
 //   t  a whole tree: readdir with { recursive }, cp* (source), glob* (the folder before the first wildcard)
 //   s  existence and kind: exists*, stat*, lstat*, access*, realpath*
+//   g  git run in the repository: `gtags` (it only lists tags) or `gfull` (anything else), recorded as `gtags`/`gfull`
 // Paths outside the repository and under node_modules are not recorded (the lockfiles are in every key).
 // The owning test file is the process's own file (node --test children: NODE_TEST_CONTEXT=child-*, argv[1]) or the one
 // inherited in GATES_TRACE_FOR.
@@ -86,10 +87,44 @@ function setup() {
     // The caller's own GATES_TRACE_* win (a test of this tracer), the rest come from this process.
     return { GATES_TRACE_DIR: DIR, GATES_TRACE_ROOT: ROOT, GATES_TRACE_FOR: owner, ...env, NODE_OPTIONS: cur.includes(opt) ? cur : `${cur} ${opt}`.trim() }
   }
+  // git run in this repository: `gtags` when it only lists tags (the doctor's version check), else `gfull` (HEAD, the
+  // index, the status). A pass then holds while that git state is unchanged; git in a throwaway repository is not
+  // recorded. Code that never runs git keeps its passes across commits and tags.
+  const gitRead = (n, args) => {
+    let words, opts
+    if (n === 'exec' || n === 'execSync') {
+      if (typeof args[0] !== 'string') return
+      words = args[0].trim().split(/\s+/)
+      opts = args[1]
+    } else {
+      if (typeof args[0] !== 'string') return
+      words = [args[0], ...(Array.isArray(args[1]) ? args[1].map(String) : [])]
+      opts = Array.isArray(args[1]) ? args[2] : args[1]
+    }
+    if (!/(?:^|[\\/])git(?:\.exe)?$/.test(words[0] ?? '')) return
+    let dir = opts && typeof opts === 'object' && opts.cwd ? String(opts.cwd instanceof URL ? fileURLToPath(opts.cwd) : opts.cwd) : process.cwd()
+    let sub = null
+    for (let i = 1; i < words.length; i++) {
+      const w = words[i]
+      if (w === '-C') { dir = resolve(dir, words[++i] ?? '.'); continue }
+      if (w === '-c' || w === '--git-dir' || w === '--work-tree') { i++; continue }
+      if (w.startsWith('-')) continue
+      sub = w; break
+    }
+    dir = resolve(dir)
+    let realDir = dir
+    try { realDir = fs.realpathSync(dir) } catch { /* as given */ }
+    if (!roots.some((r) => dir === r || dir.startsWith(r + sep) || realDir === r || realDir.startsWith(r + sep))) return
+    const line = sub === 'tag' ? 'gtags' : 'gfull'
+    if (seen.has(line)) return
+    seen.add(line)
+    append(out, line + '\n')
+  }
   for (const n of ['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork']) {
     const orig = childProcess[n]
     if (typeof orig !== 'function' || orig.__gatesTraced) continue
     const f = function (...args) {
+      try { gitRead(n, args) } catch { /* never break the code under test */ }
       try {
         const i = args.findIndex((a, j) => j > 0 && a && typeof a === 'object' && !Array.isArray(a))
         if (i > 0 && args[i].env && typeof args[i].env === 'object') args[i] = { ...args[i], env: inject(args[i].env) }

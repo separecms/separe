@@ -38,11 +38,11 @@ node scripts/pack.mjs                       # the npm packages → dist/separe-<
 cd e2e && npm ci && npx playwright test     # Studio end-to-end (desktop; SEPARE_E2E_MOBILE=1 adds the paused 375 px project)
 ```
 
-The gate for every change: **tests, both typechecks, Studio build, docs links, docs coverage, docs dates, Docker context, bench smoke, plugin versions, migrations, Next example** green; e2e green when the Studio changed. Run them all with `scripts/gates.sh` and act on its **exit code**, never on grepped output.
+The gate for every change: **tests, both typechecks, Studio build, docs links, docs coverage, docs dates, Docker context, bench smoke, plugin versions, migrations, Next example** green; e2e green when the Studio changed. Run them with `scripts/gates.sh --auto` and act on its **exit code**, never on grepped output.
 
-- **While you work:** run only your area's tests. Run the full gates once, before you open the pull request.
-- **Stores, the schema or SQL changed:** also run `scripts/gates.sh --postgres [--e2e <spec> …]` (the unit tests and the chosen specs on a throwaway Postgres 17 in Docker).
-- **The Studio changed:** add the Playwright specs of the areas you touched with `--e2e <spec> [spec …]`.
+- **While you work:** run only your area's tests. Run `scripts/gates.sh --auto` once, before you open the pull request.
+- **The plan:** `--auto` reads what changed and picks the e2e specs (from what each spec recorded it uses), whether the gates also run on Postgres (stores, the schema, SQL) and whether `docker build .` runs; it prints a reason for each. `scripts/gates.sh --auto --plan` only prints the plan; specs named after `--auto` are added, `--postgres` forces Postgres.
+- **By hand:** `scripts/gates.sh [--postgres] [--e2e <spec> …]` still runs exactly what you name.
 - **The cache:** a gate whose inputs did not change since it passed is satisfied by that pass (`ok   <gate> (cached)`); `SEPARE_GATES_CACHE=0` runs everything.
 
 Details: [CONTRIBUTING § When to run the gates](CONTRIBUTING.md#end-to-end-tests) and [§ Tests and database engines](CONTRIBUTING.md#tests-and-database-engines).
@@ -124,7 +124,7 @@ Larger work is split into workstreams, one agent each, in its own git worktree. 
 
 - Stays inside its scope; a shared contract is agreed with the orchestrating agent, not changed by editing another workstream's area.
 - Symlinks `node_modules` (root, `admin`, `e2e`, `plugins/og`) from the main checkout instead of reinstalling.
-- Runs the gates before reporting, merges `main` last, and reports what changed, how it was verified and what is left.
+- Runs `scripts/gates.sh --auto` before reporting, merges `main` last, and reports what changed, how it was verified (the plan it ran) and what is left.
 
 ## Browser testing
 

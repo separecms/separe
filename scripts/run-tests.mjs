@@ -21,8 +21,9 @@
 // sets it) and no arguments, a test file that already passed on the same inputs is not run again. Its inputs are:
 //  - static (scripts/gates-deps.mjs): the file, its import closure, the paths its test-side sources name, the global
 //    inputs (package.json, lockfiles, runner, migrations, seed), the Node version, the engine; git HEAD and tags when
-//    its closure runs git; all of src/, sdk/ and plugins/ when it imports a module by a computed name;
-//  - traced (scripts/test-trace.mjs): every repository file the file's processes read, listed or stat'ed while it ran.
+//    a test-side file of its closure runs git; all of src/, sdk/ and plugins/ when it imports a module by a computed name;
+//  - traced (scripts/test-trace.mjs): every repository file the file's processes read, listed or stat'ed while it ran,
+//    and the git state when server code it ran called git in this repository (the doctor's version check reads tags).
 // A pass is recorded under the static key with the traced files and their state; it holds while every one of them is
 // unchanged. On Postgres, files whose result cannot depend on the engine (Repo.engineDependent) are not run again, and
 // the key and the traced reads count only the engine inputs (Repo.engineKey, TES-663): a change to server code without
@@ -136,8 +137,8 @@ if (toRun.length) {
       for (const l of lines.slice(1)) if (l) reads.add(l)
     }
     const statics = new Set(inputs.paths)
-    const kept = [...reads].filter((l) => (l[0] !== 'r' || !statics.has(l.slice(1))) && (engine !== 'postgres' || after.engineInput(l.slice(1)))).sort()
-    if (kept.some((l) => changedSince(l.slice(1), since))) { touched++; continue }
+    const kept = [...reads].filter((l) => (l[0] !== 'r' || !statics.has(l.slice(1))) && (l[0] === 'g' || engine !== 'postgres' || after.engineInput(l.slice(1)))).sort()
+    if (kept.some((l) => l[0] !== 'g' && changedSince(l.slice(1), since))) { touched++; continue }
     const entries = kept.map((l) => [l, state(after, l[0], l.slice(1))])
     const body = JSON.stringify({ file: f, entries })
     const target = join(CACHE, key)
@@ -184,6 +185,7 @@ function state(repo, kind, rel) {
   if (kind === 's') return repo.kind(rel)
   if (kind === 'l') return listing(repo, rel)
   if (kind === 't') return tree(repo, rel)
+  if (kind === 'g') return repo.gitState(rel === 'tags' ? 'tags' : 'full') // git the code under test ran (test-trace.mjs)
   return '?'
 }
 function listing(repo, rel) {
