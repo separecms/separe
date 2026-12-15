@@ -171,7 +171,9 @@ export interface SharingRule {
    * keep the restriction of what they copy: written in the write's own transaction, so a copy is never readable by
    * more people than its source, not even for a moment.
    */
-  copy(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, copies: { to: string; from: Doc }[]): void
+  copy(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, copies: { to: string; from: Doc; /** TES-850: the copy as written (a page copied with the page above it inherits from that copy) */ doc?: Doc }[]): void
+  /** TES-850: does this document hide reads from people not on its list (restricted, own, inherited or derived)? */
+  hidesReads(ctx: Pick<Ctx, 'ds'>, doc: Doc): boolean
   allows(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, doc: Doc, need?: 'view' | 'comment' | 'edit' | 'full'): boolean
   /**
    * The write pipeline's check (src/content/write.ts): every document a write changes, as it was (`before`) and as the

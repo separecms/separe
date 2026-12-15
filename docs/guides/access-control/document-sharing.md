@@ -94,10 +94,16 @@ In a page tree, the pages below a restricted page are restricted to the same peo
 - **For people not on the list:** the document does not exist. Opening it answers `404`, lists and counts leave it out, references to it show no title, search finds nothing, and the Trash, the activity log and the Inbox do not mention it.
 - **Always private:** a restricted document never reaches the website, feeds, sitemaps, `llms.txt` or anonymous readers. Making it public is refused with `409 restricted_document_public`.
 - **Every version:** the list belongs to the document, not to a version. Drafts, published versions, versions in releases, revisions and Trash items all follow it, and restoring an old revision does not change it.
-- **Copies:** a duplicate, a translation or a page made from it is restricted to the same people.
+- **Copies:** a duplicate, a translation or a page made from it is restricted to the same people. When a page tree is copied as a whole (pages made from a template), the pages below the copied root follow it, as the pages below the source followed theirs; a page with a stricter list of its own keeps it.
+- **Templates:** a restricted page, or a page with restricted pages below it, is never saved as a template, because a template is for everyone who creates documents of the type. Saving one answers `409 restricted_document_template`. Open the page first, or save the template without its pages (`children: false`). A locked page can be saved as a template; the template is not locked.
+- **Knowledge entries** written from restricted documents are read only by the people who may open every restricted document they cite (`citations` and `builtFrom`, in any dataset of the project). Everyone else gets nothing, as for the documents themselves. The people on those lists may also edit the entry. Opening the cited document opens its entries. Citing a restricted document you may not open answers `404 not_found`. Locked documents change nothing for their entries.
+- **Comments:** people on the list with **Can view** read the discussion. Commenting, replying, reacting and resolving a thread need **Can comment**.
+- **Releases:** a release counts only the documents you may open. Publishing, scheduling, archiving or reverting a release that holds documents you may not open is refused with `403 release_hidden_documents`. The error gives how many documents, never which. Its validation report says the same. Someone who may open every document of the release, or a project admin, publishes it.
+- **Agents:** an agent's run never reads or changes more restricted or locked documents than the person who started it, whatever the agent's role. Run logs of automations show a restricted document's title as `[restricted document]` to people who may not open it, and the runs it started without its id.
 - **Notification channels** (Slack, email, signed webhooks of the Notifications module) never carry a restricted document, even for rules that include private content.
 - **Preview links** never show a restricted document: a link opens for anyone who has it. Making one answers `403 sharing_forbidden` below full access, and `400 invalid_preview_link` with it.
 - **Dataset copies and promotions** keep the restriction: the copied documents stay restricted to the same people, and the dry run counts them.
+- **Snapshots** hold the lists of the restricted and locked documents, inherited ones too. A restore into a new dataset, or a copy to another server, gives each restored document its list before the document is written, and the dry run counts them (`access` in each dataset's result). On another server, people are found by their email; people without an account there are left out (`dropped`). A restore into the same dataset brings back the list of a document that is gone, and leaves the lists of the documents that are there as they are now.
 - **Anyone with `content:publish`** on a type can restrict a document of it they can read, including someone else's. They then decide who else opens it; project admins can always change that.
 - **Schema changes** that would open restricted documents are refused with `409 restricted_documents_in_type` (making the type always public, or removing its page tree).
 
@@ -111,7 +117,7 @@ In a page tree, the pages below a restricted page are restricted to the same peo
 - **Releases:** adding a locked document to a release, and publishing or scheduling a release that holds one, needs **Can edit** on it.
 - **Schedules:** scheduling a locked document needs **Can edit**. When the schedule runs, the person who made it must still be allowed to edit it; otherwise the schedule fails and they get the failure notice. Scheduled releases follow the same rule for the person who scheduled them.
 - **Copies:** a duplicate or a translation of a locked document is not locked: its maker edits it.
-- **Dataset copies, promotions and snapshot restores** keep the lock, like a restriction.
+- **Dataset copies, promotions, snapshot restores and copies to another server** keep the lock, like a restriction.
 - **Preview links** work as for any document.
 
 ## For agents
@@ -170,5 +176,5 @@ The list is stored per document in two tables (`restricted_documents`, with the 
 - A lock holds for one dataset: a document with the same id in another dataset has its own list.
 - A preview link cannot show a restricted document.
 - The Trash keeps a deleted document's list until it is purged.
-- Snapshots and copies to another server hold the documents, not their lists. A snapshot restored into the same dataset keeps the restrictions. Restored into a new dataset or on another server, the documents are private but not restricted: restrict them again.
+- Ids are unique in a dataset. Creating a document with an id that is taken, or placing a page under a page you may not open, is refused, which tells that the id exists. Every other route answers an id you may not open exactly as a missing one. Give sensitive pages generated ids, which is the default.
 - A webhook that sends private content sends restricted documents too. Webhooks are set up by admins.

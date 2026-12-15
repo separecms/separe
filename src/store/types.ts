@@ -476,6 +476,8 @@ export interface ContentStore {
   trashItem(ds: Dataset, id: string): TrashRow | null
   /** Every id in the Trash (the stale-row sweep). */
   trashIds(ds: Dataset): string[]
+  /** TES-850: the rows of these types with their versions, in one query (the sharing rule judges deleted pages of tree types). */
+  trashOfTypes(ds: Dataset, types: string[]): TrashRow[]
   /** Rows deleted before `before` (ISO), oldest first, with their versions (the retention job). */
   trashExpired(ds: Dataset, before: string, limit: number): TrashRow[]
   /** Remove rows (restored, purged, expired or stale); returns how many were removed. */

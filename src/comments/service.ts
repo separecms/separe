@@ -217,6 +217,8 @@ type ReactionRow = { comment_id: string; user_id: string; emoji: string; created
 export type CommentRow = Row
 /** TES-585: what a comment view needs besides the row: the project and the caller (a discussion has no dataset). */
 export interface ViewCtx { project: Project; access: Access }
+/** TES-850: whether the caller may comment on a document, per request context (CommentService.#mayComment). */
+const MAY_COMMENT = new WeakMap<object, Map<string, boolean>>()
 /** TES-585: where a comment view is: its dataset name (attachment URLs, `dataset`) and whether the caller moderates there. */
 export interface ViewScope { dataset: string; admin: boolean }
 /** Attachments and reactions of the comments of one answer, loaded once. */
@@ -585,10 +587,24 @@ export class CommentService {
       body: o.placeholder ? '' : r.body, mentions: o.placeholder ? [] : ids.map((id) => ({ id, name: this.#nameOf('user', id, null), ...(this.#former(id) ? { former: true as const } : {}) })),
       author: this.#author(r), createdAt: r.created_at, editedAt: r.edited_at, ...(trashed ? { trashed } : {}),
       can: { edit: !trashed && mine, trash: !trashed && (mine || admin), restore: !!trashed && !r.purged_at && (mine || admin), purge: !!trashed && !r.purged_at && admin,
-        react: !trashed && !o.placeholder && !!personOf(ctx.access) && !(ctx.access.principal.kind === 'user' && ctx.access.principal.seeAs) },
+        react: !trashed && !o.placeholder && !!personOf(ctx.access) && !(ctx.access.principal.kind === 'user' && ctx.access.principal.seeAs) && (!!o.scope || this.#mayComment(ctx as Ctx, r.document_id)) },
       attachments: extras ? (extras.files.get(r.id) ?? []).map((a) => commentAttachments(this.app).view(ctx.project.id, dataset, a)) : [],
       reactions: extras ? this.#reactionViews(ctx, extras.reactions.get(r.id) ?? [], extras.label) : [],
     }
+  }
+
+  /** TES-850: may the caller write in this document's discussion (react, resolve)? Memoized per request context. */
+  #mayComment(ctx: Ctx, documentId: string): boolean {
+    if (!ctx.ds || !this.app.sharing.any(ctx.project.id)) return true
+    let memo = MAY_COMMENT.get(ctx)
+    if (!memo) MAY_COMMENT.set(ctx, (memo = new Map()))
+    let ok = memo.get(documentId)
+    if (ok === undefined) {
+      const raw = this.app.store.load(ctx.ds)
+      const doc = raw.get(`drafts.${documentId}`) ?? raw.get(documentId)
+      memo.set(documentId, (ok = !doc || !this.app.sharing.refusal(ctx, doc, 'comment')))
+    }
+    return ok
   }
 
   /**
@@ -639,12 +655,12 @@ export class CommentService {
   }
 
   /** A comment of the dataset whose document the caller may read, is of a type with comments and is the one it was written on. */
-  #row(ctx: Ctx, id: unknown): Row {
+  #row(ctx: Ctx, id: unknown, write = false): Row {
     if (typeof id !== 'string' || !id) throw badRequest('A comment id is required')
     const r = stmt(this.#db, 'SELECT * FROM comments WHERE id = ? AND dataset_id = ?').get(id, ctx.ds.id) as Row | undefined
     if (!r) throw commentNotFound(id)
     let d: Target
-    try { d = this.#commentable(ctx, r.document_id) } catch (e) {
+    try { d = this.#commentable(ctx, r.document_id, write) } catch (e) {
       if (e instanceof SepareError && e.status === 404) throw commentNotFound(id)
       throw e
     }
@@ -1009,7 +1025,7 @@ export class CommentService {
   /** Resolve (true) or reopen (false) the thread of a comment. */
   resolve(ctx: Ctx, id: unknown, resolved: boolean): ThreadView {
     this.check(ctx, { write: true })
-    const root = this.#root(this.#row(ctx, id))
+    const root = this.#root(this.#row(ctx, id, true)) // TES-850: resolving takes the comment level, like writing in the thread
     const t = this.thread(ctx, root.id) // 404 when nothing of the thread is left
     if ((t.status === 'resolved') === resolved) return t
     const by = personOf(ctx.access) ?? ctx.access.author
@@ -1085,7 +1101,7 @@ export class CommentService {
   react(ctx: Ctx, id: unknown, emoji: unknown, on: boolean): CommentView {
     this.check(ctx, { write: true })
     const person = this.#reactor(ctx.access, emoji)
-    const r = this.#row(ctx, id)
+    const r = this.#row(ctx, id, true) // TES-850: reacting takes the comment level (view reads the discussion only)
     this.reactRow(ctx, r, person, emoji as string, on)
     return this.#view(ctx, r)
   }

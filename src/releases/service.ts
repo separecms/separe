@@ -245,12 +245,43 @@ class ReleaseService {
    * document in it, so the caller needs `perm` for each version's type and must be able to read each version.
    */
   #assertScope(ctx: Ctx, versions: ReleaseVersion[], perm: 'content:write' | 'content:publish') {
+    this.#assertNoHidden(ctx, versions)
     const outside = versions.filter((v) => !this.#visible(ctx, [v]).length || !can(ctx.access, perm, ctx.ds.name, v.type))
     if (outside.length) {
       throw new SepareError(403, 'type_not_allowed', `The release contains ${outside.length} document(s) outside your type scope`, {
         details: { documents: outside.length }, hint: 'Ask someone whose role covers every document type in the release',
       })
     }
+  }
+
+  /**
+   * TES-850: a release that holds restricted documents the caller may not open is changed as a whole (published,
+   * scheduled, archived, reverted) only by someone who may open every one: 403 release_hidden_documents, with how many
+   * (never which). Release managers who are not invited do not publish content they cannot see. The scheduler checks
+   * the person who scheduled it when it runs (SharingService.assertScheduled).
+   */
+  #assertNoHidden(ctx: Ctx, versions: ReleaseVersion[]) {
+    const n = this.#hiddenCount(ctx, versions)
+    if (n) {
+      throw new SepareError(403, 'release_hidden_documents', `The release holds ${n} document${n === 1 ? '' : 's'} you cannot open`, {
+        details: { hidden: n },
+        hint: 'Restricted documents are for the people they are shared with. Ask someone who may open every document of the release, or a project admin, to publish or change it; or ask to be invited (Share in the editor)',
+      })
+    }
+  }
+
+  /** TES-850: versions whose document is restricted to people the caller is not among (counted, never named). */
+  #hiddenCount(ctx: Ctx, versions: ReleaseVersion[]): number {
+    const hidden = this.app.content.hiddenIn(ctx)
+    if (!hidden.size && !this.app.sharing.any(ctx.project.id)) return 0
+    const raw = this.app.store.load(ctx.ds)
+    let n = 0
+    for (const v of versions) {
+      if (hidden.has(v.documentId)) { n++; continue }
+      // A new page that exists only in the release, below a restricted page: judged as the release places it.
+      if (!raw.has(v.documentId) && !raw.has(`drafts.${v.documentId}`) && v.document && this.app.content.canReadType(ctx, v.type) && !this.#visible(ctx, [v]).length) n++
+    }
+    return n
   }
 
   /** TES-852: every document of the release that is restricted or locked must be editable by the caller. */
@@ -633,7 +664,11 @@ class ReleaseService {
     if (!versions.length) return { release: this.view(r, 0), valid: false, documents: [], error: { code: 'release_empty', message: 'The release has no documents' } }
     // Validation runs as the system (no publish permission needed to read the report), scoped to what the caller sees.
     const sys: Ctx = { ...ctx, access: { ...ctx.access, perms: new Set([...ctx.access.perms, 'content:publish']) } }
-    const visible = new Set(this.#visible(ctx, versions).map((v) => v.documentId))
+    const shown = this.#visible(ctx, versions)
+    const visible = new Set(shown.map((v) => v.documentId))
+    // TES-850: a release with documents the caller may not open: their count only (never their ids or their validation).
+    const hidden = this.#hiddenCount(ctx, versions)
+    if (hidden) return { release: this.view(r, shown.length), valid: false, documents: [], error: { code: 'release_hidden_documents', message: `The release holds ${hidden} document${hidden === 1 ? '' : 's'} you cannot open`, details: { hidden }, hint: 'Ask someone who may open every document of the release, or a project admin, to publish it' } }
     try {
       const w = this.app.content.publishVersions(sys, this.#items(versions), { dryRun: true, report: true, ...(at ? { embargoAt: at } : {}) }) // TES-559: as of the planned time
       const byId = new Map(w.validation.map((x) => [x.id, x]))
@@ -641,10 +676,10 @@ class ReleaseService {
         const x = byId.get(v.documentId)
         return { id: v.documentId, type: v.type, action: v.action, valid: x ? x.valid : true, errors: x?.errors ?? [], warnings: x?.warnings ?? [] }
       })
-      return { release: this.view(r, versions.length), valid: documents.every((d) => d.valid) && w.validation.every((x) => x.valid), documents }
+      return { release: this.view(r, shown.length), valid: documents.every((d) => d.valid) && w.validation.every((x) => x.valid), documents }
     } catch (e) {
       if (!(e instanceof SepareError) || e.status >= 500 || e.status === 401) throw e
-      return { release: this.view(r, versions.length), valid: false, documents: [], error: e.toJSON().error }
+      return { release: this.view(r, shown.length), valid: false, documents: [], error: e.toJSON().error }
     }
   }
 
@@ -659,6 +694,7 @@ class ReleaseService {
     const versions = this.store.versions(ctx.ds.id, id)
     if (opts.dryRun) return { dryRun: true, ...this.#check(ctx, r, versions) }
     if (!versions.length) throw new SepareError(422, 'release_empty', `Release ${id} has no documents`, { hint: 'Add documents first (add_to_release)' })
+    if (!opts.scheduled) this.#assertNoHidden(ctx, versions) // TES-850: the scheduler checks who scheduled it instead
     const raw = this.app.store.load(ctx.ds)
     const before = new Map(versions.map((v) => [v.documentId, (raw.get(v.documentId)?._rev as string | undefined) ?? null]))
     const txId = newTxId()

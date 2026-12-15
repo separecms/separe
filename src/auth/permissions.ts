@@ -199,6 +199,12 @@ export interface Access {
   userTypes?: TypeScope
   /** TES-534: more type scopes that also apply (a plugin job never reads or writes more than the context that scheduled it). */
   extraTypes?: TypeScope[]
+  /**
+   * TES-850: more principals whose restricted documents also bound this access (an agent run reads and changes no
+   * restricted or locked document its starter could not): `admin` sees every one, else `person` (null: a token
+   * without a person) is held to the lists like any member. src/sharing/service.ts applies them.
+   */
+  sharingCap?: { admin: boolean; person: string | null }[]
   author: string
   /** WS-D: tag stored on revisions written by this principal (tokens/agents) */
   agent?: AgentTag

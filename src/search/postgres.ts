@@ -359,7 +359,7 @@ export class PostgresSearchEngine implements SearchEngine {
     const p = new Params()
     const m = this.#match(q, p)
     if (!m) return null
-    const f = filterSql(q.filters, contains, skip)
+    const f = filterSql(q.filters, contains, skip, (c) => `${c} NOT IN (SELECT jsonb_array_elements_text(?::jsonb))`)
     const select = cols(m.score)
     const where = `${m.where} AND ${p.inline(f.sql, f.params)}`
     return { sql: `SELECT ${select} FROM ${m.from ?? 'search_docs d'}${extraFrom} WHERE ${where} ${tail(p)}`, params: p.values, p }

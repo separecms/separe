@@ -136,6 +136,16 @@ export function runDeferred(db: DatabaseSync, sql: string, ...params: unknown[])
 export const flushDeferred = (db: DatabaseSync): number => flushDeferredWith(db, (q) => stmt(db, q), isSqliteBusy)
 export { deferredStats, DEFERRED_LIMITS } from './deferred.ts'
 
+/**
+ * TES-850: `col [NOT] IN` a list of strings sent as one JSON parameter (`JSON.stringify(list)`), on both engines. A
+ * list of `?` hits SQLite's parameter cap (32,766) at a few thousand ids and makes a new statement for every length;
+ * one parameter has neither limit. The caller pushes `JSON.stringify(values)` for the `?`.
+ */
+export function inJson(db: unknown, col: string, not = false): string {
+  const pg = (db as { dialect?: string } | null)?.dialect === 'postgres'
+  return `${col} ${not ? 'NOT IN' : 'IN'} (${pg ? 'SELECT jsonb_array_elements_text(?::jsonb)' : 'SELECT value FROM json_each(?)'})`
+}
+
 // TES-191: prepared statements are cached per database (compiling SQL on every call showed up in request profiles).
 const STMTS = new WeakMap<DatabaseSync, Map<string, StatementSync>>()
 export function stmt(db: DatabaseSync, sql: string): StatementSync {

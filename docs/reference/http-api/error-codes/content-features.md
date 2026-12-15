@@ -112,10 +112,12 @@ The public page answers with HTML, not with these codes ([GET `/preview/:token`]
 - **`403 document_view_only`**: a write (an edit, a publish, a comment) above your level on the document. `details.level` is your level.
 - **`403 document_locked`**: a write to a locked document, or a page below one, by someone who may not edit it: an edit, a publish, an unpublish, a delete, a restore, a release version, a schedule, an import, a comment when its general access is `view`. A new page or a move into a locked section too. `details.level` is your level, `details.lockedBy` the page above that holds the lock. Ask someone with full access or a project admin for **Can edit**. A token without a person never edits a locked document.
 - **`403 restricted_section`**: a move or a new page would put a page in a restricted section you cannot edit. Taking a page out of a section without full access is `sharing_forbidden`.
+- **`403 release_hidden_documents`**: publishing, scheduling, archiving or reverting a release that holds restricted documents you may not open. `details.hidden` is how many (never which). Someone who may open every document of the release, or a project admin, does it. A release's validation report gives the same error.
 - **`404 user_not_found`**: no account with that email.
 - **`409 not_restricted`**: a removal on a document without its own list. `details.inheritedFrom` names the page it inherits from.
 - **`409 sharing_last_full`**: the change would leave nobody with full access. Project admins may do it.
 - **`409 restricted_document_public`**: a write that would make a restricted document public. Open it first.
+- **`409 restricted_document_template`**: saving a restricted page, or a page with restricted pages below it, as a template. `details.restricted` lists the restricted pages. Open them first, or save the template without its pages (`children: false`).
 - **`409 restricted_documents_in_type`**: a schema change that would open restricted or locked documents: the type of a restricted document becomes always public, or the type loses its page tree while pages inherit a restriction or a lock. `details.types` counts them per type.
 - **`422 sharing_not_available`**: the document cannot be restricted (its type is always public), or it cannot have a list at all (a file, a note, a template or a form submission). A document of an always-public type can be locked.
 - **`422 not_a_member`**: the person is not a member who reads the dataset and the document's type.

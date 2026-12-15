@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # HTTP API: datasets and data operations
@@ -493,7 +493,7 @@ Export, import, snapshots, backup targets and schedules, promotion, deploys and 
   - `sizes: { added, total, data, files, documents }`: `added` is `null` for a rescanned snapshot, `documents` (before compression) is `null` for snapshots that did not record it.
   - `activity: { path, allowed }`: the [activity](activity-and-analytics.md) route filtered to this snapshot (`targetType=snapshot&target=<id>`), and whether the caller has `activity:read`.
   - MCP: `get_snapshot` returns the same with the events.
-- **POST `/v1/projects/:projectId/snapshots/:id/restore`**: Takes a safety snapshot first (`safetySnapshot`). Run with `dryRun: true` first. A restore without `ids` merges back the snapshot's [discussions](collaboration.md#discussions) that are gone (`discussions` in the answer); `discussions: false` leaves them alone. It also puts back each dataset's redirects as the snapshot holds them (`datasets[].redirects { restored, removed, unchanged }`); `redirects: false` leaves them alone ([Redirects in a restore](../../self-hosting/backups-and-migration.md#redirects-in-a-restore)).
+- **POST `/v1/projects/:projectId/snapshots/:id/restore`**: Takes a safety snapshot first (`safetySnapshot`). Run with `dryRun: true` first. A restore without `ids` merges back the snapshot's [discussions](collaboration.md#discussions) that are gone (`discussions` in the answer); `discussions: false` leaves them alone. It also puts back each dataset's redirects as the snapshot holds them (`datasets[].redirects { restored, removed, unchanged }`); `redirects: false` leaves them alone ([Redirects in a restore](../../self-hosting/backups-and-migration.md#redirects-in-a-restore)). The restored documents get their [lists](../../guides/access-control/document-sharing.md#what-restricted-means) back (`datasets[].access { lists, dropped, skipped }`: documents that got a list, people without an account here, restricted lists not applied because the document would be public).
 - **POST `/v1/projects/:projectId/migrate/rename-field`**: `from` is a name or a path (`seo.title`, `steps[].title`, `sections[hero].title`); `type` may be a reusable group. The answer lists the places in `sites`. A new name that is in use is `409 conflict` (`422 invalid_schema` when an including type has it). See [Renaming a field](../../self-hosting/backups-and-migration.md#10-renaming-a-field).
 - **GET, HEAD, PUT, DELETE `/v1/projects/:projectId/backup/store/*`**: A `PUT` answers `507 insufficient_storage` when it would leave less free disk than the larger of 1 GiB and 5 % of the disk, and `409 quota_exceeded` when the organization has a `storageBytes` quota and its assets plus the stores of its projects would pass it.
 

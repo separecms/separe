@@ -14,6 +14,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import { Link } from 'react-router'
 import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, ArrowUpNarrowWide, ChevronDown, ChevronRight, EyeOff, FileText, Filter, Loader2, Maximize2, Plus } from 'lucide-react'
 import { useProject } from '@/lib/project'
+import { useRestrictedIds } from '@/lib/sharing' // TES-850
+import { AccessMark } from '@/components/sharing/Share' // TES-850: the Restricted / Locked mark, as in the list and the page tree
 import { storage } from '@/lib/hooks'
 import type { TypeDef, ViewRow } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -80,6 +82,7 @@ const rowBadges = (r: ViewRow): DocRow => {
 export function TableView(props: TableProps) {
   const { rows, columns, typeDef, canEdit } = props
   const p = useProject()
+  const marks = useRestrictedIds(p.pid, p.ds)
   const widthKey = `pages.widths.${p.pid}.${p.ds}.${typeDef.name}.${props.viewId}`
   const [widths, setWidths] = useState<Record<string, number>>(() => storage.get(widthKey, {}))
   useEffect(() => setWidths(storage.get(widthKey, {})), [widthKey])
@@ -207,6 +210,7 @@ export function TableView(props: TableProps) {
                     {snippet && <Snippet snippet={snippet} className="block text-xs text-muted-foreground" />}
                   </span>
                   <PageStatus status={r.status} />{/* TES-820: the draft dot and the language, as in the list */}
+                  <AccessMark mark={marks.get(r._id)} testid="view" />
                   <DocRowBadges row={rowBadges(r)} typeDef={typeDef} />
                   <ListPresence id={r._id} />{/* TES-592: who is in it (the dataset's one subscription; the row follows its document) */}
                   <CommentCount id={r._id} />{/* TES-840: open comment threads (ViewBody provides the counts, as for the list) */}

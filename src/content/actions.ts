@@ -639,6 +639,13 @@ function saveAsTemplate(p: Planner, a: ActionOf<'saveAsTemplate'>, id: string | 
     throw new SepareError(400, 'invalid_template', `description must be text of at most ${MAX_TEMPLATE_DESCRIPTION} characters`, { hint: 'One sentence on what the template is for, e.g. "Agenda, notes and action items for a team meeting"' })
   }
   const pages = pagesOf(p, source, type, a.children !== false)
+  // TES-850: a template is for everyone who creates documents of the type: a restricted page (or one below a restricted
+  // page) would carry its content to them, so it is never saved as a template. A locked page is read by everyone: fine.
+  const hidden = svc.sharing?.any(ctx.project.id) ? pages.filter((d) => svc.sharing!.hidesReads(ctx, d as Doc)).map((d) => baseOf(String(d._id))) : []
+  if (hidden.length) {
+    throw new SepareError(409, 'restricted_document_template', `${hidden[0]} is restricted: a template would show its content to everyone who creates ${typeName} documents`, { details: { id, restricted: hidden },
+      hint: hidden.includes(id) ? 'Open the document to every member first (Share › Open to all members, or unshare_document { open: true }), or copy what the template needs into a new page that is not restricted' : 'Save the template without its pages (children: false), or open the restricted pages below it first' })
+  }
   const ids = new Map<string, string>()
   pages.forEach((d, i) => ids.set(baseOf(String(d._id)), i === 0 ? copyId(p, a.newId) : randomUUID()))
   const peers = slugPeers(p, true)

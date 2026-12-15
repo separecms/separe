@@ -44,6 +44,8 @@ import { comments, CommentService, type SnapshotComment } from '../comments/serv
 import { discussions as forum, DiscussionService } from '../discussions/service.ts' // TES-585
 import type { RedirectRestoreReport, RedirectRow } from '../i18n/redirects.ts' // TES-750
 import { announceChange } from '../i18n/notify.ts' // TES-750
+import type { SnapshotAccessList } from '../sharing/service.ts' // TES-850
+import { SchemaIndex } from '../schema/builtins.ts' // TES-850
 
 
 export const SNAPSHOT_FORMAT = 'separe-snapshot'
@@ -77,6 +79,12 @@ export interface SnapshotManifest {
     comments?: { count: number; key?: string; sha256?: string; bytes?: number; hmac?: string }
     /** TES-546: the media folders. Absent in older snapshots: a restore then leaves the folders alone. */
     folders?: PortableFolder[]
+    /**
+     * TES-850: the lists of the dataset's restricted and locked documents (src/sharing/service.ts snapshotOf). A restore
+     * gives the documents it brings back their lists, in a new dataset or on another server too. Absent in older
+     * snapshots (and empty without lists): a restore then leaves access as it is.
+     */
+    access?: SnapshotAccessList[]
     /**
      * TES-750: the dataset's managed redirects (manual and automatic, as the redirects API lists them). Absent in older
      * snapshots: a restore then leaves the redirects alone.
@@ -125,7 +133,9 @@ export interface RestoreResult {
   schemaChanges?: number
   settings: boolean
   /** TES-538: `comments` when the snapshot holds the datasets' comments: restored, skipped (their document is not restored) and removed. */
-  datasets: (ReplaceResult & { diff?: DocDiff; comments?: { restored: number; skipped: number; removed: number }; /** TES-750: when the snapshot holds the dataset's redirects and whole datasets are restored */ redirects?: RedirectRestoreReport })[]
+  datasets: (ReplaceResult & { diff?: DocDiff; comments?: { restored: number; skipped: number; removed: number }; /** TES-750: when the snapshot holds the dataset's redirects and whole datasets are restored */ redirects?: RedirectRestoreReport
+    /** TES-850: the restricted and locked documents that got their lists back; `dropped`: people without an account here; `skipped`: restricted lists of documents that would be public */
+    access?: { lists: number; dropped: number; skipped: number } })[]
   assetsDownloaded: number
   /** TES-585: the discussions it brought back (merged: nothing newer is removed or changed). */
   discussions?: { categories: number; discussions: number; posts: number; skipped: number; attachments: number }
@@ -234,6 +244,9 @@ export class SnapshotService {
     for (const d of cap.datasets) { const ds = this.app.admin.dataset(projectId, d.name); if (ds) discussions.set(d.name, comments(this.app).snapshotOf(ds, d.docs)) }
     // TES-585: the project's discussions (project-level: every snapshot of the project holds them).
     const threads = forum(this.app).snapshotOf(projectId)
+    // TES-850: and who may open or change the restricted and locked documents, read in the same tick.
+    const lists = new Map<string, SnapshotAccessList[]>()
+    for (const d of cap.datasets) { const ds = this.app.admin.dataset(projectId, d.name); if (ds) lists.set(d.name, this.app.sharing.snapshotOf(ds)) }
     const id = newSnapshotId(new Date(cap.capturedAt))
     const kind = opts.kind ?? 'manual'
     const label = (opts.label ?? '').slice(0, 200)
@@ -301,7 +314,8 @@ export class SnapshotService {
           cm = { count: list.length, key: ckey, sha256: p.sha256, bytes: p.packed, ...(hmac ? { hmac } : {}) }
         }
         datasets.push({ name: d.name, visibility: d.visibility, documents: c.documents, drafts: c.drafts, assets: c.assets, key, sha256: nd.sha256, bytes: nd.packed, contentVersion: d.contentVersion,
-          ...(compression !== 'gzip' ? { compression } : {}), originalBytes: nd.bytes, comments: cm, ...(d.folders ? { folders: d.folders } : {}), ...(d.redirects ? { redirects: d.redirects } : {}) })
+          ...(compression !== 'gzip' ? { compression } : {}), originalBytes: nd.bytes, comments: cm, ...(d.folders ? { folders: d.folders } : {}), ...(d.redirects ? { redirects: d.redirects } : {}),
+          ...(lists.get(d.name)?.length ? { access: lists.get(d.name) } : {}) })
       }
       // TES-585: the discussions file, compressed like the documents.
       if (threads.length) {
@@ -544,6 +558,13 @@ export class SnapshotService {
       return Array.isArray(rows) ? rows : null
     }
     const result: RestoreResult = { snapshotId: id, dryRun: !!opts.dryRun, schema: 'skipped', settings: false, datasets: [], assetsDownloaded: 0 }
+    // TES-850: the snapshot's lists of a dataset (null: an older snapshot, or none); the same dataset when the snapshot is
+    // of this project and goes back to the dataset it was taken of.
+    const accessOf = (name: string): SnapshotAccessList[] | null => {
+      const l = manifest.datasets.find((x) => x.name === name)?.access
+      return Array.isArray(l) && l.length ? l : null
+    }
+    const sameAs = (p: { name: string; liveName: string }) => manifest.projectId === projectId && p.name === p.liveName
 
     // Target document sets per dataset (built again once the datasets are frozen, so no write in between is lost).
     const buildPlans = () => {
@@ -578,6 +599,12 @@ export class SnapshotService {
     checkStorageAfterReplace(this.app, projectId, new Map(plans.map((p) => [p.liveName, p.next]))) // WS-O3 (O3-08): the organization's storage quota
     if (opts.dryRun) {
       result.schema = restoreSchema ? (schemaChanges.length ? 'restored' : 'unchanged') : 'skipped'
+      // TES-850: the lists are judged against the schema the restore leaves (which documents are private).
+      let compiled: SchemaIndex | undefined
+      const nextSchema = () => {
+        if (!restoreSchema || !schemaChanges.length) return undefined
+        try { return (compiled ??= new SchemaIndex(snap.schema, 0)) } catch { return undefined }
+      }
       result.settings = !!opts.settings
       for (const p of plans) {
         const diff = diffDocs(p.current, p.next)
@@ -586,7 +613,9 @@ export class SnapshotService {
         const rd = redirectsOf(p.name)
         const live = this.app.admin.dataset(projectId, p.liveName)
         const rr = rd ? (live ? this.app.redirects.restoreSnapshot(projectId, live.id, rd, { dryRun: true }) : { restored: rd.length, removed: 0, unchanged: 0 }) : undefined
-        result.datasets.push({ dataset: p.liveName, upserted: diff.added + diff.changed, deleted: diff.removed, unchanged: diff.unchanged, diff, ...(cm ? { comments: cm } : {}), ...(rr ? { redirects: rr } : {}) })
+        const ac = accessOf(p.name)
+        const ar = ac ? this.app.sharing.restoreLists(projectId, live ?? null, ac, { docs: p.next, only, same: sameAs(p), dryRun: true, schema: nextSchema() }) : undefined
+        result.datasets.push({ dataset: p.liveName, upserted: diff.added + diff.changed, deleted: diff.removed, unchanged: diff.unchanged, diff, ...(cm ? { comments: cm } : {}), ...(rr ? { redirects: rr } : {}), ...(ar ? { access: ar } : {}) })
       }
       if (threads) result.discussions = forum(this.app).restoreSnapshot(projectId, threads.records, { trusted: threads.trusted, dryRun: true })
       return result
@@ -641,7 +670,11 @@ export class SnapshotService {
         if (idSet) mergeDatasetFolders(this.app, ds.id, foldersUsedBy(portableFolders(folders), p.next.filter((d) => isAssetDoc(d))), opts.author)
         else replaceDatasetFolders(this.app, ds.id, portableFolders(folders), opts.author)
       }
+      // TES-850: the lists of the documents it brings back, before they are written (never a moment they are open).
+      const ac = accessOf(p.name)
+      const ar = ac ? this.app.sharing.restoreLists(projectId, ds, ac, { docs: p.next, only, same: sameAs(p) }) : undefined
       const r: RestoreResult['datasets'][number] = replaceDataset(this.app, this.app.project(projectId), ds, p.next, { author: opts.author, kind: 'restore', notify: opts.notify, label: `restore ${id}`, ...(idSet ? { selected: true } : {}) })
+      if (ar) r.access = ar
       // TES-538: then the comments of the restored documents, from the snapshot (comments of other documents stay).
       const c = discussions.get(p.name)
       if (c) r.comments = comments(this.app).restoreSnapshot(projectId, ds, p.next, c.records, { before: p.current, only, trusted: c.trusted, files: commentFiles })

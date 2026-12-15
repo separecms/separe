@@ -14,7 +14,7 @@ import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { useProject } from '@/lib/project'
 import { cn } from '@/lib/utils'
-import { ACCESS_LEVELS, GENERAL_ACCESS, GENERAL_HINT, GENERAL_LABEL, LEVEL_HINT, LEVEL_LABEL, editorsPhrase, sharingApi, type AccessChange, type AccessLevel, type DocumentAccess, type GeneralAccess } from '@/lib/sharing'
+import { ACCESS_LEVELS, GENERAL_ACCESS, GENERAL_HINT, GENERAL_LABEL, LEVEL_HINT, LEVEL_LABEL, editorsPhrase, sharingApi, type AccessChange, type AccessLevel, type DocumentAccess, type GeneralAccess, type ListedDocument } from '@/lib/sharing'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -84,6 +84,21 @@ export function LockBadge({ inline, info, className }: { inline?: boolean; info?
         {!info.own && info.inheritedFrom && <p className="mt-1 opacity-80">Locked with the page above it.</p>}
       </TooltipContent>
     </Tooltip>
+  )
+}
+
+/**
+ * TES-850: the one mark of a restricted or locked document in a row, a card or the page tree (lists, tables, boards,
+ * galleries). `mark`: the document's entry of useRestrictedIds; `testid`: the prefix of the marks' test ids
+ * (`<testid>-restricted`, `<testid>-locked`).
+ */
+export function AccessMark({ mark, testid = 'row' }: { mark: ListedDocument | undefined; testid?: string }) {
+  if (!mark || (!mark.restricted && !mark.locked)) return null
+  return (
+    <>
+      {mark.restricted && <span className="inline-flex shrink-0" data-testid={`${testid}-restricted`}><RestrictedBadge inline /></span>}
+      {mark.locked && <span className="inline-flex shrink-0" data-testid={`${testid}-locked`}><LockBadge inline /></span>}
+    </>
   )
 }
 

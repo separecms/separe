@@ -12,7 +12,7 @@ import type { Doc } from '../../query/index.ts'
 import type { ContentStore, Dataset, DatasetStoreStats, PreparedWrite, RetentionCandidate, RevisionMeta, TrashQuery, TrashRow, TrashReleaseVersion } from '../types.ts'
 import { ASSET_TYPES } from '../../schema/builtins.ts'
 import type { ValidationResult } from '../../schema/types.ts'
-import { tx, stmt, runQueued } from './db.ts'
+import { tx, stmt, runQueued, inJson } from './db.ts'
 import { nowIso, newTxId } from '../../lib/ids.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { documentChangeFeed, type DocumentChangeFeed, type ForeignChanges } from '../document-changes.ts'
@@ -428,7 +428,7 @@ export class SqliteContentStore implements ContentStore {
     }
     if (q.allow) list('type', q.allow)
     if (q.deny?.length) list('type', q.deny, true)
-    if (q.exclude?.length) list('document_id', q.exclude, true) // TES-556
+    if (q.exclude?.length) { w.push(inJson(this.db, 'document_id', true)); p.push(JSON.stringify(q.exclude)) } // TES-556; TES-850: one JSON parameter, any number of ids
     if (q.types?.length) list('type', q.types)
     if (q.deletedBy) { w.push('deleted_by = ?'); p.push(q.deletedBy) }
     if (q.from) { w.push('deleted_at >= ?'); p.push(q.from) }
@@ -468,6 +468,11 @@ export class SqliteContentStore implements ContentStore {
   trashItem(ds: Dataset, id: string): TrashRow | null {
     const r = this.db.prepare('SELECT * FROM trash WHERE dataset_id = ? AND document_id = ?').get(ds.id, baseOf(id)) as any
     return r ? this.#trashRow(r, true) : null
+  }
+
+  trashOfTypes(ds: Dataset, types: string[]): TrashRow[] {
+    if (!types.length) return []
+    return (this.db.prepare(`SELECT * FROM trash WHERE dataset_id = ? AND ${inJson(this.db, 'type')}`).all(ds.id, JSON.stringify([...new Set(types)].sort())) as any[]).map((r) => this.#trashRow(r, true))
   }
 
   trashIds(ds: Dataset): string[] {

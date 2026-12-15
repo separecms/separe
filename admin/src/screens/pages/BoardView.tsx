@@ -10,6 +10,8 @@ import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, TouchSensor, po
 import { ArrowLeft, ArrowRight, ArrowRightLeft, ExternalLink, FileText, Loader2, MoreHorizontal, Plus } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useProject } from '@/lib/project'
+import { useRestrictedIds } from '@/lib/sharing' // TES-850
+import { AccessMark } from '@/components/sharing/Share' // TES-850: the Restricted / Locked mark, as in the list and the page tree
 import { unitOf } from '@/lib/schema' // TES-807
 import type { DocumentView, TypeDef, ViewGroup, ViewRow } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -207,6 +209,8 @@ function DraggableCard({ row, columns, href, disabled, menu }: { row: ViewRow; c
 
 function Card({ row, columns, href, menu, overlay }: { row: ViewRow; columns: ViewField[]; href: string; menu?: { groups: ViewGroup[]; current: string; onMove: (to: ViewGroup) => void }; overlay?: boolean }) {
   const shown = columns.filter((c) => !isEmptyValue(row.values[c.id]) && !(c.field?.type === 'boolean' && row.values[c.id] !== true))
+  const p = useProject()
+  const marks = useRestrictedIds(p.pid, p.ds)
   return (
     <div className={cn('group/card relative rounded-lg border bg-background p-3 text-sm shadow-xs transition-shadow hover:shadow-sm', overlay && 'rotate-1 shadow-lg')} data-testid="board-card" data-id={row._id}>
       {/* Enter opens the page; Space on the card (its wrapper) picks it up to move it with the arrow keys. */}
@@ -214,6 +218,7 @@ function Card({ row, columns, href, menu, overlay }: { row: ViewRow; columns: Vi
         onKeyDown={(e) => e.stopPropagation()}>
         {row.icon ? <span className="text-[15px] leading-5" aria-hidden>{row.icon}</span> : <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
         <span className="min-w-0 flex-1 break-words">{row.title || <span className="font-normal text-muted-foreground italic">Untitled</span>}</span>
+        <span className="mt-0.5 flex shrink-0 items-center gap-1 empty:hidden"><AccessMark mark={marks.get(row._id)} testid="card" /></span>
         {!overlay && <ListPresence id={row._id} className="mt-px" />}{/* TES-592: who is in it */}
         <CommentCount id={row._id} className="mt-0.5" />{/* TES-521 */}
       </Link>

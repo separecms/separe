@@ -23,6 +23,7 @@
 // dataset's webhooks get ai.run.succeeded | ai.run.failed | ai.run.waiting, and an automation that waits for it
 // (the ai.agent step) wakes up.
 import { promptKnowledge } from '../../knowledge/service.ts' // TES-763
+import { sharingCapOf } from '../../sharing/service.ts' // TES-850
 import { runApprovedBy } from '../provenance.ts' // TES-560
 import type { App } from '../../server/context.ts'
 import type { Access } from '../../auth/permissions.ts'
@@ -545,7 +546,8 @@ export class AgentRunner {
     const project = app.project(pid)
     const cred = agentCredential(app, agent)!
     const tag: AgentTag = { kind: 'token', tokenId: cred.id, label: agent.name, via: 'agent', agentId: agent.id, agentName: agent.name, aiRunId: run.id }
-    const ctx: Ctx = { project, ds: app.dataset(project, dsName), access: { ...runAcc, agent: tag } }
+    // TES-850: the run reads and changes no restricted or locked document its starter could not (whatever the agent's role).
+    const ctx: Ctx = { project, ds: app.dataset(project, dsName), access: { ...runAcc, agent: tag, sharingCap: sharingCapOf(starterAcc) } }
     // TES-551 (M6): a run at the deepest level is not offered delegate_to_agent.
     const tools = agentRunTools(app, project, runAcc, agent.tools).filter((t) => t.name !== DELEGATE_TOOL || run.depth < DELEGATION.maxDepth)
     // A delegated run works at the lower of its agent's autonomy and its parent's (fixed when it started), and its
