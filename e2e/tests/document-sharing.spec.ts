@@ -125,7 +125,8 @@ test('lock editing: the menu locks, the badge says who edits, others read it rea
   await expect(leo.getByTestId('locked-badge')).toContainText(/and 1 other can edit/)
   await expect(leo.getByTestId('editor-read-only')).toContainText('Locked: only')
   await expect(leo.getByTestId('editor-read-only')).toContainText('Ask someone with full access')
-  const save = await leo.request.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [{ actionType: 'sanity.action.document.edit', publishedId: id, patch: { set: { title: 'Leo was here' } } }] } })
+  const csrf = (await (await leo.request.get('/v1/auth/me')).json()).csrfToken as string
+  const save = await leo.request.post(`/p/${PID}/v1/data/actions/production`, { headers: { 'x-csrf-token': csrf }, data: { actions: [{ actionType: 'sanity.action.document.edit', publishedId: id, patch: { set: { title: 'Leo was here' } } }] } })
   expect(save.status()).toBe(403)
   const err = (await save.json()).error
   expect(err.code).toBe('document_locked')
