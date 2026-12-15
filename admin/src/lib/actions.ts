@@ -8,7 +8,7 @@
 // (with the reason); the palette offers neither. The server checks every write again.
 import { useEffect, useRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowUpRight, Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, Maximize2, MessageSquare, PencilLine, Pin, RotateCcw, ScanSearch, Send, Share2, Sparkles, Trash2, Undo2, Upload, UserLock } from 'lucide-react'
+import { ArrowUpRight, Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, LockKeyhole, LockKeyholeOpen, Maximize2, MessageSquare, PencilLine, Pin, RotateCcw, ScanSearch, Send, Share2, Sparkles, Trash2, Undo2, Upload, UserLock } from 'lucide-react'
 import { create } from '@/components/app/store'
 import type { ShortcutId } from './shortcuts'
 
@@ -47,6 +47,8 @@ export const ACTIONS = defs({
   'document.comments': { label: 'Comments', icon: MessageSquare, keywords: 'discuss review feedback' },
   'document.saveTemplate': { label: 'Save as template…', icon: LayoutTemplate, keywords: 'template reuse' },
   'document.share': { label: 'Share with people…', icon: UserLock, keywords: 'share restrict access people private invite permissions', mcp: 'share_document' }, // TES-556
+  'document.lock': { label: 'Lock editing…', icon: LockKeyhole, keywords: 'lock freeze read-only protect editing only me who can edit', mcp: 'share_document' }, // TES-852
+  'document.unlock': { label: 'Unlock…', icon: LockKeyholeOpen, keywords: 'unlock editing open everyone edit', mcp: 'unshare_document' },
   'document.sharePreview': { label: 'Share preview…', icon: Share2, keywords: 'preview link share draft' },
   'document.export': { label: 'Export…', icon: FileArchive, keywords: 'download archive tar json' },
   'document.makePublic': { label: 'Make public…', icon: Globe, keywords: 'visibility public', mcp: 'run_document_actions' },
