@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Automations
@@ -173,7 +173,7 @@ A template is a ready automation that fits your content model: you pick the docu
 In the Studio: **From a template** in the Automations header, or **New automation**, then **From a template…**.
 
 1. Pick a template. One whose module is off says so.
-2. Fill in its fields. Each starts with this project's default: the type with the fields it needs, the first form, your email.
+2. Fill in its fields. Each starts with this project's default: the first form, your email, and the document type that fits the template (a type with the field it needs, then a type the template suggests, then the type with the most documents). When nothing tells the types apart, the type is empty and you pick one; a date or other field is filled only when its name says what it is (an end date for *Unpublish after a date*).
 3. The preview shows the steps, the validation and a test run on the newest document of the type. Nothing is saved or sent.
 4. **Create draft** saves it, and the builder opens. Its first version is noted *From the template "…"*.
 

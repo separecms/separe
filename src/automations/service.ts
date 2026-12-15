@@ -62,6 +62,12 @@ const incomingWaits = (def: AutomationDefinition | null | undefined) => (def?.st
 /** An agent credential (API token, MCP), not a person in a session. */
 const isAgent = (a: Access) => a.principal.kind !== 'user' || !!a.principal.agent
 
+/** TES-845: a retry's trigger summary names the run it retries and its first step; retryOf reads them back. */
+const retrySummary = (runId: string, stepId: string) => `retry of ${runId} from ${stepId}`
+function retryOf(summary: string | null | undefined): { runId: string; stepId: string } | null {
+  const m = /^retry of (\S+) from (\S+)$/.exec(summary ?? '')
+  return m ? { runId: m[1], stepId: m[2] } : null
+}
 const runNotFound = (runId: string) => new SepareError(404, 'not_found', `Run ${runId} not found`, { hint: 'list_automation_runs (GET …/automation-runs) lists the runs; old runs are removed after the run retention' })
 
 export class AutomationServiceImpl implements AutomationService {
@@ -754,7 +760,11 @@ export class AutomationServiceImpl implements AutomationService {
     const { project, access } = this.#ctx(ctx)
     const r = this.store.run(String(runId ?? ''))
     if (!r || r.projectId !== project.id) throw runNotFound(runId)
+    // TES-845: a retry starts with the steps before its step copied from the run it retries (their outputs, an if's
+    // decision): they did not run again, and the view marks them `kept` (they started before this run).
+    const retry = retryOf(r.triggerSummary)
     return this.#run(r, this.store.steps(r.id).map((s) => ({
+      ...(retry && s.startedAt && s.startedAt < r.startedAt ? { kept: true as const } : {}),
       stepId: s.stepId, type: s.type, status: s.status, attempt: s.attempt, input: s.input ?? undefined, output: s.output ?? undefined, error: s.error ? { code: s.error.code, message: s.error.message, ...(s.error.hint ? { hint: s.error.hint } : {}) } : null,
       ...(s.iteration ? { iteration: Number(s.iteration.split('.').pop()), iterationPath: s.iteration } : {}), ...(s.startedAt ? { startedAt: s.startedAt } : {}), ...(s.finishedAt ? { finishedAt: s.finishedAt } : {}),
       ...(s.durationMs !== null ? { durationMs: s.durationMs } : {}), ...(s.dryRun ? { dryRun: s.dryRun } : {}),
@@ -776,6 +786,7 @@ export class AutomationServiceImpl implements AutomationService {
     return {
       ...(estimates.length ? { aiEstimate: sumEstimates(estimates) } : {}),
       ...(r.dryRun && r.perform.length ? { perform: r.perform } : {}), ...(r.dryRun && r.state?.ai ? { ai: true } : {}), // TES-774: Test again
+      ...(retryOf(r.triggerSummary) ? { retryOf: retryOf(r.triggerSummary)! } : {}), // TES-845
       id: r.id, automationId: r.automationId, version: r.version, projectId: r.projectId, status: r.status, dryRun: r.dryRun,
       trigger: { type: r.triggerType as Run['trigger']['type'], summary: r.triggerSummary, ...(r.documentId ? { documentId: r.documentId } : {}) },
       scope: redact(r.scope), steps: steps.map((s) => ({ ...s, input: redact(s.input), output: redact(s.output) })) as StepRun[],
@@ -799,13 +810,17 @@ export class AutomationServiceImpl implements AutomationService {
     if (!from || !c.byId.has(from)) throw new SepareError(422, 'unknown_step', `Step ${from ?? '(none)'} is not in version ${version}`, { hint: `Steps: ${[...c.byId.keys()].join(', ')}` })
     if (old.depth >= limits.maxDepth) throw new SepareError(409, 'chain_depth_exceeded', 'This run came from an automation chain at the depth limit', { hint: 'Automations that trigger each other stop at the depth limit; break the loop (a trigger filter, or a flag the first run sets)' })
     const prev = old.state
-    const kept = Object.fromEntries(Object.entries(prev?.steps ?? {}).filter(([k]) => k !== from))
+    // TES-845: the steps that ran before `from` keep their outputs (an if's decision, a branch's earlier steps); the step
+    // and those that ran after it in the old run do not, so a retry from an earlier step shows no stale results.
+    const oldRows = new Map(this.store.steps(old.id).filter((s) => !s.iteration).map((s) => [s.stepId, s]))
+    const fromSeq = oldRows.get(from)?.seq ?? Infinity
+    const kept = Object.fromEntries(Object.entries(prev?.steps ?? {}).filter(([k]) => k !== from && (oldRows.get(k)?.seq ?? -1) < fromSeq))
     const now = new Date(this.engine.now()).toISOString()
     const id = `run_${randomBytes(10).toString('hex')}`
     this.store.insertRun({ id, projectId: project.id, automationId: row.id, version, dataset: old.dataset, status: 'queued', dryRun: false, triggerType: old.triggerType,
-      triggerSummary: `retry of ${old.id} from ${from}`, documentId: old.documentId, scope: old.scope, depth: old.depth, perform: [], dedupeKey: null, startedBy: access.author, startedAt: now,
+      triggerSummary: retrySummary(old.id, from), documentId: old.documentId, scope: old.scope, depth: old.depth, perform: [], dedupeKey: null, startedBy: access.author, startedAt: now,
       state: { frames: framesFor(c, from), steps: kept, vars: prev?.vars ?? {}, attempts: {}, seq: 0, executed: 0, activeMs: 0 }, error: null, waiting: null, dueAt: now })
-    this.store.copySteps(old.id, id, new Set(Object.keys(kept).filter((k) => this.store.step(old.id, k, '')?.status === 'succeeded')))
+    this.store.copySteps(old.id, id, new Set(Object.keys(kept).filter((k) => oldRows.get(k)?.status === 'succeeded')))
     const copied = this.store.steps(id)
     if (copied.length) { const st = this.store.run(id)!.state!; st.seq = Math.max(...copied.map((s) => s.seq)); this.store.saveRun(id, null, { state: st }) }
     this.#audit(access, project, 'automation.retried', row.id, { run: id, from: old.id, step: from })
