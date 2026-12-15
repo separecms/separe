@@ -4,6 +4,35 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.203.0] - 2026-12-15
+
+### Added
+- AI agent runs can be paused, resumed and taken over: the person who takes over gets the run's drafts, proposals and planned next steps (Studio, HTTP and MCP `update_ai_run`).
+- New agent › From a template opens a gallery of six ready agents (SEO reviewer, copy editor, translator, freshness reviewer, link checker, alt text writer), filled in for the project and checked with a dry run.
+- Agent suggestion rules name the custom agent they cover, and the server refuses a trust entry that an ask-first entry overrides.
+- Lock a document: everyone in the project keeps reading it, only the people you choose and project admins change it (**⋯ › Lock editing** in the editor, General access in Share, `share_document { generalAccess: "view" }` for agents).
+- Scheduled publishing of a restricted or locked document runs when the person who scheduled it may still edit it.
+- The Inbox is live: new tasks, mentions and approvals show in the Inbox, its counts and the bell without a reload (a per-person event stream, `GET …/inbox/events`).
+- Follow or unfollow a saved view from its menu; edit a proposed reference or image before you approve an agent's proposal.
+- Notification channels and rules travel in the project settings file (secrets only as `env:` references); SMS channels can send short links; organization and server rules pick projects by name.
+- Restricted documents stay restricted in knowledge entries, snapshots, copies to another server, releases, templates, comment reactions, agent runs and run logs.
+- Knowledge entries are private to anonymous readers of a public dataset, as the entry type says.
+- The page tree, tables, boards and galleries mark restricted and locked documents, as the lists do.
+
+### Changed
+- A retried automation run marks the steps it kept from the failed run, links back to it, and keeps the decision of an `if` or `switch` around the step it retries from.
+- Templates pick their document type from the fields it has, then the documents, and ask when nothing tells the types apart.
+- A list's search snippet runs under the title and badges and starts near the first match; the Tasks tab for what AI agents wait for is **AI proposals**.
+- Dashboards: page and database templates count toward the workspace purpose, the demo's "Content at a glance" has a curve, and the API card charts its requests.
+
+### Fixed
+- A two-factor policy of some roles gives someone who takes a covered role later (made an instance admin, a new organization or project role) the whole grace period, and the days left count the current day.
+- The screens that make agent credentials (Account › Connections, Connect an agent, an app's consent screen) say in place when two-factor authentication must come first, with Set up now.
+- The members export follows the Two-factor filter; the policy page reminds the people you tick; the 2FA chip is in the Status column.
+- The Inbox no longer sends a waiting reminder for every task that was already open when it started (after the upgrade to 0.202), and reminder emails give the date in the project's time zone instead of ISO text.
+
+[Detailed notes for 0.203.0](docs/releases/0.203.0.md)
+
 ## [0.202.0] - 2026-12-15
 
 ### Added
