@@ -31,7 +31,7 @@ import { CodeBlock, EmptyState, ErrorState, PageHeader } from '@/components/app/
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
 import { confirmDialog } from '@/components/app/confirm'
 import { InvitationStatusBadge } from '@/components/identity/badges'
-import { ResetLinkDialog, RoleItems, UserDetailPage, UserStatus, useUserActions } from './UserDetailPage'
+import { ResetLinkDialog, RoleItems, UserDetailPage, useUserActions } from './UserDetailPage'
 import { IdsFilter, OrganizationsCell, RoleCell, readIds, writeIds } from './UserFilters'
 import { useOrganizations } from '@/lib/organizations'
 import { toastError } from '@/lib/toast'
@@ -40,7 +40,7 @@ import { useProjectRoles } from '@/lib/queries'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { PersonCell } from '@/components/app/UserAvatar' // TES-824
 import { SearchField } from '@/components/app/SearchField'
-import { TwoFactorChip, TwoFactorFilter } from '@/components/identity/TwoFactorPolicyCard' // TES-835
+import { MemberStatusCell, TwoFactorFilter } from '@/components/identity/TwoFactorPolicyCard' // TES-835, TES-846
 
 const STATUSES = ['all', 'active', 'disabled', 'invited', 'admins']
 
@@ -91,9 +91,9 @@ function UsersList() {
       projectId: writeIds(projectIds) ?? undefined, organizationId: writeIds(orgIds) ?? undefined, twoFactor: tf, ...t.query } }) })
   const columns: Column<UserRow>[] = [
     { id: 'name', header: 'User', sortable: true, firstOrder: 'asc', primary: true, cell: (u) => (
-      <PersonCell name={u.name} email={u.email} you={u.id === me?.user.id} badges={u.twoFactor ? <ShieldCheck className={cn('size-3.5 shrink-0', TONE_TEXT.ok)} aria-label="Two-factor on" /> : undefined}
-        below={u.twoFactor ? undefined : <TwoFactorChip member={u} className="mt-1" />} />) },
-    { id: 'status', header: 'Status', sortable: true, firstOrder: 'asc', showFrom: 'sm', cell: (u) => <UserStatus status={u.status} /> },
+      <PersonCell name={u.name} email={u.email} you={u.id === me?.user.id} badges={u.twoFactor ? <ShieldCheck className={cn('size-3.5 shrink-0', TONE_TEXT.ok)} aria-label="Two-factor on" /> : undefined} />) },
+    // TES-846: the account's status and the two-factor exception ("2FA: 4 days left") side by side.
+    { id: 'status', header: 'Status', sortable: true, firstOrder: 'asc', showFrom: 'sm', cell: (u) => <MemberStatusCell member={u} /> },
     // TES-791: the highest role at a glance; its tooltip lists every role.
     { id: 'role', header: 'Role', showFrom: 'md', title: 'The highest role the person holds', cell: (u) => <RoleCell user={u} /> },
     { id: 'projects', header: 'Projects', sortable: true, align: 'right', showFrom: 'md', className: 'text-muted-foreground tabular-nums', cell: (u) => u.projectCount },

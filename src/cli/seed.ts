@@ -14,6 +14,7 @@ import type { FieldDef, MemberDef, SchemaDefinition } from '../schema/types.ts'
 import { renderPreview } from './seed-previews.ts'
 import { resolveAccess } from '../auth/permissions.ts'
 import type { Ctx } from '../content/service.ts'
+import type { Action } from '../content/types.ts'
 import { saveFormSettings } from '../forms/settings.ts' // 0.17
 import type { Structure } from '../structure/types.ts'
 import { structureService } from '../structure/service.ts'
@@ -1024,7 +1025,9 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   ])
   app.content.actions(ctx, [...topics.map(([slug]) => `topic-${slug}`), ...countries.map(([c]) => `country-${c.toLowerCase()}`)].map((id) => ({ actionType: 'publish' as const, id })))
 
-  app.content.actions(ctx, [
+  // TES-849: the blog's authors, categories and posts are created over the last weeks (relative to the seed), so the
+  // dashboard's "Content at a glance" has a sparkline and a change against the period before, not one bar on seed day.
+  app.content.actions(ctx, demoCreatedAt([
     { actionType: 'create', type: 'author', id: 'ada-lovelace', attributes: { name: 'Ada Lovelace', role: 'Editor', avatar: img(avatar), country: 'GB', bio: { en: 'Writes about engines and ideas.' }, seo: AUTHOR_SEO['ada-lovelace'] } },
     // The team as authors (the Team page's grid), each with a drawn portrait.
     ...DEMO_AUTHORS.map((a) => ({ actionType: 'create' as const, type: 'author', id: a.id, attributes: { name: a.name, role: a.role, avatar: pic(`face-${a.face}`), country: a.country, bio: a.bio, ...(AUTHOR_SEO[a.id] ? { seo: AUTHOR_SEO[a.id] } : {}) } })),
@@ -1105,7 +1108,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
         pages: [{ _key: 'contact', _type: 'seoSitePage', route: '/contact', title: { en: 'Contact us · Separe Demo' }, description: { en: 'Questions about the demo, a project or Separe itself? Send us a message and we answer within one working day.' } }],
       } } : {}),
     } },
-  ])
+  ]), { keepCreatedAt: true })
   app.content.actions(ctx, ['ada-lovelace', ...DEMO_AUTHORS.map((a) => a.id), 'news', 'guides', 'podcast', 'hello-world', 'connect-an-agent', 'type-for-long-articles', ...MEDIA_POSTS, ...NEWS_POSTS, 'home', 'about', 'team', ...DEMO_PAGES.map(([id]) => id), 'home-blog', 'siteSettings--main', 'siteSettings--blog']
     .map((id) => ({ actionType: 'publish' as const, id })))
   // TES-248: a managed redirect (Settings › Languages & URLs › Redirects); the pre-0.5 demo used a `redirect` document type for this.
@@ -1599,4 +1602,26 @@ export function seedInstructions(app: App, projectId: string, owner: User, opts:
     body: 'Start from a brief: the reader, the focus keyword and the one thing to remember. Use the focus keyword in the title, the first paragraph and the SEO description. Fill the SEO title (at most 60 characters) and the SEO description (120 to 158 characters).' })
   add({ level: 'agent', projectId, agentId: builtinAgent(app, projectId, 'assistant').id }, { slug: 'persona', title: 'Persona',
     body: 'You help the editors of the Demo site (its blog posts, pages and media). Answer briefly and in plain English. Follow the editorial handbook (search the knowledge base) for style, SEO fields and publishing rules, and cite its pages. Suggest changes as drafts; never invent facts, prices or dates.' })
+}
+
+/**
+ * TES-849: `_createdAt` of the demo blog's authors, categories and posts, spread over the weeks before the seed (fixed
+ * days, so the dashboard's curves have a shape): two authors in the period before the dashboard's 30 days and the rest
+ * in it, the categories in it, and the posts in the order of their publishing dates. Posts dated from the seed time (the
+ * news posts) keep it, as do the documents other parts of the seed create. Needs `keepCreatedAt`.
+ */
+const DEMO_AUTHOR_DAYS = [55, 45, 24, 17, 12, 8, 3], DEMO_CATEGORY_DAYS = [29, 18, 7], DEMO_POST_DAYS = [27, 26, 22, 19, 18, 14, 10, 9, 5, 2]
+export function demoCreatedAt(actions: Action[], now = Date.now()): Action[] {
+  const ago = (days: number) => new Date(now - days * 86_400_000 - 3 * 3_600_000).toISOString()
+  const posts = actions.filter((a): a is Extract<Action, { actionType: 'create' }> & { attributes: Record<string, unknown> } => a.actionType === 'create' && a.type === 'post' && !!a.attributes)
+    .filter((a) => typeof a.attributes.publishedAt === 'string' && Date.parse(a.attributes.publishedAt as string) < now - 86_400_000)
+    .sort((x, y) => String(x.attributes.publishedAt).localeCompare(String(y.attributes.publishedAt)))
+  const at = new Map(posts.map((a, i) => [a, ago(DEMO_POST_DAYS[Math.min(i, DEMO_POST_DAYS.length - 1)])]))
+  let author = 0, category = 0
+  return actions.map((a) => {
+    if (a.actionType !== 'create') return a
+    const days = a.type === 'author' ? DEMO_AUTHOR_DAYS[author++] : a.type === 'category' ? DEMO_CATEGORY_DAYS[category++] : undefined
+    const when = days !== undefined ? ago(days) : at.get(a as never)
+    return when ? { ...a, attributes: { ...a.attributes, _createdAt: when } } : a
+  })
 }

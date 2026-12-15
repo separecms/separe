@@ -10,7 +10,7 @@
 //   website    sites or a preview URL · a public type with a slug · the seo or geo plugin · the feeds or analytics
 //              module · webhooks (deploy hooks are webhooks)
 //   workspace  pages (a type in document mode) · a private default dataset · the notes or calendar module, or a shared
-//              board or timeline view
+//              board or timeline view · page or database templates (TES-849: template documents of the default dataset)
 //   knowledge  the knowledge module with at least one knowledge base (2)
 //   leads      the forms module with a form type (2)
 //
@@ -21,6 +21,7 @@ import { editorOptions } from '../editor/expand.ts'
 import { moduleEnabled } from '../modules.ts'
 import { readKnowledgeSettings } from '../knowledge/bases.ts'
 import { SavedViewStore, datasetScope } from '../views/store.ts'
+import { isTemplate } from '../content/templates.ts'
 
 export const PURPOSES = ['knowledge', 'workspace', 'website', 'leads'] as const
 export type Purpose = (typeof PURPOSES)[number]
@@ -47,6 +48,8 @@ export interface PurposeFacts {
   privateDataset: boolean
   /** Layouts of the shared saved views of the default dataset. */
   viewLayouts: string[]
+  /** TES-849: the default dataset holds a page or database template (a `_template` document). */
+  templates: boolean
   knowledgeBases: number
   formTypes: number
 }
@@ -68,9 +71,16 @@ export function purposeFacts(app: App, project: Project, dataset?: Dataset): Pur
     pages: types.some((t) => editorOptions(t)?.mode === 'document'),
     privateDataset: ds.visibility === 'private',
     viewLayouts: layouts,
+    templates: hasTemplate(app, ds),
     knowledgeBases: on('knowledge') ? readKnowledgeSettings((s as { knowledge?: unknown }).knowledge).bases.length : 0,
     formTypes: types.filter((t) => t.visibility === 'private' && (t as { form?: { enabled?: boolean } }).form?.enabled).length,
   }
+}
+
+/** TES-849: does the dataset hold a template? (The documents are in memory; it stops at the first.) */
+function hasTemplate(app: App, ds: Dataset): boolean {
+  try { for (const d of app.store.load(ds).values()) if (isTemplate(d)) return true } catch { /* an unreadable dataset has none */ }
+  return false
 }
 
 /** The purposes of a project from its facts (pure: tests call it with made-up facts). */
@@ -94,6 +104,7 @@ export function scorePurposes(f: PurposeFacts): ProjectPurposes {
   const work = ['notes', 'calendar'].filter(has)
   const boards = f.viewLayouts.filter((l) => l === 'board' || l === 'timeline')
   if (work.length || boards.length) add('workspace', work.length ? work.join(' and ') : `${boards[0]} views`)
+  if (f.templates) add('workspace', 'templates')
   if (has('knowledge') && f.knowledgeBases > 0) add('knowledge', 'knowledge bases', 2)
   if (has('forms') && f.formTypes > 0) add('leads', 'forms', 2)
   const applied = PURPOSES.filter((p) => points[p] >= PURPOSE_THRESHOLD)

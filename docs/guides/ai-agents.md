@@ -360,7 +360,9 @@ Your own view of it is the [Inbox](inbox.md) (**Inbox** in the sidebar): what wa
 
 ### The tabs
 
-The tabs are views of the queue. **All** comes first, then **AI review** ([AI review](#ai-review)): every open task in one table, with the [list header](studio/lists-and-views.md#the-list-header):
+The tabs are views of the queue. **All** comes first: every open task in one table, with the [list header](studio/lists-and-views.md#the-list-header). Then **AI proposals** ([AI proposals](#ai-proposals)) and one tab per kind of task.
+
+In **All**:
 
 - **Search** the title, the summary, who asked and the document.
 - **Filter** by kind, by who asked (**Requested by**), by the document's type, and by how long the task has waited (**Waiting**).
@@ -373,7 +375,7 @@ The other tabs, one per kind, have the list header too: a search over the rows o
 
 ### Decide several at once
 
-In **All**, **AI review** and **Agent drafts**, tick the tasks you may decide. The checkbox in the header (in **Agent drafts**, next to the count of drafts) selects all of them.
+In **All**, **AI proposals** and **Agent drafts**, tick the tasks you may decide. The checkbox in the header (in **Agent drafts**, next to the count of drafts) selects all of them.
 
 1. Click **Approve** or **Reject** in the bulk bar.
 2. Read the check. Before anything changes, the dialog lists each task with what will happen, such as *The draft is published*, or why it cannot be decided. Those are skipped.
@@ -397,11 +399,11 @@ The tabs per kind:
   - **Cancel schedule** (reject) cancels it.
   - To run it again, fix the document and move the schedule in the [calendar](calendar.md), or schedule it again from the document. The task closes when the schedule is pending again or cancelled.
 
-- **AI review** (kinds `ai_proposal`, `ai_call`, `tool_call` and `ai_instruction`): what AI agents wait for you to decide, in one list ([AI review](#ai-review)).
+- **AI proposals** (kinds `ai_proposal`, `ai_call`, `tool_call` and `ai_instruction`): what AI agents wait for you to decide, in one list ([AI proposals](#ai-proposals)).
 
-### AI review
+### AI proposals
 
-<a id="needs-you"></a>**Tasks › AI review** is the review inbox for AI work. Nothing in it happens until a person decides. It lists:
+<a id="needs-you"></a>**Tasks › AI proposals** is the review inbox for AI work. It is not a content type's [human review](ai-disclosure.md#require-a-persons-review) (`ai.requireHumanReview`): an agent's draft of such a type waits in **Agent drafts**. Nothing in it happens until a person decides. It lists:
 
 - **Proposals** (`ai_proposal`): a change an agent with autonomy `suggest` proposed for a document, or a schema change.
 - **Held calls** (`ai_call`): a call of a custom agent's run that waits for a person: the fixed floor, such as a delete, or the agent's **Ask a person first** list.

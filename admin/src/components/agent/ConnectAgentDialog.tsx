@@ -21,6 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { AGENT_CLIENTS, accessKeys, accountConnection, agentAccessApi, agentClientSetup, type AgentClientId } from '@/lib/agent' // TES-446; TES-713: the toolsets; TES-778: by client
 import { cn } from '@/lib/utils'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
+import { AgentCredentialsNotice } from '@/components/identity/TwoFactorPolicy' // TES-846
 
 export const AGENT_PERMISSIONS = ['content:read', 'content:write', 'assets:write']
 
@@ -150,6 +151,7 @@ export function ConnectAgentDialog({ children, projectId, byClient }: { children
               : 'Claude Code, Cursor, claude.ai or any MCP client signs in as you and reaches the projects you choose, in all your organizations.'}
           </DialogDescription>
         </DialogHeader>
+        <AgentCredentialsNotice what="New connections" />{/* TES-846: a policy asks for two-factor authentication first */}
         {/* TES-824: one picker by client; the welcome's dialog (byClient) leads with it, without the toolsets. */}
         <ConnectAgentClients projectId={pid} toolsets={!byClient} />
         <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 sm:flex-row sm:items-center" data-testid="connect-robot">

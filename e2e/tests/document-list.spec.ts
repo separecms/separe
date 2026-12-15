@@ -33,7 +33,8 @@ test('blog posts: view tabs, compact rows, the Covers gallery and the Reading li
   await search.fill('Plain words for expert readers')
   const found = list.locator('li[data-id="plain-words-for-experts"]')
   await expect(found.getByRole('link', { name: /^Plain words for expert readers/ })).toBeVisible()
-  await expect(found.getByTestId('search-snippet')).toContainText('Experts read faster when the text is plain')
+  // TES-849: the snippet starts near its first match (on SQLite "plain"; Postgres also marks "Experts", at the start).
+  await expect(found.getByTestId('search-snippet')).toContainText('when the text is plain')
   // A matched word is marked; Postgres also marks stemmed forms ("Experts" for "expert"), so not only the first mark.
   await expect(found.getByTestId('search-snippet').locator('mark').filter({ hasText: /^plain$/ })).toBeVisible()
   await search.fill('')

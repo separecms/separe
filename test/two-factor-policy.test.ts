@@ -284,3 +284,100 @@ test('recovery codes: a notice when 3 or fewer are left', async () => {
   assert.match(low.subject, /Only 3 recovery codes left/)
   assert.match(low.text, /Make new codes/)
 })
+
+// ---------------------------------------------------------------------------------------------------- TES-846
+
+/** Store a policy that started `days` ago (as if it had been on that long), straight in the level's settings. */
+function policySince(level: 'instance' | 'organization' | 'project', roles: string[] | null, graceDays: number, days: number, extra: Record<string, unknown> = {}) {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString()
+  const p = { roles, graceDays, since, updatedAt: since, updatedBy: null, ...extra }
+  if (level === 'instance') app.admin.settings.set(INSTANCE_KEY, p)
+  else if (level === 'organization') { const o = app.identity.orgs.get(oid)!; app.identity.orgs.update(oid, { settings: { ...o.settings, twoFactor: p } as never }) }
+  else app.admin.updateProject(pid, { settings: { twoFactor: p } as never })
+  twoFactorChanged(app)
+}
+const aged = (days: number) => {
+  const at = new Date(Date.now() - days * 86_400_000).toISOString()
+  app.admin.db.prepare('UPDATE memberships SET created_at = ?').run(at)
+  app.admin.db.prepare('UPDATE organization_members SET created_at = ?').run(at)
+  app.admin.db.prepare("UPDATE users SET created_at = ? WHERE email <> 'owner@sec.test'").run(at)
+}
+const sourceOf = (u: { id: string }, level: string) => { twoFactorChanged(app); return requirementFor(app, app.admin.userById(u.id)!).sources.find((s) => s.level === level) }
+const dayMs = 86_400_000
+
+test('TES-846: a role the policy covers, taken later, gets the whole grace period (not overdue at once)', async () => {
+  const late = await h.member('late@tf.test', 'viewer')
+  aged(60) // everyone joined 60 days ago; the policies below started 30 days ago with 14 days of grace
+  // The server: made an instance admin today.
+  policySince('instance', ['admin'], 14, 30)
+  assert.equal(requirementFor(app, app.admin.userById(late.user.id)!).required, false, 'not an instance admin yet')
+  app.admin.updateUser(late.user.id, { isInstanceAdmin: true })
+  let s = sourceOf(late.user, 'instance')!
+  assert.ok(Math.abs(Date.parse(s.deadline) - (Date.now() + 14 * dayMs)) < 60_000, `the deadline counts from becoming an admin: ${s.deadline}`)
+  const r = requirementFor(app, app.admin.userById(late.user.id)!)
+  assert.equal(r.state, 'grace')
+  assert.equal(r.daysLeft, 14, 'day one of 14 shows 14')
+  // The compliance view agrees.
+  const inst = await call('GET', '/v1/instance/two-factor')
+  assert.equal(inst.json.people.find((p: any) => p.email === 'late@tf.test').state, 'grace')
+  app.admin.updateUser(late.user.id, { isInstanceAdmin: false })
+  // A policy of everyone counts from the account, whatever the role: the old account is past it.
+  policySince('instance', null, 14, 30)
+  assert.equal(requirementFor(app, app.admin.userById(late.user.id)!).state, 'overdue')
+  assert.equal((await call('PATCH', '/v1/instance/two-factor', { body: { required: false } })).status, 200)
+
+  // The project: a viewer made editor today, under a policy of editors that started 30 days ago.
+  policySince('project', ['editor'], 7, 30)
+  assert.equal(requirementFor(app, app.admin.userById(late.user.id)!).required, false)
+  const role = await call('PATCH', `/v1/projects/${pid}/members/${late.user.id}`, { body: { role: 'editor' } })
+  assert.equal(role.status, 200, role.text)
+  s = sourceOf(late.user, 'project')!
+  assert.ok(Math.abs(Date.parse(s.deadline) - (Date.now() + 7 * dayMs)) < 60_000, `from the role change: ${s.deadline}`)
+  assert.equal(requirementFor(app, app.admin.userById(late.user.id)!).state, 'grace')
+  const proj = await call('GET', `/v1/projects/${pid}/two-factor`)
+  assert.equal(proj.json.people.find((p: any) => p.email === 'late@tf.test').state, 'grace')
+  // The same role again changes nothing; the editor who has had the role all along is overdue.
+  await call('PATCH', `/v1/projects/${pid}/members/${late.user.id}`, { body: { role: 'editor' } })
+  assert.equal(sourceOf(late.user, 'project')!.deadline, s.deadline)
+  assert.equal(requirementFor(app, app.admin.userById(editor.user.id)!).state, 'overdue')
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/two-factor`, { body: { required: false } })).status, 200)
+
+  // The organization: a member made developer today.
+  policySince('organization', ['developer'], 7, 30)
+  const orgRole = await call('PATCH', `/v1/organizations/${oid}/members/${late.user.id}`, { body: { role: 'developer' } })
+  assert.equal(orgRole.status, 200, orgRole.text)
+  s = sourceOf(late.user, 'organization')!
+  assert.ok(Math.abs(Date.parse(s.deadline) - (Date.now() + 7 * dayMs)) < 60_000, `from the role change: ${s.deadline}`)
+  assert.equal((await call('PATCH', `/v1/organizations/${oid}/two-factor`, { body: { required: false } })).status, 200)
+})
+
+test('TES-846: the members export follows the two-factor filter (admins only)', async () => {
+  const on = await call('GET', `/v1/projects/${pid}/members/export?format=json&twoFactor=on`)
+  assert.equal(on.status, 200, on.text)
+  assert.ok(on.json.members.length >= 1 && on.json.members.every((m: any) => m.twoFactor === true), 'the owner set it up')
+  const off = await call('GET', `/v1/projects/${pid}/members/export?format=json&twoFactor=off`)
+  assert.ok(off.json.members.some((m: any) => m.email === 'editor@tf.test') && off.json.members.every((m: any) => m.twoFactor === false))
+  assert.equal(on.json.count + off.json.count, (await call('GET', `/v1/projects/${pid}/members/export?format=json`)).json.count)
+  const csv = await call('GET', `/v1/projects/${pid}/members/export?format=csv&twoFactor=off`)
+  assert.equal(csv.status, 200)
+  assert.ok(!/owner@sec\.test/.test(csv.text) && /editor@tf\.test/.test(csv.text))
+  assert.equal((await call('GET', `/v1/projects/${pid}/members/export?twoFactor=maybe`)).status, 400)
+  const reader = await h.member('reader@tf.test', 'editor')
+  const denied = await call('GET', `/v1/projects/${pid}/members/export?twoFactor=off`, as(reader))
+  assert.equal(denied.status, 403, 'only project admins see who has two-factor authentication')
+  assert.equal(events('member.exported')[0].details.twoFactor, 'off')
+})
+
+test('TES-846: the demo policy starts its grace period again every third of it; a change through the API makes it ordinary', async () => {
+  policySince('project', ['editor'], 90, 400, { demo: true })
+  const r = requirementFor(app, app.admin.userById(editor.user.id)!)
+  assert.equal(r.state, 'grace', '400 days after the seed the demo still waits')
+  assert.ok(r.daysLeft! > 60 && r.daysLeft! <= 90, String(r.daysLeft))
+  const view = await call('GET', `/v1/projects/${pid}/two-factor`)
+  assert.equal(view.json.policy.demo, true)
+  const saved = await call('PATCH', `/v1/projects/${pid}/two-factor`, { body: { graceDays: 30 } })
+  assert.equal(saved.status, 200, saved.text)
+  assert.equal(saved.json.policy.demo, undefined, 'an ordinary policy now')
+  assert.equal((app.project(pid).settings as any).twoFactor.demo, undefined)
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/two-factor`, { body: { required: false } })).status, 200)
+})

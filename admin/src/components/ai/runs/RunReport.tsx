@@ -1,6 +1,6 @@
 // TES-772: the short report of an AI run at the top of its page, from the server (GET …/ai/runs/:id report; no model
 // call): how it ended in one line, then what it changed (the documents, linked), what waits for you (proposals and held
-// calls, decided in Tasks › AI review and listed in the Inbox's Needs you; delegated runs still working) and what failed (a click on a failed step scrolls to it in the
+// calls, decided in Tasks › AI proposals and listed in the Inbox's Needs you; delegated runs still working) and what failed (a click on a failed step scrolls to it in the
 // timeline; a call the assistant held in a chat links back to that conversation, TES-839). While the run works, the live bar beside it says what it is doing, for how long and at what cost, and
 // holds its controls (open Needs you, open the delegated run it waits for, pause, resume, take over, cancel) in one place.
 import { useEffect, useState, type ReactNode } from 'react'
@@ -68,7 +68,7 @@ export function RunReportCard({ d, ...controls }: { d: RunDetail } & RunControls
   const takenOver = r.status === 'cancelled' && r.error?.code === 'ai_run_taken_over'
   const o = paused ? { title: 'Paused', icon: CirclePause, cls: TONE_TEXT.muted, box: '' }
     : takenOver ? { title: 'Taken over', icon: HandHelping, cls: TONE_TEXT.muted, box: '' } : OUTCOME[report.outcome] ?? OUTCOME.nothing
-  const tasks = `${p.to('tasks')}?tab=review` // where a proposal or a held call is decided (Tasks › AI review)
+  const tasks = `${p.to('tasks')}?tab=review` // where a proposal or a held call is decided (Tasks › AI proposals)
   const scrollTo = (seq: string) => {
     const el = document.getElementById(`run-step-${r.id}-${seq}`)
     if (!el) return

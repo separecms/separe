@@ -54,7 +54,7 @@ import { Dashboards } from '../src/dashboards/service.ts' // TES-518
 import { profiles } from '../src/profiles/service.ts' // TES-569
 import { welcomeState } from '../src/setup/welcome.ts' // TES-778
 import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per file
-import { peopleOf, projectPolicy, requirementFor } from '../src/auth/two-factor-policy.ts' // TES-835
+import { demoSince, peopleOf, projectPolicy, requirementFor } from '../src/auth/two-factor-policy.ts' // TES-835, TES-846
 import { DEMO_TWO_FACTOR_ROLES } from '../src/cli/seed/two-factor.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-demo-showcase-'))
@@ -235,7 +235,15 @@ test('TES-835: the project requires two-factor authentication of its admins, wit
   assert.ok(admins.length >= 1)
   for (const email of [DEMO_ADMIN.email, ...DEMO_LOGINS.map((p) => p.email)]) {
     const r = requirementFor(app, app.admin.userByEmail(email)!)
-    if (admins.includes(email)) { assert.equal(r.state, 'grace', email); assert.ok(r.daysLeft! >= 89, email) } else assert.ok(r.state === 'not_required' || r.state === 'on', `${email}: ${r.state}`)
+    if (admins.includes(email)) { assert.equal(r.state, 'grace', email); assert.equal(r.daysLeft, 90, `${email}: day one of 90 shows 90 (TES-846)`) } else assert.ok(r.state === 'not_required' || r.state === 'on', `${email}: ${r.state}`)
+  }
+  // TES-846: the demo's policy starts again every 30 days, so its deadline stays 60 to 90 days away however long it runs.
+  assert.equal(policy.demo, true)
+  const stored = (app.project(pid).settings as unknown as { twoFactor: { since: string } }).twoFactor.since
+  for (const days of [0, 29, 30, 45, 89, 90, 400]) {
+    const since = Date.parse(demoSince(stored, 90, Date.parse(stored) + days * 86_400_000))
+    const left = (since + 90 * 86_400_000 - (Date.parse(stored) + days * 86_400_000)) / 86_400_000
+    assert.ok(left > 60 && left <= 90, `${days} days after the seed: ${left} days left`)
   }
   // The compliance view: the admins without it, and the policy in the activity log.
   const view = peopleOf(app, 'project', pid, policy)
@@ -994,9 +1002,14 @@ test('TES-725: the project dashboard is arranged: Overview (Today, Blog) and Sit
   assert.equal(calendar.data.view.kind, 'calendar')
   assert.match((await svc.data(place, 'text', item('note').settings) as { data: { text: string } }).data.text, /This week/)
   // TES-817: the purpose widgets read the demo: posts, authors and categories at a glance, the knowledge bases.
-  const stats = await svc.data(place, 'content-stats', item('stats').settings) as { data: { types: { type: string; total: number }[] } }
+  const stats = await svc.data(place, 'content-stats', item('stats').settings) as { data: { types: { type: string; total: number; created: number; series: number[]; change: number | null }[] } }
   assert.deepEqual(stats.data.types.map((t) => t.type), ['post', 'author', 'category'])
   assert.ok(stats.data.types[0].total >= 5)
+  // TES-849: the blog was written over the last weeks (seed.ts demoCreatedAt), so the posts' sparkline is not one bar,
+  // and authors created in the period before give the tile a change.
+  const [postStats, authorStats] = stats.data.types
+  assert.ok(postStats.series.filter((n) => n > 0).length >= 4, `posts over the period: ${postStats.series}`)
+  assert.ok(authorStats.created < authorStats.total && authorStats.change! > 0, 'some authors are older than the period: a change against it')
   const kb = await svc.data(place, 'knowledge', {}) as { data: { bases: unknown[] } }
   assert.ok(kb.data.bases.length >= 1, 'the demo has a knowledge base')
   // TES-817: the demo project's purpose is a website (sites, public posts with a slug, the SEO plugins, webhooks).

@@ -1,4 +1,4 @@
-// TES-771: the review inbox, Tasks › AI review (desktop). The model is a tiny OpenAI-compatible mock in the test process,
+// TES-771: the review inbox, Tasks › AI proposals (desktop). The model is a tiny OpenAI-compatible mock in the test process,
 // so the spec starts its own throwaway server with the AI and agents modules on. An agent with autonomy suggest proposes
 // changes to two posts in one run; the inbox groups them under the run, shows the field diff (text and a reference as a
 // chip with the person's name), and the keyboard moves the focus. The first proposal is applied in part (one field

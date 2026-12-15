@@ -31,6 +31,7 @@ import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
 import { useStepUpRetry } from '@/components/identity/StepUp' // TES-596 (review)
 import { ClientLine } from '@/components/client-details/ClientSummary' // TES-700
+import { AgentCredentialsNotice, useAgentCredentialsBlocked } from '@/components/identity/TwoFactorPolicy' // TES-846
 
 /** Permissions that change what is live or how the project is run: shown in amber (the ones the choosers mark with a word). */
 /** Plain names of the common "ask first" entries of an agent policy (src/mcp/policy.ts); others show as they are. */
@@ -43,6 +44,7 @@ export function AgentAccessSection() {
   const q = useQuery({ queryKey: accessKeys.all, queryFn: agentAccessApi.get })
   const [dialog, setDialog] = useState<{ mode: 'create'; samePerms?: boolean } | { mode: 'edit'; token: PersonalToken } | null>(null)
   const [params, setParams] = useSearchParams()
+  const blocked = !!useAgentCredentialsBlocked() // TES-846: no create dialog while two-factor authentication is required first
   useEffect(() => {
     if (params.get('agent-token') !== 'new') return
     setDialog({ mode: 'create', samePerms: params.get('role') === 'same' })
@@ -50,11 +52,12 @@ export function AgentAccessSection() {
   }, [params])
   return (
     <div className="space-y-6" id="agent-access">
+      <AgentCredentialsNotice />{/* TES-846: a policy asks for two-factor authentication before new tokens and connections */}
       <ConnectCard />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : !q.data ? <div className="space-y-2" aria-busy="true" aria-label="Loading agent access"><Skeleton className="h-24 rounded-xl" /><Skeleton className="h-24 rounded-xl" /></div>
         : <AccessLists data={q.data} onEdit={(token) => setDialog({ mode: 'edit', token })} onCreate={() => setDialog({ mode: 'create' })} />}
-      {dialog && q.data && <TokenDialog data={q.data} state={dialog} onClose={() => setDialog(null)} />}
+      {dialog && q.data && !(blocked && dialog.mode === 'create') && <TokenDialog data={q.data} state={dialog} onClose={() => setDialog(null)} />}
     </div>
   )
 }
@@ -102,6 +105,7 @@ function OrgLines({ token }: { token: PersonalToken }) {
 
 function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t: PersonalToken) => void; onCreate: () => void }) {
   const qc = useQueryClient()
+  const blocked = !!useAgentCredentialsBlocked() // TES-846
   const pats = data.tokens.filter((t) => t.kind === 'pat')
   const byPersonal = new Map(data.tokens.filter((t) => t.kind === 'oauth').map((t) => [t.id, t]))
   const refresh = () => qc.invalidateQueries({ queryKey: accessKeys.all })
@@ -164,7 +168,7 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
         )}
       </Section>
       <Section title="Personal agent tokens" description="A secret for agents that cannot sign in with OAuth. It acts as you, like a connected app. For CI and shared bots use a project token instead (project Settings › API › Tokens, the kind “Agent or robot”)."
-        actions={<Button size="sm" variant="outline" onClick={onCreate}><Plus />New agent token</Button>}>
+        actions={<Button size="sm" variant="outline" onClick={onCreate} disabled={blocked} title={blocked ? 'Set up two-factor authentication first (above)' : undefined} data-testid="agent-token-new"><Plus />New agent token</Button>}>
         {!pats.length ? (
           <EmptyState icon={KeyRound} variant="card" title="No agent tokens">
             Most agents connect with OAuth above. Create a token only when a client cannot. Tokens work only on <code className="font-mono text-xs">{data.mcpUrl}</code>.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Access control: custom roles, members and invitations
@@ -322,7 +322,7 @@ Over HTTP the member list has `profilePublic` per member, and `profile=public` o
 Project admins see who has two-factor authentication:
 
 - The filter **Two-factor: any / on / off** next to the role filter. It is kept in the address (`?twoFactor=off`).
-- A chip on a member whom a policy requires to set it up: **2FA required, 12 days left**, or **2FA off, overdue** after the deadline.
+- A chip on a member whom a policy requires to set it up: **2FA: 12 days left**, or **2FA off, overdue** after the deadline.
 - Above the table, **Two-factor authentication** requires it of every member or of some roles, with the days to set it up. Its count of the people without it links to the table filtered to them. Save shows who it affects first ([Two-factor authentication required by policy](accounts.md#two-factor-authentication-required-by-policy)).
 
 ## A member's page
@@ -358,7 +358,7 @@ See [Members](../../reference/http-api/projects.md#members).
 **Settings › Members › Export** downloads the member list as a file:
 
 - **CSV for a spreadsheet** or **JSON**.
-- With a role or profile filter on, only the members that match it.
+- With a role, profile or two-factor filter on, only the members that match it.
 - Tick people first and the bar above the table has its own **Export** for the selected ones.
 
 Each member has the id, the display name and its parts (first name, middle name, last name, nickname, the display choice), email, role, status, the date they joined, the last sign-in and two-factor. With the profiles module on, the profile follows: the name on the profile, title, pronouns, bio, links, the phone number, whether it is public, the slug, and the custom fields.

@@ -50,7 +50,7 @@ export interface OrgUsage {
   limitedTo?: string[]
 }
 export interface OrgDetail { organization: Organization; role: OrgRole | null; usage?: OrgUsageValues }
-export interface OrgMember { userId: string; email: string; name: string; role: OrgRole
+export interface OrgMember { userId: string; email: string; name: string; role: OrgRole; status?: string
   /** TES-835: administrators only. */ twoFactor?: boolean; twoFactorRequired?: { state: import('./two-factor').TwoFactorState; deadline: string | null } }
 export interface OrgInvitation { id: string; email: string; role: OrgRole; status?: string; createdAt?: string; expiresAt?: string }
 export interface OrgProject { id: string; name: string; createdAt?: string; archivedAt?: string | null; organizationId?: string; role?: string | null; settings?: { defaultDataset?: string } }

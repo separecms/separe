@@ -197,7 +197,9 @@ export class OrganizationStore {
     return Number((this.#get("SELECT COUNT(*) AS n FROM organization_members WHERE organization_id = ? AND role = 'administrator'", organizationId) as Row).n)
   }
   setMember(organizationId: string, userId: string, role: OrganizationRole) {
-    this.#run('INSERT INTO organization_members (organization_id,user_id,role,created_at) VALUES (?,?,?,?) ON CONFLICT (organization_id,user_id) DO UPDATE SET role = excluded.role',
+    // TES-846: role_since, when the role changes (a two-factor policy of some roles counts from then).
+    this.#run(`INSERT INTO organization_members (organization_id,user_id,role,created_at) VALUES (?,?,?,?) ON CONFLICT (organization_id,user_id) DO UPDATE SET role = excluded.role,
+      role_since = CASE WHEN organization_members.role <> excluded.role THEN excluded.created_at ELSE organization_members.role_since END`,
       organizationId, userId, role, nowIso())
   }
   /** Remove a member and their memberships in the organization's projects; returns how many project memberships went. */

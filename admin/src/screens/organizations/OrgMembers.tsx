@@ -26,7 +26,7 @@ import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
 import { PersonCell } from '@/components/app/UserAvatar' // TES-824
-import { TwoFactorChip, TwoFactorFilter, useTwoFactorFilter } from '@/components/identity/TwoFactorPolicyCard' // TES-835
+import { MemberStatusCell, TwoFactorChip, TwoFactorFilter, useTwoFactorFilter } from '@/components/identity/TwoFactorPolicyCard' // TES-835, TES-846
 import { OrgInviteDialog, SetRoleInProjects } from './OrgBulk' // feat/org-roles
 
 const LAST_ADMIN_TITLE = 'An organization needs at least one administrator'
@@ -125,9 +125,11 @@ export function OrgMembers() {
             { id: 'member', header: 'Member', cell: (m) => (
               <PersonCell name={m.name} email={m.email} you={m.userId === me?.user.id}
                 badges={<>{m.role === 'administrator' && admins === 1 && <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal" title="The only administrator: make someone else an administrator before changing this role">Last administrator</Badge>}</>}
-                below={<><TwoFactorChip member={m} className="mt-1" />{phone && <div className="mt-2">{role(m, 'w-40')}</div>}</>} />
+                below={phone ? <><TwoFactorChip member={m} className="mt-1" /><div className="mt-2">{role(m, 'w-40')}</div></> : undefined} />
             ) },
             ...(phone ? [] : [{ id: 'role', header: 'Role', width: '11rem', cell: (m) => role(m, 'w-36') } satisfies Column<OrgMember>]),
+            // TES-846: the account's status and the two-factor exception ("2FA: 4 days left"), as in the other members lists.
+            ...(phone || !canManage ? [] : [{ id: 'status', header: 'Status', width: '14rem', cell: (m) => <MemberStatusCell member={m} /> } satisfies Column<OrgMember>]),
             { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (m) => canManage && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${m.name || m.email}`} disabled={busy === m.userId}>{busy === m.userId ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}</Button></DropdownMenuTrigger>

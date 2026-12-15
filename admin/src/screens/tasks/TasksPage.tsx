@@ -2,9 +2,10 @@
 // reject = discard), tool calls an agent's policy holds for approval (approve = run it as the agent), and approval steps
 // of automations (the automations module), and (TES-528) failed single-document schedules. /tasks/:taskId opens a linked
 // automation task. TES-551 (M2): AI agents, the held calls and proposals of custom agents' runs (the agents module).
-// TES-771: that tab is AI review, the review inbox (components/tasks/ReviewInbox): AI proposals, held calls, agents'
-// requests and proposed instructions in one list; ?tab=agents (its old name) still opens it. TES-771: the tab is
-// "AI review": Needs you is the person's Inbox (screens/inbox), linked from the header.
+// TES-771: that tab is the review inbox (components/tasks/ReviewInbox): AI proposals, held calls, agents'
+// requests and proposed instructions in one list; ?tab=agents (its old name) still opens it. TES-849: the tab is
+// "AI proposals", a noun like the other tabs (Agent drafts, Requests), and not the name of the content types' AI review
+// gate (ai.requireHumanReview, whose drafts are Agent drafts). Needs you is the person's Inbox (screens/inbox).
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { BookOpen, Inbox, ListChecks } from 'lucide-react'
@@ -47,7 +48,7 @@ export function TasksPage() {
   return (
     <Page data-testid="tasks-page" outerClassName="[scrollbar-gutter:stable]">
       <PageHeader title="Tasks"
-        description="Everything that waits for a person: what AI agents propose and ask for (AI review), drafts written by AI agents, agent tool calls that need approval, approval steps of automations, and schedules that failed."
+        description="Everything that waits for a person: what AI agents propose and ask for (AI proposals), drafts written by AI agents, agent tool calls that need approval, approval steps of automations, and schedules that failed."
         actions={<>
           <Button variant="outline" size="sm" asChild><Link to={p.to('inbox')} data-testid="tasks-open-inbox"><Inbox />Inbox</Link></Button>
           <Button variant="ghost" size="sm" asChild><Link to={`${p.to('help')}/${docSlug('guides/ai-agents.md')}#tasks`}><BookOpen />Guide</Link></Button>
@@ -56,7 +57,7 @@ export function TasksPage() {
       <PageTabs label="Views" testId="tasks-views" testIdPrefix="tasks-tab-" value={tab} onChange={(v) => setParams(v === 'all' ? {} : { tab: v }, { replace: true })}
         tabs={[
           { id: 'all', label: 'All', count: counts.data?.tasks.length },
-          { id: 'review', label: 'AI review', count: reviewCount },
+          { id: 'review', label: 'AI proposals', count: reviewCount },
           { id: 'drafts', label: 'Agent drafts', count: count('draft_review') },
           { id: 'requests', label: 'Requests', count: count('tool_call') },
           ...(automationsOn ? [{ id: 'automations' as const, label: 'Automations', count: count('automation_step') }] : []),

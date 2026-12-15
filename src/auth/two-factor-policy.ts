@@ -9,8 +9,11 @@
 // (administrator, developer, member), a project role (a built-in name, or a custom role's id).
 //
 // The strictest wins: a person is required to use two-factor authentication when any policy covers them, and their
-// deadline is the earliest one. A policy's grace period starts when it is turned on or its roles change (`since`), or
-// when the person joined that level, whichever is later. Before the deadline the Studio prompts ("Remind me tomorrow"
+// deadline is the earliest one. A policy's grace period starts when it first applies to the person: when it is turned
+// on or its roles change (`since`), or when the person joined that level, whichever is later; for a policy of some
+// roles (TES-846), when the person's role there last changed if that is later still (made an instance admin, given an
+// organization or project role the policy covers). The demo seed's policy (`demo: true`, never written by the API)
+// starts its grace period again every third of it, so the demo's people are always in it. Before the deadline the Studio prompts ("Remind me tomorrow"
 // snoozes the prompt for a day, never past the deadline) and shows a banner; after it, a session of that person opens
 // nothing but the setup and signing out (twoFactorGate, in src/server/http.ts). A person who must have it and does
 // not cannot create personal agent tokens or connect apps (assertAgentCredentialsAllowed); existing ones keep working.
@@ -31,7 +34,11 @@ const DAY_MS = 86_400_000
 const CACHE_MS = 30_000
 
 export type PolicyLevel = 'instance' | 'organization' | 'project'
-export interface StoredPolicy { roles: string[] | null; graceDays: number; since: string; updatedAt: string; updatedBy: string | null }
+export interface StoredPolicy {
+  roles: string[] | null; graceDays: number; since: string; updatedAt: string; updatedBy: string | null
+  /** TES-846: the demo seed's policy (only the seed writes it; any change through the API drops it). */
+  demo?: true
+}
 /** A policy that covers a person, with that person's deadline under it. */
 export interface PolicySource { level: PolicyLevel; id: string | null; name: string; roles: string[] | null; graceDays: number; deadline: string }
 export type RequirementState = 'not_required' | 'on' | 'grace' | 'overdue'
@@ -43,7 +50,7 @@ export interface Requirement {
   state: RequirementState
   /** The earliest deadline of the policies that cover the person (null when none does). */
   deadline: string | null
-  /** Whole days left before the deadline (0 on its last day); null outside the grace period. */
+  /** Days left before the deadline, a started day counting as one (1 on its last day); null outside the grace period. */
   daysLeft: number | null
   sources: PolicySource[]
 }
@@ -56,7 +63,17 @@ export function readPolicy(v: unknown): StoredPolicy | null {
   const roles = v.roles === null || v.roles === undefined ? null : Array.isArray(v.roles) ? v.roles.filter((r): r is string => typeof r === 'string') : null
   const graceDays = typeof v.graceDays === 'number' && Number.isFinite(v.graceDays) ? Math.max(0, Math.min(GRACE_MAX_DAYS, Math.floor(v.graceDays))) : GRACE_DEFAULT_DAYS
   if (typeof v.since !== 'string') return null
-  return { roles: roles && roles.length ? roles : null, graceDays, since: v.since, updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : v.since, updatedBy: typeof v.updatedBy === 'string' ? v.updatedBy : null }
+  const demo = v.demo === true
+  return { roles: roles && roles.length ? roles : null, graceDays, since: demo ? demoSince(v.since, graceDays) : v.since, updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : v.since,
+    updatedBy: typeof v.updatedBy === 'string' ? v.updatedBy : null, ...(demo ? { demo: true as const } : {}) }
+}
+/**
+ * TES-846: the demo policy's start: the stored one moved on by whole thirds of the grace period, so its deadline stays
+ * two to three thirds of the grace period away however long the demo runs (90 days: 60 to 90 days left).
+ */
+export function demoSince(since: string, graceDays: number, now = Date.now()): string {
+  const start = Date.parse(since), step = Math.max(1, Math.floor(graceDays / 3)) * DAY_MS
+  return !Number.isFinite(start) || now <= start ? since : new Date(start + Math.floor((now - start) / step) * step).toISOString()
 }
 const parse = (s: string): Record<string, unknown> => { try { const v = JSON.parse(s); return isObj(v) ? v : {} } catch { return {} } }
 
@@ -91,6 +108,13 @@ function anyPolicy(app: App): boolean {
 
 const later = (a: string, b: string) => (Date.parse(a) >= Date.parse(b) ? a : b)
 const deadlineOf = (p: StoredPolicy, joinedAt: string) => new Date(Date.parse(later(p.since, joinedAt)) + p.graceDays * DAY_MS).toISOString()
+/**
+ * TES-846: when a policy starts to apply to a person, apart from its own start: when they joined the level, or for a
+ * policy of some roles, when their role there started (a later role change can bring them under it).
+ */
+const coveredFrom = (p: StoredPolicy, joinedAt: string, roleSince: string | null | undefined) => (p.roles && roleSince ? later(roleSince, joinedAt) : joinedAt)
+/** Days left before a deadline `left` ms away: a started day counts (day one of 90 shows 90, the last day 1). */
+export const daysLeftOf = (left: number) => Math.max(0, Math.ceil(left / DAY_MS))
 
 /** Does a policy of `level` cover a person with this role there? */
 export function covers(level: PolicyLevel, p: StoredPolicy, who: { isInstanceAdmin?: boolean; role?: string | null; roleId?: string | null }): boolean {
@@ -105,15 +129,18 @@ export function covers(level: PolicyLevel, p: StoredPolicy, who: { isInstanceAdm
 function sourcesFor(app: App, user: Pick<User, 'id' | 'isInstanceAdmin' | 'createdAt'>): PolicySource[] {
   const out: PolicySource[] = []
   const inst = instancePolicy(app)
-  if (inst && covers('instance', inst, user)) out.push({ level: 'instance', id: null, name: 'This server', roles: inst.roles, graceDays: inst.graceDays, deadline: deadlineOf(inst, user.createdAt) })
   const store = app.identity.store
+  if (inst && covers('instance', inst, user)) {
+    const start = coveredFrom(inst, user.createdAt, inst.roles ? store.twoFactorAdminSince(user.id) : null)
+    out.push({ level: 'instance', id: null, name: 'This server', roles: inst.roles, graceDays: inst.graceDays, deadline: deadlineOf(inst, start) })
+  }
   for (const o of store.twoFactorOrgMemberships(user.id)) {
     const p = readPolicy(parse(o.settings).twoFactor)
-    if (p && covers('organization', p, { role: o.role })) out.push({ level: 'organization', id: o.id, name: o.name, roles: p.roles, graceDays: p.graceDays, deadline: deadlineOf(p, o.joinedAt) })
+    if (p && covers('organization', p, { role: o.role })) out.push({ level: 'organization', id: o.id, name: o.name, roles: p.roles, graceDays: p.graceDays, deadline: deadlineOf(p, coveredFrom(p, o.joinedAt, o.roleSince)) })
   }
   for (const pr of store.twoFactorProjectMemberships(user.id)) {
     const p = readPolicy(parse(pr.settings).twoFactor)
-    if (p && covers('project', p, { role: pr.role, roleId: pr.roleId })) out.push({ level: 'project', id: pr.id, name: pr.name, roles: p.roles, graceDays: p.graceDays, deadline: deadlineOf(p, pr.joinedAt) })
+    if (p && covers('project', p, { role: pr.role, roleId: pr.roleId })) out.push({ level: 'project', id: pr.id, name: pr.name, roles: p.roles, graceDays: p.graceDays, deadline: deadlineOf(p, coveredFrom(p, pr.joinedAt, pr.roleSince)) })
   }
   return out.sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline))
 }
@@ -133,7 +160,7 @@ export function requirementFor(app: App, user: Pick<User, 'id' | 'isInstanceAdmi
   const deadline = sources[0].deadline
   const left = Date.parse(deadline) - now
   const state: RequirementState = enabled ? 'on' : left <= 0 ? 'overdue' : 'grace'
-  return { required: true, enabled, state, deadline, daysLeft: state === 'grace' ? Math.floor(left / DAY_MS) : null, sources }
+  return { required: true, enabled, state, deadline, daysLeft: state === 'grace' ? daysLeftOf(left) : null, sources }
 }
 
 /** The answer of GET /v1/auth/me and GET /v1/auth/two-factor: the requirement and whether to show the prompt now. */
@@ -216,7 +243,7 @@ export function peopleOf(app: App, level: PolicyLevel, id: string | null, policy
   const now = Date.now()
   const people = rows.map((r): PersonView => {
     const covered = !!policy && covers(level, policy, r)
-    const deadline = covered ? deadlineOf(policy!, level === 'instance' ? r.createdAt : r.joinedAt) : null
+    const deadline = covered ? deadlineOf(policy!, coveredFrom(policy!, level === 'instance' ? r.createdAt : r.joinedAt, r.roleSince)) : null
     const state: RequirementState = r.twoFactor ? 'on' : !covered ? 'not_required' : Date.parse(deadline!) <= now ? 'overdue' : 'grace'
     return { id: r.id, email: r.email, name: r.name, role: level === 'instance' ? (r.isInstanceAdmin ? 'admin' : null) : r.role, roleId: r.roleId, twoFactor: r.twoFactor, covered, deadline, state,
       snoozedUntil: r.snoozedUntil, remindedAt: r.remindedAt }
@@ -290,4 +317,4 @@ export function storePolicy(app: App, level: PolicyLevel, id: string | null, pol
 }
 
 /** A policy as the API shows it. */
-export const policyOut = (p: StoredPolicy | null) => (p ? { required: true, roles: p.roles, graceDays: p.graceDays, since: p.since, updatedAt: p.updatedAt, updatedBy: p.updatedBy } : { required: false, roles: null, graceDays: GRACE_DEFAULT_DAYS, since: null, updatedAt: null, updatedBy: null })
+export const policyOut = (p: StoredPolicy | null) => (p ? { required: true, roles: p.roles, graceDays: p.graceDays, since: p.since, updatedAt: p.updatedAt, updatedBy: p.updatedBy, ...(p.demo ? { demo: true } : {}) } : { required: false, roles: null, graceDays: GRACE_DEFAULT_DAYS, since: null, updatedAt: null, updatedBy: null })

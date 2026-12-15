@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Accounts and sign-in
@@ -152,7 +152,15 @@ When several policies cover a person, the strictest wins: the earliest deadline 
 
 ### The grace period
 
-Each policy has **days to set it up** (0 to 90, 7 by default). The days count from when the policy was turned on, or from when the person joined, whichever is later. Changing the roles starts them again.
+Each policy has **days to set it up** (0 to 90, 7 by default). The days count from the latest of these:
+
+- when the policy was turned on;
+- when the person joined (for the server: when the account was made);
+- for a policy of some roles: when the person got their role (for the server: when they became an instance admin).
+
+So someone promoted into a covered role gets the whole grace period; a policy of everyone does not start again on a role change. Changing the policy's roles starts the days again for everyone.
+
+The days left count the day you are in: on day one of 90 there are 90 days left.
 
 While the days run:
 
@@ -168,10 +176,13 @@ An instance admin who resets someone's 2FA under a policy sends them through the
 
 A person whom a policy covers and who has no 2FA cannot create personal agent tokens or connect apps (`403 two_factor_required`). Tokens and connections they already have keep working.
 
+The Studio says so where agent credentials are made: **Account › Connections** (with **New agent token** off), the **Connect an agent** dialog and the consent screen of an app that asks for access. Each shows who requires it and **Set up now**; after the setup the screen works as usual.
+
 ### Who has it: the compliance view
 
-- Each policy page counts the people with and without 2FA and lists those without it. **Send a reminder** emails one person; **Remind everyone** emails all of them. Each person gets at most one reminder a day.
-- The members lists (**Server admin › Users**, **Organization settings › Members**, **Project settings › Members**) have the filter **Two-factor: on / off**, kept in the address. A chip shows who must set it up and the days left.
+- Each policy page counts the people with and without 2FA and lists those without it. Tick people and choose **Remind N people**, or **Remind everyone**; a person's **⋯** menu has **Send a reminder** for one. Each person gets at most one reminder a day.
+- The members lists (**Server admin › Users**, **Organization settings › Members**, **Project settings › Members**) have the filter **Two-factor: on / off**, kept in the address. A chip in the **Status** column shows who must set it up and the days left.
+- **Export** on **Project settings › Members** follows the filters, the two-factor one included (`twoFactor=on|off` on the [export route](../../reference/http-api/projects.md)).
 - The activity log records each policy change (`auth.2fa.policy_updated`, with the number of people affected) and each batch of reminders (`auth.2fa.reminders_sent`).
 
 ### Over the API and MCP

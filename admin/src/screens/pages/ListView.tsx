@@ -145,27 +145,10 @@ export function ListView({ items, columns = [], label, selected, hrefFor, typeOf
             </li>
           )
         }
-        const body = (<>
-          {selecting && <Checkbox checked={!!picked} tabIndex={-1} aria-hidden className="pointer-events-none" />}
-          {r.icon && !r.media
-            ? <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 text-lg leading-none" aria-hidden>{r.icon}</span>
-            : <Thumb media={r.media} icon={iconOf(r.type)} pid={p.pid} ds={p.ds} />}
-          <span className="min-w-0 flex-1">
-            {props
-              ? <Link to={hrefFor(r.id)} aria-current={selected === r.id ? 'page' : undefined} data-desk-item="" className="block rounded-md outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring/50">{title}</Link>
-              : title}
-            {r.snippet
-              ? <Snippet snippet={r.snippet} className="block text-xs text-muted-foreground" />
-              : props
-              ? <span className="flex min-w-0 items-center gap-x-3 overflow-hidden text-xs text-muted-foreground" data-testid="list-properties">
-                  {shown.length
-                    ? <Suspense fallback={<span className="truncate">{r.subtitle || (r.updatedAt ? ago(r.updatedAt) : '')}</span>}>
-                        {shown.map((c) => <span key={c.id} className="flex min-w-0 max-w-[14rem] shrink items-center gap-1 overflow-hidden whitespace-nowrap [&_*]:text-xs" title={c.label}><CellValue vf={c} value={r.values![c.id]} /></span>)}
-                      </Suspense>
-                    : <span className="truncate">{r.subtitle || (r.updatedAt ? ago(r.updatedAt) : '')}</span>}
-                </span>
-              : <span className="block truncate text-xs text-muted-foreground">{r.subtitle || (r.updatedAt ? ago(r.updatedAt) : '')}</span>}
-          </span>
+        // TES-849: a search snippet runs under the title and the badges (the whole width after the picture), so badges
+        // never squeeze it into the title's column; it starts near its first match.
+        const snippet = r.snippet ? <Snippet snippet={r.snippet} focus className="col-span-2 col-start-2 block text-xs text-muted-foreground" /> : null
+        const badges = (<>
           {perDocument && hasDocumentVisibility(t) && documentVisibility(t, { _visibility: r.visibility }) === 'private' && <span data-testid="row-private"><PrivateIcon inline kind="document" /></span>}
           {restricted.get(r.id)?.restricted && <span data-testid="row-restricted"><RestrictedBadge inline /></span>}
           {restricted.get(r.id)?.locked && <span data-testid="row-locked"><LockBadge inline /></span>}
@@ -175,6 +158,37 @@ export function ListView({ items, columns = [], label, selected, hrefFor, typeOf
           <ListPresence id={r.id} />{/* TES-434: who is in it (one subscription per dataset) */}
           <CommentCount id={r.id} />{/* TES-521: open comment threads (DocumentList provides the counts) */}
           {r.status && <StatusBadge compact status={r.status} />}
+        </>)
+        const thumb = r.icon && !r.media
+          ? <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 text-lg leading-none', snippet && 'row-span-2')} aria-hidden>{r.icon}</span>
+          : <Thumb media={r.media} icon={iconOf(r.type)} pid={p.pid} ds={p.ds} className={snippet ? 'row-span-2' : undefined} />
+        const titleCell = props
+          ? <Link to={hrefFor(r.id)} aria-current={selected === r.id ? 'page' : undefined} data-desk-item="" className="block rounded-md outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring/50">{title}</Link>
+          : title
+        const body = snippet ? (<>
+          {selecting && <Checkbox checked={!!picked} tabIndex={-1} aria-hidden className="pointer-events-none" />}
+          <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5" data-testid="list-row-with-snippet">
+            {thumb}
+            <span className="min-w-0">{titleCell}</span>
+            <span className="flex items-center gap-3">{badges}</span>
+            {snippet}
+          </span>
+        </>) : (<>
+          {selecting && <Checkbox checked={!!picked} tabIndex={-1} aria-hidden className="pointer-events-none" />}
+          {thumb}
+          <span className="min-w-0 flex-1">
+            {titleCell}
+            {props
+              ? <span className="flex min-w-0 items-center gap-x-3 overflow-hidden text-xs text-muted-foreground" data-testid="list-properties">
+                  {shown.length
+                    ? <Suspense fallback={<span className="truncate">{r.subtitle || (r.updatedAt ? ago(r.updatedAt) : '')}</span>}>
+                        {shown.map((c) => <span key={c.id} className="flex min-w-0 max-w-[14rem] shrink items-center gap-1 overflow-hidden whitespace-nowrap [&_*]:text-xs" title={c.label}><CellValue vf={c} value={r.values![c.id]} /></span>)}
+                      </Suspense>
+                    : <span className="truncate">{r.subtitle || (r.updatedAt ? ago(r.updatedAt) : '')}</span>}
+                </span>
+              : <span className="block truncate text-xs text-muted-foreground">{r.subtitle || (r.updatedAt ? ago(r.updatedAt) : '')}</span>}
+          </span>
+          {badges}
         </>)
         // TES-788: a row is peekable (Space, or the button that shows on hover and always on a touch screen).
         const peek = !selecting ? { id: r.id, type: r.type, title: r.title, href: hrefFor(r.id) } : null
