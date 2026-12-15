@@ -24,39 +24,70 @@ import type { SchemaIndex } from '../schema/builtins.ts'
 import { isTreeDef } from '../tree/expand.ts'
 import { baseOf } from '../lib/names.ts'
 import { SepareError, badRequest, documentNotFound, forbidden } from '../lib/errors.ts'
-import { restrictedIn, listWalker, listsOf, listsKey, levelIn, atLeast, hidesReads, isLock, isGeneralAccess, SCHEDULER_AUTHOR, type AccessLevel, type AccessList, type DatasetAccess, type GeneralAccess } from './model.ts'
+import { restrictedIn, listWalker, listsOf, listsKey, levelIn, levelOfAll, citedSources, atLeast, hidesReads, isLock, isGeneralAccess, SCHEDULER_AUTHOR, type AccessLevel, type AccessList, type DatasetAccess, type GeneralAccess } from './model.ts'
+import { ENTRY_TYPE } from '../knowledge/model.ts' // TES-850: entries hold the lists of the restricted sources they cite
+import { parentOf } from '../taxonomy/hierarchy.ts'
 import type { Principal } from '../auth/permissions.ts'
 
 interface Row { doc_id: string; general_access: GeneralAccess; user_id: string | null; level: AccessLevel | null }
 interface Loaded { sig: string; rows: [string, GeneralAccess, [string, AccessLevel][]][] }
 
+/** May the access itself read and manage every restricted document (project admins, the server's own work)? */
+const seesAllSelf = (a: Access): boolean => can(a, 'admin') || (a.principal.kind === 'anonymous' && a.author === SCHEDULER_AUTHOR)
+
 /**
  * May the caller read and manage every restricted document (project admins, the server's own work)? TES-852: the
  * scheduler too: a schedule is checked against the person who made it when it runs (SharingService.assertScheduled).
+ * TES-850: and every principal of its sharing cap (an agent run never sees more than its starter).
  */
-export const seesAllRestricted = (a: Access): boolean => can(a, 'admin') || (a.principal.kind === 'anonymous' && a.author === SCHEDULER_AUTHOR)
+export const seesAllRestricted = (a: Access): boolean => seesAllSelf(a) && (a.sharingCap ?? []).every((c) => c.admin)
+
+/**
+ * TES-850: the principals a caller's level is the lowest of: itself, and its sharing cap. Also the cap an access puts
+ * on work it starts (an agent run: `{ ...agentAccess, sharingCap: sharingCapOf(starter) }`).
+ */
+export const sharingCapOf = (a: Access): { admin: boolean; person: string | null }[] => [{ admin: seesAllSelf(a), person: personOf(a) }, ...(a.sharingCap ?? [])]
 
 /** TES-852: the API's name of a general access ('restricted' for 'none'). */
 export type GeneralAccessName = 'restricted' | 'view' | 'comment'
 const nameOf = (g: GeneralAccess): GeneralAccessName => (g === 'none' ? 'restricted' : g)
 
+/** TES-850: one dataset's lists as a snapshot holds them (people with their email, so another server finds them). */
+export interface SnapshotAccessList { id: string; general: GeneralAccessName; people: { user: string; email: string | null; level: AccessLevel }[]; /** held along a page tree, not a list of its own */ inherited?: true }
+
 export class SharingService {
   app: App
   /** Rows as maps, by the signature of what was loaded (the read cache hands out frozen arrays). */
   #maps = new Map<string, DatasetAccess>()
-  /** Restricted documents of a dataset (own lists and inherited ones), by dataset id: for one content generation and one signature. */
+  /** TES-850: a short stamp per loaded set of rows (the cache keys compare stamps, not the rows' JSON). */
+  #stamps = new WeakMap<Loaded, number>()
+  #stampSeq = 0
+  /** Own and inherited lists of a dataset (stored rows, page trees, the Trash), by dataset id, for one content generation and one signature. */
+  #own = new Map<string, { key: string; map: Map<string, AccessList[]> }>()
+  /** With the lists knowledge entries derive from their sources (TES-850), by dataset id; and the hidden sets per principal. */
   #restricted = new Map<string, { key: string; map: Map<string, AccessList[]>; hidden: Map<string, ReadonlySet<string>> }>()
+  /** TES-850: the derived list of each source list, so one source gives every entry the same list object. */
+  #derivedLists = new WeakMap<AccessList, AccessList>()
 
   constructor(app: App) { this.app = app }
 
+  #loaded(dsId: string): Loaded { return this.app.admin.cache.get(`sharing:${dsId}`, () => this.#load(dsId)) }
+  #stamp(dsId: string): number {
+    const l = this.#loaded(dsId)
+    let n = this.#stamps.get(l)
+    if (n === undefined) this.#stamps.set(l, (n = ++this.#stampSeq))
+    return n
+  }
+
   /** The rows of a dataset (restricted base id → people), through the read cache. */
   rows(ds: Pick<Dataset, 'id'>): DatasetAccess {
-    const loaded = this.app.admin.cache.get(`sharing:${ds.id}`, () => this.#load(ds.id))
-    let m = this.#maps.get(`${ds.id}|${loaded.sig}`)
+    const loaded = this.#loaded(ds.id)
+    const stamp = this.#stamp(ds.id)
+    let m = this.#maps.get(`${ds.id}|${stamp}`)
     if (!m) {
       m = new Map(loaded.rows.map(([id, general, people]) => [id, { id, general, people: new Map(people) }]))
       if (this.#maps.size > 256) this.#maps.clear()
-      this.#maps.set(`${ds.id}|${loaded.sig}`, m)
+      this.#maps.set(`${ds.id}|${stamp}`, m)
     }
     return m
   }
@@ -79,50 +110,123 @@ export class SharingService {
     return this.app.admin.cache.get(`sharing:any:${projectId}`, () => !!stmt(this.app.admin.db, 'SELECT 1 AS x FROM restricted_documents WHERE project_id = ? LIMIT 1').get(projectId))
   }
 
-  /** The restricted documents of a dataset with the lists each is held to (own or inherited), cached per generation. */
-  restricted(ds: Dataset): Map<string, AccessList[]> {
+  /**
+   * The own and inherited lists of a dataset's documents: stored rows, what pages inherit down page trees, and the
+   * Trash (deleted documents stay restricted: their own list, and for a deleted page of a tree type what its last
+   * versions inherit along their parents in today's tree). Cached per content generation, rows and schema.
+   */
+  #ownLists(ds: Dataset): Map<string, AccessList[]> {
     const rows = this.rows(ds)
     if (!rows.size) return EMPTY
     const schema = this.app.schemas.get(ds.projectId)
-    const key = `${this.app.store.generation(ds)}|${this.app.admin.cache.get(`sharing:${ds.id}`, () => this.#load(ds.id)).sig}|${schema.version}`
-    const hit = this.#restricted.get(ds.id)
+    const key = `${this.app.store.generation(ds)}|${this.#stamp(ds.id)}|${schema.version}`
+    const hit = this.#own.get(ds.id)
     if (hit && hit.key === key) return hit.map
     const inherits = (t: string) => isTreeDef(schema.get(t))
     const raw = this.app.store.load(ds)
     const map = restrictedIn(raw.values(), rows, inherits)
-    // Deleted documents stay restricted (their activity, Trash rows and notifications): their own list, and for a page of
-    // a tree type in the Trash what its last versions inherit along their parents in today's tree.
     for (const [id, l] of rows) if (!map.has(id)) map.set(id, [l])
+    // TES-850: the Trash rows of tree types in one query (one per row made the Trash and every reader slow).
+    const treeTypes = [...schema.documentTypes().filter((t) => isTreeDef(t)).map((t) => t.name), ...(isTreeDef(schema.get(ENTRY_TYPE)) ? [ENTRY_TYPE] : [])]
     let walk: ((d: Doc) => AccessList | null) | undefined
-    for (const id of this.app.store.trashIds(ds)) {
-      if (map.has(id) || raw.has(id) || raw.has(`drafts.${id}`)) continue
-      const row = this.app.store.trashItem(ds, id)
-      if (!row || !inherits(row.type)) continue
+    for (const row of this.app.store.trashOfTypes(ds, treeTypes)) {
+      const id = row.id
+      if (map.has(id) || raw.has(id) || raw.has(`drafts.${id}`) || !inherits(row.type)) continue
       walk ??= listWalker((x) => raw.get(x), rows)
       const lists = [...new Set([row.published, row.draft].map((d) => (d ? walk!(d) : null)).filter((x): x is AccessList => !!x))]
       if (lists.length) map.set(id, lists)
     }
+    this.#own.set(ds.id, { key, map })
+    return map
+  }
+
+  /**
+   * TES-850: do knowledge entries of this dataset derive lists from their sources? Only with the entry type in the
+   * schema (the knowledge module on) and something restricted in the project. The key covers every dataset a source
+   * may be in (their contents and rows).
+   */
+  #derivedKey(ds: Dataset): string | null {
+    if (!this.any(ds.projectId) || !this.app.schemas.get(ds.projectId).get(ENTRY_TYPE)) return null
+    return this.app.admin.datasets(ds.projectId).map((d) => `${d.id}:${this.app.store.generation(d)}:${this.#stamp(d.id)}`).join(',')
+  }
+
+  /**
+   * TES-850: the lists a knowledge entry (one version) holds because of its sources: for each cited source (citations
+   * and builtFrom) that is restricted, a list with the source's people. Who may not read a source does not read an
+   * entry written from it. A locked source is read by everyone, so it gives nothing. Each of the source's people gets
+   * edit on the entry (their role decides the rest); only project admins change who may open it.
+   */
+  #derivedOf(ds: Dataset, doc: Doc | undefined | null): AccessList[] {
+    if (!doc || doc._type !== ENTRY_TYPE) return []
+    const out: AccessList[] = []
+    for (const src of citedSources(doc, ds.name)) {
+      const sds = src.dataset === ds.name ? ds : this.app.admin.dataset(ds.projectId, src.dataset)
+      if (!sds) continue
+      for (const l of this.#ownLists(sds).get(src.id) ?? []) {
+        if (l.general !== 'none' || l.derived) continue
+        let d = this.#derivedLists.get(l)
+        if (!d) {
+          d = { id: l.id, general: 'none', people: new Map([...l.people.keys()].map((u) => [u, 'edit' as AccessLevel])), derived: sds.name }
+          this.#derivedLists.set(l, d)
+        }
+        if (!out.includes(d)) out.push(d)
+      }
+    }
+    return out
+  }
+
+  /** The restricted documents of a dataset with the lists each is held to (own, inherited, derived), cached per generation. */
+  restricted(ds: Dataset): Map<string, AccessList[]> {
+    const own = this.#ownLists(ds)
+    const derived = this.#derivedKey(ds)
+    const schema = this.app.schemas.get(ds.projectId)
+    const key = `${this.app.store.generation(ds)}|${this.#stamp(ds.id)}|${schema.version}|${derived ?? ''}`
+    const hit = this.#restricted.get(ds.id)
+    if (hit && hit.key === key) return hit.map
+    let map = own
+    if (derived !== null) {
+      const entries: Doc[] = [...this.app.content.view(ds, 'raw').byType(ENTRY_TYPE)]
+      const raw = this.app.store.load(ds)
+      for (const row of this.app.store.trashOfTypes(ds, [ENTRY_TYPE])) if (!raw.has(row.id) && !raw.has(`drafts.${row.id}`)) entries.push(...[row.published, row.draft].filter((d): d is Doc => !!d))
+      for (const e of entries) {
+        const lists = this.#derivedOf(ds, e)
+        if (!lists.length) continue
+        if (map === own) map = new Map(own)
+        const id = baseOf(e._id)
+        const have = map.get(id) ?? []
+        const next = [...have, ...lists.filter((l) => !have.includes(l))]
+        if (next.length !== have.length) map.set(id, next)
+      }
+    }
+    if (!map.size) map = EMPTY
     this.#restricted.set(ds.id, { key, map, hidden: new Map() })
     return map
   }
 
   /** The lists a document is held to: its base id's (every stored version), and for a version that is not stored (a
-   *  revision, a release version, a Trash item) also what it inherits along its own parents in today's tree. */
+   *  revision, a release version, a Trash item) also what it inherits along its own parents in today's tree, and what
+   *  a knowledge entry derives from the sources that version cites (TES-850). */
   listsOf(ds: Dataset, doc: Doc): AccessList[] {
-    const rows = this.rows(ds)
-    if (!rows.size) return []
+    const map = this.restricted(ds)
+    if (!map.size) return []
     const base = baseOf(doc._id)
-    const live = this.restricted(ds).get(base) ?? []
+    const live = map.get(base) ?? []
     const raw = this.app.store.load(ds)
-    if (raw.get(doc._id) === doc || !isTreeDef(this.app.schemas.get(ds.projectId).get(doc._type))) return live
-    const l = listWalker((id) => raw.get(id), rows)(doc)
-    return l && !live.includes(l) ? [...live, l] : live
+    if (raw.get(doc._id) === doc) return live
+    let out = live
+    const rows = this.rows(ds)
+    if (rows.size && isTreeDef(this.app.schemas.get(ds.projectId).get(doc._type))) {
+      const l = listWalker((id) => raw.get(id), rows)(doc)
+      if (l && !out.includes(l)) out = [...out, l]
+    }
+    for (const l of this.#derivedOf(ds, doc)) if (!out.includes(l)) out = [...out, l]
+    return out
   }
 
   /** The caller's level on a document: 'full' for admins and documents that are not restricted, null for no access. */
   levelOn(ctx: Pick<Ctx, 'access' | 'ds'>, doc: Doc): AccessLevel | null {
     if (seesAllRestricted(ctx.access)) return 'full'
-    return levelIn(this.listsOf(ctx.ds, doc), personOf(ctx.access))
+    return levelOfAll(this.listsOf(ctx.ds, doc), sharingCapOf(ctx.access))
   }
 
   /** The base ids of a dataset the caller may not read (empty for admins and datasets without restrictions). */
@@ -130,32 +234,50 @@ export class SharingService {
     if (seesAllRestricted(ctx.access) || !this.any(ctx.project.id)) return NONE
     const map = this.restricted(ctx.ds)
     if (!map.size) return NONE
-    const person = personOf(ctx.access)
+    const principals = sharingCapOf(ctx.access).filter((p) => !p.admin)
     const entry = this.#restricted.get(ctx.ds.id)!
-    const k = person ?? ''
+    const k = principals.map((p) => p.person ?? '').join('|')
     let out = entry.hidden.get(k)
     if (!out) {
       const s = new Set<string>()
-      for (const [id, lists] of map) if (levelIn(lists, person) === null) s.add(id)
+      for (const [id, lists] of map) if (levelOfAll(lists, principals) === null) s.add(id)
       if (entry.hidden.size > 512) entry.hidden.clear()
       entry.hidden.set(k, (out = s))
     }
     return out
   }
 
+  /**
+   * TES-850: does this document hide reads from people who are not on its list (restricted, its own list or one it
+   * inherits or derives)? A template saved from it would carry its content to everyone who creates documents.
+   */
+  hidesReads(ds: Dataset, doc: Doc): boolean { return hidesReads(this.listsOf(ds, doc)) }
+
   /** SharingRule.copy: inside the write's transaction (no transaction of its own). */
-  copy(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, copies: { to: string; from: Doc }[]): void {
+  copy(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, copies: { to: string; from: Doc; doc?: Doc }[]): void {
     const db = this.app.admin.db
     const now = new Date().toISOString()
     const by = personOf(ctx.access) ?? ctx.access.author ?? 'system'
-    for (const { to, from } of copies) {
-      // TES-852: a copy keeps a restriction (it must never be read by more people than its source), not a lock: a copy
-      // of a locked page is a new document its maker edits.
-      const lists = this.listsOf(ctx.ds, from).filter((l) => l.general === 'none')
-      if (!lists.length) continue
-      // Who reads the source reads the copy, each at their level on the source (the lowest across its lists).
+    const made = new Map(copies.map((c) => [c.to, c.from]))
+    // Who reads a source reads its copy, each at their level on the source (the lowest across its lists).
+    const peopleOf = (from: Doc) => {
+      const lists = this.listsOf(ctx.ds, from).filter((l) => l.general === 'none' && !l.derived)
       const people = new Map<string, AccessLevel>()
       for (const l of lists) for (const u of l.people.keys()) { const lv = levelIn(lists, u); if (lv) people.set(u, lv) }
+      return lists.length ? people : null
+    }
+    const sig = (m: Map<string, AccessLevel> | null) => (m ? JSON.stringify([...m].sort((a, b) => (a[0] < b[0] ? -1 : 1))) : '')
+    for (const { to, from, doc } of copies) {
+      // TES-852: a copy keeps a restriction (it must never be read by more people than its source), not a lock: a copy
+      // of a locked page is a new document its maker edits. TES-850: nor a derived list (a copied entry derives its own).
+      const people = peopleOf(from)
+      if (!people) continue
+      // TES-850: a page copied with the page above it (a tree copied as a whole: pages from a template, a template with
+      // its pages) inherits from that copy when it would get the same people, as its source did from the page above it,
+      // instead of a list of its own. A page with a stricter list of its own keeps it.
+      const up = doc ? parentOf(doc) : null
+      const upFrom = up && up !== to ? made.get(up) : undefined
+      if (upFrom && sig(peopleOf(upFrom)) === sig(people)) continue
       stmt(db, 'INSERT INTO restricted_documents (project_id, dataset_id, doc_id, restricted_by, created_at) VALUES (?,?,?,?,?) ON CONFLICT (dataset_id, doc_id) DO NOTHING').run(ctx.project.id, ctx.ds.id, to, by, now)
       for (const [u, lv] of people) {
         stmt(db, 'INSERT INTO document_access (project_id, dataset_id, doc_id, user_id, level, added_by, created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT (dataset_id, doc_id, user_id) DO NOTHING').run(ctx.project.id, ctx.ds.id, to, u, lv, by, now)
@@ -166,31 +288,36 @@ export class SharingService {
   /** The write pipeline's check (SharingRule.checkWrite, src/content/types.ts). */
   checkWrite(ctx: Ctx, ids: Iterable<string>, before: (id: string) => Doc | undefined, after: (id: string) => Doc | undefined, isPrivate: (d: Doc) => boolean): void {
     const rows = this.rows(ctx.ds)
-    if (!rows.size) return
+    const derives = this.#derivedKey(ctx.ds) !== null
+    if (!rows.size && !derives) return
     const schema = this.app.schemas.get(ctx.project.id)
     const inherits = (t: string) => isTreeDef(schema.get(t))
     const admin = seesAllRestricted(ctx.access)
-    const person = personOf(ctx.access)
+    const principals = sharingCapOf(ctx.access)
     const walkAfter = listWalker(after, rows)
+    const derivedOf = (get: (id: string) => Doc | undefined, base: string) => (derives ? [...new Set([...this.#derivedOf(ctx.ds, get(base)), ...this.#derivedOf(ctx.ds, get(`drafts.${base}`))])] : [])
     const bases = new Set<string>()
     for (const id of ids) {
       bases.add(baseOf(id))
-      // A restricted version stays private, whoever writes it: its own list, or the one it inherits along its own tree.
+      // A restricted version stays private, whoever writes it: its own list, the one it inherits along its own tree, or
+      // (TES-850) one a knowledge entry derives from a restricted source it cites.
       const d = after(id)
-      if (d && !isPrivate(d) && (rows.get(baseOf(id)) ?? (inherits(d._type) ? walkAfter(d) : null))?.general === 'none') throw restrictedPublic(baseOf(id))
+      if (d && !isPrivate(d) && ((rows.get(baseOf(id)) ?? (inherits(d._type) ? walkAfter(d) : null))?.general === 'none' || this.#derivedOf(ctx.ds, d).length)) throw restrictedPublic(baseOf(id))
     }
     if (admin) return
     for (const base of bases) {
-      const was = listsOf(base, before, rows, inherits)
-      const now = listsOf(base, after, rows, inherits)
+      const was = [...listsOf(base, before, rows, inherits), ...derivedOf(before, base)]
+      const now = [...listsOf(base, after, rows, inherits), ...derivedOf(after, base)]
       const gone = !after(base) && !after(`drafts.${base}`)
       if (was.length) {
-        const level = levelIn(was, person)
+        const level = levelOfAll(was, principals)
         if (!level) throw documentNotFound(base)
         if (!atLeast(level, 'edit')) throw isLock(was) ? documentLocked(base, level, was) : viewOnly(base, level)
         if (!gone && listsKey(was) !== listsKey(now) && level !== 'full') throw sharingForbidden(base, 'This write would change who may read or change it (a move out of its restricted or locked section, or a page below it made public)')
       }
-      const inside = levelIn(now, person)
+      // TES-850: an entry may cite only restricted sources its writer reads (it would hide the entry from them).
+      for (const l of now) if (l.derived && !was.includes(l) && levelOfAll([l], principals) === null) throw documentNotFound(l.id)
+      const inside = levelOfAll(now, principals)
       if (now.length && !atLeast(inside, 'edit')) {
         if (inside && isLock(now)) throw documentLocked(base, inside, now, true)
         throw new SepareError(403, 'restricted_section', `${base} would be inside a restricted section you cannot edit`, { details: { id: base },
@@ -207,7 +334,7 @@ export class SharingService {
     const own = rows.get(base) ?? null
     const lists = this.listsOf(ctx.ds, doc)
     const level = this.levelOn(ctx, doc)!
-    const shown = own ?? lists.find((l) => l.general === 'none') ?? lists[0] ?? null
+    const shown = own ?? lists.find((l) => l.general === 'none' && !l.derived) ?? lists.find((l) => l.general === 'none') ?? lists[0] ?? null
     const usable = this.#usable(ctx, doc)
     const privacy = this.#privateCapable(ctx, doc)
     const showEmails = ctx.access.principal.kind !== 'token' || can(ctx.access, 'admin')
@@ -407,6 +534,97 @@ export class SharingService {
     return lists.size
   }
 
+  /**
+   * TES-850: a dataset's lists for a snapshot, read in the same tick as its documents: every stored list (deleted
+   * documents' too), and for a page that only inherits a list the list it holds then (`inherited`), so a restore that
+   * brings it back without the page above it keeps it restricted. People carry their email: another server (a copy to
+   * another server) finds its own accounts by it.
+   */
+  snapshotOf(ds: Dataset): SnapshotAccessList[] {
+    const rows = this.rows(ds)
+    if (!rows.size) return []
+    const out: SnapshotAccessList[] = []
+    const person = (u: string, level: AccessLevel) => ({ user: u, email: this.app.admin.userById(u)?.email ?? null, level })
+    for (const [id, l] of rows) out.push({ id, general: nameOf(l.general), people: [...l.people].map(([u, lv]) => person(u, lv)) })
+    for (const [id, lists] of this.#ownLists(ds)) {
+      if (rows.has(id)) continue
+      const people = new Map<string, AccessLevel>()
+      for (const l of lists) for (const u of l.people.keys()) { const lv = levelIn(lists, u); if (lv) people.set(u, lv) }
+      out.push({ id, general: nameOf(generalOf(lists)), people: [...people].map(([u, lv]) => person(u, lv)), inherited: true })
+    }
+    return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  }
+
+  /**
+   * TES-850: a snapshot restore (also a copy from another server) brings back the lists of the documents it restores,
+   * before they are written (no moment they are open). A document that has a list in `dst` now keeps it; so does one
+   * that exists there now when the snapshot is of this same dataset (its list, or the lack of one, belongs to it: a
+   * restore never brings back an old list). An `inherited` list becomes the document's own only when it would not
+   * hold one after the restore (the page above it is not restored or is open). People are found by user id with the
+   * same email, else by email; someone without an account here is left out (`dropped`). A restricted list is applied
+   * only to a document that is private after the restore. Answers how many documents got a list. A dry run passes
+   * `dst` null for a dataset the restore would create, and `schema` when the restore would change the schema.
+   */
+  restoreLists(projectId: string, dst: Dataset | null, lists: unknown, o: { docs: Doc[]; only?: Set<string> | null; same: boolean; dryRun?: boolean; schema?: SchemaIndex }): { lists: number; dropped: number; skipped: number } {
+    const res = { lists: 0, dropped: 0, skipped: 0 }
+    if (!Array.isArray(lists) || !lists.length) return res
+    const schema = o.schema ?? this.app.schemas.get(projectId)
+    const inherits = (t: string) => isTreeDef(schema.get(t))
+    const priv = privacyOf(schema)
+    const next = new Map(o.docs.map((d) => [d._id, d]))
+    const current: ReadonlyMap<string, Doc> = dst ? this.app.store.load(dst) : new Map()
+    const have: DatasetAccess = dst ? this.rows(dst) : new Map()
+    const restored = (id: string) => (next.has(id) || next.has(`drafts.${id}`)) && (!o.only || o.only.has(id))
+    const userOf = (p: { user?: unknown; email?: unknown }): string | null => {
+      const byId = typeof p.user === 'string' ? this.app.admin.userById(p.user) : null
+      if (byId && (typeof p.email !== 'string' || !p.email || byId.email.toLowerCase() === p.email.toLowerCase())) return byId.id
+      return typeof p.email === 'string' && p.email ? this.app.admin.userByEmail(p.email)?.id ?? null : null
+    }
+    const plan = new Map<string, { general: GeneralAccess; people: Map<string, AccessLevel>; inherited: boolean; dropped: number }>()
+    for (const x of lists as unknown[]) {
+      const l = x as { id?: unknown; general?: unknown; people?: unknown; inherited?: unknown }
+      if (!l || typeof l.id !== 'string' || !l.id) continue
+      const general = l.general === 'restricted' ? 'none' : isGeneralAccess(l.general) ? l.general : null
+      if (!general || !restored(l.id) || have.has(l.id)) continue
+      if (o.same && (current.has(l.id) || current.has(`drafts.${l.id}`))) continue
+      const people = new Map<string, AccessLevel>()
+      let dropped = 0
+      for (const p of Array.isArray(l.people) ? l.people as { user?: unknown; email?: unknown; level?: unknown }[] : []) {
+        if (!p || !isAccessLevel(p.level)) continue
+        const u = userOf(p)
+        if (u) people.set(u, p.level)
+        else dropped++
+      }
+      plan.set(l.id, { general, people, inherited: l.inherited === true, dropped })
+    }
+    // Inherited lists: only where the restored tree would not hold one (rows after the restore: today's and the planned own lists).
+    const after: Map<string, AccessList> = new Map(have)
+    for (const [id, l] of plan) if (!l.inherited) after.set(id, { id, ...l })
+    const get = (id: string) => next.get(id) ?? (o.only ? current.get(id) : undefined)
+    for (const [id, l] of [...plan]) {
+      if (!l.inherited) continue
+      const held = listsOf(id, get, after, inherits)
+      if (l.general === 'none' ? hidesReads(held) : held.length) plan.delete(id)
+    }
+    for (const [id, l] of [...plan]) {
+      if (l.general !== 'none') continue
+      const versions = [next.get(id), next.get(`drafts.${id}`)].filter((d): d is Doc => !!d)
+      if (versions.some((d) => !isPrivateDoc(d, priv))) { plan.delete(id); res.skipped++ }
+    }
+    res.lists = plan.size
+    for (const l of plan.values()) res.dropped += l.dropped
+    if (o.dryRun || !plan.size || !dst) return res
+    const db = this.app.admin.db
+    const now = nowIso()
+    runTx(db, () => {
+      for (const [id, { general, people }] of plan) {
+        stmt(db, 'INSERT INTO restricted_documents (project_id, dataset_id, doc_id, restricted_by, created_at, general_access) VALUES (?,?,?,?,?,?) ON CONFLICT (dataset_id, doc_id) DO NOTHING').run(dst.projectId, dst.id, id, 'system', now, general)
+        for (const [u, lv] of people) stmt(db, 'INSERT INTO document_access (project_id, dataset_id, doc_id, user_id, level, added_by, created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT (dataset_id, doc_id, user_id) DO NOTHING').run(dst.projectId, dst.id, id, u, lv, 'system', now)
+      }
+    })
+    return res
+  }
+
   /** Forget a document's access for good (the Trash purges it, or its dataset is emptied). */
   purge(ds: Dataset, ids: string[]) {
     for (const id of ids) {
@@ -437,7 +655,7 @@ export class SharingService {
       const rows = this.rows(ds)
       if (!rows.size) continue
       const raw = this.app.store.load(ds)
-      for (const [id, lists] of this.restricted(ds)) {
+      for (const [id, lists] of this.#ownLists(ds)) { // TES-850: derived lists follow the entries' citations, not the schema
         const type = (raw.get(`drafts.${id}`) ?? raw.get(id))?._type ?? this.app.store.trashItem(ds, id)?.type
         if (!type) continue
         const inherited = !rows.has(id) || lists.some((l) => l.id !== id)
@@ -476,7 +694,7 @@ export class SharingService {
   refusal(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, doc: Doc, need: 'comment' | 'edit'): SepareError | null {
     if (seesAllRestricted(ctx.access) || !this.any(ctx.project.id)) return null
     const lists = this.listsOf(ctx.ds, doc)
-    const level = levelIn(lists, personOf(ctx.access))
+    const level = levelOfAll(lists, sharingCapOf(ctx.access))
     if (atLeast(level, need)) return null
     const id = baseOf(doc._id)
     if (!level) return documentNotFound(id)
@@ -568,6 +786,7 @@ export class SharingService {
       allows: (ctx, doc, need = 'view') => (seesAllRestricted(ctx.access) || !this.any(ctx.project.id) ? true : atLeast(this.levelOn(ctx, doc), need)),
       checkWrite: (ctx, ids, before, after, isPrivate) => this.checkWrite(ctx, ids, before, after, isPrivate),
       copy: (ctx, copies) => this.copy(ctx, copies),
+      hidesReads: (ctx, doc) => this.any(ctx.ds.projectId) && this.hidesReads(ctx.ds, doc),
     }
   }
 }

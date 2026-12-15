@@ -208,7 +208,7 @@ export type ArrayContains = (column: string, placeholders: string) => string
  * The WHERE conditions on `search_docs d` for the filters (the match itself is the engine's), with their parameters.
  * `skip` leaves one filter out: facet counts are disjunctive (a facet counts its values as if it were not filtered).
  */
-export function filterSql(f: Filters, contains: ArrayContains, skip?: FacetName): { sql: string; params: unknown[] } {
+export function filterSql(f: Filters, contains: ArrayContains, skip?: FacetName, notInJson: (column: string) => string = (c) => `${c} NOT IN (SELECT value FROM json_each(?))`): { sql: string; params: unknown[] } {
   const w: string[] = ['d.dataset_id = ?', 'd.gone = 0']
   const p: unknown[] = [f.datasetId]
   const list = (n: number) => Array.from({ length: n }, () => '?').join(', ')
@@ -224,7 +224,8 @@ export function filterSql(f: Filters, contains: ArrayContains, skip?: FacetName)
     p.push(...a.privateContent)
     w.push(`(${pub} OR ${priv})`)
   }
-  if (a.kind !== 'public' && a.hidden?.length) { w.push(`d.base_id NOT IN (${list(a.hidden.length)})`); p.push(...a.hidden) }
+  // TES-850: the hidden ids as one JSON parameter (a `?` each hit SQLite's parameter cap at a few thousand).
+  if (a.kind !== 'public' && a.hidden?.length) { w.push(notInJson('d.base_id')); p.push(JSON.stringify(a.hidden)) }
   if (f.types && skip !== 'type') { w.push(f.types.length ? `d.type IN (${list(f.types.length)})` : '1 = 0'); p.push(...f.types) }
   if (f.langs && skip !== 'language') { w.push(f.langs.length ? `d.lang IN (${list(f.langs.length)})` : '1 = 0'); p.push(...f.langs) }
   if (f.sites && skip !== 'site') {

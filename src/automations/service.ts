@@ -32,7 +32,7 @@ import { AutomationStore, TERMINAL, type AutomationRow, type PausedState, type R
 import { AutomationEngine, compile, framesFor, initialState, limits } from './engine.ts'
 import { TriggerDispatcher } from './triggers.ts'
 import { AutomationSecrets, secretNames, checkSecretHosts, secretHostAllowed } from './secrets.ts'
-import { redactorFor } from './redact.ts'
+import { redactorFor, RESTRICTED_TEXT, type Redactor } from './redact.ts'
 import { checkJsonSchema } from './jsonschema.ts'
 import { nextScheduleFire, parseCron, checkZone, parseDuration } from './time.ts'
 import { evaluateCondition, tryExplain, type ConditionExplanation } from './expr.ts'
@@ -726,6 +726,8 @@ export class AutomationServiceImpl implements AutomationService {
     const { project, access } = this.#ctx(ctx)
     this.#need(access, 'automations:read')
     const limit = Math.min(Math.max(Number(filter.limit ?? 50) || 50, 1), 500)
+    // TES-850: the runs of a restricted document the viewer may not open: none (as for a document without runs).
+    if (filter.documentId && redactorFor(this.app, project, access).hiddenDoc(filter.documentId)) return { runs: [], ...(filter.page ? { total: 0 } : {}) }
     if (filter.page) { // TES-364: page mode, with the total
       const f = { projectId: project.id, automationId: filter.automationId, status: filter.status, documentId: filter.documentId?.replace(/^drafts\./, '') }
       const redact = redactorFor(this.app, project, access)
@@ -764,7 +766,11 @@ export class AutomationServiceImpl implements AutomationService {
     })), redactorFor(this.app, project, access), true)
   }
 
-  #run(r: RunRow, steps: StepRun[], redact: (v: unknown) => unknown, full = false): Run {
+  #run(r: RunRow, steps: StepRun[], redactor: Redactor, full = false): Run {
+    // TES-850: a run started by a restricted document the viewer may not open says nothing about it: no id, no scope,
+    // no step inputs or outputs (the run itself stays: its status and timing are the automation's).
+    const opaque = !!r.documentId && redactor.hiddenDoc(r.documentId)
+    const redact = opaque ? (() => ({ _redacted: true })) : redactor
     // TES-774: a waitFor step's wait, for one run: the event, its filter and the events whose filter was false.
     let event: NonNullable<Run['waiting']>['event']
     if (full && r.waiting?.kind === 'event' && r.waiting.waitId) {
@@ -777,9 +783,9 @@ export class AutomationServiceImpl implements AutomationService {
       ...(estimates.length ? { aiEstimate: sumEstimates(estimates) } : {}),
       ...(r.dryRun && r.perform.length ? { perform: r.perform } : {}), ...(r.dryRun && r.state?.ai ? { ai: true } : {}), // TES-774: Test again
       id: r.id, automationId: r.automationId, version: r.version, projectId: r.projectId, status: r.status, dryRun: r.dryRun,
-      trigger: { type: r.triggerType as Run['trigger']['type'], summary: r.triggerSummary, ...(r.documentId ? { documentId: r.documentId } : {}) },
+      trigger: { type: r.triggerType as Run['trigger']['type'], summary: opaque ? RESTRICTED_TEXT : redactor(r.triggerSummary) as string, ...(r.documentId && !opaque ? { documentId: r.documentId } : {}) },
       scope: redact(r.scope), steps: steps.map((s) => ({ ...s, input: redact(s.input), output: redact(s.output) })) as StepRun[],
-      error: r.error, waiting: r.waiting ? { ...(({ waitId: _w, ...w }) => w)(r.waiting), ...(event ? { event } : {}) } : null, depth: r.depth, startedAt: r.startedAt, ...(r.finishedAt ? { finishedAt: r.finishedAt } : {}),
+      error: r.error ? { ...r.error, message: redactor(r.error.message) as string } : r.error, waiting: r.waiting ? { ...(({ waitId: _w, ...w }) => w)(r.waiting), ...(event ? { event } : {}) } : null, depth: r.depth, startedAt: r.startedAt, ...(r.finishedAt ? { finishedAt: r.finishedAt } : {}),
     }
   }
 

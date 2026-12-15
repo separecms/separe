@@ -12,7 +12,6 @@
 //             its file.
 // Items are kept as long as revision history (settings.history.days): the retention job empties older ones
 // (expireTrash).
-import { isTreeDef } from '../tree/expand.ts' // TES-556
 import { assertNotAiDestroy } from '../ai/runtime/scope.ts' // TES-551 (security review)
 import { readFileSync, mkdirSync, renameSync } from 'node:fs'
 import { activeFreeze, assertDatasetWritable } from './freeze.ts' // TES-536
@@ -79,20 +78,13 @@ function scopeOf(app: App, ctx: Ctx): { allow: string[] | null; deny: string[]; 
 /**
  * TES-556: Trash rows of restricted documents the caller is not invited to: the documents restricted by their own list
  * (their rows outlive the deletion), and deleted pages of tree types that inherited a restriction from a page still in
- * the tree (each judged by the read rule on its last versions). Empty where nothing is restricted, and for admins.
+ * the tree. TES-850: the sharing rule's hidden set holds both (it judges deleted pages on their last versions, all
+ * Trash rows of tree types in one query); the Trash filters by it as one SQL parameter. Empty where nothing is
+ * restricted, and for admins.
  */
 function hiddenTrash(app: App, ctx: Ctx): string[] {
-  const own = app.content.hiddenIn(ctx)
-  if (!app.content.sharing?.any(ctx.project.id) || can(ctx.access, 'admin')) return []
-  const schema = app.schemas.get(ctx.project.id)
-  const out = new Set<string>()
-  for (const id of app.store.trashIds(ctx.ds)) {
-    if (own.has(id)) { out.add(id); continue }
-    const row = app.store.trashItem(ctx.ds, id)
-    if (!row || !isTreeDef(schema.get(row.type))) continue
-    if ([row.published, row.draft].some((d) => d && !app.content.canRead(ctx, d))) out.add(id)
-  }
-  return [...out]
+  if (!app.content.sharing?.any(ctx.project.id)) return []
+  return [...app.content.hiddenIn(ctx)]
 }
 
 /** May the caller see Trash rows of this type? (The SQL scope already filters; this is the per-row check.) */

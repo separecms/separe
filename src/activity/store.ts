@@ -4,7 +4,7 @@
 // request that records it, except the coalescing lookup, which runs on the same connection after the queued writes.
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { newId, nowIso } from '../lib/ids.ts'
-import { runDeferred, stmt } from '../store/sqlite/db.ts'
+import { inJson, runDeferred, stmt } from '../store/sqlite/db.ts'
 import { likeEscape as esc, LIKE_ESCAPE } from '../store/like.ts'
 import { dimsSql, periodSql, SORT_SQL, type ActivityDims, type ActivitySort } from './filters.ts'
 import type { ActivityEvent, Category } from './types.ts'
@@ -215,8 +215,9 @@ export class ActivityStore {
     if (s.hiddenTypes?.length) { w.push(`(doc_type IS NULL OR doc_type NOT IN (${list(s.hiddenTypes.length)}))`); a.push(...s.hiddenTypes) }
     for (const [dataset, ids] of Object.entries(s.hiddenDocs ?? {})) { // TES-556
       if (!ids.length) continue
+      // TES-850: one JSON parameter, not one per id (SQLite's parameter cap at a few thousand restricted documents).
       const both = ids.flatMap((id) => [id, `drafts.${id}`])
-      w.push(`(dataset IS NULL OR dataset <> ? OR target_id IS NULL OR target_id NOT IN (${list(both.length)}))`); a.push(dataset, ...both)
+      w.push(`(dataset IS NULL OR dataset <> ? OR target_id IS NULL OR ${inJson(this.db, 'target_id', true)})`); a.push(dataset, JSON.stringify(both))
     }
     if (s.document) {
       w.push(`dataset = ? AND (target_id = ? OR (target_type = 'documents' AND details LIKE ? ${LIKE_ESCAPE}))`)

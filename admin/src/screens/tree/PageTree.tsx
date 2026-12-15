@@ -48,7 +48,7 @@ import { PageIcon } from '@/screens/pages/PageIcon'
 import { TypeElsewhere } from '@/components/app/TypeElsewhere'
 import { PrivateIcon, isPrivate } from '@/components/app/Private'
 import { useRestrictedIds, type ListedDocument } from '@/lib/sharing' // TES-556, TES-852: the Restricted and Locked marks
-import { LockBadge, RestrictedBadge } from '@/components/sharing/Share'
+import { AccessMark } from '@/components/sharing/Share'
 import { toastError } from '@/lib/toast'
 import { SearchField } from '@/components/app/SearchField'
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
@@ -533,8 +533,7 @@ function PageRow(props: RowProps) {
           </Link>
         )}
         {notion && notion.renaming === undefined && <PageStatus status={n.status} className="mx-0.5" />}
-        {props.access?.restricted && <span data-testid="tree-restricted"><RestrictedBadge inline /></span>}
-        {props.access?.locked && <span data-testid="tree-locked"><LockBadge inline /></span>}
+        <AccessMark mark={props.access} testid="tree" />
         {notion && n.children > 0 && collapsed && <span className="shrink-0 text-[10px] text-muted-foreground/70 tabular-nums" aria-label={childLabel} title={childLabel} data-testid="page-child-count">{n.children}</span>}
         {notion && <span className="flex-1" />}
         {(busy || props.loading) && <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />}

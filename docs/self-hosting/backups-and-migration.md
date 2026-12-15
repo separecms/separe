@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-15
 ---
 
 # Backups and migration
@@ -38,7 +38,8 @@ What travels with content:
 
 - every document, including drafts, asset documents and system fields such as `_sites`, `_lang`, `_translationOf`, `_hidden`, `_visibleFrom` and `_visibleUntil`. Unknown fields are kept as they are;
 - asset files, including the page-builder preview images that the schema references by `/images/...` path;
-- the schema, project settings (languages, sites, plugin enablement and options) and custom roles.
+- the schema, project settings (languages, sites, plugin enablement and options) and custom roles;
+- who may open or change the [restricted and locked documents](../guides/access-control/document-sharing.md#what-restricted-means) (their lists, inherited ones too, with each person's email). A restore gives the documents it brings back their lists before it writes them; on another server people are found by email.
 
 [Comments](../guides/comments.md) travel with snapshots, restores and Copy to another server, and with an export only on request:
 

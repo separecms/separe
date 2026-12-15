@@ -6,6 +6,8 @@
 import { Link } from 'react-router'
 import { FileText, type LucideIcon } from 'lucide-react'
 import { useProject } from '@/lib/project'
+import { useRestrictedIds } from '@/lib/sharing' // TES-850
+import { AccessMark } from '@/components/sharing/Share' // TES-850: the Restricted / Locked mark, as in the list and the page tree
 import { useRefUrl, sized } from '@/lib/forms'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -25,6 +27,8 @@ export function GalleryView({ items, columns, cardSize, cover, loading, selected
 }) {
   const size = CARD_SIZES.find((c) => c.id === (cardSize ?? 'medium')) ?? CARD_SIZES[1]
   const images = cover !== NO_COVER
+  const p = useProject()
+  const marks = useRestrictedIds(p.pid, p.ds)
   const grid = { gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${size.min}px), 1fr))` }
   if (loading && !items.length) {
     return <div className="grid gap-3 p-3" style={grid} aria-busy="true">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className={images ? 'aspect-[4/3]' : 'h-20'} />)}</div>
@@ -62,6 +66,7 @@ export function GalleryView({ items, columns, cardSize, cover, loading, selected
                         className="min-w-0 flex-1 text-sm font-medium break-words outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring/60">
                         {r.title || <span className="font-normal text-muted-foreground italic">Untitled</span>}
                       </Link>}
+                  <span className="mt-1 flex shrink-0 items-center gap-1 empty:hidden"><AccessMark mark={marks.get(r.id)} testid="card" /></span>
                   {!selecting && <ListPresence id={r.id} className="mt-0.5" />}{/* TES-592: who is in it */}
                   <CommentCount id={r.id} className="mt-1" />{/* TES-521 */}
                   {r.status && <span className="mt-1.5"><StatusBadge compact status={r.status} /></span>}

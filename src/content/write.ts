@@ -921,7 +921,7 @@ function commit(svc: ContentService, w: WriteRun, mutations: (Mutation | CopyMut
     // TES-477: files follow a visibility change, as a durable job of the same transaction.
     // TES-556: copies of a restricted document (duplicates, translations, pages from a template) stay restricted.
     const copies = svc.sharing?.any(ctx.project.id) && opts.contentFrom
-      ? [...opts.contentFrom].filter(([id]) => isDraftId(id) && !raw.has(id) && !raw.has(baseOf(id)) && upserts.some((d) => d._id === id)).map(([id, from]) => ({ to: baseOf(id), from: from as Doc }))
+      ? [...opts.contentFrom].filter(([id]) => isDraftId(id) && !raw.has(id) && !raw.has(baseOf(id)) && upserts.some((d) => d._id === id)).map(([id, from]) => ({ to: baseOf(id), from: from as Doc, doc: upserts.find((d) => d._id === id) }))
       : []
     const inTransaction = copies.length ? () => { opts.inTransaction?.(); svc.sharing!.copy(ctx, copies) } : opts.inTransaction
     svc.commit(ctx, write, { events, visibility: visChanges, inTransaction, publicChange })
