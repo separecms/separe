@@ -43,6 +43,8 @@ export interface InboxNotice {
   actor?: { kind: string; id: string; label: string } | null
   /** false: the Inbox only (another email already covers it: an approval step, a held MCP call). */
   email?: boolean
+  /** Ids of people another email already told about it (an automation's alert email): the Inbox row only. */
+  noEmail?: Set<string>
 }
 export interface InboxRow {
   id: string; userId: string; projectId: string; dataset: string | null; kind: string; key: string; subject: InboxSubject; actor: InboxNotice['actor']; createdAt: string; readAt: string | null
@@ -85,7 +87,7 @@ export function notify(app: App, users: (User | undefined | null)[], n: InboxNot
       if (!Number(r.changes)) continue
       const row = rowById(app, id)!
       out.push(row)
-      if (n.email !== false) email(app, project, u, row)
+      if (n.email !== false && !n.noEmail?.has(u.id)) email(app, project, u, row)
     }
   } catch (e) { console.error('[separe] inbox notification failed:', (e as Error).message) }
   return out

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Emails reference
@@ -140,7 +140,7 @@ The kinds:
 - `review.reminder`: a task you may decide expires within a day, or waited longer than the project's reminder time. Not in the digest.
 - `agents.escalated`: an AI agent asks for a person.
 - `agents.goals`: a standing goal of an agent found issues.
-- `automations.failed`: an automation run you made failed after its retries (else the project's admins).
+- `automations.failed`: an automation run you made failed after its retries (else the project's admins). Not sent to a person who got the automation's alert email for the same run.
 - `views.matched`: a document entered a saved view you follow.
 - `agents.run`: an AI agent run you started waits for an approval, failed, or finished with changes or proposals, or acted on its own and reports it ([Custom AI agents](../guides/custom-agents.md#notifications-and-webhooks)).
 - `tokens.expiring`: a token you created expires in 7 days.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Automations: testing, runs and security
@@ -235,7 +235,7 @@ A project that turns the module off never holds up the automations of other proj
 
 Every failed or timed-out run (not only those that open an alert, and never a dry run) is also the activity entry `automation.run.failed`, with the automation, the run, the failed step and the error code in its details. The [Notifications module](../notification-channels.md) turns it into a chat message, an SMS or an email to anyone, with a rule on that entry.
 
-People who are not members of the project are never emailed. Each member can turn alert emails off for themselves in Account › Notifications (**Automation alerts**). The email links to the failed run ([Emails reference](../../reference/emails.md#automation-failure-alert)).
+People who are not members of the project are never emailed. Each member can turn alert emails off for themselves in Account › Notifications (**Automation alerts**). A failed run is also an item in the [Inbox](../inbox.md) of who made the automation; a person who got the alert email for that run gets the Inbox item without its email, so one failure is one email. The email links to the failed run ([Emails reference](../../reference/emails.md#automation-failure-alert)).
 
 ### How an alert behaves
 

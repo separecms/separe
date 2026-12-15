@@ -21,6 +21,7 @@ import { can } from '../auth/permissions.ts'
 import { notify, type InboxNotice } from './notify.ts'
 import { namesPerson } from './rules.ts'
 import { automations } from '../automations/service.ts'
+import { alertEmailedFor } from '../automations/alerts.ts'
 import { agentOfProject } from '../ai/agents.ts'
 import { RunStore } from '../ai/runtime/store.ts'
 import { isObj } from '../lib/json.ts'
@@ -90,8 +91,10 @@ export function noticeOf(app: App, e: ActivityEvent): { users: User[]; notice: I
     const users = allowed(app, projectId, people.length ? people : projectAdmins(app, projectId), (x) => can(x, 'automations:read'))
     const why = str(d.message) ?? str(d.errorCode)
     const step = str(d.stepId) ? stepTitle(app, projectId, automationId, str(d.runId), str(d.stepId)!) : null
+    // TES-845: who got the automation's alert email for this run gets no second email from the Inbox.
+    const alerted = automationId && runId ? alertEmailedFor(automations(app).engine, projectId, automationId, runId) : undefined
     return { users: users.length ? users : allowed(app, projectId, projectAdmins(app, projectId), (x) => can(x, 'automations:read')), notice: {
-      kind, projectId, dataset, key: `automation-failed:${str(d.runId) ?? e.id}`, actor: null,
+      kind, projectId, dataset, key: `automation-failed:${str(d.runId) ?? e.id}`, actor: null, ...(alerted?.size ? { noEmail: alerted } : {}),
       // The step by its title ("Step: Fail the run"); its id and the error code are on the run page.
       subject: { title: `“${title}” failed${why ? `: ${why}` : ''}`, ...(step ? { text: `Step: ${step}` } : {}),
         path: automationId ? `automations/${encodeURIComponent(automationId)}${str(d.runId) ? `/runs/${encodeURIComponent(str(d.runId)!)}` : ''}` : 'automations', ...(automationId ? { automationId } : {}), ...(runId ? { runId } : {}) } } }

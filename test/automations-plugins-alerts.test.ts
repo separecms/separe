@@ -349,6 +349,29 @@ test('alerts: open on the N-th failure in a row, notify once (email + signed web
   assert.equal(alertMails().length, 4)
 })
 
+// TES-845 (owner, 2026-12-15): a failure that sends the alert email does not also send the Inbox email to the same
+// people; their Inbox row stays. A failure while the alert is open (no alert email) sends the Inbox email again.
+test('alerts: who gets the alert email gets no Inbox email for the same failure, only the Inbox row', async () => {
+  const flush = () => new Promise((r) => setTimeout(r, 20))
+  await save(flaky({ afterFailures: 1, notify: { roles: ['owner'] } }, 'once'))
+  const inboxMails = () => mail.sent.filter((m) => m.to === 'owner@sec.test' && /^Automation run failed/.test(m.subject))
+  const alertMails = () => mail.sent.filter((m) => m.to === 'owner@sec.test' && /Automation failing: Flaky/.test(m.subject))
+  const rows = async () => (await call('GET', `${A}/inbox?tab=updates&limit=200`)).json.items.filter((x: any) => x.kind === 'automations.failed' && JSON.stringify(x).includes('automations/once'))
+  mail.sent.length = 0
+  const r1 = await run('once', { fail: true })
+  await automationAlerts(app).idle(); await flush()
+  assert.equal(alertMails().length, 1, 'the alert opened and emailed the owner')
+  assert.equal(inboxMails().length, 0, 'no second email about the same failure')
+  assert.ok((await rows()).length >= 1, 'the Inbox row is there')
+  // The alert stays open: the next failure sends no alert email, so the Inbox email goes out.
+  const r2 = await run('once', { fail: true })
+  assert.notEqual(r2.id, r1.id)
+  await automationAlerts(app).idle(); await flush()
+  assert.equal(alertMails().length, 1)
+  assert.equal(inboxMails().length, 1, 'a failure without an alert email is emailed by the Inbox')
+  assert.equal((await run('once', { fail: false })).status, 'succeeded') // resolves it: the later tests count open alerts
+})
+
 test('alerts: dry runs and cancelled runs do not count; automations without settings.alerts have no alert', async () => {
   await save(flaky({ afterFailures: 1 }, 'quiet'))
   for (let i = 0; i < 3; i++) {

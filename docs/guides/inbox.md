@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Inbox
@@ -73,7 +73,7 @@ Separe notifies only people who may read what the notification is about. A perso
 - **Agent question** (`agents.escalated`): an AI agent asks for a person. It goes to the people or roles the agent names, else to whoever started the run, else to the project's admins.
 - **Agent goal report** (`agents.goals`): a standing goal of an agent found issues. It goes to who set up the goal, else to the project's admins.
 - **Agent action** (`agents.run`): an agent acted on its own and reports it. It goes to whoever started the run.
-- **Failed automation** (`automations.failed`): an automation run failed after its retries. It goes to who made the automation, else to the project's admins, and only to people who read automations.
+- **Failed automation** (`automations.failed`): an automation run failed after its retries. It goes to who made the automation, else to the project's admins, and only to people who read automations. A person who got the automation's alert email for the same failure gets the Inbox row without a second email.
 - **Saved view** (`views.matched`): a document entered a view you follow.
 
 These notifications come from the project's [activity log](activity.md): an area records what happened, and the Inbox turns the entry into a notification.

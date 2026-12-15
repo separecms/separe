@@ -184,6 +184,23 @@ function recordFailure(engine: AutomationEngine, r: RunRow) {
   } catch (e) { console.error(`[separe] automation failure entry ${r.projectId}/${r.id}:`, (e as Error).message) }
 }
 
+/**
+ * The members who got the alert email for this failed run (TES-845, owner 2026-12-15): the alert's recipients when this
+ * run opened the alert (an open alert sends nothing more), else nobody. The Inbox leaves them out of its own email
+ * about the same failure; their Inbox row stays.
+ */
+export function alertEmailedFor(engine: AutomationEngine, projectId: string, automationId: string, runId: string): Set<string> {
+  const row = automationAlerts(engine.app).store.get(projectId, automationId)
+  if (!active(row) || row.lastRunId !== runId || row.openedAt !== row.lastFailureAt) return new Set()
+  const project = engine.app.admin.project(projectId)
+  const run = engine.store.run(runId)
+  const a = engine.store.automation(projectId, automationId)
+  if (!project || !run || !a) return new Set()
+  const settings = engine.definition(projectId, automationId, run.version, a.createdAt)?.settings?.alerts
+  const to = new Set(alertRecipients(engine.app, project, settings).map((e) => e.toLowerCase()))
+  return new Set(engine.app.admin.members(projectId).filter((m) => to.has(m.email.toLowerCase())).map((m) => m.id))
+}
+
 /** The `alert` field of an Automation (GET): the open or acknowledged alert, else null. */
 export const alertSummary = (app: App, projectId: string, automationId: string) => automationAlerts(app).summary(projectId, automationId)
 /** Automation.alert (TES-301: error, lastRunId, lastFailureAt and the acknowledgement as well). */
