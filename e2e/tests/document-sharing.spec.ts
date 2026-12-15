@@ -116,13 +116,13 @@ test('lock editing: the menu locks, the badge says who edits, others read it rea
   await pop.getByRole('button', { name: /^Add Mira/ }).click()
   await expect(pop.getByRole('list', { name: 'People with access' }).getByTestId('share-person').filter({ hasText: 'Mira' })).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('locked-badge')).toContainText('Mira')
+  await expect(page.getByTestId('locked-badge')).toContainText('Locked · You and 1 other can edit')
 
   // Leo reads it (the list marks it), but may not change it.
   const leo = await signIn(browser, 'leo@example.com')
   expect(await countAs(leo, id)).toBeGreaterThan(0)
   await openDoc(leo, 'post', id)
-  await expect(leo.getByTestId('locked-badge')).toContainText('Mira')
+  await expect(leo.getByTestId('locked-badge')).toContainText(/and 1 other can edit/)
   await expect(leo.getByTestId('editor-read-only')).toContainText('Locked: only')
   await expect(leo.getByTestId('editor-read-only')).toContainText('Ask someone with full access')
   const save = await leo.request.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [{ actionType: 'sanity.action.document.edit', publishedId: id, patch: { set: { title: 'Leo was here' } } }] } })
