@@ -1,5 +1,5 @@
 // C14 (TES-517): the view tabs of a type's document list, in the desk pane and in the full-width database: one tab per
-// saved view (shared first, then personal ones), the open view's menu (rename, duplicate, CSV, delete) and "+ Add view"
+// saved view (shared first, then personal ones), the open view's menu (rename, duplicate, follow, CSV, delete) and "+ Add view"
 // with every layout (TES-522: table, board, list, gallery, calendar, timeline, map, chart, record; TES-825: a layout the
 // type has no field for is not offered), for everyone or only for me. TES-825: unsaved changes of the open view are
 // saved or reset from its tab's ⋯, and the tab says "Edited". TES-636: the desk pane shows the strip only once
@@ -21,6 +21,7 @@ import { pinTarget } from '@/lib/nav-rules'
 import { LAYOUTS, type ViewLayout } from './model'
 import type { ViewState } from './viewState'
 import { UnsavedItems } from './ViewNotices'
+import { FollowViewItem } from './FollowView' // TES-843
 
 // TES-527: the rename dialog loads when it opens, so the desk's list paints without it.
 const RenameViewDialog = lazy(() => import('./RenameViewDialog').then((m) => ({ default: m.RenameViewDialog })))
@@ -119,6 +120,7 @@ export function ViewTabs({ s, compact, after, menuAdd, invalid = false }: {
                       {canKeep(v) && <DropdownMenuItem onSelect={() => s.setRenaming(v)}><PencilLine />Rename</DropdownMenuItem>}
                       <DropdownMenuItem onSelect={() => s.duplicateView(v)}><Copy />{canSave || v.personal ? 'Duplicate' : 'Duplicate for me'}</DropdownMenuItem>
                       {pin && <ActionItems actions={[pin]} />}
+                      <FollowViewItem viewId={v.id} name={v.name} />
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onSelect={s.exportCsv} data-testid="view-export-csv"><Download />Export CSV</DropdownMenuItem>
                       {canSave && <DropdownMenuItem onSelect={() => openCsvImport(s.type)} data-testid="view-import-csv"><FileSpreadsheet />Import CSV…</DropdownMenuItem>}

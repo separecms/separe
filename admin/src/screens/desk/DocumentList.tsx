@@ -49,6 +49,7 @@ import { TypeElsewhere } from '@/components/app/TypeElsewhere'
 import { toastError } from '@/lib/toast'
 import { useViewState } from '@/screens/pages/viewState'
 import { AddViewSub, ViewTabs, hasSeveralViews } from '@/screens/pages/ViewTabs'
+import { FollowViewItem } from '@/screens/pages/FollowView' // TES-843: follow the open view when the tab strip is hidden
 import { ViewBody, ListSkeleton, useViewBody, type ShownLayout } from '@/screens/pages/ViewBody'
 import { ListView, LoadMore, itemOfDocRow, type ListItem } from '@/screens/pages/ListView'
 import { FilterRows } from '@/screens/pages/ViewToolbarLazy' // TES-527: loaded on open
@@ -237,7 +238,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   const listMenu = (
     <>
       {i18n && <><DropdownMenuItem asChild><Link to={p.to('translations', 'status', typeDef.name)} data-testid="doc-list-translations"><Languages />Translation status</Link></DropdownMenuItem><DropdownMenuSeparator /></>}
-      {viewsMode && !s.viewsQ.error && <><AddViewSub s={s} /><DropdownMenuSeparator /></>}
+      {viewsMode && !s.viewsQ.error && <><AddViewSub s={s} />{!tabs && s.view && <FollowViewItem viewId={s.view.id} name={s.view.name} />}<DropdownMenuSeparator /></>}
       <DropdownMenuItem disabled={!ids.length || perSite} onSelect={() => (sel.selecting ? sel.stop() : sel.start())} data-testid="doc-list-select"><ListChecks />{sel.selecting ? 'Stop selecting' : 'Select documents…'}</DropdownMenuItem>
       {/* TES-489: every document of the type as CSV, and CSV rows into the type (one type per list). */}
       {listTypes.length === 1 && <DropdownMenuItem onSelect={() => downloadCsv(p, { type: typeDef.name, viewId: `default.${typeDef.name}.table`, allFields: true, lang: p.defaultLocale }).catch(toastError)} data-testid="doc-list-export-csv"><FileSpreadsheet />Export CSV</DropdownMenuItem>}

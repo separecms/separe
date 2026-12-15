@@ -15,6 +15,7 @@
 import type { App } from '../server/context.ts'
 import type { Principal } from '../auth/permissions.ts'
 import { SepareError } from '../lib/errors.ts'
+import { isInstanceAdminPrincipal } from '../content/project-settings.ts'
 import { allowPrivateNetwork } from '../lib/outbound.ts'
 import { moduleEnabled } from '../modules.ts'
 import { privateTypes } from '../content/visibility.ts'
@@ -26,7 +27,7 @@ import { studio } from '../email/notices.ts'
 import { NotificationStore, LEASE_MS } from './store.ts'
 import { PAUSE_AFTER_FAILURES, channelView, checkChannel, type ChannelInput } from './channels.ts'
 import { checkRule, quietUntil, visibleTo, type CheckedRule, type PrivateParts, type RuleInput } from './rules.ts'
-import { buildMessage, deliveryEvent, smsText, webhookPayload, type RenderContext } from './render.ts'
+import { buildMessage, deliveryEvent, shortLinkOf, smsText, webhookPayload, type RenderContext } from './render.ts'
 import { dayStart, sendOnce, type Attempt } from './send.ts'
 import type { Channel, Delivery, DeliveryEvent, DeliveryStatus, Owner, Rule } from './types.ts'
 import { hidesReads } from '../sharing/model.ts' // TES-852
@@ -297,7 +298,7 @@ export class NotificationService {
   /** Create or change a channel. Returns the view, the signing secret when one was made (shown once) and warnings. */
   upsertChannel(o: Owner, id: string | null, body: ChannelInput, actor: Principal, dryRun = false) {
     const prev = id ? this.channelOf(o, id) : null
-    const c = checkChannel(body, prev, { allowHttp: this.allowPrivate ?? allowPrivateNetwork(this.app.config.publicUrl) })
+    const c = checkChannel(body, prev, { allowHttp: this.allowPrivate ?? allowPrivateNetwork(this.app.config.publicUrl), envRefs: isInstanceAdminPrincipal(actor as never) })
     const draft: Channel = { ...(prev ?? { id: 'nch_dry_run', ...o, pausedAt: null, pausedReason: null, consecutiveFailures: 0, lastSentAt: null, lastFailedAt: null, lastError: null, createdBy: null, createdAt: '', updatedAt: '' }),
       name: c.name, kind: c.kind, enabled: c.enabled, config: c.config, secrets: c.secrets, ...(c.resume ? { pausedAt: null, pausedReason: null, consecutiveFailures: 0 } : {}) }
     if (dryRun) return { channel: channelView(draft), warnings: c.warnings, dryRun: true }
@@ -351,10 +352,31 @@ export class NotificationService {
   }
 
   /** Create or change a rule; `dryRun` saves nothing and answers the preview (what it would have sent of the recent activity). */
+  /**
+   * TES-847: the projects a rule of this level may name in filters.project: an organization's own projects, every
+   * project of the server; none for a project's rule (it hears its own project only).
+   */
+  projectChoices(o: Owner): { id: string; name: string }[] {
+    if (o.level === 'project') return []
+    const all = this.app.admin.listProjects()
+    const own = o.level === 'organization' ? new Set(this.app.identity.orgs.projectIds(o.organizationId!)) : null
+    return all.filter((p) => !own || own.has(p.id)).map((p) => ({ id: p.id, name: p.name }))
+  }
+
   upsertRule(o: Owner, id: string | null, body: RuleInput, actor: Principal, dryRun = false) {
     const prev = id ? this.ruleOf(o, id) : null
     const channels = new Map(this.store.channels(o).map((c) => [c.id, c]))
     const r = checkRule(body, prev, o.level, (cid) => channels.has(cid))
+    // TES-847: a rule names only projects its level administers (an organization's rule its own projects).
+    const named = [...(r.filters.project ?? []), ...(r.filters['not.project'] ?? [])]
+    if (named.length) {
+      const ok = new Set(this.projectChoices(o).map((p) => p.id))
+      const unknown = [...new Set(named.filter((pid) => !ok.has(pid)))]
+      if (unknown.length) {
+        throw new SepareError(422, 'invalid_notification_rule', `filters.project names ${unknown.length === 1 ? 'a project' : 'projects'} outside this ${o.level}: ${unknown.join(', ')}`, {
+          details: { unknown }, hint: `Name projects of this ${o.level}; GET …/notification-rules/actions lists them under projects` })
+      }
+    }
     if (dryRun) return { rule: ruleView({ ...(prev ?? draftRule(o)), ...r }, new Map([...channels.values()].map((c) => [c.id, { id: c.id, name: c.name, kind: c.kind, state: channelView(c).state }]))), preview: this.preview(o, r, channels), dryRun: true }
     let rid = id
     if (prev) this.store.updateRule(prev.id, r)
@@ -398,7 +420,7 @@ export class NotificationService {
       channels: message ? r.channels.map((id) => byId.get(id)).filter((c): c is Channel => !!c).map((c) => ({
         id: c.id, name: c.name, kind: c.kind, ...(c.config.format ? { format: c.config.format } : {}),
         ...(c.kind === 'webhook' ? { payload: webhookPayload(c.config.format ?? 'json', message, { id: 'ndl_preview', test: false, channelId: c.id, rule: { id: 'nrl_preview', name: r.name }, count: 1, events: ev ? [ev] : [] }) } : {}),
-        ...(c.kind === 'sms' ? { text: smsText(message) } : {}),
+        ...(c.kind === 'sms' ? { text: smsText(message, c.config.shortLinks ? shortLinkOf(this.app.config.publicUrl, 'ndl_PREVIEW0000000000000') : null) } : {}),
         ...(c.kind === 'email' ? { subject: message.title, text: message.text } : {}),
       })) : [],
       ...(r.quietHours && quietUntil(r.quietHours, this.now()) ? { quietUntil: new Date(quietUntil(r.quietHours, this.now())!).toISOString() } : {}),

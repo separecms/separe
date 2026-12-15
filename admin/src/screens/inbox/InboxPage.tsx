@@ -13,7 +13,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlarmClock, ArrowRight, BookOpen, CalendarClock, CheckCheck, FilePen, Inbox, ListChecks, Send, Settings2, Sparkles } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { docSlug } from '@/lib/docs'
-import { inboxApi, inboxKeys, refreshInbox, useInboxCounts, type InboxItem, type InboxView, type MyItem } from '@/lib/inbox'
+import { inboxApi, inboxKeys, refreshInbox, useInboxCounts, usePoll, type InboxItem, type InboxView, type MyItem } from '@/lib/inbox'
 import { fullDate } from '@/lib/time'
 import { toastError } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
@@ -60,7 +60,8 @@ function ItemsView({ tab }: { tab: 'needs' | 'updates' }) {
   const [params, setParams] = useSearchParams()
   const view = (VIEWS.find((x) => x.id === params.get('show'))?.id ?? 'open') as InboxView
   const shown: InboxView = tab === 'needs' && view === 'done' ? 'open' : view
-  const list = useQuery({ queryKey: inboxKeys.list(p.pid, tab, shown), queryFn: () => inboxApi(p.pid).list(tab, shown), refetchInterval: 30_000, placeholderData: (prev) => prev })
+  const poll = usePoll(p.pid, 30_000) // TES-843: none while the live stream is open
+  const list = useQuery({ queryKey: inboxKeys.list(p.pid, tab, shown), queryFn: () => inboxApi(p.pid).list(tab, shown), refetchInterval: poll, placeholderData: (prev) => prev })
   const kinds = useMemo(() => {
     const m = new Map<string, { label: string; count: number }>()
     for (const it of list.data?.items ?? []) { const e = m.get(it.kind) ?? { label: itemKindLabel(it), count: 0 }; e.count++; m.set(it.kind, e) }
@@ -103,7 +104,7 @@ function Empty({ tab, view }: { tab: 'needs' | 'updates'; view: InboxView }) {
 
 function MyWorkView() {
   const p = useProject()
-  const q = useQuery({ queryKey: inboxKeys.list(p.pid, 'mine', 'open'), queryFn: () => inboxApi(p.pid).mine(), refetchInterval: 60_000 })
+  const q = useQuery({ queryKey: inboxKeys.list(p.pid, 'mine', 'open'), queryFn: () => inboxApi(p.pid).mine(), refetchInterval: 60_000 }) // My work is not in the live stream (drafts, schedules, runs)
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!q.data) return <div className="grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading your work">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-40" />)}</div>
   const m = q.data

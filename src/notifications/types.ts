@@ -33,6 +33,8 @@ export interface ChannelConfig {
   numbers?: string[]
   /** sms: the most messages a day (UTC), each number counts */
   dailyCap?: number
+  /** sms: TES-847: the link in the text is a short one of this server (/n/<code>, valid while the delivery is kept) */
+  shortLinks?: boolean
   /** sms twilio: the Account SID (AC…) */
   accountSid?: string
   /** sms vonage: the API key */

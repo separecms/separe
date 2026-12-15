@@ -46,6 +46,8 @@ Every "needs you" number is the same count: the open items of this tab, tasks an
 
 Each tab has a search and a **Kind** filter. Both stay in the address, so a link opens the same view.
 
+The Inbox is live. A new task, a mention or another person's approval shows in the tab, the sidebar's count and the bell at once, without a reload. A snooze, done or read in one browser tab shows in your other tabs too. If the live connection drops, the Studio checks every minute until it is back.
+
 ## Snooze, done and read
 
 Snooze an item when it can wait. It leaves the tab and comes back at the time you pick:
@@ -105,12 +107,22 @@ The answer lists who was asked and who was skipped: `not_a_member`, or `cannot_r
 
 Follow a saved view to hear when a document enters it, such as posts that lose their excerpt:
 
+1. Open the document list and the view.
+2. Open the view's menu: the ⋯ of its tab, or the list's ⋯ menu when the type has one view.
+3. Choose **Follow view**.
+
+**Unfollow view** in the same menu stops it.
+
+What matches when you follow is not news. Later matches notify you under **Updates**, up to five rows at a time; more become one line. The view's filters run with your own read access.
+
+An agent follows a view for its person with `call_api`:
+
 ```http
 PUT /v1/projects/<project>/inbox/subscriptions
 { "viewId": "reading-list", "dataset": "production" }
 ```
 
-What matches when you follow is not news. Later matches notify you, up to five rows at a time; more become one line. Send `"on": false` to stop following. The view's filters run with your own read access.
+Send `"on": false` to stop following. `GET /v1/projects/<project>/inbox/subscriptions` lists the views you follow.
 
 ## Approval rules
 
@@ -167,8 +179,11 @@ The rest are plain routes, reached with `call_api`:
 ```text
 POST /v1/projects/<project>/inbox/state             { ids, snoozeUntil | done | read }
 POST /v1/projects/<project>/inbox/review-requests   { documentId, users, note? }
-PUT  /v1/projects/<project>/inbox/subscriptions     { viewId, on? }
+GET  /v1/projects/<project>/inbox/subscriptions
+PUT  /v1/projects/<project>/inbox/subscriptions     { viewId, dataset?, on? }
 PATCH /v1/auth/notifications                        { delivery: { "<kind>": "immediate" | "daily" | "off" } }
 ```
+
+A client that keeps the Inbox open reads it live from `GET /v1/projects/<project>/inbox/events`, a Server-Sent Events stream with the person's counts ([HTTP API: the Inbox](../reference/http-api/collaboration.md#inbox)).
 
 Decide tasks with `decide_task`. The Inbox belongs to a person: a project token gets `403 inbox_people_only`. Use a personal agent token or an OAuth connection. References: [MCP: the Inbox](../reference/mcp-tools/collaboration.md#inbox), [HTTP API: the Inbox](../reference/http-api/collaboration.md#inbox).

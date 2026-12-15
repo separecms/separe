@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # HTTP API: automations, tasks and webhooks
@@ -107,14 +107,22 @@ The channel body:
            threads (Google Chat: reply in one thread per subject, default true)
   email:   addresses: [...]                                   (1–20)
   sms:     provider: "twilio" | "vonage" | "http", numbers: ["+421900123456"] (1–10, E.164),
-           sender, dailyCap (1–1000, default 50),
+           sender, dailyCap (1–1000, default 50), shortLinks? (the link as <server>/n/<code>),
            twilio: accountSid, authToken · vonage: apiKey, apiSecret · http: url, token? }
 ```
+
+A secret field (`url`, `authToken`, `apiSecret`, `token`) may be an environment reference such as `"env:TEAM_CHAT_WEBHOOK"`. The channel is checked with the variable's value and stores the reference, not the value. Only an instance admin may set one: anyone else gets `403 env_reference_forbidden`.
+
+SMS short links:
+
+- `GET /n/:code`: the short link of an SMS channel with `shortLinks: true`. It answers `302` to the delivery's Studio page, which asks for a sign-in like any Studio link.
+- The code is the delivery id without its `ndl_` prefix. It works while the delivery is kept (30 days), then `404 short_link_not_found`.
+- It never leads off the Studio of this server.
 
 Rules:
 
 - `GET <level>/notification-rules`: `{ level, canManage, rules }`.
-- `GET <level>/notification-rules/actions`: the actions a rule can name, grouped by area, each with its sentence and default message; wildcard examples, the filter names and the template placeholders.
+- `GET <level>/notification-rules/actions`: the actions a rule can name, grouped by area, each with its sentence and default message; wildcard examples, the filter names and the template placeholders. At the organization and server levels also `projects: [{ id, name }]`, the projects a rule may name in `filters.project`.
 - `POST <level>/notification-rules`: create a rule. `201 { rule }`. With `dryRun: true`: `200 { rule, preview, dryRun }`, nothing saved.
 - `PATCH <level>/notification-rules/:id`: change a rule; `dryRun: true` previews the changed rule.
 - `DELETE <level>/notification-rules/:id`: delete a rule. Its channels stay.
@@ -124,7 +132,8 @@ The rule body:
 ```text
 { name, enabled?, channels: ["nch_…"],
   filters: { action: ["document.published", "forms.*", "*"], docType?, dataset?, actorKind?, actor?,
-             project?, outcome?, via?, category? },     (lists; "!value" leaves a value out)
+             project?, outcome?, via?, category? },     (lists; "!value" leaves a value out;
+                                                          project: an organization's own projects only)
   template?: { title?, text? } | null,                  (placeholders: {summary} {actor} {where} {url} …)
   batchSeconds? (0–3600), maxPerHour? (1–1000 | null),
   quietHours?: { from: "22:00", to: "07:00", timeZone } | null,

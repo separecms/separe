@@ -5,6 +5,7 @@
 //
 //   GET  /v1/projects/:pid/inbox                ?tab=needs|updates|mine&snoozed=&done=&unread=&limit=
 //   GET  /v1/projects/:pid/inbox/counts         the bell and the Tasks badge
+//   GET  /v1/projects/:pid/inbox/events         TES-843: the person's live Inbox (Server-Sent Events: welcome, inbox)
 //   POST /v1/projects/:pid/inbox/state          { ids, snoozeUntil?, done?, read? }
 //   POST /v1/projects/:pid/inbox/review-requests { dataset?, documentId, users, note? }
 //   GET  /v1/projects/:pid/inbox/subscriptions  the saved views the person follows
@@ -15,7 +16,10 @@ import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { assertWritable } from '../../content/archive.ts'
-import { INBOX_TABS, inboxCounts, inboxTab, inboxPerson, setInboxState, type InboxTab } from '../../inbox/service.ts'
+import { INBOX_TABS, inboxCounts, inboxPulse, inboxTab, inboxPerson, setInboxState, type InboxTab } from '../../inbox/service.ts'
+import { INBOX_LIVE, inboxLive, type InboxSubscriber } from '../../inbox/live.ts'
+import { can, personOf } from '../../auth/permissions.ts'
+import { principalRecheck, sseStream } from '../sse.ts'
 import { requestReview, subscribeView, subscriptionsOf } from '../../inbox/jobs.ts'
 import { approvalSettings, DEFAULT_REMIND_AFTER_HOURS, RISKS, RULE_ACTIONS, saveApprovalSettings, taskFacts } from '../../inbox/rules.ts'
 import { listTasks } from '../../agent/tasks.ts'
@@ -39,6 +43,49 @@ export function registerInbox(http: Http, app: App, h: Helpers) {
     return c.json(inboxTab(app, a, { tab, snoozed: h.bool(q.snoozed), done: h.bool(q.done), unread: h.bool(q.unread), limit: queryInt(q.limit, { def: 100, max: 200 }) }))
   })
   http.get('/v1/projects/:pid/inbox/counts', (c) => c.json(inboxCounts(app, person(c))))
+  // TES-843: the person's Inbox as Server-Sent Events (src/inbox/live.ts): `welcome` and `inbox` carry the person's own
+  // counts; the Studio reads its lists again on `inbox`. The reader is checked again on every heartbeat: the same
+  // person, still a reader of the project.
+  http.get('/v1/projects/:pid/inbox/events', (c) => {
+    const a = person(c)
+    const userId = inboxPerson(a)
+    const hub = inboxLive(app)
+    const slot = hub.admit(`user:${userId}`)
+    if (!slot) {
+      const hint = 'Close Studio tabs you no longer use; GET …/inbox/counts answers the same numbers'
+      throw new SepareError(429, 'too_many_connections', `Too many open Inbox streams (at most ${INBOX_LIVE.maxPerUser} per person)`, { details: { limit: INBOX_LIVE.maxPerUser }, hint, headers: { 'Retry-After': '10' } })
+    }
+    try {
+      const current = principalRecheck(app, c, (p) => p)
+      const accessNow = () => {
+        const pr = current()
+        if (!pr) return null
+        const now = app.identity.access(pr, a.projectId)
+        return personOf(now) === userId && can(now, 'content:read') ? now : null
+      }
+      return sseStream(c, {
+        slot, maxAgeMs: INBOX_LIVE.maxAgeMs, closeEvent: 'reconnect',
+        check: () => { try { return !!accessNow() } catch { return false } },
+        open: (sink) => {
+          let sig = ''
+          const refresh = () => {
+            const now = accessNow()
+            if (!now) return
+            const p = inboxPulse(app, now)
+            if (p.sig === sig) return
+            sig = p.sig
+            sink.send('inbox', { type: 'inbox', counts: p.counts, at: new Date().toISOString() })
+          }
+          const sub: InboxSubscriber = { projectId: a.projectId, userId, refresh, close: sink.close, beat: () => { sink.beat(); try { refresh() } catch { /* the next beat tries again */ } } }
+          const unsubscribe = hub.subscribe(sub)
+          const first = inboxPulse(app, a)
+          sig = first.sig
+          sink.send('welcome', { type: 'welcome', counts: first.counts, heartbeatSeconds: INBOX_LIVE.heartbeatMs / 1000, at: new Date().toISOString() })
+          return unsubscribe
+        },
+      })
+    } catch (e) { slot.release(); throw e }
+  })
   http.post('/v1/projects/:pid/inbox/state', async (c) => c.json(setInboxState(app, person(c), await h.body(c))))
   http.post('/v1/projects/:pid/inbox/review-requests', async (c) => {
     const a = acc(c)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Notifications to channels
@@ -25,6 +25,7 @@ Notifications to channels is an optional [module](../self-hosting/modules.md#not
 - [The message](#the-message)
 - [Bursts, limits and quiet hours](#bursts-limits-and-quiet-hours)
 - [Delivery, retries and pausing](#delivery-retries-and-pausing)
+- [In the settings file](#in-the-settings-file)
 - [Agents and the API](#agents-and-the-api)
 
 ## Turn it on
@@ -65,6 +66,12 @@ Webhook URLs, auth tokens and API secrets are secrets:
 - They are stored encrypted with `SEPARE_SECRET_KEY`.
 - No page, API answer, log or activity entry shows them again. A webhook URL shows as its host only (`https://chat.googleapis.com/…`).
 - To change one, paste the new value. Leave the field empty to keep the saved one.
+
+An instance admin can keep a secret in the server's environment instead. Through the API or the settings file, set the field to an environment reference such as `"url": "env:TEAM_CHAT_WEBHOOK"`:
+
+- The channel is checked with the variable's value and stores only the reference.
+- Only an instance admin may set one. Anyone else gets `403 env_reference_forbidden`.
+- Separe's own secrets cannot be named (`403 secret_env_forbidden`), nor variables outside `SEPARE_TARGET_ENV_ALLOW` when it is set.
 
 Treat a chat's webhook URL like a password: anyone with it can post to the channel.
 
@@ -174,6 +181,18 @@ Choose a connector:
 
 Text messages cost money. Each channel has a daily cap (50 by default, at most 1000, counted per UTC day). Messages over the cap are skipped and logged with `sms_daily_cap`. A text holds the title and the link.
 
+**Short links** (on for a new channel) replace the long Studio link with a short one of this server, so the title keeps its room:
+
+```text
+Hello world was published https://cms.example.com/n/7k2m9q4x1c8v3b6n0p5r
+```
+
+- The short link opens the same Studio page, which asks for a sign-in like any Studio link.
+- It works while the delivery is in the log (30 days), then answers `404 short_link_not_found`.
+- The code is random (about 100 bits) and leads only to this server's Studio, never elsewhere.
+
+Turn it off in the channel to send the full link. In the API it is the channel's `shortLinks`.
+
 ## Rules
 
 A rule says which activity goes to which channels. In **Rules › New rule**:
@@ -186,7 +205,7 @@ A rule says which activity goes to which channels. In **Rules › New rule**:
   - document types, picked from the project's schema (at an organization or the server, typed by name)
   - datasets, picked the same way
   - who acted: people, agents and tokens, or Separe itself
-  - projects (rules of an organization or the server)
+  - projects, picked by name (rules of an organization or the server). An organization's rule names its own projects only; another project is `422 invalid_notification_rule`.
 - **Send to**: one or more channels of the same level.
 - **Message**, **Pace** and **Preview**: below.
 
@@ -237,6 +256,29 @@ Delivery never slows down the action that caused it. Separe records the activity
 - A failed attempt is retried after 30 seconds, 2 minutes, 10 minutes and 1 hour. An answer the retry cannot change (a 4xx other than 408 or 429) fails at once.
 - After 10 failed attempts in a row, the channel pauses itself. The page shows it as *Paused* with the last error, and the activity log records `notification.channel_paused`. Its messages wait. Fix the URL or the credentials, **Send a test**, then **Resume**.
 - **Delivery log** lists every message for 30 days: when, channel, rule, status, HTTP status, error and attempts. **Retry** sends a failed message again.
+
+## In the settings file
+
+A project's channels and rules travel in its [settings file](settings-as-code.md), in the `notifications` section, while the module is on:
+
+```json
+"notifications": {
+  "channels": [
+    { "name": "Editorial team inbox", "kind": "email", "enabled": true, "addresses": ["editorial-team@example.com"] },
+    { "name": "Team chat", "kind": "webhook", "enabled": true, "format": "google_chat", "threads": true, "url": "env:TEAM_CHAT_WEBHOOK" }
+  ],
+  "rules": [
+    { "name": "Published posts to the team", "enabled": true, "channels": ["Editorial team inbox"],
+      "filters": { "action": ["document.published"], "docType": ["post"] }, "batchSeconds": 60,
+      "maxPerHour": null, "quietHours": null, "template": null, "includePrivate": false }
+  ]
+}
+```
+
+- Channels and rules are matched by name. A rule names its channels by name too.
+- Secrets never go into the file. A secret field is there only as an environment reference (`"url": "env:TEAM_CHAT_WEBHOOK"`), which an instance admin sets. Leave a secret out, or set it to `null`, to keep the target's.
+- Anything else in a secret field is refused (`secret_in_file`). So is a Vonage API key: set it in the Studio.
+- Push creates and updates channels and rules. It never deletes one.
 
 ## Agents and the API
 

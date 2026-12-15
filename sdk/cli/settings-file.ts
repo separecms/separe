@@ -48,7 +48,9 @@ export async function pullSettings(api: CliApi, path: string, name: string, prin
   if (path === '-') { process.stdout.write(text); return }
   writeFileSync(path, text)
   const count = (k: string) => { const x = file[k]; return Array.isArray(x) ? x.length : x && typeof x === 'object' ? Object.keys(x).length : 0 }
-  print(`✓ Wrote ${name} from ${api.label}: ${count('settings')} settings, ${count('plugins')} plugins, ${count('roles')} roles, ${count('webhooks')} webhooks, ${count('forms')} forms, ${count('views')} views (no secrets)`)
+  const notify = (file.notifications ?? {}) as { channels?: unknown[]; rules?: unknown[] }
+  const n = (notify.channels?.length ?? 0) + (notify.rules?.length ?? 0)
+  print(`✓ Wrote ${name} from ${api.label}: ${count('settings')} settings, ${count('plugins')} plugins, ${count('roles')} roles, ${count('webhooks')} webhooks, ${count('forms')} forms, ${count('views')} views${n ? `, ${n} notification channels and rules` : ''} (no secrets)`)
 }
 
 /**

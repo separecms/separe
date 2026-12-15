@@ -8,7 +8,7 @@ import { signBody } from '../webhooks/worker.ts'
 import { emailService } from '../email/service.ts'
 import { channelNotificationEmail } from '../email/templates.ts'
 import { safeOpen } from './channels.ts'
-import { smsText, webhookPayload } from './render.ts'
+import { shortLinkOf, smsText, webhookPayload } from './render.ts'
 import type { Channel, Delivery } from './types.ts'
 
 /** The outcome of one attempt. `permanent`: retrying cannot help (a 4xx answer, missing credentials, the daily cap). */
@@ -104,7 +104,7 @@ async function sendEmail(ctx: SendContext, c: Channel, d: Delivery): Promise<Att
 export const dayStart = (now = Date.now()) => new Date(Math.floor(now / 864e5) * 864e5).toISOString()
 
 async function sendSms(ctx: SendContext, c: Channel, d: Delivery, allowPrivate: boolean): Promise<Attempt> {
-  const text = smsText(d.message)
+  const text = smsText(d.message, c.config.shortLinks ? shortLinkOf(ctx.app.config.publicUrl, d.id) : null)
   const done = new Set(d.progress?.sent ?? [])
   const cap = c.config.dailyCap ?? 50
   let today = ctx.smsToday(c.id)
