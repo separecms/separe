@@ -3,6 +3,7 @@
 // what happened in a period, with their settings form), recipients and a schedule. The editor shows the email live as
 // the person editing gets it, the next runs, a preview as any recipient, a test to yourself and the history of runs.
 // Agents use the digest tools (list_digests, upsert_digest with dryRun as the preview, send_digest, …) on the same routes.
+import { useAuth } from '@/lib/auth'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -121,7 +122,9 @@ export function DigestsSettings({ base, level, description, openId, pagePath, pr
       <DataTable label="Digests" columns={columns} rows={q.data?.digests} rowKey={(d) => d.id} loading={q.isLoading} error={q.error} onRetry={() => q.refetch()} maxHeight={null}
         onRowClick={canManage ? (d) => open(d.id) : undefined} rowLabel={(d) => `Edit the digest ${d.name}`} rowProps={(d) => ({ 'data-digest': d.id })} itemLabel="digests" hidePager testId="digests-list"
         empty={<EmptyState icon={Newspaper} title="No digests yet" variant="card" action={canManage ? <Button onClick={() => setCreating(true)} data-testid="digests-new-empty"><Plus />New digest</Button> : undefined}>
-          A digest is one email on a schedule with what happened: recent edits, tasks, submissions, activity, project health. Each recipient sees only what they may read.</EmptyState>} />
+          {level === 'organization'
+            ? 'A digest is one email on a schedule with what happened: projects that need attention, usage and activity. Each recipient sees only what they may read.'
+            : 'A digest is one email on a schedule with what happened: recent edits, tasks, submissions, activity, project health. Each recipient sees only what they may read.'}</EmptyState>} />
       {openId && q.isSuccess && !editing && <EmptyState icon={Newspaper} title="This digest does not exist" variant="card" action={<Button variant="outline" onClick={() => open(null)}>Back to Digests</Button>}>It may have been deleted.</EmptyState>}
       {editing && (
         <DigestSheet key={editing === 'new' ? 'new' : editing.id} base={base} level={level} digest={editing === 'new' ? null : editing} sources={sources} canManage={canManage} project={project} members={members}
@@ -217,7 +220,7 @@ function DigestSheet({ base, level, digest, sources, canManage, project, members
                   onChange={(v) => setRecipients((r) => ({ ...r, roles: v?.roles ?? [], people: v?.users ?? [] }))}
                   source={level === 'organization' ? { roles: ORG_ROLES, people: members?.map((m) => ({ id: m.id, name: m.name, email: m.email })) } : undefined} />
               </Block>
-              <Block title="Schedule"><ScheduleEditor value={schedule} onChange={setSchedule} /></Block>
+              <Block title="Schedule"><ScheduleEditor value={schedule} onChange={setSchedule} level={level} /></Block>
               <div className="flex items-start gap-3 rounded-md border p-3">
                 <Switch id="digest-skip" checked={skipEmpty} onCheckedChange={setSkipEmpty} />
                 <div className="space-y-0.5"><Label htmlFor="digest-skip">Skip when there is nothing new</Label><p className="text-xs text-muted-foreground">A recipient whose sections are all empty gets no email. A note alone does not count as news.</p></div>
@@ -296,7 +299,7 @@ function SectionsEditor({ sources, value, onChange, project }: { sources: Return
       {value.length < 12 && (
         <Select value="" onValueChange={(id) => { onChange([...value, { source: id, title: null, settings: {} }]); setOpen(value.length) }}>
           <SelectTrigger className="w-full" aria-label="Add a section" data-testid="digest-add-section"><span className="flex items-center gap-2 text-muted-foreground"><Plus className="size-4" />Add a section</span></SelectTrigger>
-          <SelectContent className="max-h-80">
+          <SelectContent position="popper" className="max-h-80 w-(--radix-select-trigger-width)">
             {addable.map((s) => <SelectItem key={s.id} value={s.id}><span className="flex flex-col"><span>{s.title}</span><span className="text-xs text-muted-foreground">{s.description}</span></span></SelectItem>)}
           </SelectContent>
         </Select>
@@ -306,7 +309,7 @@ function SectionsEditor({ sources, value, onChange, project }: { sources: Return
 }
 
 // ---------------------------------------------------------------------------------------------------------- schedule
-function ScheduleEditor({ value: s, onChange }: { value: Schedule; onChange: (s: Schedule) => void }) {
+function ScheduleEditor({ value: s, onChange, level }: { value: Schedule; onChange: (s: Schedule) => void; level: DigestLevel }) {
   const zones = useMemo(timeZones, [])
   const set = (p: Partial<Schedule>) => onChange({ ...s, ...p })
   return (
@@ -346,7 +349,7 @@ function ScheduleEditor({ value: s, onChange }: { value: Schedule; onChange: (s:
         <Label htmlFor="digest-zone">Time zone</Label>
         <Select value={s.timeZone || '__default'} onValueChange={(v) => set({ timeZone: v === '__default' ? '' : v })}>
           <SelectTrigger id="digest-zone" className="w-full min-w-0 [&>span]:truncate"><SelectValue /></SelectTrigger>
-          <SelectContent className="max-h-72"><SelectItem value="__default">The project's time zone, else UTC</SelectItem>{zones.map((z) => <SelectItem key={z} value={z}>{z.replace(/_/g, ' ')}</SelectItem>)}</SelectContent>
+          <SelectContent className="max-h-72"><SelectItem value="__default">{level === 'project' ? "The project's time zone, else UTC" : 'UTC'}</SelectItem>{zones.map((z) => <SelectItem key={z} value={z}>{z.replace(/_/g, ' ')}</SelectItem>)}</SelectContent>
         </Select>
       </div>
       <div className="space-y-1.5">
@@ -386,6 +389,7 @@ function useLivePreview(base: string, id: string | null, body: Record<string, un
 
 function LivePane({ live, base, digest }: { live: Live; base: string; digest: Digest | null }) {
   const [as, setAs] = useState<string>('')
+  const myId = useAuth().me?.user.id // "As you" is the first option; the list leaves you out
   const asQ = useQuery({
     queryKey: ['digests', base, digest?.id, 'as', as], enabled: !!digest && !!as,
     queryFn: () => api<PreviewOut>(`${base}/digests/${digest!.id}/preview`, { method: 'POST', body: { as } }),
@@ -400,7 +404,7 @@ function LivePane({ live, base, digest }: { live: Live; base: string; digest: Di
         {digest && recipients.length > 0 && (
           <Select value={as || '__me'} onValueChange={(v) => setAs(v === '__me' ? '' : v)}>
             <SelectTrigger size="sm" className="w-60 [&>span]:truncate" aria-label="Preview as" data-testid="digest-preview-as"><SelectValue /></SelectTrigger>
-            <SelectContent className="max-h-72"><SelectItem value="__me">As you</SelectItem>{recipients.filter((r) => r.state === 'ok').map((r) => <SelectItem key={r.id} value={r.id}>As {r.name || r.email}</SelectItem>)}</SelectContent>
+            <SelectContent className="max-h-72"><SelectItem value="__me">As you</SelectItem>{recipients.filter((r) => r.state === 'ok' && r.id !== myId).map((r) => <SelectItem key={r.id} value={r.id}>As {r.name || r.email}</SelectItem>)}</SelectContent>
           </Select>
         )}
       </div>

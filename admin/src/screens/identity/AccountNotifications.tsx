@@ -171,6 +171,7 @@ export function DefinedDigestsSection() {
   const [busy, setBusy] = useState<string | null>(null)
   if (q.isSuccess && !q.data.digests.length) return null
   const choose = async (d: DefinedDigest, on: boolean) => {
+    if (busy) return
     setBusy(d.id)
     try {
       await api(`/v1/auth/digests/${encodeURIComponent(d.id)}/subscription`, { method: 'PUT', body: { subscribed: on } })
@@ -189,7 +190,7 @@ export function DefinedDigestsSection() {
                 <p id={`digest-${d.id}-hint`} className="text-sm text-muted-foreground">{[d.place.name, d.schedule, d.description].filter(Boolean).join(' · ')}</p>
                 {d.problem && <p className="text-xs text-destructive">{d.problem}</p>}
               </div>
-              <Switch id={`digest-${d.id}`} checked={d.receives || (d.state === 'subscribed' && !d.problem)} disabled={busy === d.id} aria-describedby={`digest-${d.id}-hint`}
+              <Switch id={`digest-${d.id}`} checked={d.receives || (d.state === 'subscribed' && !d.problem)} aria-busy={busy === d.id} aria-describedby={`digest-${d.id}-hint`}
                 onCheckedChange={(on) => void choose(d, on)} data-testid={`account-digest-${d.id}`} />
             </li>
           ))}

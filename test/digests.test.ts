@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { MemoryTransport, type EmailMessage } from '../src/email/mailer.ts'
 import { digests } from '../src/digest/service.ts'
-import { nextRuns, checkScheduleCron } from '../src/digest/schedule.ts'
+import { nextRuns, checkScheduleCron, lookback } from '../src/digest/schedule.ts'
+import { scheduleLabel } from '../src/digest/definition.ts'
 import { stmt } from '../src/store/sqlite/db.ts'
 import { activityEvents } from './activity-helpers.ts'
 
@@ -239,4 +240,17 @@ test('the module switched off in the project hides its digests and their routes'
   const mine = await ok(call('GET', '/v1/auth/digests', editor))
   assert.ok(!mine.digests.some((d: { level: string }) => d.level === 'project'))
   await ok(call('PATCH', `${V}/modules`, { body: { modules: { digests: null } } }))
+})
+
+test('the first period runs from the previous scheduled run; the label reads the quiet days Monday first', () => {
+  const H = 3600e3
+  const weekly = { preset: 'weekly' as const, hour: 8, weekday: 1, monthDay: 1, cron: '', timeZone: 'UTC', quietWeekdays: [] as number[] }
+  // Wednesday 16 Dec 2026, 20:00 UTC: since Monday 14 Dec, 08:00.
+  assert.equal(lookback(weekly, Date.parse('2026-12-16T20:00:00Z')), 2 * 24 * H + 12 * H)
+  // The scheduled run itself covers the week before it.
+  assert.equal(lookback(weekly, Date.parse('2026-12-21T08:00:00Z')), 7 * 24 * H)
+  // A daily digest quiet at the weekend: the Monday run covers Friday 07:00 to Monday 07:00.
+  const daily = { ...weekly, preset: 'daily' as const, hour: 7, quietWeekdays: [0, 6] }
+  assert.equal(lookback(daily, Date.parse('2026-12-21T07:00:00Z')), 3 * 24 * H)
+  assert.equal(scheduleLabel(daily), 'Daily at 07:00, not on Saturday or Sunday (UTC)')
 })

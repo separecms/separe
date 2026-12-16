@@ -184,6 +184,8 @@ export function scheduleLabel(s: DigestSchedule): string {
   const at = `${String(s.hour).padStart(2, '0')}:00`
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
   const what = s.preset === 'daily' ? `Daily at ${at}` : s.preset === 'weekly' ? `Weekly on ${days[s.weekday]} at ${at}` : s.preset === 'monthly' ? `Monthly on day ${s.monthDay} at ${at}` : `On the schedule ${s.cron}`
-  const quiet = s.quietWeekdays.length ? `, not on ${s.quietWeekdays.map((d) => days[d]).join(', ')}` : ''
+  // Monday first, as people read a week: "not on Saturday or Sunday".
+  const names = [...s.quietWeekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => days[d])
+  const quiet = names.length ? `, not on ${names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0]}` : ''
   return `${what}${quiet} (${s.timeZone})`
 }

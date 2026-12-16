@@ -113,12 +113,20 @@ export function nextRuns(s: DigestSchedule, after: number, n: number): string[] 
 }
 
 /**
- * The first run of a recipient looks back one interval: the gap between this run and the next one, at most the
- * period cap (a monthly digest covers a month, a daily one a day).
+ * The first digest of a recipient covers the time since the previous scheduled run: a scheduled run (`at` is its own
+ * run time) covers one interval, the Monday run of a daily digest quiet at the weekend covers the weekend, and a
+ * preview or a send by hand covers what happened since the schedule last fired. At least an hour, at most the period
+ * cap; a day when the schedule never fired in that window.
  */
 export function lookback(s: DigestSchedule, at: number): number {
-  const next = nextRun(s, at)
-  return Math.min(MAX_PERIOD_MS, Math.max(3600e3, (next ?? at + DAY) - at))
+  let prev: number | null = null
+  for (let t = at - MAX_PERIOD_MS, i = 0; i < 200; i++) {
+    const n = nextRun(s, t)
+    if (n === null || n >= at) break
+    prev = n
+    t = n
+  }
+  return Math.min(MAX_PERIOD_MS, Math.max(3600e3, prev === null ? DAY : at - prev))
 }
 
 const scheduleError = (message: string, hint: string, details?: Record<string, unknown>) =>
