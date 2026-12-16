@@ -40,7 +40,9 @@ test('structure: drill in and back, inspect, JSON highlight, checks, open in Con
   await expect(body).toBeVisible()
   const box = await body.boundingBox()
   expect(box!.height).toBeGreaterThan(Math.min(400, page.viewportSize()!.height * 0.45))
-  const selected = page.locator('[data-json-node="items[2].children[0]"][data-selected]')
+  // Blog posts is the first child of Content collections, whose index depends on the Menus item (TES-727: left out
+  // where the Menus plugin is off).
+  const selected = page.locator('[data-json-node^="items["][data-json-node$="].children[0]"][data-selected]')
   await expect(selected).toBeVisible()
   await expect(selected).toBeInViewport()
   // Search finds keys and values; "Preview" on an item goes back to it.
