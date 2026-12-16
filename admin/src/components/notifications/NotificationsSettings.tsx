@@ -80,8 +80,8 @@ const PROVIDERS: { id: Provider; label: string }[] = [{ id: 'twilio', label: 'Tw
 const KIND_ICON: Record<Kind, typeof Webhook> = { webhook: Webhook, email: Mail, sms: Smartphone }
 const kindLabel = (c: Pick<Channel, 'kind' | 'config'>) => (c.kind === 'webhook' ? formatLabel(c.config.format) : c.kind === 'email' ? 'Email' : `SMS · ${PROVIDERS.find((p) => p.id === c.config.provider)?.label ?? ''}`)
 const CHANNEL_STATUS: Record<string, StatusInfo> = { active: null, failing: { label: 'Failing', tone: 'warn' }, paused: { label: 'Paused', tone: 'bad' }, off: { label: 'Off', tone: 'muted' } }
-/** TES-853: a rule's on/off is the state its list is about, so an enabled rule shows "On" too (a channel shows only what is not normal). */
-const RULE_STATUS: Record<string, StatusInfo> = { on: { label: 'On', tone: 'ok' }, failing: { label: 'Failing', tone: 'warn' }, off: { label: 'Off', tone: 'muted' } }
+/** TES-853: a rule shows only what is not normal (TES-824): Off or Failing, no chip while it is on. */
+const RULE_STATUS: Record<string, StatusInfo> = { on: null, failing: { label: 'Failing', tone: 'warn' }, off: { label: 'Off', tone: 'muted' } }
 const DELIVERY_STATUS: Record<string, StatusInfo> = { sent: { label: 'Sent', tone: 'ok' }, pending: { label: 'Waiting', tone: 'info' }, failed: { label: 'Failed', tone: 'bad' }, skipped: { label: 'Skipped', tone: 'muted' } }
 const BATCH: { value: string; label: string }[] = [{ value: '0', label: 'Each entry on its own' }, { value: '60', label: 'Collect for 1 minute' }, { value: '300', label: 'Collect for 5 minutes' }, { value: '900', label: 'Collect for 15 minutes' }, { value: '3600', label: 'Collect for 1 hour' }]
 const lines = (s: string) => s.split(/[\n,]/).map((x) => x.trim()).filter(Boolean)

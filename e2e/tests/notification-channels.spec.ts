@@ -2,7 +2,7 @@
 // a signed JSON channel added in the Studio shows its signing secret once, Send a test reaches a local receiver and
 // shows its answer, the rule editor previews the recent activity without saving, and Esc closes it. Desktop width.
 // TES-847: the demo rule is on and its delivery is in the log; the tab's New button is in the page header.
-// TES-853: an enabled rule shows its On status.
+// TES-853: an enabled rule has no status chip (only Off and Failing show).
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, expect, uid, PID, studio } from '../support/fixtures.ts'
@@ -70,8 +70,8 @@ test('notifications: add a signed JSON channel, send a test, preview the demo ru
     await expect(editor).toBeHidden()
     const rule = ((await (await api.get(`${base}/notification-rules`)).json()).rules as { name: string; enabled: boolean }[]).find((r) => r.name === 'Published posts to the team')!
     expect(rule.enabled).toBe(true)
-    // TES-853: an enabled rule says so in its Status column.
-    await expect(settings.getByRole('row').filter({ hasText: 'Published posts to the team' }).getByTestId('rule-status')).toHaveText('On')
+    // TES-853: an enabled rule's Status cell stays empty (no chip for the normal state).
+    await expect(settings.getByRole('row').filter({ hasText: 'Published posts to the team' }).getByTestId('rule-status')).toHaveCount(0)
 
     // The delivery log has the test and the demo rule's sent delivery.
     await settings.getByRole('tab', { name: 'Delivery log' }).click()
