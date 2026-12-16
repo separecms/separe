@@ -6,7 +6,7 @@ updated: 2026-12-16
 
 Turn parts of Separe on and off for the instance, an organization or a project.
 
-Modules ship with the server and follow its version. Nothing is installed: you switch them on or off. The core that every website needs has no switch: content, schema, media, releases, webhooks, users and agents, [email](email.md) with every provider, [visual editing](../guides/visual-editing.md) and [server backups](server-backups.md).
+Modules ship with the server and follow its version. Nothing is installed: you switch them on or off. Each release lists the modules and the changes to each in `docs/releases/modules.json` ([Module and plugin indexes](../reference/module-and-plugin-indexes.md)). The core that every website needs has no switch: content, schema, media, releases, webhooks, users and agents, [email](email.md) with every provider, [visual editing](../guides/visual-editing.md) and [server backups](server-backups.md).
 
 **Modules or plugins?** Plugins are extensions with their own versions, settings and changelogs, such as SEO, Share images, GEO (AI visibility), SEO insights and AI Assets. You install and switch them in **Server admin › Modules & plugins**. Read [Plugins](../extending/plugins.md#2-turn-it-on-for-the-instance).
 
@@ -330,6 +330,26 @@ It is off by default because it adds a type to the schema and text to agent prom
 
 When off: passages, file text and search keep working. The entry type leaves the schema (its documents are kept), the Knowledge screen, routes (`404 module_disabled`), tools and knowledge issues in Tasks are hidden, and no outline goes into a prompt. The knowledge base settings, builds and issues are kept.
 
+### Chat channels (`chat`)
+
+Talk to the project from a team chat (Google Chat): the AI assistant in a direct message, and decisions with buttons. See [Chat channels](../guides/chat-channels.md). Off by default.
+
+It needs the AI module. While AI is off, chat channels are off too, with `details.requires: "ai"`.
+
+It adds:
+
+- **Settings › AI › Chat channels**: a project's chat app connections, with the events URL, the key (stored encrypted), a test and the setup steps;
+- **Account › Chat accounts**: a person links their chat account with a one-time code, and chooses which notifications come as direct messages;
+- the assistant in a direct message (or a shared space, when the connection allows it), with the person's own access;
+- cards for Needs you items, held calls and proposed changes, decided in a direct message;
+- the notification channel kind `chat` (a project's [notification channels](../guides/notification-channels.md) post as the chat app);
+- the routes `/v1/projects/:projectId/chat-connections`, `/p/:projectId/v1/chat/:id/events` and `POST /v1/auth/chat-link-codes`;
+- the MCP tools `upsert_chat_connection` and `test_chat_connection`.
+
+It is off by default because it sends project content to an outside service and answers requests from it.
+
+When off: the assistant in the Studio and over MCP keeps working. The chat app's events answer `404 module_disabled`, nothing is sent to chat, and Settings › AI › Chat channels and the chat tools are hidden. Connections and linked accounts are kept; a person can still see and remove their linked accounts (`GET` and `DELETE /v1/auth/chat-links`).
+
 ### Not modules
 
 Three areas that look optional are core and have no switch:
@@ -342,7 +362,7 @@ Three areas that look optional are core and have no switch:
 
 Every module has a `category`. The Studio groups the Modules tab by it, and `get_instance_status` (`modules`) and `GET /v1/instance/modules` return it with the list of categories in display order (`categories`). The set is small and stable: a new module joins one of these groups.
 
-- **AI** (`ai`): AI, AI agents, Knowledge bases.
+- **AI** (`ai`): AI, AI agents, Knowledge bases, Chat channels.
 - **Content and workflow** (`content`): Automations, Translation workflow, Publishing calendar, Preview links, Type locks.
 - **Collaboration** (`collaboration`): Notifications, Comments, Discussions, Notes.
 - **Website and forms** (`website`): Forms and submissions, User profiles, Feeds.

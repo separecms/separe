@@ -59,11 +59,13 @@ import { installSessionSettings } from '../identity/session-settings.ts' // TES-
 import { moduleEnabled, type ModuleName } from '../modules.ts'
 import { installNotes } from '../notes/install.ts' // TES-586
 import { installInbox } from '../inbox/jobs.ts' // TES-771
+import { installChat } from '../chat/service.ts' // TES-833
 import { installAiMemory } from '../ai/memory.ts' // TES-551 (M4)
 import { installWelcome } from '../setup/welcome.ts' // TES-778
 import { Jobs } from '../lib/jobs.ts'
 import { writePause } from '../store/maintenance/pause.ts' // TES-460
 import { installProfiles } from '../profiles/service.ts' // TES-483
+import { installBranding } from '../branding/brand.ts' // TES-830
 import { reserveStorage } from '../organizations/usage.ts' // 0.18 (WS-O1); 0.20 (WS-V): storage reservations
 import { installComments } from '../comments/service.ts' // TES-521
 import { installDiscussions } from '../discussions/service.ts' // TES-585
@@ -210,12 +212,14 @@ export class App {
     installForms(this) // WS-I: form emails via the WS-B mailer, erasures into the audit log
     installProfiles(this) // TES-483: -> on user references in GROQ, the query cache stamp
     installComments(this) // TES-521: comments go with documents deleted for good
+    installBranding(this) // TES-830: brand files go with the project or organization deleted
     this.sharing = installSharing(this) // TES-556: restricted documents, read by their people and project admins only
     installNotes(this) // TES-586: who reads a note, the bell's note notices, subscribers hearing about changes and comments
     installAiMemory(this) // TES-551 (M4): a deleted account takes its AI preferences, feedback and open proposals
     installWelcome(this) // TES-778: when the welcome started on this server; a deleted account takes its welcome state
     installDiscussions(this) // TES-585: discussion notifications in the bell
     installInbox(this) // TES-771: the Inbox's notifications join the bell; mapped activity entries notify people
+    installChat() // TES-833: new Inbox rows a person wants in chat go to their direct message with the app
     installSearch(this) // TES-432: the search index follows every commit
     installKnowledge(this) // TES-763: passages of documents and the text of files follow every commit; the knowledge module's entry type
     installRunWrites(this) // TES-551 (M2): the documents an AI agent run writes (revert_ai_run)

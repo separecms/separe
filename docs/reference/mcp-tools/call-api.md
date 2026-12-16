@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-16
 ---
 
 # MCP: call_api and describe_api
@@ -167,7 +167,7 @@ The agent policy judges each call by the policy group of its route. So a `requir
 | `/discussions/<id>` | `content.read` (GET), `admin.discussions` (PATCH: it can pin, lock or move it), `content.write` |
 | `/discussions` | `content.read` (GET), `content.write` |
 | `/members`, `/invitations`, `/roles` | `admin.members` |
-| `/cors`, `/hooks` | `admin.integrations` |
+| `/cors`, `/hooks`, `/notification-…`, `/chat-connections` | `admin.integrations` |
 | `/activity` | `admin.audit` |
 | `/datasets/<name>/promote`, `/copy-to-server` | `ops.copy` |
 | `/datasets` | `content.read` (GET), `admin.datasets` |

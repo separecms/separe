@@ -32,20 +32,20 @@ const FILTERS = 'filters { action (required: names, prefix.*, or *), docType, da
 registerScopedTools((env): ScopedTool[] => [
   {
     name: 'list_notification_channels', toolset: 'automations', module: 'notifications', title: 'List notification channels', group: GROUP, perm: 'admin', annotations: ann('List notification channels', ANN.read), policyFor: policy(true),
-    description: 'Channels of a level (scope): id, name, kind (webhook | email | sms), config, target (a URL by its host only), secrets (set or not), state (active | failing | paused | off), lastError, usedBy (rules).',
+    description: 'Channels of a level (scope): id, name, kind (webhook | email | sms | chat), config, target (a URL by its host only), secrets (set or not), state (active | failing | paused | off), lastError, usedBy (rules).',
     inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp }),
     run: (a: any) => run(env, a, (base) => ({ method: 'GET', path: `${base}/notification-channels` })),
   },
   {
     name: 'upsert_notification_channel', toolset: 'automations', module: 'notifications', title: 'Create or change a notification channel', group: GROUP, perm: 'admin', egress: true, annotations: ann('Create or change a notification channel', { ...ANN.update, openWorldHint: true }), policyFor: policy(false),
     sensitiveArgs: ['url', 'authToken', 'apiSecret', 'token'],
-    description: 'Create (no id) or change (id; absent fields kept) a channel. webhook: format + url (a chat\'s incoming webhook; json is signed and answers signingSecret once). email: addresses. sms: provider twilio (accountSid, authToken) | vonage (apiKey, apiSecret) | http (url, token), numbers in E.164, sender, dailyCap. ' +
+    description: 'Create (no id) or change (id; absent fields kept) a channel. webhook: format + url (a chat\'s incoming webhook; json is signed and answers signingSecret once). email: addresses. sms: provider twilio (accountSid, authToken) | vonage (apiKey, apiSecret) | http (url, token), numbers in E.164, sender, dailyCap. chat (a project, the chat module): connectionId + space (spaces/<id>). ' +
       'Secrets are never returned. paused: false resumes. dryRun checks only. Then test_notification_channel. Guide: guides/notification-channels.',
     inputSchema: toolHelpers.obj({
       scope: scopeArg, organizationId: organizationIdProp, id: str('Channel to change'), name: str('Name'), kind: str('Kind (fixed)', { enum: [...CHANNEL_KINDS] }), format: str('Webhook format', { enum: [...WEBHOOK_FORMATS] }),
       url: str('Webhook or SMS gateway URL (secret)'), addresses: strs('Email addresses'), provider: str('SMS connector', { enum: [...SMS_PROVIDERS] }), numbers: strs('E.164 numbers'), sender: str('SMS sender'),
       dailyCap: { type: 'integer', minimum: 1, maximum: 1000, description: 'SMS a day' }, accountSid: str('Twilio Account SID'), authToken: str('Twilio auth token'), apiKey: str('Vonage API key'), apiSecret: str('Vonage API secret'),
-      token: str('SMS gateway bearer token'), rotateSecret: bool('New signing secret'), threads: bool('Google Chat: reply in threads (default true)'), enabled: bool('Off with false'), paused: bool('false resumes'), dryRun: bool('Check only'),
+      token: str('SMS gateway bearer token'), rotateSecret: bool('New signing secret'), threads: bool('Google Chat: reply in threads (default true)'), connectionId: str('chat: connection'), space: str('chat: spaces/<id>'), enabled: bool('Off with false'), paused: bool('false resumes'), dryRun: bool('Check only'),
     }),
     run: (a: any) => run(env, a, (base) => (a.id
       ? { method: 'PATCH', path: `${base}/notification-channels/${enc(a.id)}`, body: omit(a, [...LEVEL, 'id']) }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 # HTTP API: organizations and dashboards
@@ -68,7 +68,7 @@ The lists (`/v1/organizations`, `…/members`, `…/projects`, `…/tokens`) tak
   - An organization token gets its own organization. A project token gets its project's, with `role: null`.
 - **POST `/v1/organizations`**: `slug` defaults to one made from the name. `administratorEmail` adds an existing account as administrator (`administrator`), or invites a new address (`invitation`). With `administratorEmail` the superadmin confirms it is them: send `currentPassword` or `code` with it ([Step-up confirmation](accounts.md#step-up-confirmation)). Errors: `403 reauth_required` (no confirmation), `409 slug_taken`, `409 account_disabled` (the named administrator's account is disabled).
 - **PATCH `/v1/organizations/:oid`**:
-  - `settings` is `{ defaultRole?, personalAgentAccess? }` and merges key by key. The module and plugin switches have their own routes ([Modules and plugins](#modules-and-plugins)).
+  - `settings` is `{ defaultRole?, personalAgentAccess?, brand? }` and merges key by key. `brand` takes only `{ name }` ([Brand](#brand)). The module and plugin switches have their own routes ([Modules and plugins](#modules-and-plugins)).
   - `personalAgentAccess` (default `true`): `false` turns off every personal agent token and OAuth connection in the organization's projects (`403 personal_agent_access_disabled`). Turning it back on needs a person (`403 human_required` for agents).
   - `defaultRole` is `developer`, `member` or `none`. `null` resets it to `member`. `administrator` is refused with `400`.
   - `quotas` is `{ projects?, members?, storageBytes?, apiRequestsPerMonth? }` with whole numbers. `null` for one key removes that limit. `"quotas": null` removes them all.
@@ -117,9 +117,21 @@ The organization object of `GET`, `POST` and `PATCH`:
     "defaultRole": "member", "modules": { "automations": false },
     "plugins": {}, "personalAgentAccess": true
   },
-  "projectCount": 1, "memberCount": 1
+  "projectCount": 1, "memberCount": 1,
+  "brand": { "name": "Demo", "logo": { "url": "…", "png": "…" }, "logoDark": null, "mark": { "url": "…", "png": "…", "icon32": "…", "icon180": "…" }, "effective": { "…": "…" } }
 }
 ```
+
+`GET /v1/organizations` and `GET /v1/auth/me` give each organization `brand` too: the parts without `effective`, or `null`.
+
+### Brand
+
+The organization's logo, dark logo, mark and display name ([Branding](../../guides/branding.md)). Its projects show it where they have none of their own. The display name is `settings.brand.name` (`PATCH /v1/organizations/:oid`). The images, for administrators (**S**, **O**) and the superadmin:
+
+- **PUT `/v1/organizations/:oid/brand/:slot`**: the body is the image. `slot` is `logo`, `logoDark` or `mark`. `?dryRun=1` checks it and stores nothing.
+- **DELETE `/v1/organizations/:oid/brand/:slot`**: clears the slot.
+
+The answers, the rules, the errors and `GET /v1/brand/:file` are those of a [project's brand](projects.md#brand). Each change is recorded as `organization.brand_updated`. MCP: `set_brand_image { scope: "organization" }`, and `update_settings { scope: "organization", section: "brand" }` for the name.
 
 ### Members and invitations
 

@@ -17,6 +17,7 @@ import { InstanceShell } from '@/screens/identity/Shell'
 import { EmptyState, ErrorState, PageHeader } from '@/components/app/common'
 import { ProjectList, ProjectsSkeleton, ShowArchived, type ProjectWithStatus } from '@/screens/Projects'
 import { ServerAttentionLink } from '@/components/dashboard/InstanceDashboard'
+import { EntityMark } from '@/components/branding/BrandImages' // TES-830
 import { canCreateIn, orgHomePath, orgRoleLabel, orgSettingsPath, projectOrgId, useCurrentOrg, useSingleOrganization, type OrgSummary } from '@/lib/organizations'
 
 export function AllOrganizationsPage() {
@@ -59,7 +60,7 @@ function OrgGroups({ projects, orgs, currentId, superadmin }: { projects: Projec
           <section key={o.id} aria-labelledby={headingId} className="space-y-3" data-testid={`org-group-${o.id}`}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <h2 id={headingId} className="flex min-w-0 max-w-full items-center gap-2 text-base font-semibold tracking-tight">
-                <Building2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <EntityMark brand={o.brand} name={o.name} className="size-5 rounded-[5px]" fallback={<Building2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />} />{/* TES-830 */}
                 <Link to={orgHomePath(o.id)} className="min-w-0 truncate rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">{o.name}</Link>
               </h2>
               {/* TES-335: the person's real role here; the superadmin's access to an organization they are not in is a separate marker */}

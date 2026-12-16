@@ -25,7 +25,7 @@ import type { App } from './server/context.ts'
 import { SepareError } from './lib/errors.ts'
 import { checkSwitchChanges, instanceSwitches, organizationOfProject, organizationSwitches, readSwitchMap, resolveSwitch, setInstanceSwitches, setOrganizationSwitches, type SwitchMap, type SwitchState } from './lib/switches.ts'
 
-export const MODULES = ['ai', 'agents', 'forms', 'automations', 'notifications', 'digests', 'firewall', 'translation', 'analytics', 'profiles', 'calendar', 'comments', 'discussions', 'notes', 'feeds', 'type_locks', 'magic_link', 'reach_probe', 'client_details', 'preview_links', 'knowledge'] as const
+export const MODULES = ['ai', 'agents', 'forms', 'automations', 'notifications', 'digests', 'firewall', 'translation', 'analytics', 'profiles', 'calendar', 'comments', 'discussions', 'notes', 'feeds', 'type_locks', 'magic_link', 'reach_probe', 'client_details', 'preview_links', 'knowledge', 'chat'] as const
 export type ModuleName = (typeof MODULES)[number]
 
 /** `source` is the level that decided: the default, the instance, the organization or the project. */
@@ -128,6 +128,11 @@ export const MODULE_INFO: Record<ModuleName, ModuleInfo> = {
     description: 'Knowledge bases for agents and people: a base (a name, a purpose, its sources as GROQ filters over datasets, a target dataset) holds entries, one clean document per topic, in a tree with a path, a summary, a core or peripheral tag, the body, critical facts and citations of the source passages they state. ' +
       'Agents read the outline (every entry\'s path, title and summary) first, then open the entries they need, and search them by words; the assistant and custom agents get the outline in their prompt. An entry says when a source it cites changed after it was written. Entries are ordinary documents of the built-in type knowledgeEntry: the editor, history, review and permissions work as for any document.',
     whenOff: 'Passages, file text and search keep working. The knowledgeEntry type leaves the schema (its documents are kept, unreadable until the module is on again), the Knowledge screen and settings, the knowledge routes (404 module_disabled) and tools are hidden, and no outline goes into a prompt. The knowledge base settings are kept.' },
+  // TES-833: team chats (Google Chat first): people talk to the assistant and decide Needs you items from a chat app.
+  // It receives requests from the internet (the platform's events) and spends AI on them: off by default.
+  chat: { title: 'Chat channels', summary: 'Talk to the assistant and decide approvals from Google Chat', offSummary: 'The chat app stops answering and sends nothing, and Settings › AI › Chat channels is hidden. Connections and linked accounts are kept, and turning it on again brings everything back.', category: 'ai', requires: ['ai'], docs: 'guides/chat-channels',
+    description: 'Connect a project to a chat app (Google Chat first). A person links their chat account once with a one-time code from Account › Chat accounts; after that, they ask the AI assistant in a direct message (or, when the connection allows it, in a shared space) and it answers with their own access, streamed into the thread. Items that wait for them in Needs you arrive as cards they approve or reject (with a reason) in the direct message. People who have not linked an account get instructions and nothing else. The platform\'s requests are verified, rate limited and deduplicated; the app\'s key is stored encrypted. Notification rules can also send to a chat space through a connection. Needs the AI module.',
+    whenOff: 'The assistant in the Studio and over MCP keeps working. The chat app\'s events answer 404 module_disabled, nothing is sent to chat, Settings › AI › Chat channels and the chat tools are hidden. Connections and linked accounts are kept; a person can still see and remove their linked accounts in Account › Chat accounts.' },
   magic_link: { title: 'Magic link', summary: 'Sign in with a link sent by email', offSummary: 'Sign-in links stop working, and links sent earlier expire at once. People sign in with their password.', category: 'security', docs: 'guides/sign-in-methods', description: 'Sign in with a link sent by email instead of a password: single use, valid for 15 minutes and only in the browser that asked for it, with two-factor authentication when the account has it. Invitations can be accepted without choosing a password. Needs an email transport that delivers (Server admin › Email). For the whole server only: sign-in happens before any organization or project applies.',
     whenOff: 'People sign in with their password. Links sent earlier stop working. It cannot be turned off while password sign-in is off (that would lock everyone out): turn password sign-in on first in Server admin › Sign-in methods.',
     manage: { label: 'Sign-in methods', path: '/instance/sign-in' } },
@@ -282,6 +287,11 @@ const ROUTE_RULES: [RegExp, ModuleName, ModuleName[]?][] = [
   // TES-819: the digests of a project and the sources they can use. An organization's (/v1/organizations/:oid/digests…)
   // are checked by their routes at the organization's level; a person's own list (/v1/auth/digests) too.
   [/^\/v1\/projects\/([^/]+)\/digest(?:s|-sources)(?:\/|$)/, 'digests'],
+  // TES-833: chat channels: a project's connections and the platform's events (the events route verifies its own requests).
+  // A person's chat accounts (/v1/auth/chat-links) stay core, so anyone can always unlink.
+  [/^\/v1\/projects\/([^/]+)\/chat-connections(?:\/|$)/, 'chat'],
+  [/^\/p\/([^/]+)\/[^/]+\/chat\//, 'chat'],
+  [/^\/v1\/auth\/chat-link-codes(?:\/|$)/, 'chat'],
   [/^\/v1\/projects\/([^/]+)\/analytics(?:\/|$)/, 'analytics'],
   [/^\/v1\/instance\/analytics(?:\/|$)/, 'analytics'],
   [/^\/v1\/projects\/([^/]+)\/firewall(?:\/|$)/, 'firewall'],

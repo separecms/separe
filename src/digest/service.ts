@@ -27,13 +27,14 @@ import { ORGANIZATION_ROLES } from '../organizations/store.ts'
 import { BUILTIN_ROLES } from '../identity/service.ts'
 import { moduleEnabled } from '../modules.ts'
 import { isEmail } from '../email/mailer.ts'
-import { definedDigestEmail } from '../email/templates.ts'
+import { definedDigestEmail, type Brand } from '../email/templates.ts'
 import { optOut } from '../email/unsubscribe.ts'
 import { isTimeZone } from '../email/notifications.ts'
 import { DigestStore, type DigestDelivery, type DeliveryStatus, type StoredDigest } from './store.ts'
 import { DIGEST_LIMITS, checkDefinition, scheduleLabel, type CheckContext, type DigestOwner } from './definition.ts'
 import { MAX_PERIOD_MS, lookback, nextRun, nextRuns } from './schedule.ts'
 import { digestMarkdown, normalizeSection, type DigestSectionView } from './blocks.ts'
+import { organizationBrand } from '../branding/brand.ts' // TES-830: an organization digest carries the organization's brand
 
 /** Runs and deliveries are kept this long. */
 export const DIGEST_RETENTION_DAYS = 90
@@ -297,15 +298,25 @@ export class Digests {
   }
 
   /** The email of a rendering for one person. */
+  /**
+   * The email brand: a project's is its email branding with the project's brand (else its organization's) where that
+   * has no name or logo (app.email.brand); an organization's is the organization's brand.
+   */
+  #brand(d: StoredDigest): Brand | undefined {
+    if (d.level === 'project') return this.app.email.brand(d.projectId!)
+    const org = d.organizationId ? this.app.identity.orgs.get(d.organizationId) : undefined
+    if (!org) return undefined
+    const b = organizationBrand(this.app, org).effective
+    return { name: b.name, logoUrl: b.logo?.png ?? b.mark?.png ?? null }
+  }
+
   message(d: StoredDigest, r: Rendered, period: DigestPeriod, to: string, user: Pick<User, 'id'> | null, test = false) {
     const def = d.definition
     const why = def.recipients.mode === 'subscribe' ? `You receive this because you subscribed to it in Account › Notifications.` : `You receive this because an administrator of ${this.placeName(d)} added you or your role to this digest.`
     const opt = user && !test && d.id !== 'preview' && d.id !== 'new' ? optOut(this.app, user, `digest:${d.id}`) : null
     const msg = definedDigestEmail({
       to, name: def.name, place: this.placeName(d), period: this.#periodText(period, def.schedule.timeZone), sections: r.views, updates: updatesOf(r.views), url: this.placeUrl(d, def.dataset),
-      // The project's email branding; an organization digest has the default. A project and organization brand (settings.brand)
-      // with its fallback should feed this when it exists, as it should every email of the project.
-      brand: d.level === 'project' ? this.app.email.brand(d.projectId!) : undefined, why, test, ...(opt ? { manage: { settings: opt.settings, unsubscribe: opt.unsubscribe } } : {}),
+      brand: this.#brand(d), why, test, ...(opt ? { manage: { settings: opt.settings, unsubscribe: opt.unsubscribe } } : {}),
     })
     return { msg: opt ? { ...msg, headers: { ...(msg.headers ?? {}), ...opt.headers } } : msg, markdown: digestMarkdown({ heading: def.name, intro: `${this.placeName(d)}, ${this.#periodText(period, def.schedule.timeZone)}.`, sections: r.views }) }
   }

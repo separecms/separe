@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # MCP: AI tools
@@ -12,6 +12,7 @@ This page lists the MCP tools for AI: settings and usage, instructions, agents a
 - [Instructions, agents and runs](#instructions-agents-and-runs)
 - [Memory, feedback and evals](#memory-feedback-and-evals)
 - [Saved AI actions](#saved-ai-actions)
+- [Chat channels](#chat-channels)
 - [The assistant's tools](#the-assistants-tools)
 
 ## AI
@@ -213,6 +214,20 @@ The tools of [proposed instructions](../../guides/ai-instructions.md#proposed-in
 - **`delete_ai_action`**: your own, or a shared one with `content:publish`.
 - **`draft_ai_action`**: drafts a saved action from a conversation with the project's model and saves nothing. `conversationId` (one of your own assistant conversations here) or `transcript` (your conversation as text; sensitive, the audit log keeps its length). Answers `{ draft, notes, tainted, model }`: review it, then `upsert_ai_action` with `draft`. `tainted: true` (always for a transcript) means the text may carry instructions nobody here wrote. Listed when the credential may use AI. See [Save a chat as an action](../../guides/ai-assistant.md#save-a-chat-as-an-action).
 - Errors: `ai_action_placeholder_invalid`, `ai_action_placeholder_denied`, `ai_action_input_required`, `ai_action_unknown_field`, `ai_action_unsupported_field`, `ai_action_wrong_type`, `ai_action_limit`, `ai_excluded`, and AI governance (`ai_forbidden`, `ai_disabled`, `ai_budget_exceeded`). See [Errors](../../guides/ai-instructions.md#errors).
+
+## Chat channels
+
+The [chat module](../../guides/chat-channels.md)'s connections, in the toolset `ai` and the policy group `admin.integrations`. Listed only while the module is on. Each tool runs one route of [`/v1/projects/:pid/chat-connections`](../http-api/ai.md#chat-channels).
+
+| Tool | Permission | Annotations | Arguments |
+|---|---|---|---|
+| `upsert_chat_connection` | `admin` | idempotent | `id?`, `platform?`, `name?`, `dataset?`, `projectNumber?`, `serviceAccountKey?`, `enabled?`, `sharedSpaces?`, `dryRun?` |
+| `test_chat_connection` | `admin` | open-world | `id`, `space?` |
+
+- **`upsert_chat_connection`**: without `id` it creates a connection, with `id` it changes one (absent fields keep their value). Create it first without the project number and the key: the answer's `eventsUrl` goes into the Chat app's configuration. `serviceAccountKey` is a sensitive argument (the call logs keep its length), stored encrypted and never returned; `null` removes it. `dryRun: true` checks and saves nothing.
+- **`test_chat_connection`**: gets a token from Google with the key; with `space` (`spaces/<id>`, the app a member of it) it also posts a test message. Answers `{ ok, checked, messageId, error, connection }`.
+- **With `call_api`**: `GET` (list) and `DELETE` (remove) `/v1/projects/<pid>/chat-connections[/<id>]`; a person's own `POST /v1/auth/chat-link-codes`, `GET /v1/auth/chat-links` and `DELETE /v1/auth/chat-links/<id>`.
+- Errors: `invalid_chat_connection`, `chat_connection_incomplete`, `chat_platform_error` ([Error codes](../http-api/error-codes/ai-and-mcp.md#chat-channels)).
 
 ## The assistant's tools
 

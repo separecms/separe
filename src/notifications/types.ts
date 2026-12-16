@@ -6,7 +6,8 @@ import type { ActivityMatch } from '../activity/match.ts'
 export type Level = 'instance' | 'organization' | 'project'
 export interface Owner { level: Level; organizationId: string | null; projectId: string | null }
 
-export const CHANNEL_KINDS = ['webhook', 'email', 'sms'] as const
+/** TES-833: `chat` posts through a chat app connection of the project (the chat module), as the app, into a space. */
+export const CHANNEL_KINDS = ['webhook', 'email', 'sms', 'chat'] as const
 export type ChannelKind = typeof CHANNEL_KINDS[number]
 /** What a webhook channel posts: a chat's incoming-webhook format, or Separe's signed JSON. */
 export const WEBHOOK_FORMATS = ['google_chat', 'slack', 'teams', 'discord', 'json'] as const
@@ -39,6 +40,10 @@ export interface ChannelConfig {
   accountSid?: string
   /** sms vonage: the API key */
   apiKey?: string
+  /** chat (TES-833): the project's chat connection that sends (its app's credential) */
+  connectionId?: string
+  /** chat: the space the app posts to (Google Chat: spaces/<id>; the app must be a member) */
+  space?: string
 }
 /** Secret keys per kind: `url` (webhook, http SMS gateway), `signingSecret` (signed JSON, http SMS), `authToken` (Twilio), `apiSecret` (Vonage), `token` (http SMS bearer). */
 export const SECRET_KEYS = ['url', 'signingSecret', 'authToken', 'apiSecret', 'token'] as const

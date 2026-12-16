@@ -1,6 +1,6 @@
 ---
 name: separe-admin
-description: Administer a Separe CMS server over MCP with least privilege and dry runs - project settings, modules and plugins, members, roles, profiles and organizations, tokens (project, organization, instance), agent policies and approvals, webhooks, CORS, chat and SMS notifications, digests, email, the server LLM, the firewall, the activity log, dashboards, snapshots, server backups, storage, health checks, the site address, updates, analytics, and a live schema or website forms for projects without a repository. Use when the user asks to set up, configure, archive or transfer a project, invite someone or change a role, create or revoke a token, restrict an agent, connect a website (preview, webhook, CORS), turn a module or plugin on, set up email or an AI provider, block AI crawlers, back up or restore, check health or set the domain, upgrade, decide what is logged, or asks why an agent or token is forbidden. Triggers: get_settings, update_settings, call_api, create_token, whoami, approval_required, module_disabled.
+description: Administer a Separe CMS server over MCP with least privilege and dry runs - project settings, modules and plugins, members, roles, profiles and organizations, tokens (project, organization, instance), agent policies and approvals, webhooks, CORS, chat and SMS notifications, chat apps, digests, email, the server LLM, the firewall, the activity log, dashboards, snapshots, server backups, storage, health checks, the site address, updates, analytics, and a live schema or website forms for projects without a repository. Use when the user asks to set up, configure, archive or transfer a project, invite someone or change a role, create or revoke a token, restrict an agent, connect a website (preview, webhook, CORS), turn a module or plugin on, set up email or AI, block AI crawlers, back up or restore, check health or set the domain, upgrade, decide what is logged, or asks why an agent or token is forbidden. Triggers: get_settings, update_settings, call_api, create_token, whoami, approval_required, module_disabled.
 metadata:
   audience: server
   separe-version: ">=0.97.0"
@@ -12,7 +12,7 @@ metadata:
 
 Administration of projects, people, credentials and the instance, from an agent connected over MCP. Most of it needs the `admin` permission, is filtered by your **agent policy**, and every write call lands in the activity log. Guides: [AI agents: managing everything with agents](../../docs/guides/ai-agents.md#managing-everything-with-agents), [Access control](../../docs/guides/access-control.md), [Permissions reference](../../docs/reference/permissions.md), [MCP tools by toolset](../../docs/reference/mcp-tools.md#tools-by-toolset).
 
-Content work (writing, publishing, releases) is the server skill `separe-content-ops`; languages, translations and URLs `separe-i18n`; media `separe-media`; automations `separe-automations`. Work inside a website repository (schema as code, frontend, forms in code, plugin code) belongs to the client skills `separe-best-practices` and `separe-content-modeling`.
+Content work (writing, publishing, releases) is `separe-content-ops`; languages, translations and URLs `separe-i18n`; media `separe-media`; automations `separe-automations`. Work inside a website repository (schema as code, frontend, forms in code, plugin code) belongs to the client skills `separe-best-practices` and `separe-content-modeling`.
 
 ## When to Apply
 
@@ -21,7 +21,7 @@ Content work (writing, publishing, releases) is the server skill `separe-content
 - Moderating project discussions (the discussions module): pin, lock, categories, other people's posts.
 - Inviting people (one or a pasted list), changing roles (one person or many at once, with a preview), creating custom roles in a project or for a whole organization; organization members and project transfers; member profiles (module `profiles`); how people sign in (password, magic link, links only).
 - Creating, limiting or revoking tokens (project, organization, instance tokens for monitoring or indexing); agent policies and approvals; connecting another agent.
-- Webhooks, CORS origins, datasets, chat notifications.
+- Webhooks, CORS origins, datasets, chat notifications and apps.
 - Turning modules (AI, forms and submissions, automations, analytics…) and plugins on or off, installing first-party plugins, plugin options.
 - Email delivery (project and server), the server's LLM providers and models.
 - Custom AI agents (the agents module): creating one, its role, autonomy and budget, starting and following runs, pausing agents, undoing a run.
@@ -30,7 +30,7 @@ Content work (writing, publishing, releases) is the server skill `separe-content
 - The first-run setup after the install script, and the server's address (domain): checks, certificate, redirect.
 - New Separe releases and upgrading the server (with a backup and a rollback).
 - Analytics alerts, erasing analytics data.
-- Reading a dashboard (project, organization, instance) and its widgets, and arranging the project dashboard.
+- Reading dashboards (project, organization, instance) and arranging the project dashboard.
 - A schema or website forms for a project that has no repository.
 
 ## Global Rules
@@ -51,7 +51,7 @@ Content work (writing, publishing, releases) is the server skill `separe-content
 
 ### Project
 
-- [project-settings](references/project-settings.md) - the settings model, General (defaults, caching, modules of the project, archive), Websites and draft preview, CORS, webhooks, datasets, Languages and URLs, Structure, instructions (levels, activations, lock, versions, preview), new-project checklist
+- [project-settings](references/project-settings.md) - the settings model, General (defaults, caching, brand, modules of the project, archive), Websites and draft preview, CORS, webhooks, datasets, Languages and URLs, Structure, instructions (levels, activations, lock, versions, preview), new-project checklist
 - [form-examples](references/form-examples.md) - five website forms to adapt with `create_form` and `update_form`: contact, newsletter, quote request, job application, event registration
 - [dashboards](references/dashboards.md) - the project, organization and instance dashboards: the widgets a person sees, widget data (`get_widget_data`), the project dashboard's templates and definition
 - [live-schema-and-forms](references/live-schema-and-forms.md) - a live schema for a project without a repository, `upsert_type` with `ifVersion`, `include`, renames at any depth, website forms and their settings, test submissions, the Submissions work queue
@@ -66,6 +66,7 @@ Content work (writing, publishing, releases) is the server skill `separe-content
 
 - [modules-and-plugins](references/modules-and-plugins.md) - modules at three levels and how they differ from plugins, plugin catalog, instance and project switches, bundled plugin installs, plugin settings pages
 - [notification-channels](references/notification-channels.md) - chat, email and SMS channels, rules, deliveries
+- [chat-channels](references/chat-channels.md) - the chat module
 - [digests](references/digests.md) - scheduled email digests
 - [email](references/email.md) - project email delivery, providers, tests, domain checks, sandbox, suppressions, the organization transport and the server's own
 - [custom-agents](references/custom-agents.md) - custom AI agents (the agents module): create with a dry run, role and autonomy, limits and budgets, start and follow runs, held calls in Tasks, kill switches, revert

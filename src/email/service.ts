@@ -3,6 +3,7 @@
 // outbox), one immediate attempt, retries with backoff by the worker, delivery events. Design: internal/email.md.
 // 0.17: the API providers, delivery events, suppressions and the domain check are the `email` module (src/modules.ts);
 // SMTP, the dev inbox, the log, sandbox and branding are core.
+import { emailBrandFallback } from '../branding/brand.ts' // TES-830
 import { isIP } from 'node:net'
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
@@ -115,7 +116,16 @@ export class EmailService {
     return { settings: withDefaults(r?.settings), secrets: r?.secrets ?? {}, eventsTokenHash: r?.eventsTokenHash ?? null, updatedAt: r?.updatedAt ?? null, updatedBy: r?.updatedBy ?? null }
   }
 
-  brand(projectId: string): Brand { return this.config(projectId).settings.branding }
+  /**
+   * The branding of mail sent for a project: Settings › Email › Branding, with TES-830's fallback for `name` and
+   * `logoUrl`: the project's brand, then its organization's (src/branding/brand.ts; the logo's PNG copy).
+   */
+  brand(projectId: string): Brand { return this.#withBrand(this.config(projectId).settings.branding, projectId) }
+  #withBrand(own: Brand, projectId: string | null | undefined): Brand {
+    if (!projectId || (own.name && own.logoUrl)) return own
+    const fallback = emailBrandFallback(this.app, projectId)
+    return { ...own, name: own.name ?? fallback.name, logoUrl: own.logoUrl ?? fallback.logoUrl }
+  }
 
   #plain(secrets: StoredSecrets, key: string): string | undefined {
     const v = secrets[key]?.value
@@ -519,7 +529,7 @@ export class EmailService {
     // 2026-12-01: the Details block names the transport and sender tested (never who asked: the address may be anyone's).
     const details = accountDetails(this.app.admin, { to: String(to[0]), server: this.app.config.publicUrl, account: null,
       more: [{ label: 'Transport', value: `${provider} (${resolved.level} settings)` }, { label: 'Sender', value: resolved.from }] })
-    const msg = testEmail({ to: to as string[], project: project?.name ?? organization, provider, publicUrl: this.app.config.publicUrl, brand: resolved.scope === 'project' ? resolved.settings.branding : undefined, organization: !project && !!organization, details })
+    const msg = testEmail({ to: to as string[], project: project?.name ?? organization, provider, publicUrl: this.app.config.publicUrl, brand: resolved.scope === 'project' ? this.#withBrand(resolved.settings.branding, projectId) : undefined, organization: !project && !!organization, details })
     const now = this.now()
     const id = newId('eml')
     const pid = projectId

@@ -58,9 +58,11 @@ import { seedRestricted, seedLocked } from './seed/restricted.ts' // TES-556, TE
 import { seedNotifications } from './seed/notifications.ts' // TES-842
 import { seedDigests } from './seed/digests.ts' // TES-819
 import { seedKnowledge } from './seed/knowledge.ts' // TES-763
+import { seedChat } from './seed/chat.ts' // TES-833
 import { seedAiHistory } from './seed/ai-history.ts' // TES-828: the AI area's history (calls, runs, a conversation; the Researcher on)
 import { seedHandbook } from './seed/handbook.ts' // 0.54 (TES-443): the Notion-style editorial handbook
 import { seedDemoViews } from './seed/views.ts' // C14, TES-522: the posts' table, gallery and list views
+import { seedDemoBrand } from './seed/brand.ts' // TES-830
 import { seedDemoDashboard, seedDemoOrgDashboard } from './seed/dashboard.ts' // TES-640, TES-725: the project dashboard, defined in code; TES-817 the organization's
 import { HANDBOOK_MEETING_TYPES, HANDBOOK_PRIORITIES } from './seed/handbook-pages.ts' // TES-650: the handbook's Priority and Meeting type fields
 // WS-G (0.15): the website forms (seven private types), their settings and submissions.
@@ -1244,6 +1246,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // TES-819: the digests "Weekly editorial digest" (sent once: a run in its history) and "Daily agent report" (members
   // subscribe; the demo admin has) (src/cli/seed/digests.ts).
   if (showcase && moduleEnabled(app, 'digests', project.id)) await seedDigests(app, { projectId: project.id, owner })
+  // TES-833: a Google Chat connection in its setup state and the demo admin's sample linked chat account (src/cli/seed/chat.ts).
+  if (showcase && moduleEnabled(app, 'chat', project.id)) seedChat(app, { projectId: project.id, owner })
   seedCorrections(app, ctx) // TES-567: a correction on Hello world (English and German) and an update on the video post (src/cli/seed/corrections.ts)
   seedGoals(app, project.id, owner) // TES-773: a standing goal of the SEO reviewer, checked once over the posts above (a stored report)
   seedAgentWork(app, { projectId: project.id, owner }) // TES-772, TES-773: trust, quiet hours, a goal that proposes fixes, a replay, a suggestion rule (src/cli/seed/agent-work.ts)
@@ -1282,6 +1286,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   const demoOrg = orgs.get(app.project(project.id).organizationId)
   if (demoOrg && !ownOrg && (demoOrg.name === 'Default' || demoOrg.slug === 'default')) orgs.update(demoOrg.id, { name: 'Demo organization', slug: orgs.bySlug('demo') ? demoOrg.slug : 'demo' })
   if (demoOrg) orgs.setMember(demoOrg.id, owner.id, 'administrator')
+  await seedDemoBrand(app, app.project(project.id), ctx.access, { organization: !!demoOrg }) // TES-830: logos and marks of the Demo site and its organization
   if (demoOrg && showcase) seedDemoOrganizationRoles(app, demoOrg.id) // TES-492: a second administrator, two developers
   if (demoOrg && showcase) await seedClientEditor(app, demoOrg.id, project.id) // feat/org-roles: the organization role "Client editor"
   // TES-694: an agent's call that waits outside projects. The owner's connection "Ops assistant" asks before admin

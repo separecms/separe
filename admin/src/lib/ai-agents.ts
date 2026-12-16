@@ -125,7 +125,7 @@ export function actionEffect(a: EffectInput, entry: string): ActionEffect {
 }
 
 export type RunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
-export type RunTrigger = 'studio' | 'mcp' | 'api' | 'automation' | 'schedule'
+export type RunTrigger = 'studio' | 'mcp' | 'api' | 'automation' | 'schedule' | 'chat'
 export interface RunListItem {
   id: string; projectId: string; dataset: string | null; agentId: string | null; agent: { id: string; slug: string; name: string; kind: AgentKind } | null
   trigger: RunTrigger; starter: string; status: RunStatus
@@ -328,7 +328,7 @@ export const AUTONOMY_HINT: Record<Autonomy, string> = {
 export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
   queued: 'Queued', running: 'Running', waiting: 'Waiting', succeeded: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled', timed_out: 'Timed out',
 }
-export const RUN_TRIGGER_LABEL: Record<RunTrigger, string> = { studio: 'Studio', mcp: 'MCP', api: 'API', automation: 'Automation', schedule: 'Schedule' }
+export const RUN_TRIGGER_LABEL: Record<RunTrigger, string> = { studio: 'Studio', mcp: 'MCP', api: 'API', automation: 'Automation', schedule: 'Schedule', chat: 'Team chat' }
 export const ACTIVE_STATUSES: RunStatus[] = ['queued', 'running', 'waiting']
 export const isActive = (s: RunStatus) => ACTIVE_STATUSES.includes(s)
 export const LIMIT_FIELDS: { key: keyof AgentLimits; label: string; hint: string; min: number; max: number; step?: number; money?: boolean }[] = [

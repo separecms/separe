@@ -121,7 +121,8 @@ const permsOf = (p: unknown): string[] => [...new Set((Array.isArray(p) ? p : is
 const str = (v: unknown) => (typeof v === 'string' && v ? v : null)
 const strList = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
-function fromManifest(m: Partial<PluginManifest> | null, fallback: { name: string; title?: string; description?: string; version?: string | null }) {
+/** The catalog fields a manifest alone gives (no running server); also the plugin index of a release (scripts/modules-index.mjs, TES-753). */
+export function fromManifest(m: Partial<PluginManifest> | null, fallback: { name: string; title?: string; description?: string; version?: string | null }) {
   const purposes = isObj(m?.network?.purposes) ? Object.fromEntries(Object.entries(m!.network!.purposes!).filter(([, v]) => typeof v === 'string')) as Record<string, string> : {}
   const toolInfo = isObj(m?.tools) ? m!.tools! : {}
   const listed = isObj(m?.provides) ? strList((m!.provides as Obj).mcpTools) : []

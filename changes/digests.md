@@ -1,3 +1,5 @@
+Module: digests
+
 Summary:
 - Digests: scheduled email digests an administrator defines for a project or an organization, from the dashboard widgets, rendered for each recipient with their own access (an optional module).
 - Settings › Digests with a live preview, **Preview as**, a test to yourself, **Send now** and the history; a per-digest unsubscribe only the person can undo.
@@ -13,7 +15,7 @@ Summary:
   - Organization sections: projects, needs attention, usage and activity.
 - **Per-recipient rendering.** A section the recipient could not see on their dashboard is left out. A digest with nothing new is not sent, and a note alone does not count as news.
   - Each person's period starts where their last digest ended, at most 31 days back.
-- **Delivery.** Project digests use the project's transport and branding, and organization digests the organization's transport.
+- **Delivery.** Project digests use the project's transport and email branding (with the project's or the organization's brand where it has no name or logo). Organization digests use the organization's transport and brand.
   - The `digest-runs` job runs every 5 minutes. There is one run per digest and cut-off, and the idempotency key is `digest:<id>:<user>:<cut-off>`.
   - Emails are logged with the source `digest`. Runs and deliveries are kept for 90 days.
 - **Unsubscribing.** Every digest has a one-click unsubscribe link for that digest only (`digest:<id>`) and a switch in Account › Notifications › Digests.

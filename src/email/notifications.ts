@@ -62,11 +62,20 @@ const KNOWN = new Set(NOTIFICATION_KINDS.map((k) => k.id))
 export const DIGEST_KINDS = ['submissions.assigned', 'tasks.approval', 'comments.mention', 'comments.reply', 'content.mention', 'discussions.reply', 'discussions.mention', 'notes.updated',
   'review.waiting', 'review.requested', 'agents.escalated', 'agents.goals', 'automations.failed', 'views.matched'] as const // TES-771
 const DIGESTIBLE = new Set<string>(DIGEST_KINDS)
+/**
+ * TES-833: kinds a person can also get as a direct message from a chat app they linked (the chat module). Off until the
+ * person turns one on, except the decisions that wait for them (CHAT_DEFAULT_ON), which are on once they link an account.
+ */
+export const CHAT_KINDS = ['review.waiting', 'review.reminder', 'review.requested', 'agents.escalated', 'agents.run', 'agents.goals', 'automations.failed'] as const
+const CHATTABLE = new Set<string>(CHAT_KINDS)
+export const CHAT_DEFAULT_ON = new Set<string>(['review.waiting', 'review.reminder', 'agents.escalated'])
 /** The hour of the digest when the person chose none (in their time zone). */
 export const DEFAULT_DIGEST_HOUR = 8
 
 const key = (userId: string) => `notify:${userId}`
-interface Stored { email?: Record<string, boolean>; digest?: Record<string, boolean>; digestHour?: number; timeZone?: string }
+interface Stored { email?: Record<string, boolean>; digest?: Record<string, boolean>; digestHour?: number; timeZone?: string
+  /** TES-833: chat messages per kind (absent: the default, CHAT_DEFAULT_ON). */
+  chat?: Record<string, boolean> }
 
 function read(app: Pick<App, 'admin'>, userId: string): Stored {
   const v = app.admin.settings.get<Stored>(key(userId))
@@ -95,6 +104,14 @@ export function wantsEmail(app: App, userId: string | null | undefined, kind: st
   if (!KNOWN.has(kind)) throw new Error(`Unknown notification kind ${kind}: add it to NOTIFICATION_KINDS (src/email/notifications.ts)`)
   if (!userId) return true
   return stored(app, userId)[kind] !== false
+}
+
+/** TES-833: does this person want a chat message of this kind (once they linked a chat account)? */
+export function wantsChat(app: Pick<App, 'admin'>, userId: string, kind: string): boolean {
+  if (!CHATTABLE.has(kind)) return false
+  const c = read(app, userId).chat
+  const v = isObj(c) ? (c as Record<string, unknown>)[kind] : undefined
+  return typeof v === 'boolean' ? v : CHAT_DEFAULT_ON.has(kind)
 }
 
 /** Where a notice of this kind goes for this person: nowhere, into the daily digest, or out now. */
@@ -146,9 +163,11 @@ export function notificationSettings(app: App, user: User) {
     digestHour: schedule.hour,
     timeZone: isTimeZone(s.timeZone) ? s.timeZone : null,
     digestTimeZone: { zone: schedule.timeZone, source: schedule.source },
+    // TES-833: chat messages per kind (they reach a person who linked a chat account; Account › Chat accounts).
+    chat: Object.fromEntries(mine.filter((k) => CHATTABLE.has(k.id)).map((k) => [k.id, wantsChat(app, user.id, k.id)])),
     // TES-771: delivery, the same two switches as one choice: immediate (an email each time), daily (the digest) or off.
     kinds: mine.map(({ id, label, description }) => ({ id, label, description, email: off[id] !== false, digestible: DIGESTIBLE.has(id), ...(DIGESTIBLE.has(id) ? { digest: digest[id] === true } : {}),
-      delivery: off[id] === false ? 'off' : digest[id] === true ? 'daily' : 'immediate' })),
+      delivery: off[id] === false ? 'off' : digest[id] === true ? 'daily' : 'immediate', ...(CHATTABLE.has(id) ? { chat: wantsChat(app, user.id, id) } : {}) })),
   }
 }
 
@@ -161,7 +180,7 @@ const kindsHint = () => `Kinds: ${NOTIFICATION_KINDS.map((k) => k.id).join(', ')
  * Everything is checked before anything is saved.
  */
 export function updateNotificationSettings(app: App, user: User, body: unknown) {
-  const shape = 'Send { "delivery": { "<kind>": "immediate" | "daily" | "off" } }, { "email": { "<kind>": true | false } }, "digest": true | false | { "<kind>": true | false }, "digestHour": 0–23 or "timeZone": "Europe/Bratislava"'
+  const shape = 'Send { "delivery": { "<kind>": "immediate" | "daily" | "off" } }, { "email": { "<kind>": true | false } }, "digest": true | false | { "<kind>": true | false }, "chat": { "<kind>": true | false }, "digestHour": 0–23 or "timeZone": "Europe/Bratislava"'
   if (!isObj(body) || !FIELDS.some((k) => k in body)) throw new SepareError(400, 'bad_request', shape, { hint: kindsHint() })
   for (const k of Object.keys(body)) if (!FIELDS.includes(k)) throw new SepareError(400, 'bad_request', `Unknown field "${k}"`, { details: { field: k }, hint: shape })
   // An atomic read-change-write (compare-and-set on the stored text): an unsubscribe link and a Studio save at the same
@@ -176,12 +195,12 @@ export function updateNotificationSettings(app: App, user: User, body: unknown) 
   throw new SepareError(409, 'conflict', 'The notification settings changed while they were saved', { hint: 'Try again' })
 }
 
-const FIELDS = ['delivery', 'email', 'digest', 'digestHour', 'timeZone']
+const FIELDS = ['delivery', 'email', 'digest', 'chat', 'digestHour', 'timeZone']
 export const DELIVERIES = ['immediate', 'daily', 'off'] as const
 
 /** The settings after a checked patch (throws 400 before anything is saved). */
 function applyPatch(cur: Stored, body: Record<string, unknown>): Stored {
-  const next: Stored = { ...cur, email: { ...(isObj(cur.email) ? cur.email as Record<string, boolean> : {}) }, digest: { ...digestOf(cur) } }
+  const next: Stored = { ...cur, email: { ...(isObj(cur.email) ? cur.email as Record<string, boolean> : {}) }, digest: { ...digestOf(cur) }, chat: { ...(isObj(cur.chat) ? cur.chat as Record<string, boolean> : {}) } }
   // TES-771: delivery per kind sets both switches: off (no email), daily (the digest), immediate (an email each time).
   if (body.delivery !== undefined) {
     if (!isObj(body.delivery)) throw new SepareError(400, 'bad_request', 'delivery must be an object of kinds', { hint: kindsHint() })
@@ -215,6 +234,15 @@ function applyPatch(cur: Stored, body: Record<string, unknown>): Stored {
       }
     } else throw new SepareError(400, 'bad_request', 'digest must be true, false or an object of kinds', { hint: digestHint })
   }
+  if (body.chat !== undefined) {
+    const chatHint = `Kinds a chat app can send you: ${CHAT_KINDS.join(', ')}`
+    if (!isObj(body.chat)) throw new SepareError(400, 'bad_request', 'chat must be an object of kinds', { hint: chatHint })
+    for (const [k, v] of Object.entries(body.chat)) {
+      if (!CHATTABLE.has(k)) throw new SepareError(400, 'bad_request', KNOWN.has(k) ? `"${k}" is not sent to chat` : `Unknown notification kind "${k}"`, { details: { kind: k }, hint: chatHint })
+      if (typeof v !== 'boolean') throw new SepareError(400, 'bad_request', `chat.${k} must be true or false`, { details: { kind: k }, hint: 'true sends it as a direct message from your linked chat app, false does not' })
+      next.chat![k] = v
+    }
+  }
   if (body.digestHour !== undefined) {
     if (body.digestHour === null) delete next.digestHour
     else if (typeof body.digestHour === 'number' && Number.isInteger(body.digestHour) && body.digestHour >= 0 && body.digestHour <= 23) next.digestHour = body.digestHour
@@ -227,6 +255,7 @@ function applyPatch(cur: Stored, body: Record<string, unknown>): Stored {
   }
   if (!Object.keys(next.email!).length) delete next.email
   if (!Object.keys(next.digest!).length) delete next.digest
+  if (!Object.keys(next.chat!).length) delete next.chat
   return next
 }
 

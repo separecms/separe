@@ -46,7 +46,8 @@
     "AGENTS.md",
     "LICENSING.md",
     "TRADEMARKS.md",
-    "CLA.md"
+    "CLA.md",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "dependencies": {
     "@hono/node-server": "^2.1.6",

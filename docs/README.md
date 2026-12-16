@@ -149,6 +149,7 @@ The same pages are in three more places:
 | [Instructions and saved AI actions](guides/ai-instructions.md) | Instructions at the server, organization, project, dataset and agent level that every AI surface and MCP agent gets, as code too; saved AI actions run from the ✨ menus. |
 | [AI feedback, evals and traces](guides/ai-evals.md) | Thumbs on answers and runs, eval cases of custom agents as dry runs, comparing an edited instruction, cost per agent, the OpenTelemetry trace export. |
 | [AI assistant](guides/ai-assistant.md) | The Studio's chat panel: tool steps, proposals you apply to drafts, schema changes, the knowledge base with citations, the assistant agent and its persona, what the model reads, runs, governance, privacy and audit, limits. |
+| [Chat channels](guides/chat-channels.md) | The assistant and approvals in Google Chat: a project's chat app, people's linked accounts, answers with each person's access, decisions with buttons, direct messages for notifications, posting activity to a space. An optional module. |
 
 ## Self-hosting and operations
 
@@ -216,6 +217,7 @@ The same pages are in three more places:
 | [Activity log](guides/activity.md) | Who did what, where and how: what is recorded, coalesced edits, MCP and bulk events, filters, live, exports, retention and the monthly archive, privacy, `activity:read`. |
 | [Projects](guides/projects.md) | Create a project in the Studio, the CLI, over the API or with an agent; the default organization, the projects home and the Getting started checklist. |
 | [Organizations](guides/organizations.md) | Projects and members grouped by organization: organization roles and custom roles, members and bulk invitations, the superadmin, quotas, suspension, project transfer, organization tokens. |
+| [Branding](guides/branding.md) | A logo, a dark logo, a mark and a display name for an organization and each project: where they show, the image rules, the fallback to the organization, emails, agents. |
 
 ### Optional modules
 
@@ -274,6 +276,7 @@ The same pages are in three more places:
 | [Plugin API: packaging](reference/plugin-api/packaging.md) | Errors, skills, manifest. |
 | [Plugin API: Studio](reference/plugin-api/studio.md) | `defineStudioPlugin`. |
 | [Plugin catalog format](reference/plugin-catalog.md) | The plugin manifest, its validation rules, the catalog and plugin enablement; the format a marketplace reads. |
+| [Module and plugin indexes](reference/module-and-plugin-indexes.md) | `modules.json` and `plugins.json` of each release: every module and first-party plugin with its changelog, for websites and registries. |
 | [Automation reference](reference/automations.md) | Every trigger and step type with its fields. Generated from the registry. |
 
 ### HTTP API

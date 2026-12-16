@@ -52,12 +52,15 @@ export function AuthIcon({ tone = 'default', children }: { tone?: AuthTone; chil
   return <div className={cn('mb-5 flex size-10 items-center justify-center rounded-lg [&_svg]:size-5', TONES[tone])} aria-hidden data-testid="auth-icon">{children}</div>
 }
 
-export function AuthLayout({ title, subtitle, icon, tone, width, footer, children }: {
-  title: string; subtitle?: ReactNode; icon?: ReactNode; tone?: AuthTone; width?: AuthWidth; footer?: ReactNode; children?: ReactNode
+export function AuthLayout({ title, subtitle, icon, tone, width, footer, logo, children }: {
+  title: string; subtitle?: ReactNode; icon?: ReactNode; tone?: AuthTone; width?: AuthWidth; footer?: ReactNode
+  /** TES-830: the inviting project's or organization's logo above the title (the frame keeps the server's brand). */ logo?: ReactNode
+  children?: ReactNode
 }) {
   return (
     <AuthFrame width={width} below={footer}>
       <AuthCard className="p-6 sm:p-8">
+        {logo && <div className="mb-5" data-testid="auth-logo">{logo}</div>}
         {icon && <AuthIcon tone={tone}>{icon}</AuthIcon>}
         <h1 className="text-xl leading-snug font-semibold tracking-tight text-balance [overflow-wrap:anywhere]">{title}</h1>
         {subtitle && <p className="mt-1.5 text-sm text-pretty text-muted-foreground">{subtitle}</p>}

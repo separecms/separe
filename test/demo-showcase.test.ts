@@ -29,6 +29,7 @@ import { ANALYTICS_DEFAULTS } from '../src/analytics/settings.ts'
 import { dataops } from '../src/dataops/service.ts'
 import { withView } from '../src/dataops/snapshot-view.ts' // TES-736
 import { activityEvents } from './activity-helpers.ts'
+import { organizationBrand, projectBrand } from '../src/branding/brand.ts' // TES-830
 import { mediaLibrary, parseListQuery } from '../src/media/library.ts'
 import { assetFolders } from '../src/media/folders.ts' // TES-546
 import { createHttpApp } from '../src/server/http.ts'
@@ -44,6 +45,8 @@ import { isPrivateDoc, privacyOf } from '../src/content/visibility.ts'
 import { notifications } from '../src/notifications/service.ts' // TES-842
 import { digests } from '../src/digest/service.ts' // TES-819
 import { DEMO_DIGESTS } from '../src/cli/seed/digests.ts'
+import { chat } from '../src/chat/service.ts' // TES-833
+import { DEMO_CHAT_ACCOUNT } from '../src/cli/seed/chat.ts'
 import { secretKeyMaterial } from '../src/lib/secrets.ts'
 import { knowledgeBase } from '../src/knowledge/bases.ts' // TES-763
 import { knowledgeEntry, knowledgeOutline } from '../src/knowledge/service.ts'
@@ -154,6 +157,19 @@ test('people: two to four per built-in role and the Translator, two invitations,
   assert.deepEqual([demo.administrator, demo.developer], [2, 2])
   assert.ok(demo.member >= 2, `${demo.member} members`)
   assert.deepEqual(orgCount(seeded.organizations.acme!.id), { administrator: 2, developer: 2, member: 2 })
+})
+
+test('TES-830: the Demo organization and the Demo site have a brand: the site its own images, the organization\'s name', () => {
+  const view = projectBrand(app, app.project(pid))
+  for (const slot of ['logo', 'logoDark', 'mark'] as const) assert.ok(view[slot], `the Demo site has a ${slot}`)
+  assert.equal(view.name, null)
+  assert.equal(view.effective.name, 'Demo')
+  assert.equal(view.effective.from.name, 'organization')
+  assert.equal(view.effective.from.mark, 'project')
+  const org = organizationBrand(app, app.identity.orgs.get(seeded.organizations.demo!.id)!)
+  assert.ok(org.logo && org.mark)
+  assert.match(view.mark!.icon32 ?? '', /-32\.png$/)
+  assert.ok(app.privateBlobs.exists(`private/_brand/${view.mark!.url.split('/').pop()}`))
 })
 
 test('organization roles: the Demo organization\'s "Client editor" is offered in the Demo site and used there', async () => {
@@ -384,6 +400,19 @@ test('TES-819: digests: "Weekly editorial digest" to the editors with a run in i
   const mine = svc.mine(owner).digests
   assert.ok(mine.find((d) => d.id === agents.id)?.receives, 'demo@example.com subscribed to the agent report')
   assert.ok(mine.find((d) => d.id === weekly.id)?.receives, 'and gets the weekly digest')
+})
+
+test('TES-833: chat channels: a Google Chat connection in its setup state, and the demo admin\'s sample linked account', () => {
+  assert.equal(moduleEnabled(app, 'chat', pid), true, 'the seed turns the module on')
+  const svc = chat(app)
+  const [conn] = svc.connections(pid)
+  assert.ok(conn, 'a connection')
+  assert.deepEqual([conn.name, conn.platform, conn.state, conn.enabled, conn.sharedSpaces], ['Google Chat', 'google_chat', 'setup', true, false])
+  assert.deepEqual(conn.missing.sort(), ['projectNumber', 'serviceAccountKey'], 'no credentials: nothing reaches Google')
+  assert.equal(conn.eventsUrl, `http://localhost:4400/p/${pid}/v1/chat/${conn.id}/events`)
+  const links = svc.links(owner)
+  assert.deepEqual(links.map((l) => [l.platform, l.displayName]), [['google_chat', DEMO_CHAT_ACCOUNT.displayName]])
+  assert.ok(!/^users\/\d+$/.test(DEMO_CHAT_ACCOUNT.platformUserId), 'a sample id no real Google Chat user has')
 })
 
 test('TES-556: a guide page restricted to the admin and Mira; the page below it inherits; other members never see either', () => {

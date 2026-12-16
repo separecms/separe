@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 # Organizations
@@ -836,6 +836,7 @@ Organization events are recorded with the organization, in the [activity log](ac
 - **Tokens**: `organization.token.created`, `organization.token.updated`, `organization.token.deleted`.
 - **Roles**: `organization.role.created`, `organization.role.updated`, `organization.role.deleted`.
 - **Modules, plugins and email**: `organization.modules`, `organization.plugins`, `organization.email_updated`, `organization.email_reset`.
+- **Brand**: `organization.brand_updated` ([Branding](branding.md)).
 - **Projects**: `project.transferred`.
 
 Who reads it:

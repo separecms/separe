@@ -102,13 +102,15 @@ Channels:
 The channel body:
 
 ```text
-{ name, kind: "webhook" | "email" | "sms", enabled?,
+{ name, kind: "webhook" | "email" | "sms" | "chat", enabled?,
   webhook: format: "google_chat" | "slack" | "teams" | "discord" | "json", url,
            threads (Google Chat: reply in one thread per subject, default true)
   email:   addresses: [...]                                   (1–20)
   sms:     provider: "twilio" | "vonage" | "http", numbers: ["+421900123456"] (1–10, E.164),
            sender, dailyCap (1–1000, default 50), shortLinks? (the link as <server>/n/<code>),
-           twilio: accountSid, authToken · vonage: apiKey, apiSecret · http: url, token? }
+           twilio: accountSid, authToken · vonage: apiKey, apiSecret · http: url, token?
+  chat:    connectionId (chc_…, a chat connection of the project), space: "spaces/<id>", threads?
+           (a project's channel only, with the chat module on; the chat app must be in the space) }
 ```
 
 A secret field (`url`, `authToken`, `apiSecret`, `token`) may be an environment reference such as `"env:TEAM_CHAT_WEBHOOK"`. The channel is checked with the variable's value and stores the reference, not the value. Only an instance admin may set one: anyone else gets `403 env_reference_forbidden`.

@@ -1,15 +1,18 @@
 // The notifications module (src/notifications/) in the Studio: one page for the three levels (Server admin ›
 // Notifications, Organization settings › Notifications, a project's Settings › Notifications). Rules say which activity
 // of the level goes to which channel; channels are a chat's incoming webhook (Google Chat, Slack, Microsoft Teams,
-// Discord) or signed JSON, typed-in email addresses, or phone numbers through an SMS connector. The delivery log says
+// Discord) or signed JSON, typed-in email addresses, phone numbers through an SMS connector, or (a project's, with the
+// chat module, TES-833) a space the project's chat app posts to. The delivery log says
 // what went out. Agents use the notification tools (list_notification_rules, upsert_notification_rule with dryRun as the
 // preview, …) on the same routes.
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BellRing, Loader2, Mail, MessageSquareText, MoreHorizontal, Pencil, Play, Plus, Power, RefreshCw, Search, Send, Smartphone, Trash2, Webhook, X } from 'lucide-react'
+import { BellRing, Loader2, Mail, MessageSquareText, MessagesSquare, MoreHorizontal, Pencil, Play, Plus, Power, RefreshCw, Search, Send, Smartphone, Trash2, Webhook, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
+import { chatConnectionsApi } from '@/lib/chat'
+import { useOptionalProject } from '@/lib/project'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { fullDate, inTime, browserZone } from '@/lib/time'
@@ -39,10 +42,11 @@ import { confirmDialog } from '@/components/app/confirm'
 
 // ----------------------------------------------------------------------------------------------------- the API's shapes
 export type NotificationLevel = 'instance' | 'organization' | 'project'
-type Kind = 'webhook' | 'email' | 'sms'
+type Kind = 'webhook' | 'email' | 'sms' | 'chat'
 type Format = 'google_chat' | 'slack' | 'teams' | 'discord' | 'json'
 type Provider = 'twilio' | 'vonage' | 'http'
-interface ChannelConfig { format?: Format; threads?: boolean; addresses?: string[]; provider?: Provider; sender?: string; numbers?: string[]; dailyCap?: number; accountSid?: string; apiKey?: string; shortLinks?: boolean }
+interface ChannelConfig { format?: Format; threads?: boolean; addresses?: string[]; provider?: Provider; sender?: string; numbers?: string[]; dailyCap?: number; accountSid?: string; apiKey?: string; shortLinks?: boolean
+  /** TES-833: kind chat */ connectionId?: string; space?: string }
 interface Channel {
   id: string; name: string; kind: Kind; config: ChannelConfig; target: string | null; secrets: Record<string, { set: boolean; hint: string | null }>
   enabled: boolean; state: 'active' | 'failing' | 'paused' | 'off'; pausedAt: string | null; pausedReason: string | null; consecutiveFailures: number
@@ -77,11 +81,11 @@ const FORMATS: { id: Format; label: string; placeholder: string; help: string }[
 ]
 const formatLabel = (f?: Format) => FORMATS.find((x) => x.id === f)?.label ?? 'Webhook'
 const PROVIDERS: { id: Provider; label: string }[] = [{ id: 'twilio', label: 'Twilio' }, { id: 'vonage', label: 'Vonage' }, { id: 'http', label: 'HTTP gateway' }]
-const KIND_ICON: Record<Kind, typeof Webhook> = { webhook: Webhook, email: Mail, sms: Smartphone }
-const kindLabel = (c: Pick<Channel, 'kind' | 'config'>) => (c.kind === 'webhook' ? formatLabel(c.config.format) : c.kind === 'email' ? 'Email' : `SMS · ${PROVIDERS.find((p) => p.id === c.config.provider)?.label ?? ''}`)
+const KIND_ICON: Record<Kind, typeof Webhook> = { webhook: Webhook, email: Mail, sms: Smartphone, chat: MessagesSquare }
+const kindLabel = (c: Pick<Channel, 'kind' | 'config'>) => (c.kind === 'webhook' ? formatLabel(c.config.format) : c.kind === 'email' ? 'Email' : c.kind === 'chat' ? 'Chat app' : `SMS · ${PROVIDERS.find((p) => p.id === c.config.provider)?.label ?? ''}`)
 const CHANNEL_STATUS: Record<string, StatusInfo> = { active: null, failing: { label: 'Failing', tone: 'warn' }, paused: { label: 'Paused', tone: 'bad' }, off: { label: 'Off', tone: 'muted' } }
-/** TES-853: a rule's on/off is the state its list is about, so an enabled rule shows "On" too (a channel shows only what is not normal). */
-const RULE_STATUS: Record<string, StatusInfo> = { on: { label: 'On', tone: 'ok' }, failing: { label: 'Failing', tone: 'warn' }, off: { label: 'Off', tone: 'muted' } }
+/** TES-853: a rule shows only what is not normal (TES-824): Off or Failing, no chip while it is on. */
+const RULE_STATUS: Record<string, StatusInfo> = { on: null, failing: { label: 'Failing', tone: 'warn' }, off: { label: 'Off', tone: 'muted' } }
 const DELIVERY_STATUS: Record<string, StatusInfo> = { sent: { label: 'Sent', tone: 'ok' }, pending: { label: 'Waiting', tone: 'info' }, failed: { label: 'Failed', tone: 'bad' }, skipped: { label: 'Skipped', tone: 'muted' } }
 const BATCH: { value: string; label: string }[] = [{ value: '0', label: 'Each entry on its own' }, { value: '60', label: 'Collect for 1 minute' }, { value: '300', label: 'Collect for 5 minutes' }, { value: '900', label: 'Collect for 15 minutes' }, { value: '3600', label: 'Collect for 1 hour' }]
 const lines = (s: string) => s.split(/[\n,]/).map((x) => x.trim()).filter(Boolean)
@@ -393,8 +397,8 @@ function PreviewView({ preview }: { preview: Preview }) {
       )}
       {preview.channels.map((c) => (
         <div key={c.id} className="space-y-1.5">
-          <div className="text-xs font-medium text-muted-foreground">{c.name} · {c.kind === 'webhook' ? formatLabel(c.format) : c.kind === 'email' ? 'Email' : 'SMS'}</div>
-          {c.kind === 'webhook' && c.format !== 'json' && preview.message ? <MessageCard message={preview.message} />
+          <div className="text-xs font-medium text-muted-foreground">{c.name} · {c.kind === 'webhook' ? formatLabel(c.format) : c.kind === 'email' ? 'Email' : c.kind === 'chat' ? 'Chat app' : 'SMS'}</div>
+          {(c.kind === 'chat' || (c.kind === 'webhook' && c.format !== 'json')) && preview.message ? <MessageCard message={preview.message} />
             : c.kind === 'webhook' ? <CodeBlock code={JSON.stringify(c.payload, null, 2)} lang="json" label={`${c.name} payload`} />
             : c.kind === 'sms' ? <ChatBubble text={c.text ?? ''} />
             : <div className="rounded-lg border p-3 text-sm"><div className="font-medium">{c.subject}</div><div className="text-muted-foreground">{c.text}</div></div>}
@@ -502,6 +506,14 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [signing, setSigning] = useState<string | null>(null)
+  // TES-833: a project's channel can post as the project's chat app (the chat module), to a space the app was added to.
+  const project = useOptionalProject()
+  const projectId = project && base === `/v1/projects/${encodeURIComponent(project.pid)}` ? project.pid : null
+  const chatOn = !!projectId && !!project?.moduleOn('chat')
+  const connections = useQuery({ queryKey: chatConnectionsApi(projectId ?? '').key(), queryFn: chatConnectionsApi(projectId ?? '').list, enabled: !!projectId && chatOn })
+  const [connectionId, setConnectionId] = useState(channel?.config.connectionId ?? '')
+  const [space, setSpace] = useState(channel?.config.space ?? '')
+  const kinds: Kind[] = ['webhook', 'email', 'sms', ...(chatOn ? ['chat' as const] : [])]
   const has = (k: string) => !!channel?.secrets[k]?.set
   const fmt = FORMATS.find((f) => f.id === format)!
   const save = async () => {
@@ -509,6 +521,7 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
     const b: Record<string, unknown> = { name: name.trim(), enabled, ...(channel ? {} : { kind }) }
     if (kind === 'webhook') { b.format = format; if (url.trim()) b.url = url.trim(); if (format === 'google_chat') b.threads = threads }
     if (kind === 'email') b.addresses = lines(addresses)
+    if (kind === 'chat') Object.assign(b, { connectionId: connectionId || connections.data?.[0]?.id, space: space.trim(), threads })
     if (kind === 'sms') {
       Object.assign(b, { provider, numbers: lines(numbers), sender: sender.trim(), dailyCap: Number(cap), shortLinks: short })
       if (provider === 'twilio') { b.accountSid = sid.trim(); if (secret.trim()) b.authToken = secret.trim() }
@@ -535,17 +548,17 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
           <form className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
             {!channel && (
               <div className="space-y-1.5"><Label>Kind</Label>
-                <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Kind">
-                  {(['webhook', 'email', 'sms'] as Kind[]).map((k) => { const Icon = KIND_ICON[k]; return (
+                <div className={cn('grid gap-2', kinds.length === 4 ? 'grid-cols-4' : 'grid-cols-3')} role="radiogroup" aria-label="Kind">
+                  {kinds.map((k) => { const Icon = KIND_ICON[k]; return (
                     <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
                       className={cn('flex flex-col items-center gap-1 rounded-lg border p-3 text-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none', kind === k ? 'border-primary bg-accent/40 font-medium' : 'hover:bg-accent/40')}>
-                      <Icon className="size-5" aria-hidden />{k === 'webhook' ? 'Chat or webhook' : k === 'email' ? 'Email' : 'SMS'}
+                      <Icon className="size-5" aria-hidden />{k === 'webhook' ? 'Chat or webhook' : k === 'email' ? 'Email' : k === 'chat' ? 'Chat app' : 'SMS'}
                     </button>
                   ) })}
                 </div></div>
             )}
             <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
-              <div className="space-y-1.5"><Label htmlFor="ch-name">Name</Label><Input id="ch-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'webhook' ? 'Team chat' : kind === 'email' ? 'Web team' : 'On-call phones'} maxLength={100} autoFocus /></div>
+              <div className="space-y-1.5"><Label htmlFor="ch-name">Name</Label><Input id="ch-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'webhook' || kind === 'chat' ? 'Team chat' : kind === 'email' ? 'Web team' : 'On-call phones'} maxLength={100} autoFocus /></div>
               <div className="flex items-center gap-2 pb-2"><Switch id="ch-on" checked={enabled} onCheckedChange={setEnabled} /><Label htmlFor="ch-on">On</Label></div>
             </div>
             {kind === 'webhook' && <>
@@ -560,6 +573,22 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
                 <div className="space-y-0.5"><Label htmlFor="ch-threads">Reply in threads</Label>
                   <p className="text-xs text-muted-foreground">Messages about the same document, rule or run go to one thread of the space.</p></div>
               </div>}
+            </>}
+            {kind === 'chat' && <>
+              {connections.isLoading ? <Skeleton className="h-16 rounded-lg" /> : connections.error ? <ActionError error={connections.error} />
+                : !connections.data?.length ? <Alert><MessagesSquare /><AlertTitle>No chat app connected</AlertTitle><AlertDescription>Connect one in Settings › AI › Chat channels first.</AlertDescription></Alert> : <>
+                  <div className="space-y-1.5"><Label htmlFor="ch-connection">Chat app</Label>
+                    <Select value={connectionId || connections.data[0].id} onValueChange={setConnectionId}><SelectTrigger id="ch-connection" className="w-full"><SelectValue /></SelectTrigger>
+                      <SelectContent>{connections.data.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}{c.state !== 'active' ? ` (${c.state})` : ''}</SelectItem>)}</SelectContent></Select></div>
+                  <div className="space-y-1.5"><Label htmlFor="ch-space">Space</Label>
+                    <Input id="ch-space" value={space} onChange={(e) => setSpace(e.target.value)} placeholder="spaces/AAAA…" className="font-mono text-xs" autoComplete="off" spellCheck={false} />
+                    <p className="text-xs text-muted-foreground">Add the app to the space first. The space's address ends with /space/&lt;id&gt;: write spaces/&lt;id&gt;. Messages come from the app, not from a webhook.</p></div>
+                  <div className="flex items-start gap-3 rounded-lg border p-3">
+                    <Switch id="ch-threads" checked={threads} onCheckedChange={setThreads} className="mt-0.5" />
+                    <div className="space-y-0.5"><Label htmlFor="ch-threads">Reply in threads</Label>
+                      <p className="text-xs text-muted-foreground">Messages about the same document, rule or run go to one thread of the space.</p></div>
+                  </div>
+                </>}
             </>}
             {kind === 'email' && <div className="space-y-1.5"><Label htmlFor="ch-addresses">Email addresses</Label>
               <Textarea id="ch-addresses" rows={3} value={addresses} onChange={(e) => setAddresses(e.target.value)} placeholder="web-team@example.org" />
