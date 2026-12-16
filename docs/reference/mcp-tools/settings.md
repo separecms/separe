@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 # MCP: settings
@@ -97,6 +97,7 @@ Scope `project`:
 | `previewLinks` | yes | – | yes | `settings` |
 | `knowledge` | yes | – | yes | `settings` |
 | `twoFactor` | yes | – | yes | `settings` |
+| `brand` | yes | – | yes | `settings` |
 
 `translation`, `analytics`, `ai`, `ai.personas`, `feeds`, `clientDetails`, `previewLinks` and `knowledge` exist while their module is on (`ai.personas` in every scope). The `get_settings` description lists the sections of every scope from the same table in the code. The firewall is `get_firewall` and `update_firewall`, in both scopes.
 
@@ -112,6 +113,7 @@ Scope `organization`:
 | `ai.personas` | yes | – | yes | yes | `organizations` |
 | `twoFactor` | yes | – | yes | yes | `organizations` |
 | `dashboard` | yes | – | yes | – | `organizations` |
+| `brand` | yes | – | – | – | `organizations` |
 
 Scope `instance`:
 
@@ -207,3 +209,23 @@ The value of each instance section:
 - **`searchEngines`**: `{ hideMedia? }`, what search engines may index ([Security: Search engines](../../self-hosting/security.md#search-engines)). The administration (Studio, APIs, MCP, sign-in) is always `noindex` and disallowed in `robots.txt`; public files are always `noindex`. `hideMedia: true` adds `noindex` to images, thumbnails and share cards, which stay crawlable for link previews. Reading also returns `paths` (what each kind of path answers) and `robotsTxt`.
 - **`clientDetails`**: the server's client details settings, the same value as the project section. Its `ip` and `retentionDays` are the most any organization or project may choose. Needs `confirm: true`.
 - **`security`**: `{ retentionDays?, reverseDns?, traffic? }`, the [security log](../../self-hosting/security.md#sign-ins-and-live-traffic) behind `list_sign_ins` and `list_traffic`. `retentionDays` is 1 to 90 (default 7; the events keep full client addresses); `reverseDns` looks up host names (default `true`); `traffic` records firewall decisions, probes, refused requests and bans while the firewall module is on (default `true`). `null` puts a value back to its default. `400 invalid_security_settings`.
+
+### Brand images
+
+The section `brand` changes only the display name (`{ name }`). Reading it returns the whole brand: `name`, `logo`, `logoDark`, `mark` and `effective`, the brand after the fallback to the organization ([Branding](../../guides/branding.md)). The images are files, set with their own tool.
+
+**`set_brand_image`** `{ scope?, slot, assetId?, url?, remove?, dryRun?, organizationId? }`
+
+- `slot`: `logo` (for light backgrounds), `logoDark` (for dark backgrounds) or `mark` (square).
+- Exactly one of:
+  - `assetId`: an image of the project's media library (`list_assets`, `upload_asset`).
+  - `url`: an `https` address; the server fetches it through the same guard as other remote files.
+  - `remove: true`: clears the slot.
+- `scope: "organization"` sets the organization's image (its administrators); the default is the project's (project `admin`).
+- `dryRun: true` checks the image and returns `{ image: { format, width, height } }` without storing it.
+- Answers like `PUT …/brand/:slot`, plus `source` (`asset` or `url`) ([HTTP API: brand](../http-api/projects.md#brand)).
+- Annotations: not read-only, idempotent, open world. Errors: `400 invalid_brand_image` (`details.rule`), `413 payload_too_large`, `415 unsupported_media_type`, `415 invalid_svg`.
+
+```json
+{ "name": "set_brand_image", "arguments": { "project": "<id>", "slot": "logo", "url": "https://example.com/logo.svg", "dryRun": true } }
+```

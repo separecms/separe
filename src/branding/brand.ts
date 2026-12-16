@@ -242,6 +242,11 @@ function save(app: App, target: BrandTarget, next: StoredBrand) {
   }
 }
 
+/** Set or clear the display name (the seed; people and agents go through the settings PATCH, which checks the same). */
+export function setBrandName(app: App, target: BrandTarget, name: string | null) {
+  save(app, target, checkBrandPatch(storedOf(target), { name }, 'A short display name') ?? {})
+}
+
 const reread = (app: App, target: BrandTarget): BrandTarget => (target.scope === 'project'
   ? { scope: 'project', project: app.project(target.project.id) }
   : { scope: 'organization', organization: app.identity.orgs.get(target.organization.id)! })

@@ -21,10 +21,12 @@ import { TransferDialog } from '@/components/organizations/TransferDialog'
 import { orgAccess, useOrganizations } from '@/lib/organizations'
 import { SaveBar } from '@/components/app/SaveBar'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { BrandCard } from '@/components/branding/BrandCard' // TES-830
 
 export function GeneralSettings() {
   const p = useProject()
   const qc = useQueryClient()
+  const { refresh: refreshMe } = useAuth()
   const s = p.project.settings
   const init = () => ({
     name: p.project.name, defaultDataset: s.defaultDataset,
@@ -96,6 +98,10 @@ export function GeneralSettings() {
       </Collapsible>
       {!ro && <SaveBar dirty={dirty} saving={saving} onReset={() => setF(init())} label="Save settings" />}
     </form>
+    {/* TES-830: the project's brand (its organization's fills what it leaves empty). */}
+    <BrandCard base={`/v1/projects/${encodeURIComponent(p.pid)}`} brand={p.brand} canEdit={!ro} scope="project" placeholder={p.project.name}
+      onSaveName={async (n) => { await p.papi.patchProject({ settings: { brand: { name: n } } }) }}
+      onChanged={() => Promise.all([qc.invalidateQueries({ queryKey: qk.project(p.pid) }), refreshMe(), qc.invalidateQueries({ queryKey: ['projects'] })])} />
     {/* TES-730: one Danger zone, as on a dataset's page; it shows only when it has a row. */}
     <section aria-labelledby="danger-zone-title" className="hidden rounded-xl border border-destructive/30 has-[[data-danger-row]]:block" data-testid="danger-zone">
       <h2 id="danger-zone-title" className="border-b border-destructive/20 px-4 py-3 text-sm font-semibold sm:px-5">Danger zone</h2>

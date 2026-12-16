@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # What the demo shows
@@ -194,6 +194,10 @@ Both websites have German under `/de`. What is not translated yet shows in Engli
 - **Bulk changes:** in **Settings › Members**, tick a few people, then **Change role…** shows who gets what before anything changes. **Invite** takes a pasted list of addresses ([Bulk changes](../../guides/access-control/members.md#bulk-changes)).
 - **Private content:** the private types, the private post *Internal roadmap* and the private dataset `staging`. The Next.js read token reads none of them, and the Form export token reads the submissions only ([Private types in the demo](../demo.md#private-types-in-the-demo)).
 - **Organizations:** the Demo organization and Acme Agency, in the organization switcher. Each has two administrators, two developers and members ([Organizations](../../guides/organizations.md)).
+- **Brand:** the Demo organization and the Demo site have their own logo and mark ([Branding](../../guides/branding.md)):
+  - The organization switcher and **All organizations** show the organization's mark; the projects menu, the project rows and the Demo site's sidebar show the site's.
+  - The Demo site's dashboard shows its logo above the title, and the dark logo in dark mode. While the Demo site is open, the browser tab shows its mark.
+  - The site has no display name of its own, so it takes the organization's, *Demo*: **Settings › General › Brand** says so under **Display name**. **Organization settings › General › Brand** has the organization's images and name.
 - **The team at work:** the history of each document names the person who changed it:
   - Amara wrote *A second pair of eyes: how we review every post*, Kenji tightened its excerpt and Amara published it.
   - Kenji wrote and published *Plain words for expert readers*.

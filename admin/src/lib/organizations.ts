@@ -24,13 +24,13 @@ export const ORG_ROLE_INFO: Record<OrgRole, { title: string; description: string
 /** A short reference to an organization, as `GET /v1/projects/:pid` returns it. */
 export interface OrgRef { id: string; name: string; slug: string; suspended?: boolean; suspendedAt?: string | null }
 /** One row of `GET /v1/organizations`: the caller's organizations (all of them for the superadmin). */
-export interface OrgSummary { id: string; name: string; slug: string; role: OrgRole | null; /** false for the superadmin in an organization they do not belong to */ member?: boolean; projectCount: number; memberCount: number; suspended: boolean }
+export interface OrgSummary { id: string; name: string; slug: string; role: OrgRole | null; /** false for the superadmin in an organization they do not belong to */ member?: boolean; projectCount: number; memberCount: number; suspended: boolean; /** TES-830: the effective brand (the switcher shows the mark) */ brand?: import('./branding').BrandSummary | null }
 /** Limits set by the superadmin. Missing or null = no limit. */
 export interface OrgQuotas { projects?: number | null; members?: number | null; storageBytes?: number | null; apiRequestsPerMonth?: number | null }
 /** `plugins` and `modules` are read here and changed with setPlugins and setModules (TES-677: PATCH refuses them). */
 /** modules and plugins: what the organization turns off for its projects, { "<name>": false } (the same shape at every level). */
-export interface OrgSettings { modules?: Record<string, boolean> | null; plugins?: Record<string, boolean> | null; defaultRole?: OrgRole | 'none' | null; /** TES-446 */ personalAgentAccess?: boolean }
-export interface Organization { id: string; name: string; slug: string; createdAt: string; suspended?: boolean; suspendedAt?: string | null; quotas: OrgQuotas; settings: OrgSettings; projectCount?: number; memberCount?: number }
+export interface OrgSettings { modules?: Record<string, boolean> | null; plugins?: Record<string, boolean> | null; defaultRole?: OrgRole | 'none' | null; /** TES-446 */ personalAgentAccess?: boolean; /** TES-830: the display name (images: lib/branding.ts) */ brand?: { name?: string | null } | null }
+export interface Organization { id: string; name: string; slug: string; createdAt: string; suspended?: boolean; suspendedAt?: string | null; quotas: OrgQuotas; settings: OrgSettings; projectCount?: number; memberCount?: number; /** TES-830 */ brand?: import('./branding').BrandView }
 export interface OrgUsageValues { projects: number; members: number; storageBytes: number; apiRequestsThisMonth: number
   /** feat/comment-attachments: storage by where the files come from. */
   /** TES-587: bytes by source: `assets` (the media library), `comments`, `forms`, `private` and plugin sources. */

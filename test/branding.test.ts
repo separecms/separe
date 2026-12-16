@@ -18,7 +18,7 @@ const O = `/v1/organizations/${oid}`
 
 const png = async (w: number, hgt: number, color = '#2b3fd8') => new Uint8Array(await sharp({ create: { width: w, height: hgt, channels: 4, background: color } }).png().toBuffer())
 const svg = (w: number, hgt: number, extra = '') => new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${hgt}"><rect width="${w}" height="${hgt}" fill="#2b3fd8"/>${extra}</svg>`)
-const put = (path: string, bytes: Uint8Array, o: { cookie?: string; csrf?: string; token?: string } = {}) => call('PUT', path, { raw: bytes, headers: { 'content-type': 'application/octet-stream' }, ...o })
+const put = (path: string, bytes: Uint8Array, o: { cookie?: string; csrf?: string; token?: string } = {}) => call('PUT', path, { raw: bytes as BodyInit, headers: { 'content-type': 'application/octet-stream' }, ...o })
 const fileOf = (url: string) => url.replace(/^https?:\/\/[^/]+/, '')
 
 test('a project logo (SVG): sanitized and stored, served public and immutable with its PNG copy', async () => {
@@ -167,8 +167,9 @@ test('DELETE clears a slot and removes its files; an import keeps the images and
   const current = app.project(pid).settings
   const warnings: string[] = []
   const next = prepareIncomingSettings(current as never, { ...current, brand: { name: 'Imported', mark: 'BBBBBBBBBBBBBBBBBBBBBBBB.webp' } }, warnings)
-  assert.equal(next.brand.name, 'Imported')
-  assert.equal(next.brand.mark, current.brand!.mark)
+  const brand = next.brand as { name?: string; mark?: string }
+  assert.equal(brand.name, 'Imported')
+  assert.equal(brand.mark, current.brand!.mark)
   assert.ok(warnings.some((w) => w.includes('settings.brand')))
 })
 

@@ -18,6 +18,8 @@ import { CopyButton } from '@/components/app/common'
 import { SettingRow, SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
+import { useAuth } from '@/lib/auth'
+import { BrandCard } from '@/components/branding/BrandCard' // TES-830
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/
 
@@ -31,6 +33,7 @@ export function OrgGeneral() {
   const slugOk = SLUG.test(slug)
   const dirty = name.trim() !== org.name || slug !== org.slug
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: orgKeys.detail(oid) }), qc.invalidateQueries({ queryKey: orgKeys.list })])
+  const { refresh: authRefresh } = useAuth()
   const save = async (e: FormEvent) => {
     e.preventDefault()
     if (!dirty || !name.trim() || !slugOk) return
@@ -86,6 +89,10 @@ export function OrgGeneral() {
           </Select>
         </SettingRow>
       </section>
+      {/* TES-830: the organization's brand (its projects show it where they have none of their own). */}
+      <BrandCard base={`/v1/organizations/${encodeURIComponent(oid)}`} brand={org.brand} canEdit={canManage} scope="organization" placeholder={org.name}
+        onSaveName={async (n) => { await orgApi.patch(oid, { settings: { brand: { name: n } } }) }}
+        onChanged={() => Promise.all([refresh(), authRefresh(), qc.invalidateQueries({ queryKey: ['projects'] })])} />
     </>
   )
 }
