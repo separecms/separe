@@ -408,6 +408,7 @@ A run:
 ```
 
 - Secrets in `input` are redacted as `[secret:NAME]`.
+- A step's `durationMs` runs from its `startedAt` to its `finishedAt`: a step that waited (`ai.agent`, `approval`, `waitFor`, `delay`) counts the wait.
 - A waiting run has `waiting: { stepId, until, reason, kind: "delay" | "approval" | "event", taskId? }`. `approval` waits carry the task id.
 - A run with several waiting branches (`parallel`, concurrent `forEach`) shows the earliest.
 

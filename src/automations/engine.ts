@@ -497,7 +497,9 @@ export class AutomationEngine {
         } catch (e) { failure = e } finally { env.signal?.removeEventListener('abort', onAbort) }
 
         const finished = new Date(this.now()).toISOString()
-        const durationMs = this.now() - t0
+        // TES-853: a step that waited (ai.agent, approval, waitFor) took from its first start, not only its last check:
+        // its duration matches Started and Finished.
+        const durationMs = Math.max(0, this.now() - (resumed?.startedAt ? Date.parse(resumed.startedAt) : t0))
         const mode = run.dryRun ? (control.mode ?? 'ran') : null
         if (failure === null) {
           if (control.wait) {
