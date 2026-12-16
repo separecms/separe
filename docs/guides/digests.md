@@ -88,7 +88,7 @@ Each recipient's digest is rendered with their access, as their dashboard is:
 - Lists show only documents, types and datasets they may read.
 - A recipient whose sections are all empty gets no email. Turn off **Skip when there is nothing new** to send it anyway.
 
-Each person's period starts where their last digest of this definition ended, at most 31 days back. A digest skipped because nothing was new loses nothing: the next one covers that time.
+Each person's period starts where their last digest of this definition ended, at most 31 days back. Their first one covers the time since the schedule last fired: a week for a weekly digest, the weekend for the Monday copy of a daily digest with quiet weekends. A digest skipped because nothing was new loses nothing: the next one covers that time.
 
 ## Preview, test and send now
 
