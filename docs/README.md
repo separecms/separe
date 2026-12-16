@@ -273,6 +273,7 @@ The same pages are in three more places:
 | [Plugin API: packaging](reference/plugin-api/packaging.md) | Errors, skills, manifest. |
 | [Plugin API: Studio](reference/plugin-api/studio.md) | `defineStudioPlugin`. |
 | [Plugin catalog format](reference/plugin-catalog.md) | The plugin manifest, its validation rules, the catalog and plugin enablement; the format a marketplace reads. |
+| [Module and plugin indexes](reference/module-and-plugin-indexes.md) | `modules.json` and `plugins.json` of each release: every module and first-party plugin with its changelog, for websites and registries. |
 | [Automation reference](reference/automations.md) | Every trigger and step type with its fields. Generated from the registry. |
 
 ### HTTP API

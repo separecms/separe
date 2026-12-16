@@ -1,11 +1,12 @@
 // Release tooling: scripts/release.mjs (changelog assembly, version bumps) and the single version source.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { stripAttribution, parseFragment, buildSection, insertSection, sectionOf, bumpPackageText, release, PACKAGE_MANIFESTS, SDK_VERSION_FILE, bumpReadmeText, parseSummary, buildSummary, releasePage, addToReleasesIndex, releasesIndexHeader, absoluteLinks, rebaseLinks, fragmentLinkResolver, brokenLinks, bumpLevel } from '../scripts/release.mjs'
+import { stripAttribution, parseFragment, buildSection, insertSection, sectionOf, bumpPackageText, release, PACKAGE_MANIFESTS, SDK_VERSION_FILE, bumpReadmeText, parseSummary, buildSummary, releasePage, addToReleasesIndex, releasesIndexHeader, absoluteLinks, rebaseLinks, fragmentLinkResolver, brokenLinks, bumpLevel, parseModuleTag, moduleTagProblems, moduleEntries, fragmentFiles } from '../scripts/release.mjs'
+import { MODULES } from '../src/modules.ts'
 import { VERSION } from '../src/version.ts'
 import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
@@ -281,4 +282,82 @@ test('the README release badge follows the release, and the README never names t
   const readme = readFileSync(join(root, 'README.md'), 'utf8')
   assert.match(readme, new RegExp(`badge/release-${VERSION.replace(/\./g, '\\.')}-`), 'the README badge names the current version')
   assert.doesNotMatch(readme.replace(/<img[^>]*badge\/release-[^>]*>/, ''), /current release is/i, 'no version in prose: it goes stale')
+})
+
+test('TES-753: a fragment names its modules with "Module:"; the tag leaves the summary and the body alone', () => {
+  const frag = '## Knowledge\n\nModule: knowledge, `ai`\n\nSummary:\n- Added: **Builds.** One entry per topic ([notes](#added)).\n\n### Added\n- Builds.\n'
+  const t = parseModuleTag(frag)
+  assert.deepEqual([t.found, t.names, t.unknown], [true, ['knowledge', 'ai'], []])
+  assert.deepEqual(parseSummary(frag).entries, [{ kind: 'Added', text: '**Builds.** One entry per topic ([notes](#added)).' }])
+  assert.deepEqual(parseFragment(frag, 'k.md'), { sections: { Added: ['- Builds.'] }, warnings: [] }, 'no "text before the first ### section" warning')
+  // After the summary, bold, plural: the same tag. A line under a ### section is body text, not a tag.
+  assert.deepEqual(parseModuleTag('Summary:\n- x.\n\n**Modules:** forms\n\n### Fixed\n- x.\n').names, ['forms'])
+  assert.equal(parseModuleTag('Summary:\n- x.\n\n### Fixed\n- x.\nModule: forms\n').found, false)
+  assert.equal(parseModuleTag('Summary:\n- Module: forms got faster.\n\n### Fixed\n- x.\n').found, false, 'a bullet is not a tag')
+  // Unknown and empty tags are problems; a fragment without one is fine.
+  assert.deepEqual(moduleTagProblems([
+    { name: 'a.md', text: 'Module: forms, seo\nSummary: x.\n\n### Fixed\n- x.\n' }, { name: 'b.md', text: 'Module:\nSummary: x.\n\n### Fixed\n- x.\n' }, { name: 'c.md', text: 'Summary: x.\n\n### Fixed\n- x.\n' },
+  ]), ['a.md: "seo" is not a module', 'b.md: "Module:" names no module'])
+  // The entries per module: the summary bullets, #anchors pointing into the release's notes.
+  assert.deepEqual(moduleEntries([{ name: 'k.md', text: frag }, { name: 'c.md', text: 'Summary: x.\n\n### Fixed\n- x.\n' }], '1.2.0'), {
+    knowledge: [{ kind: 'Added', text: '**Builds.** One entry per topic ([notes](docs/releases/1.2.0.md#added)).' }],
+    ai: [{ kind: 'Added', text: '**Builds.** One entry per topic ([notes](docs/releases/1.2.0.md#added)).' }],
+  })
+})
+
+test('TES-753: every fragment in the repository names known modules, and no plugin fragment has a tag', () => {
+  const fragments = fragmentFiles(join(root, 'changes')).map((f) => ({ name: `changes/${f}`, text: readFileSync(join(root, 'changes', f), 'utf8') }))
+  assert.deepEqual(moduleTagProblems(fragments), [], `module names: ${MODULES.join(', ')}`)
+  for (const name of readdirSync(join(root, 'plugins')).filter((d) => existsSync(join(root, 'plugins', d, 'changes')))) {
+    for (const f of fragmentFiles(join(root, 'plugins', name, 'changes'))) assert.equal(parseModuleTag(readFileSync(join(root, 'plugins', name, 'changes', f), 'utf8')).found, false, `plugins/${name}/changes/${f}`)
+  }
+})
+
+test('TES-753: release() writes the module and plugin indexes, keeps the module history and refuses an unknown module', () => {
+  const site = join(tmp, 'modules')
+  mkdirSync(join(site, 'changes'), { recursive: true })
+  mkdirSync(join(site, 'docs/guides'), { recursive: true })
+  writeFileSync(join(site, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n- First.\n')
+  writeFileSync(join(site, 'docs/guides/forms.md'), '# Forms\n\n## Intake\n')
+  writeFileSync(join(site, 'changes/forms.md'), 'Module: forms\n\nSummary:\n- Added: **Intake limits** ([guide](docs/guides/forms.md#intake)).\n\n### Added\n- Limits.\n')
+  writeFileSync(join(site, 'changes/other.md'), 'Summary:\n- Fixed: something else.\n\n### Fixed\n- x.\n')
+  mkdirSync(join(site, 'plugins/seo/changes'), { recursive: true })
+  writeFileSync(join(site, 'plugins/seo/manifest.json'), JSON.stringify({ name: 'seo', title: 'SEO', description: 'Search.', version: '1.0.0', builtin: true, about: { guide: 'guides/forms' } }, null, 2) + '\n')
+  writeFileSync(join(site, 'plugins/seo/CHANGELOG.md'), '# Changelog: SEO\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n### Added\n- First.\n')
+  writeFileSync(join(site, 'plugins/seo/changes/x.md'), '### Fixed\n- A fix.\n')
+  // A dry run plans the indexes and writes nothing.
+  const dry = release(site, '1.1.0', { date: '2026-12-01', dryRun: true })
+  assert.deepEqual(dry.indexes, ['docs/releases/modules.json', 'docs/releases/plugins.json'])
+  assert.ok(!existsSync(join(site, 'docs/releases/modules.json')))
+  const r = release(site, '1.1.0', { date: '2026-12-01' })
+  assert.ok(r.commands[0].endsWith(' docs/releases/modules.json docs/releases/plugins.json'), r.commands[0])
+  const modules = JSON.parse(readFileSync(join(site, 'docs/releases/modules.json'), 'utf8'))
+  assert.deepEqual([modules.format, modules.kind, modules.version, modules.date], [1, 'modules', '1.1.0', '2026-12-01'])
+  assert.deepEqual(modules.modules.map((m: { name: string }) => m.name), [...MODULES])
+  const forms = modules.modules.find((m: { name: string }) => m.name === 'forms')
+  assert.deepEqual(forms.changelog, [{ version: '1.1.0', date: '2026-12-01', notes: 'docs/releases/1.1.0.md', entries: [{ kind: 'Added', text: '**Intake limits** ([guide](docs/guides/forms.md#intake)).' }] }])
+  assert.deepEqual(forms.docs, { page: 'guides/forms', path: 'docs/guides/forms.md', url: 'https://separe.dev/docs/guides/forms' })
+  assert.ok(modules.modules.filter((m: { name: string }) => m.name !== 'forms').every((m: { changelog: unknown[] }) => m.changelog.length === 0))
+  // The plugin index has the plugin's new version and changelog entry.
+  const plugins = JSON.parse(readFileSync(join(site, 'docs/releases/plugins.json'), 'utf8'))
+  assert.deepEqual(plugins.plugins.map((p: { name: string; version: string; origin: string }) => [p.name, p.version, p.origin]), [['seo', '1.0.1', 'builtin']])
+  assert.deepEqual(plugins.plugins[0].changelog.map((e: { version: string }) => e.version), ['1.0.1', '1.0.0'])
+  assert.equal(plugins.plugins[0].guide.path, 'docs/guides/forms.md')
+  // The next release keeps the history: newest first.
+  for (const f of ['forms.md', 'other.md']) rmSync(join(site, 'changes', f))
+  rmSync(join(site, 'plugins/seo/changes/x.md'))
+  writeFileSync(join(site, 'changes/again.md'), 'Modules: forms, comments\nSummary:\n- Fixed: **Intake** answers faster.\n\n### Fixed\n- x.\n')
+  release(site, '1.2.0', { date: '2026-12-08' })
+  const next = JSON.parse(readFileSync(join(site, 'docs/releases/modules.json'), 'utf8'))
+  const changelogOf = (n: string) => next.modules.find((m: { name: string }) => m.name === n).changelog.map((e: { version: string }) => e.version)
+  assert.deepEqual([changelogOf('forms'), changelogOf('comments')], [['1.2.0', '1.1.0'], ['1.2.0']])
+  // An unknown module stops the release before anything is written, with the names to use.
+  writeFileSync(join(site, 'changes/again.md'), 'Module: menus\nSummary:\n- Fixed: x.\n\n### Fixed\n- x.\n')
+  const before = readFileSync(join(site, 'CHANGELOG.md'), 'utf8')
+  assert.throws(() => release(site, '1.3.0', { date: '2026-12-09' }), /again\.md: "menus" is not a module\. "Module:" lists module names from MODULES in src\/modules\.ts, separated by commas: ai, agents, .*A plugin is not a module/)
+  assert.equal(readFileSync(join(site, 'CHANGELOG.md'), 'utf8'), before)
+  // A plugin fragment has no Module: tag: the plugin's CHANGELOG.md is its changelog.
+  writeFileSync(join(site, 'changes/again.md'), 'Summary:\n- Fixed: x.\n\n### Fixed\n- x.\n')
+  writeFileSync(join(site, 'plugins/seo/changes/y.md'), 'Module: forms\n\n### Fixed\n- x.\n')
+  assert.throws(() => release(site, '1.3.0', { date: '2026-12-09' }), /plugins\/seo\/changes\/y\.md: a plugin fragment has no "Module:" tag/)
 })
