@@ -5,6 +5,8 @@
 //   get_knowledge_outline   (module knowledge, M2) every entry's path, title, tag, summary and stale flag: read it first
 //   get_knowledge_entry     (module knowledge) one entry by id or outline path: its text, critical facts, citations, freshness
 //   search_knowledge_base   (module knowledge) words over the entries, with the passage that matched; sources: true adds the sources
+//   build_knowledge_base    (module knowledge, M3) start a build (an AI run that writes entries into a release), dryRun first
+//   get_knowledge_build     (module knowledge, M3) a build's status and report (the newest without build)
 //
 // Search results carry passages too: search_documents { passages: true } and search_documents { files: true } (the
 // text of uploaded files). The knowledge tools are on the MCP, assistant and custom agent surfaces; GROQ (query) is the
@@ -16,6 +18,7 @@ import { passages, PASSAGE_LIMITS } from '../../knowledge/passages.ts'
 import { ENTRY_TYPE, KNOWLEDGE_LIMITS } from '../../knowledge/model.ts'
 import { baseForDataset, knowledgeBase, projectKnowledgeSettings } from '../../knowledge/bases.ts'
 import { knowledgeEntry, knowledgeOutline, outlineText, searchKnowledgeBase } from '../../knowledge/service.ts'
+import { knowledgeBuilder, readBuildOptions, waitForBuild } from '../../knowledge/build.ts'
 import { studioPath } from '../../ai/knowledge.ts'
 import type { Ctx } from '../../content/service.ts'
 
@@ -99,6 +102,41 @@ registerToolProvider(({ app, project }): Tool[] => {
         const r = searchKnowledgeBase(app, ctx.access, b, String(a.q), { limit: a.pageSize, sources: a.sources === true })
         for (const h of r.hits.filter((x) => x.kind === 'entry').slice(0, 5)) cite(env, { id: h.id, dataset: h.dataset, title: h.title })
         return { base: b.id, ...r, found: r.hits.length > 0, ...(r.hits.length ? {} : { hint: a.sources === true ? 'Nothing matched: try other or fewer words, or read the outline (get_knowledge_outline)' : 'No entry matched: try sources: true, other words, or the outline (get_knowledge_outline)' }) }
+      },
+    },
+    {
+      name: 'build_knowledge_base', toolset: 'pages', title: 'Build a knowledge base', group: 'content.write', perm: 'content:write', module: 'knowledge', annotations: { title: 'Build a knowledge base', ...ANN.write },
+      policyFor: (a: { dryRun?: unknown }) => (a.dryRun === true ? { group: 'content.read', readOnly: true } : undefined),
+      description: 'Build a knowledge base from its sources: an AI run (the project\'s "AI actions" agent, its budget and switch) that places new sources in topics and writes one entry per topic (title, summary, body, critical facts, citations of passages). ' +
+        'Only topics whose sources changed are rewritten (full: true rewrites every entry a build wrote); entries written by hand are never touched. Entries go into a release ("Knowledge build: <base>", reused while it is open) for a person to review and publish; nothing is published. ' +
+        'Conflicts between sources and gaps become tasks (list_tasks { kind: ["knowledge_issue"] }); a person\'s resolution is saved as an instruction the next build follows. ' +
+        'Call it with dryRun: true first: no model call, nothing written; the report lists the topics it would write, the new sources, the release and a cost estimate. Without dryRun the build runs in the background: ' +
+        'the answer is the build (status running); read it with get_knowledge_build, or pass wait: true to answer when it ends (at most two minutes). budgetUsd caps its cost (the project budget applies too).',
+      inputSchema: obj({ base: baseArg, dataset, dryRun: { type: 'boolean', description: 'Only report what a build would do (no model call, nothing written)' },
+        full: { type: 'boolean', description: 'Rewrite every built entry, not only those whose sources changed' }, budgetUsd: { type: 'number', minimum: 0.001, maximum: 1000, description: 'At most this much for the build (USD)' },
+        wait: { type: 'boolean', description: 'Answer when the build ends (at most two minutes)' } }),
+      run: async (a, ctx) => {
+        const b = pick(a, ctx)
+        const { base: _b, dataset: _d, ...rest } = a
+        const o = readBuildOptions(rest)
+        const r = await knowledgeBuilder(app).start(ctx.access, b.id, { ...o, dryRun: a.dryRun === true, trigger: 'mcp' })
+        if (r.dryRun) return { dryRun: true, report: r.report, hint: r.report.ai?.canUse === false ? r.report.ai.message ?? 'AI is not available to you in this project' : 'Start it without dryRun; read it with get_knowledge_build' }
+        const build = o.wait ? await waitForBuild(app, project.id, b.id, r.build.id) : r.build
+        return { ...build, ...(build.status === 'running' ? { hint: `get_knowledge_build { base: "${b.id}", build: "${build.id}" } reads it when it ends` } : {}) }
+      },
+    },
+    {
+      name: 'get_knowledge_build', toolset: 'pages', title: 'Knowledge build', group: 'content.read', perm: 'content:read', module: 'knowledge', annotations: { title: 'Knowledge build', ...ANN.read },
+      description: 'A knowledge build: status (running, succeeded, failed, cancelled), its report (topics written with the reason, unchanged entries, sources left out, issues raised, the release, cost, stopped: why it ended early), the AI run (runId) and the release (releaseId). ' +
+        'Without build: the newest build of the base and the five before it (recent).',
+      inputSchema: obj({ base: baseArg, dataset, build: str('The build id (kb_…); default the newest') }),
+      run: (a, ctx) => {
+        const b = pick(a, ctx)
+        const svc = knowledgeBuilder(app)
+        if (typeof a.build === 'string' && a.build) return svc.get(project.id, b.id, a.build)
+        const list = svc.list(project.id, b.id, 6)
+        if (!list.length) return { base: b.id, build: null, hint: 'No build yet: build_knowledge_base { dryRun: true } shows what one would do' }
+        return { ...list[0], recent: list.slice(1).map((x) => ({ id: x.id, status: x.status, createdAt: x.createdAt, finishedAt: x.finishedAt, releaseId: x.releaseId, costUsd: x.costUsd })) }
       },
     },
   ]

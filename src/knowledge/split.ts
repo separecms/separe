@@ -47,6 +47,11 @@ export interface Passage {
   start: number
   end: number
   text: string
+  /**
+   * TES-763 (M3): the keys of later blocks joined into this passage (rich text: a paragraph after a heading, short
+   * paragraphs that grew it). Not stored: a citation of a joined block is mapped back to this passage (PassageService.keyFor).
+   */
+  joined?: string[]
 }
 
 type Draft = Omit<Passage, 'seq'>
@@ -94,11 +99,11 @@ function pieces(text: string, start: number, end: number): [number, number][] {
 /** Group a field's units into passages: headings start one, paragraphs join until the target size. */
 function group(text: string, units: Unit[], path: string, lang: string, keyOf: (u: Unit, piece: number) => string, out: Draft[]) {
   const trail: { level: number; title: string }[] = []
-  let cur: { start: number; end: number; key: string; heading: string } | null = null
+  let cur: { start: number; end: number; key: string; heading: string; joined: string[] } | null = null
   const flush = () => {
     if (cur) {
       const t = text.slice(cur.start, cur.end).trim()
-      if (t) out.push({ key: cur.key, lang, path, heading: cur.heading, page: null, start: cur.start, end: cur.end, text: t })
+      if (t) out.push({ key: cur.key, lang, path, heading: cur.heading, page: null, start: cur.start, end: cur.end, text: t, ...(cur.joined.length ? { joined: cur.joined } : {}) })
     }
     cur = null
   }
@@ -109,15 +114,15 @@ function group(text: string, units: Unit[], path: string, lang: string, keyOf: (
       flush()
       while (trail.length && trail[trail.length - 1].level >= u.level) trail.pop()
       trail.push({ level: u.level, title: body.trim().slice(0, 120) })
-      cur = { start: u.start, end: u.end, key: keyOf(u, 0), heading: trail.map((x) => x.title).join(' › ') }
+      cur = { start: u.start, end: u.end, key: keyOf(u, 0), heading: trail.map((x) => x.title).join(' › '), joined: [] }
       continue
     }
     const heading = trail.map((x) => x.title).join(' › ')
     const parts = u.end - u.start > PASSAGE_MAX ? pieces(text, u.start, u.end) : [[u.start, u.end] as [number, number]]
     parts.forEach(([s, e], i) => {
       if (cur && (e - cur.start > PASSAGE_TARGET || parts.length > 1)) flush()
-      if (!cur) cur = { start: s, end: e, key: keyOf(u, i), heading }
-      else cur.end = e
+      if (!cur) cur = { start: s, end: e, key: keyOf(u, i), heading, joined: [] }
+      else { cur.end = e; cur.joined.push(keyOf(u, i)) }
     })
   }
   flush()

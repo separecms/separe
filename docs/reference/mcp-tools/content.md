@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # MCP: content tools
@@ -443,10 +443,11 @@ The writes need full access on the document, and `dryRun: true` answers the acce
 
 ## Knowledge bases
 
-Passages, the text of uploaded files and the knowledge bases of the `knowledge` module ([Knowledge bases](../../guides/knowledge.md)). The tools are in the toolset `pages`, group `content.read`, read-only, and need `content:read` in the dataset.
+Passages, the text of uploaded files and the knowledge bases of the `knowledge` module ([Knowledge bases](../../guides/knowledge.md)). The tools are in the toolset `pages` and need `content:read` in the dataset. All but `build_knowledge_base` are read-only, group `content.read`.
 
 - **`get_passages`** `{ id?, q?, key?, rev?, filePage?, perspective?, page?, pageSize?, dataset? }`: core, no module.
   - With `id`: the passages of a document or a file asset, `{ id, type, title, dataset, version, rev, changed?, file?, passages: [{ key, path, heading, lang, page, start, end, text, snippet? }], total, page, pageSize, pages }` (pageSize default 20, at most 50). `key` reads one passage (`404 passage_not_found` when it is gone); `rev` adds `changed`.
+  - A `key` of a block joined into an earlier passage returns that passage, with `joinedKey` (the key asked for); cite the passage's own `key`.
   - Without `id`: `q` searches the text of the dataset's files, `{ query, hits: [{ id, title, mimeType, passage: { key, page, snippet } }], found, pending? }`.
 
 The knowledge tools are listed in a project with the module on and at least one base. They are also tools of the assistant and of custom agents. `base` names a base by id; without it, the base of `dataset`.
@@ -454,6 +455,11 @@ The knowledge tools are listed in a project with the module on and at least one 
 - **`get_knowledge_outline`** `{ base?, format?, dataset? }`: `{ base, entries: [{ id, path, depth, title, tag, summary, stale, children }], total, truncated, stale }`, in tree order, at most 500 entries. `format: "text"` returns `{ base, total, stale, text }`, one indented line per entry.
 - **`get_knowledge_entry`** `{ entry, base?, dataset? }`: one entry by id or outline path. Returns the outline fields and `{ dataset, status, updatedAt, body (Markdown), critical, citations, builtFrom, builtAt, freshness, parent, childEntries, studioUrl }`. The assistant cites the entry.
 - **`search_knowledge_base`** `{ q, base?, sources?, pageSize?, dataset? }`: `{ query, hits: [{ kind, id, dataset, type, title, path?, summary?, score, passage? }], indexing? }`, entries first. `sources: true` adds hits of the base's sources; `pageSize` (1–25, default 10) caps each.
+- **`build_knowledge_base`** `{ base?, dryRun?, full?, budgetUsd?, wait?, dataset? }`: starts a [build](../../guides/knowledge.md#build-the-entries), an AI run of the project's `actions` agent that writes the entries from the sources into the base's build release. Group `content.write`, `content:write` in the base's dataset and AI available to the caller; not read-only, not destructive (nothing is published).
+  - `dryRun: true`: `{ dryRun: true, report }`; agent policies count it as a read (group `content.read`), what a build would write with an estimate. No model call, nothing written.
+  - Otherwise the build (`status: "running"`, `runId`, `releaseId`); `wait: true` answers when it ends, at most two minutes later. `full: true` rewrites every entry a build wrote; `budgetUsd` (0.001–1,000) caps its cost.
+  - Errors: `409 knowledge_build_running`, `403 ai_agent_disabled`, `402 ai_budget_exceeded`, `409 knowledge_base_invalid`.
+- **`get_knowledge_build`** `{ base?, build?, dataset? }`: one build with its report (`404 knowledge_build_not_found`); without `build`, the newest one and `recent` (the five before it). The report lists the topics written with their reason, the unchanged entries, the sources left out, the issues raised (tasks `kissue:<id>`), the release, the cost, and `stopped` when it ended early ([HTTP API](../http-api/querying.md#knowledge-bases)).
 
 The bases are the section `knowledge` of `get_settings` and `update_settings` ([Sections](settings.md#sections)). An example:
 

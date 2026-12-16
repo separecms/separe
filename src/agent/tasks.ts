@@ -11,9 +11,12 @@
 //                   with a reason the agent reads
 //   ai_instruction  an instruction or a personal preference an agent proposed (ai_instructions, status pending; TES-771):
 //                   approve = accept it (with the person's edits), reject = delete it (src/agent/review.ts)
+//   knowledge_issue a conflict or a gap between the sources a knowledge build found (knowledge_issues; TES-763 M3):
+//                   approve = resolve it (the value to keep, saved as an instruction later builds follow), reject =
+//                   dismiss it (src/knowledge/issues.ts)
 // Routes: src/server/routes/tasks.ts. MCP: list_tasks, decide_task (src/mcp/tools/tasks.ts). Studio: Tasks.
 // The three stores stay as they are; this module lists and decides across them with one id scheme:
-//   review:<dataset>:<documentId>   call:<approvalId>   step:<automationTaskId>   schedule:<scheduleId>   aicall:<id>   aiprop:<id>   aiinstr:<id>
+//   review:<dataset>:<documentId>   call:<approvalId>   step:<automationTaskId>   schedule:<scheduleId>   aicall:<id>   aiprop:<id>   aiinstr:<id>   kissue:<id>
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import { can, inDatasetScope, limitsReads, personOf, assertCan } from '../auth/permissions.ts'
@@ -48,9 +51,10 @@ import { pageArray, type Paging, type PageInfo } from '../lib/paging.ts' // TES-
 import { releases, type DocumentSchedule } from '../releases/service.ts' // TES-528
 import { runApprovedBy, isPerson as isStudioPerson, stampOf, atOrBefore } from '../ai/provenance.ts' // TES-560
 import { approvalGate, approvalOf, approvalSettings, clearApprovals, type TaskApproval } from '../inbox/rules.ts' // TES-771: approval rules
+import { checkIssueDecision, decideKnowledgeIssue, getKnowledgeIssueTask, knowledgeIssueOf, knowledgeIssueTasks } from '../knowledge/issues.ts' // TES-763 (M3)
 import { decideInstruction, diffRefs, getInstructionTask, instructionOf, instructionTasks, learnFromRejection, proposalPaths, readSelection, wantsLearn } from './review.ts' // TES-771
 
-export const TASK_KINDS = ['draft_review', 'tool_call', 'automation_step', 'schedule_failed', 'ai_call', 'ai_proposal', 'ai_instruction'] as const
+export const TASK_KINDS = ['draft_review', 'tool_call', 'automation_step', 'schedule_failed', 'ai_call', 'ai_proposal', 'ai_instruction', 'knowledge_issue'] as const
 export type TaskKind = (typeof TASK_KINDS)[number]
 export type TaskStatus = 'open' | 'approved' | 'rejected' | 'failed' | 'cancelled' | 'expired'
 export const TASK_VIEWS = ['open', 'closed', 'all'] as const
@@ -625,6 +629,7 @@ export function listTasks(app: App, access: Access, filter: TaskFilter = {}): { 
     ...(want('ai_call') ? aiCallTasks(app, access, filter) : []), // TES-551 (M2)
     ...(want('ai_proposal') ? aiProposalTasks(app, access, filter) : []),
     ...(want('ai_instruction') ? instructionTasks(app, access, filter) : []), // TES-771
+    ...(want('knowledge_issue') ? knowledgeIssueTasks(app, access, filter) : []), // TES-763 (M3)
   ].filter((t) => (!filter.documentId || t.document?.id === filter.documentId) && matches(t, filter)).sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
   const limit = filter.limit ?? 100
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw badRequest('limit must be an integer between 1 and 500')
@@ -654,8 +659,9 @@ export function openTaskCount(app: App, access: Access): number {
 }
 
 function parseId(id: string): { kind: TaskKind; ref: string; dataset?: string } {
-  const m = /^(review|call|step|schedule|aicall|aiprop|aiinstr):(.+)$/.exec(String(id ?? ''))
-  if (!m) throw new SepareError(404, 'not_found', `Task ${id} not found`, { hint: 'Task ids look like review:<dataset>:<documentId>, call:<id>, step:<id>, schedule:<id>, aicall:<id>, aiprop:<id> or aiinstr:<id>; list_tasks lists them' })
+  const m = /^(review|call|step|schedule|aicall|aiprop|aiinstr|kissue):(.+)$/.exec(String(id ?? ''))
+  if (!m) throw new SepareError(404, 'not_found', `Task ${id} not found`, { hint: 'Task ids look like review:<dataset>:<documentId>, call:<id>, step:<id>, schedule:<id>, aicall:<id>, aiprop:<id>, aiinstr:<id> or kissue:<id>; list_tasks lists them' })
+  if (m[1] === 'kissue') return { kind: 'knowledge_issue', ref: m[2] }
   if (m[1] === 'aiinstr') return { kind: 'ai_instruction', ref: m[2] }
   if (m[1] === 'schedule') return { kind: 'schedule_failed', ref: m[2] }
   if (m[1] === 'aicall') return { kind: 'ai_call', ref: m[2] }
@@ -700,6 +706,7 @@ function getTaskRaw(app: App, access: Access, id: string): Task {
   if (p.kind === 'ai_call') return aiCallTask(app, access, aiCallOf(app, access, id, p.ref))
   if (p.kind === 'ai_proposal') return aiProposalTask(app, access, aiProposalOf(app, access, id, p.ref))
   if (p.kind === 'ai_instruction') return getInstructionTask(app, access, instructionOf(app, access, id, p.ref, taskNotFound))
+  if (p.kind === 'knowledge_issue') return getKnowledgeIssueTask(app, access, knowledgeIssueOf(app, access, id, p.ref, taskNotFound))
   if (p.kind === 'automation_step') {
     if (!moduleEnabled(app, 'automations', access.projectId)) throw taskNotFound(id)
     const project = app.project(access.projectId)
@@ -727,6 +734,7 @@ const OUTCOME: Record<TaskKind, Record<'approve' | 'reject' | 'cancel', string>>
   ai_call: { approve: 'The held call runs and the agent goes on', reject: 'The call is refused and the agent goes on without it', cancel: '' },
   ai_proposal: { approve: 'The proposal is applied to the draft', reject: 'The proposal is discarded', cancel: '' },
   ai_instruction: { approve: 'The instruction is accepted: AI calls read it from now on', reject: 'The proposed instruction is deleted', cancel: '' },
+  knowledge_issue: { approve: 'The issue is resolved: the value to keep is saved as an instruction the next knowledge build follows', reject: 'The issue is dismissed: later builds do not raise it again', cancel: '' },
 }
 
 /**
@@ -761,6 +769,9 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
   } else if (p.kind === 'ai_call') {
     if (d.fields !== undefined || d.values !== undefined) throw badRequest('fields and values are for proposals: a held call runs exactly its arguments or not at all', undefined, 'Approve or reject it; to change what it does, reject it with a reason')
     wantsLearn(d)
+  } else if (p.kind === 'knowledge_issue') {
+    checkIssueDecision(access, knowledgeIssueOf(app, access, id, p.ref, taskNotFound), d)
+    return { task, outcome: d.decision === 'approve' ? gateOutcome(app, access, task, d, outcome) : outcome }
   } else if (p.kind === 'ai_instruction') {
     if (d.decision === 'approve' && !isPerson(access)) throw new SepareError(403, 'ai_proposal_needs_person', 'Only a person accepts a proposed instruction: an agent or a token cannot', { hint: 'Accept it in the Studio (Tasks › Needs you); an agent may reject it' })
     if (d.fields !== undefined || d.learn !== undefined) throw badRequest('fields and learn are for AI proposals', undefined, 'Edit a proposed instruction with values: { "title": "…", "body": "…" }')
@@ -814,6 +825,7 @@ async function decideTaskNow(app: App, access: Access, id: string, d: TaskDecisi
   if (p.kind === 'ai_call') return decideAiCall(app, access, id, p.ref, d) // TES-551 (M2)
   if (p.kind === 'ai_proposal') return decideAiProposal(app, access, id, p.ref, d)
   if (p.kind === 'ai_instruction') return decideInstruction(app, access, id, instructionOf(app, access, id, p.ref, taskNotFound), d, taskNotFound) // TES-771
+  if (p.kind === 'knowledge_issue') return decideKnowledgeIssue(app, access, id, knowledgeIssueOf(app, access, id, p.ref, taskNotFound), d, taskClosed) // TES-763 (M3)
   if (d.fields !== undefined || d.values !== undefined || (d.learn !== undefined && d.learn !== false)) throw badRequest(`fields, values and learn are for AI proposals and held AI calls, not ${p.kind}`, undefined, 'Leave them out')
   if (p.kind === 'schedule_failed') {
     // TES-528: a failed schedule is moved (reschedule_document, the calendar) or given up: reject or cancel cancels it.
