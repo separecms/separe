@@ -526,6 +526,16 @@ const SUMMARIES = {
     delivery_retried: () => 'Sent a notification again',
   }),
 
+  // TES-833: the chat module: connected chat apps and people's chat accounts
+  ...family('chat', {
+    connection_created: (d, l) => `Connected the chat app ${quote(named(d, l, 'name'))}${str(d.platform) ? ` (${d.platform === 'google_chat' ? 'Google Chat' : d.platform})` : ''}`,
+    connection_updated: (d, l) => `Changed the chat connection ${quote(named(d, l, 'name'))}${fields(d.fields)}`,
+    connection_deleted: (d, l) => `Removed the chat connection ${quote(named(d, l, 'name'))}`,
+    connection_tested: (d, l) => `Tested the chat connection ${quote(named(d, l, 'name'))}${d.ok === false ? ' (it failed)' : ''}`,
+    account_linked: (d) => `Linked a ${d.platform === 'google_chat' ? 'Google Chat' : 'chat'} account`,
+    account_unlinked: (d) => `Unlinked a ${d.platform === 'google_chat' ? 'Google Chat' : 'chat'} account`,
+  }),
+
   // Security: firewall, instance tokens
   'firewall.ban': (d, l) => `Banned ${d.ip ?? l}${num(d.seconds) !== null ? ` for ${Math.round(d.seconds / 60)} minutes` : ''}${str(d.reason) ? ` (${d.reason})` : ''}`,
   'firewall.unban': (d, l) => `Lifted the ban on ${d.ip ?? l}`,

@@ -68,6 +68,11 @@ const ROW = (r: Record<string, unknown>): InboxRow => ({
   subject: parseJsonColumn(r.subject, { title: '', path: '' }) as InboxSubject, actor: parseJsonColumn(r.actor, null), createdAt: String(r.created_at), readAt: (r.read_at as string | null) ?? null,
 })
 
+/** TES-833: more places a new row goes (the chat module sends it as a direct message). A sink never throws into notify. */
+export type InboxSink = (app: App, project: Project, user: User, row: InboxRow) => void
+const sinks: InboxSink[] = []
+export function registerInboxSink(sink: InboxSink): void { sinks.push(sink) }
+
 /**
  * Notify these people (callers pass only people who may see it; personSees checks again). Returns the rows stored
  * (people who had it already are skipped). Never throws: a notification never breaks the work that caused it.
@@ -89,6 +94,7 @@ export function notify(app: App, users: (User | undefined | null)[], n: InboxNot
       const row = rowById(app, id)!
       out.push(row)
       if (n.email !== false && !n.noEmail?.has(u.id)) email(app, project, u, row)
+      for (const sink of sinks) { try { sink(app, project, u, row) } catch (e) { console.error('[separe] inbox sink failed:', (e as Error).message) } }
     }
     if (out.length) inboxChanged(app, project.id, out.map((r) => r.userId)) // TES-843: their live Inbox
   } catch (e) { console.error('[separe] inbox notification failed:', (e as Error).message) }

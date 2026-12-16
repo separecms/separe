@@ -116,7 +116,7 @@ const BY_PREFIX: Record<string, Category> = {
   automation: 'automations', automation_secret: 'automations',
   dataops: 'data', snapshot: 'data', backup_schedule: 'data', backup_target: 'data', items: 'data', activity: 'settings',
   auth: 'security', firewall: 'security', see_as: 'security',
-  mcp: 'agents', agent: 'agents', agent_approval: 'agents', ai: 'agents',
+  mcp: 'agents', agent: 'agents', agent_approval: 'agents', ai: 'agents', chat: 'agents' /* TES-833 */,
   project: 'settings', dataset: 'settings', webhook: 'settings', notification: 'settings', email: 'settings', analytics: 'settings', instance: 'settings', organization: 'settings',
   // TES-485
   translation: 'content', redirect: 'content', view: 'content', calendar: 'content' /* TES-501 */, comment: 'content' /* TES-521 */, template: 'content', discussion: 'content' /* TES-585 */, structure: 'settings', form: 'settings', cache: 'settings', feeds: 'settings' /* 0.99 (TES-557) */, dashboard: 'settings' /* TES-725 */,

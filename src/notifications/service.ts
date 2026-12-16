@@ -17,7 +17,8 @@ import type { Principal } from '../auth/permissions.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isInstanceAdminPrincipal } from '../content/project-settings.ts'
 import { allowPrivateNetwork } from '../lib/outbound.ts'
-import { moduleEnabled } from '../modules.ts'
+import { moduleDisabled, moduleEnabled } from '../modules.ts'
+import { chat } from '../chat/service.ts' // TES-833: chat app channels
 import { privateTypes } from '../content/visibility.ts'
 import { matchDims, type ActivityMatch } from '../activity/match.ts'
 import { eventMatches, type ActivityDims } from '../activity/filters.ts'
@@ -299,6 +300,13 @@ export class NotificationService {
   upsertChannel(o: Owner, id: string | null, body: ChannelInput, actor: Principal, dryRun = false) {
     const prev = id ? this.channelOf(o, id) : null
     const c = checkChannel(body, prev, { allowHttp: this.allowPrivate ?? allowPrivateNetwork(this.app.config.publicUrl), envRefs: isInstanceAdminPrincipal(actor as never) })
+    if (c.kind === 'chat') {
+      // TES-833: a chat app channel belongs to a project and sends through one of its chat connections.
+      if (o.level !== 'project' || !o.projectId) throw new SepareError(422, 'invalid_notification_channel', 'A chat app channel belongs to a project', { hint: 'Add it in the project\'s Settings › Notifications; the server and organizations use a webhook channel' })
+      if (!moduleEnabled(this.app, 'chat', o.projectId)) throw moduleDisabled('chat')
+      const conn = chat(this.app).store.connection(c.config.connectionId!)
+      if (!conn || conn.projectId !== o.projectId) throw new SepareError(422, 'invalid_notification_channel', `Chat connection ${c.config.connectionId} not found in this project`, { hint: 'GET /v1/projects/<pid>/chat-connections lists them (list_chat_connections)' })
+    }
     const draft: Channel = { ...(prev ?? { id: 'nch_dry_run', ...o, pausedAt: null, pausedReason: null, consecutiveFailures: 0, lastSentAt: null, lastFailedAt: null, lastError: null, createdBy: null, createdAt: '', updatedAt: '' }),
       name: c.name, kind: c.kind, enabled: c.enabled, config: c.config, secrets: c.secrets, ...(c.resume ? { pausedAt: null, pausedReason: null, consecutiveFailures: 0 } : {}) }
     if (dryRun) return { channel: channelView(draft), warnings: c.warnings, dryRun: true }

@@ -82,7 +82,7 @@ export function checkChannel(b: ChannelInput, prev: Channel | null, o: { allowHt
   const name = has('name') ? String(b.name ?? '').trim() : prev?.name ?? ''
   if (!name || name.length > 100) throw bad('name is 1 to 100 characters', 'Name the channel after where it sends: “Team chat”, “On-call phones”')
   const kind = (has('kind') ? b.kind : prev?.kind) as ChannelKind
-  if (!(CHANNEL_KINDS as readonly string[]).includes(kind)) throw bad(`kind must be one of ${CHANNEL_KINDS.join(', ')}`, 'webhook posts to a chat or a URL, email mails typed-in addresses, sms texts phone numbers', { kinds: CHANNEL_KINDS })
+  if (!(CHANNEL_KINDS as readonly string[]).includes(kind)) throw bad(`kind must be one of ${CHANNEL_KINDS.join(', ')}`, 'webhook posts to a chat or a URL, email mails typed-in addresses, sms texts phone numbers, chat posts as a connected chat app (the chat module)', { kinds: CHANNEL_KINDS })
   if (prev && prev.kind !== kind) throw bad('A channel\'s kind cannot change', 'Create a new channel of the other kind, and delete this one')
   const enabled = has('enabled') ? b.enabled === true : prev?.enabled ?? true
   const config: ChannelConfig = {}
@@ -101,6 +101,15 @@ export function checkChannel(b: ChannelInput, prev: Channel | null, o: { allowHt
     const host = url ? hostOf(url) : null
     if (host && CHAT_HOSTS[format] && !CHAT_HOSTS[format]!.test(host)) warnings.push(`The URL's host ${host} is not where ${FORMAT_TITLES[format]} webhooks live; check that the format matches the URL`)
     if (format === 'json' && (!prev?.secrets.signingSecret || b.rotateSecret === true)) { newSigningSecret = `whsec_${randomSecret(24)}`; changes.signingSecret = newSigningSecret }
+  } else if (kind === 'chat') {
+    // TES-833: the connection is checked against the channel's project by the service (it knows the owner).
+    const connectionId = String(keep('connectionId') ?? '')
+    if (!/^chc_[0-9a-z]{20}$/.test(connectionId)) throw bad('connectionId is the id of one of the project\'s chat connections', 'GET /v1/projects/<pid>/chat-connections lists them (list_chat_connections)')
+    const space = String(keep('space') ?? '').trim()
+    if (!/^spaces\/[A-Za-z0-9_-]{1,100}$/.test(space)) throw bad('space is a Google Chat space name: spaces/<id>', 'In Google Chat, open the space: its URL ends with /room/<id> or /space/<id>, so the space is spaces/<id>. Add the app to the space first')
+    config.connectionId = connectionId
+    config.space = space
+    config.threads = keep('threads') !== false
   } else if (kind === 'email') {
     const addresses = keep('addresses')
     const list = Array.isArray(addresses) ? [...new Set(addresses.map((x) => String(x ?? '').trim().toLowerCase()).filter(Boolean))] : []
@@ -188,7 +197,7 @@ export function channelView(c: Channel, extra: { smsToday?: number; usedBy?: { i
   }))
   return {
     id: c.id, level: c.level, organizationId: c.organizationId, projectId: c.projectId, name: c.name, kind: c.kind, config: c.config,
-    target: c.kind === 'webhook' ? (url ? `${new URL(url).origin}/…` : null) : c.kind === 'email' ? (c.config.addresses ?? []).join(', ') : c.config.provider ? `${SMS_TITLES[c.config.provider]}: ${(c.config.numbers ?? []).length} number${(c.config.numbers ?? []).length === 1 ? '' : 's'}` : null,
+    target: c.kind === 'webhook' ? (url ? `${new URL(url).origin}/…` : null) : c.kind === 'chat' ? `Chat app: ${c.config.space ?? '?'}` : c.kind === 'email' ? (c.config.addresses ?? []).join(', ') : c.config.provider ? `${SMS_TITLES[c.config.provider]}: ${(c.config.numbers ?? []).length} number${(c.config.numbers ?? []).length === 1 ? '' : 's'}` : null,
     secrets, enabled: c.enabled, state: channelState(c), pausedAt: c.pausedAt, pausedReason: c.pausedReason, consecutiveFailures: c.consecutiveFailures,
     lastSentAt: c.lastSentAt, lastFailedAt: c.lastFailedAt, lastError: c.lastError, createdAt: c.createdAt, updatedAt: c.updatedAt,
     ...(extra.smsToday !== undefined ? { smsToday: extra.smsToday } : {}), ...(extra.usedBy ? { usedBy: extra.usedBy } : {}),

@@ -10,7 +10,7 @@ import type { Autonomy } from '../autonomy.ts'
 import { parseJsonColumn, str as s, num as n } from '../../lib/json.ts'
 import { LIKE_ESCAPE, likeEscape } from '../../store/like.ts' // TES-772: runs on a document
 
-export const RUN_TRIGGERS = ['studio', 'mcp', 'api', 'automation', 'schedule'] as const
+export const RUN_TRIGGERS = ['studio', 'mcp', 'api', 'automation', 'schedule', 'chat'] as const // TES-833: chat (a turn asked from a team chat)
 /** TES-779: the sorts of the runs list: newest first, or by what a run cost. */
 export const RUN_SORTS = ['time', 'cost'] as const
 export type RunTrigger = (typeof RUN_TRIGGERS)[number]

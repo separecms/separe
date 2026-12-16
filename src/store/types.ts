@@ -252,7 +252,7 @@ export interface AgentTag {
   kind: 'token' | 'llm'
   tokenId?: string
   label?: string
-  /** mcp | api | studio */
+  /** mcp | api | studio | chat:<platform> (TES-833: a team chat) */
   via?: string
   client?: string
   action?: string

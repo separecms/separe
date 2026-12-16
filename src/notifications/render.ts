@@ -135,13 +135,13 @@ const stripEmpty = (t: RuleTemplate | null): RuleTemplate => Object.fromEntries(
 /** Slack's three control characters. */
 const slackEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 /** Google Chat has no escapes: angle brackets (links, <users/all>) become look-alikes. */
-const chatEsc = (s: string) => s.replace(/</g, '‹').replace(/>/g, '›')
+export const chatEsc = (s: string) => s.replace(/</g, '‹').replace(/>/g, '›')
 /** Markdown links and images in Teams and Discord text: the brackets become look-alikes. */
 const mdEsc = (s: string) => s.replace(/\[/g, '［').replace(/\]/g, '］')
 const OPEN = 'Open in Separe'
 
 /** Google Chat card text is a small HTML subset: user text is escaped. */
-const htmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+export const htmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /** What a format needs beyond the message: the delivery's ids, and for chats the card's image and threading. */
 export interface PayloadMeta {
