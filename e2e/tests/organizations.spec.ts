@@ -378,7 +378,7 @@ test.describe('organization settings', () => {
     await expect(page.getByTestId('org-slug')).toHaveAttribute('data-state', 'locked')
     await expect(page.getByTestId('org-slug-edit')).toHaveCount(0)
     const renamed = `${a.name} renamed`
-    await page.getByLabel('Name').fill(renamed)
+    await page.getByLabel('Name', { exact: true }).fill(renamed) // TES-830: the Brand card below has a Display name
     await page.getByRole('button', { name: 'Save changes' }).click()
     await expect(page.getByText('Organization saved')).toBeVisible()
     expect((await ok<{ organization: { name: string } }>(await api.get(`/v1/organizations/${a.id}`))).organization.name).toBe(renamed)
