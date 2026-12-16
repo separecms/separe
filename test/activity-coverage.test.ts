@@ -64,6 +64,10 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels$/, "'notification.channel_created'"], [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels\/:id$/, "'notification.channel_updated'"],
   [/^DELETE \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels\/:id$/, "'notification.channel_deleted'"], [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels\/:id\/test$/, "'notification.channel_tested'"],
   [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-rules$/, "'notification.rule_created'"], [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-rules\/:id$/, "'notification.rule_updated'"],
+  // TES-819: the digests module (src/digest/service.ts).
+  [/^POST \/v1\/(organizations\/:oid|projects\/:pid)\/digests$/, "'digest.created'"], [/^PATCH \/v1\/(organizations\/:oid|projects\/:pid)\/digests\/:id$/, "'digest.updated'"],
+  [/^DELETE \/v1\/(organizations\/:oid|projects\/:pid)\/digests\/:id$/, "'digest.deleted'"], [/^POST \/v1\/(organizations\/:oid|projects\/:pid)\/digests\/:id\/test$/, "'digest.test_sent'"],
+  [/^POST \/v1\/(organizations\/:oid|projects\/:pid)\/digests\/:id\/send$/, "'digest.sent'"], [/^PUT \/v1\/auth\/digests\/:id\/subscription$/, "'digest.subscribed'"],
   [/^DELETE \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-rules\/:id$/, "'notification.rule_deleted'"], [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-deliveries\/:id\/retry$/, "'notification.delivery_retried'"],
   // TES-586: notes (src/notes/service.ts). Shared notes only: a personal note leaves no trace for others.
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset$/, "'note.created'"], [/^PATCH \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.updated'"], [/^DELETE \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.deleted'"],
@@ -235,6 +239,7 @@ const RECORDED: [RegExp, string][] = [
 ]
 /** Routes that are not activity events, and why. */
 const EXEMPT: [RegExp, string][] = [
+  [/^POST \/v1\/(organizations\/:oid|projects\/:pid)\/digests(\/:id)?\/preview$/, 'TES-819: a read: the digest rendered for the caller (or a definition not saved yet); a preview as one recipient records digest.previewed'],
   [/^POST \/v1\/projects\/:pid\/ai\/prompt\/preview$/, 'TES-551: a read with its options in the body (what a model would receive); it calls no model and writes nothing'],
   [/^POST \/v1\/projects\/:pid\/ai\/actions\/draft$/, 'TES-770: a read: the draft of a saved AI action made from a conversation; nothing is saved until the person saves it (ai.action_created)'],
   [/^POST \/p\/:pid\/:ver\/releases\/:dataset\/:id\/summary\/draft$/, 'TES-772: a read: a drafted release summary returned for review; nothing is saved until the person saves it (release.updated)'],

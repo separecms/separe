@@ -42,6 +42,8 @@ import { previewLinks } from '../src/preview-links/service.ts' // TES-561
 import { DEMO_RESTRICTED, DEMO_LOCKED } from '../src/cli/seed/restricted.ts' // TES-556, TES-852
 import { isPrivateDoc, privacyOf } from '../src/content/visibility.ts'
 import { notifications } from '../src/notifications/service.ts' // TES-842
+import { digests } from '../src/digest/service.ts' // TES-819
+import { DEMO_DIGESTS } from '../src/cli/seed/digests.ts'
 import { secretKeyMaterial } from '../src/lib/secrets.ts'
 import { knowledgeBase } from '../src/knowledge/bases.ts' // TES-763
 import { knowledgeEntry, knowledgeOutline } from '../src/knowledge/service.ts'
@@ -364,6 +366,23 @@ test('TES-842, TES-847: notifications to channels: the rule "Published posts to 
   assert.ok(log.total >= 1, 'a sent delivery in the log')
   assert.equal(log.deliveries[0].channelId, inbox.id)
   assert.ok(svc.deliveries(owner, {}).deliveries.every((d) => d.channelId === inbox.id), 'nothing to the sample webhook')
+})
+
+test('TES-819: digests: "Weekly editorial digest" to the editors with a run in its history; "Daily agent report" for subscribers', async () => {
+  assert.equal(moduleEnabled(app, 'digests', pid), true, 'the seed turns the module on')
+  const svc = digests(app)
+  const list = svc.list({ level: 'project', projectId: pid, organizationId: null })
+  const weekly = list.find((d) => d.name === DEMO_DIGESTS.weekly)!
+  assert.deepEqual([weekly.recipients.mode, weekly.schedule.preset, weekly.schedule.weekday], ['assigned', 'weekly', 1])
+  assert.ok(weekly.sections.some((s) => s.source === 'recently-edited') && weekly.sections.some((s) => s.source === 'text'))
+  const history = svc.history(svc.store.get(weekly.id)!)
+  assert.equal(history.total, 1, 'sent once')
+  assert.ok(history.runs[0].sent >= 1, JSON.stringify(history.runs[0].deliveries.map((d) => d.status)))
+  const agents = list.find((d) => d.name === DEMO_DIGESTS.agents)!
+  assert.deepEqual([agents.recipients.mode, agents.schedule.quietWeekdays], ['subscribe', [0, 6]])
+  const mine = svc.mine(owner).digests
+  assert.ok(mine.find((d) => d.id === agents.id)?.receives, 'demo@example.com subscribed to the agent report')
+  assert.ok(mine.find((d) => d.id === weekly.id)?.receives, 'and gets the weekly digest')
 })
 
 test('TES-556: a guide page restricted to the admin and Mira; the page below it inherits; other members never see either', () => {

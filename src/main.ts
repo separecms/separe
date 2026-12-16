@@ -39,6 +39,7 @@ import { imageWarm } from './media/warm.ts' // TES-707
 import { startSiteAddressSync } from './setup/site-address.ts' // TES-396
 import { JOB_LIMITS } from './plugins/jobs.ts' // TES-534
 import { startNotices } from './email/notices.ts' // TES-530
+import { startDigests } from './digest/service.ts' // TES-819: the digests module
 import { startInbox } from './inbox/jobs.ts' // TES-771
 import { inboxLive } from './inbox/live.ts' // TES-843: the live Inbox streams end with the server
 import { startUpdaterResults } from './updates/updater.ts' // TES-775
@@ -98,6 +99,7 @@ export async function start(overrides: Partial<Config> = {}) {
   startNotesJobs(app) // TES-586: note reminders (due rows of note_reminders) and the grouped emails about note changes
   startUpdaterResults(app) // TES-775: with the opt-in updater, record each finished update once (activity, email to instance admins)
   startInbox(app) // TES-771: new Needs you items, reminders and saved view subscriptions (every minute; reminders hourly)
+  startDigests(app) // TES-819: digests administrators defined, every 5 minutes (each digest's own schedule; skipped while the module is off there)
   startNotices(app) // TES-530: hourly notices (tokens, disk, quotas, failing webhooks, approval reminders, security releases, certificate and site address) and the daily digests every 15 minutes
   startFileHygiene(app) // TES-587: daily expiry of unsent uploads and the orphans scan; queued scans every 15 seconds
   fileFollow(app).start() // TES-477, TES-509: finish file moves a previous process left, retry failed ones (files follow their documents)
