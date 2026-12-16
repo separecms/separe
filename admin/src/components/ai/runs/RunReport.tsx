@@ -5,7 +5,7 @@
 // holds its controls (open Needs you, open the delegated run it waits for, pause, resume, take over, cancel) in one place.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { CircleCheck, CircleDashed, CirclePause, CirclePlay, CircleX, FilePen, FilePlus2, Hand, HandHelping, Loader2, OctagonX, Workflow, type LucideIcon } from 'lucide-react'
+import { CircleCheck, CircleDashed, CirclePause, CirclePlay, CircleX, FilePen, FilePlus2, Hand, HandHelping, Loader2, MoreHorizontal, OctagonX, Workflow, type LucideIcon } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
 import { openAssistant } from '@/lib/assistant'
@@ -15,6 +15,7 @@ import { fmtDuration, type ReportOutcome, type RunDetail } from '@/lib/ai-agents
 import { TONE_TEXT } from '@/lib/tone'
 import { stepLabel } from '@/components/ai/StepCards'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { runPath } from './RunTimeline'
 
@@ -160,6 +161,10 @@ function LiveFacts({ d, onCancel, onPause, onResume, onTakeOver }: { d: RunDetai
   const approval = r.status === 'waiting' && r.waiting?.kind === 'approval'
   // TES-844: paused (it waits for a person to resume or take it over), or asked to pause while it finishes a step.
   const paused = r.waiting?.kind === 'paused'
+  // TES-853: four controls do not fit beside the report's title at 1280 px: then the two that end the run (Take over,
+  // Cancel run) go in ⋯, and the way on (Open Needs you, Open its run) and Pause stay buttons.
+  const shown = [approval, !!child && !paused, paused ? !!onResume : !!onPause, !!onTakeOver, !!onCancel].filter(Boolean).length
+  const folded = shown > 3 && !!onTakeOver && !!onCancel
   return (
     <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto" data-testid="run-live" data-status={paused ? (r.status === 'running' ? 'pausing' : 'paused') : r.status}>
       <span className="text-xs text-muted-foreground tabular-nums" role="timer" aria-live="off">{fmtDuration(Math.max(0, now - since))} · {fmtUsd(r.costUsd)}{r.reservedUsd > 0 ? ` of ${fmtUsd(r.reservedUsd)} held` : ''}</span>
@@ -167,8 +172,18 @@ function LiveFacts({ d, onCancel, onPause, onResume, onTakeOver }: { d: RunDetai
       {child && !paused && <Button size="sm" variant="outline" asChild><Link to={runPath(p.to, child)} data-testid="run-open-child"><Workflow />Open its run</Link></Button>}
       {paused && onResume && <Button size="sm" onClick={onResume} data-testid="run-resume"><CirclePlay />{r.status === 'running' ? 'Keep it working' : 'Resume'}</Button>}
       {!paused && onPause && <Button variant="outline" size="sm" onClick={onPause} data-testid="run-pause"><CirclePause />Pause</Button>}
-      {onTakeOver && <Button variant="outline" size="sm" onClick={onTakeOver} data-testid="run-take-over"><HandHelping />Take over</Button>}
-      {onCancel && <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={onCancel} data-testid="run-cancel"><OctagonX />Cancel run</Button>}
+      {folded ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="More controls" data-testid="run-controls-more"><MoreHorizontal /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {onTakeOver && <DropdownMenuItem onSelect={onTakeOver} data-testid="run-take-over"><HandHelping />Take over</DropdownMenuItem>}
+            {onCancel && <DropdownMenuItem variant="destructive" onSelect={onCancel} data-testid="run-cancel"><OctagonX />Cancel run</DropdownMenuItem>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : <>
+        {onTakeOver && <Button variant="outline" size="sm" onClick={onTakeOver} data-testid="run-take-over"><HandHelping />Take over</Button>}
+        {onCancel && <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={onCancel} data-testid="run-cancel"><OctagonX />Cancel run</Button>}
+      </>}
     </div>
   )
 }

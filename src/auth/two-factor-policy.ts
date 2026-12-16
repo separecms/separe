@@ -25,12 +25,16 @@ import type { TwoFactorPerson } from '../store/sqlite/identity-store.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { nowIso } from '../lib/ids.ts'
+import { readCache } from '../store/read-cache.ts'
 
 export const INSTANCE_KEY = 'instance.twoFactor'
 export const GRACE_DEFAULT_DAYS = 7
 export const GRACE_MAX_DAYS = 90
 const DAY_MS = 86_400_000
-/** How long one answer is reused (policy and 2FA changes on this server clear it at once). */
+/**
+ * How long one answer is reused at most. A change to what it reads (a policy, a membership, a role, an instance admin:
+ * the read cache's tracked tables, on this server or another process) and a person's 2FA change clear it at once.
+ */
 const CACHE_MS = 30_000
 
 export type PolicyLevel = 'instance' | 'organization' | 'project'
@@ -83,9 +87,19 @@ export const projectPolicy = (p: Project | undefined | null) => readPolicy((p?.s
 
 // ---------------------------------------------------------------------------------------------------- the cache
 
-interface Memo { gen: number; any: { at: number; value: boolean } | null; users: Map<string, { at: number; sources: PolicySource[]; enabled: boolean }> }
+interface Memo { gen: number; dbVersion: number; any: { at: number; value: boolean } | null; users: Map<string, { at: number; sources: PolicySource[]; enabled: boolean }> }
 const memos = new WeakMap<App, Memo>()
-const memoOf = (app: App): Memo => { let m = memos.get(app); if (!m) { m = { gen: 0, any: null, users: new Map() }; memos.set(app, m) } return m }
+/**
+ * The cached answers, dropped first when a tracked table changed since they were read (TES-853: a role change, like
+ * making someone an instance admin or giving them an organization or project role a policy covers, applies at once).
+ */
+const memoOf = (app: App): Memo => {
+  let m = memos.get(app)
+  if (!m) { m = { gen: 0, dbVersion: -1, any: null, users: new Map() }; memos.set(app, m) }
+  const v = readCache(app.admin.db).changeVersion()
+  if (v !== m.dbVersion) { m.dbVersion = v; m.any = null; m.users.clear() }
+  return m
+}
 /** Forget every cached answer: a policy, a membership or a person's two-factor authentication changed. */
 export function twoFactorChanged(app: App) { const m = memoOf(app); m.gen++; m.any = null; m.users.clear() }
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # HTTP API: comments, discussions, notes and the Inbox
@@ -493,7 +493,9 @@ Without `snoozed` or `done`, a tab lists what is neither snoozed nor done. `snoo
 
 - `snoozeUntil`: an ISO time in the future, at most a year ahead; `null` wakes the item. Otherwise `400 invalid_snooze`.
 - `done: true` takes an update out of the Inbox (and marks it read); `false` brings it back.
-- `read: true | false` marks the notification read or unread in its own store (the bell's list).
+- `read: true | false` marks the notification read or unread in its own store (the bell's list), whatever its kind: a comment, mention or discussion notification, a note notice or an Inbox notification.
+
+The ids are your own: an id of someone else's item changes nothing (`changed` counts only what changed).
 
 ```http
 POST /v1/projects/<project>/inbox/state

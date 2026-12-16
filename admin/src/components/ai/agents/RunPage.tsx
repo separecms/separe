@@ -19,7 +19,7 @@ import { feedbackApi } from '@/lib/ai-memory'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  CircleAlert, CornerLeftUp, FilePen, FilePlus2, FlaskConical, Hand, HandHelping, History, ListTodo, Loader2, MessageSquare, Repeat, SearchX, Undo2, Workflow,
+  Bot, CircleAlert, CornerLeftUp, FilePen, FilePlus2, FlaskConical, Hand, HandHelping, History, ListTodo, Loader2, MessageSquare, MoreHorizontal, Repeat, SearchX, Undo2, Workflow,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
@@ -39,6 +39,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -146,10 +147,19 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
         subtitle={<>{RUN_TRIGGER_LABEL[r.trigger] ?? r.trigger} · {starterLabel(r.starter, members)} · <TimeAgo date={r.createdAt} title={`${fmtFull(r.createdAt)} (${displayTz()})`} /></>}
         actions={<>
           {r.background && <ContinueInChatButton run={{ kind: 'agent', id: r.id, label: `${r.agent?.name ?? 'A deleted agent'} run` }} />}
-          {r.agent?.kind === 'custom' && <Button variant="outline" size="sm" asChild><Link to={p.to('settings', 'ai', 'agents', r.agent.slug)}>Open agent</Link></Button>}
-          {toEval && <Button variant="outline" size="sm" asChild><Link to={evalTo} data-testid="run-to-eval"><FlaskConical />Turn into an eval case</Link></Button>}
           {canReplay && <Button variant="outline" size="sm" onClick={() => setReplay(true)} data-testid="run-replay"><Repeat />Replay</Button>}
           {canRevert && <Button variant="outline" size="sm" onClick={() => setRevert({})} data-testid="run-revert"><Undo2 />Revert</Button>}
+          {/* TES-853: a background run's header has up to five actions; the ones that lead elsewhere go in ⋯ so the header
+              keeps one row at 1280 px. An assistant turn has only "Turn into an eval case", which stays a button. */}
+          {r.background && (r.agent?.kind === 'custom' || toEval) ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="More actions" data-testid="run-more"><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {r.agent?.kind === 'custom' && <DropdownMenuItem asChild><Link to={p.to('settings', 'ai', 'agents', r.agent.slug)} data-testid="run-open-agent"><Bot />Open agent</Link></DropdownMenuItem>}
+                {toEval && <DropdownMenuItem asChild><Link to={evalTo} data-testid="run-to-eval"><FlaskConical />Turn into an eval case</Link></DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : toEval && <Button variant="outline" size="sm" asChild><Link to={evalTo} data-testid="run-to-eval"><FlaskConical />Turn into an eval case</Link></Button>}
         </>} />
 
       {/* TES-772: the report first: how it ended, what changed, what waits, what failed; while it works, its live facts and controls. */}

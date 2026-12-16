@@ -43,7 +43,7 @@ import { assertDatasetWritable } from '../content/freeze.ts' // TES-538: comment
 import { deriveKey } from '../lib/secrets.ts' // TES-538: snapshot comment files are signed
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { FORMER_MEMBER } from '../content/people.ts' // TES-476
-import { notifyTextMentions, textMentionNotices, markTextMentionsRead, forgetTextMentions, personMayRead, type TextMentionNotice } from './mentions.ts' // TES-482 (N3)
+import { notifyTextMentions, textMentionNotices, markTextMentionsRead, markTextMentionsUnread, forgetTextMentions, personMayRead, type TextMentionNotice } from './mentions.ts' // TES-482 (N3)
 import { claimCommentEmail } from './email-limits.ts' // TES-482 (N3): the limits, shared with page mention emails
 import { attachmentBlobKey, commentAttachments, CommentAttachments, type AttachmentRow, type AttachmentView, type SnapshotAttachment } from './attachments.ts' // feat/comment-attachments
 import { plainText } from './format.ts' // feat/comment-attachments: the Markdown subset as plain text (emails, the bell)
@@ -184,11 +184,13 @@ export interface CommentNotification {
 
 /**
  * TES-586: another source of the bell (CommentService.notifications): its notices, newest first, only those the person
- * may still read, and how many are unread; `markRead` takes ids of its own (others are ignored) or all.
+ * may still read, and how many are unread; `markRead` takes ids of its own (others are ignored) or all, `markUnread`
+ * ids of its own (TES-853: the Inbox's read: false).
  */
 export interface NoticeSource {
   list(app: App, access: Access, project: Project, userId: string, o: { unread?: boolean; limit: number }): { notices: CommentNotification[]; unread: number }
   markRead(app: App, userId: string, projectId: string, o: { ids?: string[]; all?: boolean }): number
+  markUnread(app: App, userId: string, projectId: string, ids: string[]): number
 }
 const noticeSources: NoticeSource[] = []
 export function registerNoticeSource(s: NoticeSource) { if (!noticeSources.includes(s)) noticeSources.push(s) }
@@ -1267,6 +1269,20 @@ export class CommentService {
     return n(stmt(this.#db, `UPDATE comment_notifications SET read_at = ? WHERE user_id = ? AND project_id = ? AND read_at IS NULL AND id IN (${ids.map(() => '?').join(',')})`).run(now, userId, projectId, ...ids).changes)
       + markTextMentionsRead(this.app, userId, projectId, { ids }) // TES-482 (N3): mnt_ ids
       + others({ ids })
+  }
+
+  /**
+   * TES-853: mark the caller's notifications unread again, of every source (comments and discussion posts, text
+   * mentions, notes, the Inbox's own). Only the caller's rows change: someone else's ids change nothing.
+   */
+  markUnread(access: Access, projectId: string, ids: string[]): number {
+    const userId = this.#person(access)
+    seeAsWrite(access)
+    const own = ids.slice(0, 500)
+    if (!own.length) return 0
+    return n(stmt(this.#db, `UPDATE comment_notifications SET read_at = NULL WHERE user_id = ? AND project_id = ? AND read_at IS NOT NULL AND id IN (${own.map(() => '?').join(',')})`).run(userId, projectId, ...own).changes)
+      + markTextMentionsUnread(this.app, userId, projectId, own)
+      + noticeSources.reduce((k, src) => k + src.markUnread(this.app, userId, projectId, own), 0)
   }
 
   #person(access: Access): string {

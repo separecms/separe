@@ -450,6 +450,13 @@ export function markTextMentionsRead(app: App, userId: string, projectId: string
   return n(stmt(db, `UPDATE mention_notifications SET read_at = ? WHERE user_id = ? AND project_id = ? AND read_at IS NULL AND id IN (${ids.map(() => '?').join(',')})`).run(now, userId, projectId, ...ids).changes)
 }
 
+/** TES-853: mark the person's mention notifications (mnt_ ids) unread again. */
+export function markTextMentionsUnread(app: App, userId: string, projectId: string, ids: string[]): number {
+  const own = ids.filter((id) => id.startsWith('mnt_')).slice(0, 500)
+  if (!own.length) return 0
+  return n(stmt(app.admin.db, `UPDATE mention_notifications SET read_at = NULL WHERE user_id = ? AND project_id = ? AND read_at IS NOT NULL AND id IN (${own.map(() => '?').join(',')})`).run(userId, projectId, ...own).changes)
+}
+
 /** A document deleted for good takes its mention notifications with it. */
 export function forgetTextMentions(app: App, ds: Dataset, ids: string[]): void {
   for (let i = 0; i < ids.length; i += 200) {

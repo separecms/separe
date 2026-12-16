@@ -664,6 +664,10 @@ test('the ai.agent automation step: starts the run as the automation, waits for 
   assert.equal(after2.status, 'succeeded', JSON.stringify(after2))
   const out = after2.steps.find((x: any) => x.stepId === 'write')!.output as any
   assert.deepEqual([out.runId, out.status, out.answer, out.writes], [aiRun.id, 'succeeded', 'Wrote it.', 1])
+  // TES-853: the step took from its start to its end (the agent run included), not only the check that resumed it.
+  const step = after2.steps.find((x: any) => x.stepId === 'write')!
+  assert.equal(step.durationMs, Date.parse(step.finishedAt!) - Date.parse(step.startedAt!), JSON.stringify(step))
+  assert.ok(step.durationMs! >= Date.parse(done!.updatedAt) - Date.parse(done!.createdAt) - 5, `${step.durationMs} ms for an agent run of ${Date.parse(done!.updatedAt) - Date.parse(done!.createdAt)} ms`)
   // A dry run of the automation mocks the step (no model call).
   const n = fake.chats.length
   const dry = await svc.dryRun({ access: ownerAccess, project }, def as never, { sample: { input: { topic: 'x' } } })

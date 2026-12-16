@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Custom AI agents and background runs
@@ -442,7 +442,7 @@ A run's page shows:
 
 **Continue in chat** opens the assistant about the run, to ask follow-ups or correct it ([Continue a run in the chat](ai-assistant.md#continue-a-run-in-the-chat)).
 
-**Cancel run** ends a run that is still active. It sits in the report while the run works, next to **Open Tasks** (a call waits for a person), **Open its run** (it waits for a run it delegated to), **Pause** and **Take over** ([Pause or take over a run](#pause-or-take-over-a-run)). **Revert** undoes what a finished run wrote:
+**Cancel run** ends a run that is still active. It sits in the report while the run works, next to **Open Tasks** (a call waits for a person), **Open its run** (it waits for a run it delegated to), **Pause** and **Take over** ([Pause or take over a run](#pause-or-take-over-a-run)). When the report has four controls, **Take over** and **Cancel run** are in its ⋯ menu. **Revert** undoes what a finished run wrote:
 
 ```http
 POST /v1/projects/<project>/ai/runs/<run>/revert
@@ -611,7 +611,7 @@ Each compaction is a step of the run (`compaction`: `clear_tool_results` or `sum
 ## Test an agent: feedback and evals
 
 - **Rate a run**: thumbs up or down on its page, with a note. Admins read the ratings of the project.
-- **Turn into an eval case**: a run page fills in a new eval case from the run (its task, the tools it called, a check that it never published).
+- **Turn into an eval case**: the ⋯ menu of a run page fills in a new eval case from the run (its task, the tools it called, a check that it never published).
 - **Run evals**: **Evals** on the agent's page runs its cases as dry runs of the agent and checks what it did. Before you save a change to an instruction, **Run evals** in the editor compares the saved and the edited instruction.
 - **What it costs**: Settings › AI › Usage › By agent shows each agent's calls, cost and prompt-cache use.
 - **Memory**: an agent never changes its own instructions. It proposes one with `propose_instruction`, and a project admin accepts or rejects it ([Proposed instructions](ai-instructions.md#proposed-instructions)).
