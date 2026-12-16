@@ -1,0 +1,87 @@
+{
+  "manifestVersion": 1,
+  "name": "menus",
+  "title": "Menus",
+  "description": "Navigation menus: menu documents with nested items (a page, a URL, an email, a phone number or a file), named locations the website declares (header, footer, …) with a menu per site, a tree editor with drag between levels and keyboard moves, notices for items whose page is gone, and a helper that returns a location's menu with resolved URLs.",
+  "version": "1.0.0",
+  "author": { "name": "Jan Horecny", "url": "https://github.com/separecms/separe" },
+  "license": "AGPL-3.0-only",
+  "keywords": ["menus", "navigation", "menu locations", "header", "footer", "nextjs"],
+  "icon": "./icon.svg",
+  "category": "content",
+  "builtin": true,
+  "defaultEnabled": false,
+  "compatibility": { "separe": ">=0.203.0 <1.0.0", "pluginApi": 2, "node": ">=24" },
+  "extensionPoints": ["options", "schemaTypes", "validators", "routes", "mcpTools", "skills", "studio", "studio.fieldComponents", "studio.documentBadges", "studio.tools"],
+  "provides": {
+    "schemaTypes": ["menu", "menuItem"],
+    "validators": ["menus.locations", "menus.depth", "menus.item"],
+    "routes": [
+      "GET /plugins/menus/:pid/location/:name",
+      "GET /plugins/menus/:pid/locations",
+      "GET /plugins/menus/:pid/usage/:id"
+    ],
+    "mcpTools": ["menus_location", "menus_overview"],
+    "studio": { "fieldComponents": ["menuTree", "menuLocations"], "documentBadges": ["in-menus"], "tools": ["menus"] },
+    "skills": ["menus"]
+  },
+  "permissions": { "read": "content:read" },
+  "network": { "outbound": false },
+  "tools": {
+    "menus_location": { "title": "Read a menu location", "description": "The menu a location shows on a site, with every URL resolved for a language, and the items left out (a deleted or unpublished page)." },
+    "menus_overview": { "title": "Menu locations and menus", "description": "The locations each site declares, the menu each one shows, menus that compete for a location and the items that need attention." }
+  },
+  "about": {
+    "summary": "Editors build the website's menus themselves: a menu is a document with nested items, and the website asks for the menu of a named location (the header, the footer) instead of reading a list from its own settings. Internal links follow the page's URL in every language and on every site.",
+    "results": [
+      "Menus in Content, edited as a tree: drag items between levels, or move them with the keyboard",
+      "Menu locations per site: the header of one website, the footer of another",
+      "A notice in the menu when a page it links to is deleted or unpublished, and an \"In menu\" badge on the page",
+      "A location's menu with resolved URLs for the website (separe/next/menus) and for agents"
+    ],
+    "project": "the locations your website renders (header, footer, …), per site when the sites differ, and how deep a menu may nest.",
+    "guide": "guides/menus"
+  },
+  "settings": [
+    {
+      "id": "locations", "title": "Locations", "scope": "project", "icon": "PanelTop",
+      "description": "The places your website renders a menu. Editors assign a menu to each location in the menu itself.",
+      "fields": ["locations", "maxDepth"]
+    }
+  ],
+  "options": [
+    {
+      "name": "locations",
+      "type": "array",
+      "title": "Menu locations",
+      "description": "The places the website renders a menu, such as header and footer. The website asks for a location by its name. Give a site its own list under Per website when its locations differ.",
+      "perSite": true,
+      "initialValue": [
+        { "_type": "menuLocation", "_key": "header", "name": "header", "title": "Header" },
+        { "_type": "menuLocation", "_key": "footer", "name": "footer", "title": "Footer" }
+      ],
+      "of": [
+        {
+          "type": "object",
+          "name": "menuLocation",
+          "title": "Location",
+          "fields": [
+            { "name": "name", "type": "string", "title": "Name", "description": "What the website asks for: lowercase letters, digits and dashes, such as header or footer-legal.", "validation": { "required": true, "regex": "^[a-z][a-z0-9-]{0,31}$" } },
+            { "name": "title", "type": "string", "title": "Title", "description": "What editors see, such as Header.", "validation": { "required": true, "max": 60 } },
+            { "name": "description", "type": "string", "title": "Description", "description": "Where it shows, for editors.", "validation": { "max": 160 } }
+          ],
+          "preview": { "select": { "title": "title", "subtitle": "name" } }
+        }
+      ]
+    },
+    {
+      "name": "maxDepth",
+      "type": "number",
+      "title": "Levels",
+      "description": "How deep a menu may nest: 1 is a flat list, 2 adds a dropdown under each item, 3 a level below that.",
+      "initialValue": 3,
+      "validation": { "min": 1, "max": 6, "integer": true },
+      "options": { "slider": true, "step": 1, "recommended": "2 or 3 for a header, 1 or 2 for a footer" }
+    }
+  ]
+}

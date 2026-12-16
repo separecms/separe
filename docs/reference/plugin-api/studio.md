@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 # Plugin API: Studio plugins
@@ -645,7 +645,7 @@ documentViews: [{
 
 **Dates** in the person's date format and time zone: `ago` ("5 minutes ago"), `fullDate` and `shortDate` ("Dec 8", with the year when it is not this year; `{ time: true }` adds the time). A calendar day (`"2026-12-08"`) stays that day in every time zone.
 
-**Icons**: `icons.Rocket` and the rest of the set, among them `Wand`, `Code`, `Megaphone`, `Quote`, `Table`, `Video`, `Youtube`, `History`, `MinusCircle`, `ArrowUp`, `ArrowDown`, `GripVertical`, `Pin`, `PinOff`, `EyeOff`, `MoreHorizontal`, `Building2`, `Mail`, `Scale`, `Type`, `Server`, `Lock`, `TrendingUp`, `TrendingDown`, `RotateCcw` and `BookOpen`. Anywhere an `icon` is accepted, you can pass the name (`'Rocket'`).
+**Icons**: `icons.Rocket` and the rest of the set, among them `Wand`, `Code`, `Megaphone`, `Quote`, `Table`, `Video`, `Youtube`, `History`, `MinusCircle`, `ArrowUp`, `ArrowDown`, `GripVertical`, `Pin`, `PinOff`, `EyeOff`, `MoreHorizontal`, `Building2`, `Mail`, `Scale`, `Type`, `Server`, `Lock`, `TrendingUp`, `TrendingDown`, `RotateCcw`, `BookOpen`, `Menu`, `ListTree`, `IndentIncrease`, `IndentDecrease` and `PanelTop`. Anywhere an `icon` is accepted, you can pass the name (`'Rocket'`).
 
 **UI** (shadcn/ui):
 
@@ -660,6 +660,8 @@ documentViews: [{
 **Tables**: `DataTable`, `Pagination`, `useTableState`, `pageRows`, the Studio's [paged table](#paged-tables).
 
 **Type lists**: `useStructureTypes`, `TypeTreeList`, the document types grouped like Content ([type lists](#type-lists)).
+
+**Trees**: `SortableTree`, nested items dragged between levels and moved with the keyboard ([sortable trees](#sortable-trees)).
 
 **Dashboard figures**: `StatTile`, `StatGrid`, `ChangeBadge`, `Sparkline` and `BarList`, the figures of the built-in dashboard widgets ([dashboard widgets](#dashboard-widgets-in-the-studio)).
 
@@ -787,6 +789,30 @@ function Types({ rows, onToggle, readOnly }) {        // rows: [{ type: 'post', 
 - `renderBadges(row, node)` adds badges after the title, such as **Set in code**.
 - `useStructureTypes(types?)` returns the grouped tree alone, `{ tree, source, isLoading, error, refetch }`, for a layout of your own. Each node is a `group`, a `section` (a titled divider) or a `type` with its `title`, `typeTitle`, `icon`, `private` and `depth`.
 - The node and prop types are in the typings (`separe/studio`: `TypeTreeNode`, `TypeTreeListProps`).
+
+### Sortable trees
+
+`SortableTree` renders nested items that people reorder and nest, such as the items of a menu (the [Menus plugin](../../guides/menus.md) uses it). It owns no data: it reports each move, and you change your items.
+
+- **Drag** a row by its grip: up and down, and to the right or left to change its level. The drop level follows the pointer's horizontal offset.
+- **Keyboard**: <kbd>↑</kbd> <kbd>↓</kbd> move the focus, <kbd>→</kbd> <kbd>←</kbd> open, close or go to the parent, <kbd>Home</kbd> <kbd>End</kbd>. <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> reorder, <kbd>Alt</kbd>+<kbd>→</kbd> indent under the row above, <kbd>Alt</kbd>+<kbd>←</kbd> outdent.
+- **`maxDepth`** is the number of levels (1: a flat list). A move that would make the moved row's subtree deeper is not offered.
+- **Accessibility**: the rows are a `tree` with `treeitem`s, `aria-level` and `aria-expanded`, one tab stop, and a polite announcement of each move.
+
+```js
+import { createElement as h } from 'react'
+import { SortableTree } from '@separecms/studio'
+
+h(SortableTree, {
+  items, label: 'Menu items', maxDepth: 3,
+  getId: (i) => i._key, getChildren: (i) => i.children, getLabel: (i) => i.title,
+  onMove: ({ id, parent, index }) => setItems(move(items, id, parent, index)), // parent null: the top level
+  renderRow: (i, state) => h('span', null, i.title),                           // state: depth, moves (up, down, indent, outdent), …
+  onRowKeyDown: (i, e) => { if (e.key === 'Enter') open(i) },                  // keys the tree does not use
+})
+```
+
+`state.moves` holds the moves a row may make (`undefined` when not possible), for a row menu with **Indent** and **Outdent**. The types are `SortableTreeMove` and `SortableTreeRowState` in `separe/studio`.
 
 ### Styling
 

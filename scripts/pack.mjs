@@ -47,10 +47,10 @@ export const INPUTS = ['package.json', 'package-lock.json', 'tsconfig.json', 'ts
 
 /**
  * The only files of the AGPL directories (src/, plugins/) in the MIT separe package: the Next.js helpers of the GEO and
- * SEO plugins (separe/next/geo, separe/next/seo). They run in a website, call the plugin's HTTP routes and import
+ * SEO plugins (separe/next/geo, separe/next/seo) and of the Menus plugin (separe/next/menus). They run in a website, call the plugin's HTTP routes and import
  * nothing from the plugin; each carries `SPDX-License-Identifier: MIT` (LICENSING.md#file-headers). Nothing of src/.
  */
-export const CLIENT_PLUGIN_FILES = ['plugins/geo/next.js', 'plugins/geo/next.d.ts', 'plugins/seo/next.js', 'plugins/seo/next.d.ts']
+export const CLIENT_PLUGIN_FILES = ['plugins/geo/next.js', 'plugins/geo/next.d.ts', 'plugins/seo/next.js', 'plugins/seo/next.d.ts', 'plugins/menus/next.js', 'plugins/menus/next.d.ts']
 /** What the separe package may hold: sdk/ (the SDK and the client CLI), the client skills, CLIENT_PLUGIN_FILES, its own top-level files. */
 export const inSeparePackage = (f) => f.startsWith('sdk/') || f.startsWith('skills/') || CLIENT_PLUGIN_FILES.includes(f) || ['package.json', 'README.md', 'LICENSE'].includes(f)
 /** Packages the separe package must never import (the server's dependencies and drivers). */
@@ -201,7 +201,7 @@ export function build({ out = join(ROOT, 'dist'), adminDist = join(ROOT, 'admin'
   const emitted = closure([emit, ROOT], ['sdk/cli/client.js'])
   const outside = emitted.files.filter((f) => !f.startsWith('sdk/'))
   if (outside.length) throw new Error(`pack: the client CLI (sdk/cli/client.ts) imports ${outside.join(', ')}. The separe package is MIT and holds nothing from src/ (AGPL, LICENSING.md): reach server code through localServer() or localEngine() in sdk/cli/local-backend.ts, or use an HTTP route`)
-  // separe/next/geo and separe/next/seo live with the GEO and SEO plugins (TES-354): self-contained website helpers.
+  // separe/next/geo, separe/next/seo and separe/next/menus live with their plugins (TES-354, TES-727): self-contained website helpers.
   for (const entry of CLIENT_PLUGIN_FILES.filter((f) => f.endsWith('.js'))) {
     const extra = closure(ROOT, [entry]).files.filter((f) => f !== entry && !f.startsWith('sdk/'))
     if (extra.length) throw new Error(`pack: ${entry} ships in the MIT separe package and must not import other plugin or server files (${extra.join(', ')})`)

@@ -1,0 +1,47 @@
+{
+  "name": "separe-plugin-menus",
+  "version": "1.0.0",
+  "description": "Navigation menus for Separe: menu documents with nested items, named locations per site, a tree editor, notices for broken items and a Next.js helper that returns a location's menu with resolved URLs.",
+  "type": "module",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "author": "Jan Horecny",
+  "keywords": [
+    "menus",
+    "navigation",
+    "header",
+    "footer",
+    "nextjs"
+  ],
+  "homepage": "https://github.com/separecms/separe/tree/main/plugins/menus#readme",
+  "exports": {
+    ".": "./index.js",
+    "./next": {
+      "types": "./next.d.ts",
+      "default": "./next.js"
+    },
+    "./manifest.json": "./manifest.json"
+  },
+  "files": [
+    "index.js",
+    "manifest.json",
+    "icon.svg",
+    "next.js",
+    "next.d.ts",
+    "server/",
+    "studio/",
+    "skills/",
+    "README.md",
+    "CORE-NEEDS.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "peerDependencies": {
+    "separe": ">=0.203.0"
+  },
+  "separe": {
+    "manifest": "./manifest.json",
+    "builtin": true
+  }
+}

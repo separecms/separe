@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-16
 ---
 
 # URLs and routing
@@ -378,10 +378,10 @@ Proxies that refresh the managed redirects (`loadRedirects`) read them from `con
 Never build URLs by hand. In GROQ, use `separe::url(ref, $lang, $site?)`:
 
 ```groq
-*[_type == "siteSettings" && $site in _sites][0]{
-  "nav": navigation[]{
-    "label": separe::locale(label, $lang),
-    "href": coalesce(externalUrl, separe::url(page, $lang, $site))
+*[_type == "post" && _id == $id][0]{
+  "related": related[]{
+    "title": @->title,
+    "href": separe::url(@, $lang, $site)
   }
 }
 ```

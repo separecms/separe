@@ -9,6 +9,7 @@ export default defineStructure({
   items: [
     { kind: 'document', type: 'siteSettings', title: 'Site settings', icon: 'settings' },
     { kind: 'type', type: 'page', title: 'Pages', icon: 'file-text' },
+    { kind: 'type', type: 'menu', title: 'Menus', icon: 'menu' },
     { kind: 'group', id: 'collections', title: 'Content collections', icon: 'library', children: [
       { kind: 'type', type: 'post', title: 'Blog posts', icon: 'pen-line', ordering: [ { field: 'publishedAt', direction: 'desc' } ] },
       { kind: 'type', type: 'author', title: 'Authors', icon: 'user' },

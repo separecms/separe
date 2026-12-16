@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-16
 ---
 
 # Schema: field types
@@ -284,7 +284,7 @@ For each type: the stored value, the settings with their defaults, and the valid
   ```
 
 - **`link`**: stores a link of one kind.
-  - Settings: `options.kinds` (default: all six), `options.text` (`optional`, the default, `required` or `none`), `to` (internal targets).
+  - Settings: `options.kinds` (default: all six), `options.text` (`optional`, the default, `required` or `none`), `to` (internal targets), `weak` (internal and file links never block unpublishing or deleting their target; [link](media-and-rich-text.md#link)).
   - Rules: `required`.
 
   ```text

@@ -57,7 +57,7 @@ export type CountryCode =
   | "TL" | "TM" | "TN" | "TO" | "TR" | "TT" | "TV" | "TW" | "TZ" | "UA" | "UG" | "UM" | "US" | "UY" | "UZ" | "VA" | "VC" | "VE" | "VG" | "VI"
   | "VN" | "VU" | "WF" | "WS" | "XK" | "YE" | "YT" | "ZA" | "ZM" | "ZW"
 
-/** Global settings: site name, navigation, footer and social links. */
+/** Global settings: site name, tagline, contact and social links. The navigation is in Menus. */
 export interface SiteSettings extends DocumentBase {
   _type: "siteSettings"
   /** Sites this document appears on */
@@ -65,11 +65,6 @@ export interface SiteSettings extends DocumentBase {
   siteName: Localized<string>
   tagline?: Localized<string>
   logo?: SepareImage
-  navigation?: Array<({
-    label: Localized<string>
-    page?: Reference<"page" | "post">
-    externalUrl?: string
-  } & { _type: "navItem"; _key: string })>
   contactEmail?: string
   social?: Array<({
     network: "instagram" | "linkedin" | "x" | "youtube" | "github"

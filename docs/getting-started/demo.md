@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 # The demo project
@@ -344,7 +344,8 @@ More: [Multisite](../guides/multisite.md), [Localization](../guides/localization
 
 Each type shows one part of the content model.
 
-- **`siteSettings`** (Site settings): a singleton per site. Name, tagline, navigation, social links and the SEO plugin's site defaults.
+- **`siteSettings`** (Site settings): a singleton per site. Name, tagline, social links and the SEO plugin's site defaults.
+- **`menu`** (Menu, from the Menus plugin): the header and footer menus of both sites, with nested items. [Menus](../guides/menus.md).
 - **`page`** (Page): a page tree (`tree: { maxDepth: 4 }`) with a built-in featured image and a page builder. Its editor has the tabs **Content** and **SEO**, like posts. The SEO texts are per language. Fourteen pages, such as Home, About › Careers › Open positions, Services › Web design and the blog's own home page, Journal. [Page builder](../guides/page-builder.md).
 - **`post`** (Blog post): one document per language (`i18n: 'document'`), published per site, with translation sync, publishing dates, `mainImage` as the featured image and `ai: { requireHumanReview: true }`. Ten published English posts (three of them media posts, two by the team, one by the Demo agent that Mira reviewed, and the private *Internal roadmap*) and one German translation, plus drafts: an unpublished change to *Connect an AI agent*, one scheduled, three with a planned date, one by the Demo agent, Sofía's sent back from review, two German drafts, and a new post in a release. Categories have a [primary item](../reference/schema/field-types.md#primary-item) (`primaryCategory`).
 - **`author`** (Author): Ada Lovelace and the team (Mira Novak, Amara Mensah, Kenji Watanabe, Leo Park, Sofía Herrera, Sam Okafor, Lena Brandt, Anna Schmid, Grace Hopper), each with a drawn portrait. Single-document schedules are off for this type. `profile` (a `user` field) links an author to their account, and authors have URLs (`/authors/{slug}`) with SEO texts.

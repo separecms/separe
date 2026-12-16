@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # What the demo shows
@@ -330,6 +330,10 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
 - **Sitemap files:** each website serves its own sitemap (**Served from: The website**). The Next.js example answers `/sitemap.xml` with the CMS sitemap of its host, and serves each file at `/sitemap/<n>.xml` with `generateSitemaps` once a sitemap needs more than one ([Where the sitemap is served](../../guides/seo/sitemaps.md#where-the-sitemap-is-served)).
 - **Feeds:** **Settings › Feeds** switches blog posts on, with the full text, plus a feed per topic and per author. Each website serves `/feed.xml`, `/feed.atom` and `/feed.json` (summaries), `/blog/feed.xml` (the full text), `/topics/<slug>/feed.xml` and `/authors/<slug>/feed.xml`. *Separe Journal*'s feeds have their own title ([Feeds](../../guides/feeds.md)).
 - **Custom feeds:** **Settings › Feeds › Custom feeds** has *Blog posts export*: every blog post as JSON and CSV with its URL, published date, authors, categories, tags, image and excerpt. Each website serves `/feeds/posts-export.json` and `/feeds/posts-export.csv` ([Custom feeds](../../guides/custom-feeds.md)).
+- **Menus:** the Menus plugin is on, and **Content › Menus** has three menus ([Menus](../../guides/menus.md)). The website's header and footer come from them:
+  - *Main menu* is the header of *Separe Demo*: *About* with *Team* and *Careers* below it, *Services* with *Book a consultation* and *Metrology*. Drag an item to another level, or move it with Alt and the arrow keys.
+  - *Footer links* is the footer of *Separe Demo*: pages, *Field notebook* without a label of its own (it shows the page's title), and *Separe docs*, an external link that opens in a new tab.
+  - *Journal footer* is the footer of *Separe Journal*. **Menus** in Content shows every site's locations and the menu each one shows.
 - **Share images:** generated cards for posts, pages and topics, with the demo logo ([Share images](../../guides/share-images.md)). Private types, such as the handbook and the forms, never get a **Share image** tab.
 - **GEO:** each site's `llms.txt` has a summary (**AI visibility › llms.txt**) ([AI visibility (GEO)](../../guides/geo.md)).
 

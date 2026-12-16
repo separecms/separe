@@ -12,28 +12,13 @@ export const siteSettings = defineType({
   singleton: 'perSite',
   title: 'Site settings',
   icon: 'settings',
-  description: 'Global settings: site name, navigation, footer and social links.',
+  description: 'Global settings: site name, tagline, contact and social links. The navigation is in Menus.',
   // Comments are on for every type while the comments module is on; the site settings have none.
   options: { comments: false },
   fields: [
     defineField({ name: 'siteName', type: 'string', localized: true, validation: { required: true, max: 60 } }),
     defineField({ name: 'tagline', type: 'string', localized: true }),
     defineField({ name: 'logo', type: 'image' }),
-    defineField({
-      name: 'navigation',
-      type: 'array',
-      of: [
-        {
-          type: 'object',
-          name: 'navItem',
-          fields: [
-            { name: 'label', type: 'string', localized: true, validation: { required: true } },
-            { name: 'page', type: 'reference', to: [{ type: 'page' }, { type: 'post' }] },
-            { name: 'externalUrl', type: 'url' },
-          ],
-        },
-      ],
-    }),
     defineField({ name: 'contactEmail', type: 'email' }),
     defineField({
       name: 'social',

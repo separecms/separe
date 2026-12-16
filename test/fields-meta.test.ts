@@ -132,6 +132,15 @@ test('links, times and geopoints: pure helpers', () => {
   assert.deepEqual(normalizeGeopoint({ latitude: '1.5', longitude: 2 }), { _type: 'geopoint', lat: 1.5, lng: 2 })
 })
 
+test('TES-727: a weak link stores a weak reference; the key is checked', () => {
+  const link = getFieldType('link')!
+  assert.deepEqual(link.normalize!({ kind: 'internal', reference: 'about' }, { name: 'l', type: 'link', weak: true } as any, {} as any), { _type: 'link', kind: 'internal', reference: { _type: 'reference', _ref: 'about', _weak: true } })
+  assert.deepEqual(link.normalize!('about', { name: 'l', type: 'link', weak: true, options: { kinds: ['internal'] } } as any, {} as any), { _type: 'link', kind: 'internal', reference: { _type: 'reference', _ref: 'about', _weak: true } })
+  assert.equal((link.normalize!({ kind: 'internal', reference: 'about' }, { name: 'l', type: 'link' } as any, {} as any) as any).reference._weak, undefined, 'strong by default')
+  assert.ok(paths(doc([{ name: 'l', type: 'link', weak: 'yes' } as any])).some((i) => /fields\[0\]\.weak: weak must be/.test(i)))
+  assert.deepEqual(paths(doc([{ name: 'l', type: 'link', weak: true } as any])), [])
+})
+
 // ------------------------------------------------------------------------------------------------ meta-validation
 
 test('meta: options of the field types are checked with exact paths', () => {
