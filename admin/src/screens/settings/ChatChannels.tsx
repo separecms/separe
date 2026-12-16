@@ -5,7 +5,7 @@
 // Agents: upsert_chat_connection, test_chat_connection; call_api GET/DELETE /v1/projects/<pid>/chat-connections.
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleCheck, CircleX, Loader2, MessagesSquare, Plus, Send, Trash2 } from 'lucide-react'
+import { CircleCheck, Loader2, MessagesSquare, Plus, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { CHAT_STATE, chatConnectionsApi, type ChatConnection, type ChatConnectionInput, type ChatTestResult } from '@/lib/chat'
@@ -15,10 +15,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { CopyButton, EmptyState, ErrorState } from '@/components/app/common'
+import { ActionError, CopyButton, EmptyState, ErrorState } from '@/components/app/common'
 import { SectionCard } from '@/components/app/layout'
 import { ToneBadge } from '@/components/app/ToneBadge'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -146,7 +145,7 @@ function ConnectionCard({ conn, onChanged }: { conn: ChatConnection; onChanged: 
       <form onSubmit={save} className="space-y-6">
         {conn.state === 'setup' && <SetupSteps conn={conn} />}
         {conn.lastError && conn.state === 'failing' && (
-          <Alert variant="destructive"><CircleX /><AlertTitle>The last attempt failed</AlertTitle><AlertDescription>{conn.lastError}</AlertDescription></Alert>
+          <ActionError error={conn.lastError} title="The last attempt failed" data-testid="chat-last-error" />
         )}
         <div className="space-y-1.5">
           <Label htmlFor={`chat-url-${conn.id}`}>Events URL</Label>
@@ -208,7 +207,7 @@ function ConnectionCard({ conn, onChanged }: { conn: ChatConnection; onChanged: 
           {dirty && conn.missing.length === 0 && <p className="text-sm text-muted-foreground">Save your changes first.</p>}
           {result && (result.ok
             ? <p className="text-sm text-emerald-700 dark:text-emerald-400" role="status"><CircleCheck className="mr-1 inline size-4" aria-hidden />{result.checked.includes('message') ? 'The key works and the test message was sent.' : 'The key works.'}</p>
-            : <p className="text-sm text-destructive" role="status"><CircleX className="mr-1 inline size-4" aria-hidden />{result.error}</p>)}
+            : <ActionError error={result.error ?? 'The test failed'} title="The test failed" framed={false} data-testid="chat-test-error" />)}
         </div>
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
           <Fact label="People who wrote to it">{conn.people}</Fact>
