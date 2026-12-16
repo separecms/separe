@@ -21,7 +21,8 @@ import { onSessionEnding } from '@/lib/session' // TES-429
 import { unsavedEdits } from '@/lib/unsaved'
 import { sameValue } from '@/lib/realtime/hash'
 import { merge3, type TextMode } from '@/lib/realtime/merge'
-import { draftSavePatches, fieldOfPath, type EditPatch } from '@/lib/realtime/block-patches'
+import { draftSavePatches, type EditPatch } from '@/lib/realtime/block-patches'
+import { topField } from '@/lib/realtime/presence-core'
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error' | 'offline'
 
@@ -181,14 +182,14 @@ export function useAutosave(opts: {
           const list = e.details.conflicts as { path: string; value?: unknown; valueOmitted?: boolean }[]
           // A large value is left out of the answer (valueOmitted), and a block patch's conflict names a block, not the
           // field: read the stored version for those fields.
-          const whole = (c: { path: string; valueOmitted?: boolean }) => c.path === fieldOfPath(c.path) && !c.valueOmitted
+          const whole = (c: { path: string; valueOmitted?: boolean }) => c.path === topField(c.path) && !c.valueOmitted
           let stored: Record<string, unknown> | null = null
-          if (list.some((c) => !whole(c) && sent.has(fieldOfPath(c.path)))) {
+          if (list.some((c) => !whole(c) && sent.has(topField(c.path)))) {
             const info = await papi.info(ds, id).catch(() => null)
             stored = (info?.draft ?? info?.published ?? null) as Record<string, unknown> | null
           }
           for (const c of list) {
-            const f = fieldOfPath(c.path)
+            const f = topField(c.path)
             if (!sent.has(f) || theirs.has(f)) continue
             // The stored version could not be read: no merge with a guess; the next round reads it again.
             if (!whole(c) && !stored) continue

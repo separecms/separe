@@ -52,8 +52,13 @@ export function keyedPath(doc: unknown, path: string): string {
   return out
 }
 
-/** The top-level field of a field path (`seo.title` → `seo`, `body[_key=="a"]` → `body`). */
-export const topField = (path: string | null | undefined) => (path ? path.split(/[.[]/)[0] : null)
+/**
+ * The top-level field of a field path (`seo.title` → `seo`, `body[_key=="a"]._key` → `body`): the field a presence
+ * entry, a patch or a conflict belongs to.
+ */
+export function topField(path: string): string
+export function topField(path: string | null | undefined): string | null
+export function topField(path: string | null | undefined): string | null { return path ? path.split(/[.[]/)[0] : null }
 
 /**
  * Whether someone at `at` is in the field at `path`: the same path, or one of its languages (`title.en` is in `title`

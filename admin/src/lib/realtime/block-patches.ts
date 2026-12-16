@@ -110,9 +110,6 @@ export function blockPatches(name: string, base: unknown, mine: unknown): BlockP
   return JSON.stringify(plan).length <= whole * BLOCK_PATCH_LIMITS.maxShare ? plan : null
 }
 
-/** The field a patch or conflict path belongs to (`body[_key=="a"]._key` → `body`). */
-export const fieldOfPath = (path: string) => path.split(/[.[]/)[0]
-
 /**
  * The server takes at most 100 `ifMatch` paths per patch (src/content/field-hash.ts MAX_IF_MATCH); a save keeps its
  * first patch under this many, sending the fields with the most guarded blocks whole when several change a lot.
