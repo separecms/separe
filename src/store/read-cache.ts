@@ -101,6 +101,11 @@ export class ReadCache {
     return value
   }
 
+  /**
+   * A number that changes whenever a tracked table may have changed (the counter that drops the entries). For caches
+   * kept elsewhere that read tracked tables and must not outlive a change, e.g. the two-factor policy answers (TES-853).
+   */
+  changeVersion(): number { return this.#version() }
   /** Drop every entry (tests, or after writes the trackers cannot see). */
   clear() { this.#map.clear() }
   /** Drop one entry (a value this process changed in a column the trackers ignore, e.g. datasets.content_version). */

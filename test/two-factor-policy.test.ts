@@ -381,3 +381,30 @@ test('TES-846: the demo policy starts its grace period again every third of it; 
   assert.equal((app.project(pid).settings as any).twoFactor.demo, undefined)
   assert.equal((await call('PATCH', `/v1/projects/${pid}/two-factor`, { body: { required: false } })).status, 200)
 })
+
+test('TES-853: a role change applies at once (the cached answer does not wait out its 30 seconds)', async () => {
+  const promoted = await h.member('promoted@tf.test', 'viewer')
+  const now = () => requirementFor(app, app.admin.userById(promoted.user.id)!).required
+  // The project: a policy of editors; the viewer's answer is cached, then the role changes through the API.
+  policySince('project', ['editor'], 7, 1)
+  assert.equal(now(), false, 'a viewer is not covered (and the answer is cached)')
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/members/${promoted.user.id}`, { body: { role: 'editor' } })).status, 200)
+  assert.equal(now(), true, 'made editor: covered at once')
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/members/${promoted.user.id}`, { body: { role: 'viewer' } })).status, 200)
+  assert.equal(now(), false, 'back to viewer: free at once')
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/two-factor`, { body: { required: false } })).status, 200)
+  // The organization: a policy of developers.
+  policySince('organization', ['developer'], 7, 1)
+  assert.equal(now(), false)
+  assert.equal((await call('PATCH', `/v1/organizations/${oid}/members/${promoted.user.id}`, { body: { role: 'developer' } })).status, 200)
+  assert.equal(now(), true, 'made developer: covered at once')
+  assert.equal((await call('PATCH', `/v1/organizations/${oid}/two-factor`, { body: { required: false } })).status, 200)
+  // The server: a policy of instance admins.
+  policySince('instance', ['admin'], 7, 1)
+  assert.equal(now(), false)
+  app.admin.updateUser(promoted.user.id, { isInstanceAdmin: true })
+  assert.equal(now(), true, 'made an instance admin: covered at once')
+  app.admin.updateUser(promoted.user.id, { isInstanceAdmin: false })
+  assert.equal(now(), false)
+  assert.equal((await call('PATCH', `/v1/instance/two-factor`, { body: { required: false } })).status, 200)
+})
