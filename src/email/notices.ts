@@ -15,7 +15,7 @@
 // (src/email/notifications.ts), carries an idempotency key and the person's one-click unsubscribe link
 // (src/email/unsubscribe.ts), and never throws: a notice that cannot be sent is logged in the email log (or the server
 // log) and the work that triggered it goes on. A notice with a digest item waits for the person's daily digest when
-// they chose one for its kind (src/email/digest.ts). State that must survive the email log's retention (which streak,
+// they chose one for its kind (src/digest/personal.ts). State that must survive the email log's retention (which streak,
 // release or reminder was mailed) lives in the database: columns of the row it is about, or `notice:*` instance settings
 // claimed with compare-and-set, so several server processes mail once between them.
 import { statfsSync, existsSync } from 'node:fs'
@@ -33,7 +33,8 @@ import { agentCallWaitingEmail, approvalWaitingEmail, publishFailedEmail, tokenE
   certificateExpiringEmail, domainMovedEmail, securityNoticeEmail, type Manage } from './templates.ts'
 import { storageBytes, apiRequestsThisMonth } from '../organizations/usage.ts'
 import { optOut } from './unsubscribe.ts'
-import { holdForDigest, runDigests, nextDigestTime, type DigestItem } from './digest.ts'
+import { holdForDigest, runDigests, type DigestItem } from '../digest/personal.ts'
+import { nextDigestTime } from '../digest/schedule.ts'
 import type { ApprovalRequest } from '../agent/credentials.ts'
 import { callDeciders } from '../agent/tasks.ts' // TES-719
 
@@ -334,7 +335,7 @@ export async function realMeasure(app: App): Promise<Measure> {
 
 /**
  * The hourly `notices` job (tokens, disk, quotas, webhooks, approval reminders, security releases, the site's
- * certificate and address) and the `digests` job every 15 minutes (src/email/digest.ts).
+ * certificate and address) and the `digests` job every 15 minutes (src/digest/personal.ts).
  */
 export function startNotices(app: App, intervalMs = 3600_000): () => void {
   const stopNotices = app.jobs.every('notices', { intervalMs, firstMs: 5 * 60_000, run: async () => runNotices(app, Date.now(), await realMeasure(app)) })

@@ -1,9 +1,14 @@
-// TES-530 (0.77): the daily digest. A person who chose it for a kind (Account › Notifications; DIGEST_KINDS of
+// TES-530 (0.77), TES-819: the personal daily digest, the built-in digest of the digest engine (src/digest/). Its one
+// section is the held notifications; its recipient is the person; its schedule is their hour (./schedule.ts). It is
+// core: it works with the digests module off (a module switch never silences what a person chose).
+//
+// The daily digest. A person who chose it for a kind (Account › Notifications; DIGEST_KINDS of
 // src/email/notifications.ts) gets that kind's notices as items of one email a day instead of one email each.
 //
 //   - holdForDigest(): notifyPerson (src/email/notices.ts) stores the item in `notification_digest`, once per event and
 //     person (dedupe_key), instead of sending it.
-//   - runDigests(): the `digests` job (every 15 minutes, src/email/notices.ts startNotices). For each person with held
+//   - runDigests(): the `digests` job (every 15 minutes, src/email/notices.ts startNotices; it also runs the defined
+//     digests that are due, ./service.ts). For each person with held
 //     items it takes the last digest time that has passed (their hour in their time zone, digestSchedule) and claims
 //     the items held before it with one UPDATE, so of several server processes exactly one sends. The email's
 //     idempotency key is the person and that time: a run that died after sending sends nothing twice.
@@ -15,13 +20,13 @@ import type { App } from '../server/context.ts'
 import type { User } from '../store/types.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { newId, nowIso } from '../lib/ids.ts'
-import { zonedToUtc } from '../lib/time-zone.ts'
-import { digestSchedule, wantsEmail, kindLabel, isNotificationKind } from './notifications.ts'
+import { digestSchedule, wantsEmail, kindLabel, isNotificationKind } from '../email/notifications.ts'
 import { privateTypes } from '../content/visibility.ts'
 import { moduleEnabled } from '../modules.ts' // TES-585
-import { digestEmail } from './templates.ts'
-import { optOut } from './unsubscribe.ts'
-import { isEmail } from './mailer.ts'
+import { digestEmail } from '../email/templates.ts'
+import { optOut } from '../email/unsubscribe.ts'
+import { isEmail } from '../email/mailer.ts'
+import { lastDigestTime } from './schedule.ts'
 
 /** What a held notice shows in the digest. `line` may name a document; `safeLine` does not (for a person who lost access). */
 export interface DigestItem {
@@ -45,53 +50,11 @@ export interface DigestItem {
 const MAX_ITEMS = 40
 const KEEP_SENT_MS = 7 * 864e5
 const STALE_CLAIM_MS = 3600_000
-const DAY = 864e5
 
 /** Hold a notice for the person's next digest (once per key). */
 export function holdForDigest(app: App, userId: string, kind: string, projectId: string | null, key: string, item: DigestItem): void {
   stmt(app.admin.db, 'INSERT INTO notification_digest (id, user_id, kind, project_id, dedupe_key, item, created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING')
     .run(newId('ndg'), userId, kind, projectId, key.slice(0, 300), JSON.stringify(item), nowIso())
-}
-
-/** Wall-clock date and time of an instant in a zone. */
-function local(t: number, tz: string): { year: number; month: number; day: number; hour: number; minute: number } {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]))
-  return { year: Number(p.year), month: Number(p.month), day: Number(p.day), hour: Number(p.hour) % 24, minute: Number(p.minute) }
-}
-
-/**
- * The instant when it is `hour`:00 on a calendar date in `tz`: the first one when the hour happens twice (the clocks
- * go back: one digest a day), and in a gap (the clocks go forward) the instant zonedToUtc moves it to.
- */
-function hourOn(year: number, month: number, day: number, hour: number, tz: string): number {
-  const t = zonedToUtc(year, month, day, hour, 0, 0, 0, tz)
-  const same = (x: number) => { const l = local(x, tz); return l.year === year && l.month === month && l.day === day && l.hour === hour && l.minute === 0 }
-  return Math.min(t, ...[3600e3, 1800e3].map((d) => t - d).filter(same))
-}
-
-/**
- * The last time at or before `now` when it was `hour`:00 in `tz`: the digest's cut-off. Days are stepped back by the
- * calendar date in the zone, never by 24 hours (a day is 23 or 25 hours long when the clocks change).
- */
-export function lastDigestTime(now: number, hour: number, tz: string): number {
-  const today = local(now, tz)
-  for (const back of [0, 1, 2]) {
-    const d = new Date(Date.UTC(today.year, today.month - 1, today.day - back))
-    const t = hourOn(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), hour, tz)
-    if (t <= now) return t
-  }
-  return now - DAY
-}
-
-/** The next digest time after `now` (an approval due before it, with a margin, does not wait for it). */
-export function nextDigestTime(now: number, hour: number, tz: string): number {
-  const today = local(now, tz)
-  for (const ahead of [0, 1, 2]) {
-    const d = new Date(Date.UTC(today.year, today.month - 1, today.day + ahead))
-    const t = hourOn(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), hour, tz)
-    if (t > now) return t
-  }
-  return now + DAY
 }
 
 type Row = { id: string; kind: string; project_id: string | null; item: string; created_at: string }
@@ -145,6 +108,26 @@ export async function runDigests(app: App, now = Date.now()): Promise<number> {
   return sent
 }
 
+/**
+ * TES-819: the `notifications` source, the personal digest's one section: the items of a claimed batch the person may
+ * still read, newest first, each checked again now (see the file header).
+ */
+export function heldNotifications(app: App, user: User, batch: string, now: number): { label: string; text: string; url: string; at: string }[] {
+  const rows = stmt(app.admin.db, 'SELECT id, kind, project_id, item, created_at FROM notification_digest WHERE batch = ? AND sent_at IS NULL ORDER BY created_at DESC, id').all(batch) as Row[]
+  const items: { label: string; text: string; url: string; at: string }[] = []
+  for (const r of rows) {
+    if (!isNotificationKind(r.kind) || !wantsEmail(app, user.id, r.kind)) continue // a kind that no longer exists, or turned off since
+    let item: DigestItem
+    try { item = JSON.parse(r.item) } catch { continue }
+    // TES-556: an item about a document the person may not read never shows its title (safeLine, else a plain line).
+    const check = stillReads(app, user, r.project_id, item, now)
+    if (!check.ok) continue
+    const project = r.project_id ? app.admin.project(r.project_id)?.name : null
+    items.push({ label: `${kindLabel(r.kind)}${project ? ` · ${project}` : ''}`, text: check.named ? item.line : item.safeLine ?? (item.documentId ? 'An update about a document you cannot open now' : item.line), url: item.url, at: r.created_at })
+  }
+  return items
+}
+
 async function digestFor(app: App, userId: string, now: number, at: string): Promise<boolean> {
   const db = app.admin.db
   const user = app.admin.userById(userId)
@@ -158,18 +141,7 @@ async function digestFor(app: App, userId: string, now: number, at: string): Pro
   const batch = `${userId}:${cutoff}`
   const claimed = Number(stmt(db, 'UPDATE notification_digest SET batch = ?, claimed_at = ? WHERE user_id = ? AND batch IS NULL AND created_at < ?').run(batch, at, userId, cutoff).changes)
   if (!claimed) return false
-  const rows = stmt(db, 'SELECT id, kind, project_id, item, created_at FROM notification_digest WHERE batch = ? AND sent_at IS NULL ORDER BY created_at DESC, id').all(batch) as Row[]
-  const items: { label: string; text: string; url: string; at: string }[] = []
-  for (const r of rows) {
-    if (!isNotificationKind(r.kind) || !wantsEmail(app, userId, r.kind)) continue // a kind that no longer exists, or turned off since
-    let item: DigestItem
-    try { item = JSON.parse(r.item) } catch { continue }
-    // TES-556: an item about a document the person may not read never shows its title (safeLine, else a plain line).
-    const check = stillReads(app, user, r.project_id, item, now)
-    if (!check.ok) continue
-    const project = r.project_id ? app.admin.project(r.project_id)?.name : null
-    items.push({ label: `${kindLabel(r.kind)}${project ? ` · ${project}` : ''}`, text: check.named ? item.line : item.safeLine ?? (item.documentId ? 'An update about a document you cannot open now' : item.line), url: item.url, at: r.created_at })
-  }
+  const items = heldNotifications(app, user, batch, now)
   const done = () => stmt(db, 'UPDATE notification_digest SET sent_at = ? WHERE batch = ?').run(at, batch)
   if (!items.length) { done(); return false }
   const shown = items.slice(0, MAX_ITEMS)

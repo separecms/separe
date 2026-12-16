@@ -14,6 +14,7 @@
 import type { EmailMessage } from './mailer.ts'
 import { escapeHtml } from '../lib/text.ts'
 import { utcMinute } from '../lib/time-zone.ts'
+import { changeText, countText, sectionText, textParas, type DigestListItem, type DigestSectionView } from '../digest/blocks.ts'
 
 /** WS-N: project branding for the built-in layout (src/email/settings.ts `branding`). */
 export interface Brand { name?: string | null; logoUrl?: string | null; accentColor?: string | null; footer?: string | null }
@@ -23,7 +24,9 @@ export interface Brand { name?: string | null; logoUrl?: string | null; accentCo
  * linked as "Notification settings". `list`: items with a link each (the daily digest).
  */
 interface Layout { preheader: string; heading: string; paragraphs: string[]; button?: { label: string; url: string }; footer: string; manage?: { label: string; url: string; unsubscribe?: string | null }; brand?: Brand; rows?: { label: string; value: string }[]
-  list?: { label: string; text: string; url: string; action: string }[]; details?: EmailDetail[] }
+  list?: { label: string; text: string; url: string; action: string }[]; details?: EmailDetail[]
+  /** TES-819: digest sections (a heading, then list, counts, rows and text blocks), after `list`. */
+  sections?: DigestSectionView[] }
 
 /**
  * The technical details of an email (2026-12-01): when, who, from where (src/email/details.ts builds them from the
@@ -72,6 +75,49 @@ table{border-collapse:collapse;mso-table-lspace:0;mso-table-rspace:0}
 /** Invisible filler after the preheader, so clients do not pull the heading and body into the inbox preview. */
 const PREVIEW_FILLER = '&#8199;&#65279;&#847; '.repeat(40).trimEnd()
 
+/** TES-530: items that stack a label, a line and a link (the daily digest, a list of a digest section). */
+function listHtml(items: { label?: string; text: string; url?: string | null; action: string }[]): string {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 8px">
+${items.map((i) => { const href = i.url ? safeLink(i.url) : null; return `<tr><td class="sp-rule" style="padding:12px 0;border-top:1px solid #e4e4e7">
+${i.label ? `<div class="sp-muted" style="font-size:13px;line-height:1.4;color:#71717a;${WRAP}">${escapeHtml(i.label)}</div>\n` : ''}<div class="sp-p" style="padding-top:2px;font-size:15px;line-height:1.5;color:#27272a;${WRAP}">${escapeHtml(i.text)}</div>
+${href ? `<div style="padding-top:4px;font-size:14px;line-height:1.5"><a class="sp-link" href="${escapeHtml(href)}" target="_blank" style="color:#52525b;text-decoration:underline;${WRAP}">${escapeHtml(i.action)}</a></div>\n` : ''}</td></tr>` }).join('\n')}
+</table>\n`
+}
+const linkHtml = (url: string, label: string) => { const href = safeLink(url); return href ? `<a class="sp-link" href="${escapeHtml(href)}" target="_blank" style="color:#52525b;text-decoration:underline;${WRAP}">${escapeHtml(label)}</a>` : escapeHtml(label) }
+/**
+ * TES-819: a digest section: its heading, then each block. Counts are cells that wrap (two or three side by side on a
+ * phone, up to six on a desktop); rows stack like the layout's rows; text is the Markdown subset (./digest/blocks.ts).
+ */
+function sectionHtml(s: DigestSectionView): string {
+  const head = s.title ? `<h2 class="sp-h" style="margin:24px 0 8px;font-size:16px;line-height:1.35;font-weight:700;color:#18181b;${WRAP}">${escapeHtml(s.title)}</h2>\n` : ''
+  const blocks = s.blocks.map((b) => {
+    if (b.kind === 'list') return listHtml(b.items.map((i: DigestListItem) => ({ ...i, action: 'Open' }))) + (b.more ? `<p class="sp-muted" style="margin:0 0 12px;font-size:13px;line-height:1.5;color:#71717a">And ${b.more} more.</p>\n` : '')
+    if (b.kind === 'counts') return `<div style="margin:4px 0 12px">${b.counts.map((c) => { const ch = changeText(c.change); return `<div style="display:inline-block;vertical-align:top;min-width:96px;margin:0 20px 8px 0">
+<div class="sp-h" style="font-size:22px;line-height:1.2;font-weight:700;color:#18181b">${escapeHtml(countText(c.value))}</div>
+<div class="sp-muted" style="font-size:13px;line-height:1.4;color:#71717a;${WRAP}">${escapeHtml(c.label)}${ch ? ` · ${escapeHtml(ch)}` : ''}</div>
+</div>` }).join('')}</div>\n`
+    if (b.kind === 'rows') return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 8px">
+${b.rows.map((r) => `<tr><td class="sp-rule" style="padding:8px 0;border-top:1px solid #e4e4e7">
+<div class="sp-muted" style="font-size:13px;line-height:1.4;color:#71717a;${WRAP}">${escapeHtml(r.label)}</div>
+<div class="sp-p" style="padding-top:2px;font-size:15px;line-height:1.5;color:#27272a;${WRAP}">${escapeHtml(r.value)}</div>
+</td></tr>`).join('\n')}
+</table>\n`
+    const paras = textParas(b.markdown)
+    const runs = (p: (typeof paras)[number]) => p.runs.map((r) => (r.url ? linkHtml(r.url, r.text) : r.bold ? `<strong>${escapeHtml(r.text)}</strong>` : escapeHtml(r.text))).join('')
+    let out = '', items: string[] = []
+    const flush = () => { if (items.length) out += `<ul class="sp-p" style="margin:0 0 16px;padding-left:20px;font-size:15px;line-height:1.55;color:#27272a">${items.join('')}</ul>\n`; items = [] }
+    for (const p of paras) {
+      if (p.list) { items.push(`<li style="${WRAP}">${runs(p)}</li>`); continue }
+      flush()
+      out += `<p class="sp-p" style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#27272a;${WRAP}">${runs(p)}</p>\n`
+    }
+    flush()
+    return out
+  }).join('')
+  const more = s.link ? `<p style="margin:0 0 8px;font-size:14px;line-height:1.5">${linkHtml(s.link.url, s.link.label)}</p>\n` : ''
+  return head + blocks + more
+}
+
 function html(l: Layout): string {
   const accent = l.brand?.accentColor && /^#[0-9a-fA-F]{6}$/.test(l.brand.accentColor) ? l.brand.accentColor : '#2B3FD8' // TES-380: Separe cobalt when the project sets no accent
   const name = escapeHtml(l.brand?.name || 'Separe')
@@ -92,12 +138,8 @@ ${l.rows.map((r) => `<tr><td class="sp-rule" style="padding:10px 0;border-top:1p
   const manage = l.manage ? safeLink(l.manage.url) : null
   const unsubscribe = l.manage?.unsubscribe ? safeLink(l.manage.unsubscribe) : null
   // TES-530: the digest's items stack (label, text, link) like the rows: no columns at 320 px.
-  const list = l.list?.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 8px">
-${l.list.map((i) => { const href = safeLink(i.url); return `<tr><td class="sp-rule" style="padding:12px 0;border-top:1px solid #e4e4e7">
-<div class="sp-muted" style="font-size:13px;line-height:1.4;color:#71717a;${WRAP}">${escapeHtml(i.label)}</div>
-<div class="sp-p" style="padding-top:2px;font-size:15px;line-height:1.5;color:#27272a;${WRAP}">${escapeHtml(i.text)}</div>
-${href ? `<div style="padding-top:4px;font-size:14px;line-height:1.5"><a class="sp-link" href="${escapeHtml(href)}" target="_blank" style="color:#52525b;text-decoration:underline;${WRAP}">${escapeHtml(i.action)}</a></div>\n` : ''}</td></tr>` }).join('\n')}
-</table>\n` : ''
+  const list = l.list?.length ? listHtml(l.list) : ''
+  const sections = (l.sections ?? []).map(sectionHtml).join('')
   const footerLinks = manage
     ? unsubscribe
       ? ` <a class="sp-link" href="${escapeHtml(unsubscribe)}" target="_blank" style="color:#52525b;text-decoration:underline">${escapeHtml(l.manage!.label)}</a> · <a class="sp-link" href="${escapeHtml(manage)}" target="_blank" style="color:#52525b;text-decoration:underline">Notification settings</a>`
@@ -139,7 +181,7 @@ ${STYLE}
 ${mark}
 <div style="height:24px;line-height:24px;font-size:1px">&nbsp;</div>
 <h1 class="sp-h" style="margin:0 0 16px;font-size:20px;line-height:1.3;font-weight:700;color:#18181b;${WRAP}">${escapeHtml(l.heading)}</h1>
-${p}${p ? '\n' : ''}${rows}${list}${btn}${details}<p class="sp-muted" style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#71717a;${WRAP}">${escapeHtml(l.footer)}${footerLinks}${l.brand?.footer ? `<br>${escapeHtml(l.brand.footer)}` : ''}</p>
+${p}${p ? '\n' : ''}${rows}${list}${sections}${btn}${details}<p class="sp-muted" style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#71717a;${WRAP}">${escapeHtml(l.footer)}${footerLinks}${l.brand?.footer ? `<br>${escapeHtml(l.brand.footer)}` : ''}</p>
 </td></tr></table>
 </div>
 <!--[if mso]></td></tr></table><![endif]-->
@@ -154,11 +196,12 @@ function text(l: Layout): string {
   const manage = l.manage ? safeLink(l.manage.url) : null
   const unsubscribe = l.manage?.unsubscribe ? safeLink(l.manage.unsubscribe) : null
   const list = (l.list ?? []).flatMap((i) => { const href = safeLink(i.url); return [`${i.label}: ${i.text}`, ...(href ? [`${i.action}: ${href}`] : []), ''] })
+  const sections = (l.sections ?? []).flatMap(sectionText)
   const footer = manage ? (unsubscribe ? [`${l.manage!.label}: ${unsubscribe}`, `Notification settings: ${manage}`] : [`${l.manage!.label}: ${manage}`]) : []
   const det = cleanDetails(l.details)
   const width = Math.max(0, ...det.map((r) => r.label.length + 1))
   const details = det.length ? ['Details', ...det.map((r) => `${`${r.label}:`.padEnd(width)} ${r.value}`), ''] : []
-  return [l.heading, '', ...l.paragraphs.flatMap((p) => [p, '']), ...(l.rows?.length ? [...l.rows.map((r) => `${r.label}: ${r.value}`), ''] : []), ...list,
+  return [l.heading, '', ...l.paragraphs.flatMap((p) => [p, '']), ...(l.rows?.length ? [...l.rows.map((r) => `${r.label}: ${r.value}`), ''] : []), ...list, ...sections,
     ...(l.button && url ? [`${l.button.label}: ${url}`, ''] : []), ...details, '--', l.footer, ...footer, ...(l.brand?.footer ? [l.brand.footer] : []), ''].join('\n')
 }
 /** TES-530: subjects are one line (no header injection), the event first and the place after " · ". */
@@ -688,10 +731,33 @@ export function digestEmail(o: { to: string; server: string; /** shown as it is:
     preheader: o.items.slice(0, 2).map((i) => i.text).join(' · ').slice(0, 120) || n,
     heading: 'Your daily digest',
     paragraphs: [`${n} since ${o.since}, in one email instead of one each.`, ...(o.more ? [`The ${o.more} older one${o.more === 1 ? ' is' : 's are'} not listed here: the Studio shows them all.`] : [])],
-    list: o.items.map((i) => ({ ...i, action: 'Open' })),
+    // TES-819: the held notifications are the personal digest's one section (untitled: the heading says it).
+    sections: [{ title: null, blocks: [{ kind: 'list', items: o.items }] }],
     button: { label: 'Open the Studio', url: o.url },
     footer: 'You receive this because you chose a daily digest in Account › Notifications.',
     ...(o.manage ? { manage: manageOf(o.manage, 'Turn off the digest') } : {}),
+  })
+}
+
+/**
+ * TES-819: a digest an administrator defined (the digests module): its name, the period, then its sections, each
+ * rendered for this recipient. The subject and preheader carry the digest's name, the place and counts only, never a
+ * document title or submission data (the email log shows subjects to every email:read holder). `test`: the subject
+ * starts with [Test] and there is no unsubscribe link (a test goes to the person who asked for it).
+ */
+export function definedDigestEmail(o: { to: string; name: string; place: string; period: string; sections: DigestSectionView[]; updates: number; url: string; brand?: Brand; manage?: Manage; test?: boolean; why: string; details?: EmailDetail[] }): EmailMessage {
+  const shown = o.sections.length
+  const what = o.updates ? `${o.updates} update${o.updates === 1 ? '' : 's'}` : `${shown} section${shown === 1 ? '' : 's'}`
+  return render(o.to, subjectOf(`${o.test ? '[Test] ' : ''}${o.name.slice(0, 80)}: ${what} · ${o.place.slice(0, 80)}`), 'digest', {
+    details: o.details,
+    preheader: `${what} in ${o.place}, ${o.period}.`,
+    heading: o.name,
+    paragraphs: [`${o.place}, ${o.period}.`],
+    sections: o.sections,
+    button: { label: 'Open the Studio', url: o.url },
+    footer: o.test ? 'A test of this digest, rendered with your access. Recipients get the same layout with what they may see.' : o.why,
+    ...(o.manage && !o.test ? { manage: manageOf(o.manage, 'Unsubscribe from this digest') } : {}),
+    brand: o.brand,
   })
 }
 
