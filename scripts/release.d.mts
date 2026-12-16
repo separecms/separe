@@ -12,6 +12,8 @@ export declare function bumpPackageText(text: string, version: string): string
 export declare function release(root: string, version: string, opts?: { date?: string; dryRun?: boolean }): {
   version: string; date: string; section: string; page: { path: string; text: string }; warnings: string[]; files: string[]
   bumped: { path: string; before: string }[]; commands: string[]
+  /** TES-753: this release's entries per module (fragments tagged `Module:`), and the index files it writes. */
+  modules: Record<string, ModuleChangeEntry[]>; indexes: string[]
   plugins: { name: string; title: string; before: string | null; version: string; level: string; section: string; newChangelog: boolean; files: string[]; paths: string[] }[]
 }
 export declare const SDK_VERSION_FILE: string
@@ -52,3 +54,8 @@ export declare function addToReleasesIndex(index: string, version: string, date:
 export declare function absoluteLinks(md: string, version: string): string
 /** 0.84: the upgrade-test reminder printed by a release (null without git or a previous tag). */
 export declare function upgradeReminder(root: string, version: string): string[] | null
+// TES-753: `Module:` tags in fragments.
+export interface ModuleChangeEntry { kind: string; text: string }
+export declare function parseModuleTag(text: string): { found: boolean; names: string[]; unknown: string[]; text: string }
+export declare function moduleTagProblems(fragments: { name: string; text: string }[]): string[]
+export declare function moduleEntries(fragments: { name: string; text: string }[], version: string, fix?: (path: string, anchor: string | undefined) => { path: string; anchor?: string } | null | undefined): Record<string, ModuleChangeEntry[]>

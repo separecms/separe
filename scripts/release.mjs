@@ -20,6 +20,11 @@
 //     released version keeps its manifest version), and the Separe section gets a
 //     "### Plugins" list (`<plugin> <old> → <new>`). scripts/check-plugin-versions.mjs is the gate that asks for them.
 //
+//     TES-753: a fragment in changes/ may name the modules it is about (`Module: forms, knowledge`, names from MODULES
+//     in src/modules.ts; an unknown name stops the release). Their summary bullets become the module's entry for this
+//     release in docs/releases/modules.json, and the release rewrites both indexes, docs/releases/modules.json and
+//     docs/releases/plugins.json (scripts/modules-index.mjs; docs/reference/module-and-plugin-indexes.md).
+//
 //   node scripts/release.mjs --notes 0.2.0
 //     Prints the short CHANGELOG.md section of a version with absolute links, ending with the link to its detailed
 //     notes (the body of the GitHub release).
@@ -27,6 +32,8 @@ import { readFileSync, writeFileSync, readdirSync, existsSync, statSync, mkdirSy
 import { join, resolve, posix } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { markdownHeadings } from '../src/lib/markdown.ts'
+import { MODULES } from '../src/modules.ts'
+import { buildIndexes, MODULES_INDEX, PLUGINS_INDEX } from './modules-index.mjs'
 
 export const SECTIONS = ['Added', 'Changed', 'Removed', 'Fixed', 'Security']
 /** What an operator or a developer does when a release breaks something: the first section of a fragment's body and of the detailed notes. */
@@ -147,7 +154,7 @@ const cap = (s) => s.replace(/^([*_]*)(\p{Ll})/u, (_, mark, c) => mark + c.toUpp
  * not exist (`Deprecated:`), which buildSummary refuses.
  */
 export function parseSummary(text) {
-  const lines = String(text ?? '').replace(/\r\n/g, '\n').split('\n')
+  const lines = parseModuleTag(text).text.split('\n')
   let i = 0
   while (i < lines.length && (!lines[i].trim() || /^#{1,2}\s/.test(lines[i]))) i++
   const head = /^\s*\*{0,2}Summary\s*:\*{0,2}\s*(.*)$/i.exec(lines[i] ?? '')
@@ -175,9 +182,59 @@ export function parseSummary(text) {
   return { found: true, entries, rejected, body }
 }
 
-/** One summary bullet: `#anchor` links point into the version's detailed notes. */
+/** A summary bullet's text: `#anchor` links point into the version's detailed notes. */
+const summaryText = (e, version) => e.text.replace(/\]\(#([^)\s]*)\)/g, `](${RELEASES_DIR}/${version}.md#$1)`)
+/** One summary bullet. */
 function summaryLine(e, version) {
-  return `- ${e.text.replace(/\]\(#([^)\s]*)\)/g, `](${RELEASES_DIR}/${version}.md#$1)`)}`
+  return `- ${summaryText(e, version)}`
+}
+
+// ---------------------------------------------------------------- TES-753: the modules a fragment is about
+
+/** "Module: forms, knowledge" (or "Modules:", bold or not) on a line of its own before the first ### section. */
+const MODULE_TAG = /^\*{0,2}Modules?\s*:\*{0,2}\s*(.*)$/i
+
+/**
+ * A fragment's `Module:` tag: the names it lists (backticks dropped), the ones MODULES does not have, and the text
+ * without the tag line (what parseSummary and parseFragment read). `found` is false without a tag.
+ */
+export function parseModuleTag(text) {
+  const lines = String(text ?? '').replace(/\r\n/g, '\n').split('\n')
+  const end = lines.findIndex((l) => /^###\s/.test(l))
+  const at = lines.findIndex((l, i) => (end < 0 || i < end) && MODULE_TAG.test(l))
+  if (at < 0) return { found: false, names: [], unknown: [], text: lines.join('\n') }
+  const names = [...new Set(MODULE_TAG.exec(lines[at])[1].split(/[,\s]+/).map((n) => n.replace(/`/g, '').trim()).filter(Boolean))]
+  return { found: true, names, unknown: names.filter((n) => !MODULES.includes(n)), text: [...lines.slice(0, at), ...lines.slice(at + 1)].join('\n') }
+}
+
+/** Problems with the `Module:` tags of fragments, one line each (an empty tag, or a name that is not a module). */
+export function moduleTagProblems(fragments) {
+  const out = []
+  for (const f of fragments) {
+    const t = parseModuleTag(f.text)
+    if (!t.found) continue
+    if (!t.names.length) out.push(`${f.name}: "Module:" names no module`)
+    for (const n of t.unknown) out.push(`${f.name}: "${n}" is not a module`)
+  }
+  return out
+}
+
+/** The error a release stops with when a fragment's `Module:` tag is wrong. */
+const moduleTagError = (problems) => new Error(`${problems.join('; ')}. "Module:" lists module names from MODULES in src/modules.ts, separated by commas: ${MODULES.join(', ')}. A plugin is not a module: its fragments go in plugins/<name>/changes/ (CONTRIBUTING.md § Changelog)`)
+
+/**
+ * This release's entries per module: the summary bullets of every fragment tagged with it, with the links of the
+ * short changelog (from the repository root). `{ <module>: [{ kind, text }] }`.
+ */
+export function moduleEntries(fragments, version, fix) {
+  const out = {}
+  for (const f of fragments) {
+    const t = parseModuleTag(f.text)
+    if (!t.names.length) continue
+    const entries = parseSummary(f.text).entries.map((e) => ({ kind: e.kind, text: rebaseLinks(summaryText(e, version), '', '', fix) }))
+    for (const n of t.names) (out[n] ??= []).push(...entries)
+  }
+  return out
 }
 
 /** The last line of each version in CHANGELOG.md. */
@@ -445,6 +502,8 @@ export function planPluginRelease(root, name, date) {
   const manifest = JSON.parse(manifestText)
   if (typeof manifest.version !== 'string' || !SEMVER.test(manifest.version)) throw new Error(`${rel}/manifest.json: "version" must be a semantic version (x.y.z)`)
   const fragments = files.map((f) => ({ name: `${rel}/changes/${f}`, text: readFileSync(join(dir, 'changes', f), 'utf8') }))
+  const tagged = fragments.filter((f) => parseModuleTag(f.text).found).map((f) => f.name)
+  if (tagged.length) throw new Error(`${tagged.join(', ')}: a plugin fragment has no "Module:" tag; the plugin's own CHANGELOG.md is its changelog. Remove the line (CONTRIBUTING.md § Plugin changelogs)`)
   const changelogPath = join(dir, 'CHANGELOG.md')
   const exists = existsSync(changelogPath)
   const changelog = exists ? readFileSync(changelogPath, 'utf8') : pluginChangelogHeader(name, typeof manifest.title === 'string' ? manifest.title : name)
@@ -516,6 +575,8 @@ export function release(root, version, opts = {}) {
   const changelog = readFileSync(changelogPath, 'utf8')
   const files = fragmentFiles(join(root, 'changes'))
   const fragments = files.map((f) => ({ name: f, text: readFileSync(join(root, 'changes', f), 'utf8') }))
+  const tagProblems = moduleTagProblems(fragments)
+  if (tagProblems.length) throw moduleTagError(tagProblems)
   // TES-419: every plugin with fragments is planned first, so a problem in one writes nothing at all.
   const plugins = pluginNames(root).map((n) => planPluginRelease(root, n, date)).filter(Boolean)
   const unreleased = unreleasedEntries(changelog)
@@ -536,6 +597,10 @@ export function release(root, version, opts = {}) {
   const index = addToReleasesIndex(existsSync(join(root, indexPath)) ? readFileSync(join(root, indexPath), 'utf8') : releasesIndexHeader(date), version, date)
   writing.set(pagePath, page).set(indexPath, index).set('CHANGELOG.md', nextChangelog)
   for (const w of plugins.flatMap((p) => p.writes)) writing.set(w.path, w.text)
+  // TES-753: the module and plugin indexes, with this release's module entries and the plugins' new versions.
+  const modules = moduleEntries(fragments, version, fix)
+  const indexes = buildIndexes(root, { version, date, read, release: { version, date, notes: pagePath, modules } })
+  for (const w of indexes) writing.set(w.path, w.text)
   const broken = [
     ...brokenLinks(page, pagePath, read), ...brokenLinks(section, 'CHANGELOG.md', read),
     ...plugins.flatMap((p) => brokenLinks(p.section, `${PLUGINS_DIR}/${p.name}/CHANGELOG.md`, read)),
@@ -562,10 +627,11 @@ export function release(root, version, opts = {}) {
     writeFileSync(join(root, indexPath), index)
     for (const b of bumped) writeFileSync(join(root, b.path), b.text)
     for (const w of plugins.flatMap((p) => p.writes)) writeFileSync(join(root, w.path), w.text)
+    for (const w of indexes) writeFileSync(join(root, w.path), w.text)
   }
   const fragmentPaths = [...files.map((f) => `changes/${f}`), ...plugins.flatMap((p) => p.files)]
   const commands = [
-    `git add CHANGELOG.md ${pagePath} ${indexPath} ${[...bumped.map((b) => b.path), ...plugins.flatMap((p) => p.writes.map((w) => w.path))].join(' ')}`,
+    `git add CHANGELOG.md ${pagePath} ${indexPath} ${[...bumped.map((b) => b.path), ...plugins.flatMap((p) => p.writes.map((w) => w.path)), ...indexes.map((w) => w.path)].join(' ')}`,
     ...(fragmentPaths.length ? [`git rm ${fragmentPaths.join(' ')}`] : []),
     `git commit -m "chore(release): ${version}"`,
     `git tag -a v${version} -m "Separe ${version}"`,
@@ -576,6 +642,7 @@ export function release(root, version, opts = {}) {
   ]
   return {
     version, date, section, page: { path: pagePath, text: page }, warnings, files: fragmentPaths, bumped: bumped.map(({ path, before }) => ({ path, before })), commands,
+    modules, indexes: indexes.map((w) => w.path),
     plugins: plugins.map(({ name, title, before, version: v, level, section: s, newChangelog, files: f, writes }) => ({ name, title, before, version: v, level, section: s, newChangelog, files: f, paths: writes.map((w) => w.path) })),
   }
 }
@@ -630,6 +697,9 @@ function main(argv) {
     process.stdout.write(`--- CHANGELOG.md\n\n${r.section}`)
     process.stdout.write(`\n--- ${r.page.path}\n\n${r.page.text}`)
     for (const p of r.plugins) process.stdout.write(`\n--- plugins/${p.name}/CHANGELOG.md (${p.before ? `${p.before} → ${p.version}, ${p.level}` : `${p.version}, first release`})\n\n${p.section}`)
+    process.stdout.write(`\n--- ${MODULES_INDEX} (this release's module entries) and ${PLUGINS_INDEX}\n\n`)
+    const tagged = Object.entries(r.modules)
+    process.stdout.write(tagged.length ? tagged.map(([n, es]) => `${n}:\n${es.map((e) => `- ${e.kind}: ${e.text}`).join('\n')}`).join('\n') + '\n' : '(no fragment names a module)\n')
     console.log('\n(dry run: nothing written)')
     return 0
   }
@@ -637,6 +707,8 @@ function main(argv) {
   console.log(`${r.page.path}: the detailed notes (listed in ${RELEASES_DIR}/README.md)`)
   for (const b of r.bumped) console.log(`${b.path}: ${b.before} → ${r.version}`)
   for (const p of r.plugins) console.log(`plugins/${p.name}: ${p.before ? `${p.before} → ${p.version} (${p.level})` : `${p.version} (first release${p.newChangelog ? ', new CHANGELOG.md' : ''})`} from ${p.files.length} fragment(s)`)
+  const tagged = Object.keys(r.modules)
+  console.log(`${r.indexes.join(', ')}: the module and plugin indexes${tagged.length ? ` (entries for ${tagged.join(', ')})` : ''}`)
   console.log('/healthz and MCP serverInfo read the version from package.json (src/version.ts).')
   console.log('\nReview the diff, then run:\n')
   for (const c of r.commands) console.log(`  ${c}`)

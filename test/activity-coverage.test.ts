@@ -60,6 +60,8 @@ const RECORDED: [RegExp, string][] = [
   [/^(DELETE \/v1\/projects\/:pid\/preview-links\/:id|POST \/v1\/projects\/:pid\/preview-links\/revoke)$/, "'preview_link.revoked'"],
   [/^PATCH \/v1\/projects\/:pid\/preview-links\/settings$/, "'preview_link.settings_updated'"],
   [/^PUT \/v1\/projects\/:pid\/knowledge$/, "'knowledge.settings_updated'"], // TES-763
+  [/^POST \/v1\/projects\/:pid\/knowledge\/:base\/builds$/, "'knowledge.build_started'"], // TES-763 (M3): in src/knowledge/build.ts
+  [/^POST \/v1\/projects\/:pid\/knowledge\/:base\/builds\/:id\/cancel$/, "'knowledge.build_cancelled'"], // TES-763 (M3)
   [/^POST \/v1\/projects\/:pid\/calendar\/feeds$/, "'calendar.feed_created'"], [/^DELETE \/v1\/calendar\/feeds\/:id$/, "'calendar.feed_revoked'"],
   // The notifications module (src/notifications/service.ts), the same routes at the server, an organization and a project.
   [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels$/, "'notification.channel_created'"], [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels\/:id$/, "'notification.channel_updated'"],

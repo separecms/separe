@@ -793,6 +793,23 @@ Summary:
 
 At release time, `scripts/release.mjs` writes both levels. It stops with a hint, and writes nothing, when a fragment has no summary or a link points at no file or heading ([Release process](#release-process)).
 
+### Module tags
+
+A module has no version of its own, so its changelog is made of the Separe entries that are about it. A fragment about one or more [modules](docs/self-hosting/modules.md) names them on a line of its own, before or after the `Summary:` block:
+
+```markdown
+Module: forms, notifications
+
+Summary:
+- Added: **Submission alerts.** Send new form submissions to a chat.
+```
+
+- Use the names in `MODULES` (`src/modules.ts`), separated by commas. An unknown name stops the release with the list of names.
+- Tag a fragment only when its summary is about the module: every summary bullet goes to every module it names. Split a fragment that mixes a module with other changes, or leave it untagged.
+- A plugin fragment (`plugins/<name>/changes/`) has no tag: the plugin's `CHANGELOG.md` is its changelog. The release stops on one.
+
+At release, the summary bullets of each tagged fragment become the module's entry for that release in `docs/releases/modules.json` ([Module and plugin indexes](docs/reference/module-and-plugin-indexes.md#module-changelogs)). `test/release.test.ts` checks the tags of the fragments in `changes/`.
+
 ### Plugin changelogs
 
 Every plugin in `plugins/<name>/` has its own version and changelog, released with Separe:
@@ -884,6 +901,8 @@ Separe uses [Semantic Versioning](https://semver.org/). Before 1.0, minor versio
    ```
 
    It assembles every `changes/*.md` fragment (and anything already under `## [Unreleased]`) at two levels ([Changelog](#changelog)): the `Summary:` bullets become a new `## [0.2.0] - <date>` section of `CHANGELOG.md`, grouped as Breaking / Added / Changed / Removed / Fixed / Security and ending with a link to the detailed notes; the fragments' bodies become `docs/releases/0.2.0.md`, with the workstream headings and `WS-x` attributions removed and the links rebased, and a row in `docs/releases/README.md`. A fragment without a summary, with a summary bullet of another kind (such as `Deprecated:`), or with a `Breaking:` bullet and no `### Upgrade notes` section stops the release with the fragment's name and the fix. It bumps `version` in `package.json`, `admin/package.json`, both lockfiles and `packages/*/package.json` (and pins the `separe` dependency of `@separecms/server` to the new version) and `SDK_VERSION` in `sdk/internal/version.js` (the SDK's `X-Separe-Client: separe-js/<version>`) and the release badge in `README.md`, then prints the commands to run. It never commits, tags or deletes anything.
+
+   It also rewrites the [module and plugin indexes](docs/reference/module-and-plugin-indexes.md), `docs/releases/modules.json` and `docs/releases/plugins.json` (`scripts/modules-index.mjs`), with this release's entries for the modules its fragments name ([Module tags](#module-tags)) and every plugin's new version and changelog.
 
    It also releases each plugin with fragments in `plugins/<name>/changes/` ([Plugin changelogs](#plugin-changelogs)): a new section in `plugins/<name>/CHANGELOG.md`, the bumped version in its `manifest.json` (and `package.json`), and a `### Plugins` list in the Separe section (`SEO (seo) 1.0.0 → 1.1.0` with a link to the plugin's changelog), so the release notes name every plugin version that changed. The dry run prints each plugin's new section too.
 3. **Review** the diff of `CHANGELOG.md` and `docs/releases/0.2.0.md`; edit wording by hand if needed, then run `node scripts/docs-updated.mjs`. Remove the released items from `internal/TODO.md`.

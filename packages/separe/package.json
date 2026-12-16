@@ -179,6 +179,10 @@
       "types": "./plugins/seo/next.d.ts",
       "default": "./plugins/seo/next.js"
     },
+    "./next/menus": {
+      "types": "./plugins/menus/next.d.ts",
+      "default": "./plugins/menus/next.js"
+    },
     "./package.json": "./package.json"
   },
   "bin": {
@@ -190,6 +194,8 @@
     "plugins/geo/next.d.ts",
     "plugins/seo/next.js",
     "plugins/seo/next.d.ts",
+    "plugins/menus/next.js",
+    "plugins/menus/next.d.ts",
     "skills/"
   ],
   "peerDependencies": {

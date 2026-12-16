@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # MCP: credentials, projects and policies
@@ -193,7 +193,8 @@ Content-Type: application/json
 - drafts agents wrote that wait for review (`draft_review`, id `review:<dataset>:<documentId>`);
 - automation approval steps (`automation_step`, id `step:<taskId>`);
 - single-document schedules that failed (`schedule_failed`, id `schedule:<scheduleId>`);
-- custom agents' held calls and proposals (`ai_call`, `ai_proposal`) and proposed instructions (`ai_instruction`, id `aiinstr:<instructionId>`): what waits in the Studio's **Tasks › AI proposals** ([AI proposals](../../guides/ai-agents.md#ai-proposals)).
+- custom agents' held calls and proposals (`ai_call`, `ai_proposal`) and proposed instructions (`ai_instruction`, id `aiinstr:<instructionId>`): what waits in the Studio's **Tasks › AI proposals** ([AI proposals](../../guides/ai-agents.md#ai-proposals));
+- conflicts and gaps of knowledge builds (`knowledge_issue`, id `kissue:<issueId>`), also in **Tasks › AI proposals** ([Conflicts and gaps](../../guides/knowledge.md#conflicts-and-gaps)). Only a person resolves them: an agent reads them and tells the user.
 
 `decide_task` decides an automation step only when the step sets `allowAgents` (`403 approval_needs_person` otherwise). A decided task answers `409 task_closed`.
 
@@ -301,7 +302,7 @@ Every capability of the HTTP API and the Studio, and how an agent reaches it. "�
 - **Translations** (status, create, copy between languages, sync links): `get_translation_status`, `run_document_actions` (`separe.action.document.translate`), `run_agent_action` (`translate`), `copy_locale_values`, `set_translation_sync`.
 - **Translation workflow** (jobs, review, glossary, provider settings): see [Translation workflow](collaboration.md#translation-workflow). Provider: `update_settings` (`translation`).
 - **Taxonomies** (tree, import and export, merge, move): `list_terms`, `upsert_terms`, `merge_terms`, `move_page`.
-- **Knowledge bases** (the outline, an entry with freshness and citations, search of entries and sources, the bases, passages and file text): `get_knowledge_outline`, `get_knowledge_entry`, `search_knowledge_base`, `get_passages`, `search_documents { passages: true }`, `get_settings` and `update_settings` (`knowledge`).
+- **Knowledge bases** (the outline, an entry with freshness and citations, search of entries and sources, the bases, passages and file text, builds with a dry run and their reports): `get_knowledge_outline`, `get_knowledge_entry`, `search_knowledge_base`, `start_knowledge_build`, `get_knowledge_build`, `get_passages`, `search_documents { passages: true }`, `get_settings` and `update_settings` (`knowledge`).
 - **Knowledge base** (search, page tree, read a page with breadcrumb, children and backlinks, list what links to a page, move pages, sync a translatable tree's structure): `search_documents { knowledge: true }`, `get_page_tree`, `get_document` (`format: "text"`), `get_backlinks`, `move_page`, `sync_page_structure`.
 - **Notion-style pages** (database views of a type: list, save with a dry run, delete, read rows, personal views, "@me" and relative dates): `list_views`, `upsert_view`, `delete_view` (`kind: "documents"`, the default), `query_view`. Pages and their properties: the content tools; `get_document { format: "text" }` reads a page with its icon, cover and properties.
 - **Publishing calendar** (the `calendar` module: the entries of a range with filters and empty days, moving an entry with a dry run, planning a draft): `list_calendar`, `reschedule_calendar_entry`, `create_document` with the type's planning date field. iCal feeds: – (a person makes and revokes them in the Studio's Subscribe dialog).

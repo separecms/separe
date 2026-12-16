@@ -683,7 +683,7 @@ Document types:
  },
  {
   "name": "list_tasks",
-  "description": "The Tasks queue (kind): agent drafts, your tool calls, automation approvals, failed schedules, AI agents' held calls and proposals, proposed instructions. Each: id, kind, status, title, document, canDecide. An \"approval_required\" answer names a task id to check here.",
+  "description": "The Tasks queue (kind): agent drafts, your tool calls, automation approvals, failed schedules, AI agents' held calls and proposals, proposed instructions, knowledge conflicts and gaps. Each: id, kind, status, title, document, canDecide. An \"approval_required\" answer names a task id to check here.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -707,7 +707,8 @@ Document types:
        "schedule_failed",
        "ai_call",
        "ai_proposal",
-       "ai_instruction"
+       "ai_instruction",
+       "knowledge_issue"
       ]
      },
      "description": "Kinds"

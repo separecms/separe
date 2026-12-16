@@ -338,7 +338,7 @@ test('distribution: GET /v1/skills is public and serves Markdown', async () => {
   const body = await res.json() as { version: string; skills: { name: string; url: string; uri: string }[] }
   // The seed loads the built-in plugins (TES-354: the demo's site settings use the SEO plugin's seoSite type), so their
   // skills follow the core ones. TES-555: and Blocks kit, the example plugin of the demo config, which the seed uses.
-  assert.deepEqual(body.skills.map((s) => s.name), [...EXPECTED, 'seo', 'geo', 'og', 'blocks-kit'])
+  assert.deepEqual(body.skills.map((s) => s.name), [...EXPECTED, 'seo', 'geo', 'og', 'menus', 'blocks-kit'])
   assert.equal(body.skills[0].url, `http://cms.test/v1/skills/${EXPECTED[0]}`)
   const one = await http.request('http://cms.test/v1/skills/separe-best-practices')
   assert.equal(one.status, 200)
@@ -464,7 +464,7 @@ const pluginCodes = (plugin: string) => {
 }
 
 test('plugin skills: valid frontmatter, named after the plugin, only tools of core or the plugin, links into docs/', () => {
-  assert.deepEqual(PLUGIN_SKILLS.map((s) => s.name).sort(), ['ai-assets', 'geo', 'og', 'seo', 'seo-insights'])
+  assert.deepEqual(PLUGIN_SKILLS.map((s) => s.name).sort(), ['ai-assets', 'geo', 'menus', 'og', 'seo', 'seo-insights'])
   const problems: string[] = []
   for (const s of PLUGIN_SKILLS) {
     const md = readFileSync(join(s.dir, s.name, 'SKILL.md'), 'utf8')
@@ -501,7 +501,7 @@ test('plugin skills: served at /v1/skills and as MCP resources only where the pl
   await app.plugins.register(['builtin:seo', 'builtin:geo', join(ROOT, 'plugins/ai-assets/index.js')])
   const res = await http.request('http://cms.test/v1/skills')
   const body = await res.json() as { skills: { name: string; plugin?: string }[] }
-  assert.deepEqual(body.skills.filter((s) => s.plugin).map((s) => [s.name, s.plugin]), [['seo', 'seo'], ['geo', 'geo'], ['og', 'og'], ['blocks-kit', 'blocks-kit'], ['ai-assets', 'ai-assets']])
+  assert.deepEqual(body.skills.filter((s) => s.plugin).map((s) => [s.name, s.plugin]), [['seo', 'seo'], ['geo', 'geo'], ['og', 'og'], ['menus', 'menus'], ['blocks-kit', 'blocks-kit'], ['ai-assets', 'ai-assets']])
   assert.deepEqual(body.skills.filter((s) => !s.plugin).map((s) => s.name), EXPECTED) // core skills first, unchanged
   const seo = await (await http.request('http://cms.test/v1/skills/seo')).text()
   assert.match(seo, /^---\nname: seo\n/)
@@ -531,7 +531,7 @@ test('TES-327: separe agents skills adds the skills of the plugins that are on i
   // Plugin skills come in whatever their audience; without names the package's client skills come too.
   assert.equal(await agents(['skills', '--url', 'http://cms.test', '--dir', target, '--json'], (s) => { out += s }), 0)
   const results = JSON.parse(out).skills as { name: string; status: string; plugin?: string }[]
-  assert.deepEqual(results.filter((r) => r.plugin).map((r) => [r.name, r.plugin, r.status]), [['seo', 'seo', 'installed'], ['geo', 'geo', 'installed'], ['og', 'og', 'installed'], ['blocks-kit', 'blocks-kit', 'installed'], ['ai-assets', 'ai-assets', 'installed']])
+  assert.deepEqual(results.filter((r) => r.plugin).map((r) => [r.name, r.plugin, r.status]), [['seo', 'seo', 'installed'], ['geo', 'geo', 'installed'], ['og', 'og', 'installed'], ['menus', 'menus', 'installed'], ['blocks-kit', 'blocks-kit', 'installed'], ['ai-assets', 'ai-assets', 'installed']])
   assert.deepEqual(results.filter((r) => !r.plugin).map((r) => r.name), CLIENT)
   assert.equal(readFileSync(join(target, 'geo', 'SKILL.md'), 'utf8'), await (await http.request('http://cms.test/v1/skills/geo')).text())
   // Names pick plugin skills too; a second run is unchanged; a local edit is kept unless --force.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Error codes: taxonomies, the calendar, corrections, feeds, templates, preview links, document access and knowledge
@@ -134,3 +134,9 @@ The public page answers with HTML, not with these codes ([GET `/preview/:token`]
 - **`404 knowledge_base_not_found`**: no base with this id, or none for the dataset. `GET /v1/projects/:projectId/knowledge` lists them.
 - **`404 knowledge_entry_not_found`**: no entry with this id or path in the base, or one the caller may not read. The outline lists the paths.
 - **`404 passage_not_found`**: the document or file has no passage with this key, usually because its text changed since the citation. Read its passages again without `key`.
+- **`404 knowledge_build_not_found`**: no build with this id in the base. `GET …/knowledge/:base/builds` lists them (MCP `get_knowledge_build` without `build`: the newest).
+- **`409 knowledge_build_running`**: a build of the base is running; `details.build` names it. Wait for it to end, or cancel it.
+- **`409 knowledge_build_finished`**: cancelling a build that has ended. Only a running build can be cancelled.
+- **`409 knowledge_base_invalid`**: the base's dataset is gone. Point the base at a dataset of the project (`PUT …/knowledge`).
+- **`knowledge_build_interrupted`**: not an answer but a build's `error`: the server stopped while the build ran. Start the build again; it continues with what changed.
+- **`400 knowledge_issue_value_required`**: approving a conflict (`kissue:<id>`) without the value to keep. `details.values` lists them; send `input: { "keep": <index> }` or `input: { "value": "…" }`, or reject the task to dismiss it.

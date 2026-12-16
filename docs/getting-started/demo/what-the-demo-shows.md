@@ -70,8 +70,10 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
   - six hand-written entries in a tree: *Writing* with *Voice and tone* and *Numbers, dates and units*, *Images* with *Alt text*, and *Publishing*;
   - core and peripheral entries, each with a summary, critical facts and citations of the handbook passages it states;
   - *Alt text* cites an older revision of its handbook page, so it shows **Source changed**.
+  - **Build**: the demo's first [build](../../guides/knowledge.md#build-the-entries), made with a stand-in model at no cost. It rewrote *Alt text* (its source changed), wrote 26 new topics from the rest of the handbook and left 5 entries unchanged, all in the release *Knowledge build: Editorial knowledge* for review.
+  - **Tasks › AI proposals** has one conflict it found: *Alt text* says at most 125 characters, *Images and media* at most 150. Resolving it saves an instruction the next build follows ([Conflicts and gaps](../../guides/knowledge.md#conflicts-and-gaps)).
 
-  Agents read its outline with `get_knowledge_outline`, and the assistant gets the outline in its prompt.
+  Agents read its outline with `get_knowledge_outline` and the build with `get_knowledge_build`, and the assistant gets the outline in its prompt.
 - **Connected pages:** mentions, links to documents, backlinks and two-way relations ([Connected pages](../../guides/notion-style-pages/connected-pages.md#connected-pages)):
   - **Mentions:** *Onboarding* mentions the page *Meeting notes* and the author *Mira Novak*. The post *Connect an AI agent* mentions the post *Hello world* and the author *Sam Okafor*, and the website links both.
   - **Links to documents:** the pages of the handbook link each other with links to documents, none of them a URL. The guide's *Getting started* links *Your account*, *Your first page* and one block: the heading *Two-factor authentication*.
@@ -334,6 +336,10 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
 - **Sitemap files:** each website serves its own sitemap (**Served from: The website**). The Next.js example answers `/sitemap.xml` with the CMS sitemap of its host, and serves each file at `/sitemap/<n>.xml` with `generateSitemaps` once a sitemap needs more than one ([Where the sitemap is served](../../guides/seo/sitemaps.md#where-the-sitemap-is-served)).
 - **Feeds:** **Settings › Feeds** switches blog posts on, with the full text, plus a feed per topic and per author. Each website serves `/feed.xml`, `/feed.atom` and `/feed.json` (summaries), `/blog/feed.xml` (the full text), `/topics/<slug>/feed.xml` and `/authors/<slug>/feed.xml`. *Separe Journal*'s feeds have their own title ([Feeds](../../guides/feeds.md)).
 - **Custom feeds:** **Settings › Feeds › Custom feeds** has *Blog posts export*: every blog post as JSON and CSV with its URL, published date, authors, categories, tags, image and excerpt. Each website serves `/feeds/posts-export.json` and `/feeds/posts-export.csv` ([Custom feeds](../../guides/custom-feeds.md)).
+- **Menus:** the Menus plugin is on, and **Content › Menus** has three menus ([Menus](../../guides/menus.md)). The website's header and footer come from them:
+  - *Main menu* is the header of *Separe Demo*: *About* with *Team* and *Careers* below it, *Services* with *Book a consultation* and *Metrology*. Drag an item to another level, or move it with Alt and the arrow keys.
+  - *Footer links* is the footer of *Separe Demo*: pages, *Field notebook* without a label of its own (it shows the page's title), and *Separe docs*, an external link that opens in a new tab.
+  - *Journal footer* is the footer of *Separe Journal*. **Menus** in Content shows every site's locations and the menu each one shows.
 - **Share images:** generated cards for posts, pages and topics, with the demo logo ([Share images](../../guides/share-images.md)). Private types, such as the handbook and the forms, never get a **Share image** tab.
 - **GEO:** each site's `llms.txt` has a summary (**AI visibility › llms.txt**) ([AI visibility (GEO)](../../guides/geo.md)).
 

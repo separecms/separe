@@ -24,6 +24,8 @@ export const BUILTIN_PLUGINS: readonly BuiltinPlugin[] = [
   { name: 'geo', module: at('../../plugins/geo/index.js') },
   // 0.44 (TES-414): Share images, off in every project until turned on (manifest defaultEnabled: false).
   { name: 'og', module: at('../../plugins/og/index.js') },
+  // TES-727: navigation menus, off in every project until turned on (manifest defaultEnabled: false).
+  { name: 'menus', module: at('../../plugins/menus/index.js') },
 ]
 
 /** The folder of the plugins that ship with the server (`plugins/` in the Separe checkout or package). */

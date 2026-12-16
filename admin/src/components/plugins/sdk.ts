@@ -40,6 +40,7 @@ import { Progress } from '@/components/ui/progress' // 0.30
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet' // 0.32
 import { DataTable, Pagination, useTableState, pageRows } from '@/components/app/data-table' // 0.32
 import { TypeTreeList, useStructureTypes } from '@/components/structure/TypeTreeList'
+import { SortableTree } from '@/components/tree/SortableTree' // TES-727: nested items dragged between levels
 import { SettingsChoices, SettingsFontPicker } from './settings-widgets' // 2026-11-17: the settings form's pickers
 import { ScopeChoice } from '@/components/media/dialogs' // TES-547
 import { Code, CodeBlock, CopyButton, EmptyState, ErrorState, Kbd, PageHeader, StatusBadge } from '@/components/app/common'
@@ -153,6 +154,8 @@ export const studio = {
   authorsOf, authorshipField,
   // TES-817: the dashboard's figures (admin/src/components/dashboard/stats.tsx), for plugin widgets
   StatTile, StatGrid, ChangeBadge, Sparkline, BarList,
+  // TES-727: a tree of nested items with drag between levels and keyboard moves (admin/src/components/tree/SortableTree.tsx)
+  SortableTree,
 }
 
 declare global {

@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Modules
 
 Turn parts of Separe on and off for the instance, an organization or a project.
 
-Modules ship with the server and follow its version. Nothing is installed: you switch them on or off. The core that every website needs has no switch: content, schema, media, releases, webhooks, users and agents, [email](email.md) with every provider, [visual editing](../guides/visual-editing.md) and [server backups](server-backups.md).
+Modules ship with the server and follow its version. Nothing is installed: you switch them on or off. Each release lists the modules and the changes to each in `docs/releases/modules.json` ([Module and plugin indexes](../reference/module-and-plugin-indexes.md)). The core that every website needs has no switch: content, schema, media, releases, webhooks, users and agents, [email](email.md) with every provider, [visual editing](../guides/visual-editing.md) and [server backups](server-backups.md).
 
 **Modules or plugins?** Plugins are extensions with their own versions, settings and changelogs, such as SEO, Share images, GEO (AI visibility), SEO insights and AI Assets. You install and switch them in **Server admin › Modules & plugins**. Read [Plugins](../extending/plugins.md#2-turn-it-on-for-the-instance).
 
@@ -313,15 +313,16 @@ When off: Separe records what it records without the module. Submissions keep th
 
 Compiled knowledge for agents: one clean entry per topic, an outline agents read first, and exact answers by words and GROQ. See [Knowledge bases](../guides/knowledge.md). It adds:
 
-- the **Knowledge** screen (under **Work**): the outline of each base as a tree, the badge **Source changed**, **New entry**, and the bases (name, purpose, dataset, sources) for admins;
+- the **Knowledge** screen (under **Work**): the outline of each base as a tree, the badge **Source changed**, **New entry**, the **Build** card (preview, start, cancel, the report), and the bases (name, purpose, dataset, sources) for admins;
+- builds: an AI run of the `actions` agent writes the entries into a release, and conflicts and gaps between sources wait in **Tasks** (kind `knowledge_issue`);
 - the built-in document type `knowledgeEntry` (private, a page tree) in a project with at least one base;
 - the outline of the dataset's base in the prompt of the assistant and of custom agents;
 - the routes `/v1/projects/:projectId/knowledge`;
-- the MCP tools `get_knowledge_outline`, `get_knowledge_entry` and `search_knowledge_base`, and the settings section `knowledge`.
+- the MCP tools `get_knowledge_outline`, `get_knowledge_entry`, `search_knowledge_base`, `start_knowledge_build` and `get_knowledge_build`, and the settings section `knowledge`.
 
-It is off by default because it adds a type to the schema and text to agent prompts.
+It is off by default because it adds a type to the schema and text to agent prompts, and its builds spend on AI.
 
-When off: passages, file text and search keep working. The entry type leaves the schema (its documents are kept), the Knowledge screen, routes (`404 module_disabled`) and tools are hidden, and no outline goes into a prompt. The knowledge base settings are kept.
+When off: passages, file text and search keep working. The entry type leaves the schema (its documents are kept), the Knowledge screen, routes (`404 module_disabled`), tools and knowledge issues in Tasks are hidden, and no outline goes into a prompt. The knowledge base settings, builds and issues are kept.
 
 ### Not modules
 
