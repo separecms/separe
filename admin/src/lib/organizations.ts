@@ -3,7 +3,7 @@
 // Server admin › Organizations share, who may see what, and the friendly texts for quota and suspension errors.
 // A server without organizations answers 404 on GET /v1/organizations: the Studio then hides every organization UI.
 import { useQuery } from '@tanstack/react-query'
-import { Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, Settings2, ShieldCheck, Sparkles, Users, type LucideIcon, BellRing } from 'lucide-react'
+import { Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, Settings2, ShieldCheck, Sparkles, Users, type LucideIcon, BellRing, Newspaper } from 'lucide-react'
 import { api, ApiError } from './api'
 import { useAuth } from './auth'
 import { storage } from './hooks'
@@ -246,8 +246,8 @@ export function orgAccess(role: OrgRole | null | undefined, superadmin: boolean)
 /** May the person create projects in the organization (and move projects into it)? */
 export const canCreateIn = (o: Pick<OrgSummary, 'role' | 'suspended'>, superadmin: boolean) => !o.suspended && orgAccess(o.role, superadmin).developer
 
-export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details' | 'notifications'
-export interface OrgSection { id: OrgSectionId; label: string; icon: LucideIcon; hint: string; group: 'Organization' | 'Access' | 'Resources'; allowed: (a: OrgAccess) => boolean; /** TES-823: shown only while this module is on for the organization. */ module?: 'client_details' | 'notifications' }
+export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details' | 'notifications' | 'digests'
+export interface OrgSection { id: OrgSectionId; label: string; icon: LucideIcon; hint: string; group: 'Organization' | 'Access' | 'Resources'; allowed: (a: OrgAccess) => boolean; /** TES-823: shown only while this module is on for the organization. */ module?: 'client_details' | 'notifications' | 'digests' }
 /**
  * Organization settings (/organizations/:oid/settings/<section>). Administrators see everything; developers see
  * General (read-only), Projects and Usage; members see Projects (the ones they can open) and Usage.
@@ -272,6 +272,8 @@ export const ORG_SECTIONS: OrgSection[] = [
   { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', allowed: (a) => a.admin }, // TES-838: shown while the module is off too (the IP policy)
   // The notifications module: the organization's channels and rules (while the module is on for it).
   { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'Resources', hint: 'Send chosen activity of the organization and its projects to a team chat, email addresses or phones', allowed: (a) => a.admin, module: 'notifications' },
+  // TES-819: the digests module: the organization's scheduled emails (while the module is on for it).
+  { id: 'digests', label: 'Digests', icon: Newspaper, group: 'Resources', hint: 'Scheduled emails about the organization: projects that need attention, usage and activity', allowed: (a) => a.admin, module: 'digests' },
   // TES-551 (W-G2): instructions for every project of the organization (everyone who sees it reads them; administrators write).
   { id: 'ai', label: 'AI', icon: Sparkles, group: 'Resources', hint: 'Instructions, personas and agents of the organization\'s projects: their voice, binding policy and the agents\' kill switch', allowed: () => true },
 ]

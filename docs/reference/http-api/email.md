@@ -1,15 +1,16 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-16
 ---
 
 # HTTP API: email
 
-The email transport, the email log, notifications and unsubscribe links.
+The email transport, the email log, notifications, digests and unsubscribe links.
 Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../http-api.md) page.
 
 **On this page**
 
 - [Email](#email)
+- [Digests](#digests)
 
 ## Email
 
@@ -40,7 +41,7 @@ Every message goes to at most 50 recipients. Sends with more (an automation, a p
 | POST | `/v1/instance/email/test` | S | instance admin | `{ to? }` (default: you) sends a test email through the server's transport → `200 { ok, message, transcript, error, steps }`, as at the other levels: `ok` and `error` (`{ code, message, hint }`) say how the send went. Logged as source `test`. |
 | POST | `/v1/instance/email/domain-check` | S | instance admin | The domain check for the server's sender (Server admin › Email). |
 
-- **POST `/v1/email/unsubscribe/:token`**: No session or CSRF token: the signed link is the authority. → `{ unsubscribed: true, kind, kinds }` (an HTML page for `Accept: text/html`). `404 invalid_unsubscribe_link`; `429 rate_limited` after 30 links that do not work in a minute from one address (per server process; a valid link always works). Recorded as `user.unsubscribed`.
+- **POST `/v1/email/unsubscribe/:token`**: No session or CSRF token: the signed link is the authority. → `{ unsubscribed: true, kind, kinds }` (an HTML page for `Accept: text/html`). `404 invalid_unsubscribe_link`; `429 rate_limited` after 30 links that do not work in a minute from one address (per server process; a valid link always works). Recorded as `user.unsubscribed`. A link of a [defined digest](#digests) (kind `digest:<id>`) unsubscribes the person from that digest only: `kinds` is `["digest:<id>"]` (empty when they already were), recorded as `digest.unsubscribed`, and only the person can subscribe again.
 
 - **GET `/v1/projects/:projectId/email`**:
 
@@ -302,3 +303,47 @@ Precedence: a project's own provider, then the organization's transport, then th
   - Errors: `422 invalid_email_settings`, `422 email_transport_invalid`, `422 email_host_blocked`, `422 invalid_email` (`testTo`), `400 secret_key_missing`, `409 organization_email_locked`, `423 organization_suspended` and `429 rate_limited` (10 test emails per organization in 10 minutes).
   - Audited as `organization.email_updated` (credential names only) and `email.test_sent`.
 - **DELETE `/v1/organizations/:oid/email`**: → the `GET` view. Allowed while organization transports are locked. Audited as `organization.email_reset`.
+
+## Digests
+
+The [digests module](../../guides/digests.md) (`digests`): digests a project admin or an organization administrator defines, sent on a schedule to each recipient with their own access. The same routes under a project (`/v1/projects/:projectId`, permission `admin`) and an organization (`/v1/organizations/:oid`, administrators; a credential limited to some projects reads only). While the module is off, a project's routes answer `404 module_disabled`, and so do an organization's.
+
+| Method | Path | Auth | Permission | Description |
+|---|---|---|---|---|
+| GET | `…/digest-sources` | S, T | `admin` | The sections a digest can have: `{ sources: [{ id, title, description, category, settingsSchema, repeatable, visibleToYou }] }`. |
+| GET | `…/digests` | S, T | `admin` | `{ canManage, digests }`, each with `scheduleLabel`, `nextRunAt` and `lastRun`. |
+| POST | `…/digests` | S, T | `admin` | Create a digest → `201 { digest, nextRuns }`. `dryRun` saves nothing and answers `{ dryRun, digest, nextRuns, preview }`. |
+| POST | `…/digests/preview` | S, T | `admin` | `{ definition, as? }`: preview a definition that is not saved. |
+| GET | `…/digests/:id` | S, T | `admin` | `{ digest }`. |
+| PATCH | `…/digests/:id` | S, T | `admin` | Change it; absent fields keep their value. `dryRun` as on create. |
+| DELETE | `…/digests/:id` | S, T | `admin` | Delete it with its history and subscriptions. |
+| POST | `…/digests/:id/preview` | S, T | `admin` | `{ as? }`: the email as you get it now, or as one recipient (recorded as `digest.previewed`). |
+| POST | `…/digests/:id/test` | S, T | `admin` | Send your own copy to you, marked `[Test]` → `{ sent, to, messageId, status, sections }`. |
+| POST | `…/digests/:id/send` | S, T | `admin` | Send it now to every recipient → `{ run, deliveries }`. `dryRun` → `{ dryRun, recipients, wouldSend }`. |
+| GET | `…/digests/:id/runs` | S, T | `admin` | The history, newest first (`?page=`, `?pageSize=` up to 100): `{ runs: [{ …, deliveries }], total }`. |
+| GET | `/v1/auth/digests` | S, T | signed in | The digests you get or may subscribe to: `{ digests: [{ id, name, level, mode, place, schedule, receives, state }] }`. |
+| PUT | `/v1/auth/digests/:id/subscription` | S, T | signed in | `{ subscribed }`: your own choice. Recorded as `digest.subscribed` or `digest.unsubscribed`. |
+
+- **The body of a digest**:
+
+  ```json
+  {
+    "name": "Weekly editorial digest",
+    "description": "What the team edited and what waits",
+    "dataset": "production",
+    "sections": [{ "source": "recently-edited", "title": "Edited this week", "settings": { "limit": 8 } }, { "source": "tasks" }],
+    "recipients": { "mode": "assigned", "people": ["usr_…"], "roles": ["editor"] },
+    "schedule": { "preset": "weekly", "weekday": 1, "hour": 8, "timeZone": "Europe/Bratislava", "quietWeekdays": [] },
+    "skipWhenEmpty": true,
+    "enabled": true
+  }
+  ```
+
+  - `sections`: up to 12, each `{ source, title?, settings?, key? }`; `source` is a source id and `settings` follow its `settingsSchema`.
+  - `recipients.mode`: `assigned` (the people and roles named) or `subscribe` (members opt in; `roles` limit who may). Project roles are built-in roles or custom roles by id or name; organization roles are `administrator`, `developer` and `member`. People must be members.
+  - `schedule.preset`: `daily`, `weekly` (`weekday` 0 Sunday to 6 Saturday), `monthly` (`monthDay` 1 to 28) or `custom` (`cron`, at most four runs a day). `timeZone` defaults to the project's.
+  - `dataset`: project digests only; the project's default when left out.
+- **Preview** (`preview` of a dry run, and the preview routes): `{ subject, html, text, markdown, period: { from, to }, as, sections: [{ key, source, title, outcome }], empty, wouldSend, recipients: [{ id, name, email, state }] }`. `outcome` is `shown`, `empty`, `hidden` (the person could not see the widget), `unavailable` or `error`. `state` is `ok`, `opted_out` or `unreachable`.
+- **A run**: `{ id, kind: "scheduled" | "manual", cutoff, startedAt, finishedAt, recipients, sent, skipped, failed }`; each delivery has `userId`, `periodFrom`, `periodTo`, `status` (`sent`, `skipped_empty`, `opted_out`, `unreachable`, `failed`), `emailMessageId` and `error`. Runs are kept 90 days.
+- **Recorded** as `digest.created`, `digest.updated`, `digest.deleted`, `digest.test_sent` and `digest.sent`.
+- **Errors**: `400 digest_section_invalid`, `400 digest_source_unknown`, `400 digest_recipient_not_member`, `400 digest_schedule_invalid`, `422 invalid_timezone`, `400`/`409 digest_limit_reached`, `404 digest_not_found`, `409 conflict` (a send of a digest that is off). See [digest error codes](error-codes/operations.md#digest-error-codes).

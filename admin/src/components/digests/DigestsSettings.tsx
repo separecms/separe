@@ -1,0 +1,473 @@
+// TES-819: the digests module (src/digest/) in the Studio: one page for a project (Settings › Digests) and an
+// organization (Organization settings › Digests). A digest is a name, sections (the dashboard widgets that can tell
+// what happened in a period, with their settings form), recipients and a schedule. The editor shows the email live as
+// the person editing gets it, the next runs, a preview as any recipient, a test to yourself and the history of runs.
+// Agents use the digest tools (list_digests, upsert_digest with dryRun as the preview, send_digest, …) on the same routes.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, Loader2, MoreHorizontal, Newspaper, Pencil, Plus, Power, Send, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { api } from '@/lib/api'
+import { toastError } from '@/lib/toast'
+import { cn } from '@/lib/utils'
+import { fullDate } from '@/lib/time'
+import { timeZones } from '@/lib/releases'
+import { savedViewsApi } from '@/lib/saved-views'
+import type { DocumentView } from '@/lib/types'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Badge } from '@/components/ui/badge'
+import { Switch } from '@/components/ui/switch'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { PageHeader, EmptyState } from '@/components/app/layout'
+import { PageTabs } from '@/components/app/PageTabs'
+import { ActionError, ErrorState } from '@/components/app/StateScreen'
+import { DataTable, type Column } from '@/components/app/data-table'
+import { StatusChip, type StatusInfo } from '@/components/app/ToneBadge'
+import { TimeAgo } from '@/components/app/TimeAgo'
+import { confirmDialog } from '@/components/app/confirm'
+import { RolesPeoplePicker, type RolesPeopleSource } from '@/components/app/scope-pickers'
+import { WidgetSettingsForm, type JsonSchema } from '@/components/dashboard/WidgetSettingsForm'
+import { Preview as EmailPreview } from '@/screens/email/EmailLog'
+
+// ----------------------------------------------------------------------------------------------------- the API's shapes
+export type DigestLevel = 'project' | 'organization'
+type Preset = 'daily' | 'weekly' | 'monthly' | 'custom'
+interface Schedule { preset: Preset; hour: number; weekday: number; monthDay: number; cron: string; timeZone: string; quietWeekdays: number[] }
+interface Section { key?: string; source: string; title: string | null; settings: Record<string, unknown> }
+interface Recipients { mode: 'assigned' | 'subscribe'; people: string[]; roles: string[] }
+interface Run { id: string; kind: 'scheduled' | 'manual'; startedAt: string; finishedAt: string | null; recipients: number; sent: number; skipped: number; failed: number }
+interface Digest {
+  id: string; name: string; description: string | null; enabled: boolean; dataset: string | null; sections: Section[]; recipients: Recipients; schedule: Schedule
+  scheduleLabel: string; skipWhenEmpty: boolean; nextRunAt: string | null; lastRun: Run | null
+}
+interface Source { id: string; title: string; description: string; category: string; settingsSchema: JsonSchema | null; repeatable: boolean; visibleToYou: boolean }
+type Outcome = 'shown' | 'empty' | 'hidden' | 'unavailable' | 'error'
+interface PreviewOut {
+  subject: string; html: string; markdown: string; period: { from: string; to: string }; as: { id: string; name: string | null; email: string } | null
+  sections: { key: string; source: string; title: string; outcome: Outcome; error?: string }[]; empty: boolean; wouldSend: boolean
+  recipients: { id: string; name: string | null; email: string; state: 'ok' | 'opted_out' | 'unreachable' }[]
+}
+interface Delivery { id: string; userId: string; status: 'sent' | 'skipped_empty' | 'opted_out' | 'unreachable' | 'failed'; error: string | null; periodFrom: string | null; periodTo: string; user: { name: string | null; email: string } | null }
+
+const DIGEST_STATUS: Record<string, StatusInfo> = { on: { label: 'On', tone: 'ok' }, off: { label: 'Off', tone: 'muted' } }
+const DELIVERY_STATUS: Record<string, StatusInfo> = { sent: { label: 'Sent', tone: 'ok' }, skipped_empty: { label: 'Nothing new', tone: 'muted' }, opted_out: { label: 'Unsubscribed', tone: 'muted' }, unreachable: { label: 'No address', tone: 'warn' }, failed: { label: 'Failed', tone: 'bad' } }
+const OUTCOME: Record<Outcome, StatusInfo> = { shown: { label: 'Shown', tone: 'ok' }, empty: { label: 'Nothing new', tone: 'muted' }, hidden: { label: 'Not visible', tone: 'warn' }, unavailable: { label: 'Unavailable', tone: 'warn' }, error: { label: 'Failed', tone: 'bad' } }
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const ORG_ROLES = [{ id: 'administrator', label: 'Administrator' }, { id: 'developer', label: 'Developer' }, { id: 'member', label: 'Member' }]
+const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`
+const recipientsLabel = (r: Recipients) => (r.mode === 'subscribe'
+  ? `Members who subscribe${r.roles.length ? ` (${r.roles.join(', ')})` : ''}`
+  : [r.roles.length ? r.roles.join(', ') : '', r.people.length ? `${r.people.length} ${r.people.length === 1 ? 'person' : 'people'}` : ''].filter(Boolean).join(' · ') || 'Nobody yet')
+
+export interface DigestsSettingsProps {
+  /** The level's API prefix: /v1/organizations/<id>, /v1/projects/<id>. */
+  base: string
+  level: DigestLevel
+  description: ReactNode
+  /** The digest open in the editor (the page's sub path), and the page's own path to change it. */
+  openId?: string
+  pagePath: string
+  /** Project digests: the project and its dataset (saved views for the View and Query sections). */
+  project?: { id: string; dataset: string }
+  /** Organization digests: its members for the people picker. */
+  members?: RolesPeopleSource['people']
+}
+
+export function DigestsSettings({ base, level, description, openId, pagePath, project, members }: DigestsSettingsProps) {
+  const navigate = useNavigate()
+  const [creating, setCreating] = useState(false)
+  const q = useQuery({ queryKey: ['digests', base], queryFn: () => api<{ canManage: boolean; digests: Digest[] }>(`${base}/digests`) })
+  const sources = useQuery({ queryKey: ['digests', base, 'sources'], queryFn: () => api<{ sources: Source[] }>(`${base}/digest-sources`).then((r) => r.sources), staleTime: 300_000 })
+  const canManage = q.data?.canManage ?? false
+  const refresh = useRefresh(base)
+  const open = (id: string | null) => navigate(id ? `${pagePath}/${encodeURIComponent(id)}` : pagePath)
+  const editing = creating ? 'new' : openId ? q.data?.digests.find((d) => d.id === openId) ?? null : null
+
+  const toggle = async (d: Digest) => {
+    try { await api(`${base}/digests/${d.id}`, { method: 'PATCH', body: { enabled: !d.enabled } }); toast.success(d.enabled ? 'Digest off' : 'Digest on', { description: d.name }); refresh() } catch (e) { toastError(e) }
+  }
+  const remove = async (d: Digest) => {
+    if (!(await confirmDialog({ title: `Delete the digest “${d.name}”?`, description: 'Its history and its subscriptions go with it. Turn it off instead to keep it for later.', confirmLabel: 'Delete digest', destructive: true }))) return
+    try { await api(`${base}/digests/${d.id}`, { method: 'DELETE' }); toast.success('Digest deleted', { description: d.name }); refresh() } catch (e) { toastError(e) }
+  }
+  const columns: Column<Digest>[] = [
+    { id: 'name', header: 'Name', primary: true, cell: (d) => <span className="min-w-0"><span className="block font-medium">{d.name}</span>{d.description && <span className="block truncate text-xs text-muted-foreground">{d.description}</span>}</span> },
+    { id: 'when', header: 'Schedule', cell: (d) => <span className="text-sm">{d.scheduleLabel}</span> },
+    { id: 'to', header: 'Recipients', showFrom: 'md', cell: (d) => <span className="text-sm">{recipientsLabel(d.recipients)}</span> },
+    { id: 'status', header: 'Status', cell: (d) => <StatusChip status={d.enabled ? 'on' : 'off'} map={DIGEST_STATUS} /> },
+    { id: 'last', header: 'Last sent', showFrom: 'md', className: 'whitespace-nowrap text-muted-foreground', cell: (d) => (d.lastRun ? <span title={`${d.lastRun.sent} sent, ${d.lastRun.skipped} skipped${d.lastRun.failed ? `, ${d.lastRun.failed} failed` : ''}`}><TimeAgo date={d.lastRun.startedAt} /> · {d.lastRun.sent} sent</span> : 'Never') },
+    { id: 'menu', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (d) => canManage && (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${d.name}`} onClick={(e) => e.stopPropagation()}><MoreHorizontal /></Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+          <DropdownMenuItem onSelect={() => open(d.id)}><Pencil />Edit</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void toggle(d)}><Power />{d.enabled ? 'Turn off' : 'Turn on'}</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={() => void remove(d)}><Trash2 />Delete</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) },
+  ]
+  return (
+    <div className="space-y-6" data-testid="digests-settings" data-level={level}>
+      <PageHeader title="Digests" description={description}
+        actions={canManage && (q.data?.digests.length ?? 0) > 0 ? <Button onClick={() => setCreating(true)} data-testid="digests-new"><Plus />New digest</Button> : null} />
+      <DataTable label="Digests" columns={columns} rows={q.data?.digests} rowKey={(d) => d.id} loading={q.isLoading} error={q.error} onRetry={() => q.refetch()} maxHeight={null}
+        onRowClick={canManage ? (d) => open(d.id) : undefined} rowLabel={(d) => `Edit the digest ${d.name}`} rowProps={(d) => ({ 'data-digest': d.id })} itemLabel="digests" hidePager testId="digests-list"
+        empty={<EmptyState icon={Newspaper} title="No digests yet" variant="card" action={canManage ? <Button onClick={() => setCreating(true)} data-testid="digests-new-empty"><Plus />New digest</Button> : undefined}>
+          A digest is one email on a schedule with what happened: recent edits, tasks, submissions, activity, project health. Each recipient sees only what they may read.</EmptyState>} />
+      {openId && q.isSuccess && !editing && <EmptyState icon={Newspaper} title="This digest does not exist" variant="card" action={<Button variant="outline" onClick={() => open(null)}>Back to Digests</Button>}>It may have been deleted.</EmptyState>}
+      {editing && (
+        <DigestSheet key={editing === 'new' ? 'new' : editing.id} base={base} level={level} digest={editing === 'new' ? null : editing} sources={sources} canManage={canManage} project={project} members={members}
+          onClose={() => { setCreating(false); if (openId) open(null) }} onSaved={(id) => { refresh(); if (creating) { setCreating(false); open(id) } }} />
+      )}
+    </div>
+  )
+}
+
+const useRefresh = (base: string) => {
+  const qc = useQueryClient()
+  return () => qc.invalidateQueries({ queryKey: ['digests', base] })
+}
+
+// ------------------------------------------------------------------------------------------------------------ the editor
+const NEW_SCHEDULE = (): Schedule => ({ preset: 'weekly', hour: 8, weekday: 1, monthDay: 1, cron: '0 8 * * 1', timeZone: '', quietWeekdays: [] })
+
+function DigestSheet({ base, level, digest, sources, canManage, project, members, onClose, onSaved }: {
+  base: string; level: DigestLevel; digest: Digest | null; sources: ReturnType<typeof useQuery<Source[]>>; canManage: boolean
+  project?: DigestsSettingsProps['project']; members?: DigestsSettingsProps['members']; onClose: () => void; onSaved: (id: string) => void
+}) {
+  const [tab, setTab] = useState<'edit' | 'history'>('edit')
+  const [name, setName] = useState(digest?.name ?? '')
+  const [about, setAbout] = useState(digest?.description ?? '')
+  const [enabled, setEnabled] = useState(digest?.enabled ?? true)
+  const [sections, setSections] = useState<Section[]>(digest?.sections ?? [])
+  const [recipients, setRecipients] = useState<Recipients>(digest?.recipients ?? { mode: 'assigned', people: [], roles: level === 'project' ? ['editor'] : ['administrator'] })
+  const [schedule, setSchedule] = useState<Schedule>(digest?.schedule ?? NEW_SCHEDULE())
+  const [skipEmpty, setSkipEmpty] = useState(digest?.skipWhenEmpty ?? true)
+  const [busy, setBusy] = useState<'save' | 'test' | 'send' | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const body = useMemo(() => ({
+    name: name.trim() || 'Untitled digest', description: about.trim() || null, enabled, skipWhenEmpty: skipEmpty,
+    sections: sections.map((s) => ({ ...(s.key ? { key: s.key } : {}), source: s.source, ...(s.title?.trim() ? { title: s.title.trim() } : {}), settings: s.settings })),
+    recipients: recipients.mode === 'subscribe' ? { mode: 'subscribe', roles: recipients.roles } : recipients,
+    schedule: { preset: schedule.preset, hour: schedule.hour, weekday: schedule.weekday, monthDay: schedule.monthDay, quietWeekdays: schedule.quietWeekdays,
+      ...(schedule.timeZone ? { timeZone: schedule.timeZone } : {}), ...(schedule.preset === 'custom' ? { cron: schedule.cron } : {}) },
+  }), [name, about, enabled, skipEmpty, sections, recipients, schedule])
+  const live = useLivePreview(base, digest?.id ?? null, body)
+  const save = async () => {
+    setBusy('save'); setError(null)
+    try {
+      const r = await api<{ digest: Digest }>(digest ? `${base}/digests/${digest.id}` : `${base}/digests`, { method: digest ? 'PATCH' : 'POST', body: { ...body, name: name.trim() } })
+      toast.success(digest ? 'Digest saved' : 'Digest created', { description: r.digest.scheduleLabel })
+      onSaved(r.digest.id)
+      if (digest) onClose()
+    } catch (e) { setError(e) } finally { setBusy(null) }
+  }
+  const test = async () => {
+    if (!digest) return
+    setBusy('test')
+    try { const r = await api<{ to: string }>(`${base}/digests/${digest.id}/test`, { method: 'POST', body: {} }); toast.success('Test sent', { description: `To ${r.to}, with what you may see.` }) } catch (e) { toastError(e) } finally { setBusy(null) }
+  }
+  const sendNow = async () => {
+    if (!digest) return
+    setBusy('send')
+    try {
+      const dry = await api<{ wouldSend: number; recipients: { outcome: string }[] }>(`${base}/digests/${digest.id}/send`, { method: 'POST', body: { dryRun: true } })
+      const ok = await confirmDialog({ title: `Send “${digest.name}” now?`, confirmLabel: 'Send now',
+        description: dry.wouldSend ? `${dry.wouldSend} of ${dry.recipients.length} recipients get it now (the others have nothing new, unsubscribed or have no address). The next scheduled digest covers only what happens after this one.` : 'Nobody would get it now: there is nothing new for anyone.' })
+      if (!ok) return
+      const r = await api<{ run: Run }>(`${base}/digests/${digest.id}/send`, { method: 'POST', body: {} })
+      toast.success('Digest sent', { description: `${r.run.sent} sent, ${r.run.skipped} skipped${r.run.failed ? `, ${r.run.failed} failed` : ''}` })
+      onSaved(digest.id)
+    } catch (e) { toastError(e) } finally { setBusy(null) }
+  }
+  const ready = !!name.trim() && sections.length > 0 && (recipients.mode === 'subscribe' || recipients.roles.length + recipients.people.length > 0)
+  return (
+    <Sheet open onOpenChange={(o) => { if (!o) onClose() }}>
+      <SheetContent side="right" className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-6xl" data-testid="digest-sheet">
+        <SheetHeader className="border-b">
+          <SheetTitle>{digest ? digest.name : 'New digest'}</SheetTitle>
+          <SheetDescription>One email on a schedule. Each recipient's copy is rendered with their own access: a section they may not see is left out, and nobody gets an empty digest.</SheetDescription>
+        </SheetHeader>
+        {digest && <div className="border-b px-4 pt-2"><PageTabs label="Digest" value={tab} onChange={setTab} testIdPrefix="digest-tab-" tabs={[{ id: 'edit', label: 'Settings' }, { id: 'history', label: 'History' }]} /></div>}
+        {tab === 'history' && digest ? <History base={base} digestId={digest.id} /> : (
+          <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <form className="min-h-0 space-y-6 overflow-y-auto border-r p-4" onSubmit={(e) => { e.preventDefault(); if (ready && canManage) void save() }} aria-label="Digest settings">
+              <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
+                <div className="space-y-1.5"><Label htmlFor="digest-name">Name</Label><Input id="digest-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Weekly editorial digest" maxLength={80} autoFocus={!digest} data-testid="digest-name" /></div>
+                <div className="flex items-center gap-2 pb-2"><Switch id="digest-on" checked={enabled} onCheckedChange={setEnabled} /><Label htmlFor="digest-on">On</Label></div>
+              </div>
+              <div className="space-y-1.5"><Label htmlFor="digest-about">Description <span className="font-normal text-muted-foreground">(optional)</span></Label><Input id="digest-about" value={about} onChange={(e) => setAbout(e.target.value)} placeholder="What the team edited and what waits" maxLength={300} /><p className="text-xs text-muted-foreground">Shown to people in Account › Notifications.</p></div>
+              <Block title="Sections" description="In this order. A section with nothing new in the period is left out.">
+                <SectionsEditor sources={sources} value={sections} onChange={setSections} project={project} />
+              </Block>
+              <Block title="Recipients" description={recipients.mode === 'assigned' ? 'The roles and people you choose get it. Each of them can unsubscribe, and only they can subscribe again.' : 'Members choose it in Account › Notifications. Roles, when chosen, limit who may.'}>
+                <Select value={recipients.mode} onValueChange={(v) => setRecipients((r) => ({ ...r, mode: v as Recipients['mode'] }))}>
+                  <SelectTrigger className="w-full" aria-label="Who gets it" data-testid="digest-mode"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="assigned">People and roles you choose</SelectItem><SelectItem value="subscribe">Members who subscribe</SelectItem></SelectContent>
+                </Select>
+                <RolesPeoplePicker id="digest-recipients" value={{ roles: recipients.roles, users: recipients.mode === 'assigned' ? recipients.people : [] }} peopleLabel={recipients.mode === 'assigned' ? 'People' : 'People (not used: members subscribe themselves)'}
+                  onChange={(v) => setRecipients((r) => ({ ...r, roles: v?.roles ?? [], people: v?.users ?? [] }))}
+                  source={level === 'organization' ? { roles: ORG_ROLES, people: members?.map((m) => ({ id: m.id, name: m.name, email: m.email })) } : undefined} />
+              </Block>
+              <Block title="Schedule"><ScheduleEditor value={schedule} onChange={setSchedule} /></Block>
+              <div className="flex items-start gap-3 rounded-md border p-3">
+                <Switch id="digest-skip" checked={skipEmpty} onCheckedChange={setSkipEmpty} />
+                <div className="space-y-0.5"><Label htmlFor="digest-skip">Skip when there is nothing new</Label><p className="text-xs text-muted-foreground">A recipient whose sections are all empty gets no email. A note alone does not count as news.</p></div>
+              </div>
+              {error != null && <ActionError error={error} title="The digest was not saved" />}
+            </form>
+            <LivePane live={live} base={base} digest={digest} />
+          </div>
+        )}
+        <SheetFooter className="flex-row flex-wrap justify-end gap-2 border-t">
+          {digest && canManage && <Button type="button" variant="outline" onClick={() => void test()} disabled={!!busy} data-testid="digest-test">{busy === 'test' ? <Loader2 className="animate-spin" /> : <Send />}Send a test to me</Button>}
+          {digest && canManage && digest.enabled && <Button type="button" variant="outline" onClick={() => void sendNow()} disabled={!!busy} data-testid="digest-send">{busy === 'send' && <Loader2 className="animate-spin" />}Send now</Button>}
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          {canManage && <Button type="button" onClick={() => void save()} disabled={!ready || !!busy} data-testid="digest-save">{busy === 'save' && <Loader2 className="animate-spin" />}{digest ? 'Save' : 'Create digest'}</Button>}
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function Block({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3" aria-label={title}>
+      <div className="space-y-0.5"><h3 className="text-sm font-medium">{title}</h3>{description && <p className="text-xs text-muted-foreground">{description}</p>}</div>
+      {children}
+    </section>
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------- sections
+function SectionsEditor({ sources, value, onChange, project }: { sources: ReturnType<typeof useQuery<Source[]>>; value: Section[]; onChange: (v: Section[]) => void; project?: DigestsSettingsProps['project'] }) {
+  const [open, setOpen] = useState<number | null>(null)
+  const views = useQuery({
+    queryKey: ['docs', project?.id, project?.dataset, 'digest-views'], enabled: !!project, staleTime: 30_000,
+    queryFn: () => savedViewsApi<DocumentView>('documents', { scope: `project:${project!.id}`, dataset: project!.dataset }).list(),
+  })
+  const byId = new Map((sources.data ?? []).map((s) => [s.id, s]))
+  const set = (i: number, s: Partial<Section>) => onChange(value.map((x, j) => (j === i ? { ...x, ...s } : x)))
+  const move = (i: number, d: -1 | 1) => { const next = [...value]; const [x] = next.splice(i, 1); next.splice(i + d, 0, x); onChange(next); setOpen(open === i ? i + d : open) }
+  const used = new Set(value.map((s) => s.source))
+  const addable = (sources.data ?? []).filter((s) => s.repeatable || !used.has(s.id))
+  if (sources.isLoading) return <Skeleton className="h-24 w-full" />
+  if (sources.error) return <ErrorState error={sources.error} onRetry={() => sources.refetch()} size="compact" />
+  return (
+    <div className="space-y-2" data-testid="digest-sections">
+      {value.length === 0 && <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">Add a section to start. Each one is a dashboard widget that tells what happened in the period.</p>}
+      <ol className="space-y-2">
+        {value.map((s, i) => {
+          const src = byId.get(s.source)
+          const expanded = open === i
+          return (
+            <li key={`${s.key ?? 'new'}-${i}`} className="rounded-md border" data-section={s.source}>
+              <div className="flex items-center gap-2 p-2">
+                <Button type="button" variant="ghost" size="icon-sm" aria-expanded={expanded} aria-label={`${expanded ? 'Close' : 'Open'} the settings of ${s.title || src?.title || s.source}`} onClick={() => setOpen(expanded ? null : i)}>{expanded ? <ChevronDown /> : <ChevronRight />}</Button>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{s.title || src?.title || s.source}</p>
+                  {s.title && src && <p className="truncate text-xs text-muted-foreground">{src.title}</p>}
+                </div>
+                {src && !src.visibleToYou && <Badge variant="outline" className="font-normal" title="You could not see this widget; recipients who can, will">Not visible to you</Badge>}
+                {!src && <Badge variant="destructive" className="font-normal">Unavailable</Badge>}
+                <Button type="button" variant="ghost" size="icon-sm" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}><ArrowUp /></Button>
+                <Button type="button" variant="ghost" size="icon-sm" disabled={i === value.length - 1} aria-label="Move down" onClick={() => move(i, 1)}><ArrowDown /></Button>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${s.title || src?.title || s.source}`} onClick={() => { onChange(value.filter((_, j) => j !== i)); setOpen(null) }}><Trash2 /></Button>
+              </div>
+              {expanded && (
+                <div className="space-y-4 border-t p-3">
+                  {src && <p className="text-xs text-muted-foreground">{src.description}</p>}
+                  <div className="space-y-1.5"><Label htmlFor={`section-title-${i}`}>Heading <span className="font-normal text-muted-foreground">(optional)</span></Label><Input id={`section-title-${i}`} value={s.title ?? ''} onChange={(e) => set(i, { title: e.target.value })} placeholder={src?.title} maxLength={80} /></div>
+                  {src?.settingsSchema && <WidgetSettingsForm schema={src.settingsSchema} value={s.settings} onChange={(settings) => set(i, { settings })} views={views.data} />}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+      {value.length < 12 && (
+        <Select value="" onValueChange={(id) => { onChange([...value, { source: id, title: null, settings: {} }]); setOpen(value.length) }}>
+          <SelectTrigger className="w-full" aria-label="Add a section" data-testid="digest-add-section"><span className="flex items-center gap-2 text-muted-foreground"><Plus className="size-4" />Add a section</span></SelectTrigger>
+          <SelectContent className="max-h-80">
+            {addable.map((s) => <SelectItem key={s.id} value={s.id}><span className="flex flex-col"><span>{s.title}</span><span className="text-xs text-muted-foreground">{s.description}</span></span></SelectItem>)}
+          </SelectContent>
+        </Select>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------- schedule
+function ScheduleEditor({ value: s, onChange }: { value: Schedule; onChange: (s: Schedule) => void }) {
+  const zones = useMemo(timeZones, [])
+  const set = (p: Partial<Schedule>) => onChange({ ...s, ...p })
+  return (
+    <div className="space-y-3" data-testid="digest-schedule">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="digest-preset">Repeat</Label>
+          <Select value={s.preset} onValueChange={(v) => set({ preset: v as Preset })}>
+            <SelectTrigger id="digest-preset" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="daily">Every day</SelectItem><SelectItem value="weekly">Every week</SelectItem><SelectItem value="monthly">Every month</SelectItem><SelectItem value="custom">Custom (cron)</SelectItem></SelectContent>
+          </Select>
+        </div>
+        {s.preset === 'weekly' && (
+          <div className="space-y-1.5"><Label htmlFor="digest-weekday">On</Label>
+            <Select value={String(s.weekday)} onValueChange={(v) => set({ weekday: Number(v) })}><SelectTrigger id="digest-weekday" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>{DAYS.map((d, i) => <SelectItem key={d} value={String(i)}>{d}</SelectItem>)}</SelectContent></Select>
+          </div>
+        )}
+        {s.preset === 'monthly' && (
+          <div className="space-y-1.5"><Label htmlFor="digest-monthday">On day</Label>
+            <Select value={String(s.monthDay)} onValueChange={(v) => set({ monthDay: Number(v) })}><SelectTrigger id="digest-monthday" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent className="max-h-72">{Array.from({ length: 28 }, (_, i) => <SelectItem key={i} value={String(i + 1)}>{i + 1}</SelectItem>)}</SelectContent></Select>
+          </div>
+        )}
+        {s.preset !== 'custom' && (
+          <div className="space-y-1.5"><Label htmlFor="digest-hour">At</Label>
+            <Select value={String(s.hour)} onValueChange={(v) => set({ hour: Number(v) })}><SelectTrigger id="digest-hour" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent className="max-h-72">{Array.from({ length: 24 }, (_, h) => <SelectItem key={h} value={String(h)}>{hourLabel(h)}</SelectItem>)}</SelectContent></Select>
+          </div>
+        )}
+        {s.preset === 'custom' && (
+          <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="digest-cron">Cron</Label><Input id="digest-cron" value={s.cron} onChange={(e) => set({ cron: e.target.value })} placeholder="0 8 * * 1-5" className="font-mono" aria-describedby="digest-cron-hint" />
+            <p id="digest-cron-hint" className="text-xs text-muted-foreground">Minute, hour, day, month, weekday. At most four runs a day.</p></div>
+        )}
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="digest-zone">Time zone</Label>
+        <Select value={s.timeZone || '__default'} onValueChange={(v) => set({ timeZone: v === '__default' ? '' : v })}>
+          <SelectTrigger id="digest-zone" className="w-full min-w-0 [&>span]:truncate"><SelectValue /></SelectTrigger>
+          <SelectContent className="max-h-72"><SelectItem value="__default">The project's time zone, else UTC</SelectItem>{zones.map((z) => <SelectItem key={z} value={z}>{z.replace(/_/g, ' ')}</SelectItem>)}</SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1.5">
+        <p className="text-sm font-medium" id="digest-quiet">Quiet days</p>
+        <div role="group" aria-labelledby="digest-quiet" className="flex flex-wrap gap-1.5">
+          {DAYS.map((d, i) => {
+            const on = s.quietWeekdays.includes(i)
+            return <Button key={d} type="button" size="xs" variant={on ? 'secondary' : 'outline'} aria-pressed={on} className="font-normal" onClick={() => set({ quietWeekdays: on ? s.quietWeekdays.filter((x) => x !== i) : [...s.quietWeekdays, i].sort() })}>{d.slice(0, 3)}</Button>
+          })}
+        </div>
+        <p className="text-xs text-muted-foreground">No digest goes out on these days; the next one covers them.</p>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------- the live preview
+interface Live { data: { preview: PreviewOut | null; nextRuns: string[] } | null; error: unknown; loading: boolean }
+
+/** The upsert's dry run, a moment after the last change: the email as the person editing gets it, and the next runs. */
+function useLivePreview(base: string, id: string | null, body: Record<string, unknown>): Live {
+  const [state, setState] = useState<Live>({ data: null, error: null, loading: true })
+  const key = JSON.stringify(body)
+  const seq = useRef(0)
+  useEffect(() => {
+    const mine = ++seq.current
+    setState((s) => ({ ...s, loading: true }))
+    const t = setTimeout(() => {
+      api<{ preview: PreviewOut | null; nextRuns: string[] }>(id ? `${base}/digests/${id}` : `${base}/digests`, { method: id ? 'PATCH' : 'POST', body: { ...JSON.parse(key), dryRun: true } })
+        .then((r) => { if (mine === seq.current) setState({ data: r, error: null, loading: false }) })
+        .catch((e) => { if (mine === seq.current) setState((s) => ({ data: s.data, error: e, loading: false })) })
+    }, 500)
+    return () => clearTimeout(t)
+  }, [base, id, key])
+  return state
+}
+
+function LivePane({ live, base, digest }: { live: Live; base: string; digest: Digest | null }) {
+  const [as, setAs] = useState<string>('')
+  const asQ = useQuery({
+    queryKey: ['digests', base, digest?.id, 'as', as], enabled: !!digest && !!as,
+    queryFn: () => api<PreviewOut>(`${base}/digests/${digest!.id}/preview`, { method: 'POST', body: { as } }),
+  })
+  const mine = live.data?.preview ?? null
+  const shown = as && asQ.data ? asQ.data : mine
+  const recipients = mine?.recipients ?? []
+  return (
+    <aside className="min-h-0 space-y-4 overflow-y-auto bg-muted/30 p-4" aria-label="Preview" data-testid="digest-preview">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-medium"><Eye className="size-4" />Preview {live.loading && <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-label="Updating" />}</h3>
+        {digest && recipients.length > 0 && (
+          <Select value={as || '__me'} onValueChange={(v) => setAs(v === '__me' ? '' : v)}>
+            <SelectTrigger size="sm" className="w-60 [&>span]:truncate" aria-label="Preview as" data-testid="digest-preview-as"><SelectValue /></SelectTrigger>
+            <SelectContent className="max-h-72"><SelectItem value="__me">As you</SelectItem>{recipients.filter((r) => r.state === 'ok').map((r) => <SelectItem key={r.id} value={r.id}>As {r.name || r.email}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+      </div>
+      {live.error != null && !live.data && <ActionError error={live.error} title="The preview is not available" />}
+      {live.error != null && live.data && <p className="text-xs text-destructive" role="status">The last change has a problem: {(live.error as Error).message}. The preview shows the last valid version.</p>}
+      {asQ.error != null && <ActionError error={asQ.error} title="The preview as this person is not available" />}
+      {!shown && !live.error && <Skeleton className="h-96 w-full" />}
+      {shown && (
+        <>
+          <div className="space-y-1 text-sm">
+            <p><span className="text-muted-foreground">Subject </span><span className="font-medium" data-testid="digest-preview-subject">{shown.subject}</span></p>
+            <p className="text-xs text-muted-foreground">Period {fullDate(shown.period.from)} to {fullDate(shown.period.to)}{shown.as ? ` · as ${shown.as.name || shown.as.email}` : ''}</p>
+          </div>
+          <ul className="flex flex-wrap gap-1.5" aria-label="Sections">
+            {shown.sections.map((s) => <li key={s.key}><Badge variant="outline" className="gap-1.5 font-normal" title={s.error}>{s.title}<StatusChip status={s.outcome} map={OUTCOME} /></Badge></li>)}
+          </ul>
+          {shown.empty && <p className="rounded-md border border-dashed bg-background p-3 text-sm text-muted-foreground" role="status">{shown.wouldSend ? 'Nothing new in this period; the digest still goes out (Skip when there is nothing new is off).' : 'Nothing new in this period: nobody in this position would get an email now.'}</p>}
+          <EmailPreview html={shown.html} />
+        </>
+      )}
+      {(live.data?.nextRuns.length ?? 0) > 0 && (
+        <div className="space-y-1"><h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Next runs</h4>
+          <ul className="text-sm" data-testid="digest-next-runs">{live.data!.nextRuns.map((t) => <li key={t}>{fullDate(t)}</li>)}</ul></div>
+      )}
+      {recipients.length > 0 && (
+        <div className="space-y-1"><h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Recipients now ({recipients.length})</h4>
+          <ul className="space-y-0.5 text-sm">{recipients.slice(0, 50).map((r) => <li key={r.id} className={cn('flex justify-between gap-2', r.state !== 'ok' && 'text-muted-foreground')}><span className="truncate">{r.name || r.email}</span>{r.state !== 'ok' && <span className="shrink-0 text-xs">{r.state === 'opted_out' ? 'Unsubscribed' : 'No address'}</span>}</li>)}</ul></div>
+      )}
+    </aside>
+  )
+}
+
+// ------------------------------------------------------------------------------------------------------------- history
+function History({ base, digestId }: { base: string; digestId: string }) {
+  const [page, setPage] = useState(1)
+  const q = useQuery({ queryKey: ['digests', base, digestId, 'runs', page], queryFn: () => api<{ runs: (Run & { deliveries: Delivery[] })[]; total: number; pageSize: number }>(`${base}/digests/${digestId}/runs?page=${page}`) })
+  if (q.isLoading) return <div className="space-y-2 p-4"><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div>
+  if (q.error) return <div className="p-4"><ErrorState error={q.error} onRetry={() => q.refetch()} /></div>
+  const runs = q.data?.runs ?? []
+  if (!runs.length) return <div className="p-4"><EmptyState icon={Newspaper} title="Not sent yet" variant="card">Each run appears here with every recipient and what happened: sent, nothing new, unsubscribed.</EmptyState></div>
+  const pages = Math.max(1, Math.ceil((q.data?.total ?? 0) / (q.data?.pageSize ?? 20)))
+  return (
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" data-testid="digest-history">
+      {runs.map((r) => (
+        <details key={r.id} className="rounded-md border" data-run={r.id}>
+          <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 p-3 text-sm">
+            <span className="font-medium">{fullDate(r.startedAt)}</span>
+            <Badge variant="outline" className="font-normal">{r.kind === 'manual' ? 'Sent by hand' : 'Scheduled'}</Badge>
+            <span className="text-muted-foreground">{r.sent} sent · {r.skipped} skipped{r.failed ? ` · ${r.failed} failed` : ''}</span>
+          </summary>
+          <ul className="divide-y border-t">
+            {r.deliveries.map((d) => (
+              <li key={d.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                <span className="min-w-0 truncate">{d.user?.name || d.user?.email || 'A former member'}{d.error && <span className="block truncate text-xs text-destructive">{d.error}</span>}</span>
+                <StatusChip status={d.status} map={DELIVERY_STATUS} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))}
+      {pages > 1 && (
+        <div className="flex items-center justify-end gap-2 text-sm">
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Newer</Button>
+          <span className="text-muted-foreground">Page {page} of {pages}</span>
+          <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>Older</Button>
+        </div>
+      )}
+    </div>
+  )
+}

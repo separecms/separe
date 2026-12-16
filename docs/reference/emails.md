@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Emails reference
@@ -166,7 +166,7 @@ List-Unsubscribe: <https://cms.example.com/v1/email/unsubscribe/<token>>
 List-Unsubscribe-Post: List-Unsubscribe=One-Click
 ```
 
-- **The link** names one person and one kind (or `digest`: every kind of the person's daily digest). It is signed with a key derived from the server secret (`SEPARE_SECRET_KEY`, else `<data>/secret.key`). It does not expire. A link changed to another person or kind does not work.
+- **The link** names one person and one kind (or `digest`: every kind of the person's daily digest; or `digest:<id>`: one [defined digest](#defined-digest)). It is signed with a key derived from the server secret (`SEPARE_SECRET_KEY`, else `<data>/secret.key`). It does not expire. A link changed to another person or kind does not work.
 - **Opening it** (`GET`) shows a page with an **Unsubscribe** button and changes nothing, so mail scanners and link previews that fetch links unsubscribe nobody.
 - **Unsubscribing** is a `POST` to the same address: the button, or the mail app's one-click request (RFC 8058, body `List-Unsubscribe=One-Click`). No session or CSRF token is needed: the signed link is the authority. The kind is turned off and `user.unsubscribed` is recorded with the kind. The change is one atomic write, so it never overwrites a change saved in the Studio at the same moment.
 - **A link that does not work** answers `404 invalid_unsubscribe_link`. Only such links count toward a limit of 30 a minute per address (`429 rate_limited`), per server process. A valid link always works, also from an address over the limit: mail apps send many one-click requests from a few addresses.
@@ -458,6 +458,17 @@ Source `system`, logged in Server admin › Email. Sent through the server's tra
 ### Project mail
 
 Sent through the project's transport (its own, else its organization's, else the server's), with its sandbox, suppression list and hourly rate limit (`rateLimitPerHour`, 500 by default: mail waits in the queue, nothing is dropped). The kinds the [daily digest](#daily-digest) can hold go there when the person chose it. Logged in the project's email log (Insights › Email log), with source `notification` unless an item says otherwise.
+
+#### Defined digest
+
+- **Trigger:** the schedule of a digest a project admin defined ([Digests](../guides/digests.md), the `digests` module), or **Send now**. Organization digests are the same, through the organization's transport and its email log.
+- **Recipients:** the people and roles the digest names, or the members who subscribed; each gets their own copy, rendered with their own access. Nobody gets an empty one unless the digest says so.
+- **Template:** `definedDigestEmail`, tag `digest`. Subject: `<digest>: 12 updates · <project>` (or `3 sections` when the sections have no lists); `[Test] ` before it for a test.
+- **Link:** the project in the Studio, and the links of each section's items.
+- **Private data:** what the recipient may read; submission sections show counts, never submitted values.
+- **Opt-out:** the digest's own unsubscribe link (`digest:<id>`) or Account › Notifications › Digests. Only the person can subscribe again.
+- **Rate limit and deduplication:** one run per digest and cut-off; idempotency key `digest:<id>:<user>:<cut-off>`.
+- **Email log:** source `digest`.
 
 #### Form submission
 

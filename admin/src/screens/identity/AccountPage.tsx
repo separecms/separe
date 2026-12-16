@@ -36,7 +36,7 @@ import { InstanceShell, Section } from './Shell'
 import { forgetStepUp, stepUpKey, useStepUp, useStepUpFields } from '@/components/identity/StepUp' // TES-537, TES-693
 
 import { AgentAccessSection, useAgentConnectionCount } from './AgentAccess' // WS-O, TES-446
-import { NotificationsSection } from './AccountNotifications' // TES-530
+import { DefinedDigestsSection, NotificationsSection } from './AccountNotifications' // TES-530; TES-819: defined digests
 import { AiSection } from './AccountAi' // TES-551 (M4)
 import { toastError } from '@/lib/toast'
 import { useInstanceModuleOn } from '@/lib/modules'
@@ -77,7 +77,7 @@ export function AccountPage() {
   const back = supported && org ? { to: orgHomePath(org.id), label: org.name } : { to: '/projects', label: 'Projects' }
   const body = (): ReactElement => {
     if (current.id === 'connections') return <AgentAccessSection />
-    if (current.id === 'notifications') return <NotificationsSection />
+    if (current.id === 'notifications') return <div className="space-y-6"><NotificationsSection /><DefinedDigestsSection /></div>
     if (current.id === 'ai') return <AiSection />
     if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
     if (!q.data) return <div className="space-y-4" aria-busy="true" aria-label="Loading your account">{[0, 1].map((i) => <Skeleton key={i} className="h-36 rounded-xl" />)}</div>

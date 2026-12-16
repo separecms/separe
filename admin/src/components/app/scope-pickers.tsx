@@ -44,18 +44,23 @@ export function ProjectPicker({ id, value, onChange, options, disabled, placehol
 
 export type Assignees = { roles?: string[]; users?: string[] }
 
+/** TES-819: what another level offers instead of the open project's roles and members (an organization's). */
+export interface RolesPeopleSource { roles: { id: string; label: string; hint?: string }[]; people: { id: string; name?: string | null; email?: string | null }[] | undefined; loading?: boolean; error?: unknown }
+
 /**
  * Every role of the project as toggles (built-in, its own and its organization's; a custom role by its name) plus
  * members from a searchable list: { roles?, users? } (users are ids; an email stored by an agent shows as it is).
+ * `source` replaces the project's roles and members (an organization's roles and members).
  */
-export function RolesPeoplePicker({ id, value, onChange, disabled, peopleLabel = 'People' }: { id: string; value: Assignees; onChange: (v: Assignees | undefined) => void; disabled?: boolean; peopleLabel?: string }) {
+export function RolesPeoplePicker({ id, value, onChange, disabled, peopleLabel = 'People', source }: { id: string; value: Assignees; onChange: (v: Assignees | undefined) => void; disabled?: boolean; peopleLabel?: string; source?: RolesPeopleSource }) {
   const p = useOptionalProject()
   const v = value
   const roles = v.roles ?? []
   const users = v.users ?? []
-  const members = useProjectMembers(p?.pid)
-  const custom = useProjectRoles(p?.pid)
-  const roleOptions = [...BUILTIN_ROLE_INFO.map((r) => ({ id: r.id, label: r.label, hint: r.desc })),
+  const projectMembers = useProjectMembers(p?.pid, !source)
+  const custom = useProjectRoles(p?.pid, !source)
+  const members = source ? { data: source.people, isLoading: !!source.loading, error: source.error } : projectMembers
+  const roleOptions = source ? source.roles : [...BUILTIN_ROLE_INFO.map((r) => ({ id: r.id, label: r.label, hint: r.desc })),
     ...[...(custom.data?.roles ?? []), ...(custom.data?.organizationRoles ?? [])].map((r) => ({ id: r.name, label: r.name, hint: r.description ?? undefined }))]
   const [open, setOpen] = useState(false)
   const set = (next: Assignees) => {

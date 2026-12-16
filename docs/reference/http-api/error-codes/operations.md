@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Error codes: operations
@@ -14,6 +14,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 - [Server backup error codes](#server-backup-error-codes)
 - [Activity error codes](#activity-error-codes)
 - [Notification error codes](#notification-error-codes)
+- [Digest error codes](#digest-error-codes)
 - [Security log error codes](#security-log-error-codes)
 - [Database statistics error codes](#database-statistics-error-codes)
 - [Site address error codes](#site-address-error-codes)
@@ -141,6 +142,19 @@ A delivery that is skipped or fails says why in its `lastError`:
 
 - **`sms_daily_cap`**: the SMS channel reached its daily cap. Raise `dailyCap`, or wait for the next UTC day.
 - **`rate_limited`**: the rule's `maxPerHour` was reached. The entries are counted in the skipped row.
+
+## Digest error codes
+
+The [digests module](../../../guides/digests.md) (`…/digests` of a project or an organization).
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `digest_section_invalid` | A section is not an object, has an unknown field or a bad key, or its `settings` do not fit its source's `settingsSchema` (`details.path`). |
+| 400 | `digest_source_unknown` | A section names a source the digest's level does not have (`details.sources` lists them; `list_digest_sources` describes each). |
+| 400 | `digest_recipient_not_member` | A named person is not a member of the project or organization, or `as` names someone who does not get the digest. Invite them first, or leave them out. |
+| 400 | `digest_schedule_invalid` | A schedule with an unknown field or preset, a value out of range, a cron that runs more than four times a day, or every weekday quiet. |
+| 400, 409 | `digest_limit_reached` | More than 12 sections or 500 named people (400), or a 21st digest of a project or organization (409). |
+| 404 | `digest_not_found` | No digest with that id at this level. List them with `GET …/digests`. |
 
 ## Security log error codes
 

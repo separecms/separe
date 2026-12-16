@@ -30,7 +30,7 @@ export interface DigestRecipients {
   mode: RecipientMode
   /** User ids. */
   people: string[]
-  /** Project: built-in roles (owner, admin, developer, editor, contributor, viewer) or custom role ids; organization: administrator, developer, member. */
+  /** Project: built-in roles (owner, admin, developer, editor, contributor, viewer) or custom roles (id or name); organization: administrator, developer, member. */
   roles: string[]
 }
 export interface DigestDefinition {

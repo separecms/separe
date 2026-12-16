@@ -141,7 +141,8 @@ export class Digests {
         if (issues.length) return `${issues[0].path} ${issues[0].message}`.trim()
         try { return w.check ? w.check(ctx, effectiveSettings(w, settings)) : null } catch (e) { return e instanceof SepareError ? e.message : 'its settings cannot be checked' }
       },
-      roles: o.level === 'project' ? [...BUILTIN_ROLES, ...app.identity.store.roles(o.projectId!).map((r) => r.id)] : [...ORGANIZATION_ROLES],
+      // Custom roles by id or name (the Studio's role picker names them), the project's and its organization's.
+      roles: o.level === 'project' ? [...BUILTIN_ROLES, ...[...app.identity.store.roles(o.projectId!), ...(project?.organizationId ? app.identity.store.orgRoles(project.organizationId) : [])].flatMap((r) => [r.id, r.name])] : [...ORGANIZATION_ROLES],
       isMember: (uid) => (o.level === 'project' ? !!app.identity.grantFor(o.projectId!, uid) : app.identity.orgs.role(o.organizationId!, uid) !== undefined),
       datasets: project ? app.admin.datasets(project.id).map((d) => d.name) : [],
       defaultTimeZone: isTimeZone(project?.settings.timeZone) ? project!.settings.timeZone as string : 'UTC',
@@ -226,7 +227,7 @@ export class Digests {
     if (d.level === 'project') {
       for (const m of app.admin.members(d.projectId!)) {
         const a = app.identity.userAccess(d.projectId!, m)
-        if (a) consider(m, [a.role, a.customRole?.id])
+        if (a) consider(m, [a.role, a.customRole?.id, a.customRole?.name])
       }
       const oid = app.admin.project(d.projectId!)?.organizationId
       // Administrators of the project's organization are admins of every project in it (Identity.grantFor).
@@ -244,7 +245,7 @@ export class Digests {
     if (r.mode === 'assigned') return this.recipients({ ...d, definition: { ...d.definition, recipients: r } }).some((x) => x.user.id === user.id) || this.#namedEvenIfOptedOut(d, user)
     if (!r.roles.length) return true
     const keys = d.level === 'project'
-      ? (() => { const a = this.app.identity.userAccess(d.projectId!, user); return [a?.role, a?.customRole?.id] })()
+      ? (() => { const a = this.app.identity.userAccess(d.projectId!, user); return [a?.role, a?.customRole?.id, a?.customRole?.name] })()
       : [this.app.identity.orgs.role(d.organizationId!, user.id)]
     return keys.some((k) => k && r.roles.includes(k))
   }
@@ -302,6 +303,8 @@ export class Digests {
     const opt = user && !test && d.id !== 'preview' && d.id !== 'new' ? optOut(this.app, user, `digest:${d.id}`) : null
     const msg = definedDigestEmail({
       to, name: def.name, place: this.placeName(d), period: this.#periodText(period, def.schedule.timeZone), sections: r.views, updates: updatesOf(r.views), url: this.placeUrl(d, def.dataset),
+      // The project's email branding; an organization digest has the default. A project and organization brand (settings.brand)
+      // with its fallback should feed this when it exists, as it should every email of the project.
       brand: d.level === 'project' ? this.app.email.brand(d.projectId!) : undefined, why, test, ...(opt ? { manage: { settings: opt.settings, unsubscribe: opt.unsubscribe } } : {}),
     })
     return { msg: opt ? { ...msg, headers: { ...(msg.headers ?? {}), ...opt.headers } } : msg, markdown: digestMarkdown({ heading: def.name, intro: `${this.placeName(d)}, ${this.#periodText(period, def.schedule.timeZone)}.`, sections: r.views }) }

@@ -1,6 +1,7 @@
 // TES-530: Account › Notifications: the person's email switches, one per kind (GET/PATCH /v1/auth/notifications; agents:
 // call_api /v1/auth/notifications over MCP). Every kind is on until the person turns it off; account and security emails and
 // invitations always go out. The conventions: docs/reference/emails.md.
+// TES-819: Digests: the digests administrators defined that the person gets or may subscribe to, a switch each.
 // TES-825: one select per kind (Right away, In the daily digest where the kind can wait, Off), in three groups.
 // 0.77: the daily digest. Kinds that can wait (mentions, replies, approvals, Submission assignments) can come as one email a
 // day instead of one each ("Right away" or "Daily digest" per kind), at an hour in the person's time zone.
@@ -12,6 +13,7 @@ import { api } from '@/lib/api'
 import { browserZone, timeZones } from '@/lib/releases'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ErrorState } from '@/components/app/common'
@@ -148,6 +150,51 @@ function NotificationsForm({ data }: { data: NotificationSettings }) {
           </div>
         </div>}
       </div>
+    </Section>
+  )
+}
+
+// ------------------------------------------------------------------------------------------------ TES-819: defined digests
+interface DefinedDigest {
+  id: string; name: string; description: string | null; level: 'project' | 'organization'; mode: 'assigned' | 'subscribe'
+  place: { id: string; name: string }; schedule: string; receives: boolean; state: 'subscribed' | 'unsubscribed' | null; problem?: string
+}
+const DIGESTS_KEY = ['account', 'digests']
+
+/**
+ * The digests of the digests module that the person gets or may subscribe to (GET /v1/auth/digests): a switch each.
+ * Turning one off unsubscribes them; only they can turn it on again (an administrator who names them cannot).
+ */
+export function DefinedDigestsSection() {
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: DIGESTS_KEY, queryFn: () => api<{ digests: DefinedDigest[] }>('/v1/auth/digests') })
+  const [busy, setBusy] = useState<string | null>(null)
+  if (q.isSuccess && !q.data.digests.length) return null
+  const choose = async (d: DefinedDigest, on: boolean) => {
+    setBusy(d.id)
+    try {
+      await api(`/v1/auth/digests/${encodeURIComponent(d.id)}/subscription`, { method: 'PUT', body: { subscribed: on } })
+      toast.success(on ? 'Subscribed' : 'Unsubscribed', { description: d.name })
+      await qc.invalidateQueries({ queryKey: DIGESTS_KEY })
+    } catch (e) { toastError(e) } finally { setBusy(null) }
+  }
+  return (
+    <Section title="Digests" description="Scheduled emails that administrators of your projects and organizations set up. Each one shows only what you may read. Turn one off and nobody else can turn it on for you.">
+      {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !q.data ? <Skeleton className="h-20 w-full" /> : (
+        <ul className="divide-y" data-testid="account-digests">
+          {q.data.digests.map((d) => (
+            <li key={d.id} className="flex items-center justify-between gap-4 py-2.5" data-digest={d.id}>
+              <div className="min-w-0 space-y-0.5">
+                <Label htmlFor={`digest-${d.id}`} className="text-sm font-medium">{d.name}</Label>
+                <p id={`digest-${d.id}-hint`} className="text-sm text-muted-foreground">{[d.place.name, d.schedule, d.description].filter(Boolean).join(' · ')}</p>
+                {d.problem && <p className="text-xs text-destructive">{d.problem}</p>}
+              </div>
+              <Switch id={`digest-${d.id}`} checked={d.receives || (d.state === 'subscribed' && !d.problem)} disabled={busy === d.id} aria-describedby={`digest-${d.id}-hint`}
+                onCheckedChange={(on) => void choose(d, on)} data-testid={`account-digest-${d.id}`} />
+            </li>
+          ))}
+        </ul>
+      )}
     </Section>
   )
 }

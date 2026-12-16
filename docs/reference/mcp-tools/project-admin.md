@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 # MCP: schema and project administration
 
-This page lists the MCP tools of the `schema`, `structure`, `settings`, `admin.*` and `ops.backups` groups, the tools for members and roles, and the notification tools. For how tools are grouped, toolsets, results, errors and paging, read the [MCP tools reference](../mcp-tools.md).
+This page lists the MCP tools of the `schema`, `structure`, `settings`, `admin.*` and `ops.backups` groups, the tools for members and roles, the notification tools and the digest tools. For how tools are grouped, toolsets, results, errors and paging, read the [MCP tools reference](../mcp-tools.md).
 
 **On this page**
 
@@ -16,6 +16,7 @@ This page lists the MCP tools of the `schema`, `structure`, `settings`, `admin.*
 - [admin.tokens](#admintokens)
 - [Members and roles](#members-and-roles)
 - [Notifications to channels](#notifications-to-channels)
+- [Digests](#digests)
 - [ops.backups](#opsbackups)
 
 ## schema
@@ -237,6 +238,23 @@ The tools of the [notifications module](../../guides/notification-channels.md) (
 - **`test_notification_channel`** `{ scope?, id }`: answers `{ ok, status, response, error }`. It sends outside Separe (`openWorldHint`).
 - **`upsert_notification_rule`** `{ scope?, id?, name, enabled?, filters, channels, template?, batchSeconds?, maxPerHour?, quietHours?, includePrivate?, dryRun? }`: `filters.action` is required (`document.published`, `forms.*`, `*`). Run it with `dryRun: true` first: `preview` lists which of the latest 50 entries match and the message each channel gets.
 - **`list_notification_deliveries`** `{ scope?, channel?, rule?, status?, page?, pageSize? }`: newest first, 20 a page. Retry one with `call_api` (`POST …/notification-deliveries/<id>/retry`).
+
+## Digests
+
+The tools of the [digests module](../../guides/digests.md) (`digests`), in the toolset `email` and the policy group `admin.integrations` (`organizations` for that scope). Each takes `scope` (`project` or `organization`) and `organizationId`, and runs the [HTTP routes](../http-api/email.md#digests) of that level: project admins and organization administrators may use them.
+
+| Tool | Permission | Purpose |
+|---|---|---|
+| `list_digest_sources` | `admin` | The sections a digest can have, with their settings schema. |
+| `list_digests` | `admin` | The digests; with `id` one, with `runs: true` its history. |
+| `upsert_digest` | `admin` | Create or change a digest; `dryRun: true` answers the preview and the next runs. |
+| `delete_digest` (confirm) | `admin` | Delete a digest with its history. |
+| `preview_digest` | `admin` | The email as you get it, or `as` one recipient. Sends nothing. |
+| `send_digest` (confirm for a real send) | `admin` | `test: true` to you only; `dryRun: true` who would get it; otherwise send it now. |
+
+- **`upsert_digest`** `{ scope?, id?, name, description?, dataset?, sections, recipients, schedule, skipWhenEmpty?, enabled?, dryRun? }`: the body of [a digest](../http-api/email.md#digests). Run it with `dryRun: true` first and read `preview.sections` (each section's outcome) and `nextRuns`.
+- **`preview_digest`** `{ scope?, id, as? }`: a preview `as` a recipient is recorded in the activity log (`digest.previewed`).
+- **`send_digest`** `{ scope?, id, test?, dryRun?, confirm? }`: a real send mails every recipient now (`openWorldHint`) and needs `confirm: true`; a test or a dry run does not.
 
 ## ops.backups
 

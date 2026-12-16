@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # What the demo shows
@@ -312,6 +312,9 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - *Published posts to the team*, on: published posts, collected for a minute, to *Editorial team inbox*, an email channel to a sample address. **Delivery log** has its sent message about the latest published post; on a local server the email is in the dev inbox, and nothing leaves the server.
   - *Night digest (sample)*, off: publishes, unpublishes and deletions, quiet from 22:00 to 07:00, to *Team chat (sample)* (signed JSON to a sample URL, on a server with `SEPARE_SECRET_KEY`) or to the email channel.
   - Click **Preview** in a rule to see what it would have sent; add your own Google Chat or Slack channel to try it.
+- **Digests:** **Settings › Digests** has two digests ([Digests](../../guides/digests.md)):
+  - *Weekly editorial digest*, every Monday at 08:00 to the owner, the admins and the editors: tasks, recent edits, documents that cannot be published, form submissions and a note from the editor. It was sent once: its **History** has a run with every recipient. Open it to see the live preview, and **Preview as** an editor to compare.
+  - *Daily agent report*, on working days at 07:00, for members who subscribe (owners, admins and developers may): the AI agents' runs, AI activity and project health. The demo admin subscribed in **Account › Notifications › Digests**.
 - **Preview:** draft mode on the Next.js example, with the preview secret `change-me` ([Connect any frontend](../../guides/frontend-integration.md)).
 - **SEO:** the site defaults in **Site settings**, sitemaps and robots ([SEO](../../guides/seo.md)). It applies to the types with a URL (posts, pages and topics), listed in the SEO page's **Content types** tab. The handbook and the forms are private, so their editors have no **SEO analysis** tab.
 - **SEO texts and the site audit:** every page, post and topic has a meta title, a meta description and a focus keyphrase, in English and German where the content is translated (*Home*, *About*, *Team*, *Journal*, *Hallo Welt*). The main pages and the posts have enough text, headings, internal and outbound links and alt texts for the analysis. **SEO › Audit** shows a strong score with most pages good, and a few honest suggestions:
