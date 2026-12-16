@@ -46,7 +46,7 @@ export class SqliteSearchEngine implements SearchEngine {
     const out: StoredRow[] = []
     for (let i = 0; i < ids.length; i += IN_CHUNK) {
       const part = ids.slice(i, i + IN_CHUNK)
-      for (const r of this.db.prepare(storedSql(part.length)).all(datasetId, ...part) as Record<string, unknown>[]) out.push(storedRow(r))
+      for (const r of stmt(this.db, storedSql(part.length)).all(datasetId, ...part) as Record<string, unknown>[]) out.push(storedRow(r))
     }
     return out
   }
@@ -54,7 +54,7 @@ export class SqliteSearchEngine implements SearchEngine {
   write(datasetId: string, w: IndexWrite) {
     for (let i = 0; i < w.remove.length; i += IN_CHUNK) {
       const part = w.remove.slice(i, i + IN_CHUNK)
-      this.db.prepare(`DELETE FROM search_docs WHERE dataset_id = ? AND id IN (${part.map(() => '?').join(',')})`).run(datasetId, ...part)
+      stmt(this.db, `DELETE FROM search_docs WHERE dataset_id = ? AND id IN (${part.map(() => '?').join(',')})`).run(datasetId, ...part)
     }
     for (const u of w.update) this.#run(UPDATE, ...updateParams(datasetId, u.from, u.row))
     if (w.insert.length) this.#insert(datasetId, w.insert)
@@ -100,10 +100,10 @@ export class SqliteSearchEngine implements SearchEngine {
         grams.push(rowid, folded.slice(0, 3).filter(Boolean).join('\n'))
       }
       const values = (n: number) => part.map(() => `(${Array.from({ length: n }, () => '?').join(', ')})`).join(', ')
-      this.db.prepare(`INSERT INTO search_docs (rowid, dataset_id, id, lang, base_id, is_draft, type, private, pub, sites, terms, title, rev, updated_at) VALUES ${values(14)}`).run(...(docs as SQLInputValue[]))
-      this.db.prepare(`INSERT INTO search_text (dataset_id, id, lang, fields, words) VALUES ${values(5)}`).run(...(text as SQLInputValue[]))
-      this.db.prepare(`INSERT INTO search_fts (rowid, a, b, c, d, s, k) VALUES ${values(7)}`).run(...(fts as SQLInputValue[]))
-      this.db.prepare(`INSERT INTO search_grams (rowid, t) VALUES ${values(2)}`).run(...(grams as SQLInputValue[]))
+      stmt(this.db, `INSERT INTO search_docs (rowid, dataset_id, id, lang, base_id, is_draft, type, private, pub, sites, terms, title, rev, updated_at) VALUES ${values(14)}`).run(...(docs as SQLInputValue[]))
+      stmt(this.db, `INSERT INTO search_text (dataset_id, id, lang, fields, words) VALUES ${values(5)}`).run(...(text as SQLInputValue[]))
+      stmt(this.db, `INSERT INTO search_fts (rowid, a, b, c, d, s, k) VALUES ${values(7)}`).run(...(fts as SQLInputValue[]))
+      stmt(this.db, `INSERT INTO search_grams (rowid, t) VALUES ${values(2)}`).run(...(grams as SQLInputValue[]))
     }
   }
 
