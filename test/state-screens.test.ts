@@ -172,6 +172,7 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'components/automations/Canvas.tsx': [1, 'a step badge on the canvas'],
   'components/automations/SidePanel.tsx': [1, 'a row of the issues list that opens its step'],
   'components/dataops/BackupTargets.tsx': [2, 'a warning about the chosen target, before anything runs'],
+  'components/digests/DigestsSettings.tsx': [1, 'the live preview’s validation of the edit in progress, beside the last valid preview'],
   'components/i18n/EditorControls.tsx': [2, 'a one-line note in a locale menu of the editor (Content screens keep their behaviour)'],
   'components/identity/NameFields.tsx': [1, 'a field’s own validation message'],
   'components/identity/TwoFactorPolicy.tsx': [1, 'the two-factor deadline (a status of the account: overdue)'],
