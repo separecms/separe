@@ -118,8 +118,10 @@ export class PassageService {
     drop.push(...changedFiles.map((f) => f._id))
     const goneFiles = [...w.deletes, ...changedFiles.map((f) => f._id)]
     const many = upserts.length > INLINE_WRITE
+    // TES-854: a version without passages is written only over a stored one (whose passages it removes): a new document
+    // without text has nothing stored, and its write no transaction of its own.
     const items = many ? [] : upserts.map((d) => ({ sourceId: d._id, rev: revOf(d), passages: splitDocument(schema, languages, d) ?? [] }))
-      .filter((it) => it.passages.length || w.previous?.has(it.sourceId))
+      .filter((it) => it.passages.length || w.previous?.get(it.sourceId))
     if (many) drop.push(...upserts.map((d) => d._id))
     if (items.length || drop.length) {
       this.#tx(() => {

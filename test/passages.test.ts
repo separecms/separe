@@ -115,6 +115,22 @@ test('passages: a stale stored revision is cut again on read', async () => {
   assert.ok(!r.json.passages.some((p: { text: string }) => p.text === 'stale text'))
 })
 
+test('TES-854: the commit listener: a new document without text stores nothing, an edit that removes the text removes its passages', async () => {
+  const ds = app.dataset(app.project(pid), 'production')
+  const stored = (id: string) => (app.admin.db.prepare('SELECT COUNT(*) AS n FROM search_passages WHERE dataset_id = ? AND source_id = ?').get(ds.id, id) as { n: number }).n
+  assert.equal((await mutate([{ create: { _id: 'drafts.e1', _type: 'article', title: 'Empty' } }])).status, 200)
+  assert.equal(Number(stored('drafts.e1')), 0)
+  assert.equal((await mutate([{ patch: { id: 'drafts.e1', set: { body: [block('p1', 'Words about returns.')] } } }])).status, 200)
+  assert.equal(Number(stored('drafts.e1')), 1)
+  assert.equal((await mutate([{ patch: { id: 'drafts.e1', unset: ['body'] } }])).status, 200)
+  assert.equal(Number(stored('drafts.e1')), 0)
+  // Deleted with its passages, created again without text: nothing is left of the old version.
+  await mutate([{ patch: { id: 'drafts.e1', set: { body: [block('p1', 'Words about returns.')] } } }])
+  assert.equal((await mutate([{ delete: { id: 'drafts.e1' } }])).status, 200)
+  assert.equal((await mutate([{ create: { _id: 'drafts.e1', _type: 'article', title: 'Again' } }])).status, 200)
+  assert.equal(Number(stored('drafts.e1')), 0)
+})
+
 test('search: passages: true gives each hit the passage that matched', async () => {
   const r = await call('GET', `${P}/search/production?q=parcels+morning&passages=true&perspective=drafts`)
   assert.equal(r.status, 200, r.text)

@@ -150,6 +150,34 @@ test('lazy perspective views match the materialized definitions', () => {
   assert.ok(v.drafts.byType(draft._type).includes(draft))
 })
 
+test('TES-854: counts follow each advance, also for drafts no view has overlaid, type changes and several commits at once', () => {
+  let seed = 854
+  const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+  const pick = <T>(xs: T[]) => xs[Math.floor(rand() * xs.length)]
+  const raw = new Map(dataset(3, 300).map((d) => [d._id, d]))
+  let v = perspectiveViews(raw)
+  v.raw.byType('a') // the counts are built with the raw type lists; no drafts list or overlay is made
+  for (let step = 0; step < 300; step++) {
+    const commits: Map<string, Doc | undefined>[] = []
+    for (let k = rand() < 0.2 ? 3 : 1; k > 0; k--) {
+      const c = new Map<string, Doc | undefined>()
+      for (let n = 1 + Math.floor(rand() * 3); n > 0; n--) {
+        const base = `d${Math.floor(rand() * 120)}`
+        const id = rand() < 0.5 ? `drafts.${base}` : base
+        if (!c.has(id)) c.set(id, raw.get(id))
+        if (rand() < 0.25) raw.delete(id)
+        else raw.set(id, { _id: id, _type: pick(['a', 'b', 'c']), n: step } as Doc)
+      }
+      commits.push(c)
+    }
+    const a = v.advance(commits)
+    assert.ok(a, `step ${step}: advanced`)
+    v = a.views
+    const fresh = perspectiveViews(raw)
+    for (const p of ['raw', 'published', 'drafts'] as const) assert.deepEqual(v.counts(p), fresh.counts(p), `step ${step}: ${p}`)
+  }
+})
+
 test('TES-289: the token index is built on the second use, not charged to that query (TES-570), then charged per candidate', async () => {
   const { prepareQuery } = await import('../src/query/index.ts')
   const { evaluate } = await import('../src/query/evaluate.ts')

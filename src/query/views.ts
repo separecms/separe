@@ -314,9 +314,13 @@ export interface PerspectiveAdvance { views: PerspectiveViews; step: AdvanceStep
 /** What the views of one generation memoize; advance() carries it to the next. */
 interface PerspectiveState {
   raw: Map<string, Doc>
-  /** Raw documents by type, and the drafts by id (built together, in one pass). */
+  /** Raw documents by type, and how many documents of each type each perspective has (built together, in one pass). */
   rawTypes?: Map<string, Doc[]>
-  draftDocs?: Map<string, Doc>
+  /**
+   * TES-854: documents per type in each perspective. advance() moves the counts along each change: a write costs the
+   * types it touches, not a copy of every draft (that copy grew with the drafts and slowed every write).
+   */
+  tally?: Tally
   rawAll?: Doc[]
   pubAll?: Doc[]
   pubTypes: Map<string, Doc[]>
@@ -352,21 +356,44 @@ function overlay(d: Doc): Doc {
   return o
 }
 
+/** TES-854: documents per type in each perspective (zeros allowed; counts() leaves them out). */
+type Tally = Record<'raw' | 'published' | 'drafts', Map<string, number>>
+
+const bump = (m: Map<string, number>, type: string, n: number) => m.set(type, (m.get(type) ?? 0) + n)
+
+/** TES-854: `t` after a change: per perspective, the elements that left it and those that came (the types they count in). */
+function moveTally(t: Tally, deltas: Record<keyof Tally, ViewDelta>): Tally {
+  const out = {} as Tally
+  for (const p of ['raw', 'published', 'drafts'] as const) {
+    const m = new Map(t[p])
+    for (const d of deltas[p].removed) bump(m, d._type, -1)
+    for (const d of deltas[p].added) bump(m, d._type, 1)
+    out[p] = m
+  }
+  return out
+}
+
 function makePerspectives(st: PerspectiveState): PerspectiveViews {
   const raw = st.raw
-  // One pass per generation: documents by type (raw order) and the drafts.
+  // One pass per generation: documents by type (raw order) and how many each perspective has.
   const typesOf = () => {
     if (!st.rawTypes) {
       const types = new Map<string, Doc[]>()
-      const drafts = new Map<string, Doc>()
+      const tally: Tally = { raw: new Map(), published: new Map(), drafts: new Map() }
       for (const d of raw.values()) {
         let l = types.get(d._type)
         if (!l) types.set(d._type, (l = []))
         l.push(d)
-        if (isDraftId(d._id)) drafts.set(d._id, d)
+        // published: every document but the drafts; drafts overlay: minus the published version each draft replaces.
+        if (isDraftId(d._id)) {
+          bump(tally.published, d._type, -1)
+          const pub = raw.get(d._id.slice(7))
+          if (pub) bump(tally.drafts, pub._type, -1)
+        }
       }
+      for (const [t, list] of types) for (const p of ['raw', 'published', 'drafts'] as const) bump(tally[p], t, list.length)
       st.rawTypes = types
-      st.draftDocs = drafts
+      st.tally = tally
     }
     return st.rawTypes
   }
@@ -411,18 +438,13 @@ function makePerspectives(st: PerspectiveState): PerspectiveViews {
   const counts = (perspective: 'raw' | 'published' | 'drafts') => {
     let c = countMemo.get(perspective)
     if (c) return c
-    c = {}
-    for (const [t, l] of typesOf()) c[t] = l.length
-    // published: minus every draft; drafts overlay: minus the published version each draft replaces.
-    for (const d of st.draftDocs!.values()) {
-      const gone = perspective === 'published' ? d._type : perspective === 'drafts' ? raw.get(d._id.slice(7))?._type : undefined
-      if (gone !== undefined) c[gone]--
-    }
+    typesOf()
+    const m = st.tally![perspective]
     // TES-757: in type name order, so the same counts read the same however the lists were reached (built or patched).
-    const sorted: Record<string, number> = {}
-    for (const t of Object.keys(c).sort()) if (c[t]) sorted[t] = c[t]
-    countMemo.set(perspective, sorted)
-    return sorted
+    c = {}
+    for (const t of [...m.keys()].sort()) { const n = m.get(t)!; if (n) c[t] = n }
+    countMemo.set(perspective, c)
+    return c
   }
   const views: PerspectiveViews = { raw: rawView, published, drafts, counts, source: raw, advance: (changes) => advancePerspectives(st, views, changes) }
   advancers.set(rawView, (s) => s.raw)
@@ -483,6 +505,8 @@ function advancePerspectives(st: PerspectiveState, old: PerspectiveViews, change
   const next: PerspectiveState = { raw, pubTypes: new Map(), draftsTypes: new Map(), seq }
   const was = (id: string) => (changed.has(id) ? changed.get(id)!.before : raw.get(id))
   const draftsDelta: ViewDelta = { removed: [], added: [] }
+  // TES-854: the same change by stored document, for the counts (an overlay the old views never made counts too).
+  const draftsCounted: ViewDelta = { removed: [], added: [] }
   const bases = new Set<string>()
   for (const id of changed.keys()) bases.add(isDraftId(id) ? id.slice(7) : id)
   for (const b of bases) {
@@ -490,8 +514,10 @@ function advancePerspectives(st: PerspectiveState, old: PerspectiveViews, change
     if (raw.has(`drafts.${b}`) && !changed.has(`drafts.${b}`)) continue
     // Before: the overlay of the old draft (only one the old views made can be in their lists), else the published version.
     const oldDraft = was(`drafts.${b}`)
-    const before = oldDraft ? overlays.get(oldDraft) : was(b)
     const d = raw.get(`drafts.${b}`)
+    const counted = oldDraft ?? was(b), countedNow = d ?? raw.get(b)
+    if (counted !== countedNow) { if (counted) draftsCounted.removed.push(counted); if (countedNow) draftsCounted.added.push(countedNow) }
+    const before = oldDraft ? overlays.get(oldDraft) : was(b)
     const now = d ? overlay(d) : raw.get(b)
     if (before === now) continue
     if (before) draftsDelta.removed.push(before)
@@ -511,9 +537,7 @@ function advancePerspectives(st: PerspectiveState, old: PerspectiveViews, change
     // A type with no list yet: its documents are all new.
     for (const [t, l] of rawBy.added) if (!st.rawTypes.has(t)) types.set(t, patchList([], [], l, rawOrder))
     next.rawTypes = types
-    const drafts = new Map(st.draftDocs)
-    for (const [id, c] of changed) if (isDraftId(id)) { if (c.after) drafts.set(id, c.after); else drafts.delete(id) }
-    next.draftDocs = drafts
+    next.tally = moveTally(st.tally!, { raw: { removed: removedRaw, added: addedRaw }, published: pubDelta, drafts: draftsCounted })
   }
   if (st.rawAll) next.rawAll = patchList(st.rawAll, removedRaw, addedRaw, rawOrder)
   if (st.pubAll) next.pubAll = patchList(st.pubAll, pubDelta.removed, pubDelta.added, rawOrder)
