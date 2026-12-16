@@ -4,9 +4,11 @@ import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
+import { EscapeGuardRoot, useEscapeGuard } from "@/components/ui/escape-guard"
 
+/** TES-855: an Escape meant for a layer opened above (a dialog, a menu) never closes this one (escape-guard.tsx). */
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+  return <EscapeGuardRoot Root={SheetPrimitive.Root} props={props} />
 }
 
 function SheetTrigger({
@@ -48,11 +50,14 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  ref,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const guard = useEscapeGuard(ref, onEscapeKeyDown)
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -64,6 +69,8 @@ function SheetContent({
           className
         )}
         {...props}
+        ref={guard.ref}
+        onEscapeKeyDown={guard.onEscapeKeyDown}
       >
         {children}
         {showCloseButton && (

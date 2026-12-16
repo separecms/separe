@@ -4,11 +4,13 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
+import { EscapeGuardRoot, useEscapeGuard } from "@/components/ui/escape-guard"
 
+/** TES-855: an Escape meant for a layer opened above (a nested dialog, a menu) never closes this one (escape-guard.tsx). */
 function Dialog({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+  return <EscapeGuardRoot Root={DialogPrimitive.Root} props={props} />
 }
 
 function DialogTrigger({
@@ -50,12 +52,15 @@ function DialogContent({
   children,
   showCloseButton = true,
   overlayClassName,
+  ref,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   /** TES-335: e.g. a lighter backdrop for dialogs that review the page behind them. */
   overlayClassName?: string
 }) {
+  const guard = useEscapeGuard(ref, onEscapeKeyDown)
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
@@ -68,6 +73,8 @@ function DialogContent({
           className
         )}
         {...props}
+        ref={guard.ref}
+        onEscapeKeyDown={guard.onEscapeKeyDown}
       >
         {children}
         {showCloseButton && (
