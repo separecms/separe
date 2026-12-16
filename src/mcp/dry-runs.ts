@@ -61,6 +61,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PATCH /v1/projects/:pid/discussions/:id',
   'PATCH /v1/projects/:pid/preview-links/settings',
   'PUT /v1/projects/:pid/knowledge', // TES-763
+  'POST /v1/projects/:pid/knowledge/:base/builds', // TES-763 (M3): a dry run reports what a build would write
   'PATCH /v1/projects/:pid/discussions/posts/:postId',
   'PATCH /v1/projects/:pid/email',
   'PATCH /v1/projects/:pid/feeds',

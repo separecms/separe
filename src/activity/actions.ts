@@ -343,6 +343,11 @@ const SUMMARIES = {
   'structure.reset': () => 'Reset the Studio structure to the default',
   'feeds.settings_updated': (d) => `Changed the feed settings${fields(d.fields)}`, // 0.99 (TES-557)
   'knowledge.settings_updated': (d) => `Changed the knowledge bases${fields(d.bases)}`, // TES-763
+  'knowledge.build_started': (d, l) => `Started a knowledge build of ${quote(l ?? d.base)}${d.full ? ' (full)' : ''}`, // TES-763 (M3)
+  'knowledge.build_finished': (d, l) => `A knowledge build of ${quote(l ?? d.base)} ${d.status === 'succeeded' ? `wrote ${count(d.written, 'entry', 'entries')}${num(d.issues) ? ` and raised ${count(d.issues, 'issue')}` : ''}` : str(d.status) === 'cancelled' ? 'was cancelled' : 'failed'}`,
+  'knowledge.build_cancelled': (d, l) => `Cancelled a knowledge build of ${quote(l ?? d.base)}`,
+  'knowledge.issue_resolved': (d, l) => `Resolved the knowledge issue ${quote(l)}${str(d.value) ? `: ${quote(d.value)}` : ''}`,
+  'knowledge.issue_dismissed': (_d, l) => `Dismissed the knowledge issue ${quote(l)}`,
   'feeds.websub_failed': (d) => `Could not notify the WebSub hub${str(d.hub) ? ` ${d.hub}` : ''}${errorOf(d)}`,
   'form.created': (_d, l) => `Created the form ${quote(l)}`.trim(),
   'form.updated': (d, l) => `Changed the form ${quote(l)}${fields(d.fields)}`,

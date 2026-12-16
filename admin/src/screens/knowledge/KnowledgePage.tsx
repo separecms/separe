@@ -1,4 +1,5 @@
-// TES-763 (M2): Knowledge (the knowledge module). The project's knowledge bases: pick one (?base=), read its outline as a
+// TES-763 (M2, M3): Knowledge (the knowledge module). The project's knowledge bases: pick one (?base=), build it (BuildPanel:
+// a preview, then a build into a release; its report), read its outline as a
 // tree (path, title, tag, summary) with a badge on entries whose cited sources changed since they were written, filter
 // it, open an entry in the normal editor (Content), write a new one, and (admins) change the bases in a dialog: name,
 // purpose, target dataset and sources (GROQ filters over datasets). Server: src/knowledge/, src/server/routes/knowledge.ts.
@@ -24,6 +25,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { EmptyState, ErrorState, NoMatches, Page, PageHeader } from '@/components/app/common'
 import { SearchInput } from '@/components/app/filter-bar'
 import { createDocument } from '@/screens/desk/actions'
+import { BuildPanel } from './BuildPanel' // TES-763 (M3)
 
 const enc = encodeURIComponent
 
@@ -43,7 +45,7 @@ export function KnowledgePage() {
   return (
     <Page className="space-y-5" data-testid="knowledge-page">
       <PageHeader title="Knowledge" icon={BookMarked}
-        description="One clean entry per topic, with an outline agents read first. Entries are documents you edit like any other; each one says when a source it cites changed after it was written."
+        description="One clean entry per topic, with an outline agents read first. A build writes the entries from the sources into a release for review; you edit them like any other document, and each one says when a source it cites changed after it was written."
         actions={isAdmin && bases.length > 0 && <Button variant="outline" onClick={() => setEditing(true)} data-testid="knowledge-settings"><Settings2 />Knowledge bases</Button>} />
 
       {view.error ? <ErrorState error={view.error} onRetry={() => view.refetch()} />
@@ -104,6 +106,8 @@ function BaseOutline({ base }: { base: KnowledgeBase }) {
         </div>
         {canWrite && <Button onClick={() => void write()} disabled={creating} className="shrink-0" data-testid="knowledge-new-entry">{creating ? <Loader2 className="animate-spin" /> : <Plus />}New entry</Button>}
       </div>
+
+      <BuildPanel base={base} />
 
       {outline.error ? <ErrorState error={outline.error} onRetry={() => outline.refetch()} />
         : !outline.data ? <div className="space-y-2" aria-busy="true" aria-label="Loading the outline">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12 rounded-lg" />)}</div>

@@ -1225,8 +1225,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // 0.43 (TES-379), 0.54 (TES-443): the Notion-style editorial handbook (a private type in production), the assistant's
   // knowledge source (src/cli/seed/handbook.ts). After the showcase: its owners and person properties name the team.
   if (showcase) await seedHandbook(app, { ctx, owner, people: showcase.people, pdf: demoPdf })
-  // TES-763: the knowledge base "Editorial knowledge" over the handbook, with hand-written entries (src/cli/seed/knowledge.ts).
-  if (showcase && moduleEnabled(app, 'knowledge', project.id)) seedKnowledge(app, ctx)
+  // TES-763: the knowledge base "Editorial knowledge" over the handbook, with published entries and a build into a release (src/cli/seed/knowledge.ts).
+  if (showcase && moduleEnabled(app, 'knowledge', project.id)) await seedKnowledge(app, ctx)
   // TES-521, feat/comment-attachments: comment threads on handbook pages, posts and the home page (src/cli/seed/comments.ts).
   if (showcase && moduleEnabled(app, 'comments', project.id)) await seedComments(app, { ctx, owner, people: showcase.people, agentToken: agentTok, pdf: demoPdf })
   // TES-586: notebooks and notes of the demo team (src/cli/seed/notes.ts), with a discussion, subscribers and a reminder.

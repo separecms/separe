@@ -201,6 +201,7 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'screens/instance/InstanceAi.tsx': [1, 'a status: the saved model cannot answer'],
   'screens/instance/UpdatesPage.tsx': [1, 'a status: the running version is deprecated'],
   'screens/instance/UpdaterPanel.tsx': [1, 'a status: the updater does not answer (with the steps to start it)'],
+  'screens/knowledge/BuildPanel.tsx': [2, 'statuses: how a build failed (its error and hint), and that AI is not available to the person'],
   'screens/organizations/OrgMembers.tsx': [1, 'a rule: the last admin cannot leave'],
   'screens/releases/ReleasesPage.tsx': [1, 'the documents that block a publish (validation)'],
   'screens/schema/FieldTree.tsx': [1, 'the Deprecated badge'],

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 # HTTP API: querying and live content
@@ -218,7 +218,7 @@ The routes:
 
 The options of `…/passages/:dataset/:id`:
 
-- **`key`**: only this passage (a citation). An unknown key is `404 passage_not_found`.
+- **`key`**: only this passage (a citation). An unknown key is `404 passage_not_found`. The key of a block joined into an earlier passage answers that passage, with `joinedKey` (the key asked for); cite the passage's `key`.
 - **`rev`**: the revision a citation was made at. The answer says `changed: true` when the source is different now.
 - **`q`**: only the passages with these words, each with a `snippet`.
 - **`filePage`**: only this page of a file.
@@ -257,6 +257,13 @@ The routes:
 - **`GET /v1/projects/:projectId/knowledge/:base/outline`** (`content:read` in the base's dataset): `?limit=` (1–500).
 - **`GET /v1/projects/:projectId/knowledge/:base/entries/:entry`**: one entry, by id or outline path (`…/entries/writing/numbers`).
 - **`GET /v1/projects/:projectId/knowledge/:base/search`**: `?q=` (required, at most 200 characters), `limit` (1–25, default 10), `sources=true`.
+- **`POST /v1/projects/:projectId/knowledge/:base/builds`** (`content:write` in the base's dataset): start a [build](../../guides/knowledge.md#build-the-entries). Body `{ dryRun?, full?, budgetUsd?, wait? }`.
+  - `dryRun: true` (or `?dryRun=true`) answers `200 { dryRun: true, report }`: no model call, nothing written.
+  - Otherwise `202` with the build (`status: "running"`). `wait: true` answers `200` when it ends, at most two minutes later.
+  - `full: true` rewrites every entry a build wrote. `budgetUsd` (above 0, at most 1,000) caps its cost.
+- **`GET /v1/projects/:projectId/knowledge/:base/builds`** (`content:read`): `{ builds }`, newest first. `?limit=` (1–100, default 20).
+- **`GET /v1/projects/:projectId/knowledge/:base/builds/:id`** (`content:read`): one build with its report.
+- **`POST /v1/projects/:projectId/knowledge/:base/builds/:id/cancel`** (`content:write`): `202 { …build, cancelling: true }`. The build stops before its next model call and keeps what it wrote.
 
 The outline:
 
@@ -277,6 +284,34 @@ An entry adds:
 
 The search: `{ query, hits: [{ kind: "entry" | "source", id, dataset, type, title, path?, summary?, score, passage? }], indexing? }`. Entries come first; `sources=true` adds hits of the base's sources.
 
+A build:
+
+```text
+{ id, base, dataset, status: "running" | "succeeded" | "failed" | "cancelled", full, runId, releaseId,
+  startedBy, costUsd, createdAt, finishedAt, error: { code, message, hint? } | null, report }
+```
+
+Its report (a dry run's too):
+
+```text
+{ base: { id, name, dataset }, dryRun, full,
+  sources: { read, new, truncated },
+  topics: [{ path, title, entryId, action: "create" | "update",
+             reason: "new" | "changed" | "sources_added" | "sources_gone" | "resolution" | "full" | "group",
+             sources, written?, error? }],
+  unchanged, left: [{ dataset, document, title, reason }],
+  issues: [{ id, kind: "conflict" | "gap", topic, title }], outdated: [{ id, topic, title }],
+  release: { id, title, reused } | null,
+  estimate: { calls, inputTokens, outputTokens, usd, maxUsd, priced, model },
+  ai?: { canUse, reason, message }, model, calls, costUsd,
+  stopped?: { code, message } }
+```
+
+- `runId` is the AI run (`GET /v1/projects/:projectId/ai/runs/:id`), `releaseId` the release the entries are in.
+- `stopped.code` says why a build ended early and kept what it wrote: `knowledge_build_budget` (its `budgetUsd`), `ai_agent_disabled`, `ai_budget_exceeded`, or `cancelled` (status `cancelled`).
+- A build the server stopped while it ran is `failed` with `error.code: "knowledge_build_interrupted"`.
+- Issues are tasks of the kind `knowledge_issue` ([Tasks](automations-and-webhooks.md#tasks)).
+
 Read rules:
 
 - Entries are of the private type `knowledgeEntry`. A token reads them only with it in `types.read`, or with every type.
@@ -288,7 +323,7 @@ curl -X PUT "$SEPARE/v1/projects/$PROJECT/knowledge" -H "Authorization: Bearer $
   -d '{ "dryRun": true, "bases": [{ "name": "Support", "dataset": "production", "sources": [{ "dataset": "production", "filter": "_type == \"guide\"" }] }] }'
 ```
 
-Errors: `400 invalid_knowledge_settings`, `404 knowledge_base_not_found`, `404 knowledge_entry_not_found` ([Error codes: knowledge bases](error-codes/content-features.md#knowledge-error-codes)).
+Errors: `400 invalid_knowledge_settings`, `404 knowledge_base_not_found`, `404 knowledge_entry_not_found`, `404 knowledge_build_not_found`, `409 knowledge_build_running`, `409 knowledge_build_finished`, `409 knowledge_base_invalid`, `403 ai_agent_disabled` ([Error codes: knowledge bases](error-codes/content-features.md#knowledge-error-codes)).
 
 ## Live content
 

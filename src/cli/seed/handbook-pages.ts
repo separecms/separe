@@ -835,7 +835,7 @@ Never put text that matters inside an image. It cannot be translated, searched, 
 
 ## Describing images
 
-Every image needs alt text: a short description of what it shows and why it is there. It is read aloud by screen readers and shown when the image does not load ([W3C images tutorial](https://www.w3.org/WAI/tutorials/images/)). The rules and examples are on [Alt text](page:alt-text).
+Every image needs alt text: a short description of what it shows and why it is there, kept to at most 150 characters. It is read aloud by screen readers and shown when the image does not load ([W3C images tutorial](https://www.w3.org/WAI/tutorials/images/)). The rules and examples are on [Alt text](page:alt-text).
 
 Captions are different: they are for everyone and say something the image cannot, such as where a photo was taken or what to notice in a screenshot. A caption is optional; alt text is not.`,
     callout('warning', 'An image without alt text cannot be published: the post\'s Main image field requires it. In the body, the reviewer checks it.'),
