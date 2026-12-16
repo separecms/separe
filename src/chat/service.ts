@@ -17,6 +17,7 @@
 //      card is updated in place. Shared spaces get answers only when the connection allows it, and never cards.
 //   6. New Inbox rows a person wants in chat (Account › Notifications, the chat switch per kind) are sent as direct
 //      messages through a connection of the row's project where the person talked to the app before.
+import { createPrivateKey } from 'node:crypto'
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import { can } from '../auth/permissions.ts'
@@ -144,7 +145,8 @@ export class ChatService {
         let key: unknown = b.serviceAccountKey
         if (typeof key === 'string') { try { key = JSON.parse(key) } catch { key = null } }
         const k = isObj(key) ? key as { client_email?: unknown; private_key?: unknown } : {}
-        if (typeof k.client_email !== 'string' || !/^[^@\s]+@[^@\s]+$/.test(k.client_email) || typeof k.private_key !== 'string' || !k.private_key.includes('PRIVATE KEY')) {
+        const readable = (pem: string) => { try { createPrivateKey(pem); return true } catch { return false } }
+        if (typeof k.client_email !== 'string' || !/^[^@\s]+@[^@\s]+$/.test(k.client_email) || typeof k.private_key !== 'string' || !k.private_key.includes('PRIVATE KEY') || !readable(k.private_key)) {
           throw invalid('serviceAccountKey is the JSON key file of the Chat app\'s service account', 'Google Cloud console › IAM › Service accounts › the account › Keys › Add key › JSON; paste the whole file', 'serviceAccountKey')
         }
         config.clientEmail = k.client_email

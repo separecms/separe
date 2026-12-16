@@ -139,7 +139,7 @@ function ConnectionCard({ conn, onChanged }: { conn: ChatConnection; onChanged: 
   const missing = new Set(conn.missing)
   return (
     <SectionCard data-testid="chat-connection" id={`chat-${conn.id}`}
-      title={<span className="flex flex-wrap items-center gap-2">{conn.name}<span className="font-normal text-muted-foreground">{conn.platformTitle}</span><ToneBadge tone={state.tone} data-testid="chat-state">{state.label}</ToneBadge></span>}
+      title={<span className="flex flex-wrap items-center gap-2">{conn.name}{conn.name !== conn.platformTitle && <span className="font-normal text-muted-foreground">{conn.platformTitle}</span>}<ToneBadge tone={state.tone} data-testid="chat-state">{state.label}</ToneBadge></span>}
       description={state.text}
       actions={<Button variant="ghost" size="sm" onClick={remove} aria-label={`Remove ${conn.name}`}><Trash2 />Remove</Button>}
       footer={<div className="flex justify-end"><Button size="sm" onClick={() => save()} disabled={!dirty || busy} data-testid="chat-save">{busy && <Loader2 className="animate-spin" />}Save</Button></div>}>

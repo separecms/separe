@@ -46,7 +46,7 @@ function LinkedAccounts({ moduleOn }: { moduleOn: boolean }) {
   }
   const links = q.data ?? []
   return (
-    <Section title="Chat accounts" description={moduleOn ? 'Link your team chat account to ask the AI assistant and decide what waits for you from a direct message with the project\'s chat app. It acts with your own access. Ask a project admin which chat app the project uses.'
+    <Section title="Linked accounts" description={moduleOn ? 'Link your team chat account to ask the AI assistant and decide what waits for you from a direct message with the project\'s chat app. It acts with your own access. Ask a project admin which chat app the project uses.'
       : 'Chat channels are turned off on this server: no chat app answers you or sends you anything. You can still unlink your accounts.'}
       actions={moduleOn && <Button size="sm" variant={links.length ? 'outline' : 'default'} onClick={getCode} disabled={busy} data-testid="chat-link-code">{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Get a link code</Button>}>
       <div className="space-y-4">

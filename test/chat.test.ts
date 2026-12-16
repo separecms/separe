@@ -152,6 +152,8 @@ test('connections: project admins only, a dry run, the setup state; the key is s
   assert.equal(bad.status, 422)
   assert.equal(bad.json.error.code, 'invalid_chat_connection')
   assert.ok(bad.json.error.hint)
+  const unreadable = await call('POST', C, { body: { ...body, serviceAccountKey: JSON.stringify({ client_email: 'app@example.iam.gserviceaccount.com', private_key: '-----BEGIN PRIVATE KEY-----\nnot-a-key\n-----END PRIVATE KEY-----\n' }) } })
+  assert.deepEqual([unreadable.status, unreadable.json.error.code, unreadable.json.error.details.field], [422, 'invalid_chat_connection', 'serviceAccountKey'], 'a key Node cannot read is refused when it is saved, not at the first send')
   const dry = await call('POST', `${C}?dryRun=true`, { body })
   assert.equal(dry.status, 200, dry.text)
   assert.equal(dry.json.dryRun, true)
