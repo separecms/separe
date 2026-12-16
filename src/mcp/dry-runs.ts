@@ -21,6 +21,8 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PATCH /v1/projects/:pid/notification-rules/:id', // the notifications module
   'DELETE /p/:pid/:ver/notes/:dataset/:id',
   'DELETE /v1/dashboards/:scope/:id/definition', // TES-725
+  'PUT /v1/projects/:pid/brand/:slot', 'DELETE /v1/projects/:pid/brand/:slot', // TES-830
+  'PUT /v1/organizations/:oid/brand/:slot', 'DELETE /v1/organizations/:oid/brand/:slot', // TES-830
   'DELETE /p/:pid/:ver/notes/:dataset/notebooks/:id',
   'DELETE /v1/instance/ai/instructions/:id',
   'DELETE /v1/organizations/:oid/ai/agent-templates/:id',

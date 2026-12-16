@@ -18,23 +18,21 @@ function setBrandImageTool(): ScopedTool {
   return {
     name: 'set_brand_image', toolset: 'admin', title: 'Set a brand image', group: 'settings', perm: 'admin',
     annotations: { ...ANN.update, openWorldHint: true },
-    description: 'Set or clear an image of the brand of the project (default) or its organization (scope): slot logo (for light backgrounds), logoDark (for dark backgrounds, optional) or mark (square). ' +
-      'Exactly one of: assetId (an image of this project\'s media library: list_assets), url (an https URL; fetched by the server) or remove: true (clears the slot). ' +
-      `Rules: logo ${BRAND_RULES.logo}; mark ${BRAND_RULES.mark}. Raster images are stored as WebP without metadata, SVG through the sanitizer; a PNG copy and favicons are made for emails and the browser tab. ` +
-      'dryRun: true checks the image and returns { image: { format, width, height } } without storing it. A project without its own images shows its organization\'s. ' +
-      'Errors: 400 invalid_brand_image (details.rule: square, min_size, min_height, max_size, dimensions), 413 payload_too_large, 415 unsupported_media_type or invalid_svg. Who: project admin; organization administrators for scope organization. The display name: update_settings section "brand"',
+    description: 'Set or clear a brand image of the project, or of its organization (scope). One of assetId, url (https) or remove: true. ' +
+      `Rules: logo and logoDark ${BRAND_RULES.logo}; mark ${BRAND_RULES.mark}. 400 invalid_brand_image names the rule in details.rule. ` +
+      'Projects without their own images show the organization\'s. The display name: update_settings section brand',
     inputSchema: toolHelpers.obj({
       scope: scopeProp(SCOPES, 'Whose brand'), organizationId: organizationIdProp,
-      slot: { type: 'string', enum: [...BRAND_SLOTS], description: 'logo, logoDark or mark' },
-      assetId: { type: 'string', description: 'An image asset of this project (image-…)' },
-      url: { type: 'string', description: 'An https URL of the image' },
-      remove: { type: 'boolean', description: 'Clear the slot' },
+      slot: { type: 'string', enum: [...BRAND_SLOTS], description: 'logo (light backgrounds), logoDark (dark backgrounds) or mark (square)' },
+      assetId: { type: 'string', description: 'An image of the media library' },
+      url: { type: 'string' },
+      remove: { type: 'boolean' },
       dataset: toolHelpers.dataset, dryRun: toolHelpers.dryRun,
     }, ['slot']),
     policyFor: (a) => ({ group: a.scope === 'organization' ? 'organizations' : 'settings', readOnly: a.dryRun === true }),
     run: async (a: Obj, e: ScopeEnv) => {
       const scope = scopeOf(e, a, SCOPES)
-      if (!isBrandSlot(a.slot)) throw new SepareError(400, 'bad_request', 'slot must be logo, logoDark or mark', { details: { slots: BRAND_SLOTS } })
+      if (!isBrandSlot(a.slot)) throw new SepareError(400, 'bad_request', 'slot must be logo, logoDark or mark', { details: { slots: BRAND_SLOTS }, hint: 'slot: "logo", "logoDark" or "mark"' })
       const given = (['assetId', 'url', 'remove'] as const).filter((k) => a[k] !== undefined && a[k] !== null && a[k] !== '' && a[k] !== false)
       if (given.length !== 1) throw new SepareError(400, 'bad_request', given.length ? `Pass one of ${given.join(', ')}` : 'Pass assetId, url or remove: true', { details: { given }, hint: 'assetId: an image of the media library (list_assets); url: an https URL; remove: true clears the slot' })
       const base = scope === 'project' ? `/v1/projects/${projectOf(e).project.id}` : `/v1/organizations/${encodeURIComponent(organizationIdOf(e, a))}`

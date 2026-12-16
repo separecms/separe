@@ -19,6 +19,7 @@ const RECORDED: [RegExp, string][] = [
   // TES-517 (B18): the routes the route rules recorded until 0.68, now recorded by their handlers and services.
   [/^POST \/v1\/projects$/, "'project.created'"], [/^PATCH \/v1\/projects\/:pid$/, "'project.updated'"], [/^DELETE \/v1\/projects\/:pid$/, "'project.deleted'"],
   [/^POST \/v1\/projects\/:pid\/tokens$/, "'token.created'"], [/^DELETE \/v1\/projects\/:pid\/tokens\/:id$/, "'token.deleted'"],
+  [/^(PUT|DELETE) \/v1\/projects\/:pid\/brand\/:slot$/, "'project.brand_updated'"], [/^(PUT|DELETE) \/v1\/organizations\/:oid\/brand\/:slot$/, "'organization.brand_updated'"], // TES-830
   [/^POST \/v1\/projects\/:pid\/cors$/, "'cors.added'"], [/^DELETE \/v1\/projects\/:pid\/cors\/:id$/, "'cors.removed'"],
   [/^POST \/v1\/projects\/:pid\/datasets$/, "'dataset.created'"], [/^DELETE \/v1\/projects\/:pid\/datasets\/:name$/, "'dataset.deleted'"], [/^POST \/v1\/projects\/:pid\/datasets\/:name\/copy$/, "'dataset.copied'"],
   [/^POST \/v1\/projects\/:pid\/search\/reindex$/, "'search.reindexed'"], // TES-432
