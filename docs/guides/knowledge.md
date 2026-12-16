@@ -177,10 +177,10 @@ In the Studio:
 
 The report has links to the release, the issues in **Tasks** and the AI run. **Cancel** stops a running build before its next model call.
 
-An agent calls `build_knowledge_base`. `dryRun: true` is the preview:
+An agent calls `start_knowledge_build`. `dryRun: true` is the preview:
 
 ```json
-{ "name": "build_knowledge_base", "arguments": { "base": "editorial", "dryRun": true } }
+{ "name": "start_knowledge_build", "arguments": { "base": "editorial", "dryRun": true } }
 ```
 
 Then without `dryRun` to start it, and `get_knowledge_build` to read the report. `wait: true` answers when the build ends (at most two minutes).
@@ -296,7 +296,7 @@ Agents read a knowledge base in this order:
 4. **`query`**: exact filters, such as every core entry ([Query entries with GROQ](#query-entries-with-groq)).
 5. **`get_passages`**: the passage a citation names, or the passages of any document or file.
 
-Every tool above is read-only. `build_knowledge_base` starts a [build](#build-the-entries) (`dryRun: true` previews it), and `get_knowledge_build` reads its report. The knowledge tools are listed in a project with the module on and at least one base. `base` picks a base by id; without it, the base of the `dataset` (by default the project's dataset). Reference: [MCP tools: content](../reference/mcp-tools/content.md#knowledge-bases).
+Every tool above is read-only. `start_knowledge_build` starts a [build](#build-the-entries) (`dryRun: true` previews it), and `get_knowledge_build` reads its report. The knowledge tools are listed in a project with the module on and at least one base. `base` picks a base by id; without it, the base of the `dataset` (by default the project's dataset). Reference: [MCP tools: content](../reference/mcp-tools/content.md#knowledge-bases).
 
 Agents change bases with `update_settings { section: "knowledge" }`, and write entries with `create_document` and `edit_document` like any document.
 

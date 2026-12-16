@@ -318,7 +318,7 @@ Compiled knowledge for agents: one clean entry per topic, an outline agents read
 - the built-in document type `knowledgeEntry` (private, a page tree) in a project with at least one base;
 - the outline of the dataset's base in the prompt of the assistant and of custom agents;
 - the routes `/v1/projects/:projectId/knowledge`;
-- the MCP tools `get_knowledge_outline`, `get_knowledge_entry`, `search_knowledge_base`, `build_knowledge_base` and `get_knowledge_build`, and the settings section `knowledge`.
+- the MCP tools `get_knowledge_outline`, `get_knowledge_entry`, `search_knowledge_base`, `start_knowledge_build` and `get_knowledge_build`, and the settings section `knowledge`.
 
 It is off by default because it adds a type to the schema and text to agent prompts, and its builds spend on AI.
 

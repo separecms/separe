@@ -197,8 +197,8 @@ test('the build\'s budget stops it before the next model call; the actions agent
   assert.equal((await call('PUT', `${M}/ai/agents/actions`, { body: { enabled: true } })).status, 200)
 })
 
-test('MCP: build_knowledge_base (dry run, wait) and get_knowledge_build', async () => {
-  const dry = await tool('build_knowledge_base', { base: 'handbook', dryRun: true })
+test('MCP: start_knowledge_build (dry run, wait) and get_knowledge_build', async () => {
+  const dry = await tool('start_knowledge_build', { base: 'handbook', dryRun: true })
   assert.equal(dry.error, false, dry.text)
   assert.equal(dry.json.dryRun, true)
   assert.equal(dry.json.report.topics.length, 0)
@@ -212,7 +212,7 @@ test('MCP: build_knowledge_base (dry run, wait) and get_knowledge_build', async 
   assert.equal(missing.error, true)
   assert.match(missing.text, /knowledge_build_not_found/)
   const reader = await h.token(['content:read'])
-  const denied = await tool('build_knowledge_base', { base: 'handbook', dryRun: true }, reader)
+  const denied = await tool('start_knowledge_build', { base: 'handbook', dryRun: true }, reader)
   assert.equal(denied.error, true, denied.text)
 })
 

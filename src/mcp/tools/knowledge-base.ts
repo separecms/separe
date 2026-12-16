@@ -5,7 +5,7 @@
 //   get_knowledge_outline   (module knowledge, M2) every entry's path, title, tag, summary and stale flag: read it first
 //   get_knowledge_entry     (module knowledge) one entry by id or outline path: its text, critical facts, citations, freshness
 //   search_knowledge_base   (module knowledge) words over the entries, with the passage that matched; sources: true adds the sources
-//   build_knowledge_base    (module knowledge, M3) start a build (an AI run that writes entries into a release), dryRun first
+//   start_knowledge_build    (module knowledge, M3) start a build (an AI run that writes entries into a release), dryRun first
 //   get_knowledge_build     (module knowledge, M3) a build's status and report (the newest without build)
 //
 // Search results carry passages too: search_documents { passages: true } and search_documents { files: true } (the
@@ -105,7 +105,7 @@ registerToolProvider(({ app, project }): Tool[] => {
       },
     },
     {
-      name: 'build_knowledge_base', toolset: 'pages', title: 'Build a knowledge base', group: 'content.write', perm: 'content:write', module: 'knowledge', annotations: { title: 'Build a knowledge base', ...ANN.write },
+      name: 'start_knowledge_build', toolset: 'pages', title: 'Start a knowledge build', group: 'content.write', perm: 'content:write', module: 'knowledge', annotations: { title: 'Start a knowledge build', ...ANN.write },
       policyFor: (a: { dryRun?: unknown }) => (a.dryRun === true ? { group: 'content.read', readOnly: true } : undefined),
       description: 'Build a knowledge base from its sources: an AI run (the project\'s "AI actions" agent, its budget and switch) that places new sources in topics and writes one entry per topic (title, summary, body, critical facts, citations of passages). ' +
         'Only topics whose sources changed are rewritten (full: true rewrites every entry a build wrote); entries written by hand are never touched. Entries go into a release ("Knowledge build: <base>", reused while it is open) for a person to review and publish; nothing is published. ' +
@@ -135,7 +135,7 @@ registerToolProvider(({ app, project }): Tool[] => {
         const svc = knowledgeBuilder(app)
         if (typeof a.build === 'string' && a.build) return svc.get(project.id, b.id, a.build)
         const list = svc.list(project.id, b.id, 6)
-        if (!list.length) return { base: b.id, build: null, hint: 'No build yet: build_knowledge_base { dryRun: true } shows what one would do' }
+        if (!list.length) return { base: b.id, build: null, hint: 'No build yet: start_knowledge_build { dryRun: true } shows what one would do' }
         return { ...list[0], recent: list.slice(1).map((x) => ({ id: x.id, status: x.status, createdAt: x.createdAt, finishedAt: x.finishedAt, releaseId: x.releaseId, costUsd: x.costUsd })) }
       },
     },
