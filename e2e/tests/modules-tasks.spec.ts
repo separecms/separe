@@ -128,6 +128,17 @@ test('Inbox: the bell opens it; Updates, snooze and wake, My work; the approval 
   await expect(page.getByTestId('inbox-list-updates').locator('[data-kind="review.requested"]')).toHaveCount(0)
   await page.getByTestId('inbox-show-open').click()
   await expect(page.getByTestId('inbox-list-updates').locator('[data-kind="review.requested"]').first()).toBeVisible()
+  // TES-853: a comment mention (not an Inbox notification) marks unread and read again from its row.
+  const mention = page.getByTestId('inbox-list-updates').locator('[data-id^="cnt_"]').first()
+  await expect(mention).toBeVisible()
+  const id = (await mention.getAttribute('data-id'))!
+  const byId = page.getByTestId('inbox-list-updates').locator(`[data-id="${id}"]`)
+  const was = await byId.getAttribute('data-read')
+  for (const read of was === 'true' ? ['false', 'true'] : ['true', 'false']) {
+    await byId.hover()
+    await byId.getByTestId(read === 'true' ? 'inbox-read' : 'inbox-unread').click()
+    await expect(byId).toHaveAttribute('data-read', read)
+  }
   // The kind filter and the search keep their state in the address.
   await page.getByRole('textbox', { name: 'Search the Inbox' }).fill('nothing-matches-this')
   await expect(page.getByTestId('no-matches')).toBeVisible()

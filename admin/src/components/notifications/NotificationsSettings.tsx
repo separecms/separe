@@ -80,6 +80,8 @@ const PROVIDERS: { id: Provider; label: string }[] = [{ id: 'twilio', label: 'Tw
 const KIND_ICON: Record<Kind, typeof Webhook> = { webhook: Webhook, email: Mail, sms: Smartphone }
 const kindLabel = (c: Pick<Channel, 'kind' | 'config'>) => (c.kind === 'webhook' ? formatLabel(c.config.format) : c.kind === 'email' ? 'Email' : `SMS · ${PROVIDERS.find((p) => p.id === c.config.provider)?.label ?? ''}`)
 const CHANNEL_STATUS: Record<string, StatusInfo> = { active: null, failing: { label: 'Failing', tone: 'warn' }, paused: { label: 'Paused', tone: 'bad' }, off: { label: 'Off', tone: 'muted' } }
+/** TES-853: a rule's on/off is the state its list is about, so an enabled rule shows "On" too (a channel shows only what is not normal). */
+const RULE_STATUS: Record<string, StatusInfo> = { on: { label: 'On', tone: 'ok' }, failing: { label: 'Failing', tone: 'warn' }, off: { label: 'Off', tone: 'muted' } }
 const DELIVERY_STATUS: Record<string, StatusInfo> = { sent: { label: 'Sent', tone: 'ok' }, pending: { label: 'Waiting', tone: 'info' }, failed: { label: 'Failed', tone: 'bad' }, skipped: { label: 'Skipped', tone: 'muted' } }
 const BATCH: { value: string; label: string }[] = [{ value: '0', label: 'Each entry on its own' }, { value: '60', label: 'Collect for 1 minute' }, { value: '300', label: 'Collect for 5 minutes' }, { value: '900', label: 'Collect for 15 minutes' }, { value: '3600', label: 'Collect for 1 hour' }]
 const lines = (s: string) => s.split(/[\n,]/).map((x) => x.trim()).filter(Boolean)
@@ -158,7 +160,7 @@ function RulesTab({ base, level, rules, channels, canManage, goChannels, editing
     { id: 'name', header: 'Name', primary: true, cell: (r) => <span className="font-medium">{r.name}</span> },
     { id: 'what', header: 'What it sends', cell: (r) => <ActionBadges actions={r.filters.action ?? []} catalog={catalog.data} /> },
     { id: 'to', header: 'To', cell: (r) => r.channels.length ? <span className="text-sm">{r.channels.map((c) => c.name).join(', ')}</span> : <span className="text-sm text-destructive">No channel</span> },
-    { id: 'status', header: 'Status', cell: (r) => <StatusChip status={!r.enabled ? 'off' : r.channels.some((c) => c.state === 'paused' || c.state === 'failing') ? 'failing' : 'active'} map={CHANNEL_STATUS} /> },
+    { id: 'status', header: 'Status', cell: (r) => <StatusChip status={!r.enabled ? 'off' : r.channels.some((c) => c.state === 'paused' || c.state === 'failing') ? 'failing' : 'on'} map={RULE_STATUS} data-testid="rule-status" /> },
     { id: 'last', header: 'Last sent', showFrom: 'md', className: 'whitespace-nowrap text-muted-foreground', cell: (r) => (r.lastMatchedAt ? <TimeAgo date={r.lastMatchedAt} /> : 'Never') },
     { id: 'menu', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (r) => canManage && (
       <DropdownMenu>

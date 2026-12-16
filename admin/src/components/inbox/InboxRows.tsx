@@ -1,11 +1,12 @@
 // TES-771: the rows of the Inbox's Needs you and Updates (screens/inbox/InboxPage): one line per item, its kind, what it
 // is about, how long it has waited or when it expires, and the approvals it still needs. The row opens the item (its task
-// view, the document, the run) and marks an update read; its own buttons (on hover and focus) snooze it or mark it done.
+// view, the document, the run) and marks an update read; its own buttons (on hover and focus) snooze it, mark it done,
+// or (TES-853) mark an update read or unread again, whatever its kind (a mention, a reply, a note notice, a review request).
 // Unread updates are bold. An expiry is quiet until its last day (warn), then bad once it has passed.
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { AlarmClock, Bell, Bot, Check, Clock, Eye, ListChecks, MessageSquareReply, RotateCcw, TriangleAlert, Undo2 } from 'lucide-react'
+import { AlarmClock, Bell, Bot, Check, Clock, Eye, ListChecks, Mail, MailOpen, MessageSquareReply, RotateCcw, TriangleAlert, Undo2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { inboxApi, refreshInbox, snoozeChoices, KIND_LABEL, type InboxItem, type InboxView } from '@/lib/inbox'
 import { TASK_KIND_LABEL } from '@/components/tasks/AllTasks'
@@ -60,11 +61,14 @@ function InboxRow({ it, view }: { it: InboxItem; view: InboxView }) {
         </span>
       </Link>
       {approval && <ToneBadge tone="info" className="mt-0.5 shrink-0 font-normal tabular-nums" data-testid="inbox-approvals" title={approval.approvers ? `Approvers: ${approval.approvers}` : undefined}>{approval.by.length} of {approval.need} approvals</ToneBadge>}
-      {/* Opening an update marks it read ("Mark all read" is in the header); a row keeps Snooze and Done, shown on hover and focus. */}
+      {/* Opening an update marks it read ("Mark all read" is in the header); a row keeps Snooze, Read or Unread and Done, shown on hover and focus. */}
       <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
         {view === 'snoozed'
           ? <IconButton label="Wake now" onClick={() => void change({ snoozeUntil: null })} testId="inbox-wake"><RotateCcw /></IconButton>
           : view === 'open' && <SnoozeMenu onPick={(at) => void change({ snoozeUntil: at })} />}
+        {it.tab === 'updates' && (unread
+          ? <IconButton label="Mark read" onClick={() => void change({ read: true })} testId="inbox-read"><MailOpen /></IconButton>
+          : <IconButton label="Mark unread" onClick={() => void change({ read: false })} testId="inbox-unread"><Mail /></IconButton>)}
         {it.tab === 'updates' && (view === 'done'
           ? <IconButton label="Move back to the Inbox" onClick={() => void change({ done: false })} testId="inbox-undone"><Undo2 /></IconButton>
           : <IconButton label="Done" onClick={() => void change({ done: true })} testId="inbox-done"><Check /></IconButton>)}

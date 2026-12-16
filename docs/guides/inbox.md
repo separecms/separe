@@ -57,9 +57,11 @@ Snooze an item when it can wait. It leaves the tab and comes back at the time yo
 
 **Show › Snoozed** lists what you snoozed. **Wake now** brings an item back at once.
 
-**Done** moves an update out of the Inbox. **Show › Done** lists it, and **Move back** returns it. The snooze and done buttons show when you point at a row or move to it with the keyboard.
+**Done** moves an update out of the Inbox. **Show › Done** lists it, and **Move back** returns it.
 
-Opening an update marks it read. **Mark all read** in the list's header marks every open update read.
+Opening an update marks it read. **Mark all read** in the list's header marks every open update read. **Mark unread** on a row makes an update bold again, so it waits for you; **Mark read** reads it without opening it. Both work for every kind of update.
+
+The snooze, read and done buttons show when you point at a row or move to it with the keyboard.
 
 Snooze, done and read are yours alone. Nobody else's Inbox changes.
 

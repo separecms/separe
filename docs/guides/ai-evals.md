@@ -52,7 +52,7 @@ An eval case is a small test of one custom agent or of the assistant: a task, an
 
 A run page has **Turn into an eval case**:
 
-- **A custom agent's run**: it fills in the task, the tools the run called and a check that it never published.
+- **A custom agent's run** (in the ⋯ menu of its page, next to **Open agent**): it fills in the task, the tools the run called and a check that it never published.
 - **An assistant turn of yours** (open it from **Details** under the answer, or from Settings › AI › Calls): a case of the assistant with your message, the document you asked from, the tools it called, and `proposed` when it proposed a change (`no_writes` when it did not). Only the person who asked turns their own turn into a case: a conversation is private.
 
 Over HTTP: `POST /v1/projects/<project>/ai/evals/cases/from-run { "runId": "<run>" }` returns the draft; nothing is saved until you send it to `POST …/ai/evals/cases`.

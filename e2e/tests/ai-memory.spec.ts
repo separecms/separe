@@ -287,7 +287,9 @@ test('thumbs on an assistant answer and on its run page', async ({ browser }, in
     await expect.poll(async () => (await (await api.get(`/v1/projects/${PID}/ai/runs/${runId}`)).json()).run.status, { timeout: 20_000 }).toBe('succeeded')
     await page.goto(`/admin/p/${PID}/production/settings/ai/calls/${runId}`)
     await expect(page.getByTestId('run-answer')).toContainText('Here is a short answer.')
+    await page.getByTestId('run-more').click() // TES-853: a background run keeps Open agent and the eval case in ⋯
     await expect(page.getByTestId('run-to-eval')).toHaveAttribute('href', `/admin/p/${PID}/production/settings/ai/agents/reporter?fromRun=${runId}`)
+    await page.keyboard.press('Escape')
     const runThumbs = page.getByTestId('run-page').getByTestId('answer-feedback')
     await runThumbs.getByRole('button', { name: 'Helpful', exact: true }).click()
     await expect(runThumbs).toHaveAttribute('data-rating', 'up')
