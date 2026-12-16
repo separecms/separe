@@ -305,7 +305,7 @@ export class NotificationService {
       if (o.level !== 'project' || !o.projectId) throw new SepareError(422, 'invalid_notification_channel', 'A chat app channel belongs to a project', { hint: 'Add it in the project\'s Settings › Notifications; the server and organizations use a webhook channel' })
       if (!moduleEnabled(this.app, 'chat', o.projectId)) throw moduleDisabled('chat')
       const conn = chat(this.app).store.connection(c.config.connectionId!)
-      if (!conn || conn.projectId !== o.projectId) throw new SepareError(422, 'invalid_notification_channel', `Chat connection ${c.config.connectionId} not found in this project`, { hint: 'GET /v1/projects/<pid>/chat-connections lists them (list_chat_connections)' })
+      if (!conn || conn.projectId !== o.projectId) throw new SepareError(422, 'invalid_notification_channel', `Chat connection ${c.config.connectionId} not found in this project`, { hint: 'GET /v1/projects/<pid>/chat-connections lists them (call_api over MCP)' })
     }
     const draft: Channel = { ...(prev ?? { id: 'nch_dry_run', ...o, pausedAt: null, pausedReason: null, consecutiveFailures: 0, lastSentAt: null, lastFailedAt: null, lastError: null, createdBy: null, createdAt: '', updatedAt: '' }),
       name: c.name, kind: c.kind, enabled: c.enabled, config: c.config, secrets: c.secrets, ...(c.resume ? { pausedAt: null, pausedReason: null, consecutiveFailures: 0 } : {}) }
@@ -428,6 +428,8 @@ export class NotificationService {
       channels: message ? r.channels.map((id) => byId.get(id)).filter((c): c is Channel => !!c).map((c) => ({
         id: c.id, name: c.name, kind: c.kind, ...(c.config.format ? { format: c.config.format } : {}),
         ...(c.kind === 'webhook' ? { payload: webhookPayload(c.config.format ?? 'json', message, { id: 'ndl_preview', test: false, channelId: c.id, rule: { id: 'nrl_preview', name: r.name }, count: 1, events: ev ? [ev] : [] }) } : {}),
+        // TES-833: a chat app posts the Google Chat card of a webhook (without the webhook's thread key).
+        ...(c.kind === 'chat' ? { format: 'google_chat' as const, payload: webhookPayload('google_chat', message, { id: 'ndl_preview', test: false, channelId: c.id, rule: { id: 'nrl_preview', name: r.name }, count: 1, events: ev ? [ev] : [] }) } : {}),
         ...(c.kind === 'sms' ? { text: smsText(message, c.config.shortLinks ? shortLinkOf(this.app.config.publicUrl, 'ndl_PREVIEW0000000000000') : null) } : {}),
         ...(c.kind === 'email' ? { subject: message.title, text: message.text } : {}),
       })) : [],

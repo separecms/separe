@@ -61,7 +61,7 @@ const UNLINK = /^\/?unlink$/i
 const HELP = /^\/?(help|\?)$/i
 
 const invalid = (message: string, hint: string, field?: string) => new SepareError(422, 'invalid_chat_connection', message, { hint, ...(field ? { details: { field } } : {}) })
-const notFound = (id: string) => new SepareError(404, 'not_found', `Chat connection ${id} not found`, { hint: 'GET /v1/projects/<pid>/chat-connections (list_chat_connections) lists the project\'s connections' })
+const notFound = (id: string) => new SepareError(404, 'not_found', `Chat connection ${id} not found`, { hint: 'GET /v1/projects/<pid>/chat-connections (call_api over MCP) lists the project\'s connections' })
 
 export type ConnectionState = 'setup' | 'active' | 'failing' | 'off'
 
@@ -324,7 +324,7 @@ export class ChatService {
       this.store.setLink({ userId: user.id, platform: conn.platform, workspace: m.workspace, platformUserId: m.senderId, displayName: m.senderName || null, connectionId: conn.id })
       this.store.setThread(conn.id, m.threadId, user.id, { direct: true })
       this.app.activity.record({ action: 'chat.account_linked', projectId: conn.projectId, actor: { kind: 'user', user }, target: { type: 'user', id: user.id, label: user.name || user.email }, details: { platform: conn.platform, connectionId: conn.id } })
-      await this.#post(conn, m.threadId, { text: `Linked. I answer you as ${user.name || user.email}, with your access in Separe. Things that wait for your decision arrive here too (Account › Notifications chooses which). Send "unlink" to undo this.` })
+      await this.#post(conn, m.threadId, { text: `Linked. I answer you as ${user.name || user.email}, with your access in Separe. Things that wait for your decision arrive here too (Account › Chat accounts chooses which). Send "unlink" to undo this.` })
       return
     }
     // 2. Who is it? A verified link, or nothing.

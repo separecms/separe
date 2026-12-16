@@ -104,7 +104,7 @@ export function checkChannel(b: ChannelInput, prev: Channel | null, o: { allowHt
   } else if (kind === 'chat') {
     // TES-833: the connection is checked against the channel's project by the service (it knows the owner).
     const connectionId = String(keep('connectionId') ?? '')
-    if (!/^chc_[0-9a-z]{20}$/.test(connectionId)) throw bad('connectionId is the id of one of the project\'s chat connections', 'GET /v1/projects/<pid>/chat-connections lists them (list_chat_connections)')
+    if (!/^chc_[0-9a-z]{20}$/.test(connectionId)) throw bad('connectionId is the id of one of the project\'s chat connections', 'GET /v1/projects/<pid>/chat-connections lists them (call_api over MCP)')
     const space = String(keep('space') ?? '').trim()
     if (!/^spaces\/[A-Za-z0-9_-]{1,100}$/.test(space)) throw bad('space is a Google Chat space name: spaces/<id>', 'In Google Chat, open the space: its URL ends with /room/<id> or /space/<id>, so the space is spaces/<id>. Add the app to the space first')
     config.connectionId = connectionId

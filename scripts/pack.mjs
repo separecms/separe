@@ -43,7 +43,7 @@ export const PACKAGES = [
  * Repository paths the build reads (besides admin/dist and node_modules). The Dockerfile's pack stage copies exactly
  * these and .dockerignore allows them (scripts/check-docker-context.mjs checks both).
  */
-export const INPUTS = ['package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.build.json', 'packages', 'scripts/pack.mjs', 'src', 'sdk', 'plugins', 'docs', 'skills', 'brand', 'LICENSE', 'README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'AGENTS.md', 'LICENSING.md', 'TRADEMARKS.md', 'CLA.md']
+export const INPUTS = ['package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.build.json', 'packages', 'scripts/pack.mjs', 'src', 'sdk', 'plugins', 'docs', 'skills', 'brand', 'LICENSE', 'README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'AGENTS.md', 'LICENSING.md', 'TRADEMARKS.md', 'CLA.md', 'THIRD-PARTY-NOTICES.md']
 
 /**
  * The only files of the AGPL directories (src/, plugins/) in the MIT separe package: the Next.js helpers of the GEO and
@@ -260,7 +260,7 @@ export function build({ out = join(ROOT, 'dist'), adminDist = join(ROOT, 'admin'
   rmSync(join(srvDir, 'brand', 'tools'), { recursive: true, force: true }); rmSync(join(srvDir, 'brand', 'build.mjs'), { force: true })
   copy(adminDist, join(srvDir, 'admin', 'dist'))
   // The Help page shows the top-level Markdown files the docs link to (src/server/routes/docs.ts TOP_LEVEL).
-  for (const f of ['README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'AGENTS.md', 'LICENSING.md', 'TRADEMARKS.md', 'CLA.md', 'LICENSE']) copy(join(ROOT, f), join(srvDir, f)) // never TODO.md: the open work list (security decisions included) is not for a published package
+  for (const f of ['README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'AGENTS.md', 'LICENSING.md', 'TRADEMARKS.md', 'CLA.md', 'THIRD-PARTY-NOTICES.md', 'LICENSE']) copy(join(ROOT, f), join(srvDir, f)) // never TODO.md: the open work list (security decisions included) is not for a published package
   writeFileSync(join(srvDir, 'package.json'), JSON.stringify(manifests.server, null, 2) + '\n')
   const srvEntries = [manifests.server.bin['separe-server'], ...Object.values(manifests.server.exports).flatMap((t) => (typeof t === 'string' ? [] : [t.default])).filter((t) => t?.endsWith('.js')).map((t) => t.replace(/^\.\//, ''))]
   for (const t of Object.values(manifests.server.exports).flatMap((t) => (typeof t === 'string' ? [] : Object.values(t)))) if (!existsSync(join(srvDir, t))) throw new Error(`pack: @separecms/server exports ${t}, which is missing`)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 # HTTP API: accounts and users
@@ -433,13 +433,16 @@ Session only (`S`): API tokens cannot use these. Actions that change credentials
   ```text
   { email: { <kind>: true | false }, digest: { <kind>: true | false },
     digestHour, timeZone, digestTimeZone: { zone, source },
-    kinds: [{ id, label, description, email, digestible, digest? }] }
+    kinds: [{ id, label, description, email, digestible, digest?, chat? }],
+    chat: { <kind>: true | false } }
   ```
 
   - Only the kinds that concern you are listed: server alerts for instance admins, quotas for organization administrators, failing webhooks for people who administer a project ([Emails reference](../emails.md#notification-settings)).
   - `digest` lists the kinds the [daily digest](../emails.md#daily-digest) can hold. `digestTimeZone.source` is `person`, `project` or `instance`.
+  - `chat` lists the kinds a linked chat app can also send as a direct message ([Chat channels](../../guides/chat-channels.md#direct-messages-for-your-notifications)): `review.waiting`, `review.reminder` and `agents.escalated` are on until turned off; `review.requested`, `agents.run`, `agents.goals` and `automations.failed` are off until turned on.
 - **PATCH `/v1/auth/notifications`**:
   - `digest: true | false` puts every kind the digest can hold into it, or takes them out. `digest: { "comments.mention": true }` changes one kind.
+  - `chat: { "agents.run": true }` changes one kind's direct messages; a kind not in `chat` is `400 bad_request`.
   - `digestHour` is 0 to 23, `null` for the default 8. `timeZone` is an IANA name, `null` for the default.
   - Everything is checked before anything is saved. `400 bad_request` for an unknown field or kind, a kind the digest cannot hold, a value that is not `true` or `false`, or an hour out of range. `400 invalid_time_zone`.
   - Only the person's own session: tokens get `401`, and "See as" `403 see_as_account_protected`. Recorded as `user.notifications_updated`.

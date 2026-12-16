@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Error codes: agents, AI and MCP
@@ -200,6 +200,18 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`persona_disabled`**: Pick another persona, or switch it on: Settings › AI › Personas.
 - **`invalid_persona`**: Fix the field the message names; the hint shows the shape.
 - **`human_required`**: Tell the user to decide it under **Tasks**.
+
+## Chat channels
+
+The [chat module](../../../guides/chat-channels.md): a project's chat app connections, the platform's events and a person's linked chat accounts.
+
+| Status | Code | When it happens · what to do |
+|---|---|---|
+| 401 | `chat_signature_invalid` | `POST /p/:projectId/v1/chat/:id/events`: the request is not signed by the chat platform for this connection (a missing or bad token, another audience, expired). Check the connection's Cloud project number, and that the Chat app's authentication audience is **Project number**. |
+| 422 | `invalid_chat_connection` | `POST` or `PATCH …/chat-connections`: a field is invalid (`details.field`), for example the project number is not digits or the service account key is not the JSON key file. |
+| 409 | `chat_connection_incomplete` | `POST …/chat-connections/:id/test` (or a send) while the project number or the key is missing (`details.missing`), or the stored key cannot be read (was `SEPARE_SECRET_KEY` changed?). Add them with `PATCH`, then test again. |
+| 409 | `chat_connection_off` | A notification channel of kind `chat` sends through a connection that is turned off. Turn it on in Settings › AI › Chat channels. |
+| 502 | `chat_platform_error` | Google refused the app's credentials or a message (`details.status`). Check the service account key, that the Google Chat API is enabled in its Cloud project, and that the app is a member of the space. |
 
 ## OAuth error codes
 
