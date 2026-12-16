@@ -1,0 +1,15 @@
+{
+  "type": "MESSAGE",
+  "eventTime": "2026-12-14T21:00:00.000000Z",
+  "space": { "name": "spaces/AAQAdmDirect", "type": "DM", "singleUserBotDm": true },
+  "message": {
+    "name": "spaces/AAQAdmDirect/messages/msg-0001",
+    "sender": { "name": "users/111111111111111111111", "displayName": "Eda Editor", "type": "HUMAN" },
+    "createTime": "2026-12-14T21:00:00.000000Z",
+    "text": "What does the pricing post say?",
+    "argumentText": "What does the pricing post say?",
+    "thread": { "name": "spaces/AAQAdmDirect/threads/thr-0001" },
+    "space": { "name": "spaces/AAQAdmDirect", "type": "DM" }
+  },
+  "user": { "name": "users/111111111111111111111", "displayName": "Eda Editor", "type": "HUMAN" }
+}

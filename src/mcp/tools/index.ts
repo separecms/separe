@@ -42,6 +42,7 @@ import './ai-actions.ts' // TES-517 (C5), TES-551: saved AI actions (list, upser
 import './ai-instructions.ts' // TES-551: instructions and the prompt preview
 import './ai-agents.ts' // TES-551: agents, runs (M2: custom agents, background runs, revert, kill switches)
 import './ai-goals.ts' // TES-773: list_ai_goals, upsert_ai_goal, delete_ai_goal, check_ai_goal, run_ai_goal_fixes (module agents)
+import './chat.ts' // TES-833: upsert_chat_connection, test_chat_connection (module chat)
 import './ai-memory.ts' // TES-551 (M4, M5): propose_instruction, preferences, feedback, evals, usage per agent
 import '../../ai/assistant/tools.ts' // TES-551: the assistant's tools (surface assistant)
 import './knowledge.ts' // 0.37 (TES-375): get_page_tree, get_backlinks, move_page, sync_page_structure

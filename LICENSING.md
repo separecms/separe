@@ -137,4 +137,4 @@ The name "Separe" and the Separe logo are trademarks of the author. Neither the 
 
 ## Third-party software
 
-Separe depends on other open source packages. Each keeps its own license; the lockfiles (`package-lock.json`, `admin/package-lock.json`, `plugins/og/package-lock.json`) name them. Code adapted from other projects says so in a comment at the top of its file.
+Separe depends on other open source packages. Each keeps its own license; the lockfiles (`package-lock.json`, `admin/package-lock.json`, `plugins/og/package-lock.json`) name them. Code adapted from other projects says so in a comment at the top of its file. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists that code with its licenses.

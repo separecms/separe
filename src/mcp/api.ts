@@ -30,7 +30,7 @@ const GROUPS: [RegExp, string | ((m: Method) => string)][] = [
   [/^\/transfer$/, 'organizations'], // 0.18 (WS-O1)
   [/^\/tokens\b/, 'admin.tokens'],
   [/^\/(members|invitations|roles)\b/, 'admin.members'],
-  [/^\/(cors|hooks|notification-(channels|rules|deliveries))\b/, 'admin.integrations'],
+  [/^\/(cors|hooks|notification-(channels|rules|deliveries)|chat-connections)\b/, 'admin.integrations'], // TES-833: chat app connections
   [/^\/activity\b/, 'admin.audit'], // 0.34: the activity log
   [/^\/datasets\/[^/]+\/promote\b|^\/copy-to-server\b/, 'ops.copy'],
   // TES-522: the database header of a type is content (content:write on the type, as its views); the rows

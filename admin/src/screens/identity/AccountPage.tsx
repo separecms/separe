@@ -1,6 +1,6 @@
 // Account (TES-033, TES-034): profile, email change, password, two-factor authentication, active sessions.
 // TES-446: a personal dashboard with a section menu, like organization settings: /account/<section>
-// (overview, profile, security, sessions, notifications, ai, connections); /account opens the Overview (TES-624: Profile
+// (overview, profile, security, sessions, notifications, ai, chat, connections); /account opens the Overview (TES-624: Profile
 // while the server has one organization, which has no Overview). A grouped nav from md up, a section
 // picker on phones.
 // TES-513: every section is a card with one job and its own Save in the card's footer (off until
@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, Bot, Building2, ChevronRight, FolderKanban, LayoutDashboard, Loader2, LogOut, MonitorSmartphone, ShieldCheck, ShieldOff, Sparkles, UserRound, type LucideIcon } from 'lucide-react'
+import { Bell, Bot, Building2, ChevronRight, FolderKanban, LayoutDashboard, Loader2, LogOut, MessagesSquare, MonitorSmartphone, ShieldCheck, ShieldOff, Sparkles, UserRound, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { accountApi, revokedText, type AccountInfo } from '@/lib/identity'
@@ -38,6 +38,8 @@ import { forgetStepUp, stepUpKey, useStepUp, useStepUpFields } from '@/component
 import { AgentAccessSection, useAgentConnectionCount } from './AgentAccess' // WS-O, TES-446
 import { NotificationsSection } from './AccountNotifications' // TES-530
 import { AiSection } from './AccountAi' // TES-551 (M4)
+import { ChatAccountsSection } from './AccountChat' // TES-833
+import { CHAT_LINKS_KEY, chatLinksApi } from '@/lib/chat'
 import { toastError } from '@/lib/toast'
 import { useInstanceModuleOn } from '@/lib/modules'
 import { accountProfileKey, profilesApi } from '@/lib/profiles'
@@ -48,7 +50,7 @@ import { UserAvatar } from '@/components/app/UserAvatar'
 
 const KEY = ['account']
 
-export type AccountSectionId = 'overview' | 'profile' | 'security' | 'sessions' | 'notifications' | 'ai' | 'connections'
+export type AccountSectionId = 'overview' | 'profile' | 'security' | 'sessions' | 'notifications' | 'ai' | 'chat' | 'connections'
 interface AccountSection { id: AccountSectionId; label: string; icon: LucideIcon; hint: string }
 export const ACCOUNT_SECTIONS: AccountSection[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, hint: 'You, your organizations and projects, and your security at a glance' },
@@ -57,6 +59,7 @@ export const ACCOUNT_SECTIONS: AccountSection[] = [
   { id: 'sessions', label: 'Sessions', icon: MonitorSmartphone, hint: 'Active sessions and sign-in history' },
   { id: 'notifications', label: 'Notifications', icon: Bell, hint: 'The emails Separe sends you about your work' }, // TES-530
   { id: 'ai', label: 'AI', icon: Sparkles, hint: 'How every AI you use works for you, and what it asks to remember' }, // TES-551 (M4)
+  { id: 'chat', label: 'Chat accounts', icon: MessagesSquare, hint: 'Your team chat accounts linked to the chat app, and which notifications come as direct messages' }, // TES-833 (the chat module)
   { id: 'connections', label: 'Connections', icon: Bot, hint: 'Apps and agent tokens connected with your account, across organizations' }, // TES-628
 ]
 export const accountPath = (section?: AccountSectionId) => `/account${section && section !== 'overview' ? `/${section}` : ''}`
@@ -69,7 +72,11 @@ export function AccountPage() {
   const q = useQuery({ queryKey: KEY, queryFn: accountApi.get })
   // TES-624: while the server has one organization there is no Overview (it summed up organizations): Account opens on Profile.
   const single = useSingleOrganization().single
-  const sections = single ? ACCOUNT_SECTIONS.filter((s) => s.id !== 'overview') : ACCOUNT_SECTIONS
+  // TES-833: Chat accounts while the chat module is on for the server, or while the person still has a linked account to remove.
+  const chatOn = useInstanceModuleOn('chat')
+  const chatLinks = useQuery({ queryKey: CHAT_LINKS_KEY, queryFn: chatLinksApi.list, enabled: chatOn === false })
+  const showChat = chatOn !== false || (chatLinks.data?.length ?? 0) > 0
+  const sections = ACCOUNT_SECTIONS.filter((s) => !(single && s.id === 'overview') && (s.id !== 'chat' || showChat))
   const section = param ?? (single ? 'profile' : 'overview')
   const current = sections.find((s) => s.id === section)
   if (!param && single) return <Navigate to={accountPath('profile')} replace />
@@ -79,6 +86,7 @@ export function AccountPage() {
     if (current.id === 'connections') return <AgentAccessSection />
     if (current.id === 'notifications') return <NotificationsSection />
     if (current.id === 'ai') return <AiSection />
+    if (current.id === 'chat') return <ChatAccountsSection moduleOn={chatOn !== false} />
     if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
     if (!q.data) return <div className="space-y-4" aria-busy="true" aria-label="Loading your account">{[0, 1].map((i) => <Skeleton key={i} className="h-36 rounded-xl" />)}</div>
     const info = q.data
@@ -124,7 +132,7 @@ export function AccountPage() {
 const GROUPS: { id: string; label: string; ids: AccountSectionId[] }[] = [
   { id: 'you', label: 'You', ids: ['overview', 'profile', 'notifications'] },
   { id: 'security', label: 'Security', ids: ['security', 'sessions'] },
-  { id: 'agents', label: 'AI and agents', ids: ['ai', 'connections'] },
+  { id: 'agents', label: 'AI and agents', ids: ['ai', 'chat', 'connections'] },
 ]
 
 /** The account's sections in the shared sidebar (and in the navigation sheet below lg), like Server admin. */

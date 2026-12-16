@@ -340,7 +340,9 @@ export interface TurnRequest { conversationId?: string | null; message: string; 
   /** TES-770: attachments uploaded for this message (POST …/ai/assistant/attachments): their ids. */
   attachments?: unknown
   /** TES-770: the run this message is about ("Continue in chat"; parseRunRef checked it): read with the person's access, in its context. */
-  run?: RunRef | null }
+  run?: RunRef | null
+  /** TES-833: where the person asked: `chat:<platform>` for a team chat (the run's trigger is chat, the writes' provenance this value); default the Studio. */
+  via?: `chat:${string}` | null }
 /** 2026-11-24: the message a continuation sends the model (stored with the conversation; the panel does not show it as the person's). */
 export const continuationText = (tool: string, id: string, ran: boolean) =>
   `[Separe] The person ${ran ? 'clicked Run on' : 'cancelled'} your call ${tool} (${id}); the outcome is above. Continue: tell the person what happened and finish what they asked. Make no other change they did not ask for.`
@@ -627,7 +629,7 @@ export class AssistantService {
     }
     const messageId = `msg_${randomUUID().replace(/-/g, '').slice(0, 20)}`
     const starter = principalKey('principal' in scope.actor ? scope.actor.principal : scope.actor) ?? `user:${user.id}`
-    const run = this.runs.create({ projectId: scope.projectId, dataset: scope.dataset, agentId: agent.id, agentVersion: agent.version, threadId: conv.id, trigger: 'principal' in scope.actor && scope.actor.principal.kind === 'token' ? 'mcp' : 'studio', // TES-815: ask_assistant
+    const run = this.runs.create({ projectId: scope.projectId, dataset: scope.dataset, agentId: agent.id, agentVersion: agent.version, threadId: conv.id, trigger: input.via ? 'chat' : 'principal' in scope.actor && scope.actor.principal.kind === 'token' ? 'mcp' : 'studio', // TES-815: ask_assistant; TES-833: a team chat
       starter, userId: user.id, task: text, autonomy: agent.autonomy, prefixVersion: p.compiled.prefixVersion })
     // TES-551 (M3): a conversation that read untrusted input before stays tainted (its text is in the history).
     let inherited = !created && this.runs.threadTainted(conv.id)
@@ -637,7 +639,7 @@ export class AssistantService {
     if (about?.tainted && !inherited) { recordTaint(this.runs, run.id, { tool: about.label, reason: 'run_context' }); inherited = true }
     // TES-770: an attached file is untrusted input (the person may not know what it says to a model).
     if (att.views.length) { recordTaint(this.runs, run.id, { tool: att.views.map((v) => `"${v.name}"`).join(', '), reason: 'attachment' }); inherited = true }
-    const tag: AgentTag = { kind: 'llm', action: 'assistant', provider: provider.name, model: provider.model, userId: user.id, via: 'studio', label: `${user.name || user.email} via AI`,
+    const tag: AgentTag = { kind: 'llm', action: 'assistant', provider: provider.name, model: provider.model, userId: user.id, via: input.via ?? 'studio', label: `${user.name || user.email} via AI`,
       agentId: agent.id, agentName: agent.name, aiRunId: run.id }
     const { ctx: actx, box } = scope.running(tag, () => loaded, p.box.own)
     let tools = this.offered(box, loaded)
@@ -965,8 +967,8 @@ export class AssistantService {
    * card is updated and the decision is added to the conversation, so the model reads it in the next turn. Nobody but
    * the person who asked decides: someone else's conversation is not found, and the model has no tool for it.
    */
-  async decideCall(ctx: Ctx, conversationId: string, callId: string, decision: 'run' | 'cancel') {
-    return this.#decideCall({ kind: 'project', ctx }, conversationId, callId, decision)
+  async decideCall(ctx: Ctx, conversationId: string, callId: string, decision: 'run' | 'cancel', /** TES-833: the click came from a team chat (provenance chat:<platform>) */ via?: `chat:${string}` | null) {
+    return this.#decideCall({ kind: 'project', ctx }, conversationId, callId, decision, via ?? null)
   }
 
   /**
@@ -978,7 +980,7 @@ export class AssistantService {
     return this.#decideCall({ kind: 'instance', principal }, conversationId, callId, decision)
   }
 
-  async #decideCall(where: { kind: 'project'; ctx: Ctx } | { kind: 'instance'; principal: Principal | null | undefined }, conversationId: string, callId: string, decision: 'run' | 'cancel') {
+  async #decideCall(where: { kind: 'project'; ctx: Ctx } | { kind: 'instance'; principal: Principal | null | undefined }, conversationId: string, callId: string, decision: 'run' | 'cancel', via: string | null = null) {
     const ctx = where.kind === 'project' ? where.ctx : null
     const principal = ctx ? ctx.access.principal : where.kind === 'instance' ? where.principal : null
     const user = principal?.kind === 'user' && !principal.agent ? principal.user : null
@@ -1026,7 +1028,7 @@ export class AssistantService {
     // permissions, the dataset, a writable project), all checked before the approval is used.
     const loaded = () => loadedOf(this.store.messages(conv.id))
     let tool: Tool | null, agent: AgentProfile, tag: AgentTag, runCtx: Ctx | null = null, types = new Set<string>()
-    const tagOf = (ag: AgentProfile): AgentTag => ({ kind: 'llm', action: 'assistant', userId: user.id, via: 'studio', label: `${user.name || user.email} via AI`, agentId: ag.id, agentName: ag.name, aiRunId: run.id })
+    const tagOf = (ag: AgentProfile): AgentTag => ({ kind: 'llm', action: 'assistant', userId: user.id, via: via ?? 'studio', label: `${user.name || user.email} via AI`, agentId: ag.id, agentName: ag.name, aiRunId: run.id })
     const args = { ...a.args }
     if (ctx) {
       assistantGate(this.app, ctx.access)

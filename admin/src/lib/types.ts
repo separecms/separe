@@ -305,7 +305,7 @@ export interface ProjectInfo { project: Project; role: Role; permissions: string
   /** TES-830: the project's own brand and the effective one (its organization's fills the gaps). */
   brand?: import('./branding').BrandView }
 export interface ProjectApiInfo { url: string; projectHost: { origin: string; url: string; sdk: { apiHost: string; useProjectHostname: true } } | null }
-export type ModuleName = 'ai' | 'agents' | 'forms' | 'automations' | 'notifications' | 'firewall' | 'translation' | 'analytics' | 'profiles' | 'calendar' | 'comments' | 'discussions' | 'notes' | 'feeds' | 'type_locks' | 'magic_link' | 'reach_probe' | 'client_details' | 'preview_links' | 'knowledge'
+export type ModuleName = 'ai' | 'agents' | 'forms' | 'automations' | 'notifications' | 'firewall' | 'translation' | 'analytics' | 'profiles' | 'calendar' | 'comments' | 'discussions' | 'notes' | 'feeds' | 'type_locks' | 'magic_link' | 'reach_probe' | 'client_details' | 'preview_links' | 'knowledge' | 'chat'
 export interface ModuleState { name: ModuleName; enabled: boolean; source: 'default' | 'instance' | 'organization' | 'project' }
 
 export interface ValidationIssue { path: string; keyedPath: string; code: string; level: 'error' | 'warning'; message: string; hint?: string; received?: unknown; /** WS-G: error inside a hidden item, reported as a warning */ downgraded?: boolean }

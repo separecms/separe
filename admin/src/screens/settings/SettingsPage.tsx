@@ -49,6 +49,7 @@ const WebsitesSettings = named(() => import('./Websites'), 'WebsitesSettings') /
 const MediaSettingsPage = named(() => import('./MediaSettings'), 'MediaSettingsPage') // QQ
 const FeedsSettings = named(() => import('./Feeds'), 'FeedsSettings') // 0.99 (TES-557)
 const AiSettings = named(() => import('./AiSettings'), 'AiSettings') // 0.37 (TES-374)
+const ChatChannelsSettings = named(() => import('./ChatChannels'), 'ChatChannelsSettings') // TES-833
 const AiPersonas = named(() => import('./AiPersonas'), 'AiPersonas') // TES-777
 const FirewallSettings = named(() => import('@/screens/firewall/FirewallSettings'), 'FirewallSettings') // 0.32: its own section (was Settings › Traffic › Firewall)
 const ProfilesSettings = named(() => import('./Profiles'), 'ProfilesSettings') // TES-483: Settings › Members › Profiles
@@ -75,6 +76,7 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   'ai/agents': (_sub, item) => <AiSettings tab="agents" item={item} />, // TES-551 (M2): settings/ai/agents/<slug> is one custom agent (new: create one), with its evals
   'ai/usage': () => <AiSettings tab="usage" />, // what AI cost and did: tiles, charts, breakdowns
   'ai/calls': (_sub, item) => <AiSettings tab="calls" item={item} />, // calls, conversations and runs; …/calls/<id> is one of them
+  'ai/chat': () => <ChatChannelsSettings />, // TES-833: chat app connections (the chat module)
   'members/members': (_sub, item) => (item ? <MemberPage key={item} uid={item} from="members" /> : <MembersSettings />), // settings/members/members/<user id>
   'members/invitations': () => <InvitationsSettings />, // TES-825
   'members/roles': () => <RolesSettings />, // WS-C owns the screen

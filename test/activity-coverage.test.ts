@@ -68,6 +68,10 @@ const RECORDED: [RegExp, string][] = [
   [/^DELETE \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels\/:id$/, "'notification.channel_deleted'"], [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels\/:id\/test$/, "'notification.channel_tested'"],
   [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-rules$/, "'notification.rule_created'"], [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-rules\/:id$/, "'notification.rule_updated'"],
   [/^DELETE \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-rules\/:id$/, "'notification.rule_deleted'"], [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-deliveries\/:id\/retry$/, "'notification.delivery_retried'"],
+  // TES-833: chat channels (src/chat/service.ts): a project's connections and a person's linked chat accounts.
+  [/^POST \/v1\/projects\/:pid\/chat-connections$/, "'chat.connection_created'"], [/^PATCH \/v1\/projects\/:pid\/chat-connections\/:id$/, "'chat.connection_updated'"],
+  [/^DELETE \/v1\/projects\/:pid\/chat-connections\/:id$/, "'chat.connection_deleted'"], [/^POST \/v1\/projects\/:pid\/chat-connections\/:id\/test$/, "'chat.connection_tested'"],
+  [/^DELETE \/v1\/auth\/chat-links\/:id$/, "'chat.account_unlinked'"],
   // TES-586: notes (src/notes/service.ts). Shared notes only: a personal note leaves no trace for others.
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset$/, "'note.created'"], [/^PATCH \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.updated'"], [/^DELETE \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.deleted'"],
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset\/:id\/revisions\/restore$/, "'note.restored'"],
@@ -238,6 +242,8 @@ const RECORDED: [RegExp, string][] = [
 ]
 /** Routes that are not activity events, and why. */
 const EXEMPT: [RegExp, string][] = [
+  [/^POST \/v1\/auth\/chat-link-codes$/, 'TES-833: a one-time code for the person\'s own chat account, valid 10 minutes; linking with it records chat.account_linked'],
+  [/^POST \/p\/:pid\/:ver\/chat\/:id\/events$/, 'TES-833: the chat platform\'s events; what they cause records its own entry (chat.account_linked, chat.account_unlinked, the assistant\'s AI calls and writes, the decisions of tasks, calls and proposals)'],
   [/^POST \/v1\/projects\/:pid\/ai\/prompt\/preview$/, 'TES-551: a read with its options in the body (what a model would receive); it calls no model and writes nothing'],
   [/^POST \/v1\/projects\/:pid\/ai\/actions\/draft$/, 'TES-770: a read: the draft of a saved AI action made from a conversation; nothing is saved until the person saves it (ai.action_created)'],
   [/^POST \/p\/:pid\/:ver\/releases\/:dataset\/:id\/summary\/draft$/, 'TES-772: a read: a drafted release summary returned for review; nothing is saved until the person saves it (release.updated)'],

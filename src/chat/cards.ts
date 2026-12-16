@@ -1,0 +1,86 @@
+// Chat channels (TES-833): the cards the app posts, platform-neutral (src/chat/types.ts ChatCard; each adapter renders
+// them). Decisions happen in direct messages only: an item that waits for a person (a Needs you task), a call the
+// assistant holds for the person's click, a change it proposes. A card is edited to its outcome once decided, and its
+// buttons go.
+import type { Task } from '../agent/tasks.ts'
+import type { HeldCall, ProposalView } from '../ai/assistant/store.ts'
+import { clip } from '../activity/actions.ts'
+import type { ChatButton, ChatCard } from './types.ts'
+
+/** The actions a card's buttons carry (the click names one, with its parameters). */
+export const CARD_ACTIONS = { task: 'separe.task', call: 'separe.call', proposal: 'separe.proposal' } as const
+/** The card input that holds a rejection's reason. */
+export const REASON_INPUT = 'reason'
+
+const open = (url: string | null): ChatButton[] => (url ? [{ label: 'Open in Separe', url }] : [])
+const when = (iso: unknown) => (typeof iso === 'string' && iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : null)
+
+/** Kinds a person decides from a chat card (the rest are opened in Separe). */
+const DECIDES = new Set(['draft_review', 'tool_call', 'automation_step', 'ai_call', 'ai_proposal', 'ai_instruction'])
+/** Can this task be approved or rejected from a card? */
+export const decidableInChat = (t: Task) => t.status === 'open' && t.canDecide && DECIDES.has(t.kind) && (!t.approval || t.approval.mayApprove)
+
+/** A Needs you item: what it is, who asked, its facts, Approve / Reject with a reason, Open in Separe. */
+export function taskCard(t: Task, url: string | null, o: { project: string; outcome?: string | null; decide?: boolean } = { project: '' }): ChatCard {
+  const d = t.details as { risk?: unknown; expiresAt?: unknown; dueAt?: unknown }
+  const facts = [
+    ...(t.requestedBy ? [{ label: 'Asked by', value: t.requestedBy.label }] : []),
+    ...(t.document ? [{ label: 'Document', value: `${t.document.title} (${t.document.type || 'document'})` }] : []),
+    ...(typeof d.risk === 'string' ? [{ label: 'Risk', value: d.risk }] : []),
+    ...(when(d.expiresAt ?? d.dueAt) ? [{ label: 'Decide by', value: when(d.expiresAt ?? d.dueAt)! }] : []),
+    ...(t.approval ? [{ label: 'Approvals', value: `${t.approval.by.length} of ${t.approval.need}` }] : []),
+  ]
+  const decide = o.decide !== false && !o.outcome && decidableInChat(t)
+  return {
+    title: clip(t.title, 200), subtitle: `Waits for your decision · ${o.project}`, text: t.summary ? clip(t.summary, 1000) : null, facts, outcome: o.outcome ?? null,
+    ...(decide ? { input: { name: REASON_INPUT, label: 'Reason (needed to reject)', hint: 'Why you reject it; the agent or the author reads it' } } : {}),
+    buttons: [
+      ...(decide ? [
+        { label: 'Approve', action: CARD_ACTIONS.task, params: { task: t.id, decision: 'approve' }, primary: true },
+        { label: 'Reject', action: CARD_ACTIONS.task, params: { task: t.id, decision: 'reject' }, danger: true },
+      ] : []),
+      ...open(url),
+    ],
+  }
+}
+
+/** A call the assistant holds for the person: Run or Cancel (the same check as the Studio's card when clicked). */
+export function callCard(h: HeldCall, conversationId: string, url: string | null, outcome: string | null = null): ChatCard {
+  const pending = h.status === 'pending' && !outcome
+  return {
+    title: `${h.title || h.tool}: run it?`, subtitle: h.destructive ? 'Changes live data at once' : h.dryRun ? 'A dry run' : 'Waits for your click',
+    facts: h.args.slice(0, 8).map((a) => ({ label: a.name, value: clip(a.value, 300) })), outcome: outcome ?? (pending ? null : CALL_OUTCOME[h.status] ?? null),
+    buttons: [
+      ...(pending ? [
+        { label: 'Run', action: CARD_ACTIONS.call, params: { conversation: conversationId, call: h.approvalId, decision: 'run' }, primary: true },
+        { label: 'Cancel', action: CARD_ACTIONS.call, params: { conversation: conversationId, call: h.approvalId, decision: 'cancel' } },
+      ] : []),
+      ...open(url),
+    ],
+  }
+}
+const CALL_OUTCOME: Record<string, string> = { ran: 'Ran.', failed: 'It ran and failed.', cancelled: 'Cancelled: it did not run.', expired: 'Expired: it did not run.' }
+
+/** A change the assistant proposes: Apply or Discard. */
+export function proposalCard(p: ProposalView, conversationId: string, url: string | null, outcome: string | null = null): ChatCard {
+  const pending = p.status === 'pending' && !outcome
+  return {
+    title: `${p.created ? 'New' : 'Change'}: ${clip(p.title || p.documentId, 160)}`, subtitle: `${p.typeTitle ?? p.type} · ${p.changes.length} field${p.changes.length === 1 ? '' : 's'}${p.valid ? '' : ` · ${p.errors} validation error${p.errors === 1 ? '' : 's'}`}`,
+    text: p.summary ? clip(p.summary, 1000) : null,
+    facts: p.changes.slice(0, 6).map((c) => ({ label: c.label || c.path, value: clip(typeof c.after === 'string' ? c.after : JSON.stringify(c.after) ?? '', 300) })),
+    outcome: outcome ?? (pending ? null : PROPOSAL_OUTCOME[p.status] ?? null),
+    buttons: [
+      ...(pending && p.kind !== 'schema' ? [
+        { label: 'Apply', action: CARD_ACTIONS.proposal, params: { conversation: conversationId, proposal: p.id, decision: 'apply' }, primary: true },
+        { label: 'Discard', action: CARD_ACTIONS.proposal, params: { conversation: conversationId, proposal: p.id, decision: 'discard' } },
+      ] : []),
+      ...open(url),
+    ],
+  }
+}
+const PROPOSAL_OUTCOME: Record<string, string> = { applied: 'Applied to the draft.', discarded: 'Discarded.', expired: 'Expired: open it in Separe.' }
+
+/** A notice that needs no decision here (a report, a failed run): its title, text and a link. */
+export function noticeCard(title: string, text: string | null, url: string | null, subtitle: string | null): ChatCard {
+  return { title: clip(title, 200), subtitle, text: text ? clip(text, 1000) : null, buttons: open(url) }
+}

@@ -10,6 +10,7 @@ The tools are in the toolset `automations` (connect with `?toolsets=core,automat
    - Any URL: `format: "json"`. The answer's `signingSecret` goes to the user once.
    - Email: `{ kind: "email", addresses: [...] }`, sent through the level's email settings.
    - SMS: `{ kind: "sms", provider: "twilio" | "vonage" | "http", numbers: ["+421…"], sender, dailyCap, shortLinks: true }` with the provider's credentials. SMS costs money: keep `dailyCap` low and say so. `shortLinks` sends a short `/n/<code>` link of the server (valid 30 days) instead of the long Studio link.
+   - A project's chat app (the chat module): `{ kind: "chat", connectionId, space: "spaces/<id>" }` posts as the app instead of a webhook ([chat-channels](chat-channels.md)).
    - An instance admin may give a secret as an environment reference (`"url": "env:TEAM_CHAT_WEBHOOK"`); anyone else gets `403 env_reference_forbidden`.
    - `dryRun: true` checks a body without saving. `warnings` (a URL that does not look like the chosen chat) go to the user.
 3. **Test** it: `test_notification_channel { id }` sends a message that starts with `Separe test:`. Report `ok`, `status` and, on failure, `error` and `response`.

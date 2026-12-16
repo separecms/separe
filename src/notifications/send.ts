@@ -10,6 +10,8 @@ import { channelNotificationEmail } from '../email/templates.ts'
 import { safeOpen } from './channels.ts'
 import { shortLinkOf, smsText, webhookPayload } from './render.ts'
 import type { Channel, Delivery } from './types.ts'
+import { chat } from '../chat/service.ts'
+import { SepareError } from '../lib/errors.ts'
 
 /** The outcome of one attempt. `permanent`: retrying cannot help (a 4xx answer, missing credentials, the daily cap). */
 export interface Attempt { ok: boolean; status?: number | null; response?: string | null; error?: string | null; permanent?: boolean; skipped?: boolean; units?: number; progress?: { sent: string[] } }
@@ -49,6 +51,7 @@ export async function sendOnce(ctx: SendContext, c: Channel, d: Delivery): Promi
   const allowPrivate = ctx.allowPrivate ?? allowPrivateNetwork(ctx.app.config.publicUrl)
   if (c.kind === 'webhook') return sendWebhook(c, d, allowPrivate, ctx.imageUrl ?? null)
   if (c.kind === 'email') return sendEmail(ctx, c, d)
+  if (c.kind === 'chat') return sendChat(ctx, c, d)
   return sendSms(ctx, c, d, allowPrivate)
 }
 
@@ -79,6 +82,24 @@ async function sendWebhook(c: Channel, d: Delivery, allowPrivate: boolean, image
     Object.assign(headers, { 'separe-signature': signBody(secret, body), 'separe-delivery-id': d.id, 'separe-channel-id': c.id, 'separe-event': 'notification' })
   }
   return post(url, body, headers, allowPrivate)
+}
+
+/**
+ * TES-833: post as a connected chat app (the chat module): the Google Chat card of a webhook, sent with the
+ * connection's own credential into the channel's space. A missing or switched-off connection is permanent.
+ */
+async function sendChat(ctx: SendContext, c: Channel, d: Delivery): Promise<Attempt> {
+  if (!c.projectId || !c.config.connectionId || !c.config.space) return { ok: false, error: 'The channel has no chat connection or space', permanent: true }
+  const threads = c.config.threads !== false && !!d.message.thread
+  const payload = webhookPayload('google_chat', d.message, { id: d.id, test: d.test, channelId: c.id, rule: d.ruleId ? { id: d.ruleId, name: d.ruleName ?? '' } : null, count: d.eventCount, events: d.events, imageUrl: ctx.imageUrl ?? null, threads }) as Record<string, unknown>
+  const { thread, ...raw } = payload as { thread?: { threadKey?: string } } & Record<string, unknown>
+  try {
+    const id = await chat(ctx.app).sendToSpace(c.projectId, c.config.connectionId, c.config.space, { raw }, threads ? thread?.threadKey ?? null : null)
+    return { ok: true, response: id ? `Posted ${id}` : 'Posted' }
+  } catch (e) {
+    const se = e instanceof SepareError ? e : null
+    return { ok: false, error: errorText(se ? `${se.message}${se.hint ? ` (${se.hint})` : ''}` : e), permanent: !!se && se.status !== 502 }
+  }
 }
 
 async function sendEmail(ctx: SendContext, c: Channel, d: Delivery): Promise<Attempt> {

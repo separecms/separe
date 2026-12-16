@@ -62,7 +62,7 @@ WORKDIR /repo
 COPY package.json package-lock.json ./
 # Dev dependencies too: tsc compiles the TypeScript (the native compiler of this platform comes from the lockfile).
 RUN npm ci --no-audit --no-fund --ignore-scripts
-COPY tsconfig.json tsconfig.build.json LICENSE LICENSING.md TRADEMARKS.md CLA.md README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md ./
+COPY tsconfig.json tsconfig.build.json LICENSE LICENSING.md TRADEMARKS.md CLA.md THIRD-PARTY-NOTICES.md README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md ./
 COPY packages ./packages
 COPY scripts/pack.mjs ./scripts/pack.mjs
 COPY src ./src

@@ -24,6 +24,7 @@ import { searchEnginesMiddleware } from './search-engines.ts' // TES-765
 import { registerReachProbe } from './routes/reach-probe.ts' // TES-399
 import { registerClientDetails } from './routes/client-details.ts' // TES-700
 import { registerNotificationChannels } from './routes/notification-channels.ts' // the notifications module
+import { registerChat } from './routes/chat.ts' // TES-833: the chat module
 import { safeEqual } from '../auth/crypto.ts'
 
 
@@ -140,6 +141,14 @@ import { cookieName } from '../auth/cookie-name.ts' // TES-746: the port in the 
 import { boundaryAnswer } from '../auth/project-boundary.ts' // TES-743
 /** 0.18 (WS-O1): the project id of a project route (/v1/projects/:pid/… or /p/:pid/…). */
 const PROJECT_PATH = /^\/(?:v1\/projects|p)\/([^/]+)/
+/**
+ * TES-833: routes whose Authorization header carries another service's own token, verified by the route itself (a chat
+ * platform signs its events with a JWT). The one place such routes are listed: every other bearer is a Separe credential.
+ */
+const SELF_AUTHENTICATING: [string, RegExp][] = [
+  ['POST', /^\/p\/[^/]+\/[^/]+\/chat\/[^/]+\/events$/],
+]
+const selfAuthenticating = (method: string, path: string) => SELF_AUTHENTICATING.some(([m, re]) => m === method && re.test(path))
 /** TES-434: presence routes (not counted toward apiRequestsPerMonth). */
 const PRESENCE_PATH = /^\/p\/[^/]+\/[^/]+\/data\/presence\//
 
@@ -450,6 +459,9 @@ export function createHttpApp(app: App) {
     }
     if (authz?.startsWith('Bearer ') && c.req.path === '/v1/instance/metrics' && isMetricsToken(authz)) {
       // WS-M: the metrics scrape token is not an API token; the route checks it again.
+    } else if (authz?.startsWith('Bearer ') && selfAuthenticating(c.req.method, c.req.path)) {
+      // TES-833: the bearer is another service's own token (a chat platform's signed event): the route verifies it, and
+      // the request stays anonymous here.
     } else if (authz?.startsWith('Bearer ')) {
       const secret = authz.slice(7).trim()
       const token = app.admin.tokenBySecret(secret)
@@ -797,6 +809,7 @@ export function createHttpApp(app: App) {
   registerActivity(http, app, h) // 0.34 (TES-365): the activity log (project, organization, instance)
   registerClientDetails(http, app, h) // TES-700: the client details module's settings (instance, organization, project)
   registerNotificationChannels(http, app, h) // the notifications module: channels, rules and deliveries (instance, organization, project)
+  registerChat(http, app, h) // TES-833: chat channels: connections, the platform's events, a person's chat accounts
   registerSavedViews(http, app, h) // TES-517 (B8): saved views of every kind (documents, calendar, activity and analytics filters)
   registerDashboards(http, app, h) // TES-518: the instance, organization and project dashboards
   registerFirewall(http, app, h) // WS-W: firewall settings, test console, events, bans, website snapshot

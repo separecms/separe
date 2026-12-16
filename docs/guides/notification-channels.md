@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Notifications to channels
@@ -60,6 +60,7 @@ A channel is where messages go. It has a name, a kind and its settings:
 - **Chat or webhook**: a chat's incoming webhook URL (Google Chat, Slack, Microsoft Teams, Discord), or any URL for [signed JSON](#signed-json).
 - **Email**: up to 20 addresses.
 - **SMS**: up to 10 phone numbers, through Twilio, Vonage or your own HTTP gateway.
+- **Chat app**: a Google Chat space, posted by the project's connected chat app instead of a webhook. Only at the project level, with the [chat channels](chat-channels.md#post-activity-to-a-space) module on.
 
 Webhook URLs, auth tokens and API secrets are secrets:
 

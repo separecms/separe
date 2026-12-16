@@ -43,6 +43,8 @@ import { previewLinks } from '../src/preview-links/service.ts' // TES-561
 import { DEMO_RESTRICTED, DEMO_LOCKED } from '../src/cli/seed/restricted.ts' // TES-556, TES-852
 import { isPrivateDoc, privacyOf } from '../src/content/visibility.ts'
 import { notifications } from '../src/notifications/service.ts' // TES-842
+import { chat } from '../src/chat/service.ts' // TES-833
+import { DEMO_CHAT_ACCOUNT } from '../src/cli/seed/chat.ts'
 import { secretKeyMaterial } from '../src/lib/secrets.ts'
 import { knowledgeBase } from '../src/knowledge/bases.ts' // TES-763
 import { knowledgeEntry, knowledgeOutline } from '../src/knowledge/service.ts'
@@ -379,6 +381,19 @@ test('TES-842, TES-847: notifications to channels: the rule "Published posts to 
   assert.ok(log.total >= 1, 'a sent delivery in the log')
   assert.equal(log.deliveries[0].channelId, inbox.id)
   assert.ok(svc.deliveries(owner, {}).deliveries.every((d) => d.channelId === inbox.id), 'nothing to the sample webhook')
+})
+
+test('TES-833: chat channels: a Google Chat connection in its setup state, and the demo admin\'s sample linked account', () => {
+  assert.equal(moduleEnabled(app, 'chat', pid), true, 'the seed turns the module on')
+  const svc = chat(app)
+  const [conn] = svc.connections(pid)
+  assert.ok(conn, 'a connection')
+  assert.deepEqual([conn.name, conn.platform, conn.state, conn.enabled, conn.sharedSpaces], ['Google Chat', 'google_chat', 'setup', true, false])
+  assert.deepEqual(conn.missing.sort(), ['projectNumber', 'serviceAccountKey'], 'no credentials: nothing reaches Google')
+  assert.equal(conn.eventsUrl, `http://localhost:4400/p/${pid}/v1/chat/${conn.id}/events`)
+  const links = svc.links(owner)
+  assert.deepEqual(links.map((l) => [l.platform, l.displayName]), [['google_chat', DEMO_CHAT_ACCOUNT.displayName]])
+  assert.ok(!/^users\/\d+$/.test(DEMO_CHAT_ACCOUNT.platformUserId), 'a sample id no real Google Chat user has')
 })
 
 test('TES-556: a guide page restricted to the admin and Mira; the page below it inherits; other members never see either', () => {
