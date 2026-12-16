@@ -1,5 +1,7 @@
 Module: digests
 
+Module: digests
+
 Summary:
 - Digests: scheduled email digests an administrator defines for a project or an organization, from the dashboard widgets, rendered for each recipient with their own access (an optional module).
 - Settings › Digests with a live preview, **Preview as**, a test to yourself, **Send now** and the history; a per-digest unsubscribe only the person can undo.
