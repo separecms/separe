@@ -1,3 +1,5 @@
+Module: chat
+
 Summary:
 - Chat channels (the new `chat` module, needs AI): connect a project to Google Chat, ask the AI assistant in a direct message with your own access, and approve or reject what waits for you with buttons.
 - People link their chat account with a one-time code (Account › Chat accounts) and choose which notifications come as direct messages; notification rules can post to a space as the chat app.
