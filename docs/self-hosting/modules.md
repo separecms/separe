@@ -6,7 +6,7 @@ updated: 2026-12-16
 
 Turn parts of Separe on and off for the instance, an organization or a project.
 
-Modules ship with the server and follow its version. Nothing is installed: you switch them on or off. The core that every website needs has no switch: content, schema, media, releases, webhooks, users and agents, [email](email.md) with every provider, [visual editing](../guides/visual-editing.md) and [server backups](server-backups.md).
+Modules ship with the server and follow its version. Nothing is installed: you switch them on or off. Each release lists the modules and the changes to each in `docs/releases/modules.json` ([Module and plugin indexes](../reference/module-and-plugin-indexes.md)). The core that every website needs has no switch: content, schema, media, releases, webhooks, users and agents, [email](email.md) with every provider, [visual editing](../guides/visual-editing.md) and [server backups](server-backups.md).
 
 **Modules or plugins?** Plugins are extensions with their own versions, settings and changelogs, such as SEO, Share images, GEO (AI visibility), SEO insights and AI Assets. You install and switch them in **Server admin › Modules & plugins**. Read [Plugins](../extending/plugins.md#2-turn-it-on-for-the-instance).
 

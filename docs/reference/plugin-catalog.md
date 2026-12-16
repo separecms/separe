@@ -426,3 +426,5 @@ A marketplace lists plugins from their manifests and installs packages next to t
 - `tools`, `llm` and `test` for the plugin's page;
 - `provides` and `extensionPoints` for "what you get";
 - `package.json` `separe.manifest` to find the manifest in a package without a registry-specific file.
+
+Each Separe release lists its first-party plugins in this shape, with their changelogs, in `docs/releases/plugins.json` ([Module and plugin indexes](module-and-plugin-indexes.md)).

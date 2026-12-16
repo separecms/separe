@@ -1,3 +1,5 @@
+Module: knowledge
+
 Summary:
 - Knowledge bases build themselves: an AI run writes one entry per topic from the sources into a release for review, and rewrites only the topics whose sources changed.
 - Sources that disagree become tasks; the value a person keeps is saved as an instruction the next build follows.
