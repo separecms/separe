@@ -235,7 +235,7 @@ const brand = defineOgTemplate({
 })
 
 test('server: og is built in and off until a project turns it on; the schema deploy checks options.og', async () => {
-  assert.deepEqual(BUILTIN_PLUGINS.map((b) => b.name), ['seo', 'geo', 'og'])
+  assert.deepEqual(BUILTIN_PLUGINS.map((b) => b.name), ['seo', 'geo', 'og', 'menus'])
   assert.deepEqual(app.plugins.loadErrors, [])
   const s = await call('POST', '/v1/auth/setup', { body: { setupToken: 'setup-og', email: 'o@test.dev', password: 'password1234', projectName: 'Cards' } })
   csrf = s.json.csrfToken

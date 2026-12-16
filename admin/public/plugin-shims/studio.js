@@ -26,4 +26,5 @@ export const {
   AssetScopeChoice,
   authorsOf, authorshipField,
   StatTile, StatGrid, ChangeBadge, Sparkline, BarList,
+  SortableTree,
 } = M

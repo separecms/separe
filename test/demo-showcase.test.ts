@@ -1664,3 +1664,22 @@ test('TES-770: Q&A in the demo: the assistant\'s knowledge search finds the hand
   const none = (await run.run({ q: 'zeppelinquark', docs: false }, ctx, env) as { data: { found: boolean } }).data
   assert.equal(none.found, false)
 })
+
+test('TES-727: menus: the plugin is on; the header menu nests, the footer mixes pages and a URL; the website reads a location', async () => {
+  const { DEMO_MENUS } = await import('../src/cli/seed/menus.ts')
+  const { DEMO_STRUCTURE } = await import('../src/cli/seed.ts')
+  assert.equal(app.plugins.isEnabled(app.project(pid), 'menus'), true, 'the Menus plugin is on for the Demo site')
+  assert.deepEqual(q('*[_type == "menu"] | order(_id asc)._id'), DEMO_MENUS.map((m) => m.id).sort(), 'every menu published')
+  assert.ok(JSON.stringify(DEMO_STRUCTURE).includes('"type":"menu"'), 'Content lists the menus')
+  assert.equal(app.schemas.get(pid).get('siteSettings')!.fields.some((f) => f.name === 'navigation'), false, 'the navigation lives in menus, not in the site settings')
+  const http = createHttpApp(app)
+  const header = await (await http.request(`http://localhost:4400/plugins/menus/${pid}/location/header?site=main&lang=de`)).json() as any
+  assert.equal(header.menu.id, 'menu-main-header')
+  assert.deepEqual(header.items.map((i: any) => [i.label, i.href, i.children.length]), [['Über uns', '/de/about', 2], ['Leistungen', '/de/services', 2]])
+  const footer = await (await http.request(`http://localhost:4400/plugins/menus/${pid}/location/footer?site=main`)).json() as any
+  const docs = footer.items.find((i: any) => i.key === 'docs')
+  assert.deepEqual([docs.external, docs.newTab], [true, true], 'an external link that opens in a new tab')
+  assert.ok(footer.items.some((i: any) => i.key === 'notebook' && i.label === 'Field notebook'), 'an item without a label shows the page title')
+  const blog = await (await http.request(`http://localhost:4400/plugins/menus/${pid}/location/footer?site=blog`)).json() as any
+  assert.equal(blog.menu.id, 'menu-blog-footer', 'the journal has its own footer menu')
+})

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-16
 ---
 
 # Ecosystem
@@ -117,6 +117,7 @@ Each entry point is one `import` path from `package.json` `exports`. The [SDK re
 | `separe/next/revalidate` | Next.js: `createRevalidateHandler` |
 | `separe/next/visual-editing` | Next.js: `<VisualEditing />` |
 | `separe/next/geo` | Next.js: the GEO plugin's `llms.txt` and Markdown routes |
+| `separe/next/menus` | Next.js: the Menus plugin's menu of a location, with resolved URLs |
 | `separe/next/seo` | Next.js: the SEO plugin's metadata (`siteMetadata`, `metadata`), JSON-LD, robots and sitemap |
 | `separe/firewall` | The firewall engine and AI bot catalogue, for edge and static sites |
 | `separe/retry` | `withRetries`: the wrapper the client uses to send a failed read again, for your own fetches to the CMS |

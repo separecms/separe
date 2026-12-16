@@ -5,23 +5,24 @@ import { cacheTag, fetchContent, studioUrl, urlFor } from '@/lib/separe'
 import { POLICY_LINKS, TOP_PAGES } from '@/lib/queries'
 import { Lockup } from './brand/Lockup'
 import { FormBlock } from './forms/FormBlock'
+import { menuItems } from '@/lib/menus'
 import { SiteBrand, loadSettings } from './SiteHeader'
 
 const SOCIAL: Record<string, string> = { github: 'GitHub', linkedin: 'LinkedIn', instagram: 'Instagram', x: 'X', youtube: 'YouTube' }
 
 /**
  * The footer of every page: the newsletter signup on the cobalt field (the private "newsletter" form, on both sites),
- * the site's menu with the top-level pages it leaves out (Field notebook), the legal pages (the page Legal and the
+ * the menu of the `footer` location (Content › Menus) with the top-level pages it leaves out, the legal pages (the page Legal and the
  * policies, which share its /legal URLs), the way into the demo (what it shows, the Studio, llms.txt) and the social
  * links from Site settings.
  */
 export async function SiteFooter({ site, lang }: { site: string; lang: string }) {
-  const [settings, c, policies, pages] = await Promise.all([loadSettings(site, lang), getCopy(lang),
+  const [settings, c, footerMenu, policies, pages] = await Promise.all([loadSettings(site, lang), getCopy(lang), menuItems('footer', site, lang),
     fetchContent({ query: POLICY_LINKS, tags: [cacheTag('type:policy')], requestTag: 'footer.policies' }).catch(() => []),
     fetchContent({ query: TOP_PAGES, params: { site, lang }, tags: [cacheTag('routes')], requestTag: 'footer.pages' }).catch(() => [])])
   const home = localePath(site, lang)
   const legalBase = localePath(site, lang, '/legal')
-  const menu = (settings?.nav ?? []).flatMap((n) => (n.href ? [{ key: n._key, href: n.href, label: n.label }] : []))
+  const menu = footerMenu.flatMap((n) => (n.href ? [{ key: n.key, href: n.href, label: n.label, newTab: n.newTab }] : []))
   const known = new Set([home, ...menu.map((n) => n.href)])
   const more = (pages ?? []).flatMap((p) => (p.href && !known.has(p.href) ? [{ _id: p._id, title: p.title, href: p.href }] : []))
   const legal = more.find((p) => p.href === legalBase)
@@ -48,7 +49,7 @@ export async function SiteFooter({ site, lang }: { site: string; lang: string })
           </div>
           <nav className="foot__col" aria-label={c('footer.site')}>
             <p className="label">{c('footer.site')}</p>
-            {menu.map((n) => <Link key={n.key} href={n.href}>{n.label}</Link>)}
+            {menu.map((n) => n.newTab ? <a key={n.key} href={n.href} target="_blank" rel="noopener noreferrer">{n.label}</a> : <Link key={n.key} href={n.href}>{n.label}</Link>)}
             {blog && <Link href={blog}>{c('nav.blog')}</Link>}
             {more.filter((p) => p !== legal).map((p) => <Link key={p._id} href={p.href}>{p.title}</Link>)}
             <Link href={localePath(site, lang, '/contact')}>{c('nav.contact')}</Link>

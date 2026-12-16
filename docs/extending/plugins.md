@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-16
 ---
 
 # Plugins
@@ -219,6 +219,7 @@ Some first-party plugins ship with Separe and load **without a config entry**. S
 - **`seo`** ([SEO](../guides/seo.md)): meta fields, Yoast-style content analysis, search and social previews, SEO › Sitemap settings, robots.txt, JSON-LD presets, SEO audits for agents, and a Next.js helper.
 - **`geo`** ([AI visibility (GEO)](../guides/geo.md)): the website's `llms.txt` and Markdown pages, AI crawler robots rules (training vs search), FAQ, how-to and author JSON-LD, citation-readiness checks, and AI crawler hits.
 - **`og`** ([Share images](../guides/share-images.md)): generated share images (`og:image` cards) from templates, configured in code with the schema and in the Studio. **Off** in every project until a project admin turns it on (manifest `defaultEnabled: false`).
+- **`menus`** ([Menus](../guides/menus.md)): navigation menus as documents with nested items, named locations per site, a tree editor, notices for items whose page is gone, and a Next.js helper. **Off** in every project until a project admin turns it on.
 
 How to control them:
 

@@ -491,7 +491,8 @@ export const icons: Record<
   'Code' | 'Megaphone' | 'Quote' | 'Table' | 'Video' | 'Youtube' | 'History' | 'MinusCircle'
   | 'ArrowUp' | 'ArrowDown' | 'GripVertical' | 'Pin' | 'PinOff' | 'EyeOff' | 'MoreHorizontal' | 'Building2' | 'Mail' | 'Scale' | 'Type' | 'Server' | 'Lock'
   | 'TrendingUp' | 'TrendingDown' // 0.44
-  | 'RotateCcw' | 'BookOpen', // 0.50
+  | 'RotateCcw' | 'BookOpen' // 0.50
+  | 'Menu' | 'ListTree' | 'IndentIncrease' | 'IndentDecrease' | 'PanelTop', // TES-727
   ComponentType<{ className?: string }>
 >
 
@@ -742,3 +743,30 @@ export function ChangeBadge(props: { change: number | null | undefined; up?: Tre
 export function Sparkline(props: { values: number[]; label?: string; className?: string }): ReactNode
 /** TES-817: labelled bars against the largest value, the value at the end, an optional link per row. */
 export function BarList(props: { items: { label: ReactNode; value: number; to?: string; key?: string }[]; format?: (n: number) => ReactNode; className?: string; testId?: string }): ReactNode
+/** TES-727: a move `SortableTree` asks for: `id` becomes the child of `parent` (null: top level) at `index` among its other children. */
+export interface SortableTreeMove { id: string; parent: string | null; index: number }
+/** TES-727: a row's place and the moves it may make (undefined: not possible), for a row menu with Indent and Outdent. */
+export interface SortableTreeRowState {
+  depth: number; parent: string | null; index: number; hasChildren: boolean; collapsed: boolean; toggle(): void; dragging: boolean; focused: boolean
+  moves: { up?: () => void; down?: () => void; indent?: () => void; outdent?: () => void }
+}
+/**
+ * TES-727: a tree of nested items, as the Menus plugin edits menu items. Rows are dragged by their grip, up and down and
+ * between levels (the drop depth follows the horizontal offset), and moved with the keyboard: ↑↓ focus, →← expand,
+ * collapse or go to the parent, Alt+↑↓ reorder, Alt+→← indent and outdent. The tree owns no data: `onMove` reports
+ * each move and the caller changes its items. `maxDepth` is the number of levels (1: a flat list), checked with the
+ * moved row's own children.
+ */
+export function SortableTree<T>(props: {
+  items: T[]
+  getId(item: T): string
+  getChildren(item: T): T[] | undefined | null
+  getLabel?(item: T): string
+  renderRow(item: T, state: SortableTreeRowState): ReactNode
+  onMove(move: SortableTreeMove): void
+  maxDepth?: number
+  readOnly?: boolean
+  label: string
+  onRowKeyDown?(item: T, e: import('react').KeyboardEvent): void
+  className?: string
+}): ReactNode

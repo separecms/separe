@@ -18,7 +18,7 @@ function normalizeLink(v: unknown, f: AnyField): unknown {
     // A bare document id on a field that only links internally.
     const kinds = linkKinds(f)
     if (parsed.kind === 'external' && kinds.length === 1 && kinds[0] === 'internal' && /^[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(v.trim())) {
-      return { _type: 'link', kind: 'internal', reference: { _type: 'reference', _ref: v.trim() } }
+      return normalizeLink({ kind: 'internal', reference: { _type: 'reference', _ref: v.trim() } }, f)
     }
     return { _type: 'link', ...parsed }
   }
@@ -38,6 +38,8 @@ function normalizeLink(v: unknown, f: AnyField): unknown {
     o.reference._type = 'reference'
     if (typeof o.reference._ref !== 'string' && typeof o.reference._id === 'string') { o.reference._ref = o.reference._id; delete o.reference._id }
     if (typeof o.reference._ref === 'string') o.reference._ref = o.reference._ref.replace(/^drafts\./, '')
+    // TES-727: `weak: true` links never block deleting or unpublishing their target (a menu item that points at a page).
+    if (setting(f, 'weak') === true) o.reference._weak = true
   }
   if (o.kind === undefined) {
     if (o.reference !== undefined) o.kind = typeof (o.reference as { _ref?: unknown })._ref === 'string' && /^(?:private-)?file-/.test(String((o.reference as { _ref?: unknown })._ref)) ? 'file' : 'internal'
@@ -55,7 +57,7 @@ export const linkType = defineFieldType({
   name: 'link', title: 'Link', category: 'relational',
   description: 'A link { _type: "link", kind, reference?, href?, text?, newTab?, anchor? }. kind: internal (reference to a document), external (URL or /path), email, phone, file (file asset), anchor. Read it with separe::href(link, $lang).',
   checkDef(f, ctx) {
-    const out = [...checkSettings(f, ctx.path, { kinds: 'string[]' }), ...checkEnum(f, ctx.path, 'text', ['optional', 'required', 'none'])]
+    const out = [...checkSettings(f, ctx.path, { kinds: 'string[]', weak: 'boolean' }), ...checkEnum(f, ctx.path, 'text', ['optional', 'required', 'none'])]
     const kinds = setting<string[]>(f, 'kinds')
     if (Array.isArray(kinds)) kinds.forEach((k, i) => { if (!(LINK_KINDS as readonly string[]).includes(k)) out.push({ path: `${settingPath(f, 'kinds', ctx.path)}[${i}]`, message: `Unknown link kind "${k}" (${LINK_KINDS.join(', ')})` }) })
     if (linkKinds(f).includes('internal')) out.push(...checkTargets(setting(f, 'to'), settingPath(f, 'to', ctx.path), ctx.documentTypes, false))
@@ -125,5 +127,8 @@ export const linkType = defineFieldType({
       text: { type: 'string', enum: ['optional', 'required', 'none'], default: 'optional', title: 'Link text' },
     },
   },
-  fieldKeys: { to: { type: 'array', items: { type: 'object', properties: { type: { type: 'string' } }, required: ['type'] }, description: 'Document types internal links may point to (default: all)' } },
+  fieldKeys: {
+    to: { type: 'array', items: { type: 'object', properties: { type: { type: 'string' } }, required: ['type'] }, description: 'Document types internal links may point to (default: all)' },
+    weak: { type: 'boolean', description: 'Internal and file links store a weak reference: the target can be unpublished or deleted, and the link reports reference_missing as a warning' },
+  },
 })

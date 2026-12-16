@@ -793,7 +793,7 @@ let writeOnly = ''
 
 test('server: the SEO plugin is built in and on by default; its types merge into the schema', async () => {
   assert.deepEqual(app.plugins.loadErrors, [])
-  assert.deepEqual([...app.plugins.plugins.keys()], ['seo', 'geo', 'og']) // 0.44: og is built in, off per project
+  assert.deepEqual([...app.plugins.plugins.keys()], ['seo', 'geo', 'og', 'menus']) // 0.44: og is built in, off per project (TES-727: menus too)
   const s = await call('POST', '/v1/auth/setup', { body: { setupToken: 'setup-1', email: 'o@test.dev', password: 'password1234', projectName: 'Coffee' } })
   csrf = s.json.csrfToken
   pid = s.json.project.id
