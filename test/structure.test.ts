@@ -20,6 +20,7 @@ import { resolveAccess } from '../src/auth/permissions.ts'
 import type { Project } from '../src/store/types.ts'
 import { defineStructure, S as SB, StructureBuilderError } from '../sdk/structure.js'
 import { DEMO_SCHEMA, DEMO_STRUCTURE } from '../src/cli/seed.ts'
+import { schemaTypes as MENU_TYPES } from '../plugins/menus/server/schema.js'
 
 const SCHEMA: SchemaDefinition = {
   types: [
@@ -100,6 +101,7 @@ test('defineStructure: the builder compiles to the same JSON as the seed structu
   const built = defineStructure((S) => S.list().title('Content').items([
     S.document().schemaType('siteSettings').title('Site settings').icon('settings'),
     S.documentTypeList('page').title('Pages').icon('file-text'),
+    S.documentTypeList('menu').title('Menus').icon('menu'), // TES-727: the menus plugin
     S.listItem().id('collections').title('Content collections').icon('library').child(S.list().items([
       S.documentTypeList('post').title('Blog posts').icon('pen-line').defaultOrdering([{ field: 'publishedAt', direction: 'desc' }]),
       S.documentTypeListItem('author').title('Authors').icon('user'),
@@ -119,7 +121,8 @@ test('defineStructure: the builder compiles to the same JSON as the seed structu
     S.link().title('Web').url('http://localhost:3000').icon('globe'),
   ]))
   assert.deepEqual(built, JSON.parse(JSON.stringify(DEMO_STRUCTURE)))
-  assert.deepEqual(checkStructure(built, new SchemaIndex(DEMO_SCHEMA)), [], 'the demo structure has no errors or warnings')
+  // The Demo site switches the menus plugin on (TES-727), so its types join the schema the structure is checked against.
+  assert.deepEqual(checkStructure(built, new SchemaIndex({ ...DEMO_SCHEMA, types: [...DEMO_SCHEMA.types, ...MENU_TYPES] } as SchemaDefinition)), [], 'the demo structure has no errors or warnings')
   // builders are immutable and report what is missing with a path
   const base = SB.documentTypeList('post')
   assert.notEqual(base.title('A'), base)
