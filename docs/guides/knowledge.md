@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 # Knowledge bases (the knowledge module)
@@ -11,6 +11,7 @@ A knowledge base is compiled, not searched blindly:
 - **Entries** state each topic once: a summary, the body, the facts to state exactly, and citations of the passages they are built from.
 - **The outline** lists every entry's path, title and summary. The assistant and custom agents get it in their prompt; MCP clients read it with one tool.
 - **Freshness**: an entry says when a source it cites changed after it was written.
+- **Builds**: an AI run writes the entries from the sources into a release for review. Only topics whose sources changed are rewritten, and sources that disagree become tasks for people.
 
 There are no embeddings and no vector search. Agents find entries by the outline, by words and by GROQ, and every answer can point to the passage it came from.
 
@@ -26,6 +27,8 @@ Knowledge bases are an optional [module](../self-hosting/modules.md#knowledge-ba
 - [Write an entry](#write-an-entry)
 - [The outline](#the-outline)
 - [Freshness](#freshness)
+- [Build the entries](#build-the-entries)
+- [Conflicts and gaps](#conflicts-and-gaps)
 - [Passages and citations](#passages-and-citations)
 - [Text of uploaded files](#text-of-uploaded-files)
 - [Agents](#agents)
@@ -54,6 +57,8 @@ What you see:
 - Core entries (the rules a writer must follow) and one peripheral entry.
 - **Alt text** has the badge **Source changed**: it cites an older revision of its handbook page.
 - Open an entry: it is a page of the normal editor, with its critical facts, citations and when it was built.
+- **Build** shows the demo's first build, made with a stand-in model at no cost: 27 entries written into the release *Knowledge build: Editorial knowledge*, 5 unchanged, and 1 issue.
+- **Tasks › AI proposals** has the issue: the handbook says alt text is at most 125 characters on one page and at most 150 on another. Pick the value to keep and press **Resolve**.
 
 ## Turn knowledge bases on
 
@@ -142,6 +147,97 @@ The sources are those of **Citations** and **Built from**. A source with a `revi
 
 Update the entry, set the new revisions or **Built at**, and the badge goes away.
 
+## Build the entries
+
+A build writes the entries of a base from its sources. It is an AI run of the project's **AI actions** agent:
+
+1. **Read**: the sources (the base's filters, with your own access) and their passages.
+2. **Compare**: an entry a build wrote knows the revisions of its sources (**Built from**). Sources no entry is built from are new.
+3. **Plan**: the model places the new sources in topics, with stable outline paths. A source below another one goes below its topic.
+4. **Write**: one model call per topic. The entry gets a title, summary, body, critical facts and citations of the passages it states.
+5. **Release**: every entry goes into the base's build release, never straight to published content.
+
+What a build rewrites:
+
+- **New sources**: placed in a topic and written.
+- **Changed sources**: the entries built from a source that changed or is gone.
+- **Resolved issues**: the entries of a topic whose conflict a person resolved since the last build.
+- **Everything** with **full**: every entry a build wrote, whether or not its sources changed.
+
+The rest stays as it is. An entry without **Built from** was written by hand: a build never rewrites it, and the sources it cites are not planned again.
+
+### Start a build
+
+In the Studio:
+
+1. Open **Knowledge** and press **Build…** in the **Build** card.
+2. The preview shows what the build would write, how many entries stay unchanged, the release and an estimate. Nothing runs yet.
+3. Turn on **Rewrite every built entry** for a full build.
+4. Press **Start the build**. The card follows it and shows the report when it ends.
+
+The report has links to the release, the issues in **Tasks** and the AI run. **Cancel** stops a running build before its next model call.
+
+An agent calls `start_knowledge_build`. `dryRun: true` is the preview:
+
+```json
+{ "name": "start_knowledge_build", "arguments": { "base": "editorial", "dryRun": true } }
+```
+
+Then without `dryRun` to start it, and `get_knowledge_build` to read the report. `wait: true` answers when the build ends (at most two minutes).
+
+### Review the release
+
+The entries of a build are versions of the release `Knowledge build: <base name>`:
+
+- The first build creates it. Later builds add to it while it is open, so you review one change set.
+- Open it in **Releases**, compare each entry with what is published, edit what needs it, and publish the release.
+- After the publish, the next build starts a new release.
+
+Each entry carries its provenance: the AI run that wrote it, **Built from** with the sources' revisions, **Built at**, and citations of the passages.
+
+### Budget and switch
+
+A build is governed like every AI call: the AI module, the `ai:use` permission, the project's AI budget and the AI log. On top of that:
+
+- **`budgetUsd`**: at most this much for the build. It stops before the next call once the cost reaches it.
+- **The agent's switch**: turn the **AI actions** agent off and running builds stop before their next call; new ones are refused with `403 ai_agent_disabled`. A project admin switches it:
+
+  ```http
+  PUT /v1/projects/:projectId/ai/agents/actions
+  content-type: application/json
+
+  { "enabled": false }
+  ```
+
+  Agents call `upsert_ai_agent` ([Built-in agents](ai-assistant.md)).
+
+A build that stops keeps what it wrote, and the report says why in `stopped`. Start it again: it continues with what is still to do.
+
+## Conflicts and gaps
+
+While writing a topic, the model reports what the sources do not agree on and what they do not answer. Each becomes a task for people in **Tasks › AI proposals**, grouped by base:
+
+- **Conflict**: the sources state different values for one fact, such as *125 characters* in one page and *150 characters* in another. The task links each value to its source.
+- **Gap**: a question about the topic the sources do not answer.
+
+Resolve a conflict:
+
+1. Pick the value to keep, or type another one in **Another value**.
+2. Add a note for the writer if you like.
+3. Press **Resolve**.
+
+The resolution is saved as an [instruction](ai-instructions.md) of the dataset for knowledge entries: "state X, not Y". The next build rewrites the topic and follows it. **Dismiss** closes the task; the same conflict is not raised again.
+
+A resolution goes out of date when the sources agree again: the next build marks the task **Expired** and switches its instruction off (it is kept, and you can switch it on again).
+
+Agents read the tasks with `list_tasks` (kind `knowledge_issue`, ids `kissue:<id>`). Only a person resolves them, with `content:write` in the base's dataset. In the Studio, or with `POST /v1/projects/:projectId/tasks/decide`:
+
+```json
+{ "ids": ["kissue:<id>"], "decision": "approve", "input": { "keep": 0 }, "comment": "The alt text page is the rule" }
+```
+
+`input` is `{ "keep": <index of the value> }` or `{ "value": "…" }`; a gap takes `{ "note": "…" }`. `reject` dismisses the task.
+
 ## Passages and citations
 
 Passages are the pieces of a document's text, cut at headings and paragraphs (about 1,200 characters each, at most 2,000). They are part of the core, with or without the module.
@@ -155,6 +251,8 @@ Each passage has a place:
 The server keeps the passages up to date with every write. They are derived data: rebuilt from the documents, never a second copy to edit.
 
 Cite a passage by `{ document, revision, passage }`. Reading it later by key and revision tells whether the source changed since (`changed: true`).
+
+A short paragraph is joined into the passage before it. Its block key still reads: the answer is the passage that holds it, with `joinedKey` set to the key you asked for. Cite the passage's own `key`.
 
 Search returns them too. `passages: true` on a [search](search.md) adds each hit's passage, the one that matched best:
 
@@ -198,7 +296,7 @@ Agents read a knowledge base in this order:
 4. **`query`**: exact filters, such as every core entry ([Query entries with GROQ](#query-entries-with-groq)).
 5. **`get_passages`**: the passage a citation names, or the passages of any document or file.
 
-Every tool is read-only. The knowledge tools are listed in a project with the module on and at least one base. `base` picks a base by id; without it, the base of the `dataset` (by default the project's dataset). Reference: [MCP tools: content](../reference/mcp-tools/content.md#knowledge-bases).
+Every tool above is read-only. `start_knowledge_build` starts a [build](#build-the-entries) (`dryRun: true` previews it), and `get_knowledge_build` reads its report. The knowledge tools are listed in a project with the module on and at least one base. `base` picks a base by id; without it, the base of the `dataset` (by default the project's dataset). Reference: [MCP tools: content](../reference/mcp-tools/content.md#knowledge-bases).
 
 Agents change bases with `update_settings { section: "knowledge" }`, and write entries with `create_document` and `edit_document` like any document.
 
@@ -225,6 +323,8 @@ Entries are ordinary documents. Find them with GROQ:
 - **Read** a base, its outline and entries: `content:read` in the base's dataset.
 - **Change** the bases: project admins (`admin`).
 - **Write** entries: `content:write`, as for any document.
+- **Start or cancel a build**: `content:write` in the base's dataset, with AI available to you (`ai:use`). **Read builds**: `content:read`.
+- **Resolve a conflict or gap**: a person with `content:write` in the base's dataset. Agents and tokens read the issues and never resolve them.
 
 The entry type is private:
 
@@ -241,7 +341,16 @@ The routes:
 - **`GET /v1/projects/:projectId/knowledge/:base/outline`**: the outline.
 - **`GET /v1/projects/:projectId/knowledge/:base/entries/:entry`**: one entry, by id or path.
 - **`GET /v1/projects/:projectId/knowledge/:base/search?q=`**: entries by words.
+- **`POST /v1/projects/:projectId/knowledge/:base/builds`**: start a build (`{ dryRun?, full?, budgetUsd?, wait? }`).
+- **`GET /v1/projects/:projectId/knowledge/:base/builds`** and **`…/builds/:id`**: the builds and their reports. **`POST …/builds/:id/cancel`** stops one.
 - **`GET /p/:projectId/v1/passages/:dataset/:id`** and **`GET /p/:projectId/v1/file-text/:dataset?q=`**: passages and file text.
+
+Preview a build, then start it:
+
+```bash
+curl -X POST "$SEPARE/v1/projects/$PROJECT/knowledge/editorial/builds" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{ "dryRun": true }'
+curl -X POST "$SEPARE/v1/projects/$PROJECT/knowledge/editorial/builds" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{ "budgetUsd": 0.5 }'
+```
 
 Reference: [HTTP API: knowledge bases](../reference/http-api/querying.md#knowledge-bases) and [passages and file text](../reference/http-api/querying.md#passages-and-file-text).
 
@@ -256,6 +365,7 @@ curl "$SEPARE/v1/projects/$PROJECT/knowledge/editorial/entries/writing/numbers" 
 - A summary of 300 characters, 100 citations, a tree 6 levels deep.
 - The outline lists 500 entries; the prompt holds 6,000 characters of it.
 - 2,000 passages per document; files up to 50 MB, and 1,000,000 characters of text per file.
+- A build reads 2,000 sources and writes 200 topics; the rest waits for the next build. One build of a base runs at a time, and `budgetUsd` is at most 1,000.
 
 ## Errors
 
@@ -263,6 +373,12 @@ curl "$SEPARE/v1/projects/$PROJECT/knowledge/editorial/entries/writing/numbers" 
 - **`404 knowledge_base_not_found`**: no base with this id, or no base for the dataset.
 - **`404 knowledge_entry_not_found`**: no entry with this id or path in the base, or one the caller may not read.
 - **`404 passage_not_found`**: the document has no passage with this key, for example because the text changed since the citation.
+- **`404 knowledge_build_not_found`**: no build with this id in the base.
+- **`409 knowledge_build_running`**: a build of the base is running. Wait for it, or cancel it.
+- **`409 knowledge_build_finished`**: cancelling a build that has ended.
+- **`409 knowledge_base_invalid`**: the base's dataset is gone.
+- **`400 knowledge_issue_value_required`**: resolving a conflict without the value to keep.
+- **`403 ai_agent_disabled`**: the **AI actions** agent is off.
 - **`404 module_disabled`**: the module is off for the project.
 
 Reference: [Error codes: knowledge bases](../reference/http-api/error-codes/content-features.md#knowledge-error-codes).

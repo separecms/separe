@@ -134,6 +134,7 @@ The same pages are in three more places:
 | [SEO: structured data (JSON-LD)](guides/seo/structured-data.md) | WebSite, Organization, the presets, breadcrumbs, news, paywalls and products. |
 | [SEO: sitemaps and robots.txt](guides/seo/sitemaps.md) | The sitemap, robots.txt and the Google News sitemap. |
 | [SEO: settings, agents and HTTP routes](guides/seo/settings-and-agents.md) | The plugin's settings, MCP tools and HTTP routes. |
+| [Menus](guides/menus.md) | The built-in Menus plugin: menu documents with nested items, locations per site, the tree editor, deleted and unpublished pages, the website helper, MCP tools. |
 | [Share images](guides/share-images.md) | The built-in Share images plugin: which types get cards, generated og:image cards from templates in code and the Studio, previews, caching, MCP tools. |
 | [AI visibility (GEO)](guides/geo.md) | The built-in GEO plugin: the site's `llms.txt` and Markdown pages, AI crawler rules, citation-readiness checks. |
 | [SEO insights](guides/seo-insights.md) | The SEO insights plugin: Google Search Console data per page and site, opportunities, internal link suggestions. |
@@ -331,6 +332,7 @@ The same pages are in three more places:
 | Page | What it covers |
 |---|---|
 | [GROQ-lite](reference/groq-lite.md) | Grammar, operators, functions, perspectives, cache tags, differences from GROQ. |
+| [Menus](reference/menus.md) | The `menu` and `menuItem` types, settings, which menu a location shows, resolved items, routes, MCP tools, the Next.js helper and errors of the Menus plugin. |
 | [Share images](reference/share-images.md) | `options.og`, `defineOgTemplate` and the bindings, theme tokens, settings, routes, MCP tools and errors of the Share images plugin. |
 | [Schema](reference/schema.md) | Every type and field key. |
 | [Schema: types](reference/schema/types.md) | Every key of a type. |

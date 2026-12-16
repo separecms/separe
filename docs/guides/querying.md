@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-16
 ---
 
 # Querying cookbook
@@ -331,14 +331,17 @@ Inside `categories[...]`, `@` is the reference being tested, `^` the candidate p
 
 ## Navigation and settings
 
-**14. Site settings with resolved navigation links**
+**14. A menu with resolved links**
+
+The demo's header menu is a document of the [Menus plugin](menus.md). `separe::href` resolves each item's link for the language and site:
 
 ```groq
-*[_id == "siteSettings--" + $site][0]{
-  "siteName": separe::locale(siteName, $lang),
-  "nav": navigation[]{
+*[_type == "menu" && "header" in locations && $site in _sites][0]{
+  title,
+  "items": items[]{
     "label": separe::locale(label, $lang),
-    "href": coalesce(externalUrl, "/" + $lang + "/" + page->slug.current)
+    "href": separe::href(link, $lang, $site),
+    "children": children[]{ "label": separe::locale(label, $lang), "href": separe::href(link, $lang, $site) }
   }
 }
 ```
@@ -347,16 +350,27 @@ With the params `{ "site": "main", "lang": "en" }`:
 
 ```json
 {
-  "siteName": "Separe Demo",
-  "nav": [
-    { "label": "Home", "href": "/en/home" },
-    { "label": "About", "href": "/en/about" },
-    { "label": "Services", "href": "/en/services" }
+  "title": "Main menu",
+  "items": [
+    { "label": "About", "href": "/about", "children": [
+      { "label": "Team", "href": "/about/team" },
+      { "label": "Careers", "href": "/about/careers" }
+    ] },
+    { "label": "Services", "href": "/services", "children": [
+      { "label": "Book a consultation", "href": "/services/consultation" },
+      { "label": "Metrology", "href": "/services/metrology" }
+    ] }
   ]
 }
 ```
 
-A navigation item with `externalUrl` keeps that URL. `coalesce()` returns its first non-null argument. For the real URL of a page under the project's [URL routing](urls-and-routing.md), use `separe::url(page, $lang)` in place of the string.
+The plugin's location route does more: it picks the menu that wins the location, uses the page title for an item without a label, and leaves out items whose page was deleted or unpublished ([Menus: On the website](menus.md#on-the-website)).
+
+Site settings are a singleton per site. Read one with:
+
+```groq
+*[_id == "siteSettings--" + $site][0]{ "siteName": separe::locale(siteName, $lang), "tagline": separe::locale(tagline, $lang) }
+```
 
 For a plain singleton (`"singleton": true`), use:
 

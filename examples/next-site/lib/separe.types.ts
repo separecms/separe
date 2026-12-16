@@ -57,7 +57,7 @@ export type CountryCode =
   | "TL" | "TM" | "TN" | "TO" | "TR" | "TT" | "TV" | "TW" | "TZ" | "UA" | "UG" | "UM" | "US" | "UY" | "UZ" | "VA" | "VC" | "VE" | "VG" | "VI"
   | "VN" | "VU" | "WF" | "WS" | "XK" | "YE" | "YT" | "ZA" | "ZM" | "ZW"
 
-/** Global settings: site name, navigation, footer and social links. */
+/** Global settings: site name, tagline, contact and social links. The navigation is in Menus. */
 export interface SiteSettings extends DocumentBase {
   _type: "siteSettings"
   /** Sites this document appears on */
@@ -65,11 +65,6 @@ export interface SiteSettings extends DocumentBase {
   siteName: Localized<string>
   tagline?: Localized<string>
   logo?: SepareImage
-  navigation?: Array<({
-    label: Localized<string>
-    page?: Reference<"page" | "post">
-    externalUrl?: string
-  } & { _type: "navItem"; _key: string })>
   contactEmail?: string
   social?: Array<({
     network: "instagram" | "linkedin" | "x" | "youtube" | "github"
@@ -1033,17 +1028,12 @@ declare module "separe" {
 
 // ---------------------------------------------------------------- query results (defineQuery)
 
-/** lib/queries.ts:13 SETTINGS */
+/** lib/queries.ts:14 SETTINGS */
 export type SettingsResult = {
   siteName: string | null
   tagline: string | null
   logo: SepareImage | null
   contactEmail: string | null
-  nav: Array<{
-    _key: string
-    label: string | null
-    href: string | null
-  }> | null
   social: Array<{
     _key: string
     network: ("instagram" | "linkedin" | "x" | "youtube" | "github")
@@ -2329,7 +2319,7 @@ export type PolicyLinksResult = Array<{
 
 declare module "separe" {
   interface SepareQueries {
-    "*[_type == \"siteSettings\" && $site in _sites][0]{\n  \"siteName\": separe::locale(siteName, $lang),\n  \"tagline\": separe::locale(tagline, $lang),\n  logo, contactEmail,\n  \"nav\": navigation[]{ _key, \"label\": separe::locale(label, $lang), \"href\": coalesce(externalUrl, separe::url(page._ref, $lang, $site)) },\n  \"social\": social[]{ _key, network, url }\n}": SettingsResult
+    "*[_type == \"siteSettings\" && $site in _sites][0]{\n  \"siteName\": separe::locale(siteName, $lang),\n  \"tagline\": separe::locale(tagline, $lang),\n  logo, contactEmail,\n  \"social\": social[]{ _key, network, url }\n}": SettingsResult
     "*[_id == $id && _type == \"page\"][0]{\n  _id, \"title\": separe::locale(title, $lang),\n  \"featuredImage\": featuredImage{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions},\n  \"breadcrumbs\": separe::ancestors(_id){ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site) },\n  \"children\": *[_type == \"page\" && parent._ref == ^._id && $site in _sites] | order(order asc){ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site) },\n  \"sections\": separe::visible(sections)[]{\n    _type, _key, variant, display, reverse,\n    \"eyebrow\": separe::locale(eyebrow, $lang), \"heading\": separe::locale(heading, $lang), \"subheading\": separe::locale(subheading, $lang), \"intro\": separe::locale(intro, $lang), \"text\": separe::locale(text, $lang), \"points\": separe::locale(points, $lang), \"hours\": separe::locale(hours, $lang), \"note\": separe::locale(note, $lang),\n    // The media-and-text image's points (a lookbook): each with its label and a link, from the point's own URL or the\n    // URL of the page or post it references. The position is relative to the whole image; imagePoints() places it.\n    \"image\": image{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions,\n      \"points\": points[]{ _key, x, y, \"label\": coalesce(separe::locale(label, $lang), separe::locale(ref->title, $lang)), \"href\": coalesce(href, separe::url(ref, $lang, $site)) } },\n    \"cta\": cta{ \"label\": separe::locale(label, $lang), href }, \"primary\": primary{ \"label\": separe::locale(label, $lang), href }, \"secondary\": secondary{ \"label\": separe::locale(label, $lang), href },\n    \"items\": items[]{ _key, \"title\": separe::locale(title, $lang), \"text\": separe::locale(text, $lang), icon, value, \"label\": separe::locale(label, $lang), \"question\": separe::locale(question, $lang), \"answer\": separe::locale(answer, $lang), name, \"role\": separe::locale(role, $lang), \"avatar\": avatar{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions} },\n    \"plans\": plans[]{ _key, \"name\": separe::locale(name, $lang), price, \"unit\": separe::locale(unit, $lang), \"text\": separe::locale(text, $lang), \"features\": separe::locale(features, $lang), featured, \"cta\": cta{ \"label\": separe::locale(label, $lang), href } },\n    \"logos\": logos[]{ _key, name, url, \"image\": image{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions} },\n    \"people\": people[]->{ _id, name, role, \"avatar\": avatar{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions}, \"bio\": separe::locale(bio, $lang), \"country\": country->{ \"title\": separe::locale(title, $lang), flag } },\n    \"content\": separe::locale(content, $lang),\n    \"images\": images[]{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions},\n    \"download\": download.asset->{ _id, url, originalFilename, size },\n    // The video section's upload; the hero's and media-and-text's clip (a video field) and the audio section's episode.\n    \"video\": file.asset->{ url, mimeType }, url, caption, clip, episode, address, venue,\n    // The embed section (the built-in embed type): its URL is url above.\n    provider, \"embedTitle\": title,\n    // The Blocks kit pricing table, a plugin's section type (examples/plugins/blocks-kit): the plugin's component reads\n    // its own fields, so it gets them as stored (plain strings, no languages).\n    _type == \"kitPricingTable\" => { currency, plans }\n  },\n  // A product page (Field notebook): its variants and rating are kept once, in the ProductGroup item of the SEO plugin's\n  // structured data (SEO › Structured data). The page shows the same values that search engines read.\n  \"product\": seo.jsonLd[preset == \"ProductGroup\"][0]{ priceCurrency, ratingValue, ratingCount, bestRating,\n    variants[]{ _key, name, sku, size, color, price, availability } }\n}": PageResult
     "*[_type == \"page\" && $site in _sites && !defined(parent)] | order(order asc){\n  _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site)\n}": TopPagesResult
     "*[_id == $id && _type == \"post\"][0]{\n  _id, _lang, title, excerpt, publishedAt, updatedAt, tags,\n  // AI provenance (an AI agent wrote or changed the post): separe/ai-disclosure turns it into the line under the post.\n  _ai,\n  \"mainImage\": mainImage{..., \"alt\": separe::imageAlt(@, $contentLang), \"lqip\": asset->metadata.lqip},\n  \"body\": body[]{...,\n    _type == \"block\" => { markDefs[]{..., _type == \"link\" && kind == \"internal\" => {\n      \"href\": separe::url(reference._ref, $lang, $site), \"guideSlug\": select(reference->_type == \"guide\" => reference->slug.current) }},\n    children[]{..., _type == \"mention\" => {\n      \"title\": coalesce(separe::locale(@->title, $lang), @->name), \"href\": separe::url(_ref, $lang, $site), \"guideSlug\": select(@->_type == \"guide\" => @->slug.current) }} },\n    _type == \"inlineImage\" => { \"alt\": separe::imageAlt(@, $contentLang), \"dimensions\": asset->metadata.dimensions },\n    _type == \"gallery\" => { \"images\": images[]{..., \"alt\": separe::imageAlt(@, $contentLang)} },\n    // An attachment: the file's URL, name, kind and size for its download link.\n    _type == \"file\" => { \"asset\": asset->{ _id, url, originalFilename, mimeType, size } }\n  },\n  // The audio field (a post read aloud): resolveAudio() builds the file's URL from the asset reference.\n  audio,\n  // A members-only story (false: the post wraps its paywalled part in .paywall) and a live blog's updates, newest first.\n  isAccessibleForFree,\n  \"liveUpdates\": liveUpdates[]{ _key, time, headline, text } | order(time desc),\n  // The corrections and updates log (options.corrections), newest first: listed under the article.\n  \"corrections\": corrections[]{ _key, date, kind, text } | order(date desc),\n  // The byline: authors first (the first is the lead author), then photos and editing credits, each with a role.\n  \"byline\": author[]{ role, \"person\": person->{ _id, name, role, avatar, \"bio\": separe::locale(bio, $lang), \"country\": country->{ \"title\": separe::locale(title, $lang), flag }, \"href\": separe::url(_id, $lang, $site) } },\n  \"category\": primaryCategory->{ _id, \"title\": separe::locale(title, $lang), color },\n  \"categories\": categories[]->{ _id, \"title\": separe::locale(title, $lang), color },\n  \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n  \"related\": *[_type == \"post\" && $site in _sites && _lang == ^._lang && _id != ^._id && count(categories[@._ref in ^.^.categories[]._ref]) > 0] | order(publishedAt desc)[0...3]{ _id, title, \"href\": separe::url(_id, $lang, $site) }\n}": PostResult

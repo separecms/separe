@@ -3,10 +3,11 @@
 // call:<id>, step:<id>, schedule:<id>. TES-551 (M2): held calls of AI agent runs (ai_call, aicall:<id>) and their
 // proposals (ai_proposal, aiprop:<id>), the agents module. TES-771: proposed instructions and preferences (ai_instruction,
 // aiinstr:<id>); a decision takes fields (some of a proposal's fields), values (edited values) and learn (a rejection's
-// reason offered as a proposed instruction).
+// reason offered as a proposed instruction). TES-763 (M3): a knowledge build's conflicts and gaps (knowledge_issue,
+// kissue:<id>): approve with input { value } (a conflict) or { note } (a gap), reject dismisses.
 import { api, ApiError } from './api'
 
-export type TaskKind = 'draft_review' | 'tool_call' | 'automation_step' | 'schedule_failed' | 'ai_call' | 'ai_proposal' | 'ai_instruction'
+export type TaskKind = 'draft_review' | 'tool_call' | 'automation_step' | 'schedule_failed' | 'ai_call' | 'ai_proposal' | 'ai_instruction' | 'knowledge_issue'
 export type TaskStatus = 'open' | 'approved' | 'rejected' | 'failed' | 'cancelled' | 'expired'
 export interface Task {
   id: string

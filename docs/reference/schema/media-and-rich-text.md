@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-16
 ---
 
 # Schema: media, rich text and other field types
@@ -490,6 +490,12 @@ On write:
 
 - Plain strings are accepted and typed by their form: `"https://…"`, `"/about"`, `"mailto:…"`, `"hi@example.com"`, `"tel:…"`, `"#contact"`.
 - `{ "url": … }`, `{ "title": … }` and `{ "_ref": … }` are mapped to `href`, `text` and `reference`.
+
+**Weak links.** `"weak": true` on the field stores internal and file links as weak references (`reference._weak: true`), like a weak [reference](field-types.md#reference). The target can then be unpublished or deleted, and validation reports a missing target as a `reference_missing` warning. The [Menus plugin](../../guides/menus.md) links its items this way:
+
+```json
+{ "name": "link", "type": "link", "weak": true, "options": { "text": "none" } }
+```
 
 Query a link's URL with `separe::href`:
 

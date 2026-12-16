@@ -6,9 +6,10 @@ import { SETTINGS } from '@/lib/queries'
 import { getCopy } from '@/lib/copy'
 import { localePath, siteById } from '@/lib/i18n'
 import { Lockup } from './brand/Lockup'
-import { HeaderShell } from './HeaderNav'
+import { menuItems, type MenuItem } from '@/lib/menus'
+import { HeaderShell, type NavLink } from './HeaderNav'
 
-/** The site settings of one site and language (name, tagline, logo, menu), shared by the header and the footer. */
+/** The site settings of one site and language (name, tagline, logo, social links), shared by the header and the footer. */
 export const loadSettings = (site: string, lang: string) =>
   fetchContent({ query: SETTINGS, params: { site, lang }, tags: [cacheTag('routes')], requestTag: 'layout.settings' })
 
@@ -29,17 +30,20 @@ export function SiteBrand({ name, logo, href, label }: { name: string; logo?: st
   )
 }
 
+/** A menu item as a header link, with its sub-items. */
+const navLink = (i: MenuItem): NavLink => ({ key: i.key, href: i.href, label: i.label, newTab: i.newTab, children: i.children.map(navLink) })
+
 /**
- * The header: the site's name, the menu from Site settings (plus the blog, topics, user guide and contact routes of
+ * The header: the site's name, the menu of the `header` location (Content › Menus; plus the blog, topics, user guide and contact routes of
  * this app), the language switcher and the theme switch. `switcher` is the resolver's list: every language links to this
  * page's translation, or to that language's home page when there is none (`available: false`).
  */
 export async function SiteHeader({ site, lang, switcher }: { site: string; lang: string; switcher: RouteSwitcherEntry[] }) {
-  const [settings, c] = await Promise.all([loadSettings(site, lang), getCopy(lang)])
+  const [settings, c, menu] = await Promise.all([loadSettings(site, lang), getCopy(lang), menuItems('header', site, lang)])
   const archive = (type: string) => siteById(site)?.archives[type]?.[lang]
   const home = localePath(site, lang)
-  const links = [
-    ...(settings?.nav ?? []).filter((n) => n.href && n.href !== home).map((n) => ({ key: n._key, href: n.href!, label: n.label ?? '' })),
+  const links: NavLink[] = [
+    ...menu.filter((i) => i.href !== home).map(navLink),
     ...(archive('post') ? [{ key: 'blog', href: archive('post')!, label: c('nav.blog') }] : []),
     ...(archive('topic') ? [{ key: 'topics', href: archive('topic')!, label: c('nav.topics') }] : []),
     // The user guide and the event belong to the main site (app/[site]/[lang]/guide, events).

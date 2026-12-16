@@ -2,6 +2,7 @@
 import {
   AlertTriangle, ArrowRight, Check, CheckCircle2, ChevronDown, ChevronRight, Clock, Code, Copy, ExternalLink, Eye, FileText, Gauge, Globe, Image, Info,
   History, Link, Loader2, Megaphone, TrendingUp, TrendingDown, MinusCircle, Palette, ArrowUp, ArrowDown, GripVertical, Pin, PinOff, EyeOff, Ellipsis, Building, Mail, Scale, Type, Server, Lock, Pencil, RotateCcw, BookOpen, Play, Plus, Puzzle, Quote, RefreshCw, Rocket, Search, Send, Settings, Sparkles, SquarePlay, Star, Table, Tag, Trash2, Upload, Video, WandSparkles, X, XCircle, Zap,
+  Menu, ListTree, IndentIncrease, IndentDecrease, PanelTop,
 } from 'lucide-react'
 
 export const icons = {
@@ -13,5 +14,6 @@ export const icons = {
   Lock, // 0.44: values the code owns (Share images)
   TrendingUp, TrendingDown, // 0.44: SEO insights
   RotateCcw, BookOpen, // 0.50: reset to default, a link to the guide (Share images)
+  Menu, ListTree, IndentIncrease, IndentDecrease, PanelTop, // TES-727: navigation menus (the menu tree, its row actions, locations)
 }
 

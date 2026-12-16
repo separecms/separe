@@ -49,6 +49,8 @@ export interface PassagesAnswer {
   rev: string
   /** The revision asked for (rev) is not the current one. */
   changed?: boolean
+  /** TES-763 (M3): the key asked for is a block joined into the passage returned: cite that passage's key. */
+  joinedKey?: string
   file?: FileTextInfo
   passages: { key: string; path: string; heading: string; lang: string; page: number | null; start: number; end: number; text: string; snippet?: string }[]
   total: number; page: number; pageSize: number; pages: number
@@ -64,7 +66,7 @@ const baseOf = (id: string) => (id.startsWith('drafts.') ? id.slice(7) : id)
 const revOf = (d: Doc) => String(d._rev ?? '')
 const fileRev = (d: Doc) => String(d.sha1hash ?? d._rev ?? '')
 /** The revision a passage of this source is cut from: a document's _rev, a file's content hash. */
-const currentRev = (d: Doc) => (d._type === FILE_TYPE ? fileRev(d) : revOf(d))
+export const currentRev = (d: Doc) => (d._type === FILE_TYPE ? fileRev(d) : revOf(d))
 const isFile = (d: Doc | null | undefined): boolean => !!d && d._type === FILE_TYPE
 
 const INSERT = 'INSERT INTO search_passages (dataset_id, source_id, seq, rev, passage_key, lang, path, heading, page, char_start, char_end, text, folded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -163,6 +165,17 @@ export class PassageService {
     return { doc, passages, file: info }
   }
 
+  /**
+   * TES-763 (M3): the key of the passage that holds `key`: itself when a passage starts with it, else the passage a
+   * later block (`body#<block key>`) was joined into; null when the document has no such block (any more).
+   */
+  keyFor(project: Project, doc: Doc, stored: StoredPassage[], key: string): string | null {
+    if (stored.some((p) => p.key === key)) return key
+    if (isFile(doc)) return null
+    const cut = splitDocument(this.app.schemas.get(project.id), project.settings.i18n.languages.map((l) => l.id), doc) ?? []
+    return cut.find((p) => p.joined?.includes(key))?.key ?? null
+  }
+
   /** The best passage of a document for a word matcher (a search hit's highlights): the one with the most matching words. */
   best(passages: StoredPassage[], matches: WordMatcher, lang?: string): { passage: StoredPassage; snippet: string } | null {
     let top: { passage: StoredPassage; snippet: string; marks: number } | null = null
@@ -184,8 +197,12 @@ export class PassageService {
   read(ctx: Ctx, id: string, o: { perspective?: 'drafts' | 'published'; key?: string; filePage?: number; q?: string; rev?: string; page?: number; pageSize?: number } = {}): PassagesAnswer {
     const { doc, passages: all, file } = this.of(ctx, id, o.perspective ?? 'drafts')
     let list = all
+    let joinedKey: string | undefined
     if (o.key) {
-      list = all.filter((p) => p.key === o.key)
+      // TES-763 (M3): a later block joined into an earlier passage is cited by the passage that holds it.
+      const key = this.keyFor(ctx.project, doc, all, o.key)
+      if (key && key !== o.key) joinedKey = o.key
+      list = key ? all.filter((p) => p.key === key) : []
       if (!list.length) {
         throw new SepareError(404, 'passage_not_found', `${baseOf(doc._id)} has no passage ${o.key}${o.rev && o.rev !== currentRev(doc) ? ' any more: it changed since that revision' : ''}`, {
           details: { id: baseOf(doc._id), key: o.key, rev: currentRev(doc) },
@@ -202,7 +219,7 @@ export class PassageService {
     const t = this.app.schemas.get(ctx.project.id).get(doc._type)
     return {
       id: baseOf(doc._id), type: doc._type, title: isFile(doc) ? String(doc.title || doc.originalFilename || baseOf(doc._id)) : (documentTitle(t, doc) || baseOf(doc._id)),
-      dataset: ctx.ds.name, version: doc._id.startsWith('drafts.') ? 'draft' : 'published', rev: currentRev(doc), ...(o.rev ? { changed: o.rev !== currentRev(doc) } : {}),
+      dataset: ctx.ds.name, version: doc._id.startsWith('drafts.') ? 'draft' : 'published', rev: currentRev(doc), ...(o.rev ? { changed: o.rev !== currentRev(doc) } : {}), ...(joinedKey ? { joinedKey } : {}),
       ...(file ? { file } : {}),
       passages: list.slice(offset, offset + pageSize).map((p) => ({ key: p.key, path: p.path, heading: p.heading, lang: p.lang, page: p.page, start: p.start, end: p.end, text: p.text, ...(tokens.length ? { snippet: snippet(p.text, matches, 240) ?? undefined } : {}) })),
       total: list.length, page, pageSize, pages: Math.max(1, Math.ceil(list.length / pageSize)),

@@ -183,6 +183,10 @@
     "./next/seo": {
       "types": "./plugins/seo/next.d.ts",
       "default": "./plugins/seo/next.js"
+    },
+    "./next/menus": {
+      "types": "./plugins/menus/next.d.ts",
+      "default": "./plugins/menus/next.js"
     }
   }
 }
