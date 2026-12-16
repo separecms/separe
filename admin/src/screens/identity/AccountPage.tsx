@@ -36,7 +36,7 @@ import { InstanceShell, Section } from './Shell'
 import { forgetStepUp, stepUpKey, useStepUp, useStepUpFields } from '@/components/identity/StepUp' // TES-537, TES-693
 
 import { AgentAccessSection, useAgentConnectionCount } from './AgentAccess' // WS-O, TES-446
-import { NotificationsSection } from './AccountNotifications' // TES-530
+import { DefinedDigestsSection, NotificationsSection } from './AccountNotifications' // TES-530; TES-819: defined digests
 import { AiSection } from './AccountAi' // TES-551 (M4)
 import { ChatAccountsSection } from './AccountChat' // TES-833
 import { CHAT_LINKS_KEY, chatLinksApi } from '@/lib/chat'
@@ -84,7 +84,7 @@ export function AccountPage() {
   const back = supported && org ? { to: orgHomePath(org.id), label: org.name } : { to: '/projects', label: 'Projects' }
   const body = (): ReactElement => {
     if (current.id === 'connections') return <AgentAccessSection />
-    if (current.id === 'notifications') return <NotificationsSection />
+    if (current.id === 'notifications') return <div className="space-y-6"><NotificationsSection /><DefinedDigestsSection /></div>
     if (current.id === 'ai') return <AiSection />
     if (current.id === 'chat') return <ChatAccountsSection moduleOn={chatOn !== false} />
     if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />

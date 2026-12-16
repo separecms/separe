@@ -24,6 +24,7 @@ import { searchEnginesMiddleware } from './search-engines.ts' // TES-765
 import { registerReachProbe } from './routes/reach-probe.ts' // TES-399
 import { registerClientDetails } from './routes/client-details.ts' // TES-700
 import { registerNotificationChannels } from './routes/notification-channels.ts' // the notifications module
+import { registerDigests } from './routes/digests.ts' // TES-819: the digests module
 import { registerChat } from './routes/chat.ts' // TES-833: the chat module
 import { safeEqual } from '../auth/crypto.ts'
 
@@ -809,6 +810,7 @@ export function createHttpApp(app: App) {
   registerActivity(http, app, h) // 0.34 (TES-365): the activity log (project, organization, instance)
   registerClientDetails(http, app, h) // TES-700: the client details module's settings (instance, organization, project)
   registerNotificationChannels(http, app, h) // the notifications module: channels, rules and deliveries (instance, organization, project)
+  registerDigests(http, app, h) // TES-819: the digests module: digests of a project or organization, and a person's subscriptions
   registerChat(http, app, h) // TES-833: chat channels: connections, the platform's events, a person's chat accounts
   registerSavedViews(http, app, h) // TES-517 (B8): saved views of every kind (documents, calendar, activity and analytics filters)
   registerDashboards(http, app, h) // TES-518: the instance, organization and project dashboards

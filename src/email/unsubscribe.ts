@@ -23,6 +23,9 @@ const MAX_TOKEN = 400
 const key = (app: App) => subKey('email-unsubscribe', secretKeyFile(app.config))
 const signed = (userId: string, kind: string) => `unsubscribe:v1\n${userId}\n${kind}`
 
+/** TES-819: `digest:<id>`, one digest an administrator defined (the digests module, src/digest/service.ts). */
+export const DEFINED_DIGEST = /^digest:[A-Za-z0-9_-]{1,64}$/
+
 /** The signed token for this person and kind. */
 export function unsubscribeToken(app: App, userId: string, kind: string): string {
   return `${Buffer.from(`${userId}\n${kind}`, 'utf8').toString('base64url')}.${hmacHex(key(app), signed(userId, kind))}`
@@ -39,7 +42,7 @@ export function readUnsubscribeToken(app: App, token: string): { userId: string;
   const [userId, kind] = parts
   // The MAC first: nothing about unauthenticated input is revealed either way.
   if (!safeEqual(sig, hmacHex(key(app), signed(userId, kind)))) return null
-  if (kind !== 'digest' && !isNotificationKind(kind)) return null
+  if (kind !== 'digest' && !isNotificationKind(kind) && !DEFINED_DIGEST.test(kind)) return null
   return { userId, kind }
 }
 
@@ -61,13 +64,14 @@ export { redactUnsubscribeLinks, redactBody } from './redact.ts'
 
 // ------------------------------------------------------------------------------------------------ the page
 /** The page of GET (confirm) and POST (done), and of a link that does not work (invalid). Light and dark, no script. */
-export function unsubscribePage(o: { state: 'confirm' | 'done' | 'invalid'; kind?: string; action?: string; settings: string; already?: boolean }): string {
-  const what = o.kind === 'digest' ? 'the daily digest' : o.kind ? `“${kindLabel(o.kind)}” emails` : 'these emails'
-  const already = o.kind === 'digest' ? 'The daily digest was already off.' : `${o.kind ? `“${kindLabel(o.kind)}” emails` : 'These emails'} were already off.`
+export function unsubscribePage(o: { state: 'confirm' | 'done' | 'invalid'; kind?: string; action?: string; settings: string; already?: boolean; digestName?: string | null }): string {
+  const defined = !!o.kind && DEFINED_DIGEST.test(o.kind)
+  const what = defined ? (o.digestName ? `the digest “${o.digestName}”` : 'this digest') : o.kind === 'digest' ? 'the daily digest' : o.kind ? `“${kindLabel(o.kind)}” emails` : 'these emails'
+  const already = defined ? 'You were already unsubscribed from this digest.' : o.kind === 'digest' ? 'The daily digest was already off.' : `${o.kind ? `“${kindLabel(o.kind)}” emails` : 'These emails'} were already off.`
   const title = o.state === 'confirm' ? 'Unsubscribe' : o.state === 'done' ? 'You are unsubscribed' : 'This link does not work'
   const body = o.state === 'confirm'
     ? `<h1>Stop ${escapeHtml(what)}?</h1>
-<p>You will no longer get ${escapeHtml(what)} from Separe at this address. ${o.kind === 'digest' ? 'The kinds it held are turned off; you still see them in the Studio.' : 'You still see them in the Studio.'}</p>
+<p>You will no longer get ${escapeHtml(what)} from Separe at this address. ${defined ? 'Only you can subscribe again, in Account › Notifications.' : o.kind === 'digest' ? 'The kinds it held are turned off; you still see them in the Studio.' : 'You still see them in the Studio.'}</p>
 <form method="post" action="${escapeHtml(o.action ?? '')}"><input type="hidden" name="List-Unsubscribe" value="One-Click"><button type="submit">Unsubscribe</button></form>
 <p class="muted">Changed your mind? Close this page and nothing changes. <a href="${escapeHtml(o.settings)}">Manage all notifications</a></p>`
     : o.state === 'done'

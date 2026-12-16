@@ -104,6 +104,12 @@ Rules that send chosen activity of the server, an organization or a project to c
 
 When off: a person's own notifications (the bell, **Account › Notifications** and their emails) keep working. No activity is sent to channels, the Notifications pages and tools are hidden, and the routes `…/notification-channels`, `…/notification-rules` and `…/notification-deliveries` answer `404 module_disabled`. Channels, rules and the delivery log are kept; waiting messages go out when it is on again.
 
+### Digests (`digests`)
+
+Digests a project admin or an organization administrator defines: one email on a schedule with what happened (recent edits, tasks, submissions, activity, project health, the AI agents), for the people and roles they choose or for members who subscribe. Each recipient's copy is rendered with their own access. See [Digests](../guides/digests.md).
+
+When off: a person's own daily digest (**Account › Notifications**) keeps working; it is not part of this module. No defined digest is sent, the Digests pages and tools are hidden, and the routes `…/digests` and `…/digest-sources` answer `404 module_disabled`. Definitions, subscriptions and the history are kept; runs that came due meanwhile are skipped.
+
 ### Firewall (`firewall`)
 
 Request rules, bot and AI-crawler lists, rate limits, bans, the test console and the website helper. See [Firewall](firewall.md).

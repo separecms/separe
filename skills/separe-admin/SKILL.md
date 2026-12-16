@@ -1,6 +1,6 @@
 ---
 name: separe-admin
-description: Administer a Separe CMS server over MCP with least privilege and dry runs - project settings, modules and plugins, members, roles, profiles and organizations, tokens (project, organization, instance), agent policies and approvals, webhooks, CORS, chat and SMS notifications, chat apps, email, the server LLM, the firewall, the activity log, dashboards, snapshots, server backups, storage, health checks, the site address, updates, analytics, and a live schema or website forms for projects without a repository. Use when the user asks to set up, configure, archive or transfer a project, invite someone or change a role, create or revoke a token, restrict an agent, connect a website (preview, webhook, CORS), turn a module or plugin on, set up email or AI, block AI crawlers, back up or restore, check health or set the domain, upgrade, decide what is logged, or asks why an agent or token is forbidden. Triggers: get_settings, update_settings, call_api, create_token, whoami, approval_required, module_disabled.
+description: Administer a Separe CMS server over MCP with least privilege and dry runs - project settings, modules and plugins, members, roles, profiles and organizations, tokens (project, organization, instance), agent policies and approvals, webhooks, CORS, chat and SMS notifications, chat apps, digests, email, the server LLM, the firewall, the activity log, dashboards, snapshots, server backups, storage, health checks, the site address, updates, analytics, and a live schema or website forms for projects without a repository. Use when the user asks to set up, configure, archive or transfer a project, invite someone or change a role, create or revoke a token, restrict an agent, connect a website (preview, webhook, CORS), turn a module or plugin on, set up email or AI, block AI crawlers, back up or restore, check health or set the domain, upgrade, decide what is logged, or asks why an agent or token is forbidden. Triggers: get_settings, update_settings, call_api, create_token, whoami, approval_required, module_disabled.
 metadata:
   audience: server
   separe-version: ">=0.97.0"
@@ -64,9 +64,10 @@ Content work (writing, publishing, releases) is `separe-content-ops`; languages,
 
 ### Instance and operations
 
-- [modules-and-plugins](references/modules-and-plugins.md) - modules (ai, forms, profiles and the rest) at three levels and how they differ from plugins, plugin catalog, instance and project switches, bundled plugin installs, plugin settings pages
-- [notification-channels](references/notification-channels.md) - chat, email and SMS channels, rules, previews, deliveries
+- [modules-and-plugins](references/modules-and-plugins.md) - modules at three levels and how they differ from plugins, plugin catalog, instance and project switches, bundled plugin installs, plugin settings pages
+- [notification-channels](references/notification-channels.md) - chat, email and SMS channels, rules, deliveries
 - [chat-channels](references/chat-channels.md) - the chat module
+- [digests](references/digests.md) - scheduled email digests
 - [email](references/email.md) - project email delivery, providers, tests, domain checks, sandbox, suppressions, the organization transport and the server's own
 - [custom-agents](references/custom-agents.md) - custom AI agents (the agents module): create with a dry run, role and autonomy, limits and budgets, start and follow runs, held calls in Tasks, kill switches, revert
 - [ai-provider](references/ai-provider.md) - the server LLM: providers, model chain and fallbacks, keys, vision, verification, costs; AI per project (on/off, its own model set and tests, budget per day, week or month, roles, assistant), `ai:use` and the AI log

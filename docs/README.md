@@ -123,6 +123,7 @@ The same pages are in three more places:
 | [Live content](guides/live-content.md) | Server-Sent Events of content changes for websites, the Studio and agents. |
 | [Webhooks](guides/webhooks.md) | Events, deploy hooks for Vercel, Netlify, Cloudflare Pages and GitHub Actions, waiting for more changes, filters and projections, signing secrets, recipes. |
 | [Notifications to channels](guides/notification-channels.md) | Send chosen activity to Google Chat, Slack, Microsoft Teams, Discord, signed JSON, email addresses or SMS: channels, rules with a preview, bursts, limits, quiet hours and the delivery log, at the server, an organization or a project. An optional module. |
+| [Digests](guides/digests.md) | Scheduled emails an administrator defines for a project or an organization: sections from the dashboard widgets, recipients by role or subscription, a schedule, a live preview and the history. Each recipient sees only what they may read. An optional module. |
 
 ## SEO and AI search
 

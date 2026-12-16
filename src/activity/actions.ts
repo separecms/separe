@@ -534,6 +534,17 @@ const SUMMARIES = {
     rule_deleted: (d, l) => `Deleted the notification rule ${quote(named(d, l, 'name'))}`,
     delivery_retried: () => 'Sent a notification again',
   }),
+  // TES-819: digests an administrator defines (src/digest/service.ts), and people's own choices about them.
+  ...family('digest', {
+    created: (d, l) => `Added the digest ${quote(named(d, l, 'name'))}${str(d.schedule) ? ` (${String(d.schedule).replace(/ \(.*\)$/, '').toLowerCase()})` : ''}`,
+    updated: (d, l) => `Changed the digest ${quote(named(d, l, 'name'))}${fields(d.fields)}`,
+    deleted: (d, l) => `Deleted the digest ${quote(named(d, l, 'name'))}`,
+    previewed: (d, l) => `Previewed the digest ${quote(named(d, l, 'name'))} as one of its recipients`,
+    test_sent: (d, l) => `Sent themselves a test of the digest ${quote(named(d, l, 'name'))}`,
+    sent: (d, l) => `${d.kind === 'manual' ? 'Sent' : 'Ran'} the digest ${quote(named(d, l, 'name'))}: ${count(d.sent, 'email')} sent${num(d.skipped) ? `, ${d.skipped} skipped` : ''}${num(d.failed) ? `, ${d.failed} failed` : ''}`,
+    subscribed: (d, l) => `Subscribed to the digest ${quote(named(d, l, 'name'))}`,
+    unsubscribed: (d, l) => `Unsubscribed from the digest ${quote(named(d, l, 'name'))}`,
+  }),
 
   // TES-833: the chat module: connected chat apps and people's chat accounts
   ...family('chat', {

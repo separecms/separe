@@ -16,6 +16,7 @@ import { SepareError } from '../../lib/errors.ts'
 import { ViewService } from '../../views/service.ts'
 import type { DocumentView, ViewRows } from '../../views/types.ts'
 import { enc, limitOf, pctx, period, pid, projectCan, rows, settingsOf, typesSetting, textWidget } from './shared.ts'
+import { PROJECT_DIGESTS } from './project-digests.ts'
 
 interface RecentRow { _id: string; _type: string; _updatedAt: string; [k: string]: unknown }
 
@@ -77,7 +78,9 @@ function tableColumns(ctx: WidgetContext, v: DocumentView): string[] {
 /** The view as a plain list (any layout): its filters and sort, the rows in order and how many match. */
 const asList = (v: DocumentView) => ({ name: v.name, kind: 'table' as const, columns: v.columns, sort: v.sort, filter: v.filter })
 const QUERY_DISPLAYS = ['number', 'list', 'table', 'chart'] as const
-export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
+/** TES-819: the actions an Activity widget or digest section shows (empty: every action). */
+const activityActions = { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 80, pattern: '^[a-z0-9_.*-]+$' }, title: 'Actions', description: 'Only these actions, such as document.published or document.* (left empty: every action)' }
+const WIDGETS: DashboardWidgetDef[] = [
   {
     // TES-801: the default dashboard starts with what an editor needs: Tasks for you, then Recently edited.
     id: 'tasks', scope: 'project', title: 'Tasks for you', category: 'editorial', width: 6,
@@ -183,11 +186,13 @@ export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
   },
   {
     id: 'activity', scope: 'project', title: 'Recent activity', category: 'technical', width: 6,
-    description: 'The project\'s newest events: changes by people, agents and automations.',
-    settings: settingsOf({ period: period('30d') }),
+    description: 'The project\'s newest events: changes by people, agents and automations. action narrows them to some actions (document.published, document.*).',
+    // TES-819: `action` (the activity filter grammar's action values) and `limit` serve the digest section most.
+    settings: settingsOf({ period: period('30d'), action: activityActions, limit: rows(5, 3, 20) }),
     visible: projectCan('activity:read'),
     data: async (ctx, s) => {
-      const r = await ctx.call<{ items?: unknown[]; total?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/activity`, query: { range: String(s.period ?? '30d'), page: 1, pageSize: 5, sort: 'time', order: 'desc' } })
+      const action = Array.isArray(s.action) && s.action.length ? (s.action as string[]).join(',') : undefined
+      const r = await ctx.call<{ items?: unknown[]; total?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/activity`, query: { range: String(s.period ?? '30d'), page: 1, pageSize: limitOf(s, 5), sort: 'time', order: 'desc', ...(action ? { action } : {}) } })
       return { period: s.period ?? '30d', total: r.total ?? null, events: r.items ?? [] }
     },
   },
@@ -409,3 +414,14 @@ export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
   },
   textWidget('project'),
 ]
+
+/**
+ * TES-819: every project widget, each with its digest adapter (./project-digests.ts) when it has one: the dashboard's
+ * catalogue is the digests' catalogue (src/digest/sources.ts).
+ */
+export const PROJECT_WIDGETS: DashboardWidgetDef[] = WIDGETS.map((w) => {
+  const adapter = PROJECT_DIGESTS[w.id]
+  if (!adapter || !w.data) return w
+  const data = w.data
+  return { ...w, digest: (ctx, settings, p) => adapter(ctx, settings, p, async (x) => data(ctx, x)) }
+})

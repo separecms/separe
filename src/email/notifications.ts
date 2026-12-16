@@ -11,7 +11,7 @@
 //
 // 0.77 (TES-530): the daily digest. A kind in DIGEST_KINDS can be held for one email a day (`digest`), sent at the
 // person's hour (`digestHour`, default 8) in their time zone (`timeZone`; else their projects' one, else UTC). Where
-// a notice goes is `deliveryOf()`: off, digest or now (src/email/digest.ts holds and sends the digest). Every mail a
+// a notice goes is `deliveryOf()`: off, digest or now (src/digest/personal.ts holds and sends the digest). Every mail a
 // person can turn off carries a one-click unsubscribe link (src/email/unsubscribe.ts).
 import type { App } from '../server/context.ts'
 import type { User } from '../store/types.ts'

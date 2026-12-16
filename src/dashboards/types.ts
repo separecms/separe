@@ -16,6 +16,13 @@ import type { Access, Principal } from '../auth/permissions.ts'
 import type { Dataset, Project } from '../store/types.ts'
 import type { OrgCaller } from '../organizations/access.ts'
 import type { ApiCall } from '../mcp/dispatch.ts'
+import type { DigestSectionOut } from '../digest/blocks.ts'
+
+/**
+ * TES-819: the period a digest section covers for one recipient: from their last digest of the definition (or one
+ * schedule interval back on the first run) to the run's time, at most 31 days.
+ */
+export interface DigestPeriod { from: string; to: string; /** its length in milliseconds */ ms: number }
 
 export const DASHBOARD_SCOPES = ['instance', 'organization', 'project'] as const
 export type DashboardScope = (typeof DASHBOARD_SCOPES)[number]
@@ -108,6 +115,12 @@ export interface DashboardWidgetDef {
    * timeline: 8). The dashboard shows it at least that wide, and a saved definition is widened to it.
    */
   minWidth?(ctx: WidgetContext, settings: Record<string, unknown>): number
+  /**
+   * TES-819: the widget as a section of a digest (src/digest/): what happened in `period`, for the viewer, as email-safe
+   * blocks (src/digest/blocks.ts). It runs with the recipient's own access, after `visible`; `empty` when there is
+   * nothing to tell (a digest whose every section is empty is not sent). A widget without it is not a digest source.
+   */
+  digest?(ctx: WidgetContext, settings: Record<string, unknown>, period: DigestPeriod): DigestSectionOut | Promise<DigestSectionOut>
   /** What the card shows, for agents (get_widget_data). A widget without data returns its configuration. */
   data?(ctx: WidgetContext, settings: Record<string, unknown>): unknown | Promise<unknown>
   /** Plugin widgets: the plugin's Studio module draws it. */

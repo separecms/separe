@@ -45,7 +45,8 @@ import { organizationPrincipal } from './organizations.ts'
 import { withDefaults as projectDefaults } from '../../email/settings.ts'
 import { queryInt, type Env, type Http, type Helpers } from './shared.ts'
 import { isObj } from '../../lib/json.ts'
-import { readUnsubscribeToken, unsubscribePage, notificationsUrl, UNSUBSCRIBE_HEADERS, UNSUBSCRIBE_PATH } from '../../email/unsubscribe.ts' // TES-530
+import { readUnsubscribeToken, unsubscribePage, notificationsUrl, UNSUBSCRIBE_HEADERS, UNSUBSCRIBE_PATH, DEFINED_DIGEST } from '../../email/unsubscribe.ts' // TES-530
+import { digests } from '../../digest/service.ts' // TES-819: per-digest unsubscribe
 import { redactBody, redactUnsubscribeLinks } from '../../email/redact.ts'
 import { noteInstanceTest, passwordSignInEnabled } from '../../auth/sign-in-methods.ts' // TES-537
 import { requireStepUp } from '../../auth/step-up.ts' // TES-537
@@ -564,7 +565,8 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
   http.get(`${UNSUBSCRIBE_PATH}:token`, (c) => {
     const t = unsubscribeTarget(c)
     if (!t.ok) return page(c, t.limited ? 429 : 404, unsubscribePage({ state: 'invalid', settings: notificationsUrl(app) }))
-    return page(c, 200, unsubscribePage({ state: 'confirm', kind: t.kind, action: `${UNSUBSCRIBE_PATH}${t.token}`, settings: notificationsUrl(app) }))
+    const digestName = DEFINED_DIGEST.test(t.kind) ? digests(app).store.get(t.kind.slice('digest:'.length))?.definition.name ?? null : null
+    return page(c, 200, unsubscribePage({ state: 'confirm', kind: t.kind, action: `${UNSUBSCRIBE_PATH}${t.token}`, settings: notificationsUrl(app), digestName }))
   })
   http.post(`${UNSUBSCRIBE_PATH}:token`, async (c) => {
     const html = (c.req.header('accept') ?? '').includes('text/html')
@@ -576,6 +578,16 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
     }
     const form = await c.req.text().catch(() => '')
     const oneClick = /(^|&|\r?\n|")List-Unsubscribe"?(\s*=\s*|\r?\n\r?\n)One-Click/i.test(form)
+    // TES-819: one digest an administrator defined: the person's own choice, which no administrator can undo.
+    if (DEFINED_DIGEST.test(t.kind)) {
+      const id = t.kind.slice('digest:'.length)
+      let changed = false
+      let name: string | null = null
+      try { const r = digests(app).choose(t.user, id, false, 'email'); changed = r.changed; name = r.digest.definition.name } catch { /* a deleted digest sends nothing more */ }
+      if (html) return page(c, 200, unsubscribePage({ state: 'done', kind: t.kind, settings: notificationsUrl(app), already: !changed, digestName: name }))
+      c.header('Cache-Control', 'no-store')
+      return c.json({ unsubscribed: true, kind: t.kind, kinds: changed ? [t.kind] : [] })
+    }
     const kinds = unsubscribeKinds(app, t.user, t.kind)
     if (kinds.length) {
       app.activity.record({ action: 'user.unsubscribed', via: 'api', actor: { kind: 'user', id: t.user.id, label: t.user.email }, target: { type: 'user', id: t.user.id },

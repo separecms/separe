@@ -57,6 +57,7 @@ const MemberPage = named(() => import('./MemberPage'), 'MemberPage') // 2026-12-
 const ClientDetailsProjectSettings = named(() => import('./ClientDetails'), 'ClientDetailsProjectSettings') // TES-700
 const PreviewLinksSettings = named(() => import('./PreviewLinks'), 'PreviewLinksSettings') // TES-561
 const NotificationsProjectSettings = named(() => import('./Notifications'), 'NotificationsProjectSettings') // the notifications module
+const DigestsProjectSettings = named(() => import('./Digests'), 'DigestsProjectSettings') // TES-819: the digests module
 const ProjectPluginSettings = named(() => import('@/screens/plugins/ProjectPluginSettings'), 'ProjectPluginSettings') // 2026-11-17: Settings › Modules & plugins
 
 const loading = <div className="space-y-3" aria-busy="true"><Skeleton className="h-8 w-48" /><Skeleton className="h-64" /></div>
@@ -95,6 +96,7 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   retention: () => <DataRetentionSettings />, // TES-517 (B14)
   'client-details': () => <ClientDetailsProjectSettings />, // TES-700: the client details module
   notifications: () => <NotificationsProjectSettings />, // the notifications module
+  digests: () => <DigestsProjectSettings />, // TES-819: the digests module; settings/digests/<id> opens one
   'preview-links/links': () => <PreviewLinksSettings tab="links" />, // TES-561: the preview links module
   'preview-links/settings': () => <PreviewLinksSettings tab="settings" />,
   firewall: () => <FirewallSettings />,
