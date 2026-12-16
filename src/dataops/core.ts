@@ -3,6 +3,7 @@
 // Documents are handled generically: every field (including system fields added by other features, e.g. _sites,
 // _lang, _translationOf, _hidden) is carried through unchanged. Only _id/_type/_rev/_createdAt/_updatedAt are
 // interpreted, and asset documents get their `url` recomputed for the receiving instance.
+import { keepBrandFiles } from '../branding/brand.ts' // TES-830
 import { assertTypesUnlocked } from '../content/type-lock.ts' // TES-684
 import { assertNotEmbargoed } from '../content/embargo.ts' // TES-559
 import { NOTE_TYPE, authorOf } from '../notes/model.ts' // TES-586
@@ -109,6 +110,12 @@ export function prepareIncomingSettings(current: Obj, incoming: Obj, warnings: s
   // admins set them, in the project itself).
   const refs = addedEnvRefs(current, s)
   if (refs.length) warnings.push(`${refs.join(', ')}: env: references were not applied (an instance admin sets them in the project)`)
+  // TES-830: brand images are this server's files: an archive brings the display name, the project keeps its images.
+  if ('brand' in s) {
+    const kept = keepBrandFiles(current.brand, s.brand)
+    if (JSON.stringify(kept) !== JSON.stringify(s.brand ?? null) && s.brand) warnings.push('settings.brand: the brand images were not applied (upload them with PUT /v1/projects/<project>/brand/<slot>)')
+    s.brand = kept
+  }
   const merged = mergeSettingsKeepingSecrets(current, { ...stripSecrets(withoutAddedEnvRefs(current, s) as Obj), defaultDataset: current.defaultDataset })
   try {
     return { ...merged, ...(prepareSettingsPatch(current as never, merged as never).patch as Obj) }

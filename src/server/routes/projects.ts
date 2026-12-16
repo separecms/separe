@@ -58,6 +58,7 @@ import { guardHistoryRetention, guardRetention } from './retention.ts' // TES-51
 import { effectiveAnalytics } from '../../analytics/settings.ts'
 import { effectiveActivity } from '../../activity/settings.ts'
 import { loggingLimits } from '../../activity/limits.ts'
+import { brandSummary, checkBrandPatch, projectBrand } from '../../branding/brand.ts' // TES-830
 import { setTokenAgent } from '../../ai/agent-link.ts' // TES-551 (M3)
 import { agentOfProject } from '../../ai/agents.ts'
 import { clientDetailsOf } from '../../client-details/record.ts' // TES-700
@@ -67,6 +68,8 @@ import { clientDetailsOf } from '../../client-details/record.ts' // TES-700
  * /v1/projects/:pid refuses them (400 bad_request) with the route and the MCP call in the hint; a settings file push
  * (src/setup/settings-file.ts) sends its sites and languages to those routes too.
  */
+/** TES-830: where the brand of a project changes. */
+const BRAND_HINT = 'PATCH /v1/projects/<project> { "settings": { "brand": { "name": "Acme" } } } sets the display name (null clears it); images: PUT /v1/projects/<project>/brand/<logo | logoDark | mark> with the image as the body, DELETE to clear (MCP update_settings section "brand", set_brand_image)'
 const OWN_ROUTE: Record<string, string> = {
   // 0.17: the schema owner changes only through its own route (a dry run, a takeover note, admins only).
   schemaOwner: 'PUT /v1/projects/<project>/schema/owner { "owner": "live" | "code", "dryRun": true } (CLI `separe api PUT schema/owner`, MCP set_schema_owner)',
@@ -102,7 +105,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
   // ---------------------------------------------------------------- projects
   http.get('/v1/projects', (c) => {
     const p = c.get('principal')
-    const orgOf = <T extends Project>(x: T) => ({ ...x, organization: organizationRef(app, x.organizationId) }) // 0.18 (WS-O1)
+    const orgOf = <T extends Project>(x: T) => ({ ...x, organization: organizationRef(app, x.organizationId), brand: brandSummary(app, { scope: 'project', project: x }) }) // 0.18 (WS-O1); TES-830: the effective brand
     if (p.kind === 'token') return c.json({ projects: [orgOf(withoutFirewall(redactForToken(app.project(p.token.projectId))))] })
     // WS-G (TES-209): archived projects are hidden unless ?archived=include (all) or ?archived=only.
     const archived = archivedFilter(c.req.query('archived'))
@@ -191,6 +194,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const fwOn = moduleEnabled(app, 'firewall', project.id)
     return c.json({ project: fwOn && canReadFirewall(a) ? withFirewall(shown, firewall(app).projectSettings(project.id)) : withoutFirewall(shown), role: a.role, customRole: a.customRole, permissions: [...a.perms], datasets,
       organization: organizationRef(app, project.organizationId), organizationRole: a.organizationRole ?? null, // 0.18 (WS-O1)
+      brand: projectBrand(app, project), // TES-830: its own brand and the effective one (the organization's fills the gaps)
       scope: accessScope(a), // the same object as MCP get_project_context
       modules: moduleStates(app, project.id), // 0.17
       // QQ: the server's upload limits (SEPARE_MAX_IMAGE_MB, SEPARE_MAX_FILE_MB); settings.media.maxImageMb/maxFileMb cap below them.
@@ -222,6 +226,8 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const dryRun = b.dryRun === true || bool(c.req.query('dryRun'))
     // TES-016: settings deep-merge into the current ones (null clears a key at any depth; arrays replace).
     const prev = app.project(a.projectId).settings
+    // TES-830: only the brand's name changes here; its images are files on their own route.
+    if (b.settings && 'brand' in b.settings) b.settings.brand = checkBrandPatch(prev.brand, b.settings.brand, BRAND_HINT)
     if (b.settings && b.settings.timeZone) checkTimeZone(b.settings.timeZone) // WS-O: validate the IANA time zone
     // The default dataset must exist (PATCH …/datasets/<name> { default: true } is the dedicated route).
     if (b.settings && 'defaultDataset' in b.settings && b.settings.defaultDataset !== null && (typeof b.settings.defaultDataset !== 'string' || !app.admin.dataset(a.projectId, b.settings.defaultDataset))) {
