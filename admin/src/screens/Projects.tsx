@@ -23,6 +23,7 @@ import { needsDocumentLoad } from '@/lib/csp'
 import { InstanceShell } from '@/screens/identity/Shell'
 import { EmptyState, ErrorState, PageHeader } from '@/components/app/common'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { EntityMark } from '@/components/branding/BrandImages' // TES-830
 import { orgHomePath, useCurrentOrg } from '@/lib/organizations' // 0.18 (WS-O2); TES-416
 
 interface HealthIssue { id: string; level: 'warning' | 'error'; title: string; detail: string; href: string }
@@ -90,7 +91,7 @@ export function ProjectsSkeleton({ grid }: { grid?: boolean }) {
 // TES-518: with `setup` (the organization dashboard) a Setup column follows the project: the Getting started progress of
 // each project, linking to its dashboard, instead of one aggregate figure above the list.
 // TES-820: a column nobody's row fills is left out (an editor sees no project's health or members: only its admins do).
-type Cols = { setup: boolean; health: boolean; members: boolean }
+type Cols = { setup: boolean; health: boolean; members: boolean; /** TES-830: some project of the list has a mark (the rows keep its room) */ marks?: boolean }
 const COL_WIDTHS = { project: 'minmax(0,2.4fr)', setup: '8rem', health: '8.5rem', role: '7.5rem', members: '6rem', languages: 'minmax(5rem,0.8fr)', created: '7.5rem' }
 const rowGrid = (c: Cols) => ({
   className: 'lg:grid lg:grid-cols-(--project-cols) lg:items-center lg:gap-x-6',
@@ -99,7 +100,7 @@ const rowGrid = (c: Cols) => ({
 
 /** The projects, one per row. */
 export function ProjectList({ projects, setup }: { projects: ProjectWithStatus[]; /** a Setup column with each project's Getting started progress */ setup?: boolean }) {
-  const cols: Cols = { setup: !!setup && projects.some((p) => !!p.status), health: projects.some((p) => !!p.status?.health || !!p.archivedAt), members: projects.some((p) => p.status?.members !== undefined) }
+  const cols: Cols = { setup: !!setup && projects.some((p) => !!p.status), health: projects.some((p) => !!p.status?.health || !!p.archivedAt), members: projects.some((p) => p.status?.members !== undefined), marks: projects.some((p) => !!p.brand?.mark) }
   const grid = rowGrid(cols)
   return (
     <div className="overflow-hidden rounded-xl border bg-card shadow-xs" data-testid="project-list">
@@ -151,7 +152,9 @@ export function ProjectRow({ p, cols }: { p: ProjectWithStatus; cols: Cols }) {
     <li className={cn('relative min-w-0 px-4 py-4 transition-colors focus-within:bg-muted/40 hover:bg-muted/40 sm:px-5', p.archivedAt && 'bg-muted/30')} data-testid={`project-${p.id}`}>
       <div className={cn('flex min-w-0 flex-col gap-3', grid.className)} style={grid.style}>
         <div className="flex min-w-0 items-start justify-between gap-3">
-          <div className="min-w-0">
+          {/* TES-830: the project's mark (its organization's without one of its own); rows without one keep the room. */}
+          {cols.marks && <EntityMark brand={p.brand} name={p.name} className="mt-0.5 size-8 rounded-lg" fallback={<span className="mt-0.5 size-8 shrink-0" aria-hidden />} />}
+          <div className="min-w-0 flex-1">
             {/* The whole row opens the project; the links in it sit above this one. TES-311: a project whose CSP needs its
                 preview origins opens with one page load instead of booting the Studio twice. */}
             <Link to={`/p/${p.id}`} reloadDocument={needsDocumentLoad(p.id, p.settings)} className={cn('block font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:underline', p.archivedAt && 'text-muted-foreground')}>{p.name}</Link>

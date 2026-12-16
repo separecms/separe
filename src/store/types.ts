@@ -144,6 +144,11 @@ export interface ProjectSettings {
    * changed only through PUT /v1/projects/:pid/approval-rules.
    */
   approvals?: import('../inbox/rules.ts').ApprovalSettings
+  /**
+   * TES-830: the project's brand (display name and the stored file of each image; src/branding/brand.ts). The name
+   * changes with PATCH /v1/projects/:pid, the images with PUT/DELETE /v1/projects/:pid/brand/:slot.
+   */
+  brand?: import('../branding/brand.ts').StoredBrand | null
 }
 
 export interface Project {

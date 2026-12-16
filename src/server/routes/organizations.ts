@@ -39,6 +39,7 @@ import { tokenPage } from './projects.ts'
 import { readPaging, MAX_PAGE_SIZE, pageArray } from '../../lib/paging.ts' // TES-364
 import { normalizePolicy, describePolicy } from '../../mcp/policy.ts' // 0.20 (WS-V, R-05)
 import { bulkOrganizationInvite } from './members-bulk.ts' // feat/org-roles
+import { brandSummary, checkBrandPatch, organizationBrand } from '../../branding/brand.ts' // TES-830
 
 /** An organization token arrives on project routes as its per-project token view; organization checks need the token itself. */
 export function organizationPrincipal(app: App, p: Principal): Principal {
@@ -55,6 +56,7 @@ function organizationOut(app: App, org: Organization, caller?: OrgCaller) {
   const counts = caller?.projects ? { projectCount: caller.projects.length, memberCount: memberCountFor(app, caller) } : { projectCount: orgs.projectCount(org.id), memberCount: orgs.memberCount(org.id) }
   return { id: org.id, name: org.name, slug: org.slug, createdAt: org.createdAt, updatedAt: org.updatedAt, suspended: !!org.suspendedAt, suspendedAt: org.suspendedAt,
     quotas: org.quotas, settings: { defaultRole: org.settings.defaultRole ?? 'member', modules: org.settings.modules ?? {}, plugins: org.settings.plugins ?? {}, personalAgentAccess: org.settings.personalAgentAccess !== false },
+    brand: organizationBrand(app, org), // TES-830
     ...counts }
 }
 
@@ -124,11 +126,11 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     if (caller.agent) throw new SepareError(403, 'human_required', `${what} needs a person signed in to the Studio; agents cannot do this`, { hint: 'Ask an organization administrator' })
   }
   const settingsPatch = (org: Organization, raw: unknown, caller: OrgCaller): OrganizationSettings => {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw badRequest('settings must be an object: { defaultRole?, personalAgentAccess? }')
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw badRequest('settings must be an object: { defaultRole?, personalAgentAccess?, brand? }')
     const s = raw as Record<string, unknown>
     // TES-677: the switches have their own routes (the same body at the instance, the organization and the project).
     for (const [k, hint] of Object.entries(ORG_OWN_ROUTE)) if (k in s) throw new SepareError(400, 'bad_request', `settings.${k} cannot be changed here`, { details: { section: k }, hint: hint(org.id) })
-    const allowed = ['defaultRole', 'personalAgentAccess']
+    const allowed = ['defaultRole', 'personalAgentAccess', 'brand']
     const extra = Object.keys(s).filter((k) => !allowed.includes(k))
     if (extra.length) throw badRequest(`Unknown organization settings: ${extra.join(', ')}`, { allowed })
     const next: OrganizationSettings = { ...org.settings }
@@ -139,6 +141,10 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
       if (s.personalAgentAccess && org.settings.personalAgentAccess === false) human(caller, 'Allowing personal agent access')
       if (s.personalAgentAccess) delete next.personalAgentAccess
       else next.personalAgentAccess = false
+    }
+    if ('brand' in s) { // TES-830: the display name; the images are files on their own route
+      const brand = checkBrandPatch(org.settings.brand, s.brand, `PATCH /v1/organizations/${org.id} { "settings": { "brand": { "name": "Acme" } } } sets the display name (null clears it); images: PUT /v1/organizations/${org.id}/brand/<logo | logoDark | mark> with the image as the body, DELETE to clear (MCP update_settings { scope: "organization", section: "brand" }, set_brand_image)`)
+      if (brand) next.brand = brand; else delete next.brand
     }
     if ('defaultRole' in s) {
       if (s.defaultRole === null) delete next.defaultRole
@@ -157,6 +163,7 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     const organizations = organizationsOf(app, p).map(({ organization: o, role, member }) => ({
       id: o.id, name: o.name, slug: o.slug, role, member, ...organizationCounts(app, p, o.id), suspended: !!o.suspendedAt, // TES-714: within a project limit
+      brand: brandSummary(app, { scope: 'organization', organization: o }), // TES-830: the switcher shows the mark
     }))
     // TES-364: `q` (name or slug), page / pageSize / sort (name, slug, projects, members) / order.
     const q = c.req.query()

@@ -10,13 +10,16 @@ import { registerToolProvider, registerGlobalToolProvider, type Tool, type Globa
 import type { App } from '../../server/context.ts'
 import type { Access, Principal } from '../../auth/permissions.ts'
 import type { Project } from '../../store/types.ts'
+import type { Ctx } from '../../content/service.ts'
 import { opsPrincipalOf, type McpCredential } from '../credential.ts'
 import { organizationsOf } from '../../server/routes/organizations.ts'
 import { SepareError } from '../../lib/errors.ts'
 
 export type Scope = 'project' | 'organization' | 'instance'
 /** Where a scoped tool runs: always the app; the project and its access unless the credential reaches no project. */
-export interface ScopeEnv { app: App; credential?: McpCredential; project?: Project; access?: Access }
+export interface ScopeEnv { app: App; credential?: McpCredential; project?: Project; access?: Access
+  /** TES-830: the call's content context (its dataset) when it runs in a project. */
+  ctx?: Ctx }
 export interface ScopedTool extends Omit<Tool, 'run'> { run: (args: any, env: ScopeEnv) => unknown | Promise<unknown> }
 
 /** The `scope` argument: the scopes the tool knows, the project first (the default while the credential has one). */
@@ -83,7 +86,7 @@ export function organizationIdOf(env: ScopeEnv, a: { organizationId?: unknown })
 export function registerScopedTools(build: (env: ScopeEnv) => ScopedTool[]) {
   registerToolProvider((tc): Tool[] => {
     const env: ScopeEnv = { app: tc.app, credential: tc.credential, project: tc.project, access: tc.access }
-    return build(env).map((t) => ({ ...t, run: (a) => t.run(a, env) }))
+    return build(env).map((t) => ({ ...t, run: (a, ctx) => t.run(a, ctx ? { ...env, ctx } : env) }))
   })
   registerGlobalToolProvider(({ app, credential, catalog }): GlobalTool[] => {
     if (catalog) return []

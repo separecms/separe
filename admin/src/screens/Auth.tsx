@@ -1,6 +1,7 @@
 // The sign-in family: sign-in (with the two-factor step and the sign-in link page), forgot and reset password, accept
 // invite and confirm email. TES-804: every page is the one frame of components/app/AuthFrame.tsx (AuthLayout): the
 // lockup in a quiet top bar, one card with the title, the form and its main action last, and a way back under it.
+import { BrandLogo } from '@/components/branding/BrandImages' // TES-830
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -405,6 +406,8 @@ export function AcceptInvite() {
   )
   if (!inv) return <AuthLayout title="Loading invitation…"><div className="space-y-5" aria-busy="true" aria-label="Loading"><Skeleton className="h-5 w-3/4" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div></AuthLayout>
   const where = inv.project ? <span className="font-medium text-foreground">{inv.project.name}</span> : BRAND.name
+  // TES-830: the project's logo (its organization's without one) above "Join …"; the frame keeps the server's brand.
+  const logo = <BrandLogo brand={inv.brand} alt={`${inv.brand?.name ?? inv.project?.name ?? inv.organization?.name ?? ''} logo`} className="h-9" />
   const subtitle = <>{inv.invitedBy ? <>{inv.invitedBy} invited you</> : 'You were invited'} to {where} as <span className="font-medium text-foreground">{inv.role}</span>.</>
   if (inv.status === 'accepted') return (
     <AuthLayout title="Invitation already accepted" icon={<CheckCircle2 />} subtitle={subtitle} footer={backToLogin}>
@@ -420,7 +423,7 @@ export function AcceptInvite() {
     const signedInAs = me?.user.email
     const matches = signedInAs?.toLowerCase() === inv.email.toLowerCase()
     return (
-      <AuthLayout title={inv.project ? `Join ${inv.project.name}` : 'Accept invitation'} subtitle={subtitle} footer={backToLogin}>
+      <AuthLayout title={inv.project ? `Join ${inv.project.name}` : 'Accept invitation'} subtitle={subtitle} footer={backToLogin} logo={inv.brand?.logo || inv.brand?.logoDark ? logo : undefined}>
         <div className="space-y-5 text-sm">
           <p className="text-muted-foreground">This invitation is for <span className="font-medium text-foreground break-all">{inv.email}</span>, which already has an account.</p>
           {!signedInAs && <Button size="lg" className="w-full" onClick={() => { const back = `${loc.pathname}#ticket=${encodeURIComponent(ticket)}`; storage.set('returnTo', back); navigate('/login', { state: { from: back } }) }}><KeyRound />Sign in to accept</Button>}
@@ -431,7 +434,7 @@ export function AcceptInvite() {
     )
   }
   return (
-    <AuthLayout title="Create your account" subtitle={subtitle} footer={backToLogin}>
+    <AuthLayout title="Create your account" subtitle={subtitle} footer={backToLogin} logo={inv.brand?.logo || inv.brand?.logoDark ? logo : undefined}>
       <form className="space-y-5" onSubmit={onSubmit}>
         {/* Read-only, not disabled: password managers save the new password with this address. */}
         <Field label="Email" name="email-display" value={inv.email} readOnly autoComplete="username" className="bg-muted/50 text-muted-foreground" />

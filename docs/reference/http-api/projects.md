@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # HTTP API: projects, members and tokens
@@ -24,7 +24,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 | POST | `/v1/projects` | S, O | organization `administrator` or `developer`, an organization token, or an instance admin | `{ name, dataset?, organizationId? }`. |
 | GET | `/v1/projects/:projectId/onboarding` | S, T | `content:read` | The [Getting started checklist](../../guides/projects.md#getting-started-checklist), computed from the project's state. |
 | PUT | `/v1/projects/:projectId/onboarding` | S, T | `content:read` | `{ dismissed: true \| false }`: hide or show the checklist for the signed-in user (a personal agent token acts for its user). |
-| GET | `/v1/projects/:projectId` | S, T, O | `content:read` | `{ project, role, customRole, permissions, datasets, organization, organizationRole, scope, modules, mediaLimits, api }`. |
+| GET | `/v1/projects/:projectId` | S, T, O | `content:read` | `{ project, role, customRole, permissions, datasets, organization, organizationRole, scope, modules, mediaLimits, api, brand }`. |
 | PATCH | `/v1/projects/:projectId` | S, T | `admin` | `{ name?, settings?, force?, dryRun? }` (`force` and `dryRun` also as query parameters). |
 | DELETE | `/v1/projects/:projectId?confirm=<projectId>` | S | `owner` or `admin` role, administrator of the project's organization, or an instance admin; a person, never an agent or token (`403 human_required`) | Deletes the project and all its content. |
 | POST | `/v1/projects/:projectId/archive` | S, T | `admin` | `{ archived?: true (default) \| false, dryRun? }` → `{ dryRun, changed, project: { id, name, archivedAt, archivedBy }, effects }`. `archived: false` makes it writable and listed again; `changed: false` when nothing changes. |
@@ -34,6 +34,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
   - An organization token sees every project of its organization. A project token sees its own project.
   - `organizationId` keeps one organization's projects.
   - Archived projects are left out unless `archived=include` (all) or `archived=only`. `archivedCount` counts the hidden ones.
+  - Each project has `brand`: its [brand](#brand) after the fallback to its organization (`{ name, logo, logoDark, mark }`), or `null`.
   - `include=status` adds `status: { done, total, next, health?, members? }` per project. `next` is the next [Getting started](../../guides/projects.md#projects-home) step the caller can do. `health` (project admins) lists failing email, webhooks or backups. `members` (project admins) is the number of the project's members.
 - **POST `/v1/projects`**: creates a new, empty project with one public dataset (`dataset`, default `production`) in the [organization](organizations.md#organizations) `organizationId`. Its schema starts edited live (owner `live`); the first `schema/deploy` from code takes it over. MCP: `create_project`. See [New projects](../../guides/projects.md#new-projects).
   - You become the owner. A project an organization token creates has no owner.
@@ -62,6 +63,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
   - `scope` is `{ datasets, types: { read, write } }`, the caller's [type scope](../permissions.md#type-scope). `null` means unrestricted.
   - `mediaLimits` is the server's upload limits, `{ maxImageMb, maxFileMb }` (`SEPARE_MAX_IMAGE_MB`, `SEPARE_MAX_FILE_MB`).
   - `api` is where the project API answers: `{ url, projectHost }`. `url` is `<site address>/p/<projectId>/v1`. `projectHost` is `null`, or with a base domain `{ origin, url, sdk: { apiHost, useProjectHostname: true } }` ([Project hosts](../http-api.md#project-hosts)).
+  - `brand` is the project's [brand](#brand) with `effective`.
   - Only admins see `settings.preview.secret`.
 - **PATCH `/v1/projects/:projectId`**: the name and the settings without a route of their own. A refused patch changes nothing. `dryRun` (body or query) returns `{ dryRun, project }` without saving. Settings deep-merge: nested objects merge key by key, `null` clears a key, arrays replace (see [Configuration](../configuration.md#project-settings)).
   - Sections with their own route answer `400 bad_request`, and the `hint` names the call:
@@ -72,6 +74,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
     - `settings.firewall`: `PATCH /v1/projects/:projectId/firewall` ([Operations](operations.md)).
     - `settings.clientDetails`: `PATCH /v1/projects/:projectId/client-details` ([Client details](../../guides/client-details.md#api-and-mcp)).
     - `settings.ai`, `settings.forms` and `settings.schemaOwner`: their own routes too.
+    - `settings.brand` takes only `{ name }`. The images have their own routes ([Brand](#brand)).
 - **POST `/v1/projects/:projectId/archive`**: the project becomes read-only and is hidden from project lists. Writes answer `409 project_archived`. Reads and delivery keep working. See [Archiving a project](../../guides/access-control.md#archiving-a-project).
 
 ```bash
@@ -99,6 +102,30 @@ curl "$SEPARE/v1/projects/$PROJECT" -H "Authorization: Bearer $TOKEN"
   "api": { "url": "https://cms.example.com/p/38mtb72w/v1", "projectHost": null }
 }
 ```
+
+### Brand
+
+A project's logo, dark logo, mark and display name ([Branding](../../guides/branding.md)). The display name is `settings.brand.name` (`PATCH /v1/projects/:projectId`, at most 24 characters, `null` clears it). The images:
+
+| Method | Path | Auth | Permission | Description |
+|---|---|---|---|---|
+| PUT | `/v1/projects/:projectId/brand/:slot` | S, T | `admin` | The body is the image (SVG, PNG, JPEG or WebP, at most 1 MB). `slot` is `logo`, `logoDark` or `mark`. `?dryRun=1` checks it and stores nothing. |
+| DELETE | `/v1/projects/:projectId/brand/:slot` | S, T | `admin` | Clears the slot (`changed: false` when it was empty). `?dryRun=1` too. |
+| GET | `/v1/brand/:file` | public | – | A brand file. `Cache-Control: public, max-age=31536000, immutable`: a changed image has a new file name. |
+
+- **PUT** answers `{ dryRun, changed, image: { slot, format, width, height, stored, bytes }, brand }`. **DELETE** answers `{ dryRun, changed, brand }`.
+- `brand` (also in `GET /v1/projects/:projectId`):
+
+  ```text
+  { name, logo, logoDark, mark,
+    effective: { name, logo, logoDark, mark, from: { name, logo, mark } } }
+  ```
+
+  - Each image is `{ url, png }` or `null`; a mark also has `icon32` and `icon180`. `png` is a PNG copy 96 px high.
+  - `effective` fills what the project leaves empty with its organization's brand. `from` says where each part comes from: `project`, `organization` or `null`. The logo and the dark logo come as a pair.
+- Rules: a logo is at least 32 px high and at most 4096 px on each side; a mark is square (within 5%) and at least 64 px. SVG goes through the sanitizer and needs a `viewBox`.
+- Errors: `400 invalid_brand_image` (`details.rule`: `square`, `min_size`, `min_height`, `max_size`, `dimensions`, `unreadable`), `413 payload_too_large`, `415 unsupported_media_type`, `415 invalid_svg`, `404 not_found` for another slot.
+- Each change is recorded as `project.brand_updated`. MCP: `set_brand_image`, and `update_settings { section: "brand" }` for the name.
 
 ### Settings: one rule
 

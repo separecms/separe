@@ -40,6 +40,14 @@ Change only what the user asked for, and say what the default was.
 
 Sections with their own route are refused here (`400 bad_request`, the call is in `hint`): sites (section `sites`), languages (section `i18n`), modules (section `modules`), plugins (section `plugins`, options with `update_plugin_settings`), the firewall (`update_firewall`), AI (section `ai`), forms (`update_form`) and the schema owner (`set_schema_owner`).
 
+### Brand
+
+A project and its organization each have a brand: a display name, a logo, a logo for dark backgrounds and a square mark. It shows in the switchers and project lists, the project sidebar and dashboard, the invitation page, the browser tab and the project's emails; the Studio's colours and the sign-in page never change ([Branding](../../../docs/guides/branding.md)).
+
+1. **Look first**: `get_settings { section: "brand" }` returns the parts and `effective`, with `from` saying which come from the organization. A project without its own parts shows its organization's, so ask whether the user means this project or the whole organization (`scope: "organization"`).
+2. **The name**: `update_settings { section: "brand", value: { name: "Acme" } }` (at most 24 characters; `null` clears it).
+3. **An image**: `set_brand_image { slot: "logo" | "logoDark" | "mark", assetId | url, dryRun: true }` first, then without `dryRun`. `assetId` is an image of the media library; `url` must be `https`. `remove: true` clears a slot. The mark must be square and at least 64 px; a logo at least 32 px high; every image SVG, PNG, JPEG or WebP up to 1 MB. A `400 invalid_brand_image` names the broken rule in `details.rule`: tell the user, do not resize or redraw their logo yourself.
+
 ### Modules of the project
 
 Larger areas of Separe's core are modules; the list, with which are on by default, is in [modules-and-plugins](modules-and-plugins.md#modules). Email providers, Presentation and server backups are core, not modules (an instance admin turns one project's backups off with `update_settings`, section `backups`). Turning `ai` off for a project removes its AI settings, assistant, ✨ actions and AI tools; turning `forms` off stops the website's forms (intake `404 module_disabled`) and hides Submissions, while submissions stay readable in Content. `get_project_context` lists each with `enabled` and `source` (`default`, `instance`, `organization`, `project`). A project can only turn **off** what the instance and its organization allow: `update_settings { section: "modules", value: { analytics: false } }`; `true` or `null` turns it back on. Turning a module on for the instance is an instance admin's job ([modules-and-plugins](modules-and-plugins.md)). A module's routes answer `404 module_disabled` while it is off. Guide: [Optional modules](../../../docs/self-hosting/modules.md#turn-modules-on-or-off).

@@ -29,6 +29,7 @@ import { ANALYTICS_DEFAULTS } from '../src/analytics/settings.ts'
 import { dataops } from '../src/dataops/service.ts'
 import { withView } from '../src/dataops/snapshot-view.ts' // TES-736
 import { activityEvents } from './activity-helpers.ts'
+import { organizationBrand, projectBrand } from '../src/branding/brand.ts' // TES-830
 import { mediaLibrary, parseListQuery } from '../src/media/library.ts'
 import { assetFolders } from '../src/media/folders.ts' // TES-546
 import { createHttpApp } from '../src/server/http.ts'
@@ -152,6 +153,19 @@ test('people: two to four per built-in role and the Translator, two invitations,
   assert.deepEqual([demo.administrator, demo.developer], [2, 2])
   assert.ok(demo.member >= 2, `${demo.member} members`)
   assert.deepEqual(orgCount(seeded.organizations.acme!.id), { administrator: 2, developer: 2, member: 2 })
+})
+
+test('TES-830: the Demo organization and the Demo site have a brand: the site its own images, the organization\'s name', () => {
+  const view = projectBrand(app, app.project(pid))
+  for (const slot of ['logo', 'logoDark', 'mark'] as const) assert.ok(view[slot], `the Demo site has a ${slot}`)
+  assert.equal(view.name, null)
+  assert.equal(view.effective.name, 'Demo')
+  assert.equal(view.effective.from.name, 'organization')
+  assert.equal(view.effective.from.mark, 'project')
+  const org = organizationBrand(app, app.identity.orgs.get(seeded.organizations.demo!.id)!)
+  assert.ok(org.logo && org.mark)
+  assert.match(view.mark!.icon32 ?? '', /-32\.png$/)
+  assert.ok(app.privateBlobs.exists(`private/_brand/${view.mark!.url.split('/').pop()}`))
 })
 
 test('organization roles: the Demo organization\'s "Client editor" is offered in the Demo site and used there', async () => {

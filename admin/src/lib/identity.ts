@@ -109,7 +109,9 @@ export interface Invitation {
   createdAt: string; expiresAt: string; lastSentAt: string | null; sendCount: number; acceptedAt: string | null
 }
 export interface InviteResult { invitation: Invitation; inviteUrl?: string; emailSent: boolean; emailError?: string }
-export interface InvitePreview { status: InvitationStatus; email: string; expiresAt: string; role: string; project: { id: string; name: string } | null; invitedBy: string | null; accountExists: boolean }
+export interface InvitePreview { status: InvitationStatus; email: string; expiresAt: string; role: string; project: { id: string; name: string } | null; invitedBy: string | null; accountExists: boolean
+  /** 0.18 */ organization?: { id: string; name: string } | null
+  /** TES-830: the inviting project's brand (or its organization's), else the organization's */ brand?: import('./branding').BrandSummary | null }
 
 /** TES-377: a device parsed from a user agent by the server (src/identity/device.ts). */
 export interface DeviceInfo { browser: string; os: string | null; type: 'desktop' | 'mobile' | 'tablet' | 'script' | 'unknown' }

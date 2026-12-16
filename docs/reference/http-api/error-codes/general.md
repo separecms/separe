@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Error codes: general, content and delivery
@@ -153,6 +153,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 413 | `asset_too_large` | Upload over the `maxSize` a field allows (query `maxSize`). |
 | 415 | `unsupported_media_type` | Image upload that is not an image, or unreadable dimensions; thumbnail that is not PNG, JPEG or WebP. |
 | 415 | `invalid_svg` | Malformed SVG, no `<svg>` root, or too complex. |
+| 400 | `invalid_brand_image` | A [brand image](../projects.md#brand) breaks a rule: `details.rule` is `square`, `min_size`, `min_height`, `max_size`, `dimensions` or `unreadable`, with `details.slot`; the hint gives the slot's rules. |
 | 422 | `invalid_image` | An image upload (or a file's thumbnail) whose bytes do not decode: the file is damaged or cut short. `details.reason` has the decoder's message. Export the image again, or upload another file. |
 | 415 | `asset_type_not_accepted` | Upload whose detected type is not in the `accept` list. |
 | 422 | `validation_failed` | Document or form submission validation; `details[]` has one issue per error ([envelope and codes](../../validation-codes.md#when-issues-block-a-write)). |

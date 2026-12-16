@@ -28,6 +28,8 @@ const previewTarget = (d: D, l: string) => (d.kind === 'release' ? the('release'
 const named = (d: D, l: string, ...keys: string[]) => { for (const k of keys) { const v = str(d[k]); if (v) return v } return l || null }
 /** Modules and plugins switched on and off: { seo: true, forms: false } → "seo on, forms off". */
 const switched = (v: unknown) => { const e = v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v as Record<string, unknown>).filter(([, x]) => typeof x === 'boolean') : []; return e.length ? `: ${e.slice(0, 6).map(([k, x]) => `${k} ${x ? 'on' : 'off'}`).join(', ')}${e.length > 6 ? ', …' : ''}` : '' }
+/** TES-830: a brand image slot in words. */
+const brandSlot = (v: unknown) => (v === 'logoDark' ? 'dark logo' : v === 'mark' ? 'brand mark' : 'logo')
 const fromTo = (d: D) => (str(d.from) && str(d.to) ? ` from ${d.from} to ${d.to}` : str(d.to) ? ` to ${d.to}` : '')
 const errorOf = (d: D) => { const m = str(d.message) ?? str(d.error); return m ? `: ${clip(m.replace(/_/g, m === d.error ? ' ' : '_'), 160)}` : '' }
 
@@ -285,6 +287,7 @@ const SUMMARIES = {
   'organization.plugins': (d) => `Changed the plugins of the organization${switched(d.changes)}`,
   'organization.email_updated': (d) => `Changed the organization's email settings${fields(d.fields)}`,
   'organization.email_reset': () => 'Reset the organization\'s email settings',
+  'organization.brand_updated': (d) => `${d.removed ? 'Removed' : 'Changed'} the organization's ${brandSlot(d.slot)}`, // TES-830
   'organization.invite.created': (d, l) => `Invited ${d.email ?? l} to the organization${str(d.role) ? ` as ${d.role}` : ''}`,
   'organization.invite.resent': (d, l) => `Sent the organization invitation to ${d.email ?? l} again`,
   'organization.invite.revoked': (d, l) => `Withdrew the organization invitation of ${d.email ?? l}`,
@@ -307,6 +310,7 @@ const SUMMARIES = {
   'project.transferred': (d) => `Moved the project ${quote(d.name)} to another organization`.replace('  ', ' '),
   'project.i18n_updated': (d) => `Changed the language settings${fields(d.fields)}`,
   'project.sites_updated': (d) => `Changed the sites of the project${fields(d.sites)}`,
+  'project.brand_updated': (d) => `${d.removed ? 'Removed' : 'Changed'} the project's ${brandSlot(d.slot)}`, // TES-830
   // TES-771: approval rules, approvals that wait for more people, review requests.
   'project.approval_rules_updated': (d) => `Changed the approval rules${num(d.count) !== null ? ` (${count(d.count, 'rule')})` : ''}`,
   'task.approval_recorded': (d, l) => `Approved ${l ? quote(l) : 'a task'}${num(d.need) !== null ? ` (${num(d.have)! + 1} of ${d.need} approvals)` : ''}`,

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-16
 ---
 
 # Email
@@ -760,7 +760,9 @@ The settings:
   `bodyDays` is 1–90. `retentionDays` changes only with `PATCH /v1/projects/:pid/retention { "email": 30 }` ([Data retention](../reference/http-api/documents.md#data-retention)). Here the value in effect is accepted and another one is `400` with that hint.
 
 - **`rateLimitPerHour`**: default `500` emails per hour (1–100000). More wait in the queue, and are never dropped. Test emails are not held back by it.
-- **`branding`**: `{ name, logoUrl (https), accentColor (#rrggbb), footer }` for the built-in layout. Without an accent colour, the button is Separe cobalt `#2B3FD8`. Without a name or logo, the header says Separe.
+- **`branding`**: `{ name, logoUrl (https), accentColor (#rrggbb), footer }` for the built-in layout. Without an accent colour, the button is Separe cobalt `#2B3FD8`.
+  - Without a name or logo here, the project's [brand](../guides/branding.md) fills them: its display name, and the PNG copy of its logo (else of its mark). A project without a brand of its own uses its organization's.
+  - Without either, the header says Separe.
 - **`domain.dkimSelector`**: the DKIM selector for the domain check.
 
 ## Delivery status

@@ -1,6 +1,7 @@
 // WS-S (TES-240, audit R-05): one validator for project settings, used by `PATCH /v1/projects/:pid` and by every
 // path that writes settings from a file (archive import, snapshot restore), so a crafted archive cannot store
 // settings the API would refuse.
+import { storedBrand } from '../branding/brand.ts' // TES-830
 import { normalizeCacheSettings } from '../cache/settings.ts' // WS-M
 import { normalizeAnalyticsSettings } from '../analytics/settings.ts' // WS-N
 import { applyLanguagePatch } from './i18n.ts' // WS-C
@@ -44,6 +45,7 @@ export function prepareSettingsPatch(prev: ProjectSettings, settings: Partial<Pr
   if ('map' in s) s.map = checkMapSettings(s.map) // TES-385: 400 invalid_map_settings
   if ('feeds' in s) s.feeds = normalizeFeedSettings(s.feeds) // 0.99 (TES-557): 400 invalid_feed_settings (the shape; the feeds route also checks the schema)
   if ('dashboard' in s) s.dashboard = checkStoredDashboard(s.dashboard) // TES-725: an archive's or snapshot's dashboard definition (400 invalid_dashboard); the API has its own route
+  if ('brand' in s && s.brand !== null) { const b = storedBrand(s.brand); s.brand = Object.keys(b).length ? b : null } // TES-830: the checked shape (the routes decide what may change)
   if ('typeLocks' in s) s.typeLocks = normalizeTypeLocks(s.typeLocks) // TES-684: from a snapshot or an archive (the API changes them on their own route)
   return applyLanguagePatch(prev, s as Partial<ProjectSettings>)
 }

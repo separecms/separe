@@ -12,6 +12,7 @@ import { hashPassword, verifyPassword } from '../../auth/password.ts'
 import { safeEqual } from '../../auth/crypto.ts'
 import { randomSecret } from '../../lib/ids.ts'
 import type { Project, Role, User } from '../../store/types.ts'
+import { brandSummary } from '../../branding/brand.ts' // TES-830
 import { checkPassword, loginNetworkLimited } from '../../identity/service.ts' // TES-602
 import { clientIp, geoCountry, requestHost } from '../../identity/request.ts'
 import { captureClient } from '../../client-details/record.ts' // TES-700
@@ -319,14 +320,15 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
       return c.json({ user, csrfToken: p.kind === 'user' ? p.csrf : undefined, projects: [], organizations: [], singleOrganization: app.identity.orgs.count() === 1, twoFactor: false, twoFactorPolicy, session: sessionOf(app, session!) })
     }
     const ref = (oid: string) => organizationRef(app, oid)
-    const projects = user.isInstanceAdmin ? app.admin.listProjects().map((pr) => ({ ...pr, role: 'owner' as Role, organization: ref(pr.organizationId) }))
+    const brand = (pr: Project) => brandSummary(app, { scope: 'project', project: pr }) // TES-830: the switchers and menus show the mark
+    const projects = user.isInstanceAdmin ? app.admin.listProjects().map((pr) => ({ ...pr, role: 'owner' as Role, organization: ref(pr.organizationId), brand: brand(pr) }))
       : (p.kind === 'user' ? projectsForPrincipal(app, p) : projectsForUser(app, user)).map((pr) => {
         // 0.18 (WS-O1): memberships plus the projects of the organizations the user administers (admin there).
         const g = id.grantFor(pr.id, user.id, pr.organizationId)
-        return { ...pr, role: g?.role as Role, organization: ref(pr.organizationId), ...(g?.custom ? { customRole: { id: g.custom.id, name: g.custom.name } } : {}) }
+        return { ...pr, role: g?.role as Role, organization: ref(pr.organizationId), brand: brand(pr), ...(g?.custom ? { customRole: { id: g.custom.id, name: g.custom.name } } : {}) }
       })
     // 0.18 (WS-O1): the organizations the user belongs to, for the Studio's organization switcher.
-    const organizations = organizationsOf(app, p).map(({ organization: o, role, member }) => ({ id: o.id, name: o.name, slug: o.slug, role, member, suspended: !!o.suspendedAt }))
+    const organizations = organizationsOf(app, p).map(({ organization: o, role, member }) => ({ id: o.id, name: o.name, slug: o.slug, role, member, suspended: !!o.suspendedAt, brand: brandSummary(app, { scope: 'organization', organization: o }) }))
     // TES-624: single-organization mode follows the live count: while the server has one organization, the Studio hides the
     // switcher and All organizations, and instance admins find the organization's sections in Server admin.
     return c.json({ user, csrfToken: p.kind === 'user' ? p.csrf : undefined, projects, organizations, singleOrganization: app.identity.orgs.count() === 1, twoFactor: id.twoFactorEnabled(user.id), ...(twoFactorPolicy?.required ? { twoFactorPolicy } : {}),
@@ -386,7 +388,11 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     if (!id.limits.ticket.take(`peek|${networkKey(clientIp(c))}`).ok) throw tooMany(c, 900, 'Too many attempts; try again later')
     const preview = id.previewInvite(String(b.ticket ?? ''))
     if (!preview) throw new SepareError(404, 'invalid_ticket', 'This invitation link is invalid')
-    return c.json({ invitation: preview })
+    // TES-830: the inviting project's brand (its organization's where it has none), else the organization's; the ticket allows it.
+    const project = preview.project ? app.admin.project(preview.project.id) : undefined
+    const org = !project && preview.organization ? app.identity.orgs.get(preview.organization.id) : undefined
+    const brand = project ? brandSummary(app, { scope: 'project', project }) : org ? brandSummary(app, { scope: 'organization', organization: org }) : null
+    return c.json({ invitation: { ...preview, brand } })
   })
   http.post('/v1/auth/accept-invite', async (c) => {
     const b = await body(c)
