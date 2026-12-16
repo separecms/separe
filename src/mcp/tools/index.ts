@@ -13,6 +13,7 @@ import './taxonomy.ts'
 import './routes.ts' // WS-K
 import './admin.ts' // WS-O: API tokens (project and instance)
 import './settings.ts' // WS-O: get_settings / update_settings (project, organization, instance), schema ops
+import './brand.ts' // TES-830: set_brand_image (project and organization brand images)
 import './ops.ts' // WS-O: snapshots, backup targets/schedules, import, promote, deploy
 import './content.ts' // WS-O: data-URL uploads, asset/submission deletes, activity, approval requests
 import './instance.ts' // WS-O: list_projects, plugins, instance administration

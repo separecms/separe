@@ -23,6 +23,8 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PATCH /v1/projects/:pid/notification-rules/:id', // the notifications module
   'DELETE /p/:pid/:ver/notes/:dataset/:id',
   'DELETE /v1/dashboards/:scope/:id/definition', // TES-725
+  'PUT /v1/projects/:pid/brand/:slot', 'DELETE /v1/projects/:pid/brand/:slot', // TES-830
+  'PUT /v1/organizations/:oid/brand/:slot', 'DELETE /v1/organizations/:oid/brand/:slot', // TES-830
   'DELETE /p/:pid/:ver/notes/:dataset/notebooks/:id',
   'DELETE /v1/instance/ai/instructions/:id',
   'DELETE /v1/organizations/:oid/ai/agent-templates/:id',
@@ -63,6 +65,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PATCH /v1/projects/:pid/discussions/:id',
   'PATCH /v1/projects/:pid/preview-links/settings',
   'PUT /v1/projects/:pid/knowledge', // TES-763
+  'POST /v1/projects/:pid/knowledge/:base/builds', // TES-763 (M3): a dry run reports what a build would write
   'PATCH /v1/projects/:pid/discussions/posts/:postId',
   'PATCH /v1/projects/:pid/email',
   'PATCH /v1/projects/:pid/feeds',

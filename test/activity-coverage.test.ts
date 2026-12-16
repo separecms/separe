@@ -19,6 +19,7 @@ const RECORDED: [RegExp, string][] = [
   // TES-517 (B18): the routes the route rules recorded until 0.68, now recorded by their handlers and services.
   [/^POST \/v1\/projects$/, "'project.created'"], [/^PATCH \/v1\/projects\/:pid$/, "'project.updated'"], [/^DELETE \/v1\/projects\/:pid$/, "'project.deleted'"],
   [/^POST \/v1\/projects\/:pid\/tokens$/, "'token.created'"], [/^DELETE \/v1\/projects\/:pid\/tokens\/:id$/, "'token.deleted'"],
+  [/^(PUT|DELETE) \/v1\/projects\/:pid\/brand\/:slot$/, "'project.brand_updated'"], [/^(PUT|DELETE) \/v1\/organizations\/:oid\/brand\/:slot$/, "'organization.brand_updated'"], // TES-830
   [/^POST \/v1\/projects\/:pid\/cors$/, "'cors.added'"], [/^DELETE \/v1\/projects\/:pid\/cors\/:id$/, "'cors.removed'"],
   [/^POST \/v1\/projects\/:pid\/datasets$/, "'dataset.created'"], [/^DELETE \/v1\/projects\/:pid\/datasets\/:name$/, "'dataset.deleted'"], [/^POST \/v1\/projects\/:pid\/datasets\/:name\/copy$/, "'dataset.copied'"],
   [/^POST \/v1\/projects\/:pid\/search\/reindex$/, "'search.reindexed'"], // TES-432
@@ -59,6 +60,8 @@ const RECORDED: [RegExp, string][] = [
   [/^(DELETE \/v1\/projects\/:pid\/preview-links\/:id|POST \/v1\/projects\/:pid\/preview-links\/revoke)$/, "'preview_link.revoked'"],
   [/^PATCH \/v1\/projects\/:pid\/preview-links\/settings$/, "'preview_link.settings_updated'"],
   [/^PUT \/v1\/projects\/:pid\/knowledge$/, "'knowledge.settings_updated'"], // TES-763
+  [/^POST \/v1\/projects\/:pid\/knowledge\/:base\/builds$/, "'knowledge.build_started'"], // TES-763 (M3): in src/knowledge/build.ts
+  [/^POST \/v1\/projects\/:pid\/knowledge\/:base\/builds\/:id\/cancel$/, "'knowledge.build_cancelled'"], // TES-763 (M3)
   [/^POST \/v1\/projects\/:pid\/calendar\/feeds$/, "'calendar.feed_created'"], [/^DELETE \/v1\/calendar\/feeds\/:id$/, "'calendar.feed_revoked'"],
   // The notifications module (src/notifications/service.ts), the same routes at the server, an organization and a project.
   [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels$/, "'notification.channel_created'"], [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-channels\/:id$/, "'notification.channel_updated'"],

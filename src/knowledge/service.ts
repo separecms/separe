@@ -41,7 +41,7 @@ export interface KnowledgeSearchHit { kind: 'entry' | 'source'; id: string; data
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
 /** The caller's read context in a dataset (null: outside its scope or without content:read). */
-function readCtx(app: App, access: Access, dataset: string): Ctx | null {
+export function readCtx(app: App, access: Access, dataset: string): Ctx | null {
   const project = app.project(access.projectId)
   const ds = app.admin.dataset(project.id, dataset)
   if (!ds || !inDatasetScope(access, ds.name) || !can(access, 'content:read', ds.name)) return null
@@ -61,18 +61,22 @@ function targetCtx(app: App, access: Access, base: KnowledgeBase): Ctx {
   return ctx
 }
 
-const sourceRefs = (v: unknown, dataset: string): (SourceRef & { passage?: string; note?: string })[] => (Array.isArray(v) ? v : [])
+export const sourceRefs = (v: unknown, dataset: string): (SourceRef & { passage?: string; note?: string })[] => (Array.isArray(v) ? v : [])
   .filter((x): x is Record<string, unknown> => isObj(x) && typeof x.document === 'string' && !!x.document)
   .map((x) => ({ dataset: str(x.dataset) || dataset, document: baseOf(String(x.document)), ...(str(x.revision) ? { revision: str(x.revision) } : {}), ...(str(x.passage) ? { passage: str(x.passage) } : {}), ...(str(x.note) ? { note: str(x.note) } : {}) }))
 
-interface Tree { view: DatasetView; byId: Map<string, Doc>; children: Map<string | null, Doc[]>; path: Map<string, string>; depth: Map<string, number> }
+export interface Tree { view: DatasetView; byId: Map<string, Doc>; children: Map<string | null, Doc[]>; path: Map<string, string>; depth: Map<string, number> }
 
 /** The entries the caller may read, as a tree with their outline paths. */
 function entryTree(app: App, ctx: Ctx): Tree {
   const view = app.content.viewFor(ctx, 'drafts')
+  return entryTreeOf(app, ctx, view, app.schemas.get(ctx.project.id).get(ENTRY_TYPE) ? view.byType(ENTRY_TYPE) : [])
+}
+
+/** TES-763 (M3): a tree of entry documents (the builder's: the entries with an open build release laid over them). */
+export function entryTreeOf(app: App, ctx: Ctx, view: DatasetView, docs: Doc[]): Tree {
   const locale = ctx.project.settings.i18n.defaultLanguage
   const type = app.schemas.get(ctx.project.id).get(ENTRY_TYPE)
-  const docs = type ? view.byType(ENTRY_TYPE) : []
   const byId = new Map(docs.map((d) => [baseOf(d._id), d]))
   const children = new Map<string | null, Doc[]>()
   for (const d of docs) {

@@ -104,6 +104,7 @@ const BY_ACTION: Record<string, Category> = {
   'search.reindexed': 'data', // TES-432: a rebuild of the search index
   'type.locked': 'schema', 'type.unlocked': 'schema', // TES-684: type locks
   'task.approval_recorded': 'content', // TES-771: an approval that waits for more people
+  'knowledge.settings_updated': 'settings', 'knowledge.build_started': 'agents', 'knowledge.build_finished': 'agents', 'knowledge.build_cancelled': 'agents', 'knowledge.issue_resolved': 'content', 'knowledge.issue_dismissed': 'content', // TES-763
 }
 const BY_PREFIX: Record<string, Category> = {
   document: 'content', release: 'content', schedule: 'content', history: 'content', dictionary: 'content',

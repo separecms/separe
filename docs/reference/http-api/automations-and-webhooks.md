@@ -450,7 +450,7 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
 
 - **GET `/v1/projects/:projectId/tasks`**: `open` in the answer counts the open tasks. Query:
   - `status`: `open` (the default), `closed` or `all`;
-  - `kind`: a comma list of `draft_review`, `tool_call`, `automation_step`, `schedule_failed`, `ai_call`, `ai_proposal` and `ai_instruction`;
+  - `kind`: a comma list of `draft_review`, `tool_call`, `automation_step`, `schedule_failed`, `ai_call`, `ai_proposal`, `ai_instruction` and `knowledge_issue`;
   - `dataset`, and `documentId` (the published id);
   - `mine=1`: only tasks you created or may decide (for `schedule_failed`: the schedules you made);
   - `q`: words in the title, the summary, who asked (`requestedBy.label`), or the document's title or id. Case does not matter;
@@ -466,7 +466,7 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
 - **POST `/v1/projects/:projectId/tasks/decide`**: the body is `{ ids, decision, comment?, input?, fields?, values?, learn?, dryRun? }`.
   - `ids`: 1 to 100 task ids. One id decides one task; a repeated id counts once.
   - `decision`: `approve`, `reject` or `cancel`.
-  - `input` answers an automation step's form (`invalid_input` when it does not match).
+  - `input` answers an automation step's form (`invalid_input` when it does not match), or resolves a knowledge issue (below).
   - `fields`, `values` and `learn` are for AI work (`ai_proposal`, `ai_call`, `ai_instruction`, below). On other kinds they answer `400 bad_request`.
   - `dryRun: true` (or `?dryRun=true`) decides nothing. Each result says what the decision would do (`outcome`, such as `The draft is published`) or carries the error it would answer. The Studio's bulk Approve and Reject show this before you confirm.
   - The answer is `{ dryRun?, decision, ok, failed, results: [{ id, ok, task?, outcome?, error? }] }`. `ok` and `failed` count the results. Each task is decided on its own; one failure does not stop the others.
@@ -518,6 +518,12 @@ Each kind of task, its id, and what approving, rejecting and cancelling it does:
   - **Reject**: Deletes it. `comment` goes to the activity log as the reason.
   - **Cancel**: not available (`400`).
   - `details`: `{ instructionId, level, memory, levelLabel, dataset, agent, slug, title, body, activation, reason, via, runId, expiresAt }`.
+- **`knowledge_issue`** (`kissue:<issueId>`): a conflict or gap a [knowledge build](../../guides/knowledge.md#conflicts-and-gaps) found. Listed while the knowledge module is on, for people and tokens with `content:read` in the base's dataset. Decided by a person signed in to the Studio with `content:write` there (agents and tokens: `403 human_required`).
+  - **Approve**: Resolves it. A conflict needs `input: { "keep": <index of details.values> }` or `input: { "value": "…" }` (`400 knowledge_issue_value_required` otherwise); a gap takes `input: { "note": "…" }`. `comment` is the note for the writer. The resolution becomes an instruction of the dataset for `knowledgeEntry` (`details.resolution.instructionId`), and the next build rewrites the topic.
+  - **Reject**: Dismisses it. The same issue is not raised again.
+  - **Cancel**: not available (`400`).
+  - Status: `approved` (resolved), `rejected` (dismissed), `expired` (the sources agree now; its instruction is switched off).
+  - `details`: `{ issueId, issueKind: "conflict" | "gap", base, baseName, dataset, topic, entryId, buildId, fact, values: [{ value, dataset, document, passage?, title, type }], question, sources, resolution, decidedBy, decidedAt }`.
 
 Deciding a request or step that is no longer open: `409 task_closed`. Unknown ids: `404 not_found`.
 

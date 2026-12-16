@@ -115,6 +115,7 @@ import { registerMemberDetail } from './routes/members-detail.ts' // 2026-12-04:
 import { registerInstanceTokens } from './routes/instance-tokens.ts' // TES-475
 import { registerSeeAs } from './routes/see-as.ts' // TES-493
 import { registerProfiles } from './routes/profiles.ts' // TES-483
+import { registerBrand } from './routes/brand.ts' // TES-830
 import { registerCalendar } from './routes/calendar.ts' // TES-501
 import { registerPreviewLinks } from './routes/preview-links.ts' // TES-561
 import { registerComments } from './routes/comments.ts' // TES-521
@@ -852,6 +853,7 @@ export function createHttpApp(app: App) {
   registerInstanceTokens(http, app, h) // TES-475: instance tokens (Server admin › Security › Tokens)
   registerSeeAs(http, app, h) // TES-493: See as another user
   registerProfiles(http, app, h) // TES-483: user profiles (the profiles module)
+  registerBrand(http, app, h) // TES-830: brand images of organizations and projects
   registerCalendar(http, app, h) // TES-501: the publishing calendar (the calendar module)
   registerPreviewLinks(http, app, h) // TES-561: preview links hosted by this server (the preview_links module) and their public page /preview/<token>
   registerComments(http, app, h) // TES-521: comments (the comments module)

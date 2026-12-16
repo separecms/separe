@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command'
 import { ALL_ORGANIZATIONS_PATH, lastOrgStore, orgAccess, orgHomePath, orgRoleLabel, orgSettingsPath, showOrgSwitcher, useCurrentOrg, type OrgSummary } from '@/lib/organizations'
 import { cn } from '@/lib/utils'
+import { EntityMark } from '@/components/branding/BrandImages' // TES-830
 
 /** Searching starts to help from this many organizations. */
 const SEARCH_FROM = 6
@@ -37,7 +38,7 @@ export function OrgSwitcher({ currentId, className, onNavigate, full = false }: 
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" className={cn('min-w-0 gap-1.5 px-2 font-medium', full ? 'w-full justify-start' : 'shrink max-w-40 sm:max-w-56 xl:max-w-80', className)}
           aria-label={`Organization: ${current.name}. Switch organization`} data-testid="org-switcher">
-          <Building2 className="size-3.5 shrink-0 opacity-60" aria-hidden />
+          <EntityMark brand={current.brand} name={current.name} className="size-4 rounded-[4px]" fallback={<Building2 className="size-3.5 shrink-0 opacity-60" aria-hidden />} />
           <span className="min-w-0 truncate">{current.name}</span>
           {current.suspended && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-label="suspended" />}
           <ChevronsUpDown className={cn('size-3.5 shrink-0 opacity-50', full && 'ml-auto')} />
@@ -51,7 +52,7 @@ export function OrgSwitcher({ currentId, className, onNavigate, full = false }: 
             <CommandGroup heading="Organizations">
               {orgs.map((o) => (
                 <CommandItem key={o.id} value={`${o.name} ${o.slug} ${o.id}`} onSelect={() => choose(o)} data-testid={`org-option-${o.id}`} className="gap-2">
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-md border bg-muted/50 text-[11px] font-semibold uppercase" aria-hidden>{o.name.slice(0, 1)}</span>
+                  <EntityMark brand={o.brand} name={o.name} />{/* TES-830: the mark replaces the initial */}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{o.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">{[orgRoleLabel(o), o.suspended ? 'Suspended' : ''].filter(Boolean).join(' · ')}</span>

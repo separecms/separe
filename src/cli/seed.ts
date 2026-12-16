@@ -7,6 +7,7 @@ import { emailService } from '../email/service.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { POLICY_TYPE, seedPolicies, withoutTypeLocks } from './seed/policies.ts' // TES-684
 import { PRESS_RELEASE_TYPE, seedPressReleases } from './seed/press.ts' // TES-559
+import { seedMenus } from './seed/menus.ts' // TES-727
 import { LAYOUT_BLOCKS, LAYOUT_GUIDE_BODY, LAYOUT_GUIDE_PAGE } from './seed/layout-blocks.ts' // TES-723
 import { DEMO_OG_TEMPLATE } from './seed-og.ts' // 0.44 (TES-414)
 import type { App } from '../server/context.ts'
@@ -60,6 +61,7 @@ import { seedChat } from './seed/chat.ts' // TES-833
 import { seedAiHistory } from './seed/ai-history.ts' // TES-828: the AI area's history (calls, runs, a conversation; the Researcher on)
 import { seedHandbook } from './seed/handbook.ts' // 0.54 (TES-443): the Notion-style editorial handbook
 import { seedDemoViews } from './seed/views.ts' // C14, TES-522: the posts' table, gallery and list views
+import { seedDemoBrand } from './seed/brand.ts' // TES-830
 import { seedDemoDashboard, seedDemoOrgDashboard } from './seed/dashboard.ts' // TES-640, TES-725: the project dashboard, defined in code; TES-817 the organization's
 import { HANDBOOK_MEETING_TYPES, HANDBOOK_PRIORITIES } from './seed/handbook-pages.ts' // TES-650: the handbook's Priority and Meeting type fields
 // WS-G (0.15): the website forms (seven private types), their settings and submissions.
@@ -227,17 +229,12 @@ export const DEMO_SCHEMA: SchemaDefinition = {
   types: [
     {
       name: 'siteSettings', type: 'document', singleton: 'perSite', title: 'Site settings', icon: 'settings', // WS-C: one per site
-      description: 'Global settings: site name, navigation, footer and social links.',
+      description: 'Global settings: site name, tagline, contact and social links. The navigation is in Menus.',
       options: { comments: false }, // TES-623: every type has comments while the module is on; the site settings opt out
       fields: [
         { name: 'siteName', type: 'string', localized: true, validation: { required: true, max: 60 } },
         { name: 'tagline', type: 'string', localized: true },
         { name: 'logo', type: 'image' },
-        { name: 'navigation', type: 'array', of: [{ type: 'object', name: 'navItem', fields: [
-          { name: 'label', type: 'string', localized: true, validation: { required: true } },
-          { name: 'page', type: 'reference', to: [{ type: 'page' }, { type: 'post' }] },
-          { name: 'externalUrl', type: 'url' },
-        ] }] },
         { name: 'contactEmail', type: 'email' },
         { name: 'social', type: 'array', of: [{ type: 'object', name: 'socialLink', fields: [
           { name: 'network', type: 'string', options: { list: ['instagram', 'linkedin', 'x', 'youtube', 'github'] }, validation: { required: true } },
@@ -561,6 +558,8 @@ export const DEMO_STRUCTURE: Structure = {
   items: [
     { kind: 'document', type: 'siteSettings', title: 'Site settings', icon: 'settings' },
     { kind: 'type', type: 'page', title: 'Pages', icon: 'file-text' },
+    // TES-727: the header and footer menus (the Menus plugin; left out where the plugin is off).
+    { kind: 'type', type: 'menu', title: 'Menus', icon: 'menu' },
     { kind: 'group', id: 'collections', title: 'Content collections', icon: 'library', children: [
       { kind: 'type', type: 'post', title: 'Blog posts', icon: 'pen-line', ordering: [{ field: 'publishedAt', direction: 'desc' }] },
       { kind: 'type', type: 'author', title: 'Authors', icon: 'user' },
@@ -910,6 +909,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (app.plugins.plugins.has(BLOCKS_KIT.plugin) && app.plugins.instanceEnabled(BLOCKS_KIT.plugin)) app.plugins.switchProject(project.id, { [BLOCKS_KIT.plugin]: true })
   // SEO insights (the demo config), off in new projects: on for the Demo site, so its panels and link suggestions show.
   if (app.plugins.plugins.has('seo-insights') && app.plugins.instanceEnabled('seo-insights')) app.plugins.switchProject(project.id, { 'seo-insights': true })
+  // TES-727: the header and footer navigation are menus (the built-in Menus plugin, off in new projects).
+  if (app.plugins.plugins.has('menus') && app.plugins.instanceEnabled('menus')) app.plugins.switchProject(project.id, { menus: true })
   const pluginTypes = new Set((app.schemas.pluginTypes?.(project.id) ?? []).map((t) => t.name))
   const withSeo = pluginTypes.has('seoSite')
   const withKit = pluginTypes.has(BLOCKS_KIT.block) && pluginTypes.has(BLOCKS_KIT.section)
@@ -1091,14 +1092,10 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     // TES-354: the site name and tagline above are also the SEO site name and tagline (seoSite falls back to them).
     { actionType: 'create', type: 'siteSettings', site: 'blog', attributes: {
       siteName: { en: 'Separe Journal' }, tagline: { en: 'Writing about content', de: 'Wir schreiben über Inhalte' }, logo: img(logo), contactEmail: 'journal@example.com',
-      navigation: [{ _type: 'navItem', label: { en: 'Home', de: 'Startseite' }, page: 'home-blog' }],
       ...(withSeo ? { seo: { separator: '·', kind: 'organization', description: { en: 'The Separe Journal: notes on structured content, AI agents and building websites that stay fast and easy to edit.' }, image: pic('notebook'), logo: img(logo) } } : {}),
     } },
     { actionType: 'create', type: 'siteSettings', site: 'main', attributes: {
       siteName: { en: 'Separe Demo' }, tagline: { en: 'Structured content, big ideas', de: 'Strukturierte Inhalte, große Ideen' }, logo: img(logo), contactEmail: 'hello@example.com',
-      // The main menu of the Next.js example (the blog, topics, user guide and contact links are its own routes).
-      navigation: [{ _type: 'navItem', label: { en: 'Home', de: 'Startseite' }, page: 'home' }, { _type: 'navItem', label: { en: 'About', de: 'Über uns' }, page: 'about' },
-        { _type: 'navItem', label: { en: 'Services', de: 'Leistungen' }, page: 'services' }],
       social: [{ _type: 'socialLink', network: 'github', url: 'https://github.com' }],
       ...(withSeo ? { seo: {
         alternateName: { en: 'Separe' }, separator: '·', kind: 'organization', xHandle: '@separecms', sameAs: ['https://github.com/separecms'],
@@ -1112,6 +1109,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   ]), { keepCreatedAt: true })
   app.content.actions(ctx, ['ada-lovelace', ...DEMO_AUTHORS.map((a) => a.id), 'news', 'guides', 'podcast', 'hello-world', 'connect-an-agent', 'type-for-long-articles', ...MEDIA_POSTS, ...NEWS_POSTS, 'home', 'about', 'team', ...DEMO_PAGES.map(([id]) => id), 'home-blog', 'siteSettings--main', 'siteSettings--blog']
     .map((id) => ({ actionType: 'publish' as const, id })))
+  seedMenus(app, ctx, pluginTypes.has('menu')) // TES-727: the header and footer menus (src/cli/seed/menus.ts)
   // TES-248: a managed redirect (Settings › Languages & URLs › Redirects); the pre-0.5 demo used a `redirect` document type for this.
   app.redirects.create(app.project(project.id), ctx.ds, { from: '/news', to: '/blog', status: 301, note: 'The old news section' })
   seedDemoViews(app, ctx) // C14, TES-522
@@ -1170,7 +1168,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     attributes: { _lang: 'en', title, slug: id.replace(/^guide-/, ''), summary, order, ...(parent ? { parent } : { _visibility: 'private' }),
       body: parent ? 'Before a guide page goes live:\n\n- Read it once as a new starter would.\n- Check every screenshot against the current Studio.\n- Ask the translators whether the German page follows.' : 'Pages in this section are for the team. The section is private, and every page below it is private with it.' } })))
   app.content.actions(ctx, DEMO_GUIDE_INTERNAL.map(([id]) => ({ actionType: 'publish' as const, id })))
-  structureService(app).save(project.id, DEMO_STRUCTURE, { author: owner.id, via: 'code' }) // deployed with the schema (examples/next-site's separe.config.ts)
+  // Deployed with the schema (examples/next-site's separe.config.ts); without the Menus plugin, without its entry.
+  structureService(app).save(project.id, pluginTypes.has('menu') ? DEMO_STRUCTURE : { ...DEMO_STRUCTURE, items: DEMO_STRUCTURE.items.filter((i) => !(i.kind === 'type' && i.type === 'menu')) }, { author: owner.id, via: 'code' })
 
   // TES-391: one deleted post, so Studio › Trash is not empty. Deleted through the normal pipeline, so it lands in the
   // Trash with its last versions and can be restored.
@@ -1226,8 +1225,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // 0.43 (TES-379), 0.54 (TES-443): the Notion-style editorial handbook (a private type in production), the assistant's
   // knowledge source (src/cli/seed/handbook.ts). After the showcase: its owners and person properties name the team.
   if (showcase) await seedHandbook(app, { ctx, owner, people: showcase.people, pdf: demoPdf })
-  // TES-763: the knowledge base "Editorial knowledge" over the handbook, with hand-written entries (src/cli/seed/knowledge.ts).
-  if (showcase && moduleEnabled(app, 'knowledge', project.id)) seedKnowledge(app, ctx)
+  // TES-763: the knowledge base "Editorial knowledge" over the handbook, with published entries and a build into a release (src/cli/seed/knowledge.ts).
+  if (showcase && moduleEnabled(app, 'knowledge', project.id)) await seedKnowledge(app, ctx)
   // TES-521, feat/comment-attachments: comment threads on handbook pages, posts and the home page (src/cli/seed/comments.ts).
   if (showcase && moduleEnabled(app, 'comments', project.id)) await seedComments(app, { ctx, owner, people: showcase.people, agentToken: agentTok, pdf: demoPdf })
   // TES-586: notebooks and notes of the demo team (src/cli/seed/notes.ts), with a discussion, subscribers and a reminder.
@@ -1283,6 +1282,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   const demoOrg = orgs.get(app.project(project.id).organizationId)
   if (demoOrg && !ownOrg && (demoOrg.name === 'Default' || demoOrg.slug === 'default')) orgs.update(demoOrg.id, { name: 'Demo organization', slug: orgs.bySlug('demo') ? demoOrg.slug : 'demo' })
   if (demoOrg) orgs.setMember(demoOrg.id, owner.id, 'administrator')
+  await seedDemoBrand(app, app.project(project.id), ctx.access, { organization: !!demoOrg }) // TES-830: logos and marks of the Demo site and its organization
   if (demoOrg && showcase) seedDemoOrganizationRoles(app, demoOrg.id) // TES-492: a second administrator, two developers
   if (demoOrg && showcase) await seedClientEditor(app, demoOrg.id, project.id) // feat/org-roles: the organization role "Client editor"
   // TES-694: an agent's call that waits outside projects. The owner's connection "Ops assistant" asks before admin

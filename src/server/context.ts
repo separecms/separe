@@ -65,6 +65,7 @@ import { installWelcome } from '../setup/welcome.ts' // TES-778
 import { Jobs } from '../lib/jobs.ts'
 import { writePause } from '../store/maintenance/pause.ts' // TES-460
 import { installProfiles } from '../profiles/service.ts' // TES-483
+import { installBranding } from '../branding/brand.ts' // TES-830
 import { reserveStorage } from '../organizations/usage.ts' // 0.18 (WS-O1); 0.20 (WS-V): storage reservations
 import { installComments } from '../comments/service.ts' // TES-521
 import { installDiscussions } from '../discussions/service.ts' // TES-585
@@ -211,6 +212,7 @@ export class App {
     installForms(this) // WS-I: form emails via the WS-B mailer, erasures into the audit log
     installProfiles(this) // TES-483: -> on user references in GROQ, the query cache stamp
     installComments(this) // TES-521: comments go with documents deleted for good
+    installBranding(this) // TES-830: brand files go with the project or organization deleted
     this.sharing = installSharing(this) // TES-556: restricted documents, read by their people and project admins only
     installNotes(this) // TES-586: who reads a note, the bell's note notices, subscribers hearing about changes and comments
     installAiMemory(this) // TES-551 (M4): a deleted account takes its AI preferences, feedback and open proposals

@@ -269,14 +269,15 @@ export type TokenRole = Exclude<Role, 'owner'>
 export interface CredentialOrigin { kind: 'user' | 'token' | 'personal'; id: string; label: string; client?: string; userId?: string }
 export interface Project { id: string; name: string; settings: ProjectSettings; schemaVersion: number; createdAt: string; role?: Role; customRole?: { id: string; name: string }
   /** WS-G (TES-209): set while archived (read-only, hidden from lists by default) */ archivedAt?: string | null; archivedBy?: CredentialOrigin | null
-  /** 0.18: the organization the project belongs to (servers send either or both). */ organizationId?: string | null; organization?: import('./organizations').OrgRef | null }
+  /** 0.18: the organization the project belongs to (servers send either or both). */ organizationId?: string | null; organization?: import('./organizations').OrgRef | null
+  /** TES-830: the effective brand (lists: GET /v1/auth/me, GET /v1/projects); null without one. */ brand?: import('./branding').BrandSummary | null }
 export interface Dataset { id: string; projectId: string; name: string; visibility: 'public' | 'private'; contentVersion: number; createdAt: string; /** TES-536 */ frozen?: DatasetFreeze | null }
 /** TES-536: who made a dataset read-only, when and why (an operation's freeze ends by itself at operation.expiresAt). */
 export interface DatasetFreeze { at: string; /** admins only */ by?: { kind: string; id: string; label: string }; reason: 'manual' | 'promote' | 'restore' | 'migration'; note?: string; operation?: { id: string; label: string; expiresAt: string } }
 export interface User { id: string; email: string; name: string; isInstanceAdmin: boolean; status: string; createdAt: string; lastLoginAt: string | null
   /** 2026-12-04: the name in parts (left out for an account with a single name); `name` is made from it. */ names?: import('./names').NameParts }
 export interface Me { user: User; csrfToken?: string; projects: Project[]; twoFactor?: boolean; /** TES-835: what the two-factor policies ask of the person (only while one covers them) */ twoFactorPolicy?: import('./two-factor').TwoFactorRequirement; /** TES-396: the first-run wizard is open (instance admins) */ setupWizard?: boolean
-  /** 0.18: the organizations the person belongs to, with their role in each. */ organizations?: { id: string; name: string; slug: string; role: import('./organizations').OrgRole | null; member?: boolean }[]
+  /** 0.18: the organizations the person belongs to, with their role in each. */ organizations?: { id: string; name: string; slug: string; role: import('./organizations').OrgRole | null; member?: boolean; /** TES-830 */ brand?: import('./branding').BrandSummary | null }[]
   /** TES-493: the session sees Separe as `user` on behalf of seeAs.admin. */ seeAs?: import('./seeAs').SeeAsState
   /** TES-429: the cookie session. */
   session?: SessionView
@@ -300,7 +301,9 @@ export interface ProjectInfo { project: Project; role: Role; permissions: string
   /** QQ: the server's upload limits in MB (SEPARE_MAX_IMAGE_MB, SEPARE_MAX_FILE_MB). */
   mediaLimits?: { maxImageMb: number; maxFileMb: number }
   /** TES-417: where the project API answers (the site address; the project host when the server has a base domain). */
-  api?: ProjectApiInfo }
+  api?: ProjectApiInfo
+  /** TES-830: the project's own brand and the effective one (its organization's fills the gaps). */
+  brand?: import('./branding').BrandView }
 export interface ProjectApiInfo { url: string; projectHost: { origin: string; url: string; sdk: { apiHost: string; useProjectHostname: true } } | null }
 export type ModuleName = 'ai' | 'agents' | 'forms' | 'automations' | 'notifications' | 'firewall' | 'translation' | 'analytics' | 'profiles' | 'calendar' | 'comments' | 'discussions' | 'notes' | 'feeds' | 'type_locks' | 'magic_link' | 'reach_probe' | 'client_details' | 'preview_links' | 'knowledge' | 'chat'
 export interface ModuleState { name: ModuleName; enabled: boolean; source: 'default' | 'instance' | 'organization' | 'project' }

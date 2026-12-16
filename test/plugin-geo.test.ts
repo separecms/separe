@@ -67,9 +67,9 @@ test.after(async () => { await app.plugins.dispose(); rmSync(dir, { recursive: t
 // ------------------------------------------------------------------------------------------------ registry and manifest
 
 test('built-in registry: geo loads without a config entry, can be turned off or replaced', async () => {
-  assert.deepEqual(BUILTIN_PLUGINS.map((b) => b.name), ['seo', 'geo', 'og'])
-  assert.deepEqual(builtinEntries(new Set()), ['builtin:seo', 'builtin:geo', 'builtin:og'])
-  assert.deepEqual(builtinEntries(new Set(['geo'])), ['builtin:seo', 'builtin:og']) // a config entry of that name wins
+  assert.deepEqual(BUILTIN_PLUGINS.map((b) => b.name), ['seo', 'geo', 'og', 'menus'])
+  assert.deepEqual(builtinEntries(new Set()), ['builtin:seo', 'builtin:geo', 'builtin:og', 'builtin:menus'])
+  assert.deepEqual(builtinEntries(new Set(['geo'])), ['builtin:seo', 'builtin:og', 'builtin:menus']) // a config entry of that name wins
   assert.throws(() => expandBuiltin('builtin:nope'), /Unknown built-in plugin "nope"/)
   assert.deepEqual(app.plugins.loadErrors, [])
   const lp = app.plugins.plugins.get('geo')!
@@ -86,7 +86,7 @@ test('built-in registry: geo loads without a config entry, can be turned off or 
   try {
     await other.plugins.loadFromEnv()
     assert.deepEqual(other.plugins.loadErrors, [])
-    assert.deepEqual([...other.plugins.plugins.keys()], ['geo', 'seo', 'og']) // geo once (from the config), then the other built-ins
+    assert.deepEqual([...other.plugins.plugins.keys()], ['geo', 'seo', 'og', 'menus']) // geo once (from the config), then the other built-ins
     const g = other.plugins.plugins.get('geo')!
     assert.equal(g.source, 'builtin:geo')
     assert.equal(g.enabledByDefault, false)

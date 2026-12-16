@@ -189,7 +189,7 @@ curl -X PATCH "$SEPARE/v1/auth/me" -b cookies.txt -H "X-CSRF-Token: $CSRF" \
 - `organizationId` is set for an [organization invitation](organizations.md#organizations).
 - Invitation links look like `/admin/accept#ticket=…`. They expire after 7 days and work once. Otherwise: `400 invalid_ticket`.
 - Reset links (`/admin/reset#ticket=…`) are only accepted by `/v1/auth/reset-password`.
-- **POST `/v1/auth/accept-invite/check`**: `{ ticket }` → `{ invitation }`, with `organization: { id, name }` for an organization invitation. `404 invalid_ticket`.
+- **POST `/v1/auth/accept-invite/check`**: `{ ticket }` → `{ invitation }`, with `organization: { id, name }` for an organization invitation. `invitation.brand` is the project's [brand](projects.md#brand) after the fallback (for an organization invitation, the organization's), or `null`: the invitation page shows its logo. `404 invalid_ticket`.
 
 **Tickets.** Every link the server emails carries its ticket in the URL fragment (`#ticket=`): invitation, reset, email-change, sign-in and step-up links.
 

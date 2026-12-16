@@ -24,6 +24,7 @@ import { CsvHost } from '@/components/csv/CsvHost' // TES-489: Import CSV
 import { DelegateHost } from '@/components/ai/agents/DelegateHost' // TES-772
 import { WelcomeHost } from '@/components/onboarding/WelcomeHost' // TES-778: the welcome and the tour
 import { BrandMark } from '@/components/app/Brand'
+import { EntityMark, useBrandFavicon } from '@/components/branding/BrandImages' // TES-830
 import { HomeLogo } from '@/components/app/HomeLogo'
 import { UserMenu } from '@/components/app/UserMenu'
 import { ServerSheetGroup, SheetGroup } from '@/components/app/ServerNav' // 2026-11-22
@@ -63,6 +64,7 @@ export function ProjectLayout() {
   const projectQ = useQuery({ queryKey: qk.project(pid), queryFn: () => papi.project() })
   const schemaQ = useQuery({ queryKey: qk.schema(pid), queryFn: () => papi.schema() })
   const info = projectQ.data
+  useBrandFavicon(info?.brand?.effective) // TES-830: the tab shows the project's mark while it is open
   const datasets = info?.datasets ?? []
   // A dataset-scoped role may not see the project's default dataset: fall back to the first one it can use.
   const defaultDs = datasets.some((d) => d.name === info?.project.settings.defaultDataset) ? info?.project.settings.defaultDataset : datasets[0]?.name
@@ -101,7 +103,7 @@ export function ProjectLayout() {
     const locks = new Map<string, TypeLockView>((lockList ?? []).map((l) => [l.type, l]))
     return {
       pid, ds: dsParam, papi, project: info.project, role: info.role, perms, can: (p) => perms.has(p) || perms.has('admin'),
-      organization: orgRef, suspended,
+      organization: orgRef, suspended, brand: info.brand,
       datasets, dataset: datasets.find((d) => d.name === dsParam), schema: schemaQ.data.resolved ?? schemaQ.data.schema, storedSchema: schemaQ.data.schema, schemaOwner: schemaQ.data.owner ?? s.schemaOwner ?? 'code', schemaVersion: schemaQ.data.version, translateModes: schemaQ.data.translateModes ?? {},
       schemaNotices: { structureProblems: schemaQ.data.structureProblems ?? [] },
       locales: s.i18n.languages.map((l) => ({ id: l.id, title: l.title })), defaultLocale: s.i18n.defaultLanguage,
@@ -316,6 +318,7 @@ function Sidebar() {
   const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
   return (
     <aside className={cn('relative hidden shrink-0 flex-col border-r bg-muted/20 transition-[width] duration-150 lg:flex', collapsed ? 'w-12' : 'w-56')} data-collapsed={collapsed || undefined} data-app-sidebar="">
+      <SidebarBrand collapsed={collapsed} />
       <ProjectNav collapsed={collapsed} />
       <Tooltip><TooltipTrigger asChild>
         <button type="button" onClick={toggleSidebar} aria-label={label} aria-expanded={!collapsed} data-testid="sidebar-edge"
@@ -327,8 +330,26 @@ function Sidebar() {
   )
 }
 
+/**
+ * TES-830: the sidebar's header when the project has a brand: its mark (its organization's without one of its own) and
+ * its display name (else the project name). It opens the dashboard. Without a brand the sidebar starts with the tools.
+ */
+function SidebarBrand({ collapsed }: { collapsed: boolean }) {
+  const p = useProject()
+  const mark = p.brand?.effective.mark
+  if (!mark && !p.brand?.name) return null
+  const name = p.brand?.name ?? p.project.name
+  return (
+    <Link to={p.to('dashboard')} className={cn('flex h-12 shrink-0 items-center gap-2 border-b outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset', collapsed ? 'justify-center px-2' : 'px-3')}
+      aria-label={`${name}: dashboard`} title={collapsed ? name : undefined} data-testid="sidebar-brand">
+      <EntityMark brand={p.brand?.effective} name={name} className="size-7 rounded-md" />
+      {!collapsed && <span className="min-w-0 flex-1 truncate text-sm font-semibold" data-testid="sidebar-brand-name">{name}</span>}
+    </Link>
+  )
+}
+
 function Topbar() {
-  const { pid, ds, project, datasets, dataset, sites, organization } = useProject()
+  const { pid, ds, project, datasets, dataset, sites, organization, brand } = useProject()
   const { me } = useAuth()
   const navigate = useNavigate()
   const loc = useLocation()
@@ -395,7 +416,7 @@ function Topbar() {
       <span className="shrink-0"><UserMenu compact /></span>
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" className="flex w-72 flex-col gap-0 p-0">
-          <SheetHeader className="border-b"><SheetTitle className="flex items-center gap-2"><BrandMark />{project.name}</SheetTitle></SheetHeader>
+          <SheetHeader className="border-b"><SheetTitle className="flex items-center gap-2"><EntityMark brand={brand?.effective} name={project.name} fallback={<BrandMark />} />{brand?.name ?? project.name}</SheetTitle></SheetHeader>
           {orgSwitcherShown && <SheetGroup label="This organization" className="border-b lg:hidden"><OrgSwitcher currentId={organization?.id} full onNavigate={() => setMenuOpen(false)} /></SheetGroup>}
           {(datasetMenu || sites.length > 0) && <div className="flex flex-wrap items-center gap-1 border-b p-3 sm:hidden">{datasetMenu}<SiteSwitcher /></div>}
           <ProjectNav onNavigate={() => setMenuOpen(false)} />

@@ -29,6 +29,7 @@ import { ANALYTICS_DEFAULTS } from '../src/analytics/settings.ts'
 import { dataops } from '../src/dataops/service.ts'
 import { withView } from '../src/dataops/snapshot-view.ts' // TES-736
 import { activityEvents } from './activity-helpers.ts'
+import { organizationBrand, projectBrand } from '../src/branding/brand.ts' // TES-830
 import { mediaLibrary, parseListQuery } from '../src/media/library.ts'
 import { assetFolders } from '../src/media/folders.ts' // TES-546
 import { createHttpApp } from '../src/server/http.ts'
@@ -48,6 +49,7 @@ import { secretKeyMaterial } from '../src/lib/secrets.ts'
 import { knowledgeBase } from '../src/knowledge/bases.ts' // TES-763
 import { knowledgeEntry, knowledgeOutline } from '../src/knowledge/service.ts'
 import { DEMO_KNOWLEDGE_BASE } from '../src/cli/seed/knowledge.ts'
+import { knowledgeBuilder, type BuildReport } from '../src/knowledge/build.ts' // TES-763 (M3)
 import { search } from '../src/search/service.ts' // TES-432
 import { moduleEnabled } from '../src/modules.ts'
 import { scanIntegrity } from '../src/content/integrity.ts'
@@ -153,6 +155,19 @@ test('people: two to four per built-in role and the Translator, two invitations,
   assert.deepEqual([demo.administrator, demo.developer], [2, 2])
   assert.ok(demo.member >= 2, `${demo.member} members`)
   assert.deepEqual(orgCount(seeded.organizations.acme!.id), { administrator: 2, developer: 2, member: 2 })
+})
+
+test('TES-830: the Demo organization and the Demo site have a brand: the site its own images, the organization\'s name', () => {
+  const view = projectBrand(app, app.project(pid))
+  for (const slot of ['logo', 'logoDark', 'mark'] as const) assert.ok(view[slot], `the Demo site has a ${slot}`)
+  assert.equal(view.name, null)
+  assert.equal(view.effective.name, 'Demo')
+  assert.equal(view.effective.from.name, 'organization')
+  assert.equal(view.effective.from.mark, 'project')
+  const org = organizationBrand(app, app.identity.orgs.get(seeded.organizations.demo!.id)!)
+  assert.ok(org.logo && org.mark)
+  assert.match(view.mark!.icon32 ?? '', /-32\.png$/)
+  assert.ok(app.privateBlobs.exists(`private/_brand/${view.mark!.url.split('/').pop()}`))
 })
 
 test('organization roles: the Demo organization\'s "Client editor" is offered in the Demo site and used there', async () => {
@@ -438,6 +453,30 @@ test('TES-763: the knowledge base "Editorial knowledge" over the handbook: an ou
   assert.ok(numbers.critical.length >= 3)
   assert.match(numbers.citations[0].passage ?? '', /^body#/, 'citations name the handbook passage')
   assert.equal(numbers.citations[0].title, 'Numbers, dates and units')
+})
+
+test('TES-763 (M3): a knowledge build on the stand-in model: the uncovered handbook pages and the changed "Alt text" in a release, the 125 against 150 characters conflict in Tasks', () => {
+  const builds = knowledgeBuilder(app).list(pid, DEMO_KNOWLEDGE_BASE)
+  assert.equal(builds.length, 1)
+  const b = builds[0]
+  assert.equal(b.status, 'succeeded', JSON.stringify(b.error))
+  const rep = b.report as BuildReport
+  assert.equal(rep.model, 'separe-stand-in')
+  assert.equal(rep.costUsd, 0)
+  assert.ok(rep.topics.some((t) => t.path === 'images/alt-text' && t.reason === 'changed'), 'Alt text was built from an older revision of its page')
+  assert.ok(rep.topics.some((t) => t.path === 'images/video-and-embeds' && t.reason === 'new'), 'a page no entry covered, below the topic of its parent page')
+  assert.ok(rep.topics.length >= 20, String(rep.topics.length))
+  assert.equal(rep.unchanged, 5)
+  // The entries wait in a release for review; the published outline is unchanged.
+  const rel = releases(app).store.release(app.dataset(project).id, b.releaseId!)
+  assert.equal(rel?.state, 'active')
+  assert.equal(rel?.title, 'Knowledge build: Editorial knowledge')
+  assert.equal(releases(app).store.versions(app.dataset(project).id, b.releaseId!).length, rep.topics.length)
+  const issues = listTasks(app, ctx.access, { kind: ['knowledge_issue'] }).tasks
+  assert.equal(issues.length, 1)
+  assert.equal(issues[0].details.topic, 'images/alt-text')
+  assert.deepEqual((issues[0].details.values as { value: string }[]).map((v) => v.value).sort(), ['125 characters', '150 characters'])
+  assert.equal(issues[0].canDecide, true)
 })
 
 test('TES-585: project discussions: three categories, a pinned announcement, an answered question, a locked thread, files, reactions, unread and waiting for the admin', () => {
@@ -1653,4 +1692,23 @@ test('TES-770: Q&A in the demo: the assistant\'s knowledge search finds the hand
   assert.ok(cited.some((c) => c.dataset === 'docs'))
   const none = (await run.run({ q: 'zeppelinquark', docs: false }, ctx, env) as { data: { found: boolean } }).data
   assert.equal(none.found, false)
+})
+
+test('TES-727: menus: the plugin is on; the header menu nests, the footer mixes pages and a URL; the website reads a location', async () => {
+  const { DEMO_MENUS } = await import('../src/cli/seed/menus.ts')
+  const { DEMO_STRUCTURE } = await import('../src/cli/seed.ts')
+  assert.equal(app.plugins.isEnabled(app.project(pid), 'menus'), true, 'the Menus plugin is on for the Demo site')
+  assert.deepEqual(q('*[_type == "menu"] | order(_id asc)._id'), DEMO_MENUS.map((m) => m.id).sort(), 'every menu published')
+  assert.ok(JSON.stringify(DEMO_STRUCTURE).includes('"type":"menu"'), 'Content lists the menus')
+  assert.equal(app.schemas.get(pid).get('siteSettings')!.fields.some((f) => f.name === 'navigation'), false, 'the navigation lives in menus, not in the site settings')
+  const http = createHttpApp(app)
+  const header = await (await http.request(`http://localhost:4400/plugins/menus/${pid}/location/header?site=main&lang=de`)).json() as any
+  assert.equal(header.menu.id, 'menu-main-header')
+  assert.deepEqual(header.items.map((i: any) => [i.label, i.href, i.children.length]), [['Über uns', '/de/about', 2], ['Leistungen', '/de/services', 2]])
+  const footer = await (await http.request(`http://localhost:4400/plugins/menus/${pid}/location/footer?site=main`)).json() as any
+  const docs = footer.items.find((i: any) => i.key === 'docs')
+  assert.deepEqual([docs.external, docs.newTab], [true, true], 'an external link that opens in a new tab')
+  assert.ok(footer.items.some((i: any) => i.key === 'notebook' && i.label === 'Field notebook'), 'an item without a label shows the page title')
+  const blog = await (await http.request(`http://localhost:4400/plugins/menus/${pid}/location/footer?site=blog`)).json() as any
+  assert.equal(blog.menu.id, 'menu-blog-footer', 'the journal has its own footer menu')
 })

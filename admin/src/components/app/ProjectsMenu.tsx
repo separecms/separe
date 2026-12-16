@@ -10,6 +10,7 @@ import { roleTitle } from '@/components/identity/roles'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command'
 import { cn } from '@/lib/utils'
+import { EntityMark } from '@/components/branding/BrandImages' // TES-830
 
 /** Searching starts to help from this many projects. */
 const SEARCH_FROM = 6
@@ -51,7 +52,7 @@ export function ProjectsMenu({ orgId, active, title }: { /** the organization th
             <CommandGroup heading={supported && current ? current.name : 'Projects'} className="**:[[cmdk-group-heading]]:truncate">
               {projects.map((p) => (
                 <CommandItem key={p.id} value={`${p.name} ${p.id}`} onSelect={() => go(`/p/${p.id}`)} className="gap-2" data-testid={`projects-menu-${p.id}`}>
-                  <FolderKanban className="size-4 shrink-0" />
+                  <EntityMark brand={p.brand} name={p.name} className="size-4 rounded-[4px]" fallback={<FolderKanban className="size-4 shrink-0" />} />{/* TES-830 */}
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
                   {(p.customRole?.name ?? p.role) && <span className="shrink-0 text-xs text-muted-foreground">{p.customRole?.name ?? roleTitle(String(p.role))}</span>}
                 </CommandItem>

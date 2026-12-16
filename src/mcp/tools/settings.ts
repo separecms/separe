@@ -84,6 +84,15 @@ const TWO_FACTOR_ABOUT = (level: string, roles: string) => `whether people of ${
   'The strictest policy of the server, organizations and projects wins. After the grace period the person\'s Studio session opens only the setup (403 two_factor_setup_required); until it is on they cannot add agent tokens or apps. ' +
   'ALWAYS dryRun: true first: people and counts { coveredOff, overdue } are who it affects. Reminders: call_api POST …/two-factor/reminders { userIds?, dryRun }'
 
+/** TES-830: the brand section: the display name only (images: set_brand_image). */
+const BRAND_ABOUT = (level: string) => `the brand of ${level}: { name } (a short display name, at most 24 characters; null clears it). ` +
+  'Reading returns name, logo, logoDark and mark ({ url, png, icon32?, icon180? } or null) and effective: the brand after the fallback (a project without its own name, logos or mark shows its organization\'s), with from { name, logo, mark }: project | organization | null. ' +
+  'The images are files: set_brand_image { scope, slot: logo | logoDark | mark, assetId | url | remove, dryRun }. Where it shows: the switchers and project lists, the project sidebar and dashboard, the invitation page, the favicon while a project is open, and emails sent for a project (Settings › Email › Branding name and logo fall back to it). The sign-in page keeps the server\'s brand'
+function brandValue(v: Obj): Obj {
+  const extra = Object.keys(v).filter((k) => k !== 'name')
+  if (extra.length) throw new SepareError(400, 'bad_request', `The brand section changes only name: ${extra.join(', ')} ${extra.length > 1 ? 'are' : 'is'} not set here`, { details: { allowed: ['name'] }, hint: 'Images are files: set_brand_image { slot: "logo" | "logoDark" | "mark", assetId | url } (remove: true clears a slot)' })
+  return { brand: { name: v.name ?? null } }
+}
 const PROJECT: Record<string, Section> = {
   project: { read: '', merge: '', dryRun: true, group: 'settings', out: (r) => ({ name: r.project?.name, settings: r.project?.settings }),
     about: 'name and settings (preview {url, secret, origins}, exposeSchema, defaultDataset, media, cache, history {groupWindowMinutes; retention, days and keepLast are read only here: set them in section retention}); value: { name?, settings? }, settings deep-merge (null clears a key, arrays replace). dryRun checks everything and returns the settings it would save without saving; a refused change saves nothing. ' +
@@ -209,6 +218,13 @@ const PROJECT: Record<string, Section> = {
       'a feed of the schema (options.customFeeds) takes only enabled, title, description, limit, formats here; sites[].custom: { "<name>": { enabled, title, description, limit } }. An unknown path is 400 invalid_feed_settings (the hint lists the type\'s paths). ' +
       'dryRun returns customPreview: the first 5 items of each custom feed you send, as JSON items and as each format\'s body. Reading returns customFeeds: { feeds (each with its URLs per site and language: /feeds/<name>.<ext>), types (each with the paths it offers) }' },
   twoFactor: { read: '/two-factor', merge: '/two-factor', dryRun: true, group: 'settings', about: TWO_FACTOR_ABOUT('the project', '"owner", "admin", "developer", "editor", "contributor", "viewer", or a custom role id or name') }, // TES-835
+  brand: { dryRun: true, group: 'settings', about: BRAND_ABOUT('the project'), // TES-830
+    get: async (c) => (await callApi<Obj>(c.env.app, c.as(true), { method: 'GET', path: c.base })).brand,
+    set: async (c, value, _mode, extra) => {
+      const r = await callApi<Obj>(c.env.app, c.as(), { method: 'PATCH', path: c.base, body: { settings: brandValue(value), ...extra } })
+      if (extra.dryRun) return { dryRun: true, brand: { name: r.project?.settings?.brand?.name ?? null } }
+      return (await callApi<Obj>(c.env.app, c.as(true), { method: 'GET', path: c.base })).brand
+    } },
 }
 
 const ORGANIZATION: Record<string, Section> = {
@@ -232,6 +248,9 @@ const ORGANIZATION: Record<string, Section> = {
     set: (c, value) => callApi(c.env.app, c.as(), { method: 'PATCH', path: `${c.base}/plugins`, body: { plugins: value } }),
     about: 'plugins the organization turns off for its projects: { "<plugin>": false }; true or null inherits the server\'s setting again (list_plugin_catalog lists the installed plugins). The answer lists every plugin with the level that decided' },
   twoFactor: { read: '/two-factor', merge: '/two-factor', dryRun: true, confirm: true, group: 'organizations', about: TWO_FACTOR_ABOUT('the organization (administrators only)', '"administrator", "developer", "member"') }, // TES-835
+  brand: { group: 'organizations', about: `${BRAND_ABOUT('the organization (administrators change it)')}; its projects fall back to it`, // TES-830
+    get: async (c) => (await callApi<Obj>(c.env.app, c.as(true), { method: 'GET', path: c.base })).organization?.brand,
+    set: async (c, value) => (await callApi<Obj>(c.env.app, c.as(), { method: 'PATCH', path: c.base, body: { settings: brandValue(value) } })).organization?.brand },
   // TES-817 (K3): the organization dashboard's definition, on the dashboard route (its administrators).
   dashboard: { dryRun: true, group: 'organizations',
     get: (c) => callApi(c.env.app, c.as(true), { method: 'GET', path: orgDashboard(c) }),

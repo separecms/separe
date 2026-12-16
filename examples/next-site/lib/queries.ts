@@ -9,12 +9,12 @@
 import { defineQuery } from 'separe'
 
 // ---------------------------------------------------------------- the site (layout)
-// One siteSettings document per site (a singleton per site): name, tagline, logo, menu, social links.
+// One siteSettings document per site (a singleton per site): name, tagline, logo, social links. The header and footer
+// menus come from the Menus plugin (lib/menus.ts).
 export const SETTINGS = defineQuery(`*[_type == "siteSettings" && $site in _sites][0]{
   "siteName": separe::locale(siteName, $lang),
   "tagline": separe::locale(tagline, $lang),
   logo, contactEmail,
-  "nav": navigation[]{ _key, "label": separe::locale(label, $lang), "href": coalesce(externalUrl, separe::url(page._ref, $lang, $site)) },
   "social": social[]{ _key, network, url }
 }`)
 

@@ -431,6 +431,13 @@ class MediaLibrary {
   }
 
   /** The stored file of an image on local disk (downloaded into the cache first on S3). */
+  /** TES-830: the stored bytes of an asset the caller may read (an image chosen as a brand image). */
+  async bytes(ctx: Ctx, id: string): Promise<{ doc: Doc; bytes: Uint8Array }> {
+    this.needRead(ctx)
+    const doc = this.get(ctx, id)
+    return { doc, bytes: new Uint8Array(readFileSync(await this.#storedPath(ctx, doc))) }
+  }
+
   async #storedPath(ctx: Ctx, d: Doc): Promise<string> {
     const path = await blobLocalPath(this.app.blobs, this.app.blobKey(ctx.project.id, String(d.path)))
     if (!path) throw new SepareError(404, 'not_found', `The file of ${d._id} is missing`, { hint: 'Upload it again or replace the file' })
