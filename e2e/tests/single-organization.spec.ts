@@ -67,7 +67,8 @@ test('one organization: no switcher or All organizations; its sections in Server
   await expect(page.getByRole('heading', { name: 'Tokens & connections', level: 1 })).toBeVisible()
   await page.goto(`/admin/organizations/${oid}/settings/activity/archive`)
   await expect(page).toHaveURL(/\/admin\/instance\/organization\/activity\/archive$/)
-  // ⌘K reaches the sections too.
+  // ⌘K reaches the sections too (once the Studio has loaded after the navigation: the shortcut is the shell's).
+  await expect(page.getByRole('button', { name: 'Search or jump to…' })).toBeVisible()
   await page.keyboard.press('ControlOrMeta+K')
   const palette = page.getByRole('dialog', { name: 'Command palette' })
   await palette.getByRole('combobox').fill('Modules & plugins')
