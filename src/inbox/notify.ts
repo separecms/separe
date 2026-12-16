@@ -170,15 +170,14 @@ const SOURCE: NoticeSource = {
     if (!ids.length) return 0
     return Number(stmt(app.admin.db, `UPDATE inbox_notifications SET read_at = ? WHERE user_id = ? AND project_id = ? AND read_at IS NULL AND id IN (${ids.map(() => '?').join(',')})`).run(now, userId, projectId, ...ids).changes)
   },
+  markUnread(app, userId, projectId, ids) {
+    const own = ids.filter((x) => x.startsWith('inb_')).slice(0, 500)
+    if (!own.length) return 0
+    return Number(stmt(app.admin.db, `UPDATE inbox_notifications SET read_at = NULL WHERE user_id = ? AND project_id = ? AND read_at IS NOT NULL AND id IN (${own.map(() => '?').join(',')})`).run(userId, projectId, ...own).changes)
+  },
 }
 
 /** Mark rows unread again (the Inbox's U on a read update). */
-export function markUnread(app: App, userId: string, projectId: string, ids: string[]): number {
-  const own = ids.filter((x) => x.startsWith('inb_')).slice(0, 500)
-  if (!own.length) return 0
-  return Number(stmt(app.admin.db, `UPDATE inbox_notifications SET read_at = NULL WHERE user_id = ? AND project_id = ? AND id IN (${own.map(() => '?').join(',')})`).run(userId, projectId, ...own).changes)
-}
-
 let installed = false
 export function installInboxNotices(): void {
   if (installed) return

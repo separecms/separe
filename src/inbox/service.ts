@@ -20,7 +20,6 @@ import { stmt } from '../store/sqlite/db.ts'
 import { nowIso } from '../lib/ids.ts'
 import { listTasks, type Task } from '../agent/tasks.ts'
 import { comments, type CommentNotification } from '../comments/service.ts'
-import { markUnread } from './notify.ts'
 import { releases } from '../releases/service.ts'
 import { RunStore } from '../ai/runtime/store.ts'
 import { documentTitle } from '../schema/title.ts'
@@ -259,7 +258,7 @@ export function setInboxState(app: App, access: Access, b: InboxStateInput): { c
     }
   }
   if (b.read === true) changed += comments(app).markRead(access, access.projectId, { ids })
-  if (b.read === false) changed += markUnread(app, userId, access.projectId, ids)
+  if (b.read === false) changed += comments(app).markUnread(access, access.projectId, ids)
   // A done update is read too: it leaves the bell's count.
   if (b.done === true && b.read === undefined) comments(app).markRead(access, access.projectId, { ids })
   inboxChanged(app, access.projectId, [userId]) // TES-843: the person's other tabs follow at once

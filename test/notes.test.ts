@@ -240,6 +240,38 @@ test('comments make followers: the commenter and the people a comment mentions f
   assert.equal((await noteNotices(ownerMember, id, 'comment')).length, 0, 'an edit is no new comment for the subscribers')
 })
 
+test('TES-853: the Inbox marks comment and note notices read and unread again, only the caller\'s own', async () => {
+  const I = `${V}/inbox`
+  const updates = async (m: Member) => (await h.call('GET', `${I}?tab=updates&limit=200`, as(m))).json.items as { id: string; kind: string; readAt: string | null }[]
+  const items = await updates(other)
+  const mention = items.find((x) => x.id.startsWith('cnt_'))!
+  const note = items.find((x) => x.id.startsWith('nnt_'))!
+  assert.ok(mention && note, JSON.stringify(items.map((x) => [x.id, x.kind])))
+  const ids = [mention.id, note.id]
+  const readAt = async (m: Member) => { const all = await updates(m); return ids.map((id) => all.find((x) => x.id === id)?.readAt ?? null) }
+  // Someone else's ids change nothing: the state route only touches the caller's own rows.
+  for (const read of [true, false]) {
+    const r = await h.call('POST', `${I}/state`, { ...as(viewer), body: { ids, read } })
+    assert.equal(r.status, 200, r.text)
+    assert.equal(r.json.changed, 0, `another person's notices are not the viewer's to mark ${read ? 'read' : 'unread'}`)
+  }
+  const read = await h.call('POST', `${I}/state`, { ...as(other), body: { ids, read: true } })
+  assert.equal(read.json.changed, ids.length - (mention.readAt ? 1 : 0) - (note.readAt ? 1 : 0), read.text)
+  assert.ok((await readAt(other)).every(Boolean), 'both read')
+  const denied = await h.call('POST', `${I}/state`, { ...as(viewer), body: { ids, read: false } })
+  assert.equal(denied.json.changed, 0)
+  assert.ok((await readAt(other)).every(Boolean), 'still read: the viewer cannot mark them unread')
+  const unread = await h.call('POST', `${I}/state`, { ...as(other), body: { ids, read: false } })
+  assert.equal(unread.status, 200, unread.text)
+  assert.equal(unread.json.changed, 2)
+  assert.deepEqual(await readAt(other), [null, null], 'a comment mention and a note notice are unread again')
+  // The bell agrees: one store.
+  const bell = await bellOf(other)
+  assert.ok(ids.every((id) => bell.find((n) => n.id === id)?.readAt === null))
+  // A project token has no Inbox.
+  assert.equal((await h.call('POST', `${I}/state`, { token: writeToken, body: { ids, read: false } })).status, 403)
+})
+
 test('text mentions make followers: on create and on a save with a new mention, never without read access', async () => {
   const s = await h.call('POST', N, { ...as(editor), body: { title: 'Mentions in the text', visibility: 'shared', body: [block('b1', span('Ask '), person(viewer.user.id, 'm1'))] } })
   assert.equal(s.status, 201, s.text)

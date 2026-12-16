@@ -357,6 +357,13 @@ export class NotesNotify {
     return n(stmt(this.#db, `UPDATE note_notifications SET read_at = ? WHERE user_id = ? AND project_id = ? AND read_at IS NULL AND id IN (${ids.map(() => '?').join(',')})`).run(now, userId, projectId, ...ids).changes)
   }
 
+  /** TES-853: mark the person's notices (nnt_ ids) unread again. */
+  markUnread(userId: string, projectId: string, ids: string[]): number {
+    const own = ids.filter((id) => id.startsWith('nnt_')).slice(0, 500)
+    if (!own.length) return 0
+    return n(stmt(this.#db, `UPDATE note_notifications SET read_at = NULL WHERE user_id = ? AND project_id = ? AND read_at IS NOT NULL AND id IN (${own.map(() => '?').join(',')})`).run(userId, projectId, ...own).changes)
+  }
+
   /** Mark the notices about one note read (opening the note). */
   markNoteRead(userId: string, ds: Dataset, noteId: string): number {
     return n(stmt(this.#db, 'UPDATE note_notifications SET read_at = ? WHERE user_id = ? AND dataset_id = ? AND note_id = ? AND read_at IS NULL').run(nowIso(), userId, ds.id, noteId).changes)
@@ -381,6 +388,7 @@ export function notesNotify(app: App): NotesNotify {
 const SOURCE: NoticeSource = {
   list: (app, access, project, userId, o) => notesNotify(app).list(access, project, userId, o),
   markRead: (app, userId, projectId, o) => notesNotify(app).markRead(userId, projectId, o),
+  markUnread: (app, userId, projectId, ids) => notesNotify(app).markUnread(userId, projectId, ids),
 }
 
 /** App start: the bell source, the comment listener, the commit listener (changes, deletes) and the forget hook. */
