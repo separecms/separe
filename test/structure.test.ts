@@ -20,7 +20,8 @@ import { resolveAccess } from '../src/auth/permissions.ts'
 import type { Project } from '../src/store/types.ts'
 import { defineStructure, S as SB, StructureBuilderError } from '../sdk/structure.js'
 import { DEMO_SCHEMA, DEMO_STRUCTURE } from '../src/cli/seed.ts'
-import { schemaTypes as MENU_TYPES } from '../plugins/menus/server/schema.js'
+
+const MENU_TYPES = (await import('../plugins/menus/server/schema.js' as string)).schemaTypes as SchemaDefinition['types'] // the menus plugin (TES-727)
 
 const SCHEMA: SchemaDefinition = {
   types: [
