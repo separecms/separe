@@ -9,6 +9,9 @@ import type { Node } from '../query/parser.ts'
 import type { DeltaContext } from '../query/delta.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
+import { isEmptyValue } from '../schema/fields/shared/conditions.ts'
+import { conditionRules, isConditionObject, onlyPlaceholder, textOf, textParts, OP_INFO, type AutomationCondition, type ConditionRule } from './definition/values.ts'
+import { parseDuration, durationMs } from './time.ts'
 
 /** The run scope; each key becomes a GROQ parameter ($trigger, $steps, …). */
 export interface Scope {
@@ -82,9 +85,128 @@ export function evaluateExpr(expr: string, scope: Scope, ctx: ExprContext, self?
   } catch (e) { throw exprError(e, expr) }
 }
 
-/** A condition (filter, if): true only for the boolean true. */
-export function evaluateCondition(expr: string, scope: Scope, ctx: ExprContext, self?: unknown): boolean {
+/**
+ * A condition (trigger filter, if, filter, content.matches, waitFor): GROQ text or `{ expr }` (true only for the boolean
+ * true), a TES-857 condition object (rules and all / any / not groups, evaluated natively), or a boolean.
+ */
+export function evaluateCondition(cond: unknown, scope: Scope, ctx: ExprContext, self?: unknown): boolean {
+  if (typeof cond === 'boolean') return cond
+  if (isConditionObject(cond)) return conditionResult(cond, scope, ctx, self).result
+  const expr = typeof cond === 'string' ? cond : isExpr(cond) ? cond.expr : null
+  if (expr === null) return false
   return evaluateExpr(expr, scope, ctx, self) === true
+}
+
+// ---------------------------------------------------------------- TES-857: condition objects
+
+const MAX_COND_DEPTH = 6
+const lower = (v: unknown) => (typeof v === 'string' ? v.toLowerCase() : v)
+/** References, slugs and user values compare by their id or text. */
+function scalar(v: unknown): unknown {
+  if (isObj(v)) {
+    if (typeof v._ref === 'string') return v._ref
+    if (typeof v.current === 'string') return v.current
+    if (typeof v.id === 'string') return v.id
+  }
+  return v
+}
+function same(a: unknown, b: unknown): boolean {
+  a = scalar(a); b = scalar(b)
+  if (typeof a === 'number' && typeof b === 'string' && b.trim() !== '' && !Number.isNaN(Number(b))) b = Number(b)
+  if (typeof b === 'number' && typeof a === 'string' && a.trim() !== '' && !Number.isNaN(Number(a))) a = Number(a)
+  if (typeof a === 'boolean' && typeof b === 'string') b = b === 'true' ? true : b === 'false' ? false : b
+  if (typeof a === 'string' && typeof b === 'string') return a.toLowerCase() === b.toLowerCase()
+  if (a === b) return true
+  if ((a === null || a === undefined) && (b === null || b === undefined || b === '')) return true
+  return typeof a === 'object' && a !== null && typeof b === 'object' && b !== null && JSON.stringify(a) === JSON.stringify(b)
+}
+const timeOf = (v: unknown): number | null => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? (Number.isNaN(Date.parse(v)) ? null : Date.parse(v)) : null)
+function compare(a: unknown, b: unknown): number | null {
+  a = scalar(a); b = scalar(b)
+  const ta = timeOf(a), tb = timeOf(b)
+  if (ta !== null && tb !== null) return ta - tb
+  const na = typeof a === 'number' ? a : typeof a === 'string' && a.trim() !== '' ? Number(a) : NaN
+  const nb = typeof b === 'number' ? b : typeof b === 'string' && b.trim() !== '' ? Number(b) : NaN
+  if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb
+  if (typeof a === 'string' && typeof b === 'string') return a < b ? -1 : a > b ? 1 : 0
+  return null
+}
+const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === null || v === undefined || v === '' ? [] : typeof v === 'string' ? v.split(',').map((x) => x.trim()).filter(Boolean) : [v])
+const getPath = (v: unknown, path: string): unknown => path.split('.').reduce<unknown>((o, k) => (isObj(o) ? o[k] : undefined), v)
+
+/** Whether a rule holds for the value its field read (`expected`: its value, placeholders resolved). */
+function testRule(rule: ConditionRule, actual: unknown, expected: unknown, scope: Scope, ctx: ExprContext): boolean {
+  switch (rule.op) {
+    case '==': return Array.isArray(actual) && !Array.isArray(expected) ? actual.some((x) => same(x, expected)) : same(actual, expected)
+    case '!=': return !testRule({ ...rule, op: '==' }, actual, expected, scope, ctx)
+    case 'in': { const l = listOf(expected); return Array.isArray(actual) ? actual.some((x) => l.some((e) => same(x, e))) : l.some((e) => same(actual, e)) }
+    case 'notIn': return !testRule({ ...rule, op: 'in' }, actual, expected, scope, ctx)
+    case 'contains':
+      if (Array.isArray(actual)) return actual.some((x) => same(x, expected) || (typeof scalar(x) === 'string' && typeof expected === 'string' && String(scalar(x)).toLowerCase() === expected.toLowerCase()))
+      return expected !== null && expected !== undefined && expected !== '' && String(lower(textOf(actual))).includes(String(lower(textOf(expected))))
+    case 'notContains': return !testRule({ ...rule, op: 'contains' }, actual, expected, scope, ctx)
+    case 'startsWith': return typeof expected === 'string' && expected !== '' && textOf(actual).toLowerCase().startsWith(expected.toLowerCase())
+    case 'endsWith': return typeof expected === 'string' && expected !== '' && textOf(actual).toLowerCase().endsWith(expected.toLowerCase())
+    case 'empty': return isEmptyValue(actual)
+    case 'notEmpty': return !isEmptyValue(actual)
+    case '>': case '>=': case '<': case '<=': case 'before': case 'after': {
+      const c = compare(actual, expected)
+      if (c === null) return false
+      const op = rule.op === 'before' ? '<' : rule.op === 'after' ? '>' : rule.op
+      return op === '>' ? c > 0 : op === '>=' ? c >= 0 : op === '<' ? c < 0 : c <= 0
+    }
+    case 'olderThan': case 'newerThan': {
+      const t = timeOf(textOf(actual))
+      if (t === null || typeof expected !== 'string') return false
+      let ms: number
+      try { ms = durationMs(parseDuration(expected)) } catch { return false }
+      const cut = Date.parse(ctx.now ?? new Date().toISOString()) - ms
+      return rule.op === 'olderThan' ? t < cut : t >= cut
+    }
+    case 'changed': {
+      // Content changes: the field differs between the document before and after the event.
+      const t = isObj(scope.trigger) ? scope.trigger : null
+      const m = /^\$trigger\.(?:document|after)\.(.+)$/.exec(rule.field.trim()) ?? /^([a-zA-Z_][\w.]*)$/.exec(rule.field.trim())
+      if (!t || !m || !('before' in t)) return false
+      return JSON.stringify(getPath(t.before, m[1]) ?? null) !== JSON.stringify(getPath(t.after ?? t.document, m[1]) ?? null)
+    }
+  }
+  return false
+}
+
+/** A condition object's result and, for explanations, each rule with the value it read. */
+function conditionResult(cond: AutomationCondition, scope: Scope, ctx: ExprContext, self?: unknown): ConditionExplanation {
+  const checks: ConditionCheck[] = []
+  const walk = (c: unknown, depth: number): boolean => {
+    if (!isObj(c) || depth > MAX_COND_DEPTH) return false
+    if (Array.isArray(c.all)) { let ok = true; for (const x of c.all) if (!walk(x, depth + 1)) ok = false; return ok }
+    if (Array.isArray(c.any)) { let ok = c.any.length === 0; for (const x of c.any) if (walk(x, depth + 1)) ok = true; return ok }
+    if (isObj(c.not)) return !walk(c.not, depth + 1)
+    const rule = c as unknown as ConditionRule
+    if (typeof rule.field !== 'string' || !(rule.op in OP_INFO)) return false
+    let actual: unknown
+    let expected: unknown
+    let result: boolean
+    try {
+      actual = evaluateExpr(rule.field, scope, ctx, self)
+      expected = resolveValue(rule.value ?? null, scope, ctx)
+      result = testRule(rule, actual, expected, scope, ctx)
+    } catch (e) { checks.push({ expr: ruleText(rule), result: { error: (e as Error).message }, values: [] }); return false }
+    if (checks.length < MAX_CHECKS) checks.push({ expr: ruleText(rule), result, values: [{ expr: rule.field, value: preview(actual) }, ...(OP_INFO[rule.op].value !== 'none' ? [{ expr: 'value', value: preview(expected) }] : [])] })
+    return result
+  }
+  const result = walk(cond, 0)
+  return { expr: conditionText(cond), result, checks, ...(conditionRules(cond).length > MAX_CHECKS ? { truncated: true } : {}) }
+}
+
+const ruleText = (r: ConditionRule) => `${r.field} ${OP_INFO[r.op]?.label ?? r.op}${OP_INFO[r.op]?.value === 'none' ? '' : ` ${JSON.stringify(r.value ?? null)}`}`
+/** A condition object as one line of text (run logs). */
+export function conditionText(c: unknown, depth = 0): string {
+  if (!isObj(c) || depth > MAX_COND_DEPTH) return ''
+  if (Array.isArray(c.all)) return c.all.map((x) => conditionText(x, depth + 1)).map((t) => (depth ? `(${t})` : t)).join(' and ')
+  if (Array.isArray(c.any)) return c.any.map((x) => conditionText(x, depth + 1)).map((t) => `(${t})`).join(' or ')
+  if (isObj(c.not)) return `not (${conditionText(c.not, depth + 1)})`
+  return typeof c.field === 'string' ? ruleText(c as unknown as ConditionRule) : ''
 }
 
 // ---------------------------------------------------------------- TES-774: why a condition matched or not
@@ -174,8 +296,20 @@ export function explainCondition(expr: string, scope: Scope, ctx: ExprContext, s
 }
 
 /** explainCondition that never throws (a syntax error was already reported by the condition itself). */
-export function tryExplain(expr: string, scope: Scope, ctx: ExprContext, self?: unknown): ConditionExplanation | undefined {
-  try { return explainCondition(expr, scope, ctx, self) } catch { return undefined }
+export function tryExplain(cond: unknown, scope: Scope, ctx: ExprContext, self?: unknown): ConditionExplanation | undefined {
+  try {
+    if (isConditionObject(cond)) return conditionResult(cond, scope, ctx, self)
+    const expr = typeof cond === 'string' ? cond : isExpr(cond) ? cond.expr : null
+    return expr === null ? undefined : explainCondition(expr, scope, ctx, self)
+  } catch { return undefined }
+}
+
+/** TES-857: a string with `{{ $… }}` placeholders: one placeholder alone gives its raw value, otherwise text. */
+export function interpolate(s: string, scope: Scope, ctx: ExprContext): unknown {
+  if (!s.includes('{{')) return s
+  const only = onlyPlaceholder(s)
+  if (only !== null) return evaluateExpr(only, scope, ctx)
+  return textParts(s).map((p) => ('expr' in p ? textOf(evaluateExpr(p.expr, scope, ctx)) : p.text)).join('')
 }
 
 /**
@@ -185,6 +319,9 @@ export function tryExplain(expr: string, scope: Scope, ctx: ExprContext, self?: 
 export function resolveValue(value: unknown, scope: Scope, ctx: ExprContext, depth = 0): unknown {
   if (depth > 64) throw new SepareError(422, 'value_too_deep', 'A step value is nested more than 64 levels deep')
   if (isExpr(value)) return evaluateExpr(value.expr, scope, ctx)
+  if (typeof value === 'string') return interpolate(value, scope, ctx)
+  // A condition object is evaluated by the step that reads it (if, filter, content.find), not resolved here.
+  if (isConditionObject(value)) return value
   if (isSecretRef(value)) {
     if (!ctx.secret) return `[secret:${value.secret}]`
     return new SecretValue(value.secret, ctx.secret(value.secret), ctx.secretHosts?.(value.secret) ?? [])

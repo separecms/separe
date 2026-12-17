@@ -1,5 +1,6 @@
 // TES-281: SQL for automations, versions, runs, step states, secrets and per-document trigger state (admin database,
 // so hosted mode keeps them in the content transaction; 000_baseline.sql, Postgres counterpart too).
+import type { AutomationCondition } from './definition/values.ts' // TES-857
 import type { DatabaseSync } from 'node:sqlite'
 import { stmt, tx } from '../store/sqlite/db.ts'
 import { nowIso } from '../lib/ids.ts'
@@ -198,7 +199,7 @@ export interface WaitRow {
   stepId: string
   dataset: string
   eventType: string
-  spec: { event: Record<string, unknown>; filter?: string | null }
+  spec: { event: Record<string, unknown>; filter?: string | AutomationCondition | null }
   scope: Record<string, unknown> | null
   until: string
   event: unknown

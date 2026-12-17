@@ -18,13 +18,15 @@ const RUN_STATUSES = ['queued', 'running', 'waiting', 'succeeded', 'failed', 'ca
 
 const FORMAT = [
   'An automation is JSON: { id, title, trigger, steps, settings? }.',
-  'trigger: { type, filter? } plus type-specific fields; filter is a GROQ condition on $trigger.',
+  'trigger: { type, filter? } plus type-specific fields; filter is a condition on $trigger.',
   'steps: a list of { id, type, with }. Steps run in list order; if/switch/forEach list the step ids of their branches in then/else, cases/default or body, and those steps run only there. next: "<id>" jumps forward, next: null ends a branch.',
-  'Any value in with is JSON or { "expr": "<GROQ-lite>" }, evaluated against $trigger (the event), $steps.<id> (outputs of steps that ran before), $vars (set steps), $item (inside forEach) and $identity.',
+  'Text in with takes placeholders, as the Studio writes them: "Published: {{ $trigger.document.title }}"; a value that is one placeholder keeps its type ("{{ $steps.find.documents }}" is a list). A value may also be { "expr": "<GROQ-lite>" }. Both read $trigger (the event), $steps.<id> (outputs of steps that ran before), $vars (set steps), $item (inside forEach) and $identity.',
+  'Conditions (trigger.filter, if, filter, waitFor, content.find where) are rules, as the Studio\'s condition builder writes them: { "all": [{ "field": "$trigger.document.category", "op": "==", "value": "news" }] } (groups all / any / not; ops == != contains notContains startsWith endsWith empty notEmpty > >= < <= in notIn before after olderThan newerThan changed), or GROQ text.',
+  'People: notify (the Studio Inbox of roles or members), email.send (to: { roles, users, emails }), channel.post (a notification channel), comment.add. Prefer them to http.request.',
   'Secrets: { "secret": "NAME" } in fields that accept them (URLs, headers); never paste secret values into a definition.',
   'set: every key of with becomes $vars.<key>. forEach: $item and $index inside the body; with.concurrency (1-10) runs items side by side.',
   'parallel: branches is a list of step-id lists that run at the same time; their outputs are available after the parallel step, not in sibling branches.',
-  'approval waits for a person (a task in Tasks; branch on $steps.<id>.decision == "approved"); waitFor waits for an event ($event in its filter) with a timeout. Both wait durably.',
+  'approval waits for a person (a task in Tasks; branch with { "field": "$steps.<id>.decision", "op": "==", "value": "approved" }); waitFor waits for an event ($event in its filter) with a timeout. Both wait durably.',
   'Workflow: upsert_automation { dryRun: true } (validation) → test_automation on a real document or submission → upsert_automation (draft) → set_automation_enabled { enabled: true }. Or start from list_automation_templates.',
   'Debugging: get_automation_run (if/filter: explain; waitFor: why; steps: retries, fallback), retry_automation_run { fromStep }.',
   'Without a tool (call_api): DELETE /v1/projects/<project>/automations/<id>; secrets PUT|DELETE …/automation-secrets/<NAME> { value, hosts? }; alerts GET …/automation-alerts, POST …/automation-alerts/<id>/acknowledge.',
@@ -69,7 +71,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
       name: 'list_automation_step_types', toolset: 'automations', title: 'Automation format: step and trigger types', group: 'automations.read', module: 'automations', perm: 'automations:read', annotations: { title: 'Automation format: step and trigger types', ...ANN.read },
       description: 'Call this first when you build or change an automation. Without types: the format and an index of every step and trigger type (type, title, what it does, side effect). ' +
         'With types (e.g. ["if", "content.create", "form.submitted"]): their full definitions: the `with` JSON Schema, output schema, needed permissions, dry-run behaviour and an example, and for triggers the fields of $trigger. ' +
-        'Values in `with` may be GROQ expressions: { "expr": "$trigger.submission.email" }.',
+        'Text in `with` takes placeholders ("Hello {{ $trigger.submission.name }}"), conditions are rules ({ "all": [{ "field": …, "op": …, "value": … }] }).',
       inputSchema: toolHelpers.obj({ types: strs('Step or trigger types to describe in full') }),
       run: async (a: { types?: string[] }) => {
         const [s, tr] = await Promise.all([call({ method: 'GET', path: `${base(tc.project.id)}/automations/step-types` }), call({ method: 'GET', path: `${base(tc.project.id)}/automations/trigger-types` })])
@@ -78,7 +80,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
         // 0.121: the full list is over 100 KB; the index names every type, and types: [...] returns the ones you use.
         const brief = (d: unknown) => (typeof d === 'string' ? (d.match(/^.*?[.!?](\s|$)/)?.[0] ?? d).trim().slice(0, 200) : undefined)
         return { format: FORMAT,
-          stepTypes: s.stepTypes.map((x: any) => ({ type: x.type, group: x.group, title: x.title, sideEffect: x.sideEffect, description: brief(x.description), ...(x.plugin ? { plugin: x.plugin } : {}) })),
+          stepTypes: s.stepTypes.map((x: any) => ({ type: x.type, group: x.group, ...(x.category ? { category: x.category } : {}), title: x.title, sideEffect: x.sideEffect, description: brief(x.description), ...(x.plugin ? { plugin: x.plugin } : {}) })),
           triggerTypes: tr.triggerTypes.map((x: any) => ({ type: x.type, title: x.title, description: brief(x.description) })),
           next: 'Call again with types: [...] for the schemas and examples of the types you use' }
       },

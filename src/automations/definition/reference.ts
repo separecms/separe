@@ -3,6 +3,7 @@
 import type { StepTypeMeta, TriggerTypeMeta } from './types.ts'
 import { stepTypes, triggerTypes } from './registry.ts'
 import { LIMITS, SETTINGS, ALERTS_SCHEMA } from './schema.ts'
+import { AUTOMATION_CONDITION_OPS, OP_INFO } from './values.ts' // TES-857
 
 /** Every validation issue code (validateDefinition), with its level and meaning. */
 export const ISSUE_CODES: [code: string, level: 'error' | 'warning', meaning: string][] = [
@@ -26,6 +27,8 @@ export const ISSUE_CODES: [code: string, level: 'error' | 'warning', meaning: st
   ['expr_required', 'error', 'A field that takes only an expression got a literal value (x-expr-only, plugin steps).'],
   ['expr_not_allowed', 'error', 'An expression is used in a field that takes a literal value (method, labels, query text, …).'],
   ['secret_not_allowed', 'error', 'A secret reference is used in a field that does not accept secrets.'],
+  ['value_not_allowed', 'error', 'A placeholder ({{ … }}) is used in a field that takes a fixed value (labels, a channel, a type, …).'],
+  ['invalid_condition', 'error', 'A condition is not a rule { field, op, value } or an all / any / not group, an operator is unknown, or a rule misses its value.'],
   ['invalid_secret_name', 'error', 'A secret name is not UPPER_SNAKE_CASE.'],
   ['unknown_branch_step', 'error', 'then/else/cases/default/body/branches names a step that does not exist.'],
   ['step_in_two_branches', 'error', 'A step is listed in two branches.'],
@@ -66,7 +69,8 @@ function typeOf(s: S | undefined): string {
 function accepts(s: S): string {
   const out: string[] = []
   if (s['x-expr-only'] === true) return 'expr only'
-  if (s['x-literal'] !== true) out.push('expr')
+  if (s['x-condition'] === true) return 'condition'
+  if (s['x-literal'] !== true) out.push('values, expr')
   if (s['x-secret'] === true) out.push('secret')
   if (s['x-groq'] === true) out.push('GROQ text')
   return out.join(', ') || 'literal'
@@ -150,7 +154,24 @@ export function automationReference(): string {
     '',
     `Every trigger type, step type and validation code of [automations](../guides/automations.md), with their fields. The same metadata is served as JSON by \`GET /v1/projects/:pid/automations/step-types\` and \`…/trigger-types\`, by the MCP tool \`list_automation_step_types\`, and as a JSON Schema 2020-12 at \`GET /v1/projects/:pid/automations/schema.json\`.`,
     '',
-    'In the field lists, **accepts** says what a `with` value may be: `expr` means `{ "expr": "<GROQ-lite>" }` instead of a literal, `secret` means `{ "secret": "NAME" }`, `literal` means the value must be written out.',
+    'In the field lists, **accepts** says what a `with` value may be: `values` means text may hold placeholders such as `"Published: {{ $trigger.document.title }}"` (a value that is one placeholder and nothing else keeps its type: a list stays a list), `expr` means `{ "expr": "<GROQ-lite>" }` instead of a literal, `secret` means `{ "secret": "NAME" }`, `condition` means a condition (below), and `literal` means the value must be written out.',
+    '',
+    '## Conditions',
+    '',
+    'Trigger filters, `content.matches` and `date.relative` conditions, and the conditions of `if`, `filter`, `waitFor` and `content.find` take a condition object, the shape the Studio\'s condition builder writes, or GROQ-lite text. A condition object is a rule or a group:',
+    '',
+    '```json',
+    '{ "all": [',
+    '  { "field": "$trigger.document.category", "op": "==", "value": "news" },',
+    '  { "any": [ { "field": "$trigger.document.stock", "op": "<", "value": 5 }, { "not": { "field": "$trigger.document.tags", "op": "notEmpty" } } ] }',
+    '] }',
+    '```',
+    '',
+    '`field` is an expression (in document conditions, a field of the document itself: `stock`, `seo.description`). `value` may hold placeholders. Text compares without case; references compare by id. The operators:',
+    '',
+    ...AUTOMATION_CONDITION_OPS.map((op) => `- \`${op}\`: ${OP_INFO[op].label}${OP_INFO[op].value === 'none' ? ' (no value)' : OP_INFO[op].value === 'list' ? ' (a list of values)' : OP_INFO[op].value === 'duration' ? ' (a duration such as `P7D`)' : ''}`),
+    '',
+    '`changed` holds when the field differs between `$trigger.before` and the document after a content change.',
     '',
     '## Triggers',
     '',
@@ -163,9 +184,9 @@ export function automationReference(): string {
     '',
     'Fields every step has: `id` (unique, `^[a-zA-Z][a-zA-Z0-9_]{0,63}$`), `type`, `title`, `with`, `next` (a later step id, or null to end the branch), `retry` (`{ attempts: 0–10, backoffSeconds: 1–3600 }`), `timeoutSeconds` (1–600, default 60), `onError` (`stop`, `continue` or `goto:<stepId>`) and `disabled`.',
     '',
-    '| Type | Group | Side effect | Dry run |',
+    '| Type | In the Studio | Side effect | Dry run |',
     '|---|---|---|---|',
-    ...steps.map((s) => `| [\`${s.type}\`](#${s.type.toLowerCase().replace(/[.:/]/g, '')}) | ${s.group} | ${s.sideEffect} | ${s.dryRun} |`),
+    ...steps.map((s) => `| [\`${s.type}\`](#${s.type.toLowerCase().replace(/[.:/]/g, '')}) | ${s.title} | ${s.sideEffect} | ${s.dryRun} |`),
     '',    'Plugins can add their own steps, named `plugin:<plugin>/<step>` (for example `plugin:shopify/create-order`). They exist only in projects where the plugin is enabled, are listed by `list_automation_step_types` and in the canvas palette, and have the same fields as built-in steps; see [Plugin API](plugin-api/routes-and-tools.md#automation-steps).',
     '',
   ]

@@ -54,7 +54,7 @@ export interface StepContext {
 export type StepRun = (ctx: StepContext, input: Record<string, unknown>) => unknown | Promise<unknown>
 /** TES-589: what a skipped (mocked) AI step would cost, shown in dry runs (src/ai/estimate.ts). */
 export type StepEstimate = (ctx: StepContext, input: Record<string, unknown>) => unknown | Promise<unknown>
-interface StepRunner { type: string; run: StepRun; mock?: (input: Record<string, unknown>) => unknown; estimate?: StepEstimate }
+interface StepRunner { type: string; run: StepRun; mock?: (input: Record<string, unknown>, ctx: StepContext) => unknown; estimate?: StepEstimate }
 
 const RUNNERS = new Map<string, StepRunner>()
 

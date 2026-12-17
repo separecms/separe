@@ -12,6 +12,7 @@ import { automationEmail } from '../../email/templates.ts'
 import { reveal, secretsIn, scrubSecrets, assertNoSecrets } from '../expr.ts'
 import { assertSecretHosts } from '../secrets.ts'
 import { defineStepRunner, type StepContext } from './index.ts'
+import { listOf, membersOf } from './people.ts' // TES-857
 
 const MAX_RESPONSE = 256 * 1024
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']
@@ -104,10 +105,9 @@ defineStepRunner('webhook.send', async (ctx, input) => {
 
 defineStepRunner('email.send', async (ctx, input) => {
   assertNoSecrets(input, 'email.send')
-  const to = (Array.isArray(input.to) ? input.to : [input.to]).map((x) => String(x ?? '').trim()).filter(Boolean)
-  if (!to.length || to.length > 20) throw new SepareError(422, 'invalid_input', 'email.send needs 1 to 20 recipients in with.to')
-  const bad = to.filter((x) => !isEmail(x))
-  if (bad.length) throw new SepareError(422, 'invalid_email', `Not an email address: ${bad[0]}`)
+  const to = recipientsOf(ctx, input.to)
+  if (!to.length) throw new SepareError(422, 'no_recipients', 'Nobody to email: the roles have no active members and no address was given', { details: { to: input.to ?? null }, hint: 'Pick roles that have members, members of this project, or email addresses' })
+  if (to.length > MAX_EMAILS) throw new SepareError(422, 'invalid_input', `email.send sends to at most ${MAX_EMAILS} recipients; this step names ${to.length}`, { hint: 'Narrow the roles, or post to a channel instead' })
   const subject = String(input.subject ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200)
   if (!subject) throw new SepareError(422, 'invalid_input', 'email.send needs with.subject')
   const button = isObj(input.button) && typeof input.button.url === 'string' && /^https?:\/\//.test(input.button.url) ? { label: String(input.button.label ?? 'Open').slice(0, 80), url: input.button.url } : undefined
@@ -131,5 +131,20 @@ defineStepRunner('email.send', async (ctx, input) => {
     else { failed++; errors.push({ message: r.error?.message ?? r.status, hint: r.error?.hint }) }
   }
   if (!sent && !queued && failed) throw new SepareError(502, 'email_failed', `The email could not be sent: ${errors[0]?.message ?? 'unknown error'}`, { details: { messages }, hint: errors[0]?.hint ?? 'Check Settings › Email › Delivery (or Server admin › Email when the project inherits); the email log shows each attempt' })
-  return { sent, queued, failed, suppressed, transport, messages }
-}, { mock: (input) => ({ sent: 0, failed: 0, mocked: true, to: input.to ?? null }) })
+  return { sent, queued, failed, suppressed, transport, recipients: to, messages }
+}, { mock: (input, ctx) => { let recipients: string[] = []; try { recipients = recipientsOf(ctx, input.to) } catch { /* shown when it runs */ } return { sent: 0, failed: 0, mocked: true, recipients } } })
+
+const MAX_EMAILS = 50
+/** TES-857: the addresses of `to`: { roles, users, emails } (members by role, members by id or email, addresses), or an address or a list. */
+function recipientsOf(ctx: StepContext, v: unknown): string[] {
+  const out: string[] = []
+  if (isObj(v) && !Array.isArray(v)) {
+    for (const u of membersOf(ctx, v)) out.push(u.email)
+    out.push(...listOf(v.emails))
+  } else out.push(...listOf(v))
+  const seen = new Set<string>()
+  const list = out.filter((x) => { const k = x.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true })
+  const bad = list.filter((x) => !isEmail(x))
+  if (bad.length) throw new SepareError(422, 'invalid_email', `Not an email address: ${bad[0]}`, { hint: 'Check the address, or the value it is read from' })
+  return list
+}

@@ -21,6 +21,7 @@ import { releases } from '../src/releases/service.ts'
 import { listTasks } from '../src/agent/tasks.ts'
 import { listApprovalsOutside } from '../src/agent/approvals.ts' // TES-694
 import { automations } from '../src/automations/service.ts'
+import { DEMO_BIG_QUOTES, DEMO_THANK_SIGNUPS, DEMO_MISSING_DESCRIPTIONS } from '../src/cli/seed/automation-recipes.ts' // TES-857
 import { templates } from '../src/templates/service.ts' // TES-482
 import { translation } from '../src/i18n/translation/index.ts'
 import { firewall } from '../src/firewall/index.ts'
@@ -597,6 +598,35 @@ test('TES-774: an automation from a template with a restored version; a run with
   assert.deepEqual(retried.retryOf, { runId: failed.id, stepId: 'stop' })
   assert.equal(retried.version, 2)
   assert.deepEqual(retried.steps.map((s) => [s.stepId, s.status, !!s.kept]), [['strict', 'succeeded', true], ['stop', 'succeeded', false]])
+})
+
+test('TES-857: the no-code automations: rules, placeholders, Notify people, Post to a channel, Wait, Find documents and comments', () => {
+  if (!moduleEnabled(app, 'automations', pid)) return
+  const autos = automations(app).list(ctx)
+  const review = autos.find((a) => a.id === 'review-before-publishing')!
+  assert.deepEqual((review.draft.steps[1].with as { condition?: unknown }).condition, { all: [{ field: '$steps.review.decision', op: '==', value: 'approved' }] }, 'conditions are rules')
+  const scheduled = autos.find((a) => a.id === DEMO_MISSING_DESCRIPTIONS)!
+  assert.equal(scheduled.enabled, false)
+  assert.deepEqual(scheduled.draft.steps.map((s) => s.type), ['content.find', 'filter', 'forEach', 'comment.add', 'notify'])
+  const dry = automations(app).runs(ctx, { automationId: DEMO_MISSING_DESCRIPTIONS, limit: 5 }).runs.filter((r) => r.dryRun)
+  assert.equal(dry.length, 1, 'a test run of the schedule')
+  const run = automations(app).getRun(ctx, dry[0].id)
+  assert.equal(run.status, 'succeeded', JSON.stringify(run.error))
+  const found = run.steps.find((s) => s.stepId === 'find')!.output as { count: number }
+  assert.ok(found.count > 0, 'some posts have no meta description')
+  if (moduleEnabled(app, 'forms', pid)) {
+    const big = autos.find((a) => a.id === DEMO_BIG_QUOTES)!
+    assert.ok(big.enabled)
+    assert.ok(big.draft.steps.some((s) => s.type === 'notify'))
+    if (moduleEnabled(app, 'notifications', pid)) assert.ok(big.draft.steps.some((s) => s.type === 'channel.post'), 'posts to the seed channel')
+    const test = automations(app).runs(ctx, { automationId: DEMO_BIG_QUOTES, limit: 5 }).runs.find((r) => r.dryRun)!
+    const bigRun = automations(app).getRun(ctx, test.id)
+    assert.equal((bigRun.steps[0].output as { branch?: string }).branch, 'then')
+    assert.equal((bigRun.steps.find((s) => s.stepId === 'notify')!.input as { title?: string }).title, 'Big quote request from Northwind Studio', 'placeholders are filled in')
+    const thanks = autos.find((a) => a.id === DEMO_THANK_SIGNUPS)!
+    assert.ok(thanks.enabled)
+    assert.deepEqual(thanks.draft.steps.map((s) => s.type), ['email.send', 'delay', 'email.send'])
+  }
 })
 
 test('TES-845: a run waits for a hook that reported another page (a missed event, with the filter\'s checks)', () => {

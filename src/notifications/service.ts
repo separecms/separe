@@ -333,6 +333,24 @@ export class NotificationService {
     return { deleted: true, id: c.id, rulesChanged: users.map((r) => ({ id: r.id, name: r.name, channelsLeft: r.channels.length - 1 })) }
   }
 
+  /**
+   * TES-857: an automation's message to one of the project's channels (the Post to a channel step): queued like a rule's
+   * delivery, so the worker sends it with retries. `key` makes a retried step post once.
+   */
+  postFromAutomation(projectId: string, channelId: string, m: { title: string; text?: string | null; url?: string | null; automation: string }, key: string): { deliveryId: string; channel: string } {
+    const o: Owner = { level: 'project', organizationId: null, projectId }
+    if (!moduleEnabled(this.app, 'notifications', projectId)) throw moduleDisabled('notifications')
+    const c = this.channelOf(o, channelId)
+    if (!c.enabled || c.pausedAt) throw new SepareError(409, 'channel_disabled', `The channel “${c.name}” is turned off or paused`, { hint: 'Turn it on in Settings › Notifications › Channels' })
+    const batchKey = `automation:${key}`.slice(0, 300)
+    const had = this.store.byBatchKey(batchKey)
+    if (had) return { deliveryId: had.id, channel: c.id }
+    const place = this.#contextOf(projectId, null, '')
+    const message = { title: m.title.slice(0, 300), text: m.text?.slice(0, 4000) ?? '', url: m.url ?? '', lines: [], more: 0, subtitle: [place.project, m.automation].filter(Boolean).join(' · '), facts: [], thread: null }
+    const id = this.store.insertDelivery({ channelId: c.id, ruleId: null, status: 'pending', batchKey, events: [], eventCount: 0, message, nextAttemptAt: new Date(this.now()).toISOString() })
+    return { deliveryId: id, channel: c.id }
+  }
+
   /** Send a test message to a channel now (one attempt, logged as a test). */
   async testChannel(o: Owner, id: string, actor: Principal, who: string | null) {
     const c = this.channelOf(o, id)

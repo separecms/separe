@@ -10,7 +10,8 @@ import { SepareError } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
 import { parseDuration, addDuration } from '../time.ts'
 import { groqRefs } from '../definition/validate.ts'
-import { assertNoSecrets, tryExplain } from '../expr.ts'
+import { assertNoSecrets, resolveValue, tryExplain } from '../expr.ts'
+import { conditionRules, isConditionObject, textParts, type AutomationCondition } from '../definition/values.ts' // TES-857
 import { defineStepRunner, type StepContext } from './index.ts'
 import { notifyApproval } from '../../email/notices.ts' // TES-530
 
@@ -108,14 +109,19 @@ defineStepRunner('approval', (ctx, input) => {
 
 // ---------------------------------------------------------------- waitFor
 /** The part of the run scope a waitFor filter reads (only the $steps and $vars it names), stored with the wait. */
-function filterScope(ctx: StepContext, filter: string | null): Record<string, unknown> {
+function filterScope(ctx: StepContext, filter: WaitFilter | null): Record<string, unknown> {
   const out: Record<string, unknown> = { trigger: ctx.scope.trigger ?? null, steps: {}, vars: {} }
   if (ctx.scope.item !== undefined) out.item = ctx.scope.item
   if (ctx.scope.index !== undefined) out.index = ctx.scope.index
   if (!filter) return out
-  const r = groqRefs(filter)
-  if ('error' in r) throw new SepareError(422, 'groq_syntax', `waitFor.filter is not valid GROQ: ${r.error}`, { details: { filter } })
-  for (const ref of r.refs) {
+  // TES-857: a condition object reads its fields' expressions and the placeholders left in its values.
+  const texts = typeof filter === 'string' ? [filter] : conditionRules(filter).flatMap(({ rule }) => [rule.field, ...placeholdersIn(rule.value)])
+  const refs = texts.flatMap((text) => {
+    const r = groqRefs(text)
+    if ('error' in r) throw new SepareError(422, 'groq_syntax', `waitFor.filter is not valid GROQ: ${r.error}`, { details: { filter: text } })
+    return r.refs
+  })
+  for (const ref of refs) {
     const name = ref.path[0]
     if (ref.param === 'steps' && name !== undefined && Object.hasOwn(ctx.scope.steps, name)) (out.steps as Record<string, unknown>)[name] = ctx.scope.steps[name]
     if (ref.param === 'vars' && name !== undefined && Object.hasOwn(ctx.scope.vars, name)) (out.vars as Record<string, unknown>)[name] = ctx.scope.vars[name]
@@ -125,13 +131,32 @@ function filterScope(ctx: StepContext, filter: string | null): Record<string, un
   return out
 }
 
+type WaitFilter = string | AutomationCondition
+/** Placeholder expressions in a value (strings, lists, objects). */
+const placeholdersIn = (v: unknown): string[] => typeof v === 'string' ? textParts(v).flatMap((p) => ('expr' in p ? [p.expr] : [])) : Array.isArray(v) ? v.flatMap(placeholdersIn) : isObj(v) ? Object.values(v).flatMap(placeholdersIn) : []
+/**
+ * TES-857: a waitFor condition with its values filled in from this run (they do not change while it waits); a value that
+ * reads $event stays a placeholder and is filled in for each event.
+ */
+function bindValues(ctx: StepContext, c: AutomationCondition): AutomationCondition {
+  const walk = (x: unknown): unknown => {
+    if (!isObj(x)) return x
+    if (Array.isArray(x.all)) return { all: x.all.map(walk) }
+    if (Array.isArray(x.any)) return { any: x.any.map(walk) }
+    if (isObj(x.not)) return { not: walk(x.not) }
+    if (!('value' in x) || placeholdersIn(x.value).some((e) => e.includes('$event'))) return x
+    return { ...x, value: resolveValue(x.value as never, ctx.scope, ctx.expr) }
+  }
+  return walk(c) as AutomationCondition
+}
+
 defineStepRunner('waitFor', (ctx, input) => {
   assertNoSecrets(input, 'waitFor')
   const event = isObj(input.event) ? input.event : null
   if (!event || !(WAIT_EVENTS as readonly string[]).includes(String(event.type))) {
     throw new SepareError(422, 'invalid_input', `waitFor: event.type must be one of ${WAIT_EVENTS.join(', ')}`, { details: { event: input.event ?? null }, hint: '"event": { "type": "content.changed", "types": ["post"] }' })
   }
-  const filter = typeof input.filter === 'string' && input.filter.trim() ? input.filter : null
+  const filter: WaitFilter | null = typeof input.filter === 'string' && input.filter.trim() ? input.filter : isConditionObject(input.filter) ? bindValues(ctx, input.filter) : null
   const onTimeout = input.onTimeout === 'fail' ? 'fail' : 'continue'
   // TES-774: the why of the step: what it waited for, and, for the event it got, the filter's checks.
   const waitedFor = { type: String(event.type), filter, timeout: input.timeout ?? null }

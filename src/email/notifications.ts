@@ -37,6 +37,7 @@ export const NOTIFICATION_KINDS: NotificationKind[] = [
   { id: 'agents.escalated', label: 'Agent questions', description: 'An AI agent asks you, or your role, to decide or answer something', audience: 'everyone' },
   { id: 'agents.goals', label: 'Agent goal reports', description: 'A standing goal of an AI agent found issues', audience: 'everyone' },
   { id: 'automations.failed', label: 'Failed automation runs', description: 'An automation run failed after its retries', audience: 'everyone' },
+  { id: 'automations.message', label: 'Automation messages', description: 'An automation notifies you (a Notify people step)', audience: 'everyone' }, // TES-857
   { id: 'views.matched', label: 'Saved view updates', description: 'A document enters a saved view you follow', audience: 'everyone' },
   { id: 'agents.run', label: 'Agent runs', description: 'An AI agent run you started waits for an approval, failed, or finished with changes or proposals', audience: 'everyone' }, // TES-551 (M2)
   { id: 'tokens.expiring', label: 'Expiring tokens', description: 'A token you created expires in 7 days', audience: 'everyone' },
@@ -60,13 +61,13 @@ const KNOWN = new Set(NOTIFICATION_KINDS.map((k) => k.id))
  * neither does the approval reminder (a day before the deadline: the digest could arrive after it).
  */
 export const DIGEST_KINDS = ['submissions.assigned', 'tasks.approval', 'comments.mention', 'comments.reply', 'content.mention', 'discussions.reply', 'discussions.mention', 'notes.updated',
-  'review.waiting', 'review.requested', 'agents.escalated', 'agents.goals', 'automations.failed', 'views.matched'] as const // TES-771
+  'review.waiting', 'review.requested', 'agents.escalated', 'agents.goals', 'automations.failed', 'automations.message', 'views.matched'] as const // TES-771, TES-857
 const DIGESTIBLE = new Set<string>(DIGEST_KINDS)
 /**
  * TES-833: kinds a person can also get as a direct message from a chat app they linked (the chat module). Off until the
  * person turns one on, except the decisions that wait for them (CHAT_DEFAULT_ON), which are on once they link an account.
  */
-export const CHAT_KINDS = ['review.waiting', 'review.reminder', 'review.requested', 'agents.escalated', 'agents.run', 'agents.goals', 'automations.failed'] as const
+export const CHAT_KINDS = ['review.waiting', 'review.reminder', 'review.requested', 'agents.escalated', 'agents.run', 'agents.goals', 'automations.failed', 'automations.message'] as const
 const CHATTABLE = new Set<string>(CHAT_KINDS)
 export const CHAT_DEFAULT_ON = new Set<string>(['review.waiting', 'review.reminder', 'agents.escalated'])
 /** The hour of the digest when the person chose none (in their time zone). */

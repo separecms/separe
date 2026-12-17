@@ -38,6 +38,7 @@ import './steps/ai.ts'
 import './steps/outbound.ts'
 import './steps/flow.ts'
 import './steps/submissions.ts' // TES-589
+import './steps/people.ts' // TES-857
 
 // ------------------------------------------------------------------ limits (0.17: constants; tests may change them)
 export const limits = {
@@ -473,7 +474,7 @@ export class AutomationEngine {
           }
           // TES-774: a dry run asked to run its AI steps on the model runs them in dry-run mode (their writes stay simulated).
           if (dryStep && meta.dryRun === 'skip' && !(state.ai && AI_IN_DRY_RUNS.has(step.type))) {
-            output = runner.mock ? runner.mock(input) : { mocked: true }
+            output = runner.mock ? runner.mock(input, sctx) : { mocked: true }
             control.mode = 'skipped'
             // TES-589: what the mocked AI step would cost (model price × input size); never fails the dry run.
             if (runner.estimate && output && typeof output === 'object') {
