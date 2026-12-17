@@ -35,6 +35,8 @@ import { ENGINE, PG_URL, POSTGRES_ONLY } from './engines.ts'
 /** Migration name → tables whose rows it changes on purpose (their comparison is skipped when it runs). */
 const REWRITES: Record<string, string[]> = {
   '020_fixed_dashboards.sql': ['dashboard_layouts'], // TES-640: dashboards are fixed, the layouts table is gone
+  // TES-856: the old "Ask me before admin changes" of the demo's Ops assistant connection becomes the preset as it is now
+  '096_removed_agent_tools.sql': ['personal_tokens'],
 }
 
 const ROOT = join(import.meta.dirname, '..')
