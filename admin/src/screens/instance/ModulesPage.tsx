@@ -20,7 +20,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { EmptyState, PageHeader } from '@/components/app/common'
 import { LoadErrors } from '@/components/plugins/LoadErrors'
 import { AuthorLine, PluginIconBox, categoryLabel } from '@/components/plugins/PluginOverview'
-import { DetailBlock, DetailLinks, LearnMore, ModulesPluginsLayout, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleDependants, pluginOffSummary, type CatalogRow, type RowStatus, type CatalogTab } from '@/components/modules/ModulesPlugins'
+import { DetailBlock, DetailLinks, LearnMore, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleDependants, pluginOffSummary, type CatalogRow, type RowStatus, type CatalogTab } from '@/components/modules/ModulesPlugins'
 import { toastError } from '@/lib/toast'
 
 const SERVER = { phrase: 'for this server' }
@@ -128,6 +128,7 @@ function useInstancePlugins(q: ReturnType<typeof usePluginCatalog>) {
         <DetailLinks>
           <Button asChild variant="ghost" size="sm"><Link to={detailsTo} aria-label={`${p.title} details`}>{loaded ? 'Plugin page' : 'Plugin page and install'}</Link></Button>
           <LearnMore docs={p.docs} title={p.title} />
+          {p.firstParty && <SitePage kind="plugin" name={p.name} title={p.title} />}
         </DetailLinks>
       </>,
       data: { plugin: p.name },
