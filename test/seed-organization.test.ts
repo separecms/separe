@@ -20,6 +20,8 @@ import { refreshDemo } from '../src/cli/seed-refresh.ts'
 import { isAssetDoc } from '../src/dataops/core.ts'
 import { resolveAccess } from '../src/auth/permissions.ts'
 import { existsSync } from 'node:fs'
+import { removeBrandImage, setBrandImage, setBrandName, storedBrand } from '../src/branding/brand.ts' // TES-830
+import { DEMO_BRAND } from '../src/cli/seed/brand.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-seed-org-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -178,4 +180,32 @@ test('refresh: a demo person with no account gets one the way the first run make
   assert.equal(await verifyPassword('demo', made.passwordHash!), false, 'cannot sign in')
   assert.equal(app.identity.store.members(pid).find((m) => m.id === made.id)?.role, 'viewer')
   assert.deepEqual(peopleRows([made.id]), people, 'every other row as it was')
+})
+
+test('TES-830: refresh sets the demo brand where it is missing and keeps what was set by hand', async () => {
+  const pid = demoProject().id
+  const owner = app.admin.userByEmail('owner@company.test')!
+  const actor = { kind: 'user' as const, user: owner }
+  const project = () => app.project(pid)
+  const org = () => app.identity.orgs.get(project().organizationId)!
+  // An organization made before the brand existed: no site mark, no organization logo, no brand name. A logo set by hand.
+  removeBrandImage(app, { scope: 'project', project: project() }, 'mark', { actor })
+  removeBrandImage(app, { scope: 'organization', organization: org() }, 'logo', { actor })
+  setBrandName(app, { scope: 'organization', organization: org() }, null)
+  await setBrandImage(app, { scope: 'project', project: project() }, 'logo', DEMO_BRAND.organization.logo, { actor })
+  const handLogo = storedBrand(project().settings.brand).logo
+  assert.ok(handLogo)
+
+  const dry = await refreshDemo(app, { organization: 'Internal demo', dryRun: true })
+  assert.deepEqual(dry.brand, { project: ['mark'], organization: ['logo'], name: true })
+  assert.ok(!storedBrand(project().settings.brand).mark, 'a dry run sets nothing')
+
+  const r = await refreshDemo(app, { organization: 'Internal demo' })
+  assert.deepEqual(r.brand, { project: ['mark'], organization: ['logo'], name: true })
+  assert.ok(storedBrand(project().settings.brand).mark)
+  assert.ok(storedBrand(org().settings.brand).logo)
+  assert.equal(storedBrand(org().settings.brand).name, DEMO_BRAND.organization.name)
+  assert.deepEqual(storedBrand(project().settings.brand).logo, handLogo, 'the logo set by hand stays')
+  // Complete now: the next refresh sets nothing.
+  assert.deepEqual((await refreshDemo(app, { organization: 'Internal demo', dryRun: true })).brand, { project: [], organization: [], name: false })
 })
