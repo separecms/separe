@@ -49,7 +49,8 @@ test('automations: build an approval flow, run it on a document, decide it from 
   await panel.locator('[data-field="with.title"]').locator('input, [data-value-text]').first().fill(taskTitle)
   await panel.locator('[data-field="with.assignees"] [data-role="editor"]').click()
   await expect(panel.locator('[data-field="with.assignees"] [data-role="editor"]')).toHaveAttribute('aria-pressed', 'true')
-  // A question in the decision dialog.
+  // A question in the decision dialog (under More options).
+  await panel.getByTestId('more-options').click()
   await panel.getByTestId('form-add-field').click()
   await panel.locator('[data-form-field="field1"]').getByLabel('Label').fill('Reason')
   await panel.getByTestId('step-done').click()

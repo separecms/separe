@@ -52,8 +52,9 @@ test('automations: values as chips, a rule, validate, test, turn on, trigger by 
   // The trigger: its type in words, and a rule picked from the document's fields.
   let dialog = await openNode(page, '$trigger')
   await expect(dialog.getByTestId('trigger-type')).toContainText('A document changes')
+  // A new rule opens its value list by itself.
   await dialog.getByTestId('add-rule').click()
-  await dialog.getByTestId('rule-field').click()
+  await expect(page.getByTestId('value-picker')).toBeVisible()
   await page.locator('[data-testid="value-picker"] [data-value-expr="$trigger.document.name"]').click()
   await expect(dialog.getByTestId('rule-field')).toContainText('Name')
   await dialog.getByTestId('rule-op').click()
