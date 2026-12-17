@@ -81,7 +81,8 @@ export class ContentService extends ContentCommits {
     // A person's name as this caller may see it (src/content/people.ts: never an email; a token sees public profiles only).
     const ai = provenanceOf({ history: (d, x, n) => this.store.history(d, x, n), userName: (u) => (this.admin.userById(u) ? this.personName?.(ctx, u) ?? 'Member' : null),
       ds: ctx.ds, id: base, draft, published, def: this.schemas.get(ctx.project.id).get(current._type) })
-    return { id: base, status, published, draft, validation: { valid: validation.valid, errors: validation.errors, warnings: validation.warnings }, referencedBy, ...(ai ? { ai } : {}),
+    // TES-858: both versions without private fields for readers without content:private-fields.
+    return { id: base, status, published: published && this.redact(ctx, published), draft: draft && this.redact(ctx, draft), validation: { valid: validation.valid, errors: validation.errors, warnings: validation.warnings }, referencedBy, ...(ai ? { ai } : {}),
       ...(visibility ? { visibility: visibility.visibility, effectiveVisibility: visibility.effectiveVisibility, visibilitySource: visibility.visibilitySource,
         ...(visibility.inheritedFrom !== undefined ? { inheritedFrom: visibility.inheritedFrom } : {}) } : {}) }
   }

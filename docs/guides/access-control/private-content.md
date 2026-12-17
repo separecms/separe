@@ -2,19 +2,20 @@
 updated: 2026-12-17
 ---
 
-# Access control: private types, datasets and documents
+# Access control: private types, datasets, documents and fields
 
-Keep content away from the public: private document types, private datasets and private documents, and what each token and the Studio can see of them.
+Keep content away from the public: private document types, private datasets, private documents and private fields, and what each token and the Studio can see of them.
 
 The concepts, the built-in roles and organization roles are on [Access control](../access-control.md).
 
 ## Private types and datasets
 
-There are three ways to keep content from the public. They combine.
+There are four ways to keep content from the public. They combine.
 
 - **A private dataset** (**Settings › Data › Datasets**): every read needs a token or a session. Use it for staging or a whole private site.
 - **A private type** in a public dataset: its documents never reach anyone without `content:read`, and tokens read them only when granted. Use it for personal data such as form submissions, and for internal records such as a handbook.
 - **A private document**: one document of a type with per-document visibility, such as an internal post among public ones. A private type can share single documents the same way. See [Private documents](#private-documents).
+- **A private field**: some fields of a public type, such as the budget of a project whose case study is on the website. See [Private fields](#private-fields).
 
 ### Private types
 
@@ -323,6 +324,79 @@ What to do:
    Leave out `dryRun` to retry. Agents call the same route with `call_api`. A retry by hand is recorded in the activity log (`visibility.files_retried`).
 
 Reference: [HTTP API: file moves](../../reference/http-api/operations.md#file-moves).
+
+### Private fields
+
+One document type can hold public and private data. The website gets the public fields. People and agents allowed to read private fields get all of them.
+
+**1. Mark the fields.** Put them in a private tab, or mark a field or a fieldset:
+
+```ts
+defineType({
+  name: 'project',
+  type: 'document',
+  groups: [
+    { name: 'caseStudy', title: 'Case study', default: true },
+    { name: 'internal', title: 'Internal', visibility: 'private' },
+  ],
+  fields: [
+    defineField({ name: 'title', type: 'string', group: 'caseStudy' }),
+    defineField({ name: 'summary', type: 'text', group: 'caseStudy' }),
+    defineField({ name: 'budget', type: 'number', group: 'internal' }),
+    defineField({ name: 'internalNotes', type: 'text', group: ['caseStudy', 'internal'] }),
+  ],
+})
+```
+
+In the Studio: **Schema › the type › Settings › Tabs**, switch **Private** on for a tab or a fieldset. For one field, open it and switch on **Who reads it › Private field**. Deploy the schema.
+
+**2. Check who reads them.** The permission is `content:private-fields`:
+
+- **Have it:** owner, admin, developer, editor and contributor. Agents with one of these roles.
+- **Do not have it:** viewer, anonymous visitors, and tokens with `content:read` alone, such as the website's read token.
+
+To give it to a token or a custom role, add `content:private-fields` to its permissions. Never give it to a website token.
+
+**3. Read as the website.** The private fields are absent. A projection that names one gets `null`:
+
+```bash
+curl "$SEPARE_URL/p/$PROJECT/v1/data/query/production" \
+  -H "Authorization: Bearer $READ_TOKEN" \
+  --data-urlencode 'query=*[_type == "project"][0]{title, budget}'
+# → "result": { "title": "Calibration lab for Harbour Works", "budget": null }
+```
+
+The same query with an editor's token returns the budget.
+
+**What readers without the permission never learn.** The field does not exist for them anywhere:
+
+- Documents, queries and `GET /data/doc`, on every perspective (drafts and releases too).
+- Filters and ordering: `*[budget > 1000]` matches nothing, `order(budget)` sorts by nothing.
+- `->`, `...`, `select()` and `coalesce()`.
+- Search: private fields are not indexed for anyone. Search only finds a document by its public fields.
+- History, revisions and diffs; validation messages leave out the value.
+- Webhooks without **Include private documents**, and plugins' `onPublish` hooks without `includePrivate`.
+- Exports by non-admins, `llms.txt` and `schema.json` for anonymous readers.
+- Live events: the names of changed private fields are left out.
+
+**Writes.** A writer without the permission edits the public fields. Leave the private fields out: their stored values are kept. Sending another value, or unsetting one, is refused:
+
+```json
+{ "error": { "code": "private_field_forbidden",
+  "message": "Writing the private field \"budget\" of \"project\" needs the permission content:private-fields",
+  "details": { "type": "project", "fields": ["budget"], "required": "content:private-fields" },
+  "hint": "Leave the private fields out (their stored values are kept), or write with a role or token that has content:private-fields (…)" } }
+```
+
+A new document may bring private values, such as a website form that fills them.
+
+**In the Studio.** A crossed-out eye and **Private** mark private tabs, fieldsets and fields. Point at it: "Not on the website; only people and tokens allowed to read private fields". People without the permission see **Hidden** instead of the value, in the editor and in lists.
+
+**Agents.** `get_schema` marks private fields with `[private]`. `get_document`, `query` and `search_documents` follow the agent's role like any other read.
+
+**In the demo:** the client projects (`project`, **Content › Client projects**) show a case study on the website (`/work`) and keep the budget, the client contact and internal notes in the private **Internal** tab. Sign in as a viewer (`ines@example.com`) to see **Hidden**.
+
+Reference: [Private fields](../../reference/schema/fields.md#private-fields) and [Permissions](../../reference/permissions.md#private-fields).
 
 ### Templates
 

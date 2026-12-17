@@ -16,6 +16,7 @@ import { correctionsField } from './corrections.ts' // TES-567
 import { editorOptions } from '../editor/expand.ts' // 0.54 (TES-443)
 import { primaryFields } from './primary.ts' // 0.44 (TES-424)
 import { bylineField } from './byline.ts' // TES-569
+import { isPrivateField, privateFieldNames } from './private-fields.ts' // TES-858
 
 const rules = (f: FieldDef | MemberDef): Rule[] => {
   const v = f.validation
@@ -177,6 +178,9 @@ export function schemaDigest(schema: SchemaIndex, ctx: DigestContext, budget = 4
   if (pb) rulesText.push(pb)
   const shapes = valueShapes(schema.def, budget > 4000) // WS-L (llms.txt also gets the GROQ notes)
   if (shapes.length) rulesText.push('Field values (loose input is normalized on write):', ...shapes)
+  if (schema.expanded.types.some((t) => t.type === 'document' && privateFieldNames(t).length)) { // TES-858
+    rulesText.push('[private] fields are private: only people and tokens with content:private-fields read and write them; websites, viewers and anonymous readers never get them (a query treats them as absent). Without the permission, leave them out of writes: their stored values are kept (403 private_field_forbidden on a change).')
+  }
   if (schema.def.types.some((t) => /"(hidden|required)":\{/.test(JSON.stringify(t.fields ?? [])))) rulesText.push('[hidden if …] fields are hidden and not validated while the condition holds (their values are kept); [*if …] means required while it holds.')
   rulesText.push(...i18nRules(schema, ctx)) // WS-C
   if (ctx.routing) rulesText.push(...ctx.routing) // WS-K
@@ -240,7 +244,7 @@ function shortTypeLines(types: TypeDef[], counts: Record<string, number> | undef
   const docs = types.filter((t) => t.type === 'document').map((t) => {
     const flags = `${t.taxonomy ? ' (taxonomy)' : ''}${t.singleton ? ' (singleton)' : ''}${t.tree ? ' [tree]' : ''}${t.i18n === 'document' ? ' [doc-i18n]' : ''}${t.form?.enabled ? ' (form)' : t.visibility === 'private' ? ' (private)' : ''}`
     const n = counts?.[t.name]
-    return `- ${t.name}${flags}${n !== undefined ? ` [${n} ${t.taxonomy ? 'terms' : 'docs'}]` : ''}: ${t.fields.map(field).join(', ')}`
+    return `- ${t.name}${flags}${n !== undefined ? ` [${n} ${t.taxonomy ? 'terms' : 'docs'}]` : ''}: ${t.fields.map((f) => field(f) + (isPrivateField(t, f) ? '[private]' : '')).join(', ')}`
   })
   const objects = types.filter((t) => t.type === 'object')
   if (!objects.length) return docs
@@ -277,7 +281,8 @@ function typeLine(t: TypeDef, count?: number, statuses?: { value: string }[], co
   const privacy = `${t.perDocumentVisibility === true ? ` (per-document visibility: _visibility public|private, default ${t.visibility === 'private' ? 'private' : 'public'}${t.tree ? '; pages without their own inherit from their parent pages' : ''})` : t.visibility === 'private' ? ' (private: never public)' : ''}${t.form?.enabled ? ` (form; _submission.status ∈ ${(statuses ?? [{ value: 'new' }, { value: 'in_progress' }, { value: 'resolved' }, { value: 'spam' }]).map((s) => s.value).join('|')})` : ''}`
   const label = `${t.name}${t.title ? ` "${t.title}"` : ''}${t.type === 'object' ? ' (object type)' : ''}${singleton}${flags}${privacy}${count !== undefined ? ` [${count} docs]` : ''}`
   const desc = t.description ? ` ${t.description.slice(0, 160)}` : ''
-  return `- ${label}:${desc} | ${t.fields.map(describeField).join(' · ')}`
+  // TES-858: private fields are marked: only callers with content:private-fields read and write them.
+  return `- ${label}:${desc} | ${t.fields.map((f) => describeField(f) + (t.type === 'document' && isPrivateField(t, f) ? ' [private]' : '')).join(' · ')}`
 }
 
 /** 0.54 (TES-443, TES-449): what document-mode types show where. */

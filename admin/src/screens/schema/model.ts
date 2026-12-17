@@ -9,27 +9,28 @@
 //     the chips of the header.
 // Only import-free relative imports: the shapes below are the parts of lib/types.ts (TypeDef, FieldDef, MemberDef) this
 // file reads, so node loads it without the Studio's aliases.
+import { fieldGroups, inGroup } from '../../../../src/schema/groups.ts' // TES-859 (Node runs this file in test/schema-screen.test.ts)
 import { treeRows, typeTree, type Structure, type TypeTreeNode } from '../../components/structure/typeTree.ts'
 import { sentenceCase } from '../../lib/labels.ts'
 
 interface Rule { required?: unknown; min?: number | string; max?: number | string; length?: number; regex?: string; regexName?: string; integer?: boolean; unique?: boolean; level?: 'error' | 'warning' }
 /** A field or an array member (lib/types.ts FieldDef / MemberDef). */
 export interface FieldDef {
-  name?: string; type: string; title?: string; description?: string; group?: string; fieldset?: string
+  name?: string; type: string; title?: string; description?: string; group?: string | string[]; fieldset?: string; visibility?: string
   options?: Record<string, any>; validation?: unknown; fields?: NamedField[]; of?: FieldDef[]; to?: { type: string }[]; taxonomy?: string
   localized?: boolean; hidden?: unknown; readOnly?: unknown; deprecated?: unknown
 }
 type MemberDef = FieldDef
 /** A field of a type or an object (always named). */
 export type NamedField = FieldDef & { name: string }
-export interface Fieldset { name: string; title?: string; collapsed?: boolean }
+export interface Fieldset { name: string; title?: string; collapsed?: boolean; visibility?: string }
 /** A schema type (lib/types.ts TypeDef). */
 export interface TypeDef {
   name: string; type: 'document' | 'object'; title?: string; description?: string; icon?: string; fields: NamedField[]; plugin?: string
   taxonomy?: { hierarchical?: boolean; maxDepth?: number }; tree?: { maxDepth?: number }; editor?: { mode?: string; icon?: boolean; cover?: boolean }; singleton?: boolean | 'perSite'
   form?: { enabled?: boolean }; i18n?: 'field' | 'document'; siteScoped?: boolean; visibility?: string; perDocumentVisibility?: boolean
   featuredImage?: boolean | string | { field?: string }; options?: { dates?: { published?: string; updated?: string; planned?: string }; schedule?: boolean; comments?: boolean | { discussion?: boolean }; [key: string]: unknown }
-  groups?: { name: string; title: string; default?: boolean }[]; fieldsets?: Fieldset[]
+  groups?: { name: string; title: string; default?: boolean; visibility?: string }[]; fieldsets?: Fieldset[]
 }
 export interface SchemaDef { types: TypeDef[] }
 
@@ -217,7 +218,7 @@ export const fieldNode = (f: AnyField, schema: SchemaDef | undefined, key: strin
 
 /** Rows the editor groups: a fieldset holds its fields; groups (tabs in the editor) become sections. */
 export type LayoutItem = { kind: 'field'; field: NamedField } | { kind: 'fieldset'; fieldset: Fieldset; fields: NamedField[] }
-export interface LayoutSection { group?: { name: string; title: string; default?: boolean }; items: LayoutItem[] }
+export interface LayoutSection { group?: { name: string; title: string; default?: boolean; visibility?: string }; items: LayoutItem[] }
 
 export function fieldLayout(type: Pick<TypeDef, 'fields' | 'fieldsets' | 'groups'>, fields: readonly NamedField[] = type.fields): LayoutSection[] {
   const sets = new Map((type.fieldsets ?? []).map((f) => [f.name, f]))
@@ -236,10 +237,11 @@ export function fieldLayout(type: Pick<TypeDef, 'fields' | 'fieldsets' | 'groups
   const groups = type.groups ?? []
   if (!groups.length) return [{ items: items(fields) }]
   const names = new Set(groups.map((g) => g.name))
-  const ungrouped = fields.filter((f) => !f.group || !names.has(f.group))
+  // TES-859: a field in several groups shows in each of them.
+  const ungrouped = fields.filter((f) => !fieldGroups(f).some((g) => names.has(g)))
   const sections: LayoutSection[] = ungrouped.length ? [{ items: items(ungrouped) }] : []
   for (const g of groups) {
-    const own = fields.filter((f) => f.group === g.name)
+    const own = fields.filter((f) => inGroup(f, g.name))
     if (own.length) sections.push({ group: g, items: items(own) })
   }
   return sections

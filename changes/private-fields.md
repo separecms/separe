@@ -1,0 +1,16 @@
+Summary:
+- Private fields: one document type can hold public and private data. Mark a field, a tab or a fieldset `visibility: "private"`; only people and tokens with the new permission `content:private-fields` read and write it, and websites, viewers and anonymous readers never get it, on any path.
+
+### Added
+- **Private fields** ([Private fields](docs/guides/access-control/private-content.md#private-fields)). `visibility: "private"` on a top-level field of a document type, on a group (tab) or on a fieldset. A field in a private group or fieldset is private and cannot be made public (`private_field_group`). Fields of object types, nested fields, slugs and computed fields cannot be private (`private_field_place`).
+- **The permission `content:private-fields`.** Owner, admin, developer, editor and contributor have it; viewer does not. Tokens with a role get their role's answer; a custom permission list or a custom role has it only when it names it. A website's read token (`content:read`) never has it.
+- **`403 private_field_forbidden`** for a write that changes or removes a private value without the permission, with `details.fields` and a hint. Values the write leaves out are kept, so a contributor without the permission edits the public fields as before. A new document may bring private values (forms, imports).
+- **Studio:** a crossed-out eye and **Private** on private tabs, fieldsets and fields in the editor, the type builder and the Schema screen, with the tooltip "Not on the website; only people and tokens allowed to read private fields". People without the permission see **Hidden** instead of the value, in the editor and in lists. The type builder has a **Private** switch per tab and fieldset, and **Who reads it › Private field** per field.
+- **Agents:** `get_schema` and the MCP instructions mark private fields `[private]`, with a rule line on how to write around them. `upsert_type` takes `visibility` on fields, groups and fieldsets.
+- **Schema changes** `field_made_private` and `field_made_public` in dry runs and history (not breaking).
+- **Typegen and JSON Schema:** private fields are optional, with a doc comment; JSON Schema marks them `"x-separe-private": true`.
+- **Demo:** **Content › Client projects** (type `project`): a public case study and a private **Internal** tab with the budget, the project's health, the client contact and internal notes. The Next.js example's `/work` page lists the case studies.
+
+### Security
+- Readers without `content:private-fields` never get a private value: documents, `GET /data/doc`, GROQ (projections, `*`, `...`, filters, `order()`, `->`, `select()`, `coalesce()`), every perspective (drafts, releases), search (private fields are never indexed), history and revision diffs, validation messages, the Trash, live events (the changed field names), exports by non-admins, form submission lists, `llms.txt` and the public `schema.json`, MCP `get_document`, `query` and `search_documents`. The query cache keeps the audiences apart.
+- Webhooks without `includePrivate` and plugins' `onPublish` hooks without `includePrivate` get documents without private fields. Preview links read without the permission, so the people a link is shared with never see private fields.

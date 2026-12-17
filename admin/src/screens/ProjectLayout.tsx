@@ -169,7 +169,7 @@ export function ProjectLayout() {
 }
 
 /** 0.18: the permissions that only read, kept while the organization is suspended ('admin' implies them). */
-const READ_PERMISSIONS = ['content:read', 'analytics:read', 'activity:read', 'email:read', 'automations:read']
+const READ_PERMISSIONS = ['content:read', 'content:private-fields', 'analytics:read', 'activity:read', 'email:read', 'automations:read'] // TES-858: private fields stay readable
 function readOnlyPermissions(perms: string[]) {
   return perms.includes('admin') ? READ_PERMISSIONS : perms.filter((x) => READ_PERMISSIONS.includes(x))
 }

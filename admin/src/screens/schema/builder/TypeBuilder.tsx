@@ -18,7 +18,7 @@ import { toast } from 'sonner'
 import {
   acceptProposed, addField, addSection, allFields, applyRename, asDraftField, changeCount, contextOf, discardProposed, draftIssues, duplicateField, fieldsOf, findField, historyOf, historyPush, historyRedo,
   historyUndo, markSaved, mergeTypes, moveFieldTo, newField, openDraft, openDraftOver, paletteFor, proposedCount, removeField, removeSection, renamePath, replaceField, stableStringify, toTypeDef, uniqueName, updateField,
-  updateSection, updateType, type Draft, type History, type Json, type PaletteItem,
+  updateSection, updateType, movedGroups, primaryTab, type Draft, type History, type Json, type PaletteItem,
 } from '@separecms/type-editor'
 import { typeToCode } from '@separecms/schema-builder'
 import { useProject } from '@/lib/project'
@@ -194,7 +194,10 @@ export function TypeBuilder({ type, initial, initialProposal, onClose, onSaved, 
     duplicate: (key) => apply(duplicateField(draft, key)),
     moveTo: (key, o, index, place) => {
       const moved = moveFieldTo(draft, key, o, index)
-      apply(markSaved(place && o === null ? updateField(moved, key, { group: place.group, fieldset: place.fieldset }) : moved, base.type ?? undefined))
+      // TES-859: the tab it left is replaced by the new one; its other tabs stay.
+      const node = findField(draft, key)?.node
+      const from = node && !findField(draft, key)?.owner ? primaryTab(draft.def, node) : undefined
+      apply(markSaved(place && o === null ? updateField(moved, key, { group: movedGroups(node ?? {}, from, place.group), fieldset: place.fieldset }) : moved, base.type ?? undefined))
     },
     remove: (key) => {
       const f = findField(draft, key)

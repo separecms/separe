@@ -62,15 +62,17 @@ export interface ConditionRule { field: string; op: ConditionOp; value?: unknown
 export type Condition = ConditionRule | { all: Condition[] } | { any: Condition[] } | { not: Condition }
 /** `hidden`, `readOnly` and `validation.required`: `true` (always) or a condition (while it holds), as in Sanity. */
 export type ConditionalFlag = boolean | Condition
-export interface Fieldset { name: string; title: string; description?: string; collapsible?: boolean; collapsed?: boolean; columns?: number }
+export interface Fieldset { name: string; title: string; description?: string; collapsible?: boolean; collapsed?: boolean; columns?: number
+  /** Fieldsets of document types: "private" makes every field in it private (see FieldBase.visibility). */
+  visibility?: 'public' | 'private' }
 
 /** Keys every field may set. */
 export interface FieldBase {
   name: string
   title?: string
   description?: string
-  /** Tab (type `groups`). */
-  group?: string
+  /** Tab (type `groups`), or a list of tabs: the field shows on each of them, with one value. */
+  group?: string | string[]
   /** `true`: never shown in the Studio (still validated). A condition: hidden, and not validated, while it holds. */
   hidden?: ConditionalFlag
   /** `true`, or a condition: read-only in the Studio while it holds. */
@@ -88,6 +90,11 @@ export interface FieldBase {
    * profile is public; "members" (default): people signed in to the Studio; "private": the person and administrators.
    */
   audience?: 'public' | 'members' | 'private'
+  /**
+   * Top-level fields of document types: "private" keeps the value from anonymous readers, websites and tokens without
+   * the permission `content:private-fields`. A field in a private group or fieldset is private too. Default "public".
+   */
+  visibility?: 'public' | 'private'
 }
 
 /** TES-247: what translation does with a field (default: `translate` for text-like fields, `copy` for the rest). */
@@ -217,7 +224,7 @@ export interface FieldDef extends Omit<FieldBase, 'validation' | 'width'> {
   width?: FieldWidth | (string & {})
   title?: string
   description?: string
-  group?: string
+  group?: string | string[]
   hidden?: ConditionalFlag
   readOnly?: ConditionalFlag
   deprecated?: { reason: string }
@@ -321,7 +328,7 @@ export interface TypeDef {
    * reaches every type that includes it. An entry is the group's name, or `{ type, group?, fieldset? }` to put its
    * fields in a tab or fieldset of this type (docs/reference/schema/types.md#include).
    */
-  include?: (string | { type: string; group?: string; fieldset?: string })[]
+  include?: (string | { type: string; group?: string | string[]; fieldset?: string })[]
   /**
    * 0.54, document types: Notion-style pages. `mode: 'document'` shows a cover, an emoji icon, a large title, the
    * properties at the top and the body full width (`'form'`, the default, keeps the normal editor). `title` names a
@@ -380,7 +387,8 @@ export interface TypeDef {
     [key: string]: unknown
   }
   icon?: string
-  groups?: { name: string; title: string; default?: boolean }[]
+  /** Editor tabs. `visibility: "private"`: every field in the tab is private (document types). */
+  groups?: { name: string; title: string; default?: boolean; visibility?: 'public' | 'private' }[]
   /** WS-L: collapsible fieldsets (fields join one with `fieldset`). */
   fieldsets?: Fieldset[]
   fields: FieldDef[]

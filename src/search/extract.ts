@@ -21,6 +21,7 @@ import { isSystemType } from '../auth/permissions.ts'
 import { isDocI18n, isPerSite, isSiteScoped, siteOfPerSiteId } from '../schema/i18n.ts'
 import { privacyOf, isPrivateDoc, inheritsVisibility } from '../content/visibility.ts'
 import { isTemplate } from '../content/templates.ts' // TES-482 (N1)
+import { privateFieldNames } from '../schema/private-fields.ts' // TES-858
 import { documentTitle, titleField } from '../schema/title.ts'
 import { isObj } from '../lib/json.ts'
 import { searchOption } from './option.ts'
@@ -241,12 +242,14 @@ export function extractRows(cx: ExtractContext, doc: Doc): IndexRow[] | null {
   }
   const w: Walk = { schema: cx.schema, langs, docLevel, emit, terms: new Set() }
   const title = titleField(t)
-  for (const f of t.fields) walkValue(w, f, doc[f.name], f.name, searchOptionWeight(f, defaultWeight(f.type, true, f.name === title)), null, 0)
+  // TES-858: private fields are not indexed: the index serves every reader, so public search never matches them.
+  const hidden = new Set(privateFieldNames(t))
+  for (const f of t.fields) if (!hidden.has(f.name)) walkValue(w, f, doc[f.name], f.name, searchOptionWeight(f, defaultWeight(f.type, true, f.name === title)), null, 0)
   const rowLangs = docLevel
     ? [typeof doc._lang === 'string' && langs.has(doc._lang) ? doc._lang : cx.defaultLanguage]
     : [...new Set([cx.defaultLanguage, ...[...perLang.keys()].filter((l) => perLang.get(l)!.length)])]
   return rowLangs.map((lang) => ({
-    ...facts, lang, title: clean(documentTitle(t, doc, lang).slice(0, 500)), updatedAt: String(doc._updatedAt ?? ''), rev: String(doc._rev ?? ''),
+    ...facts, lang, title: title && hidden.has(title) ? '' : clean(documentTitle(t, doc, lang).slice(0, 500)), updatedAt: String(doc._updatedAt ?? ''), rev: String(doc._rev ?? ''),
     fields: merge([...shared, ...(perLang.get(lang) ?? [])]),
   }))
 }
@@ -317,7 +320,7 @@ function fieldPlan(schema: SchemaIndex, f: FieldDef | MemberDef, depth: number, 
 export function indexSignature(cx: ExtractContext, engine: string): string {
   const memo = new Map<string, unknown>()
   const types = indexedTypes(cx.schema).map((t) => [t.name, isDocI18n(t), isSiteScoped(t), isPerSite(t), t.visibility ?? null, !!t.perDocumentVisibility, inheritsVisibility(t),
-    titleField(t) ?? null, t.fields.filter((f) => f.taxonomy).map((f) => f.name), t.fields.map((f) => fieldPlan(cx.schema, f, 0, memo)).filter((x) => x !== null)])
+    titleField(t) ?? null, t.fields.filter((f) => f.taxonomy).map((f) => f.name), t.fields.map((f) => fieldPlan(cx.schema, f, 0, memo)).filter((x) => x !== null), privateFieldNames(t)]) // TES-858
   const data = JSON.stringify([EXTRACTOR_VERSION, engine, cx.languages, cx.defaultLanguage, types])
   return createHash('sha256').update(data).digest('hex').slice(0, 32)
 }

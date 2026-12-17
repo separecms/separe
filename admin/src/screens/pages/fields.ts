@@ -8,6 +8,7 @@ import { fieldsOf, opsFor, sortable as builderSortable } from '@/screens/query/b
 import type { DocumentView, FieldDef, SchemaDef, TypeDef, ViewCondition } from '@/lib/types'
 import { fieldTitle, kindOf } from '@/lib/schema'
 import { opt } from '@/lib/fieldtypes'
+import { isPrivateField } from '@separecms/groups' // TES-858
 // TES-527: the light modules, not the barrel: the desk's list needs these without the property editors
 import { pageLayout, propertyKind } from '@/fields/properties/model'
 import { propertyIcon } from '@/fields/properties/icons'
@@ -32,6 +33,8 @@ export interface ViewField {
   column: boolean
   sortable: boolean
   groupable: boolean
+  /** TES-858: a private field (readers without content:private-fields never get its values). */
+  private?: true
   /** Its cells can be edited in place. */
   editable: boolean
 }
@@ -105,6 +108,8 @@ export function viewFields(t: TypeDef, schema: SchemaDef, ctx: BuilderContext): 
   out.push({ id: sid, label: 'Status', icon: CircleDot, builder: { path: sid, label: 'Status', kind: 'string', list: STATUS_LIST, top: true, system: true }, ops: ['==', '!='], status: true, column: true, sortable: false, groupable: false, editable: false })
   out.push({ id: '_updatedAt', label: 'Last edited', icon: Clock, builder: { path: '_updatedAt', label: 'Last edited', kind: 'datetime', top: true, system: true }, ops: withWithin(opsFor({ kind: 'datetime' }), 'datetime'), column: true, sortable: true, groupable: false, editable: false })
   out.push({ id: '_createdAt', label: 'Created', icon: CalendarPlus, builder: { path: '_createdAt', label: 'Created', kind: 'datetime', top: true, system: true }, ops: withWithin(opsFor({ kind: 'datetime' }), 'datetime'), column: true, sortable: true, groupable: false, editable: false })
+  // TES-858: private fields are marked; a reader without content:private-fields sees "Hidden" in their cells.
+  if (t.type === 'document') for (const v of out) if (v.field && isPrivateField(t, v.field)) v.private = true
   return out
 }
 

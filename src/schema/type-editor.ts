@@ -19,6 +19,9 @@ import { correctionsOption, featuredImageField } from './type-options.ts' // TES
 /** TES-750: JSON with sorted keys, the server's own (the type builder compares a draft with the saved type by it). */
 export { stableStringify } from '../lib/json.ts'
 import { diffType } from './diff-type.ts' // TES-758: Studio-safe, the save review's own rules
+import { fieldGroups, inGroup, isPrivateField } from './groups.ts' // TES-858, TES-859: Studio-safe
+
+export { fieldGroups, inGroup, isPrivateField }
 
 export { camelName, titleFromName }
 
@@ -47,8 +50,8 @@ export interface DraftType extends Json {
   type: 'document' | 'object'
   title?: string
   fields: DraftField[]
-  groups?: { name: string; title: string; default?: boolean }[]
-  fieldsets?: { name: string; title: string; collapsible?: boolean; collapsed?: boolean }[]
+  groups?: { name: string; title: string; default?: boolean; visibility?: 'public' | 'private' }[]
+  fieldsets?: { name: string; title: string; collapsible?: boolean; collapsed?: boolean; visibility?: 'public' | 'private' }[]
 }
 
 export interface Draft {
@@ -558,7 +561,6 @@ export function updateType(d: Draft, patch: Json): Draft {
 }
 
 export type Section = 'groups' | 'fieldsets'
-const SECTION_KEY: Record<Section, 'group' | 'fieldset'> = { groups: 'group', fieldsets: 'fieldset' }
 
 /** Add a tab (group) or a fieldset to the type. */
 export function addSection(d: Draft, kind: Section, title: string): Draft {
@@ -578,8 +580,42 @@ export function updateSection(d: Draft, kind: Section, name: string, patch: Json
 export function removeSection(d: Draft, kind: Section, name: string): Draft {
   return change(d, (next) => {
     next.def[kind] = ((next.def[kind] ?? []) as { name: string }[]).filter((x) => x.name !== name) as never
-    for (const f of next.def.fields) if (f[SECTION_KEY[kind]] === name) delete f[SECTION_KEY[kind]]
+    for (const f of next.def.fields) {
+      if (kind === 'groups') { if (inGroup(f, name)) setGroups(f, fieldGroups(f).filter((g) => g !== name)) } // TES-859: its other tabs stay
+      else if (f.fieldset === name) delete f.fieldset
+    }
   })
+}
+
+/** TES-859: `group` for a list of tab names: none, one name, or the list. */
+export const groupValue = (names: readonly string[]): string | string[] | undefined => {
+  const list = [...new Set(names.filter(Boolean))]
+  return list.length > 1 ? list : list[0]
+}
+const setGroups = (f: Json, names: readonly string[]) => { const v = groupValue(names); if (v === undefined) delete f.group; else f.group = v }
+
+/**
+ * TES-859: a field's `group` after it is moved from tab `from` to tab `to` (dragged, or moved with the keyboard): the
+ * tab it left is replaced by the new one and its other tabs stay. To no tab (`to` undefined): no tab at all (shown on
+ * All fields only).
+ */
+export function movedGroups(f: Json, from: string | undefined, to: string | undefined): string | string[] | undefined {
+  if (!to) return undefined
+  const list = fieldGroups(f)
+  const i = from ? list.indexOf(from) : -1
+  return groupValue(i >= 0 ? list.map((g, n) => (n === i ? to : g)) : [to, ...list])
+}
+
+/** TES-859: the tab a top-level field is listed under in the builder: the first of its tabs that the type declares. */
+export const primaryTab = (t: Pick<DraftType, 'groups'>, f: Json | undefined): string | undefined => fieldGroups(f).find((g) => (t.groups ?? []).some((x) => x.name === g))
+
+/** TES-858: why a top-level field is private, in words (its own setting, a private tab or fieldset), or null. */
+export function privateReason(t: Pick<DraftType, 'groups' | 'fieldsets'>, f: Json): string | null {
+  const tab = (t.groups ?? []).find((g) => g.visibility === 'private' && inGroup(f, g.name))
+  if (tab) return `Its tab "${tab.title || tab.name}" is private`
+  const set = (t.fieldsets ?? []).find((s) => s.visibility === 'private' && f.fieldset === s.name)
+  if (set) return `Its fieldset "${set.title || set.name}" is private`
+  return f.visibility === 'private' ? 'Private' : null
 }
 
 // ------------------------------------------------------------------------------------------------ rules in plain words
@@ -714,7 +750,11 @@ export function draftIssues(d: Draft, ctx: BuilderContext, opts: { existingTypes
       if (cond && !cond.field.startsWith('/') && !cond.field.startsWith('^') && !names.has(cond.field.split('.')[0])) say(`${label} is hidden depending on "${cond.field}", which is not a field here`)
       if (cond && cond.field === name) say(`${label} cannot depend on itself`)
       if (top) {
-        if (typeof f.group === 'string' && !((t.groups ?? []) as { name: string }[]).some((g) => g.name === f.group)) say(`${label} is in the tab "${f.group}", which does not exist`)
+        for (const g of fieldGroups(f)) if (!((t.groups ?? []) as { name: string }[]).some((x) => x.name === g)) say(`${label} is in the tab "${g}", which does not exist`) // TES-859: every tab it is on
+        // TES-858: a field cannot be more public than its tab or fieldset.
+        if (f.visibility === 'public' && t.type === 'document' && privateReason(t as DraftType, { ...f, visibility: undefined })) say(`${label} is public, but ${privateReason(t as DraftType, { ...f, visibility: undefined })!.toLowerCase()}: remove its own setting`)
+        if (f.visibility === 'private' && t.type !== 'document') say(`${label}: only fields of document types can be private`)
+        if (f.visibility === 'private' && f.type === 'slug') say(`${label}: a slug cannot be private (URLs are public)`)
         if (typeof f.fieldset === 'string' && !((t.fieldsets ?? []) as { name: string }[]).some((g) => g.name === f.fieldset)) say(`${label} is in the fieldset "${f.fieldset}", which does not exist`)
       }
       if (f.type === 'object' && Array.isArray(f.fields)) { if (!f.fields.length) say(`${label} is a group without fields. Add one, or remove the group`); checkList(f.fields, at, false) }
@@ -789,7 +829,7 @@ function optionIssues(d: Draft, ctx: BuilderContext, included: { name: string; f
   for (const e of includesOf(t)) {
     const fields = ctx.groupFields?.[e.type]
     if (!fields) { say('include', `The included group "${e.type}" is not a reusable group of this schema`); continue }
-    if (e.group && !((d.def.groups ?? []) as { name: string }[]).some((g) => g.name === e.group)) say('include', `The fields of ${e.type} go to the tab "${e.group}", which does not exist`)
+    for (const g of fieldGroups(e)) if (!((d.def.groups ?? []) as { name: string }[]).some((x) => x.name === g)) say('include', `The fields of ${e.type} go to the tab "${g}", which does not exist`)
     if (e.fieldset && !((d.def.fieldsets ?? []) as { name: string }[]).some((g) => g.name === e.fieldset)) say('include', `The fields of ${e.type} go to the fieldset "${e.fieldset}", which does not exist`)
     for (const f of fields) {
       if (own.has(f.name)) say('include', `The included group ${e.type} brings a field named "${f.name}", which this type already has. Rename one of them`)
@@ -1168,15 +1208,15 @@ export function kindPatch(t: Json, to: TypeKind): Json {
   }
 }
 
-export interface IncludeDraft { type: string; group?: string; fieldset?: string }
+export interface IncludeDraft { type: string; group?: string | string[]; fieldset?: string }
 
 /** The reusable groups a type includes (`include`): their fields are the type's own, shared with every type that includes them. */
 export function includesOf(t: Json): IncludeDraft[] {
   return (Array.isArray(t.include) ? t.include : []).flatMap((e): IncludeDraft[] => (typeof e === 'string' && e ? [{ type: e }]
-    : isObj(e) && typeof e.type === 'string' ? [{ type: e.type, ...(typeof e.group === 'string' ? { group: e.group } : {}), ...(typeof e.fieldset === 'string' ? { fieldset: e.fieldset } : {}) }] : []))
+    : isObj(e) && typeof e.type === 'string' ? [{ type: e.type, ...(fieldGroups(e).length ? { group: groupValue(fieldGroups(e))! } : {}), ...(typeof e.fieldset === 'string' ? { fieldset: e.fieldset } : {}) }] : []))
 }
 /** Add a group, change where its fields go (patch) or stop including it (patch null). */
-export function includePatch(t: Json, type: string, patch: { group?: string | undefined; fieldset?: string | undefined } | null): Json {
+export function includePatch(t: Json, type: string, patch: { group?: string | string[] | undefined; fieldset?: string | undefined } | null): Json {
   let list = includesOf(t)
   const i = list.findIndex((e) => e.type === type)
   if (patch === null) list = list.filter((e) => e.type !== type)

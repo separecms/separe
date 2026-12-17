@@ -25,6 +25,7 @@ export default defineStructure({
     { kind: 'type', type: 'guide', title: 'User guide', icon: 'circle-help' },
     { kind: 'type', type: 'policy', title: 'Policies', icon: 'scale' },
     { kind: 'type', type: 'pressRelease', title: 'Press releases', icon: 'megaphone' },
+    { kind: 'type', type: 'project', title: 'Client projects', icon: 'briefcase' },
     { kind: 'divider' },
     { kind: 'link', title: 'Web', url: 'http://localhost:3000', icon: 'globe' },
   ],

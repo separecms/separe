@@ -19,6 +19,8 @@ interface EnqueuePrivacy {
   isPrivate: (d: Doc) => boolean
   /** Lookup for `->` in projections of hooks that did not opt into private data (private documents resolve to null). */
   publicLookup: (id: string) => Doc | undefined
+  /** TES-858: a document without its private fields (hooks without includePrivate never get their values). */
+  withoutPrivateFields?: (d: Doc) => Doc
 }
 
 export function enqueueEvents(admin: AdminStore, datasetId: string, events: { op: 'published' | 'unpublished' | 'deleted' | 'submitted'; doc: Doc; transactionId: string; before?: Doc | null }[], lookup: (id: string) => Doc | undefined, privacy?: EnqueuePrivacy,
@@ -28,8 +30,11 @@ export function enqueueEvents(admin: AdminStore, datasetId: string, events: { op
     for (const event of events) {
       // WS-I: private documents only go to hooks that opted in. Subscribing to `submitted` is that opt-in for submissions.
       const trusted = !!hook.includePrivate || event.op === 'submitted'
-      const ev = privacy && !trusted ? publicEvent(event, privacy.isPrivate) : event
-      if (!ev || !hook.events.includes(ev.op)) continue
+      const pub = privacy && !trusted ? publicEvent(event, privacy.isPrivate) : event
+      if (!pub || !hook.events.includes(pub.op)) continue
+      // TES-858: private fields only reach hooks with includePrivate (their filter and projection see them as absent).
+      const strip = !hook.includePrivate ? privacy?.withoutPrivateFields : undefined
+      const ev = strip ? { ...pub, doc: strip(pub.doc), before: pub.before ? strip(pub.before) : pub.before } : pub
       const body = render(hook, ev.doc, privacy && !hook.includePrivate ? privacy.publicLookup : lookup, deltaOf(ev))
       if (body === undefined) continue
       admin.enqueueDelivery({ webhookId: hook.id, transactionId: ev.transactionId, documentId: ev.doc._id, operation: ev.op, body: JSON.stringify({ ...body, ...extra?.(ev), _operation: ev.op }) }, hook.debounceSeconds)

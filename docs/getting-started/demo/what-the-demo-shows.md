@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # What the demo shows
@@ -42,6 +42,8 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
 - **Taxonomies:** **Topics** (19 terms in three levels) and **Countries** (a code list) ([Taxonomies](../../guides/taxonomies.md)).
 - **Page trees:** **Pages**, nested three levels deep (*About › Careers › Open positions*). Pages have per-document visibility, so the team can make any page private, together with the pages below it ([Inheritance in page trees](../../guides/access-control/private-content.md#inheritance-in-page-trees)). Next to them is the private **Editorial handbook**, four levels deep ([Knowledge base](../../guides/knowledge-base.md)).
 - **Private types:** the **Editorial handbook**, its backlog and the form submissions live in the public `production` dataset, but only the team reads them ([Private types in the demo](../demo.md#private-types-in-the-demo)).
+- **Private fields:** **Content › Client projects** (type `project`) keeps a public case study and the team's private record in one document. The **Internal** tab is private: the budget, the project's health, the client contact and internal notes. Internal notes also show on **Case study** (a field on two tabs). Sign in as a viewer (`ines@example.com`) and the private fields say **Hidden**; the website's `/work` page lists the case studies without them ([Private fields](../../guides/access-control/private-content.md#private-fields)).
+- **A field on two tabs:** a blog post's **Excerpt** is on **Content** and **SEO**, with one value ([A field on several tabs](../../guides/content-modeling/fields.md#a-field-on-several-tabs)).
 - **A private post:** *Internal roadmap* is a published post the website never shows. Posts have per-document visibility, so the team can make any post private or public ([Private types in the demo](../demo.md#private-types-in-the-demo)).
 - **Primary item:** the post *Connect an AI agent* is in News and Guides, with Guides as its primary category ([Primary item](../../reference/schema/field-types.md#primary-item)).
 - **Corrections and updates:** blog posts keep a corrections log (`options.corrections: true`). *Hello world* has a correction, in English and on its German translation *Hallo Welt*, and *Video on a fast website* has an update. Open one: the notes are under **Corrections and updates** at the end of the fields. Change *Hello world* and publish: the Studio asks **What changed?** ([Corrections and updates](../../guides/drafts-and-publishing.md#corrections-and-updates)).

@@ -4,6 +4,7 @@
 //  - Publishing writes every version in one transaction through ContentService (validation, reference integrity,
 //    history, webhooks, cache invalidation); scheduled releases publish from the in-process scheduler.
 //  - Single documents can be scheduled to publish or unpublish without a release (document_schedules).
+import { guardPrivateFields } from '../content/private-fields.ts' // TES-858
 import { SCHEDULER_AUTHOR } from '../sharing/model.ts'
 import { assertNotAiDestroy } from '../ai/runtime/scope.ts' // TES-551 (security review)
 import { randomUUID } from 'node:crypto'
@@ -237,7 +238,12 @@ class ReleaseService {
 
   /** WS-Y (Y-10): a published or draft document as the principal may see it (another type may reuse a version's id). */
   #readableDoc(ctx: Ctx, d: Doc | undefined): Doc | undefined {
-    return d && this.app.content.canRead(ctx, d) ? d : undefined
+    return d && this.app.content.canRead(ctx, d) ? this.app.content.redact(ctx, d) : undefined // TES-858: private fields only for content:private-fields
+  }
+
+  /** TES-858: a version as the principal may read it (without private fields unless it holds content:private-fields). */
+  #readOverlay(ctx: Ctx, v: ReleaseVersion): Doc {
+    return this.app.content.redact(ctx, this.#overlayDoc(ctx.ds, v))
   }
 
   /**
@@ -343,7 +349,7 @@ class ReleaseService {
     if (!v || !this.#visible(ctx, [v]).length) throw new SepareError(404, 'version_not_found', `Document ${documentId} is not in release ${id}`, { hint: 'add_to_release adds it' })
     const raw = this.app.store.load(ctx.ds)
     const pub = this.#readableDoc(ctx, raw.get(documentId)) ?? null
-    const doc = v.action === 'unpublish' ? null : this.#overlayDoc(ctx.ds, v)
+    const doc = v.action === 'unpublish' ? null : this.#readOverlay(ctx, v)
     const validation = doc ? this.app.content.validateDocs(ctx, [doc], { forPublish: true })[0] : { valid: true, errors: [], warnings: [] }
     return {
       release: this.view(r), id: documentId, type: v.type, action: v.action, rev: v.rev, baseRev: v.baseRev,
@@ -371,7 +377,7 @@ class ReleaseService {
       try {
         const type = schema.get(v.type)
         const pub = this.#readableDoc(ctx, raw.get(v.documentId))
-        const doc = v.action === 'unpublish' ? null : this.#overlayDoc(ctx.ds, v)
+        const doc = v.action === 'unpublish' ? null : this.#readOverlay(ctx, v)
         const change: SummaryDocument['change'] = v.action === 'unpublish' ? 'removed' : pub ? 'changed' : 'added'
         const label = (path: string) => {
           const top = path.split(/[.[]/)[0]
@@ -499,7 +505,7 @@ class ReleaseService {
     if (!p.existing) this.#audit(ctx, 'release.document_added', r, { documentId: p.docId, type: p.type, action: p.action })
     const v = this.store.version(ctx.ds.id, id, p.docId)!
     return { release: this.view(this.store.release(ctx.ds.id, id)!), id: p.docId, type: p.type, action: p.action, rev: v.rev, created: !p.existing,
-      document: v.action === 'unpublish' ? null : this.#overlayDoc(ctx.ds, v), validation: { valid: p.validation.valid, errors: p.validation.errors, warnings: p.validation.warnings } }
+      document: v.action === 'unpublish' ? null : this.#readOverlay(ctx, v), validation: { valid: p.validation.valid, errors: p.validation.errors, warnings: p.validation.warnings } }
   }
 
   /**
@@ -535,7 +541,7 @@ class ReleaseService {
     })
     for (const p of prepared) if (!p.existing) this.#audit(ctx, 'release.document_added', r, { documentId: p.docId, type: p.type, action: p.action, bulk: true })
     const revs = new Map(prepared.map((p) => [p.docId, p.record.rev]))
-    const content = (docId: string) => { const v = this.store.version(ctx.ds.id, id, docId); return !v || v.action === 'unpublish' ? null : this.#overlayDoc(ctx.ds, v) }
+    const content = (docId: string) => { const v = this.store.version(ctx.ds.id, id, docId); return !v || v.action === 'unpublish' ? null : this.#readOverlay(ctx, v) }
     return { release: this.view(this.store.release(ctx.ds.id, id)!, count), ...summary,
       documents: documents.map((d) => ({ ...d, rev: revs.get(d.id)!, ...(opts.returnDocuments ? { document: content(d.id) } : {}) })) }
   }
@@ -599,6 +605,8 @@ class ReleaseService {
       }
       // TES-560: the version's AI stamp starts from the content it starts from; adding a document unchanged is no AI write.
       const from = existing?.document ?? (input.from === 'published' ? pub : draft ?? pub)
+      // TES-858: without content:private-fields the version keeps the private values it starts from.
+      guardPrivateFields(ctx.access, ctx.ds.name, schema, type, content, (existing?.document ?? draft ?? pub) as Doc | undefined, !isObj(input.document))
       const prepared = this.app.content.prepareVersion(ctx, content, docId, type, { base: stampOf(from?._ai), changed: isObj(input.document) || !!input.patch })
       document = prepared.document
       validation = prepared.validation

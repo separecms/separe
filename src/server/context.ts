@@ -1,4 +1,5 @@
 // Composition root: stores + services shared by REST, MCP, CDN and the admin.
+import { withoutPrivateFields } from '../content/private-fields.ts' // TES-858
 import { installSharing, type SharingService } from '../sharing/service.ts' // TES-556
 import { join } from 'node:path'
 import { people } from '../content/people.ts' // TES-560
@@ -179,11 +180,12 @@ export class App {
       const urls = this.routes.afterCommit(ctx, events) // WS-K: sync the route index; webhook payloads gain urls/previousUrls
       const view = this.content.view(ctx.ds, 'published')
       // WS-I: private documents only reach hooks with includePrivate; other hooks deref through the public view.
-      const priv = privacyOf(this.schemas.get(ctx.project.id))
+      const schema = this.schemas.get(ctx.project.id)
+      const priv = privacyOf(schema)
       // The public view on first use only: building it scans the dataset (its template types), and most writes have no
       // hook whose filter or projection follows a reference.
       let pub: DatasetView | undefined
-      enqueueEvents(this.admin, ctx.ds.id, events, (id) => view.byId(id), { isPrivate: (d) => isPrivateDoc(d, priv), publicLookup: (id) => (pub ??= this.content.publicView(ctx.ds, ctx.project.id)).byId(id) },
+      enqueueEvents(this.admin, ctx.ds.id, events, (id) => view.byId(id), { isPrivate: (d) => isPrivateDoc(d, priv), publicLookup: (id) => (pub ??= this.content.publicView(ctx.ds, ctx.project.id)).byId(id), withoutPrivateFields: (d) => withoutPrivateFields(d, schema) }, // TES-858
         (ev) => urls(ev.doc._id)) // WS-K: urls / previousUrls of routed documents
     } })
     installAssetWebhooks(this) // TES-544: asset.created / updated / replaced / deleted

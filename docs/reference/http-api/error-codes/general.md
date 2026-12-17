@@ -78,6 +78,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 403 | `self_modification` | A credential changing its own policy or limits. |
 | 400 | `unknown_role` | Creating a token with a role that is not `viewer`, `contributor`, `editor`, `developer` or `admin`. |
 | 401 | `invalid_credentials` | Wrong email or password (also `403` when the current password is wrong on `PATCH /v1/auth/me`). |
+| 403 | `private_field_forbidden` | A write without `content:private-fields` that changes or removes the value of a [private field](../../schema/fields.md#private-fields). `details.fields` names the fields, `details.type` the type, `details.required` the permission. Leave the fields out (their stored values are kept), or write with a role or token that has the permission. |
 | 403 | `forbidden` | Missing permission; `details.required` names it (`content:publish`, `admin`, `owner`, `instance:admin`, `dataset:<name>`). Also a create with the id of a document the credential cannot read ("This credential may not write document <id>"), and a caller outside a public project on its delivery API ([Projects a caller cannot see](../../../self-hosting/security.md#projects-a-caller-cannot-see)). |
 | 403 | `csrf` | Cookie-authenticated write without a valid `X-CSRF-Token`. |
 | 403 | `cors` | Browser origin not in the project's CORS list, or a wildcard origin used with a token. |

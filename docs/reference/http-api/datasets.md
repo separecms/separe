@@ -455,7 +455,7 @@ curl "$SEPARE/v1/projects/$PROJECT/datasets/production" -H "Authorization: Beare
 
 Export, import, snapshots, backup targets and schedules, promotion, deploys and field renames. Guide: [Backups and migration](../../self-hosting/backups-and-migration.md). Target configuration: [Backup targets](../backup-targets.md).
 
-- Every route needs `admin` on the project, except a single-dataset export. That needs `content:read` on the dataset, and only contains what the caller can read.
+- Every route needs `admin` on the project, except a single-dataset export. That needs `content:read` on the dataset, and only contains what the caller can read. Without `content:private-fields` its documents carry no [private fields](../schema/fields.md#private-fields); admins export everything.
 - The archive import into one dataset (`POST /p/:projectId/v1/import/:dataset`) needs `content:write`, and `admin` with the archive's schema or settings, listed in its row.
 - Writes are audited.
 - The CLI calls these routes: `separe dataset`, `separe backup` and `separe migration` ([CLI: dataset](../cli/data.md#dataset), [backup](../cli/data.md#backup)).

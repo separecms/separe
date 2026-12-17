@@ -7,7 +7,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { CircleAlert, Lock, PencilLine, X } from 'lucide-react'
 import {
-  CONDITION_WORDS, FIELD_NAME_HINT, camelName, conditionValue, nameFromTitle, formReferenceOf, formReferencePatch, kindInfo, kindOf, linesToOptions, optionControls, optionLines, optionPatch, optionValue, renamePath, ruleOf, simpleCondition, titleFromName, withRule,
+  CONDITION_WORDS, FIELD_NAME_HINT, camelName, conditionValue, fieldGroups, groupValue, nameFromTitle, privateReason, formReferenceOf, formReferencePatch, kindInfo, kindOf, linesToOptions, optionControls, optionLines, optionPatch, optionValue, renamePath, ruleOf, simpleCondition, titleFromName, withRule,
   type BuilderContext, type Draft, type DraftField, type Found, type Json, type OptionControl,
 } from '@separecms/type-editor'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,8 @@ import { CodeBlock } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { paletteIcon } from './kinds'
 import { Facts } from './TypeOptions'
+import { TabPicker } from './TabPicker' // TES-859
+import { PRIVATE_HINT } from '@/components/app/Private' // TES-858
 import { ComputedSettings } from './ComputedSettings' // TES-482 (N2)
 import { ReferenceSettings } from '@/components/forms/ReferenceSettings' // TES-686: a website form's linked document
 
@@ -60,6 +62,8 @@ const NONE = '__none'
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 const TEXT_KINDS = new Set(['text', 'longText', 'slug', 'email', 'url'])
 const LOCALIZABLE = new Set(['text', 'longText', 'richText', 'slug', 'url', 'image', 'file'])
+/** TES-858: fields that can be private (not URLs, values computed when read, or text without a value). */
+const PRIVATE_KINDS = (kind: string, f: Json) => kind !== 'message' && !['slug', 'rollup', 'formula', 'inverse'].includes(String(f.type))
 const DEFAULTABLE = new Set(['text', 'longText', 'number', 'boolean', 'select', 'email', 'url', 'date', 'color', 'range'])
 const LIST_KINDS = new Set(['tags', 'multiSelect', 'references', 'list', 'gallery'])
 const WIDTHS: [string, string][] = [['full', 'Full width'], ['1/2', 'Half'], ['1/3', 'One third'], ['2/3', 'Two thirds'], ['1/4', 'One quarter'], ['3/4', 'Three quarters']]
@@ -147,7 +151,7 @@ function FieldFacts({ draft, found, ctx, canLocalize, onClose }: Pick<SettingsPr
   const cond = simpleCondition(f)
   const sibling = (name: string) => { const x = found.list.find((s) => s.name === name); return String(x?.title || name) }
   const defaultValue = f.initialValue
-  const tab = typeof f.group === 'string' ? draft.def.groups?.find((g) => g.name === f.group)?.title ?? f.group : undefined
+  const tab = fieldGroups(f).map((g) => draft.def.groups?.find((x) => x.name === g)?.title ?? g).join(', ') || undefined // TES-859: every tab it shows on
   const fieldset = typeof f.fieldset === 'string' ? draft.def.fieldsets?.find((g) => g.name === f.fieldset)?.title ?? f.fieldset : undefined
   const width = WIDTHS.find(([v]) => v === f.width)?.[1] ?? 'Full width'
   const more = Object.entries(options).filter(([k]) => !OWN_OPTIONS.has(k))
@@ -198,12 +202,13 @@ function FieldFacts({ draft, found, ctx, canLocalize, onClose }: Pick<SettingsPr
             ['Hidden', f.hidden === true ? 'Always' : cond ? `When ${sibling(cond.field)} ${(CONDITION_WORDS.find((w) => w.op === cond.op)?.title ?? cond.op).toLowerCase()}${cond.value === undefined ? '' : ` ${String(cond.value)}`}` : isObj(f.hidden) ? 'When a condition with several rules holds' : 'Never'],
             kind !== 'message' && ['Read-only', isObj(f.readOnly) ? 'While a condition holds' : say(f.readOnly === true)],
             canLocalize && LOCALIZABLE.has(kind) && ['A value per language', say(f.localized === true)],
+            found.depth === 0 && draft.def.type === 'document' && ['Private', privateReason(draft.def, f) ?? 'No'], // TES-858
             typeof f.audience === 'string' && ['Audience', f.audience === 'public' ? 'Public' : f.audience === 'private' ? 'Private' : 'Team'],
           ]} />
         </section>
         <section className="space-y-3 px-4 py-4">
           <h3 className="text-sm font-semibold">Layout</h3>
-          <Facts items={[['Width', width], found.depth === 0 && ['Tab', tab ?? 'No tab'], found.depth === 0 && fieldset !== undefined && ['Fieldset', fieldset]]} />
+          <Facts items={[['Width', width], found.depth === 0 && [fieldGroups(f).length > 1 ? 'Tabs' : 'Tab', tab ?? 'No tab'], found.depth === 0 && fieldset !== undefined && ['Fieldset', fieldset]]} />
         </section>
         <details className="px-4 py-3">
           <summary className="cursor-pointer text-sm font-semibold outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60">The field as JSON</summary>
@@ -280,6 +285,8 @@ function FieldForm({ draft, found, ctx, problems, readOnly, canLocalize, canRena
   const setDefault = (v: unknown, merge?: string) => update({ initialValue: v === '' || v === undefined ? undefined : v }, merge)
   const groups = draft.def.groups ?? []
   const fieldsets = draft.def.fieldsets ?? []
+  // TES-858: private because of its tab or fieldset (its own switch then cannot make it public).
+  const inherited = top ? privateReason(draft.def, { ...f, visibility: undefined }) : null
 
   return (
     <div data-testid="field-settings" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -494,6 +501,14 @@ function FieldForm({ draft, found, ctx, problems, readOnly, canLocalize, canRena
           </Section>
         )}
 
+        {top && draft.def.type === 'document' && PRIVATE_KINDS(kind, f) && (
+          <Section title="Who reads it">
+            {/* TES-858: a private field: not on the website; only people and tokens allowed to read private fields. */}
+            <Toggle label="Private field" hint={inherited ? `${inherited}, so this field is private too.` : <>{PRIVATE_HINT.field}. Editors and admins see it; viewers, website tokens and anonymous readers do not.</>}
+              checked={inherited ? true : f.visibility === 'private'} disabled={!!inherited} onChange={(v) => update({ visibility: v ? 'private' : undefined })} />
+          </Section>
+        )}
+
         {canLocalize && LOCALIZABLE.has(kind) && (
           <Section title="Translation">
             <Toggle label="A value per language" hint="Editors fill this field in for each language of the project." checked={f.localized === true} onChange={(v) => update({ localized: v || undefined })} />
@@ -508,11 +523,8 @@ function FieldForm({ draft, found, ctx, problems, readOnly, canLocalize, canRena
             </Select>
           </Row>
           {top && groups.length > 0 && (
-            <Row label="Tab">
-              <Select value={typeof f.group === 'string' ? f.group : NONE} onValueChange={(v) => update({ group: v === NONE ? undefined : v })}>
-                <SelectTrigger className="w-full" aria-label="Tab"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value={NONE}>No tab (always shown)</SelectItem>{groups.map((g) => <SelectItem key={g.name} value={g.name}>{g.title}</SelectItem>)}</SelectContent>
-              </Select>
+            <Row label="Tabs" hint="A field can show on several tabs; it keeps one value.">
+              <TabPicker tabs={groups} value={fieldGroups(f)} label="Tabs" onChange={(names) => update({ group: groupValue(names) })} />{/* TES-859 */}
             </Row>
           )}
           {top && fieldsets.length > 0 && (

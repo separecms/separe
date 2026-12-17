@@ -1,6 +1,7 @@
 // WS-E data ops API: export/import, snapshots, backup targets + schedules, promote, deploy, field rename,
 // and the object store other Separe instances push snapshots into (internal/ARCHITECTURE.md §18.5).
 import { isNoteDoc } from '../../notes/model.ts' // TES-586
+import type { Doc } from '../../query/index.ts'
 import { othersPersonalNote } from '../../notes/access.ts' // TES-586
 import type { Context } from 'hono'
 import { freezeBy } from '../../content/freeze.ts' // TES-536
@@ -85,7 +86,9 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
     const selection = single ? resolveSelection(app, { project, ds: app.dataset(project, single), access: a }, o) : undefined
     const withComments = wantsComments(o.comments)
     if (withComments) assertCommentsExport(app, a, datasets ?? app.admin.datasets(a.projectId).map((d) => d.name))
-    const { stream, done } = ops().export(a.projectId, { datasets, kind, assets: !off(o.assets), drafts: !off(o.drafts), types, roles: isAdmin, visible, publicSettings: !isAdmin, selection, ...(withComments ? { comments: { admin: isAdmin } } : {}) })
+    // TES-858: private fields only for exporters with content:private-fields (admins have it).
+    const redact = isAdmin ? undefined : (d: Doc, dataset: string) => app.content.redact({ project, ds: app.dataset(project, dataset), access: a }, d)
+    const { stream, done } = ops().export(a.projectId, { datasets, kind, assets: !off(o.assets), drafts: !off(o.drafts), types, roles: isAdmin, visible, redact, publicSettings: !isAdmin, selection, ...(withComments ? { comments: { admin: isAdmin } } : {}) })
     app.activity.record({ action: 'dataops.export', projectId: a.projectId, dataset: single ?? null, details: { kind, types: types ?? null, ...(withComments ? { comments: true } : {}), ...(selection ? { selected: selection.ids.length, query: !!str(o.query), references: selection.references } : {}) }, actor: a })
     done.catch((e) => console.warn(`[separe] export failed: ${(e as Error).message}`))
     const name = `${a.projectId}-${single ?? 'project'}-${stamp()}.tar.gz`

@@ -39,6 +39,7 @@ export const PERMISSIONS: [string, string][] = [
   ['content:read', 'Read any perspective, history, the schema and validation issues. The content, asset and schema permissions include it; analytics, email, automations and the other module permissions do not'], // TES-816
   ['content:write', 'Write drafts (create, edit, discard, restore)'],
   ['content:publish', 'Publish, unpublish and delete documents'],
+  ['content:private-fields', 'Read and write private fields (internal notes, budgets): never give it to a website token'], // TES-858
   ['assets:write', 'Upload and edit assets'],
   ['schema:write', 'Change the schema'],
   ['analytics:read', 'Read analytics: traffic, latency, queries, request log'], // WS-N
@@ -116,8 +117,8 @@ function tokenColumns(revoke: (t: Token) => void, agentNames: Map<string, string
 /** 0.17 (WS-C): token roles, like Sanity robot tokens. Mirrors ROLE_PERMISSIONS in src/auth/permissions.ts. */
 export const TOKEN_ROLES: { role: TokenRole; title: string; use: string; permissions: string[] }[] = [
   { role: 'viewer', title: 'Viewer', use: 'Reads content: a website, a preview, a script that exports.', permissions: ['content:read', 'discussions:read'] },
-  { role: 'contributor', title: 'Contributor', use: 'Writes drafts and uploads assets, never publishes: AI agents, importers.', permissions: ['content:read', 'content:write', 'assets:write', 'discussions:read', 'discussions:write'] },
-  { role: 'editor', title: 'Editor', use: 'Also publishes, unpublishes and deletes documents.', permissions: ['content:read', 'content:write', 'content:publish', 'assets:write', 'automations:read', 'automations:run', 'discussions:read', 'discussions:write', 'preview:share'] },
+  { role: 'contributor', title: 'Contributor', use: 'Writes drafts and uploads assets, never publishes: AI agents, importers.', permissions: ['content:read', 'content:write', 'assets:write', 'discussions:read', 'discussions:write', 'content:private-fields'] },
+  { role: 'editor', title: 'Editor', use: 'Also publishes, unpublishes and deletes documents.', permissions: ['content:read', 'content:write', 'content:publish', 'assets:write', 'automations:read', 'automations:run', 'discussions:read', 'discussions:write', 'preview:share', 'content:private-fields'] },
   { role: 'developer', title: 'Developer', use: 'Also changes the schema and the optional modules: CI deploys, build tools.', permissions: PERMISSIONS.map(([x]) => x).filter((x) => !['admin', 'content:create', 'dictionary:register', 'activity:read', 'files:manage', 'ai:use'].includes(x)) },
   { role: 'admin', title: 'Admin', use: 'Everything, including members, tokens, webhooks and settings.', permissions: ['admin'] },
 ]

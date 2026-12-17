@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 
 # Plugin API: options, hooks and schema
@@ -333,7 +333,7 @@ export default definePlugin({
 })
 ```
 
-- Without `includePrivate`, a transaction's private documents are left out of `onPublish`, and the hook is not called when nothing is left. `beforeWrite` does not run for them. Private files (form uploads, files of private documents) are left out of `onAssetUpload` the same way.
+- Without `includePrivate`, a transaction's private documents are left out of `onPublish`, and the hook is not called when nothing is left. `beforeWrite` does not run for them. Private files (form uploads, files of private documents) are left out of `onAssetUpload` the same way. The documents `onPublish` gets carry no [private fields](../schema/fields.md#private-fields) either.
 - The operator decides in the server config:
   - `{ use: 'crm-sync', includePrivate: false }` denies private documents to a plugin that asks for them;
   - `{ use: 'old-plugin', includePrivate: true }` grants them to a plugin that does not ask for them.

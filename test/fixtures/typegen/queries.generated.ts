@@ -818,6 +818,28 @@ export interface PressRelease extends DocumentBase {
   contact?: string
 }
 
+/** Work for a client: the case study on the website, and the team's internal record (budget, client contact, notes), which only people and agents allowed to read private fields see. */
+export interface Project extends DocumentBase {
+  _type: "project"
+  title: string
+  slug: Slug
+  /** The client's name as the case study shows it. */
+  client?: string
+  year?: number
+  services?: Array<string>
+  summary?: string
+  /** Agreed budget without VAT. Private: only readers with content:private-fields get it (absent for websites and anonymous readers) */
+  budget?: number
+  /** Private: only readers with content:private-fields get it (absent for websites and anonymous readers) */
+  health?: "onTrack" | "atRisk" | "offTrack"
+  /** Private: only readers with content:private-fields get it (absent for websites and anonymous readers) */
+  contactName?: string
+  /** Private: only readers with content:private-fields get it (absent for websites and anonymous readers) */
+  contactEmail?: string
+  /** For the team: what to watch, what was promised. Never on the website. Private: only readers with content:private-fields get it (absent for websites and anonymous readers) */
+  internalNotes?: string
+}
+
 /** A heading, a short text and one button, in a coloured panel. */
 export interface KitCallToAction {
   _type?: "kitCallToAction"
@@ -850,7 +872,7 @@ export interface KitPricingTable {
   } & { _type: "kitPlan"; _key: string })>
 }
 
-export type AllDocuments = SiteSettings | Author | Topic | Country | Category | Post | Page | Contact | Consultation | MetrologyOrder | Newsletter | JobApplication | EventRegistration | QuoteRequest | FieldShowcase | Handbook | BacklogItem | Snippet | Guide | Policy | PressRelease
+export type AllDocuments = SiteSettings | Author | Topic | Country | Category | Post | Page | Contact | Consultation | MetrologyOrder | Newsletter | JobApplication | EventRegistration | QuoteRequest | FieldShowcase | Handbook | BacklogItem | Snippet | Guide | Policy | PressRelease | Project
 export type DocumentType = AllDocuments['_type']
 
 /** A public profile (the profiles module): what `->` on a user field and `client.profiles` return. */
