@@ -226,7 +226,7 @@ export class Digests {
     const id = o.level === 'project' ? o.projectId : o.level === 'organization' ? o.organizationId : null
     return { own: ownPause(this.app, o.level, id), effective: this.paused(o) }
   }
-  /** Pause or resume every digest of this place at once (PUT …/digests/pause, MCP pause_digests). */
+  /** Pause or resume every digest of this place at once (PUT …/digests/pause; agents reach it with call_api). */
   pause(o: DigestOwner, body: Record<string, unknown>, principal: Principal) {
     const r = setPause(this.app, o, body, principal.kind === 'user' ? principal.user.id : null)
     if (r.changed) {
@@ -453,7 +453,7 @@ export class Digests {
     const pause = this.paused(d)
     if (pause && o.kind === 'manual' && !o.dryRun) {
       throw new SepareError(409, 'digests_paused', `The digests of ${pause.level === 'instance' ? 'this server' : pause.level === d.level ? `this ${d.level}` : `its ${pause.level}`} are paused${pause.until ? ` until ${pause.until}` : ''}`, {
-        details: { pause }, hint: pause.level === d.level ? 'Resume them first (PUT …/digests/pause { "paused": false }, MCP pause_digests), or send yourself a test' : `An administrator of the ${pause.level} resumes them; a test to yourself still works` })
+        details: { pause }, hint: pause.level === d.level ? 'Resume them first (PUT …/digests/pause { "paused": false }), or send yourself a test' : `An administrator of the ${pause.level} resumes them; a test to yourself still works` })
     }
     let recipients = this.recipients(d)
     if (o.kind === 'scheduled') {

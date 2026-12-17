@@ -43,6 +43,8 @@ test('digests: the demo digests, the live preview, the history, and a new digest
     const all = await (await api.get(`${base}/digests`)).json() as { digests: { id: string; name: string }[] }
     createdId = all.digests.find((d) => d.name === name)?.id ?? null
     expect(createdId).toBeTruthy()
+    await page.keyboard.press('Escape') // saving a new digest keeps it open
+    await expect(draft).toHaveCount(0)
 
     // Pause every digest of the project for a day: the notice, the Paused chips; then resume them.
     await page.getByTestId('digests-pause').click()

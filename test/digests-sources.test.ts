@@ -245,7 +245,7 @@ test('instance digests: instance admins only, with the server\'s sections, sent 
 
 // ------------------------------------------------------------------------------------------------ MCP
 
-test('MCP: pause_digests pauses and resumes; a credential without admin is refused', async () => {
+test('MCP: call_api pauses and resumes the digests; a credential without admin is refused', async () => {
   const tool = async (token: string, name: string, args: Record<string, unknown>) => {
     const r = (await call('POST', '/mcp?toolsets=email', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })).json
     if (r.error) return { ok: false, data: r.error }
@@ -253,13 +253,14 @@ test('MCP: pause_digests pauses and resumes; a credential without admin is refus
     return { ok: !r.result.isError, data }
   }
   const adminToken = await h.token(['admin'])
-  const r = await tool(adminToken, 'pause_digests', { paused: true, until: new Date(Date.now() + 864e5).toISOString() })
+  const pause = (body: Record<string, unknown>) => ({ method: 'PUT', path: `${V}/digests/pause`, body })
+  const r = await tool(adminToken, 'call_api', pause({ paused: true, until: new Date(Date.now() + 864e5).toISOString() }))
   assert.ok(r.ok, JSON.stringify(r.data))
   assert.equal(r.data.pause.own.level, 'project')
   assert.ok(r.data.pause.own.until)
-  const back = await tool(adminToken, 'pause_digests', { paused: false })
+  const back = await tool(adminToken, 'call_api', pause({ paused: false }))
   assert.equal(back.data.pause.own, null)
-  const denied = await tool(await h.token(['content:read']), 'pause_digests', { paused: true })
+  const denied = await tool(await h.token(['content:read']), 'call_api', pause({ paused: true }))
   assert.equal(denied.ok, false)
   assert.equal((await ok(call('GET', `${V}/digests`))).pause.own, null)
 })

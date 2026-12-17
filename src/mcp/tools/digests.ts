@@ -1,6 +1,7 @@
 // TES-819: the digests module for agents: digests a project or organization administrator (or an instance admin, for
 // the server) defines (sections from the dashboard widgets, recipients, a schedule), their preview, a test to yourself,
-// a send with dryRun, the history, and a pause of every digest of a place at once.
+// a send with dryRun and the history. Pausing every digest of a place is a route (PUT …/digests/pause) agents reach
+// with call_api: one PUT adds nothing a tool would (CONTRIBUTING § Agent tools: the budget); list_digests shows it.
 // Thin adapters over the HTTP routes (src/server/routes/digests.ts), run in-process as the caller, so the routes'
 // checks decide (project admin, organization administrator). Guide: guides/digests.
 import { ANN, toolHelpers, type ToolHints } from '../registry.ts'
@@ -53,7 +54,7 @@ registerScopedTools((env): ScopedTool[] => [
   },
   {
     name: 'list_digests', ...common, title: 'List digests', annotations: ann('List digests', ANN.read), policyFor: policy(true),
-    description: 'Digests of a project, organization or (instance) the server: name, enabled, sections, recipients, schedule, nextRunAt, lastRun, and the place\'s pause. id: one digest; with runs: true its history (each run with every recipient\'s outcome).',
+    description: 'Digests of a project, organization or (instance) the server: name, enabled, sections, recipients, schedule, nextRunAt, lastRun, and the place\'s pause (set it with call_api PUT …/digests/pause { paused, until? }). id: one digest; with runs: true its history (each run with every recipient\'s outcome).',
     inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp, id: str('One digest'), runs: bool('The history of id'), page: int('History page, from 1', { minimum: 1 }), pageSize: int('Runs per page (default 20, max 100)', { minimum: 1, maximum: 100 }) }),
     run: (a: any) => run(env, a, (base) => (a.id
       ? (a.runs ? { method: 'GET', path: `${base}/digests/${enc(a.id)}/runs`, query: { page: a.page, pageSize: a.pageSize } } : { method: 'GET', path: `${base}/digests/${enc(a.id)}` })
@@ -90,11 +91,5 @@ registerScopedTools((env): ScopedTool[] => [
     run: (a: any) => run(env, a, (base) => (a.test
       ? { method: 'POST', path: `${base}/digests/${enc(a.id)}/test` }
       : { method: 'POST', path: `${base}/digests/${enc(a.id)}/send`, body: { dryRun: !!a.dryRun } })),
-  },
-  {
-    name: 'pause_digests', ...common, title: 'Pause or resume digests', annotations: ann('Pause or resume digests', ANN.update), policyFor: policy(false),
-    description: 'Pause (paused: true, until optional ISO time) or resume (paused: false) every digest of a project, organization or the server at once. A pause reaches down (the server\'s holds all, an organization\'s its projects\' too); paused runs are skipped and roll into the next digest; send_digest is refused, test still works.',
-    inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp, paused: bool('true pauses, false resumes'), until: str('Optional end of the pause (ISO time, at most a year ahead)') }, ['paused']),
-    run: (a: any) => run(env, a, (base) => ({ method: 'PUT', path: `${base}/digests/pause`, body: { paused: a.paused, ...(a.until ? { until: a.until } : {}) } })),
   },
 ])

@@ -204,12 +204,11 @@ The tools of the [digests module](../../guides/digests.md) (`digests`), in the t
 | `delete_digest` (confirm) | `admin` | Delete a digest with its history. |
 | `preview_digest` | `admin` | The email as you get it, or `as` one recipient. Sends nothing. |
 | `send_digest` (confirm for a real send) | `admin` | `test: true` to you only; `dryRun: true` who would get it; otherwise send it now. |
-| `pause_digests` | `admin` | Pause or resume every digest of the scope at once. |
 
 - **`upsert_digest`** `{ scope?, id?, name, description?, dataset?, sections, recipients, schedule, skipWhenEmpty?, enabled?, dryRun? }`: the body of [a digest](../http-api/email.md#digests). Run it with `dryRun: true` first and read `preview.sections` (each section's outcome) and `nextRuns`.
 - **`preview_digest`** `{ scope?, id, as? }`: a preview `as` a recipient is recorded in the activity log (`digest.previewed`).
 - **`send_digest`** `{ scope?, id, test?, dryRun?, confirm? }`: a real send mails every recipient now (`openWorldHint`) and needs `confirm: true`; a test or a dry run does not. While the digests are paused a real send answers `409 digests_paused`.
-- **`pause_digests`** `{ scope?, organizationId?, paused, until? }`: `paused: true` pauses every digest of the scope until resumed, or until `until` (an ISO time, at most a year ahead); `paused: false` resumes them. A pause of the organization holds its projects' digests as well, the server's every digest. The answer is `{ changed, pause: { own, effective } }`.
+- **Pausing every digest** of a place is a route, not a tool: `call_api` with `PUT /v1/projects/<id>/digests/pause` (or `/v1/organizations/<id>/…`, `/v1/instance/…`) and `{ paused, until? }` ([HTTP API: digests](../http-api/email.md#digests)). `list_digests` answers the pause in force.
 
 ## ops.backups
 
