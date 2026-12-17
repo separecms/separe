@@ -12,7 +12,7 @@ What the Menus plugin needed from core, and the smallest general change made for
 
 **Need.** The menu editor is a tree with drag between levels and keyboard moves. The Studio had that behaviour in the taxonomy manager and the page tree, built on `admin/src/components/tree/dnd.ts` (`projectDrop`, `dropNeighbours`), but no component a plugin can import.
 
-**Change.** `admin/src/components/tree/SortableTree.tsx`: a generic tree over the same projection helpers and dnd-kit, exported from `@separecms/studio` (`sdk.ts`, `plugin-shims/studio.js`, `sdk/studio.d.ts`). It owns no data: it reports `{ id, parent, index }` moves, checks the depth limit with the moved row's own subtree, and handles ↑↓ ←→ Home End and Alt+arrows. The taxonomy manager and the page tree keep their own rows for now; moving them onto `SortableTree` is a follow-up.
+**Change.** `admin/src/components/tree/SortableTree.tsx`: a generic tree over the same projection helpers and dnd-kit, exported from `@separecms/studio` (`sdk.ts`, `plugin-shims/studio.js`, `sdk/studio.d.ts`). It owns no data: it reports `{ id, parent, index }` moves, checks the depth limit with the moved row's own subtree, and handles ↑↓ ←→ Home End and Alt+arrows. The taxonomy manager and the page tree render their rows with it too (`variant`, a controlled `collapsed` set, `renderAfter` for the inline new-item and load-more rows), with `admin/src/components/tree/flat.ts` turning a move into the server's move body and the optimistic rows.
 
 ## Not needed
 

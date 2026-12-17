@@ -384,7 +384,7 @@ Each row is one line: the icon, the name, a one-line summary, the badges that ma
 
 - **Badges**: **On by default** on the server's screen (AI, Forms and submissions, Discussions, Type locks), **Needs AI** (AI agents, and plugins that need a language model), **Off on this server** or **Off for the organization** when a level above decides, a plugin's version, **Dashboard widgets** for a plugin that adds widgets, and its recent errors.
 - **Settings** or **Configure** next to the switch opens the settings of a module or plugin that has some.
-- **Details** (the arrow at the end of the row) opens the full description, what happens while it is off, what it needs, who decides, and **Learn more** (its guide). A plugin's name opens its page.
+- **Details** (the arrow at the end of the row) opens the full description, what happens while it is off, what it needs, who decides, **Learn more** (its guide) and **On separe.dev** (its page on the website, in a new tab; for modules and first-party plugins). A plugin's name opens its page.
 
 **Turning off asks first.** At every level, switching a module or a plugin off opens a confirmation.
 
