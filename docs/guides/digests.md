@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Digests
@@ -16,6 +16,8 @@ Digests are an optional [module](../self-hosting/modules.md#digests-digests). It
 - [Recipients](#recipients)
 - [Schedule](#schedule)
 - [What each person sees](#what-each-person-sees)
+- [Channels](#channels)
+- [AI summary](#ai-summary)
 - [Preview, test and send now](#preview-test-and-send-now)
 - [History](#history)
 - [Unsubscribing](#unsubscribing)
@@ -90,6 +92,37 @@ Each recipient's digest is rendered with their access, as their dashboard is:
 
 Each person's period starts where their last digest of this definition ended, at most 31 days back. Their first one covers the time since the schedule last fired: a week for a weekly digest, the weekend for the Monday copy of a daily digest with quiet weekends. A digest skipped because nothing was new loses nothing: the next one covers that time.
 
+## Channels
+
+A project digest can also go to a team chat or a webhook. Under **Channels** in the editor, select **Add a channel** and pick one of the project's:
+
+- **Notification channels** (the [notifications module](notification-channels.md)): a chat's incoming webhook (Slack, Microsoft Teams, Google Chat, Discord), email addresses, SMS numbers or signed JSON.
+- **Chat connections** (the [chat module](chat-channels.md)): a space of a Google Chat connection. Type the space as `spaces/<id>`; its address in Google Chat ends with `/space/<id>`. Add the app to the space first.
+
+A channel has no person, so its copy is rendered as a role you choose under **Channels see it as**:
+
+- **Viewer** (the default), **Contributor**, **Editor** or **Developer**. Admin data never goes to a channel.
+- Private types, private datasets and form submissions are always left out.
+- A digest that reads a private dataset cannot have channels.
+
+The preview on the right shows what the channels get under **Channels get**: each section's outcome and the Markdown that chat apps, Discord and signed JSON receive. Each channel's period starts where its last copy ended, as a person's does.
+
+Every channel is a delivery of the run in the [history](#history). A notification channel's copy is also in that channel's delivery log, where a failed attempt is retried. Channels need their module on for the project: the notifications module for notification channels, the chat module for chat spaces. While a module is off, its channels fail in the history.
+
+Only a person signed in to the Studio adds, changes or removes a digest's channels and their role. Agents and API tokens are refused with `403 studio_only` ([agent boundaries](../reference/permissions.md#agent-boundaries)); they can still change everything else of the digest. An organization digest goes to people only.
+
+## AI summary
+
+A project digest can open with a short summary: 2 to 4 sentences on the period, written by the project's AI model from that copy's sections. Turn on **Open with an AI summary** in the editor. It is off by default.
+
+- **Cost**: one model call per distinct copy in a run. Recipients whose copies have the same sections share one summary, so a team with the same access costs one call. The run's history shows the number of summaries.
+- **What the model reads**: only the copy's own sections, marked as data, never as instructions.
+- **Rules**: the AI module on, the project allowed to use the server's models, and the built-in agent **Digest summaries** on (**Settings › AI › Agents**). Each call counts against the project's [AI budget](ai/projects.md#budgets) and appears in the AI log as **Digest summary**.
+- **When it cannot be written**: over the budget, with AI off or the agent off, or when the model fails, the digest still goes out, with one plain line in the summary's place. The history shows that line for each copy.
+- **Previews never call the model**: the editor shows where the summary goes. A test and a real send write it.
+
+An organization digest has no summary: organizations have no AI settings of their own.
+
 ## Preview, test and send now
 
 The editor's right side shows the email as you would get it now, and updates as you change the digest. Each section is marked **Shown**, **Nothing new** or **Not visible**.
@@ -108,6 +141,8 @@ The **History** tab lists each run, newest first: scheduled or by hand, how many
 - **No address**
 - **Failed**, with the error
 
+A channel's row names the channel or the chat space. A copy without its AI summary shows the line it carried instead.
+
 Runs are kept for 90 days. The emails themselves are in the [email log](../self-hosting/email.md) with the source `digest`.
 
 ## Unsubscribing
@@ -125,6 +160,7 @@ A project digest goes through the project's email transport and branding; a proj
 - 20 digests per project or organization
 - 12 sections per digest
 - 500 recipients per digest
+- 10 channels per digest
 - four runs a day
 - 31 days per period
 
@@ -134,7 +170,8 @@ Every part has an agent path. The MCP tools take `scope` (`project` or `organiza
 
 - `list_digest_sources`: the sections a digest can have, with their settings schema.
 - `list_digests`: the digests; with `id` one of them, with `runs: true` its history.
-- `upsert_digest`: create or change one; `dryRun: true` answers the preview and the next runs.
+- `upsert_digest`: create or change one; `dryRun: true` answers the preview and the next runs. `aiSummary: { "enabled": true }` turns on the AI summary. Channels are set in the Studio only: the tool does not take them.
+
 - `delete_digest`
 - `preview_digest`: the email as you get it, or `as` one recipient.
 - `send_digest`: `test: true` to you, `dryRun: true` for who would get it, otherwise a real send (`confirm: true`).
@@ -151,5 +188,7 @@ For example, a weekly digest for the editors:
 ```json
 { "tool": "upsert_digest", "arguments": { "name": "Weekly editorial digest", "sections": [{ "source": "recently-edited" }, { "source": "tasks" }], "recipients": { "mode": "assigned", "roles": ["editor"] }, "schedule": { "preset": "weekly", "weekday": 1, "hour": 8 }, "dryRun": true } }
 ```
+
+`list_digests` and `list_digest_sources` show a digest's channels (`targets`, `audienceRole`) and the project's channels to choose from; the preview has the channels' copy under `audience`.
 
 The HTTP routes are under `/v1/projects/:projectId/digests` and `/v1/organizations/:organizationId/digests`, and a person's own list is `/v1/auth/digests`: [HTTP API: digests](../reference/http-api/email.md#digests). The errors are [digest error codes](../reference/http-api/error-codes/operations.md#digest-error-codes).

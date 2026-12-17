@@ -1,6 +1,8 @@
 // TES-819: the demo's digests (docs/getting-started/demo/what-the-demo-shows.md, checked by test/demo-showcase.test.ts):
 //   - "Weekly editorial digest": every Monday at 08:00 to the editors, admins and the owner: tasks, recent edits,
-//     documents that cannot be published, submissions and a short note; sent once, so its history has a run;
+//     documents that cannot be published, submissions and a short note; sent once, so its history has a run. It also
+//     goes to the notification channel "Editorial team inbox" (src/cli/seed/notifications.ts), rendered as a viewer
+//     (no private types, no submissions), so the history has a channel's delivery too (TES-819). Its AI summary is off;
 //   - "Daily agent report": on working days at 07:00, for members who subscribe (admins and developers may): the AI
 //     agents' runs, AI activity and project health; demo@example.com subscribes.
 // Nothing leaves the server: the demo's people have example.com addresses, which the email pipeline never hands to a
@@ -9,6 +11,8 @@ import type { App } from '../../server/context.ts'
 import type { User } from '../../store/types.ts'
 import type { Principal } from '../../auth/permissions.ts'
 import { digests } from '../../digest/service.ts'
+import { notifications } from '../../notifications/service.ts'
+import { moduleEnabled } from '../../modules.ts'
 
 export const DEMO_DIGESTS = { weekly: 'Weekly editorial digest', agents: 'Daily agent report' } as const
 
@@ -22,6 +26,9 @@ export async function seedDigests(app: App, o: { projectId: string; owner: User 
   if (!place) return
   const caller = { place, principal, user: o.owner }
   const timeZone = 'Europe/Bratislava'
+  // The demo's email channel (example.com: nothing leaves the server), when the notifications module seeded it.
+  const inbox = moduleEnabled(app, 'notifications', o.projectId)
+    ? notifications(app).store.channels({ organizationId: null, projectId: o.projectId }).find((c) => c.name === 'Editorial team inbox') : undefined
   await svc.upsert(owner, null, {
     name: DEMO_DIGESTS.weekly, description: 'What the team edited, what waits for you and what blocks publishing',
     sections: [
@@ -33,6 +40,7 @@ export async function seedDigests(app: App, o: { projectId: string; owner: User 
     ],
     recipients: { mode: 'assigned', roles: ['owner', 'admin', 'editor'] },
     schedule: { preset: 'weekly', hour: 8, weekday: 1, timeZone },
+    ...(inbox ? { targets: [{ channel: inbox.id }], audienceRole: 'viewer' } : {}),
   }, caller, false)
   await svc.upsert(owner, null, {
     name: DEMO_DIGESTS.agents, description: 'The AI agents\' runs, AI activity and project health, every working day',

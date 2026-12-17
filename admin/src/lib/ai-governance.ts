@@ -193,14 +193,14 @@ export const conversationsApi = (s: AiScope) => ({
 export const isMissingRoute = (e: unknown) => e instanceof ApiError && (e.status === 405 || (e.status === 404 && /^No route for /.test(e.message)))
 
 // ------------------------------------------------------------------------------------------------ labels and formats
-export const FEATURE_LABEL: Record<string, string> = { action: 'AI action', assistant: 'Assistant', translate: 'Translation', automation: 'Automation', plugin: 'Plugin', saved_action: 'Saved AI action', eval: 'AI eval judge' }
+export const FEATURE_LABEL: Record<string, string> = { action: 'AI action', assistant: 'Assistant', translate: 'Translation', automation: 'Automation', plugin: 'Plugin', saved_action: 'Saved AI action', eval: 'AI eval judge', digest: 'Digest summary' }
 const ACRONYMS: Record<string, string> = { ai: 'AI', seo: 'SEO', og: 'OG', geo: 'GEO', llm: 'LLM', api: 'API' }
 /** Plugins whose Studio name is not their package name in words (TES-532: the GEO plugin is "AI visibility"). */
 const PLUGIN_NAMES: Record<string, string> = { geo: 'AI visibility' }
 /** A plugin name as words: "ai-assets" → "AI assets" (TES-517: the AI log and usage name plugins readably). */
 export const pluginWords = (name: string) => PLUGIN_NAMES[name] ?? name.split(/[-_]/).filter(Boolean).map((w, i) => ACRONYMS[w] ?? (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(' ')
 export const featureLabel = (f: string) => (f.startsWith('plugin:') ? `Plugin · ${pluginWords(f.slice(7))}` : FEATURE_LABEL[f] ?? f)
-export const FEATURES = ['action', 'saved_action', 'assistant', 'translate', 'automation', 'plugin'] as const
+export const FEATURES = ['action', 'saved_action', 'assistant', 'translate', 'automation', 'digest', 'plugin'] as const
 export const STATUS_LABEL: Record<AiCallStatus, string> = { ok: 'OK', error: 'Error', refused: 'Refused', budget: 'Over budget' }
 export const REASON_LABEL: Record<string, string> = {
   llm_not_configured: 'No model is set up', ai_disabled: 'Not allowed to use the server\'s models', ai_forbidden: 'Your role cannot use AI', ai_budget_exceeded: 'The AI budget is spent',

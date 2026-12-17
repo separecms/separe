@@ -19,8 +19,14 @@ export interface StoredDigest extends DigestOwner {
 }
 export const DELIVERY_STATUSES = ['sent', 'skipped_empty', 'opted_out', 'unreachable', 'failed'] as const
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number]
-export interface DigestRun { id: string; digestId: string; cutoff: string; kind: 'scheduled' | 'manual'; startedBy: string | null; startedAt: string; finishedAt: string | null; recipients: number; sent: number; skipped: number; failed: number }
-export interface DigestDelivery { id: string; runId: string; digestId: string; userId: string; periodFrom: string | null; periodTo: string; status: DeliveryStatus; emailMessageId: string | null; error: string | null; createdAt: string }
+export interface DigestRun { id: string; digestId: string; cutoff: string; kind: 'scheduled' | 'manual'; startedBy: string | null; startedAt: string; finishedAt: string | null; recipients: number; sent: number; skipped: number; failed: number
+  /** TES-819 (4): the AI summary's model calls in this run and their cost (migration 100). */
+  aiCalls: number; aiUsd: number }
+export interface DigestDelivery { id: string; runId: string; digestId: string; userId: string; periodFrom: string | null; periodTo: string; status: DeliveryStatus; emailMessageId: string | null; error: string | null; createdAt: string
+  /** TES-819 (5): a target's copy (its key, also in userId), null for a person's (migration 100). */
+  target?: string | null
+  /** TES-819 (4): null (no summary asked), `written`, or the plain line the copy carried instead (migration 100). */
+  summary?: string | null }
 
 const levelOf = (r: Row): DigestLevel => (r.project_id ? 'project' : 'organization')
 const toDigest = (r: Row): StoredDigest => {
@@ -34,10 +40,11 @@ const toDigest = (r: Row): StoredDigest => {
 const toRun = (r: Row): DigestRun => ({
   id: r.id, digestId: r.digest_id, cutoff: r.cutoff, kind: r.kind, startedBy: r.started_by ?? null, startedAt: r.started_at, finishedAt: r.finished_at ?? null,
   recipients: Number(r.recipients ?? 0), sent: Number(r.sent ?? 0), skipped: Number(r.skipped ?? 0), failed: Number(r.failed ?? 0),
+  aiCalls: Number(r.ai_calls ?? 0), aiUsd: Number(r.ai_usd ?? 0),
 })
 const toDelivery = (r: Row): DigestDelivery => ({
   id: r.id, runId: r.run_id, digestId: r.digest_id, userId: r.user_id, periodFrom: r.period_from ?? null, periodTo: r.period_to, status: r.status,
-  emailMessageId: r.email_message_id ?? null, error: r.error ?? null, createdAt: r.created_at,
+  emailMessageId: r.email_message_id ?? null, error: r.error ?? null, createdAt: r.created_at, target: r.target ?? null, summary: r.summary ?? null,
 })
 const ownerSql = (o: Pick<DigestOwner, 'projectId' | 'organizationId'>) => (o.projectId ? { sql: 'project_id = ?', args: [o.projectId] } : { sql: 'project_id IS NULL AND organization_id = ?', args: [o.organizationId] })
 
@@ -94,8 +101,8 @@ export class DigestStore {
     return n ? this.run(id) : null
   }
   run(id: string): DigestRun | null { const r = this.#get('SELECT * FROM digest_runs WHERE id = ?', id); return r ? toRun(r) : null }
-  finishRun(id: string, c: { recipients: number; sent: number; skipped: number; failed: number }) {
-    this.#run('UPDATE digest_runs SET finished_at = ?, recipients = ?, sent = ?, skipped = ?, failed = ? WHERE id = ?', nowIso(), c.recipients, c.sent, c.skipped, c.failed, id)
+  finishRun(id: string, c: { recipients: number; sent: number; skipped: number; failed: number; aiCalls?: number; aiUsd?: number }) {
+    this.#run('UPDATE digest_runs SET finished_at = ?, recipients = ?, sent = ?, skipped = ?, failed = ?, ai_calls = ?, ai_usd = ? WHERE id = ?', nowIso(), c.recipients, c.sent, c.skipped, c.failed, c.aiCalls ?? 0, c.aiUsd ?? 0, id)
   }
   runs(digestId: string, limit: number, offset = 0): { runs: DigestRun[]; total: number } {
     return {
@@ -106,8 +113,8 @@ export class DigestStore {
   lastRun(digestId: string): DigestRun | null { const r = this.#get('SELECT * FROM digest_runs WHERE digest_id = ? ORDER BY started_at DESC, id DESC LIMIT 1', digestId); return r ? toRun(r) : null }
   addDelivery(d: Omit<DigestDelivery, 'id' | 'createdAt'>): string {
     const id = newId('ddl')
-    this.#run('INSERT INTO digest_deliveries (id, run_id, digest_id, user_id, period_from, period_to, status, email_message_id, error, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      id, d.runId, d.digestId, d.userId, d.periodFrom, d.periodTo, d.status, d.emailMessageId, d.error, nowIso())
+    this.#run('INSERT INTO digest_deliveries (id, run_id, digest_id, user_id, period_from, period_to, status, email_message_id, error, created_at, target, summary) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      id, d.runId, d.digestId, d.userId, d.periodFrom, d.periodTo, d.status, d.emailMessageId, d.error, nowIso(), d.target ?? null, d.summary ?? null)
     return id
   }
   deliveries(runIds: string[]): DigestDelivery[] {

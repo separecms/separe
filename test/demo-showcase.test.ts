@@ -395,6 +395,10 @@ test('TES-819: digests: "Weekly editorial digest" to the editors with a run in i
   const history = svc.history(svc.store.get(weekly.id)!)
   assert.equal(history.total, 1, 'sent once')
   assert.ok(history.runs[0].sent >= 1, JSON.stringify(history.runs[0].deliveries.map((d) => d.status)))
+  // TES-819: it also goes to the email channel "Editorial team inbox", as a viewer; the AI summary is off.
+  assert.deepEqual([weekly.targets.map((t) => t.name), weekly.audienceRole, weekly.aiSummary.enabled], [['Editorial team inbox'], 'viewer', false])
+  const channelRow = history.runs[0].deliveries.find((d) => 'target' in d && d.target)
+  assert.equal(channelRow?.status, 'sent', JSON.stringify(history.runs[0].deliveries))
   const agents = list.find((d) => d.name === DEMO_DIGESTS.agents)!
   assert.deepEqual([agents.recipients.mode, agents.schedule.quietWeekdays], ['subscribe', [0, 6]])
   const mine = svc.mine(owner).digests

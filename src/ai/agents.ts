@@ -17,11 +17,18 @@ import { stmt } from '../store/sqlite/db.ts'
 import { principalKey } from '../auth/permissions.ts'
 import { AUTONOMY_LEVELS, type Autonomy, type TrustLevel } from './autonomy.ts'
 import { parseJsonColumn } from '../lib/json.ts'
+import { moduleEnabled, type ModuleName } from '../modules.ts'
 
 export const AGENT_KINDS = ['assistant', 'actions', 'custom'] as const
 export type AgentKind = (typeof AGENT_KINDS)[number]
 export const BUILTIN_AGENTS = ['assistant', 'actions'] as const
-export type BuiltinAgent = (typeof BUILTIN_AGENTS)[number]
+/**
+ * TES-819 (4): built-in agents of a module, listed while their module is on in the project (created on first use like
+ * the others). `digest` writes the AI summary of a digest (src/digest/summary.ts); its switch stops every summary.
+ */
+export const MODULE_AGENTS = { digest: 'digests' } as const satisfies Record<string, ModuleName>
+export type BuiltinAgent = (typeof BUILTIN_AGENTS)[number] | keyof typeof MODULE_AGENTS
+const isBuiltinSlug = (s: string): s is BuiltinAgent => (BUILTIN_AGENTS as readonly string[]).includes(s) || s in MODULE_AGENTS
 
 export interface AgentLimits { maxSteps: number; maxToolCalls: number; maxOutputTokens: number; maxRunMinutes: number; maxWritesPerRun: number; runsPerDay: number; /** TES-551 (M2): a run's own budget (USD); 0 = none (the built-in agents) */ maxRunUsd: number
   /** TES-551 (M6): tasks one run may hand to other agents (delegate_to_agent), 0 to 3; 0 = it never delegates. */
@@ -75,6 +82,9 @@ const DEFAULTS: Record<BuiltinAgent, Pick<AgentProfile, 'name' | 'description' |
     autonomy: 'suggest', tools: { toolsets: ['assistant'] }, limits: ASSISTANT_LIMITS },
   actions: { name: 'AI actions', description: 'The AI actions of the editor and the saved actions: one call that writes fields of one document, as a proposal or into the draft.', kind: 'actions', enabled: true,
     autonomy: 'approve', tools: { toolsets: [] }, limits: ACTION_LIMITS },
+  // TES-819 (4): a single call like an action (kind actions), which only writes text for a digest; it changes nothing.
+  digest: { name: 'Digest summaries', description: 'Writes the AI summary that opens a digest (when the digest turns it on), from what that copy of the digest tells. One call per distinct copy in a run.', kind: 'actions', enabled: true,
+    autonomy: 'suggest', tools: { toolsets: [] }, limits: { ...ACTION_LIMITS, maxOutputTokens: 600, maxWritesPerRun: 0 } },
 }
 
 type Row = Record<string, unknown>
@@ -123,14 +133,22 @@ export function builtinAgent(app: App, projectId: string, slug: BuiltinAgent): A
 /** Every agent of a project (the built-ins first). */
 export function listAgents(app: App, projectId: string): AgentProfile[] {
   for (const s of BUILTIN_AGENTS) builtinAgent(app, projectId, s)
-  const all = (stmt(app.admin.db, 'SELECT * FROM ai_agents WHERE project_id = ? ORDER BY created_at, id').all(projectId) as Row[]).map(fromRow)
-  const rank = (a: AgentProfile) => { const i = (BUILTIN_AGENTS as readonly string[]).indexOf(a.slug); return a.kind !== 'custom' && i >= 0 ? i : BUILTIN_AGENTS.length }
+  // TES-819 (4): a module's agent is listed while its module is on (and kept, switch included, while it is off).
+  const off = new Set<string>()
+  for (const [slug, module] of Object.entries(MODULE_AGENTS)) {
+    let on = false
+    try { on = moduleEnabled(app, module, projectId) } catch { on = false }
+    if (on) builtinAgent(app, projectId, slug as BuiltinAgent); else off.add(slug)
+  }
+  const all = (stmt(app.admin.db, 'SELECT * FROM ai_agents WHERE project_id = ? ORDER BY created_at, id').all(projectId) as Row[]).map(fromRow).filter((a) => a.kind === 'custom' || !off.has(a.slug))
+  const order = [...BUILTIN_AGENTS, ...Object.keys(MODULE_AGENTS)]
+  const rank = (a: AgentProfile) => { const i = order.indexOf(a.slug); return a.kind !== 'custom' && i >= 0 ? i : order.length }
   return all.map((a, i) => ({ a, i })).sort((x, y) => rank(x.a) - rank(y.a) || x.i - y.i).map((x) => x.a)
 }
 
 /** An agent by id or slug, or 404 ai_agent_not_found. */
 export function getAgent(app: App, projectId: string, idOrSlug: string): AgentProfile {
-  if ((BUILTIN_AGENTS as readonly string[]).includes(idOrSlug)) return builtinAgent(app, projectId, idOrSlug as BuiltinAgent)
+  if (isBuiltinSlug(idOrSlug)) return builtinAgent(app, projectId, idOrSlug)
   const r = stmt(app.admin.db, 'SELECT * FROM ai_agents WHERE project_id = ? AND (id = ? OR slug = ?)').get(projectId, idOrSlug, idOrSlug) as Row | undefined
   if (!r) throw new SepareError(404, 'ai_agent_not_found', `No agent ${JSON.stringify(idOrSlug)} in this project`, { hint: `GET /v1/projects/${projectId}/ai/agents (MCP list_ai_agents) lists them; the built-in ones are ${BUILTIN_AGENTS.join(' and ')}` })
   return fromRow(r)

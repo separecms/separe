@@ -70,7 +70,10 @@ export function aiAccessContext(app: App, projectId: string): AiAccessContext {
 }
 
 // TES-551 (M2): an agent run's model calls are gated like automations (AI on, the budget): who may start a run was checked when it started.
-const isAutomation = (access: Access, feature: AiFeature) => feature === 'automation' || feature === 'agent' || access.agent?.via === 'automation'
+// TES-819 (4): a digest's summary is written by the server on its schedule, for nobody's ai:use: gated the same way.
+const isAutomation = (access: Access, feature: AiFeature) => feature === 'automation' || feature === 'agent' || feature === 'digest' || access.agent?.via === 'automation'
+/** The feature a call is logged as: the server's own runs as automation, a digest's summary as itself. */
+const logFeature = (access: Access, feature: AiFeature): AiFeature => (feature !== 'digest' && isAutomation(access, feature) ? 'automation' : feature)
 
 export interface AiStatus {
   /** The project has an LLM (Server admin › AI, the project's models). */
@@ -148,11 +151,11 @@ export function aiProvider(app: App, access: Access, feature: AiFeature, opts: A
     if (base && err.code !== 'module_disabled') logRefusal(app, access, feature, opts, err)
     throw err
   }
-  return new GovernedProvider(app, base!, access, isAutomation(access, feature) ? 'automation' : feature, opts)
+  return new GovernedProvider(app, base!, access, logFeature(access, feature), opts)
 }
 
 function logRefusal(app: App, access: Access, feature: AiFeature, opts: AiCallOptions, err: SepareError) {
-  recordAiUsage(app, { ...callMeta(access, isAutomation(access, feature) ? 'automation' : feature, opts), status: err.code === 'ai_budget_exceeded' ? 'budget' : 'refused', errorCode: err.code, errorMessage: err.message })
+  recordAiUsage(app, { ...callMeta(access, logFeature(access, feature), opts), status: err.code === 'ai_budget_exceeded' ? 'budget' : 'refused', errorCode: err.code, errorMessage: err.message })
 }
 
 function callMeta(access: Access, feature: AiFeature, opts: AiCallOptions): Omit<AiCallRecord, 'status'> {

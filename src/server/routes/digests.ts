@@ -3,7 +3,8 @@
 //   /v1/projects/:pid               project admins (admin permission)
 //   /v1/organizations/:oid          organization administrators (a credential limited to some projects reads only)
 //
-//   GET    …/digest-sources                    the sections a digest can have (dashboard widgets with a digest adapter)
+//   GET    …/digest-sources                    the sections a digest can have (dashboard widgets with a digest adapter);
+//                                              a project's also: targets (channels, chat spaces, audience roles), aiSummary
 //   GET    …/digests                           { digests, canManage }
 //   POST   …/digests                           create { name, sections, recipients, schedule, … } (?dryRun: the preview and the next runs)
 //   POST   …/digests/preview                   preview a definition that is not saved { definition, as? }
@@ -35,6 +36,8 @@ import { moduleDisabled, moduleEnabled } from '../../modules.ts'
 import { digests } from '../../digest/service.ts'
 import type { DigestOwner } from '../../digest/definition.ts'
 import type { DashboardPlace } from '../../dashboards/service.ts'
+import { targetChoices } from '../../digest/targets.ts'
+import { summaryStatus } from '../../digest/summary.ts'
 
 interface Target { owner: DigestOwner; manage: boolean; place: DashboardPlace; principal: Principal; user: User | null }
 
@@ -68,7 +71,13 @@ export function registerDigests(http: Http, app: App, h: Helpers) {
 
   const routes = (prefix: string, level: DigestOwner['level']) => {
     const p = (path: string) => `${prefix}${path}`
-    http.get(p('/digest-sources'), (c) => { const t = target(c, level, false); return c.json({ level, sources: svc().sources(level, t.place) }) })
+    // TES-819: a project's answer also lists what a digest can go to besides people (channels, chat spaces, the audience
+    // roles) and whether it can have an AI summary now.
+    http.get(p('/digest-sources'), (c) => {
+      const t = target(c, level, false)
+      const pid = t.owner.projectId
+      return c.json({ level, sources: svc().sources(level, t.place), ...(pid ? { targets: targetChoices(app, pid), aiSummary: summaryStatus(app, pid) } : {}) })
+    })
     http.get(p('/digests'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, digests: svc().list(t.owner) }) })
     http.post(p('/digests'), async (c) => {
       const t = target(c, level, true)

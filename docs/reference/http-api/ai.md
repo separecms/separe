@@ -321,7 +321,7 @@ The calls, the facets and the usage take the same query parameters. Dimensions c
   - `range`: a preset, `24h`, `7d`, `30d`, `90d`, `1y`, `today`, `yesterday`, `thisMonth` or `lastMonth`. The calendar presets use `tz` (an IANA time zone, default UTC).
   - `from` and `to`: ISO dates or times. A date in `to` includes the whole day.
 - **Dimensions:** `feature`, `model`, `provider`, `user`, `agent` and `status`, and `project` on the instance routes.
-  - `feature`: `action`, `saved_action`, `assistant`, `translate`, `automation`, `plugin` (every plugin) or `plugin:<name>`.
+  - `feature`: `action`, `saved_action`, `assistant`, `translate`, `automation`, `digest` (a digest's AI summary), `plugin` (every plugin) or `plugin:<name>`.
   - `model` matches the model that answered or the one requested. `user` is a user id, a token id or part of the caller's name.
   - `status`: `ok`, `error`, `refused` or `budget`.
   - `project=(none)` is the server's own calls, outside any project.
@@ -667,7 +667,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 - `warnings` may hold `ai_instructions_dropped`: always-on instructions left out over the budget.
 - `prefixVersion` changes when the cached part (the stable segments and the tool names) changes.
 
-**Agents.** Every project has the built-in agents `assistant` (the Studio assistant) and `actions` (AI actions and saved actions). With the `agents` [module](../../self-hosting/modules.md#ai-agents-agents), project admins add custom agents that work in the background. Guide: [Custom AI agents](../../guides/custom-agents.md). MCP: `list_ai_agents` and `set_ai_agents_paused` (pausing). Creating, changing, deleting and resuming agents is Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
+**Agents.** Every project has the built-in agents `assistant` (the Studio assistant) and `actions` (AI actions and saved actions), and `digest` (the [AI summary of digests](../../guides/digests.md#ai-summary)) while the digests module is on. With the `agents` [module](../../self-hosting/modules.md#ai-agents-agents), project admins add custom agents that work in the background. Guide: [Custom AI agents](../../guides/custom-agents.md). MCP: `list_ai_agents` and `set_ai_agents_paused` (pausing). Creating, changing, deleting and resuming agents is Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 ```text
 {

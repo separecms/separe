@@ -347,7 +347,7 @@ export function automationEmail(o: { to: string; subject: string; heading: strin
  * a list. The footer names the rule and where an administrator changes it: the addresses are typed into a channel,
  * so there is no personal opt-out link.
  */
-export function channelNotificationEmail(o: { to: string; title: string; text: string; url: string | null; list: { label: string; text: string; url: string | null }[]; more: number; rule: string; where: string; manageUrl: string; subtitle?: string | null; facts?: { label: string; value: string }[]; brand?: Brand }): EmailMessage {
+export function channelNotificationEmail(o: { to: string; title: string; text: string; url: string | null; list: { label: string; text: string; url: string | null }[]; more: number; rule: string; where: string; manageUrl: string; subtitle?: string | null; facts?: { label: string; value: string }[]; brand?: Brand; /** TES-819: a digest's own footer */ footer?: string | null }): EmailMessage {
   const paragraphs = [o.subtitle ?? '', o.text, ...(o.more > 0 ? [`And ${o.more} more.`] : [])].map((p) => p.trim()).filter(Boolean)
   return render(o.to, subjectOf(o.title.slice(0, 150)), 'notification-channel', {
     preheader: (o.text || o.title).slice(0, 120),
@@ -356,7 +356,7 @@ export function channelNotificationEmail(o: { to: string; title: string; text: s
     ...(o.list.length ? { list: o.list.map((i) => ({ label: i.label, text: i.text, url: i.url ?? '', action: 'Open in Separe' })) } : {}),
     ...(o.facts?.length ? { rows: o.facts } : {}),
     ...(o.url ? { button: { label: 'Open in Separe', url: o.url } } : {}),
-    footer: `Sent by the notification rule “${o.rule}” of ${o.where}. An administrator changes it in Notifications to channels.`,
+    footer: o.footer || `Sent by the notification rule “${o.rule}” of ${o.where}. An administrator changes it in Notifications to channels.`,
     manage: { label: 'Notifications to channels', url: o.manageUrl },
     brand: o.brand,
   })

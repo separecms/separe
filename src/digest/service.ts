@@ -12,6 +12,9 @@
 //      `digest:<id>:<user>:<cutoff>`, so a run that died and runs again mails nobody twice. Each recipient has a
 //      one-click unsubscribe link for this digest; an administrator cannot subscribe them again (only they can).
 //   4. Every run and recipient is recorded (digest_runs, digest_deliveries; 90 days) for the digest's history.
+//   5. TES-819 (4): an optional AI summary opens each copy, one model call per distinct copy (./summary.ts).
+//   6. TES-819 (5): a project digest also goes to notification channels and chat spaces, rendered as its audience role
+//      (./targets.ts); each target is a delivery of the run.
 // The personal daily digest (./personal.ts) is core and never depends on this module.
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
@@ -35,6 +38,9 @@ import { DIGEST_LIMITS, checkDefinition, scheduleLabel, type CheckContext, type 
 import { MAX_PERIOD_MS, lookback, nextRun, nextRuns } from './schedule.ts'
 import { digestMarkdown, normalizeSection, type DigestSectionView } from './blocks.ts'
 import { organizationBrand } from '../branding/brand.ts' // TES-830: an organization digest carries the organization's brand
+import { PREVIEW_SUMMARY, SummaryRun, summarySection, type SummaryResult } from './summary.ts' // TES-819 (4)
+import { NOT_FOR_TARGETS, audiencePlace, checkTargets, deliverToTarget, targetMessage, targetViews } from './targets.ts' // TES-819 (5)
+import { audienceOf, isTargetKey, targetFromKey, targetKey, targetsOf } from './audience.ts'
 
 /** Runs and deliveries are kept this long. */
 export const DIGEST_RETENTION_DAYS = 90
@@ -166,8 +172,9 @@ export class Digests {
     return {
       id: d.id, level: d.level, projectId: d.projectId, organizationId: d.organizationId, name: def.name, description: def.description, enabled: def.enabled,
       dataset: def.dataset, sections: def.sections, recipients: def.recipients, schedule: def.schedule, scheduleLabel: scheduleLabel(def.schedule), skipWhenEmpty: def.skipWhenEmpty,
+      aiSummary: { enabled: def.aiSummary?.enabled === true }, targets: targetViews(this.app, d.projectId, def), audienceRole: audienceOf(def), // TES-819 (4, 5)
       nextRunAt: def.enabled ? d.nextRunAt : null, revision: d.revision, createdAt: d.createdAt, updatedAt: d.updatedAt,
-      lastRun: last ? { id: last.id, kind: last.kind, startedAt: last.startedAt, finishedAt: last.finishedAt, recipients: last.recipients, sent: last.sent, skipped: last.skipped, failed: last.failed } : null,
+      lastRun: last ? { id: last.id, kind: last.kind, startedAt: last.startedAt, finishedAt: last.finishedAt, recipients: last.recipients, sent: last.sent, skipped: last.skipped, failed: last.failed, aiCalls: last.aiCalls, aiUsd: last.aiUsd } : null,
     }
   }
 
@@ -178,6 +185,7 @@ export class Digests {
       throw new SepareError(409, 'digest_limit_reached', `A ${o.level} has at most ${DIGEST_LIMITS.perOwner} digests`, { details: { limit: DIGEST_LIMITS.perOwner }, hint: 'Delete a digest you no longer send, or add sections to an existing one' })
     }
     const def = checkDefinition(body, prev?.definition ?? null, this.#checkContext(o, caller.place))
+    if (o.projectId) checkTargets(this.app, o.projectId, def, prev?.definition ?? null) // TES-819 (5)
     const now = Date.now()
     const next = def.enabled ? nextRun(def.schedule, now) : null
     const nextAt = next === null ? null : iso(next)
@@ -190,7 +198,8 @@ export class Digests {
     if (prev) { this.store.update(prev.id, def, nextAt); saved = this.store.get(prev.id)! } else saved = this.store.get(this.store.insert(o, def, nextAt, caller.user?.id ?? null))!
     const fields = prev && body && typeof body === 'object' ? Object.keys(body).filter((k) => k !== 'dryRun') : undefined
     this.app.activity.record({ action: prev ? 'digest.updated' : 'digest.created', projectId: o.projectId ?? undefined, organizationId: o.organizationId ?? undefined, actor: caller.principal,
-      target: { type: 'digest', id: saved.id, label: def.name }, details: { name: def.name, sections: def.sections.map((s) => s.source), mode: def.recipients.mode, schedule: scheduleLabel(def.schedule), ...(fields ? { fields } : {}) } })
+      target: { type: 'digest', id: saved.id, label: def.name }, details: { name: def.name, sections: def.sections.map((s) => s.source), mode: def.recipients.mode, schedule: scheduleLabel(def.schedule), ...(fields ? { fields } : {}),
+        ...(targetsOf(def).length ? { targets: targetsOf(def).map(targetKey), audienceRole: audienceOf(def) } : {}), ...(def.aiSummary?.enabled ? { aiSummary: true } : {}) } })
     return { digest: this.view(saved), nextRuns: def.enabled ? nextRuns(def.schedule, now, 3) : [] }
   }
 
@@ -205,6 +214,7 @@ export class Digests {
   /** A definition from a body that is not saved (the editor's live preview). */
   draft(o: DigestOwner, body: unknown, place: DashboardPlace): StoredDigest {
     const def = checkDefinition(body, null, this.#checkContext(o, place))
+    if (o.projectId) checkTargets(this.app, o.projectId, def, null) // TES-819 (5)
     return { id: 'preview', ...o, definition: def, revision: 0, nextRunAt: null, createdBy: null, createdAt: nowIso(), updatedAt: nowIso() }
   }
 
@@ -259,7 +269,7 @@ export class Digests {
   // ------------------------------------------------------------------------------------------------ rendering
 
   /** Render the sections in a place for a period. */
-  async render(d: StoredDigest, place: DashboardPlace, period: DigestPeriod): Promise<Rendered> {
+  async render(d: StoredDigest, place: DashboardPlace, period: DigestPeriod, o: { forTarget?: boolean } = {}): Promise<Rendered> {
     const dash = new Dashboards(this.app)
     const ctx = dash.context(place)
     const defs = new Map(dash.known(place.scope).map((w) => [w.id, w]))
@@ -268,7 +278,8 @@ export class Digests {
       const w = defs.get(s.source)
       const title = s.title ?? w?.title ?? s.source
       if (!w?.digest) { out.sections.push({ key: s.key, source: s.source, title, outcome: 'unavailable' }); continue }
-      if (!visible(w, ctx)) { out.sections.push({ key: s.key, source: s.source, title, outcome: 'hidden' }); continue }
+      // TES-819 (5): a channel's copy never carries personal data (form submissions).
+      if (!visible(w, ctx) || (o.forTarget && NOT_FOR_TARGETS.has(w.id))) { out.sections.push({ key: s.key, source: s.source, title, outcome: 'hidden' }); continue }
       let section
       try { section = normalizeSection(await w.digest(ctx, effectiveSettings(w, s.settings), period)) } catch (e) {
         // A section that fails (a route it reads answers 403 for this person, a plugin throws) is left out.
@@ -310,15 +321,35 @@ export class Digests {
     return { name: b.name, logoUrl: b.logo?.png ?? b.mark?.png ?? null }
   }
 
-  message(d: StoredDigest, r: Rendered, period: DigestPeriod, to: string, user: Pick<User, 'id'> | null, test = false) {
+  message(d: StoredDigest, r: Rendered, period: DigestPeriod, to: string, user: Pick<User, 'id'> | null, test = false, summary: Pick<SummaryResult, 'text' | 'line'> | null = null) {
     const def = d.definition
+    const views = [...summarySection(summary), ...r.views] // TES-819 (4): the summary, or its plain line, opens the copy
     const why = def.recipients.mode === 'subscribe' ? `You receive this because you subscribed to it in Account › Notifications.` : `You receive this because an administrator of ${this.placeName(d)} added you or your role to this digest.`
     const opt = user && !test && d.id !== 'preview' && d.id !== 'new' ? optOut(this.app, user, `digest:${d.id}`) : null
     const msg = definedDigestEmail({
-      to, name: def.name, place: this.placeName(d), period: this.#periodText(period, def.schedule.timeZone), sections: r.views, updates: updatesOf(r.views), url: this.placeUrl(d, def.dataset),
+      to, name: def.name, place: this.placeName(d), period: this.#periodText(period, def.schedule.timeZone), sections: views, updates: updatesOf(r.views), url: this.placeUrl(d, def.dataset),
       brand: this.#brand(d), why, test, ...(opt ? { manage: { settings: opt.settings, unsubscribe: opt.unsubscribe } } : {}),
     })
-    return { msg: opt ? { ...msg, headers: { ...(msg.headers ?? {}), ...opt.headers } } : msg, markdown: digestMarkdown({ heading: def.name, intro: `${this.placeName(d)}, ${this.#periodText(period, def.schedule.timeZone)}.`, sections: r.views }) }
+    return { msg: opt ? { ...msg, headers: { ...(msg.headers ?? {}), ...opt.headers } } : msg, markdown: digestMarkdown({ heading: def.name, intro: `${this.placeName(d)}, ${this.#periodText(period, def.schedule.timeZone)}.`, sections: views }) }
+  }
+
+  /** TES-819 (5): a target's message (the audience role's rendering). */
+  targetMessage(d: StoredDigest, r: Rendered, period: DigestPeriod, summary: Pick<SummaryResult, 'text' | 'line'> | null) {
+    return targetMessage({ name: d.definition.name, place: this.placeName(d), period: this.#periodText(period, d.definition.schedule.timeZone), url: this.placeUrl(d, d.definition.dataset),
+      summary: summary?.text ?? summary?.line ?? null, views: r.views })
+  }
+
+  /** TES-819 (5): what the targets get: the audience role's rendering, its Markdown and the message the channels get. */
+  async audiencePreview(d: StoredDigest, at: number) {
+    const targets = targetsOf(d.definition)
+    if (d.level !== 'project' || !targets.length) return null
+    const role = audienceOf(d.definition)
+    const place = audiencePlace(this.app, d, role)
+    if (!place) return { role, available: false, sections: [], markdown: '', empty: true }
+    const period = this.periodFor(d, null, at)
+    const r = await this.render(d, place, period, { forTarget: true })
+    const msg = this.targetMessage(d, r, period, d.definition.aiSummary?.enabled ? { text: null, line: PREVIEW_SUMMARY } : null)
+    return { role, available: true, sections: r.sections, markdown: msg.markdown ?? '', empty: !r.worth, wouldSend: r.worth || !d.definition.skipWhenEmpty }
   }
 
   /**
@@ -345,9 +376,13 @@ export class Digests {
     }
     const period = this.periodFor(d, who?.id ?? null, at)
     const r = await this.render(d, place, period)
-    const { msg, markdown } = this.message(d, r, period, who?.email && isEmail(who.email) ? who.email : 'recipient@example.com', who, false)
+    // TES-819 (4): a preview never calls the model; it shows where the summary goes.
+    const summary = d.definition.aiSummary?.enabled && d.level === 'project' ? { text: null, line: PREVIEW_SUMMARY } : null
+    const { msg, markdown } = this.message(d, r, period, who?.email && isEmail(who.email) ? who.email : 'recipient@example.com', who, false, summary)
+    const audience = await this.audiencePreview(d, at)
     return {
       subject: msg.subject, html: msg.html ?? '', text: msg.text, markdown, period: { from: period.from, to: period.to },
+      ...(audience ? { audience } : {}),
       as: who ? { id: who.id, name: who.name ?? null, email: who.email } : null,
       sections: r.sections, empty: !r.worth, wouldSend: r.worth || !d.definition.skipWhenEmpty,
       recipients: recipients.map((x) => ({ id: x.user.id, name: x.user.name ?? null, email: x.user.email, state: x.state })),
@@ -362,12 +397,14 @@ export class Digests {
     if (!user || !reachable(user)) throw new SepareError(400, 'bad_request', 'A test digest goes to your own address: this credential acts for nobody with one', { hint: 'Send the test from the Studio, or with a personal agent token of a person with a real email address' })
     const period = this.periodFor(d, null, Date.now())
     const r = await this.render(d, caller.place, period)
-    const { msg } = this.message(d, r, period, user.email, user, true)
+    const summaries = new SummaryRun(this.app, d) // TES-819 (4): a test writes the summary as a run would
+    const summary = await summaries.for(r.views)
+    const { msg } = this.message(d, r, period, user.email, user, true, summary)
     const sent = await this.app.email.send({ projectId: d.level === 'project' ? d.projectId : null, ...(d.level === 'organization' ? { organizationId: d.organizationId } : {}), source: 'digest', sensitive: false,
       ref: { digestId: d.id, test: true, userId: user.id }, message: msg })
     this.app.activity.record({ action: 'digest.test_sent', projectId: d.projectId ?? undefined, organizationId: d.organizationId ?? undefined, actor: caller.principal,
       target: { type: 'digest', id: d.id, label: d.definition.name }, details: { name: d.definition.name } })
-    return { sent: true, to: user.email, messageId: sent.id, status: sent.status, sections: r.sections }
+    return { sent: true, to: user.email, messageId: sent.id, status: sent.status, sections: r.sections, ...(summary ? { summary: summary.outcome } : {}) }
   }
 
   /**
@@ -385,13 +422,22 @@ export class Digests {
         const rendered = place ? await this.render(d, place, this.periodFor(d, r.user.id, at)) : null
         out.push({ id: r.user.id, name: r.user.name ?? null, email: r.user.email, outcome: !rendered ? 'unreachable' : rendered.worth || !d.definition.skipWhenEmpty ? 'would_send' : 'skipped_empty' })
       }
-      return { dryRun: true, recipients: out, wouldSend: out.filter((x) => x.outcome === 'would_send').length }
+      // TES-819 (5): the targets, rendered as the audience role.
+      const targets: { key: string; name: string | null; outcome: 'would_send' | DeliveryStatus }[] = []
+      for (const t of targetViews(this.app, d.projectId, d.definition)) {
+        const place = t.name === null ? null : audiencePlace(this.app, d)
+        const rendered = place ? await this.render(d, place, this.periodFor(d, t.key, at), { forTarget: true }) : null
+        targets.push({ key: t.key, name: t.name, outcome: !rendered ? 'unreachable' : rendered.worth || !d.definition.skipWhenEmpty ? 'would_send' : 'skipped_empty' })
+      }
+      return { dryRun: true, recipients: out, ...(targets.length ? { targets } : {}), wouldSend: [...out, ...targets].filter((x) => x.outcome === 'would_send').length }
     }
     const cutoff = iso(at)
     const by = o.principal?.kind === 'user' ? o.principal.user.id : null
     const run = this.store.startRun(d.id, cutoff, o.kind, by)
     if (!run) return null
-    const counts = { recipients: recipients.length, sent: 0, skipped: 0, failed: 0 }
+    const targets = d.level === 'project' ? targetsOf(d.definition) : []
+    const counts = { recipients: recipients.length + targets.length, sent: 0, skipped: 0, failed: 0 }
+    const summaries = new SummaryRun(this.app, d) // TES-819 (4): one model call per distinct copy in this run
     for (const r of recipients) {
       const period = this.periodFor(d, r.user.id, at)
       const row = (status: DeliveryStatus, extra: Partial<DigestDelivery> = {}) => this.store.addDelivery({ runId: run.id, digestId: d.id, userId: r.user.id, periodFrom: period.from, periodTo: period.to, status, emailMessageId: null, error: null, ...extra })
@@ -401,20 +447,39 @@ export class Digests {
         if (!place) { counts.skipped++; row('unreachable'); continue }
         const rendered = await this.render(d, place, period)
         if (!rendered.worth && d.definition.skipWhenEmpty) { counts.skipped++; row('skipped_empty'); continue }
-        const { msg } = this.message(d, rendered, period, r.user.email, r.user)
+        const summary = await summaries.for(rendered.views)
+        const { msg } = this.message(d, rendered, period, r.user.email, r.user, false, summary)
         const sent = await this.app.email.send({ projectId: d.level === 'project' ? d.projectId : null, ...(d.level === 'organization' ? { organizationId: d.organizationId } : {}),
           source: 'digest', sensitive: false, idempotencyKey: `digest:${d.id}:${r.user.id}:${cutoff}`, ref: { digestId: d.id, runId: run.id, userId: r.user.id }, message: msg })
         counts.sent++
-        row('sent', { emailMessageId: sent.id })
+        row('sent', { emailMessageId: sent.id, summary: summary?.outcome ?? null })
       } catch (e) {
         counts.failed++
         row('failed', { error: String((e as Error).message ?? e).slice(0, 300) })
       }
     }
-    this.store.finishRun(run.id, counts)
+    // TES-819 (5): each target gets the audience role's copy through its channel; its outcome is a delivery of the run.
+    for (const t of targets) {
+      const key = targetKey(t)
+      const period = this.periodFor(d, key, at)
+      const row = (status: DeliveryStatus, extra: Partial<DigestDelivery> = {}) => this.store.addDelivery({ runId: run.id, digestId: d.id, userId: key, target: key, periodFrom: period.from, periodTo: period.to, status, emailMessageId: null, error: null, ...extra })
+      try {
+        const place = audiencePlace(this.app, d)
+        if (!place) { counts.skipped++; row('unreachable', { error: 'The digest\'s dataset is private or gone: a channel gets no copy' }); continue }
+        const rendered = await this.render(d, place, period, { forTarget: true })
+        if (!rendered.worth && d.definition.skipWhenEmpty) { counts.skipped++; row('skipped_empty'); continue }
+        const summary = await summaries.for(rendered.views)
+        const res = await deliverToTarget(this.app, d.projectId!, t, this.targetMessage(d, rendered, period, summary))
+        if (res.ok) { counts.sent++; row('sent', { emailMessageId: res.ref, summary: summary?.outcome ?? null }) } else { counts.failed++; row('failed', { error: res.error, summary: summary?.outcome ?? null }) }
+      } catch (e) {
+        counts.failed++
+        row('failed', { error: String((e as Error).message ?? e).slice(0, 300) })
+      }
+    }
+    this.store.finishRun(run.id, { ...counts, aiCalls: summaries.calls, aiUsd: summaries.usd })
     this.app.activity.record({ action: 'digest.sent', projectId: d.projectId ?? undefined, organizationId: d.organizationId ?? undefined,
       actor: o.principal ?? { kind: 'system', id: null, label: 'Digests' }, outcome: counts.failed ? 'failed' : 'success',
-      target: { type: 'digest', id: d.id, label: d.definition.name }, details: { name: d.definition.name, kind: o.kind, ...counts } })
+      target: { type: 'digest', id: d.id, label: d.definition.name }, details: { name: d.definition.name, kind: o.kind, ...counts, ...(summaries.calls ? { aiCalls: summaries.calls } : {}) } })
     return { run: this.store.run(run.id)!, deliveries: this.store.deliveries([run.id]) }
   }
 
@@ -424,8 +489,15 @@ export class Digests {
     const deliveries = this.store.deliveries(runs.map((r) => r.id))
     const people = new Map<string, { name: string | null; email: string } | null>()
     const who = (id: string) => { if (!people.has(id)) { const u = this.app.admin.userById(id); people.set(id, u ? { name: u.name ?? null, email: u.email } : null) } return people.get(id) }
+    // TES-819 (5): a target's delivery names its channel or chat space (null name: it was deleted since).
+    const names = new Map(targetViews(this.app, d.projectId, d.definition).map((t) => [t.key, t]))
+    const targetOf = (key: string) => {
+      if (!names.has(key)) { const t = targetFromKey(key); const v = t ? targetViews(this.app, d.projectId, { targets: [t] })[0] : undefined; if (v) names.set(key, v) }
+      const v = names.get(key)
+      return { key, kind: v?.kind ?? (key.startsWith('chat:') ? 'chat' : 'channel'), name: v?.name ?? null, detail: v?.detail ?? null }
+    }
     return {
-      runs: runs.map((r) => ({ ...r, deliveries: deliveries.filter((x) => x.runId === r.id).map((x) => ({ ...x, user: who(x.userId) })) })),
+      runs: runs.map((r) => ({ ...r, deliveries: deliveries.filter((x) => x.runId === r.id).map((x) => (x.target || isTargetKey(x.userId) ? { ...x, user: null, target: targetOf(x.target ?? x.userId) } : { ...x, user: who(x.userId) })) })),
       total, page, pageSize,
     }
   }

@@ -310,7 +310,7 @@ The [digests module](../../guides/digests.md) (`digests`): digests a project adm
 
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
-| GET | `…/digest-sources` | S, T | `admin` | The sections a digest can have: `{ sources: [{ id, title, description, category, settingsSchema, repeatable, visibleToYou }] }`. |
+| GET | `…/digest-sources` | S, T | `admin` | The sections a digest can have: `{ sources: [{ id, title, description, category, settingsSchema, repeatable, visibleToYou }] }`. A project's answer also has `targets` and `aiSummary` (below). |
 | GET | `…/digests` | S, T | `admin` | `{ canManage, digests }`, each with `scheduleLabel`, `nextRunAt` and `lastRun`. |
 | POST | `…/digests` | S, T | `admin` | Create a digest → `201 { digest, nextRuns }`. `dryRun` saves nothing and answers `{ dryRun, digest, nextRuns, preview }`. |
 | POST | `…/digests/preview` | S, T | `admin` | `{ definition, as? }`: preview a definition that is not saved. |
@@ -318,8 +318,8 @@ The [digests module](../../guides/digests.md) (`digests`): digests a project adm
 | PATCH | `…/digests/:id` | S, T | `admin` | Change it; absent fields keep their value. `dryRun` as on create. |
 | DELETE | `…/digests/:id` | S, T | `admin` | Delete it with its history and subscriptions. |
 | POST | `…/digests/:id/preview` | S, T | `admin` | `{ as? }`: the email as you get it now, or as one recipient (recorded as `digest.previewed`). |
-| POST | `…/digests/:id/test` | S, T | `admin` | Send your own copy to you, marked `[Test]` → `{ sent, to, messageId, status, sections }`. |
-| POST | `…/digests/:id/send` | S, T | `admin` | Send it now to every recipient → `{ run, deliveries }`. `dryRun` → `{ dryRun, recipients, wouldSend }`. |
+| POST | `…/digests/:id/test` | S, T | `admin` | Send your own copy to you, marked `[Test]` → `{ sent, to, messageId, status, sections, summary? }`. |
+| POST | `…/digests/:id/send` | S, T | `admin` | Send it now to every recipient and channel → `{ run, deliveries }`. `dryRun` → `{ dryRun, recipients, targets?, wouldSend }`. |
 | GET | `…/digests/:id/runs` | S, T | `admin` | The history, newest first (`?page=`, `?pageSize=` up to 100): `{ runs: [{ …, deliveries }], total }`. |
 | GET | `/v1/auth/digests` | S, T | signed in | The digests you get or may subscribe to: `{ digests: [{ id, name, level, mode, place, schedule, receives, state }] }`. |
 | PUT | `/v1/auth/digests/:id/subscription` | S, T | signed in | `{ subscribed }`: your own choice. Recorded as `digest.subscribed` or `digest.unsubscribed`. |
@@ -335,7 +335,10 @@ The [digests module](../../guides/digests.md) (`digests`): digests a project adm
     "recipients": { "mode": "assigned", "people": ["usr_…"], "roles": ["editor"] },
     "schedule": { "preset": "weekly", "weekday": 1, "hour": 8, "timeZone": "Europe/Bratislava", "quietWeekdays": [] },
     "skipWhenEmpty": true,
-    "enabled": true
+    "enabled": true,
+    "aiSummary": { "enabled": false },
+    "targets": [{ "channel": "nch_…" }, { "chat": "chc_…", "space": "spaces/AAQA…" }],
+    "audienceRole": "viewer"
   }
   ```
 
@@ -343,7 +346,13 @@ The [digests module](../../guides/digests.md) (`digests`): digests a project adm
   - `recipients.mode`: `assigned` (the people and roles named) or `subscribe` (members opt in; `roles` limit who may). Project roles are built-in roles or custom roles by id or name; organization roles are `administrator`, `developer` and `member`. People must be members.
   - `schedule.preset`: `daily`, `weekly` (`weekday` 0 Sunday to 6 Saturday), `monthly` (`monthDay` 1 to 28) or `custom` (`cron`, at most four runs a day). `timeZone` defaults to the project's.
   - `dataset`: project digests only; the project's default when left out.
-- **Preview** (`preview` of a dry run, and the preview routes): `{ subject, html, text, markdown, period: { from, to }, as, sections: [{ key, source, title, outcome }], empty, wouldSend, recipients: [{ id, name, email, state }] }`. `outcome` is `shown`, `empty`, `hidden` (the person could not see the widget), `unavailable` or `error`. `state` is `ok`, `opted_out` or `unreachable`.
-- **A run**: `{ id, kind: "scheduled" | "manual", cutoff, startedAt, finishedAt, recipients, sent, skipped, failed }`; each delivery has `userId`, `periodFrom`, `periodTo`, `status` (`sent`, `skipped_empty`, `opted_out`, `unreachable`, `failed`), `emailMessageId` and `error`. Runs are kept 90 days.
+  - `aiSummary`: project digests only; `{ "enabled": true }` opens each copy with an AI summary ([AI summary](../../guides/digests.md#ai-summary)).
+  - `targets`: project digests only, up to 10: notification channels of the project (`channel`, the notifications module) and spaces of its chat connections (`chat` with `space`, the chat module). A digest of a private dataset has none.
+  - `audienceRole`: the role the targets' copy is rendered as: `viewer` (default), `contributor`, `editor` or `developer`; never private types or form submissions.
+  - Adding, changing or removing `targets` or `audienceRole`, and deleting a digest that has targets, are Studio only: agents and tokens get `403 studio_only` ([agent boundaries](../permissions.md#agent-boundaries)). A write that sends them back unchanged runs.
+- **The catalogue of a project** (`GET …/digest-sources`): `targets: { notifications, chat, audienceRoles, channels: [{ id, name, kind, format, target, state }], chatConnections: [{ id, name, platform, state }] }`; `aiSummary: { available, reason, message, hint }` (whether a summary can be written now).
+- **A digest** as the API answers it also has `aiSummary`, `audienceRole` and `targets: [{ key, kind: "channel" | "chat", channel?, chat?, space?, name, detail, state }]` (`name` is null and `state` is `missing` when the channel or connection was deleted).
+- **Preview** (`preview` of a dry run, and the preview routes): `{ subject, html, text, markdown, period: { from, to }, as, sections: [{ key, source, title, outcome }], empty, wouldSend, recipients: [{ id, name, email, state }] }`. `outcome` is `shown`, `empty`, `hidden` (the person could not see the widget), `unavailable` or `error`. `state` is `ok`, `opted_out` or `unreachable`. With targets it also has `audience: { role, available, sections, markdown, empty, wouldSend }`: the copy the channels get. A preview never calls the AI model: with the summary on, a placeholder stands where it goes.
+- **A run**: `{ id, kind: "scheduled" | "manual", cutoff, startedAt, finishedAt, recipients, sent, skipped, failed, aiCalls, aiUsd }`; each delivery has `userId`, `periodFrom`, `periodTo`, `status` (`sent`, `skipped_empty`, `opted_out`, `unreachable`, `failed`), `emailMessageId`, `error` and `summary` (null, `written`, or the plain line the copy carried instead). A target's delivery has `target: { key, kind, name, detail }` and `user: null`; its `emailMessageId` is the notification delivery's id. Runs are kept 90 days.
 - **Recorded** as `digest.created`, `digest.updated`, `digest.deleted`, `digest.test_sent` and `digest.sent`.
 - **Errors**: `400 digest_section_invalid`, `400 digest_source_unknown`, `400 digest_recipient_not_member`, `400 digest_schedule_invalid`, `422 invalid_timezone`, `400`/`409 digest_limit_reached`, `404 digest_not_found`, `409 conflict` (a send of a digest that is off). See [digest error codes](error-codes/operations.md#digest-error-codes).

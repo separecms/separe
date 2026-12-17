@@ -209,13 +209,16 @@ export function webhookPayload(format: WebhookFormat, m: Message, meta: PayloadM
     }
     case 'discord': {
       const lines = m.lines.map((l) => `- ${l.url ? `[${mdEsc(l.text)}](<${l.url}>)` : mdEsc(l.text)}`)
-      const content = [`**${mdEsc(m.title)}**`, m.subtitle ? `-# ${mdEsc(m.subtitle)}` : '', m.text ? mdEsc(m.text) : '', ...facts.map((f) => `**${f.label}:** ${mdEsc(f.value)}`), ...lines, m.more ? `And ${m.more} more.` : '', m.url ? `[${OPEN}](<${m.url}>)` : ''].filter(Boolean).join('\n')
+      // TES-819: a digest's Markdown (its user text escaped, its links checked: src/digest/blocks.ts digestMarkdown).
+      const content = m.markdown ? `${m.markdown.trim()}${m.url ? `\n\n[${OPEN}](<${m.url}>)` : ''}`
+        : [`**${mdEsc(m.title)}**`, m.subtitle ? `-# ${mdEsc(m.subtitle)}` : '', m.text ? mdEsc(m.text) : '', ...facts.map((f) => `**${f.label}:** ${mdEsc(f.value)}`), ...lines, m.more ? `And ${m.more} more.` : '', m.url ? `[${OPEN}](<${m.url}>)` : ''].filter(Boolean).join('\n')
       return { content: clip(content, 2000), allowed_mentions: { parse: [] } }
     }
     case 'json':
       return {
         type: 'separe.notification', id: meta.id, test: meta.test, channel: { id: meta.channelId }, rule: meta.rule,
         title: m.title, subtitle: m.subtitle ?? null, text: m.text, url: m.url, facts, count: meta.count, lines: m.lines, more: m.more, thread: m.thread ?? null, events: meta.events,
+        ...(m.markdown ? { markdown: m.markdown } : {}),
       }
   }
 }
