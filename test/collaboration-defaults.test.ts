@@ -144,7 +144,7 @@ test('TES-660: delete forever for notes: the author, a project admin for a share
   assert.ok(listed.filter((i) => [mine, shared].includes(i.id)).every((i) => i.can.purge), 'what the author may restore, they may delete forever')
   // Denials: anonymous, a website's read token, a viewer, another editor, and the admin for someone else's personal note.
   assert.equal((await purge(shared, { anonymous: true })).status, 401)
-  assert.equal((await purge(shared, { token: readToken })).json.error.code, 'notes_forbidden')
+  assert.equal((await purge(shared, { token: readToken })).json.error.code, 'studio_only', 'a token never deletes from the Trash for good (TES-856)')
   assert.equal((await purge(shared, as(viewer))).status, 403, 'a viewer deletes no note')
   const notYours = await purge(shared, as(other))
   assert.deepEqual([notYours.status, notYours.json.error.code], [403, 'note_not_yours'], 'another editor does not delete a shared note for good')
@@ -161,14 +161,18 @@ test('TES-660: delete forever for notes: the author, a project admin for a share
   assert.deepEqual((await h.call('GET', `${T}?kind=notes`, as(editor))).json.items.filter((i: { id: string }) => [mine, shared].includes(i.id)), [])
   const events = (await h.call('GET', `${V}/activity?action=note.purged`)).json.events as { target: { id: string } }[]
   assert.deepEqual(events.map((e) => e.target.id), [shared], 'a shared note leaves a trace, a personal one does not')
-  // MCP: purge_deleted_document { kind: "notes" }, with confirm, as the person's agent.
+  // MCP (TES-856): deleting for good is Studio only. The person's agent has no purge_deleted_document tool, and call_api
+  // is refused with the Studio address; the author deletes it in the Studio.
   const third = await mk('Agent cleanup', 'shared')
   const pat = await h.call('POST', '/v1/auth/agent-tokens', { ...as(editor), body: { label: 'Edith agent' } })
   assert.equal(pat.status, 201, pat.text)
-  const noConfirm = await tool(pat.json.secret, 'purge_deleted_document', { kind: 'notes', id: third })
-  assert.equal(noConfirm.isError, true, 'a destructive tool needs confirm')
-  const viaMcp = await tool(pat.json.secret, 'purge_deleted_document', { kind: 'notes', id: third, confirm: true })
-  assert.equal(viaMcp.isError, false, JSON.stringify(viaMcp.out))
+  const gone = (await h.call('POST', '/mcp?toolsets=all', { token: pat.json.secret, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'purge_deleted_document', arguments: { kind: 'notes', id: third, confirm: true } } } })).json
+  assert.equal(gone.error?.data?.code, 'unknown_tool', JSON.stringify(gone))
+  const viaApi = await tool(pat.json.secret, 'call_api', { project: h.pid, method: 'POST', path: `${T}/purge`, body: { kind: 'notes', id: third }, confirm: true })
+  assert.equal(viaApi.isError, true)
+  assert.equal(viaApi.out.error.code, 'studio_only', JSON.stringify(viaApi.out))
+  assert.match(viaApi.out.error.details.url, /\/trash$/)
+  assert.equal((await purge(third, as(editor))).status, 200)
   assert.equal(h.app.store.trashItem(h.app.dataset(h.app.project(h.pid), 'production'), third), null)
 })
 
@@ -192,7 +196,7 @@ test('TES-660: delete forever for discussions and replies: the author or a proje
   // The discussion: not another editor, not a website token; an admin after a dry run that counts its posts.
   assert.equal((await h.call('DELETE', `${D}/${d1}`, as(editor))).status, 200)
   assert.equal((await purge(d1, as(other))).status, 404, 'another editor does not see it in the Trash')
-  assert.equal((await purge(d1, { token: readToken })).status, 403)
+  assert.equal((await purge(d1, { token: readToken })).status, 403) // studio_only: a token never deletes from the Trash for good
   const dry = await purge(d1, {}, { dryRun: true })
   assert.deepEqual([dry.status, dry.json.dryRun, dry.json.posts, dry.json.kind], [200, true, 1, 'discussion'], dry.text)
   assert.equal((await purge(d1)).status, 200)

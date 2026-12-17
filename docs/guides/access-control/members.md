@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-17
 ---
 
 # Access control: custom roles, members and invitations
@@ -145,7 +145,7 @@ The other routes:
 - `DELETE /v1/organizations/:oid/roles/:id` deletes one ([Rules and limits of organization roles](#rules-and-limits-of-organization-roles)).
 - In a project, `GET /v1/projects/:pid/roles` returns them as `organizationRoles`, each with its members in that project.
 
-Agents use `list_roles`, `upsert_role` and `delete_role` with `scope: "organization"` ([MCP tools](../../reference/mcp-tools/instance.md#organizations)).
+Agents read them with `list_roles { scope: "organization" }`. Changing roles is Studio only: agents get `403 studio_only` ([Agent boundaries](../../reference/permissions.md#agent-boundaries)).
 
 ### Organization roles in a project
 
@@ -238,7 +238,7 @@ The response:
 - At most 500 people per request (`400 too_many_members`).
 - Send the same body without `dryRun` to apply it. With a problem, the request fails with the first problem's code and lists them all in `details.problems`.
 
-Agents use `update_members` ([MCP tools](../../reference/mcp-tools/project-admin.md#members-and-roles)).
+Changing members is Studio only: agents get `403 studio_only` ([Agent boundaries](../../reference/permissions.md#agent-boundaries)). They read the members with `list_members`.
 
 ### Across an organization's projects
 
@@ -272,9 +272,9 @@ The response:
 - `projectIds` is a list of the organization's projects, or `"all"` (every project that is not archived). A project of another organization answers `404 not_found`.
 - Each project applies on its own. A project with a problem is left out (`ok: false` with its problems); the others apply.
 - An organization administrator is admin in every project, not owner. Making owners needs an owner of each project.
-- Who may: organization administrators, an organization token with the administrator role, and personal agent tokens of administrators. Project tokens get `404`, organization developer tokens `403`.
+- Who may: organization administrators, signed in to the Studio. Agents and tokens get `403 studio_only`.
 
-Agents use `update_members` with `scope: "organization"`.
+Agents read the members with `list_members { scope: "organization" }`.
 
 ### In Server admin › Users
 
@@ -476,7 +476,7 @@ The response:
 - More than 100 addresses answer `400 too_many_addresses`. The organization's members quota applies to all of them together.
 - The denials are those of single invitations: admin in the project, only owners invite owners, and a scoped role can never invite.
 
-Agents use `invite_members`.
+Invitations are Studio only: agents get `403 studio_only`.
 
 ### Invite several people to an organization
 
@@ -505,9 +505,9 @@ curl -X POST "$SEPARE/v1/organizations/$ORG/members" \
 - Accounts the organization already knows are added at once (status `add`), with the project role.
 - New addresses get one invitation each (status `invite`). Accepting it gives the organization role and the role in each chosen project that is still in the organization.
 - People already in the organization are left alone (status `member`): use **Set role in projects…** for them.
-- `projectRole` is a built-in role (not owner) or an organization role. Agents cannot make administrators (`403 human_required`).
+- `projectRole` is a built-in role (not owner) or an organization role.
 
-Agents use `invite_members` with `scope: "organization"`.
+Invitations are Studio only: agents get `403 studio_only`.
 
 `POST /v1/projects/:pid/invitations` also sends a formal invitation to an existing account. Accepting it **attaches the membership to the existing account**, but only when the person is signed in as that email. A forwarded link can never bypass the account's password or two-factor authentication. The accept page asks them to sign in first and then shows a **Join** button.
 
@@ -584,7 +584,7 @@ Document history shows the person as the author of a revision, as it does for th
 
 ### Agents and the API
 
-People start this, in the Studio. A token, an OAuth grant or an agent gets `403 see_as_people_only`: an agent that could become any user would make every permission meaningless.
+People start this, in the Studio. A token, an OAuth grant or an agent gets `403 studio_only`: an agent that could become any user would make every permission meaningless.
 
 Agents and scripts can read the state:
 

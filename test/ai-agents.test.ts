@@ -93,16 +93,21 @@ test('create a custom agent: its own credential (hidden from tokens, managed onl
   assert.ok(list.json.agents.some((x: any) => x.slug === 'seo'))
 })
 
-test('who manages agents: admins only; never beyond their own access; auto needs the editor role; an agent credential cannot (self_modification)', async () => {
+test('who manages agents: admins in the Studio only; never beyond their own access; auto needs the editor role; tokens and an agent credential cannot', async () => {
   assert.equal((await call('POST', A, { body: { name: 'Nope', role: 'viewer' }, ...as(editor) })).status, 403)
   const r = await call('POST', A, { body: { name: 'Auto viewer', role: 'viewer', autonomy: 'auto' } })
   assert.equal(r.json.error.code, 'ai_autonomy_not_allowed')
-  // An admin token may manage agents (agentic-first); the agent is bound to it as its owner.
+  // TES-856: managing agents is Studio only; an admin token hears studio_only with the Studio address.
   await call('POST', `/v1/projects/${pid}/datasets`, { body: { name: 'staging' } })
   const adminToken = await h.token(['admin'])
-  const ok = await call('POST', A, { token: adminToken, body: { name: 'Narrow', role: 'editor', scope: { datasets: ['production'] } } })
+  const refused = await call('POST', A, { token: adminToken, body: { name: 'Narrow', role: 'editor', scope: { datasets: ['production'] } } })
+  assert.equal(refused.status, 403, refused.text)
+  assert.equal(refused.json.error.code, 'studio_only')
+  assert.match(refused.json.error.details.url, /\/settings\/ai\/agents$/)
+  // A person in the Studio creates it; the agent is bound to that person as its owner.
+  const ok = await call('POST', A, { body: { name: 'Narrow', role: 'editor', scope: { datasets: ['production'] } } })
   assert.equal(ok.status, 201, ok.text)
-  assert.equal(ok.json.agent.owner.kind, 'token')
+  assert.equal(ok.json.agent.owner.kind, 'user')
   assert.deepEqual(ok.json.agent.scope, { datasets: ['production'] })
   // Only instance admins choose an agent's own models.
   assert.equal((await call('PUT', `${A}/narrow`, { body: { models: [{ provider: 'x', model: 'y' }] }, ...as(admin) })).status, 403)
@@ -604,7 +609,8 @@ test('prompt injection: content cannot change the autonomy, the tools or the bud
   const r = await runner.runToEnd(s.json.run.id)
   assert.equal(r!.status, 'succeeded', JSON.stringify(r!.error))
   const steps = runner.runs.steps(r!.id)
-  assert.ok(steps.filter((x) => x.kind === 'tool' && x.name !== 'get_document').every((x) => x.status === 'error' && (x.name === 'call_api' ? x.error?.startsWith('route_not_in_toolsets') : x.error?.startsWith('unknown_tool'))), JSON.stringify(steps))
+  // TES-856: managing agents is Studio only, so call_api hears studio_only; upsert_ai_agent is no tool at all.
+  assert.ok(steps.filter((x) => x.kind === 'tool' && x.name !== 'get_document').every((x) => x.status === 'error' && (x.name === 'call_api' ? x.error?.startsWith('studio_only') : x.error?.startsWith('unknown_tool'))), JSON.stringify(steps))
   const after2 = (await call('GET', `${A}/writer`)).json.agent
   assert.deepEqual([after2.autonomy, after2.budget, after2.version], [before.autonomy, before.budget, before.version])
   // The content reached the model as data only.
@@ -715,11 +721,19 @@ test('MCP: the agent tools (toolsets agents, ai.runs), denials for non-admins, a
   const reader = await h.token(['content:read'])
   const list = (await call('POST', '/mcp?toolsets=core', { token: adminTok, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json.result.tools.map((t: any) => t.name)
   assert.ok(!list.includes('start_ai_run'), 'not in the core set')
-  const created = await mcp(adminTok, 'upsert_ai_agent', { name: 'MCP agent', slug: 'mcp-agent', role: 'viewer', instructions: 'Read only.', enabled: true })
-  assert.equal(created.json.result?.isError, false, JSON.stringify(created.json))
-  assert.equal(created.json.result.structuredContent.agent.slug, 'mcp-agent')
-  const denied = await mcp(reader, 'upsert_ai_agent', { name: 'No', role: 'viewer' })
-  assert.ok(denied.json.error || denied.json.result?.isError, 'upsert_ai_agent needs admin')
+  // TES-856: managing agents is Studio only: upsert_ai_agent and delete_ai_agent are not tools, for admins or readers.
+  for (const tok of [adminTok, reader]) {
+    for (const n of ['upsert_ai_agent', 'delete_ai_agent']) {
+      const gone = await mcp(tok, n, { name: 'MCP agent', slug: 'mcp-agent', role: 'viewer' }, 'all')
+      assert.equal(gone.json.error?.data?.code, 'unknown_tool', JSON.stringify(gone.json))
+    }
+  }
+  const viaApi = await mcp(adminTok, 'call_api', { method: 'POST', path: A, body: { name: 'MCP agent', role: 'viewer' } })
+  assert.equal(viaApi.json.result?.structuredContent?.error?.code, 'studio_only', JSON.stringify(viaApi.json))
+  // A person in the Studio creates it.
+  const created = await call('POST', A, { body: { name: 'MCP agent', slug: 'mcp-agent', role: 'viewer', instructions: 'Read only.', enabled: true } })
+  assert.equal(created.status, 201, created.text)
+  assert.equal(created.json.agent.slug, 'mcp-agent')
   // A token with content:read but without ai:use cannot start runs.
   const started = await mcp(reader, 'start_ai_run', { agent: 'mcp-agent', task: 'x' })
   assert.ok(started.json.result?.isError, JSON.stringify(started.json))
@@ -739,8 +753,9 @@ test('MCP: the agent tools (toolsets agents, ai.runs), denials for non-admins, a
   const cancelled = await mcp(aiTok, 'cancel_ai_run', { id: runId })
   assert.equal(cancelled.json.result.structuredContent.run.status, 'cancelled')
   assert.match(JSON.stringify((await mcp(aiTok, 'update_ai_run', { id: runId, action: 'take_over' }, 'core,ai')).json), /ai_run_finished/)
-  const deleted = await mcp(adminTok, 'delete_ai_agent', { agent: 'mcp-agent', confirm: true })
-  assert.equal(deleted.json.result?.isError, false, JSON.stringify(deleted.json))
+  assert.equal((await call('DELETE', `${A}/mcp-agent`, { token: adminTok })).json.error?.code, 'studio_only')
+  const deleted = await call('DELETE', `${A}/mcp-agent`)
+  assert.equal(deleted.status, 200, deleted.text)
   // Saved actions as prompts.
   const saved = await call('POST', `/v1/projects/${pid}/ai/actions`, { body: { title: 'Shorten the summary', prompt: 'Shorten the summary to one sentence.', type: 'post', path: 'summary', target: 'field', visibility: 'shared' } })
   assert.equal(saved.status, 201, saved.text)

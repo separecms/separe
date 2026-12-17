@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # CLI: code and content
@@ -85,6 +85,7 @@ The project's settings as one JSON file: settings, plugin options, custom roles,
 - A file with problems lists each one with its `Next:` line (`invalid_settings_file`). Nothing is changed.
 - It merges: keys the file leaves out stay, and `null` clears one. Plugins, roles, webhooks, forms and views are created or updated, never deleted.
 - It needs an admin token. Over HTTP the same is `GET` and `PUT /v1/projects/:projectId/settings-file`.
+- Over HTTP with a token, applying the file always waits for a person: the server answers `202` with `{ status: "approval_required", approval: { id, … } }`, and the change waits in the project's Tasks ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 To apply one project's setup to another, deploy the same file with another `--project`:
 
@@ -501,9 +502,9 @@ npx separe api POST '/p/{project}/v1/data/integrity/production/clean' \
 ```bash
 # The settings and the last run (history)
 npx separe api GET retention
-# What a run would delete
-npx separe api POST history/prune --data '{"dryRun": true, "days": 30, "keepLast": 20}'
 ```
+
+Pruning is Studio only: `POST history/prune` answers `403 studio_only` to the CLI ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 **Image sizes** ([Sizes before the first visitor](../../guides/images-and-media/delivery.md#sizes-before-the-first-visitor)). The server makes them by itself; this makes them for chosen images at once.
 

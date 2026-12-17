@@ -368,7 +368,7 @@ test('project models: the project\'s own set (any model of a connection) is its 
   }
 })
 
-test('MCP tools: settings (dry run), usage, calls and a call body; annotated; denied without the permission', async () => {
+test('MCP tools: settings (governance is Studio only), usage, calls and a call body; annotated; denied without the permission', async () => {
   const mcp = async (tok: string, name: string, args: Record<string, unknown> = {}) => {
     const r = await call('POST', '/mcp?toolsets=all', { token: tok, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })
     const text = r.json.result?.content?.[0]?.text ?? JSON.stringify(r.json)
@@ -389,12 +389,19 @@ test('MCP tools: settings (dry run), usage, calls and a call body; annotated; de
   assert.equal(byName.update_settings.annotations.idempotentHint, true)
   const s = await mcp(adminTok, 'get_settings', { section: 'ai' })
   assert.equal(s.json.settings.enabled, true)
-  const dry = await mcp(adminTok, 'update_settings', { section: 'ai', value: { roles: ['owner', 'admin'] }, dryRun: true })
-  assert.deepEqual([dry.error, dry.json.dryRun, dry.json.changed], [false, true, ['roles']])
+  // TES-856: who may use AI, the models and the budget are Studio only, a dry run too; the refusal names the screen.
+  for (const [value, dryRun] of [[{ roles: ['owner', 'admin'] }, true], [{ enabled: false }, false]] as const) {
+    const refused = await mcp(adminTok, 'update_settings', { section: 'ai', value, dryRun })
+    assert.equal(refused.error, true, JSON.stringify(refused.json))
+    assert.equal(refused.json.error.code, 'studio_only')
+    assert.match(refused.json.error.details.url, /\/settings\/ai\/settings$/)
+  }
   assert.deepEqual(projectAiSettings(app, pid).roles, ['owner', 'admin', 'editor'], 'nothing saved')
-  const instanceField = await mcp(adminTok, 'update_settings', { section: 'ai', value: { enabled: false } })
-  assert.equal(instanceField.error, true)
-  assert.match(JSON.stringify(instanceField.json), /instance admin/)
+  assert.equal(projectAiSettings(app, pid).enabled, true, 'nothing saved')
+  // A person in the Studio previews the same change.
+  const dry = await call('PATCH', `/v1/projects/${pid}/ai`, { body: { roles: ['owner', 'admin'], dryRun: true } })
+  assert.equal(dry.status, 200, dry.text)
+  assert.deepEqual(dry.json.changed, ['roles'])
   const calls = await mcp(adminTok, 'list_ai_calls', { status: 'ok', pageSize: 2 })
   assert.ok(calls.json.calls.length >= 1)
   const one = await mcp(adminTok, 'list_ai_calls', { id: calls.json.calls[0].id })

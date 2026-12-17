@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Update from the Studio
@@ -68,18 +68,13 @@ sudo separe-server upgrade --rollback
 
 ## From an agent
 
-An agent with an instance admin's credential uses the MCP tool `start_update`:
+Updating the server is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)). An agent with an instance admin's credential:
 
-```json
-{ "version": "0.201.0", "dryRun": true }
-```
+- follows the state with `get_instance_status { part: "updates" }`: `updater.job` has the phase, the outcome and the log;
+- reads `GET /v1/instance/updates` with `call_api`;
+- tells the user which version to install and why, with the link to **Server admin › Updates**.
 
-- **`dryRun: true`** asks the updater to check the release and returns the plan. Nothing changes, and no approval is needed.
-- **Without `dryRun`**, the call always waits for a person's approval in **Server admin › Approvals**. This holds for every agent policy, including "runs every tool its role allows". After an instance admin approves it, the update runs as described above.
-
-The agent follows the update with `get_instance_status { part: "updates" }`: `updater.job` has the phase, the outcome and the log.
-
-Over HTTP, `POST /v1/instance/updates/start` is for a person signed in to the Studio. Agents get `people_only` and the hint to use `start_update`.
+`POST /v1/instance/updates/start` answers `403 studio_only` to agents and tokens, with the Studio screen in `details.url`.
 
 ## What the updater checks
 
@@ -188,7 +183,7 @@ sudo docker compose exec updater separe-server updater status
 ## Reference
 
 - Routes: `GET /v1/instance/updates` (with `updater`), `GET /v1/instance/updates/notes`, `POST /v1/instance/updates/start` and `GET /v1/instance/updates/notice`, in [Operations](../reference/http-api/operations.md#instance-updates).
-- MCP: [`start_update`](../reference/mcp-tools/instance.md#start_update).
+- MCP: [`get_instance_status { part: "updates" }`](../reference/mcp-tools/instance.md#instance-status).
 - CLI: [`separe-server updater`](../reference/cli/server.md#updater) and the host command's `--with updater` and `--installer-sha256`.
 - Variables: `SEPARE_UPDATER_SECRET` and `SEPARE_UPDATER_SOCKET` in [Configuration](../reference/configuration.md).
 - Error codes: `updater_not_installed`, `updater_unreachable`, `updater_unauthorized`, `updater_misconfigured`, `update_not_newer`, `update_unknown_version`, `update_in_progress`, `update_rate_limited`, `release_not_found`, `release_unverified`, `channel_unreachable`, `server_unreachable` in [Updater error codes](../reference/http-api/error-codes/operations.md#updater-error-codes).

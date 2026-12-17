@@ -89,6 +89,11 @@ export interface ApprovalRequest {
 
 const json = (v: unknown) => (v === null || v === undefined ? null : JSON.stringify(v))
 const parse = (v: unknown) => (typeof v === 'string' && v ? JSON.parse(v) : null)
+/** The stored result of an approval: whole JSON, or a valid stand-in with a preview when it is too long to keep. */
+const resultJson = (v: unknown) => {
+  const s = JSON.stringify(v ?? null)
+  return s.length <= 20_000 ? s : JSON.stringify({ truncated: true, length: s.length, preview: s.slice(0, 2_000) })
+}
 const toPart = (r: Row): OrganizationPart => ({
   organizationId: r.organization_id, projects: parse(r.projects), permissions: parse(r.permissions), createdAt: r.created_at, revokedAt: r.revoked_at ?? null, revokedBy: r.revoked_by ?? null,
 })
@@ -293,13 +298,13 @@ export class CredentialStore {
   /** Move a pending request to its final state; false when it was no longer pending (double click, race). */
   decide(id: string, status: Exclude<ApprovalRequest['status'], 'pending'>, by: string | null, result?: unknown): boolean {
     const r = this.db.prepare("UPDATE agent_approvals SET status = ?, decided_by = ?, decided_at = ?, result = ? WHERE id = ? AND status = 'pending'")
-      .run(status, by, nowIso(), result === undefined ? null : JSON.stringify(result).slice(0, 20_000), id)
+      .run(status, by, nowIso(), result === undefined ? null : resultJson(result), id)
     return Number(r.changes) > 0
   }
 
   /** Record the outcome of an approved call (the status was already claimed by decide()). */
   setResult(id: string, status: 'approved' | 'failed', result: unknown) {
-    this.db.prepare('UPDATE agent_approvals SET status = ?, result = ? WHERE id = ?').run(status, JSON.stringify(result ?? null).slice(0, 20_000), id)
+    this.db.prepare('UPDATE agent_approvals SET status = ?, result = ? WHERE id = ?').run(status, resultJson(result), id)
   }
 
   #expire() {

@@ -5,7 +5,7 @@
 //   GET  /v1/instance/updates                 the check, the steps, and `updater` (installed, reachable, the job and its log)
 //   GET  /v1/instance/updates/notes?version=  the highlights, breaking changes and Upgrade notes up to that version
 //   POST /v1/instance/updates/start { version, dryRun? }   a person in the Studio, with a step-up confirmation (agents:
-//                                             MCP start_update, held for a person's approval)
+//                                             agents get 403 studio_only)
 //   GET  /v1/instance/updates/notice          every signed-in person: the update that runs now (the Studio's notice)
 import type { Http, Helpers } from './shared.ts'
 import type { App } from '../context.ts'
@@ -72,13 +72,13 @@ export function registerUpdates(http: Http, app: App, h: Helpers) {
   })
 
   // TES-775: start an update through the updater. A person in the Studio only, with a step-up confirmation (always
-  // asked: a new version of the server's code); agents use MCP start_update, which waits for a person's approval.
+  // asked: a new version of the server's code). TES-856: updating the server is Studio only for agents.
   http.post('/v1/instance/updates/start', async (c) => {
     const u = h.instanceAdmin(c)
     c.header('Cache-Control', 'no-store')
     const p = c.get('principal')
     if (c.get('internal') || p.kind !== 'user' || p.agent) {
-      throw new SepareError(403, 'people_only', 'Starting an update is for a person signed in to the Studio', { hint: 'Agents use the MCP tool start_update, which waits for an instance admin\'s approval. Or upgrade on the server: sudo separe-server upgrade' })
+      throw new SepareError(403, 'people_only', 'Starting an update is for a person signed in to the Studio', { hint: 'Ask an instance admin to update in the Studio (Server admin › Updates), or upgrade on the server: sudo separe-server upgrade' })
     }
     const b = await h.body<Record<string, unknown>>(c)
     const dryRun = b.dryRun === true

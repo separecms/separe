@@ -23,9 +23,15 @@ async function setup(prefix: string) {
   const http = createHttpApp(app)
   const admin = app.admin.createToken({ projectId: project.id, label: 'admin', permissions: ['admin'] }).secret
   const editor = app.admin.createToken({ projectId: project.id, label: 'ed', permissions: ['content:read', 'content:write', 'content:publish'] }).secret
-  const call = async (method: string, path: string, token: string | null, body?: unknown) => {
+  // A project admin in the Studio: promotions and restores are a person's (TES-856: a token's promotion waits for
+  // approval, a token's restore is Studio only).
+  const padmin = app.admin.createUser({ email: 'padmin@test.dev', name: 'PA', passwordHash: 'x', status: 'active' })
+  app.admin.setMember(project.id, padmin.id, 'admin')
+  const owner = app.admin.createSession(padmin.id)
+  const call = async (method: string, path: string, token: string | null | typeof owner, body?: unknown) => {
+    const auth: Record<string, string> = typeof token === 'string' ? { authorization: `Bearer ${token}` } : token ? { cookie: `separe_session=${token.cookie}`, 'x-csrf-token': token.csrf } : {}
     const r = await http.request(`http://cms.test${path}`, {
-      method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined,
+      method, headers: { ...auth, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined,
     })
     const text = await r.text()
     let json: any
@@ -39,7 +45,7 @@ async function setup(prefix: string) {
     return { error: !!r.json.result.isError, data: JSON.parse(r.json.result.content[0].text) }
   }
   const resolvePath = async (path: string, dataset = 'production') => (await call('GET', `/p/${project.id}/v1/routes/${dataset}/resolve?site=main&path=${encodeURIComponent(path)}`, admin)).json
-  return { app, project, imageId, http, admin, editor, call, mcp, resolvePath }
+  return { app, project, imageId, http, admin, owner, editor, call, mcp, resolvePath }
 }
 
 const redirectsOf = (app: App, pid: string, ds: string) => app.redirects.list(pid, app.admin.dataset(pid, ds)!.id)
@@ -47,7 +53,7 @@ const redirectsOf = (app: App, pid: string, ds: string) => app.redirects.list(pi
 // ------------------------------------------------------------------ 1. promote carries the redirects
 describe('promote carries the managed redirects (TES-744)', () => {
   test('dry run and real run merge the source redirects, keep the target\'s own, report conflicts and drafts left behind', async () => {
-    const { app, project, admin, editor, call, mcp, resolvePath } = await setup('promote-redirects')
+    const { app, project, admin, owner, editor, call, mcp, resolvePath } = await setup('promote-redirects')
     const base = (ds: string) => `/v1/projects/${project.id}/redirects/${ds}`
     // The migration guide imports the redirects into the staging dataset.
     let r = await call('POST', `${base('staging')}/import`, admin, { csv: 'from,to,status\n/2024/05/hello-world/,/blog/hello,301\n/?p=101,/blog/hello,301\n/same,/blog/same,301\n/conflict,/blog/new,301' })
@@ -59,7 +65,7 @@ describe('promote carries the managed redirects (TES-744)', () => {
     app.content.mutate(systemCtx(app, project, app.dataset(project, 'staging'), 'test'), [{ createOrReplace: { _id: 'drafts.post-wip', _type: 'post', title: 'WIP', _sites: ['main'], _lang: 'en' } }])
 
     assert.equal((await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, editor, { to: 'production', dryRun: true })).status, 403, 'promote needs admin')
-    const dry = (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, admin, { to: 'production', dryRun: true })).json
+    const dry = (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, owner, { to: 'production', dryRun: true })).json
     assert.equal(dry.dryRun, true)
     assert.equal(dry.draftsLeft, 1)
     assert.deepEqual({ carried: dry.redirects.carried, created: dry.redirects.created, updated: dry.redirects.updated, unchanged: dry.redirects.unchanged, kept: dry.redirects.kept },
@@ -74,7 +80,7 @@ describe('promote carries the managed redirects (TES-744)', () => {
     assert.equal(viaMcp.data.redirects.created, 2)
     assert.equal(viaMcp.data.draftsLeft, 1)
 
-    const real = (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, admin, { to: 'production' })).json
+    const real = (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, owner, { to: 'production' })).json
     assert.equal(real.dryRun, false)
     assert.equal(real.redirects.created, 2)
     assert.equal(real.redirects.updated, 1)
@@ -86,23 +92,24 @@ describe('promote carries the managed redirects (TES-744)', () => {
     assert.equal((await resolvePath('/2024/05/hello-world/')).redirect, '/blog/hello')
     assert.equal((await resolvePath('/?p=101')).redirect, '/blog/hello')
     // A second promotion changes nothing.
-    const again = (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, admin, { to: 'production', dryRun: true })).json
+    const again = (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, owner, { to: 'production', dryRun: true })).json
     assert.deepEqual([again.redirects.created, again.redirects.updated, again.redirects.unchanged], [0, 0, 4])
   })
 
   test('TES-750: restoring the promotion\'s safety snapshot puts the target\'s redirects back', async () => {
-    const { app, project, admin, editor, call, resolvePath } = await setup('promote-redirects-undo')
+    const { app, project, admin, owner, editor, call, resolvePath } = await setup('promote-redirects-undo')
     const base = (ds: string) => `/v1/projects/${project.id}/redirects/${ds}`
     await call('POST', `${base('staging')}/import`, admin, { csv: 'from,to,status\n/2024/05/hello-world/,/blog/hello,301\n/conflict,/blog/new,301' })
     await call('POST', `${base('production')}/import`, admin, { csv: 'from,to,status\n/own,/blog/own,301\n/conflict,/blog/old,301' })
     const before = redirectsOf(app, project.id, 'production').map((r) => ({ id: r.id, from: r.from, to: r.to })).sort((a, b) => a.from.localeCompare(b.from))
-    const real = (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, admin, { to: 'production' })).json
+    const real = (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, owner, { to: 'production' })).json
     assert.ok(real.safetySnapshot)
     assert.equal(redirectsOf(app, project.id, 'production').length, 3)
     assert.equal((await resolvePath('/2024/05/hello-world/')).redirect, '/blog/hello')
 
-    const restore = (body: Record<string, unknown>, token = admin) => call('POST', `/v1/projects/${project.id}/snapshots/${real.safetySnapshot}/restore`, token, { datasets: ['production'], schema: false, ...body })
+    const restore = (body: Record<string, unknown>, token: string | typeof owner = owner) => call('POST', `/v1/projects/${project.id}/snapshots/${real.safetySnapshot}/restore`, token, { datasets: ['production'], schema: false, ...body })
     assert.equal((await restore({ dryRun: true }, editor)).status, 403, 'a restore needs admin')
+    assert.equal((await restore({}, admin)).json.error?.code, 'studio_only', 'an admin token never restores (Studio only)')
     // The dry run says what it would do with the redirects and writes nothing.
     const dry = (await restore({ dryRun: true })).json
     assert.deepEqual(dry.datasets[0].redirects, { restored: 1, removed: 1, unchanged: 1 })
@@ -121,27 +128,27 @@ describe('promote carries the managed redirects (TES-744)', () => {
 
     // A snapshot of production restored into staging (mapDatasets) brings production's redirects there under new ids.
     const snap = await dataops(app).snapshots.create(project.id, { datasets: ['production'] })
-    const mapped = (await call('POST', `/v1/projects/${project.id}/snapshots/${snap.id}/restore`, admin, { datasets: ['production'], schema: false, mapDatasets: { production: 'staging' } })).json
+    const mapped = (await call('POST', `/v1/projects/${project.id}/snapshots/${snap.id}/restore`, owner, { datasets: ['production'], schema: false, mapDatasets: { production: 'staging' } })).json
     assert.equal(mapped.datasets[0].dataset, 'staging')
     const staging = redirectsOf(app, project.id, 'staging')
     assert.deepEqual(staging.map((r) => r.from).sort(), ['/conflict', '/own'])
     assert.ok(staging.every((r) => !before.some((b) => b.id === r.id)), 'ids another dataset uses are not taken')
     assert.equal(redirectsOf(app, project.id, 'production').length, 2, 'production keeps its redirects')
     // Restoring selected documents leaves the redirects alone.
-    const sel = (await call('POST', `/v1/projects/${project.id}/snapshots/${real.safetySnapshot}/restore`, admin, { datasets: ['production'], ids: ['post-s'], dryRun: true })).json
+    const sel = (await call('POST', `/v1/projects/${project.id}/snapshots/${real.safetySnapshot}/restore`, owner, { datasets: ['production'], ids: ['post-s'], dryRun: true })).json
     assert.equal(sel.datasets[0].redirects, undefined)
   })
 
   test('ids and redirects: false leave the redirects and say how many; a loop fails before any document is written', async () => {
-    const { app, project, admin, call } = await setup('promote-redirects-off')
+    const { app, project, admin, owner, call } = await setup('promote-redirects-off')
     const base = (ds: string) => `/v1/projects/${project.id}/redirects/${ds}`
     await call('POST', `${base('staging')}/import`, admin, { csv: 'from,to\n/a,/b\n/c,/d' })
-    let r = (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, admin, { to: 'production', ids: ['post-s'], dryRun: true })).json
+    let r = (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, owner, { to: 'production', ids: ['post-s'], dryRun: true })).json
     assert.equal(r.redirects.carried, false)
     assert.equal(r.redirects.reason, 'ids')
     assert.equal(r.redirects.left, 2)
     assert.match(r.redirects.hint, /redirects/)
-    r = (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, admin, { to: 'production', redirects: false })).json
+    r = (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, owner, { to: 'production', redirects: false })).json
     assert.equal(r.redirects.carried, false)
     assert.equal(r.redirects.reason, 'off')
     assert.equal(redirectsOf(app, project.id, 'production').length, 0)
@@ -149,7 +156,7 @@ describe('promote carries the managed redirects (TES-744)', () => {
     await call('POST', `${base('production')}/import`, admin, { csv: 'from,to\n/b,/a' })
     const before = app.content.view(app.dataset(project, 'production'), 'raw').byType('post').length
     for (const dryRun of [true, false]) {
-      const res = await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, admin, { to: 'production', dryRun })
+      const res = await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, owner, { to: 'production', dryRun })
       assert.equal(res.status, 409, JSON.stringify(res.json))
       assert.equal(res.json.error.code, 'redirect_loop')
     }

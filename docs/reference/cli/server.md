@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # CLI: setting up and running a server
@@ -284,17 +284,15 @@ To start over, see [Reset and reseed](../../self-hosting/local.md#reset-and-rese
 
 ### demo website
 
-Sets up the demo's website, the Next.js example, next to a server and starts it. Preview and Presentation in the Studio show it at `http://localhost:3000`. It is a client command: `npx separe demo website` works without the server package.
+Sets up the demo's website, the Next.js example, next to a server and starts it. Preview and Presentation in the Studio show it at `http://localhost:3000`. Run it where the server is installed: it creates the website's tokens as the instance admin.
 
 ```bash
-# The demo on a server, with an admin token of the project
-npx separe demo website --url https://cms.example.com --project 7cr5wa0e --token tsk_…
 # Where the server is installed: this machine's data, as the instance admin
 npx separe-server demo website --project 7cr5wa0e
 # Into another folder; write the files only
-npx separe demo website site --no-install
+npx separe-server demo website site --project 7cr5wa0e --no-install
 # What it would do
-npx separe demo website --url http://localhost:4400 --project 7cr5wa0e --dry-run
+npx separe-server demo website --project 7cr5wa0e --dry-run
 ```
 
 The steps:
@@ -310,13 +308,12 @@ The steps:
 6. **Writes `.env.local`** with mode 600: `SEPARE_URL`, `SEPARE_PROJECT_ID`, `SEPARE_DATASET`, the three tokens, `SEPARE_PREVIEW_SECRET` (the project's preview secret) and `SEPARE_WEBHOOK_SECRET`. Tokens are never printed.
 7. **Starts it:** `npm install`, then `npm run dev`.
 
-Creating tokens and reading the preview secret need a project admin. The command finds one in this order:
+Creating tokens and reading the preview secret need the server's own data. Tokens are Studio only for every token and agent ([Agent boundaries](../permissions.md#agent-boundaries)), so the command creates them only here:
 
-- an admin token given with `--token`, `SEPARE_TOKEN` or the `api` block of `separe.config.ts`;
 - local mode: without `--url`, where the server is installed, it acts as the instance admin;
-- with `--url` and no admin credential, this machine's data, when the server package is installed here, its data directory holds the project and its public URL is the `--url` server.
+- with `--url` and no token, this machine's data, when the server package is installed here, its data directory holds the project and its public URL is the `--url` server.
 
-A browser login (`separe login`) is never an admin. Without an admin, the command stops with `example_needs_admin`.
+Over HTTP with a token (`--url` with `--token`, `SEPARE_TOKEN` or the `api` block of `separe.config.ts`), the command stops with `studio_only` before it downloads anything. Run it where the server is installed, or create the read, browser and forms tokens in the Studio (**Settings › API › Tokens**) and write `.env.local` by hand. A browser login (`separe login`) is never an admin either: without one of these, the command stops with `example_needs_admin`.
 
 The flags:
 
@@ -798,6 +795,8 @@ npx separe cors remove https://www.example.com          # or the id that list pr
 
 The target follows the [target order](../cli.md#target-order). Where the server is installed and no server is named, it works on this machine's data as the instance admin. Over HTTP the same is `GET`, `POST` and `DELETE /v1/projects/:projectId/cors` ([HTTP API](../http-api.md)).
 
+Over HTTP with a token, `add` and `remove` always wait for a person: the server answers `202` with `{ status: "approval_required", approval: { id, … } }`, and the change waits in the project's Tasks ([Agent boundaries](../permissions.md#agent-boundaries)).
+
 ## firewall
 
 The [firewall](../../self-hosting/firewall.md) of this server: its bans and blocks, and the curated user-agent lists. It runs on the CMS host against its data directory, like Server admin › Firewall. The website rule snapshot for `withSepareFirewall` is [`separe pull firewall`](content.md#pull).
@@ -818,7 +817,7 @@ npx separe-server firewall update-lists --file lists.json
 
 **`firewall`** without a subcommand prints the curated lists in use (version, source, sizes), each public source (on or off, licence, homepage), the lists URL (`SEPARE_FIREWALL_LISTS_URL`), and every ban of every scope with its reason, end, refused requests and whether it was automatic. `--json` prints `{ lists, sources, custom, bans }`.
 
-**`block <address|range>`** stops a client on this server, like **Block…** in [Live traffic](../../self-hosting/firewall.md#live-traffic). Over HTTP and MCP the same is `POST /v1/instance/firewall/block` and `block_client`.
+**`block <address|range>`** stops a client on this server, like **Block…** in [Live traffic](../../self-hosting/firewall.md#live-traffic). Over HTTP the same is `POST /v1/instance/firewall/block`, in a Studio session; agents cannot block clients.
 
 - **`--duration 1h|24h|7d|permanent`**: default `24h`. A timed block is a ban; `permanent` adds the target to the scope's `blocked-clients` rule.
 - **`--scope instance|<project id>`**: default `instance`, every project.

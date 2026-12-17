@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # CLI reference
@@ -88,6 +88,8 @@ npx separe-server <command>   # the server's own commands
 - **Code**: `schema`, `deploy`, `pull`, `typegen`.
 - **Content**: `demo website`, `documents` (all but `validate`), `media`, `cors`, `api`.
 - **Data**: `dataset`, `backup` (`create`, `list`, `show`, `delete`, `restore`, `prune`, `send`), `migration rename-field`.
+
+Over HTTP these commands meet the [agent boundaries](permissions.md#agent-boundaries) like any token: a Studio-only change answers `studio_only` (deleting, restoring and pruning backups, tokens), and `cors add|remove`, `deploy --only settings` and `dataset promote` wait for a person's approval in the project's Tasks (`202` with the held request).
 
 Every other command and subcommand runs where the server is installed.
 

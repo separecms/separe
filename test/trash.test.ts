@@ -252,7 +252,7 @@ test('items expire with revision history (settings.history.days)', async () => {
   ok(await call('PATCH', `/v1/projects/${pid}/retention`, { body: { history: 90 } }))
 })
 
-test('MCP: list, restore with a dry run; purge needs admin and confirm', async () => {
+test('MCP: list, restore with a dry run; deleting permanently is Studio only (no tool, call_api refused), a person does it', async () => {
   await create('m1', 'post', { title: 'Agent made' })
   await del('m1')
   const tok = await h.token(['content:read', 'content:write', 'content:publish'], { label: 'Agent' })
@@ -267,13 +267,20 @@ test('MCP: list, restore with a dry run; purge needs admin and confirm', async (
   const r = await mcp(tok, 'restore_deleted_document', { id: 'm1' })
   assert.equal(r.structuredContent.restoredAs, 'published')
   await del('m1')
-  const purge = await mcp(tok, 'purge_deleted_document', { id: 'm1', confirm: true })
-  assert.equal(purge.isError, true, 'purging needs admin')
+  // TES-856: purge_deleted_document is not a tool, for an admin agent either; call_api refuses the route with the Studio address.
   const admin = await h.token(['admin'], { label: 'Admin agent' })
-  const noConfirm = await mcp(admin, 'purge_deleted_document', { id: 'm1' })
-  assert.equal(noConfirm.isError, true)
-  assert.match(noConfirm.content[0].text, /confirm/)
-  const done = await mcp(admin, 'purge_deleted_document', { id: 'm1', confirm: true })
-  assert.ok(!done.isError, done.content[0].text)
+  for (const t of [tok, admin]) {
+    const listed = (await call('POST', '/mcp?toolsets=all', { token: t, body: { jsonrpc: '2.0', id: rpcId++, method: 'tools/list' } })).json.result.tools.map((x: any) => x.name)
+    assert.ok(!listed.includes('purge_deleted_document'))
+    const gone = await call('POST', '/mcp?toolsets=all', { token: t, body: { jsonrpc: '2.0', id: rpcId++, method: 'tools/call', params: { name: 'purge_deleted_document', arguments: { id: 'm1', confirm: true } } } })
+    assert.equal(gone.json.error?.data?.code, 'unknown_tool', gone.text)
+  }
+  const viaApi = await mcp(admin, 'call_api', { method: 'POST', path: `${T}/purge`, body: { id: 'm1' }, confirm: true })
+  assert.equal(viaApi.isError, true)
+  assert.equal(JSON.parse(viaApi.content[0].text).error.code, 'studio_only', viaApi.content[0].text)
+  assert.match(JSON.parse(viaApi.content[0].text).error.details.url, /\/trash$/)
+  assert.ok(app.store.trashItem(ds(), 'm1'), 'still in the Trash')
+  // The owner in the Studio deletes it permanently.
+  ok(await call('POST', `${T}/purge`, { body: { id: 'm1' } }))
   assert.equal(app.store.trashItem(ds(), 'm1'), null)
 })

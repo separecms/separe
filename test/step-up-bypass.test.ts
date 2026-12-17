@@ -117,19 +117,22 @@ test('3. the server\'s email: password or code only (never a link), a notice thr
   app.admin.settings.set(TRANSPORT_CHANGED_KEY, null)
 })
 
-test('3b. an instance admin\'s agent changes the server\'s email with confirm: true; it is recorded', async () => {
+test('3b. an instance admin\'s agent never changes the server\'s email transport or sender (TES-856: Studio only)', async () => {
   const b = await ownerBrowser()
   const pat = (await b.req('POST', '/v1/auth/agent-tokens', { label: 'email agent', currentPassword: PW })).json.secret as string
   const tool = async (args: Record<string, unknown>) => (await h.call('POST', '/mcp?toolsets=all', { token: pat, headers: { accept: 'application/json, text/event-stream' }, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'update_settings', arguments: args } } })).json
-  const no = await tool({ scope: 'instance', section: 'email', value: { fromName: 'By agent' } })
-  assert.ok(no.result.isError)
-  assert.match(no.result.content[0].text, /confirmation_required/)
-  const ok = await tool({ scope: 'instance', section: 'email', value: { fromName: 'By agent' }, confirm: true })
-  assert.ok(!ok.result.isError, ok.result.content[0].text)
-  const ev = app.admin.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'instance.email_updated'").get() as { n: number }
-  assert.ok(Number(ev.n) >= 1)
-  assert.ok(app.admin.settings.get(TRANSPORT_CHANGED_KEY), 'the day without confirmation links applies to agents too')
   app.admin.settings.set(TRANSPORT_CHANGED_KEY, null)
+  const count = () => Number((app.admin.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'instance.email_updated'").get() as { n: number }).n)
+  const before = count()
+  for (const extra of [{}, { confirm: true }]) {
+    const r = await tool({ scope: 'instance', section: 'email', value: { fromName: 'By agent' }, ...extra })
+    assert.ok(r.result.isError, JSON.stringify(r))
+    const err = JSON.parse(r.result.content[0].text).error
+    assert.equal(err.code, 'studio_only')
+    assert.match(err.details.url, /\/admin\/instance\/email$/)
+  }
+  assert.equal(count(), before, 'nothing changed, nothing recorded')
+  assert.equal(app.admin.settings.get(TRANSPORT_CHANGED_KEY) ?? null, null, 'no change, no pause of the confirmation links')
   app.identity.mailer.transport = smtp
 })
 
@@ -291,12 +294,23 @@ test('minor: the modules switch in replace mode keeps the magic link while passw
   setSignInMethods(app, { magic_link: true }, { actor: null, by: 'test' })
   app.admin.settings.set('instance.signIn', { password: false })
   try {
-    const r = (await h.call('POST', '/mcp?toolsets=all', { token: pat, headers: { accept: 'application/json, text/event-stream' }, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'update_settings', arguments: { scope: 'instance', section: 'modules', mode: 'replace', value: { ai: true } } } } })).json
-    assert.ok(!r.result.isError, r.result.content[0].text)
+    // Modules are approval tier (TES-856): the call waits at the instance and runs once an instance admin approves it.
+    const heldCall = async (id: number, args: Record<string, unknown>) => {
+      const r = (await h.call('POST', '/mcp?toolsets=all', { token: pat, headers: { accept: 'application/json, text/event-stream' }, body: { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'update_settings', arguments: args } } })).json
+      assert.ok(!r.result.isError, r.result.content[0].text)
+      const held = JSON.parse(r.result.content[0].text)
+      assert.equal(held.status, 'approval_required', r.result.content[0].text)
+      const done = await b.req('POST', `/v1/instance/approvals/${held.approval.id}/decide`, { decision: 'approve' })
+      assert.equal(done.status, 200, done.text)
+      return done.json.approval
+    }
+    const replaced = await heldCall(1, { scope: 'instance', section: 'modules', mode: 'replace', value: { ai: true } })
+    assert.equal(replaced.status, 'approved', JSON.stringify(replaced))
     assert.equal((app.admin.settings.get<Record<string, boolean>>('instance.modules') ?? {}).magic_link, true)
-    // The magic link has one switch: section signin.
-    const m = (await h.call('POST', '/mcp?toolsets=all', { token: pat, headers: { accept: 'application/json, text/event-stream' }, body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'update_settings', arguments: { scope: 'instance', section: 'modules', value: { magic_link: false } } } } })).json
-    assert.ok(m.result.isError)
-    assert.match(JSON.parse(m.result.content[0].text).error.hint, /section: "signin"/)
+    // The magic link has one switch: section signin (the approved call fails with that hint).
+    const m = await heldCall(2, { scope: 'instance', section: 'modules', value: { magic_link: false } })
+    assert.equal(m.status, 'failed', JSON.stringify(m))
+    assert.match(m.result.error.hint, /section: "signin"/)
+    assert.equal((app.admin.settings.get<Record<string, boolean>>('instance.modules') ?? {}).magic_link, true)
   } finally { app.admin.settings.set('instance.signIn', null) }
 })

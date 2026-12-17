@@ -16,7 +16,7 @@ The plugin reads Google Search Console once a day. Numbers cover the last 28 day
 
 Call `seo_insights_site` and read its `status`.
 
-- `connected: false`: there is no service account key. Tell the person that an instance admin adds it in Server admin › Plugin settings › SEO insights (an instance admin's agent can call `update_plugin_settings` with `scope: "instance"`, `section: "connection"` and `values.serviceAccountKey`), and link the guide. Link suggestions (`seo_insights_links`) still work.
+- `connected: false`: there is no service account key. Tell the person that an instance admin adds it in Server admin › Plugin settings › SEO insights (secret plugin settings are [Studio only](../../../../docs/reference/permissions.md#agent-boundaries)), and link the guide. Link suggestions (`seo_insights_links`) still work.
 - `error`: a named problem with a `hint`. Relay the hint. Admins can run `seo_insights_test_connection`.
 - `syncedAt: null` with no error: the first refresh is running or has not run. Call `seo_insights_sync` (needs `content:write`).
 

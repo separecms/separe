@@ -240,18 +240,25 @@ test('Test connection covers the purpose chains; a failing purpose main model is
   assert.ok(viaMcp.json.purposes.assistant)
 })
 
-test('MCP: get_settings and update_settings { scope: "instance", section: "ai" } read and change the purposes', async () => {
+test('MCP: get_settings { scope: "instance", section: "ai" } reads the purposes; changing them is Studio only', async () => {
   const about = await mcp('get_settings', { scope: 'instance', section: 'ai', about: true })
   assert.equal(about.error, false, about.text)
   assert.match(about.json.sections.ai.about, /purposes/)
   const read = await mcp('get_settings', { scope: 'instance', section: 'ai' })
   assert.equal(read.json.settings.purposes.assistant[0].model, 'assistant-model')
-  const unknown = await mcp('update_settings', { scope: 'instance', section: 'ai', value: { purposes: { chat: null } }, confirm: true })
-  assert.equal(unknown.error, true)
+  // TES-856: the AI providers are Studio only; an agent hears studio_only with the Studio address.
+  const refused = await mcp('update_settings', { scope: 'instance', section: 'ai', value: { purposes: { translation: null } }, confirm: true })
+  assert.equal(refused.error, true)
+  assert.equal(refused.json.error.code, 'studio_only', refused.text)
+  assert.match(refused.json.error.details.url, /\/admin\/instance\/ai\/providers$/)
+  assert.deepEqual(Object.keys((await call('GET', AI)).json.settings.purposes).sort(), ['assistant', 'translation'], 'nothing changed')
+  // A person in the Studio changes them; an unknown purpose names the known ones.
+  const unknown = await call('PATCH', AI, { body: { purposes: { chat: null } } })
+  assert.equal(unknown.status, 422, unknown.text)
   assert.match(unknown.text, /invalid_llm_settings/)
   assert.match(unknown.text, /Purposes: assistant, translation/)
-  const up = await mcp('update_settings', { scope: 'instance', section: 'ai', value: { purposes: { translation: null } }, confirm: true })
-  assert.equal(up.error, false, up.text)
+  const up = await call('PATCH', AI, { body: { purposes: { translation: null } } })
+  assert.equal(up.status, 200, up.text)
   assert.deepEqual(Object.keys((await call('GET', AI)).json.settings.purposes), ['assistant'])
 })
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # Firewall and bot protection
@@ -8,7 +8,7 @@ Turn on Separe's small built-in firewall when bots or abusive clients show up in
 
 It is off by default. Turn it on per project, or, as an instance admin, for the whole server. Rules are evaluated in memory, so it is cheap. It does not replace a CDN or WAF in front of a busy site ([what belongs there](#what-belongs-at-a-cdn-or-waf)).
 
-> **Optional module.** The firewall is off until an instance admin turns it on in **Server admin › Modules & plugins**, with `separe-server instance on firewall` on the server, or with the `modules` section of MCP `update_settings` with `scope: "instance"`. While it is off, its screens, routes (`404 module_disabled`) and MCP tools are hidden. See [Optional modules](modules.md).
+> **Optional module.** The firewall is off until an instance admin turns it on in **Server admin › Modules & plugins**, with `separe-server instance on firewall` on the server, or with the `modules` section of MCP `update_settings` with `scope: "instance"`, which waits for a person's approval. While it is off, its screens, routes (`404 module_disabled`) and MCP tools are hidden. See [Optional modules](modules.md).
 
 **On this page**
 
@@ -75,13 +75,13 @@ You need the `firewall:write` permission to change it. Project owners and admins
 4. Use **Test** to check a request you care about: your website's server, your office, an uptime monitor.
 5. Switch to **Enforce**.
 
-The same over HTTP, with a token that has `firewall:write`:
+The same over HTTP, in a Studio session of a person with `firewall:write` (`$COOKIE` and `$CSRF`):
 
 1. Turn on monitor mode and two presets:
 
    ```bash
    curl -X PATCH "$SEPARE/v1/projects/$PROJECT/firewall" \
-     -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+     -b "$COOKIE" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
      -d '{ "mode": "monitor", "presets": ["ai-training", "protect-forms"] }'
    ```
 
@@ -89,13 +89,13 @@ The same over HTTP, with a token that has `firewall:write`:
 
    ```bash
    curl -X POST "$SEPARE/v1/projects/$PROJECT/firewall/test" \
-     -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+     -b "$COOKIE" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
      -d '{ "userAgent": "Mozilla/5.0 (compatible; GPTBot/1.2)", "ip": "203.0.113.7" }'
    ```
 
-**Agents** use [`get_firewall`, `update_firewall` and `test_firewall`](../reference/mcp-tools/instance.md#firewall). `update_firewall` needs `confirm: true`, and supports `dryRun: true`.
+**Agents** cannot read or change the firewall. Its settings, tests, bans and lists are Studio only, and API tokens and agents get `403 studio_only` with the Studio screen in `details.url` ([Agent boundaries](../reference/permissions.md#agent-boundaries)). A website's firewall helper keeps its two token routes (`GET …/firewall/snapshot` and `POST …/firewall/report`).
 
-**The instance firewall** is in the Studio under **Server admin › Firewall**. An instance admin's personal agent token gets [`get_firewall`, `update_firewall` and `test_firewall` with `scope: "instance"`, and `update_firewall_lists`](../reference/mcp-tools/instance.md#instance-firewall).
+**The instance firewall** is in the Studio under **Server admin › Firewall**.
 
 ## Presets
 
@@ -279,7 +279,6 @@ Ban or unban by hand:
 
 - under **Bans**, or from an event in **Activity**;
 - with `POST /v1/projects/:id/firewall/bans` and `DELETE …/bans?ip=`;
-- with `update_firewall` (`ban`, `unban`).
 
 To block a client you found in the logs, use **Block…** in [Live traffic](#live-traffic), Sign-ins or Analytics.
 
@@ -357,7 +356,7 @@ Host names come from reverse DNS. They are cached for an hour, and the page neve
 
 ### For agents and scripts
 
-- MCP: `list_traffic`, `block_client` and `unblock_client` ([MCP: instance firewall](../reference/mcp-tools/instance.md#instance-firewall)). `block_client` takes `dryRun: true` and returns the preview.
+- Agents cannot read the traffic or block clients: it is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 - CLI, on the server:
 
   ```bash
@@ -382,7 +381,7 @@ Over the API, send the request to test to `POST /v1/projects/:id/firewall/test`.
 
 ```bash
 curl -X POST "$SEPARE/v1/projects/$PROJECT/firewall/test" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -b "$COOKIE" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
   -d '{
     "layer": "site",
     "path": "/contact",
@@ -641,7 +640,7 @@ There are four ways, all with the same validation:
   SEPARE_FIREWALL_LISTS_URL=https://…/separe-firewall-lists.json
   ```
 
-  - Check on demand with **Instance firewall › Protection › Curated lists › Check for updates**, with `POST /v1/instance/firewall/lists` and `{}`, or with `update_firewall_lists` without arguments.
+  - Check on demand with **Instance firewall › Protection › Curated lists › Check for updates**, or with `POST /v1/instance/firewall/lists` and `{}` in a Studio session.
   - HTTPS only, through the [outbound guard](security.md#outbound-requests-ssrf). Private addresses and plain `http://` work only with `SEPARE_ALLOW_PRIVATE_NETWORK=1`, or on a loopback site address.
   - At most 512 KB, and 15 seconds.
   - A failed download keeps the active lists.
@@ -652,8 +651,7 @@ There are four ways, all with the same validation:
   npx separe-server firewall update-lists --file lists.json
   ```
 
-- **Over the API:** `POST /v1/instance/firewall/lists` with `{ "document": { … }, "dryRun": true }`, then without `dryRun`.
-- **By an agent:** `update_firewall_lists` with `document` and `dryRun: true`, then `confirm: true`.
+- **Over the API:** `POST /v1/instance/firewall/lists` with `{ "document": { … }, "dryRun": true }`, then without `dryRun`, in a Studio session.
 
 What to know:
 
@@ -708,9 +706,9 @@ You choose the sources: **none** (the default: the built-in lists exactly as the
 
 **Reset** goes back to the built-in lists. The card shows the last check and apply, and **List updates** shows the history.
 
-### Over HTTP, by agents and on the host
+### Over HTTP and on the host
 
-Over HTTP (instance admins):
+Over HTTP (instance admins, in a Studio session):
 
 1. Choose the sources:
 
@@ -732,7 +730,7 @@ Over HTTP (instance admins):
      -H 'Content-Type: application/json' -d '{ "checkId": "<id from the check>" }'
    ```
 
-**Agents** read the sources with `get_firewall { scope: "instance", listSources: true }` and change the lists with `update_firewall_lists`: `sources` with `confirm: true` to choose, `dryRun: true` for the check (it downloads the sources and returns a `checkId`), then the `checkId` with `confirm: true` ([MCP tools](../reference/mcp-tools/instance.md#instance-firewall)).
+Agents cannot read or change the lists (`403 studio_only`).
 
 **On the host** ([CLI](../reference/cli/server.md#firewall)):
 
@@ -816,7 +814,6 @@ Read it:
 
 - `GET /v1/instance/firewall/lists/history` returns these entries, newest first;
 - the Studio shows them under **List updates**;
-- `get_firewall { scope: "instance", listHistory: true }` gives them to agents.
 
 ## Several processes on one host
 
@@ -877,7 +874,7 @@ Behind a proxy, list it in [`SEPARE_TRUSTED_PROXIES`](security.md#trusted-proxie
 ## Reference
 
 - HTTP: [Firewall endpoints](../reference/http-api/operations.md#firewall)
-- MCP: [firewall tools](../reference/mcp-tools/instance.md#firewall)
+- Agents: Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries))
 - Permission `firewall:write`: [Permissions](../reference/permissions.md#permission-strings)
 - Settings and environment: [Configuration](../reference/configuration.md#project-settings)
 - Website helpers: [SDK](../reference/sdk/frameworks.md#withseparefirewall) (Next.js) and [createSiteFirewall](../reference/sdk/frameworks.md#website-firewall-any-framework) (any framework)

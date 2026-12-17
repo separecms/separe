@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Chat channels
@@ -173,23 +173,15 @@ Turn on **Answer in shared spaces** in the connection to let it answer there:
 
 ## Agents and the API
 
-MCP tools (the `ai` toolset, project admins):
+Chat connections hold keys, so a person sets them up in the Studio. Agents get `403 studio_only` for connection changes, notification channels and a person's chat links ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
-- `upsert_chat_connection`: create or change a connection. It keeps the key out of the call logs; `dryRun: true` checks only.
-- `test_chat_connection`: check the credentials, and with `space` post a test message.
-
-The other routes are reached with `call_api`:
+Agents read the connections with `call_api`:
 
 ```text
 GET    /v1/projects/<pid>/chat-connections
-DELETE /v1/projects/<pid>/chat-connections/<id>
-POST   /v1/auth/chat-link-codes
-GET    /v1/auth/chat-links
-DELETE /v1/auth/chat-links/<id>
 ```
 
-- A notification channel of kind `chat`: `upsert_notification_channel { kind: "chat", connectionId, space, threads? }`.
-- Your chat notifications: `PATCH /v1/auth/notifications { "chat": { "review.waiting": true } }`.
+- Your chat notifications, with `call_api`: `PATCH /v1/auth/notifications { "chat": { "review.waiting": true } }`.
 - Every route and field: [HTTP API: chat channels](../reference/http-api/ai.md#chat-channels).
 
 ## Troubleshooting

@@ -274,9 +274,11 @@ test('F11: a quota the request would pass says so, with a hint for that quota', 
   assert.equal((await call('PATCH', `/v1/organizations/${B}`, { body: { quotas: null } })).status, 200)
 })
 
-test('F10: a token of the project learns that transfers are not for tokens, not that its project is missing', async () => {
+test('F10: a token of the project learns that transfers are not for agents, not that its project is missing', async () => {
+  // TES-856: a transfer is Studio only; the token reaches its project, so it hears studio_only with the Studio address.
   const r = await call('POST', `/v1/projects/${PA}/transfer`, { token: aToken, body: { organizationId: B, dryRun: true } })
-  assert.deepEqual([r.status, r.json.error.code], [403, 'transfer_not_allowed'], r.text)
+  assert.deepEqual([r.status, r.json.error.code], [403, 'studio_only'], r.text)
+  assert.match(r.json.error.details.url, new RegExp(`/admin/p/${PA}/production/settings/data/transfer$`))
   // Another organization's token still learns nothing about this project.
   const other = await call('POST', `/v1/projects/${PA}/transfer`, { token: bOrgToken.secret, body: { organizationId: B, dryRun: true } })
   assert.equal(other.status, 404, other.text)

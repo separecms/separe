@@ -7,7 +7,7 @@ import { callApi, type ApiCall } from '../dispatch.ts'
 import type { Principal } from '../../auth/permissions.ts'
 import { registerScopedTools, scopeOf, scopeProp, projectOf, instanceAs, organizationAs, organizationIdOf, organizationIdProp, type ScopeEnv, type ScopedTool } from './_scope.ts'
 import { str, strs, bool, objectArg, enc, int } from './_api.ts'
-import { CHANNEL_KINDS, DELIVERY_STATUSES, SMS_PROVIDERS, WEBHOOK_FORMATS } from '../../notifications/types.ts'
+import { DELIVERY_STATUSES } from '../../notifications/types.ts'
 
 const SCOPES = ['project', 'organization', 'instance'] as const
 const scopeArg = scopeProp(SCOPES, 'Whose notifications')
@@ -35,33 +35,6 @@ registerScopedTools((env): ScopedTool[] => [
     description: 'Channels of a level (scope): id, name, kind (webhook | email | sms | chat), config, target (a URL by its host only), secrets (set or not), state (active | failing | paused | off), lastError, usedBy (rules).',
     inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp }),
     run: (a: any) => run(env, a, (base) => ({ method: 'GET', path: `${base}/notification-channels` })),
-  },
-  {
-    name: 'upsert_notification_channel', toolset: 'automations', module: 'notifications', title: 'Create or change a notification channel', group: GROUP, perm: 'admin', egress: true, annotations: ann('Create or change a notification channel', { ...ANN.update, openWorldHint: true }), policyFor: policy(false),
-    sensitiveArgs: ['url', 'authToken', 'apiSecret', 'token'],
-    description: 'Create (no id) or change (id; absent fields kept) a channel. webhook: format + url (a chat\'s incoming webhook; json is signed and answers signingSecret once). email: addresses. sms: provider twilio (accountSid, authToken) | vonage (apiKey, apiSecret) | http (url, token), numbers in E.164, sender, dailyCap. chat (a project, the chat module): connectionId + space (spaces/<id>). ' +
-      'Secrets are never returned. paused: false resumes. dryRun checks only. Then test_notification_channel. Guide: guides/notification-channels.',
-    inputSchema: toolHelpers.obj({
-      scope: scopeArg, organizationId: organizationIdProp, id: str('Channel to change'), name: str('Name'), kind: str('Kind (fixed)', { enum: [...CHANNEL_KINDS] }), format: str('Webhook format', { enum: [...WEBHOOK_FORMATS] }),
-      url: str('Webhook or SMS gateway URL (secret)'), addresses: strs('Email addresses'), provider: str('SMS connector', { enum: [...SMS_PROVIDERS] }), numbers: strs('E.164 numbers'), sender: str('SMS sender'),
-      dailyCap: { type: 'integer', minimum: 1, maximum: 1000, description: 'SMS a day' }, accountSid: str('Twilio Account SID'), authToken: str('Twilio auth token'), apiKey: str('Vonage API key'), apiSecret: str('Vonage API secret'),
-      token: str('SMS gateway bearer token'), rotateSecret: bool('New signing secret'), threads: bool('Google Chat: reply in threads (default true)'), connectionId: str('chat: connection'), space: str('chat: spaces/<id>'), enabled: bool('Off with false'), paused: bool('false resumes'), dryRun: bool('Check only'),
-    }),
-    run: (a: any) => run(env, a, (base) => (a.id
-      ? { method: 'PATCH', path: `${base}/notification-channels/${enc(a.id)}`, body: omit(a, [...LEVEL, 'id']) }
-      : { method: 'POST', path: `${base}/notification-channels`, body: omit(a, LEVEL) })),
-  },
-  {
-    name: 'delete_notification_channel', toolset: 'automations', module: 'notifications', title: 'Delete a notification channel', group: GROUP, perm: 'admin', confirm: true, annotations: ann('Delete a notification channel', ANN.destructive), policyFor: policy(false),
-    description: 'Delete a channel and its delivery log; rules lose it (rulesChanged). Needs confirm: true.',
-    inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp, id: str('Channel id'), confirm: toolHelpers.confirm }, ['id']),
-    run: (a: any) => run(env, a, (base) => ({ method: 'DELETE', path: `${base}/notification-channels/${enc(a.id)}` })),
-  },
-  {
-    name: 'test_notification_channel', toolset: 'automations', module: 'notifications', title: 'Send a test message to a channel', group: GROUP, perm: 'admin', egress: true, annotations: ann('Send a test message to a channel', { ...ANN.write, openWorldHint: true }), policyFor: policy(false),
-    description: 'Send a "Separe test: …" message now; answers ok, status, response, error. At most 10 per channel in 10 minutes.',
-    inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp, id: str('Channel id') }, ['id']),
-    run: (a: any) => run(env, a, (base) => ({ method: 'POST', path: `${base}/notification-channels/${enc(a.id)}/test` })),
   },
   {
     name: 'list_notification_rules', toolset: 'automations', module: 'notifications', title: 'List notification rules', group: GROUP, perm: 'admin', annotations: ann('List notification rules', ANN.read), policyFor: policy(true),

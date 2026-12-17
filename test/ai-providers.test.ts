@@ -392,7 +392,8 @@ test('permissions: the model list and the settings are for instance admins only 
   }
   assert.equal(hits.length, 0, 'no provider was called for a refused caller')
 
-  // MCP: an instance admin's agent token lists models and saves providers, secrets masked in the audit log.
+  // MCP: an instance admin's agent token lists models and tests AI; the providers and their keys are Studio only
+  // (TES-856: 403 studio_only, a dry run too); secrets stay out of the audit log.
   let id = 0
   const rpc = async (token: string, method: string, params?: unknown) => (await call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: ++id, method, params } })).json
   const tool = async (token: string, name: string, args: Record<string, unknown>) => {
@@ -408,11 +409,17 @@ test('permissions: the model list and the settings are for instance admins only 
   assert.ok(listed.ok, JSON.stringify(listed.data))
   assert.deepEqual(listed.data.models.map((m: any) => m.id), ['anthropic/claude-sonnet-5-5'])
   assert.deepEqual([listed.data.page, listed.data.pageSize, listed.data.total, listed.data.pages], [1, 50, 1, 1], 'TES-715 (CON-3): the paging fields')
+  const calledBefore = hits.length
   const dry = await tool(pat, 'update_settings', { scope: 'instance', section: 'ai', value: { ...allFour(), models: [{ provider: 'openrouter', model: 'anthropic/claude-sonnet-5-5' }, { provider: 'claude', model: 'claude-sonnet-5-5' }], verify: true }, dryRun: true })
-  assert.ok(dry.ok, JSON.stringify(dry.data))
-  assert.equal(dry.data.verify.results.length, 2)
-  const saved = await tool(pat, 'update_settings', { scope: 'instance', section: 'ai', value: { ...allFour(), models: [{ provider: 'openrouter', model: 'anthropic/claude-sonnet-5-5' }] }, confirm: true })
-  assert.ok(saved.ok, JSON.stringify(saved.data))
+  const refused = await tool(pat, 'update_settings', { scope: 'instance', section: 'ai', value: { ...allFour(), models: [{ provider: 'openrouter', model: 'anthropic/claude-sonnet-5-5' }] }, confirm: true })
+  for (const r of [dry, refused]) {
+    assert.deepEqual([r.ok, r.data.code], [false, 'studio_only'], JSON.stringify(r.data))
+    assert.match(r.data.details.url, /\/admin\/instance\/ai\/providers$/)
+  }
+  assert.equal(hits.length, calledBefore, 'no provider was called for the refused calls')
+  // A person in the Studio saves them.
+  const saved = await call('PATCH', '/v1/instance/ai', { body: { ...allFour(), models: [{ provider: 'openrouter', model: 'anthropic/claude-sonnet-5-5' }] } })
+  assert.equal(saved.status, 200, saved.text)
   assert.equal((await tool(pat, 'test_ai', {})).data.results[0].ok, true)
   const auditText = JSON.stringify(app.admin.db.prepare('SELECT * FROM audit_log').all())
   for (const k of Object.values(KEYS)) assert.ok(!auditText.includes(k), 'secrets stay out of the MCP audit log')

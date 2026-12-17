@@ -761,7 +761,7 @@ export class Firewall {
   async applyLists(opts: { checkId?: string; by?: string; actor?: ActivityInput['actor'] } = {}): Promise<ListsApplyResult> {
     let row = this.#sourcesRow()
     let checkId = opts.checkId
-    if (checkId !== undefined && (typeof checkId !== 'string' || !/^[0-9a-f]{16}$/.test(checkId))) throw new SepareError(400, 'invalid_firewall_list_sources', 'checkId must be the id a check returned', { hint: 'Run a check (POST /v1/instance/firewall/lists/check, MCP update_firewall_lists { dryRun: true }) and pass its id' })
+    if (checkId !== undefined && (typeof checkId !== 'string' || !/^[0-9a-f]{16}$/.test(checkId))) throw new SepareError(400, 'invalid_firewall_list_sources', 'checkId must be the id a check returned', { hint: 'Run a check (POST /v1/instance/firewall/lists/check) and pass its id' })
     if (!checkId) { checkId = (await this.checkLists(opts)).id; row = this.#sourcesRow() }
     const p = row.pending
     if (!p || p.id !== checkId) {
@@ -986,7 +986,7 @@ function countBy<T>(xs: T[], key: (x: T) => string): Record<string, number> {
   return out
 }
 const fingerprint = (lists: Record<string, string[]>) => createHash('sha256').update(JSON.stringify(lists)).digest('base64url').slice(0, 22)
-const expired = (why: string) => new SepareError(409, 'firewall_lists_check_expired', `${why}; check for updates again`, { hint: 'Check again (POST /v1/instance/firewall/lists/check, MCP update_firewall_lists { dryRun: true }), review the diff, then apply its id' })
+const expired = (why: string) => new SepareError(409, 'firewall_lists_check_expired', `${why}; check for updates again`, { hint: 'Check again (POST /v1/instance/firewall/lists/check), review the diff, then apply its id' })
 const shortVersions = (v: Partial<Record<SourceId, SourceVersion | null>>) => Object.fromEntries(Object.entries(v).filter(([, x]) => x).map(([id, x]) => [id, { ...(x!.etag ? { etag: x!.etag } : {}), sha256: x!.sha256.slice(0, 12), fetchedAt: x!.fetchedAt }]))
 function auditDetails(checkId: string, selected: SourceId[], sources: SourceCheck[], counts: Record<string, { added: number; removed: number }>, upToDate: boolean, custom: ListsCheck['custom']) {
   return {

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Emails reference
@@ -430,7 +430,7 @@ Source `system`, logged in Server admin › Email. Sent through the server's tra
 
 #### Server update
 
-- **Trigger:** an update through the [updater](../self-hosting/updater.md) finished (started in Server admin › Updates, or by an agent's `start_update` that a person approved). The first server process that reads the finished job records it (activity `instance.update_finished`) and sends this email, within a minute.
+- **Trigger:** an update through the [updater](../self-hosting/updater.md) finished (started in Server admin › Updates). The first server process that reads the finished job records it (activity `instance.update_finished`) and sends this email, within a minute.
 - **Recipients:** every active instance admin.
 - **Template:** `serverUpdateEmail`, tag `server.updates`. Subject: `Separe was updated to <version> · <host>`, `The update to Separe <version> was rolled back · <host>`, `… did not start` or `… failed`. The body has the updater's message.
 - **Link:** Server admin › Updates.

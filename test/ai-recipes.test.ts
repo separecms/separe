@@ -1,7 +1,7 @@
 // TES-551 (M6): workflow recipes (src/ai/recipes.ts). A recipe creates its agents (off) and its automation (a draft, off)
 // through the ordinary paths; what exists is kept. Covers: the list, the dry run, the install, keeping what exists, the
 // automation's dry run (mocked agent steps, the approval), the denials (an editor, an agent's own credential, the
-// modules off), an unknown recipe, and the agent path (call_api).
+// modules off), an unknown recipe, and the agent path (call_api reads; installing is Studio only).
 import './all-modules.ts'
 import { test, after, before } from 'node:test'
 import assert from 'node:assert/strict'
@@ -81,9 +81,15 @@ test('a second recipe keeps the agents that exist and adds the one that delegate
   app.admin.updateProject(pid, { settings: { modules: { agents: true } } } as never)
 })
 
-test('the agent path: call_api installs (dry run)', async () => {
+test('the agent path: call_api reads the recipes; installing one is Studio only (TES-856), a dry run too', async () => {
   const tok = await h.token(['admin'])
-  const res = await call('POST', '/mcp?toolsets=core', { token: tok, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'call_api', arguments: { method: 'POST', path: `${R}/editor-in-chief/install`, body: { dryRun: true } } } } })
-  assert.ok(!res.json.result.isError, res.text)
-  assert.match(JSON.stringify(res.json.result), /editor-in-chief/)
+  const api = (method: string, path: string, body?: unknown) => call('POST', '/mcp?toolsets=core', { token: tok, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'call_api', arguments: { method, path, ...(body ? { body } : {}) } } } })
+  const listed = await api('GET', R)
+  assert.ok(!listed.json.result.isError, listed.text)
+  assert.match(JSON.stringify(listed.json.result), /editor-in-chief/)
+  const res = await api('POST', `${R}/editor-in-chief/install`, { dryRun: true })
+  assert.equal(res.json.result.isError, true, res.text)
+  assert.equal(res.json.result.structuredContent.error.code, 'studio_only')
+  assert.match(res.json.result.structuredContent.error.details.url, /\/settings\/ai\/agents$/)
+  assert.equal((await call('POST', `${R}/editor-in-chief/install`, { body: { dryRun: true }, ...as(admin) })).status, 200, 'a person installs it')
 })

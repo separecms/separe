@@ -19,11 +19,11 @@ No server yet? Setting one up is a server task (`npm create separe` in an empty 
 **The demo's website.** When the user wants to see the demo project (`separe-server demo`) on a website, or Preview says the website is not running in the demo, run the command the demo printed. It sets up the Next.js example next to the server and starts it at `http://localhost:3000`:
 
 ```bash
-npx separe demo website --url http://localhost:4400 --project <id> --token <admin token> --dry-run   # the plan
-npx separe demo website --url http://localhost:4400 --project <id> --token <admin token>
+npx separe-server demo website --project <id> --dry-run   # the plan
+npx separe-server demo website --project <id>
 ```
 
-It creates the website's tokens, so it needs a project admin token (a `separe login` is never one), or run it without `--url` where the server is installed. `--no-install` writes the files only. Errors: `example_not_demo` (not the demo project), `example_needs_admin` ([`separe demo website`](../../../docs/reference/cli/server.md#demo-website)).
+Run it where the server is installed: it creates the website's tokens as the instance admin. Tokens are Studio only for every token and agent, so over HTTP (`--url` with `--token`) it stops with `studio_only` before it downloads anything. On another machine, ask the user to create the read, browser and forms tokens in the Studio (**Settings › API › Tokens**) and write `.env.local` by hand. `--no-install` writes the files only. Errors: `example_not_demo` (not the demo project), `example_needs_admin`, `studio_only` ([`separe demo website`](../../../docs/reference/cli/server.md#demo-website)).
 
 ## Install
 
@@ -62,9 +62,9 @@ Which token for what (a person creates them in **Settings › API › Tokens** a
 | Read drafts and private datasets on the site's server | **Viewer** (`content:read`) | `SEPARE_READ_TOKEN` |
 | Live draft updates in the browser (Next.js `browserToken`) | A second **Viewer** token, draft mode only | `SEPARE_BROWSER_TOKEN` |
 | Submit website forms | Write-only token for the form types ([forms](forms.md)) | `SEPARE_FORMS_TOKEN` |
-| Change CORS origins with `npx separe cors add` | Admin (a stored login is not enough) | Only for that command, given by the person; never stored in the repository |
+| Change CORS origins with `npx separe cors add` (the change waits for a person's approval in the project's Tasks) | Admin (a stored login is not enough) | Only for that command, given by the person; never stored in the repository |
 | Show a draft or a release to someone without an account: `npx separe api POST preview-links --data '{"document": "<id>", "label": "<for whom>", "expiresInDays": 7}'` (`api GET preview-links` lists them; the `preview_links` module must be on) | **Editor** or up (`preview:share`) | The stored login, or a token given for that command. Hand the printed link over in the same answer: without `SEPARE_SECRET_KEY` on the server it is shown once ([Preview links over HTTP](../../../docs/guides/preview-links.md#preview-links-over-http)) |
-| Pull the project's settings file with `npx separe pull settings` and deploy it with `npx separe deploy --only settings` | Admin | Only for that command, given by the person. The file (`separe.settings.json`) holds no secret and may be committed; run `npx separe deploy --dry-run` and show it before the deploy |
+| Pull the project's settings file with `npx separe pull settings` and deploy it with `npx separe deploy --only settings` | Admin | Only for that command, given by the person. The file (`separe.settings.json`) holds no secret and may be committed; run `npx separe deploy --dry-run` and show it before the deploy. The deploy waits for a person's approval in the project's Tasks |
 
 Incorrect: a token in a file the browser loads.
 

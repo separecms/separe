@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Configuration reference
@@ -157,7 +157,7 @@ The SDK image builder uses `baseUrl`, the client's `mediaUrl` or the asset's `ur
 
 The server reads no variable for these. They are set in the Studio, over the API or with the MCP tools.
 
-- **Email transport and sender**: Server admin › Email (`PATCH /v1/instance/email`, MCP `update_settings` scope `instance`, section `email`). See [Email](../self-hosting/email.md).
+- **Email transport and sender**: Server admin › Email (`PATCH /v1/instance/email` in a Studio session; Studio only for agents). See [Email](../self-hosting/email.md).
 - **Organization email transports**: whether organizations may send through their own transport. Server admin › Email › Organizations (`PATCH /v1/instance/email` with `{ "organizations": false }`, section `email`). See [Email: organizations](../self-hosting/email.md#turning-organization-email-off).
 - **The address search of map fields**: the public OpenStreetMap Nominatim, another Nominatim-compatible search, or off. Server admin › Site address › Address search (`PATCH /v1/instance/geocode`, section `geocode`). A self-hosted geocoder on a private address works only with `SEPARE_ALLOW_PRIVATE_NETWORK=1`. See [Maps: address search](../guides/maps.md#address-search).
 - **Search engines**: whether images, thumbnails and share cards may be indexed (default: yes). The administration is never indexed and public files are always `noindex`. Server admin › Site address › Search engines (`PATCH /v1/instance/search-engines`, section `searchEngines`). See [Security: Search engines](../self-hosting/security.md#search-engines).

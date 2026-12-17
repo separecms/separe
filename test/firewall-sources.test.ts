@@ -1,6 +1,7 @@
 // WS-R (0.19): public sources for the curated user-agent lists (ai.robots.txt, crawler-user-agents). Normalization of
 // fixture snapshots (test/fixtures/firewall-sources, never the network), the mapping table, the safety check, the regex
-// conversion and its ReDoS guard, check / apply / reset over HTTP, MCP and the CLI, the activity log and the denials.
+// conversion and its ReDoS guard, check / apply / reset over HTTP and the CLI (Studio only for agents), the activity
+// log and the denials.
 process.env.SEPARE_TRUSTED_PROXIES = 'loopback'
 import '../src/cli/local-server.ts' // AA: commands without --url run the server in-process (sdk/cli/local-backend.ts)
 import { test } from 'node:test'
@@ -338,66 +339,42 @@ test('denied: anonymous, project and organization admins, project and organizati
   assert.deepEqual((await h.call('GET', `${L}/sources`)).json.selected, ['ai-robots-txt']) // unchanged
 })
 
-test('MCP (TES-677): get_firewall reads the sources and history; update_firewall_lists chooses, checks (dryRun → checkId) and applies; instance admins only', async () => {
+test('MCP: the curated lists are Studio only for agents (no firewall tools; call_api refused, reads too); instance admins in the Studio keep them', async () => {
   const pat = (await h.call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'lists agent' } })).json.secret as string
   const rpc = async (token: string, method: string, params?: unknown) => (await h.call('POST', '/mcp?toolsets=all', { token, headers: from('192.0.2.211', 'claude-code/2.0'), body: { jsonrpc: '2.0', id: 1, method, params } })).json
   const call = async (token: string, name: string, args: Record<string, unknown> = {}) => {
     const r = await rpc(token, 'tools/call', { name, arguments: args })
-    if (r.error) return { error: { code: `jsonrpc_${r.error.code}` }, data: null as any }
+    if (r.error) return { error: { code: `jsonrpc_${r.error.code}`, data: r.error.data }, data: null as any }
     const parsed = JSON.parse(r.result.content[0].text)
     return r.result.isError ? { error: parsed.error ?? parsed, data: null as any } : { error: null, data: parsed }
   }
-  const tools = (await rpc(pat, 'tools/list')).result.tools as any[]
-  const names = tools.map((t) => t.name)
-  for (const gone of ['get_firewall_list_sources', 'set_firewall_list_sources', 'check_firewall_lists', 'apply_firewall_lists']) assert.ok(!names.includes(gone), gone)
-  const lists = tools.find((t) => t.name === 'update_firewall_lists')
-  assert.equal(lists.title, 'Update the curated firewall lists')
-  assert.deepEqual([lists.annotations.readOnlyHint, lists.annotations.destructiveHint, lists.annotations.openWorldHint], [false, true, true])
-  assert.match(lists.description, /dryRun: true makes network requests/)
-  for (const k of ['sources', 'checkId', 'document', 'reset', 'force', 'dryRun', 'full', 'confirm']) assert.ok(lists.inputSchema.properties[k], k)
-  for (const k of ['listSources', 'listHistory', 'historyLimit']) assert.ok(tools.find((t) => t.name === 'get_firewall').inputSchema.properties[k], k)
-
-  // Choosing sources is a write: confirm, never with dryRun.
-  assert.equal((await call(pat, 'update_firewall_lists', { sources: ['ai-robots-txt', 'crawler-user-agents'] })).error.code, 'confirmation_required')
-  assert.equal((await call(pat, 'update_firewall_lists', { sources: ['ai-robots-txt'], dryRun: true })).error.code, 'bad_request')
-  const chosen = await call(pat, 'update_firewall_lists', { sources: ['ai-robots-txt', 'crawler-user-agents'], confirm: true })
-  assert.equal(chosen.error, null, JSON.stringify(chosen.error))
-  assert.equal(chosen.data.sources.selected.length, 2)
-  assert.match(chosen.data.note, /dryRun/)
-  const got = await call(pat, 'get_firewall', { scope: 'instance', listSources: true, listHistory: true, historyLimit: 5 })
-  assert.equal(got.error, null, JSON.stringify(got.error))
-  assert.equal(got.data.listSources.sources.length, 2)
-  assert.ok(got.data.listHistory.some((x: any) => x.action === 'firewall.lists.sources' && x.actor.kind === 'agent'))
-  assert.ok(got.data.listHistory.length <= 5)
-  // The check is the dry run: no confirm, a checkId, the diff cut to 50 entries per list; nothing applied.
+  // No firewall tool exists, not even for an instance admin's agent.
+  const names = ((await rpc(pat, 'tools/list')).result.tools as any[]).map((t) => t.name)
+  for (const gone of ['get_firewall', 'update_firewall_lists', 'get_firewall_list_sources', 'set_firewall_list_sources', 'check_firewall_lists', 'apply_firewall_lists']) {
+    assert.ok(!names.includes(gone), gone)
+    assert.equal((await call(pat, gone, { dryRun: true })).error.data?.code, 'unknown_tool', gone)
+  }
+  // call_api reaches the list routes and is refused for reads and changes alike; nothing is downloaded or changed.
   const before = fw.listsInfo()
-  const check = await call(pat, 'update_firewall_lists', { dryRun: true })
-  assert.equal(check.error, null, JSON.stringify(check.error))
-  assert.equal(check.data.upToDate, false)
-  assert.match(check.data.checkId, /^[0-9a-f]{16}$/)
-  assert.ok(check.data.diff.scrapers.added.length <= 50); assert.ok(check.data.counts.scrapers.added > 0)
-  assert.deepEqual(fw.listsInfo(), before, 'a check applies nothing')
-  assert.equal((await call(pat, 'update_firewall_lists', { checkId: check.data.checkId, dryRun: true })).error.code, 'bad_request')
-  assert.equal((await call(pat, 'update_firewall_lists', { checkId: check.data.checkId, reset: true, confirm: true })).error.code, 'bad_request')
-  assert.equal((await call(pat, 'update_firewall_lists', { checkId: check.data.checkId })).error.code, 'confirmation_required')
-  const ap = await call(pat, 'update_firewall_lists', { checkId: check.data.checkId, confirm: true })
-  assert.equal(ap.error, null, JSON.stringify(ap.error)); assert.equal(ap.data.changed, true)
-  assert.equal((await call(pat, 'update_firewall_lists', { dryRun: true })).data.upToDate, true)
-  // confirm alone checks and applies in one go; reset goes back to the built-in lists.
-  assert.equal((await call(pat, 'update_firewall_lists', { confirm: true })).data.upToDate, true)
-  const resetDry = await call(pat, 'update_firewall_lists', { reset: true, dryRun: true })
-  assert.deepEqual([resetDry.data.dryRun, resetDry.data.changed], [true, true])
-  assert.equal((await call(pat, 'update_firewall_lists', { reset: true, confirm: true })).data.changed, true)
+  const sourcesBefore = (await h.call('GET', `${L}/sources`)).json.selected
+  downloads = 0
+  for (const [method, path, body] of [['GET', `${L}/sources`], ['GET', `${L}/history`], ['PUT', `${L}/sources`, { sources: ['ai-robots-txt', 'crawler-user-agents'] }], ['POST', `${L}/check`, {}], ['POST', `${L}/apply`, {}]] as [string, string, unknown?][]) {
+    const r = await call(pat, 'call_api', { method, path, ...(body ? { body } : {}), confirm: true })
+    assert.equal(r.error?.code, 'studio_only', `${method} ${path}: ${JSON.stringify(r)}`)
+    assert.match(r.error.details.url, /\/admin\/instance\/firewall$/)
+  }
+  assert.equal(downloads, 0)
+  assert.deepEqual(fw.listsInfo(), before, 'nothing applied')
+  assert.deepEqual((await h.call('GET', `${L}/sources`)).json.selected, sourcesBefore, 'the sources are unchanged')
 
   // Denied: project tokens (even admin) and the personal tokens of people who are not instance admins.
   const projectAdmin = await h.token(['admin'])
   assert.ok(!(await rpc(projectAdmin, 'tools/list')).result.tools.some((x: any) => x.name === 'update_firewall_lists'))
   assert.equal((await call(projectAdmin, 'update_firewall_lists', { dryRun: true })).error.code, 'jsonrpc_-32602')
-  assert.equal((await call(projectAdmin, 'get_firewall', { scope: 'instance', listSources: true })).error.code, 'forbidden')
   const member = await h.member('sources-mcp@sec.test', 'admin')
   const memberPat = (await h.call('POST', '/v1/auth/agent-tokens', { cookie: member.cookie, csrf: member.csrf, body: { currentPassword: 'member-password-1', label: 'member agent' } })).json.secret as string
   assert.ok(!(await rpc(memberPat, 'tools/list')).result.tools.some((x: any) => x.name === 'update_firewall_lists'))
-  assert.equal((await call(memberPat, 'get_firewall', { scope: 'instance', listHistory: true })).error.code, 'forbidden')
+  assert.notEqual((await call(memberPat, 'call_api', { method: 'GET', path: `${L}/history` })).error, null, 'refused')
   fw.resetLists()
 })
 

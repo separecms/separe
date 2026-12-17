@@ -98,7 +98,8 @@ test('an instance admin: the server\'s tools (status, settings) on every call, t
   assert.deepEqual(of(events, 'error'), [])
   const req = fake.requests[0]
   for (const n of ['whoami', 'search_docs', 'read_docs', 'get_instance_status', 'get_settings', 'update_settings', 'load_tools']) assert.ok(names(req).includes(n), n)
-  assert.match(catalog(req), /set_user_role/)
+  assert.ok(!catalog(req).includes('set_user_role'), 'people and roles are Studio only (TES-856)')
+  assert.match(catalog(req), /list_members/)
   assert.match(catalog(req), /run_server_backup/)
   for (const n of INSTANCE_NEVER) assert.ok(!names(req).includes(n) && !catalog(req).includes(`${n},`) && !catalog(req).endsWith(n), n)
   // The instance rules: secrets, risky settings, upgrades.
@@ -141,7 +142,7 @@ test('an instance admin\'s change waits for Run, runs once through the route, an
   assert.ok((await call('PATCH', '/v1/instance/modules', { body: { modules: { analytics: true } } })).status < 300)
 })
 
-test('call_api in the instance scope: no deletions, nothing irreversible', async () => {
+test('call_api in the instance scope: no deletions, nothing irreversible, nothing Studio only', async () => {
   fake.script = [
     () => ({ calls: [{ name: 'load_tools', args: { names: ['call_api'] } }] }),
     () => ({ calls: [{ name: 'call_api', args: { method: 'DELETE', path: '/v1/instance/users/usr_x' } }, { name: 'call_api', args: { method: 'POST', path: '/v1/instance/backups/x/restore' } }] }),
@@ -151,7 +152,10 @@ test('call_api in the instance scope: no deletions, nothing irreversible', async
   assert.deepEqual(of(events, 'call'), [])
   const tools = of(events, 'tool').filter((t) => t.name === 'call_api' && t.status === 'error')
   assert.equal(tools.length, 2)
-  assert.ok(tools.every((t) => /assistant_irreversible/.test(t.summary ?? '') || /cannot be undone/.test(t.summary ?? '')), JSON.stringify(tools))
+  // TES-856: deleting a user is Studio only (refused to every agent); restoring a backup cannot be undone.
+  const [del, restore] = tools
+  assert.match(del.summary ?? '', /^studio_only/, JSON.stringify(tools))
+  assert.ok(/assistant_irreversible/.test(restore.summary ?? '') || /cannot be undone/.test(restore.summary ?? ''), JSON.stringify(tools))
 })
 
 test('an organization administrator: the organization tools, no server tools; scope "instance" is refused before any card', async () => {

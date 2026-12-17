@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 
 # Server backups
@@ -432,11 +432,11 @@ The switch turns a project's backups **off**, with a reason. While a project is 
 MCP tools for an instance admin's agent token ([MCP tools](../reference/mcp-tools/instance.md#server-backups)):
 
 - `get_server_backups` with `part`: `status` (default), `archives`, `restore` (the state of a restore from the Studio, and whether Separe can restart itself), `projects`, `history` and `usage`;
-- `run_server_backup`, `verify_server_backup`, `delete_server_backup`;
+- `run_server_backup` and `verify_server_backup`;
 - `get_settings` and `update_settings` with `scope: "instance"` and `section: "backups"`: the settings. `preview_server_backup_retention` shows what a retention deletes;
 - `update_settings` on one project with `section: "backups"` and `value: { enabled, reason? }`: that project's backups switch.
 
-No tool starts a restore: a person does, in the Studio or with the command line. The passphrase is set by a person too.
+Restoring, deleting and downloading archives, and the backup targets, are Studio only: agents get `403 studio_only` with the Studio screen in `details.url` ([Agent boundaries](../reference/permissions.md#agent-boundaries)). A person restores in the Studio or with the command line. The passphrase is set by a person too.
 
 HTTP routes are under `/v1/instance/backups` for instance admins ([HTTP API](../reference/http-api/operations.md#server-backups)). Targets are managed there too (MCP: `call_api`).
 
@@ -488,7 +488,7 @@ The encrypted form wraps the whole tar: a `SEPAREBK` header with the scrypt para
 - `403 archive_unreadable`: the command cannot read the archive file. Make it readable (`chmod 644`); in Docker it runs as `node`.
 - `422 backup_too_new`: the archive was made by a newer Separe. Upgrade the server first.
 - `503 maintenance`: a restore runs. Wait for the time in `Retry-After`.
-- `403 people_only`: a token or an agent tried to start, cancel or confirm a restore. A person does that in the Studio.
+- `403 studio_only`: a token or an agent tried to start, cancel or confirm a restore, or to delete or download an archive. A person does that in the Studio.
 - `400 confirmation_required`: the typed address is not the server's (`details.expected`).
 - `409 restart_unavailable`: no supervisor restarts Separe. Restore on the next start instead.
 - `409 restore_running`, `409 restore_pending`: a restore is in progress, or waits for the next start.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # HTTP API: agents and AI actions
@@ -86,14 +86,14 @@ AI is the `ai` [module](../../self-hosting/modules.md#ai-ai-on-by-default), on b
 
 A lasting credential that can administer something outlives the session that made it, a password change and "sign out everywhere".
 
-- Creating one, or giving one more, is for a person who confirms it ([step-up confirmation](accounts.md#step-up-confirmation)). Agents and tokens get `403 human_required`.
+- Creating one, or giving one more, is for a person who confirms it ([step-up confirmation](accounts.md#step-up-confirmation)). Agents and tokens get `403 studio_only`: tokens and agent connections are Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
 - The administrators of what it reaches get a security notice: the instance admins for the instance and for any credential of an instance admin, an organization's administrators, a project's owners and admins.
 
 These credentials can administer:
 - A personal agent token (`POST`/`PATCH /v1/auth/agent-tokens`) with the instance scope, or whose permission cap keeps `admin` where you have admin (an owner, an admin, an organization administrator, an instance admin).
 - An OAuth approval (`POST /v1/oauth/requests/:id/approve`) whose permissions include `admin` where you have it, or that gives an instance admin every project (`"*"`).
 - An organization token with the `administrator` role (`POST /v1/organizations/:oid/tokens`), and fewer approvals for one (`PATCH`).
-- A project API token with `admin` (`POST /v1/projects/:pid/tokens`, also MCP `create_token`), and fewer approvals for one (`PATCH`).
+- A project API token with `admin` (`POST /v1/projects/:pid/tokens`), and fewer approvals for one (`PATCH`).
 
 Credentials without admin (read, drafts, publishing, a developer role) need no step-up. A personal agent token or an OAuth connection of any kind sends its person a security notice.
 
@@ -104,7 +104,7 @@ These actions revoke every personal agent token and OAuth connection of the pers
 - `POST /v1/auth/reset-password`: always.
 - `PATCH /v1/instance/users/:id` with `password`: always.
 - `POST /v1/auth/sessions/revoke-others`: always. The current session stays.
-- `POST /v1/instance/users/:id/sessions/revoke`: by default for a person; `{ "revokeAgentAccess": false }` keeps them. An agent's call revokes sessions only, and `true` from an agent is `403 human_required`.
+- `POST /v1/instance/users/:id/sessions/revoke`: by default for a person; `{ "revokeAgentAccess": false }` keeps them. Agents get `403 studio_only`.
 - `PATCH /v1/auth/me` with `password`: by default for a changed password; `{ "revokeAgentAccess": false }` keeps them. A first password keeps them unless `true`.
 
 Each answer has the counts, and the tokens the person created that it kept:
@@ -141,7 +141,7 @@ Each answer has the counts, and the tokens the person created that it kept:
 - administrator of an organization: `POST`/`PATCH /v1/organizations/:oid/members`, bulk invitations with `projectRole` owner or admin, `PATCH /v1/organizations/:oid/members` in bulk, an invitation's new link;
 - the administrator of a new organization: `POST /v1/organizations` with `administratorEmail`.
 
-A person confirms it (agents and tokens: `403 human_required`; dry runs ask nothing), and the people in charge get a security notice. Other roles need no confirmation.
+A person confirms it (members are Studio only: agents and tokens get `403 studio_only`; dry runs ask nothing), and the people in charge get a security notice. Other roles need no confirmation.
 
 `POST /v1/oauth/requests/:id/approve` checks its body strictly. Anything else is `400 invalid_request`:
 
@@ -154,6 +154,8 @@ The admin check reads the grant exactly as it is then issued.
 ### Server LLM
 
 The server's LLM as set in **Server admin › AI**. Guide: [Server AI](../../guides/ai.md).
+
+Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1/instance/ai/models`). Every change is Studio only: agents and tokens get `403 studio_only` ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 - Instance admins only.
 - `401` for callers that are not a signed-in user (API, project and organization tokens).
@@ -194,7 +196,7 @@ The server's LLM as set in **Server admin › AI**. Guide: [Server AI](../../gui
   - `limits`: `{ providers: 8, models: 10, headers: 20 }`.
   - `source`: `stored` (saved in Server admin › AI) or `default` (no LLM).
   - `problem` (`{ code, message, hint }` or `null`): the saved setting cannot be used, for example a key sealed with another secret key.
-- **PATCH `/v1/instance/ai`**: merges, and applies at once. MCP: `update_settings { scope: "instance", section: "ai" }`. The body:
+- **PATCH `/v1/instance/ai`**: merges, and applies at once. Studio only for agents and tokens (`403 studio_only`). The body:
   - `providers` replaces the list, at most 8. Each is `{ id?, kind, label?, baseUrl?, effort?, referer?, title?, headers? }`.
     - `id` is lowercase, with a default from the kind.
     - `kind` is `"anthropic"`, `"openai"`, `"openrouter"` or `"openai-compatible"`.
@@ -293,6 +295,8 @@ Output:
 
 AI governance per project (`settings.ai`) and the log of every LLM call. Guide: [Server AI: Projects](../../guides/ai/projects.md#projects), [The AI log](../../guides/ai/projects.md#the-ai-log). Responses are `Cache-Control: private, no-store`.
 
+`PATCH /v1/projects/:pid/ai` with `enabled`, `models`, `budget` or `roles` is Studio only for agents and tokens (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)). Its other fields stay open to them.
+
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
 | GET | `/v1/projects/:pid/ai` | S, T | `content:read` | `{ settings, effective, usage }`. |
@@ -344,7 +348,7 @@ Errors: `400 bad_request` with a `hint`: an unknown `status`, `range`, `sort`, `
   - For admins, `effective` also has `instanceModels` and `connections` (`[{ id, kind, label, reportsCost, vision }]`).
   - `usage`: the budget's current period, `{ period, start, resetsAt, spentUsd, calls, limitUsd, remainingUsd, over }`. `limitUsd: null` means unlimited.
   - `instanceModels` and `connections` are only for project and instance admins.
-- **PATCH `/v1/projects/:pid/ai`**: keys left out keep their value. MCP: `update_settings { section: "ai" }`.
+- **PATCH `/v1/projects/:pid/ai`**: keys left out keep their value. MCP: `update_settings { section: "ai" }`; `enabled`, `models`, `budget` and `roles` are Studio only for agents and tokens (`403 studio_only`).
   - `enabled`, `models` and `budget` need an instance admin. Anyone else gets `403 forbidden`, with `details.fields` and a hint.
   - `logRetentionDays` is set on [Data retention](documents.md#data-retention). Here it may only repeat the value in effect: another value is `400 bad_request`, with a hint to `PATCH …/retention`.
   - `models` is `null`, or 1–10 entries `{ provider, model, vision?, priceInput?, priceOutput? }`. `provider` is a connection id of Server admin › AI, and `model` any model id it serves ([Project models](../../guides/ai/projects.md#project-models)).
@@ -480,6 +484,8 @@ curl "$SEPARE/v1/projects/$PROJECT/ai/calls?range=yesterday&tz=Europe/Bratislava
 
 [Instructions](../../guides/ai-instructions.md) at the levels instance, organization, project, dataset and agent. The routes also cover the prompt preview, the project's AI agents and the runs of the AI runtime. Part of the `ai` module: `404 module_disabled` while it is off. Every route answers `Cache-Control: private, no-store`. Writes take `dryRun` in the body or `?dryRun=true`: everything is checked, the budget included, and nothing is saved.
 
+For agents and tokens, writing instructions and personas, and creating, changing and deleting AI agents, templates, recipes, goals and eval cases are Studio only (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)). Proposing an instruction, pausing agents, starting and managing runs, checking goals, running their fixes and running evals stay open to them.
+
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
 | GET, POST | `/v1/instance/ai/instructions` | S | instance admin | The server's instructions. |
@@ -609,7 +615,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   - `409 ai_instruction_not_pending` for an active instruction.
 - **POST `…/:id/reject`**: `{ reason? }` → `{ rejected: true, id, slug }`. Project admins (tokens too).
 - **GET `/v1/auth/ai/instructions`**: `{ instructions, proposals, adminReads, limits: { perPerson, body, alwaysChars, proposalDays } }`. Also for a person's agent credential. `adminReads`: the last 20 reads by instance admins, newest first, each `{ at, by, via, reason }` (`via`: the agent's credential when an agent read them).
-- **GET `/v1/instance/users/:id/ai/preferences?reason=`**: instance admins, also their personal agent token (MCP `read_user_ai_preferences`). Not while seeing Separe as another user. `reason` is 3 to 300 characters (`400 bad_request` with `details.field: "reason"`); `404 not_found` for an unknown user.
+- **GET `/v1/instance/users/:id/ai/preferences?reason=`**: instance admins, in a Studio session (agents: `403 studio_only`). Not while seeing Separe as another user. `reason` is 3 to 300 characters (`400 bad_request` with `details.field: "reason"`); `404 not_found` for an unknown user.
 
   ```text
   { user: { id, email, name }, instructions, proposals, adminReads }
@@ -661,7 +667,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 - `warnings` may hold `ai_instructions_dropped`: always-on instructions left out over the budget.
 - `prefixVersion` changes when the cached part (the stable segments and the tool names) changes.
 
-**Agents.** Every project has the built-in agents `assistant` (the Studio assistant) and `actions` (AI actions and saved actions). With the `agents` [module](../../self-hosting/modules.md#ai-agents-agents), project admins add custom agents that work in the background. Guide: [Custom AI agents](../../guides/custom-agents.md). MCP: `list_ai_agents`, `upsert_ai_agent` (also its `enabled` switch), `delete_ai_agent`, `set_ai_agents_paused`.
+**Agents.** Every project has the built-in agents `assistant` (the Studio assistant) and `actions` (AI actions and saved actions). With the `agents` [module](../../self-hosting/modules.md#ai-agents-agents), project admins add custom agents that work in the background. Guide: [Custom AI agents](../../guides/custom-agents.md). MCP: `list_ai_agents` and `set_ai_agents_paused` (pausing). Creating, changing, deleting and resuming agents is Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 ```text
 {
@@ -831,7 +837,7 @@ The routes:
 - **POST `/v1/projects/:pid/ai/agents/:id/goals/:goal/fix`** (`{ report?, documents? }`; default: the newest report, its first run's worth) → `202 { run: { id, status, autonomy: "suggest", documents }, report }`.
   - A run at autonomy suggest: every change is a proposal in Tasks. The checks of `POST …/ai/runs` hold (`ai:use`, the agent within your access, budget, runs per day, kill switches).
   - `409 ai_goal_not_checked` (no report yet), `409 ai_goal_nothing_to_fix`, `409 ai_goal_fix_started` (the report's fixes already ran; `details.runId`), `422 ai_goal_document_not_in_report`.
-- Activity: `ai.goal_created`, `ai.goal_updated`, `ai.goal_deleted`, `ai.goal_checked`, `ai.goal_fix_started`. Checks on a schedule or after events record no activity; their reports are on the goal. MCP: `list_ai_goals`, `upsert_ai_goal`, `delete_ai_goal`, `check_ai_goal`, `run_ai_goal_fixes`.
+- Activity: `ai.goal_created`, `ai.goal_updated`, `ai.goal_deleted`, `ai.goal_checked`, `ai.goal_fix_started`. Checks on a schedule or after events record no activity; their reports are on the goal. MCP: `list_ai_goals`, `check_ai_goal`, `run_ai_goal_fixes`. Writing goals is Studio only.
 
 **Kill switches.** Each level stops every custom agent below it: queued and waiting runs end at once (`cancelled`, `ai_agents_paused`), a working run before its next step, and no run starts. The assistant and AI actions are not affected. Body `{ "paused": true | false }`; answer `{ level, id, paused, by, at, stoppedRuns }`.
 
@@ -950,6 +956,8 @@ The routes:
 
 [AI feedback, evals and traces](../../guides/ai-evals.md). Feedback and usage are part of the `ai` module; cases and eval runs also need the `agents` module (`404 module_disabled`). Every route answers `Cache-Control: private, no-store`.
 
+Eval cases and the trace export (`/v1/instance/ai/telemetry`) are Studio only for agents and tokens (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)).
+
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
 | POST | `/v1/projects/:pid/ai/feedback` | S, T | `content:read`; your answers, runs you may read | Rate an answer or a run. |
@@ -1026,7 +1034,7 @@ The routes:
     cache: { reported }
   }
   ```
-- **The trace export over MCP** is the `traceExport` key of `get_settings` / `update_settings { scope: "instance", section: "ai" }`; the usage per agent is `get_ai_usage { by: "agent" }`.
+- **The trace export over MCP** is the `traceExport` key of `get_settings { scope: "instance", section: "ai" }` (changes are Studio only); the usage per agent is `get_ai_usage { by: "agent" }`.
 - **GET `/v1/instance/ai/telemetry`**:
 
   ```text
@@ -1293,9 +1301,9 @@ The same assistant on the screens outside projects (the project list, organizati
   - Activity: `ai.assistant_message` without a project, with `details.scope: "instance"`.
 - **The tools**, by role. Each tool calls the same route as for any request, with the person's access:
   - Everyone: `whoami`, `search_docs`, `read_docs`, their projects and organizations, `search_everywhere`, `list_my_ai_preferences`, `list_approvals`.
-  - Organization administrators: the organization tools (settings with `scope: "organization"`, members, roles, invitations, activity, plugin settings, tokens to read, `create_project`, `call_api`) for the organizations they administer.
-  - Instance admins: every project-less tool, with the server's settings (`scope: "instance"`), modules, firewall, AI (secrets masked), site address, email, backups (list and create), updates (check), users, organizations and `get_instance_status`.
-  - Never offered: `delete_server_backup`, `revoke_token`, `create_token`, `delete_role`, `delete_my_ai_preference` and `decide_approval`. `call_api` refuses `DELETE` and restore, purge, erase, wipe and reset paths with `403 assistant_irreversible`.
+  - Organization administrators: the organization tools (settings with `scope: "organization"`, members and roles to read, activity, plugin settings, tokens to read, `create_project`, `call_api`) for the organizations they administer.
+  - Instance admins: every project-less tool, with the server's settings (`scope: "instance"`), modules, AI (secrets masked), site address, email, backups (list and create), updates (check), users to read, organizations and `get_instance_status`. Studio-only areas answer `403 studio_only` here too.
+  - Never offered: `delete_my_ai_preference` and `decide_approval`. `call_api` refuses `DELETE` and restore, purge, erase, wipe and reset paths with `403 assistant_irreversible`.
   - `scope: "instance"` from someone who is not an instance admin is `403 forbidden` before any card.
   - Every change waits as a card ("suggest"); Run checks the call again with the person's current role.
 - **POST `/v1/ai/assistant/calls/:id/run`**: the rules of the project route ([above](#ai-assistant)). A call of a project conversation is `404 call_not_found`.
@@ -1338,7 +1346,7 @@ How the assistant answers: the built-ins `separe` (the default, always on), `sho
   - Errors: `400 invalid_persona` (with `details.field`), `404 persona_not_found`, `409 persona_disabled` (a default that is off here).
 - A persona changes the prompt (its guidance, and the instructions with `appliesTo.personas` naming it), the effort of the model calls (Anthropic) and the toolsets loaded from the first message. It never changes access.
 - The Studio keeps a persona's own text (**How it answers**) as the always-on instruction `persona-<id>` at the persona's level, limited to it. Write it with the [instruction routes](#instructions-agents-and-runs) (`appliesTo: { "personas": ["<id>"] }`).
-- MCP: `update_settings` section `ai.personas` at scope `project`, `organization` or `instance`; `get_project_context` lists `personas: { default, list }`.
+- MCP: `get_settings` section `ai.personas` at scope `project`, `organization` or `instance` (changes are Studio only for agents and tokens (`403 studio_only`)); `get_project_context` lists `personas: { default, list }`.
 
 #### The person's location
 
@@ -1364,7 +1372,7 @@ The server adds it to the context of this message as data, never to the system p
 
 ## Chat channels
 
-The `chat` [module](../../self-hosting/modules.md#chat-channels-chat): a project's chat app connections (Google Chat), the platform's events, and a person's linked chat accounts. Guide: [Chat channels](../../guides/chat-channels.md). MCP: `upsert_chat_connection`, `test_chat_connection`; the other routes with `call_api`.
+The `chat` [module](../../self-hosting/modules.md#chat-channels-chat): a project's chat app connections (Google Chat), the platform's events, and a person's linked chat accounts. Guide: [Chat channels](../../guides/chat-channels.md). Agents read the connections with `call_api`; connection changes and a person's chat links are Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 While the module is off, the connection routes, the events route and `POST /v1/auth/chat-link-codes` answer `404 module_disabled`. A person's linked accounts (`GET` and `DELETE /v1/auth/chat-links`) always answer.
 

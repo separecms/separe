@@ -143,7 +143,7 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
       else next.personalAgentAccess = false
     }
     if ('brand' in s) { // TES-830: the display name; the images are files on their own route
-      const brand = checkBrandPatch(org.settings.brand, s.brand, `PATCH /v1/organizations/${org.id} { "settings": { "brand": { "name": "Acme" } } } sets the display name (null clears it); images: PUT /v1/organizations/${org.id}/brand/<logo | logoDark | mark> with the image as the body, DELETE to clear (MCP update_settings { scope: "organization", section: "brand" }, set_brand_image)`)
+      const brand = checkBrandPatch(org.settings.brand, s.brand, `PATCH /v1/organizations/${org.id} { "settings": { "brand": { "name": "Acme" } } } sets the display name (null clears it); images: PUT /v1/organizations/${org.id}/brand/<logo | logoDark | mark> with the image as the body, DELETE to clear (a person in the Studio: agents get 403 studio_only)`)
       if (brand) next.brand = brand; else delete next.brand
     }
     if ('defaultRole' in s) {

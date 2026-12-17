@@ -385,7 +385,7 @@ test('setup: owner, project, tokens', async () => {
   }
 })
 
-test('Meta token settings: admins only, sealed and write-only, project before env before instance', async () => {
+test('Meta token settings: admins only, set in the Studio, sealed and write-only, project before env before instance', async () => {
   const path = `/v1/projects/${pid}/embed/settings`
   assert.equal((await call('GET', path, { token: tokens.writer })).status, 403)
   assert.equal((await call('PATCH', path, { token: tokens.writer, body: { metaToken: '111|abcdefabcdef0123' } })).status, 403)
@@ -393,11 +393,16 @@ test('Meta token settings: admins only, sealed and write-only, project before en
   const empty = await call('GET', path, { token: tokens.admin })
   assert.equal(empty.status, 200)
   assert.equal(empty.json.meta.effective, 'none')
-  assert.equal((await call('PATCH', path, { token: tokens.admin, body: { metaToken: 'has spaces in it' } })).json.error.code, 'invalid_embed_settings')
-  assert.equal((await call('PATCH', path, { token: tokens.admin, body: { other: 1 } })).json.error.code, 'invalid_embed_settings')
-  const dry = await call('PATCH', path, { token: tokens.admin, body: { metaToken: '111|abcdefabcdef0123', dryRun: true } })
+  // The token is Studio only (TES-856): an admin token reads the settings and cannot change them; the owner does.
+  const agent = await call('PATCH', path, { token: tokens.admin, body: { metaToken: '111|abcdefabcdef0123' } })
+  assert.equal(agent.status, 403, JSON.stringify(agent.json))
+  assert.equal(agent.json.error.code, 'studio_only')
+  assert.match(agent.json.error.details.url, new RegExp(`/admin/p/${pid}/production/settings/media$`))
+  assert.equal((await call('PATCH', path, { body: { metaToken: 'has spaces in it' } })).json.error.code, 'invalid_embed_settings')
+  assert.equal((await call('PATCH', path, { body: { other: 1 } })).json.error.code, 'invalid_embed_settings')
+  const dry = await call('PATCH', path, { body: { metaToken: '111|abcdefabcdef0123', dryRun: true } })
   assert.equal(dry.json.dryRun, true); assert.equal(dry.json.meta.project.set, false)
-  const set = await call('PATCH', path, { token: tokens.admin, body: { metaToken: '111|abcdefabcdef0123' } })
+  const set = await call('PATCH', path, { body: { metaToken: '111|abcdefabcdef0123' } })
   assert.equal(set.status, 200, JSON.stringify(set.json))
   assert.deepEqual([set.json.meta.project.set, set.json.meta.project.hint, set.json.meta.effective], [true, '111|…0123', 'project'])
   assert.ok(!JSON.stringify(set.json).includes('abcdef'), 'never returned')
@@ -417,7 +422,7 @@ test('Meta token settings: admins only, sealed and write-only, project before en
   const inst = await call('PATCH', '/v1/instance/embed/settings', { body: { metaToken: '222|inst-tok' } })
   assert.equal(inst.status, 200, JSON.stringify(inst.json))
   assert.equal(inst.json.meta.instance.hint, null, 'short tokens get no hint')
-  assert.equal((await call('PATCH', path, { token: tokens.admin, body: { metaToken: null } })).json.meta.effective, 'instance')
+  assert.equal((await call('PATCH', path, { body: { metaToken: null } })).json.meta.effective, 'instance')
   process.env.SEPARE_META_OEMBED_TOKEN = '333|fromtheenvironment'
   try {
     assert.equal((await call('GET', path, { token: tokens.admin })).json.meta.effective, 'instance')
@@ -438,18 +443,22 @@ test('field validation: the social preset, snapshot keys are strings', async () 
   assert.match(await create('p3', { url: 'https://x.com/a/status/1', text: 5 }), /type_mismatch/)
 })
 
-test('MCP: resolve_embed returns the snapshot; embed settings tools need admin and never echo the token', async () => {
+test('MCP: resolve_embed returns the snapshot; agents read the embed settings, never set the token, and never see it', async () => {
   fieldServices.embed.fetcher = stub() as typeof fieldServices.embed.fetcher
   fieldServices.embed.clear()
   const r = await rpc(tokens.writer, 'resolve_embed', { url: 'https://bsky.app/profile/separe.dev/post/3kxyz', providers: ['social'] })
   assert.equal(r.data?.embed.postId, 'at://did:plc:abc123/app.bsky.feed.post/3kxyz', JSON.stringify(r))
   const denied = await rpc(tokens.writer, 'update_settings', { section: 'embeds', value: { metaToken: '444|writer-cannot-set' } })
   assert.ok(denied.error, 'writers cannot set the token')
+  // The token is Studio only (TES-856): an admin agent gets studio_only with the Studio address; the owner sets it.
   const setIt = await rpc(tokens.admin, 'update_settings', { section: 'embeds', value: { metaToken: '555|agent-set-token-0001' } })
-  assert.equal(setIt.data?.meta.project.hint, '555|…0001', JSON.stringify(setIt))
+  assert.equal(setIt.error?.error?.code, 'studio_only', JSON.stringify(setIt))
+  assert.match(setIt.error.error.details.url, new RegExp(`/admin/p/${pid}/production/settings/media$`))
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/embed/settings`, { body: { metaToken: '555|person-set-token-0001' } })).status, 200)
   const read = await rpc(tokens.admin, 'get_settings', { section: 'embeds' })
   assert.equal(read.data?.meta.effective, 'project')
-  assert.ok(!JSON.stringify(read).includes('agent-set-token'))
+  assert.equal(read.data?.meta.project.hint, '555|…0001')
+  assert.ok(!JSON.stringify(read).includes('agent-set-token') && !JSON.stringify(read).includes('person-set-token'), 'never echoed')
   const inst = await rpc(tokens.admin, 'update_settings', { section: 'embeds', value: { metaToken: null }, scope: 'instance' })
   assert.ok(inst.error, 'project tokens cannot change the instance default')
 })

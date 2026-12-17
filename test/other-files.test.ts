@@ -174,11 +174,13 @@ test('denials: editors, website tokens, anonymous and other projects never see t
   assert.equal((await call('GET', `/v1/projects/${other}/files/${encodeURIComponent(`forms:production:${formFileId}`)}`)).status, 404)
   // MCP: the editor's agent sees none of the tools; the core set never has them.
   const listed = async (token: string, ts?: string) => ((await rpc(token, 'tools/list', undefined, ts)).result.tools as any[]).map((t) => t.name)
-  for (const name of ['list_other_files', 'delete_other_files', 'copy_file_to_library', 'clean_up_orphaned_files']) {
+  for (const name of ['list_other_files', 'copy_file_to_library', 'clean_up_orphaned_files']) {
     assert.ok(!(await listed(editorToken, 'all')).includes(name), name)
     assert.ok(!(await listed(managerToken, 'core')).includes(name), `${name} is not core`)
     assert.ok((await listed(managerToken)).includes(name), name)
   }
+  // TES-856: deleting other files is Studio only: no tool, for a manager's agent either.
+  assert.ok(!(await listed(managerToken, 'all')).includes('delete_other_files'))
   const denied = await rpc(editorToken, 'tools/call', { name: 'list_other_files', arguments: {} })
   assert.ok(denied.error || denied.result?.isError)
 })
@@ -387,12 +389,13 @@ test('orphans: a background scan finds only old, unreferenced files; cleanup re-
   assert.equal((await call('GET', `${F}/orphans`)).json.report.orphans.length, 0)
 })
 
-test('MCP: four tools in the media toolset, annotated, with dry runs and the AI floor', async () => {
+test('MCP: three tools in the media toolset, annotated, with dry runs and the AI floor; deleting is Studio only', async () => {
   const tools = (await rpc(managerToken, 'tools/list')).result.tools as any[]
   const t = (name: string) => tools.find((x) => x.name === name)
   assert.deepEqual([t('list_other_files').annotations.readOnlyHint, t('list_other_files').annotations.destructiveHint], [true, false])
-  assert.deepEqual([t('delete_other_files').annotations.destructiveHint, t('clean_up_orphaned_files').annotations.destructiveHint, t('copy_file_to_library').annotations.readOnlyHint], [true, true, false])
-  for (const x of ['list_other_files', 'delete_other_files', 'copy_file_to_library', 'clean_up_orphaned_files']) assert.ok(t(x).description.length > 150, x)
+  assert.deepEqual([t('clean_up_orphaned_files').annotations.destructiveHint, t('copy_file_to_library').annotations.readOnlyHint], [true, false])
+  for (const x of ['list_other_files', 'copy_file_to_library', 'clean_up_orphaned_files']) assert.ok(t(x).description.length > 150, x)
+  assert.equal(t('delete_other_files'), undefined, 'delete_other_files is not a tool')
   // A token without the grant for private content sees no private files (they follow the documents that use them).
   const plain = await h.token(['content:read', 'files:manage'])
   assert.equal((await tool(plain, 'list_other_files', { source: ['private', 'forms'] })).out.total, 0)
@@ -401,10 +404,15 @@ test('MCP: four tools in the media toolset, annotated, with dry runs and the AI 
   assert.ok(l.out.files.length >= 1 && l.out.files.every((f: any) => f.source === 'private'), JSON.stringify(l.out).slice(0, 500))
   const id = l.out.files[0].id
   assert.ok(parseFileId(id))
-  const del = await tool(managerToken, 'delete_other_files', { ids: [id] })
-  assert.equal(del.isError, true, 'needs confirm: true or dryRun')
-  const dry = await tool(managerToken, 'delete_other_files', { ids: [id], dryRun: true })
+  const gone = await rpc(managerToken, 'tools/call', { name: 'delete_other_files', arguments: { ids: [id], dryRun: true } })
+  assert.equal(gone.error?.data?.code, 'unknown_tool', JSON.stringify(gone))
+  // Through call_api: the dry run is a read and runs; the deletion is refused with the Studio address.
+  const dry = await tool(managerToken, 'call_api', { method: 'POST', path: `${F}/delete`, body: { ids: [id], dryRun: true }, dryRun: true })
   assert.equal(dry.isError, false, JSON.stringify(dry.out))
+  const del = await tool(managerToken, 'call_api', { method: 'POST', path: `${F}/delete`, body: { ids: [id] }, confirm: true })
+  assert.equal(del.isError, true)
+  assert.equal(del.out.error.code, 'studio_only', JSON.stringify(del.out))
+  assert.match(del.out.error.details.url, /\/media$/)
   const copy = await tool(managerToken, 'copy_file_to_library', { id, dryRun: true })
   assert.equal(copy.out.visibility, 'private')
   // 0.121 (FAM-4): one orphans tool: the report with a dry run, a scan without confirm, a cleanup with confirm.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 
 # Datasets
@@ -186,12 +186,11 @@ The destructive tools need `confirm: true`; with `dryRun: true` they only report
 Each operation has a dedicated tool ([MCP tools: admin.datasets and ops.copy](../reference/mcp-tools/project-admin.md#admindatasets-and-opscopy)):
 
 - **Copy to a new dataset**: `copy_dataset` (`target`, `visibility?`). `dryRun: true` shows the new dataset and what it would hold.
-- **Delete**: `delete_dataset` (`dataset`). `dryRun: true`: `wouldDelete` counts documents, assets and revisions. `confirm: true` deletes.
-- **Promote to another dataset**: `promote_dataset` (`target`, `mode?`, `deleteMissing?`, `ids?`). `dryRun: true` returns the diff. `confirm: true` writes, after a safety snapshot.
-- **Prune old revisions**: `prune_revisions` (`days?`, `keepLast?`). `dryRun: true`: how many revisions would go. `confirm: true` deletes them.
+- **Promote to another dataset**: `promote_dataset` (`target`, `mode?`, `deleteMissing?`, `ids?`). `dryRun: true` returns the diff at once. The real call always waits for a person in Tasks, then writes after a safety snapshot.
 - **Export**: `export_dataset`. Read-only.
 - **Back up now**: `create_snapshot` (`datasets: [<name>]`). No dry run.
 - **Freeze or unfreeze**: `update_dataset` (`dataset`, `frozen`, `note?`). `dryRun: true` reports the change.
+- **Delete a dataset and prune revisions**: Studio only. The agent gives the user the link from `details.url` of the `403 studio_only` answer ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 Visibility and the default go through `call_api`, with `dryRun`:
 

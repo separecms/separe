@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # The demo project
@@ -147,7 +147,7 @@ The Next.js example in the repository, [`examples/next-site`](../../examples/nex
 Set it up and start it with one command. `separe demo` prints it with your project id:
 
 ```bash
-npx separe demo website --url http://localhost:4400 --project <id> --token <admin token>
+npx separe-server demo website --project <id>
 ```
 
 It does five things:
@@ -158,7 +158,7 @@ It does five things:
 4. Writes `.env.local` (mode 600; the tokens are not printed).
 5. Runs `npm install` and `npm run dev`.
 
-Creating tokens needs a project admin. Pass an admin token with `--token`. Where the server is installed, leave `--token` out: the command uses this machine's data as the instance admin. To see the plan first, add `--dry-run`. To write the files without installing or starting anything, add `--no-install`. All the flags: [`separe demo website`](../reference/cli/server.md#demo-website).
+Run it where the server is installed: it uses this machine's data as the instance admin, because tokens are Studio only for every token and agent ([Agent boundaries](../reference/permissions.md#agent-boundaries)). With `--url` and `--token` it stops with `studio_only` before it downloads anything. On another machine, create the read, browser and forms tokens in the Studio (**Settings › API › Tokens**) and write `.env.local` by hand. To see the plan first, add `--dry-run`. To write the files without installing or starting anything, add `--no-install`. All the flags: [`separe demo website`](../reference/cli/server.md#demo-website).
 
 The website is at `http://localhost:3000`, and the Journal at `http://blog.localhost:3000`.
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-17
 ---
 
 # HTTP API: documents and publishing
@@ -525,7 +525,7 @@ History entries are `{ rev, transactionId, author, kind, createdAt, deleted, ver
 | POST | `/v1/projects/:projectId/history/prune` | `admin` | Delete revisions older than `days` that are not among the newest `keepLast` per document. |
 
 - The settings and the last run are part of [`GET /v1/projects/:projectId/retention`](#data-retention) (`history`).
-- **POST `/v1/projects/:projectId/history/prune`**: the body is `{ dryRun?, datasets?, days?, keepLast? }`. MCP: `prune_revisions` (one dataset).
+- **POST `/v1/projects/:projectId/history/prune`**: the body is `{ dryRun?, datasets?, days?, keepLast? }`. Studio only for agents and tokens, dry runs too (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)).
   - `days` and `keepLast` override the settings for this run. `?dryRun=true` works too.
   - It never deletes current or release-pinned revisions. It is idempotent.
 
@@ -819,7 +819,7 @@ POST …/purge    { "id": "hello-world" } or { "ids": [...] }, "dryRun"?
 - Restoring a document that was in open releases puts its versions back into the releases that are still open, in the same transaction (`releases.restored`). For the others (`releases.skipped`: published, archived or deleted meanwhile, or holding the document again) `warnings` has `release_versions_not_restored` ([Deleted documents](../../guides/releases.md#deleted-documents)).
 - Purge deletes the item and the document's revisions (transaction payloads are redacted), and the file of a media item no other dataset holds. It writes `document.purged` or `asset.purged` to the activity log.
 
-MCP: `list_deleted_documents`, `restore_deleted_document`, `purge_deleted_document`.
+MCP: `list_deleted_documents`, `restore_deleted_document`. The purge is Studio only for agents and tokens (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)).
 
 ### Comments, notes and discussions in the Trash
 
@@ -854,7 +854,7 @@ POST …/trash/:dataset/purge  { "kind": "discussions", "ids": [...] }
   - **Comments**: project admins. A first comment with replies keeps its place, without its text, and leaves the Trash (`409 comment_purged` on a second purge). It also holds against later snapshot restores and copies.
   - **Notes**: the people who may restore the note. Its author, or a project admin for a shared note; someone else's personal note never (`404 not_found`). The note goes with its history and the private files only it used. `403 note_not_yours` for anyone else.
   - **Discussions**: the people who may restore it. A discussion goes with all its replies and their files (`posts` counts them); a reply alone with its files. Its author, or a project admin; `403 comment_not_yours` for a reply of someone else, `404` for a discussion someone else deleted.
-  - The activity log records `comment.purged`, `note.purged` (shared notes only), `discussion.purged` and `discussion.post_purged`. Agents use `purge_deleted_document { kind }` with `confirm: true`, after a `dryRun`.
+  - The activity log records `comment.purged`, `note.purged` (shared notes only), `discussion.purged` and `discussion.post_purged`. Agents and tokens get `403 studio_only`.
 - `q` searches the titles, what they are on and the ids. `id`, `type`, `deletedBy`, `from`, `to`, `as` and `sort` apply to documents only.
 
 ## Releases

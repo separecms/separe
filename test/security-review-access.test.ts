@@ -38,33 +38,47 @@ const newToken = async (body: Record<string, unknown>) => ok(await call('POST', 
 const tokenExists = async (id: string) => (await call('GET', `${M}/tokens`)).json.tokens.some((t: { id: string }) => t.id === id)
 
 // ---------------------------------------------------------------------------------------------- MCP: dry runs
+const newRule = async (name: string) => {
+  const channel = ok(await call('POST', `${M}/notification-channels`, { body: { name: `${name} mail`, kind: 'email', addresses: ['review@example.org'] } }), 'channel').json.channel.id as string
+  return ok(await call('POST', `${M}/notification-rules`, { body: { name, filters: { action: ['document.*'] }, channels: [channel] } }), 'rule').json.rule.id as string
+}
+const ruleExists = async (id: string) => (await call('GET', `${M}/notification-rules`)).json.rules.some((r: { id: string }) => r.id === id)
+
 test('MCP: dryRun on a tool without a dry run is refused; it never stands in for confirm', async () => {
   const admin = (await newToken({ label: 'admin agent', permissions: ['admin'] })).secret
-  const victim = (await newToken({ label: 'victim', role: 'viewer' })).token.id
-  // revoke_token needs confirm: true and has no dryRun argument: the flag used to skip the confirmation and the tool ran.
-  const dry = await tool(admin, 'revoke_token', { id: victim, dryRun: true })
+  const victim = await newRule('victim')
+  // delete_notification_rule needs confirm: true and has no dryRun argument: the flag must not skip the confirmation.
+  const dry = await tool(admin, 'delete_notification_rule', { id: victim, dryRun: true })
   assert.equal(dry.ok, false)
   assert.equal(dry.data.code, 'dry_run_unsupported')
   assert.match(dry.data.hint, /confirm: true/)
-  assert.equal(await tokenExists(victim), true, 'the token survived the "dry run"')
-  assert.equal((await tool(admin, 'revoke_token', { id: victim })).data.code, 'confirmation_required')
-  assert.equal((await tool(admin, 'revoke_token', { id: victim, confirm: true })).ok, true)
-  assert.equal(await tokenExists(victim), false)
+  assert.equal(await ruleExists(victim), true, 'the rule survived the "dry run"')
+  assert.equal((await tool(admin, 'delete_notification_rule', { id: victim })).data.code, 'confirmation_required')
+  assert.equal((await tool(admin, 'delete_notification_rule', { id: victim, confirm: true })).ok, true)
+  assert.equal(await ruleExists(victim), false)
+  // Tokens are Studio only: revoke_token is not a tool, and the route refuses the agent's token.
+  const gone = (await rpc(admin, one('tools/call', { name: 'revoke_token', arguments: { id: 'tok_x', confirm: true } }))).json
+  assert.equal(gone.error?.data?.code, 'unknown_tool', JSON.stringify(gone))
+  const tokenVictim = (await newToken({ label: 'victim', role: 'viewer' })).token.id
+  const viaHttp = await call('DELETE', `${M}/tokens/${tokenVictim}`, { token: admin })
+  assert.equal(viaHttp.status, 403, viaHttp.text)
+  assert.equal(viaHttp.json.error.code, 'studio_only')
+  assert.equal(await tokenExists(tokenVictim), true)
 })
 
 test('MCP: dryRun on a tool without a dry run does not skip the approval queue of an agent policy', async () => {
   const held = (await newToken({ label: 'held agent', permissions: ['admin'], policy: { requireApproval: ['writes'] } })).secret
-  const victim = (await newToken({ label: 'victim 2', role: 'viewer' })).token.id
-  const dry = await tool(held, 'revoke_token', { id: victim, dryRun: true })
+  const victim = await newRule('victim 2')
+  const dry = await tool(held, 'delete_notification_rule', { id: victim, dryRun: true })
   assert.equal(dry.data.code, 'dry_run_unsupported')
-  assert.equal(await tokenExists(victim), true, 'nothing ran without a person')
-  const queued = await tool(held, 'revoke_token', { id: victim, confirm: true })
+  assert.equal(await ruleExists(victim), true, 'nothing ran without a person')
+  const queued = await tool(held, 'delete_notification_rule', { id: victim, confirm: true })
   assert.equal(queued.data.status, 'approval_required')
-  assert.equal(await tokenExists(victim), true)
-  // A write tool without confirm and without a dry run (create_token) is held the same way.
-  const made = await tool(held, 'create_token', { label: 'sneaky', role: 'viewer', dryRun: true })
+  assert.equal(await ruleExists(victim), true)
+  // A write tool without confirm and without a dry run (create_preview_link) is refused the same way.
+  const made = await tool(held, 'create_preview_link', { document: 'keep-me', label: 'sneaky', dryRun: true })
   assert.equal(made.data.code, 'dry_run_unsupported')
-  assert.equal((await call('GET', `${M}/tokens`)).json.tokens.some((t: { label: string }) => t.label === 'sneaky'), false)
+  assert.ok(!(await call('GET', `${M}/preview-links`)).text.includes('sneaky'))
 })
 
 test('MCP: real dry runs keep working without confirm and without approval', async () => {
@@ -212,6 +226,10 @@ test('verifyPassword: an unreadable stored hash is a wrong password, never an ex
 test('OAuth grants: anonymous callers are refused before the grant is looked up', async () => {
   const r = await call('DELETE', `${M}/oauth/grants/grt_doesnotexist`, { anonymous: true })
   assert.equal(r.status, 401)
+  // A token is an agent: OAuth grants are Studio only. A person signed in gets the grant lookup (404).
   const viewer = (await newToken({ label: 'grant prober', role: 'viewer' })).secret
-  assert.equal((await call('DELETE', `${M}/oauth/grants/grt_doesnotexist`, { token: viewer })).status, 404)
+  const probe = await call('DELETE', `${M}/oauth/grants/grt_doesnotexist`, { token: viewer })
+  assert.equal(probe.status, 403, probe.text)
+  assert.equal(probe.json.error.code, 'studio_only')
+  assert.equal((await call('DELETE', `${M}/oauth/grants/grt_doesnotexist`)).status, 404)
 })

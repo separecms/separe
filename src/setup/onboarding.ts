@@ -130,7 +130,7 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
       done: published > 0, detail: published ? `${published} published in ${ds?.name}` : `Nothing published in ${ds?.name ?? 'the default dataset'} yet`,
     },
     {
-      id: 'website', title: 'Connect your website', adminOnly: true, tools: ['update_settings', 'call_api', 'create_token'], href: 'settings/websites', docs: 'guides/frontend-integration.md',
+      id: 'website', title: 'Connect your website', adminOnly: true, tools: ['update_settings', 'call_api'], href: 'settings/websites', docs: 'guides/frontend-integration.md',
       description: 'Its address and framework: allow its origin (CORS), set the preview URL and give it a read token.',
       done: cors.length > 0 || !!previewUrl || !!readTokenUsed,
       detail: [cors.length ? `${cors.length} CORS origin${cors.length === 1 ? '' : 's'}` : '', previewUrl ? 'preview URL set' : '', readTokenUsed ? `read token ${label(readTokenUsed)} in use` : ''].filter(Boolean).join(', ') || 'No CORS origin, preview URL or read token traffic yet',

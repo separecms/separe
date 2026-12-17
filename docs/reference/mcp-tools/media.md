@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 
 # MCP: media tools
@@ -30,7 +30,7 @@ This page lists the MCP tools of the `media` toolset (the `media` and `media.fil
   - The file in use goes with its earlier versions (`deletedVersions`; the checks below cover them too). An earlier version goes alone, and the chain closes over it.
   - A used asset is `blocked` unless `force`. `force` needs write access to every type that uses it (`notWritable` otherwise).
   - Documents outside your read scope block it even with `force` (`outsideScope`).
-  - Private files are not in the library: their ids are `not_found`, with a hint to `delete_other_files`.
+  - Private files are not in the library: their ids are `not_found`. The hint names `list_other_files`; a person deletes them in Media › Other files.
 - **`replace_asset`** `{ id, source, scope?, dryRun?, dataset? }`: the file's next version ([Replacing a file](../../guides/images-and-media/library.md#replacing-a-file), [Versions](../../guides/images-and-media/library.md#versions)). `id` is the file in use (`not_current_version` otherwise). Ids are content hashes, so it makes a new asset that keeps the metadata, and repoints every reference in one transaction; the old file stays in `versions`.
   - `from` holds exactly one source:
     - `{ url }` or `{ base64, filename? }`: a new file (`base64` up to 20 MB; URL imports use the SSRF guard). `deleteOld: true` removes the old file when nothing uses it. The bytes of one of its earlier versions restore that version (`restored: true`).
@@ -54,26 +54,21 @@ Rewriting asset URLs after the media host changed (`POST …/media/rewrite-urls`
 
 ## media.files
 
-[Other files](../../guides/images-and-media/other-files-and-privacy.md#other-files): every file outside the media library, from every file source (comment attachments, form uploads, files of private documents, plugin sources). Load the toolset `media`. None of these tools is in the core set.
+[Other files](../../guides/images-and-media/other-files-and-privacy.md#other-files): every file outside the media library, from every file source (comment attachments, form uploads, files of private documents, plugin sources). Load the toolset `media`. None of these tools is in the core set. Deleting other files and cleaning up orphaned files are Studio only ([Agent boundaries](../permissions.md#agent-boundaries)); a dry run of either stays open through `call_api` (`POST …/files/delete` and `POST …/files/orphans/cleanup` with `dryRun: true`).
 
 | Tool | Permission | Purpose |
 |---|---|---|
 | `list_other_files` | `files:manage` | List and filter the files, with where each is used. |
-| `delete_other_files` (confirm) | `files:manage` | Delete files, each by its source's rule. |
 | `copy_file_to_library` | `files:manage` and `assets:write` | Make a new asset from a file. |
-| `clean_up_orphaned_files` (confirm) | `files:manage` | The orphans report and its cleanup, or a new scan. |
+| `clean_up_orphaned_files` | `files:manage` | The orphans report, or a new scan. |
 
 - **`list_other_files`** `{ dataset?, source?, kind?, state?, uploader?, person?, from?, to?, minSize?, maxSize?, q?, page?, pageSize?, sort?, order? }`: read-only; 20 files a page by default. Its output is untrusted (file names and submissions come from outsiders).
   - Returns `{ files, page, pageSize, total, pages, sources, facets }`. Each file has `id` (`<source>:<dataset>:<id>`), `source`, `name`, `mimeType`, `kind`, `size`, `createdAt`, `state`, `uploadedBy { kind, id, name }`, `usedIn [{ kind, id, label, documentId, documentType, studioUrl }]`, `url` (signed; add `&dl=1` to download) and `can`.
   - `state`: `live`, `trashed`, `history`, `pending` or `unused`. `usedIn`, `uploadedBy` and the `person` match follow your read access.
   - `person`: a user id or an email address, for a data subject request. It matches their uploads and the form uploads of submissions with that address in an email field.
-- **`delete_other_files`** `{ ids, dryRun? }`: at most 200 files. Annotated destructive; needs `confirm: true` (or `dryRun: true`).
-  - Returns `{ deleted, skipped: [{ id, index?, code, reason }], bytes }`.
-  - A comment attachment leaves its comment, a form upload its submissions. A file of a private document goes only when nothing uses it, and files used by something in a Trash stay.
-  - An AI agent's delete always waits for a person (the floor of [Autonomy and approvals](../../guides/custom-agents.md#autonomy-and-approvals)).
 - **`copy_file_to_library`** `{ id, visibility?, folder?, altText?, title?, dryRun? }` → `{ asset, deduplicated, visibility }`.
   - `visibility`: `private` (the default for private files) or `library`. Ask the person before making a private file public. For an AI agent, `library` from a private file is on the floor: it always waits for a person (reason `exposes_private`).
-- **`clean_up_orphaned_files`** `{ scan?, dryRun?, keys? }`: the private stored files nothing references any more. Annotated destructive; a cleanup needs `confirm: true`.
+- **`clean_up_orphaned_files`** `{ scan?, dryRun?, keys? }`: the private stored files nothing references any more. Agents scan and read the report.
   - `scan: true` queues a new scan (no confirm). The report is ready within seconds.
   - `dryRun: true` returns the last report, `{ status, finishedAt, report { blobs, bytes, orphans [{ key, group, size, modifiedAt }], orphanCount, orphanBytes, kept, minAgeHours } }`, and, when `status` is `done`, `wouldDelete`: the cleanup it would make.
-  - Without `dryRun` it deletes the orphans of the last report, or only `keys` of it. Each is kept when anything uses it again, the Trash names it, or it was written in the last 24 hours. Returns `{ deleted, bytes, kept: [{ key, reason }] }`.
+  - The cleanup itself (without `dryRun` or `scan`) is Studio only: it answers agents `403 studio_only` with the Studio link in `details.url`. Give the person the report and the link.

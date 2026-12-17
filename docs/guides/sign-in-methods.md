@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Sign-in methods
@@ -135,9 +135,9 @@ More: [Security](../self-hosting/security.md#sign-in-links).
 
 ## For agents
 
-An instance admin's agent reads and changes the methods with the MCP tools `get_settings` and `update_settings` (`scope: "instance"`, `section: "signin"`). The same lock-out checks apply, and `dryRun: true` runs them without saving.
+An instance admin's agent reads the methods with `get_settings` (`scope: "instance"`, `section: "signin"`). Changing them is Studio only: agents get `403 studio_only` with the Studio screen in `details.url` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
-Over HTTP ([HTTP API](../reference/http-api/accounts.md#sign-in-methods)):
+Over HTTP, in a Studio session ([HTTP API](../reference/http-api/accounts.md#sign-in-methods)):
 
 ```http
 GET   /v1/instance/sign-in-methods

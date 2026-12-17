@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # HTTP API: projects, members and tokens
@@ -26,7 +26,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 | PUT | `/v1/projects/:projectId/onboarding` | S, T | `content:read` | `{ dismissed: true \| false }`: hide or show the checklist for the signed-in user (a personal agent token acts for its user). |
 | GET | `/v1/projects/:projectId` | S, T, O | `content:read` | `{ project, role, customRole, permissions, datasets, organization, organizationRole, scope, modules, mediaLimits, api, brand }`. |
 | PATCH | `/v1/projects/:projectId` | S, T | `admin` | `{ name?, settings?, force?, dryRun? }` (`force` and `dryRun` also as query parameters). |
-| DELETE | `/v1/projects/:projectId?confirm=<projectId>` | S | `owner` or `admin` role, administrator of the project's organization, or an instance admin; a person, never an agent or token (`403 human_required`) | Deletes the project and all its content. |
+| DELETE | `/v1/projects/:projectId?confirm=<projectId>` | S | `owner` or `admin` role, administrator of the project's organization, or an instance admin; a person, never an agent or token (`403 studio_only`) | Deletes the project and all its content. |
 | POST | `/v1/projects/:projectId/archive` | S, T | `admin` | `{ archived?: true (default) \| false, dryRun? }` → `{ dryRun, changed, project: { id, name, archivedAt, archivedBy }, effects }`. `archived: false` makes it writable and listed again; `changed: false` when nothing changes. |
 
 - **GET `/v1/projects?archived=&include=status&organizationId=`**:
@@ -125,7 +125,7 @@ A project's logo, dark logo, mark and display name ([Branding](../../guides/bran
   - `effective` fills what the project leaves empty with its organization's brand. `from` says where each part comes from: `project`, `organization` or `null`. The logo and the dark logo come as a pair.
 - Rules: a logo is at least 32 px high and at most 4096 px on each side; a mark is square (within 5%) and at least 64 px. SVG goes through the sanitizer and needs a `viewBox`.
 - Errors: `400 invalid_brand_image` (`details.rule`: `square`, `min_size`, `min_height`, `max_size`, `dimensions`, `unreadable`), `413 payload_too_large`, `415 unsupported_media_type`, `415 invalid_svg`, `404 not_found` for another slot.
-- Each change is recorded as `project.brand_updated`. MCP: `set_brand_image`, and `update_settings { section: "brand" }` for the name.
+- Each change is recorded as `project.brand_updated`. The brand is Studio only for agents and tokens (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)); `get_settings { section: "brand" }` reads it.
 
 ### Settings: one rule
 
@@ -158,6 +158,8 @@ Paths start with `/v1/projects/:projectId`. Agents use `get_settings` and `updat
 
 A project's setup as one file, for review and for another project ([Project settings as code](../../guides/settings-as-code.md)).
 
+An agent's or a token's `PUT` always waits for a person's approval in the project's Tasks (`202` with the held request; MCP `import_project_settings`). A dry run runs at once.
+
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/v1/projects/:projectId/settings-file` | `admin` | The file: `{ format: "separe-project-settings", version: 1, project: { id, name }, settings, plugins, roles, webhooks, forms?, ai?, retention, views }`, keys sorted the same way every time. |
@@ -178,6 +180,8 @@ A project's setup as one file, for review and for another project ([Project sett
   - A push that changed something is recorded as `project.settings_file_pushed`. MCP: `import_project_settings`, and `call_api` for the export. CLI: `separe pull settings|diff|push`.
 
 ## Members
+
+Every write of this section (members, invitations, roles, bulk changes) is Studio only for agents and tokens: `403 studio_only` with the Studio screen in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)). Reads stay open.
 
 | Method | Path | Permission | Body | Description |
 |---|---|---|---|---|
@@ -334,9 +338,11 @@ The organization route takes `projectIds` too: a list of the organization's proj
 - Accounts the organization knows are added at once (`status: "add"`, with `member`), with `projectRole` in each project. People already in the organization are `member`; disabled accounts are `disabled`.
 - New addresses get an invitation (`status: "invite"`). Accepting it gives the organization role and `projectRole` in each listed project that is still in the organization.
 - The answer has `projects: [{ projectId, name, role }]`, and `summary.sent` and `summary.added`.
-- `403 human_required` for `role: "administrator"` from an agent; `403 forbidden` for `projectRole: "owner"`; `404 not_found` for a project of another organization.
+- `403 studio_only` for any agent; `403 forbidden` for `projectRole: "owner"`; `404 not_found` for a project of another organization.
 
 ## Tokens
+
+Creating, changing and revoking tokens is Studio only for agents and tokens (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)). Agents list them with `list_tokens`.
 
 | Method | Path | Permission | Description |
 |---|---|---|---|
@@ -401,7 +407,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/tokens" -H "Authorization: Bearer $AD
 
 ## Instance tokens
 
-Service credentials for the whole instance, without a person ([Access control: instance tokens](../../guides/access-control/tokens.md#instance-tokens)). Only an instance admin manages them, and only a person creates them. An instance-scope agent credential lists and revokes them (MCP `list_tokens` and `revoke_token` with `scope: "instance"`).
+Service credentials for the whole instance, without a person ([Access control: instance tokens](../../guides/access-control/tokens.md#instance-tokens)). Only an instance admin manages them, and only a person creates them. An instance-scope agent credential lists them (MCP `list_tokens` with `scope: "instance"`); revoking is Studio only.
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
@@ -425,7 +431,7 @@ Service credentials for the whole instance, without a person ([Access control: i
   - `allowedIps` lists IP addresses and CIDR ranges (`203.0.113.7`, `10.0.0.0/8`, `2001:db8::/32`), at most 50.
   - `rateLimit` is requests per minute (1–100000). Without it, the token is not limited.
   - The secret is in this response only. Other callers, project admins and instance tokens get `401` or `403 forbidden`.
-  - Agents get `403 human_required`: an instance admin's agent credential (personal agent token or OAuth grant) cannot create instance tokens, like organization tokens.
+  - Agents get `403 studio_only`: an instance admin's agent credential (personal agent token or OAuth grant) cannot create instance tokens, like organization tokens.
   - the person confirms it is them ([step-up confirmation](accounts.md#step-up-confirmation)): send `currentPassword` (or `code` with two-factor authentication on) with the token's fields, or confirm the session with a link first. Without it: `403 reauth_required`. The fields are checked first.
 - **DELETE `/v1/instance/tokens/:id`**: the row stays, with `revokedAt`, for 90 days. Revoking again changes nothing. Unknown ids are `404`.
 
@@ -446,6 +452,8 @@ What each scope reaches:
 ## CORS origins
 
 Browsers on other origins may call the project API only from listed origins. See [Security](../../guides/access-control/tokens.md#cors).
+
+An agent's or a token's change of the origins always waits for a person's approval: over HTTP it answers `202` with the held request, which waits in the project's Tasks.
 
 | Method | Path | Permission | Description |
 |---|---|---|---|

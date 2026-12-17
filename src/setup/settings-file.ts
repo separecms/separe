@@ -62,7 +62,7 @@ const NOT_IN_FILE: Record<string, string> = {
   personas: 'the assistant\'s personas have their own route: PATCH /v1/projects/<project>/ai/personas (MCP update_settings section "ai.personas")', // TES-777
   // TES-684: a lock is a state with who and when, not a setting to copy; options.locked travels with the schema.
   approvals: 'approval rules have their own route: PUT /v1/projects/<project>/approval-rules (MCP update_settings section "approvals")', // TES-771
-  brand: 'the brand is the project\'s identity, its images files of this server: PATCH /v1/projects/<project> { "settings": { "brand": { "name": … } } } and PUT /v1/projects/<project>/brand/<slot> (MCP update_settings section "brand", set_brand_image)', // TES-830
+  brand: 'the brand is the project\'s identity, its images files of this server: PATCH /v1/projects/<project> { "settings": { "brand": { "name": … } } } and PUT /v1/projects/<project>/brand/<slot> (Studio only for agents)', // TES-830
   typeLocks: 'type locks are the project\'s state (who locked a type and when): PUT /v1/projects/<project>/type-locks/<type>; to lock a type in code, set options.locked: true in the schema',
 }
 /** Retention values are set on Data retention (PATCH …/retention), not in settings: the file's "retention" section. */

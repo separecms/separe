@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # Discussions
@@ -218,7 +218,7 @@ The tools:
 - `reply_to_discussion`: a reply, with `attachments`.
 - `update_discussion`: the title, the category, the answer (`answerId`), `pinned` and `locked` (admins), and `trash: true`. With `postId` it changes one post: edit your own (`body`, `attachments`), trash a reply (`trash: true`), or react (`react`, `unreact`).
 - Follow or unfollow, for the agent's person: `call_api` `POST /v1/projects/<project>/discussions/<id>/follow` with `body: { following }`.
-- **The Trash** uses the trash tools with `kind: "discussions"`: `list_deleted_documents`, `restore_deleted_document` and `purge_deleted_document`. A purge deletes for good (the author or an admin). Call it with `dryRun: true` first, then `confirm: true`.
+- **The Trash** uses the trash tools with `kind: "discussions"`: `list_deleted_documents` and `restore_deleted_document`. Deleting for good is Studio only (the author or an admin).
 
 For example, an agent asks the team a question:
 
@@ -312,7 +312,7 @@ Discussions live in the server's database, not in a dataset.
 - A post deleted for good never returns.
 - Authors, followers and reactions come back only from a snapshot this server signed for this project. From anywhere else every author shows as **Former member**.
 - A restore of selected documents (`ids`) leaves the discussions alone.
-- `discussions: false` on the restore route or on `restore_snapshot` skips them.
+- `discussions: false` on the restore route skips them.
 - A snapshot that holds no discussions leaves them as they are.
 
 **Copy to another server** sends the discussions with the snapshot. The other server merges them like a restore, with **Former member** as the author.

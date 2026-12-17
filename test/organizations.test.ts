@@ -359,8 +359,10 @@ test('organization tokens: the agents\' master token, valid only inside their or
   assert.equal((await call('GET', `/p/${projectB}/v1/data/query/production?query=*&perspective=drafts`, { token: admin })).status, 403)
   assert.equal((await call('GET', `/v1/organizations/${B}`, { token: admin })).json.error.code, 'organization_not_found')
   assert.equal((await call('POST', '/v1/projects', { token: admin, body: { name: 'x', organizationId: B } })).json.error.code, 'organization_not_found')
-  // A token cannot mint or revoke organization tokens, and a developer token cannot manage members.
-  assert.equal((await call('POST', `/v1/organizations/${A}/tokens`, { token: admin, body: { role: 'administrator' } })).json.error.code, 'human_required')
+  // A token cannot mint or revoke organization tokens (Studio only, TES-856), and a developer token cannot manage members.
+  const mint = await call('POST', `/v1/organizations/${A}/tokens`, { token: admin, body: { role: 'administrator' } })
+  assert.deepEqual([mint.status, mint.json.error.code], [403, 'studio_only'], mint.text)
+  assert.match(mint.json.error.details.url, new RegExp(`/admin/organizations/${A}/settings/tokens$`))
   assert.equal((await call('POST', `/v1/organizations/${A}/members`, { token: dev, body: { email: 'z@a.test' } })).status, 403)
   // Revoked tokens stop working.
   const id = t.json.token.id
@@ -444,17 +446,22 @@ test('personal agent tokens reach chosen organizations (TES-446: or all of them)
   const root = await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'root' } })
   assert.equal(root.json.token.scope, 'instance')
   const tools = (await rpc(root.json.secret, 'tools/list')).result.tools.map((t: any) => t.name)
-  for (const n of ['create_organization', 'set_user_role', 'create_project', 'list_organizations', 'call_api']) assert.ok(tools.includes(n), n)
+  for (const n of ['create_organization', 'create_project', 'list_organizations', 'call_api']) assert.ok(tools.includes(n), n)
+  // TES-856: users and their roles are a Studio area: no set_user_role, and call_api refuses the route with studio_only.
+  assert.ok(!tools.includes('set_user_role'), 'set_user_role is not a tool')
+  const role = await tool(root.json.secret, 'call_api', { method: 'PATCH', path: `/v1/instance/users/${multi.user.id}`, body: { isInstanceAdmin: true }, confirm: true })
+  assert.equal(role.data?.error?.code, 'studio_only', JSON.stringify(role.raw))
+  assert.equal(app.admin.userById(multi.user.id)!.isInstanceAdmin, false)
   const scoped = await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'root in B', organizations: [{ id: B }] } })
   const scopedTools = (await rpc(scoped.json.secret, 'tools/list')).result.tools.map((t: any) => t.name)
-  assert.ok(!scopedTools.includes('create_organization') && !scopedTools.includes('set_user_role'), 'an organization-scoped credential is not the instance master token')
+  assert.ok(!scopedTools.includes('create_organization'), 'an organization-scoped credential is not the instance master token')
   // TES-712: nor does its call_api reach the instance routes.
   assert.equal((await tool(scoped.json.secret, 'call_api', { path: '/v1/instance/users' })).data.error.code, 'path_not_allowed')
   const sp = await tool(scoped.json.secret, 'list_projects')
   assert.ok(sp.data.projects.every((p: any) => p.organization.id === B))
 })
 
-test('MCP organizations tool set: get_organization, usage, invite, transfer through call_api (confirm and dry run), create_organization', async () => {
+test('MCP organizations tool set: get_organization, usage, create_organization; invitations and transfers are the Studio\'s', async () => {
   const root = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'root tools' } })).json.secret as string
   const g = await tool(root, 'get_organization', { organizationId: B })
   assert.ok(g.ok, JSON.stringify(g.raw))
@@ -462,16 +469,24 @@ test('MCP organizations tool set: get_organization, usage, invite, transfer thro
   assert.ok(g.data.usage)
   assert.equal(g.data.usage.projects, app.identity.orgs.projectCount(B))
   assert.ok('quotas' in g.data.organization, 'usage and quotas are part of get_organization (0.121)')
+  // TES-856: invitations are a Studio area: invite_members is not a tool, call_api refuses the route, a person invites.
   const inv = await tool(root, 'invite_members', { scope: 'organization', organizationId: B, emails: ['agent-invited@b.test'], role: 'member' })
-  assert.ok(inv.ok, JSON.stringify(inv.raw))
-  assert.equal(inv.data.inviteUrl, undefined, 'agents never get invite links')
-  // TES-712: a transfer is call_api POST /v1/projects/<project>/transfer (confirm and dry run).
+  assert.equal(inv.ok, false)
+  assert.equal(inv.raw.error?.data?.code, 'unknown_tool', JSON.stringify(inv.raw))
+  const invApi = await tool(root, 'call_api', { method: 'POST', path: `/v1/organizations/${B}/members`, body: { emails: ['agent-invited@b.test'], role: 'member' }, confirm: true })
+  assert.equal(invApi.data?.error?.code, 'studio_only', JSON.stringify(invApi.raw))
+  assert.match(invApi.data.error.details.url, new RegExp(`/admin/organizations/${B}/settings/members$`))
+  const invPerson = await call('POST', `/v1/organizations/${B}/members`, { ...as(bAdmin), body: { email: 'agent-invited@b.test', role: 'member' } })
+  assert.ok(invPerson.status < 300, invPerson.text)
+  // A transfer is Studio only too: call_api refuses it, also as a dry run; a person's dry run answers.
   const transfer = (more: Record<string, unknown>) => tool(root, 'call_api', { project: projectA2, method: 'POST', path: `/v1/projects/${projectA2}/transfer`, body: { organizationId: B }, ...more })
   const noConfirm = await transfer({})
   assert.equal(noConfirm.ok, false)
   const dry = await transfer({ dryRun: true })
-  assert.ok(dry.ok, JSON.stringify(dry.raw))
-  assert.equal(dry.data.dryRun, true)
+  assert.equal(dry.data?.error?.code, 'studio_only', JSON.stringify(dry.raw))
+  assert.equal(app.admin.project(projectA2)!.organizationId, A, 'not moved')
+  const personDry = await call('POST', `/v1/projects/${projectA2}/transfer`, { body: { organizationId: B, dryRun: true } })
+  assert.equal(personDry.json.dryRun, true, personDry.text)
   const org = await tool(root, 'create_organization', { name: 'Gamma', quotas: { projects: 1 } })
   assert.ok(org.ok, JSON.stringify(org.raw))
   assert.deepEqual(org.data.organization.quotas, { projects: 1 })

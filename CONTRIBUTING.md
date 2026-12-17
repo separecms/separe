@@ -595,6 +595,14 @@ registerToolProvider(({ app, project, access, digest }) => [{
 }])
 ```
 
+**Agent boundaries.** Every write route and every MCP tool has a tier in `src/auth/agent-boundaries.ts`:
+
+- `agent`: runs by role and agent policy.
+- `approval`: always waits for a person.
+- `studio`: refused to agents with `403 studio_only`, a link to the Studio screen and a hint.
+
+A Studio-only area has no MCP write tool. `test/agent-boundaries.test.ts` fails when a route or a tool has no tier. Give a new one its tier in the same change, and list Studio-only and approval areas in [Permissions › Agent boundaries](docs/reference/permissions.md#agent-boundaries).
+
 Every tool declares its metadata in its own definition. Nothing is derived from a side table, the permission or the group:
 
 - **`group`**: its policy group, one of `TOOL_GROUPS` in `src/mcp/policy.ts`.

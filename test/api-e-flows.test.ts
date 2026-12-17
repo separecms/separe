@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
+import { agents } from '../src/agent/index.ts'
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on
 
 const h = await securityHarness()
@@ -173,14 +174,24 @@ test('tasks: lists are short by default on both paths (no approval preview); ful
   assert.ok((await h.call('GET', `/v1/projects/${pid}/tasks/${encodeURIComponent(id)}`, { token: agent })).json.task.details.preview)
 })
 
-test('webhooks: the secret once, next to the webhook, for people and agents alike', async () => {
+test('webhooks: the secret once, next to the webhook, for people; an agent\'s webhook waits for approval and its secret stays out of Tasks', async () => {
   const r = await h.call('POST', `/v1/projects/${pid}/hooks`, { body: { url: 'https://hooks.example.com/e' } })
   assert.equal(r.status, 201)
   assert.equal(typeof r.json.secret, 'string')
   assert.ok(!('secret' in r.json.hook) && r.json.hook.secretSet === true)
   const pat = (await h.call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'hooks' } })).json.secret
+  // TES-856: webhooks are approval tier: the agent's call waits for a person and runs once approved.
   const viaAgent = await tool(pat, 'call_api', { method: 'POST', path: `/v1/projects/${pid}/hooks`, body: { url: 'https://hooks.example.com/f' } })
   assert.equal(viaAgent.ok, true, JSON.stringify(viaAgent.data))
-  assert.equal(typeof viaAgent.data.secret, 'string')
-  assert.ok(!('secret' in viaAgent.data.hook))
+  assert.equal(viaAgent.data.status, 'approval_required', JSON.stringify(viaAgent.data))
+  const decided = await h.call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: [`call:${viaAgent.data.approval.id}`], decision: 'approve' } })
+  assert.equal(decided.json.ok, 1, decided.text)
+  // The approved call created the webhook with its secret; the result in Tasks never shows the secret's value.
+  const ran = agents(h.app).credentials.approval(viaAgent.data.approval.id)!.result as any
+  assert.equal(typeof ran.secret, 'string')
+  assert.ok(!('secret' in ran.hook) && ran.hook.secretSet === true)
+  const task = (await tool(pat, 'list_tasks', { kind: ['tool_call'], status: 'all', full: true })).data.tasks.find((t: any) => t.id === `call:${viaAgent.data.approval.id}`)
+  assert.equal(task.status, 'approved')
+  assert.equal(task.details.result.hook.secretSet, true)
+  assert.ok(!JSON.stringify(task).includes(ran.secret), 'the secret stays out of Tasks')
 })

@@ -166,30 +166,40 @@ test('agent policy: call_api judges upserts, CSV imports, clean-ups, calendar mo
   await runs(publishing, { method: 'POST', path: `${P}/data/integrity/production/check`, body: { documents: [{ _type: 'post', title: 'x' }] } })
   const published = ok(await call('GET', `${P}/data/query/production?query=${encodeURIComponent('*[title match "Live*"]._id')}&perspective=published`)).result
   assert.deepEqual(published, [], 'nothing was published without a person')
-  // "Ask before admin changes": deleting the project and revoking OAuth grants wait too.
-  await waits(admin, { method: 'DELETE', path: `/v1/projects/${pid}`, confirm: true })
-  await waits(admin, { method: 'DELETE', path: `/v1/projects/${pid}/oauth/grants/grt_x`, confirm: true })
+  // Deleting the project and revoking OAuth grants are Studio only: refused to every agent, whatever its policy.
+  for (const path of [`/v1/projects/${pid}`, `/v1/projects/${pid}/oauth/grants/grt_x`]) {
+    const r = await tool(admin, 'call_api', { method: 'DELETE', path, confirm: true })
+    assert.equal(r.error?.code ?? r.code, 'studio_only', `DELETE ${path}: ${JSON.stringify(r).slice(0, 300)}`)
+    assert.match(r.error?.details?.url ?? r.details?.url, new RegExp(`/admin/p/${pid}/`))
+  }
   assert.ok(app.admin.project(pid), 'the project is still there')
 })
 
-test('agent policy: an organization token with approvals is refused on HTTP writes to organization routes too', async () => {
+test('agent policy: an organization token with approvals is refused on HTTP writes to organization routes too (members Studio only, modules held)', async () => {
   const oid = app.identity.orgs.ofProject(pid)!
   const t = ok(await call('POST', `/v1/organizations/${oid}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'Org agent', role: 'administrator', policy: { requireApproval: ['admin', 'organizations'] } } }), 201)
   const as = { token: t.secret as string }
   // Reads still work.
   ok(await call('GET', `/v1/organizations/${oid}`, as))
-  // Organization writes would skip the approval: refused.
-  for (const [method, path, body] of [
-    ['POST', `/v1/organizations/${oid}/projects`, { name: 'Sneaky' }],
-    ['POST', `/v1/organizations/${oid}/members`, { email: 'someone@r3.test', role: 'administrator' }],
-    ['PATCH', `/v1/organizations/${oid}/modules`, { modules: { forms: false } }],
-  ] as const) {
-    const r = await call(method, path, { ...as, body })
-    assert.equal(r.status, 403, `${method} ${path}: ${r.text}`)
-    assert.equal(r.json.error.code, 'agent_policy_requires_mcp')
-  }
-  // Project routes (its per-project view) were already refused.
-  assert.equal((await call('POST', `/v1/projects/${pid}/invitations`, { ...as, body: { email: 'x@r3.test', role: 'viewer' } })).json.error.code, 'agent_policy_requires_mcp')
+  // An agent-tier organization write would skip the policy's approval: refused over HTTP.
+  const project = await call('POST', `/v1/organizations/${oid}/projects`, { ...as, body: { name: 'Sneaky' } })
+  assert.equal(project.status, 403, project.text)
+  assert.equal(project.json.error.code, 'agent_policy_requires_mcp')
+  // Members are Studio only for every agent (with or without a policy).
+  const members = await call('POST', `/v1/organizations/${oid}/members`, { ...as, body: { email: 'someone@r3.test', role: 'administrator' } })
+  assert.equal(members.status, 403, members.text)
+  assert.equal(members.json.error.code, 'studio_only')
+  assert.match(members.json.error.details.url, new RegExp(`/admin/organizations/${oid}/`))
+  // Modules are the approval tier: the call waits for a person and changes nothing yet.
+  const before = JSON.stringify((await call('GET', `/v1/organizations/${oid}/modules`)).json)
+  const modules = await call('PATCH', `/v1/organizations/${oid}/modules`, { ...as, body: { modules: { forms: false } } })
+  assert.equal(modules.status, 202, modules.text)
+  assert.equal(modules.json.status, 'approval_required')
+  assert.equal(JSON.stringify((await call('GET', `/v1/organizations/${oid}/modules`)).json), before, 'nothing changed yet')
+  // Project routes (its per-project view): invitations are Studio only too.
+  const inv = await call('POST', `/v1/projects/${pid}/invitations`, { ...as, body: { email: 'x@r3.test', role: 'viewer' } })
+  assert.equal(inv.status, 403, inv.text)
+  assert.equal(inv.json.error.code, 'studio_only')
 })
 
 // ------------------------------------------------------------------------------------------------ firewall

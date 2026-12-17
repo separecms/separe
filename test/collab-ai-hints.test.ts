@@ -27,10 +27,12 @@ const CASES: [string, string, unknown, number, string][] = [
   ['GET', `/v1/projects/${pid}/analytics/requests/not-a-number`, undefined, 404, 'not_found'],
 ]
 
-test('a tool of analytics or the firewall while its module is off answers module_disabled with how to turn it on', async () => {
+test('a tool of analytics or automations while its module is off answers module_disabled with how to turn it on', async () => {
   const tok = (await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'mcp', role: 'admin' } })).json.secret as string
   const rpc = async (name: string, args: Record<string, unknown> = {}) => (await call('POST', '/mcp?toolsets=all', { token: tok, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })).json
-  for (const [module, tool] of [['analytics', 'get_analytics_overview'], ['firewall', 'get_firewall']] as const) {
+  // TES-856: the firewall has no tools (Studio only, reads too), so automations stand in as the second module.
+  assert.match(JSON.stringify(await rpc('get_firewall')), /unknown_tool/)
+  for (const [module, tool] of [['analytics', 'get_analytics_overview'], ['automations', 'list_automations']] as const) {
     assert.equal((await call('PATCH', `/v1/projects/${pid}/modules`, { body: { modules: { [module]: false } } })).status, 200)
     const r = await rpc(tool)
     const text = JSON.stringify(r)

@@ -2,7 +2,7 @@
 // Chat): the events URL to paste into the app's configuration, the Cloud project number and the service account key
 // (stored encrypted, never shown again), the dataset, shared spaces, on or off, a test, and the setup steps while the
 // connection is not complete. People link their own chat account in Account › Chat accounts.
-// Agents: upsert_chat_connection, test_chat_connection; call_api GET/DELETE /v1/projects/<pid>/chat-connections.
+// Agents read them (call_api GET /v1/projects/<pid>/chat-connections); changes are Studio only (TES-856).
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleCheck, Loader2, MessagesSquare, Plus, Send, Trash2 } from 'lucide-react'

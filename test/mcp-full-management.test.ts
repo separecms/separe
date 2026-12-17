@@ -1,5 +1,6 @@
 // WS-O (TES-200..205): agents can operate the whole system over MCP, with per-credential permissions.
-// Part 1 builds a site using ONLY MCP JSON-RPC calls (after a person creates one personal agent token).
+// Part 1 builds a site over MCP JSON-RPC calls (after a person creates one personal agent token); people, tokens and
+// restores are a person's in the Studio (TES-856), and approval-tier calls run once the owner approves them.
 // Part 2 checks every permission dimension of agent credentials, and that no tool escalates privileges.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -84,18 +85,20 @@ test('MCP: every tool has a title and all four annotations; the catalogue covers
     assert.equal(t.inputSchema.type, 'object')
   }
   const all = list.map((t: any) => t.name)
-  // 0.17: named tools for content and schema; everything else (members, roles, CORS, webhooks, plugins, backups …) through call_api.
+  // 0.17: named tools for content and schema; everything else (CORS, webhooks, plugins, backups …) through call_api.
   for (const n of ['list_projects', 'get_project_context', 'describe_api', 'create_project', 'get_settings', 'update_settings', 'upsert_type',
-    'upload_asset', 'create_document', 'publish', 'run_document_actions', 'call_api', 'create_token', 'update_token', 'revoke_token',
-    'create_snapshot', 'restore_snapshot', 'import_archive', 'set_user_role']) assert.ok(all.includes(n), `missing ${n}`)
+    'upload_asset', 'create_document', 'publish', 'run_document_actions', 'call_api', 'list_tokens', 'list_members',
+    'create_snapshot', 'import_archive']) assert.ok(all.includes(n), `missing ${n}`)
+  // TES-856: tokens, people and restores are Studio only: their write tools do not exist.
+  for (const n of ['create_token', 'update_token', 'revoke_token', 'restore_snapshot', 'set_user_role', 'invite_members', 'upsert_role']) assert.ok(!all.includes(n), `${n} is not a tool`)
   assert.ok(all.length >= 60, `only ${all.length} tools`)
   // Destructive management tools advertise confirm.
-  const del = list.find((t: any) => t.name === 'revoke_token')
+  const del = list.find((t: any) => t.name === 'delete_type')
   assert.ok(del.inputSchema.properties.confirm)
   assert.equal(del.annotations.destructiveHint, true)
 })
 
-test('build a site using only MCP: project, locales, schema, media, content, people, tokens, integrations, plugins, backups, audit', async () => {
+test('build a site over MCP: project, locales, schema, media, content, integrations, plugins, backups, audit; people, tokens and restores are a person\'s', async () => {
   // Where can I act?
   const before = await ok(pat, 'list_projects')
   assert.deepEqual(before.projects.map((p: any) => p.id), [homePid])
@@ -166,54 +169,73 @@ test('build a site using only MCP: project, locales, schema, media, content, peo
   const live = await ok(pat, 'query', { ...P, query: '*[_type == "post"][0]{title, "author": author->name, "w": cover.asset->metadata.dimensions.width}', perspective: 'published' })
   assert.deepEqual(live.result, { title: { en: 'Hello', sk: 'Ahoj' }, author: 'Ada', w: 8 })
 
-  // 6. people: a custom role and an invitation (the invite link is never returned to agents)
-  const role = await api('POST', '/roles', { name: 'Blog editor', permissions: ['content:read', 'content:write', 'content:publish'], types: { write: ['post'] } })
-  const inv = await api('POST', '/invitations', { email: 'writer@agency.test', role: role.role.id })
-  assert.equal(inv.invitation.email, 'writer@agency.test')
-  assert.equal(inv.inviteUrl, undefined)
+  // 6. people are a person's (TES-856): the agent's call_api is refused with the Studio address; the owner adds a
+  // custom role and an invitation in the Studio; the agent reads them (the invite link is never returned to agents).
+  const studioOnly = async (method: string, path: string, body?: unknown, extra: Record<string, unknown> = {}) => {
+    const r = await tool(pat, 'call_api', { ...P, method, path: `/v1/projects/${sitePid}${path}`, ...(body !== undefined ? { body } : {}), ...extra })
+    assert.equal(r.data?.code, 'studio_only', `${method} ${path}: ${JSON.stringify(r.data)}`)
+    assert.match(r.data.details.url, new RegExp(`^http://cms\\.test/admin/p/${sitePid}/`))
+    return r.data
+  }
+  await studioOnly('POST', '/roles', { name: 'Blog editor', permissions: ['content:read'] })
+  await studioOnly('POST', '/invitations', { email: 'writer@agency.test' })
+  const role = (await call('POST', `/v1/projects/${sitePid}/roles`, { body: { name: 'Blog editor', permissions: ['content:read', 'content:write', 'content:publish'], types: { write: ['post'] } } })).json
+  assert.ok(role.role?.id, JSON.stringify(role))
+  const inv = await call('POST', `/v1/projects/${sitePid}/invitations`, { body: { email: 'writer@agency.test', role: role.role.id, currentPassword: 'password1234' } })
+  assert.ok(inv.status < 300, JSON.stringify(inv.json))
   const invites = await api('GET', '/invitations')
   assert.equal(invites.invitations[0].roleName, 'Blog editor')
   assert.ok(invites.invitations.every((i: any) => i.inviteUrl === undefined), 'call_api never returns invite links')
 
-  // 7. a scoped, read-only token for the website
-  const tok = await ok(pat, 'create_token', { ...P, label: 'Website', role: 'viewer', datasets: ['production'] })
-  assert.match(tok.secret, /^tsk_/)
+  // 7. a scoped, read-only token for the website: create_token is not a tool and the route refuses the agent; the owner makes it
+  assert.equal((await tool(pat, 'create_token', { ...P, label: 'Website', role: 'viewer' })).data.code, 'jsonrpc_-32602')
+  await studioOnly('POST', '/tokens', { label: 'Website', role: 'viewer', datasets: ['production'] })
+  const tok = (await call('POST', `/v1/projects/${sitePid}/tokens`, { body: { currentPassword: 'password1234', label: 'Website', role: 'viewer', datasets: ['production'] } })).json
+  assert.match(tok.secret, /^tsk_/, JSON.stringify(tok))
   assert.equal(tok.token.role, 'viewer')
   const webTools = await names(tok.secret)
   assert.ok(webTools.includes('query') && !webTools.includes('create_document') && !webTools.includes('create_token'))
 
-  // 8. integrations: webhook (secret write-only) and CORS
-  const hook = await api('POST', '/hooks', { name: 'Revalidate', url: 'https://www.agency.test/api/revalidate', events: ['published'], filter: '_type == "post"', headers: { 'x-api-key': 'k-123' } })
-  assert.ok(hook.hook, JSON.stringify(hook))
-  assert.deepEqual(hook.hook.headers, ['x-api-key'], 'TES-450: header names only')
+  // 8. integrations wait for a person (TES-856): the webhook and the CORS origin run once the owner approves them
+  const approveCall = async (held: any) => {
+    assert.equal(held.status, 'approval_required', JSON.stringify(held))
+    const yes = await decideTask(call, `/v1/projects/${sitePid}/tasks`, `call:${held.approval.id}`, { body: { decision: 'approve' } })
+    assert.equal(yes.status, 200, JSON.stringify(yes.json))
+    return yes
+  }
+  await approveCall(await api('POST', '/hooks', { name: 'Revalidate', url: 'https://www.agency.test/api/revalidate', events: ['published'], filter: '_type == "post"', headers: { 'x-api-key': 'k-123' } }))
   const hooks = await api('GET', '/hooks')
-  assert.deepEqual(hooks.hooks[0].headers, ['x-api-key'])
+  assert.equal(hooks.hooks.length, 1, JSON.stringify(hooks))
+  assert.deepEqual(hooks.hooks[0].headers, ['x-api-key'], 'TES-450: header names only')
   assert.ok(!JSON.stringify(hooks).includes('k-123'))
   assert.equal(hooks.hooks[0].secret, undefined, 'lists never carry the secret')
   assert.equal(hooks.hooks[0].secretSet, true)
-  assert.equal(typeof hook.secret, 'string', 'the new secret, once, to hand to the receiver')
-  assert.equal(hook.hook.secret, undefined, 'once: next to the webhook, not in it')
-  const cors = await api('POST', '/cors', { origin: 'https://www.agency.test' })
-  assert.ok(JSON.stringify(cors).includes('https://www.agency.test'))
+  await approveCall(await api('POST', '/cors', { origin: 'https://www.agency.test' }))
+  assert.ok(JSON.stringify(await api('GET', '/cors')).includes('https://www.agency.test'))
 
-  // 9. a plugin: its instance-only secret is refused per project (0.70, C12), the project switch works
+  // 9. a plugin: the project switch waits for a person; a secret option is Studio only and never echoed
   const plugins = (await api('GET', '/plugins')).plugins
   assert.ok(plugins.some((x: any) => x.name === 'seo-insights'))
   // TES-677: the switch is update_settings section "plugins", like the instance and the organization.
-  const conf = await ok(pat, 'update_settings', { ...P, section: 'plugins', value: { 'seo-insights': true } })
-  assert.equal(conf.plugins.find((x: any) => x.name === 'seo-insights').enabled, true)
+  await approveCall(await ok(pat, 'update_settings', { ...P, section: 'plugins', value: { 'seo-insights': true } }))
+  assert.equal((await api('GET', '/plugins')).plugins.find((x: any) => x.name === 'seo-insights').enabled, true)
   const ownKey = await tool(pat, 'update_plugin_settings', { ...P, plugin: 'seo-insights', section: 'connection', values: { serviceAccountKey: 'secret-service-account-key' }, confirm: true })
+  assert.equal(ownKey.ok, false)
   assert.ok(!JSON.stringify(ownKey.data).includes('secret-service-account-key'))
-  assert.match(JSON.stringify(ownKey.data), /plugin_option_instance_only/)
+  assert.match(JSON.stringify(ownKey.data), /studio_only|plugin_option_instance_only/)
 
-  // 10. snapshot, a bad edit, restore (dry run, then confirmed)
+  // 10. snapshot, a bad edit; the restore's dry run is the agent's, the restore itself a person's
   const snap = await ok(pat, 'create_snapshot', { ...P, label: 'before experiment' })
   await ok(pat, 'edit_document', { ...P, id: 'hello', set: { 'title.en': 'Oops' } })
   await ok(pat, 'publish', { ...P, ids: ['hello'] })
-  const rdry = await ok(pat, 'restore_snapshot', { ...P, id: snap.id, dryRun: true })
+  assert.equal((await tool(pat, 'restore_snapshot', { ...P, id: snap.id, dryRun: true })).data.code, 'jsonrpc_-32602', 'restore_snapshot is not a tool')
+  const rdry = await api('POST', `/snapshots/${snap.id}/restore`, { dryRun: true }, { dryRun: true }) // the route's dryRun in the body decides the tier
   assert.equal(rdry.dryRun, true)
-  const restored = await ok(pat, 'restore_snapshot', { ...P, id: snap.id, dryRun: false, confirm: true })
-  assert.ok(restored.safetySnapshot)
+  await studioOnly('POST', `/snapshots/${snap.id}/restore`, {}, { confirm: true })
+  assert.equal((await ok(pat, 'query', { ...P, query: '*[_id == "hello"][0].title.en', perspective: 'published' })).result, 'Oops', 'not restored by the agent')
+  const restored = await call('POST', `/v1/projects/${sitePid}/snapshots/${snap.id}/restore`, { body: {} })
+  assert.equal(restored.status, 200, JSON.stringify(restored.json))
+  assert.ok(restored.json.safetySnapshot)
   assert.equal((await ok(pat, 'query', { ...P, query: '*[_id == "hello"][0].title.en', perspective: 'published' })).result, 'Hello')
 
   // 11. the audit log shows the agent's calls, with credential and outcome
@@ -223,9 +245,10 @@ test('build a site using only MCP: project, locales, schema, media, content, peo
   assert.ok(replace.some((e: any) => e.details.outcome === 'error' && e.details.error === 'confirmation_required'))
   assert.ok(replace.some((e: any) => e.details.outcome === 'ok'))
   assert.ok(entries.every((e: any) => e.actor.kind === 'agent' && e.details.credential.label === 'Claude Code (laptop)'))
-  // 0.34 (TES-365): a call that changed something is that change's event (here role.created), tagged with the tool and its arguments.
+  assert.ok(entries.some((e: any) => e.details?.tool === 'call_api' && e.details.error === 'studio_only' && e.details.args?.path?.endsWith('/roles')), 'refused calls are audited')
+  // 0.34 (TES-365): a call that changed something is that change's event (here the approved webhook), tagged with the tool and its arguments.
   const everything = await api('GET', '/activity', undefined, { query: { pageSize: 500 } })
-  assert.ok(everything.events.some((e: any) => e.details?.tool === 'call_api' && e.details.args?.path?.endsWith('/roles')), 'call_api writes are audited with their arguments')
+  assert.ok(everything.events.some((e: any) => e.details?.tool === 'call_api' && e.details.args?.path?.endsWith('/hooks') && e.action !== 'mcp.tool'), 'call_api writes are audited with their arguments')
   const people = await api('GET', '/activity', undefined, { query: { action: 'token.created' } })
   assert.equal(people.events[0].details.label, 'Website')
 })
@@ -257,7 +280,7 @@ test('policy: only requireApproval; removed fields are refused; "writes" covers 
   await ok(agentA, 'get_project_context', { setup: false }) // reads never wait
   // call_api waits for approval by the group of the route it calls: a read runs, a write waits.
   assert.ok((await tool(agentA, 'call_api', { path: `/v1/projects/${sitePid}/activity` })).ok)
-  assert.equal((await tool(agentA, 'call_api', { method: 'POST', path: `/v1/projects/${sitePid}/cors`, body: { origin: 'https://x.test' } })).data?.status, 'approval_required')
+  assert.equal((await tool(agentA, 'call_api', { method: 'PATCH', path: `/v1/projects/${sitePid}/redirect-settings`, body: { auto: true } })).data?.status, 'approval_required')
   await setPolicy(null)
 })
 
@@ -297,9 +320,13 @@ test('approval: required tools are queued; only a person can approve; the agent 
 })
 
 test('denial: confirm is required for destructive tools', async () => {
-  const r = await tool(agentA, 'call_api', { method: 'DELETE', path: `/v1/projects/${sitePid}/datasets/production` })
+  const r = await tool(agentA, 'call_api', { method: 'DELETE', path: `/v1/projects/${sitePid}/redirects/x` })
   assert.equal(r.data.code, 'confirmation_required')
   assert.match(r.data.hint, /dryRun/)
+  // Deleting a dataset is a person's (TES-856), confirmed or not; the dataset stays.
+  const ds = await tool(agentA, 'call_api', { method: 'DELETE', path: `/v1/projects/${sitePid}/datasets/production`, confirm: true })
+  assert.equal(ds.data.code, 'studio_only')
+  assert.ok(app.admin.dataset(sitePid, 'production'))
   // dryRun only where the route supports it (a DELETE of a CORS origin has none: refused, nothing deleted).
   assert.equal((await tool(agentA, 'call_api', { method: 'DELETE', path: `/v1/projects/${sitePid}/cors/x`, dryRun: true })).data.code, 'dry_run_unsupported')
   // Only this project's routes: no instance routes (a project token), no other project, no tricks with the path.
@@ -334,45 +361,41 @@ test('denial: dataset and type scopes, and plain permissions', async () => {
   assert.ok(!ty.ok)
   assert.ok(['type_not_allowed', 'forbidden'].includes(ty.data.code) || /post/.test(ty.data.message), JSON.stringify(ty.data))
   // call_api never widens permissions: the HTTP route checks them (and the dataset scope) as for any request.
-  const perm = await tool(scoped.secret, 'call_api', { method: 'POST', path: `/v1/projects/${sitePid}/members`, body: { email: 'x@y.test' } })
-  assert.equal(perm.data.code, 'forbidden')
+  const perm = await tool(scoped.secret, 'call_api', { method: 'POST', path: `/v1/projects/${sitePid}/datasets`, body: { name: 'mine', visibility: 'private' } })
+  assert.equal(perm.data.code, 'forbidden', JSON.stringify(perm.data))
+  assert.equal((await tool(scoped.secret, 'call_api', { method: 'POST', path: `/v1/projects/${sitePid}/members`, body: { email: 'x@y.test' } })).data.code, 'studio_only', 'members are a person\'s')
   const stagingRead = await tool(scoped.secret, 'call_api', { path: `/p/${sitePid}/v1/data/query/staging`, query: { query: 'count(*)' } })
   assert.equal(stagingRead.data.code, 'forbidden', JSON.stringify(stagingRead.data))
   // Parity: the same request over HTTP with the same token gets the same answer.
   assert.equal((await call('GET', `/p/${sitePid}/v1/data/query/staging?query=count(*)`, { token: scoped.secret })).status, 403)
 })
 
-test('no escalation: tokens an agent creates stay inside its own approvals, permissions, datasets and types', async () => {
+test('no escalation: agents never create or change tokens, members or instance users; tokens stay within their permissions', async () => {
   await setPolicy({ requireApproval: ['schema'] })
-  // The agent creates a token with no policy of its own: the agent's approvals carry over.
-  const child = await ok(agentA, 'create_token', { label: 'child', permissions: ['content:read', 'schema:write'] })
-  assert.deepEqual(child.token.agentPolicy.requireApproval, ['schema'])
-  const queued = await tool(child.secret, 'upsert_type', { definition: { name: 'x', type: 'document', fields: [] } })
-  assert.equal(queued.data?.status, 'approval_required', JSON.stringify(queued))
-  // Nor can it drop them by editing the child's policy.
-  await ok(agentA, 'update_token', { id: child.token.id, policy: { requireApproval: [] } })
-  const again = await tool(child.secret, 'upsert_type', { definition: { name: 'x', type: 'document', fields: [] } })
-  assert.equal(again.data?.status, 'approval_required')
-  // It cannot change its own policy or limits.
-  const self = await tool(agentA, 'update_token', { id: agentAId, policy: { requireApproval: [] } })
-  assert.equal(self.data.code, 'self_modification')
-  assert.equal((await tool(agentA, 'update_token', { id: agentAId, rateLimit: 100000 })).data.code, 'self_modification')
+  // Tokens are Studio only (TES-856): the tools do not exist and the routes refuse the agent, its own token included.
+  for (const name of ['create_token', 'update_token']) assert.equal((await tool(agentA, name, { label: 'child', id: agentAId, permissions: ['content:read'] })).data.code, 'jsonrpc_-32602', name)
+  const child = await tool(agentA, 'call_api', { method: 'POST', path: `/v1/projects/${sitePid}/tokens`, body: { label: 'child', permissions: ['content:read', 'schema:write'] } })
+  assert.equal(child.data.code, 'studio_only', JSON.stringify(child.data))
+  const self = await tool(agentA, 'call_api', { method: 'PATCH', path: `/v1/projects/${sitePid}/tokens/${agentAId}`, body: { policy: { requireApproval: [] } } })
+  assert.equal(self.data.code, 'studio_only')
+  assert.equal((await tool(agentA, 'call_api', { method: 'PATCH', path: `/v1/projects/${sitePid}/tokens/${agentAId}`, body: { rateLimit: 100000 } })).data.code, 'studio_only')
+  const own = (await call('GET', `/v1/projects/${sitePid}/tokens/${agentAId}`)).json
+  assert.deepEqual(own.policy.requireApproval, ['schema'], 'its approvals are unchanged')
   await setPolicy(null)
-  // A dataset-scoped admin cannot exist (WS-S, TES-211): admin is project-wide, so such a token is refused at creation,
-  // over HTTP and over MCP alike, and cannot be used to mint wider tokens.
+  // A dataset-scoped admin cannot exist (WS-S, TES-211): admin is project-wide, so such a token is refused at creation.
   const dsAdmin = await call('POST', `/v1/projects/${sitePid}/tokens`, { body: { currentPassword: 'password1234', label: 'staging admin', permissions: ['admin'], datasets: ['staging'] } })
   assert.equal(dsAdmin.status, 400)
-  assert.equal((await tool(agentA, 'create_token', { label: 'w', permissions: ['admin'], datasets: ['staging'] })).data.code, 'bad_request')
-  // A token can never mint permissions it lacks.
   const editorTok = (await call('POST', `/v1/projects/${sitePid}/tokens`, { body: { currentPassword: 'password1234', label: 'ed', permissions: ['content:read', 'content:write'] } })).json.secret
   assert.ok(!(await names(editorTok)).includes('create_token'))
   // Agents cannot create personal tokens or decide approvals (people only).
   assert.equal((await call('POST', '/v1/auth/agent-tokens', { token: agentA, body: { label: 'x' } })).status, 403)
-  // Owners and instance-admin flags stay with people.
+  // Owners and instance-admin flags stay with people: members and instance users are Studio only.
   const owner = await tool(agentA, 'call_api', { method: 'POST', path: `/v1/projects/${sitePid}/members`, body: { email: 'someone@agency.test', role: 'owner' } })
-  assert.equal(owner.data.code, 'forbidden')
-  const promote = await ok(pat, 'call_api', { method: 'PATCH', path: `/v1/instance/users/${ownerId}`, body: { name: 'Owner' }, confirm: true })
-  assert.equal(promote.user.isInstanceAdmin, true)
+  assert.equal(owner.data.code, 'studio_only')
+  const promote = await tool(pat, 'call_api', { method: 'PATCH', path: `/v1/instance/users/${ownerId}`, body: { name: 'Owner' }, confirm: true })
+  assert.equal(promote.data.code, 'studio_only', JSON.stringify(promote.data))
+  assert.match(promote.data.details.url, /\/admin\/instance\/users$/)
+  assert.equal(app.admin.userById(ownerId)?.isInstanceAdmin, true)
 })
 
 test('instance tools need an instance admin personal token with admin permission', async () => {
@@ -423,7 +446,7 @@ test('OAuth: an admin grant without "Ask me before admin changes" has no policy:
   assert.doesNotMatch(create.description, /Requires human approval/)
 })
 
-test('OAuth: one grant can cover all of the user\'s projects; admin is opt-in, and "Ask me before admin changes" holds people/token tools for approval', async () => {
+test('OAuth: one grant can cover all of the user\'s projects; admin is opt-in, and "Ask me before admin changes" holds admin changes for approval', async () => {
   const reg = await call('POST', '/oauth/register', { noAuth: true, body: { client_name: 'Claude', redirect_uris: [REDIRECT] } })
   const clientId = reg.json.client_id
   const { verifier, challenge } = pkce()
@@ -446,9 +469,12 @@ test('OAuth: one grant can cover all of the user\'s projects; admin is opt-in, a
   // The grant acts as the user (an instance admin here): instance tools are listed, and held for approval.
   const create = (await rpc(access, 'tools/list')).result.tools.find((t: any) => t.name === 'create_project')
   assert.match(create.description, /Requires human approval/)
-  // Admin over OAuth with "Ask me before admin changes": member tools wait for approval.
-  const add = await ok(access, 'call_api', { project: homePid, method: 'POST', path: `/v1/projects/${homePid}/invitations`, body: { email: 'new@agency.test' } })
-  assert.equal(add.status, 'approval_required')
+  // Admin over OAuth with "Ask me before admin changes": admin changes wait for approval; members are Studio only.
+  const add = await ok(access, 'create_project', { name: 'Held by consent' })
+  assert.equal(add.status, 'approval_required', JSON.stringify(add))
+  assert.ok(!app.admin.listProjects().some((p) => p.name === 'Held by consent'), 'nothing created yet')
+  const invite = await tool(access, 'call_api', { project: homePid, method: 'POST', path: `/v1/projects/${homePid}/invitations`, body: { email: 'new@agency.test' } })
+  assert.equal(invite.data.code, 'studio_only', JSON.stringify(invite.data))
   // The user sees the connection under Account → Connections and can disconnect it.
   const mine = await call('GET', '/v1/auth/agent-access')
   const grant = mine.json.grants.find((g: any) => g.client.name === 'Claude' && g.scope.kind === 'user')

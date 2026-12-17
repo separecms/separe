@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # Install and configure
@@ -801,7 +801,7 @@ Agents do the same without the Studio:
 
 - **What is left:** MCP `get_instance_status { part: "setup" }`, or `GET /v1/instance/setup` (`checklist`).
 - **Site address:** `PUT /v1/instance/site-address` (agents: `call_api`).
-- **Email:** MCP `update_settings` with `scope: "instance"`, section `email`, and `verify` and `testTo` in the value.
+- **Email:** Studio only for the transport ([Agent boundaries](../reference/permissions.md#agent-boundaries)). MCP `get_settings` with `scope: "instance"`, section `email`, reads it.
 - **Project:** MCP `create_project`.
 - **Backups:** MCP `update_settings` with `scope: "instance"`, section `backups`, for example:
 

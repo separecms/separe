@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-17
 ---
 
 # Backups and migration
@@ -358,7 +358,7 @@ npx separe-server backup delete <id>
 ```
 
 - In the Studio, use **Settings › Data › Backups › Create snapshot**.
-- Agents use the MCP tools `create_snapshot`, `list_snapshots`, `get_snapshot` and `restore_snapshot` (admin tokens only).
+- Agents use the MCP tools `create_snapshot`, `list_snapshots` and `get_snapshot` (admin tokens only). Restoring and deleting snapshots is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 - Without `--target`, snapshots go to the built-in **local** target: `data/snapshots/<projectId>/`.
 
 ### The snapshot list
@@ -623,7 +623,7 @@ A restore of whole datasets (no `--ids`) brings back the project's discussions t
 - **Nothing newer changes.** Discussions and posts written since the snapshot stay, and so do edits, pins and locks made since.
 - **Deleted for good stays deleted.** A post the retention job deleted never comes back.
 - **Selected documents (`--ids`)** leave the discussions alone.
-- **`discussions: false`** on `POST …/snapshots/<id>/restore` or `restore_snapshot` leaves them alone too.
+- **`discussions: false`** on `POST …/snapshots/<id>/restore` leaves them alone too.
 - **Authors.** The server signs the discussions file of every snapshot. A signed file from this project keeps authors, followers, mentions and reactions. Any other file (another server, another project, an edited file) shows every author as **Former member**, and leaves followers, mentions and reactions out.
 - **Every record is checked** like a new post (title, text, mentions, times). A bad one is skipped and counted.
 - **Nothing is notified**, and discussions restored while the module is off show once it is on.
@@ -642,7 +642,7 @@ Every snapshot holds each dataset's [managed redirects](../guides/urls-and-routi
 - **They are replaced, not merged.** Redirects added since the snapshot go, and changed ones get the snapshot's values back. The safety snapshot holds the replaced ones.
 - **Undo a promotion:** restoring the promotion's safety snapshot removes the redirects it merged into the target.
 - **Selected documents (`--ids`)** leave the redirects alone.
-- **`--no-redirects`** (`redirects: false` on `POST …/snapshots/<id>/restore` or `restore_snapshot`) leaves them alone too.
+- **`--no-redirects`** (`redirects: false` on `POST …/snapshots/<id>/restore`) leaves them alone too.
 - **Into another dataset** (`mapDatasets`), the redirects get new ids where theirs are in use.
 - **Older snapshots** without redirects in the manifest leave the redirects alone.
 
@@ -875,11 +875,11 @@ Every route of this page (exports, imports, snapshots, backup targets and schedu
 ### MCP tools
 
 - **`create_snapshot`**, **`list_snapshots`**, **`get_snapshot`**: create and list snapshots, and read one with its sizes, who made it and its activity.
-- **`restore_snapshot`**: a dry run by default. It needs `confirm: true`.
+- Restoring, deleting and pruning snapshots, and the backup targets, are Studio only: agents get `403 studio_only` with the Studio screen in `details.url` ([Agent boundaries](../reference/permissions.md#agent-boundaries)). A restore's dry run (`POST …/snapshots/<id>/restore` with `dryRun: true`) runs through `call_api`.
 - **`export_dataset`**: a dataset or a selection (`ids`, `query`, `types`, `references`). `archive: true` returns the `.tar.gz` as base64.
 - **`import_archive`**: a `.tar.gz` (a Separe or Sanity export) into one dataset (`content:write`; admin for `schema` and `settings`), from a public URL or base64. Run it with `dryRun: true` first; the import itself needs `confirm: true`.
 
-NDJSON imports, snapshot details, and backup targets and schedules go through `call_api`. See [MCP tools](../reference/mcp-tools/project-admin.md#opsbackups).
+NDJSON imports, snapshot details and backup schedules go through `call_api`. See [MCP tools](../reference/mcp-tools/project-admin.md#opsbackups).
 
 ## See also
 

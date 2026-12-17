@@ -1,8 +1,8 @@
 // TES-775 (step 2): the opt-in updater. The daemon on its socket (the secret, the one request it takes, downgrades, the
 // daily limit, a job with its rollback and its resume after a restart) with a fake runner; the release checks against
-// a fake official channel; the server's client; the routes (instance admins, people only, step-up), MCP start_update
-// held for a person's approval, the activity and the email of a finished job, and doctor's `updater` check. No network,
-// no Docker.
+// a fake official channel; the server's client; the routes (instance admins, people only, step-up; Studio only for
+// agents, with no start_update tool), the activity and the email of a finished job, and doctor's `updater` check. No
+// network, no Docker.
 import { test, describe, after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, mkdirSync, statSync, readFileSync } from 'node:fs'
@@ -22,7 +22,6 @@ import { createHttpApp } from '../src/server/http.ts'
 import { hashPassword } from '../src/auth/password.ts'
 import { VERSION } from '../src/version.ts'
 import { recordUpdaterResults, updaterView, forgetUpdaterView, startUpdate, updateNotice } from '../src/updates/updater.ts'
-import { decide } from '../src/mcp/policy.ts'
 import { upgradeNotesOf } from '../src/updates/notes.ts'
 import { runDoctor } from '../src/setup/doctor.ts'
 import { resetUpdateCache } from '../src/updates/check.ts'
@@ -480,7 +479,7 @@ describe('the server: routes, MCP start_update, activity, email, doctor', () => 
     assert.equal(await updateNotice(app), null)
   })
 
-  test('denied: anonymous, editors, project tokens; agents through call_api are people_only', async () => {
+  test('denied: anonymous, editors, project tokens; agents through call_api are studio_only', async () => {
     const body = { version: NEXT, dryRun: true }
     assert.equal((await call('POST', '/v1/instance/updates/start', { anon: true, body })).status, 401)
     assert.equal((await call('GET', '/v1/instance/updates/notice', { anon: true })).status, 401)
@@ -498,39 +497,37 @@ describe('the server: routes, MCP start_update, activity, email, doctor', () => 
     const tok = await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: PASSWORD, label: 'admin token', permissions: ['admin'] } })
     assert.equal((await call('POST', '/v1/instance/updates/start', { token: tok.json.secret, body })).status, 403)
     const pat = await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: PASSWORD, label: 'owner agent' } })
-    // Agent tokens work on MCP only; call_api reaches the route through internal dispatch, which it refuses.
+    // Agent tokens work on MCP only; call_api reaches the route, and updating the server is Studio only for agents
+    // (TES-856): studio_only with the Studio address, the dry run too.
     assert.equal((await call('POST', '/v1/instance/updates/start', { token: pat.json.secret, body })).status, 401)
-    const viaApi = await call('POST', '/mcp?toolsets=all', { token: pat.json.secret, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'call_api', arguments: { method: 'POST', path: '/v1/instance/updates/start', body: { version: NEXT } } } } })
-    const text = viaApi.json.result.content[0].text as string
-    assert.match(text, /people_only/, text)
-    assert.match(text, /start_update/)
+    for (const b of [{ version: NEXT }, body]) {
+      const viaApi = await call('POST', '/mcp?toolsets=all', { token: pat.json.secret, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'call_api', arguments: { method: 'POST', path: '/v1/instance/updates/start', body: b } } } })
+      const text = viaApi.json.result.content[0].text as string
+      const err = JSON.parse(text).error
+      assert.equal(err.code, 'studio_only', text)
+      assert.match(err.details.url, /\/admin\/instance\/updates$/)
+    }
   })
 
-  test('MCP start_update: destructive, held for a person\'s approval whatever the policy; a dry run runs', async () => {
+  test('MCP: start_update is not a tool; an instance admin\'s agent cannot start an update, a person in the Studio can', async () => {
     const pat = await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: PASSWORD, label: 'updater agent' } })
     assert.equal(pat.status, 201, JSON.stringify(pat.json))
     const rpc = async (token: string, method: string, params?: unknown) => (await call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: 1, method, params } })).json
-    const tools = (await rpc(pat.json.secret, 'tools/list')).result.tools as { name: string; title?: string; description: string; annotations: Record<string, boolean> }[]
-    const tool = tools.find((t) => t.name === 'start_update')!
-    assert.ok(tool, 'listed for an instance admin\'s agent')
-    assert.ok(tool.title)
-    assert.equal(tool.annotations.destructiveHint, true)
-    assert.equal(tool.annotations.readOnlyHint, false)
-    assert.equal(tool.annotations.idempotentHint, false)
+    const tools = (await rpc(pat.json.secret, 'tools/list')).result.tools as { name: string }[]
+    assert.ok(!tools.some((t) => t.name === 'start_update'), 'not listed for an instance admin\'s agent')
     const before = d.calls.length
-    const dry = await rpc(pat.json.secret, 'tools/call', { name: 'start_update', arguments: { version: bump(NEXT), dryRun: true } })
-    const plan = JSON.parse(dry.result.content[0].text)
-    assert.equal(plan.dryRun, true, JSON.stringify(dry))
-    // Without dryRun: held for approval, nothing runs.
-    const held = await rpc(pat.json.secret, 'tools/call', { name: 'start_update', arguments: { version: bump(NEXT) } })
-    const text = held.result?.content?.[0]?.text ?? JSON.stringify(held)
-    assert.match(text, /approval/i)
+    for (const args of [{ version: bump(NEXT), dryRun: true }, { version: bump(NEXT) }]) {
+      const r = await rpc(pat.json.secret, 'tools/call', { name: 'start_update', arguments: args })
+      assert.equal(r.error?.data?.code, 'unknown_tool', JSON.stringify(r))
+    }
     assert.equal(d.calls.length, before, 'nothing ran')
     assert.equal(d.u.status().busy, false)
-    // The policy cannot let it through: hold wins over "runs every tool".
-    assert.deepEqual(decide(null, { name: 'start_update', group: 'instance', readOnly: false, hold: true }), { ok: true, approval: true })
-    assert.deepEqual(decide({ requireApproval: [] }, { name: 'start_update', group: 'instance', readOnly: false, hold: true }).approval, true)
-    // A project token's agent does not see it.
+    // The Studio route stays a person's: the owner's dry run answers the plan.
+    const person = await call('POST', '/v1/instance/updates/start', { body: { version: bump(NEXT), dryRun: true } })
+    assert.equal(person.status, 200, JSON.stringify(person.json))
+    assert.equal(person.json.dryRun, true)
+    assert.equal(d.calls.length, before, 'a dry run asks the updater nothing')
+    // A project token's agent does not see it either.
     const tok = await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: PASSWORD, label: 'agent', permissions: ['admin'] } })
     assert.ok(!((await rpc(tok.json.secret, 'tools/list')).result.tools as { name: string }[]).some((t) => t.name === 'start_update'))
   })

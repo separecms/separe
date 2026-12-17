@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Error codes: general, content and delivery
@@ -238,9 +238,9 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 
 - **`human_required`**: the actions for people only:
   - approving or rejecting an agent's tool call ([Tasks](../automations-and-webhooks.md#tasks));
-  - managing personal agent tokens, and creating or revoking organization tokens;
-  - suspending and deleting organizations;
-  - setting user passwords, granting or removing instance admin rights and changing an instance admin's email (`PATCH /v1/instance/users/:id`).
+  - suspending organizations;
+  - marking a document's AI content as reviewed.
+  - Tokens, members, users, deleting organizations and the other [Studio-only areas](../../permissions.md#agent-boundaries) answer `403 studio_only` to agents first.
 - **`schema_managed_in_code`**: a live schema or Structure write while the schema is managed in code.
   - The writes: `PUT …/schema`, `PUT`/`DELETE …/schema/types/:name`, `POST …/forms`, field changes with `PATCH …/forms/:type`, `PUT`/`DELETE …/structure`, a rename with `schema`, and the MCP tools `upsert_type`, `delete_type`, `add_field_member`, `create_form` and `update_structure`.
   - Fix: change `separe.config.ts` and run `separe schema deploy`. Without a local config, `separe schema pull --out schema.ts` writes the deployed types as code first.

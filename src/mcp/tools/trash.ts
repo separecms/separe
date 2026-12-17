@@ -1,5 +1,5 @@
-// 0.40 (T, TES-387): the Trash for agents: list_deleted_documents, restore_deleted_document (with a dry run) and
-// purge_deleted_document (destructive, confirm). They call the data-plane routes in-process as the agent
+// 0.40 (T, TES-387): the Trash for agents: list_deleted_documents and restore_deleted_document (with a dry
+// run). TES-856: deleting permanently is Studio only. They call the data-plane routes in-process as the agent
 // (src/server/routes/trash.ts), so the dataset scope, the type scope and the private-type rule apply as over HTTP.
 // TES-649: kind comments, notes or discussions reaches the team's deleted things through the same tools.
 import { registerToolProvider, type Tool } from '../registry.ts'
@@ -49,15 +49,6 @@ registerToolProvider((tc): Tool[] => {
         dryRun: bool('Check what the restore would do without changing anything'),
       },
       call: (a) => ({ method: 'POST', path: path(a, '/restore'), body: { ...target(a), ...(team(a) ? { kind: team(a) } : { as: a.as, dryRun: a.dryRun === true }) } }),
-    }),
-    apiTool(tc, {
-      // TES-660: listed for writers (the route decides: documents and comments need admin, notes and discussions the people who may restore them).
-      name: 'purge_deleted_document', toolset: 'data', title: 'Delete permanently from the Trash', group: 'content.publish', perm: 'content:write', ann: 'destructive', confirm: true,
-      description: 'Delete Trash items for good (cannot be undone): the item, every revision of the document (transactions that held it are redacted) and, for a media asset no other dataset holds, its file. Documents and media need admin. ' +
-        'kind comments, notes or discussions purges those (comments: project admins; notes: the author, a project admin also shared notes; discussions and replies: the author or a project admin; can.purge in list_deleted_documents says whether you may). ' +
-        'Pass id or ids (at most 100). Run with dryRun: true, tell the user what goes, then confirm: true.',
-      props: { dataset, kind, id: str('Document id to delete permanently'), ids: strs('Several document ids'), dryRun: bool('Check that the items exist without deleting anything') },
-      call: (a) => ({ method: 'POST', path: path(a, '/purge'), body: { ...target(a), ...(team(a) ? { kind: team(a) } : {}), dryRun: a.dryRun === true } }),
     }),
   ]
 })

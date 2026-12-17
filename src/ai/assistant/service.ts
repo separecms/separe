@@ -768,7 +768,7 @@ export class AssistantService {
         summary: 'Waiting for your click', held: view }
     }
     const loop = runLoop<AssistantEvent>({
-      ctx: actx, runs: this.runs, runId: run.id, provider, system: p.system, history, message: input.continueAfter ? text : `${withContext(p.compiled, text)}${att.text ? `\n\n${att.text}` : ''}`, tools: () => tools,
+      app: this.app, ctx: actx, runs: this.runs, runId: run.id, provider, system: p.system, history, message: input.continueAfter ? text : `${withContext(p.compiled, text)}${att.text ? `\n\n${att.text}` : ''}`, tools: () => tools,
       ...(att.parts.length ? { attachments: att.parts } : {}), // a continuation is Separe's, not the person's message
       hold, dryRunSafe: scope.kind === 'project' ? DRY_RUN_SAFE : undefined, published: scope.published,
       env: { surface: 'assistant', runId: run.id, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag, knowledge: p.knowledge, canPropose: p.canPropose,

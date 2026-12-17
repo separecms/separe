@@ -1,8 +1,10 @@
-// TES-368: dataset operations as MCP tools (copy_dataset, delete_dataset, prune_revisions, promote_dataset, export_dataset):
-// annotations, dry runs first, confirm for the destructive ones, get_dataset.operations pointing at them, the HTTP dry
-// runs of copy and delete, and the denial paths (a content:read token, a dataset-scoped token).
+// TES-368: dataset operations as MCP tools (copy_dataset, promote_dataset, export_dataset): annotations, dry runs first,
+// confirm for the destructive ones, get_dataset.operations pointing at them, the HTTP dry runs of copy and delete, and the
+// denial paths (a content:read token, a dataset-scoped token). TES-856: deleting a dataset and pruning revisions are
+// Studio only (no tools; agents get 403 studio_only), and promoting waits for a person's approval.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { agents } from '../src/agent/index.ts'
 const { securityHarness } = await import('./security-helpers.ts')
 
 const h = await securityHarness()
@@ -34,9 +36,17 @@ const rpc = async (name: string, args: Record<string, unknown>, token = admin) =
   try { json = JSON.parse(text) } catch { /* plain text */ }
   return { isError: !!res?.isError || !!r.json.error, json, text }
 }
-const TOOLS = ['copy_dataset', 'delete_dataset', 'prune_revisions', 'promote_dataset', 'export_dataset']
+const TOOLS = ['copy_dataset', 'promote_dataset', 'export_dataset']
+/** The owner approves a held call in Tasks; the stored result of the call that then ran. */
+const approve = async (approvalId: string) => {
+  const d = await h.call('POST', `/v1/projects/${h.pid}/tasks/decide`, { body: { ids: [`call:${approvalId}`], decision: 'approve' } })
+  assert.equal(d.json.ok, 1, d.text)
+  const r = agents(h.app).credentials.approval(approvalId)!
+  assert.equal(r.status, 'approved', JSON.stringify(r.result))
+  return r.result as any
+}
 
-test('the tools are listed with titles, annotations and confirm where they destroy', async () => {
+test('the tools are listed with titles, annotations and confirm where they destroy; delete_dataset and prune_revisions are not tools', async () => {
   const r = await h.call('POST', '/mcp?toolsets=all', { token: admin, body: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} } })
   const tools = Object.fromEntries(r.json.result.tools.map((t: any) => [t.name, t]))
   for (const n of TOOLS) {
@@ -46,17 +56,24 @@ test('the tools are listed with titles, annotations and confirm where they destr
   }
   assert.equal(tools.export_dataset.annotations.readOnlyHint, true)
   assert.equal(tools.copy_dataset.annotations.destructiveHint, false)
-  for (const n of ['delete_dataset', 'prune_revisions', 'promote_dataset']) {
-    assert.equal(tools[n].annotations.destructiveHint, true, n)
-    assert.ok(tools[n].inputSchema.properties.confirm, `${n} declares confirm`)
-    assert.ok(tools[n].inputSchema.properties.dryRun, `${n} has a dry run`)
+  assert.equal(tools.promote_dataset.annotations.destructiveHint, true)
+  assert.ok(tools.promote_dataset.inputSchema.properties.confirm, 'promote_dataset declares confirm')
+  assert.ok(tools.promote_dataset.inputSchema.properties.dryRun, 'promote_dataset has a dry run')
+  for (const n of ['delete_dataset', 'prune_revisions']) {
+    assert.equal(tools[n], undefined, `${n} is not a tool`)
+    const r = await h.call('POST', '/mcp?toolsets=all', { token: admin, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: n, arguments: { dataset: 'production' } } } })
+    assert.equal(r.json.error?.data?.code, 'unknown_tool', r.text)
   }
-  assert.deepEqual(tools.delete_dataset.inputSchema.required, ['dataset'])
 })
 
-test('get_dataset.operations names the tools', async () => {
+test('get_dataset.operations names the tools; the Studio-only ones have none and are not allowed to agents', async () => {
   const ops = Object.fromEntries((await h.call('GET', `${D}/production`)).json.operations.map((o: any) => [o.id, o.mcp]))
-  assert.deepEqual([ops.copy, ops.delete, ops.retention, ops.promote, ops.export, ops.backup], ['copy_dataset', 'delete_dataset', 'prune_revisions', 'promote_dataset', 'export_dataset', 'create_snapshot'])
+  assert.deepEqual([ops.copy, ops.delete, ops.retention, ops.promote, ops.export, ops.backup], ['copy_dataset', null, null, 'promote_dataset', 'export_dataset', 'create_snapshot'])
+  const forAgent = Object.fromEntries((await h.call('GET', `${D}/production`, { token: admin })).json.operations.map((o: any) => [o.id, o]))
+  assert.equal(forAgent.retention.allowed, false)
+  assert.match(forAgent.retention.reason, /Studio only/)
+  const forOwner = Object.fromEntries((await h.call('GET', `${D}/production`)).json.operations.map((o: any) => [o.id, o]))
+  assert.equal(forOwner.retention.allowed, true, 'the owner in the Studio prunes')
 })
 
 test('copy_dataset: dry run, copy, name checks with hints', async () => {
@@ -81,7 +98,7 @@ test('copy_dataset: dry run, copy, name checks with hints', async () => {
   assert.ok(bad.json.error.hint)
 })
 
-test('promote_dataset: a dry run on request, confirm to write, a sample of the diff (CON-4)', async () => {
+test('promote_dataset: a dry run on request, confirm to write, a person approves, a sample of the diff (CON-4)', async () => {
   await mutate('staging', [{ createOrReplace: { _id: 'p9', _type: 'post', title: 'New in staging' } }])
   const dry = await rpc('promote_dataset', { dataset: 'staging', target: 'production', dryRun: true })
   assert.ok(!dry.isError, dry.text)
@@ -91,57 +108,58 @@ test('promote_dataset: a dry run on request, confirm to write, a sample of the d
   const refused = await rpc('promote_dataset', { dataset: 'staging', target: 'production', dryRun: false })
   assert.ok(refused.isError)
   assert.match(refused.text, /confirmation_required|confirm: true/)
-  const done = await rpc('promote_dataset', { dataset: 'staging', target: 'production', dryRun: false, confirm: true })
-  assert.ok(!done.isError, done.text)
-  assert.equal(done.json.dryRun, false)
-  assert.ok(done.json.safetySnapshot, 'a safety snapshot of the target')
+  // The promotion waits for a person (approval tier); approved, it runs.
+  const held = await rpc('promote_dataset', { dataset: 'staging', target: 'production', dryRun: false, confirm: true })
+  assert.ok(!held.isError, held.text)
+  assert.equal(held.json.status, 'approval_required', held.text)
+  assert.ok(!h.app.store.load(h.app.admin.dataset(h.pid, 'production')!).has('p9'), 'not promoted yet')
+  const done = await approve(held.json.approval.id)
+  assert.equal(done.dryRun, false)
+  assert.ok(done.safetySnapshot, 'a safety snapshot of the target')
   assert.ok(h.app.store.load(h.app.admin.dataset(h.pid, 'production')!).has('p9'))
 })
 
-test('prune_revisions: a dry run on request for one dataset; confirm to delete (CON-4)', async () => {
-  const dry = await rpc('prune_revisions', { dataset: 'production', days: 1, keepLast: 1, dryRun: true })
-  assert.ok(!dry.isError, dry.text)
+test('pruning revisions: Studio only; a person runs the dry run for one dataset, then prunes (CON-4)', async () => {
+  const agent = await h.call('POST', `/v1/projects/${h.pid}/history/prune`, { token: admin, body: { datasets: ['production'], days: 1, keepLast: 1, dryRun: true } })
+  assert.equal(agent.status, 403, agent.text)
+  assert.equal(agent.json.error.code, 'studio_only')
+  assert.match(agent.json.error.details.url, /\/settings\/retention$/)
+  const viaApi = await rpc('call_api', { method: 'POST', path: `/v1/projects/${h.pid}/history/prune`, body: { datasets: ['production'] }, confirm: true })
+  assert.equal(viaApi.json?.error?.code ?? viaApi.json?.code, 'studio_only', viaApi.text)
+  const dry = await h.call('POST', `/v1/projects/${h.pid}/history/prune`, { body: { datasets: ['production'], days: 1, keepLast: 1, dryRun: true } })
+  assert.equal(dry.status, 200, dry.text)
   assert.equal(dry.json.dryRun, true)
-  assert.equal(dry.json.trigger, 'mcp')
   assert.deepEqual(dry.json.datasets.map((d: any) => d.dataset ?? d.name), ['production'])
-  const refused = await rpc('prune_revisions', { dataset: 'production', dryRun: false })
-  assert.ok(refused.isError)
-  const done = await rpc('prune_revisions', { dataset: 'production', days: 1, keepLast: 1, dryRun: false, confirm: true })
-  assert.ok(!done.isError, done.text)
+  const done = await h.call('POST', `/v1/projects/${h.pid}/history/prune`, { body: { datasets: ['production'], days: 1, keepLast: 1 } })
+  assert.equal(done.status, 200, done.text)
   assert.equal(done.json.dryRun, false)
   assert.equal(done.json.deleted, dry.json.deleted)
 })
 
-test('delete_dataset: a dry run on request, never the default dataset, confirm to delete (CON-4)', async () => {
+test('deleting a dataset: Studio only; a person runs the dry run, never deletes the default dataset, confirms to delete (CON-4)', async () => {
   const http = await h.call('DELETE', `${D}/staging?dryRun=true`)
   assert.equal(http.status, 200, http.text)
   assert.equal(http.json.wouldDelete.documents.published, 3)
-  const dry = await rpc('delete_dataset', { dataset: 'staging', dryRun: true })
-  assert.ok(!dry.isError, dry.text)
-  assert.equal(dry.json.dryRun, true)
   assert.ok(h.app.admin.dataset(h.pid, 'staging'), 'the dry run deletes nothing')
-  const refused = await rpc('delete_dataset', { dataset: 'staging', dryRun: false })
-  assert.ok(refused.isError)
+  // Agents: a token over HTTP and call_api are refused with the Studio address.
+  const agent = await h.call('DELETE', `${D}/staging?confirm=staging`, { token: admin })
+  assert.equal(agent.status, 403, agent.text)
+  assert.equal(agent.json.error.code, 'studio_only')
+  assert.match(agent.json.error.details.url, /\/settings\/data\/datasets$/)
+  const viaApi = await rpc('call_api', { method: 'DELETE', path: `${D}/staging`, query: { confirm: 'staging' }, confirm: true })
+  assert.equal(viaApi.json?.error?.code ?? viaApi.json?.code, 'studio_only', viaApi.text)
   assert.ok(h.app.admin.dataset(h.pid, 'staging'))
-  const missing = await rpc('delete_dataset', {})
-  assert.ok(missing.isError)
-  assert.match(missing.text, /dataset/)
-  const def = await rpc('delete_dataset', { dataset: 'production', confirm: true })
-  assert.ok(def.isError)
-  assert.match(def.text, /default dataset/)
-  assert.match(def.text, /default": true|another dataset the default/)
-  const done = await rpc('delete_dataset', { dataset: 'staging', dryRun: false, confirm: true })
-  assert.ok(!done.isError, done.text)
-  assert.equal(done.json.ok, true)
-  assert.equal(done.json.deleted.documents.published, 3)
-  assert.equal(h.app.admin.dataset(h.pid, 'staging'), undefined)
+  // The person: the default dataset is refused with a hint; another one goes.
   const plain = await h.call('DELETE', `${D}/production`)
   assert.equal(plain.status, 400)
   assert.ok(plain.json.error.hint)
+  const done = await h.call('DELETE', `${D}/staging?confirm=staging`)
+  assert.equal(done.status, 200, done.text)
+  assert.equal(h.app.admin.dataset(h.pid, 'staging'), undefined)
 })
 
 test('denials: a content:read token and a dataset-scoped token cannot run the admin tools; export needs content:read only', async () => {
-  for (const [name, args] of [['copy_dataset', { target: 'x1', dryRun: true }], ['delete_dataset', { dataset: 'production' }], ['prune_revisions', {}], ['promote_dataset', { target: 'x2' }]] as const) {
+  for (const [name, args] of [['copy_dataset', { target: 'x1', dryRun: true }], ['promote_dataset', { target: 'x2' }]] as const) {
     for (const token of [reader, scoped]) {
       const r = await rpc(name, args, token)
       assert.ok(r.isError, `${name} is denied`)

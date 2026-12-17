@@ -10,7 +10,6 @@ const join = (v: unknown) => (Array.isArray(v) && v.length ? v.join(',') : undef
 
 registerToolProvider((tc): Tool[] => {
   const base = `/v1/projects/${enc(tc.project.id)}/files`
-  const ids = strs('File ids from list_other_files (<source>:<dataset>:<id>)', { maxLength: 400 })
   return [
     apiTool(tc, {
       name: 'list_other_files', toolset: 'media', title: 'List other files', group: 'media.files', perm: 'files:manage', ann: 'read', untrustedOutput: true,
@@ -25,14 +24,6 @@ registerToolProvider((tc): Tool[] => {
       },
       call: (a) => ({ method: 'GET', path: base, query: { dataset: a.dataset, source: join(a.source), kind: join(a.kind), state: join(a.state), uploader: join(a.uploader), person: a.person, from: a.from, to: a.to, minSize: a.minSize, maxSize: a.maxSize, q: a.q, ...pagingQuery(a) } }),
       out: (r) => ({ ...r, files: (r.files ?? []).map(({ thumbUrl: _t, downloadUrl: _d, ...f }: Record<string, unknown>) => f) }), // downloadUrl: url + &dl=1
-    }),
-    apiTool(tc, {
-      name: 'delete_other_files', toolset: 'media', title: 'Delete other files', group: 'media.files', perm: 'files:manage', ann: 'destructive', confirm: true,
-      description: 'Delete files listed by list_other_files (at most 200). Each follows its source\'s rule (the answer of list_other_files names it in sources[].deleteRule): a comment attachment is removed from its comment, a form upload from its submission(s); ' +
-        'a file of a private document only when nothing uses it; files used by something in a Trash are kept. ALWAYS call with dryRun: true first and show the person what would be deleted and what would be refused (skipped with a code). ' +
-        'A real call needs confirm: true, cannot be undone and is recorded in the activity log. An AI agent never deletes on its own: the call waits for a person.',
-      props: { ids, dryRun: bool('Answer what would be deleted and refused; change nothing') }, required: ['ids'],
-      call: (a) => ({ method: 'POST', path: `${base}/delete`, body: { ids: a.ids, ...(a.dryRun === true ? { dryRun: true } : {}) } }),
     }),
     apiTool(tc, {
       name: 'copy_file_to_library', toolset: 'media', title: 'Copy a file to the library', group: 'media.files', perm: 'files:manage', ann: 'write',

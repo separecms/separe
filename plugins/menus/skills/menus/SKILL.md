@@ -67,4 +67,4 @@ Before you unpublish or delete a page, check the menus that link to it with `que
 
 ## Locations
 
-The locations are plugin options: Settings › Modules & plugins › Menus › Locations, with a list per site under Per website. Read and change them with `get_plugin_settings` and `update_plugin_settings { plugin: "menus", section: "locations", values }` (a site's own list goes in `values.sites: [{ site, locations }]`). Names are lowercase letters, digits and dashes (`header`, `footer-legal`); the website asks for a location by its name.
+The locations are plugin options: Settings › Modules & plugins › Menus › Locations, with a list per site under Per website. Read and change them with `get_plugin_settings` and `update_plugin_settings { plugin: "menus", section: "locations", values }` (a site's own list goes in `values.sites: [{ site, locations }]`). A change [always waits for a person](../../../../docs/reference/permissions.md#always-approval) in Tasks; its dry run runs at once. Names are lowercase letters, digits and dashes (`header`, `footer-legal`); the website asks for a location by its name.

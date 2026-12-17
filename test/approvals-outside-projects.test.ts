@@ -268,12 +268,16 @@ test('call_api: an instance route waits at the instance, an organization route i
   assert.equal(probe.reachProbe?.enabled, false, 'the approved call ran: ' + JSON.stringify(probe.reachProbe))
   assert.equal((await tool(ownerAgent, 'list_approvals', { id })).data.approval.status, 'approved', 'the agent follows it with list_approvals')
   await call('PUT', '/v1/instance/site-address/reach-probe', owner, { url: 'default' })
-  // An organization route of an organization agent waits in that organization.
-  const o = await tool(olgaAgent, 'call_api', { method: 'PATCH', path: `/v1/organizations/${acme}`, body: { settings: { personalAgentAccess: false } }, confirm: true })
+  // An organization route of an organization agent waits in that organization (the organization's modules are
+  // approval tier); its settings are Studio only.
+  const o = await tool(olgaAgent, 'call_api', { method: 'PATCH', path: `/v1/organizations/${acme}/modules`, body: { modules: { forms: false } }, confirm: true })
   assert.equal(o.data?.status, 'approval_required', JSON.stringify(o.raw))
   assert.equal(o.data.approval.scope, 'organization')
   assert.equal(o.data.approval.organization, acme)
   assert.equal((await call('POST', `/v1/organizations/${acme}/approvals/${o.data.approval.id}/decide`, olga, { decision: 'reject' })).json.approval.status, 'rejected')
+  const settings = await tool(olgaAgent, 'call_api', { method: 'PATCH', path: `/v1/organizations/${acme}`, body: { settings: { personalAgentAccess: false } }, confirm: true })
+  assert.equal(settings.error?.code, 'studio_only', JSON.stringify(settings.raw))
+  assert.match(settings.error.details.url, new RegExp(`/admin/organizations/${acme}/settings/general$`))
   // Denials: an organization agent never reaches the instance routes; a project path needs "project".
   assert.equal((await tool(olgaAgent, 'call_api', { path: '/v1/instance/users' })).error.code, 'path_not_allowed')
   // A credential that reaches no project (an organization token of an empty organization): the scoped call_api.

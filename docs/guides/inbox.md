@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Inbox
@@ -174,7 +174,7 @@ A task that expires within a day, such as a held agent call or an approval step 
 An agent that acts for a person reads and works their Inbox:
 
 - `list_inbox` `{ tab?: "needs" | "updates" | "mine", snoozed?, done?, unread?, counts?, page?, pageSize? }` lists a tab, or only the counts.
-- `update_settings { section: "approvals", value: { rules, remindAfterHours }, dryRun: true }` checks and saves the approval rules (admins).
+- `get_settings { section: "approvals" }` reads the approval rules. Changing them is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 The rest are plain routes, reached with `call_api`:
 

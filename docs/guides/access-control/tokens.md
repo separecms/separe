@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # Access control: tokens and CORS
@@ -23,7 +23,7 @@ To create a token:
 3. Optional: open **Advanced** for a custom permission list instead of the role, the private types the token may read, and the datasets it is limited to.
 4. Copy the secret (`tsk_…`). It is shown once.
 
-A token can never do more than the person or agent who creates it. To revoke a token, delete it under **Settings › API › Tokens**. It stops working at once.
+A token can never do more than the person who creates it. To revoke a token, delete it under **Settings › API › Tokens**. It stops working at once.
 
 ### Which token for which job
 
@@ -47,8 +47,8 @@ A token can never do more than the person or agent who creates it. To revoke a t
 
 ### Tokens over the API, MCP and CLI
 
-- **HTTP:** `POST /v1/projects/:pid/tokens` takes `role` or `permissions` (not both), plus `datasets` and `types` ([HTTP API: tokens](../../reference/http-api/projects.md#tokens)).
-- **MCP:** agents use `create_token` with `role`.
+- **HTTP:** `POST /v1/projects/:pid/tokens`, in a Studio session, takes `role` or `permissions` (not both), plus `datasets` and `types` ([HTTP API: tokens](../../reference/http-api/projects.md#tokens)).
+- **MCP:** agents list tokens with `list_tokens`. Creating, changing and revoking tokens is Studio only: agents get `403 studio_only` ([Agent boundaries](../../reference/permissions.md#agent-boundaries)).
 - **CLI:** on the server, run:
 
   ```bash
@@ -108,7 +108,7 @@ Without `--expires-days`, the token expires after 90 days. `--organizations` and
 
 Over HTTP it is `POST /v1/instance/tokens`, from a signed-in session ([HTTP API: instance tokens](../../reference/http-api/projects.md#instance-tokens)).
 
-Agents never create instance tokens, like organization tokens. `create_token` with `scope: "instance"` answers `403 human_required`. An instance admin's agent may still list them and revoke them with `list_tokens` and `revoke_token` (`scope: "instance"`).
+Agents never create, change or revoke instance tokens (`403 studio_only`). An instance admin's agent may list them with `list_tokens { scope: "instance" }`.
 
 ### What limits an instance token
 

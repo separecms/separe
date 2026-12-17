@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # Social embeds
@@ -277,7 +277,7 @@ The server sends the token to Meta's Graph API `v27.0` as `Authorization: Bearer
 
 - **Storage.** The token is encrypted with `SEPARE_SECRET_KEY` and never shown again. Reads show only its first and last four characters.
 - **Permission.** Setting it needs `admin`. `"metaToken": null` removes it.
-- **Agents** use the `embeds` section of `get_settings` and `update_settings`, with `value: { "metaToken": "…" }`. `scope: "instance"` sets the default for every project.
+- **Agents** read the `embeds` section with `get_settings`. Setting the token is Studio only: agents get `403 studio_only` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 - **A default for every project.** Instance admins use **Default for every project** in the same section, or the same body on the instance route. A project's own token wins over the default.
 
   ```http

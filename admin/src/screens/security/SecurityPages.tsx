@@ -1,7 +1,7 @@
 // TES-767: Server admin › Security › Live traffic: the Traffic tab (the firewall module) and the Sign-ins tab (core; TES-825,
 // its own page before). One page frame for both:
 // the filters in the URL, the client sheet (?client=…), the Block dialog, the summary and the event list, as a paged
-// list of a period or live (Server-Sent Events). Agents use list_sign_ins, list_traffic, block_client, unblock_client.
+// list of a period or live (Server-Sent Events). Studio only (TES-856: agents neither read nor change it).
 import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Ban, LogIn, Play, Radio, ShieldAlert, Trash2 } from 'lucide-react'

@@ -21,16 +21,29 @@ test('admin tokens cannot be limited to datasets; dataset lists are validated', 
   assert.deepEqual(ok.json.token.datasets, ['staging'])
 })
 
-test('an existing dataset-scoped admin token cannot escalate (tokens, members, webhooks, settings)', async () => {
+test('an existing dataset-scoped admin token cannot escalate (tokens, members, webhooks, settings, datasets)', async () => {
   // Created before this fix (or directly in the store): admin limited to staging.
   const { secret } = h.app.admin.createToken({ projectId: h.pid, label: 'legacy scoped admin', permissions: ['admin'], datasets: ['staging'] })
-  const mint = await h.call('POST', `/v1/projects/${h.pid}/tokens`, { token: secret, body: { permissions: ['content:read'] } })
-  assert.equal(mint.status, 403)
-  assert.match(mint.json.error.hint, /not limited to datasets/)
-  assert.equal((await h.call('POST', `/v1/projects/${h.pid}/invitations`, { token: secret, body: { email: 'evil@x.test', role: 'admin' } })).status, 403)
-  assert.equal((await h.call('POST', `/v1/projects/${h.pid}/hooks`, { token: secret, body: { url: 'https://example.com/h', dataset: 'production' } })).status, 403)
-  assert.equal((await h.call('PATCH', `/v1/projects/${h.pid}`, { token: secret, body: { name: 'pwned' } })).status, 403)
-  assert.equal((await h.call('DELETE', `/v1/projects/${h.pid}/datasets/production?confirm=production`, { token: secret })).status, 403)
+  // Tokens, members, the project's name and deleting a dataset are Studio only: refused to every token.
+  for (const [method, path, body] of [
+    ['POST', `/v1/projects/${h.pid}/tokens`, { permissions: ['content:read'] }],
+    ['POST', `/v1/projects/${h.pid}/invitations`, { email: 'evil@x.test', role: 'admin' }],
+    ['PATCH', `/v1/projects/${h.pid}`, { name: 'pwned' }],
+    ['DELETE', `/v1/projects/${h.pid}/datasets/production?confirm=production`, undefined],
+  ] as const) {
+    const r = await h.call(method, path, { token: secret, body })
+    assert.equal(r.status, 403, `${method} ${path}: ${r.text}`)
+    assert.equal(r.json.error.code, 'studio_only', `${method} ${path}`)
+  }
+  // An agent-tier admin change (project settings) is refused for the missing project-wide admin.
+  const settings = await h.call('PATCH', `/v1/projects/${h.pid}`, { token: secret, body: { settings: { history: { keep: 5 } } } })
+  assert.equal(settings.status, 403, settings.text)
+  assert.equal(settings.json.error.code, 'forbidden')
+  assert.match(settings.json.error.hint, /not limited to datasets/)
+  // Webhooks are the approval tier: without admin the call is refused at once, never held.
+  const hook = await h.call('POST', `/v1/projects/${h.pid}/hooks`, { token: secret, body: { url: 'https://example.com/h', dataset: 'production' } })
+  assert.equal(hook.status, 403, hook.text)
+  assert.equal(hook.json.error.code, 'forbidden')
   // It keeps its content rights on its own dataset.
   assert.equal((await h.call('GET', `/p/${h.pid}/v1/data/query/staging?query=count(*)&perspective=drafts`, { token: secret })).status, 200)
   // MCP: admin tools are not listed.

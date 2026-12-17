@@ -12,7 +12,7 @@ Summary:
 - **Direct messages for notifications.** `GET`/`PATCH /v1/auth/notifications` have `chat: { <kind>: bool }`: approvals waiting, their reminders and escalated agent calls are on by default, review requests, agent runs, standing goals and failed automations off.
 - **Notification channel kind `chat`.** A project's channel posts the Google Chat card as the connected app to a space (`connectionId`, `space`, `threads`), in the Studio as the kind **Chat app**.
 - **Routes**: `GET`, `POST /v1/projects/:projectId/chat-connections`, `PATCH`, `DELETE …/:id`, `POST …/:id/test`, `POST /p/:projectId/v1/chat/:id/events`, `POST /v1/auth/chat-link-codes`, `GET /v1/auth/chat-links`, `DELETE /v1/auth/chat-links/:id`.
-- **MCP**: `upsert_chat_connection` (the key is a sensitive argument; dry run) and `test_chat_connection` in the toolset `ai`; `upsert_notification_channel` takes `connectionId` and `space`. The connections are in the policy group `admin.integrations`.
+- **MCP**: agents read the connections with `call_api`; creating, changing and testing them is Studio only ([Agent boundaries](docs/reference/permissions.md#agent-boundaries)).
 - **Error codes**: `chat_signature_invalid`, `invalid_chat_connection`, `chat_connection_incomplete`, `chat_connection_off`, `chat_platform_error`.
 - **Activity**: `chat.connection_created`, `chat.connection_updated`, `chat.connection_deleted`, `chat.connection_tested`, `chat.account_linked`, `chat.account_unlinked`.
 - **Database**: migrations `087_chat` (connections, linked accounts, link codes, threads, the event queue) and `088_chat_kinds` (`chat` in `ai_runs.trigger` and `notification_channels.kind`).

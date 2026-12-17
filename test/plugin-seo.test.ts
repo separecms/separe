@@ -12,6 +12,7 @@ import { createHttpApp } from '../src/server/http.ts'
 import { BUILTIN_PLUGINS, builtinEntries, expandBuiltin } from '../src/plugins/builtin.ts'
 import { validateOptions } from '../src/plugins/options.ts'
 import { sitemapXml } from '../src/i18n/resolver.ts'
+import { agents } from '../src/agent/index.ts'
 
 // The plugin is plain JS (its .d.ts covers only next.js); import it untyped.
 const lib = (f: string) => import(`../plugins/seo/studio/lib/${f}` as string)
@@ -1604,7 +1605,7 @@ test('MCP: SEO tools are listed with read-only annotations, run with the caller\
 })
 
 // Agents read the applies-to list (seo_settings_check types[]) and change it with seo_configure.
-test('MCP: seo_configure switches types for every SEO feature; private and code-decided types are refused; admin only', async () => {
+test('MCP: seo_configure switches types for every SEO feature once a person approves; private and code-decided types are refused; admin only', async () => {
   const admin = app.admin.createToken({ projectId: pid, label: 'seo admin', permissions: ['admin'] }).secret
   const listed = (await mcp(admin, 'tools/list', {}, 'core,seo')).result.tools.find((t: any) => t.name === 'seo_configure')
   assert.ok(listed, 'admins see seo_configure')
@@ -1612,7 +1613,18 @@ test('MCP: seo_configure switches types for every SEO feature; private and code-
   assert.ok(!(await mcp(readToken, 'tools/list', {}, 'core,seo')).result.tools.some((t: any) => t.name === 'seo_configure'), 'a reader does not')
   const denied = await mcp(readToken, 'tools/call', { name: 'seo_configure', arguments: { types: { tag: false } } })
   assert.ok(denied.error || denied.result?.isError, JSON.stringify(denied))
-  const run = async (args: Record<string, unknown>) => (await mcp(admin, 'tools/call', { name: 'seo_configure', arguments: args })).result
+  // TES-856: seo_configure is approval tier. A dry run answers at once; any other call waits for a person, and the
+  // owner approves it in Tasks; `run` answers with what the approved call returned (or its error).
+  const run = async (args: Record<string, unknown>) => {
+    const r = (await mcp(admin, 'tools/call', { name: 'seo_configure', arguments: args })).result
+    if (args.dryRun === true || r.isError) return r
+    assert.equal(r.structuredContent?.status, 'approval_required', JSON.stringify(r))
+    const id = r.structuredContent.approval.id as string
+    const d = await call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: [`call:${id}`], decision: 'approve' } })
+    assert.equal(d.json.ok, 1, d.text)
+    const res = agents(app).credentials.approval(id)!.result as any // the store: Tasks redacts error codes
+    return res?.error ? { isError: true, content: [{ type: 'text', text: JSON.stringify(res) }] } : { isError: false, structuredContent: res }
+  }
   // The sitemap settings test above turned tags off: back to the default (on: tags have a URL).
   const reset = (await run({ types: { tag: null } })).structuredContent
   assert.deepEqual(reset.appliesTo, { on: [], off: [] })

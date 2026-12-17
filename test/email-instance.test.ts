@@ -324,7 +324,7 @@ test('account-email log: failures list with filters, the body stays hidden, send
   assert.match(audit, new RegExp(failedId))
 })
 
-test('MCP: get_settings and update_settings for an instance admin\'s agent token (confirm, dry run, verify, masked secrets); not for organization tokens', async () => {
+test('MCP: an instance admin\'s agent token reads the server\'s email and cannot change the transport (studio_only, masked secrets); not for organization tokens', async () => {
   const pat = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'ops agent' } })).json.secret as string
   const A = app.admin.project(pid)!.organizationId
   const orgToken = (await call('POST', `/v1/organizations/${A}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'robot 2', role: 'administrator' } })).json.secret as string
@@ -341,36 +341,43 @@ test('MCP: get_settings and update_settings for an instance admin\'s agent token
   const upd = listed.find((t) => t.name === 'update_settings')
   assert.ok(listed.some((t) => t.name === 'get_settings') && upd)
   assert.equal(upd!.annotations.readOnlyHint, false)
-  // An organization token has the same two tools for its projects and its organization, never for the instance.
-  for (const [name, args] of [['get_settings', {}], ['update_settings', { value: { kind: 'log' }, confirm: true }]] as const) {
-    const denied = await tool(orgToken, name, { scope: 'instance', section: 'email', ...args })
-    assert.equal(denied.ok, false, name)
-    assert.equal(denied.data.code, 'forbidden', JSON.stringify(denied.data))
-  }
+  // An organization token has the same two tools for its projects and its organization, never for the instance: it
+  // cannot read the server's email, and the transport is Studio only for every agent.
+  const deniedRead = await tool(orgToken, 'get_settings', { scope: 'instance', section: 'email' })
+  assert.equal(deniedRead.ok, false)
+  assert.equal(deniedRead.data.code, 'forbidden', JSON.stringify(deniedRead.data))
+  const deniedWrite = await tool(orgToken, 'update_settings', { scope: 'instance', section: 'email', value: { kind: 'log' }, confirm: true })
+  assert.equal(deniedWrite.ok, false)
+  assert.equal(deniedWrite.data.code, 'studio_only', JSON.stringify(deniedWrite.data))
 
   const get = await tool(pat, 'get_settings', { scope: 'instance', section: 'email' })
   assert.ok(get.ok, JSON.stringify(get.data))
   assert.equal(get.data.effective.transport, 'smtp')
-  const noConfirm = await tool(pat, 'update_settings', { scope: 'instance', section: 'email', value: { kind: 'log' } })
-  assert.equal(noConfirm.ok, false)
-  assert.equal(noConfirm.data.code, 'confirmation_required')
-  const dry = await tool(pat, 'update_settings', { scope: 'instance', section: 'email', value: { kind: 'smtp', smtp: { host: '127.0.0.1', port: PORT, security: 'none', username: smtp.user, timeoutSeconds: 3 }, password: smtp.pass, verify: true }, dryRun: true })
-  assert.ok(dry.ok, JSON.stringify(dry.data))
-  assert.equal(dry.data.verify.ok, true)
-  const wrong = await tool(pat, 'update_settings', { scope: 'instance', section: 'email', value: { password: 'mcp-wrong-password', verify: true }, confirm: true })
-  assert.equal(wrong.ok, false)
-  assert.equal(wrong.data.code, 'email_transport_invalid')
-  const saved = await tool(pat, 'update_settings', { scope: 'instance', section: 'email', value: { password: smtp.pass, fromName: 'Agent set', verify: true }, confirm: true })
-  assert.ok(saved.ok, JSON.stringify(saved.data))
-  assert.equal(saved.data.effective.from, 'Agent set <cms@acme.test>')
+  const fromBefore = get.data.effective.from
+  // The transport, its credentials and the sender are a person's (TES-856): every change, the dry run too, is
+  // studio_only with the Studio address of the server's email, and nothing is saved.
+  for (const args of [
+    { value: { kind: 'log' } },
+    { value: { kind: 'smtp', smtp: { host: '127.0.0.1', port: PORT, security: 'none', username: smtp.user, timeoutSeconds: 3 }, password: smtp.pass, verify: true }, dryRun: true },
+    { value: { password: 'mcp-wrong-password', verify: true }, confirm: true },
+    { value: { password: smtp.pass, fromName: 'Agent set', verify: true }, confirm: true },
+  ]) {
+    const r = await tool(pat, 'update_settings', { scope: 'instance', section: 'email', ...args })
+    assert.equal(r.ok, false)
+    assert.equal(r.data.code, 'studio_only', JSON.stringify(r.data))
+    assert.match(r.data.details.url, /\/admin\/instance\/email$/)
+  }
+  const after = await tool(pat, 'get_settings', { scope: 'instance', section: 'email' })
+  assert.equal(after.data.effective.transport, 'smtp')
+  assert.equal(after.data.effective.from, fromBefore)
   const audit = JSON.stringify(app.admin.db.prepare('SELECT * FROM audit_log').all())
   assert.ok(!audit.includes(smtp.pass) && !audit.includes('mcp-wrong-password'), 'MCP arguments are masked in the audit log')
-  // call_api reaches the instance routes with this credential, and refuses project tokens.
+  // call_api reads the instance routes with this credential, refuses the transport change, and refuses project tokens.
   const viaApi = await tool(pat, 'call_api', { project: pid, method: 'GET', path: '/v1/instance/email' })
   assert.ok(viaApi.ok, JSON.stringify(viaApi.data))
   assert.equal(viaApi.data.source, 'stored')
-  const putNoConfirm = await tool(pat, 'call_api', { project: pid, method: 'PATCH', path: '/v1/instance/email', body: { kind: 'log' } })
-  assert.equal(putNoConfirm.data.code, 'confirmation_required')
+  const putViaApi = await tool(pat, 'call_api', { project: pid, method: 'PATCH', path: '/v1/instance/email', body: { kind: 'log' } })
+  assert.equal(putViaApi.data.code, 'studio_only', JSON.stringify(putViaApi.data))
   const projectToken = await h.token(['admin'])
   const denied = await tool(projectToken, 'call_api', { method: 'GET', path: '/v1/instance/email' })
   assert.equal(denied.ok, false)

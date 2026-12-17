@@ -18,6 +18,7 @@ import type { App } from '../server/context.ts'
 import { activeFreeze, publicFreeze } from './freeze.ts' // TES-536
 import type { Access } from '../auth/permissions.ts'
 import { can } from '../auth/permissions.ts'
+import { isAgentCaller, routeBoundary } from '../auth/agent-boundaries.ts'
 import { privateTypes, fullyPrivateTypes } from './visibility.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
 import { releases } from '../releases/service.ts'
@@ -203,7 +204,10 @@ function operationsOf(app: App, a: Access, pid: string, ds: Dataset, isDefault: 
   const needAdmin = admin ? undefined : 'Needs the admin permission (project admins; tokens limited to some datasets never hold it)'
   const op = (o: Omit<DatasetOperation, 'allowed'> & { blocked?: string }): DatasetOperation => {
     const { blocked, ...rest } = o
+    // TES-856: an agent sees a Studio-only operation as not allowed, with the reason (the route answers 403 studio_only).
+    const studio = isAgentCaller(a.principal) && routeBoundary(app, rest.method, rest.path.split('?')[0], rest.body)?.tier === 'studio'
     const reason = (rest.permission === 'admin' ? needAdmin : can(a, 'content:read', ds.name) ? undefined : 'Needs content:read') ?? blocked
+      ?? (studio ? 'Studio only for agents: a person does this in the Studio (agent boundaries)' : undefined)
     return { ...rest, allowed: !reason, ...(reason ? { reason } : {}) }
   }
   const other = ds.visibility === 'public' ? 'private' : 'public'
@@ -231,9 +235,9 @@ function operationsOf(app: App, a: Access, pid: string, ds: Dataset, isDefault: 
     op({ id: 'promote', label: 'Promote to another dataset', method: 'POST', path: `${P}/datasets/${name}/promote`, body: { to: '<dataset>', dryRun: true }, mcp: 'promote_dataset', permission: 'admin',
       blocked: app.admin.datasets(pid).length < 2 ? 'The project has one dataset: create or copy another one first' : undefined,
       effect: 'Copies this dataset\'s content into another dataset after a dry-run diff; a safety snapshot is taken first' }),
-    op({ id: 'retention', label: 'Prune old revisions', method: 'POST', path: `${P}/history/prune`, body: { datasets: [ds.name], dryRun: true }, mcp: 'prune_revisions', permission: 'admin',
+    op({ id: 'retention', label: 'Prune old revisions', method: 'POST', path: `${P}/history/prune`, body: { datasets: [ds.name], dryRun: true }, mcp: null, permission: 'admin',
       effect: 'Deletes revisions older than the retention period, keeping the newest ones per document; a dry run shows the count first' }),
-    op({ id: 'delete', label: 'Delete dataset', method: 'DELETE', path: `${P}/datasets/${name}?confirm=${name}`, mcp: 'delete_dataset', permission: 'admin',
+    op({ id: 'delete', label: 'Delete dataset', method: 'DELETE', path: `${P}/datasets/${name}?confirm=${name}`, mcp: null, permission: 'admin',
       blocked: isDefault ? 'The default dataset cannot be deleted: make another dataset the default first' : undefined,
       effect: 'Deletes every document, asset document, revision, release and webhook of the dataset. This cannot be undone.' }),
   ]

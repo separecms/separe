@@ -1,5 +1,5 @@
 // WS-W (TES-260..268): firewall engine, settings validation, enforcement, permissions, lockout protection, auto-ban,
-// test console, website snapshot/report, GeoIP and MCP tools.
+// test console, website snapshot/report, GeoIP, and the agent boundary (Studio only, no MCP tools).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
@@ -161,7 +161,7 @@ test('settings: defaults, validation errors with hints, presets per scope, GeoIP
   assert.equal((await h.call('GET', `/v1/projects/${h.pid}/firewall`)).json.firewall.mode, 'off') // dry run saved nothing
 })
 
-test('permissions: anonymous 401, editors and plain tokens 403, firewall:write tokens may change it, scoped ones may not', async () => {
+test('permissions: anonymous 401, editors 403, tokens studio_only (reads too), people with firewall:write may change it, scoped ones may not', async () => {
   assert.equal((await h.call('GET', `/v1/projects/${h.pid}/firewall`, { anonymous: true })).status, 401)
   const editor = await h.member('fw-editor@sec.test', 'editor')
   const e = await h.call('GET', `/v1/projects/${h.pid}/firewall`, { cookie: editor.cookie, csrf: editor.csrf })
@@ -177,25 +177,46 @@ test('permissions: anonymous 401, editors and plain tokens 403, firewall:write t
   const reader = await h.token(['content:read'])
   assert.equal((await h.call('PATCH', `/v1/projects/${h.pid}/firewall`, { token: reader, body: { mode: 'enforce' } })).status, 403)
   assert.equal((await h.call('DELETE', `/v1/projects/${h.pid}/firewall/bans?ip=1.2.3.4`, { token: reader })).status, 403)
+  // Tokens are agents: the firewall is Studio only for them, its reads too (TES-856), even with firewall:write.
   const fwTok = await h.token(['content:read', 'firewall:write'])
-  const ok = await h.call('PATCH', `/v1/projects/${h.pid}/firewall`, { token: fwTok, body: { presets: ['protect-forms'] }, headers: from('198.51.100.7') })
+  const agent = await h.call('PATCH', `/v1/projects/${h.pid}/firewall`, { token: fwTok, body: { presets: ['protect-forms'] }, headers: from('198.51.100.7') })
+  assert.equal(agent.status, 403, agent.text)
+  assert.equal(agent.json.error.code, 'studio_only')
+  assert.match(agent.json.error.details.url, new RegExp(`/admin/p/${h.pid}/production/settings/firewall$`))
+  for (const path of ['firewall', 'firewall/events']) {
+    const r = await h.call('GET', `/v1/projects/${h.pid}/${path}`, { token: fwTok })
+    assert.equal(r.status, 403, `${path}: ${r.text}`)
+    assert.equal(r.json.error.code, 'studio_only')
+    assert.match(r.json.error.message, /cannot read/)
+  }
+  // People with firewall:write change it; a role limited to datasets may not.
+  const keeperRole = await h.call('POST', `/v1/projects/${h.pid}/roles`, { body: { name: 'Firewall keepers', permissions: ['content:read', 'firewall:write'] } })
+  assert.equal(keeperRole.status, 201, keeperRole.text)
+  const keeper = await h.member('fw-keeper@sec.test', keeperRole.json.role.id)
+  const ok = await h.call('PATCH', `/v1/projects/${h.pid}/firewall`, { cookie: keeper.cookie, csrf: keeper.csrf, body: { presets: ['protect-forms'] }, headers: from('198.51.100.7') })
   assert.equal(ok.status, 200, ok.text)
-  const scoped = await h.token(['content:read', 'firewall:write'], { datasets: ['production'] })
-  assert.equal((await h.call('PATCH', `/v1/projects/${h.pid}/firewall`, { token: scoped, body: { mode: 'off' } })).status, 403)
+  const scopedRole = await h.call('POST', `/v1/projects/${h.pid}/roles`, { body: { name: 'Production firewall', permissions: ['content:read', 'firewall:write'], datasets: ['production'] } })
+  assert.equal(scopedRole.status, 201, scopedRole.text)
+  const scoped = await h.member('fw-scoped@sec.test', scopedRole.json.role.id)
+  assert.equal((await h.call('PATCH', `/v1/projects/${h.pid}/firewall`, { cookie: scoped.cookie, csrf: scoped.csrf, body: { mode: 'off' } })).status, 403)
   // TES-532 (owner): reading the events (visitors' IPs, paths and tokens across the project) needs unscoped access too.
-  assert.equal((await h.call('GET', `/v1/projects/${h.pid}/firewall/events`, { token: fwTok })).status, 200)
+  assert.equal((await h.call('GET', `/v1/projects/${h.pid}/firewall/events`, { cookie: keeper.cookie, csrf: keeper.csrf })).status, 200)
+  let n = 0
   for (const extra of [{ datasets: ['production'] }, { types: { read: ['*'], write: [] } }]) {
     for (const perms of [['content:read', 'firewall:write'], ['content:read', 'analytics:read']]) {
-      const t = await h.token(perms, extra)
-      const ev = await h.call('GET', `/v1/projects/${h.pid}/firewall/events`, { token: t })
+      const role = await h.call('POST', `/v1/projects/${h.pid}/roles`, { body: { name: `Scoped ${++n}`, permissions: perms, ...extra } })
+      assert.equal(role.status, 201, role.text)
+      const m = await h.member(`fw-scoped-${n}@sec.test`, role.json.role.id)
+      const ev = await h.call('GET', `/v1/projects/${h.pid}/firewall/events`, { cookie: m.cookie, csrf: m.csrf })
       assert.equal(ev.status, 403, `${perms} ${JSON.stringify(extra)}: ${ev.text}`)
       assert.match(ev.json.error.hint, /dataset or type limits/)
-      assert.equal((await h.call('GET', `/v1/projects/${h.pid}/firewall`, { token: t })).status, 200, 'the settings stay readable')
+      assert.equal((await h.call('GET', `/v1/projects/${h.pid}/firewall`, { cookie: m.cookie, csrf: m.csrf })).status, 200, 'the settings stay readable')
     }
   }
+  // The firewall's MCP tools do not exist.
   const scopedMcp = await h.token(['content:read', 'analytics:read'], { datasets: ['production'] })
   const viaMcp = await h.call('POST', '/mcp?toolsets=all', { token: scopedMcp, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_firewall', arguments: { events: true } } } })
-  assert.equal(viaMcp.json.result.isError, true, JSON.stringify(viaMcp.json))
+  assert.equal(viaMcp.json.error?.data?.code, 'unknown_tool', JSON.stringify(viaMcp.json))
   // TES-677: the project PATCH refuses settings.firewall and names the firewall route.
   const bad = await h.call('PATCH', `/v1/projects/${h.pid}`, { body: { settings: { firewall: { mode: 'monitor' } } } })
   assert.deepEqual([bad.status, bad.json.error.code], [400, 'bad_request'])
@@ -251,7 +272,7 @@ test('instance admins are never blocked; in-process MCP dispatch is never evalua
     assert.equal((await h.call('GET', query, { anonymous: true, headers: from('198.51.100.1') })).status, 403)
     const tok = await h.token(['admin'])
     // MCP over HTTP from a blocked address is blocked …
-    const mcp = (headers: Record<string, string>) => h.call('POST', '/mcp?toolsets=all', { token: tok, headers, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_firewall', arguments: {} } } })
+    const mcp = (headers: Record<string, string>) => h.call('POST', '/mcp?toolsets=all', { token: tok, headers, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'call_api', arguments: { method: 'GET', path: `/p/${h.pid}/v1/data/query/production`, query: { query: '*[_type == "post"][0...1]' } } } } })
     assert.equal((await mcp(from('198.51.100.9'))).status, 403)
     // … but from an allowed address its tools dispatch in-process (no socket, no evaluation).
     const ok = await mcp(from('192.0.2.50'))
@@ -435,34 +456,41 @@ test('GeoIP: the mmdb reader resolves countries; country rules need SEPARE_GEOIP
 })
 
 // ---------------------------------------------------------------- MCP
-test('MCP: get_firewall / update_firewall (dryRun, confirm) / test_firewall; an agent cannot lock out the owner', async () => {
+test('MCP: the firewall has no tools; agents get studio_only for its routes (reads too), except the website helper\'s; an agent cannot lock out the owner', async () => {
   const tok = await h.token(['admin'])
+  const rpc = async (method: string, params: Record<string, unknown>) => (await h.call('POST', '/mcp?toolsets=all', { token: tok, headers: from('192.0.2.200', 'claude-code/2.0'), body: { jsonrpc: '2.0', id: 1, method, params } })).json
   const call = async (name: string, args: Record<string, unknown>) => {
-    const r = await h.call('POST', '/mcp?toolsets=all', { token: tok, headers: from('192.0.2.200', 'claude-code/2.0'), body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })
-    const res = r.json.result
-    return { error: res.isError ? JSON.parse(res.content[0].text).error ?? JSON.parse(res.content[0].text) : null, data: res.isError ? null : res.structuredContent ?? JSON.parse(res.content[0].text) }
+    const r = await rpc('tools/call', { name, arguments: args })
+    const res = r.result
+    return { raw: r, error: res?.isError ? JSON.parse(res.content[0].text).error ?? JSON.parse(res.content[0].text) : null, data: res && !res.isError ? res.structuredContent ?? JSON.parse(res.content[0].text) : null }
   }
-  const list = await h.call('POST', '/mcp?toolsets=all', { token: tok, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })
-  const tools = list.json.result.tools.filter((t: any) => ['get_firewall', 'update_firewall', 'test_firewall'].includes(t.name))
-  assert.deepEqual(tools.map((t: any) => t.name).sort(), ['get_firewall', 'test_firewall', 'update_firewall'])
-  const upd = tools.find((t: any) => t.name === 'update_firewall')
-  assert.equal(upd.annotations.destructiveHint, true)
-  assert.equal(tools.find((t: any) => t.name === 'get_firewall').annotations.readOnlyHint, true)
-  assert.equal((await call('get_firewall', { events: true })).data.firewall.mode, 'off')
-  const noConfirm = await call('update_firewall', { mode: 'enforce' })
-  assert.equal(noConfirm.error.code, 'confirmation_required')
-  const dry = await call('update_firewall', { mode: 'enforce', presets: ['ai-training'], dryRun: true })
-  assert.equal(dry.data.dryRun, true)
-  assert.equal((await call('test_firewall', { userAgent: 'GPTBot', settings: { mode: 'enforce', presets: ['ai-training'] } })).data.outcome.startsWith('blocked'), true)
-  // The project admin's session (198.51.100.77, from the lockout test) must survive an agent's rule.
-  const lock = await call('update_firewall', { mode: 'enforce', rules: [{ id: 'x', action: 'block', match: { ip: ['198.51.100.0/24'] } }], confirm: true })
-  assert.equal(lock.error.code, 'firewall_self_lockout')
-  assert.match(lock.error.message, /fw-admin@sec\.test/)
-  const own = await call('update_firewall', { mode: 'enforce', rules: [{ id: 'x', action: 'block', match: { ip: ['192.0.2.200'] } }], confirm: true })
-  assert.equal(own.error.code, 'firewall_self_lockout')
-  const ok = await call('update_firewall', { mode: 'monitor', presets: ['ai-training'], ban: [{ ip: '203.0.113.250', seconds: 60 }], confirm: true })
-  assert.equal(ok.data.firewall.mode, 'monitor'); assert.equal(ok.data.banned[0].ip, '203.0.113.250')
-  // Editors' agents do not get the tools.
+  const names = (await rpc('tools/list', {})).result.tools.map((t: any) => t.name) as string[]
+  for (const gone of ['get_firewall', 'update_firewall', 'test_firewall', 'update_firewall_lists']) {
+    assert.ok(!names.includes(gone), `${gone} is not a tool`)
+    assert.equal((await call(gone, {})).raw.error?.data?.code, 'unknown_tool', gone)
+  }
+  // call_api: reads and changes of the firewall are Studio only; nothing changes.
+  const P = `/v1/projects/${h.pid}`
+  const calls: { method: string; path: string; body?: unknown; query?: Record<string, string> }[] = [
+    { method: 'GET', path: `${P}/firewall` }, { method: 'GET', path: `${P}/firewall/events` }, { method: 'POST', path: `${P}/firewall/test`, body: { userAgent: 'GPTBot' } },
+    { method: 'PATCH', path: `${P}/firewall`, body: { mode: 'enforce', rules: [{ id: 'x', action: 'block', match: { ip: ['198.51.100.0/24'] } }] } },
+    { method: 'DELETE', path: `${P}/firewall/bans`, query: { ip: '203.0.113.250' } },
+  ]
+  for (const { method, path, ...more } of calls) {
+    const r = await call('call_api', { method, path, ...more, confirm: true })
+    assert.equal(r.error?.code, 'studio_only', `${method} ${path}: ${JSON.stringify(r.raw)}`)
+    assert.match(r.error.details.url, new RegExp(`/admin/p/${h.pid}/production/settings/firewall$`))
+  }
+  assert.equal((await h.call('GET', `${P}/firewall`)).json.firewall.mode, 'off', 'the agent changed nothing')
+  // The website's firewall helper keeps its token routes (the snapshot and the report).
+  const site = await h.token(['content:read'])
+  const snap = await h.call('GET', `${P}/firewall/snapshot`, { token: site })
+  assert.notEqual(snap.json?.error?.code, 'studio_only', snap.text)
+  // A person in the Studio changes it.
+  const person = await setFw({ mode: 'monitor', presets: ['ai-training'] })
+  assert.equal(person.status, 200, person.text)
+  assert.equal(person.json.firewall.mode, 'monitor')
+  // Editors' agents do not get the tools either.
   const ed = await h.token(['content:read', 'content:write'])
   const l2 = await h.call('POST', '/mcp?toolsets=all', { token: ed, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })
   assert.ok(!l2.json.result.tools.some((t: any) => ['get_firewall', 'update_firewall', 'test_firewall'].includes(t.name)))

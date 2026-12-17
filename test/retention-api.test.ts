@@ -151,7 +151,7 @@ test('TES-014: history grouping (pure function, HTTP ?group=1, MCP get_history)'
   assert.equal(data.groups[0].count, 4)
 })
 
-test('TES-014: pruning revisions over MCP goes through call_api (dry run, denial)', async () => {
+test('TES-014: pruning revisions is Studio only: call_api refuses agents (dry run too) with the Studio address; a person prunes', async () => {
   const admin = await token(['admin'])
   const rpc = async (tok: string, name: string, args: Record<string, unknown>) => {
     const r = await call('POST', '/mcp?toolsets=all', { token: tok, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })
@@ -161,14 +161,23 @@ test('TES-014: pruning revisions over MCP goes through call_api (dry run, denial
   const run = `/v1/projects/${pid}/history/prune`
   const routes = (await rpc(admin, 'describe_api', { filter: 'history/prune' })).data.routes
   assert.ok(routes.some((r: any) => r.method === 'POST' && r.path === run && r.dryRun && r.group === 'ops.backups'), JSON.stringify(routes))
+  // TES-856: an agent never prunes, not even a dry run; the refusal names the Studio screen.
   const dry = await rpc(admin, 'call_api', { method: 'POST', path: run, body: { keepLast: 1, days: 1, via: 'mcp' }, dryRun: true })
-  assert.ok(dry.ok, JSON.stringify(dry))
-  assert.equal(dry.data.dryRun, true)
-  assert.equal((await rpc(admin, 'call_api', { method: 'POST', path: run, body: { via: 'mcp' } })).error.code, 'confirmation_required')
+  assert.equal(dry.ok, false, JSON.stringify(dry))
+  assert.equal(dry.error.code, 'studio_only')
+  assert.match(dry.error.details.url, /\/settings\/retention$/)
   const real = await rpc(admin, 'call_api', { method: 'POST', path: run, body: { via: 'mcp' }, confirm: true })
-  assert.ok(real.ok, JSON.stringify(real))
+  assert.equal(real.error?.code, 'studio_only', JSON.stringify(real))
+  const byToken = await call('POST', run, { token: admin, body: { dryRun: true } })
+  assert.deepEqual([byToken.status, byToken.json.error?.code], [403, 'studio_only'])
+  // The owner in the Studio: the dry run, then the run; the settings say who ran it last.
+  const personDry = await call('POST', run, { body: { keepLast: 1, days: 1, dryRun: true } })
+  assert.equal(personDry.status, 200, personDry.text)
+  assert.equal(personDry.json.dryRun, true)
+  const done = await call('POST', run, { body: {} })
+  assert.equal(done.status, 200, done.text)
   const st = await rpc(admin, 'get_settings', { section: 'history' })
-  assert.equal(st.data.lastRun.trigger, 'mcp')
+  assert.equal(st.data.lastRun.trigger, 'api')
   const writer = await token(['content:read', 'content:write'])
   const denied = await rpc(writer, 'call_api', { method: 'POST', path: run, body: {}, dryRun: true })
   assert.equal(denied.ok, false, 'non-admin tokens cannot prune')

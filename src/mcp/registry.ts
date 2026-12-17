@@ -39,11 +39,6 @@ export interface Tool {
   confirm?: boolean
   /** 0.17: the optional module the tool belongs to (src/modules.ts); its tools are hidden while it is off. TES-644: declared, never derived. */
   module?: ModuleName
-  /**
-   * TES-775: every call waits for a person's approval, whatever the credential's agent policy (start_update: a new
-   * version of the server's code). A dry run does not wait.
-   */
-  hold?: boolean
   /** TES-528: further policy groups every write of the tool counts as (update_assets: also content.publish). */
   also?: string[]
   /**

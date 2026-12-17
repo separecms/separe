@@ -159,6 +159,7 @@ test('propose_instruction: pending (in no prompt), the §7.2 checks, content:wri
   assert.equal((await call('POST', `${P}/instructions/propose`, { token: writer, body: { level: 'user', title: 'Me', body: 'Short.' } })).status, 403)
 
   // Listed as proposals; a token (even admin) and an editor cannot accept; a person who is admin can, with edits.
+  // TES-856: instructions are Studio only, so a token hears studio_only at the accept route.
   // 0.121: the proposals are list_ai_instructions { status: "pending" }; a writer never sees them.
   assert.ok(!toolJson(await mcp(writer, 'list_ai_instructions', { status: 'pending' })).instructions.length, 'proposals are for admins')
   const listed = toolJson(await mcp(adminToken, 'list_ai_instructions', { status: 'pending' }))
@@ -166,7 +167,8 @@ test('propose_instruction: pending (in no prompt), the §7.2 checks, content:wri
   assert.ok(listed.instructions.every((x: any) => x.status === 'pending'))
   assert.ok(toolJson(await mcp(adminToken, 'list_ai_instructions', { status: 'active' })).instructions.every((x: any) => x.status === 'active'))
   const byToken = await call('POST', `${P}/instructions/${p.instruction.id}/accept`, { token: adminToken, body: {} })
-  assert.equal(byToken.json.error.code, 'ai_proposal_needs_person')
+  assert.equal(byToken.status, 403, byToken.text)
+  assert.equal(byToken.json.error.code, 'studio_only')
   assert.equal((await call('POST', `${P}/instructions/${p.instruction.id}/accept`, { body: {}, ...as(editor) })).status, 403)
   const dry = await call('POST', `${P}/instructions/${p.instruction.id}/accept`, { body: { dryRun: true }, ...as(admin) })
   assert.equal(dry.json.dryRun, true)
@@ -177,12 +179,17 @@ test('propose_instruction: pending (in no prompt), the §7.2 checks, content:wri
   assert.equal(acc.json.instruction.version, 2, 'the edit is a new version')
   assert.ok(compile({ app, project, surface: 'assistant', dataset: 'production', platform: { text: 'P' } }).segments.some((s) => s.text.includes('in **bold**')))
   assert.equal((await call('POST', `${P}/instructions/${p.instruction.id}/accept`, { body: {}, ...as(admin) })).json.error.code, 'ai_instruction_not_pending')
-  // Rejecting: an admin token may (a decision against, not for); the row goes.
+  // Rejecting: a person who is admin rejects in the Studio; the row goes. TES-856: delete_ai_instruction is not a tool,
+  // and the reject route refuses tokens (studio_only).
   const second = toolJson(await mcp(writer, 'propose_instruction', { title: 'Tone', body: 'Write casually.' }))
-  // 0.121: delete_ai_instruction rejects a proposal (with confirm, like every delete; a writer cannot).
-  assert.ok((await mcp(writer, 'delete_ai_instruction', { id: second.instruction.id, reason: 'Not our voice', confirm: true })).isError, 'a writer cannot reject')
-  const rej = toolJson(await mcp(adminToken, 'delete_ai_instruction', { id: second.instruction.id, reason: 'Not our voice', confirm: true }))
-  assert.equal(rej.rejected, true)
+  for (const tok of [writer, adminToken]) {
+    assert.equal((await mcp(tok, 'delete_ai_instruction', { id: second.instruction.id, reason: 'Not our voice', confirm: true })).error?.data?.code, 'unknown_tool')
+    assert.equal((await call('POST', `${P}/instructions/${second.instruction.id}/reject`, { token: tok, body: { reason: 'Not our voice' } })).json.error?.code, 'studio_only')
+  }
+  assert.equal((await call('POST', `${P}/instructions/${second.instruction.id}/reject`, { body: { reason: 'Not our voice' }, ...as(editor) })).status, 403, 'an editor cannot reject')
+  const rej = await call('POST', `${P}/instructions/${second.instruction.id}/reject`, { body: { reason: 'Not our voice' }, ...as(admin) })
+  assert.equal(rej.status, 200, rej.text)
+  assert.equal(rej.json.rejected, true)
   assert.equal(instructionStore(app).get(second.instruction.id), null)
   const events = (await call('GET', `/v1/projects/${pid}/activity?pageSize=200`)).json
   const actions = ((events.entries ?? events.events ?? []) as any[]).map((e) => e.action)
@@ -263,12 +270,17 @@ test('TES-551 (design §7.2): an instance admin reads a person\'s preferences wi
   assert.equal(ev.length, 1)
   assert.deepEqual([ev[0].details?.reason, ev[0].details?.preferences, ev[0].projectId], ['Support request: answers in the wrong tone', read.json.instructions.length, null])
   assert.match(ev[0].summary, /Read the AI preferences of editor@mem\.test/)
-  // The agent path: an instance admin's personal agent token, recorded as the agent acting for the admin.
+  // TES-856: other people's AI preferences are no reading for agents: read_user_ai_preferences is not a tool, and
+  // call_api with an instance admin's personal agent token hears studio_only; nothing is read or recorded.
   const pat = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'support agent' } })).json.secret as string
   const viaMcp = await mcp(pat, 'read_user_ai_preferences', { id: editor.user.id, reason: 'Support ticket 42' }, 'instance')
-  assert.ok(toolJson(viaMcp).instructions.some((i: any) => i.title === 'Formal tone'), JSON.stringify(viaMcp))
+  assert.equal(viaMcp.error?.data?.code, 'unknown_tool', JSON.stringify(viaMcp))
+  const viaApi = await mcp(pat, 'call_api', { method: 'GET', path: R, query: { reason: 'Support ticket 42' } }, 'instance')
+  assert.equal(toolJson(viaApi)?.error?.code, 'studio_only', JSON.stringify(viaApi))
+  assert.match(toolJson(viaApi).error.message, /cannot read/)
+  assert.ok(!JSON.stringify(viaApi).includes('Formal tone'), 'nothing of the preferences reaches the agent')
   const again = (await call('GET', U, as(editor))).json.adminReads
-  assert.deepEqual([again.length, again[0].reason, again[0].via], [2, 'Support ticket 42', 'support agent'])
+  assert.equal(again.length, 1, 'no read is recorded')
   // A member's personal agent token is not an instance admin's.
   const editorPat = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'member-password-1', label: 'editor agent' }, ...as(editor) })).json.secret as string
   assert.match(JSON.stringify(await mcp(editorPat, 'read_user_ai_preferences', { id: editor.user.id, reason: 'Support ticket 42' }, 'instance')), /instance admin|Unknown tool|not found/i)

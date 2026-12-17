@@ -144,7 +144,7 @@ export function assertAgentEnabled(app: App, projectId: string, slug: BuiltinAge
   const a = builtinAgent(app, projectId, slug)
   if (!a.enabled) {
     throw new SepareError(403, 'ai_agent_disabled', `The ${a.name} agent is turned off in this project`, { details: { agent: a.slug },
-      hint: `A project admin turns it on again: PUT /v1/projects/${projectId}/ai/agents/${a.slug} { "enabled": true } (MCP upsert_ai_agent { agent, enabled: true })` })
+      hint: `A project admin turns it on again: PUT /v1/projects/${projectId}/ai/agents/${a.slug} { "enabled": true } (Settings › AI › Agents)` })
   }
   return a
 }

@@ -144,28 +144,25 @@ test('a token acts as a custom agent: link it when creating, see it in the lists
   await api.delete(`/v1/projects/${PID}/tokens/${token!.id}`)
 })
 
-test('a token created by an agent shows its origin and keeps the agent\'s approvals', async ({ page, api }) => {
+test('an agent cannot create tokens (Studio only); a person\'s token keeps its approvals in Connections', async ({ page, api }) => {
   const pid = await newProject(api, uid('Approvals '))
   const agent = await (await api.post(`/v1/projects/${pid}/tokens`, { data: { label: 'Ops agent', role: 'admin', policy: { requireApproval: ['content.publish'] }, currentPassword: seeded.admin!.password } })).json()
-  // A token with an agent policy writes over MCP only (the HTTP API refuses it: agent_policy_requires_mcp).
+  // TES-856: tokens are Studio only for agents: the HTTP API refuses with the Studio link, MCP has no create_token.
   const refused = await api.post(`/v1/projects/${pid}/tokens`, { headers: { authorization: `Bearer ${agent.secret}` }, data: { label: 'Writer bot', role: 'editor' } })
-  expect((await refused.json()).error.code).toBe('agent_policy_requires_mcp')
+  expect(refused.status()).toBe(403)
+  const err = (await refused.json()).error
+  expect(err.code).toBe('studio_only')
+  expect(err.details.url).toContain(`/admin/p/${pid}/`)
   const made = await api.post(`/mcp?project=${pid}&toolsets=all`, {
     headers: { authorization: `Bearer ${agent.secret}` }, data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'create_token', arguments: { label: 'Writer bot', role: 'editor' } } },
   })
-  const result = (await made.json()).result
-  expect(result?.isError, JSON.stringify(result)).toBe(false)
-  const child = { json: async () => JSON.parse(result.content[0].text) }
+  expect((await made.json()).error?.data?.code).toBe('unknown_tool')
 
   await page.goto(`/admin/p/${pid}/production/settings/api`)
-  const row = page.getByRole('row', { name: /Writer bot/ })
-  await expect(row.getByText('by Ops agent')).toBeVisible()
-  await expect(row.getByText('Editor')).toBeVisible()
-
-  const policy = await (await api.get(`/v1/projects/${pid}/tokens/${(await child.json()).token.id}`)).json()
-  expect(policy.policy.requireApproval).toEqual(['content.publish'])
+  await expect(page.getByRole('row', { name: /Ops agent/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Writer bot/ })).toHaveCount(0)
   if (!test.info().project.name.includes('mobile')) { // the policy column is hidden on phones
     await page.goto(`/admin/p/${pid}/production/settings/api/connections`)
-    await expect(page.getByRole('row', { name: /Writer bot/ }).getByText(/Asks a person before publishing/)).toBeVisible()
+    await expect(page.getByRole('row', { name: /Ops agent/ }).getByText(/Asks a person before publishing/)).toBeVisible()
   }
 })

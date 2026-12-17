@@ -1,4 +1,4 @@
-// WS-F (TES-269): instance firewall over MCP, `separe firewall pull` and bundled snapshots, curated-list updates
+// WS-F (TES-269): the instance firewall (Studio only for agents), `separe firewall pull` and bundled snapshots, curated-list updates
 // without a release, and buckets/bans/settings shared between processes (SEPARE_FIREWALL_SHARED=sqlite).
 // The whole file runs with the shared backend on: two App instances on one data directory stand in for two processes.
 process.env.SEPARE_TRUSTED_PROXIES = 'loopback'
@@ -151,71 +151,76 @@ test('lists from SEPARE_FIREWALL_LISTS_URL: missing URL, download (mocked), fetc
   }
 })
 
-// ---------------------------------------------------------------- instance firewall over MCP
-test('MCP: instance_firewall_* tools for instance admins (dryRun, confirm, lockout, test, lists); denied to everyone else', async () => {
+// ---------------------------------------------------------------- instance firewall: Studio only for agents
+test('the instance firewall: no MCP tools, agents get studio_only (reads too); an instance admin in the Studio has dryRun, lockout, test and bans', async () => {
   const pat = (await h.call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'ops agent' } })).json.secret as string
   assert.ok(pat)
   const rpc = async (token: string, method: string, params?: unknown) => (await h.call('POST', '/mcp?toolsets=all', { token, headers: from('192.0.2.210', 'claude-code/2.0'), body: { jsonrpc: '2.0', id: 1, method, params } })).json
   const call = async (token: string, name: string, args: Record<string, unknown> = {}) => {
     const r = await rpc(token, 'tools/call', { name, arguments: args })
-    if (r.error) return { error: { code: `jsonrpc_${r.error.code}` }, data: null }
+    if (r.error) return { error: { code: `jsonrpc_${r.error.code}`, data: r.error.data }, data: null }
     const parsed = JSON.parse(r.result.content[0].text)
     return r.result.isError ? { error: parsed.error ?? parsed, data: null } : { error: null, data: parsed }
   }
-  const NAMES = ['get_firewall', 'update_firewall_lists', 'test_firewall', 'update_firewall']
-  const listed = (await rpc(pat, 'tools/list')).result.tools.filter((t: any) => NAMES.includes(t.name))
-  assert.deepEqual(listed.map((t: any) => t.name).sort(), [...NAMES].sort())
-  const ann = Object.fromEntries(listed.map((t: any) => [t.name, t.annotations]))
-  assert.equal(ann.get_firewall.readOnlyHint, true)
-  assert.equal(ann.test_firewall.readOnlyHint, true)
-  assert.equal(ann.update_firewall.destructiveHint, true)
-  assert.equal(ann.update_firewall_lists.openWorldHint, true)
-  for (const t of listed) assert.ok(t.title && t.description.length > 80, t.name)
-  assert.ok(listed.find((t: any) => t.name === 'update_firewall').inputSchema.properties.confirm)
-
-  const got = await call(pat, 'get_firewall', { scope: 'instance', events: true, bans: true, listEntries: true })
-  assert.equal(got.error, null, JSON.stringify(got.error))
-  assert.equal(got.data.firewall.mode, 'off'); assert.equal(got.data.status.shared.backend, 'sqlite')
-  assert.ok(got.data.catalog.presets.some((p: any) => p.id === 'protect-sign-in')) // instance-only preset
-  assert.ok(got.data.lists.lists.tools.includes('curl/'))
-  assert.equal((await call(pat, 'update_firewall', { scope: 'instance', mode: 'enforce' })).error.code, 'confirmation_required')
-  const dry = await call(pat, 'update_firewall', { scope: 'instance', mode: 'enforce', rules: [{ id: 'bad-net', action: 'block', match: { ip: ['203.0.113.0/24'] } }], dryRun: true })
-  assert.equal(dry.error, null, JSON.stringify(dry.error))
-  assert.equal(dry.data.dryRun, true)
+  // No firewall tool exists, not even for an instance admin's agent.
+  const names = ((await rpc(pat, 'tools/list')).result.tools as any[]).map((t) => t.name)
+  for (const gone of ['get_firewall', 'update_firewall_lists', 'test_firewall', 'update_firewall', 'instance_firewall_get', 'instance_firewall_update']) {
+    assert.ok(!names.includes(gone), gone)
+    assert.equal((await call(pat, gone, { scope: 'instance' })).error?.data?.code, 'unknown_tool', gone)
+  }
+  assert.ok(!names.some((n) => n.startsWith('instance_firewall_')))
+  // call_api: every instance firewall route is refused to agents, reads too; nothing changes.
+  const I = '/v1/instance/firewall'
+  const calls: { method: string; path: string; body?: unknown }[] = [
+    { method: 'GET', path: I }, { method: 'GET', path: `${I}/events` }, { method: 'GET', path: `${I}/bans` }, { method: 'GET', path: `${I}/lists` },
+    { method: 'PATCH', path: I, body: { mode: 'enforce' } }, { method: 'POST', path: `${I}/test`, body: { userAgent: 'curl/8.4' } },
+    { method: 'POST', path: `${I}/bans`, body: { ip: '203.0.113.252', seconds: 60 } }, { method: 'POST', path: `${I}/lists`, body: { reset: true } },
+  ]
+  for (const c of calls) {
+    const r = await call(pat, 'call_api', { ...c, confirm: true })
+    assert.equal(r.error?.code, 'studio_only', `${c.method} ${c.path}: ${JSON.stringify(r)}`)
+    assert.match(r.error.details.url, /\/admin\/instance\/firewall$/)
+  }
   assert.equal(fwA.instanceSettings().mode, 'off')
-  // Blocking sign-in from the agent's own address would lock the instance admins out.
-  const lock = await call(pat, 'update_firewall', { scope: 'instance', mode: 'enforce', rules: [{ id: 'no-login', action: 'block', match: { ip: ['192.0.2.210'], path: ['/v1/auth/'] } }], confirm: true })
-  assert.equal(lock.error.code, 'firewall_self_lockout'); assert.ok(lock.error.hint)
-  const ok = await call(pat, 'update_firewall', { scope: 'instance', mode: 'monitor', presets: ['protect-sign-in'], ban: [{ ip: '203.0.113.251', seconds: 60 }], confirm: true })
-  assert.equal(ok.error, null, JSON.stringify(ok.error))
-  assert.equal(ok.data.firewall.mode, 'monitor'); assert.equal(ok.data.banned[0].ip, '203.0.113.251')
-  assert.ok(fwA.bans('*').some((b) => b.ip === '203.0.113.251'))
-  const t = await call(pat, 'test_firewall', { scope: 'instance', method: 'POST', userAgent: 'curl/8.4', settings: { mode: 'enforce' } })
-  assert.equal(t.error, null, JSON.stringify(t.error))
-  assert.equal(t.data.scopes[0].scope, 'instance'); assert.equal(t.data.scopes[0].decision.ruleId, 'protect-sign-in/sign-in-tools'); assert.match(t.data.outcome, /^blocked/)
-  assert.equal((await call(pat, 'test_firewall', { scope: 'instance', layer: 'site' })).error.code, 'invalid_firewall_test') // no website layer on the instance
-  const v = next(LISTS_VERSION)
-  assert.equal((await call(pat, 'update_firewall_lists', { document: doc(v, { tools: ['curl/'] }) })).error.code, 'confirmation_required')
-  const ld = await call(pat, 'update_firewall_lists', { document: doc(v, { tools: [...UA_LISTS.tools, 'NewTool/'] }), dryRun: true })
-  assert.equal(ld.error, null, JSON.stringify(ld.error)); assert.deepEqual(ld.data.diff.tools.added, ['NewTool/'])
-  assert.equal((await call(pat, 'update_firewall_lists', { confirm: true })).error.code, 'firewall_lists_url_missing')
+  assert.ok(!fwA.bans('*').some((b) => b.ip === '203.0.113.252'))
 
-  // Denied: project tokens (even admin), non-admin users' personal tokens, instance admins' tokens without admin.
+  // The instance admin in the Studio: the status, the catalog, a dry run, the lockout guard, the test console and bans.
+  const got = await h.call('GET', I, { headers: from('192.0.2.210') })
+  assert.equal(got.status, 200, got.text)
+  assert.equal(got.json.firewall.mode, 'off'); assert.equal(got.json.status.shared.backend, 'sqlite')
+  assert.ok(got.json.catalog.presets.some((p: any) => p.id === 'protect-sign-in')) // instance-only preset
+  assert.ok((await h.call('GET', `${I}/lists?entries=1`)).json.lists.lists.tools.includes('curl/'))
+  const dry = await h.call('PATCH', I, { headers: from('192.0.2.210'), body: { mode: 'enforce', rules: [{ id: 'bad-net', action: 'block', match: { ip: ['203.0.113.0/24'] } }], dryRun: true } })
+  assert.equal(dry.status, 200, dry.text)
+  assert.equal(dry.json.dryRun, true)
+  assert.equal(fwA.instanceSettings().mode, 'off')
+  // Blocking sign-in from the admin's own address would lock the instance admins out.
+  const lock = await h.call('PATCH', I, { headers: from('192.0.2.210'), body: { mode: 'enforce', rules: [{ id: 'no-login', action: 'block', match: { ip: ['192.0.2.210'], path: ['/v1/auth/'] } }] } })
+  assert.equal(lock.json.error.code, 'firewall_self_lockout'); assert.ok(lock.json.error.hint)
+  const ok = await h.call('PATCH', I, { headers: from('192.0.2.210'), body: { mode: 'monitor', presets: ['protect-sign-in'] } })
+  assert.equal(ok.status, 200, ok.text)
+  assert.equal(ok.json.firewall.mode, 'monitor')
+  assert.equal((await h.call('POST', `${I}/bans`, { headers: from('192.0.2.210'), body: { ip: '203.0.113.251', seconds: 60 } })).status, 201)
+  assert.ok(fwA.bans('*').some((b) => b.ip === '203.0.113.251'))
+  const t = await h.call('POST', `${I}/test`, { headers: from('192.0.2.210'), body: { method: 'POST', userAgent: 'curl/8.4', settings: { mode: 'enforce' } } })
+  assert.equal(t.status, 200, t.text)
+  assert.equal(t.json.scopes[0].scope, 'instance'); assert.equal(t.json.scopes[0].decision.ruleId, 'protect-sign-in/sign-in-tools'); assert.match(t.json.outcome, /^blocked/)
+  assert.equal((await h.call('POST', `${I}/test`, { headers: from('192.0.2.210'), body: { layer: 'site' } })).json.error.code, 'invalid_firewall_test') // no website layer on the instance
+
+  // Denied: project tokens (even admin), non-admin users' personal tokens, limited tokens, and an approval policy changes nothing.
   const projectAdmin = await h.token(['admin'])
   assert.ok(!(await rpc(projectAdmin, 'tools/list')).result.tools.some((x: any) => x.name.startsWith('instance_firewall_')))
-  assert.equal((await call(projectAdmin, 'update_firewall', { scope: 'instance', mode: 'off', confirm: true })).error.code, 'forbidden')
+  assert.notEqual((await call(projectAdmin, 'call_api', { method: 'PATCH', path: I, body: { mode: 'off' }, confirm: true })).error, null)
   const member = await h.member('fw-mcp-admin@sec.test', 'admin')
   const memberPat = (await h.call('POST', '/v1/auth/agent-tokens', { cookie: member.cookie, csrf: member.csrf, body: { currentPassword: 'member-password-1', label: 'member agent' } })).json.secret as string
   assert.ok(memberPat)
-  assert.ok(!(await rpc(memberPat, 'tools/list')).result.tools.some((x: any) => x.name.startsWith('instance_firewall_')))
-  assert.equal((await call(memberPat, 'get_firewall', { scope: 'instance' })).error.code, 'forbidden')
+  assert.notEqual((await call(memberPat, 'call_api', { method: 'GET', path: I })).error, null)
   const limited = (await h.call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'content only', permissions: ['content:read'] } })).json.secret as string
   assert.ok(!(await rpc(limited, 'tools/list')).result.tools.some((x: any) => x.name.startsWith('instance_firewall_')))
-  // A policy that asks before every change queues the update for a person instead of running it.
   const ro = (await h.call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'ro', policy: { requireApproval: ['writes'] } } })).json.secret as string
   assert.ok(ro)
-  assert.equal((await call(ro, 'get_firewall', { scope: 'instance' })).error, null)
-  assert.equal((await call(ro, 'update_firewall', { scope: 'instance', mode: 'off', confirm: true })).data?.status, 'approval_required')
+  assert.equal((await call(ro, 'call_api', { method: 'PATCH', path: I, body: { mode: 'off' }, confirm: true })).error?.code, 'studio_only', 'never queued: no person approves an agent\'s firewall change')
+  assert.equal(fwA.instanceSettings().mode, 'monitor')
   fwA.saveInstanceSettings({ ...fwA.instanceSettings(), mode: 'off', presets: [], rules: [] })
   fwA.unban('*', '203.0.113.251')
 })

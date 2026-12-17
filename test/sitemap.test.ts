@@ -83,7 +83,6 @@ let cookie = ''
 let csrf = ''
 let pid = ''
 let readToken = ''
-let adminToken = ''
 type Res = { status: number; json: any; text: string; headers: Headers }
 async function call(method: string, path: string, opts: { body?: unknown; token?: string | null; headers?: Record<string, string> } = {}): Promise<Res> {
   const headers: Record<string, string> = { ...(opts.headers ?? {}) }
@@ -105,9 +104,10 @@ const create = (id: string, attributes: Record<string, unknown>) => [
   { actionType: 'sanity.action.document.create', publishedId: id, attributes: { _type: 'post', ...attributes } },
   { actionType: 'sanity.action.document.publish', publishedId: id },
 ]
-/** 0.121 (DUP-9): the SEO crawling settings page (sitemap and robots); `site` writes that site's entry. */
+/** 0.121 (DUP-9): the SEO crawling settings page (sitemap and robots); `site` writes that site's entry. The owner in the
+ * Studio saves it (a token's plugin settings wait for a person's approval, TES-856). */
 const crawling = ({ site, settings }: { site?: string; settings: Record<string, unknown> }) =>
-  call('PUT', `/v1/projects/${pid}/plugins/seo/settings/crawling`, { body: { values: site ? { sites: [{ site, ...settings }] } : settings }, token: adminToken })
+  call('PUT', `/v1/projects/${pid}/plugins/seo/settings/crawling`, { body: { values: site ? { sites: [{ site, ...settings }] } : settings } })
 const locs = (xml: string) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(/&amp;/g, '&'))
 
 /** Count the computations: every miss of the memo runs the plugins' sitemap hooks once. */
@@ -132,7 +132,6 @@ test('setup: one site, English on main.test and German on its own domain, 120 po
   const posts = Array.from({ length: 120 }, (_, i) => create(`p${i}`, { title: { en: `Post ${i}`, de: `Beitrag ${i}` }, slug: { current: `post-${i}` } })).flat()
   assert.equal((await act(posts)).status, 200)
   readToken = app.admin.createToken({ projectId: pid, label: 'reader', permissions: ['content:read'] }).secret
-  adminToken = app.admin.createToken({ projectId: pid, label: 'admin', permissions: ['admin'] }).secret
   assert.equal((await crawling({ settings: { sitemap: { pageSize: 100 } } })).status, 200)
 })
 

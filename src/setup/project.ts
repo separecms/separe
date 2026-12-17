@@ -16,7 +16,7 @@ export const NEXT_STEPS = [
   'Model the content the website needs. A new project is edited live: upsert_type per document type (get_schema { format: "field-types" } lists the field types). With a website repository, write defineType code in its separe.config.ts and run separe schema deploy instead; the first deploy makes the schema managed in code',
   'Add the website\'s forms with the fields its form elements have: defineForm in separe.config.ts and deploy (create_form on a live schema); notifications and origins with update_form',
   'Set the draft preview URL and languages: update_settings { section: "project", value: { settings: { preview } } } and { section: "i18n" }',
-  'Allow the website\'s origin, add datasets and invite the team: call_api POST /v1/projects/<project>/cors, POST …/datasets, POST …/members (describe_api lists the routes)',
+  'Allow the website\'s origin and add datasets: call_api POST /v1/projects/<project>/cors (waits for a person\'s approval), POST …/datasets (describe_api lists the routes); a person invites the team in the Studio',
 ]
 
 /** Validate the input of a new project. Unknown keys are refused with a hint that names the tool to use instead. */
@@ -25,7 +25,7 @@ export function normalizeNewProject(input: Record<string, unknown>): NewProject 
   if (unknown.length) {
     throw new SepareError(400, 'bad_request', `Unknown input: ${unknown.join(', ')}. A new project takes a name and, optionally, the name of its first dataset`, {
       details: { unknown, allowed: ALLOWED },
-      hint: 'Create the project with { "name": "…" }, then: the content model (separe schema deploy, or upsert_type on a live schema), create_form (forms), update_settings (preview, languages), call_api for CORS, datasets and the team',
+      hint: 'Create the project with { "name": "…" }, then: the content model (separe schema deploy, or upsert_type on a live schema), create_form (forms), update_settings (preview, languages), call_api for CORS (waits for approval) and datasets; the team is invited in the Studio',
     })
   }
   const name = typeof input.name === 'string' ? input.name.trim() : ''

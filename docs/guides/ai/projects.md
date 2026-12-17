@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Server AI: projects, budgets and the AI log
@@ -22,7 +22,7 @@ Server admin › AI sets up the providers (connections and their keys) and the m
 
 - on the project's page in [Server admin › AI › Projects](#in-the-studio);
 - with `PATCH /v1/projects/<project>/ai`;
-- with the MCP tool `update_settings` and `section: "ai"`.
+- with the MCP tool `update_settings` and `section: "ai"`, for the assistant's name and the knowledge sources. Who may use AI, the models and the budget are Studio only for agents ([Agent boundaries](../../reference/permissions.md#agent-boundaries)).
 
 The generic `PATCH /v1/projects/<project>` refuses `settings.ai`.
 

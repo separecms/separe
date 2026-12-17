@@ -8,7 +8,7 @@ Separe is an **agentic-first** headless CMS for websites of every kind, from a b
 
 **Agentic-first is the product rule and the process rule.**
 
-- Every feature has an agent path: MCP tools (with `title` and `annotations`), agent-readable descriptions, machine-readable errors with a `hint`, dry runs for risky writes, and permissions an admin can tune per agent. A feature that only works by clicking in the Studio is not done.
+- Every feature has an agent path: MCP tools (with `title` and `annotations`), agent-readable descriptions, machine-readable errors with a `hint`, dry runs for risky writes, and permissions an admin can tune per agent. A feature that only works by clicking in the Studio is not done, unless the agent boundaries put it in the Studio: credentials, people and roles, secrets, AI agent governance and irreversible deletes are a person's, some changes always wait for a person's approval, and `src/auth/agent-boundaries.ts` is the one table of them ([Permissions › Agent boundaries](docs/reference/permissions.md#agent-boundaries)).
 - The repository is built to be worked on by agents: this file, small modules, typed contracts, fast tests, docs that agents can read (`/llms.txt`, `docs/reference/`).
 
 ## Commands
@@ -93,7 +93,7 @@ The repositories, packages, plugins and agent surfaces around this one, and wher
 ## Definition of done
 
 - [ ] Behaviour covered by tests (including the permission-denied path for new routes and tools).
-- [ ] MCP: the capability is reachable by an agent (tool or resource), described for agents, annotated (`readOnlyHint`, `destructiveHint`, `idempotentHint`).
+- [ ] MCP: the capability is reachable by an agent (tool or resource), described for agents, annotated (`readOnlyHint`, `destructiveHint`, `idempotentHint`), unless the agent boundaries put it in the Studio. Every new write route and MCP tool has its tier in `src/auth/agent-boundaries.ts` (`test/agent-boundaries.test.ts` fails without one).
 - [ ] Docs: guide + reference updated; examples runnable against the seed; run `node scripts/docs-updated.mjs` before committing docs changes (it sets each page's `updated` front matter from git).
 - [ ] Agent skills: a change to MCP tools or the CLI updates the affected skill in `skills/` (`test/skills.test.ts` fails on unknown tools, commands, flags and broken docs links).
 - [ ] Demo: the feature shows in the Demo site with seed content (`src/cli/seed.ts`, `src/cli/seed/`), listed in [What the demo shows](docs/getting-started/demo/what-the-demo-shows.md) and checked by `test/demo-showcase.test.ts`; the Next.js example follows when the feature reaches the website.

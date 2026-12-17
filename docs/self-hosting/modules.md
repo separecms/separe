@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Modules
@@ -35,8 +35,8 @@ What it adds:
 - AI steps in automations (`ai.action`, `ai.saved_action`, `ai.classify`, `ai.extract`) and translating with AI;
 - the AI tools for agents:
   - the `ai` settings section, `test_ai`, `get_ai_usage`, `list_ai_calls` and `run_agent_action`;
-  - the instruction tools (`list_ai_instructions`, `upsert_ai_instruction`, `preview_ai_prompt`, …);
-  - the agent and run tools (`list_ai_agents`, `upsert_ai_agent`, `list_ai_runs`, …);
+  - the instruction tools (`list_ai_instructions`, `preview_ai_prompt`, `propose_instruction`, …);
+  - the agent and run tools (`list_ai_agents`, `list_ai_runs`, …);
   - the saved action tools (`list_ai_actions`, `upsert_ai_action`, `run_ai_action`, `delete_ai_action`);
   - for the instance, the `ai` settings section in scope `instance` (with the trace export) and `list_ai_models`;
 - plugins that need a language model (their manifest says `"llm": "required"`) are off with it.
@@ -64,7 +64,7 @@ It adds:
 - held calls and proposals of runs in Tasks (kinds `ai_call` and `ai_proposal`);
 - the kill switches (project, organization, server);
 - the `ai.agent` automation step (also on a schedule);
-- the tools `delete_ai_agent`, `set_ai_agents_paused`, `start_ai_run`, `cancel_ai_run`, `update_ai_run` and `revert_ai_run`, and custom agents in `upsert_ai_agent`.
+- the tools `set_ai_agents_paused`, `start_ai_run`, `cancel_ai_run`, `update_ai_run` and `revert_ai_run`, and custom agents in `list_ai_agents`.
 
 When off:
 
@@ -264,7 +264,7 @@ Its switch is not on the Modules tab:
 
 - **Studio:** **Magic link** in **Server admin › Sign-in methods**. Turning it off asks first.
 - **HTTP:** `PATCH /v1/instance/sign-in-methods`.
-- **MCP:** `update_settings` with `scope: "instance"` and `section: "signin"`.
+- **Agents:** Studio only (`403 studio_only`).
 - **On the server:**
 
   ```bash
@@ -343,8 +343,7 @@ It adds:
 - the assistant in a direct message (or a shared space, when the connection allows it), with the person's own access;
 - cards for Needs you items, held calls and proposed changes, decided in a direct message;
 - the notification channel kind `chat` (a project's [notification channels](../guides/notification-channels.md) post as the chat app);
-- the routes `/v1/projects/:projectId/chat-connections`, `/p/:projectId/v1/chat/:id/events` and `POST /v1/auth/chat-link-codes`;
-- the MCP tools `upsert_chat_connection` and `test_chat_connection`.
+- the routes `/v1/projects/:projectId/chat-connections`, `/p/:projectId/v1/chat/:id/events` and `POST /v1/auth/chat-link-codes`. Their changes are Studio only for agents ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 It is off by default because it sends project content to an outside service and answers requests from it.
 
@@ -393,7 +392,7 @@ Each row is one line: the icon, the name, a one-line summary, the badges that ma
 - It lists what stops with it: turning AI off also stops AI agents and the plugins that need a language model.
 - **Turn off** turns it off. **Cancel** or Escape leaves it on. Turning on asks nothing.
 
-Agents are not asked: `update_settings` and the API change the switch at once. Tell the person what `offSummary` says before you turn something off.
+An agent's switch always waits for a person: `update_settings` and the routes hold the change in Tasks (or the organization's or the server's **Approvals**) until a person approves it ([Agent boundaries](../reference/permissions.md#agent-boundaries)). Tell the person what `offSummary` says when you ask to turn something off.
 
 The magic link and the reachability probe are not rows of the Modules tab. Their switches are on their own pages: **Server admin › Sign-in methods** and **Server admin › Site address** (**Check from outside › Be a probe for other servers**). A line under the list links there.
 
@@ -419,7 +418,7 @@ It works on the database, so it needs no Studio and no sign-in. A running server
 docker compose exec separe separe-server instance off firewall
 ```
 
-Agents read the modules with `get_instance_status { part: "modules" }` (instance admins; `get_project_context` for one project) and change them with the `modules` section of `update_settings`:
+Agents read the modules with `get_instance_status { part: "modules" }` (instance admins; `get_project_context` for one project) and ask for a change with the `modules` section of `update_settings`. The call waits for a person's approval in **Server admin › Approvals**:
 
 ```json
 {
@@ -465,7 +464,7 @@ An organization's projects use every module the server turns on. An organization
 
 - in the Studio, under **Organization settings › Modules & plugins**;
 - with `PATCH /v1/organizations/:oid/modules` (`PATCH /v1/organizations/:oid` refuses `settings.modules` with a hint to this route);
-- with MCP `update_settings` (`scope: "organization"`, section `modules`).
+- with MCP `update_settings` (`scope: "organization"`, section `modules`), which waits for a person's approval.
 
 ```bash
 curl -X PATCH "$SEPARE_URL/v1/organizations/org_default/modules" \
@@ -494,7 +493,7 @@ content-type: application/json
 - A project cannot turn on a module that the instance or its organization keeps off. The Studio shows those greyed, and says which level decided.
 - The answer is `{ modules: [...], stored: { … } }`, like the organization's. It is recorded as `project.modules`.
 - `PATCH /v1/projects/:pid` refuses `settings.modules` with a hint to this route.
-- Agents use `update_settings` with `section: "modules"` and the same map.
+- Agents use `update_settings` with `section: "modules"` and the same map. The change waits for a person's approval in Tasks.
 
 ## Which modules are on
 
@@ -556,6 +555,7 @@ Plugins have the same switch, with the same shape at every level:
   - Studio: **Settings › Modules & plugins**.
   - HTTP: `PATCH /v1/projects/:pid/plugins` with `{ "plugins": { "<name>": true | false | null } }`.
   - MCP: `update_settings` with section `plugins`.
+  - An agent's switch at any level waits for a person's approval.
   - Turning off a plugin whose types the schema uses answers `409 plugin_types_in_use`. `"force": true` turns it off anyway, and `"dryRun": true` checks first.
 
 What differs from modules:

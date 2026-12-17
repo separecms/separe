@@ -41,7 +41,7 @@ const GROUPS: [RegExp, string | ((m: Method) => string)][] = [
   [/^\/datasets\/[^/]+\/(templates\b|types\/[^/]+\/default-template$)/, (m) => (m === 'GET' ? 'content.read' : 'content.write')],
   [/^\/datasets\b/, (m) => (m === 'GET' ? 'content.read' : 'admin.datasets')], // the list and a dataset's detail are reads
   [/^\/firewall\b/, 'admin.firewall'],
-  [/^\/ai\/agents\b/, (m) => (m === 'GET' ? 'content.read' : 'admin.agents')], // TES-551: the project's AI agents (upsert_ai_agent)
+  [/^\/ai\/agents\b/, (m) => (m === 'GET' ? 'content.read' : 'admin.agents')], // TES-551: the project's AI agents (TES-856: their changes are Studio only)
   [/^\/ai\/actions\b/, (m) => (m === 'GET' ? 'content.read' : 'content.write')], // TES-551: saved AI actions (like their MCP tools)
   [/^\/ai\b/, 'ai'], // 0.37 (TES-372): AI settings, usage and the AI log
   [/^\/agent\/action\b/, 'content.write'], // AI actions write drafts
@@ -269,7 +269,7 @@ export function limitError(limit: ApiLimit | undefined, p: { method: string; pat
   const hint = limit.surface === 'assistant'
     ? (toolset ? `Load the toolset first, then call it again: load_tools { names: ["${toolset}"] } (it loads when the person may use its tools; otherwise tell them to make the change in the Studio). Reads need no toolset.`
       : 'No toolset this person may load writes there: tell them to make the change in the Studio. Reads need no toolset.')
-    : `A project admin adds ${toolset ? `the toolset "${toolset}"` : 'a toolset with tools of that group'} to this agent: Settings › AI › Agents, or upsert_ai_agent { tools: { toolsets } }. Reads need no toolset.`
+    : `A project admin adds ${toolset ? `the toolset "${toolset}"` : 'a toolset with tools of that group'} to this agent in the Studio: Settings › AI › Agents. Reads need no toolset.`
   return new SepareError(403, 'route_not_in_toolsets', `${route} writes in the policy group "${outside}", and no tool of the toolsets of this ${limit.surface === 'assistant' ? 'conversation' : 'agent'} writes there`, {
     details: { route, group: outside, groups: [...groups].sort(), ...(toolset ? { toolset } : {}) }, hint })
 }
@@ -393,12 +393,12 @@ export const ROUTE_SHAPES: Record<string, { about?: string; body?: string; query
   'GET /v1/projects/:pid/members': { about: 'The members: id, email, name and names (the parts, when set), role, roleId, roleName, roleSource, twoFactor, joinedAt; with the profiles module on profilePublic (the profile is public on the websites). Same as list_members.', query: 'role (built-in, project or organization role), profile (public | private; profiles module on), page, pageSize, sort (name | email | role | joined | profile), order' },
   'GET /v1/projects/:pid/members/:uid': { about: 'One member: the account (names: the name in parts or null), role, status, two-factor, joined, last sign-in, the role in the project\'s organization, and profilePublic with the profiles module on. :uid may be me.' },
   'GET /v1/projects/:pid/members/export': { about: 'The members as a file (CSV or JSON) with the name parts and the profile fields the caller may see. Personal data: hand it only to the person who asked.', query: 'format (csv | json), ids (comma separated), role, profile (public | private)' },
-  'POST /v1/instance/invitations': { about: 'Invite people to the instance without a project (add them to a project with set_user_role or invite_members). emails (up to 100) invites several; dryRun: true first: each address gets a status (invite, member: it has an account, invited, invalid, disabled, rate_limited with retryAfter). Instance admin invitations are for people (step-up). The invite link is never shown to agents.', body: '{ email } or { emails: [addresses], dryRun?: true }' },
+  'POST /v1/instance/invitations': { about: 'Invite people to the instance without a project (a person adds them to a project in the Studio). emails (up to 100) invites several; dryRun: true first: each address gets a status (invite, member: it has an account, invited, invalid, disabled, rate_limited with retryAfter). Instance admin invitations are for people (step-up). The invite link is never shown to agents.', body: '{ email } or { emails: [addresses], dryRun?: true }' },
   'PATCH /v1/instance/users': { about: 'One change for several accounts: status active or disabled (disabling signs them out), or role instance-admin or user. All or nothing; dryRun: true first: each account gets an action (change, unchanged) with from and to, and the problems that would block it (404 not_found, your own account, the last active instance admin). Instance admin rights are changed by people (403 human_required).', body: '{ userIds: ["usr_…"] (at most 500), status?: "active" | "disabled", role?: "instance-admin" | "user", dryRun?: true }' },
   // TES-835: two-factor authentication required by policy (the policy itself: get_settings / update_settings section twoFactor).
   'GET /v1/auth/two-factor': { about: 'What the two-factor policies ask of the person you act for: { required, enabled, state (not_required | on | grace | overdue), deadline, daysLeft, sources [{ level, id, name, roles, graceDays, deadline }], snoozedUntil, prompt }.' },
   'GET /v1/projects/:pid/two-factor': { about: 'The project\'s two-factor policy, counts { people, twoFactorOn, twoFactorOff, covered, coveredOff, overdue } and the people without 2FA. Change it with update_settings { section: "twoFactor" } (dryRun first); remind people with call_api POST …/two-factor/reminders { userIds?, dryRun: true first }. /v1/organizations/<id>/two-factor and /v1/instance/two-factor are the same at those levels.' },
-  'DELETE /v1/instance/users/:id/sessions/:sid': { about: 'Sign a user out of one session (a session id from list_user_sign_ins); their other sessions stay signed in.' },
+  'DELETE /v1/instance/users/:id/sessions/:sid': { about: 'Sign a user out of one session (a session id from Server admin › Users); their other sessions stay signed in.' },
   'PUT /v1/instance/site-address': { about: 'Move the server to a new address. ALWAYS dryRun: true first and tell the person what it affects (everyone signs in again, OAuth agents reconnect, the MCP URL changes, CORS, webhooks, stored media URLs) and what the checks say (DNS, a token round-trip on port 80: cause and hint). The real call checks again, gets the certificate (up to 90 s), switches, and the old address redirects for graceDays. Errors: 422 site_address_unreachable, 502 site_address_certificate_failed, 409 site_address_locked.', body: '{ url: domain | origin | IP address, dryRun?, graceDays?: 0-365 (default 30), skipChecks? (a proxy that cannot pass /.well-known/separe-check/), skipCertificate? (TLS ends at your proxy) }', example: { url: 'cms.example.com', dryRun: true } },
   'POST /v1/instance/site-address/check-outside': { about: 'Only when the person asks: the reachability probe on the internet fetches a check token from http://<host>/.well-known/separe-check/ over IPv4 and IPv6 (it learns the host name). Finds cloud firewalls, stray AAAA records, another server. results: one row per family with ok, status, error and hint. Errors: 409 reach_probe_off, 422 reach_probe_local, 429 reach_probe_rate_limited, 502 reach_probe_unavailable.', body: '{ url?: the address to check (default: the current site address) }' },
   'PUT /v1/instance/site-address/reach-probe': { about: 'Choose the probe of Check from outside. Tell the person which probe it is first. 422 invalid_reach_probe.', body: '{ url: "default" | "" or "off" (Check from outside off) | an https probe URL }' },
@@ -458,8 +458,6 @@ export const STREAM_ROUTES: Record<string, string> = {
   'GET /v1/organizations/:oid/activity/live': 'list_activity { scope: "organization" } reads the newest events; call_api GET /v1/organizations/<organization>/activity is the same list',
   'GET /v1/instance/activity/live': 'list_activity { scope: "instance" } reads the newest events; call_api GET /v1/instance/activity is the same list',
   'GET /v1/projects/:pid/analytics/live': 'get_analytics_overview reads the recent traffic; call_api GET /v1/projects/<project>/analytics/requests lists the newest requests',
-  'GET /v1/instance/security/sign-ins/live': 'list_sign_ins reads the newest sign-in events (from: the time of your last read for what is new); call_api GET /v1/instance/security/sign-ins is the same list',
-  'GET /v1/instance/firewall/traffic/live': 'list_traffic reads the newest security traffic (from: the time of your last read for what is new); call_api GET /v1/instance/firewall/traffic is the same list',
   'GET /v1/instance/analytics/live': 'call_api GET /v1/instance/analytics/overview reads the recent traffic, GET /v1/instance/analytics/requests the newest requests',
   'GET /v1/projects/:pid/inbox/events': 'list_inbox { counts: true } reads the Inbox counts now, list_inbox a tab; read them again when you need to know what changed',
   'GET /v1/projects/:pid/ai/runs/:id/events': 'list_ai_runs { id } reads the run with its steps; read it again until its status is final',
@@ -520,7 +518,7 @@ function fullCatalog(app: App, projectId: string, o: CatalogOptions): RouteInfo[
 }
 
 /** TES-712: the registered route (`METHOD pattern`) of a concrete path, the most literal one when several match; null for none (plugin routes). */
-function routeKeyOf(app: App, method: string, path: string): string | null {
+export function routeKeyOf(app: App, method: string, path: string): string | null {
   let best: string | null = null
   let score = -1
   for (const r of routeTable(app)) {

@@ -319,7 +319,7 @@ test('erase a project\'s analytics: dry run, typed confirmation, audit, other pr
   assert.equal(entry.details.total, r.json.total)
 })
 
-test('MCP: alert and settings tools are annotated and admin-gated; the erase (call_api) is confirmed', async () => {
+test('MCP: alert and settings tools are annotated and admin-gated; the erase (call_api) is Studio only', async () => {
   const list = async (token: string) => (await call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json.result.tools as any[]
   const admin = await list(tokens.admin)
   const byName = (n: string) => admin.find((t) => t.name === n)
@@ -339,18 +339,18 @@ test('MCP: alert and settings tools are annotated and admin-gated; the erase (ca
   const alerts = await mcp(tokens.analyst, 'list_analytics_alerts', { range: '24h' })
   assert.equal(alerts.isError, false)
   assert.deepEqual(alerts.structuredContent.rules.map((r: any) => r.id), ['mcp-5xx'])
-  // Erase (TES-712: call_api DELETE …/analytics): refused without confirm, a dry run counts, confirm erases.
+  // Erase (call_api DELETE …/analytics) is Studio only (TES-856): every agent call, the dry run too, gets studio_only
+  // with the Studio address and erases nothing; a person erases in the Studio (the test above).
   const erase = (token: string, more: Record<string, unknown>) => mcp(token, 'call_api', { method: 'DELETE', path: `/v1/projects/${pid}/analytics`, ...more })
   inject(pid, [{ status: 200, ms: 5, n: 4 }])
-  const refused = await erase(tokens.admin, { query: { confirm: pid } })
-  assert.equal(refused.isError, true)
-  assert.match(JSON.stringify(refused), /confirmation_required/)
-  const dry = await erase(tokens.admin, { dryRun: true })
-  assert.equal(dry.isError, false, JSON.stringify(dry))
-  assert.ok(dry.structuredContent.total >= 1)
-  const done = await erase(tokens.admin, { query: { confirm: pid }, confirm: true })
-  assert.equal(done.isError, false, JSON.stringify(done))
-  assert.equal(done.structuredContent.erased, true)
+  const rowsBefore = analytics(app).store().sizes(pid).rows
+  for (const more of [{ query: { confirm: pid } }, { dryRun: true }, { query: { confirm: pid }, confirm: true }]) {
+    const refused = await erase(tokens.admin, more)
+    assert.equal(refused.isError, true, JSON.stringify(refused))
+    assert.equal(refused.structuredContent.error.code, 'studio_only', JSON.stringify(refused))
+    assert.match(refused.structuredContent.error.details.url, new RegExp(`/admin/p/${pid}/production/analytics/settings$`))
+  }
+  assert.deepEqual(analytics(app).store().sizes(pid).rows, rowsBefore, 'nothing erased')
   const denied = await erase(tokens.analyst, { query: { confirm: pid }, confirm: true })
   assert.equal(denied.isError, true)
 })

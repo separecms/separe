@@ -5,8 +5,8 @@ import { effectiveActivity } from '../activity/settings.ts' // TES-485
 import { loggingLimits } from '../activity/limits.ts' // TES-485
 import { createHash } from 'node:crypto'
 import type { App } from '../server/context.ts'
-import type { Access } from '../auth/permissions.ts'
-import { can, expand, readsAnything, UNRESTRICTED } from '../auth/permissions.ts'
+import type { Access, Principal } from '../auth/permissions.ts'
+import { can, expand, instancePermissions, readsAnything, UNRESTRICTED } from '../auth/permissions.ts'
 import { SepareError, forbidden, clientError, isSqliteBusy } from '../lib/errors.ts'
 import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
 import { assertWritable } from '../content/archive.ts' // WS-O3 (O3-09)
@@ -33,7 +33,7 @@ import { providers, globalProviders, toolCallObservers, checkRequiredArgs, check
 export type { Tool, ToolContext, ToolProvider } from './registry.ts'
 export { registerToolProvider, toolHelpers } from './registry.ts'
 import type { McpCredential } from './credential.ts'
-import { credentialFromRef, fromToken } from './credential.ts'
+import { credentialFromRef, fromToken, mcpCredential } from './credential.ts'
 import { decide, describePolicy } from './policy.ts'
 import { CORE, coreToolsFor, inToolsets, moduleOf, offModuleOf, parseToolsets, projectDigest, projectTools as tools, normalizeTool, policyTool, listingFacts, AGENT_CORE_EXTRA } from './toolsets.ts' // TES-644
 export { CORE_TOOLS, CORE_LIST_BUDGET, CORE_TOOL_MAX, AGENT_CORE_EXTRA, PAGE_CORE_TOOLS, coreToolsFor, moduleOf, parseToolsets, inToolsets } from './toolsets.ts'
@@ -43,7 +43,8 @@ import type { ApprovalRequest } from '../agent/credentials.ts'
 import { approvalDeciders, approvalHome, approvalsUrl, homeLabel } from '../agent/approvals.ts' // TES-694
 import { notifyAgentCallWaiting } from '../email/notices.ts' // TES-694
 import { redact, redactText } from '../lib/redact.ts'
-import { runInCallScope, type CallScope } from '../activity/scope.ts' // 0.34 (TES-365): one activity event per tool call
+import { toolBoundary, toolIds, studioOnly } from '../auth/agent-boundaries.ts' // TES-856
+import { runInCallScope, callScope, type CallScope } from '../activity/scope.ts' // 0.34 (TES-365): one activity event per tool call
 import { recordCallWrites } from '../activity/content.ts'
 import { currentRequest } from '../identity/request.ts'
 import { countApiRequest, apiRequestsThisMonth } from '../organizations/usage.ts' // 0.18 (WS-O1)
@@ -195,9 +196,13 @@ export const callFacts = (t: Tool, args: Record<string, unknown>) => policyTool(
  * TES-711: the error a tool's `check` refuses one call with (an agent's call_api outside its toolsets), or null. The
  * agent runtime asks before it decides the call, so a refused call is never held for a person.
  */
-export function callRefusal(t: Tool, args: unknown): SepareError | null {
+export function callRefusal(t: Tool, args: unknown, app?: App, projectId?: string | null): SepareError | null {
+  const a = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
+  // TES-856: a Studio-only call of the agent boundaries is refused outright (never held for a person who cannot let it through).
+  const b = toolBoundary(t.name, a, app)
+  if (b.tier === 'studio' && app) return studioOnly(app, b.area!, toolIds(t.name, a, projectId ?? null, null), { read: policyTool(t, a).readOnly })
   if (!t.check) return null
-  try { t.check(args && typeof args === 'object' && !Array.isArray(args) ? args : {}); return null } catch (e) {
+  try { t.check(a); return null } catch (e) {
     return e instanceof SepareError ? e : new SepareError(400, 'invalid_arguments', (e as Error)?.message ?? String(e), { hint: `Check the arguments against ${t.name}'s inputSchema` })
   }
 }
@@ -273,7 +278,7 @@ function allowedTools(app: App, project: Project, access: Access, cred: McpCrede
     if (cred.agent && !agentOffers(cred, t, new Set([...core, ...AGENT_CORE_EXTRA]))) continue // TES-551 (M3): a token linked to an agent lists the agent's tools only
     const d = decide(cred.policy, listingFacts(t))
     if (!d.ok) continue
-    const description = d.approval ? `${t.description}${APPROVAL_NOTE}` : t.description
+    const description = d.approval || toolBoundary(t.name).tier === 'approval' ? `${t.description}${APPROVAL_NOTE}` : t.description
     out.push({ name: t.name, title: t.title, description, inputSchema: t.inputSchema, annotations: t.annotations })
   }
   return out
@@ -458,7 +463,7 @@ async function runByName(app: App, cred: McpCredential, args: Record<string, any
     if ('outcome' in r) return r.outcome.unknownTool ? notFound : r.outcome
     const t = 'global' in r ? r.global : r.tool
     if (!('global' in r) && !mayUse(r.access, t)) return { error: forbidden(t.perm ?? 'content:read').toJSON().error as ToolOutcome['error'] }
-    const approval = decide(cred.policy, listingFacts(t)).approval
+    const approval = decide(cred.policy, listingFacts(t)).approval || toolBoundary(t.name).tier === 'approval'
     const confirm = t.confirm ? 'always' : 'confirmFor' in t && t.confirmFor ? 'for some arguments' : 'never'
     return { result: { name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations, toolset: toolsetOf(t).name,
       dryRun: supportsDryRun(t), confirm, requiresApproval: approval,
@@ -554,7 +559,7 @@ function categoryOfGroup(group: string | undefined): 'content' | 'media' | 'sche
 }
 
 /** WS-O3 (O3-09): tools that work on read-only (archived, suspended) projects: the HTTP guard, lifecycle, and taking work or access away. */
-const WRITABLE_WHILE_LOCKED = new Set(['call_api', 'set_project_archived', 'revoke_token', 'cancel_automation_run', 'decide_task', 'test_automation'])
+const WRITABLE_WHILE_LOCKED = new Set(['call_api', 'set_project_archived', 'cancel_automation_run', 'decide_task', 'test_automation'])
 /**
  * TES-517: calls that stay usable on a read-only project: the tools above, turning an automation off, and a scoped
  * tool acting outside the project (scope "instance" or "organization": the route of that scope decides).
@@ -578,7 +583,9 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
   // 0.34 (TES-365): a write tool call is one activity event; its content writes are collected in the call scope.
   const readOnly = tool.annotations.readOnlyHint === true
   const scope: CallScope = { tool: tool.name, client: cred.client ?? currentRequest().meta?.().client ?? null, credential: { kind: cred.kind, id: cred.id, label: cred.label }, writes: [], events: 0, closed: false,
-    args: readOnly ? undefined : activityArgs(tool.group, maskSensitive(args, tool.sensitiveArgs)) }
+    args: readOnly ? undefined : activityArgs(tool.group, maskSensitive(args, tool.sensitiveArgs)),
+    // TES-856: a call a person approved (and the calls it makes: call_tool, in-process routes) passes the approval tier.
+    ...(opts.approvalId || callScope()?.approved ? { approved: true } : {}) }
   try {
     const result = await runInCallScope(scope, () => (async () => {
       // 1. permission (project tools) or instance rights (global tools check their own principal)
@@ -593,7 +600,7 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
       // TES-551 (M3, security review 3): a read that reaches outside Separe (egress, open-world) is judged as a write, so
       // a "writes" entry or its group in requireApproval holds it, as the agent runtime does (src/ai/autonomy.ts).
       const pf = policyTool(tool, args)
-      const d = decide(cred.policy, pf.readOnly && (tool.egress || tool.annotations.openWorldHint === true) ? { ...pf, readOnly: false } : pf)
+      const d = { ...decide(cred.policy, pf.readOnly && (tool.egress || tool.annotations.openWorldHint === true) ? { ...pf, readOnly: false } : pf) }
       // TES-348: required arguments (and their basic types) before confirmation, approval or the tool itself
       checkRequiredArgs(tool, args)
       // A dry run skips the confirmation and the approval below, so it must be one: a tool without a dryRun argument
@@ -608,6 +615,14 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
       checkUnknownArgs(tool, args)
       // TES-711: a call the tool refuses outright (an agent's call_api outside its toolsets) is never queued for approval.
       if ('check' in tool) tool.check?.(args)
+      // TES-856: the agent boundaries (src/auth/agent-boundaries.ts). A Studio-only call is refused before anything else
+      // decides it; an approval-tier call waits for a person whatever the policy says (its dry run does not).
+      const boundary = toolBoundary(tool.name, args, app)
+      if (boundary.tier === 'studio') throw studioOnly(app, boundary.area!, toolIds(tool.name, args, project?.id ?? null, cred.organizationId), { read: pf.readOnly })
+      if (boundary.tier === 'approval' && !scope.approved) {
+        d.approval = true
+        if (args.dryRun !== true) assertMayHold(app, cred, project, access, tool, args)
+      }
       // 3. confirmation: a tool that declares confirm (destructive, or hard to take back like set_schema_owner; TES-747:
       // the message no longer calls every such tool destructive, its annotations say what it does)
       if (needsConfirmation(tool, args) && args.dryRun !== true && args.confirm !== true) {
@@ -722,6 +737,22 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
 }
 
 /**
+ * TES-856: an agent's HTTP call of an approval-tier route (src/auth/agent-boundaries.ts) waits for a person like the
+ * same call over MCP: it is held as call_api of the caller's credential (in the project's Tasks, or the organization's
+ * or the server's Approvals), and runs as that credential once approved. Null: the credential has no MCP form.
+ */
+export async function holdApiCall(app: App, principal: Principal, call: { method: string; path: string; query?: Record<string, string>; body?: unknown }): Promise<ToolOutcome | null> {
+  const cred = mcpCredential(app, principal)
+  if (!cred) return null
+  const pid = /^\/(?:v1\/projects|p)\/([^/]+)/.exec(call.path)?.[1]
+  return runTool(app, cred, 'call_api', {
+    method: call.method, path: call.path, ...(call.query && Object.keys(call.query).length ? { query: call.query } : {}), ...(call.body !== undefined ? { body: call.body } : {}),
+    ...(pid ? { project: decodeURIComponent(pid) } : {}),
+    confirm: true, // the request itself is the caller's explicit call: a DELETE waits for the person, not for a confirm
+  })
+}
+
+/**
  * WS-O: run a request a person approved. The call runs as the agent credential (re-checked now: a revoked or narrowed
  * credential fails), skipping only the approval step; the approver must hold the tool's permission themselves.
  */
@@ -777,6 +808,29 @@ export function toolPermission(app: App, approval: ApprovalRequest): { perm: str
   }
   return { perm: t.perm ?? 'content:read', group: t.group }
 }
+/**
+ * TES-856: an approval-tier call waits only when its caller could run it once a person approves: a credential without
+ * the permission the call needs (the route group's, or the instance or organization admin it acts as) is refused now,
+ * as the route would refuse it, and never fills a person's queue with a call that cannot run.
+ */
+function assertMayHold(app: App, cred: McpCredential, project: Project | null, access: Access | null, tool: Tool | GlobalTool, args: Record<string, any>) {
+  let perm = tool.perm ?? 'content:read'
+  const pf = 'policyFor' in tool && tool.policyFor ? tool.policyFor(args) : null
+  if (pf) perm = pf.readOnly ? 'content:read' : PERM_OF_GROUP(pf.group)
+  // A scoped tool (update_settings, update_plugin_settings) acts at the level its scope names.
+  const named = typeof args.organizationId === 'string' ? args.organizationId : typeof args.organization === 'string' ? args.organization : project?.organizationId ?? cred.organizationId
+  const outside = tool.heldOutside?.(args) ?? (args.scope === 'instance' ? { scope: 'instance' as const } : args.scope === 'organization' && named ? { scope: 'organization' as const, organizationId: named } : null)
+  if (outside?.scope === 'instance') {
+    const p = cred.instancePrincipal()
+    if (!p || !instancePermissions(p).has('instance:admin')) throw forbidden('instance:admin')
+  } else if (outside?.scope === 'organization') {
+    const p = cred.organizationPrincipal()
+    const admin = !!p && (p.kind === 'organization' ? p.token.organizationId === outside.organizationId && p.token.role === 'administrator'
+      : 'user' in p && !!p.user && (p.user.isInstanceAdmin || app.identity.orgs.role(outside.organizationId, p.user.id) === 'administrator'))
+    if (!admin) throw forbidden('organization administrator')
+  } else if (access && !can(access, perm as never)) throw forbidden(perm)
+}
+
 /** The permission a person needs to do what a policy group's writes do. */
 function PERM_OF_GROUP(group: string): string {
   const exact: Record<string, string> = { 'content.read': 'content:read', 'content.write': 'content:write', 'content.publish': 'content:publish', media: 'assets:write', 'media.files': 'files:manage', schema: 'schema:write',

@@ -161,7 +161,7 @@ test('organization administrators see the connections that reach their organizat
   assert.equal(credentialFromRef(app, { kind: 'personal', id: t.token.id }, PB)!.access(PB), null)
 })
 
-test('an organization can turn off personal agent access; only a person turns it back on', async () => {
+test('an organization can turn off personal agent access; only a person turns it off and on (organization settings are Studio only)', async () => {
   const t = await pat(free.opts, {})
   assert.ok((await tool(t.secret, 'query', { project: PB, query: 'count(*)' })).ok)
   const off = await call('PATCH', `/v1/organizations/${B}`, { ...bAdmin.opts, body: { settings: { personalAgentAccess: false } } })
@@ -174,24 +174,30 @@ test('an organization can turn off personal agent access; only a person turns it
   // Project tokens keep working.
   const pt = (await call('POST', `/v1/projects/${PB}/tokens`, { ...bAdmin.opts, body: { label: 'ci', permissions: ['content:read'] } })).json.secret
   assert.equal((await call('GET', `/p/${PB}/v1/data/query/production?query=count(*)`, { token: pt })).status, 200)
-  // An organization token (an agent) may not turn it back on.
+  // An organization token (an agent) may not turn it back on: TES-856, the organization's settings are Studio only.
   const ot = (await call('POST', `/v1/organizations/${B}/tokens`, { ...bAdmin.opts, body: { label: 'ops', role: 'administrator', currentPassword: PW } })).json.secret as string
   const agentOn = await orgApi(ot, 'PATCH', `/v1/organizations/${B}`, { body: { settings: { personalAgentAccess: true } }, confirm: true })
-  assert.equal(agentOn.data.error.code, 'human_required')
+  assert.equal(agentOn.data.error.code, 'studio_only', JSON.stringify(agentOn.raw))
+  assert.match(agentOn.data.error.details.url, new RegExp(`/admin/organizations/${B}/settings/general$`))
+  assert.equal((await tool(t.secret, 'query', { project: PB, query: 'count(*)' })).data.error.code, 'personal_agent_access_disabled', 'still off')
   // The connections list says why they are off.
   const list = await call('GET', `/v1/organizations/${B}/agent-connections`, bAdmin.opts)
   assert.equal(list.json.personalAgentAccess, false)
   assert.equal(list.json.connections.find((c: any) => c.id === t.token.id).status, 'disabled')
   assert.equal((await call('PATCH', `/v1/organizations/${B}`, { ...bAdmin.opts, body: { settings: { personalAgentAccess: true } } })).status, 200)
   assert.ok((await tool(t.secret, 'query', { project: PB, query: 'count(*)' })).ok)
-  // An agent can turn it off through call_api (with confirm).
-  assert.equal((await orgApi(ot, 'PATCH', `/v1/organizations/${B}`, { body: { settings: { personalAgentAccess: false } } })).data.error.code, 'confirmation_required')
-  assert.ok((await orgApi(ot, 'PATCH', `/v1/organizations/${B}`, { body: { settings: { personalAgentAccess: false } }, confirm: true })).ok)
+  // An agent cannot turn it off either (call_api, with or without confirm); a person does it in the Studio.
+  for (const more of [{}, { confirm: true }]) {
+    const agentOff = await orgApi(ot, 'PATCH', `/v1/organizations/${B}`, { body: { settings: { personalAgentAccess: false } }, ...more })
+    assert.equal(agentOff.data.error.code, 'studio_only', JSON.stringify(agentOff.raw))
+  }
+  assert.ok((await tool(t.secret, 'query', { project: PB, query: 'count(*)' })).ok, 'still on')
+  assert.equal((await call('PATCH', `/v1/organizations/${B}`, { ...bAdmin.opts, body: { settings: { personalAgentAccess: false } } })).status, 200)
   assert.equal((await tool(t.secret, 'query', { project: PB, query: 'count(*)' })).data.error.code, 'personal_agent_access_disabled')
   assert.equal((await call('PATCH', `/v1/organizations/${B}`, { ...bAdmin.opts, body: { settings: { personalAgentAccess: true } } })).status, 200)
 })
 
-test('MCP call_api: list and revoke agent connections, within the organization', async () => {
+test('MCP call_api: list agent connections within the organization; revoking one is a person\'s, in the Studio', async () => {
   const t = await pat(free.opts, { label: 'via mcp' })
   const ot = (await call('POST', `/v1/organizations/${B}/tokens`, { ...bAdmin.opts, body: { label: 'ops2', role: 'administrator', currentPassword: PW } })).json.secret as string
   const list = await orgApi(ot, 'GET', `/v1/organizations/${B}/agent-connections`)
@@ -204,12 +210,20 @@ test('MCP call_api: list and revoke agent connections, within the organization',
   // A developer token is not an administrator.
   const dev = (await call('POST', `/v1/organizations/${B}/tokens`, { ...bAdmin.opts, body: { label: 'dev', role: 'developer' } })).json.secret as string
   assert.equal((await orgApi(dev, 'GET', `/v1/organizations/${B}/agent-connections`)).data.error.code, 'forbidden')
-  // An administrator's own connection without admin may look but not revoke.
+  // An administrator's own connection without admin may look but not revoke (TES-856: no agent revokes; studio_only).
   const readOnly = await pat(aAdmin.opts, { permissions: ['content:read'], organizations: [{ id: A }] })
   assert.ok((await orgApi(readOnly.secret, 'GET', `/v1/organizations/${A}/agent-connections`)).ok)
-  assert.equal((await orgApi(readOnly.secret, 'DELETE', `/v1/organizations/${A}/agent-connections/${t.token.id}`, { confirm: true })).data.error.code, 'forbidden')
-  assert.equal((await orgApi(ot, 'DELETE', `/v1/organizations/${B}/agent-connections/${t.token.id}`)).data.error.code, 'confirmation_required')
-  assert.ok((await orgApi(ot, 'DELETE', `/v1/organizations/${B}/agent-connections/${t.token.id}`, { confirm: true })).ok)
+  assert.equal((await orgApi(readOnly.secret, 'DELETE', `/v1/organizations/${A}/agent-connections/${t.token.id}`, { confirm: true })).data.error.code, 'studio_only')
+  // The organization's administrator token is an agent too: refused with the Studio address, with or without confirm.
+  for (const more of [{}, { confirm: true }]) {
+    const r = await orgApi(ot, 'DELETE', `/v1/organizations/${B}/agent-connections/${t.token.id}`, more)
+    assert.equal(r.data.error.code, 'studio_only', JSON.stringify(r.raw))
+    assert.match(r.data.error.details.url, new RegExp(`/admin/organizations/${B}/settings/tokens$`))
+  }
+  assert.ok((await tool(t.secret, 'query', { project: PB, query: 'count(*)' })).ok, 'the connection still works')
+  // The organization's administrator revokes it in the Studio.
+  const revoked = await call('DELETE', `/v1/organizations/${B}/agent-connections/${t.token.id}`, bAdmin.opts)
+  assert.equal(revoked.status, 200, revoked.text)
   assert.equal((await tool(t.secret, 'query', { project: PB, query: 'count(*)' })).data.error.code, 'agent_access_revoked')
 })
 

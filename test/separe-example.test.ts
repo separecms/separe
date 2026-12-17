@@ -1,8 +1,8 @@
 // TES-780: `separe demo website`, the demo's website next to any server. The tar reader's safety (traversal, links, sizes,
 // broken archives), the copy's rules (pinned client, aliases, skipped files), the .env.local file (mode 600, no token
 // on standard output), the plan of --dry-run, the errors, and the whole command against a seeded demo over HTTP and
-// on this machine's data: the tokens it creates read, the forms token only creates, and a person who may not create
-// tokens gets a clear error. Also the one definition the seed and the Preview check share (sdk/cli/demo-website.ts).
+// on this machine's data: the tokens it creates read, the forms token only creates, and a credential over HTTP (an
+// agent, TES-856) is stopped with studio_only before anything is downloaded, created or written. Also the one definition the seed and the Preview check share (sdk/cli/demo-website.ts).
 import '../src/cli/local-server.ts' // the command's local mode runs the server in-process (sdk/cli/local-backend.ts)
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -198,6 +198,8 @@ const out: string[] = []
 const remote = (args: string[], token = admin, deps: Parameters<typeof exampleCli>[2] = {}) =>
   exampleCli([...args, '--url', URL_, '--project', pid, '--token', token], (l) => out.push(l), { fetch: viaHttp, cwd: tmp, localFallback: false, ...deps })
 const offline = ['--from', SITE, '--no-install']
+// Where the server is installed, the command runs as the instance admin and creates the tokens (TES-856: over HTTP it may not).
+const local = (args: string[], deps: Parameters<typeof exampleCli>[2] = {}) => exampleCli([...args, '--project', pid], (l) => out.push(l), { app, cwd: tmp, ...deps })
 const api = (token: string, path: string, init: RequestInit = {}) => http.request(`${URL_}${path}`, { ...init, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(init.headers ?? {}) } })
 const envOf = (dir: string) => Object.fromEntries([...readFileSync(join(dir, '.env.local'), 'utf8').matchAll(/^([A-Z_]+)=(.*)$/gm)].map((m) => [m[1], m[2]]))
 
@@ -215,10 +217,10 @@ test('--dry-run shows the plan and changes nothing', async () => {
   const dir = fresh()
   const before = tokenCount()
   out.length = 0
-  assert.equal(await remote([dir, '--from', SITE, '--dry-run']), 0, out.join('\n'))
+  assert.equal(await local([dir, '--from', SITE, '--dry-run']), 0, out.join('\n'))
   const text = out.join('\n')
   assert.match(text, /Plan \(dry run: nothing is downloaded, created or written\)/)
-  assert.match(text, new RegExp(`Server: +http://cms\\.test \\(Separe ${VERSION.replace(/\./g, '\\.')}\\), project "Demo site" \\(${pid}\\), dataset production`))
+  assert.match(text, new RegExp(`Server: +http://cms\\.test \\(Separe ${VERSION.replace(/\./g, '\\.')}, this machine's data directory\\), project "Demo site" \\(${pid}\\), dataset production`))
   assert.match(text, /create "Next\.js read token" \(content:read\) as SEPARE_READ_TOKEN/)
   assert.match(text, /create "Website forms \(write-only\)" \(content:create; creates contact, .*\) as SEPARE_FORMS_TOKEN/)
   assert.match(text, /CORS: +http:\/\/localhost:3000 is allowed/)
@@ -226,7 +228,7 @@ test('--dry-run shows the plan and changes nothing', async () => {
   assert.ok(!existsSync(dir), 'no folder')
   assert.equal(tokenCount(), before, 'no token')
   out.length = 0
-  assert.equal(await remote([dir, '--dry-run', '--json']), 0)
+  assert.equal(await local([dir, '--dry-run', '--json']), 0)
   const plan = JSON.parse(out.join('\n'))
   assert.equal(plan.dryRun, true)
   assert.deepEqual(plan.source, { kind: 'github', ref: `v${VERSION}`, url: archiveUrl(`v${VERSION}`) })
@@ -235,11 +237,11 @@ test('--dry-run shows the plan and changes nothing', async () => {
   assert.deepEqual(plan.tokens[2].types.write, DEMO_FORMS)
 })
 
-test('end to end over HTTP: the example, the pin, .env.local (600, no token printed); the tokens read and the forms token only creates', async () => {
+test('end to end where the server is installed: the example, the pin, .env.local (600, no token printed); the tokens read and the forms token only creates', async () => {
   const dir = fresh()
   const before = tokenCount()
   out.length = 0
-  assert.equal(await remote([dir, ...offline]), 0, out.join('\n'))
+  assert.equal(await local([dir, ...offline]), 0, out.join('\n'))
   assert.equal(tokenCount(), before + 3)
   assert.equal(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).dependencies.separe, VERSION)
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'tsconfig.json'), 'utf8')).compilerOptions.paths['separe-plugin-blocks-kit/*'], ['./plugins/blocks-kit/*'])
@@ -281,7 +283,7 @@ test('--json: standard output is one JSON document without secrets; install and 
   const dir = fresh()
   const calls: string[][] = []
   out.length = 0
-  assert.equal(await remote([dir, '--from', SITE, '--json'], admin, { run: async (args, cwd, o) => { calls.push([...args, cwd === dir ? 'in-dir' : cwd, String(o.stdoutToStderr)]); return 0 } }), 0, out.join('\n'))
+  assert.equal(await local([dir, '--from', SITE, '--json'], { run: async (args, cwd, o) => { calls.push([...args, cwd === dir ? 'in-dir' : cwd, String(o.stdoutToStderr)]); return 0 } }), 0, out.join('\n'))
   assert.deepEqual(calls, [['install', '--no-audit', '--no-fund', 'in-dir', 'true'], ['run', 'dev', 'in-dir', 'true']])
   const result = JSON.parse(out.join('\n'))
   assert.equal(result.dryRun, false)
@@ -292,30 +294,37 @@ test('--json: standard output is one JSON document without secrets; install and 
 
   out.length = 0
   const failing = fresh()
-  assert.equal(await remote([failing, '--from', SITE], admin, { run: async () => 1 }), 1)
+  assert.equal(await local([failing, '--from', SITE], { run: async () => 1 }), 1)
   assert.match(out.join('\n'), /✖ npm install failed \(exit code 1\)[\s\S]*Next: The example is in .* with its \.env\.local/)
   assert.ok(existsSync(join(failing, '.env.local')), 'the example stays for the person to fix')
 })
 
-test('denied: a credential that may not create tokens gets example_needs_admin, and nothing is created or written', async () => {
-  const dir = fresh()
-  const before = tokenCount()
+test('denied over HTTP: a token, an admin\'s too, never creates the website\'s tokens (studio_only); nothing is downloaded, created or written', async () => {
+  for (const token of [admin, editor]) {
+    for (const extra of [[], ['--dry-run']]) {
+      const dir = fresh()
+      const before = tokenCount()
+      out.length = 0
+      assert.equal(await remote([dir, ...offline, ...extra], token), 1)
+      const text = out.join('\n')
+      assert.match(flat(text), /✖ Creating the website's API tokens is Studio only: a token cannot create tokens/)
+      assert.match(flat(text), /missing: Next\.js read token, Live preview \(browser\), Website forms \(write-only\)/)
+      assert.match(flat(text), /Next: Run it where the server is installed: npx separe-server demo website/)
+      assert.ok(!existsSync(dir))
+      assert.equal(tokenCount(), before)
+    }
+  }
   out.length = 0
-  assert.equal(await remote([dir, ...offline], editor), 1)
-  const text = out.join('\n')
-  assert.match(flat(text), /✖ Creating the website's tokens needs a project admin; this credential is not one/)
-  assert.match(text, /Next: separe demo website --token <an admin token of the project>/)
-  assert.ok(!existsSync(dir))
-  assert.equal(tokenCount(), before)
-  out.length = 0
-  assert.equal(await remote([dir, ...offline, '--json'], editor), 1)
-  assert.equal(JSON.parse(out.join('\n')).error.code, 'example_needs_admin')
+  assert.equal(await remote([fresh(), ...offline, '--json'], admin), 1)
+  const e = JSON.parse(out.join('\n')).error
+  assert.equal(e.code, 'studio_only')
+  assert.deepEqual(e.details.missing, ['Next.js read token', 'Live preview (browser)', 'Website forms (write-only)'])
 })
 
 test('local: on this machine\'s data as the instance admin, and with --url of this same server when the credential is not an admin', async () => {
   const dir = fresh()
   out.length = 0
-  assert.equal(await exampleCli([dir, '--project', pid, ...offline], (l) => out.push(l), { app, cwd: tmp }), 0, out.join('\n'))
+  assert.equal(await local([dir, ...offline]), 0, out.join('\n'))
   assert.equal(envOf(dir).SEPARE_URL, URL_)
   assert.match(envOf(dir).SEPARE_READ_TOKEN, /^tsk_/)
   const fallback = fresh()
@@ -335,10 +344,10 @@ test('errors: not the demo, a folder that is not empty, bad flags, a download th
   const full = fresh()
   mkdirSync(full, { recursive: true }); writeFileSync(join(full, 'notes.txt'), 'mine')
   out.length = 0
-  assert.equal(await remote([full, ...offline]), 1)
+  assert.equal(await local([full, ...offline]), 1)
   assert.match(out.join('\n'), /✖ .* is not empty[\s\S]*Next: .*--force/)
   out.length = 0
-  assert.equal(await remote([full, ...offline, '--force']), 0, out.join('\n'))
+  assert.equal(await local([full, ...offline, '--force']), 0, out.join('\n'))
   assert.equal(readFileSync(join(full, 'notes.txt'), 'utf8'), 'mine')
 
   out.length = 0
@@ -360,12 +369,12 @@ test('errors: not the demo, a folder that is not empty, bad flags, a download th
   const github = (u: string, i?: RequestInit) => (u.startsWith(URL_) ? viaHttp(u, i) : Promise.resolve(u === archiveUrl('v9.9.9') ? new Response(archive) : new Response('Not Found', { status: 404 })))
   const missing = fresh()
   out.length = 0
-  assert.equal(await remote([missing, '--ref', 'v0.0.1', '--no-install'], admin, { fetch: github }), 1)
+  assert.equal(await local([missing, '--ref', 'v0.0.1', '--no-install'], { fetch: github }), 1)
   assert.match(out.join('\n'), /✖ Cannot download the example of v0\.0\.1: HTTP 404[\s\S]*Next: separecms\/separe has no tag v0\.0\.1/)
   assert.ok(!existsSync(missing), 'a failed download leaves no folder')
   const got = fresh()
   out.length = 0
-  assert.equal(await remote([got, '--ref', 'v9.9.9', '--no-install'], admin, { fetch: github }), 0, out.join('\n'))
+  assert.equal(await local([got, '--ref', 'v9.9.9', '--no-install'], { fetch: github }), 0, out.join('\n'))
   assert.deepEqual(readdirSync(got).sort(), ['.env.local', 'package.json', 'plugins', 'tsconfig.json'])
   assert.doesNotMatch(readFileSync(join(got, '.env.local'), 'utf8'), /SECRET=never/)
   assert.match(out.join('\n'), /✓ Downloaded examples\/next-site of v9\.9\.9 into .* \(3 files\)/)

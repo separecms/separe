@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Security
@@ -178,7 +178,7 @@ What it leaves alone, and why:
 Who can trigger it:
 
 - The person, for their own account, from a Studio session. Agent credentials never reach the account routes.
-- An instance admin, for anyone. An agent with an instance admin's credential signs sessions out only; `revokeAgentAccess: true` from an agent is `403 human_required`.
+- An instance admin, for anyone, in the Studio. Sessions are Studio only: agents get `403 studio_only` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 Every new personal agent token and OAuth connection also sends its person a security notice, so a victim sees a token a thief made. One that cannot administer needs no step-up: connecting Claude or the CLI stays one click, and recovery revokes it. A project, organization or instance token made from a person's session sends that person a notice as well (one email: an admin token's administrators' notice leaves the creator out).
 
@@ -237,7 +237,7 @@ It confirms with one of these:
 - **A sign-in of the last 10 minutes**, for an account with neither a usable password nor two-factor authentication. Two-factor setup takes a link instead.
 - While password sign-in is off, a stored password does not confirm. Wrong codes have their own allowance, so a stolen session cannot lock the person out of signing in.
 - The first-run wizard's site step needs no confirmation only while the server's first instance admin is less than a day old; only setup starts the wizard.
-- **Never** an API token, an agent credential, an MCP call (`403 step_up_people_only`) or a session that sees as another user. Agents change the site address and the sign-in methods with `confirm: true` instead; every other change listed here is for people.
+- **Never** an API token, an agent credential, an MCP call (`403 step_up_people_only`) or a session that sees as another user. Agents change the site address with `confirm: true` instead; every other change listed here is for people. The sign-in methods are Studio only.
 - **Not asked, on purpose:** creating an ordinary account with a password the instance admin chooses, and giving it a role that does not administer (editor, viewer, contributor, developer, member). Such an account creates no credential that administers.
 
 #### Don't ask again
@@ -726,7 +726,7 @@ Repeats from one client within a minute are one event with a count, so a flood s
 The log keeps full client addresses. That is the point of it, so keep it short:
 
 - **Retention:** 7 days by default, 1 to 90. Older events are deleted every hour.
-- Set it in **Server admin › Security › Sign-ins › Settings**, or with MCP `update_settings` (`section: "security"`, `scope: "instance"`). It is an instance setting, not an environment variable.
+- Set it in **Server admin › Security › Sign-ins › Settings**, in the Studio only (agents get `403 studio_only`). It is an instance setting, not an environment variable.
 - [Analytics](analytics.md) and [Activity](../guides/activity.md) keep their own, truncated addresses by default.
 
 ### Read it
@@ -748,9 +748,7 @@ From an event:
 
 ### For agents
 
-- MCP `list_sign_ins` (core) and `list_traffic` (firewall module), with the same filters and an optional summary; `block_client` and `unblock_client` with `dryRun` ([MCP: instance firewall](../reference/mcp-tools/instance.md#instance-firewall)).
-- HTTP: `/v1/instance/security/…` and `/v1/instance/firewall/traffic` ([HTTP: security log](../reference/http-api/operations.md#security-log)).
-- Everything needs an instance admin. Other callers get `403`.
+Sign-ins, security traffic and blocking are Studio only, reads too. Agents and API tokens get `403 studio_only` on `/v1/instance/security/…` and `/v1/instance/firewall/…`, with the Studio screen in `details.url` ([Agent boundaries](../reference/permissions.md#agent-boundaries)). The routes are in [HTTP: security log](../reference/http-api/operations.md#security-log), for instance admins in a Studio session.
 
 ## Request logging
 

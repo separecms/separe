@@ -14,6 +14,7 @@ import { securityHarness } from './security-helpers.ts'
 import { definePlugin } from '../sdk/schema.js'
 import { checkSettings, settingsPagesOf, mergeSiteEntries } from '../src/plugins/settings.ts'
 import { checkManifest } from '../src/plugins/manifest.ts'
+import { agents } from '../src/agent/index.ts'
 import type { FieldDef } from '../src/schema/types.ts'
 
 const OPTIONS = [
@@ -73,6 +74,19 @@ const tool = async (token: string, name: string, args: Record<string, unknown>) 
   if (r.error) return { ok: false, data: r.error }
   const parsed = JSON.parse(r.result.content[0].text)
   return { ok: !r.result.isError, data: r.result.isError ? parsed.error : parsed }
+}
+/**
+ * TES-856: the owner approves a held call (a project's call in Tasks, one held outside projects in the server's
+ * Approvals); the result of the call that then ran, from the store (Tasks redacts error codes).
+ */
+async function approve(approval: { id: string; scope: string; project?: string }): Promise<any> {
+  const d = approval.scope === 'project'
+    ? await call('POST', `/v1/projects/${approval.project}/tasks/decide`, { body: { ids: [`call:${approval.id}`], decision: 'approve' } })
+    : await call('POST', `/v1/instance/approvals/${approval.id}/decide`, { body: { decision: 'approve' } })
+  assert.equal(d.status, 200, d.text)
+  const r = agents(app).credentials.approval(approval.id)!
+  assert.equal(r.status, 'approved', JSON.stringify(r.result))
+  return r.result
 }
 
 // ------------------------------------------------------------------------------------------------ declaration
@@ -321,7 +335,7 @@ test('project pages: members who read content see them read-only, only admins sa
 
 // ------------------------------------------------------------------------------------------------ MCP
 
-test('MCP: get_plugin_settings and update_plugin_settings (annotated, dry run, admin only) for project and instance pages; set_plugin_options is gone', async () => {
+test('MCP: get_plugin_settings and update_plugin_settings (annotated, dry run, admin only, a person approves, secrets in the Studio) for project and instance pages; set_plugin_options is gone', async () => {
   const admin = await h.token(['admin'])
   const tools = (await rpc(admin, 'tools/list')).result.tools as { name: string; annotations: Record<string, unknown> }[]
   const get = tools.find((t) => t.name === 'get_plugin_settings')!
@@ -340,16 +354,24 @@ test('MCP: get_plugin_settings and update_plugin_settings (annotated, dry run, a
   assert.ok(page.data.schema.every((f: any) => !('description' in f) && !('options' in f) && f.name && f.type), JSON.stringify(page.data.schema))
   const detailed = await tool(admin, 'get_plugin_settings', { plugin: 'probe-settings', detail: true })
   assert.ok(JSON.stringify(detailed.data.schema).length > JSON.stringify(page.data.schema).length)
+  // A dry run answers at once (TES-856: plugin settings are approval tier, but a tool's dry run is not held).
   assert.ok(!('iconUrl' in (await tool(admin, 'update_plugin_settings', { plugin: 'probe-settings', section: 'general', values: { speed: 410 }, dryRun: true, confirm: true })).data.plugin))
   const dry =await tool(admin, 'update_plugin_settings', { plugin: 'probe-settings', section: 'general', values: { speed: 420 }, dryRun: true, confirm: true })
   assert.equal(dry.ok, true, JSON.stringify(dry.data))
   assert.equal(dry.data.dryRun, true)
-  const done = await tool(admin, 'update_plugin_settings', { plugin: 'probe-settings', section: 'general', values: { speed: 420 }, confirm: true })
-  assert.equal(done.ok, true, JSON.stringify(done.data))
-  assert.equal(done.data.values.speed, 420)
+  // The change itself waits for a person; once the owner approves it in Tasks, it runs.
+  const held = await tool(admin, 'update_plugin_settings', { plugin: 'probe-settings', section: 'general', values: { speed: 420 }, confirm: true })
+  assert.equal(held.data.status, 'approval_required', JSON.stringify(held.data))
+  assert.notEqual(app.plugins.projectSettings(app.project(pid), 'probe-settings').options?.speed, 420, 'nothing saved yet')
+  const done = await approve(held.data.approval)
+  assert.equal(done.values.speed, 420, JSON.stringify(done))
   const reader = await h.token(['content:read'])
   const denied = await tool(reader, 'update_plugin_settings', { plugin: 'probe-settings', section: 'general', values: { speed: 300 }, confirm: true })
   assert.equal(denied.ok, false)
+  // A secret option is Studio only: refused with the Studio address, whatever the agent's role.
+  const secret = await tool(admin, 'update_plugin_settings', { plugin: 'probe-settings', section: 'general', values: { projectToken: 'tok-from-an-agent' }, confirm: true })
+  assert.equal(secret.data.code, 'studio_only', JSON.stringify(secret.data))
+  assert.match(secret.data.details.url, /\/settings\/plugins$/)
   // TES-637: instance pages through the same two tools with scope "instance" (an instance admin's personal agent token).
   assert.ok(!tools.some((t) => t.name === 'set_plugin_options'), 'set_plugin_options is removed')
   const deniedInstance = await tool(admin, 'update_plugin_settings', { scope: 'instance', plugin: 'probe-settings', section: 'limits', values: { limit: 4 }, confirm: true })
@@ -367,21 +389,30 @@ test('MCP: get_plugin_settings and update_plugin_settings (annotated, dry run, a
     const inst = await tool(pt, 'get_plugin_settings', { scope: 'instance', plugin: 'probe-settings', section: 'limits' })
     assert.equal(inst.ok, true, JSON.stringify(inst.data))
     assert.deepEqual([inst.data.scope, inst.data.page.id], ['instance', 'limits'])
+    // The key is a secret: the agent is refused with the Studio address, and the instance admin sets it in the Studio.
     const KEY = 'sk-instance-mcp-key-424242'
-    const key = await tool(pt, 'update_plugin_settings', { scope: 'instance', plugin: 'probe-settings', section: 'general', values: { apiKey: KEY }, confirm: true })
-    assert.equal(key.ok, true, JSON.stringify(key.data))
-    assert.equal(key.data.secrets.apiKey.set, true)
-    assert.ok(!JSON.stringify(key).includes(KEY), 'a secret is never returned')
-    // Patch semantics: the limits page changes only limit; the key on the general page stays; null resets to the default.
-    const set = await tool(pt, 'update_plugin_settings', { scope: 'instance', plugin: 'probe-settings', section: 'limits', values: { limit: 4 }, confirm: true })
-    assert.equal(set.ok, true, JSON.stringify(set.data))
-    assert.equal(set.data.values.limit, 4)
+    const refused = await tool(pt, 'update_plugin_settings', { scope: 'instance', plugin: 'probe-settings', section: 'general', values: { apiKey: KEY }, confirm: true })
+    assert.equal(refused.data.code, 'studio_only', JSON.stringify(refused.data))
+    assert.match(refused.data.details.url, /\/admin\/instance\/plugins$/)
+    const key = await call('PUT', '/v1/instance/plugins/probe-settings/settings/general', { body: { values: { apiKey: KEY } } })
+    assert.equal(key.status, 200, key.text)
+    assert.ok(!key.text.includes(KEY), 'a secret is never returned')
+    const seen = await tool(pt, 'get_plugin_settings', { scope: 'instance', plugin: 'probe-settings', section: 'general' })
+    assert.equal(seen.data.secrets.apiKey.set, true)
+    assert.ok(!JSON.stringify(seen).includes(KEY), 'a secret is never returned')
+    // Patch semantics: the limits page changes only limit (once a person approves); the key on the general page stays; null resets to the default.
+    const setHeld = await tool(pt, 'update_plugin_settings', { scope: 'instance', plugin: 'probe-settings', section: 'limits', values: { limit: 4 }, confirm: true })
+    assert.equal(setHeld.data.status, 'approval_required', JSON.stringify(setHeld.data))
+    const set = await approve(setHeld.data.approval)
+    assert.equal(set.values.limit, 4, JSON.stringify(set))
     assert.equal((await tool(pt, 'get_plugin_settings', { scope: 'instance', plugin: 'probe-settings', section: 'general' })).data.secrets.apiKey.set, true, 'the other page keeps its key')
-    const wrongPage = await tool(pt, 'update_plugin_settings', { scope: 'instance', plugin: 'probe-settings', section: 'limits', values: { apiKey: 'x' }, confirm: true })
-    assert.equal(wrongPage.data.code, 'invalid_options', 'only keys on the page')
-    const reset = await tool(pt, 'update_plugin_settings', { scope: 'instance', plugin: 'probe-settings', section: 'limits', values: { limit: null }, confirm: true })
-    assert.equal(reset.data.values.limit, 5)
-    assert.equal((await tool(pt, 'update_plugin_settings', { scope: 'instance', plugin: 'probe-settings', section: 'general', values: { apiKey: null }, confirm: true })).data.secrets.apiKey.set, false)
+    const wrongPage = await call('PUT', '/v1/instance/plugins/probe-settings/settings/limits', { body: { values: { apiKey: 'x' } } })
+    assert.equal(wrongPage.json.error?.code, 'invalid_options', 'only keys on the page')
+    const resetHeld = await tool(pt, 'update_plugin_settings', { scope: 'instance', plugin: 'probe-settings', section: 'limits', values: { limit: null }, confirm: true })
+    const reset = await approve(resetHeld.data.approval)
+    assert.equal(reset.values.limit, 5)
+    assert.equal((await call('PUT', '/v1/instance/plugins/probe-settings/settings/general', { body: { values: { apiKey: null } } })).status, 200)
+    assert.equal((await tool(pt, 'get_plugin_settings', { scope: 'instance', plugin: 'probe-settings', section: 'general' })).data.secrets.apiKey.set, false)
     const events = app.admin.db.prepare("SELECT details FROM audit_log WHERE action IN ('instance.plugin_options_updated', 'mcp.tool_called')").all()
     assert.ok(!JSON.stringify(events).includes(KEY), 'the key stays out of the activity log')
   }

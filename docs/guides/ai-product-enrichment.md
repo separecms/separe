@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # AI product enrichment
@@ -49,7 +49,7 @@ The model is the `product` type of [Commerce content](commerce-content.md#produc
   }
   ```
 
-Agents add them with `upsert_ai_instruction` (`dryRun: true` first). As code, they go in `ai.instructions` of the [settings file](settings-as-code.md).
+Agents propose them with `propose_instruction`; a person accepts them in the Studio ([Agent boundaries](../reference/permissions.md#agent-boundaries)). As code, they go in `ai.instructions` of the [settings file](settings-as-code.md).
 
 **The glossary** keeps brand and product names the same in every language ([Glossary](localization.md#glossary)):
 

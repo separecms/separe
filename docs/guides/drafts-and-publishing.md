@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 
 # Drafts and publishing
@@ -620,31 +620,14 @@ The Studio's History view shows each group as one entry ("14 edits") that expand
 
 ### Revision retention
 
-Revisions are not kept forever. Run the clean-up on demand, with a dry run first:
+Revisions are not kept forever. Run the clean-up on demand in the Studio: **Settings › Data retention › Revision history › Clean up now…**. It shows what would be deleted first.
 
-```bash
-# What would be deleted (per dataset and document); nothing is changed
-curl -X POST "$SEPARE/v1/projects/$PROJECT/history/prune" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
-  -d '{ "dryRun": true }'
+- **HTTP:** `POST /v1/projects/<project>/history/prune` with `{ "dryRun": true }`, then `{}`, in a Studio session.
+- **Agents, API tokens and the client CLI:** pruning is Studio only (`403 studio_only`, [Agent boundaries](../reference/permissions.md#agent-boundaries)). They read the settings and the last run:
 
-# Delete
-curl -X POST "$SEPARE/v1/projects/$PROJECT/history/prune" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{}'
-```
-
-From a terminal, call the same routes with [`separe api`](../reference/cli/content.md#common-calls):
-
-```bash
-npx separe api GET retention                                      # the settings and the last run (history)
-npx separe api POST history/prune --data '{"dryRun": true}'      # what would be deleted
-npx separe api POST history/prune                                 # delete
-```
-
-Other ways to run it:
-
-- **Agents**: the MCP tool `prune_revisions` (`dataset`, `days?`, `keepLast?`). Call it with `dryRun: true` first; the real call needs `confirm: true`.
-- **Studio**: **Settings › Data retention › Revision history › Clean up now…**.
+  ```bash
+  npx separe api GET retention
+  ```
 
 A daily job also runs it. It deletes a revision only when **both** are true:
 

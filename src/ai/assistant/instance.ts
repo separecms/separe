@@ -34,13 +34,13 @@ type Person = Extract<Principal, { kind: 'user' }>
 /** Everyone signed in: the documentation, who they are, their own projects and organizations, what waits for them. */
 const PERSON_TOOLS = ['whoami', 'search_docs', 'read_docs', 'list_projects', 'list_organizations', 'get_organization', 'search_everywhere', 'list_my_ai_preferences', 'list_approvals']
 /** Organization administrators: the organization tools (each route checks that they administer that organization). */
-const ORGANIZATION_TOOLS = ['get_settings', 'update_settings', 'list_members', 'update_members', 'invite_members', 'list_roles', 'upsert_role', 'list_activity', 'get_activity_event',
+const ORGANIZATION_TOOLS = ['get_settings', 'update_settings', 'list_members', 'list_roles', 'list_activity', 'get_activity_event',
   'get_plugin_settings', 'update_plugin_settings', 'list_tokens', 'create_project', 'list_plugin_catalog', 'get_plugin', 'call_api', 'get_dashboard', 'get_widget_data', 'list_email_messages', 'get_email_message']
 /**
  * Never offered: what cannot be undone or hands out access (the person does it in the Studio), and decisions that
  * are a person's (approvals). Deleting people and organizations, restoring a backup and purging have no tool at all.
  */
-export const INSTANCE_NEVER = new Set(['delete_server_backup', 'revoke_token', 'create_token', 'delete_role', 'delete_my_ai_preference', 'decide_approval'])
+export const INSTANCE_NEVER = new Set(['delete_my_ai_preference', 'decide_approval'])
 /** Offered on every call; the rest of the person's tools are loaded with load_tools. */
 const CORE: Record<InstanceRole, string[]> = {
   member: ['whoami', 'search_docs', 'read_docs', 'list_projects', 'list_organizations', 'get_organization'],

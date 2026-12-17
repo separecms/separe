@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Notes
@@ -252,7 +252,7 @@ https://cms.example.com/mcp?toolsets=core,collaboration
 - Notebooks: `list_notes` returns them; `call_api` `POST /p/<project>/v1/notes/<dataset>/notebooks` creates one (`{ title, icon? }`).
 - Following: `call_api` `POST /p/<project>/v1/notes/<dataset>/<id>/follow` with `{ following }` follows (`true`) or unfollows (`false`), yourself or others (`userIds`).
 - `set_note_reminder`: set a reminder, or remove one.
-- `list_deleted_documents`, `restore_deleted_document` and `purge_deleted_document` with `kind: "notes"`: your deleted notes ([Deleted notes](#deleted-notes)).
+- `list_deleted_documents` and `restore_deleted_document` with `kind: "notes"`: your deleted notes ([Deleted notes](#deleted-notes)).
 
 The discussion uses `list_comments` and `add_comment` with the note's id. Versions use `get_history` and `get_revision_diff` with the note's id. Full list: [MCP tools](../reference/mcp-tools/collaboration.md#notes).
 
@@ -398,13 +398,13 @@ curl -X POST "$SEPARE/p/$PROJECT/v1/trash/production/restore" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d "{ \"kind\": \"notes\", \"id\": \"$NOTE\" }"
 
-# Delete forever
+# Delete forever (in a Studio session)
 curl -X POST "$SEPARE/p/$PROJECT/v1/trash/production/purge" \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -b cookies.txt -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
   -d "{ \"kind\": \"notes\", \"id\": \"$NOTE\" }"
 ```
 
-Agents use `restore_deleted_document` and `purge_deleted_document` with `kind: "notes"` and the `id`. The purge needs `dryRun: true` first, then `confirm: true`.
+Agents use `restore_deleted_document` with `kind: "notes"` and the `id`. Deleting forever is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 ## Limits
 

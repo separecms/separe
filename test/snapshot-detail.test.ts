@@ -18,11 +18,16 @@ async function setup(name: string) {
   const { project } = await seedProject(app)
   const tok = (label: string, permissions: string[]) => app.admin.createToken({ projectId: project.id, label, permissions: permissions as never })
   const admin = tok('ops', ['admin', 'activity:read'])
-  const call = async (method: string, path: string, token: string, body?: unknown) => {
-    const r = await http.request(`http://cms.test${path}`, { method, headers: { authorization: `Bearer ${token}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined })
+  // A project admin in the Studio (a person): restoring a snapshot is a person's (TES-856: Studio only for agents).
+  const user = app.admin.createUser({ email: 'restorer@test.dev', name: 'Rita', passwordHash: 'x', status: 'active' })
+  app.admin.setMember(project.id, user.id, 'admin')
+  const person = { ...app.admin.createSession(user.id), user }
+  const call = async (method: string, path: string, token: string | typeof person, body?: unknown) => {
+    const auth: Record<string, string> = typeof token === 'string' ? { authorization: `Bearer ${token}` } : { cookie: `separe_session=${token.cookie}`, 'x-csrf-token': token.csrf }
+    const r = await http.request(`http://cms.test${path}`, { method, headers: { ...auth, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined })
     return { status: r.status, json: (await r.json().catch(() => null)) as any }
   }
-  return { app, project, tok, admin, call, P: `/v1/projects/${project.id}` }
+  return { app, project, tok, admin, person, call, P: `/v1/projects/${project.id}` }
 }
 
 describe('snapshot sizes', () => {
@@ -107,18 +112,19 @@ describe('who made it and the restored snapshot', () => {
 
 describe('HTTP and MCP', () => {
   test('the list (kinds, views), the inspect route, the activity of one snapshot, and the denials', async () => {
-    const { app, project, tok, admin, call, P } = await setup('snap-http')
+    const { app, project, tok, admin, person, call, P } = await setup('snap-http')
     const created = await call('POST', `${P}/snapshots`, admin.secret, { label: 'Before the redesign' })
     assert.equal(created.status, 201)
     const id = created.json.snapshot.id
-    // A restore takes a safety snapshot: it records its creation, by the person (here the token) who restored.
-    assert.equal((await call('POST', `${P}/snapshots/${id}/restore`, admin.secret, { datasets: ['production'] })).status, 200)
+    // A restore takes a safety snapshot: it records its creation, by the person who restored (a token never restores).
+    assert.equal((await call('POST', `${P}/snapshots/${id}/restore`, admin.secret, { datasets: ['production'] })).json.error.code, 'studio_only')
+    assert.equal((await call('POST', `${P}/snapshots/${id}/restore`, person, { datasets: ['production'] })).status, 200)
     const list = await call('GET', `${P}/snapshots`, admin.secret)
     assert.equal(list.status, 200)
     const safety = list.json.snapshots.find((s: any) => s.kind === 'safety')
     assert.deepEqual(safety.restoreOf.id, id)
-    assert.equal(safety.createdBy.kind, 'token')
-    assert.equal(safety.createdBy.name, 'ops')
+    assert.equal(safety.createdBy.kind, 'user')
+    assert.equal(safety.createdBy.name, 'Rita')
     const manual = list.json.snapshots.find((s: any) => s.id === id)
     assert.deepEqual(manual.createdBy, { kind: 'token', id: admin.token.id, name: 'ops' })
     assert.ok(manual.summary.totalBytes > 0)

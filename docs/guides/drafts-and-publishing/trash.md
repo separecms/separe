@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-17
 ---
 
 # Trash
@@ -165,15 +165,15 @@ Project admins can delete an item for good. It cannot be undone.
 
 In the Studio, choose **Delete permanently** on the item's page or in its row menu, and confirm. Select several items to delete them together.
 
-Over the API:
+Over the API, in a Studio session:
 
 ```bash
 curl -X POST "$SEPARE/p/$PROJECT/v1/trash/production/purge" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -b cookies.txt -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
   -d '{ "id": "hello-world" }'
 ```
 
-Agents use the MCP tool `purge_deleted_document` with `confirm: true`, after a `dryRun`.
+Deleting permanently is Studio only: agents and API tokens get `403 studio_only` ([Agent boundaries](../../reference/permissions.md#agent-boundaries)).
 
 What a permanent delete does:
 
@@ -236,13 +236,13 @@ curl -X POST "$SEPARE/p/$PROJECT/v1/trash/production/restore" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d "{ \"kind\": \"notes\", \"id\": \"$NOTE\" }"
 
-# Delete forever
+# Delete forever (in a Studio session)
 curl -X POST "$SEPARE/p/$PROJECT/v1/trash/production/purge" \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -b cookies.txt -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
   -d "{ \"kind\": \"notes\", \"id\": \"$NOTE\" }"
 ```
 
-Agents pass the same `kind` to `list_deleted_documents`, `restore_deleted_document` and `purge_deleted_document`. The purge needs a `dryRun` first, then `confirm: true`.
+Agents pass the same `kind` to `list_deleted_documents` and `restore_deleted_document`. Deleting forever is Studio only.
 
 Each kind needs its module, and follows its own rules: discussions need `discussions:read`, comments and notes `content:read`.
 

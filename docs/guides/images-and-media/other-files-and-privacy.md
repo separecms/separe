@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # Media library: other files and privacy
@@ -177,7 +177,7 @@ A private copy to the library:
 { "id": "comments:production:catt_…", "visibility": "private" }
 ```
 
-Every route and its body is in the [HTTP API](../../reference/http-api/assets.md#other-files). Agents load the `media` toolset: `list_other_files`, `delete_other_files`, `copy_file_to_library` and `clean_up_orphaned_files` ([MCP tools](../../reference/mcp-tools/media.md#mediafiles)).
+Every route and its body is in the [HTTP API](../../reference/http-api/assets.md#other-files). Agents load the `media` toolset: `list_other_files`, `copy_file_to_library` and `clean_up_orphaned_files` ([MCP tools](../../reference/mcp-tools/media.md#mediafiles)). The cleanup's scan and dry run run for agents. Deleting other files and orphaned files is Studio only ([Agent boundaries](../../reference/permissions.md#agent-boundaries)).
 
 ## Privacy
 

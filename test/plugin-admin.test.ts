@@ -54,6 +54,19 @@ const tool = async (token: string, name: string, args: Record<string, unknown>) 
   const parsed = JSON.parse(r.result.content[0].text)
   return { ok: !r.result.isError, data: r.result.isError ? parsed.error : parsed }
 }
+/**
+ * TES-856: the owner approves a held call (a project's call in Tasks, one held outside projects in the server's
+ * Approvals); the result of the call that then ran, from the store (Tasks redacts error codes).
+ */
+async function approve(approval: { id: string; scope: string; project?: string }): Promise<any> {
+  const d = approval.scope === 'project'
+    ? await call('POST', `/v1/projects/${approval.project}/tasks/decide`, { body: { ids: [`call:${approval.id}`], decision: 'approve' } })
+    : await call('POST', `/v1/instance/approvals/${approval.id}/decide`, { body: { decision: 'approve' } })
+  assert.equal(d.status, 200, d.text)
+  const r = agents(app).credentials.approval(approval.id)!
+  assert.equal(r.status, 'approved', JSON.stringify(r.result))
+  return r.result
+}
 const toolNames = async (token: string, project?: string) => ((await rpc(token, 'tools/list', project ? { _meta: { project } } : undefined)).result.tools as { name: string }[]).map((t) => t.name)
 const catalogEntry = async (name: string) => (await call('GET', '/v1/plugins/catalog')).json.plugins.find((p: any) => p.name === name)
 
@@ -362,7 +375,7 @@ test('permissions: only instance admins; project admins, organization administra
   assert.equal(app.plugins.plugins.has('seo-insights'), false, 'nothing was installed')
 })
 
-test('MCP: get_plugin, update_plugin_settings, install, test and uninstall through call_api, and the AI tools for an instance admin\'s agent token', async () => {
+test('MCP: get_plugin, update_plugin_settings, install, test and uninstall through call_api (a person approves; secrets and the AI providers in the Studio), and the AI tools for an instance admin\'s agent token', async () => {
   const pat = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'ops agent' } })).json.secret as string
   const A = app.admin.project(pid)!.organizationId
   const orgToken = (await call('POST', `/v1/organizations/${A}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'robot 2', role: 'administrator' } })).json.secret as string
@@ -379,48 +392,63 @@ test('MCP: get_plugin, update_plugin_settings, install, test and uninstall throu
 
   const noConfirm = await plugin(pat, 'seo-insights', 'install')
   assert.equal(noConfirm.data.code, 'confirmation_required')
+  // A dry run runs at once (installing is approval tier, its dry run is not held).
   const dry = await plugin(pat, 'seo-insights', 'install', { dryRun: true })
   assert.ok(dry.ok, JSON.stringify(dry.data))
   assert.equal(dry.data.preview.llm, 'optional')
-  const inst = await plugin(pat, 'seo-insights', 'install', { confirm: true })
-  assert.ok(inst.ok, JSON.stringify(inst.data))
-  assert.equal(inst.data.plugin.origin, 'admin')
+  assert.equal(app.plugins.plugins.has('seo-insights'), false, 'a dry run installs nothing')
+  // TES-856: installing is approval tier: the call waits in the server's Approvals; once the owner approves, it runs.
+  const instHeld = await plugin(pat, 'seo-insights', 'install', { confirm: true })
+  assert.equal(instHeld.data.status, 'approval_required', JSON.stringify(instHeld.data))
+  assert.equal(app.plugins.plugins.has('seo-insights'), false, 'not installed yet')
+  const inst = await approve(instHeld.data.approval)
+  assert.equal(inst.plugin.origin, 'admin')
   const details = await tool(pat, 'get_plugin', { name: 'seo-insights' })
   assert.equal(details.data.plugin.title, 'SEO insights')
   const SECRET = 'sk-mcp-secret-0123456789abcdef'
   const noConfirmPage = await tool(pat, 'update_plugin_settings', { scope: 'instance', plugin: 'ai-assets', section: 'provider', values: { provider: 'openai' } })
   assert.equal(noConfirmPage.data.code, 'confirmation_required')
-  const opts = await tool(pat, 'update_plugin_settings', { scope: 'instance', plugin: 'ai-assets', section: 'provider', values: { provider: 'openai', openaiApiKey: SECRET }, confirm: true })
-  assert.ok(opts.ok, JSON.stringify(opts.data))
-  assert.equal(opts.data.secrets.openaiApiKey.set, true)
-  assert.ok(!JSON.stringify(opts.data).includes(SECRET))
-  assert.ok(!JSON.stringify(app.admin.db.prepare('SELECT * FROM audit_log').all()).includes(SECRET), 'secrets stay out of the MCP audit log')
+  // An API key is a secret option: Studio only. The agent is refused with the Studio address; the instance admin sets it there.
+  const refused = await tool(pat, 'update_plugin_settings', { scope: 'instance', plugin: 'ai-assets', section: 'provider', values: { provider: 'openai', openaiApiKey: SECRET }, confirm: true })
+  assert.equal(refused.data.code, 'studio_only', JSON.stringify(refused.data))
+  assert.match(refused.data.details.url, /\/admin\/instance\/plugins$/)
+  const opts = await call('PUT', '/v1/instance/plugins/ai-assets/settings/provider', { body: { values: { provider: 'openai', openaiApiKey: SECRET } } })
+  assert.equal(opts.status, 200, opts.text)
+  assert.equal(opts.json.secrets.openaiApiKey.set, true)
+  assert.ok(!opts.text.includes(SECRET))
+  assert.ok(!JSON.stringify(app.admin.db.prepare('SELECT * FROM audit_log').all()).includes(SECRET), 'secrets stay out of the audit log')
   const page = await tool(pat, 'get_plugin_settings', { scope: 'instance', plugin: 'ai-assets', section: 'provider' })
   assert.ok(page.ok && !JSON.stringify(page.data).includes(SECRET), 'read back masked')
-  await tool(pat, 'update_plugin_settings', { scope: 'instance', plugin: 'ai-assets', section: 'provider', values: { provider: 'mock', openaiApiKey: null }, confirm: true })
+  assert.equal(page.data.secrets.openaiApiKey.set, true)
+  assert.equal((await call('PUT', '/v1/instance/plugins/ai-assets/settings/provider', { body: { values: { provider: 'mock', openaiApiKey: null } } })).status, 200)
   const tested = await plugin(pat, 'ai-assets', 'test')
   assert.ok(tested.ok, JSON.stringify(tested.data))
   assert.equal(tested.data.ok, true)
-  const un = await plugin(pat, 'seo-insights', 'uninstall', { confirm: true })
-  assert.ok(un.ok, JSON.stringify(un.data))
-  assert.equal(un.data.clean, true)
+  const unHeld = await plugin(pat, 'seo-insights', 'uninstall', { confirm: true })
+  assert.equal(unHeld.data.status, 'approval_required', JSON.stringify(unHeld.data))
+  const un = await approve(unHeld.data.approval)
+  assert.equal(un.clean, true)
 
+  // The server's AI providers and keys are Studio only, dry runs too: the agent is refused with the Studio address.
   const ai = await tool(pat, 'update_settings', { scope: 'instance', section: 'ai', value: { ...mockLlm('sk-good-key-0123456789'), verify: true }, dryRun: true })
-  assert.ok(ai.ok, JSON.stringify(ai.data))
-  assert.equal(ai.data.verify.ok, true)
-  const saved = await tool(pat, 'update_settings', { scope: 'instance', section: 'ai', value: mockLlm('sk-good-key-0123456789'), confirm: true })
-  assert.ok(saved.ok, JSON.stringify(saved.data))
+  assert.equal(ai.data.code, 'studio_only', JSON.stringify(ai.data))
+  assert.match(ai.data.details.url, /\/admin\/instance\/ai\/providers$/)
+  // The instance admin verifies and saves them in the Studio; the agent reads the section and tests AI.
+  const verified = await call('PATCH', '/v1/instance/ai', { body: { ...mockLlm('sk-good-key-0123456789'), verify: true, dryRun: true } })
+  assert.equal(verified.status, 200, verified.text)
+  assert.equal(verified.json.verify.ok, true)
+  const saved = await call('PATCH', '/v1/instance/ai', { body: mockLlm('sk-good-key-0123456789') })
+  assert.equal(saved.status, 200, saved.text)
   assert.equal((await tool(pat, 'get_settings', { scope: 'instance', section: 'ai' })).data.source, 'stored')
   assert.equal((await tool(pat, 'test_ai', {})).data.ok, true)
   assert.ok(!JSON.stringify(app.admin.db.prepare('SELECT * FROM audit_log').all()).includes('sk-good-key-0123456789'))
-  // TES-627: the trace export is the traceExport key of the instance ai section (a value with only it leaves the LLM alone).
+  // TES-627: the trace export is the traceExport key of the instance ai section: Studio only for agents as well.
   const traceDry = await tool(pat, 'update_settings', { scope: 'instance', section: 'ai', value: { traceExport: { enabled: true, endpoint: 'https://otel.example.com/v1/traces', headers: { Authorization: 'Bearer trace-secret-77' } } }, dryRun: true })
-  assert.ok(traceDry.ok, JSON.stringify(traceDry.data))
-  assert.equal(traceDry.data.traceExport.dryRun, true)
-  assert.equal((await tool(pat, 'get_settings', { scope: 'instance', section: 'ai' })).data.traceExport.settings.enabled, false, 'a dry run saves nothing')
-  assert.equal((await tool(pat, 'update_settings', { scope: 'instance', section: 'ai', value: { traceExport: { serviceName: 'cms' } } })).data.code, 'confirmation_required')
-  const trace = await tool(pat, 'update_settings', { scope: 'instance', section: 'ai', value: { traceExport: { serviceName: 'cms', headers: { Authorization: 'Bearer trace-secret-77' } } }, confirm: true })
-  assert.ok(trace.ok, JSON.stringify(trace.data))
+  assert.equal(traceDry.data.code, 'studio_only', JSON.stringify(traceDry.data))
+  assert.equal((await tool(pat, 'update_settings', { scope: 'instance', section: 'ai', value: { traceExport: { serviceName: 'cms' } }, confirm: true })).data.code, 'studio_only')
+  assert.equal((await tool(pat, 'get_settings', { scope: 'instance', section: 'ai' })).data.traceExport.settings.enabled, false, 'nothing saved')
+  const trace = await call('PUT', '/v1/instance/ai/telemetry', { body: { serviceName: 'cms', headers: { Authorization: 'Bearer trace-secret-77' } } })
+  assert.equal(trace.status, 200, trace.text)
   const traced = (await tool(pat, 'get_settings', { scope: 'instance', section: 'ai' })).data
   assert.equal(traced.traceExport.settings.serviceName, 'cms')
   assert.equal(traced.source, 'stored', 'the LLM settings stay')

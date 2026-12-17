@@ -332,10 +332,16 @@ test('project: PATCH …/email with dryRun and verify checks without saving; ver
 })
 
 test('project: the check needs email:manage (a reader is refused; the check never runs)', async () => {
+  // A token is an agent: the transport is Studio only for it, whatever its permissions.
   const reader = await h.token(['content:read', 'email:read'])
   const r = await h.call('PATCH', `/v1/projects/${pid}/email`, { token: reader, body: { ...smtpProject(), dryRun: true, verify: true } })
   assert.equal(r.status, 403, r.text)
-  assert.equal(r.json.error.code, 'forbidden')
+  assert.equal(r.json.error.code, 'studio_only')
+  // A person without email:manage is refused by the permission.
+  const viewer = await h.member('email-viewer@sec.test', 'viewer')
+  const v = await h.call('PATCH', `/v1/projects/${pid}/email`, { cookie: viewer.cookie, csrf: viewer.csrf, body: { ...smtpProject(), dryRun: true, verify: true } })
+  assert.equal(v.status, 403, v.text)
+  assert.equal(v.json.error.code, 'forbidden')
 })
 
 test('organization: a test through the server\'s transport gives an organization administrator the outcome, not the server\'s steps', async () => {
@@ -350,7 +356,7 @@ test('organization: a test through the server\'s transport gives an organization
   assert.ok(!JSON.stringify(r.json.steps).includes('127.0.0.1'), 'the server\'s host stays with instance admins')
 })
 
-test('MCP: update_settings section email answers verify.steps at the project scope; send_test_email answers steps', async () => {
+test('MCP: update_settings section email refuses the transport (Studio only, the dry run too); send_test_email answers steps', async () => {
   let id = 0
   const rpc = async (token: string, method: string, params?: unknown) => (await h.call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: ++id, method, params } })).json
   const tool = async (token: string, name: string, args: Record<string, unknown>) => {
@@ -363,13 +369,13 @@ test('MCP: update_settings section email answers verify.steps at the project sco
   const about = await tool(admin, 'get_settings', { section: 'email', about: true })
   assert.equal(about.data.sections.email.dryRun, true)
   assert.match(about.data.sections.email.about, /steps/)
-  const dry = await tool(admin, 'update_settings', { section: 'email', dryRun: true, value: { ...smtpProject({ pass: 'wrong-password' }), verify: true } })
-  assert.equal(dry.ok, false)
-  assert.equal(dry.data.code, 'email_transport_invalid')
-  assert.equal(byId(dry.data.details.steps).auth.status, 'fail')
-  const good = await tool(admin, 'update_settings', { section: 'email', dryRun: true, value: { ...smtpProject(), verify: true } })
-  assert.equal(good.ok, true, JSON.stringify(good.data))
-  assert.equal(good.data.verify.status, 'ok')
+  // The transport and its check are a person's (the steps over HTTP: the tests above).
+  for (const value of [{ ...smtpProject({ pass: 'wrong-password' }), verify: true }, { ...smtpProject(), verify: true }]) {
+    const dry = await tool(admin, 'update_settings', { section: 'email', dryRun: true, value })
+    assert.equal(dry.ok, false)
+    assert.equal(dry.data.code, 'studio_only', JSON.stringify(dry.data))
+    assert.match(dry.data.details.url, new RegExp(`/admin/p/${pid}/production/settings/email$`))
+  }
   const tools = (await rpc(admin, 'tools/list')).result.tools as { name: string; description: string }[]
   assert.match(tools.find((t) => t.name === 'send_test_email')!.description, /steps/)
   const owner = app.admin.members(pid)[0].email
