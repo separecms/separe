@@ -217,7 +217,9 @@ export function trashItem(app: App, ctx: Ctx, id: string) {
   })
   // TES-519: the releases its versions go back into on a restore, and those they do not (published, archived or deleted meanwhile).
   const plan = row.releaseVersions?.length ? releases(app).restorePlan(ctx, row.id, row.releaseVersions) : null
-  return { ...item, document: row.draft ?? row.published ?? null, versions: { published: row.published ?? null, draft: row.draft ?? null }, children,
+  // TES-858: the stored versions without private fields unless the caller reads them.
+  const seen = (d: Doc | null | undefined): Doc | null => (d ? app.content.redact(ctx, { ...d, _type: d._type ?? row.type }) : null)
+  return { ...item, document: seen(row.draft ?? row.published), versions: { published: seen(row.published), draft: seen(row.draft) }, children,
     ...(plan ? { releases: { restored: plan.restored, skipped: plan.skipped } } : {}) }
 }
 

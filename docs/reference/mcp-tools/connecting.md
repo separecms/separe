@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # MCP: connecting and protocol
@@ -359,6 +359,7 @@ How to read it:
 
 - `*` marks required fields, `[L]` localized fields, and `en*` the default locale.
 - Field types show their shape: `link(internal|external)`, `"sm"|"lg"` (a string with `options.list`), `array(faqItem:{question:string,answer:text})`, `ref→post[]` (an array of references) and `term→category` (a taxonomy reference).
+- [Private fields](../schema/fields.md#private-fields) carry `[private]`, and a rules line says who reads them and how to write around them.
 - Conditional fields carry `[hidden if hasCta != true]` (hidden and not validated while true) and `[*if …]` (required while true).
 - Type flags follow the type name: `[tree]`, `[sites]`, `[doc-i18n]`, `[featured image: mainImage]` (the type's [featured image](../schema/types.md#featured-image)), `[document-mode]` (a [Notion-style](../schema/types.md#document-mode) type; a rule line lists its title, body and properties), `[dates: …]` and `[no scheduling]`.
 - A **Primary items** line names each [primary item](../schema/field-types.md#primary-item) field, such as `post.primaryCategory (of categories)`, and how to set and read it.

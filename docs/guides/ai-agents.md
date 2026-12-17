@@ -210,10 +210,11 @@ Orientation tools (group `context`) and dry runs never wait. The group names are
 **Ask before admin changes**
 
 ```json
-{ "requireApproval": ["writes:admin", "writes:instance", "writes:organizations", "ops.copy"] }
+{ "requireApproval": ["writes:admin", "writes:instance", "writes:organizations"] }
 ```
 
-- Admin changes agents may make (datasets, organization and instance settings) wait for a person. Members, tokens and snapshot restores are Studio only for every agent ([Agent boundaries](../reference/permissions.md#agent-boundaries)); copies to another server always wait.
+- Admin changes agents may make (datasets, the schema owner, notification rules, other people's profiles, organization and instance settings) wait for a person. Members, tokens and snapshot restores are Studio only for every agent, and promoting a dataset or copying to another server always waits ([Agent boundaries](../reference/permissions.md#agent-boundaries)), so the preset does not name them.
+- An OAuth connection with `admin` gets this policy when the person ticks **Ask me before admin changes** on the consent screen.
 - Reading these areas (`get_settings` with scope `instance`, `list_activity`) runs at once.
 
 **Ask before every change**

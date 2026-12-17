@@ -1,6 +1,7 @@
 // Content service, validation: the validator's context over a dataset state (references, unique values, taxonomy terms,
 // translations), the maintained unique-value index, validation of documents as a caller sees them, and what a schema
 // change would do to stored documents.
+import { redactIssues } from './private-fields.ts' // TES-858
 import { syncedRefs } from '../schema/fields/types/synced-block.ts' // TES-482 (N4)
 import { isTemplate } from './templates.ts' // TES-482 (N1)
 import { type DatasetView, type Doc } from '../query/index.ts'
@@ -266,8 +267,11 @@ export class ContentValidation extends ContentViews {
       const r = validateDocument(copy, schema, vctx)
       // WS-K: URL conflicts / broken parent chains of routed types (drafts are checked by lookup; publish gets a 409).
       const extra = this.routes && typeof copy._type === 'string' ? this.routes.issues(ctx, copy as Doc) : []
-      if (extra.length) return { id: String(d._id ?? ''), ...r, valid: false, errors: [...r.errors, ...extra] }
-      return { id: String(d._id ?? ''), ...r }
+      // TES-858: an issue on a private field carries no `received` value for readers without content:private-fields.
+      const type = typeof copy._type === 'string' ? copy._type : undefined
+      const errors = redactIssues(ctx.access, ctx.ds.name, schema, type, extra.length ? [...r.errors, ...extra] : r.errors)
+      const warnings = redactIssues(ctx.access, ctx.ds.name, schema, type, r.warnings)
+      return { id: String(d._id ?? ''), ...r, ...(extra.length ? { valid: false } : {}), errors, warnings }
     })
   }
 

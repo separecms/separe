@@ -53,7 +53,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 400 | `invalid_firewall_test`, `invalid_firewall_ban`, `invalid_firewall_report` | Bad input to the firewall test console, bans or website report. |
 | 400 | `invalid_firewall_lists` | A curated lists document failed validation (unknown list, unsafe pattern, a pattern that matches ordinary browsers or search engines, bad version). |
 | 400 | `unsupported` | The operation is not available here. |
-| 400 | `firewall_lists_url_missing` | A lists update without a document while `SEPARE_FIREWALL_LISTS_URL` is not set; over MCP (`update_firewall_lists`), a check while no public source is selected and no URL is set. |
+| 400 | `firewall_lists_url_missing` | A lists update without a document while `SEPARE_FIREWALL_LISTS_URL` is not set, or a check while no public source is selected and no URL is set. |
 | 409 | `firewall_lists_outdated` | The lists document is not newer than the active lists (pass `force: true`) or older than the lists built into the release. |
 | 400, 502 | `firewall_lists_fetch_failed` | `SEPARE_FIREWALL_LISTS_URL` or a public list source is not an HTTPS URL (`400`), or its download failed (`502`: private address, timeout, too large, non-200, not JSON). The active lists stay. |
 | 400 | `invalid_firewall_list_sources` | Unknown public list source, a malformed `checkId`, or an unknown field on the list-source routes. |
@@ -78,6 +78,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 403 | `self_modification` | A credential changing its own policy or limits. |
 | 400 | `unknown_role` | Creating a token with a role that is not `viewer`, `contributor`, `editor`, `developer` or `admin`. |
 | 401 | `invalid_credentials` | Wrong email or password (also `403` when the current password is wrong on `PATCH /v1/auth/me`). |
+| 403 | `private_field_forbidden` | A write without `content:private-fields` that changes or removes the value of a [private field](../../schema/fields.md#private-fields). `details.fields` names the fields, `details.type` the type, `details.required` the permission. Leave the fields out (their stored values are kept), or write with a role or token that has the permission. |
 | 403 | `forbidden` | Missing permission; `details.required` names it (`content:publish`, `admin`, `owner`, `instance:admin`, `dataset:<name>`). Also a create with the id of a document the credential cannot read ("This credential may not write document <id>"), and a caller outside a public project on its delivery API ([Projects a caller cannot see](../../../self-hosting/security.md#projects-a-caller-cannot-see)). |
 | 403 | `csrf` | Cookie-authenticated write without a valid `X-CSRF-Token`. |
 | 403 | `cors` | Browser origin not in the project's CORS list, or a wildcard origin used with a token. |

@@ -229,3 +229,7 @@ export const EVENT = defineQuery(`*[_type == "fieldShowcase" && slug.current == 
 // The demo's policies (type `policy`, locked in the schema): one by slug for /legal/<slug>, and the footer's links.
 export const POLICY = defineQuery(`*[_type == "policy" && slug.current == $slug][0]{ _id, title, version, effectiveFrom, summary, body }`)
 export const POLICY_LINKS = defineQuery(`*[_type == "policy" && defined(slug.current)] | order(title asc){ _id, title, "slug": slug.current }`)
+
+// /work: the case studies of the client projects (type `project`). Its Internal tab is private (budget, client contact,
+// internal notes): the website's token never gets those fields, so the query asks for the public ones only.
+export const WORK = defineQuery(`*[_type == "project" && defined(slug.current)] | order(year desc, title asc){ _id, title, "slug": slug.current, client, year, services, summary }`)

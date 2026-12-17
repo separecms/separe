@@ -1,5 +1,5 @@
-// TES-819: the digests module (`digests`, src/modules.ts): digests an administrator defines for a project or an
-// organization, sent by email on a schedule. Docs: docs/guides/digests.md.
+// TES-819: the digests module (`digests`, src/modules.ts): digests an administrator defines for a project, an
+// organization or the server itself (instance admins), sent by email on a schedule. Docs: docs/guides/digests.md.
 //
 //   1. A definition (./definition.ts) names sections, recipients and a schedule. Its sections are dashboard widgets
 //      with a digest adapter (src/dashboards/types.ts `digest`): one catalogue for dashboards and digests.
@@ -12,6 +12,10 @@
 //      `digest:<id>:<user>:<cutoff>`, so a run that died and runs again mails nobody twice. Each recipient has a
 //      one-click unsubscribe link for this digest; an administrator cannot subscribe them again (only they can).
 //   4. Every run and recipient is recorded (digest_runs, digest_deliveries; 90 days) for the digest's history.
+//   5. A daily, weekly or monthly digest reaches a person who set their own time zone (Account › Notifications) at its
+//      hour in their zone: the digest is due at the next send time of any recipient's zone, and a run mails the people
+//      whose own send time came since the last scheduled run (recipientZone, ./definition.ts).
+//   6. A pause (./pause.ts) holds every digest of a project, an organization or the server at once.
 // The personal daily digest (./personal.ts) is core and never depends on this module.
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
@@ -29,10 +33,11 @@ import { moduleEnabled } from '../modules.ts'
 import { isEmail } from '../email/mailer.ts'
 import { definedDigestEmail, type Brand } from '../email/templates.ts'
 import { optOut } from '../email/unsubscribe.ts'
-import { isTimeZone } from '../email/notifications.ts'
+import { isTimeZone, ownTimeZone } from '../email/notifications.ts'
 import { DigestStore, type DigestDelivery, type DeliveryStatus, type StoredDigest } from './store.ts'
-import { DIGEST_LIMITS, checkDefinition, scheduleLabel, type CheckContext, type DigestOwner } from './definition.ts'
-import { MAX_PERIOD_MS, lookback, nextRun, nextRuns } from './schedule.ts'
+import { DIGEST_LIMITS, checkDefinition, recipientZone, scheduleLabel, type CheckContext, type DigestOwner } from './definition.ts'
+import { ownPause, pauseFor, setPause, type DigestPause } from './pause.ts'
+import { MAX_PERIOD_MS, lookback, nextRun, nextRuns, type DigestSchedule } from './schedule.ts'
 import { digestMarkdown, normalizeSection, type DigestSectionView } from './blocks.ts'
 import { organizationBrand } from '../branding/brand.ts' // TES-830: an organization digest carries the organization's brand
 
@@ -58,6 +63,8 @@ const notFound = (id: string) => new SepareError(404, 'digest_not_found', `There
 /** A person who can get mail: an active account with a real address (not the local owner `…@separe` of CLI commands). */
 const reachable = (u: User) => u.status === 'active' && isEmail(u.email) && !u.email.endsWith('@separe')
 const iso = (t: number) => new Date(t).toISOString()
+/** The roles an instance digest names: the instance admins. */
+const INSTANCE_ROLES = ['admin'] as const
 
 export class Digests {
   app: App
@@ -69,21 +76,26 @@ export class Digests {
 
   /** Is the module on where this digest lives? */
   moduleOn(o: Pick<DigestOwner, 'level' | 'projectId' | 'organizationId'>): boolean {
-    return o.level === 'project' ? moduleEnabled(this.app, 'digests', o.projectId!) : moduleEnabled(this.app, 'digests', undefined, o.organizationId)
+    return o.level === 'project' ? moduleEnabled(this.app, 'digests', o.projectId!) : o.level === 'organization' ? moduleEnabled(this.app, 'digests', undefined, o.organizationId) : moduleEnabled(this.app, 'digests')
   }
   /** The name of the place (the email's subject and heading line). */
   placeName(o: DigestOwner): string {
+    if (o.level === 'instance') { try { return `the server ${new URL(this.app.config.publicUrl).host}` } catch { return 'the server' } }
     return o.level === 'project' ? this.app.admin.project(o.projectId!)?.name ?? 'a project' : this.app.identity.orgs.get(o.organizationId!)?.name ?? 'an organization'
   }
+  /** The pause that holds this digest now (its place's, its organization's or the server's), or null. */
+  paused(o: Pick<DigestOwner, 'level' | 'projectId' | 'organizationId'>): DigestPause | null { return pauseFor(this.app, o) }
   #studio() { return `${this.app.config.publicUrl.replace(/\/$/, '')}/admin` }
   /** The Studio's page of the place, and of the digest. */
   placeUrl(o: DigestOwner, dataset?: string | null): string {
+    if (o.level === 'instance') return `${this.#studio()}/instance`
     if (o.level === 'organization') return `${this.#studio()}/organizations/${encodeURIComponent(o.organizationId!)}`
     const project = this.app.admin.project(o.projectId!)
     const ds = dataset ?? project?.settings.defaultDataset ?? 'production'
     return `${this.#studio()}/p/${encodeURIComponent(o.projectId!)}/${encodeURIComponent(ds)}`
   }
   digestUrl(d: StoredDigest): string {
+    if (d.level === 'instance') return `${this.placeUrl(d)}/digests/${encodeURIComponent(d.id)}`
     return d.level === 'organization' ? `${this.placeUrl(d)}/settings/digests/${encodeURIComponent(d.id)}` : `${this.placeUrl(d, d.definition.dataset)}/settings/digests/${encodeURIComponent(d.id)}`
   }
 
@@ -100,8 +112,13 @@ export class Digests {
   organizationPlace(caller: OrgCaller, principal: Principal): DashboardPlace {
     return { scope: 'organization', id: caller.organization.id, principal, person: caller.user?.id ?? null, superadmin: caller.superadmin, organization: caller }
   }
-  /** Where a person's digest renders: their own access (null: they are no longer a member). */
+  /** The instance dashboard place of an instance admin (the server's own digests). */
+  instancePlace(principal: Principal, user: User | null): DashboardPlace {
+    return { scope: 'instance', id: null, principal, person: user?.id ?? null, superadmin: true }
+  }
+  /** Where a person's digest renders: their own access (null: they are no longer a member, or no longer an instance admin). */
   placeFor(d: StoredDigest, user: User): DashboardPlace | null {
+    if (d.level === 'instance') return user.isInstanceAdmin && user.status === 'active' ? this.instancePlace({ kind: 'user', user }, user) : null
     if (d.level === 'project') {
       const access = this.app.identity.userAccess(d.projectId!, user)
       return access ? this.projectPlace(d.projectId!, d.definition.dataset, access, user.id) : null
@@ -122,7 +139,7 @@ export class Digests {
     const ctx = dash.context(place)
     return this.sourceDefs(level).map((w) => ({
       id: w.id, title: w.title, description: w.description, category: w.category, plugin: w.plugin ?? null,
-      settingsSchema: w.settings ?? null, repeatable: !!w.repeatable || w.id === 'text', visibleToYou: visible(w, ctx),
+      settingsSchema: w.settings ?? null, repeatable: !!w.repeatable || w.id === 'text', visibleToYou: visibleInDigest(w, ctx),
     }))
   }
 
@@ -143,8 +160,9 @@ export class Digests {
         try { return w.check ? w.check(ctx, effectiveSettings(w, settings)) : null } catch (e) { return e instanceof SepareError ? e.message : 'its settings cannot be checked' }
       },
       // Custom roles by id or name (the Studio's role picker names them), the project's and its organization's.
-      roles: o.level === 'project' ? [...BUILTIN_ROLES, ...[...app.identity.store.roles(o.projectId!), ...(project?.organizationId ? app.identity.store.orgRoles(project.organizationId) : [])].flatMap((r) => [r.id, r.name])] : [...ORGANIZATION_ROLES],
-      isMember: (uid) => (o.level === 'project' ? !!app.identity.grantFor(o.projectId!, uid) : app.identity.orgs.role(o.organizationId!, uid) !== undefined),
+      roles: o.level === 'project' ? [...BUILTIN_ROLES, ...[...app.identity.store.roles(o.projectId!), ...(project?.organizationId ? app.identity.store.orgRoles(project.organizationId) : [])].flatMap((r) => [r.id, r.name])]
+        : o.level === 'organization' ? [...ORGANIZATION_ROLES] : [...INSTANCE_ROLES],
+      isMember: (uid) => (o.level === 'project' ? !!app.identity.grantFor(o.projectId!, uid) : o.level === 'organization' ? app.identity.orgs.role(o.organizationId!, uid) !== undefined : !!app.admin.userById(uid)?.isInstanceAdmin),
       datasets: project ? app.admin.datasets(project.id).map((d) => d.name) : [],
       defaultTimeZone: isTimeZone(project?.settings.timeZone) ? project!.settings.timeZone as string : 'UTC',
     }
@@ -156,7 +174,7 @@ export class Digests {
   /** One digest of this place, or 404. */
   get(o: DigestOwner, id: string): StoredDigest {
     const d = this.store.get(id)
-    if (!d || d.level !== o.level || (o.level === 'project' ? d.projectId !== o.projectId : d.organizationId !== o.organizationId)) throw notFound(id)
+    if (!d || d.level !== o.level || (o.level === 'project' ? d.projectId !== o.projectId : o.level === 'organization' ? d.organizationId !== o.organizationId : false)) throw notFound(id)
     return d
   }
 
@@ -166,7 +184,7 @@ export class Digests {
     return {
       id: d.id, level: d.level, projectId: d.projectId, organizationId: d.organizationId, name: def.name, description: def.description, enabled: def.enabled,
       dataset: def.dataset, sections: def.sections, recipients: def.recipients, schedule: def.schedule, scheduleLabel: scheduleLabel(def.schedule), skipWhenEmpty: def.skipWhenEmpty,
-      nextRunAt: def.enabled ? d.nextRunAt : null, revision: d.revision, createdAt: d.createdAt, updatedAt: d.updatedAt,
+      nextRunAt: def.enabled ? d.nextRunAt : null, revision: d.revision, createdAt: d.createdAt, updatedAt: d.updatedAt, paused: !!this.paused(d),
       lastRun: last ? { id: last.id, kind: last.kind, startedAt: last.startedAt, finishedAt: last.finishedAt, recipients: last.recipients, sent: last.sent, skipped: last.skipped, failed: last.failed } : null,
     }
   }
@@ -179,9 +197,10 @@ export class Digests {
     }
     const def = checkDefinition(body, prev?.definition ?? null, this.#checkContext(o, caller.place))
     const now = Date.now()
-    const next = def.enabled ? nextRun(def.schedule, now) : null
+    const draft: StoredDigest = { id: prev?.id ?? 'new', ...o, definition: def, revision: (prev?.revision ?? 0) + 1, nextRunAt: null, createdBy: prev?.createdBy ?? null, createdAt: prev?.createdAt ?? nowIso(), updatedAt: nowIso() }
+    const next = def.enabled ? this.nextRunAt(draft, now) : null
     const nextAt = next === null ? null : iso(next)
-    const draft: StoredDigest = { id: prev?.id ?? 'new', ...o, definition: def, revision: (prev?.revision ?? 0) + 1, nextRunAt: nextAt, createdBy: prev?.createdBy ?? null, createdAt: prev?.createdAt ?? nowIso(), updatedAt: nowIso() }
+    draft.nextRunAt = nextAt
     if (dryRun) {
       const preview = await this.preview(draft, caller, {}).catch(() => null)
       return { dryRun: true, digest: { ...this.view(draft), id: prev?.id ?? null }, nextRuns: def.enabled ? nextRuns(def.schedule, now, 3) : [], preview }
@@ -200,6 +219,21 @@ export class Digests {
     this.app.activity.record({ action: 'digest.deleted', projectId: o.projectId ?? undefined, organizationId: o.organizationId ?? undefined, actor: principal,
       target: { type: 'digest', id: d.id, label: d.definition.name }, details: { name: d.definition.name } })
     return { deleted: true, id: d.id }
+  }
+
+  /** The pause of this place (its own; `effective` adds one from a level above it, which only that level lifts). */
+  pauseState(o: DigestOwner) {
+    const id = o.level === 'project' ? o.projectId : o.level === 'organization' ? o.organizationId : null
+    return { own: ownPause(this.app, o.level, id), effective: this.paused(o) }
+  }
+  /** Pause or resume every digest of this place at once (PUT …/digests/pause; agents reach it with call_api). */
+  pause(o: DigestOwner, body: Record<string, unknown>, principal: Principal) {
+    const r = setPause(this.app, o, body, principal.kind === 'user' ? principal.user.id : null)
+    if (r.changed) {
+      this.app.activity.record({ action: r.pause ? 'digest.paused' : 'digest.resumed', projectId: o.projectId ?? undefined, organizationId: o.organizationId ?? undefined, actor: principal,
+        target: { type: 'digests', id: o.projectId ?? o.organizationId ?? 'instance', label: this.placeName(o) }, details: { level: o.level, ...(r.pause?.until ? { until: r.pause.until } : {}) } })
+    }
+    return { changed: r.changed, pause: this.pauseState(o) }
   }
 
   /** A definition from a body that is not saved (the editor's live preview). */
@@ -233,8 +267,10 @@ export class Digests {
       const oid = app.admin.project(d.projectId!)?.organizationId
       // Administrators of the project's organization are admins of every project in it (Identity.grantFor).
       if (oid) for (const m of app.identity.orgs.members(oid)) if (m.role === 'administrator') consider(app.admin.userById(m.userId), ['admin'])
-    } else {
+    } else if (d.level === 'organization') {
       for (const m of app.identity.orgs.members(d.organizationId!)) consider(app.admin.userById(m.userId), [m.role])
+    } else {
+      for (const u of app.admin.listUsers()) if (u.isInstanceAdmin) consider(u, ['admin'])
     }
     return [...out.values()].slice(0, DIGEST_LIMITS.recipients)
   }
@@ -247,7 +283,7 @@ export class Digests {
     if (!r.roles.length) return true
     const keys = d.level === 'project'
       ? (() => { const a = this.app.identity.userAccess(d.projectId!, user); return [a?.role, a?.customRole?.id, a?.customRole?.name] })()
-      : [this.app.identity.orgs.role(d.organizationId!, user.id)]
+      : d.level === 'organization' ? [this.app.identity.orgs.role(d.organizationId!, user.id)] : [user.isInstanceAdmin ? 'admin' : null]
     return keys.some((k) => k && r.roles.includes(k))
   }
   #namedEvenIfOptedOut(d: StoredDigest, user: User): boolean {
@@ -268,7 +304,7 @@ export class Digests {
       const w = defs.get(s.source)
       const title = s.title ?? w?.title ?? s.source
       if (!w?.digest) { out.sections.push({ key: s.key, source: s.source, title, outcome: 'unavailable' }); continue }
-      if (!visible(w, ctx)) { out.sections.push({ key: s.key, source: s.source, title, outcome: 'hidden' }); continue }
+      if (!visibleInDigest(w, ctx)) { out.sections.push({ key: s.key, source: s.source, title, outcome: 'hidden' }); continue }
       let section
       try { section = normalizeSection(await w.digest(ctx, effectiveSettings(w, s.settings), period)) } catch (e) {
         // A section that fails (a route it reads answers 403 for this person, a plugin throws) is left out.
@@ -283,16 +319,46 @@ export class Digests {
     return out
   }
 
-  /** The period of a recipient at `to`: from their last sent digest, else one interval back; at most 31 days. */
-  periodFor(d: StoredDigest, userId: string | null, to: number): DigestPeriod {
-    const last = userId && d.id !== 'preview' && d.id !== 'new' ? this.store.lastSent(d.id, userId) : null
-    let from = last ? Date.parse(last) : to - lookback(d.definition.schedule, to)
-    if (!(from < to)) from = to - lookback(d.definition.schedule, to)
+  // ------------------------------------------------------------------------------------------------ time zones
+
+  /** The time zone a person set for themselves (Account › Notifications), or null. */
+  ownZone(user: User): string | null { return ownTimeZone(this.app, user.id) }
+  /** The zone a person's copy follows (their own for a daily, weekly or monthly digest that follows recipients' zones). */
+  zoneFor(d: StoredDigest, user: User | null): string { return recipientZone(d.definition.schedule, user ? this.ownZone(user) : null) }
+  #in(s: DigestSchedule, timeZone: string): DigestSchedule { return timeZone === s.timeZone ? s : { ...s, timeZone } }
+  /** Does the schedule follow recipients' zones (so each run mails only the people whose send time came)? */
+  #followsZones(d: StoredDigest): boolean { return recipientZone(d.definition.schedule, '-') !== d.definition.schedule.timeZone }
+  /** The next run after `after`: the digest's own next time, or a recipient's own one in their zone, whichever comes first. */
+  nextRunAt(d: StoredDigest, after: number): number | null {
+    const s = d.definition.schedule
+    const zones = new Set([s.timeZone])
+    if (this.#followsZones(d)) for (const r of this.recipients(d)) zones.add(this.zoneFor(d, r.user))
+    let best: number | null = null
+    for (const z of zones) { const t = nextRun(this.#in(s, z), after); if (t !== null && (best === null || t < best)) best = t }
+    return best
+  }
+  /**
+   * At a scheduled run: is `at` this person's own send time? The digest runs at every recipient zone's time (nextRunAt
+   * is the earliest of them), so each person is mailed at their own time and once per slot; someone whose zone changed
+   * since the run was planned is mailed at their next own time.
+   */
+  #due(d: StoredDigest, user: User, at: number): boolean {
+    if (!this.#followsZones(d)) return true
+    return nextRun(this.#in(d.definition.schedule, this.zoneFor(d, user)), at - 1) === at
+  }
+
+  /** The period of a recipient at `to`: from their last sent digest, else one interval back (in their zone); at most 31 days. */
+  periodFor(d: StoredDigest, user: User | null, to: number): DigestPeriod {
+    const last = user && d.id !== 'preview' && d.id !== 'new' ? this.store.lastSent(d.id, user.id) : null
+    const back = () => to - lookback(this.#in(d.definition.schedule, this.zoneFor(d, user)), to)
+    let from = last ? Date.parse(last) : back()
+    if (!(from < to)) from = back()
     from = Math.max(from, to - MAX_PERIOD_MS)
     return { from: iso(from), to: iso(to), ms: to - from }
   }
 
-  #periodText(p: DigestPeriod, tz: string): string {
+  /** "from 9 Dec, 08:00 to 16 Dec 2026, 08:00 (Europe/Bratislava)": the period as the email and the editor say it. */
+  periodText(p: Pick<DigestPeriod, 'from' | 'to'>, tz: string): string {
     const f = (t: string, year: boolean) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t))
     return `from ${f(p.from, false)} to ${f(p.to, true)} (${tz})`
   }
@@ -303,6 +369,7 @@ export class Digests {
    * has no name or logo (app.email.brand); an organization's is the organization's brand.
    */
   #brand(d: StoredDigest): Brand | undefined {
+    if (d.level === 'instance') return undefined // the server's own email branding (app.email.send without a project)
     if (d.level === 'project') return this.app.email.brand(d.projectId!)
     const org = d.organizationId ? this.app.identity.orgs.get(d.organizationId) : undefined
     if (!org) return undefined
@@ -310,15 +377,18 @@ export class Digests {
     return { name: b.name, logoUrl: b.logo?.png ?? b.mark?.png ?? null }
   }
 
-  message(d: StoredDigest, r: Rendered, period: DigestPeriod, to: string, user: Pick<User, 'id'> | null, test = false) {
+  message(d: StoredDigest, r: Rendered, period: DigestPeriod, to: string, user: User | null, test = false) {
     const def = d.definition
-    const why = def.recipients.mode === 'subscribe' ? `You receive this because you subscribed to it in Account › Notifications.` : `You receive this because an administrator of ${this.placeName(d)} added you or your role to this digest.`
+    const tz = this.zoneFor(d, user)
+    const why = def.recipients.mode === 'subscribe' ? `You receive this because you subscribed to it in Account › Notifications.`
+      : d.level === 'instance' ? 'You receive this because you are an instance admin of this server and an instance admin added you or the instance admins to this digest.'
+        : `You receive this because an administrator of ${this.placeName(d)} added you or your role to this digest.`
     const opt = user && !test && d.id !== 'preview' && d.id !== 'new' ? optOut(this.app, user, `digest:${d.id}`) : null
     const msg = definedDigestEmail({
-      to, name: def.name, place: this.placeName(d), period: this.#periodText(period, def.schedule.timeZone), sections: r.views, updates: updatesOf(r.views), url: this.placeUrl(d, def.dataset),
+      to, name: def.name, place: this.placeName(d), period: this.periodText(period, tz), sections: r.views, updates: updatesOf(r.views), url: this.placeUrl(d, def.dataset),
       brand: this.#brand(d), why, test, ...(opt ? { manage: { settings: opt.settings, unsubscribe: opt.unsubscribe } } : {}),
     })
-    return { msg: opt ? { ...msg, headers: { ...(msg.headers ?? {}), ...opt.headers } } : msg, markdown: digestMarkdown({ heading: def.name, intro: `${this.placeName(d)}, ${this.#periodText(period, def.schedule.timeZone)}.`, sections: r.views }) }
+    return { msg: opt ? { ...msg, headers: { ...(msg.headers ?? {}), ...opt.headers } } : msg, markdown: digestMarkdown({ heading: def.name, intro: `${this.placeName(d)}, ${this.periodText(period, tz)}.`, sections: r.views }), timeZone: tz }
   }
 
   /**
@@ -343,11 +413,15 @@ export class Digests {
           target: { type: 'digest', id: d.id, label: d.definition.name }, details: { name: d.definition.name, as: r.user.id } })
       }
     }
-    const period = this.periodFor(d, who?.id ?? null, at)
+    const period = this.periodFor(d, who, at)
     const r = await this.render(d, place, period)
-    const { msg, markdown } = this.message(d, r, period, who?.email && isEmail(who.email) ? who.email : 'recipient@example.com', who, false)
+    const { msg, markdown, timeZone } = this.message(d, r, period, who?.email && isEmail(who.email) ? who.email : 'recipient@example.com', who, false)
+    const pause = this.paused(d)
     return {
-      subject: msg.subject, html: msg.html ?? '', text: msg.text, markdown, period: { from: period.from, to: period.to },
+      subject: msg.subject, html: msg.html ?? '', text: msg.text, markdown,
+      // The period in the zone this copy follows (the digest's, or the person's own): the editor shows it as the email does.
+      period: { from: period.from, to: period.to, timeZone, text: this.periodText(period, timeZone) },
+      ...(pause ? { paused: pause } : {}),
       as: who ? { id: who.id, name: who.name ?? null, email: who.email } : null,
       sections: r.sections, empty: !r.worth, wouldSend: r.worth || !d.definition.skipWhenEmpty,
       recipients: recipients.map((x) => ({ id: x.user.id, name: x.user.name ?? null, email: x.user.email, state: x.state })),
@@ -376,16 +450,27 @@ export class Digests {
    */
   async send(d: StoredDigest, o: { at?: number; kind: 'scheduled' | 'manual'; principal?: Principal | null; dryRun?: boolean }) {
     const at = o.at ?? Date.now()
-    const recipients = this.recipients(d)
+    const pause = this.paused(d)
+    if (pause && o.kind === 'manual' && !o.dryRun) {
+      throw new SepareError(409, 'digests_paused', `The digests of ${pause.level === 'instance' ? 'this server' : pause.level === d.level ? `this ${d.level}` : `its ${pause.level}`} are paused${pause.until ? ` until ${pause.until}` : ''}`, {
+        details: { pause }, hint: pause.level === d.level ? 'Resume them first (PUT …/digests/pause { "paused": false }), or send yourself a test' : `An administrator of the ${pause.level} resumes them; a test to yourself still works` })
+    }
+    let recipients = this.recipients(d)
+    if (o.kind === 'scheduled') {
+      // Each person at their own send time (their zone): a run mails the people whose time it is. A run at nobody's own
+      // time (planned before someone changed their zone, or moved by hand) mails everyone, as without recipient zones.
+      const due = recipients.filter((r) => this.#due(d, r.user, at))
+      if (due.length) recipients = due
+    }
     if (o.dryRun) {
       const out: { id: string; name: string | null; email: string; outcome: 'would_send' | DeliveryStatus }[] = []
       for (const r of recipients) {
         if (r.state !== 'ok') { out.push({ id: r.user.id, name: r.user.name ?? null, email: r.user.email, outcome: r.state }); continue }
         const place = this.placeFor(d, r.user)
-        const rendered = place ? await this.render(d, place, this.periodFor(d, r.user.id, at)) : null
+        const rendered = place ? await this.render(d, place, this.periodFor(d, r.user, at)) : null
         out.push({ id: r.user.id, name: r.user.name ?? null, email: r.user.email, outcome: !rendered ? 'unreachable' : rendered.worth || !d.definition.skipWhenEmpty ? 'would_send' : 'skipped_empty' })
       }
-      return { dryRun: true, recipients: out, wouldSend: out.filter((x) => x.outcome === 'would_send').length }
+      return { dryRun: true, recipients: out, wouldSend: out.filter((x) => x.outcome === 'would_send').length, ...(pause ? { paused: pause } : {}) }
     }
     const cutoff = iso(at)
     const by = o.principal?.kind === 'user' ? o.principal.user.id : null
@@ -393,7 +478,7 @@ export class Digests {
     if (!run) return null
     const counts = { recipients: recipients.length, sent: 0, skipped: 0, failed: 0 }
     for (const r of recipients) {
-      const period = this.periodFor(d, r.user.id, at)
+      const period = this.periodFor(d, r.user, at)
       const row = (status: DeliveryStatus, extra: Partial<DigestDelivery> = {}) => this.store.addDelivery({ runId: run.id, digestId: d.id, userId: r.user.id, periodFrom: period.from, periodTo: period.to, status, emailMessageId: null, error: null, ...extra })
       if (r.state !== 'ok') { counts.skipped++; row(r.state); continue }
       try {
@@ -440,12 +525,13 @@ export class Digests {
       if (!this.store.lease(d.id, now, now + LEASE_MS)) continue
       const at = Date.parse(d.nextRunAt!)
       try {
-        // While the module is off where the digest lives, its runs are skipped (the period rolls into the next one).
-        if (this.moduleOn(d) && d.definition.enabled && await this.send(d, { at, kind: 'scheduled' })) runs++
+        // While the module is off where the digest lives, or its digests are paused, its runs are skipped (the period
+        // rolls into the next one).
+        if (this.moduleOn(d) && d.definition.enabled && !this.paused(d) && await this.send(d, { at, kind: 'scheduled' })) runs++
       } catch (e) {
         console.error(`[separe] digest ${d.id} failed: ${(e as Error).message}`)
       } finally {
-        const next = d.definition.enabled ? nextRun(d.definition.schedule, Math.max(now, at)) : null
+        const next = d.definition.enabled ? this.nextRunAt(d, Math.max(now, at)) : null
         this.store.scheduled(d.id, next === null ? null : iso(next))
       }
     }
@@ -461,7 +547,7 @@ export class Digests {
     const orgs = app.identity.orgs.forUser(user.id).filter((o) => o.role).map((o) => o.organization.id)
     const subs = this.store.subscriptionsOf(user.id)
     const out = []
-    for (const d of this.store.forPlaces(projects, orgs)) {
+    for (const d of [...this.store.forPlaces(projects, orgs), ...(user.isInstanceAdmin ? this.store.instanceDigests() : [])]) {
       if (!this.moduleOn(d) || !this.placeFor(d, user)) continue
       const mode = d.definition.recipients.mode
       const mine = this.recipients(d).find((r) => r.user.id === user.id)
@@ -470,7 +556,7 @@ export class Digests {
       if (!offered) continue
       out.push({
         id: d.id, name: d.definition.name, description: d.definition.description, level: d.level, mode,
-        place: { id: d.level === 'project' ? d.projectId : d.organizationId, name: this.placeName(d) },
+        place: { id: d.level === 'project' ? d.projectId : d.level === 'organization' ? d.organizationId : null, name: this.placeName(d) },
         schedule: scheduleLabel(d.definition.schedule), receives, state: subs.get(d.id) ?? null,
         ...(mine && mine.state === 'unreachable' ? { problem: 'Your account has no address digests can be sent to' } : {}),
       })
@@ -500,9 +586,11 @@ function updatesOf(views: DigestSectionView[]): number {
   return n
 }
 
-function visible(w: DashboardWidgetDef, ctx: WidgetContext): boolean {
-  if (!w.visible) return true
-  try { return !!w.visible(ctx.access, ctx) } catch { return false }
+/** May the recipient see this section: the widget's `digestVisible` when it has one (a digest can say less than the card), else `visible`. */
+function visibleInDigest(w: DashboardWidgetDef, ctx: WidgetContext): boolean {
+  const check = w.digestVisible ?? w.visible
+  if (!check) return true
+  try { return !!check(ctx.access, ctx) } catch { return false }
 }
 
 const instances = new WeakMap<App, Digests>()

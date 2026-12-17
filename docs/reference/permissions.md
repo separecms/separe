@@ -34,6 +34,7 @@ Separe turns the principal into a set of permission strings for the project, opt
 | `content:write` | Write drafts | `content:read` |
 | `content:publish` | Publish, unpublish and delete | `content:read` |
 | `content:create` | Write-only: create private documents | – |
+| `content:private-fields` | Read and write [private fields](schema/fields.md#private-fields) | – |
 | `assets:write` | Upload, edit and delete assets | `content:read` |
 | `schema:write` | Change the schema | `content:read` |
 | `analytics:read` | Read analytics | – |
@@ -58,6 +59,7 @@ Separe turns the principal into a set of permission strings for the project, opt
 - **`content:write`**: mutations on `drafts.*` ids, and the actions `create`, `edit`, `discard` and `restore`.
 - **`content:publish`**: the actions `publish`, `unpublish`, `delete` and `separe.action.document.visibility` ([private documents](../guides/access-control/private-content.md#private-documents)), and mutations on published ids (no `drafts.` prefix).
 - **`content:create`**: create new documents of the private types in the token's `types.write`, such as form submissions, with server-generated ids. It reads nothing, not even `content:read`. For [form tokens](../guides/access-control/private-content.md#tokens-and-private-data).
+- **`content:private-fields`**: read and write the [private fields](schema/fields.md#private-fields) of the documents the credential reads (fields, tabs and fieldsets with `visibility: "private"`). See [Private fields](#private-fields).
 - **`assets:write`**: upload, import and delete assets. Edit asset metadata (`title`, `altText`, `description`, `tags`, credit and license, `hotspot`, `crop`, `folder`).
 - **`schema:write`**: replace the schema, and upsert and delete types.
 - **`analytics:read`**: read the project's [analytics](../self-hosting/analytics.md): overview, timeseries, routes, queries, request log, agent usage and analytics settings.
@@ -93,6 +95,7 @@ Separe turns the principal into a set of permission strings for the project, opt
 ### How permissions combine
 
 - `content:write`, `content:publish`, `assets:write` and `schema:write` include `content:read`. No other permission does.
+- `content:private-fields` includes nothing, and nothing includes it except `admin`. It works with the read and write permissions a credential has: it widens what they reach, never what they may do.
 - The module permissions (`analytics:read`, `firewall:write`, `automations:*`, `email:*`, `activity:read`, `files:manage`, `ai:use`, `discussions:*`, `preview:share`) cover their own area only. A credential that holds only such permissions reads content like an anonymous visitor: published documents of public datasets. Drafts, private datasets, history, the schema and the project need `content:read` (`403 forbidden` with `required: "content:read"`).
 - Give a token `content:read` as well when it needs to read content, for example an automations or email token whose work refers to documents. Enabling an automation whose steps read content needs it too.
 - Over MCP, such a credential lists the tools of its permissions (for example `get_analytics_overview`), `whoami`, `list_projects` and the tools that check each call themselves: `call_api`, `call_tool`, `describe_api` and `get_settings`. The server instructions leave out the content model, and resources and prompts need `content:read`.
@@ -102,6 +105,22 @@ Separe turns the principal into a set of permission strings for the project, opt
 
 > [!NOTE]
 > `content:publish` does not imply `content:write`. A token with only `content:publish` can publish, unpublish and delete documents, including the draft these actions remove or write. It cannot create or edit drafts. Give a publishing bot both permissions when it also edits content.
+
+### Private fields
+
+`content:private-fields` decides who reads and writes [private fields](schema/fields.md#private-fields): fields, tabs and fieldsets of a public document type marked `visibility: "private"`.
+
+- **Roles:** owner, admin, developer, editor and contributor have it. Viewer does not.
+- **Tokens:** a token with a role gets its role's answer. A custom permission list has it only when it names it. A website's read token (`["content:read"]`) does not.
+- **Custom roles** (project and organization): tick **Private fields** in the role's permissions, or add `content:private-fields` to its list.
+- **Agents** get it through their role: the default agent role, contributor, has it. A personal agent token or OAuth connection never holds more than its user's role. Starting an [AI agent](../guides/ai-agents.md) whose role has it needs it too (`403 ai_agent_exceeds_starter`).
+- **Preview links** read with `content:read` alone: the people a link is shared with never see private fields.
+- It is dataset-scoped like the other content permissions.
+
+Without it:
+
+- Reads leave the fields out on every path: documents, queries (filters, ordering, `->`, `...`), drafts, releases, search, history, exports, webhooks and live events.
+- Writes keep the stored values of fields left out. A write that changes or removes a private value is refused with `403 private_field_forbidden`; `details.fields` names them. A new document may set them.
 
 ## Built-in roles
 
@@ -122,6 +141,7 @@ The columns are the permissions `content:read`, `content:write`, `content:publis
 - **`ai:use`** is not part of any role. By default, owners and admins may use AI once the project may use the server's models ([Server AI](../guides/ai/projects.md#who-may-use-ai-aiuse)).
 - **developer** holds everything except `admin`, `content:create`, `dictionary:register`, `activity:read` and `files:manage`. It may still register dictionary keys, because `content:publish` implies `dictionary:register`.
 - **contributor** is the usual role for agent tokens: agents draft, people publish.
+- **`content:private-fields`** belongs to owner, admin, developer, editor and contributor. Viewers do not read private fields. See [Private fields](#private-fields).
 - **The discussion permissions** grant nothing while the [discussions](../guides/discussions.md) module is off.
 - **`preview:share`** belongs to owner, admin, developer and editor. Contributors and viewers do not share previews. It grants nothing while the [preview links](../guides/preview-links.md) module is off.
 - **viewer**: like everyone who reads a type, it can keep [personal database views](../guides/notion-style-pages/database-views.md#database-views) and export them as CSV.
@@ -184,7 +204,7 @@ In the Studio, **Settings › API › Tokens › New token** asks for the role f
 ### Token properties
 
 - **`role`**: `viewer`, `contributor`, `editor`, `developer` or `admin`, with the permissions of the [built-in role](#built-in-roles) of that name. `owner` is for people only. An `admin` token holds `admin`, which expands to every permission. `null` for a token with a custom permission list.
-- **`permissions`**: the role's permissions, or a custom list (the advanced layer). A custom list is any subset of the [permission strings](#permission-strings), for special tokens such as a form intake token (`["content:create"]`) or a dictionary token (`["dictionary:register"]`).
+- **`permissions`**: the role's permissions, or a custom list (the advanced layer). A custom list is any subset of the [permission strings](#permission-strings), for special tokens such as a form intake token (`["content:create"]`) or a dictionary token (`["dictionary:register"]`). A project token whose list is exactly what the `editor` role held in an earlier release (content, assets, automations and discussions, without `preview:share`) is the `editor` role: it shares previews and starts AI agents of the editor role. Other lists stay custom.
 - **`datasets`**: an optional allow-list of dataset names. `null` (the default) means all datasets.
 - **`label`**: free text shown in the Studio.
 - **`prefix`**: the first 12 characters of the secret, for recognising it in lists.
@@ -237,7 +257,7 @@ OAuth connections and personal agent tokens do not read private types (form subm
 
 | Use | Role or permissions | Datasets |
 |---|---|---|
-| Next.js draft mode and private datasets | `viewer`, default `types` | the datasets the site reads |
+| Next.js draft mode and private datasets | `viewer`, default `types` (never `content:private-fields`) | the datasets the site reads |
 | Agent or CRM sync for form submissions | `viewer`, `types: { read: ["*", "lead"] }` | the dataset with the submissions |
 | AI agent | `contributor` | all, or `staging` only |
 | Publishing bot or CI import | `editor` | the target dataset |
@@ -299,7 +319,7 @@ Groups, presets and the rules are in [MCP tools: agent policies](mcp-tools/polic
 - Agents never create, change or revoke tokens: tokens are Studio only ([Agent boundaries](#agent-boundaries)).
 - Every token records its creator (`origin`). `GET /v1/projects/:pid/tokens/:id` and `list_tokens { id }` show a token's role, origin and approvals.
 - These are for people only: personal agent tokens, organization tokens, OAuth consent, approving and rejecting agents' tool calls, owner grants, instance-admin promotion, suspending and deleting organizations, and deleting projects or users.
-- OAuth grants can include `admin` only when the person ticks it on the consent screen. Such a grant holds changes to members, tokens, the organization and the instance for approval (reads run) only when the person also ticks **Ask me before admin changes** (off by default): without it, the agent does what the person's role allows, like any other credential.
+- OAuth grants can include `admin` only when the person ticks it on the consent screen. Such a grant holds the project's admin changes, organization changes and instance changes for approval (reads run; the "Ask before admin changes" preset) only when the person also ticks **Ask me before admin changes** (off by default): without it, the agent does what the person's role allows, like any other credential.
 
 ## Agent boundaries
 

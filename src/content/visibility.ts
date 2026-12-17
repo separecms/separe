@@ -11,6 +11,8 @@ import { can, scopeReads, isSystemType, type Access } from '../auth/permissions.
 import { DEFAULT_STATUSES, type FormStatus, type Visibility } from '../forms/types.ts'
 import { isTemplate } from './templates.ts' // TES-482 (N1)
 import { NOTE_TYPES } from '../notes/model.ts' // TES-586
+import { withoutPrivateFields, hasPrivateFields, isPrivateField } from './private-fields.ts' // TES-858
+import { fieldGroups } from '../schema/groups.ts' // TES-859
 
 /**
  * TES-455: the privacy of a schema's document types.
@@ -147,8 +149,9 @@ export function publicView(published: DatasetView, schema: SchemaIndex, template
   // TES-482: nor templates (`templateTypes`: the types that have one in this dataset, see ContentViews.templateTypes).
   // TES-735: pure (the document alone decides), so the view follows a commit instead of being built again.
   const view = filterView(published, (d) => !isPrivateDoc(d, p), (t) => p.any.has(t) || ASSET_TYPES.has(t) || templateTypes.has(t), { pure: true })
-  // TES-522: without linked views; TES-482 (N3): person mentions without the user id, in every type (by the value's shape).
-  return publicValues(view, linkedViewTypes(schema))
+  // TES-522: without linked views; TES-482 (N3): person mentions without the user id, in every type (by the value's shape);
+  // TES-858: without private fields.
+  return publicValues(view, linkedViewTypes(schema), schema)
 }
 
 const NONE: ReadonlySet<string> = new Set()
@@ -240,11 +243,14 @@ const withoutPersonIds = (d: Doc): Doc => {
   return m
 }
 
-/** The public values of `base`: every document without person ids, and the `linked` types without linked views. */
-function publicValues(base: DatasetView, linked: Set<string>): DatasetView {
+/**
+ * The public values of `base`: every document without person ids and without private fields (TES-858), and the
+ * `linked` types without linked views.
+ */
+function publicValues(base: DatasetView, linked: Set<string>, schema: SchemaIndex): DatasetView {
   const memo = new WeakMap<Doc, Doc>()
   const map = (d: Doc): Doc => {
-    const x = withoutPersonIds(d)
+    const x = withoutPersonIds(withoutPrivateFields(d, schema))
     if (!linked.has(d._type)) return x
     let m = memo.get(x)
     if (!m) { m = dropLinkedViews(x) as Doc; memo.set(x, m) }
@@ -259,7 +265,7 @@ function publicValues(base: DatasetView, linked: Set<string>): DatasetView {
  */
 export function publicSchema(schema: SchemaIndex): SchemaIndex {
   const priv = fullyPrivateTypes(schema)
-  if (!priv.size) return schema
+  if (!priv.size && !hasPrivateFields(schema)) return schema
   // TES-482: the relations private types show on public ones (`inverse` on their reference fields), per target type.
   const hidden = new Map<string, Set<string>>()
   for (const d of inverseDecls({ types: schema.def.types.filter((t) => priv.has(t.name)) })) {
@@ -304,7 +310,15 @@ function stripPrivateRefs(priv: Set<string>, hidden: Map<string, Set<string>>, c
     // expression, an inverse relation or another computed field it names) names that type's fields and values, so it
     // goes, and so does everything that names it. computedReads works on the full schema; unknown reads count as private.
     const hiddenComputed = new Set([...(computedReads.get(t.name) ?? new Map()).entries()].filter(([, reads]) => !reads || [...reads].some((x) => priv.has(x))).map(([n]) => n))
-    const fields = t.fields.filter((f) => !gone(f) && !hiddenComputed.has(f.name)).map(walk)
+    // TES-858: private fields (their names and definitions) and private groups and fieldsets are not public either.
+    const fields = t.fields.filter((f) => !gone(f) && !hiddenComputed.has(f.name) && !(t.type === 'document' && isPrivateField(t, f))).map(walk)
+    const hiddenGroups = new Set((t.groups ?? []).filter((g) => g.visibility === 'private').map((g) => g.name))
+    const hiddenFieldsets = new Set((t.fieldsets ?? []).filter((g) => g.visibility === 'private').map((g) => g.name))
+    if (hiddenGroups.size || hiddenFieldsets.size) {
+      // Reusable groups included into a private tab or fieldset bring private fields.
+      const include = t.include?.filter((e) => typeof e === 'string' || !(fieldGroups(e).some((g) => hiddenGroups.has(g)) || (e.fieldset && hiddenFieldsets.has(e.fieldset))))
+      t = { ...t, ...(t.groups ? { groups: t.groups.filter((g) => !hiddenGroups.has(g.name)) } : {}), ...(t.fieldsets ? { fieldsets: t.fieldsets.filter((g) => !hiddenFieldsets.has(g.name)) } : {}), ...(include ? { include } : {}) }
+    }
     const ed = t.editor as { properties?: unknown } | undefined
     const out = new Set([...(names ?? []), ...hiddenComputed])
     if (!out.size || !ed || typeof ed !== 'object' || !Array.isArray(ed.properties)) return { ...t, fields }

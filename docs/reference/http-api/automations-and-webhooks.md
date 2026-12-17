@@ -65,7 +65,7 @@ The fields of the body:
 | `filter` | none | GROQ-lite condition on the document. |
 | `projection` | `{_id, _type, _rev, "slug": slug.current}` | Shape of the body. |
 | `headers` | `{}` | Extra request headers. |
-| `includePrivate` | `false` | Also deliver changes to private types (submissions only need `submitted`). |
+| `includePrivate` | `false` | Also deliver changes to private types (submissions only need `submitted`), and the values of [private fields](../schema/fields.md#private-fields). |
 | `debounceSeconds` | `0` | Wait this long for more changes, then send one delivery (0 to 3600). |
 | `preset` | none | `vercel`, `netlify`, `cloudflare-pages` or `github-dispatch` (with `repo`, `token`, `eventType`). Create only. |
 | `secret` | random | HMAC key for `separe-signature`. |

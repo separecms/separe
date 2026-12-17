@@ -115,7 +115,7 @@ Three kinds of decisions come as a card with buttons, in direct messages only:
 - **A held call** of the assistant (a policy or the autonomy holds it): **Run** or **Cancel**. After Run, the assistant continues the turn.
 - **A proposed change** of the assistant: **Apply** writes it to the drafts, **Discard** drops it. Schema changes are not applied from chat; **Open in Separe** opens them in the Studio.
 
-The decision is made with your access, as in the Studio, and recorded in the activity log. After a decision, the card shows the outcome instead of the buttons.
+The decision is made with your access, as in the Studio, and recorded in the activity log with the channel **Chat** (`via: "chat"`). So are the assistant's changes for you in a chat and linking your account. After a decision, the card shows the outcome instead of the buttons.
 
 A card in a shared space never decides anything: the buttons there answer "decide in a direct message".
 
@@ -126,7 +126,10 @@ Once you linked an account, the app also sends some of your notifications as dir
 - **On until you turn them off**: approvals waiting for you, their reminders, and agent calls escalated to you. They come with Approve and Reject buttons.
 - **Off until you turn them on**: review requests, finished agent runs, standing goals and failed automations.
 
-Your Inbox and your emails are not affected. A direct message is sent once; if the chat is unreachable, the Inbox still has it.
+Your Inbox and your emails are not affected. A direct message is best effort:
+
+- It is sent once, with no retry. If the chat is unreachable or Google refuses it, the message is lost; the Inbox still has the item.
+- A failed send shows on the connection's card as its last error and counts toward the **Failing** state.
 
 ## Post activity to a space
 
@@ -140,6 +143,8 @@ The [notifications module](notification-channels.md) has a channel kind for a co
 The message is the same card as a Google Chat webhook's, posted by the app. Messages about the same document, rule or run go to one thread (turn off **Reply in threads** to post each on its own).
 
 A chat app channel belongs to a project, and it needs the chat module on.
+
+A connection that chat app channels still send through cannot be removed. **Remove** lists those channels, each a link to it in **Settings › Notifications › Channels**. Delete them, or pick another connection in them, then remove the connection. Over the API the delete answers `409 chat_connection_in_use`.
 
 ## Shared spaces
 
@@ -191,5 +196,6 @@ GET    /v1/projects/<pid>/chat-connections
 - **"I don't know you yet"**: link your account (above). A code from another server or an expired code is refused.
 - **Test fails with `chat_platform_error`**: the key is wrong or the Chat API is off in the key's Cloud project. A test message also needs the app in the space.
 - **The state is Failing**: the last error is on the connection's card. Fix it and select **Test**; a good send resets the state.
+- **Remove says the connection is still in use**: notification channels send through it. Open each from the list, delete it or pick another connection, then remove the connection again.
 
 Every error code: [Error codes: agents, AI and MCP](../reference/http-api/error-codes/ai-and-mcp.md#chat-channels).

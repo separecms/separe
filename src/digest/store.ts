@@ -1,5 +1,7 @@
 // TES-819: the digests module's SQL (migration 090_digests.sql, both engines): definitions, runs, deliveries and
-// people's subscriptions. One SQL text in the SQLite dialect; the Postgres adapter runs it unchanged.
+// people's subscriptions. One SQL text in the SQLite dialect; the Postgres adapter runs it unchanged. A project digest
+// has its project_id, an organization digest its organization_id only, and the server's own digest (instance admins)
+// neither.
 import type { DatabaseSync } from 'node:sqlite'
 import { stmt } from '../store/sqlite/db.ts'
 import { newId, nowIso } from '../lib/ids.ts'
@@ -22,7 +24,7 @@ export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number]
 export interface DigestRun { id: string; digestId: string; cutoff: string; kind: 'scheduled' | 'manual'; startedBy: string | null; startedAt: string; finishedAt: string | null; recipients: number; sent: number; skipped: number; failed: number }
 export interface DigestDelivery { id: string; runId: string; digestId: string; userId: string; periodFrom: string | null; periodTo: string; status: DeliveryStatus; emailMessageId: string | null; error: string | null; createdAt: string }
 
-const levelOf = (r: Row): DigestLevel => (r.project_id ? 'project' : 'organization')
+const levelOf = (r: Row): DigestLevel => (r.project_id ? 'project' : r.organization_id ? 'organization' : 'instance')
 const toDigest = (r: Row): StoredDigest => {
   const definition = json<DigestDefinition>(r.definition, {} as DigestDefinition)
   return {
@@ -39,7 +41,8 @@ const toDelivery = (r: Row): DigestDelivery => ({
   id: r.id, runId: r.run_id, digestId: r.digest_id, userId: r.user_id, periodFrom: r.period_from ?? null, periodTo: r.period_to, status: r.status,
   emailMessageId: r.email_message_id ?? null, error: r.error ?? null, createdAt: r.created_at,
 })
-const ownerSql = (o: Pick<DigestOwner, 'projectId' | 'organizationId'>) => (o.projectId ? { sql: 'project_id = ?', args: [o.projectId] } : { sql: 'project_id IS NULL AND organization_id = ?', args: [o.organizationId] })
+const ownerSql = (o: Pick<DigestOwner, 'projectId' | 'organizationId'>): { sql: string; args: unknown[] } => (o.projectId ? { sql: 'project_id = ?', args: [o.projectId] }
+  : o.organizationId ? { sql: 'project_id IS NULL AND organization_id = ?', args: [o.organizationId] } : { sql: 'project_id IS NULL AND organization_id IS NULL', args: [] })
 
 export class DigestStore {
   db: DatabaseSync
@@ -61,6 +64,10 @@ export class DigestStore {
     for (let i = 0; i < projectIds.length; i += 200) { const ids = projectIds.slice(i, i + 200); out.push(...this.#all(`SELECT * FROM digests WHERE enabled = 1 AND project_id IN (${ids.map(() => '?').join(',')})`, ...ids)) }
     for (let i = 0; i < organizationIds.length; i += 200) { const ids = organizationIds.slice(i, i + 200); out.push(...this.#all(`SELECT * FROM digests WHERE enabled = 1 AND project_id IS NULL AND organization_id IN (${ids.map(() => '?').join(',')})`, ...ids)) }
     return out.map(toDigest).sort((a, b) => a.definition.name.localeCompare(b.definition.name))
+  }
+  /** Every enabled digest of the server itself (an instance admin's own list). */
+  instanceDigests(): StoredDigest[] {
+    return this.#all('SELECT * FROM digests WHERE enabled = 1 AND project_id IS NULL AND organization_id IS NULL ORDER BY LOWER(name), id').map(toDigest)
   }
   insert(o: DigestOwner, d: DigestDefinition, nextRunAt: string | null, by: string | null): string {
     const id = newId('dig'), now = nowIso()

@@ -87,6 +87,8 @@ export interface ExportOptions {
   datasets?: string[]; kind?: 'dataset' | 'project'; assets?: boolean; drafts?: boolean; types?: string[]; roles?: boolean
   /** WS-S (TES-217): the exporting principal's read rule (non-admin exports); private assets follow their documents. */
   visible?: (d: Doc, dataset: string) => boolean
+  /** TES-858: each exported document as the principal may read it (without private fields unless it holds content:private-fields). */
+  redact?: (d: Doc, dataset: string) => Doc
   /** WS-S (TES-217): only locale/site settings in project.json (non-admin exports). */
   publicSettings?: boolean
   /** TES-517 C13: only these documents (ids, a query, their references) and the media they use; one dataset. */
@@ -126,7 +128,8 @@ export function exportSourceFromApp(app: App, projectId: string, opts: ExportOpt
   const cap = captureProject(app, projectId, opts.datasets)
   const kind = opts.kind ?? (opts.datasets?.length === 1 ? 'dataset' : 'project')
   const datasets = cap.datasets.map((d) => {
-    const filtered = filterDocs(d.docs, opts, d.name)
+    const kept = filterDocs(d.docs, opts, d.name)
+    const filtered = opts.redact ? kept.map((x) => opts.redact!(x, d.name)) : kept
     const docs = opts.selection ? sortedDocs(selectDocs(filtered, opts.selection)) : opts.types?.length ? withUsedAssets(filtered) : filtered
     // TES-546: a filtered export carries the folders its files use (with their parents), a full one every folder.
     const folders = opts.selection || opts.visible || docs.length !== d.docs.length ? foldersUsedBy(d.folders, docs) : d.folders

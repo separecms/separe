@@ -1,4 +1,5 @@
 // TypeScript type generation from a schema (like Sanity TypeGen, schema part only).
+import { isPrivateField } from './private-fields.ts' // TES-858
 import type { FieldDef, MemberDef, Rule, SchemaDefinition } from './types.ts'
 import { expandSchema, getFieldType, type TypegenCtx } from './fields/index.ts'
 import { isCondition } from './fields/shared/conditions.ts' // WS-L: every field type's tsType comes from the registry
@@ -84,11 +85,13 @@ export function generateTypes(schema: SchemaDefinition, locales: string[], opts:
     return def ? def.tsType(f, ctx) : 'unknown'
   }
   const ctx: TypegenCtx = { ts: (f) => tsType(f), objectLiteral: (fields) => objectLiteral(fields), objectNames, types: schema.types }
-  const prop = (f: FieldDef) => {
+  const prop = (f: FieldDef, priv = false) => {
     const t = f.localized && !oneLanguage ? `Localized<${tsType(f)}>` : tsType(f)
-    const doc = f.description ? `  /** ${f.description.replace(/\*\//g, '')} */\n` : ''
+    // TES-858: a private field is optional: readers without content:private-fields (websites) never get it.
+    const text = [f.description?.replace(/\*\//g, ''), priv ? 'Private: only readers with content:private-fields get it (absent for websites and anonymous readers)' : ''].filter((x): x is string => !!x).reduce((a, b) => (a ? `${a}${/[.!?]$/.test(a) ? ' ' : '. '}${b}` : b), '')
+    const doc = text ? `  /** ${text} */\n` : ''
     // WS-L: fields hidden by a condition are optional even when required (they are not validated while hidden).
-    return `${doc}  ${f.name}${isRequired(f) && !isCondition(f.hidden) ? '' : '?'}: ${t}`
+    return `${doc}  ${f.name}${isRequired(f) && !isCondition(f.hidden) && !priv ? '' : '?'}: ${t}`
   }
   // WS-L: value-less fields (message) have no property.
   const valued = (fields: FieldDef[]) => fields.filter((f) => objectNames.has(f.type) || !getFieldType(f.type)?.noValue)
@@ -175,7 +178,7 @@ export function generateTypes(schema: SchemaDefinition, locales: string[], opts:
       oneLanguage = t.i18n === 'document'
       // TES-482 (N2): rollups and formulas: read-only and optional (computed, never stored; a query projects their `groq`).
       const computed = t.fields.filter((f) => f.type === 'rollup' || f.type === 'formula').map((f) => `  /** Computed (${f.type}${f.returns ? ` → ${f.returns}` : ''}): not stored; project it with its GROQ expression${f.groq ? `: ${String(f.groq).replace(/\*\//g, '')}` : ''} */\n  readonly ${f.name}?: ${tsType(f)} | null`)
-      out.push(`${doc}export interface ${nameOf(t.name)} extends DocumentBase {\n  _type: ${JSON.stringify(t.name)}\n${sys}${[...valued(t.fields).map(prop), ...computed].join('\n')}\n}\n`)
+      out.push(`${doc}export interface ${nameOf(t.name)} extends DocumentBase {\n  _type: ${JSON.stringify(t.name)}\n${sys}${[...valued(t.fields).map((f) => prop(f, isPrivateField(t, f))), ...computed].join('\n')}\n}\n`)
       oneLanguage = false
       // TES-482: computed relations (the other side of a reference field with `inverse`): not stored, so not part of the
       // document type. Query each with its GROQ expression, e.g. "posts": *[_type == "post" && author._ref == ^._id].
@@ -184,7 +187,7 @@ export function generateTypes(schema: SchemaDefinition, locales: string[], opts:
         out.push(`/** Computed relations of ${nameOf(t.name)} (not stored; project them in your query). */\nexport interface ${nameOf(t.name)}Inverse {\n${inverse.map((f) => `  /** ${String(f.groq ?? '').replace(/\*\//g, '')} */\n  ${f.name}: ${nameOf(f.from!.type)}[]`).join('\n')}\n}\n`)
       }
     } else {
-      out.push(`${doc}export interface ${nameOf(t.name)} {\n  _type?: ${JSON.stringify(t.name)}\n${valued(t.fields).map(prop).join('\n')}\n}\n`)
+      out.push(`${doc}export interface ${nameOf(t.name)} {\n  _type?: ${JSON.stringify(t.name)}\n${valued(t.fields).map((f) => prop(f)).join('\n')}\n}\n`)
     }
   }
   const docs = schema.types.filter((t) => t.type === 'document').map((t) => nameOf(t.name))

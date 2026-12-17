@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # Webhooks
@@ -58,6 +58,7 @@ What else to know:
 - `headers` adds request headers, for an endpoint you do not control. In the Studio, write one `Name: value` per line. The values are encrypted and never shown again: the webhook lists only the names. To change one, send it again; **Remove** deletes a saved header.
 - To change a webhook later, click its pencil icon (**Edit webhook**), or send `PATCH /v1/projects/:id/hooks/:hookId`. Everything except the dataset and the secret can change.
 - Changes to documents of [private types](access-control/private-content.md#private-types) are left out, and projections dereference private documents to `null`. To include them, set `includePrivate: true` (**Include private documents** in the Studio). Subscribing to `submitted` is enough for form submissions.
+- [Private fields](access-control/private-content.md#private-fields) are left out of the payload the same way, also for public documents. `includePrivate: true` delivers them.
 - [Private documents](access-control/private-content.md#private-documents) of public types are left out the same way. A published document that becomes private reaches hooks without private data as `unpublished`, with its last public version, so the website can drop it. One that becomes public arrives as a new document.
 
 The [fields table](../reference/webhooks.md#fields) has every default.

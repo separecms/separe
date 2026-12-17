@@ -17,7 +17,7 @@
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
-    "paths": { "@/*": ["./src/*"], "@separecms/permalinks": ["../src/i18n/permalinks.ts"], "@separecms/fields": ["../src/schema/fields/shared/index.ts"], "@separecms/media-kinds": ["../src/media/kinds.ts"], "@separecms/automations": ["../src/automations/definition/types.ts"], "@separecms/groq-format": ["../src/query/format.ts"], "@separecms/embed": ["../sdk/embed.d.ts"], "@separecms/countries": ["../sdk/countries.d.ts"], "@separecms/schema-builder": ["../src/schema/builder.ts"], "@separecms/type-editor": ["../src/schema/type-editor.ts"], "@separecms/pt-diff": ["../src/content/pt-diff.ts"], "@separecms/automation-diff": ["../src/automations/definition/diff.ts"], "@separecms/automation-values": ["../src/automations/definition/values.ts"] }
+    "paths": { "@/*": ["./src/*"], "@separecms/permalinks": ["../src/i18n/permalinks.ts"], "@separecms/fields": ["../src/schema/fields/shared/index.ts"], "@separecms/media-kinds": ["../src/media/kinds.ts"], "@separecms/automations": ["../src/automations/definition/types.ts"], "@separecms/groq-format": ["../src/query/format.ts"], "@separecms/embed": ["../sdk/embed.d.ts"], "@separecms/countries": ["../sdk/countries.d.ts"], "@separecms/schema-builder": ["../src/schema/builder.ts"], "@separecms/type-editor": ["../src/schema/type-editor.ts"], "@separecms/groups": ["../src/schema/groups.ts"], "@separecms/pt-diff": ["../src/content/pt-diff.ts"], "@separecms/automation-diff": ["../src/automations/definition/diff.ts"], "@separecms/automation-values": ["../src/automations/definition/values.ts"] }
   },
   "include": ["src"]
 }

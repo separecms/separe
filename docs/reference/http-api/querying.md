@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # HTTP API: querying and live content
@@ -25,6 +25,8 @@ Credentials, errors, paging and the other conventions of every route are on the 
 | POST | `/p/:projectId/v1/data/query/:dataset` | A, S, T | `{ query, params?, perspective?, resultSourceMap? }`, for long queries. `perspective` may also be an array stack, e.g. `["<releaseId>", "drafts"]`. |
 
 Anonymous callers may only use `published` on public datasets. Any other combination needs `content:read`.
+
+[Private fields](../schema/fields.md#private-fields) need `content:private-fields` as well. Without it they do not exist in the query: projections return `null`, filters and `order()` see nothing, and `...` leaves them out.
 
 The perspective can be a release. See [Releases](../../guides/releases.md#previewing-a-release-release-perspectives).
 

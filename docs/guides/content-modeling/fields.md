@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 
 # Content modeling: fields by example
@@ -524,6 +524,21 @@ defineType({
 
 Tabs (`groups`), fieldsets and widths only arrange the editor. They never change stored data, so you can rearrange freely.
 
+### A field on several tabs
+
+Give `group` a list. The field shows on each of those tabs, with one value:
+
+```ts
+defineField({ name: 'excerpt', type: 'text', group: ['content', 'seo'] })
+```
+
+- An edit on one tab shows on the other at once: it is the same field.
+- A validation problem counts on every tab the field is on.
+- In the type builder, tick the tabs under **Layout › Tabs** in the field's settings. The field's row says **Also on SEO**. Dragging the row to another tab moves it from the tab it is listed under and keeps its other tabs.
+- `include` entries take a list too: `{ type: 'seoFields', group: ['seo', 'content'] }`.
+
+The demo's blog posts have the excerpt on **Content** and **SEO**.
+
 An `object` field takes `options.layout: 'row'` or `'table'` for compact sub-fields.
 
 ## Groups, previews and orderings
@@ -549,7 +564,8 @@ defineType({
 })
 ```
 
-- **Groups** become tabs in the editor, after an **All fields** tab. A field without a group shows only on **All fields**, as in Sanity. The editor opens on the group with `default: true`, else on the first group.
+- **Groups** become tabs in the editor, after an **All fields** tab. A field without a group shows only on **All fields**, as in Sanity. A field with several groups shows on each ([A field on several tabs](#a-field-on-several-tabs)). The editor opens on the group with `default: true`, else on the first group.
+- **A private group** (`visibility: 'private'`) makes its fields private: see [Private fields](../access-control/private-content.md#private-fields).
 - **Preview** values are GROQ-lite expressions evaluated against the document. They can dereference (`author->name`), pick a locale (`separe::locale(title, 'en')`) or be literals (`"'Site settings'"`). `media` should point at an image field.
 - **Orderings** are offered in the document list's sort menu.
 

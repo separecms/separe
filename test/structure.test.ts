@@ -118,6 +118,7 @@ test('defineStructure: the builder compiles to the same JSON as the seed structu
     S.documentTypeList('guide').title('User guide').icon('circle-help'), // 0.43 (TES-412)
     S.documentTypeList('policy').title('Policies').icon('scale'), // TES-684
     S.documentTypeList('pressRelease').title('Press releases').icon('megaphone'), // TES-559
+    S.documentTypeList('project').title('Client projects').icon('briefcase'), // TES-858: private fields
     S.divider(),
     S.link().title('Web').url('http://localhost:3000').icon('globe'),
   ]))

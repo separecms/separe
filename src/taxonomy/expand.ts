@@ -2,6 +2,7 @@
 // maxDepth } }` gets its built-in term fields here, at schema load; references to it are plain references with term
 // markers. Everything downstream (drafts, publish, history, references, webhooks, export, GROQ) sees ordinary
 // documents and references and works unchanged.
+import { fieldGroups } from '../schema/groups.ts' // TES-859
 import type { FieldDef, MemberDef, SchemaDefinition, TypeDef } from '../schema/types.ts'
 import { expandTree, isTreeDef } from '../tree/expand.ts' // 0.37 (K1): page trees
 import { expandFeaturedImage } from '../schema/featured.ts' // 0.43 (TES-413)
@@ -96,7 +97,7 @@ function expandField<T extends FieldDef | MemberDef>(f: T, taxonomies: Set<strin
 // that includes it. An entry is the group's name, or `{ type, group?, fieldset? }` to put its fields in a tab or a
 // fieldset of the including type. The stored type keeps `include` and its own `fields`; the expanded schema carries the
 // group's fields after the type's own. Meta-validation: checkInclude (src/schema/meta.ts). Docs: docs/reference/schema/types.md#include.
-export interface IncludeEntry { type: string; group?: string; fieldset?: string }
+export interface IncludeEntry { type: string; group?: string | string[]; fieldset?: string }
 
 /** The `include` entries of a type in one shape (entries that are not a name or `{ type }` are left out). */
 export function includeEntries(t: { include?: unknown } | undefined): IncludeEntry[] {
@@ -107,7 +108,8 @@ export function includeEntries(t: { include?: unknown } | undefined): IncludeEnt
     if (typeof e === 'string' && e) out.push({ type: e })
     else if (e && typeof e === 'object' && typeof (e as IncludeEntry).type === 'string') {
       const x = e as IncludeEntry
-      out.push({ type: x.type, ...(typeof x.group === 'string' ? { group: x.group } : {}), ...(typeof x.fieldset === 'string' ? { fieldset: x.fieldset } : {}) })
+      out.push({ type: x.type, ...(fieldGroups(x).length ? { group: fieldGroups(x).length > 1 ? fieldGroups(x) : fieldGroups(x)[0] } : {}), // TES-859: one tab or several
+         ...(typeof x.fieldset === 'string' ? { fieldset: x.fieldset } : {}) })
     }
   }
   return out

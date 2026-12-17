@@ -116,7 +116,7 @@ export interface SentenceInput {
 }
 /** How the actor acted, after the sentence ("via MCP"); nothing for the server itself. */
 export const CHANNEL_PHRASE: Record<string, string> = {
-  studio: 'in the Studio', mcp: 'via MCP', api: 'via the API', cli: 'via the CLI', automation: 'via an automation', plugin: 'via a plugin', webhook: 'via a webhook',
+  studio: 'in the Studio', mcp: 'via MCP', api: 'via the API', cli: 'via the CLI', automation: 'via an automation', plugin: 'via a plugin', webhook: 'via a webhook', chat: 'via chat',
 }
 /** First words of the server's sentences that are a verb the actor did (src/activity/summary.ts). */
 const VERBS = new Set(['Added', 'Approved', 'Archived', 'Asked', 'Called', 'Changed', 'Checked', 'Created', 'Tried', 'Read', 'Deleted', 'Disabled', 'Discarded', 'Downloaded', 'Duplicated', 'Edited', 'Enabled',

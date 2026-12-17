@@ -61,6 +61,8 @@ interface Reader {
   network: boolean
   /** TES-714: the organization's projects a reader limited to some projects sees (an agent credential); null = no limit. */
   projects?: string[] | null
+  /** TES-819: content changes only (?view=content, readers of the content without activity:read). */
+  contentOnly?: boolean
 }
 
 const FORMATS: Record<string, { type: string; ext: string }> = { csv: { type: 'text/csv; charset=utf-8', ext: 'csv' }, ndjson: { type: 'application/x-ndjson', ext: 'ndjson' }, json: { type: 'application/json', ext: 'json' } }
@@ -268,6 +270,25 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
     return { level, scope: {}, pid: null, oid: null, manage: true, narrowed: false, principal, emails: true, network: true }
   }
 
+  /**
+   * TES-819: ?view=content on a project's list: the content changes the reader may read, for every reader of the
+   * content (content:read; activity:read is not needed). Content events only, within the reader's datasets, types and
+   * restricted documents; names instead of emails and no IP addresses unless the reader also has activity:read. The
+   * Recent activity section of a digest reads it for editors.
+   */
+  const contentReader = (c: Context<Env>): Reader => {
+    const a = h.access(c, c.req.param('pid')!)
+    h.need(a, 'content:read')
+    const scope: ActivityScope = { projectId: a.projectId, datasets: a.datasets, hiddenDatasets: hiddenDatasets(a), ...typeScope(a) }
+    return { level: 'project', scope, pid: a.projectId, oid: null, manage: false, narrowed: true, principal: c.get('principal'), emails: showsEmails(a) && can(a, 'activity:read'), network: can(a, 'activity:read'), contentOnly: true }
+  }
+  const listReader = (c: Context<Env>, level: Level): Reader => {
+    const view = c.req.query('view')
+    if (view === undefined || view === '') return reader(c, level)
+    if (view !== 'content' || level !== 'project') throw badRequest('view must be "content" (a project\'s log)', { view }, 'view=content lists the content changes you may read (content:read); leave it out for the whole log (activity:read)')
+    return contentReader(c)
+  }
+
   /** Archived months of the reader's level; TES-714: a limited reader only its projects' files. */
   const archiveRows = (rd: Reader, month?: string) => {
     const rows = archivesFor(app, { projectId: rd.pid ?? undefined, organizationId: rd.oid ?? undefined }, month)
@@ -301,6 +322,11 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
     const q = c.req.query()
     const scope = rd.scope
     const dims = dimsOf(q, rd)
+    if (rd.contentOnly) {
+      if (q.archive) throw badRequest('view=content reads the live log only', undefined, 'Archived months need activity:read (GET …/activity?archive=YYYY-MM)')
+      if (dims.category && (dims.category.not.includes('content') || dims.category.in.some((v) => v !== 'content'))) throw badRequest('view=content lists content events only', { category: q.category }, 'Leave category out, or use category=content')
+      dims.category = { in: ['content'], not: [] }
+    }
     const period = parsePeriod(q)
     const filters = dimsOut(dims)
     if (q.after !== undefined && q.archive) throw badRequest('after and archive cannot be combined', undefined, 'Tail the live log with after, or search an archived month with archive')
@@ -618,7 +644,7 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
   // ---------------------------------------------------------------------------------------------- mount
   for (const [base, level] of [['/v1/projects/:pid/activity', 'project'], ['/v1/organizations/:oid/activity', 'organization'], ['/v1/instance/activity', 'instance']] as const) {
     const baseOf = (c: Context<Env>) => base.replace(':pid', c.req.param('pid') ?? '').replace(':oid', c.req.param('oid') ?? '')
-    http.get(base, (c) => list(c, reader(c, level)))
+    http.get(base, (c) => list(c, listReader(c, level)))
     http.get(`${base}/facets`, (c) => facets(c, reader(c, level)))
     http.get(`${base}/live`, (c) => live(c, reader(c, level), level))
     http.get(`${base}/export`, (c) => exportResponse(c, reader(c, level)))

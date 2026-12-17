@@ -1381,7 +1381,7 @@ While the module is off, the connection routes, the events route and `POST /v1/a
 | GET | `/v1/projects/:projectId/chat-connections` | `admin` | `{ connections }`. |
 | POST | `/v1/projects/:projectId/chat-connections` | `admin` | Create a connection. `201 { connection }`. `?dryRun=true` (or `dryRun: true`) checks only. |
 | PATCH | `/v1/projects/:projectId/chat-connections/:id` | `admin` | Change it; absent fields keep their value. `?dryRun=true` answers `{ dryRun, valid, connection, changed }`. |
-| DELETE | `/v1/projects/:projectId/chat-connections/:id` | `admin` | `{ ok, deleted }`. Its threads and waiting events go; people's linked accounts stay. |
+| DELETE | `/v1/projects/:projectId/chat-connections/:id` | `admin` | `{ ok, deleted }`. Its threads and waiting events go; people's linked accounts stay. Refused with `409 chat_connection_in_use` while notification channels send through it. |
 | POST | `/v1/projects/:projectId/chat-connections/:id/test` | `admin` | Check the credentials now; `{ space }` also posts a test message there. |
 | POST | `/p/:projectId/v1/chat/:id/events` | the platform's signed token | The chat app's events (the connection's **Events URL**). |
 | POST | `/v1/auth/chat-link-codes` | signed in | A one-time code for your chat account, shown once. |
@@ -1397,6 +1397,8 @@ The fields of `POST` and `PATCH`:
 - `serviceAccountKey`: the service account's JSON key file, as a string or an object. Stored encrypted (needs `SEPARE_SECRET_KEY`), never returned; `null` removes it.
 - `enabled`: `false` stops the app without removing the connection. Default `true`.
 - `sharedSpaces`: `true` lets the app answer in spaces with more people. Default `false`.
+
+Each connection in the answers lists `channels`: the notification channels of kind `chat` that send through it (`{ id, name }`). Deleting a connection with channels is `409 chat_connection_in_use`, and `details.channels` lists them; delete them or point them at another connection first.
 
 A connection can be created without the project number and the key: it is in the `setup` state, and its `eventsUrl` is what the Chat app's configuration needs first. An unknown field is `400 bad_request`; an invalid one `422 invalid_chat_connection` with `details.field`.
 

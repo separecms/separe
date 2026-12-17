@@ -11,8 +11,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 import { childNodes, describeField, sentenceCase, fieldFlags, fieldLayout, fieldNode, pluginOf, typeTitle, type BuiltinSource, type FieldDef, type Fieldset, type FieldNode, type LayoutSection, type NamedField, type SchemaDef } from './model'
 import { fieldIcon } from './icons'
+import { PrivateBadge } from '@/components/app/Private' // TES-858
+import { isPrivateField } from '@separecms/groups'
 
-interface TreeCtx { schema: SchemaDef; builtins: Map<string, BuiltinSource>; hrefOf: (type: string) => string; expand: 'auto' | 'all' | 'none' }
+interface TreeCtx { schema: SchemaDef; builtins: Map<string, BuiltinSource>; hrefOf: (type: string) => string; expand: 'auto' | 'all' | 'none'; privateNames?: Set<string> }
 const Ctx = createContext<TreeCtx | null>(null)
 const useTree = () => useContext(Ctx)!
 
@@ -66,13 +68,14 @@ function TypeSummary({ field }: { field: FieldDef }) {
   )
 }
 
-function Flags({ field, builtin }: { field: FieldDef; builtin?: BuiltinSource }) {
+function Flags({ field, builtin, priv }: { field: FieldDef; builtin?: BuiltinSource; priv?: boolean }) {
   const { schema } = useTree()
   const f = fieldFlags(field)
   const plugin = pluginOf(field, schema)
   const computed = field.type === 'rollup' || field.type === 'formula' || field.type === 'inverse'
   return (
     <span className="flex shrink-0 flex-wrap items-center gap-1.5">
+      {priv && <PrivateBadge kind="field" />}{/* TES-858 */}
       {f.required && <span className={cn('rounded-md px-1.5 py-px text-[11px] font-medium', f.required === 'error' ? 'bg-foreground/[0.07] text-foreground' : 'bg-amber-500/10 text-amber-700 dark:text-amber-300')}>{f.required === 'error' ? 'Required' : 'Required (warning)'}</span>}
       {f.rules.length > 0 && <span className="text-[11px] text-muted-foreground">{f.rules.join(' · ')}</span>}
       {f.deprecated && <span className="rounded-md bg-destructive/10 px-1.5 py-px text-[11px] font-medium text-destructive">Deprecated</span>}
@@ -90,7 +93,7 @@ function Flags({ field, builtin }: { field: FieldDef; builtin?: BuiltinSource })
 }
 
 function Row({ node, depth }: { node: FieldNode; depth: number }) {
-  const { schema, builtins, expand } = useTree()
+  const { schema, builtins, expand, privateNames } = useTree()
   const field = node.field
   const kids = node.children()
   const [open, setOpen] = useState(() => expand === 'all' || (expand === 'auto' && depth === 0 && !node.member && kids.length > 0 && kids.length <= 8))
@@ -121,7 +124,7 @@ function Row({ node, depth }: { node: FieldNode; depth: number }) {
           </div>
           <div className="flex min-w-0 basis-full flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:basis-auto sm:justify-end">
             <TypeSummary field={field} />
-            <Flags field={field} builtin={builtin} />
+            <Flags field={field} builtin={builtin} priv={depth === 0 && !node.member && !!name && !!privateNames?.has(name)} />
           </div>
         </div>
       </div>
@@ -167,18 +170,21 @@ function Section({ section, depth }: { section: LayoutSection; depth: number }) 
 
 /** The fields of a type (or the extra fields of a taxonomy), grouped by the type's groups and fieldsets. */
 export function FieldTree({ type, fields, schema, builtins, hrefOf, expand = 'auto' }: {
-  type: { fields: NamedField[]; fieldsets?: Fieldset[]; groups?: { name: string; title: string; default?: boolean }[] }
+  type: { type?: string; fields: NamedField[]; fieldsets?: Fieldset[]; groups?: { name: string; title: string; default?: boolean; visibility?: string }[] }
   fields: NamedField[]; schema: SchemaDef; builtins: Map<string, BuiltinSource>; hrefOf: (type: string) => string; expand?: TreeCtx['expand']
 }) {
   const sections = fieldLayout(type, fields)
+  // TES-858: private fields of a document type (their own visibility, a private tab or fieldset).
+  const privateNames = new Set(type.type === 'document' ? fields.filter((f) => isPrivateField(type, f)).map((f) => f.name) : [])
   return (
-    <Ctx.Provider value={{ schema, builtins, hrefOf, expand }}>
+    <Ctx.Provider value={{ schema, builtins, hrefOf, expand, privateNames }}>
       <div className="divide-y overflow-hidden rounded-xl border bg-card" data-testid="field-tree">
         {sections.map((s, i) => (
           <div key={s.group?.name ?? `s${i}`} role="group" aria-label={s.group ? `Group ${s.group.title}` : 'Fields'}>
             {s.group && (
               <div className="flex items-center gap-2 bg-muted/40 px-4 py-1.5 text-xs font-medium text-muted-foreground">
                 <span>Group <span className="text-foreground">{s.group.title}</span>{s.group.default ? ' · opens first' : ''}</span>
+                {'visibility' in s.group && s.group.visibility === 'private' && <PrivateBadge kind="field" />}
                 <span className="ml-auto tabular-nums">{s.items.reduce((n, it) => n + (it.kind === 'field' ? 1 : it.fields.length), 0)}</span>
               </div>
             )}

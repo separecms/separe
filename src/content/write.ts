@@ -41,6 +41,7 @@ import { stampOf, isAiTag, isAiPrincipal, isPerson, approvalFor, nextStamp, requ
 import { readTracker } from '../lib/read-tracker.ts'
 import { trashEntries } from './trash-entries.ts' // 0.40 (TES-387)
 import { collectRefs, queryError } from './views.ts'
+import { guardPrivateFields, redactFor, redactIssues } from './private-fields.ts' // TES-858
 import { isTemplate, templatesAllowed, noTemplates, MAX_TEMPLATE_DESCRIPTION } from './templates.ts' // TES-482 (N1)
 import type { ContentService } from './service.ts'
 import { SYSTEM, TRANSACTION_ID, REVISION_HINT, baseOf, draftOf, isDraftId, type CopyMutation, type Ctx, type Mutation, type PatchSpec, type VisibilityChange, type WriteOptions, type WriteResult, type WriteWarning } from './types.ts'
@@ -252,7 +253,7 @@ const operand = (m: Obj, key: string): Obj => {
 }
 
 /** Input → the document as the pipeline stores it: id and type rules, permissions, system fields, visibility, creation time. */
-function documentPreparer(svc: ContentService, w: WriteRun): (input: Obj, existing?: Doc, creating?: boolean, patched?: boolean) => Doc {
+function documentPreparer(svc: ContentService, w: WriteRun): (input: Obj, existing?: Doc, creating?: boolean, patched?: boolean, copied?: boolean) => Doc {
   const { ctx, opts, schema, now, get, checkPerm, writeOnly, privSet, hidden, visibilityNotes } = w
   const { ds, project, access } = ctx
   /**
@@ -314,7 +315,7 @@ function documentPreparer(svc: ContentService, w: WriteRun): (input: Obj, existi
     doc._templateDescription = description.trim()
   }
   const keepCreatedAt = (!!opts.keepCreatedAt && can(access, 'admin', ds.name)) || !!opts.restoring // 0.29: admins only, silently ignored otherwise; TES-387: Trash restores
-  const prepare = (input: Obj, existing?: Doc, creating = false, patched = false): Doc => {
+  const prepare = (input: Obj, existing?: Doc, creating = false, patched = false, copied = false): Doc => {
     const id = checkId(input._id ?? randomUUID())
     assertDepth(input, id)
     const type = String(input._type ?? existing?._type ?? '')
@@ -363,6 +364,8 @@ function documentPreparer(svc: ContentService, w: WriteRun): (input: Obj, existi
     // The other version's creation time (a first publish keeps the draft's); 0.29: imports by admins may bring their own.
     keepVisibility(doc, id, def, existing, sibling)
     keepTemplate(doc, id, type, def, existing, sibling) // TES-482 (N1)
+    // TES-858: without content:private-fields the stored private values stay (a copy is the server's: publish, unpublish).
+    if (!copied) guardPrivateFields(access, ds.name, schema, type, doc, existing ?? sibling, patched)
     // TES-560: the content's AI stamp so far: the version's own (a new version: the other version's, whose content it
     // most likely starts from), or the one the caller's plan names (server data).
     const stamp = opts.aiBase?.has(id) ? stampOf(opts.aiBase.get(id)) : stampOf(existing ? existing._ai : sibling?._ai)
@@ -410,7 +413,7 @@ function applyMutations(svc: ContentService, w: WriteRun, mutations: (Mutation |
       if (existing && m.copy.ifMissing) { record(m.copy.to, 'none'); continue }
       const { _originalId: _o, ...data } = clone(src) as Obj
       // Keep the source revision so a following patch can guard with ifRevisionID (the final _rev is set on commit).
-      const copied = { ...prepare({ ...data, _id: m.copy.to }, existing), _rev: src._rev } as Doc
+      const copied = { ...prepare({ ...data, _id: m.copy.to }, existing, false, false, true), _rev: src._rev } as Doc
       // TES-560: a copy (publish, unpublish, a draft from the published version) holds the source's content and stamp.
       const stamp = stampOf(src._ai)
       if (stamp) copied._ai = stamp
@@ -926,14 +929,18 @@ function commit(svc: ContentService, w: WriteRun, mutations: (Mutation | CopyMut
     const inTransaction = copies.length ? () => { opts.inTransaction?.(); svc.sharing!.copy(ctx, copies) } : opts.inTransaction
     svc.commit(ctx, write, { events, visibility: visChanges, inTransaction, publicChange })
   }
+  // TES-858: what comes back is what the caller may read: no private field values without content:private-fields.
+  const redact = <T extends object>(d: T): T => redactFor(ctx.access, ctx.ds.name, w.schema, d)
+  const typeOf = new Map(upserts.map((d) => [d._id, d._type]))
+  const issues = (id: string, list: ValidationIssue[]) => redactIssues(ctx.access, ctx.ds.name, w.schema, typeOf.get(id), list)
   return {
     transactionId: txId,
     dryRun: !!opts.dryRun,
     results: [...results].map(([id, operation]) => ({ id, operation })),
-    validation: [...validation].map(([id, r]) => ({ id, valid: r.valid, errors: r.errors, warnings: r.warnings })),
+    validation: [...validation].map(([id, r]) => ({ id, valid: r.valid, errors: issues(id, r.errors), warnings: issues(id, r.warnings) })),
     // WS-I: write-only never gets bodies back. TES-450: documents the write changed on its own (translations that
     // follow their source, pages that inherit visibility) come back only when the caller may read them.
-    documents: (opts.returnDocuments || opts.dryRun) && !writeOnly ? upserts.filter((d) => !(syncIds.has(d._id) || derivedIds.has(d._id)) || !hidden(d)) : undefined,
+    documents: (opts.returnDocuments || opts.dryRun) && !writeOnly ? upserts.filter((d) => !(syncIds.has(d._id) || derivedIds.has(d._id)) || !hidden(d)).map(redact) : undefined,
     ...(warnings.length || visibilityNotes.length ? { warnings: [...warnings, ...visibilityNotes] } : {}),
     ...(visibilityChanges ? { visibilityChanges } : {}),
   }

@@ -18,13 +18,14 @@ import {
   Plus, SearchX, Sparkles, Trash2, X,
 } from 'lucide-react'
 import {
-  canMoveTo, findField, inTarget, includesOf, isConditional, isRequired, kindInfo, moveFieldTo, moveTargets, outTarget, placeOf, titleFromName, updateField,
+  canMoveTo, fieldGroups, findField, inTarget, includesOf, isConditional, isRequired, kindInfo, moveFieldTo, moveTargets, movedGroups, outTarget, placeOf, primaryTab, privateReason, titleFromName, updateField,
   type BuilderContext, type Draft, type DraftField, type DraftType,
 } from '@separecms/type-editor'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { DragHandle, type HandleProps } from '../sortable'
+import { PRIVATE_HINT } from '@/components/app/Private' // TES-858
 import { paletteIcon } from './kinds'
 import { EmptyState } from '@/components/app/common'
 import { plural } from '@/lib/format'
@@ -79,7 +80,7 @@ interface Run { id: string; group: string | undefined; fieldset: string | undefi
 interface TabGroup { name: string | undefined; title: string; runs: Run[]; total: number }
 
 const placeIn = (def: DraftType, f: DraftField): FieldPlace => ({
-  group: typeof f.group === 'string' && (def.groups ?? []).some((g) => g.name === f.group) ? f.group : undefined,
+  group: primaryTab(def, f), // TES-859: a field on several tabs is listed under its first one
   fieldset: typeof f.fieldset === 'string' && (def.fieldsets ?? []).some((s) => s.name === f.fieldset) ? f.fieldset : undefined,
 })
 const samePlace = (a: FieldPlace, b: FieldPlace) => a.group === b.group && a.fieldset === b.fieldset
@@ -133,7 +134,8 @@ function targetOf(d: Draft, key: string, over: string): Target | null {
 function moveWith(d: Draft, key: string, to: Target): Draft {
   let next = moveFieldTo(d, key, to.owner, to.index)
   const f = to.owner === null && to.place ? next.def.fields.find((x) => x._k === key) : undefined
-  if (f && to.place && !samePlace(placeIn(next.def, f), to.place)) next = updateField(next, key, { group: to.place.group, fieldset: to.place.fieldset })
+  // TES-859: the tab it left is replaced by the new one; its other tabs stay.
+  if (f && to.place && !samePlace(placeIn(next.def, f), to.place)) next = updateField(next, key, { group: movedGroups(f, placeIn(next.def, f).group, to.place.group), fieldset: to.place.fieldset })
   return next
 }
 
@@ -209,6 +211,11 @@ function Row({ f, index, total, path, gutter }: { f: DraftField; index: number; 
     nudge(f._k, how)
   }
   const isSelected = selected === f._k
+  // TES-858, TES-859: a top-level field of a document type: private (and why), and the other tabs it shows on.
+  const top = !findField(draft, f._k)?.owner
+  const priv = top && draft.def.type === 'document' ? privateReason(draft.def, f) : null
+  const first = top ? primaryTab(draft.def, f) : undefined
+  const alsoOn = top ? fieldGroups(f).filter((g) => g !== first).map((g) => draft.def.groups?.find((x) => x.name === g)?.title).filter((x): x is string => !!x) : []
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} data-testid="builder-field" data-field={String(f.name ?? '')} data-kind={kind.id} data-key={f._k} data-selected={isSelected || undefined}
       className={cn('bg-card', isDragging && 'opacity-40', active && active !== f._k && 'transition-transform')}>
@@ -226,6 +233,8 @@ function Row({ f, index, total, path, gutter }: { f: DraftField; index: number; 
               {inside && <span className="[overflow-wrap:anywhere] @2xl:basis-full @2xl:pl-5">{inside}</span>}
             </span>
             <span className="flex min-w-0 flex-wrap items-center gap-1 empty:hidden @2xl:empty:block" data-testid="field-flags">
+              {top && priv && <Chip title={`${priv}: ${PRIVATE_HINT.field}`}><EyeOff className="size-3" aria-hidden />Private</Chip>}{/* TES-858 */}
+              {alsoOn.length > 0 && <Chip title={`One value, shown on each of its tabs`}>Also on {alsoOn.join(', ')}</Chip>}{/* TES-859 */}
               {isRequired(f) && <Chip>Required</Chip>}
               {f.localized === true && <Chip title="A value per language"><Languages className="size-3" aria-hidden />Per language</Chip>}
               {f.hidden === true && <Chip><EyeOff className="size-3" aria-hidden />Hidden</Chip>}
@@ -348,7 +357,7 @@ function RootFields({ def, query }: { def: DraftType; query: string }) {
   const { readOnly, actions, shown, ctx } = useTree()
   const { grouped, tabs } = useMemo(() => rootLayout(def), [def])
   const included = includesOf(def)
-  const tabOf = (g: string | undefined) => (g && tabs.some((t) => t.name === g) ? g : undefined)
+  const tabOf = (g: string | string[] | undefined) => fieldGroups({ group: g }).find((x) => tabs.some((t) => t.name === x)) // TES-859: the first tab the type has
   const see = (list: DraftField[]) => (shown ? list.filter((f) => shown.has(f._k)) : list)
   // Included fields without a tab of their own show with the fields that have no tab.
   const sections = included.some((e) => !tabOf(e.group)) && !tabs.some((t) => t.name === undefined) ? [...tabs, { name: undefined, title: 'No tab', runs: [], total: 0 } satisfies TabGroup] : tabs

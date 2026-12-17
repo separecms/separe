@@ -66,13 +66,13 @@ export function diffDocuments(before: Obj | null, after: Obj | null, order: { na
 function current(svc: ContentService, ctx: Ctx, id: string): Doc | null {
   const raw = svc.store.load(ctx.ds)
   const d = raw.get(draftOf(id)) ?? raw.get(id) ?? null
-  return d && svc.canRead(ctx, d) ? d : null
+  return d && svc.canRead(ctx, d) ? svc.redact(ctx, d) : null // TES-858: without private fields unless the caller reads them
 }
 
 function revision(svc: ContentService, ctx: Ctx, id: string, rev: string): Doc {
   const snap = svc.store.revision(ctx.ds, id, rev)
   if (!snap || !svc.canRead(ctx, snap)) throw notFound(`Revision ${rev} of ${id}`)
-  return snap
+  return svc.redact(ctx, snap) // TES-858
 }
 
 /**

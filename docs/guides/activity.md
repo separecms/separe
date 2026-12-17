@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # Activity log
@@ -157,7 +157,7 @@ An event as the API returns it:
   - **For whom:** `actor.onBehalfOf` (`{ id, name, email, removed }`) is the person an agent acted for: the owner of a personal access token or an OAuth connection. `name` is the person's current name. For a removed account it is the name at the time, with `removed: true`. `email` is there only for readers who see member emails. Project, organization and instance tokens act for nobody and have no `onBehalfOf`. Filtering by a person's id (`actor=<user id>`) also lists what agents did for them.
   - **The credential** (one event only, `GET …/activity/:id`): `actor.credential` is `{ type, exists }`. `type` is one of `personal_token`, `oauth_connection`, `oauth_grant`, `project_token`, `organization_token`, `instance_token`, or `personal` for one deleted since. `actor.createdBy` is the person who created a token.
   - **Admin as user:** when an administrator uses the Studio as another person, the actor is the administrator and `actor.as` (`{ id, label }`, also `details.asUser`) is the person whose view they used. The label reads "Eva as Jan". Filter them with `actorKind=admin_as_user`.
-- **`via`**: the surface. One of `studio`, `mcp`, `api` (tokens and scripts), `cli`, `automation`, `plugin`, `webhook` (incoming automation hooks) or `system` (jobs). It follows analytics' request source.
+- **`via`**: the surface. One of `studio`, `mcp`, `api` (tokens and scripts), `cli`, `automation`, `plugin`, `webhook` (incoming automation hooks), `chat` (a person in a team chat: a decision from a card, linking an account) or `system` (jobs). It follows analytics' request source.
 - **`client`**: the client (`X-Separe-Client`, the MCP client, or the browser family).
 - **`requestId`**: the request's `X-Request-Id`. It opens the request in analytics while the request log keeps it.
 - **`outcome`**: `success`, `denied` (missing permission) or `failed` (an error). A failed or denied MCP call or HTTP write keeps what the caller was told: the code in `details.error`, and `details.message`, `details.hint` and `details.status` (the HTTP status), each cut at 300 characters with secret-looking values redacted.
@@ -253,7 +253,7 @@ The MCP tools take the same filters as two objects:
   - `project_token`, `organization_token`, `instance_token`: the kind of token, whether it acted over the API or MCP;
   - `automation`, `plugin`: what an automation or a plugin did (whoever's permissions it used);
   - `admin_as_user`: an administrator using the Studio as another person.
-- **`via`** (Channel): `studio`, `api`, `mcp`, `cli`, `automation`, `plugin`, `webhook` or `system`.
+- **`via`** (Channel): `studio`, `api`, `mcp`, `cli`, `automation`, `plugin`, `webhook`, `chat` or `system`.
 - **`client`**: a client. `claude-code` matches every version, `claude-code/2` one.
 - **`category`** (Area): a category.
 - **`action`**: an action or a prefix (`document.*` or `document`).

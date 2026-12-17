@@ -10,9 +10,10 @@
 import { Fragment, useId, useState, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import {
-  bylineOf, bylinePatch, commentsOf, commentsPatch, correctionsLogOf, correctionsLogPatch, mentionsOf, mentionsPatch, syncedBlocksOf, syncedBlocksPatch, linkedViewsOf, linkedViewsPatch, datesOf, datesPatch, embargoOf, embargoPatch, featuredOf, featuredPatch, fieldChoices, includePatch, includesOf, orderingPatch, orderingsOf, pagesPatch, previewOf, previewPatch, schedulePatch, studioCreateOf, studioCreatePatch, treePatch, typeTraits,
+  bylineOf, bylinePatch, commentsOf, commentsPatch, correctionsLogOf, correctionsLogPatch, mentionsOf, mentionsPatch, syncedBlocksOf, syncedBlocksPatch, linkedViewsOf, linkedViewsPatch, datesOf, datesPatch, embargoOf, embargoPatch, featuredOf, featuredPatch, fieldChoices, fieldGroups, groupValue, includePatch, includesOf, orderingPatch, orderingsOf, pagesPatch, previewOf, previewPatch, schedulePatch, studioCreateOf, studioCreatePatch, treePatch, typeTraits,
   type BuilderContext, type Draft, type Json,
 } from '@separecms/type-editor'
+import { TabPicker } from './TabPicker' // TES-859
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -277,7 +278,7 @@ export function TypeOptions({ draft, ctx, readOnly, multiLocale, update, addOpti
   const stampFields = own.filter((f) => f.type === 'datetime' && !f.localized)
   const images = own.filter((f) => f.type === 'image' && !f.localized)
   const groups = ctx.objectTypes.filter((g) => !included.some((e) => e.type === g.name))
-  const tabs = (draft.def.groups ?? []) as { name: string; title: string }[]
+  const tabs = (draft.def.groups ?? []) as { name: string; title: string; visibility?: 'public' | 'private' }[]
   const privateType = t.visibility === 'private'
   const perDocument = t.perDocumentVisibility === true
   const groupTitle = (name: string) => ctx.objectTypes.find((g) => g.name === name)?.title ?? name
@@ -497,7 +498,7 @@ export function TypeOptions({ draft, ctx, readOnly, multiLocale, update, addOpti
         <SettingsSection id="include" title="Shared fields" hint="Include a reusable group: its fields become fields of this type, shared with every type that includes it. A change to the group changes them all."
           state={included.length ? included.map((e) => groupTitle(e.type)).join(', ') : 'None'}>
           {readOnly ? (included.length
-            ? <Facts items={included.map((e) => [groupTitle(e.type), `${groupSize(e.type)}${e.group ? `, in the tab ${tabs.find((x) => x.name === e.group)?.title ?? e.group}` : ''}`] as const)} />
+            ? <Facts items={included.map((e) => [groupTitle(e.type), `${groupSize(e.type)}${fieldGroups(e).length ? `, on ${fieldGroups(e).length > 1 ? 'the tabs' : 'the tab'} ${fieldGroups(e).map((g) => tabs.find((x) => x.name === g)?.title ?? g).join(', ')}` : ''}`] as const)} />
             : <p className="text-sm text-muted-foreground">This type includes no reusable group.</p>) : (
             <>
               {included.length > 0 && (
@@ -509,10 +510,7 @@ export function TypeOptions({ draft, ctx, readOnly, multiLocale, update, addOpti
                         <Button type="button" variant="ghost" size="icon-sm" aria-label={`Stop including ${groupTitle(e.type)}`} onClick={() => update(includePatch(t, e.type, null))}><Trash2 /></Button>
                       </div>
                       {tabs.length > 0 && (
-                        <Select value={e.group ?? NONE} onValueChange={(v) => update(includePatch(t, e.type, { group: v === NONE ? undefined : v }))}>
-                          <SelectTrigger className="w-full" size="sm" aria-label={`Tab for the fields of ${groupTitle(e.type)}`}><SelectValue /></SelectTrigger>
-                          <SelectContent><SelectItem value={NONE}>No tab (always shown)</SelectItem>{tabs.map((x) => <SelectItem key={x.name} value={x.name}>Tab: {x.title}</SelectItem>)}</SelectContent>
-                        </Select>
+                        <TabPicker tabs={tabs} value={fieldGroups(e)} label={`Tabs for the fields of ${groupTitle(e.type)}`} onChange={(names) => update(includePatch(t, e.type, { group: groupValue(names) }))} />
                       )}
                     </li>
                   ))}

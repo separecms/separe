@@ -34,7 +34,7 @@ npx separe-server <command>   # the server's own commands
 ## Pages
 
 - [CLI: setting up and running a server](cli/server.md): `init`, `doctor`, `serve`, `demo`, `upgrade`, `updater`, `instance`, `project`, `users`, `tokens`, `cors`, `firewall` and `embeds`.
-- [CLI: code and content](cli/content.md): `deploy`, `pull`, `schema`, `typegen`, `documents`, `media` and `api`.
+- [CLI: code and content](cli/content.md): `deploy`, `pull`, `schema`, `typegen`, `documents`, `media`, `digest` and `api`.
 - [CLI: datasets, backups and the database](cli/data.md): `dataset`, `backup`, `migration` and `database`.
 - [CLI: login and coding agents](cli/login-and-agents.md): `login`, `logout`, `whoami`, `agents` and `help`.
 
@@ -61,6 +61,7 @@ npx separe-server <command>   # the server's own commands
 - [`separe documents`](cli/content.md#documents): query, get, create, patch, publish, unpublish, delete; `validate` on the server.
 - [`separe media upload`](cli/content.md#media): upload files to the media library.
 - [`separe cors list|add|remove`](cli/server.md#cors): the browser origins allowed to call the API.
+- [`separe digest list|preview|send`](cli/content.md#digest): the scheduled email digests of a project, an organization or the server.
 - [`separe api`](cli/content.md#api): call any HTTP route.
 
 **Data**: copy, back up and migrate a project.
@@ -86,7 +87,7 @@ npx separe-server <command>   # the server's own commands
 
 - **Connect**: `doctor` (the way to the server), `login`, `logout`, `whoami`, `agents`.
 - **Code**: `schema`, `deploy`, `pull`, `typegen`.
-- **Content**: `demo website`, `documents` (all but `validate`), `media`, `cors`, `api`.
+- **Content**: `demo website`, `documents` (all but `validate`), `media`, `cors`, `digest`, `api`.
 - **Data**: `dataset`, `backup` (`create`, `list`, `show`, `delete`, `restore`, `prune`, `send`), `migration rename-field`.
 
 Over HTTP these commands meet the [agent boundaries](permissions.md#agent-boundaries) like any token: a Studio-only change answers `studio_only` (deleting, restoring and pruning backups, tokens), and `cors add|remove`, `deploy --only settings` and `dataset promote` wait for a person's approval in the project's Tasks (`202` with the held request).

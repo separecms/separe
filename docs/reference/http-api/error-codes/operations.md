@@ -146,7 +146,7 @@ A delivery that is skipped or fails says why in its `lastError`:
 
 ## Digest error codes
 
-The [digests module](../../../guides/digests.md) (`…/digests` of a project or an organization).
+The [digests module](../../../guides/digests.md) (`…/digests` of a project, an organization or the server).
 
 | Status | Code | Meaning |
 |---|---|---|
@@ -156,6 +156,7 @@ The [digests module](../../../guides/digests.md) (`…/digests` of a project or 
 | 400 | `digest_schedule_invalid` | A schedule with an unknown field or preset, a value out of range, a cron that runs more than four times a day, or every weekday quiet. |
 | 400, 409 | `digest_limit_reached` | More than 12 sections or 500 named people (400), or a 21st digest of a project or organization (409). |
 | 404 | `digest_not_found` | No digest with that id at this level. List them with `GET …/digests`. |
+| 409 | `digests_paused` | A send of a digest while every digest of its place, its organization or the server is paused (`details.pause`). Resume them with `PUT …/digests/pause` `{ "paused": false }` where the pause was set, or wait until it ends. |
 
 ## Security log error codes
 

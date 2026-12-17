@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Schema: type definition
@@ -53,8 +53,8 @@ Keys of every type:
 - **`title`**: display name in the Studio.
 - **`description`**: shown to editors **and** embedded in MCP tool descriptions and `llms.txt`. Write it for both audiences.
 - **`icon`**: icon name for the Studio navigation (`settings`, `user`, `tag`, `edit`, `file`, …).
-- **`groups`**: `{ name, title, default? }[]`. Field groups, shown as tabs in the editor.
-- **`fieldsets`**: `{ name, title, description?, collapsible?, collapsed?, columns? }[]`. Collapsible sections in the editor. Fields join one with `fieldset`. `name` follows the field name rule, `title` is required and `columns` is 1 to 4. See [Editor layout](#editor-layout-width-fieldsets-tabs).
+- **`groups`**: `{ name, title, default?, visibility? }[]`. Field groups, shown as tabs in the editor. A field joins one or several with `group`. `visibility: "private"` makes every field in the group [private](fields.md#private-fields) (document types only).
+- **`fieldsets`**: `{ name, title, description?, collapsible?, collapsed?, columns?, visibility? }[]`. Collapsible sections in the editor. Fields join one with `fieldset`. `name` follows the field name rule, `title` is required and `columns` is 1 to 4. `visibility: "private"` makes every field in it [private](fields.md#private-fields). See [Editor layout](#editor-layout-width-fieldsets-tabs).
 - **`fields`**: the fields. Required, and may be empty for documents.
 - **`preview`**: `{ select: { title, subtitle?, media? } }`. GROQ-lite expressions evaluated against the document to build list rows and reference cards. On an object type it also takes `image`, `description` and `category` for the page builder's section picker, and `presets` holds the picker's presets ([Page builder reference](../../guides/page-builder.md#reference)).
 - **`validation`**: document-level custom rules. `@` is the document.
@@ -253,7 +253,7 @@ defineType({ name: 'seoFields', type: 'object', fields: [
 
 defineType({ name: 'post', type: 'document',
   groups: [{ name: 'seo', title: 'SEO' }],
-  include: ['seoFields'],   // or: [{ type: 'seoFields', group: 'seo' }]
+  include: ['seoFields'],   // or: [{ type: 'seoFields', group: 'seo' }], or group: ['seo', 'content']
   fields: [defineField({ name: 'title', type: 'string' })],
 })
 ```
@@ -263,7 +263,7 @@ A `post` document then holds `title`, `metaTitle` and `metaDescription`. Compare
 **An entry** is one of:
 
 - the name of an object type;
-- `{ type, group?, fieldset? }`: `group` and `fieldset` name a tab or a fieldset of the including type for all of the group's fields.
+- `{ type, group?, fieldset? }`: `group` (one tab or a list of tabs) and `fieldset` name where all of the group's fields show in the including type.
 
 **What the server does**
 
@@ -278,7 +278,7 @@ A `post` document then holds `title`, `metaTitle` and `metaDescription`. Compare
 - Document types only, and not taxonomies. An object type uses another object type as a field.
 - Each entry names an object type of the schema, once.
 - A field name comes from one place: the type's own fields, one included group, or a built-in field (`featuredImage`, a tree's `parent` and `order`, a page's `icon` and `cover`, the corrections log).
-- `group` and `fieldset` must be declared on the including type.
+- `group` and `fieldset` must be declared on the including type. A list of groups names each once.
 - `featuredImage`, `options.dates` and conditions of the type's own fields name the type's own fields, not the fields of an included group.
 
 ### Featured image
@@ -437,6 +437,7 @@ Every property is a field of the type ([Properties](../../guides/notion-style-pa
   ],
   "fields": [
     { "name": "title", "type": "string", "group": "content", "width": "2/3" },
+    { "name": "summary", "type": "text", "group": ["content", "seo"] },
     { "name": "ctaLabel", "type": "string", "group": "content", "fieldset": "cta", "width": "1/2" },
     { "name": "ctaLink", "type": "link", "group": "content", "fieldset": "cta", "width": "1/2" }
   ]
@@ -444,6 +445,9 @@ Every property is a field of the type ([Properties](../../guides/notion-style-pa
 ```
 
 - `groups` are tabs, `fieldsets` are collapsible sections inside a tab, and `width` places fields on a grid row.
+- **A field on several tabs:** `group` takes a list, as in Sanity. The field shows on each of those tabs and on **All fields**, with one value. Its validation markers count on every tab it shows on. Every name must be a declared group, listed once (`422 invalid_schema`).
+- A field without `group` shows only on **All fields**, as in Sanity.
+- A group or fieldset with `visibility: "private"` makes its fields [private](fields.md#private-fields). The editor marks the tab, the fieldset and each field with a crossed-out eye and **Private**.
 - `object` fields and inline object members declare their own `fieldsets` for their sub-fields.
 - None of these keys change stored data.
 

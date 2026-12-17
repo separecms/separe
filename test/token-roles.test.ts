@@ -13,7 +13,8 @@ const D = `/p/${h.pid}/v1/data`
 
 test('roleForPermissions maps exact role permission sets and leaves custom lists alone', () => {
   assert.equal(roleForPermissions(['content:read', 'discussions:read']), 'viewer')
-  assert.equal(roleForPermissions(['content:read', 'content:write', 'assets:write', 'discussions:write']), 'contributor')
+  assert.equal(roleForPermissions(['content:read', 'content:write', 'content:private-fields', 'assets:write', 'discussions:write']), 'contributor')
+  assert.equal(roleForPermissions(['content:read', 'content:write', 'assets:write', 'discussions:write']), null, 'TES-858: without private fields it is a custom list')
   assert.equal(roleForPermissions(['content:read']), null, 'TES-585: viewers also read discussions')
   assert.equal(roleForPermissions(['admin']), 'admin')
   assert.equal(roleForPermissions(ROLE_PERMISSIONS.developer), 'developer')

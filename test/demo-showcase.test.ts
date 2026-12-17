@@ -398,6 +398,7 @@ test('TES-819: digests: "Weekly editorial digest" to the editors with a run in i
   assert.ok(history.runs[0].sent >= 1, JSON.stringify(history.runs[0].deliveries.map((d) => d.status)))
   const agents = list.find((d) => d.name === DEMO_DIGESTS.agents)!
   assert.deepEqual([agents.recipients.mode, agents.schedule.quietWeekdays], ['subscribe', [0, 6]])
+  assert.deepEqual(agents.sections.map((s) => s.source), ['ai-runs', 'ai-goals', 'ai-spend', 'activity', 'health'], 'the second batch of sources')
   const mine = svc.mine(owner).digests
   assert.ok(mine.find((d) => d.id === agents.id)?.receives, 'demo@example.com subscribed to the agent report')
   assert.ok(mine.find((d) => d.id === weekly.id)?.receives, 'and gets the weekly digest')
@@ -1760,4 +1761,25 @@ test('TES-727: menus: the plugin is on; the header menu nests, the footer mixes 
   assert.ok(footer.items.some((i: any) => i.key === 'notebook' && i.label === 'Field notebook'), 'an item without a label shows the page title')
   const blog = await (await http.request(`http://localhost:4400/plugins/menus/${pid}/location/footer?site=blog`)).json() as any
   assert.equal(blog.menu.id, 'menu-blog-footer', 'the journal has its own footer menu')
+})
+
+test('TES-858, TES-859: client projects: a public case study and a private Internal tab; the post excerpt on two tabs', async () => {
+  const { DEMO_PROJECTS } = await import('../src/cli/seed/projects.ts')
+  const { DEMO_STRUCTURE } = await import('../src/cli/seed.ts')
+  const t = app.schemas.get(pid).get('project')!
+  assert.equal(t.groups?.find((g) => g.name === 'internal')?.visibility, 'private')
+  assert.deepEqual(app.schemas.get(pid).get('post')!.fields.find((f) => f.name === 'excerpt')!.group, ['content', 'seo'])
+  const internal = q(`*[_id == "${DEMO_PROJECTS[0]}"][0]{budget, contactEmail, internalNotes}`)
+  assert.ok(internal.budget > 0 && internal.contactEmail && internal.internalNotes, 'the owner reads the Internal tab')
+  // A viewer and the website's read token get the case study without the private fields.
+  const viewerEmail = DEMO_LOGINS.find((p) => p.role === 'viewer')!.email
+  const viewer: Ctx = { ...ctx, access: app.identity.access({ kind: 'user', user: app.admin.userByEmail(viewerEmail)! }, pid) }
+  const seen = app.content.query(viewer, `*[_id == "${DEMO_PROJECTS[0]}"][0]`, {}, 'published').result as Record<string, unknown>
+  assert.ok(seen.title && seen.summary, 'the case study')
+  for (const f of ['budget', 'health', 'contactName', 'contactEmail', 'internalNotes']) assert.equal(f in seen, false, `viewer: ${f}`)
+  const http = createHttpApp(app)
+  const site = await (await http.request(`http://localhost:4400/p/${pid}/v1/data/query/production?query=${encodeURIComponent('*[_type == "project"]{title, budget, internalNotes}')}`, { headers: { authorization: `Bearer ${seeded.readToken}` } })).json() as { result: Record<string, unknown>[] }
+  assert.equal(site.result.length, DEMO_PROJECTS.length)
+  assert.ok(site.result.every((p) => p.title && p.budget === null && p.internalNotes === null), JSON.stringify(site.result))
+  assert.ok(JSON.stringify(DEMO_STRUCTURE).includes('"type":"project"'), 'Content lists the client projects')
 })

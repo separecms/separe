@@ -5,6 +5,7 @@
 // Event (stable contract, docs/reference/http-api/querying.md#live-content):
 //   { type: 'change', id, tags, documentIds, perspective, at, transactionId?, author? }
 // `transactionId` and `author` only reach principals with content:read on the dataset.
+import { privateFieldsOf, readsPrivateFields } from '../content/private-fields.ts' // TES-858
 import { isTemplate } from '../content/templates.ts' // TES-482 (N1)
 import { createHmac } from 'node:crypto'
 import type { App } from '../server/context.ts'
@@ -242,6 +243,7 @@ export function eventFor(app: App, v: LiveView, rec: LiveRecord): LiveEvent | nu
     return { type: 'change', id: rec.id, tags: [projectTag(rec.projectId), dsTag, untypedTag(rec.projectId)], documentIds: [], perspective: 'published', at: rec.at, scope: 'dataset' }
   }
   const unrestricted = reader && app.content.readsEverything(v.ctx)
+  const privateOnly = reader && !readsPrivateFields(v.ctx.access, v.ctx.ds.name)
   const ids: string[] = []
   const types = new Set<string>()
   const docs = new Set<string>()
@@ -252,7 +254,12 @@ export function eventFor(app: App, v: LiveView, rec: LiveRecord): LiveEvent | nu
     if (v.perspective === 'published' && isDraftId(c.id)) continue
     if (!visible(app, v, c, unrestricted)) continue
     ids.push(c.id)
-    if (c.fields && reader && !rec.truncated) fields[c.id] = c.fields
+    if (c.fields && reader && !rec.truncated) {
+      // TES-858: the names of changed private fields only for readers of private fields.
+      const hidden = privateOnly ? privateFieldsOf(app.schemas.get(v.ctx.project.id)).get(c.type) : undefined
+      const shown = hidden ? c.fields.filter((f) => !hidden.has(f)) : c.fields
+      if (shown.length) fields[c.id] = shown
+    }
     if (c.type) types.add(c.type)
     // TES-482 (N1): a template is no website content: no document or routes tag a website would revalidate on.
     if (c.template) continue

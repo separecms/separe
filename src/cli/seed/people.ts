@@ -51,8 +51,8 @@ export const DEMO_TEAM: readonly DemoPerson[] = [
   { key: 'kenji', email: 'kenji@example.com', name: 'Kenji Watanabe', role: 'editor', does: 'Editor: published "Plain words for expert readers" and sent a draft back with a comment' },
   { key: 'sofia', email: 'sofia@example.com', name: 'Sofía Herrera', role: 'contributor', does: 'Contributor: her draft came back from review with a comment' },
   { key: 'marek', email: 'marek@example.com', name: 'Marek Kowalski', role: 'contributor', disabled: true, does: 'Contributor, disabled: left the team, cannot sign in' },
-  { key: 'ines', email: 'ines@example.com', name: 'Inês Costa', role: 'viewer', does: 'Viewer: reads everything the team reads, changes nothing', names: { middleName: 'Maria' } },
-  { key: 'rahul', email: 'rahul@example.com', name: 'Rahul Mehta', role: 'viewer', does: 'Viewer: reads everything the team reads, changes nothing', names: { nickname: 'Raj', display: 'nickname' } },
+  { key: 'ines', email: 'ines@example.com', name: 'Inês Costa', role: 'viewer', does: 'Viewer: reads what the team reads except private fields, changes nothing', names: { middleName: 'Maria' } },
+  { key: 'rahul', email: 'rahul@example.com', name: 'Rahul Mehta', role: 'viewer', does: 'Viewer: reads what the team reads except private fields, changes nothing', names: { nickname: 'Raj', display: 'nickname' } },
   { key: 'anna', email: 'anna@example.com', name: 'Anna Schmid', role: 'translator', does: 'Translator: the German draft of "A second pair of eyes"' },
 ]
 /**

@@ -81,7 +81,7 @@ export function methodText(m: string | null | undefined): string | null {
   return second === 'totp' ? `${base} and a two-factor code` : second === 'recovery_code' ? `${base} and a recovery code` : base
 }
 
-const VIA: Record<string, string> = { studio: 'Studio', mcp: 'MCP', api: 'API', cli: 'Command line', plugin: 'Plugin', webhook: 'Webhook', system: 'Separe server' }
+const VIA: Record<string, string> = { studio: 'Studio', mcp: 'MCP', api: 'API', cli: 'Command line', plugin: 'Plugin', webhook: 'Webhook', chat: 'Chat', system: 'Separe server' }
 
 /**
  * The rows, in a fixed order: when, account, who, how, why; then where from; then the server. TES-695 (owner,

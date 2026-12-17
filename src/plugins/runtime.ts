@@ -1,6 +1,7 @@
 // Plugin runtime (TES-070): loads instance plugins, resolves per-project enablement and options, and dispatches
 // hooks, validators, routes, MCP tools, schema types and Studio assets. Every call into plugin code is isolated:
 // a throwing or hanging plugin is reported with its name (log + Settings › Modules & plugins health) and never crashes the server.
+import { withoutPrivateFields } from '../content/private-fields.ts' // TES-858
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
@@ -47,7 +48,8 @@ import { PluginJobStore, jobsApi, jobsIdle, normalizeJobDefs, runDueJobs, type J
 import { aiStatus } from '../ai/access.ts' // 0.37 (TES-372): tc.llm for mcpTools
 import { checkPluginSkills, type PluginSkillSource } from '../skills/index.ts' // 0.18 (TES-323): plugin skills
 import { normalizePluginWidgets, type PluginWidget } from '../dashboards/plugin-widgets.ts' // TES-518: dashboard widgets
-import type { DashboardWidgetDef, WidgetContext } from '../dashboards/types.ts'
+import type { DashboardWidgetDef, DigestPeriod, WidgetContext } from '../dashboards/types.ts'
+import type { DigestSectionOut } from '../digest/blocks.ts'
 import { publicCacheControl, PRIVATE_CACHE_CONTROL } from '../cache/http.ts'
 import { projectTag, datasetTag, pluginTag, pluginCustomTag } from '../cache/tags.ts'
 
@@ -1015,7 +1017,9 @@ export class PluginRuntime implements PluginStepHost {
     if (!plugins.length) return
     const origin = new Set(this.#chain())
     const isPrivate = this.#isPrivate(ctx.project.id)
-    const publicPublished = published.filter((d) => !isPrivate(d) && !isPrivate(previous(d._id))) // TES-244
+    // TES-244; TES-858: and without private fields (they reach plugins with includePrivate only).
+    const schema = this.app.schemas.get(ctx.project.id)
+    const publicPublished = published.filter((d) => !isPrivate(d) && !isPrivate(previous(d._id))).map((d) => withoutPrivateFields(d, schema))
     for (const lp of plugins) {
       if (origin.has(lp.name)) continue // a plugin's own writes do not re-trigger it
       const docs = lp.includePrivate ? published : publicPublished
@@ -1276,6 +1280,8 @@ export class PluginRuntime implements PluginStepHost {
             try { return !!w.visible(a, this.#widgetInfo(lp, ctx)) } catch (e) { this.#fail(lp, `widget ${w.name} visible()`, ctx.project?.id, e); return false }
           },
           ...(w.data ? { data: (ctx: WidgetContext, settings: Record<string, unknown>) => this.#widgetData(lp, w, ctx, settings) } : {}),
+          // TES-819: a digest section; what it returns is checked and bounded by the digest (normalizeSection).
+          ...(w.digest ? { digest: (ctx: WidgetContext, settings: Record<string, unknown>, period: DigestPeriod) => this.#widgetCall(lp, w, ctx, `widget ${w.name} digest()`, (pctx) => w.digest!(pctx, settings, { ...period })) as Promise<DigestSectionOut> } : {}),
         })
       }
     }
@@ -1291,18 +1297,23 @@ export class PluginRuntime implements PluginStepHost {
     }
   }
 
-  async #widgetData(lp: LoadedPlugin, w: PluginWidget, ctx: WidgetContext, settings: Record<string, unknown>): Promise<unknown> {
+  #widgetData(lp: LoadedPlugin, w: PluginWidget, ctx: WidgetContext, settings: Record<string, unknown>): Promise<unknown> {
+    return this.#widgetCall(lp, w, ctx, `widget ${w.name}`, (pctx) => w.data!(pctx, settings))
+  }
+
+  /** Run a widget function (data, digest) with the plugin's context for the viewer; a plugin's error is the plugin's. */
+  async #widgetCall(lp: LoadedPlugin, w: PluginWidget, ctx: WidgetContext, what: string, run: (pctx: unknown) => unknown): Promise<unknown> {
     lp.health.calls++
     const dashboard = { scope: ctx.scope, id: ctx.id, person: ctx.access.person, call: ctx.call }
     const pctx = ctx.project
       ? { ...this.context(lp, ctx.project, ctx.dataset, ctx.projectAccess ? readOnlyAccess(ctx.projectAccess) : null), dashboard }
       : { plugin: { name: lp.name, version: lp.version }, project: null, dataset: null, content: null, options: this.instanceLevel(lp), log: this.#logger(lp), dashboard,
         organization: ctx.organization ? { id: ctx.organization.organization.id, name: ctx.organization.organization.name } : null }
-    try { return await w.data!(pctx, settings) } catch (e) {
+    try { return await run(pctx) } catch (e) {
       if (e instanceof SepareError) throw e
       if (isPluginError(e)) throw fromPluginError(lp, e)
-      this.#fail(lp, `widget ${w.name}`, ctx.project?.id, e)
-      throw pluginError(lp, `widget ${w.name}`, e)
+      this.#fail(lp, what, ctx.project?.id, e)
+      throw pluginError(lp, what, e)
     }
   }
 
@@ -1370,7 +1381,7 @@ export class PluginRuntime implements PluginStepHost {
 }
 
 /** TES-532: the permissions that only read (a plugin tool that declares one of them runs with read-only access). */
-const READ_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(['content:read', 'analytics:read', 'automations:read', 'email:read', 'activity:read'])
+const READ_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(['content:read', 'content:private-fields', 'analytics:read', 'automations:read', 'email:read', 'activity:read']) // TES-858: reading private fields writes nothing
 
 /** TES-532: the caller's access without its write permissions (`ai:use` stays: using AI writes nothing by itself). */
 export function readOnlyAccess(a: Access): Access {
