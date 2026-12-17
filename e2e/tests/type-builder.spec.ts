@@ -678,7 +678,8 @@ test('type options in plain words: lists, sorting, dates, visibility, featured i
     s = await fold(panel, 'include')
     await choose(page, s, 'Reusable group to include', 'SEO fields')
     await s.getByRole('button', { name: 'Include' }).click()
-    await choose(page, s, 'Tab for the fields of SEO fields', 'Tab: Search')
+    // TES-859: a checkbox per tab (the fields may show on several).
+    await s.getByRole('group', { name: 'Tabs for the fields of SEO fields' }).getByRole('checkbox', { name: 'Search' }).check()
     await expect(panel.getByTestId('type-option-include-state')).toHaveText('SEO fields')
     expect(await overflowX(page)).toBeLessThanOrEqual(1)
     await toFields(page)
