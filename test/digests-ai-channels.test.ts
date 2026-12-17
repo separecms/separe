@@ -29,20 +29,22 @@ import { callApi } from '../src/mcp/dispatch.ts'
 import { agentRunner } from '../src/ai/runtime/runner.ts'
 
 // ------------------------------------------------------------------------------------------- the stand-in model
+type ScriptStep = { calls?: { name: string; args: Record<string, unknown> }[]; text?: string }
+
 class StandIn implements LlmProvider {
   name = 'stand-in'
   model = 'stand-in-1'
   completes: LlmRequest[] = []
   fail = false
-  chatScript: ((req: ChatRequest) => { calls?: { name: string; args: Record<string, unknown> }[]; text?: string })[] = []
+  chatScript: ((req: ChatRequest) => ScriptStep)[] = []
   async complete(req: LlmRequest) {
     this.completes.push(req)
     if (this.fail) throw new Error('the stand-in model is down')
     return { output: { summary: `**Two** posts changed this week: [see](https://evil.example) the spring launch.\u0007 Nothing waits for you.` }, usage: { inputTokens: 50, outputTokens: 20, costUsd: 0.02 }, model: this.model }
   }
   async *chat(req: ChatRequest): AsyncGenerator<ChatEvent> {
-    const r = (this.chatScript.shift() ?? (() => ({ text: 'Done.' })))(req)
-    const toolCalls = (r.calls ?? []).map((c, i) => ({ id: `c${i}_${Date.now()}`, name: c.name, arguments: c.args }))
+    const r: ScriptStep = (this.chatScript.shift() ?? (() => ({ text: 'Done.' })))(req)
+    const toolCalls = (r.calls ?? []).map((c, i: number) => ({ id: `c${i}_${Date.now()}`, name: c.name, arguments: c.args }))
     yield { type: 'done', result: { stopReason: toolCalls.length ? 'tool_use' : 'end', model: this.model, provider: this.name, message: { role: 'assistant', content: r.text ?? '', ...(toolCalls.length ? { toolCalls } : {}) },
       usage: { inputTokens: 10, outputTokens: 2, costUsd: 0.00001 }, raw: { stopReason: 'x', usage: {} } } }
   }
@@ -155,7 +157,7 @@ test('the summary is off by default; the editor\'s preview never calls the model
 })
 
 test('a run writes one summary per distinct copy: two editors with the same rendering share one call; the AI log has it as feature digest', async () => {
-  const d = digests(app).store.list({ level: 'project', projectId: pid, organizationId: null })[0]
+  const d = digests(app).store.list({ projectId: pid, organizationId: null })[0]
   mail.sent.length = 0
   const r = await ok(call('POST', `${V}/digests/${d.id}/send`, { body: {} }))
   assert.equal(r.run.sent, 2, JSON.stringify(r.deliveries))
@@ -177,14 +179,15 @@ test('a run writes one summary per distinct copy: two editors with the same rend
 })
 
 test('the digest agent off, the model down or the budget used: the digest goes out with one plain line', async () => {
-  const d = digests(app).store.list({ level: 'project', projectId: pid, organizationId: null })[0]
+  const d = digests(app).store.list({ projectId: pid, organizationId: null })[0]
   let n = 0
   const runAt = async (_at?: number) => {
     // Something new each time, so each run has a copy to summarize (the period runs from the last run to now).
     await new Promise((r) => setTimeout(r, 5))
     await ok(call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: [{ create: { _id: `n${++n}`, _type: 'post', title: `News ${n}` } }] } }))
     await new Promise((r) => setTimeout(r, 5))
-    return (await digests(app).send(digests(app).store.get(d.id)!, { kind: 'manual', at: Date.now() }))!
+    const sent = (await digests(app).send(digests(app).store.get(d.id)!, { kind: 'manual', at: Date.now() }))!
+    return { ...sent, deliveries: sent.deliveries ?? [] }
   }
   await ok(call('PATCH', `${V}/digests/${d.id}`, { body: { skipWhenEmpty: false } })) // the period after a run is empty
   setBuiltin(app, pid, 'digest', { enabled: false })
@@ -289,7 +292,7 @@ test('targets need their module: the notifications module off refuses a new chan
     assert.equal(r.status, 404, r.text)
     assert.equal(r.json.error.code, 'module_disabled')
     const sent = await digests(app).send(digests(app).store.get(targeted)!, { kind: 'manual', at: Date.now() + 5000 })
-    const row = sent!.deliveries.find((x) => x.target === `channel:${channelId}`)!
+    const row = sent!.deliveries!.find((x) => x.target === `channel:${channelId}`)!
     assert.equal(row.status, 'failed')
     assert.match(row.error ?? '', /notifications module is off/)
   } finally { setInstanceModules(app, { notifications: true }) }
