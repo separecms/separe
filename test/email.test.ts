@@ -599,7 +599,7 @@ test('permissions: viewer, editor, anonymous, tokens without email:*, another pr
   assert.equal((await call('POST', `${E}/messages/${invite.id}/resend`)).json.error.code, 'email_not_resendable')
 })
 
-test('MCP: tools are listed and annotated; send_test_email needs confirm; agents get the same body rule', async () => {
+test('MCP: tools are listed and annotated; send_test_email needs confirm; agents get the same body rule; the transport is Studio only', async () => {
   let id = 0
   const rpc = async (token: string, method: string, params?: unknown) => (await call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: ++id, method, params } })).json
   const tool = async (token: string, name: string, args: Record<string, unknown> = {}) => {
@@ -624,14 +624,24 @@ test('MCP: tools are listed and annotated; send_test_email needs confirm; agents
   assert.ok(TOOL_GROUPS.some((g) => g.name === 'email.read') && TOOL_GROUPS.some((g) => g.name === 'email.manage'))
   const reader = await h.token(['content:read', 'email:read'])
   assert.ok(!(await rpc(reader, 'tools/list')).result.tools.some((x: any) => x.name === 'update_settings'), 'tools need their permission')
-  // 0.17: settings are one model: get_settings { section: "email" }; an email manager (not admin) changes them through call_api.
+  // 0.17: settings are one model: get_settings { section: "email" }; an email manager (not admin) changes the log,
+  // sandbox, debug and rate limit through call_api. The transport, its credentials and the sender are Studio only
+  // (TES-856): studio_only with the Studio address, for every agent.
   const settings = await tool(all, 'get_settings', { section: 'email' })
   assert.equal(settings.ok, true)
   assert.equal(settings.data.settings.provider, 'inherit')
   const upd = await tool(all, 'call_api', { method: 'PATCH', path: `/v1/projects/${pid}/email`, body: { from: 'Agent <agent@acme.test>', brevo: { apiKey: 'xkeysib-agent-123456789' } } })
-  assert.equal((await tool(reader, 'call_api', { method: 'PATCH', path: `/v1/projects/${pid}/email`, body: { from: 'x@y.test' } })).data.code, 'forbidden')
-  assert.equal(upd.ok, true, JSON.stringify(upd.data))
-  assert.ok(!JSON.stringify(upd.data).includes('xkeysib-agent-123456789'), 'credentials are write-only for agents too')
+  assert.equal(upd.ok, false)
+  assert.equal(upd.data.code, 'studio_only', JSON.stringify(upd.data))
+  assert.match(upd.data.details.url, new RegExp(`/admin/p/${pid}/production/settings/email$`))
+  assert.ok(!JSON.stringify(upd.data).includes('xkeysib-agent-123456789'), 'credentials are never echoed')
+  assert.equal((await tool(reader, 'call_api', { method: 'PATCH', path: `/v1/projects/${pid}/email`, body: { from: 'x@y.test' } })).data.code, 'studio_only')
+  const after = await tool(all, 'get_settings', { section: 'email' })
+  assert.equal(after.data.settings.provider, 'inherit')
+  assert.notEqual(after.data.settings.from, 'Agent <agent@acme.test>')
+  assert.equal((await tool(reader, 'call_api', { method: 'PATCH', path: `/v1/projects/${pid}/email`, body: { rateLimitPerHour: 400 } })).data.code, 'forbidden', 'the rate limit needs email:manage')
+  const limit = await tool(all, 'call_api', { method: 'PATCH', path: `/v1/projects/${pid}/email`, body: { rateLimitPerHour: 400 } })
+  assert.equal(limit.ok, true, JSON.stringify(limit.data))
   assert.equal((await tool(all, 'send_test_email', { recipient: 'qa@acme.test' })).data.code, 'confirmation_required')
   // TES-604 (final review): without admin, a test goes to a project member's address (a guessed one is refused before the suppression list is read).
   assert.equal((await tool(all, 'send_test_email', { recipient: 'qa@acme.test', confirm: true })).data.code, 'forbidden')

@@ -26,7 +26,8 @@ import { helpText } from './help.ts'
 
 export const DEFAULT_EXAMPLE_DIR = 'separe-demo-website'
 
-const NEEDS_ADMIN_HINT = 'separe demo website --token <an admin token of the project> (Settings › API › Tokens, role Admin), or run it where the server is installed: npx separe-server demo website (as the instance admin)'
+const STUDIO_TOKENS_HINT = 'Run it where the server is installed: npx separe-server demo website (as the instance admin), or create the read, browser and forms tokens in the Studio (Settings › API › Tokens) and write .env.local by hand (docs/guides/frameworks/nextjs.md)'
+const NEEDS_ADMIN_HINT = 'Run it where the server is installed: npx separe-server demo website (as the instance admin), or ask a project admin to create the website\'s tokens in the Studio (Settings › API › Tokens)'
 
 export interface ExampleDeps {
   /** Local mode: this App instead of opening the data directory (tests); createHttpApp() must have run. */
@@ -291,6 +292,12 @@ export async function exampleCli(argv: string[], print: (line: string) => void =
     const admin = view.permissions.includes('admin')
     const tokens: TokenPlan[] = websiteTokens(formTypesOf(schema.schema.types)).map((t) => ({ ...t, action: given[t.key] ? 'given' : 'create' }))
     const toCreate = tokens.filter((t) => t.action === 'create')
+    // TES-856: tokens are made by a person in the Studio; a credential over HTTP (an agent, by the agent boundaries) is
+    // refused there, so the command stops before it downloads anything. Where the server is installed it runs as the operator.
+    if (toCreate.length && server.via === 'http') {
+      throw new CliError('Creating the website\'s API tokens is Studio only: a token cannot create tokens', { status: 403, code: 'studio_only',
+        details: { missing: toCreate.map((t) => t.label) }, hint: STUDIO_TOKENS_HINT })
+    }
     if (toCreate.length && !admin) {
       throw new CliError(`Creating the website's tokens needs a project admin; ${server.via === 'http' ? 'this credential is not one' : 'this account is not one'}`, { status: 403, code: 'example_needs_admin',
         details: { missing: toCreate.map((t) => t.label), permissions: view.permissions }, hint: NEEDS_ADMIN_HINT })

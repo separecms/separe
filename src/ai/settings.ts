@@ -152,8 +152,8 @@ export interface AiEditor { instanceAdmin: boolean; projectAdmin: boolean }
  */
 export function applyAiPatch(app: App, projectId: string, current: ProjectAiSettings, body: Record<string, unknown>, who: AiEditor): { settings: ProjectAiSettings; changed: string[] } {
   const unknown = Object.keys(body).filter((k) => !ALL_FIELDS.includes(k))
-  if (unknown.includes('assistant')) throw invalid('assistant', 'the assistant is an agent now', 'Its name and switch: PUT /v1/projects/<project>/ai/agents/assistant { name, enabled } (MCP upsert_ai_agent); its persona: an instruction of the assistant agent (POST …/ai/instructions { level: "agent", agent: "assistant" })')
-  if (unknown.includes('contexts')) throw invalid('contexts', 'AI context entries are instructions now', 'POST /v1/projects/<project>/ai/instructions (MCP upsert_ai_instruction): activation always, or on_request for reference material')
+  if (unknown.includes('assistant')) throw invalid('assistant', 'the assistant is an agent now', 'Its name and switch: PUT /v1/projects/<project>/ai/agents/assistant { name, enabled } (the Studio: Settings › AI › Agents); its persona: an instruction of the assistant agent (POST …/ai/instructions { level: "agent", agent: "assistant" })')
+  if (unknown.includes('contexts')) throw invalid('contexts', 'AI context entries are instructions now', 'POST /v1/projects/<project>/ai/instructions (Settings › AI › Instructions): activation always, or on_request for reference material')
   if (unknown.length) throw invalid(unknown[0], `unknown field (fields: ${ALL_FIELDS.join(', ')})`)
   const next: ProjectAiSettings = structuredClone(current)
 

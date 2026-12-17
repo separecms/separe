@@ -41,6 +41,7 @@ import { assertWritable } from '../../content/archive.ts'
 import { agents as agentServices } from '../../agent/index.ts'
 import { checkRequiredArgs, checkUnknownArgs } from '../../mcp/registry.ts'
 import { agentRunTools, callAnnotations, callFacts, callRefusal } from '../../mcp/server.ts'
+import { toolBoundary } from '../../auth/agent-boundaries.ts' // TES-856
 import { aiProvider, projectAiSettings, recordAiUsage } from '../access.ts'
 import { providerForProjectModels } from '../instance.ts'
 import { budgetLimit, overBudget, periodBounds, periodLabel, type AiBudget } from '../budget.ts'
@@ -740,7 +741,7 @@ export class AgentRunner {
     } else if (state.toolCalls >= agent.limits.maxToolCalls) out = fail('ai_run_limit', `The run reached its limit of ${agent.limits.maxToolCalls} tool calls; finish with what you have`, 'Skipped: tool call limit')
     else if (tc.invalidArguments !== undefined) out = fail('invalid_arguments', 'The arguments were not valid JSON')
     else if (!tool) out = fail('unknown_tool', `${tc.name} is not one of your tools`)
-    else if ((refused = callRefusal(tool, tc.arguments))) out = refusedOut(tc.name, refused) // TES-711: never held only to be refused
+    else if ((refused = callRefusal(tool, tc.arguments, app, run.projectId))) out = refusedOut(tc.name, refused) // TES-711: never held only to be refused
     else if (tool.name === ESCALATE_TOOL) {
       // TES-773: a question for a person: held like a call (reason "escalation"); the answer is the decision's comment.
       const ap = runApprovals(app.admin.db)
@@ -788,7 +789,7 @@ export class AgentRunner {
       const tainted = run.tainted || !!this.runs.get(run.id)?.tainted
       // TES-551 (M3): one rule on every surface (src/ai/runtime/taint.ts): egress or open-world tools and calls that
       // send data out or publish wait for a person once the run is tainted.
-      let d: ReturnType<typeof decideCall> = decideCall(agent.autonomy, { name: tool.name, group: facts.group, annotations: callAnnotations(tool, facts), also: facts.also, egress: sendsOut(tool, effects), untrustedOutput: tool.untrustedOutput, proposes: tool.proposes, destroys: effects.destroys, exposes: effects.exposes, publishes: publishes(facts), launches: effects.launches },
+      let d: ReturnType<typeof decideCall> = decideCall(agent.autonomy, { approval: toolBoundary(tool.name, args, app).tier === 'approval', name: tool.name, group: facts.group, annotations: callAnnotations(tool, facts), also: facts.also, egress: sendsOut(tool, effects), untrustedOutput: tool.untrustedOutput, proposes: tool.proposes, destroys: effects.destroys, exposes: effects.exposes, publishes: publishes(facts), launches: effects.launches },
         { tainted }, requireApproval, { trust: agent.trust })
       notify = d.kind === 'run' && !!d.notify
       const confirm = !!tool.confirm || !!tool.confirmFor?.(args)
@@ -1043,7 +1044,7 @@ function withScope(e: SepareError, scope: string): SepareError {
 }
 export function agentDisabled(a: Pick<AgentProfile, 'name' | 'slug' | 'projectId' | 'paused'>): SepareError {
   return new SepareError(403, 'ai_agent_disabled', a.paused ? `The ${a.name} agent was turned off: ${a.paused.message}` : `The ${a.name} agent is turned off`, { details: { agent: a.slug, ...(a.paused ? { paused: a.paused } : {}) },
-    hint: `A project admin turns it on: PUT /v1/projects/${a.projectId}/ai/agents/${a.slug} { "enabled": true } (MCP upsert_ai_agent { agent, enabled: true })${a.paused ? ', which makes them its owner' : ''}` })
+    hint: `A project admin turns it on: PUT /v1/projects/${a.projectId}/ai/agents/${a.slug} { "enabled": true } (Settings › AI › Agents)${a.paused ? ', which makes them its owner' : ''}` })
 }
 /**
  * The system prompt of a custom agent's model step, and the tools it is offered (read_instruction only with the

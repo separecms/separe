@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Agent policies, AI actions and Tasks
@@ -154,8 +154,8 @@ A new project is a name, and optionally the name of its first dataset. It starts
    - With the website's repository at hand, the agent writes `defineType` code in its `separe.config.ts` and runs `separe schema diff` and `separe schema deploy` ([Content modeling](content-modeling/deploying.md#deploying-the-schema)). The first deploy makes the schema managed in code; no `--takeover` is needed while nothing was modeled live.
    - Without a repository, the agent calls `upsert_type` for each type. `get_schema { format: "field-types" }` lists the field types. `call_api` `PUT /v1/projects/<project>/schema` sets many types at once (`confirm: true`, dry run first).
 3. **The website's forms**, with the fields its form elements have: `defineForm` in the site's schema, or `create_form` on a live schema. Submissions stay private to the team.
-4. **The website.** `call_api` `POST …/cors` for its origin, `update_settings` (`project`, `settings.preview`) for the draft preview URL, and `create_token` for its read token.
-5. **Languages, datasets and the team.** `update_settings` (section `i18n`) for languages. `call_api` (`…/datasets`, `…/members`) for more datasets and the team.
+4. **The website.** `update_settings` (`project`, `settings.preview`) for the draft preview URL. `call_api` `POST …/cors` for its origin waits for a person in Tasks. The website's read token is Studio only: the agent gives the user the link from `details.url` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
+5. **Languages and datasets.** `update_settings` (section `i18n`) for languages. `call_api` `…/datasets` for more datasets. Inviting the team is Studio only.
 6. **What is left.** `get_project_context`: `setup` shows the progress and the next step; `setup: true` returns the whole checklist (website, team, email and backups).
 
 For example:
@@ -185,7 +185,7 @@ A policy looks like this:
 
 Each entry of `requireApproval` is one of:
 
-- **A tool name**, such as `delete_dataset`: that tool.
+- **A tool name**, such as `delete_type`: that tool.
 - **A tool group**, such as `content.publish`: the group's tools. `admin` covers every `admin.*` group, and `plugins` both plugin groups.
 - **`writes`**: every tool that changes something (not annotated read-only).
 - **`*`**: every tool.
@@ -210,10 +210,10 @@ Orientation tools (group `context`) and dry runs never wait. The group names are
 **Ask before admin changes**
 
 ```json
-{ "requireApproval": ["writes:admin", "writes:instance", "writes:organizations", "ops.copy", "restore_snapshot"] }
+{ "requireApproval": ["writes:admin", "writes:instance", "writes:organizations", "ops.copy"] }
 ```
 
-- Changes to members, tokens, datasets, the organization and the instance wait for a person. So do copies to another server and snapshot restores.
+- Admin changes agents may make (datasets, organization and instance settings) wait for a person. Members, tokens and snapshot restores are Studio only for every agent ([Agent boundaries](../reference/permissions.md#agent-boundaries)); copies to another server always wait.
 - Reading these areas (`get_settings` with scope `instance`, `list_activity`) runs at once.
 
 **Ask before every change**
@@ -242,10 +242,9 @@ The same holds for a token linked to a [custom agent](custom-agents.md), whateve
 
 OAuth grants for the HTTP API (`separe login`) with a policy are refused on every route, reads included.
 
-#### Policies of tokens that agents create
+#### Policies and tokens
 
-- Agents can set policies for other tokens with `create_token` and `update_token`.
-- The token always keeps the agent's own approvals. What waits for the agent also waits for the token it creates or edits.
+- Agents never create or change tokens: tokens are Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 - A credential cannot change its own policy (`403 self_modification`).
 
 **Where a token comes from.** Every token records its `origin`: the person, or the agent credential (API token, personal token, OAuth app), that created it. It is `null` when unknown. **Settings › API › Tokens** shows the role and the creator of each token. Agents read a token's role, origin and approvals with `list_tokens { id }`, or over HTTP:

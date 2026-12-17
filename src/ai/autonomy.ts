@@ -60,11 +60,13 @@ export type Autonomy = (typeof AUTONOMY_LEVELS)[number]
 export const DEFAULT_AUTONOMY: Autonomy = 'approve'
 
 /** Why a call always waits for a person. */
-export type FloorReason = 'delete' | 'admin' | 'people' | 'tokens' | 'agents' | 'snapshots' | 'copy' | 'organization' | 'instance' | 'ai' | 'egress_after_untrusted' | 'exposes_private'
+export type FloorReason = 'boundary' | 'delete' | 'admin' | 'people' | 'tokens' | 'agents' | 'snapshots' | 'copy' | 'organization' | 'instance' | 'ai' | 'egress_after_untrusted' | 'exposes_private'
 
 /** What the runtime knows about a tool when it decides (from the registry, never from the model). */
 export interface RuntimeToolFacts {
   name: string
+  /** TES-856: the agent boundaries put this call in the approval tier: it waits for a person at every autonomy level. */
+  approval?: boolean
   group: string
   annotations?: ToolAnnotations
   also?: string[]
@@ -102,7 +104,6 @@ const FLOOR: { entry: string; reason: FloorReason }[] = [
   { entry: 'ops.copy', reason: 'copy' },
   { entry: 'organizations', reason: 'organization' },
   { entry: 'instance', reason: 'instance' },
-  { entry: 'restore_snapshot', reason: 'snapshots' },
   // TES-551 review: an agent never rewrites the instructions it runs under (writes, restores, lock changes, AI settings).
   { entry: 'ai', reason: 'ai' },
 ]
@@ -129,7 +130,7 @@ export function floorReason(t: RuntimeToolFacts, run: RunFacts): FloorReason | n
   if ((t.publishes || t.launches) && run.tainted) return 'egress_after_untrusted'
   const facts = { name: t.name, group: t.group, readOnly: false, also: t.also }
   for (const f of FLOOR) if (covers(f.entry, facts)) return f.reason
-  return null
+  return t.approval ? 'boundary' : null // TES-856: modules, plugins, webhooks, CORS, promoting and settings files
 }
 
 /** What the runtime does with one tool call. */

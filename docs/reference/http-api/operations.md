@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # HTTP API: operations
@@ -90,7 +90,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - **PATCH `/v1/instance/modules`**: modules left out keep their state. The defaults are `ai`, `forms`, `discussions` and `type_locks` on, the others off.
   - `400 bad_request` for unknown names, a value other than `true`, `false` or `null`, and for `magic_link`: switch it with [`PATCH /v1/instance/sign-in-methods`](accounts.md#sign-in-methods). Nothing is changed.
   - Turning `type_locks` off unlocks every locked type; the answer then has `warnings` that name the projects.
-  - On the host: `separe-server instance on|off` ([CLI](../cli/server.md#instance)). MCP: `update_settings { scope: "instance", section: "modules" }`.
+  - On the host: `separe-server instance on|off` ([CLI](../cli/server.md#instance)). MCP: `update_settings { scope: "instance", section: "modules" }`, which waits for a person's approval.
 - **GET `/v1/instance/doctor`**: no secrets. MCP: `get_instance_status { part: "health" }` (with `offline=1`).
 
   ```text
@@ -189,7 +189,7 @@ Agents reach both routes with [`call_api`](../mcp-tools/call-api.md#call_api-and
   - `400 invalid_version` for a version that is not `x.y.z`. `404 update_unknown_version` for a version the update check does not list.
 
 - **POST `/v1/instance/updates/start`**: `{ "version": "0.201.0", "dryRun"?: true }` asks the updater to update this server. See [Update from the Studio](../../self-hosting/updater.md#update-from-the-studio).
-  - Only a person signed in to the Studio who is an instance admin. Agents and tokens get `403 people_only`; agents use the MCP tool `start_update`, which waits for a person's approval.
+  - Only a person signed in to the Studio who is an instance admin. Agents and tokens get `403 studio_only` ([Agent boundaries](../permissions.md#agent-boundaries)).
   - Without `dryRun`, a step-up confirmation is always needed: `currentPassword` (or `code`, or a passkey) in the body, else `403 reauth_required`.
   - `dryRun: true` answers `200 { dryRun: true, plan: { version, from, release, steps } }` after the updater checked the release. Nothing changes.
   - Otherwise `202 { job }`. Follow the job with `GET /v1/instance/updates`.
@@ -362,7 +362,7 @@ Read-only statistics of the server's databases, for instance admins ([Database s
 
 ## Server backups
 
-Backups of the whole server and the hub for every project's backups. Guide: [Server backups](../../self-hosting/server-backups.md). MCP: `get_server_backups` (`part`: status, archives, restore, projects, history, usage), `run_server_backup`, `verify_server_backup`, `delete_server_backup`, `preview_server_backup_retention`, and the `backups` section of `get_settings` / `update_settings` (`scope: "instance"` for the settings, the project scope for one project's switch). CLI: [`separe-server backup server`](../cli/data.md#backup-server).
+Backups of the whole server and the hub for every project's backups. Guide: [Server backups](../../self-hosting/server-backups.md). MCP: `get_server_backups` (`part`: status, archives, restore, projects, history, usage), `run_server_backup`, `verify_server_backup`, `preview_server_backup_retention`, and the `backups` section of `get_settings` / `update_settings` (`scope: "instance"` for the settings, the project scope for one project's switch). CLI: [`separe-server backup server`](../cli/data.md#backup-server).
 
 - Every route needs an instance admin (a session, or an instance admin's personal agent token through MCP). Others get `401` or `403 forbidden`.
 - An `ops` [instance token](projects.md#instance-tokens) reads the status and the lists: `GET /v1/instance/backups`, `…/archives`, `…/restore`, `…/overview`, `…/history` and `…/usage`. It never downloads, verifies, runs, deletes or restores, and never changes settings. It sees no people: `actor`, `actorName`, `by`, `requestedBy` and `confirmedBy` are `null` in its answers.
@@ -543,7 +543,7 @@ The status: `failing` when an active schedule failed its last run, `ok` when at 
 
 A restore runs in two halves: the running server checks the archive and takes a safety backup, and the next start applies it before any database opens. Guide: [Restore from the Studio](../../self-hosting/server-backups.md#restore-from-the-studio).
 
-"People only" means a person signed in to the Studio. API tokens, agent credentials and MCP tools get `403 people_only`. Agents read the status (`get_server_backups { part: "restore" }`).
+"People only" means a person signed in to the Studio. API tokens, agent credentials and MCP tools get `403 studio_only` ([Agent boundaries](../permissions.md#agent-boundaries)). Agents read the status (`get_server_backups { part: "restore" }`).
 
 **GET `/v1/instance/backups/restore`**:
 

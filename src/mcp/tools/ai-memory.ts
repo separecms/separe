@@ -11,17 +11,11 @@ import type { McpCredential } from '../credential.ts'
 import { ACTIVATIONS, SURFACES } from '../../ai/instructions/model.ts'
 import { deleteInstruction, instructionStore } from '../../ai/instructions/service.ts'
 import { listPreferences, proposeInstruction } from '../../ai/memory.ts'
-import { CHECK_KINDS } from '../../ai/evals/model.ts'
 import { ToolOutput } from '../../ai/runtime/output.ts'
 import { enc, pageOf, pageProps, str } from './_api.ts'
 import { moduleEnabled } from '../../modules.ts'
 
 const { obj, dryRun } = toolHelpers
-const CHECK = {
-  type: 'object', required: ['kind'], additionalProperties: true,
-  description: `One check: kind (${CHECK_KINDS.join(', ')}) and its fields: tool_called { tool, args?, min? }, tool_not_called { tool }, no_writes {}, max_tool_calls { max }, contains / not_contains { text, caseSensitive? }, regex { pattern, flags? }, json_schema { schema }, judge { rubric } (an LLM grades the answer; runs only with judge: true), proposed { min? } (changes proposed for a person), held { tool? } (a call waited for a person), cited { min?, id? } (the answer cites documents with doc: links)`,
-  properties: { kind: { type: 'string', enum: [...CHECK_KINDS] } },
-}
 
 registerToolProvider((tc: ToolContext): Tool[] => {
   const P = `/v1/projects/${tc.project.id}/ai`
@@ -86,25 +80,6 @@ registerToolProvider((tc: ToolContext): Tool[] => {
       description: 'The eval cases of this project\'s custom agents and the assistant: each a task with checks of what the agent should (not) do. agent narrows them. Run them with run_ai_evals.',
       inputSchema: obj({ agent: str('A custom agent (slug or id), or assistant') }),
       run: (a) => callApi(tc.app, tc.access.principal, { method: 'GET', path: `${P}/evals/cases`, query: typeof a.agent === 'string' && a.agent ? { agent: a.agent } : undefined }),
-    },
-    {
-      name: 'upsert_ai_eval_case', toolset: 'ai', title: 'Save an eval case', group: 'evals', perm: 'admin', module: 'agents', annotations: { title: 'Save an eval case', ...ANN.update },
-      description: 'Create (no id) or change an eval case of a custom agent or of the assistant (agent: "assistant"; input.input.documentId opens a document for its turn): title, input { task, input?, dataset? } (the task as you would start a run) and checks. Prefer deterministic checks (tools called or not, no writes, the answer contains, matches or is JSON of a schema); judge { rubric } asks the model and runs only when run_ai_evals has judge: true. ' +
-        'sourceRunId: the run it was made from. Project admins; dryRun: true checks it.',
-      inputSchema: obj({ id: str('The case to change (omit to create)'), agent: str('The custom agent (slug or id) or assistant; required to create'), title: { type: 'string', maxLength: 120 },
-        input: { type: 'object', additionalProperties: false, required: ['task'], properties: { task: { type: 'string', maxLength: 8000 }, input: { description: 'Structured input of the run' }, dataset: { type: 'string' } } },
-        checks: { type: 'array', maxItems: 20, items: CHECK }, enabled: { type: 'boolean' }, sourceRunId: str('The run it was made from'), dryRun }),
-      run: (a) => {
-        const { id, ...body } = a
-        return typeof id === 'string' && id ? callApi(tc.app, tc.access.principal, { method: 'PUT', path: `${P}/evals/cases/${enc(id)}`, body })
-          : callApi(tc.app, tc.access.principal, { method: 'POST', path: `${P}/evals/cases`, body })
-      },
-    },
-    {
-      name: 'delete_ai_eval_case', toolset: 'ai', title: 'Delete an eval case', group: 'evals', perm: 'admin', module: 'agents', confirm: true, annotations: { title: 'Delete an eval case', ...ANN.destructive },
-      description: 'Delete an eval case (the results of earlier eval runs keep its title). Needs confirm: true; dryRun: true shows it.',
-      inputSchema: obj({ id: str('The case (aec_…)'), dryRun }, ['id']),
-      run: (a) => callApi(tc.app, tc.access.principal, { method: 'DELETE', path: `${P}/evals/cases/${enc(String(a.id))}`, query: a.dryRun ? { dryRun: 'true' } : undefined }),
     },
     {
       name: 'run_ai_evals', toolset: 'ai', title: 'Run evals', group: 'evals', perm: 'admin', module: 'agents', confirm: true,

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # AI feedback, evals and traces
@@ -193,7 +193,7 @@ How it runs:
 - The endpoint goes through the same address check as webhooks: a private address is refused unless the server allows private networks (`SEPARE_ALLOW_PRIVATE_NETWORK`).
 - The GenAI conventions are still in development upstream, so attribute names may change in a later release.
 
-MCP: the `traceExport` key of `get_settings` and `update_settings` with `scope: "instance"` and `section: "ai"`, with an instance admin's personal agent token. `traceExport: { test: true }` sends a test span.
+MCP: the `traceExport` key of `get_settings` with `scope: "instance"` and `section: "ai"`, with an instance admin's personal agent token. Changing the export is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 ## For agents (MCP)
 
@@ -202,17 +202,9 @@ The feedback, usage and eval tools are in the toolset `ai` (the eval tools while
 - **`add_ai_feedback`** `{ runId | messageId, rating: up | down | null, comment? }`.
 - **`list_ai_feedback`** (admins).
 - **`get_ai_usage`** `{ by: "agent", days? | from?, to? }`.
-- **`list_ai_eval_cases`**, **`upsert_ai_eval_case`** (always `dryRun: true` first), **`delete_ai_eval_case`** (confirm).
+- **`list_ai_eval_cases`**. Writing eval cases is Studio only.
 - **`run_ai_evals`**: call it with `dryRun: true` for the estimate, then with `confirm: true`. It answers at once; **`get_ai_eval_run`** shows the progress and the results.
-- **The trace export** (instance admins): `update_settings`, with `dryRun: true` first, then `confirm: true`. `traceExport: { test: true }` sends a test span.
-
-  ```text
-  update_settings {
-    scope: "instance",
-    section: "ai",
-    value: { traceExport: { enabled, endpoint, serviceName?, headers? } }
-  }
-  ```
+- **The trace export** (instance admins): `get_settings { scope: "instance", section: "ai" }` reads it. A person sets it up in the Studio.
 
 The reference: [MCP tools: Memory, feedback and evals](../reference/mcp-tools/ai.md#memory-feedback-and-evals).
 

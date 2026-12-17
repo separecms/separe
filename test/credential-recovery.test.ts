@@ -175,17 +175,19 @@ test('TES-597: an instance admin\'s new password and "sign out everywhere" for a
   await assertDead(kit, p.user.id)
   assert.equal(lastActivity('user.password_set', p.user.id).details.appsRevoked, 2)
 
-  // An agent (internal dispatch, as MCP tools and call_api run) signs sessions out only; asking for more is 403.
+  // An agent (internal dispatch, as MCP tools and call_api run) signs nobody out: sessions are Studio only, not even
+  // readable (TES-856: 403 studio_only with the screen).
   const b2 = browser()
   assert.equal((await b2.req('POST', '/v1/auth/login', { email: p.email, password: 'admin-set-password-1' })).status, 200)
   kit = await arm(b2)
   const { callApi } = await import('../src/mcp/dispatch.ts')
   const ownerUser = app.admin.userByEmail('owner@sec.test')!
   const asAgent = { kind: 'user' as const, user: ownerUser, csrf: '', agent: { via: 'mcp' } } as any
-  await assert.rejects(callApi(app, asAgent, { method: 'POST', path: `/v1/instance/users/${p.user.id}/sessions/revoke`, body: { revokeAgentAccess: true } }), (e: any) => e.code === 'human_required')
-  const out = await callApi(app, asAgent, { method: 'POST', path: `/v1/instance/users/${p.user.id}/sessions/revoke`, body: {} })
-  assert.deepEqual(out.agentAccessRevoked, { tokens: 0, apps: 0 })
+  const studioOnly = (e: any) => e.code === 'studio_only' && /\/admin\/instance\/sign-ins$/.test(e.details?.url ?? '')
+  await assert.rejects(callApi(app, asAgent, { method: 'POST', path: `/v1/instance/users/${p.user.id}/sessions/revoke`, body: { revokeAgentAccess: true } }), studioOnly)
+  await assert.rejects(callApi(app, asAgent, { method: 'POST', path: `/v1/instance/users/${p.user.id}/sessions/revoke`, body: {} }), studioOnly)
   assert.equal(await mcp(kit.pat), 200, 'an agent never ends another person\'s agent credentials')
+  assert.equal((await b2.req('GET', '/v1/auth/me')).status, 200, 'nor their sessions')
   // Disabling stops them while it lasts and keeps them (recovery sets a new password, which revokes them).
   assert.equal((await admin.req('PATCH', `/v1/instance/users/${p.user.id}`, { status: 'disabled' })).status, 200)
   assert.equal(await mcp(kit.pat), 401)
@@ -292,11 +294,13 @@ test('TES-597 (review M2): recovery lists the project tokens the person created 
   const notice = noticeTo(p.email, /You signed out everywhere/, before)
   assert.match(notice!.text, /tokens you created still work[\s\S]*Project token "Stolen-session read token"/)
   assert.deepEqual(lastActivity('auth.session.revoked', p.user.id).details.createdTokens.map((x: { label: string }) => x.label).sort(), ['Admin one', 'Stolen-session read token'])
-  // Tokens creating tokens send no creator notice (no session).
+  // Tokens never create tokens (TES-856: Studio only for agents), so nothing is created and no notice is sent.
   const tok = await h.token(['admin'])
   before = smtp.sent.length
   const byToken = await h.http.request(`http://cms.test/v1/projects/${h.pid}/tokens`, { method: 'POST', headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json' }, body: JSON.stringify({ label: 'by token', permissions: ['content:read'] }) })
-  assert.equal(byToken.status, 201)
+  assert.equal(byToken.status, 403)
+  assert.equal(((await byToken.json()) as any).error.code, 'studio_only')
+  assert.ok(!app.admin.tokens(h.pid).some((x) => x.label === 'by token'))
   await settle()
   assert.equal(smtp.sent.slice(before).filter((m) => /was created/.test(m.subject)).length, 0)
 })

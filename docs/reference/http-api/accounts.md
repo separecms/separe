@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # HTTP API: accounts and users
@@ -12,6 +12,8 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Auth and sessions](#auth-and-sessions)
 - [Users](#users)
 - [See as another user](#see-as-another-user)
+
+Agents and tokens get `403 studio_only` on every write under `/v1/auth/` except `PATCH /v1/auth/notifications` and `DELETE /v1/auth/ai/instructions/:id`, on every write under `/v1/instance/users`, and on `/v1/see-as`. A user's sign-ins and sessions refuse their reads too ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 ## Auth and sessions
 
@@ -266,7 +268,7 @@ The `magic_link` module. Guide: [Sign-in methods](../../guides/sign-in-methods.m
   - `403 reauth_required` with `details: { password, code, link, twoFactor, always }`: what this person can use, and `always: true` for a change that always asks.
   - `403 invalid_credentials`, `403 invalid_code`. A password or code that is sent is always checked, also in a confirmed session.
   - Wrong codes count against their own allowance (5 in 15 minutes), never the sign-in one.
-- **People only:** API tokens, agents and MCP calls get `403 step_up_people_only`, and a session that sees as another user `403 see_as_account_protected`. The site address and the sign-in methods take an agent's change without a confirmation (with `confirm: true` over MCP).
+- **People only:** API tokens, agents and MCP calls get `403 step_up_people_only`, and a session that sees as another user `403 see_as_account_protected`. The site address takes an agent's change without a confirmation (with `confirm: true` over MCP). The sign-in methods are Studio only (`403 studio_only`).
 - **GET `/v1/auth/step-up`**:
 
   ```text
@@ -299,7 +301,7 @@ The `magic_link` module. Guide: [Sign-in methods](../../guides/sign-in-methods.m
 
 ### Sign-in methods
 
-Server admin › Sign-in methods. Instance admins and their agents (MCP `get_settings` / `update_settings` with `scope: "instance"`, `section: "signin"`). Guide: [Sign-in methods](../../guides/sign-in-methods.md).
+Server admin › Sign-in methods. Instance admins. Agents read them (MCP `get_settings` with `scope: "instance"`, `section: "signin"`); the `PATCH` is Studio only for agents and tokens (`403 studio_only`). Guide: [Sign-in methods](../../guides/sign-in-methods.md).
 
 - **GET `/v1/instance/sign-in-methods`** → `{ methods, email, passwordOff, updatedAt }`:
   - `methods`: `[{ id, title, description, kind, enabled, configured, usable, problem, module?, settings }]` for `password` and `magic_link`. `problem` is `{ code, message, hint }` when a method cannot be used (no email transport);
@@ -373,7 +375,7 @@ Response:
 
 An ended session is kept for a day, so its cookie is told why. Afterwards it is deleted and answers `session_revoked`. Public routes keep answering such a request anonymously.
 
-**Session settings** (instance admins; Server admin › Sign-in methods › Sessions; MCP `get_settings` and `update_settings` with `scope: "instance"`, section `sessions`):
+**Session settings** (instance admins; Server admin › Sign-in methods › Sessions; MCP `get_settings` with `scope: "instance"`, section `sessions`; changes are Studio only for agents and tokens (`403 studio_only`)):
 
 | Method | Path | Description |
 |---|---|---|
@@ -484,7 +486,7 @@ A level's policy and who lacks it. `<base>` is `/v1/instance` (instance admins),
 - **Activity**: `auth.2fa.policy_updated` (with `affected`, the people without 2FA it covers) and `auth.2fa.reminders_sent`.
 - **Past the deadline**: every request of the person's session other than `/v1/auth/me`, the setup (`/v1/auth/2fa/setup`, `/v1/auth/2fa/enable`), the step-up confirmation and sign-out is `403 two_factor_setup_required`. Their agent tokens keep working.
 - **Agent credentials**: a person whom a policy covers and who lacks 2FA gets `403 two_factor_required` when creating a personal agent token or connecting an app.
-- **MCP**: `update_settings` with `section: "twoFactor"` at each scope (`dryRun`; the server and organization scopes ask for confirmation), and `call_api` on the reminders route.
+- **MCP**: `get_settings` with `section: "twoFactor"` reads a policy. The policies and the reminders are Studio only for agents and tokens (`403 studio_only`).
 
 ### Welcome and tour
 
@@ -549,7 +551,7 @@ Instance admins only: a session, or an instance admin's agent credential through
 | POST | `/v1/instance/invitations/:id/resend` | – | A new link (the old one stops working). `409 invitation_closed`. An instance admin invitation's needs a [step-up confirmation](#step-up-confirmation). |
 | DELETE | `/v1/instance/invitations/:id` | – | Revokes a pending invitation. `409 invitation_closed` when it was accepted, revoked or expired. |
 
-- **POST `/v1/instance/users/:id/sessions/revoke`**: from a person it also revokes the user's personal agent tokens and connected apps (`revokeAgentAccess: false` keeps them). From an agent it revokes sessions only (`true` is `403 human_required`).
+- **POST `/v1/instance/users/:id/sessions/revoke`**: from a person it also revokes the user's personal agent tokens and connected apps (`revokeAgentAccess: false` keeps them). Agents get `403 studio_only`.
 - **GET `/v1/instance/users`**: the accounts on the instance, filtered and paged.
   - `projectId`: members of these projects. One id, a comma-separated list or the parameter repeated; members of any of them match.
   - `organizationId`: members of these organizations, the same way.
@@ -578,7 +580,7 @@ Instance admins only: a session, or an instance admin's agent credential through
 
 **Your own account**: you can change your own name and email here, but not disable, demote or delete yourself (`400` with a hint: ask another instance admin), and not set your own password (`400`: use `PATCH /v1/auth/me`, which asks for the current one).
 
-**Agents** (an instance admin's personal agent token over MCP) may rename, disable and enable users. Changing anyone's address, setting passwords, reset links, two-factor resets and granting or removing instance admin rights need a person in the Studio (`403 human_required`).
+**Agents** (an instance admin's personal agent token over MCP) read users. Every change of a user is Studio only (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)), and so are the reads of a user's sign-ins, sessions and AI preferences.
 
 **A lasting way in**: these need the person's [step-up confirmation](#step-up-confirmation) (`403 reauth_required` until they send `currentPassword` or `code`, or confirmed the session):
 
@@ -586,7 +588,7 @@ Instance admins only: a session, or an instance admin's agent credential through
 - for any other account: setting its password, changing its address, a reset link, a two-factor reset;
 - giving a role that administers: owner or admin in a project, administrator of an organization (also by invitation, a new link of one, in bulk, and as the administrator of a new organization). See [Credentials that can administer](ai.md#credentials-that-can-administer).
 
-A stolen session cookie alone cannot add an administrator or take over an account. Every active instance admin gets a security notice when someone becomes an instance admin. Agents and tokens never confirm (`403 step_up_people_only` or `human_required`).
+A stolen session cookie alone cannot add an administrator or take over an account. Every active instance admin gets a security notice when someone becomes an instance admin. Agents and tokens never confirm (`403 step_up_people_only` or `studio_only`).
 
 Not confirmed, on purpose: creating an ordinary account with a password you choose, and giving it a role that does not administer (editor, viewer, contributor, developer, member). That account can create no credential that administers.
 
@@ -624,7 +626,7 @@ It is all or nothing. Any problem changes nobody, and the request answers the fi
 
 - `404 not_found`: an unknown user id.
 - `400 bad_request`: your own account would be disabled or demoted, or no active instance admin would be left.
-- `403 human_required`: an agent changes instance admin rights. Agents may disable and enable accounts.
+- `403 studio_only`: an agent or a token changes a user.
 
 A promotion, and enabling a disabled instance admin, need a [step-up confirmation](#step-up-confirmation). Every changed account is recorded as `user.disabled`, `user.enabled`, `user.promoted` or `user.demoted` with `bulk: true`.
 
@@ -691,13 +693,13 @@ An admin's Studio session acts as another user, to check what that person sees (
   - An instance admin outside the mode also gets `active`: every session in the mode on the instance.
   - Tokens and agents may call it and get `seeAs: null`. They are never in the mode.
 - **POST `/v1/see-as`**:
-  - Needs a Studio session. A token, an OAuth grant or an agent gets `403 see_as_people_only`.
+  - Needs a Studio session. A token, an OAuth grant or an agent gets `403 studio_only`.
   - An instance admin sends `userId` alone.
   - An organization administrator adds `organizationId`; a project admin or owner adds `projectId`. The user is then seen inside that organization or project only.
   - `minutes` is an integer from 5 to 120. The default is 30.
   - `allowChanges: true` starts it writable. The default is read-only.
   - A higher role than the caller may grant is `403 see_as_higher_role`. A user outside the project or organization is `404`. Starting it again from inside it is `409 see_as_active`.
-- **PATCH `/v1/see-as`**: `409 see_as_not_active` when the mode is off. Like `DELETE`, it needs a Studio session (`403 see_as_people_only` otherwise).
+- **PATCH `/v1/see-as`**: `409 see_as_not_active` when the mode is off. Like `DELETE`, it needs a Studio session (`403 studio_only` for agents and tokens).
 - **DELETE `/v1/see-as`**: also answers when nothing is on (`ended: false`). `POST /v1/auth/logout` ends the mode with the session.
 
 See a project as one of its members for 15 minutes:

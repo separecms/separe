@@ -145,6 +145,15 @@ export async function remoteFetch(r: Remote, method: string, path: string, req: 
   } catch (e) {
     throw new CliError(`Cannot reach ${r.url}: ${(e as Error).message}`, { code: 'unreachable', hint: 'Check --url (or SEPARE_URL) and that the server runs', cause: e })
   }
+  // TES-856: a change the agent boundaries hold (modules, plugins, CORS, webhooks, settings imports) answers 202: it
+  // waits for a person in the Studio and has not run, so the command stops instead of reporting it as done.
+  if (res.status === 202 && !req.ok?.includes(202)) {
+    const held = await res.clone().json().catch(() => null) as { status?: string; approval?: { id?: string; url?: string }; message?: string } | null
+    if (held?.status === 'approval_required') {
+      throw new CliError(held.message ?? 'Not run yet: the change waits for a person\'s approval in the Studio', { status: 202, code: 'approval_required',
+        details: held.approval, hint: `A person approves it in the Studio (the project's Tasks${held.approval?.url ? `: ${held.approval.url}` : ''}); it runs then. Or a person makes the change in the Studio.` })
+    }
+  }
   if (res.ok || req.ok?.includes(res.status)) return res
   const text = await res.text()
   let e: { code?: string; message?: string; hint?: string; details?: unknown } = {}

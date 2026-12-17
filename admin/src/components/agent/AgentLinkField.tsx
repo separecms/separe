@@ -1,7 +1,7 @@
 // TES-551: link a project token to a custom agent (it then acts as the agent: the agent's role, tools, approvals and
 // switch apply on top of the token's own access). Used where tokens are created (Settings › API › New token) and
 // edited (Settings › API › Connections › Edit). Server: POST …/tokens { agentId }, PATCH …/tokens/:id { agentId | null }
-// (src/server/routes/agent-access.ts, src/ai/agent-link.ts); MCP: create_token, update_token with agentId.
+// (src/server/routes/agent-access.ts, src/ai/agent-link.ts); Studio only (TES-856).
 import { Link } from 'react-router'
 import { useProject } from '@/lib/project'
 import { useAgentList, type AgentView } from '@/lib/ai-agents'

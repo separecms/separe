@@ -1,5 +1,5 @@
 // TES-475: instance tokens (tsi_…), Server admin › Security › Tokens. Instance admins only (a person, or their instance-scope
-// agent credential through list_tokens and revoke_token in src/mcp/tools/admin.ts). Only a person creates one (TES-528),
+// agent credential through list_tokens in src/mcp/tools/admin.ts; TES-856: changes are Studio only). Only a person creates one (TES-528),
 // after the step-up confirmation (TES-596: { currentPassword?, code?, recoveryCode? } or a confirmed session).
 // The secret is returned once, on create.
 //   GET    /v1/instance/tokens          every token with its status (active, expired, revoked), newest first

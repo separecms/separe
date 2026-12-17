@@ -135,7 +135,7 @@ Every replace and image edit keeps the earlier file (unless `deleteOld` removed 
 
 ## Webhooks for media changes
 
-A project admin can subscribe a webhook to `asset.created`, `asset.updated`, `asset.replaced` and `asset.deleted` (`call_api` `POST /v1/projects/<project>/hooks` with `events`), for example to purge a CDN when a file is replaced. One bulk call or replace is one delivery listing the files; the webhook's filter applies to each file ([Media events](../../docs/guides/webhooks.md#media-events)).
+A project admin can subscribe a webhook to `asset.created`, `asset.updated`, `asset.replaced` and `asset.deleted` (`call_api` `POST /v1/projects/<project>/hooks` with `events`; webhooks always wait for a person's approval in Tasks), for example to purge a CDN when a file is replaced. One bulk call or replace is one delivery listing the files; the webhook's filter applies to each file ([Media events](../../docs/guides/webhooks.md#media-events)).
 
 ## Embeds and maps
 
@@ -143,7 +143,7 @@ A project admin can subscribe a webhook to `asset.created`, `asset.updated`, `as
 - The thumbnail stays the provider's: write `thumbnailUrl`, `thumbnailWidth` and `thumbnailHeight` as returned. Never upload it with `upload_asset` or add an image field for it; the embed refresh (`call_api` `POST /v1/projects/<project>/embeds/refresh`) replaces it with the provider's current thumbnail. `resolve_embed` with `fresh: true` skips the one-day cache.
 - Social posts (X, Instagram, Facebook, TikTok, Threads, Bluesky, LinkedIn, Pinterest, Reddit, Mastodon on any instance) come back with a snapshot: `text`, `authorName`, `authorHandle`, `publishedAt`, `postId`. Never invent these fields; write what `resolve_embed` returned.
 - Instagram, Facebook, Threads and TikTok return almost nothing: the post id and the handle in the URL. That is expected; the website's card links to the post and loads the original on click.
-- `embed_token_required` on an Instagram or Facebook link: Meta wants an app token. Ask a project admin to set one (`update_settings` with `section: "embeds"` and `value: { "metaToken": "<app id>|<client token>" }`, or Settings › Media › Social embeds); `get_settings` with `section: "embeds"` shows whether one is set.
+- `embed_token_required` on an Instagram or Facebook link: Meta wants an app token. The token is [Studio only](../../docs/reference/permissions.md#agent-boundaries): ask a project admin to set it in Settings › Media › Social embeds. `get_settings` with `section: "embeds"` shows whether one is set.
 - `embed_not_embeddable`: the post does not exist, is private, or its author turned off embedding. Ask for another link.
 - `partial: true` with `warning.code` `embed_provider_refused`: the network refused the server. The `embed` is a link card; write it, and the embed refresh fills in the snapshot later.
 - Stale previews: `call_api` `POST /v1/projects/<project>/embeds/refresh` (body `{ dataset?, ids?, olderThanDays?, limit? }`) with `dryRun: true` lists embeds older than `olderThanDays` (default 30); run it without `dryRun` to save them. Published documents need `content:publish` (otherwise they come back as `skipped`). Call again while `remaining` > 0. On the CMS host `npx separe-server embeds refresh --project <id>` does the same from cron.
@@ -171,7 +171,7 @@ Assets of a private dataset are not public: their URLs need `exp` and `sig` ([Pr
 
 ## Other files
 
-Files outside the library ([Other files](../../docs/guides/images-and-media/other-files-and-privacy.md#other-files)): comment and discussion attachments, form uploads, files of private documents and plugin sources. Their tools are in the toolset `media` (`/mcp?toolsets=core,media`) and need `files:manage`. The procedure (listing, data subject requests, deleting, copying into the library, orphaned files, storage by source) is in the server skill `separe-admin`, reference `backups-and-storage`, section "Other files and orphaned files".
+Files outside the library ([Other files](../../docs/guides/images-and-media/other-files-and-privacy.md#other-files)): comment and discussion attachments, form uploads, files of private documents and plugin sources. Their tools are in the toolset `media` (`/mcp?toolsets=core,media`) and need `files:manage`. The procedure (listing, data subject requests, copying into the library, orphaned files, storage by source; deleting is Studio only) is in the server skill `separe-admin`, reference `backups-and-storage`, section "Other files and orphaned files".
 
 ## Media host and CDN
 

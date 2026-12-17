@@ -100,7 +100,7 @@ Keep the generated folder in `.gitignore`, so content only comes from Separe. Wi
 
 ## Rebuild on publish
 
-A person creates a webhook in the Studio (**Settings › API › Webhooks › New webhook**) and picks the host under **Send to** (Vercel, Netlify, Cloudflare Pages or GitHub Actions). With the user's admin token, the same over HTTP:
+A person creates a webhook in the Studio (**Settings › API › Webhooks › New webhook**) and picks the host under **Send to** (Vercel, Netlify, Cloudflare Pages or GitHub Actions). Over HTTP with an API token, the same call waits for a person's approval (`202` with the held request) and runs once someone approves it in Tasks:
 
 ```bash
 curl -X POST "$SEPARE_URL/v1/projects/$SEPARE_PROJECT/hooks" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \

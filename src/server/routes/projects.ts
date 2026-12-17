@@ -69,13 +69,13 @@ import { clientDetailsOf } from '../../client-details/record.ts' // TES-700
  * (src/setup/settings-file.ts) sends its sites and languages to those routes too.
  */
 /** TES-830: where the brand of a project changes. */
-const BRAND_HINT = 'PATCH /v1/projects/<project> { "settings": { "brand": { "name": "Acme" } } } sets the display name (null clears it); images: PUT /v1/projects/<project>/brand/<logo | logoDark | mark> with the image as the body, DELETE to clear (MCP update_settings section "brand", set_brand_image)'
+const BRAND_HINT = 'PATCH /v1/projects/<project> { "settings": { "brand": { "name": "Acme" } } } sets the display name (null clears it); images: PUT /v1/projects/<project>/brand/<logo | logoDark | mark> with the image as the body, DELETE to clear (a person in the Studio: agents get 403 studio_only)'
 const OWN_ROUTE: Record<string, string> = {
   // 0.17: the schema owner changes only through its own route (a dry run, a takeover note, admins only).
   schemaOwner: 'PUT /v1/projects/<project>/schema/owner { "owner": "live" | "code", "dryRun": true } (CLI `separe api PUT schema/owner`, MCP set_schema_owner)',
   ai: 'Change AI settings with PATCH /v1/projects/<project>/ai (MCP update_settings section "ai"); enabled, models and the budget need an instance admin',
   forms: 'Change form settings with PATCH /v1/projects/<project>/forms/<type> (MCP update_form)',
-  firewall: 'PATCH /v1/projects/<project>/firewall { "mode"?, "presets"?, "rules"?, "autoBan"?, "dryRun": true } (MCP update_firewall; get_firewall reads it)',
+  firewall: 'PATCH /v1/projects/<project>/firewall { "mode"?, "presets"?, "rules"?, "autoBan"?, "dryRun": true } (a person in the Studio: the firewall is Studio only for agents)',
   modules: 'PATCH /v1/projects/<project>/modules { "modules": { "<module>": false } } (true turns it on where the server and the organization allow it, null takes the default again; MCP update_settings { section: "modules" })',
   plugins: 'Switch plugins with PATCH /v1/projects/<project>/plugins { "plugins": { "<plugin>": true | false } } (MCP update_settings { section: "plugins" }); change their options with PUT /v1/projects/<project>/plugins/<plugin>/settings/<page> { "values": { … } } (MCP update_plugin_settings)',
   i18n: 'PATCH /v1/projects/<project>/i18n { "i18n": { "languages": [{ "id": "en", "title": "English" }, { "id": "sk", "title": "Slovak" }], "defaultLanguage": "en", "fallbacks": { "sk": ["en"] } }, "dryRun": true } (MCP update_settings { section: "i18n" })',

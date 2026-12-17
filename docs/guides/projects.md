@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # Projects
@@ -97,7 +97,7 @@ Next to the name form, the card **Let an agent create it** shows how an agent ge
 1. Calls `create_project` with the name.
 2. Models the content types and forms in the site's `separe.config.ts`, with `defineType` and `defineForm`.
 3. Runs `separe schema diff` and `separe schema deploy`. This first deploy makes the schema managed in code.
-4. Sets up the website with `update_settings` (preview URL, languages) and `call_api` (CORS origin).
+4. Sets up the website with `update_settings` (preview URL, languages) and `call_api` (CORS origin, which waits for a person's approval in Tasks).
 
 Without a repository, it adds the types to the live schema with `upsert_type` and `create_form` instead. The hint of `create_project` lists these steps, and `get_project_context` (its `setup` checklist) says what is left, with the tools for each item. See [AI agents](ai-agents.md#let-an-agent-create-a-project).
 
@@ -182,7 +182,7 @@ The response:
 - **`tools`** are the MCP tools that do the item:
   - `content_model`: `get_schema`, `upsert_type`;
   - `first_publish`: `create_document`, `publish`;
-  - `website`: `update_settings`, `call_api`, `create_token`;
+  - `website`: `update_settings`, `call_api`;
   - `team`: `call_api`;
   - `email`: `get_settings`, `update_settings`, `send_test_email`;
   - `backups`: `create_snapshot`, `call_api`;

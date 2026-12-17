@@ -275,7 +275,7 @@ test('counts: 500 ids per request, POST bodies for long lists; the Studio asks i
   } finally { h.cleanup() }
 })
 
-test('MCP: a token without admin cannot delete a trashed comment for good (purge_deleted_document, kind comments)', async () => {
+test('MCP: no token deletes a trashed comment for good (TES-856: Studio only, no purge_deleted_document tool); an admin in the Studio does', async () => {
   const h = await securityHarness()
   try {
     const schema = { types: [{ name: 'page', type: 'document', options: { comments: true }, fields: [{ name: 'title', type: 'string' }] }] }
@@ -288,14 +288,22 @@ test('MCP: a token without admin cannot delete a trashed comment for good (purge
     const added = await call(writer, 'add_comment', { documentId: 'm1', body: 'Mine' })
     const id = (added.result.structuredContent ?? JSON.parse(added.result.content[0].text)).comment.id
     assert.equal((await call(writer, 'delete_comment', { id })).result.isError ?? false, false)
-    assert.ok(((await rpc(writer, 'tools/list')).result.tools as { name: string }[]).some((t) => t.name === 'purge_deleted_document'), 'TES-660: offered to writers (their own notes and discussions); the route refuses the comment')
+    assert.ok(!((await rpc(writer, 'tools/list')).result.tools as { name: string }[]).some((t) => t.name === 'purge_deleted_document'), 'deleting for good is Studio only: no tool')
     const listed = await call(writer, 'list_deleted_documents', { kind: 'comments' })
     assert.deepEqual((listed.result.structuredContent ?? JSON.parse(listed.result.content[0].text)).items.map((i: { id: string }) => i.id), [id], 'TES-649: in the one Trash')
     const tried = await call(writer, 'purge_deleted_document', { kind: 'comments', id, confirm: true })
-    assert.ok(tried.error || tried.result?.isError, JSON.stringify(tried).slice(0, 300))
-    assert.equal(Number((h.app.admin.db.prepare('SELECT COUNT(*) AS n FROM comments WHERE id = ?').get(id) as { n: number }).n), 1, 'still there, in the Trash')
+    assert.equal(tried.error?.data?.code, 'unknown_tool', JSON.stringify(tried).slice(0, 300))
+    const purgePath = `/p/${h.pid}/v1/trash/production/purge`
+    const count = () => Number((h.app.admin.db.prepare('SELECT COUNT(*) AS n FROM comments WHERE id = ?').get(id) as { n: number }).n)
+    // An admin agent through call_api, or its token over HTTP: refused with the Studio address.
     const admin = await h.token(['admin'])
-    const purged = await call(admin, 'purge_deleted_document', { kind: 'comments', id, confirm: true })
-    assert.ok(!purged.result.isError, JSON.stringify(purged).slice(0, 300))
+    const viaApi = await call(admin, 'call_api', { method: 'POST', path: purgePath, body: { kind: 'comments', id }, confirm: true })
+    assert.equal(JSON.parse(viaApi.result.content[0].text).error.code, 'studio_only', JSON.stringify(viaApi).slice(0, 300))
+    const viaHttp = await h.call('POST', purgePath, { token: writer, body: { kind: 'comments', id } })
+    assert.equal(viaHttp.status, 403, viaHttp.text)
+    assert.equal(count(), 1, 'still there, in the Trash')
+    // The owner in the Studio deletes it for good.
+    assert.equal((await h.call('POST', purgePath, { body: { kind: 'comments', id } })).status, 200)
+    assert.equal(count(), 0)
   } finally { h.cleanup() }
 })

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Access control: private types, datasets and documents
@@ -378,7 +378,7 @@ Who reads private types:
 To grant private reads:
 
 - **When you create a token:** **Settings › API › Tokens › Advanced › Document types** (tick the type), or `"types": { "read": ["*", "lead"] }` in `POST /v1/projects/:id/tokens`.
-- **Later:** **Settings › API › Connections › Agent permissions**, `PATCH /v1/projects/:id/tokens/:tokenId` with `types`, or the MCP tool `update_token`.
+- **Later:** **Settings › API › Connections › Agent permissions**, or `PATCH /v1/projects/:id/tokens/:tokenId` with `types` in a Studio session.
 
 Only document types of the schema can be named, and you can only grant what you can read yourself. Give the grant to tokens that process submissions, such as a triage agent or a CRM sync. Never give it to a website's read token. Tokens that work with Submissions or `list_submissions` need the form type in `types.read`. Admin tokens do not.
 

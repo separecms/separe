@@ -148,57 +148,6 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
         return { ...r, models: models.slice((page - 1) * pageSize, page * pageSize), page, pageSize, total: models.length, pages: Math.max(1, Math.ceil(models.length / pageSize)) }
       },
     },
-    {
-      // TES-517: one tool with scope (was set_user_project_role, set_user_organization_role, remove_user_from_project
-      // and remove_user_from_organization); role: null removes the membership.
-      name: 'set_user_role', toolset: 'instance', title: 'Set or remove a user\'s role', group: 'instance', perm: 'admin', confirmFor: (a) => a.role === null && !a.roleId,
-      annotations: { title: 'Set or remove a user\'s role', ...ANN.destructive },
-      description: 'A user\'s membership of one project or one organization (instance admins only). scope "project" with projectId: role (owner, admin, developer, editor, contributor, viewer) or roleId ' +
-        '(a custom role of that project; list_roles lists them) adds the user to the project or changes their role there; a project keeps at least one owner (400 with a hint); giving owner or admin is for people only (403 human_required). ' +
-        'scope "organization" with organizationId: role member or developer adds the user to the organization or changes their role; granting or removing administrator is for people only (403 human_required). ' +
-        'A user who has not set a password yet (invited) gets an invitation instead (the answer has invitation, member null). ' +
-        'role: null removes the membership (confirm: true; the account stays): from a project, or from an organization together with the memberships of its projects. The last owner and the last administrator cannot be removed (409 sole_owner for an organization member who is a project\'s only owner); removing a project owner from an organization is for people only (403 human_required).',
-      inputSchema: toolHelpers.obj({ id: str('User id (call_api GET /v1/instance/users)'), scope: str('project or organization', { enum: ['project', 'organization'] }), projectId: str('Project id (scope project; list_projects)'), organizationId: str('Organization id (scope organization; list_organizations)'),
-        role: { type: ['string', 'null'], enum: ['owner', 'admin', 'developer', 'editor', 'contributor', 'viewer', 'administrator', 'member', null], description: 'Project: owner, admin, developer, editor, contributor or viewer. Organization: administrator, developer or member. null removes the membership' },
-        roleId: str('Custom role id of the project (scope project)') }, ['id', 'scope']),
-      run: async (a) => {
-        const uid = encodeURIComponent(a.id)
-        if (a.scope !== 'project' && a.scope !== 'organization') throw new SepareError(400, 'bad_request', 'scope must be "project" or "organization"')
-        const target = a.scope === 'project' ? a.projectId : a.organizationId
-        if (typeof target !== 'string' || !target) throw new SepareError(400, 'bad_request', a.scope === 'project' ? 'scope "project" needs projectId' : 'scope "organization" needs organizationId', { hint: a.scope === 'project' ? 'list_projects lists the projects' : 'list_organizations lists the organizations' })
-        const members = `/v1/${a.scope === 'project' ? 'projects' : 'organizations'}/${encodeURIComponent(target)}/members`
-        if (a.role === null && !a.roleId) { await callApi(app, as(), { method: 'DELETE', path: `${members}/${uid}` }); return { ok: true, removed: true } }
-        if (!a.role && !a.roleId) throw new SepareError(400, 'bad_request', 'Pass role (or roleId for a custom project role), or role: null to remove the membership', { hint: 'Project roles: owner, admin, developer, editor, contributor, viewer; organization roles: administrator, developer, member' })
-        const body = a.scope === 'project' && a.roleId ? { roleId: a.roleId } : { role: a.role }
-        const d = await callApi(app, as(), { method: 'GET', path: `/v1/instance/users/${uid}` })
-        const current = (a.scope === 'project' ? d.projects : d.organizations) as { id: string }[]
-        if (current.some((x) => x.id === target)) return callApi(app, as(), { method: 'PATCH', path: `${members}/${uid}`, body })
-        const { inviteUrl: _u, ...rest } = await callApi(app, as(), { method: 'POST', path: members, body: { email: d.user.email, ...body } })
-        return rest
-      },
-    },
-    {
-      name: 'list_user_sign_ins', toolset: 'instance', title: 'User sign-ins and sessions', group: 'instance', perm: 'admin', annotations: { title: 'User sign-ins and sessions', ...ANN.read },
-      description: 'A user\'s sign-in history, newest first (instance admins only): time, result (signed_in, failed, blocked, two_factor_failed, locked), method (password, password+totp, password+recovery_code, invitation, setup), ' +
-        'IP as the activity log stores it (the server\'s client details IP policy: truncated, hashed or none), device (browser, operating system, desktop/mobile/tablet) and country (only behind a trusted proxy that sends a geo header). ' +
-        'Also the active sessions with device, IP, country, created and last seen. Paged with page and pageSize. Sign one session out with call_api DELETE /v1/instance/users/<id>/sessions/<session id>.',
-      inputSchema: toolHelpers.obj({ id: str('User id'), page: int('Page (default 1)', { minimum: 1 }), pageSize: int('Sign-ins per page (default 20)', { minimum: 1, maximum: 100 }) }, ['id']),
-      run: async (a) => {
-        const uid = encodeURIComponent(a.id)
-        const history = await callApi(app, as(), { method: 'GET', path: `/v1/instance/users/${uid}/sign-ins`, query: { page: a.page, pageSize: a.pageSize } })
-        const { sessions } = await callApi(app, as(), { method: 'GET', path: `/v1/instance/users/${uid}/sessions` })
-        return { ...history, sessions }
-      },
-    },
-    {
-      // TES-551 (design §7.2): the audited read of a person's AI preferences.
-      name: 'read_user_ai_preferences', toolset: 'instance', title: 'Read a user\'s AI preferences', group: 'instance', perm: 'admin', annotations: { title: 'Read a user\'s AI preferences', ...ANN.read },
-      description: 'A user\'s AI preferences (the instructions every AI they use follows) and the proposals waiting for them (instance admins only), for support or an abuse report. ' +
-        'Every read is recorded (activity user.ai_preferences_read) with your reason, and the user sees who read them, when and why in Account › AI. Read only when you need to; reason: one sentence, 3 to 300 characters. ' +
-        'adminReads lists the earlier reads.',
-      inputSchema: toolHelpers.obj({ id: str('User id'), reason: str('Why you read them; the user sees it, e.g. "Support request: answers come in the wrong language"') }, ['id', 'reason']),
-      run: async (a) => callApi(app, as(), { method: 'GET', path: `/v1/instance/users/${encodeURIComponent(a.id)}/ai/preferences`, query: { reason: a.reason } }),
-    },
   )
   return list
 })

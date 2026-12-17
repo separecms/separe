@@ -153,7 +153,8 @@ test('MCP: AI and form tools are listed only while their module is on', async ()
   assert.ok(called.json.error || called.json.result?.isError, 'a hidden tool cannot be called')
   // 0.121: the agents module needs AI: with AI off and agents on, no agent, run or eval tool is offered (their routes
   // answer module_disabled for ai), and a call by name is refused.
-  const AGENTS = ['start_ai_run', 'cancel_ai_run', 'update_ai_run', 'revert_ai_run', 'delete_ai_agent', 'set_ai_agents_paused', 'list_ai_eval_cases', 'run_ai_evals', 'get_ai_eval_run', 'list_ai_agents', 'propose_instruction']
+  // TES-856: delete_ai_agent is no tool (managing agents is Studio only).
+  const AGENTS = ['start_ai_run', 'cancel_ai_run', 'update_ai_run', 'revert_ai_run', 'set_ai_agents_paused', 'list_ai_eval_cases', 'run_ai_evals', 'get_ai_eval_run', 'list_ai_agents', 'propose_instruction']
   await setModules(ALL_BUT('ai'))
   list = await names()
   for (const n of AGENTS) assert.ok(!list.includes(n), `${n} hidden while AI is off`)
@@ -165,6 +166,7 @@ test('MCP: AI and form tools are listed only while their module is on', async ()
   await setModules([...MODULES])
   list = await names()
   for (const n of AGENTS) assert.ok(list.includes(n), `${n} offered again`)
+  assert.ok(!list.includes('delete_ai_agent') && !list.includes('upsert_ai_agent'), 'managing agents is Studio only')
 })
 
 // TES-742: a tool that exists but this credential's scope does not grant says so (tool_not_granted, with the toolset

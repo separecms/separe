@@ -16,6 +16,7 @@ const REASON: Record<string, string> = {
   tokens: 'Changes API tokens', agents: 'Changes AI agents', snapshots: 'Backups and restores', copy: 'Copies data to another server', organization: 'Changes the organization',
   instance: 'Changes the server', ai: 'Changes AI settings or instructions', egress_after_untrusted: 'Publishes or sends data out after reading outside input', exposes_private: 'Makes a private file public',
   egress: 'Reaches outside Separe: fetches an address or sends data out',
+  boundary: 'Always waits for a person (modules, plugins, webhooks, CORS, promoting data)',
 }
 
 /** "Ran" and the call's outcome in plain words (no internal ids). */

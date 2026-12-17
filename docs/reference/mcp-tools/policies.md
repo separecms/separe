@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # MCP: credentials, projects and policies
@@ -18,12 +18,12 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 
 | Credential | Secret | Projects | Created in |
 |---|---|---|---|
-| Project API token | `tsk_…` | one | Settings › API, `create_token` |
+| Project API token | `tsk_…` | one | Settings › API (people only) |
 | OAuth grant, one project | `tso_…` (1 h) | one | the consent screen |
 | OAuth grant, several or all projects | `tso_…` (1 h) | several or all of the user's, in any of their organizations | the consent screen ("All my projects") |
 | Personal agent token | `tsu_…` | all of the user's, or chosen organizations and projects | Account › Connections (people only) |
 | Organization token | `tsg_…` | every project of its organization | `POST /v1/organizations/:oid/tokens` (organization administrators, people only) |
-| Instance token | `tsi_…` | `read`: every project in its reach; `ops`: none | Server admin › Security › Tokens, `create_token { scope: "instance" }` (instance admins) |
+| Instance token | `tsi_…` | `read`: every project in its reach; `ops`: none | Server admin › Security › Tokens (instance admins, people only) |
 
 What each credential acts as:
 
@@ -95,8 +95,10 @@ Add `?project=<id>` to the MCP URL, or send the header `X-MCP-Project: <id>`. A 
 
 What a credential may do at all is its role (or permissions) and its dataset and type scopes. Its agent policy only says which tools **wait for a person's approval**. It is checked before every tool call.
 
+The [agent boundaries](../permissions.md#agent-boundaries) come first, whatever the policy: a Studio-only change answers `403 studio_only`, and an approval-tier call (modules, plugins, webhooks, CORS, promoting, settings files) always waits for a person.
+
 ```json
-{ "requireApproval": ["admin.members", "content.publish"] }
+{ "requireApproval": ["admin.datasets", "content.publish"] }
 ```
 
 | Entry | Covers |
@@ -107,7 +109,7 @@ What a credential may do at all is its role (or permissions) and its dataset and
 | `*` | Every tool. |
 
 - `admin` is every `admin.*` group, and `plugins` is `plugins.config` and `plugins.tools`.
-- `call_api` is judged by the group of the route it calls. So `requireApproval: ["admin.members"]` also holds a `call_api` `POST` to `/members` for a person.
+- `call_api` is judged by the group of the route it calls. So `requireApproval: ["admin.datasets"]` also holds a `call_api` `POST` to `/datasets` for a person.
 - Writes that reach published documents are in `content.publish`, whatever tool makes them: `mutate` and `run_document_actions` on published documents, and, for callers that may publish, `move_page` (pages and terms), `sync_page_structure`, `upsert_terms` and the embed refresh (`call_api` `POST /v1/projects/<project>/embeds/refresh`). A caller that cannot publish changes drafts only, and its calls stay in `content.write`.
 - The same holds for their routes through `call_api` (`…/tree/:dataset/:type/move` and `/sync-structure`, `…/taxonomies/:dataset/:type/import` and `/move`).
 - `call_api` judges these routes like their tools:
@@ -115,9 +117,7 @@ What a credential may do at all is its role (or permissions) and its dataset and
   - `…/data/bulk/:dataset` (`run_bulk_action`): `content.publish` for `publish`, `unpublish` and `trash`, else `content.write`;
   - `…/data/integrity/:dataset/clean` (`clean_up_document_data`): `content.publish` unless `versions` is `drafts` or the caller cannot publish; `…/check` is a read;
   - `…/calendar/:dataset/reschedule` (`reschedule_calendar_entry`): `content.publish` for `schedule:` and `release:` entries;
-  - `PATCH …/profiles/:uid` (`update_profile`): `content.write`;
-  - `DELETE /v1/projects/:pid/oauth/grants/:id`: `admin.tokens`;
-  - `DELETE /v1/projects/:pid` (the project itself): `organizations`.
+  - `PATCH …/profiles/:uid` (`update_profile`): `content.write`.
 - `update_assets` and `PATCH …/assets/:dataset/:id` through `call_api` are in `media` and also count as `content.publish`, for every caller: asset metadata has no draft and is live at once. A dry run is a read and never waits.
 - Plugin tools that may write (a `permission` other than a read permission) are in `plugins.tools` and also count as `content.write`, and as `content.publish` for callers that may publish. See [Plugin tools](plugins.md#plugin-tools).
 - A token that carries a policy writes over MCP only. Its HTTP writes get `403 agent_policy_requires_mcp` ([Permissions: agent policies](../permissions.md#agent-policies)).
@@ -128,7 +128,7 @@ The groups:
 - `content.read`, `content.write`, `content.publish`, `media`, `media.files` (Other files), `forms`, `schema`, `structure`, `settings`;
 - `plugins.config`, `plugins.tools`;
 - `admin.schema`, `admin.datasets`, `admin.members`, `admin.tokens`, `admin.integrations`, `admin.audit`, `admin.firewall`;
-- `admin.agents`: the project's AI agents (`upsert_ai_agent` with its `enabled` switch, `delete_ai_agent`, `set_ai_agents_paused`);
+- `admin.agents`: the project's AI agents (`list_ai_agents`, and `set_ai_agents_paused` with `paused: true`);
 - `admin.discussions`: discussion moderation (`update_discussion` with `pinned` or `locked`; categories and other people's posts through `call_api`);
 - `ai`, `ai.runs` (agent runs: `list_ai_runs`, `start_ai_run`, `cancel_ai_run`, `update_ai_run`, `revert_ai_run`; covered by `ai`) and `evals` (eval cases of custom agents and their runs);
 - `delegation`: `delegate_to_agent`, a tool of custom agents' runs only; put it on an agent's ask-first list to hold every delegation;
@@ -143,7 +143,7 @@ The groups:
 | Preset | `requireApproval` |
 |---|---|
 | `publishing` (Ask before publishing) | `["content.publish"]` |
-| `admin` (Ask before admin changes) | `["writes:admin", "writes:instance", "writes:organizations", "ops.copy", "restore_snapshot"]` |
+| `admin` (Ask before admin changes) | `["writes:admin", "writes:instance", "writes:organizations", "ops.copy"]` |
 | `everything` (Ask before every change) | `["writes"]` |
 
 Rules:
@@ -151,7 +151,6 @@ Rules:
 - A policy with any other field is refused with `400 bad_request` "Unknown policy fields". The hint says to limit the token by its role (`viewer` for read-only) and datasets.
 - Unknown group names are refused too. `details.groups` lists them.
 - `writes:<group>` holds only the tools of the group that change something; its read-only tools run. It takes a group name, not a tool name.
-- A token an agent creates or edits keeps the agent's own `requireApproval` entries. So it never waits less than its creator.
 
 Other errors on tool calls: `confirmation_required` (400), `rate_limited` (429), `project_required` and `project_not_allowed`. All carry a `hint`. So does `403 forbidden`: it says whether to leave the step to a person (publishing), ask an admin for a permission, or pass another dataset.
 
@@ -208,7 +207,7 @@ Applying a proposal or a held call, and accepting an instruction, need a person 
 
 ### Approvals outside projects
 
-A held call that acts on no project (`create_project`, organization members and settings, the server's users, modules, firewall and backups) waits at its organization or at the server ([guide](../../guides/approvals.md#approvals-outside-projects)). The answer has the same shape:
+A held call that acts on no project (`create_project`, the modules and plugins of an organization or the server, server backups) waits at its organization or at the server ([guide](../../guides/approvals.md#approvals-outside-projects)). The answer has the same shape:
 
 ```json
 {
@@ -246,14 +245,13 @@ Tools that delete or overwrite data advertise `confirm` in their input schema. T
 
 - `call_api` asks for `confirm: true` on `DELETE` and destructive `POST`s.
 - Agents should run the dry run, show the result, then confirm.
-- `restore_snapshot` defaults to a dry run.
 
 ### Audit
 
 Every write tool call is one [activity](../../guides/activity.md) event. Reads are not: they are in analytics. Read the events with `list_activity`, or in the Studio under Activity.
 
 - A call that writes content is one content event (`document.edited`, `document.published`, …), with every document it touched in `details.documents`.
-- A call that changes something else is that change's event (`member.added`, `token.created`, `schema.saved`, …).
+- A call that changes something else is that change's event (`schema.saved`, `dataset.created`, …).
 - Both carry `via: "mcp"`, the agent as actor, the MCP client, `details.tool`, `details.credential` (kind, id, label) and the call's arguments.
 - Sensitive arguments are stored as length and hash, and secrets are redacted. Content, media and forms tools keep ids and only the shape of other arguments.
 - A write call that changes nothing (a dry run, a call waiting for approval), and every failed or denied write attempt, is an `mcp.tool` event. It has `outcome` (`success`, `failed`, `denied`) and the error code in `details.error`.
@@ -261,40 +259,39 @@ Every write tool call is one [activity](../../guides/activity.md) event. Reads a
 
 ### No escalation
 
-- Credentials never exceed their creator. Tokens an agent creates get the agent's permissions, datasets and types as an upper bound. They keep the agent's approvals (`requireApproval`) when the agent creates or edits them.
+- Agents never create, change or revoke credentials: tokens and connections are Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
 - A credential cannot change its own policy, rate limit or type scope (`self_modification`).
-- These are for people only: owner grants, instance-admin promotion, project deletion, personal agent tokens, organization tokens, suspending and deleting organizations, OAuth consent and approval decisions.
-- Changes that need a person's [step-up confirmation](../http-api/accounts.md#step-up-confirmation) (a restore, downloading an archive with the secret key, two-factor authentication, an email change, a password) are for people too: an agent gets `403 step_up_people_only`. No tool asks for or uses a sign-in or confirmation link. The site address (`call_api` `PUT /v1/instance/site-address`) and the sign-in methods (`update_settings` section `signin`) take an agent's change with `confirm: true`, without a confirmation.
+- These are for people only: approval decisions, OAuth consent, and every Studio-only area of the [agent boundaries](../permissions.md#agent-boundaries) (members and roles, tokens, deleting projects and organizations, the firewall, …).
+- Changes that need a person's [step-up confirmation](../http-api/accounts.md#step-up-confirmation) (a restore, downloading an archive with the secret key, two-factor authentication, an email change, a password) are for people too: an agent gets `403 step_up_people_only`. No tool asks for or uses a sign-in or confirmation link. The site address (`call_api` `PUT /v1/instance/site-address`) takes an agent's change with `confirm: true`, without a confirmation.
 - Secrets are write-only. Plugin secret options, backup target credentials, email credentials and translation keys are never returned.
 - Webhooks show their secret and header values redacted. A new signing secret is returned once.
 - Invite links are never returned to agents.
 
 ## Coverage matrix
 
-Every capability of the HTTP API and the Studio, and how an agent reaches it. "–" means deliberately human-only. `call_api` reaches any project route. The list names the route where there is no tool.
+Every capability of the HTTP API and the Studio, and how an agent reaches it. "–" means deliberately human-only: a person does it in the Studio ([Agent boundaries](../permissions.md#agent-boundaries)). `call_api` reaches any project route. The list names the route where there is no tool.
 
-- **Projects** (list, get, create, update, archive, unarchive, delete): `list_projects`, `get_project_context`, `create_project` (organization administrators and developers, organization tokens), `update_settings` (`project`), `set_project_archived`. Delete: – (owner, typed confirmation; archive or take a snapshot instead).
-- **Organizations** (list, get, create, update, delete; members, invitations, projects, transfer, organization tokens, usage, modules, email, activity): `list_organizations`, `get_organization` (`overview: true`: the organization home), the member tools with `scope: "organization"`, `get_settings` / `update_settings` with `scope: "organization"` (`email`, `activity`, `modules`), `create_organization` (superadmin). The rest, with the transfer (`POST /v1/projects/<project>/transfer`) and the agent connections: `call_api` (`/v1/organizations/<organization>/…`). Organization tokens, suspension and deletion: – (people only).
-- **Server backups and the backups hub** (status, run, verify, delete, settings, retention preview, every project's backups, history, space, per-project switch): `get_server_backups` (`part`: status, archives, restore, projects, history, usage), `run_server_backup`, `verify_server_backup`, `delete_server_backup`, `get_settings` / `update_settings` (`scope: "instance"`, `backups`), `preview_server_backup_retention`, `update_settings` (`backups` on one project). Targets: `call_api` (`/v1/instance/backups/targets`). Passphrase, download and starting a restore: – (people only).
+- **Projects** (list, get, create, update, archive, unarchive, delete): `list_projects`, `get_project_context`, `create_project` (organization administrators and developers, organization tokens), `update_settings` (`project`; the name is –), `set_project_archived`. Delete and transfer: – (archive or take a snapshot instead).
+- **Organizations** (list, get, create, update, delete; members, invitations, projects, transfer, organization tokens, usage, modules, email, activity): `list_organizations`, `get_organization` (`overview: true`: the organization home), `list_members` and `list_roles` with `scope: "organization"`, `get_settings` / `update_settings` with `scope: "organization"` (`activity`; `modules` and `plugins` wait for approval), `create_organization` (superadmin). Reads: `call_api` (`/v1/organizations/<organization>/…`). Members, invitations, roles, the email transport, the transfer, agent connections, organization tokens, settings, suspension and deletion: –.
+- **Server backups and the backups hub** (status, run, verify, delete, settings, retention preview, every project's backups, history, space, per-project switch): `get_server_backups` (`part`: status, archives, restore, projects, history, usage), `run_server_backup`, `verify_server_backup`, `get_settings` / `update_settings` (`scope: "instance"`, `backups`), `preview_server_backup_retention`, `update_settings` (`backups` on one project). Targets, passphrase, download, delete and restore: –.
 - **Setup checklist** (Getting started): `get_project_context` (`setup`).
-- **Datasets** (list, create and update, copy, delete, promote): `get_project_context` (`datasets`), `get_dataset`, `copy_dataset`, `delete_dataset`, `promote_dataset`, `update_dataset`. Create and update: `call_api` (`…/datasets/<name>`).
-- **Members, invitations, custom roles** (list, add, change role, remove; invite, resend, revoke; roles): `list_members`, `list_roles`, `update_members` (bulk role changes and removal), `invite_members` (bulk invitations); the rest `call_api` (`…/members`, `…/invitations`, `…/roles`). Invite links: –.
-- **Organization roles and organization-wide role changes** (list, create, change, delete; one role in many projects): `list_roles`, `upsert_role`, `delete_role` and `update_members` with `scope: "organization"`. Invitations: `invite_members` with `scope: "organization"`.
-- **API tokens, roles, limits, policies** (list, create with a role, revoke, change limits and policy, origin): `list_tokens` (`id` for one token), `create_token`, `update_token`, `revoke_token`.
-- **CORS origins, webhooks** (list, add, remove; create, update, rotate secret, delete, deliveries, retry, test): `call_api` (`…/cors`, `…/hooks`).
-- **Notifications to channels** (channels, rules, the preview, test sends, the delivery log; project, organization and server): `list_notification_channels`, `upsert_notification_channel`, `delete_notification_channel`, `test_notification_channel`, `list_notification_rules`, `upsert_notification_rule` (`dryRun`: the preview), `delete_notification_rule`, `list_notification_deliveries`, each with `scope`. Retry a delivery: `call_api` (`…/notification-deliveries/<id>/retry`).
+- **Datasets** (list, create and update, copy, delete, promote): `get_project_context` (`datasets`), `get_dataset`, `copy_dataset`, `promote_dataset` (waits for approval), `update_dataset`. Create and update: `call_api` (`…/datasets/<name>`). Delete: –.
+- **Members, invitations, custom roles** (project and organization): `list_members`, `list_roles`. Every change: –.
+- **API tokens, roles, limits, policies** (list, origin): `list_tokens` (`id` for one token). Create, change and revoke: –.
+- **CORS origins, webhooks** (list, add, remove; create, update, rotate secret, delete, deliveries, retry, test): `call_api` (`…/cors`, `…/hooks`). Changes wait for a person's approval.
+- **Notifications to channels** (channels, rules, the preview, test sends, the delivery log; project, organization and server): `list_notification_channels` (changing channels: –), `list_notification_rules`, `upsert_notification_rule` (`dryRun`: the preview), `delete_notification_rule`, `list_notification_deliveries`, each with `scope`. Retry a delivery: `call_api` (`…/notification-deliveries/<id>/retry`).
 - **Sites, languages** (get, set): `get_project_context` (`sites`, `locales`), `get_settings` / `update_settings` (`sites`, `i18n`).
 - **Languages and URLs, permalinks, pathnames** (get, set, rebuild, resolve): `get_settings` / `update_settings` (`i18n`), `resolve_route`, `get_document_urls`. Rebuild: `call_api` (`…/routes/rebuild`).
 - **Redirect manager** (list, create, update, delete, import, export, automatic redirects): `list_redirects`, `update_redirects`, `update_settings` (`redirects`). CSV export: HTTP and Studio.
 - **UI dictionary** (list, set, delete, TypeScript keys, register missing keys, review new keys): `get_dictionary`, `set_dictionary_entries` (`null` deletes), `register_dictionary_keys`. TypeScript keys: HTTP and Studio.
 - **Schema** (get, owner, live edits, versions, TypeScript, JSON Schema, field types, rename field): `get_schema` (`format`: `full`, `json-schema`, `typescript`, `field-types`, `versions`; `version`), `set_schema_owner`, `upsert_type`, `delete_type`, `add_field_member`, `rename_field`. Through `call_api`: the whole schema at once (`PUT …/schema`), query result types (`POST …/schema/typescript/queries`) and the preview of a rollup or formula (`POST …/schema/types/<type>/computed-preview`). Deploy from code: CLI `separe schema deploy`.
 - **Structure** (get; set and reset on live-edited schemas): `get_structure`, `update_structure` (`reset`, `repair`).
-- **Plugins** (catalog, details and README, install and uninstall bundled plugins, instance switch, instance options and secrets, test, per-project enable, disable and options): `list_plugin_catalog`, `get_plugin`, `update_settings` section `plugins` (the switches of every level), `get_plugin_settings`, `update_plugin_settings` (the settings pages of a project, or of the server with `scope: "instance"`), `call_api` (install, uninstall and test on `/v1/instance/plugins/<name>/…`; a plugin's background jobs on `/v1/projects/<project>/plugins/<name>/jobs`; `…/plugins`).
+- **Plugins** (catalog, details and README, install and uninstall bundled plugins, instance switch, instance options and secrets, test, per-project enable, disable and options): `list_plugin_catalog`, `get_plugin`, `update_settings` section `plugins` (the switches of every level; they wait for approval), `get_plugin_settings`, `update_plugin_settings` (the settings pages of a project, or of the server with `scope: "instance"`; they wait for approval, and secret options are –), `call_api` (install, uninstall and test on `/v1/instance/plugins/<name>/…`; a plugin's background jobs on `/v1/projects/<project>/plugins/<name>/jobs`; `…/plugins`).
 - **Search** (full-text search, the index state, rebuild): `search_documents`, `refresh_search_index` (the state: `GET …/search/status` through `call_api`).
-- **Other files** (comment attachments, form uploads, private files, plugin sources; list, download, delete, copy to the library, orphans, storage by source): `list_other_files`, `delete_other_files`, `copy_file_to_library`, `clean_up_orphaned_files`. Download and the ZIP: the signed `url` of each file with `&dl=1`, or `call_api` (`…/files/zip`). Storage by source: `call_api` (`…/files/usage`), `get_organization` (`usage.storageBySource`).
-- **Content** (query, documents, write, publish, visibility, history, validation, duplicate, restore): `query`, `get_document`, `create_document`, `edit_document`, `mutate`, `publish`, `unpublish`, `discard_draft`, `delete_document`, the visibility action (`run_document_actions`), `run_document_actions`, `get_history`, `validate_documents`, `list_deleted_documents`, `restore_deleted_document`, `purge_deleted_document`.
+- **Other files** (comment attachments, form uploads, private files, plugin sources; list, download, delete, copy to the library, orphans, storage by source): `list_other_files`, `copy_file_to_library`, `clean_up_orphaned_files` (scan and dry run; the cleanup is –). Delete: –. Download and the ZIP: the signed `url` of each file with `&dl=1`, or `call_api` (`…/files/zip`). Storage by source: `call_api` (`…/files/usage`), `get_organization` (`usage.storageBySource`).
+- **Content** (query, documents, write, publish, visibility, history, validation, duplicate, restore): `query`, `get_document`, `create_document`, `edit_document`, `mutate`, `publish`, `unpublish`, `discard_draft`, `delete_document`, the visibility action (`run_document_actions`), `run_document_actions`, `get_history`, `validate_documents`, `list_deleted_documents`, `restore_deleted_document`. Delete from the Trash for good: –.
 - **Data integrity** (stored data the schema does not describe; check with paths, clean up with a dry run): `check_data_integrity`, `clean_up_document_data`.
-- **Revision history retention** (settings, last run, prune with dry run): `get_settings` (`history`), `update_settings` (`retention` for the days and `historyKeepLast`, `history` for the grouping window). Prune: `prune_revisions` (one dataset) or `call_api` (`POST …/history/prune`).
+- **Revision history retention** (settings, last run, prune with dry run): `get_settings` (`history`), `update_settings` (`retention` for the days and `historyKeepLast`, `history` for the grouping window). Prune: –.
 - **Releases, scheduling** (list, create, versions, diff, validate, publish, schedule, archive, revert, delete; document schedules): `list_releases`, `get_release`, `create_release`, `add_to_release`, `validate_release`, `run_document_actions` (release and version actions), `schedule_document`, `list_schedules`, `cancel_schedule`. Previews: `query` with `release:<id>`.
 - **Preview links** (create with expiry and label, list with status and opens, change, revoke and bulk revoke, settings): `create_preview_link`, `list_preview_links`, `update_preview_link`, `revoke_preview_links`, `get_settings` and `update_settings` (`previewLinks`).
 - **Live content** (SSE stream of changes, `/data/live/:dataset`; live Studio editor): `wait_for_changes`, a long poll with the same events.
@@ -312,32 +309,32 @@ Every capability of the HTTP API and the Studio, and how an agent reaches it. "�
 - **User profiles** (the `profiles` module: read profiles as the caller may see them, the author archive, change your own or a member's with a dry run): `list_profiles`, `get_profile`, `update_profile`. In GROQ, `->` on a `user` field returns the public profile.
 - **CSV and upsert** (export a view or a type, import a file, create or update by a unique field): `export_csv`, `upsert_documents` (`documents` or `csv`). Automations: the step `content.upsert`.
 - **Bulk actions** (publish, unpublish, trash, add to a release, set a field or run a saved AI action on many documents, with one dry run): `run_bulk_action`.
-- **AI instructions** (every level, versions, restore, the prompt preview), **AI agents** (name, switch) and **AI runs**: [Instructions, agents and runs](ai.md#instructions-agents-and-runs). Saved AI actions: `list_ai_actions`, `upsert_ai_action`, `run_ai_action`, `delete_ai_action`.
-- **Embeds, geocoding** (resolve an embed URL, address search, refresh stale embeds, the Meta app token): `resolve_embed`, `geocode_address`, `get_settings` / `update_settings` (`embeds`), `call_api` (`POST /v1/projects/<project>/embeds/refresh`).
+- **AI instructions** (every level, versions, restore, the prompt preview), **AI agents** and **AI runs**: [Instructions, agents and runs](ai.md#instructions-agents-and-runs). Writing instructions, agents, goals and eval cases: –. Saved AI actions: `list_ai_actions`, `upsert_ai_action`, `run_ai_action`, `delete_ai_action`.
+- **Embeds, geocoding** (resolve an embed URL, address search, refresh stale embeds, the Meta app token): `resolve_embed`, `geocode_address`, `get_settings` (`embeds`; the token is –), `call_api` (`POST /v1/projects/<project>/embeds/refresh`).
 - **Media** (upload, import from URL, browse with filters, detail, usage and versions, edit one or many, replace, restore a version, delete, move URLs to the media host): `upload_asset` (`url`, data URL or base64), `list_assets`, `get_asset`, `get_media_stats`, `list_similar_assets`, `update_assets`, `replace_asset` (a new file, a version or an image edit), `delete_assets`. Folders: `list_asset_folders`, `update_asset_folder`; moving files: `update_assets` (`folder`). Optimizing an old image: `call_api`. URL rewrite: `call_api`. Named image presets: `get_project_context` (`media.presets`) and `update_settings`. Changes reach webhooks as media events.
 - **Forms** (`defineForm` and `separe schema deploy`, or, live, create from the website's fields or HTML; settings and changes, test submission; Submissions: list, status, export, erase): `create_form`, `update_form`, `get_form`, `send_test_submission`, `list_submissions`, `update_submission_status`. Erase: `call_api`. CSV export: HTTP and Studio.
-- **Snapshots, backups, restore** (create, list, inspect, diff, restore, delete, targets, schedules): `create_snapshot`, `list_snapshots`, `get_snapshot`, `restore_snapshot`. The rest: `call_api` (`…/snapshots`, `…/backup/targets`, `…/backup/schedules`).
-- **Dataset operations** (detail and stats, create, visibility, default, copy, delete, promote, prune revisions): `get_dataset`, `copy_dataset`, `delete_dataset`, `promote_dataset`, `prune_revisions`. Create, visibility and default: `update_dataset`, or `call_api` (`POST …/datasets`, `PATCH …/datasets/<name>`).
-- **Export, import, copy to another server** (export a dataset or a selection, import an archive into a dataset, copy to another server): `export_dataset`, `import_archive`, `import_notion` (a Notion export). NDJSON import and Copy to another server: `call_api` (`/p/<project>/v1/import/<dataset>`, `…/copy-to-server`).
+- **Snapshots, backups, restore** (create, list, inspect, diff, restore, delete, targets, schedules): `create_snapshot`, `list_snapshots`, `get_snapshot`. Diff, schedules and the dry run of a restore: `call_api` (`…/snapshots`, `…/backup/schedules`). Restore, delete, prune and targets: –.
+- **Dataset operations** (detail and stats, create, visibility, default, copy, delete, promote, prune revisions): `get_dataset`, `copy_dataset`, `promote_dataset` (waits for approval). Delete and prune revisions: –. Create, visibility and default: `update_dataset`, or `call_api` (`POST …/datasets`, `PATCH …/datasets/<name>`).
+- **Export, import, copy to another server** (export a dataset or a selection, import an archive into a dataset, copy to another server): `export_dataset`, `import_archive`, `import_notion` (a Notion export). NDJSON import and Copy to another server: `call_api` (`/p/<project>/v1/import/<dataset>`, `…/copy-to-server`; the copy waits for approval).
 - **Tasks** (agent drafts, approval requests, automation approval steps: list, get, decide, decide several): `list_tasks`, `decide_task` (automation steps with `allowAgents`, cancelling your own requests). Approving tool calls: – (people only; agents with `content:publish` publish drafts directly).
 - **Approvals outside projects** (Organization settings › Approvals, Server admin › Approvals): `list_approvals` (the agent's own requests), `decide_approval` (withdraw). Approving and rejecting: – (people only).
-- **Firewall** (settings, presets, rules, test console, events, bans, curated lists): `get_firewall`, `update_firewall`, `test_firewall`. Instance firewall (instance admins): the same three with `scope: "instance"` (`get_firewall` also reads the list sources and their history), and `update_firewall_lists` for the curated lists.
+- **Firewall** (settings, presets, rules, test console, events, bans, curated lists, security traffic, blocking; project and server): – (reads too).
 - **Activity** (project, organization and instance activity log): `list_activity` (its `exportUrl` streams every matching event) and `get_activity_event`, each with `scope` (`project`, `organization`, `instance`).
 - **Saved filters** (Activity and Analytics › Saved): `list_views`, `upsert_view`, `delete_view` with `kind: "activity"` or `"analytics"`; `list_activity { savedFilter }`.
 - **What is logged** (Activity › Settings, Analytics › Settings): `update_settings` sections `activity` and `analytics`. Server admin › Activity › Limits: `get_settings` / `update_settings` (`scope: "instance"`, `logging`).
-- **Analytics** (overview, timeseries, routes, queries, request log, agents, alerts, facets, explore, usage, settings, erase, export, live): `get_analytics_overview`, `query_analytics`, `get_analytics_usage`, `list_analytics_queries` (`fingerprint` for one), `list_analytics_requests` (`after` for polling, `id` for one), `list_analytics_alerts`, `get_settings` / `update_settings` (`analytics`), `call_api` (the alert test and the erase on `/v1/projects/<project>/analytics…`). The live SSE stream and file exports: Studio and HTTP.
-- **Email** (settings, test, log, message, resend, suppressions, domain check): `get_settings` / `update_settings` (`email`), `send_test_email`, `list_email_messages`, `get_email_message`, `set_email_suppression`, `call_api` (resend, suppressions and the domain check on `/v1/projects/<project>/email/…`). Events token: – (people only, shown once).
+- **Analytics** (overview, timeseries, routes, queries, request log, agents, alerts, facets, explore, usage, settings, erase, export, live): `get_analytics_overview`, `query_analytics`, `get_analytics_usage`, `list_analytics_queries` (`fingerprint` for one), `list_analytics_requests` (`after` for polling, `id` for one), `list_analytics_alerts`, `get_settings` / `update_settings` (`analytics`), `call_api` (the alert test on `/v1/projects/<project>/analytics…`). Erase: –. The live SSE stream and file exports: Studio and HTTP.
+- **Email** (settings, test, log, message, resend, suppressions, domain check): `get_settings` / `update_settings` (`email`; the transport, credentials, sender and branding are –), `send_test_email`, `list_email_messages`, `get_email_message`, `set_email_suppression`, `call_api` (resend, suppressions and the domain check on `/v1/projects/<project>/email/…`). Events token: – (people only, shown once).
 - **Automations** (list, get, save, delete, enable, disable, versions, validate, dry run, run, runs, retry, cancel, step types, failure alerts): see [Automations](automations-and-analytics.md#automations). Approval steps: `list_tasks`, `decide_task`. Secrets: – (people only, values are write-only).
-- **Optional modules** (instance switch, organization switch, per-project switch): `get_instance_status` (`modules`), `get_project_context`, `update_settings` (`modules`; `scope: "instance"` for instance admins, `scope: "organization"`, or the project; `plugins` in `scope: "organization"`).
+- **Optional modules** (instance switch, organization switch, per-project switch): `get_instance_status` (`modules`), `get_project_context`, `update_settings` (`modules`; `scope: "instance"` for instance admins, `scope: "organization"`, or the project; `plugins` in `scope: "organization"`). Changes wait for a person's approval.
 - **Cache** (status, invalidate): `call_api` (`…/cache`, `…/cache/invalidate`).
 - **Personal agent tokens, OAuth consent, connected apps** (Account › Connections, consent screen): – (people only).
 - **Instance storage** (database and media backends): `get_instance_status` (`storage`). Moving to Postgres or S3: – (host CLI `separe instance move`).
-- **Health** (Server admin › Health: the checks of `separe doctor`): `get_instance_status` (`health`, without outbound calls). File moves that wait (the check File visibility moves, Retry now): `get_instance_status` (`file_moves`), `call_api` (`POST /v1/instance/file-moves/retry`). Updates: `get_instance_status` (`updates`).
+- **Health** (Server admin › Health: the checks of `separe doctor`): `get_instance_status` (`health`, without outbound calls). File moves that wait (the check File visibility moves, Retry now): `get_instance_status` (`file_moves`), `call_api` (`POST /v1/instance/file-moves/retry`). Updates: `get_instance_status` (`updates`); updating the server: –.
 - **Database statistics** (Server admin › Database & storage: engine, files, sizes by area and by table; never rows): `get_instance_status` (`database`). Maintenance (optimize, analyze, integrity check, vacuum; heavy actions are people only): `get_instance_status` (`maintenance`), `call_api` (`POST /v1/instance/database/maintenance`) ([Maintenance](../../self-hosting/database.md#maintenance)).
-- **Instance users** (list, create or invite, edit name, email and password, project and organization roles, sign-in history, sessions, delete, 2FA reset): `set_user_role` (`role: null` removes), `list_user_sign_ins`, `call_api` (list, read, invite, name, enable and disable, sign a session out on `/v1/instance/users` and `/v1/instance/invitations`). Passwords, email addresses, instance-admin flags, reset links, deletion and 2FA reset: – (people only).
-- **Server AI** (Server admin › AI: providers such as Anthropic, OpenAI, OpenRouter and custom with extra headers; keys, model list, main model and fallbacks, Accepts images, prices, test connection, reset): `get_settings` / `update_settings` (`scope: "instance"`, `ai`), `list_ai_models`, `test_ai { scope: "instance" }` (instance admins). Reset: – (Studio and HTTP).
-- **Server email** (Server admin › Email: transport, verify, test email, reset, account-email log, send again): `get_settings` / `update_settings` (`scope: "instance"`, `email`; instance admins). Log, test and send again: `call_api` (`/v1/instance/email/…`, [instance routes](call-api.md#instance-routes)).
-- **Session timeouts** (Server admin › Sign-in methods › Sessions: idle timeout, Remember me, maximum, reset): `get_settings` / `update_settings` (`scope: "instance"`, `sessions`; instance admins). Reset: `call_api` `DELETE /v1/instance/sessions`.
+- **Instance users** (list, create or invite, edit name, email and password, project and organization roles, sign-in history, sessions, delete, 2FA reset): `call_api` (list and read on `/v1/instance/users`). Every change, sign-ins, sessions and AI preferences: –.
+- **Server AI** (Server admin › AI: providers such as Anthropic, OpenAI, OpenRouter and custom with extra headers; keys, model list, main model and fallbacks, Accepts images, prices, test connection, reset): `get_settings` (`scope: "instance"`, `ai`), `list_ai_models`, `test_ai { scope: "instance" }` (instance admins). Changes and reset: –.
+- **Server email** (Server admin › Email: transport, verify, test email, reset, account-email log, send again): `get_settings` (`scope: "instance"`, `email`; instance admins). The transport, verify and reset: –. Log, test and send again: `call_api` (`/v1/instance/email/…`, [instance routes](call-api.md#instance-routes)).
+- **Session timeouts** (Server admin › Sign-in methods › Sessions: idle timeout, Remember me, maximum, reset): `get_settings` (`scope: "instance"`, `sessions`; instance admins). Changes and reset: –.
 - **Account** (password, email, 2FA, sessions; the Account page): –.
 
 Which tools a credential sees:

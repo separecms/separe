@@ -32,7 +32,7 @@ export function prepareSettingsPatch(prev: ProjectSettings, settings: Partial<Pr
   // TES-551: the house rules are instructions now (src/ai/instructions/); a client that still sends them learns where.
   if ('agentInstructions' in s) {
     throw new SepareError(400, 'bad_request', 'settings.agentInstructions is not a setting any more: house rules are instructions', {
-      hint: 'POST /v1/projects/<project>/ai/instructions { "slug": "house-rules", "title": "House rules", "body": "…" } (MCP upsert_ai_instruction); every AI surface and MCP agent gets them',
+      hint: 'POST /v1/projects/<project>/ai/instructions { "slug": "house-rules", "title": "House rules", "body": "…" } (a person in the Studio: Settings › AI › Instructions); every AI surface and MCP agent gets them',
     })
   }
   if ('cache' in s) s.cache = normalizeCacheSettings(s.cache)

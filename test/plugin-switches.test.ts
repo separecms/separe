@@ -9,6 +9,7 @@ import { definePlugin } from '../sdk/schema.js'
 import { handleMcp } from '../src/mcp/server.ts'
 import { pluginEnabled } from '../src/plugins/enablement.ts'
 import { activityEvents } from './activity-helpers.ts'
+import { agents } from '../src/agent/index.ts'
 
 const switchy = definePlugin({ name: 'switchy', version: '1.0.0', schemaTypes: [{ name: 'switchyBox', type: 'object', fields: [{ name: 'label', type: 'string' }] }] } as never)
 const plain = definePlugin({ name: 'plain', version: '1.0.0', options: [{ name: 'speed', type: 'number', validation: { min: 1, max: 10 } }] } as never)
@@ -28,6 +29,31 @@ async function tool(email: string, name: string, args: Record<string, unknown>) 
   const res = r.json.result
   if (!res) return { error: r.json.error, isError: true, out: undefined as any }
   return { isError: !!res.isError, out: res.structuredContent ?? (() => { try { return JSON.parse(res.content[0].text) } catch { return res.content[0].text } })() }
+}
+/** The owner's personal agent token (an instance admin's MCP credential across projects, organizations and the server). */
+const ownerAgent = (await h.call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'owner agent' } })).json.secret as string
+/** An MCP tools/call with the owner's agent token. */
+async function agentTool(name: string, args: Record<string, unknown>) {
+  const r = await h.call('POST', '/mcp?toolsets=all', { token: ownerAgent, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })
+  const res = r.json.result
+  if (!res) return { error: r.json.error, isError: true, out: undefined as any }
+  return { isError: !!res.isError, out: res.structuredContent ?? (() => { try { return JSON.parse(res.content[0].text) } catch { return res.content[0].text } })() }
+}
+/**
+ * TES-856: switching plugins is approval tier, so an MCP call waits for a person whatever the caller's role. The owner
+ * approves it where it waits (the project's Tasks, the organization's or the server's Approvals); the call then runs and
+ * this returns its result (from the store: Tasks redacts error codes).
+ */
+async function approved(held: { isError: boolean; out: any }) {
+  assert.equal(held.out?.status, 'approval_required', JSON.stringify(held.out))
+  const a = held.out.approval as { id: string; scope: string; project?: string; organization?: string }
+  const d = a.scope === 'project' ? await h.call('POST', `/v1/projects/${a.project}/tasks/decide`, { body: { ids: [`call:${a.id}`], decision: 'approve' } })
+    : a.scope === 'organization' ? await h.call('POST', `/v1/organizations/${a.organization}/approvals/${a.id}/decide`, { body: { decision: 'approve' } })
+      : await h.call('POST', `/v1/instance/approvals/${a.id}/decide`, { body: { decision: 'approve' } })
+  assert.equal(d.status, 200, d.text)
+  const r = agents(h.app).credentials.approval(a.id)!
+  assert.equal(r.status, 'approved', JSON.stringify(r.result))
+  return r.result as any
 }
 
 test('project: PATCH …/plugins takes the body of the instance and organization routes; null takes the default again', async () => {
@@ -89,7 +115,7 @@ test('project: only admins switch plugins (HTTP and MCP)', async () => {
   assert.equal(pluginEnabled(h.app, 'plain', { projectId: h.pid }), true)
 })
 
-test('MCP: get_settings and update_settings section "plugins" at the project, the organization and the instance', async () => {
+test('MCP: get_settings and update_settings section "plugins" at the project, the organization and the instance (a person approves each switch)', async () => {
   // Project.
   const about = await tool('owner@sec.test', 'get_settings', { section: 'plugins', about: true })
   assert.match(about.out.sections.plugins.about, /"<plugin>": true \| false/)
@@ -98,31 +124,32 @@ test('MCP: get_settings and update_settings section "plugins" at the project, th
   assert.equal(dry.isError, false, JSON.stringify(dry.out))
   assert.deepEqual([dry.out.dryRun, dry.out.changed], [true, ['plain']])
   assert.equal(pluginEnabled(h.app, 'plain', { projectId: h.pid }), true)
-  const set = await tool('owner@sec.test', 'update_settings', { section: 'plugins', value: { plain: false } })
-  assert.deepEqual(set.out.stored, { plain: false })
+  // The switch waits for a person (approval tier), even when the owner's own agent asks; approved, it runs.
+  const held = await agentTool('update_settings', { project: h.pid, section: 'plugins', value: { plain: false } })
+  assert.equal(pluginEnabled(h.app, 'plain', { projectId: h.pid }), true, 'nothing changed yet')
+  const set = await approved(held)
+  assert.deepEqual(set.stored, { plain: false })
   const got = await tool('owner@sec.test', 'get_settings', { section: 'plugins' })
   assert.deepEqual(got.out.plugins.find((p: any) => p.name === 'plain'), { name: 'plain', title: 'plain', enabled: false, source: 'project' })
   // mode "replace" stores exactly the map: plain's switch goes back to the default.
-  const replaced = await tool('owner@sec.test', 'update_settings', { section: 'plugins', value: { switchy: true }, mode: 'replace' })
-  assert.deepEqual(replaced.out.stored, { switchy: true })
+  const replaced = await approved(await agentTool('update_settings', { project: h.pid, section: 'plugins', value: { switchy: true }, mode: 'replace' }))
+  assert.deepEqual(replaced.stored, { switchy: true })
   assert.equal(pluginEnabled(h.app, 'plain', { projectId: h.pid }), true)
   await h.call('PATCH', `${V}/plugins`, { body: { plugins: { switchy: null } } })
 
   // Organization: administrators only.
-  const org = await tool('owner@sec.test', 'update_settings', { scope: 'organization', section: 'plugins', value: { plain: false } })
-  assert.equal(org.isError, false, JSON.stringify(org.out))
-  assert.deepEqual(org.out.stored, { plain: false })
+  const org = await approved(await agentTool('update_settings', { scope: 'organization', section: 'plugins', value: { plain: false } }))
+  assert.deepEqual(org.stored, { plain: false })
   assert.equal(pluginEnabled(h.app, 'plain', { projectId: h.pid }), false)
   const orgDenied = await tool('padmin@sec.test', 'update_settings', { scope: 'organization', section: 'plugins', value: { plain: null } })
   assert.equal(orgDenied.isError, true, JSON.stringify(orgDenied.out))
   assert.equal(h.app.identity.orgs.get(oid)!.settings.plugins?.plain, false)
-  assert.equal((await tool('owner@sec.test', 'update_settings', { scope: 'organization', section: 'plugins', value: { plain: null } })).isError, false)
+  await approved(await agentTool('update_settings', { scope: 'organization', section: 'plugins', value: { plain: null } }))
 
   // Instance: instance admins only; off there is off in every project.
-  const inst = await tool('owner@sec.test', 'update_settings', { scope: 'instance', section: 'plugins', value: { plain: false } })
-  assert.equal(inst.isError, false, JSON.stringify(inst.out))
-  assert.deepEqual(inst.out.stored, { plain: false })
-  assert.deepEqual(inst.out.plugins.find((p: any) => p.name === 'plain'), { name: 'plain', title: 'plain', enabled: false, source: 'instance' })
+  const inst = await approved(await agentTool('update_settings', { scope: 'instance', section: 'plugins', value: { plain: false } }))
+  assert.deepEqual(inst.stored, { plain: false })
+  assert.deepEqual(inst.plugins.find((p: any) => p.name === 'plain'), { name: 'plain', title: 'plain', enabled: false, source: 'instance' })
   assert.equal(pluginEnabled(h.app, 'plain', { projectId: h.pid }), false)
   const instRead = await tool('owner@sec.test', 'get_settings', { scope: 'instance', section: 'plugins' })
   assert.deepEqual(instRead.out.stored, { plain: false })
@@ -132,7 +159,7 @@ test('MCP: get_settings and update_settings section "plugins" at the project, th
   // A project cannot turn on what the instance keeps off.
   await h.call('PATCH', `${V}/plugins`, { body: { plugins: { plain: true } } })
   assert.equal(pluginEnabled(h.app, 'plain', { projectId: h.pid }), false)
-  assert.equal((await tool('owner@sec.test', 'update_settings', { scope: 'instance', section: 'plugins', value: { plain: null } })).isError, false)
+  await approved(await agentTool('update_settings', { scope: 'instance', section: 'plugins', value: { plain: null } }))
   assert.equal(pluginEnabled(h.app, 'plain', { projectId: h.pid }), true)
 })
 

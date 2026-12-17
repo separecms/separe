@@ -11,7 +11,7 @@
 //     groups of its toolsets) and its requireApproval
 //     (united with the token's own policy) apply.
 //
-// Linking needs admin (PATCH /v1/projects/:pid/tokens/:id { agentId }, MCP update_token); the link goes with the agent
+// Linking needs admin (PATCH /v1/projects/:pid/tokens/:id { agentId }, a person in the Studio); the link goes with the agent
 // (ON DELETE SET NULL). The agent's own credential (api_tokens.agent_id) is never linked; it has no usable secret.
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'

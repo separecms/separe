@@ -202,7 +202,7 @@ class MediaLibrary {
     const d = this.app.store.load(ctx.ds).get(id)
     if (!isAsset(d)) {
       // The hint follows the id's prefix only (never whether a private file exists).
-      const hint = id.startsWith('private-') ? 'Private files are not in the media library: list_other_files and delete_other_files manage them (DELETE /assets/<dataset>/<id> deletes one you can read)'
+      const hint = id.startsWith('private-') ? 'Private files are not in the media library: list_other_files lists them (a person deletes them in Media › Other files) (DELETE /assets/<dataset>/<id> deletes one you can read)'
         : 'Asset ids look like image-<sha1>-<w>x<h>-<ext> or file-<sha1>-<ext>; list them with GET /assets/<dataset> or list_assets'
       throw new SepareError(404, 'not_found', `Asset ${id} not found`, { hint })
     }

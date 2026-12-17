@@ -21,6 +21,7 @@ import { corsCli } from '../sdk/cli/cors.ts'
 import { documentsCli } from '../sdk/cli/documents.ts'
 import { instanceCli } from '../src/cli/instance.ts'
 import { CLI_COMMANDS } from '../sdk/cli/commands.ts'
+import { agents } from '../src/agent/index.ts'
 
 const h = await securityHarness()
 after(() => h.cleanup())
@@ -155,7 +156,7 @@ test('TES-702: separe api prints the validation issues of a 422 answer; --json p
   assert.ok(e.details.some((d: any) => d.path === 'kind' && d.code === 'not_in_list'), j.err)
 })
 
-test('cors list|add|remove: local as the instance admin and remote with an admin token; a non-admin token is denied', async () => {
+test('cors list|add|remove: local as the instance admin and remote with an admin token (its change waits for a person); a non-admin token is denied', async () => {
   const out: string[] = []
   const cli = (args: string[], deps: Parameters<typeof corsCli>[2] = { app: h.app, cwd: h.dir }) => corsCli(args, (l) => out.push(l), deps)
   assert.equal(await cli(['add', 'https://www.example.test/', '--credentials', '--project', h.pid]), 0)
@@ -167,9 +168,21 @@ test('cors list|add|remove: local as the instance admin and remote with an admin
 
   const admin = await h.token(['admin'])
   const remote = { fetch: viaHttp, cwd: h.dir }
-  assert.equal(await cli(['remove', 'https://www.example.test', '--url', 'http://cms.test', '--project', h.pid, '--token', admin], remote), 0)
-  assert.equal((await h.call('GET', `/v1/projects/${h.pid}/cors`)).json.origins.some((o: { origin: string }) => o.origin === 'https://www.example.test'), false)
+  // TES-856: over HTTP a token is an agent: removing an origin waits for a person (approval_required, exit 1); once the
+  // owner approves it in Tasks, it runs.
+  const corsOrigins = async () => (await h.call('GET', `/v1/projects/${h.pid}/cors`)).json.origins.map((o: { origin: string }) => o.origin) as string[]
+  out.length = 0
+  assert.equal(await cli(['remove', 'https://www.example.test', '--url', 'http://cms.test', '--project', h.pid, '--token', admin], remote), 1)
+  assert.match(out.join('\n'), /approval_required · HTTP 202/)
+  assert.ok((await corsOrigins()).includes('https://www.example.test'), 'not removed yet')
+  const held = agents(h.app).credentials.approvals(h.pid, { status: 'pending' }).find((r) => r.tool === 'call_api' && String(r.args.path).includes('/cors/'))!
+  assert.ok(held, 'the removal waits in Tasks')
+  const decided = await h.call('POST', `/v1/projects/${h.pid}/tasks/decide`, { body: { ids: [`call:${held.id}`], decision: 'approve' } })
+  assert.equal(decided.json.ok, 1, decided.text)
+  assert.equal((await corsOrigins()).includes('https://www.example.test'), false)
+  out.length = 0
   assert.equal(await cli(['remove', 'https://gone.test', '--url', 'http://cms.test', '--project', h.pid, '--token', admin], remote), 1)
+  assert.match(out.join('\n'), /No CORS origin https:\/\/gone\.test/)
 
   const reader = await h.token(['content:read'])
   out.length = 0

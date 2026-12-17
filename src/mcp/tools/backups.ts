@@ -57,9 +57,6 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
       'Read a server backup back from a target, decrypt it, check the SHA-256 of every entry against its manifest, and open each database in a temporary directory with PRAGMA quick_check. ' +
       'Records the result on the archive (get_server_backups { part: "archives" } shows it). Returns ok, the problems found and each database\'s tables and rows.',
       toolHelpers.obj({ id: str('Server backup id (get_server_backups { part: "archives" })') }, ['id']), (a) => callApi(app, as(), { method: 'POST', path: `${B}/archives/${enc(a.id)}/verify`, body: {} })),
-    t('delete_server_backup', 'Delete a server backup', ANN.destructive,
-      'Delete one server backup archive from every target that holds it. Cannot be undone. Pass confirm: true.',
-      toolHelpers.obj({ id: str('Server backup id (get_server_backups { part: "archives" })'), confirm: toolHelpers.confirm }, ['id']), (a) => callApi(app, as(), { method: 'DELETE', path: `${B}/archives/${enc(a.id)}` }), { confirm: true }),
     t('preview_server_backup_retention', 'Preview server backup retention', ANN.read,
       'What a retention policy keeps and deletes at the next prune (as if one more backup were made now), and the space it frees. Without retention: the current policy.',
       toolHelpers.obj({ retention: { type: 'object', properties: { keepLast: { type: 'integer' }, keepDaily: { type: 'integer' }, keepWeekly: { type: 'integer' }, keepMonthly: { type: 'integer' } }, additionalProperties: false } }),

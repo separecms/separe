@@ -624,8 +624,14 @@ describe('HTTP API and MCP', () => {
     const http = createHttpApp(app)
     const admin = app.admin.createToken({ projectId: project.id, label: 'admin', permissions: ['admin'] }).secret
     const editor = app.admin.createToken({ projectId: project.id, label: 'ed', permissions: ['content:read', 'content:write', 'content:publish'] }).secret
-    const call = (method: string, path: string, token: string, body?: unknown, raw?: Uint8Array) => http.request(`http://cms.test${path}`, {
-      method, headers: { authorization: `Bearer ${token}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: (raw as BodyInit | undefined) ?? (body !== undefined ? JSON.stringify(body) : undefined),
+    // A project admin in the Studio (a person, not an instance admin): backup targets, deleting snapshots and dataset
+    // promotion are people's (TES-856: tokens are agents; targets and deletes are Studio only, a promotion waits for approval).
+    const padmin = app.admin.createUser({ email: 'padmin@test.dev', name: 'PA', passwordHash: 'x', status: 'active' })
+    app.admin.setMember(project.id, padmin.id, 'admin')
+    const person = app.admin.createSession(padmin.id)
+    const call = (method: string, path: string, token: string | typeof person, body?: unknown, raw?: Uint8Array) => http.request(`http://cms.test${path}`, {
+      method, headers: { ...(typeof token === 'string' ? { authorization: `Bearer ${token}` } : { cookie: `separe_session=${token.cookie}`, 'x-csrf-token': token.csrf }), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      body: (raw as BodyInit | undefined) ?? (body !== undefined ? JSON.stringify(body) : undefined),
     })
     const exp = await call('GET', `/v1/projects/${project.id}/export?dataset=production`, editor)
     assert.equal(exp.status, 200)
@@ -644,15 +650,19 @@ describe('HTTP API and MCP', () => {
 
     const kinds = await (await call('GET', `/v1/projects/${project.id}/backup/kinds`, admin)).json() as any
     assert.ok(kinds.kinds.some((k: any) => k.kind === 's3') && !kinds.kinds.some((k: any) => k.kind === 'git'))
-    // TES-213: project admins (and tokens) may only use local directories under SEPARE_BACKUP_ROOTS/<projectId>.
+    // TES-213: project admins may only use local directories under SEPARE_BACKUP_ROOTS/<projectId>.
     const roots = mk('backup-roots')
-    assert.equal((await call('POST', `/v1/projects/${project.id}/backup/targets`, admin, { name: 'disk', kind: 'local', config: { path: mk('http-target') } })).status, 403)
+    assert.equal((await call('POST', `/v1/projects/${project.id}/backup/targets`, person, { name: 'disk', kind: 'local', config: { path: mk('http-target') } })).status, 403)
     process.env.SEPARE_BACKUP_ROOTS = roots
-    assert.equal((await call('POST', `/v1/projects/${project.id}/backup/targets`, admin, { name: 'disk', kind: 'local', config: { path: `${roots}/${other.id}/x` } })).status, 403)
-    const created = await call('POST', `/v1/projects/${project.id}/backup/targets`, admin, { name: 'disk', kind: 'local', config: { path: `${roots}/${project.id}/disk` } })
+    assert.equal((await call('POST', `/v1/projects/${project.id}/backup/targets`, person, { name: 'disk', kind: 'local', config: { path: `${roots}/${other.id}/x` } })).status, 403)
+    // Backup targets hold credentials: Studio only for agents.
+    const byToken = await call('POST', `/v1/projects/${project.id}/backup/targets`, admin, { name: 'disk', kind: 'local', config: { path: `${roots}/${project.id}/disk` } })
+    assert.equal(byToken.status, 403)
+    assert.equal(((await byToken.json()) as any).error.code, 'studio_only')
+    const created = await call('POST', `/v1/projects/${project.id}/backup/targets`, person, { name: 'disk', kind: 'local', config: { path: `${roots}/${project.id}/disk` } })
     assert.equal(created.status, 201)
     const tid = ((await created.json()) as any).target.id
-    assert.equal(((await (await call('POST', `/v1/projects/${project.id}/backup/targets/${tid}/test`, admin)).json()) as any).ok, true)
+    assert.equal(((await (await call('POST', `/v1/projects/${project.id}/backup/targets/${tid}/test`, person)).json()) as any).ok, true)
     const snap = await call('POST', `/v1/projects/${project.id}/snapshots`, admin, { target: 'disk', label: 'api' })
     assert.equal(snap.status, 201)
     const sid = ((await snap.json()) as any).snapshot.id
@@ -666,12 +676,15 @@ describe('HTTP API and MCP', () => {
     const dl = await call('GET', `/v1/projects/${project.id}/snapshots/${sid}/download?target=disk`, admin)
     assert.equal(dl.status, 200)
     assert.ok((await readTarToMap(chunks(new Uint8Array(await dl.arrayBuffer())))).has('manifest.json'))
-    const pr = (await (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, admin, { to: 'production', dryRun: true })).json()) as any
+    const heldPromote = await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, admin, { to: 'production', dryRun: true })
+    assert.equal(heldPromote.status, 202, 'a token\'s promotion (its dry run too) waits for a person')
+    const pr = (await (await call('POST', `/v1/projects/${project.id}/datasets/staging/promote`, person, { to: 'production', dryRun: true })).json()) as any
     assert.equal(pr.diff.added, 1)
     const sched = await call('POST', `/v1/projects/${project.id}/backup/schedules`, admin, { name: 'nightly', cron: '0 2 * * *', target: 'disk', retention: { keepDaily: 7 } })
     assert.equal(sched.status, 201)
-    assert.equal((await call('DELETE', `/v1/projects/${project.id}/snapshots/${sid}?target=disk`, admin)).status, 200)
-    assert.equal((await call('DELETE', `/v1/projects/${project.id}/backup/targets/${tid}`, admin)).status, 200)
+    assert.equal((await call('DELETE', `/v1/projects/${project.id}/snapshots/${sid}?target=disk`, admin)).status, 403, 'deleting a snapshot is Studio only')
+    assert.equal((await call('DELETE', `/v1/projects/${project.id}/snapshots/${sid}?target=disk`, person)).status, 200)
+    assert.equal((await call('DELETE', `/v1/projects/${project.id}/backup/targets/${tid}`, person)).status, 200)
     // Object store used by remote deploys: keys are validated.
     assert.equal((await call('PUT', `/v1/projects/${project.id}/backup/store/blobs/images/x.jpg`, admin, undefined, new Uint8Array([1, 2]))).status, 201)
     assert.equal((await call('GET', `/v1/projects/${project.id}/backup/store/blobs/images/x.jpg`, admin)).status, 200)
@@ -693,9 +706,9 @@ describe('HTTP API and MCP', () => {
     assert.equal(((await ren.json()) as any).datasets[0].changed, 2) // post-1 and post-2 have views
   })
 
-  test('MCP tools: create/list/restore snapshots (admin) and export_dataset', async () => {
+  test('MCP tools: create and list snapshots (admin), a restore\'s dry run through call_api (the restore is a person\'s), and export_dataset', async () => {
     const app = hostedApp(mk('mcp'))
-    createHttpApp(app) // MCP tools that run an HTTP route in-process need the route table (as in a running server)
+    const http = createHttpApp(app) // MCP tools that run an HTTP route in-process need the route table (as in a running server)
     const { project } = await seedProject(app)
     const adminTok = app.admin.createToken({ projectId: project.id, label: 'a', permissions: ['admin'] }).token
     const readTok = app.admin.createToken({ projectId: project.id, label: 'r', permissions: ['content:read'] }).token
@@ -705,19 +718,31 @@ describe('HTTP API and MCP', () => {
       return { error: r.json.result.isError, data: JSON.parse(r.json.result.content[0].text) }
     }
     const names = async (t: typeof adminTok) => ((await handleMcp(app, acc(t), { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { toolsets: 'all' })) as any).json.result.tools.map((x: any) => x.name)
-    assert.ok((await names(adminTok)).includes('restore_snapshot'))
+    // TES-856: restoring a snapshot is Studio only: no restore_snapshot tool.
+    assert.ok(!(await names(adminTok)).includes('restore_snapshot'))
+    assert.ok((await names(adminTok)).includes('create_snapshot'))
     assert.ok(!(await names(readTok)).includes('create_snapshot'))
     assert.ok((await names(readTok)).includes('export_dataset'))
     const snap = await call(adminTok, 'create_snapshot', { label: 'agent' })
     assert.equal(snap.error, false)
     assert.equal((await call(adminTok, 'list_snapshots')).data.snapshots[0].label, 'agent')
-    const noConfirm = await call(adminTok, 'restore_snapshot', { id: snap.data.id, dryRun: false })
-    assert.equal(noConfirm.error, true)
-    assert.equal(noConfirm.data.error.code, 'confirmation_required')
-    const dry = await call(adminTok, 'restore_snapshot', { id: snap.data.id, dryRun: true }) // CON-4 (0.121): dryRun is opt-in
+    const gone = await handleMcp(app, acc(adminTok), { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'restore_snapshot', arguments: { id: snap.data.id } } }, { toolsets: 'all' }) as any
+    assert.equal(gone.json.error?.data?.code, 'unknown_tool')
+    // A restore's dry run is a read: the agent runs it through call_api. The restore itself is refused with the Studio address.
+    const restorePath = `/v1/projects/${project.id}/snapshots/${snap.data.id}/restore`
+    const dry = await call(adminTok, 'call_api', { method: 'POST', path: restorePath, body: { dryRun: true }, dryRun: true })
     assert.equal(dry.data.dryRun, true, JSON.stringify(dry).slice(0, 400))
-    const ok = await call(adminTok, 'restore_snapshot', { id: snap.data.id, dryRun: false, confirm: true })
-    assert.ok(ok.data.safetySnapshot)
+    const refused = await call(adminTok, 'call_api', { method: 'POST', path: restorePath, body: {}, confirm: true })
+    assert.equal(refused.error, true)
+    assert.equal(refused.data.error.code, 'studio_only', JSON.stringify(refused.data))
+    assert.match(refused.data.error.details.url, /\/settings\/data\/backups$/)
+    // A person (a project admin in the Studio) restores it, with a safety snapshot first.
+    const padmin = app.admin.createUser({ email: 'restorer@test.dev', name: 'R', passwordHash: 'x', status: 'active' })
+    app.admin.setMember(project.id, padmin.id, 'admin')
+    const person = app.admin.createSession(padmin.id)
+    const ok = await http.request(`http://cms.test${restorePath}`, { method: 'POST', headers: { cookie: `separe_session=${person.cookie}`, 'x-csrf-token': person.csrf, 'content-type': 'application/json' }, body: '{}' })
+    assert.equal(ok.status, 200, await ok.clone().text())
+    assert.ok(((await ok.json()) as any).safetySnapshot)
     const exp = await call(readTok, 'export_dataset', { inline: true })
     assert.equal(exp.data.documents, 7)
     assert.match(exp.data.downloadUrl, /\/export\?dataset=production/)
@@ -769,16 +794,24 @@ describe('identity and plugin data', () => {
     assert.deepEqual([...types].sort(), ['category'])
     assert.equal((await http.request(`http://cms.test/v1/projects/${project.id}/snapshots`, { headers: { cookie: `separe_session=${cookie}` } })).status, 403)
 
-    // Audit log entries for restore and promote via the API.
+    // Audit log entries for restore and promote via the API. A token takes the snapshot; the restore and the promotion
+    // are a person's (TES-856: a token's restore is Studio only, its promotion waits for a person's approval).
     const tok = app.admin.createToken({ projectId: project.id, label: 'ops', permissions: ['admin'] }).secret
-    const post = (path: string, body: unknown) => http.request(`http://cms.test/v1/projects/${project.id}${path}`, { method: 'POST', headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const padmin = app.admin.createUser({ email: 'ops@test.dev', name: 'Ops', passwordHash: 'x', status: 'active' })
+    app.admin.setMember(project.id, padmin.id, 'admin')
+    const person = app.admin.createSession(padmin.id)
+    const post = (path: string, body: unknown, as: 'token' | 'person' = 'token') => http.request(`http://cms.test/v1/projects/${project.id}${path}`, { method: 'POST',
+      headers: { ...(as === 'token' ? { authorization: `Bearer ${tok}` } : { cookie: `separe_session=${person.cookie}`, 'x-csrf-token': person.csrf }), 'content-type': 'application/json' }, body: JSON.stringify(body) })
     const snap = (await (await post('/snapshots', { label: 'audit' })).json() as any).snapshot
-    assert.equal((await post(`/snapshots/${snap.id}/restore`, { datasets: ['production'] })).status, 200)
-    assert.equal((await post('/datasets/staging/promote', { to: 'production' })).status, 200)
+    assert.equal((await post(`/snapshots/${snap.id}/restore`, { datasets: ['production'] })).status, 403, 'a token never restores')
+    assert.equal((await post('/datasets/staging/promote', { to: 'production' })).status, 202, 'a token\'s promotion waits for a person')
+    assert.equal((await post(`/snapshots/${snap.id}/restore`, { datasets: ['production'] }, 'person')).status, 200)
+    assert.equal((await post('/datasets/staging/promote', { to: 'production' }, 'person')).status, 200)
     const actions = activityEvents(app, { projectId: project.id }).map((e) => e.action)
     for (const a of ['snapshot.create', 'snapshot.restore', 'dataset.promote']) assert.ok(actions.includes(a), `audit ${a}`)
+    assert.ok(activityEvents(app, { projectId: project.id, action: 'snapshot.create' }).some((e) => e.actor.kind === 'token'), 'the token\'s snapshot')
     const restoreEntry = activityEvents(app, { projectId: project.id, action: 'snapshot.restore' })[0]
-    assert.equal(restoreEntry.actor.kind, 'token')
+    assert.equal(restoreEntry.actor.kind, 'user')
   })
 })
 

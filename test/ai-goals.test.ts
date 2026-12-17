@@ -281,20 +281,27 @@ test('the fixes run as proposals: autonomy suggest, the report\'s documents, not
   await call('DELETE', `${G}/${ok.id}`)
 })
 
-test('MCP: the goal tools are annotated, reach the routes, and stay admin-only', async () => {
+test('MCP: the goal tools are annotated, reach the routes, and stay admin-only; changing goals is Studio only', async () => {
   const admin = await h.token(['admin', 'content:read', 'content:write', 'ai:use'])
   const list = await call('POST', '/mcp?toolsets=ai', { token: admin, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })
   const tools = new Map<string, any>(list.json.result.tools.map((t: any) => [t.name, t]))
-  for (const [name, ro, destructive] of [['list_ai_goals', true, false], ['upsert_ai_goal', false, false], ['delete_ai_goal', false, true], ['check_ai_goal', false, false], ['run_ai_goal_fixes', false, false]] as const) {
+  for (const [name, ro, destructive] of [['list_ai_goals', true, false], ['check_ai_goal', false, false], ['run_ai_goal_fixes', false, false]] as const) {
     const t = tools.get(name)
     assert.ok(t, name)
     assert.equal(t.annotations.readOnlyHint, ro, name)
     assert.equal(t.annotations.destructiveHint, destructive, name)
     assert.equal(typeof t.annotations.idempotentHint, 'boolean', name)
   }
-  const up = await mcp(admin, 'upsert_ai_goal', { agent: 'fixer', ...DESCRIPTION, title: 'Over MCP', dryRun: true })
-  assert.ok(!up.json.result.isError, up.text)
-  assert.match(up.text, /Over MCP/)
+  // TES-856: goals are changed in the Studio: upsert_ai_goal and delete_ai_goal are not tools, the routes refuse agents.
+  for (const gone of ['upsert_ai_goal', 'delete_ai_goal']) {
+    assert.ok(!tools.has(gone), `${gone} is not offered`)
+    assert.equal((await mcp(admin, gone, { agent: 'fixer', ...DESCRIPTION, title: 'Over MCP', dryRun: true })).json.error?.data?.code, 'unknown_tool')
+  }
+  const up = await call('POST', G, { token: admin, body: { ...DESCRIPTION, title: 'Over the API', dryRun: true } })
+  assert.equal(up.status, 403, up.text)
+  assert.equal(up.json.error.code, 'studio_only')
+  assert.match(up.json.error.details.url, /\/settings\/ai\/agents$/)
+  assert.ok((await call('POST', G, { body: { ...DESCRIPTION, title: 'In the Studio', dryRun: true } })).status < 300, 'a person changes goals')
   const g = (await call('GET', G)).json.goals[0]
   const ch = await mcp(admin, 'check_ai_goal', { agent: 'fixer', goal: g.id })
   assert.ok(!ch.json.result.isError, ch.text)

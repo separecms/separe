@@ -26,6 +26,8 @@ export interface CallScope {
   events: number
   /** Set when the call has finished: later commits (detached work) are recorded on their own. */
   closed: boolean
+  /** TES-856: a person approved this call (Tasks or Approvals): the approval tier of the agent boundaries lets it through. */
+  approved?: boolean
 }
 
 const store = new AsyncLocalStorage<CallScope>()

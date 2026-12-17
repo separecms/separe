@@ -38,13 +38,13 @@ Check one page with `seo_meta { id, explain: true }`. `sources.ogImage.plugin` i
 - `turned_on`, `turned_off`: an admin switched the type in the settings.
 - `private_type`: never, by design. Nothing turns it on, and `og_preview` refuses it (`og_private_type`).
 
-Switch a type with `og_configure { types: { "tag": false, "author": true }, dryRun: true }`, then without `dryRun` (admin). `null` puts a type back to its default. A private type or one the schema decides is refused.
+Switch a type with `og_configure { types: { "tag": false, "author": true }, dryRun: true }`, then without `dryRun` (admin). The real call [always waits for a person](../../../../docs/reference/permissions.md#always-approval) in Tasks. `null` puts a type back to its default. A private type or one the schema decides is refused.
 
 ## Preview and change the look
 
 1. `og_preview { id, includeImage: true }` renders the draft card and returns it as base64 so you can look at it. It also returns `plan.values` and the sources.
 2. Try another look without saving: `og_preview { id, template: "banner", theme: { accent: "#2b3fd8", headingFont: "Funnel Display" }, siteName: "Separe Journal" }`.
-3. Save it on the settings pages: `update_plugin_settings { plugin: "og", section: "templates", values: { template: "banner" }, dryRun: true }` and `section: "brand"` for the theme (`accent`, fonts, logo; one site in `sites`), then without `dryRun`. This needs `admin`.
+3. Save it on the settings pages: `update_plugin_settings { plugin: "og", section: "templates", values: { template: "banner" }, dryRun: true }` and `section: "brand"` for the theme (`accent`, fonts, logo; one site in `sites`), then without `dryRun`. This needs `admin`, and the call waits for a person's approval in Tasks.
 
 Settings:
 
@@ -60,7 +60,7 @@ Fonts are `Inter`, `Funnel Display`, `Source Serif 4`, an installed Google font 
 
 1. Check the name on fonts.google.com, capitals included: `Playfair Display`, not `playfair display`.
 2. `og_install_font { family: "Playfair Display", dryRun: true }` lists the files it would download.
-3. `og_install_font { family: "Playfair Display", use: "heading" }` downloads the regular (400) and bold (700) files into this dataset's media library and saves it as the heading font. `use` is `heading`, `body` or `both`; leave it out to only install. This needs `admin`.
+3. `og_install_font { family: "Playfair Display", use: "heading" }` downloads the regular (400) and bold (700) files into this dataset's media library and saves it as the heading font. `use` is `heading`, `body` or `both`; leave it out to only install. This needs `admin`, and the call waits for a person's approval in Tasks.
 4. Check the result with `og_preview { id, includeImage: true }`.
 
 Good to know:

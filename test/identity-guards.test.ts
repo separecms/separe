@@ -86,7 +86,7 @@ test('TES-596: resetting another instance admin\'s two-factor authentication nee
   assert.equal(app.identity.twoFactorEnabled(id2), false)
 })
 
-test('TES-596: agents, tokens and MCP never create or promote instance admins or mint instance tokens', async () => {
+test('TES-596: agents, tokens and MCP never create or promote instance admins or mint instance tokens (TES-856: people and invitations of the server are Studio only)', async () => {
   const pat = await call('POST', '/v1/auth/agent-tokens', { body: { label: 'admin agent', currentPassword: PW } })
   assert.equal(pat.status, 201, pat.text)
   const secret = pat.json.secret as string
@@ -96,22 +96,24 @@ test('TES-596: agents, tokens and MCP never create or promote instance admins or
   assert.equal(app.admin.userByEmail('agent-admin@guards.test'), undefined)
   const { callApi } = await import('../src/mcp/dispatch.ts')
   const agent = { kind: 'user', user: owner(), agent: { kind: 'personal', id: 'cred', label: 'agent' } } as never
-  const peopleOnly = (e: any) => ['step_up_people_only', 'human_required'].includes(e.code)
+  // TES-856: the server's users, invitations and tokens are Studio only for agents (403 studio_only with the screen).
+  const peopleOnly = (e: any) => e.code === 'studio_only' && typeof e.details?.url === 'string' && /\/admin\/instance\//.test(e.details.url)
   await assert.rejects(callApi(app, agent, { method: 'POST', path: '/v1/instance/users', body }), peopleOnly)
   await assert.rejects(callApi(app, agent, { method: 'POST', path: '/v1/instance/invitations', body: { email: 'agent-inv@guards.test', isInstanceAdmin: true, currentPassword: PW } }), peopleOnly)
   const plain = app.admin.userByEmail('plain@guards.test')!
   await assert.rejects(callApi(app, agent, { method: 'PATCH', path: `/v1/instance/users/${plain.id}`, body: { isInstanceAdmin: true, currentPassword: PW } }), peopleOnly)
   await assert.rejects(callApi(app, agent, { method: 'POST', path: '/v1/instance/tokens', body: { scope: 'ops', expiresInDays: 7, currentPassword: PW } }), peopleOnly)
   assert.equal(app.admin.userById(plain.id)!.isInstanceAdmin, false)
-  // TES-712: an agent invites a plain account through call_api without a confirmation; the invite link stays hidden,
-  // and an instance admin invitation is refused there too.
+  // TES-856: an agent invites nobody to the server through call_api, a plain account neither (studio_only, no link);
+  // a person invites in the Studio (the first test).
   const invite = (body: Record<string, unknown>) => call('POST', '/mcp?toolsets=all', { token: secret, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'call_api', arguments: { method: 'POST', path: '/v1/instance/invitations', body } } } })
   const rpc = await invite({ email: 'agent-invited@guards.test' })
-  assert.equal(rpc.json.result?.isError ?? false, false, rpc.text)
+  assert.equal(rpc.json.result?.isError, true, rpc.text)
+  assert.match(rpc.text, /studio_only/)
   assert.ok(!rpc.text.includes('inviteUrl') && !/\/invite\//.test(rpc.text), 'no invite link for agents')
   const asAdmin = await invite({ email: 'agent-admin@guards.test', isInstanceAdmin: true })
   assert.equal(asAdmin.json.result?.isError, true, asAdmin.text)
-  assert.ok(app.identity.store.invitations(null).some((i) => i.email === 'agent-invited@guards.test' && !i.instanceAdmin))
+  assert.ok(!app.identity.store.invitations(null).some((i) => i.email === 'agent-invited@guards.test' || i.email === 'agent-admin@guards.test'))
 })
 
 test('TES-602: failed sign-ins per network across accounts, refused before the password hash; known browsers and networks still sign in', async () => {
@@ -257,17 +259,21 @@ test('TES-596 (second review): every lasting credential that can administer need
   assert.equal((await b.req('PATCH', `/v1/organizations/${A}/tokens/${adminTok.json.token.id}`, { policy: { requireApproval: ['writes', 'admin.tokens'] } })).status, 200, 'more approvals ask nothing')
   assert.equal((await b.req('PATCH', `/v1/organizations/${A}/tokens/${adminTok.json.token.id}`, { policy: null, currentPassword: PW })).status, 200)
 
-  // Project API tokens with admin: a person who confirms; agents and tokens never.
+  // Project API tokens with admin: a person who confirms; agents and tokens never (TES-856: tokens are Studio only for agents).
   assert.equal(code(await b.req('POST', `/v1/projects/${h.pid}/tokens`, { label: 'admin token', role: 'admin' })), 'reauth_required')
   assert.equal(code(await b.req('POST', `/v1/projects/${h.pid}/tokens`, { label: 'admin token', permissions: ['content:read', 'admin'] })), 'reauth_required')
   assert.equal((await b.req('POST', `/v1/projects/${h.pid}/tokens`, { label: 'reader', role: 'viewer' })).status, 201)
   const pt = await b.req('POST', `/v1/projects/${h.pid}/tokens`, { label: 'admin token', role: 'admin', currentPassword: PW })
   assert.equal(pt.status, 201, pt.text)
-  const viaToken = await call('POST', `/v1/projects/${h.pid}/tokens`, { token: pt.json.secret, body: { label: 'minted', role: 'admin' } })
-  assert.equal(code(viaToken), 'human_required')
-  assert.equal((await call('POST', `/v1/projects/${h.pid}/tokens`, { token: pt.json.secret, body: { label: 'minted', role: 'viewer' } })).status, 201)
+  for (const role of ['admin', 'viewer']) {
+    const viaToken = await call('POST', `/v1/projects/${h.pid}/tokens`, { token: pt.json.secret, body: { label: 'minted', role } })
+    assert.equal(viaToken.status, 403, viaToken.text)
+    assert.equal(code(viaToken), 'studio_only')
+    assert.match(viaToken.json.error.details.url, /\/settings\/api\/tokens$/)
+  }
+  assert.ok(!app.admin.tokens(h.pid).some((t) => t.label === 'minted'), 'no token minted by a token')
   const rpc = await call('POST', '/mcp?toolsets=all', { token: pt.json.secret, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'create_token', arguments: { project: h.pid, label: 'x', role: 'admin' } } } })
-  assert.match(rpc.text, /human_required/)
+  assert.equal(rpc.json.error?.data?.code, 'unknown_tool', rpc.text)
   assert.equal(code(await b.req('PATCH', `/v1/projects/${h.pid}/tokens/${pt.json.token.id}`, { policy: { requireApproval: [] } })), undefined, 'no approvals before: none taken away')
   assert.equal((await b.req('PATCH', `/v1/projects/${h.pid}/tokens/${pt.json.token.id}`, { policy: { requireApproval: ['writes'] } })).status, 200)
   assert.equal(code(await b.req('PATCH', `/v1/projects/${h.pid}/tokens/${pt.json.token.id}`, { policy: null })), 'reauth_required')
@@ -308,22 +314,24 @@ test('TES-596 (review): taking over any account (reset link, address, 2FA reset)
   assert.equal((await v.req('POST', '/v1/auth/2fa/enable', { code: totp(base32Decode(s.json.secret)) })).status, 200)
   assert.equal(code(await b.req('DELETE', `/v1/instance/users/${victim.id}/2fa`)), 'reauth_required')
   assert.equal(app.identity.twoFactorEnabled(victim.id), true)
-  // Agents get human_required (MCP call_api PATCH /v1/instance/users/<id> with an address included).
+  // Agents never: the server's users are Studio only (TES-856: MCP call_api gets studio_only with the screen).
   const { callApi } = await import('../src/mcp/dispatch.ts')
   const agent = { kind: 'user', user: owner(), agent: { kind: 'personal', id: 'cred', label: 'agent' } } as never
-  const human = (e: any) => e.code === 'human_required'
-  await assert.rejects(callApi(app, agent, { method: 'PATCH', path: `/v1/instance/users/${victim.id}`, body: { email: 'agent@evil.test' } }), human)
-  await assert.rejects(callApi(app, agent, { method: 'POST', path: `/v1/instance/users/${victim.id}/reset-link`, body: {} }), human)
-  await assert.rejects(callApi(app, agent, { method: 'DELETE', path: `/v1/instance/users/${victim.id}/2fa` }), human)
-  // An agent still renames, disables and enables a plain account.
-  assert.equal((await callApi(app, agent, { method: 'PATCH', path: `/v1/instance/users/${victim.id}`, body: { name: 'Renamed', status: 'disabled' } })).user.status, 'disabled')
-  assert.equal((await callApi(app, agent, { method: 'PATCH', path: `/v1/instance/users/${victim.id}`, body: { status: 'active' } })).user.status, 'active')
+  const studioOnly = (e: any) => e.code === 'studio_only' && /\/admin\/instance\/users$/.test(e.details?.url ?? '')
+  await assert.rejects(callApi(app, agent, { method: 'PATCH', path: `/v1/instance/users/${victim.id}`, body: { email: 'agent@evil.test' } }), studioOnly)
+  await assert.rejects(callApi(app, agent, { method: 'POST', path: `/v1/instance/users/${victim.id}/reset-link`, body: {} }), studioOnly)
+  await assert.rejects(callApi(app, agent, { method: 'DELETE', path: `/v1/instance/users/${victim.id}/2fa` }), studioOnly)
+  // A plain rename or disabling is Studio only for agents too; a person does it without a confirmation.
+  await assert.rejects(callApi(app, agent, { method: 'PATCH', path: `/v1/instance/users/${victim.id}`, body: { name: 'Renamed', status: 'disabled' } }), studioOnly)
+  assert.equal(app.admin.userById(victim.id)!.status, 'active')
+  assert.equal((await b.req('PATCH', `/v1/instance/users/${victim.id}`, { name: 'Renamed', status: 'disabled' })).json.user.status, 'disabled')
+  assert.equal((await b.req('PATCH', `/v1/instance/users/${victim.id}`, { status: 'active' })).json.user.status, 'active')
   // A disabled instance admin comes back only with a confirmation.
   const admin2 = app.admin.userByEmail('admin2@guards.test')!
   assert.equal((await b.req('PATCH', `/v1/instance/users/${admin2.id}`, { status: 'disabled' })).status, 200)
   assert.equal(code(await b.req('PATCH', `/v1/instance/users/${admin2.id}`, { status: 'active' })), 'reauth_required')
   assert.equal(app.admin.userById(admin2.id)!.status, 'disabled')
-  await assert.rejects(callApi(app, agent, { method: 'PATCH', path: `/v1/instance/users/${admin2.id}`, body: { status: 'active' } }), (e: any) => e.code === 'step_up_people_only')
+  await assert.rejects(callApi(app, agent, { method: 'PATCH', path: `/v1/instance/users/${admin2.id}`, body: { status: 'active' } }), studioOnly)
   assert.equal((await b.req('PATCH', `/v1/instance/users/${admin2.id}`, { status: 'active', currentPassword: PW })).json.user.status, 'active')
 })
 
@@ -392,12 +400,15 @@ test('TES-596 (third review): owner, admin and administrator roles (members, inv
   assert.equal(code(await b.req('POST', '/v1/organizations', { name: 'Sleeper Org', administratorEmail: 'sleeper@guards.test' })), 'reauth_required')
   assert.equal(app.identity.orgs.bySlug('sleeper-org'), undefined, 'nothing created')
   assert.equal((await b.req('POST', '/v1/organizations', { name: 'Sleeper Org', administratorEmail: 'sleeper@guards.test', currentPassword: PW })).status, 201)
-  // Agents never give these roles; they still give the others.
+  // Agents give no roles at all (TES-856: members are Studio only); a person gives the plain ones without a confirmation.
   const { callApi } = await import('../src/mcp/dispatch.ts')
   const agent = { kind: 'user', user: owner(), agent: { kind: 'personal', id: 'cred', label: 'agent' } } as never
-  await assert.rejects(callApi(app, agent, { method: 'PATCH', path: `/v1/projects/${h.pid}/members/${plain.id}`, body: { role: 'admin' } }), (e: any) => e.code === 'human_required')
-  await assert.rejects(callApi(app, agent, { method: 'POST', path: `/v1/projects/${h.pid}/invitations`, body: { email: 'agent-inv@guards.test', role: 'owner' } }), (e: any) => e.code === 'human_required')
-  assert.ok((await callApi(app, agent, { method: 'PATCH', path: `/v1/projects/${h.pid}/members/${plain.id}`, body: { role: 'contributor' } })).ok)
+  const studioOnly = (e: any) => e.code === 'studio_only' && /\/settings\/members\/members$/.test(e.details?.url ?? '')
+  await assert.rejects(callApi(app, agent, { method: 'PATCH', path: `/v1/projects/${h.pid}/members/${plain.id}`, body: { role: 'admin' } }), studioOnly)
+  await assert.rejects(callApi(app, agent, { method: 'POST', path: `/v1/projects/${h.pid}/invitations`, body: { email: 'agent-inv@guards.test', role: 'owner' } }), studioOnly)
+  await assert.rejects(callApi(app, agent, { method: 'PATCH', path: `/v1/projects/${h.pid}/members/${plain.id}`, body: { role: 'contributor' } }), studioOnly)
+  assert.equal(app.identity.store.grant(h.pid, plain.id)?.role, 'editor')
+  assert.equal((await b.req('PATCH', `/v1/projects/${h.pid}/members/${plain.id}`, { role: 'contributor' })).status, 200)
 })
 
 test('TES-596 (third review): unlinking an admin token from its agent gives it admin again: a person confirms', async () => {
@@ -408,7 +419,7 @@ test('TES-596 (third review): unlinking an admin token from its agent gives it a
   assert.equal(code(await b.req('PATCH', `/v1/projects/${h.pid}/tokens/${t.json.token.id}`, { agentId: null })), 'reauth_required')
   const { callApi } = await import('../src/mcp/dispatch.ts')
   const agent = { kind: 'user', user: owner(), agent: { kind: 'personal', id: 'cred', label: 'agent' } } as never
-  await assert.rejects(callApi(app, agent, { method: 'PATCH', path: `/v1/projects/${h.pid}/tokens/${t.json.token.id}`, body: { agentId: null } }), (e: any) => e.code === 'human_required')
+  await assert.rejects(callApi(app, agent, { method: 'PATCH', path: `/v1/projects/${h.pid}/tokens/${t.json.token.id}`, body: { agentId: null } }), (e: any) => e.code === 'studio_only' && !!e.details?.url) // TES-856: tokens are Studio only for agents
   assert.equal((await b.req('PATCH', `/v1/projects/${h.pid}/tokens/${t.json.token.id}`, { agentId: null, currentPassword: PW })).status, 200)
   // A rate limit asks nothing.
   assert.equal((await b.req('PATCH', `/v1/projects/${h.pid}/tokens/${t.json.token.id}`, { rateLimit: 60 })).status, 200)
@@ -436,8 +447,13 @@ test('TES-603: removing a member from an organization keeps every project\'s own
   const robot = (await call('POST', `/v1/organizations/${A}/tokens`, { body: { label: 'robot', role: 'administrator', currentPassword: PW } })).json.secret as string
   const del = (uid: string, opts: CallOpts = {}) => call('DELETE', `/v1/organizations/${A}/members/${uid}`, opts)
 
-  // The only owner of a project: refused for an administrator, the organization token and the person themselves.
-  for (const opts of [orgAdmin.opts, { token: robot }, solo.opts, {}] as CallOpts[]) {
+  // TES-856: the organization token (an agent) changes no members at all: studio_only with the screen.
+  const robotSolo = await del(solo.user.id, { token: robot })
+  assert.equal(robotSolo.status, 403, robotSolo.text)
+  assert.equal(code(robotSolo), 'studio_only')
+  assert.match(robotSolo.json.error.details.url, new RegExp(`/admin/organizations/${A}/settings/members$`))
+  // The only owner of a project: refused for an administrator and the person themselves.
+  for (const opts of [orgAdmin.opts, solo.opts, {}] as CallOpts[]) {
     const r = await del(solo.user.id, opts)
     assert.equal(r.status, 409, r.text)
     assert.equal(code(r), 'sole_owner')
@@ -448,18 +464,20 @@ test('TES-603: removing a member from an organization keeps every project\'s own
   // Another owner: an agent never, an administrator who does not own the project neither.
   const robotTry = await del(co.user.id, { token: robot })
   assert.equal(robotTry.status, 403, robotTry.text)
-  assert.equal(code(robotTry), 'human_required')
+  assert.equal(code(robotTry), 'studio_only')
   const adminTry = await del(co.user.id, orgAdmin.opts)
   assert.equal(adminTry.status, 403, adminTry.text)
   assert.equal(code(adminTry), 'forbidden')
   assert.ok(adminTry.json.error.hint)
   assert.equal(app.identity.store.grant(P2, co.user.id)?.role, 'owner')
-  // Bulk removal from projects keeps its own rule (last_owner).
-  const bulk = await call('PATCH', `/v1/organizations/${A}/members`, { token: robot, body: { userIds: [solo.user.id], remove: true, projectIds: [P1] } })
+  // Bulk removal from projects keeps its own rule (last_owner); the token gets studio_only.
+  assert.equal(code(await call('PATCH', `/v1/organizations/${A}/members`, { token: robot, body: { userIds: [solo.user.id], remove: true, projectIds: [P1] } })), 'studio_only')
+  const bulk = await call('PATCH', `/v1/organizations/${A}/members`, { ...orgAdmin.opts, body: { userIds: [solo.user.id], remove: true, projectIds: [P1] } })
   assert.equal(bulk.json.results?.[0]?.ok, false, bulk.text)
   assert.ok(JSON.stringify(bulk.json).includes('last_owner') || JSON.stringify(bulk.json).includes('forbidden'), bulk.text)
   // A member without owner roles goes as before; the superadmin (an owner everywhere) removes a co-owner.
-  assert.equal((await del(loose.user.id, { token: robot })).status, 204)
+  assert.equal(code(await del(loose.user.id, { token: robot })), 'studio_only')
+  assert.equal((await del(loose.user.id, orgAdmin.opts)).status, 204)
   assert.equal((await del(co.user.id)).status, 204)
   assert.equal(app.identity.store.grant(P2, co.user.id), undefined)
   assert.equal(app.identity.store.ownerCount(P2), 1)

@@ -103,17 +103,32 @@ test('get_settings without a section stays small: larger sections come as their 
   assert.ok(Object.values(all.data).every((v: any) => typeof v === 'string' || JSON.stringify(v).length <= 2_000 || v.omitted))
 })
 
-test('update_token answers with the token as list_tokens { id } shows it; a viewer cannot change tokens', async () => {
-  const made = await tool(admin, 'create_token', { label: 'Website', role: 'viewer' })
-  assert.equal(made.ok, true, JSON.stringify(made.data))
-  const up = await tool(admin, 'update_token', { id: made.data.token.id, rateLimit: 120 })
-  assert.equal(up.ok, true, JSON.stringify(up.data))
-  assert.equal(up.data.token.id, made.data.token.id)
-  assert.equal(up.data.token.rateLimit, 120)
-  assert.deepEqual(Object.keys(up.data).sort(), Object.keys((await tool(admin, 'list_tokens', { id: made.data.token.id })).data).sort())
-  const denied = await tool(viewer, 'update_token', { id: made.data.token.id, rateLimit: 1 })
-  assert.equal(denied.ok, false)
-  assert.equal(denied.data.code, 'forbidden')
+test('TES-856: tokens are changed by a person in the Studio; agents list them (list_tokens { id }) and the token tools do not exist', async () => {
+  const names = ((await rpc(admin, 'tools/list')).result.tools as { name: string }[]).map((t) => t.name)
+  assert.ok(names.includes('list_tokens'))
+  for (const gone of ['create_token', 'update_token', 'revoke_token']) {
+    assert.ok(!names.includes(gone), `${gone} is not listed`)
+    const r = await rpc(admin, 'tools/call', { name: gone, arguments: { label: 'Website', role: 'viewer' } })
+    assert.equal(r.error?.data?.code, 'unknown_tool', JSON.stringify(r))
+  }
+  // A person creates and changes the token.
+  const made = await h.call('POST', `/v1/projects/${pid}/tokens`, { body: { label: 'Website', role: 'viewer', currentPassword: 'owner-password-1' } })
+  assert.equal(made.status, 201, made.text)
+  const tid = made.json.token.id
+  const up = await h.call('PATCH', `/v1/projects/${pid}/tokens/${tid}`, { body: { rateLimit: 120, currentPassword: 'owner-password-1' } })
+  assert.equal(up.status, 200, up.text)
+  const listed = await tool(admin, 'list_tokens', { id: tid })
+  assert.equal(listed.ok, true, JSON.stringify(listed.data))
+  assert.equal(listed.data.token.id, tid)
+  assert.equal(listed.data.token.rateLimit, 120)
+  // The agent's change of the route is refused with the Studio address; a viewer's is refused too.
+  for (const who of [admin, viewer]) {
+    const denied = await h.call('PATCH', `/v1/projects/${pid}/tokens/${tid}`, { token: who, body: { rateLimit: 1 } })
+    assert.equal(denied.status, 403, denied.text)
+    assert.equal(denied.json.error.code, 'studio_only')
+    assert.match(denied.json.error.details.url, /\/settings\/api\/tokens$/)
+  }
+  assert.equal((await tool(admin, 'list_tokens', { id: tid })).data.token.rateLimit, 120, 'unchanged')
 })
 
 test('one activity tool per log: project, organization and instance by scope; each credential reaches only its own', async () => {
@@ -220,7 +235,7 @@ test('a default hint on every not_found, and confirm: true is accepted by a tool
   assert.equal(frozen.ok, true, JSON.stringify(frozen.data))
 })
 
-test('FAM-8: update_dataset creates and changes a dataset; CON-4: delete_dataset runs only with confirm, a dry run only when asked', async () => {
+test('FAM-8: update_dataset creates and changes a dataset; deleting one is a person\'s, in the Studio (delete_dataset does not exist)', async () => {
   const dry = await tool(admin, 'update_dataset', { create: 'staging2', visibility: 'private', dryRun: true })
   assert.deepEqual([dry.data.dryRun, dry.data.create, dry.data.visibility], [true, 'staging2', 'private'])
   assert.equal(h.app.admin.dataset(pid, 'staging2'), undefined)
@@ -232,29 +247,42 @@ test('FAM-8: update_dataset creates and changes a dataset; CON-4: delete_dataset
   assert.equal((await tool(admin, 'update_dataset', { dataset: 'staging2', frozen: false })).ok, true)
   assert.equal((await tool(viewer, 'update_dataset', { dataset: 'staging2', frozen: true })).data.code, 'forbidden')
   assert.equal((await tool(admin, 'update_dataset', { dataset: 'staging2' })).data.code, 'invalid_arguments')
-  assert.equal((await tool(admin, 'delete_dataset', { dataset: 'staging2' })).data.code, 'confirmation_required', 'no silent dry run')
-  const wouldDelete = await tool(admin, 'delete_dataset', { dataset: 'staging2', dryRun: true })
-  assert.ok(wouldDelete.data.wouldDelete, JSON.stringify(wouldDelete.data))
-  assert.equal((await tool(admin, 'delete_dataset', { dataset: 'staging2', confirm: true })).ok, true)
+  assert.equal((await tool(admin, 'delete_dataset', { dataset: 'staging2', confirm: true })).data.code, 'unknown_tool')
+  const agentDelete = await h.call('DELETE', `/v1/projects/${pid}/datasets/staging2?confirm=staging2`, { token: admin })
+  assert.equal(agentDelete.status, 403, agentDelete.text)
+  assert.equal(agentDelete.json.error.code, 'studio_only')
+  assert.match(agentDelete.json.error.details.url, /\/settings\/data\/datasets$/)
+  assert.ok(h.app.admin.dataset(pid, 'staging2'), 'the dataset is still there')
+  // A person deletes it: a dry run first, then with the confirmation.
+  const wouldDelete = await h.call('DELETE', `/v1/projects/${pid}/datasets/staging2?dryRun=true`)
+  assert.ok(wouldDelete.json.wouldDelete, wouldDelete.text)
+  assert.equal((await h.call('DELETE', `/v1/projects/${pid}/datasets/staging2`)).status, 400, 'no delete without ?confirm')
+  assert.equal((await h.call('DELETE', `/v1/projects/${pid}/datasets/staging2?confirm=staging2`)).status, 200)
   assert.equal(h.app.admin.dataset(pid, 'staging2'), undefined)
   assert.equal((await tool(admin, 'set_dataset_frozen', { frozen: true })).unknown, true, 'set_dataset_frozen is gone')
 })
 
-test('FAM-9: one set of member and role tools for the project and its organization', async () => {
-  const made = await tool(admin, 'upsert_role', { name: 'Proofreader', permissions: ['content:read', 'content:write'] })
-  assert.equal(made.ok, true, JSON.stringify(made.data))
-  const roleId = made.data.role?.id ?? made.data.id
+test('FAM-9: one set of member and role reads for the project and its organization; members and roles change in the Studio', async () => {
+  // A person makes the role; agents read it (list_roles) and cannot change it (the tools do not exist, the routes say studio_only).
+  const made = await h.call('POST', `/v1/projects/${pid}/roles`, { body: { name: 'Proofreader', permissions: ['content:read', 'content:write'] } })
+  assert.equal(made.status, 201, made.text)
+  const roleId = made.json.role.id
   assert.ok((await tool(admin, 'list_roles')).data.roles.some((r: any) => r.id === roleId))
-  assert.equal((await tool(admin, 'delete_role', { id: roleId })).data.code, 'confirmation_required')
-  assert.equal((await tool(admin, 'delete_role', { id: roleId, confirm: true })).ok, true)
-  assert.equal((await tool(viewer, 'upsert_role', { name: 'Nope', permissions: ['content:read'] })).data.code, 'forbidden')
+  for (const who of [admin, viewer]) {
+    const r = await h.call('POST', `/v1/projects/${pid}/roles`, { token: who, body: { name: 'Nope', permissions: ['content:read'] } })
+    assert.equal(r.status, 403, r.text)
+    assert.equal(r.json.error.code, 'studio_only')
+  }
+  const del = await h.call('DELETE', `/v1/projects/${pid}/roles/${roleId}`, { token: admin })
+  assert.equal(del.json.error?.code, 'studio_only', del.text)
+  assert.equal((await h.call('DELETE', `/v1/projects/${pid}/roles/${roleId}`)).status, 200, 'a person deletes it')
+  assert.ok(!(await tool(admin, 'list_roles')).data.roles.some((r: any) => r.id === roleId))
   const orgMembers = await tool(orgAdmin, 'list_members', { scope: 'organization' })
   assert.equal(orgMembers.ok, true, JSON.stringify(orgMembers.data))
   assert.ok(Array.isArray(orgMembers.data.members))
   assert.equal((await tool(admin, 'list_members', { scope: 'organization' })).data.code, 'forbidden', 'a project token reaches no organization')
-  assert.equal((await tool(orgAdmin, 'update_members', { scope: 'organization', userIds: ['usr_x'], role: 'editor' })).data.code, 'invalid_arguments', 'projectIds needed')
-  assert.equal((await tool(admin, 'invite_members', { emails: ['x@example.com'], projectIds: 'all', dryRun: true })).data.code, 'invalid_arguments', 'projectIds go with the organization')
-  for (const gone of ['invite_organization_member', 'update_organization_members', 'list_org_roles', 'upsert_org_role', 'delete_org_role']) assert.equal((await tool(orgAdmin, gone)).unknown, true, gone)
+  for (const gone of ['upsert_role', 'delete_role', 'update_members', 'invite_members', 'set_user_role']) assert.equal((await tool(admin, gone)).data.code, 'unknown_tool', gone)
+  for (const gone of ['invite_organization_member', 'update_organization_members', 'list_org_roles', 'upsert_org_role', 'delete_org_role', 'update_members', 'upsert_role']) assert.equal((await tool(orgAdmin, gone)).data.code, 'unknown_tool', gone)
 })
 
 test('TOOL-3, DUP-6: describe_api lists groups, filters routes and describes one route; the guide is llms.txt', async () => {
@@ -271,14 +299,31 @@ test('TOOL-3, DUP-6: describe_api lists groups, filters routes and describes one
   assert.equal((await tool(admin, 'describe_api', { routes: true })).data.code, 'invalid_arguments', 'routes: true is gone')
 })
 
-test('TOOL-4: the cors settings section adds, replaces and previews origins; a viewer cannot', async () => {
+test('TOOL-4: the cors settings section adds, replaces and previews origins (approval tier: held until a person approves); a viewer cannot', async () => {
+  const origins = async () => (await tool(admin, 'get_settings', { section: 'cors' })).data.origins.map((o: any) => o.origin).sort()
+  /** TES-856: CORS is approval tier: the call waits in Tasks, the owner approves it, then it runs. */
+  const approved = async (args: Record<string, unknown>) => {
+    const held = await tool(admin, 'update_settings', args)
+    assert.equal(held.data.status, 'approval_required', JSON.stringify(held.data))
+    const yes = await h.call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: [`call:${held.data.approval.id}`], decision: 'approve' } })
+    assert.equal(yes.status, 200, yes.text)
+    assert.equal(yes.json.results?.[0]?.ok ?? true, true, yes.text)
+    return yes.json
+  }
   const dry = await tool(admin, 'update_settings', { section: 'cors', value: { origins: [{ origin: 'https://www.example.com' }] }, dryRun: true })
-  assert.deepEqual(dry.data.add, [{ origin: 'https://www.example.com', allowCredentials: false }])
-  await tool(admin, 'update_settings', { section: 'cors', value: { origins: [{ origin: 'https://www.example.com' }, { origin: 'https://preview.example.com', allowCredentials: true }] } })
-  assert.deepEqual((await tool(admin, 'get_settings', { section: 'cors' })).data.origins.map((o: any) => o.origin).sort(), ['https://preview.example.com', 'https://www.example.com'])
-  const repl = await tool(admin, 'update_settings', { section: 'cors', value: { origins: [{ origin: 'https://www.example.com' }] }, mode: 'replace' })
-  assert.deepEqual(repl.data.origins, [{ origin: 'https://www.example.com', allowCredentials: false }])
+  assert.deepEqual(dry.data.add, [{ origin: 'https://www.example.com', allowCredentials: false }], 'a dry run answers at once')
+  const both = { section: 'cors', value: { origins: [{ origin: 'https://www.example.com' }, { origin: 'https://preview.example.com', allowCredentials: true }] } }
+  const held = await tool(admin, 'update_settings', both)
+  assert.equal(held.data.status, 'approval_required', JSON.stringify(held.data))
+  assert.deepEqual(await origins(), [], 'nothing changes before a person approves')
+  assert.equal((await h.call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: [`call:${held.data.approval.id}`], decision: 'approve' } })).status, 200)
+  assert.deepEqual(await origins(), ['https://preview.example.com', 'https://www.example.com'])
+  await approved({ section: 'cors', value: { origins: [{ origin: 'https://www.example.com' }] }, mode: 'replace' })
+  assert.deepEqual((await tool(admin, 'get_settings', { section: 'cors' })).data.origins.map((o: any) => ({ origin: o.origin, allowCredentials: o.allowCredentials })), [{ origin: 'https://www.example.com', allowCredentials: false }])
   assert.equal((await tool(viewer, 'get_settings', { section: 'cors' })).data.code, 'forbidden')
+  const denied = await tool(viewer, 'update_settings', { section: 'cors', value: { origins: [{ origin: 'https://evil.example' }] } })
+  assert.equal(denied.ok, false, 'a viewer\'s call is refused, not held')
+  assert.equal(denied.data.code, 'forbidden', JSON.stringify(denied.data))
 })
 
 test('TOOL-2: call_api reaches the project\'s saved views, dashboards and plugin routes, never another project\'s', async () => {

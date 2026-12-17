@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # Permissions reference
@@ -20,6 +20,7 @@ Separe turns the principal into a set of permission strings for the project, opt
 - [Built-in roles](#built-in-roles)
 - [API tokens](#api-tokens)
 - [Agent credentials and policies](#agent-credentials-and-policies)
+- [Agent boundaries](#agent-boundaries)
 - [Organizations](#organizations)
 - [Anonymous access](#anonymous-access)
 - [What each operation needs](#what-each-operation-needs)
@@ -74,7 +75,7 @@ Separe turns the principal into a set of permission strings for the project, opt
   - Dataset-scoped credentials see only their datasets, private datasets only their readers, and type-scoped roles only their types' content events.
   - Owners and admins have it. Grant it to others with a custom role or a token.
   - Changing the activity settings needs `admin`.
-- **`files:manage`**: [Other files](../guides/images-and-media/other-files-and-privacy.md#other-files), the files outside the media library: comment attachments, form uploads, files of private documents and plugin sources. List, preview and download them (also as a ZIP), delete them by each source's rule, copy them to the library (with `assets:write`), and the orphans report and its cleanup. Also the MCP tools `list_other_files`, `delete_other_files`, `copy_file_to_library` and `clean_up_orphaned_files`, and the storage by source of the project.
+- **`files:manage`**: [Other files](../guides/images-and-media/other-files-and-privacy.md#other-files), the files outside the media library: comment attachments, form uploads, files of private documents and plugin sources. List, preview and download them (also as a ZIP), delete them by each source's rule, copy them to the library (with `assets:write`), and the orphans report and its cleanup. Also the MCP tools `list_other_files`, `copy_file_to_library` and `clean_up_orphaned_files` (deleting is Studio only for agents), and the storage by source of the project.
   - Owners and admins have it. Grant it to others with a custom role (project or organization) or a token.
   - Each file still follows the documents that use it: a credential sees a comment attachment only when it may read the comment's document, and a form upload only with the grant for the form's private type.
   - Dataset-scoped credentials see the files of their datasets. The orphans report covers the whole project, so it needs the permission in every dataset.
@@ -134,7 +135,7 @@ Automation approval tasks need no `automations:*` permission. An assignee, an ow
 - Only an `owner` can grant the `owner` role, change an owner's role or remove an owner.
 - A project must keep at least one owner.
 - The same rules hold for bulk changes (`PATCH …/members`, `409 last_owner`), which are all-or-nothing per project ([Bulk changes](../guides/access-control/members.md#bulk-changes)).
-- Deleting a project needs `admin` (owners, admins, administrators of its organization and instance admins), a person signed in (agents and tokens get `403 human_required`) and `?confirm=<projectId>`.
+- Deleting a project needs `admin` (owners, admins, administrators of its organization and instance admins), a person signed in (agents and tokens get `403 studio_only`) and `?confirm=<projectId>`.
 
 ### Custom roles
 
@@ -202,9 +203,8 @@ In the Studio, **Settings › API › Tokens › New token** asks for the role f
 
 Change `rateLimit`, `types` and the agent policy in one of these places:
 
-- `PATCH /v1/projects/:projectId/tokens/:id`;
-- MCP `update_token`;
-- **Settings › API › Connections › Agent permissions** in the Studio.
+- **Settings › API › Connections › Agent permissions** in the Studio;
+- `PATCH /v1/projects/:projectId/tokens/:id`, in a Studio session (agents get `403 studio_only`, [Agent boundaries](#agent-boundaries)).
 
 `GET /v1/projects/:projectId/tokens` lists each token with its role, effective rate limit, a policy summary and the OAuth app that holds it.
 
@@ -296,10 +296,104 @@ Groups, presets and the rules are in [MCP tools: agent policies](mcp-tools/polic
 ### Rules that keep agents from escalating
 
 - A credential cannot change its own policy, limits or type scope (`403 self_modification`).
-- Tokens an agent creates are bounded by the agent's permissions, datasets and types. They keep the agent's approvals: whatever waits for the agent also waits for the token.
+- Agents never create, change or revoke tokens: tokens are Studio only ([Agent boundaries](#agent-boundaries)).
 - Every token records its creator (`origin`). `GET /v1/projects/:pid/tokens/:id` and `list_tokens { id }` show a token's role, origin and approvals.
 - These are for people only: personal agent tokens, organization tokens, OAuth consent, approving and rejecting agents' tool calls, owner grants, instance-admin promotion, suspending and deleting organizations, and deleting projects or users.
 - OAuth grants can include `admin` only when the person ticks it on the consent screen. Such a grant holds changes to members, tokens, the organization and the instance for approval (reads run) only when the person also ticks **Ask me before admin changes** (off by default): without it, the agent does what the person's role allows, like any other credential.
+
+## Agent boundaries
+
+Some changes are too sensitive for any agent, whatever its role or policy. Every write route of the HTTP API and every MCP tool belongs to one of three tiers:
+
+- **Agent**: runs by the caller's role and agent policy. Most of Separe is here: content, schema, data, settings, automations, email, media and collaboration.
+- **Approval**: always waits for a person, even when the agent policy is empty. The call becomes a request in [Tasks](../guides/ai-agents.md#tasks) (or in the organization's or the server's **Approvals**) and runs as the agent once a person approves it. A dry run of a tool runs at once. So does a dry run of a route that declares one (`describe_api` marks them): `call_api` with `dryRun: true`, or over HTTP `?dryRun=true` in the query and `dryRun: true` in the JSON body. A credential without the permission the call needs is refused at once and nothing waits.
+- **Studio**: agents cannot do it. A person signed in to the Studio makes the change. The MCP write tools of these areas do not exist.
+
+An **agent** is every caller that is not a person signed in to the Studio:
+
+- MCP connections (OAuth and personal agent tokens);
+- API tokens of a project, an organization or the server, over MCP or the HTTP API;
+- the project's AI agents and the AI assistant;
+- `call_api`, which is judged by the route it calls.
+
+The server CLI on the machine (`separe-server`) is the operator and keeps its commands. A person in the Studio keeps every capability.
+
+### What agents hear
+
+A Studio-only change answers `403 studio_only`. `details.url` is the Studio screen where a person makes the change, and `details.area` names the area:
+
+```json
+{ "error": { "code": "studio_only", "message": "API tokens and connections: agents cannot change this; a person makes this change in the Studio",
+  "details": { "area": "tokens", "url": "https://cms.example.com/admin/p/abc123/production/settings/api/tokens" },
+  "hint": "Tell the user what you wanted to change and why, and give them the link: …" } }
+```
+
+An approval-tier call over MCP answers `status: "approval_required"` with the request, as any held call does. The same call over the HTTP API with a token answers `202` with that body: it is held as `call_api` of the token. A call that cannot be held answers `403 approval_required` with the Studio address.
+
+### Studio only
+
+**Brand and identity**
+
+- Brand images, the brand name, and the names of organizations and projects.
+- The look of emails (branding).
+
+**Secrets and connections**
+
+- AI providers and their keys.
+- The email transport and its credentials, the sender and the domain, for projects, organizations and the server.
+- Chat channels (chat connections) and notification channels.
+- Backup targets of projects and of the server.
+- The social embeds token and secret plugin settings.
+
+**Access**
+
+- API tokens of every kind: create, change and revoke. Agent connections of people and organizations.
+- Members, invitations, roles and custom roles, for projects, organizations and the server.
+- Approval rules, sign-in methods, sessions settings and two-factor policies.
+- Project transfers between organizations, and the settings of an organization (name, slug, agent access).
+
+**AI agent governance**
+
+- Creating, changing and deleting AI agents, their tools, autonomy and budgets, agent templates and recipes.
+- AI instructions, personas, standing goals and eval cases. Accepting proposed instructions.
+- AI settings that decide who may use AI, the models and the budget; the trace export.
+- Resuming paused AI agents. Pausing them is open to agents.
+
+**Irreversible operations**
+
+- Deleting a dataset, a project or an organization.
+- Restoring and deleting snapshots, and pruning snapshots and revisions.
+- Deleting permanently from the Trash, deleting other files and orphaned files, erasing analytics data.
+- Restoring, deleting and downloading server backups; updating the server.
+
+**Security and personal data** (agents cannot read these either)
+
+- The firewall of projects and of the server: its settings, tests, bans and curated lists.
+- Security traffic, blocking and unblocking clients.
+- Sign-in attempts, users' sign-ins and sessions.
+- Other people's AI preferences.
+
+A website's firewall helper keeps its two token routes (`GET …/firewall/snapshot` and `POST …/firewall/report`).
+
+### Always approval
+
+- Turning modules and plugins on and off, for projects, organizations and the server.
+- Installing and uninstalling plugins; plugin settings without secrets (the bundled plugins' `og_configure`, `og_install_font`, `seo_configure` and `geo_llms_txt_update` too).
+- Webhooks and CORS origins.
+- `promote_dataset`, `import_project_settings` (`PUT …/settings-file`) and copying a project to another server.
+
+### Agent
+
+Everything else runs by role and policy. Among it:
+
+- Content: drafts, publishing, unpublishing, the Trash (moving and restoring), bulk actions.
+- The schema completely, including `delete_type`, the schema owner and type locks.
+- Automations and email completely: building, dry runs, turning them on, runs, hook keys, test sends and resends, suppressions.
+- Project settings: websites, languages, URLs, routing, permalinks, Structure, dashboards.
+- Data: export, snapshots, creating and copying datasets, imports into drafts.
+- Media, translations, analytics (except the security areas), comments, discussions, notes, tasks and knowledge.
+
+`update_settings` takes the tier of its section: `brand`, the project's name, AI providers and governance, email credentials, personas, two-factor, sessions and sign-in are Studio only; `modules`, `plugins` and `cors` wait for approval; websites, languages, routing and the rest are agent work.
 
 ## Organizations
 
@@ -350,7 +444,7 @@ Organizations are private from each other: developers and members see only the p
 | `administrator` | the token role `admin` |
 | `developer` | the token role `developer` (everything except `admin`) |
 
-- An `administrator` token may do on organization routes what an administrator may do, except creating and revoking organization tokens (`403 human_required`).
+- An `administrator` token may do on organization routes what an administrator may do, except the Studio-only changes: tokens, members, roles, invitations and the organization's settings (`403 studio_only`, [Agent boundaries](#agent-boundaries)).
 - A `developer` token may read the organization and its usage, and create projects.
 - On project routes, an organization token acts as a project token of that role (`credential: "organization"`).
 - In another organization's projects it has no permissions. Another organization's routes answer `404 organization_not_found`.
@@ -362,7 +456,7 @@ Organizations are private from each other: developers and members see only the p
 
 - **Scope `read`**: in every project of its reach, a read token: `content:read`, every dataset, the types its `types.read` names (default `["*"]`: every type, no private content). It holds no role, so a project's AI roles never give it `ai:use` (`credential: "instance"`).
 - **Scope `ops`**: no project permission. At instance level it holds `instance:ops`: the read-only operations routes (health, metrics, analytics summaries, database statistics, backup status, updates). It sees no personal data there: no people in analytics summaries, no actor names in the backup history.
-- **Created by people only.** Agents get `403 human_required`. Revoked and expired tokens are deleted 90 days later.
+- **Created by people only.** Agents get `403 studio_only`. Revoked and expired tokens are deleted 90 days later.
 - Instance admin routes answer `403 forbidden` with `details.required: "instance:admin"`.
 - Organization routes answer `404 organization_not_found`. It carries no agent policy.
 
@@ -489,7 +583,7 @@ Changing release versions also needs the document type in the type scope.
 
 - **Ask for or use a sign-in link**: anyone, in a browser (no token, agent credential or MCP: `403 people_only`)
 - **Read the sign-in methods (`GET /v1/instance/sign-in-methods`, `get_settings` section `signin`)**: instance admin, or their agent
-- **Change them (`PATCH`, `update_settings` section `signin`)**: instance admin, or their agent with write access (a read-only credential is refused), under the lock-out guard
+- **Change them (`PATCH`)**: instance admin, in the Studio (agents: `403 studio_only`), under the lock-out guard
 - **Turn password sign-in off**: the above, plus the checks: magic link on, a delivering transport, a delivered test email, and a verified address of the person acting
 - **Turn password sign-in back on without the Studio**: a shell on the server: `separe-server instance on password`
 

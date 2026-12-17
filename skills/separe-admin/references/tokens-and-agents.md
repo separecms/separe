@@ -20,10 +20,13 @@ A custom `permissions` list instead of a role is for special tokens only, for ex
 
 ## Create, change, revoke
 
-1. `create_token` with `label`, `role`, optional `datasets`, `types: { read, write }` (the type scope; `read` defaults to `["*"]`, every type without private content; name the [private types](../../../docs/guides/access-control/private-content.md#private-types) it may read, such as form submissions or an internal handbook, and types whose [private documents](../../../docs/guides/access-control/private-content.md#private-documents) it may read; none by default, never for a website's token), `rateLimit` and `policy`. A token never exceeds your own rights, and it keeps your own approvals. A token with `admin` (role `admin`) is for people: `403 human_required`. Ask a person to create it under Settings › API, or use a narrower role.
-2. The secret is returned **once**: hand it to the user for the place it belongs (an env var such as `SEPARE_READ_TOKEN`, a CI secret). Never put it into documents, settings, commits or logs, and never repeat it later.
-3. `update_token` changes the limits, types, policy and linked agent (`agentId`) of **another** token (never the one you use). A token linked to a custom agent acts as it: the agent's role, tools (also through `call_tool`), approvals and kill switches apply, and its `call_api` writes only routes in the policy groups of the agent's toolsets (`403 route_not_in_toolsets` names the toolset to add) ([Tokens that act as an agent](../../../docs/guides/custom-agents.md#tokens-that-act-as-an-agent)).
-4. `revoke_token` with `confirm: true` cuts a token off at once. Confirm which one with the user (label, role, origin).
+API tokens of every kind are [Studio only](../../../docs/reference/permissions.md#agent-boundaries): agents never create, change or revoke one. `list_tokens` reads them. When the user needs a token:
+
+1. Tell them the shape to pick: `label`, `role`, `datasets`, `types: { read, write }` (the type scope; `read` defaults to `["*"]`, every type without private content; name the [private types](../../../docs/guides/access-control/private-content.md#private-types) it may read, such as form submissions or an internal handbook, and types whose [private documents](../../../docs/guides/access-control/private-content.md#private-documents) it may read; none by default, never for a website's token), the rate limit and the policy.
+2. Give them the Studio link: Settings › API › Tokens (`details.url` of a `403 studio_only` answer, from `call_api` `POST /v1/projects/<project>/tokens`).
+3. The person copies the secret into the place it belongs (an env var such as `SEPARE_READ_TOKEN`, a CI secret). Never ask for it in chat.
+
+Changing a token's limits, types, policy or linked custom agent, and revoking it, are the same: the person does it in Settings › API. A token linked to a custom agent acts as it: the agent's role, tools (also through `call_tool`), approvals and kill switches apply, and its `call_api` writes only routes in the policy groups of the agent's toolsets (`403 route_not_in_toolsets` names the toolset to add) ([Tokens that act as an agent](../../../docs/guides/custom-agents.md#tokens-that-act-as-an-agent)).
 
 ## Agent policies
 
@@ -35,7 +38,11 @@ A policy only lists the tools that wait for a person: `{ "requireApproval": ["co
 
 `approval_required` (or `status: "approval_required"`) means the call was queued for a person (Studio: Tasks › Requests). It did not run. Do not retry and do not look for another route to the same result. Follow it with `list_tasks` (`kind: ["tool_call"]`); withdraw your own request with `decide_task` and `decision: "cancel"`. Approving requests is for people. Guide: [Approvals](../../../docs/guides/ai-agents.md#approvals).
 
-A held call outside projects (`create_project`, organization members and settings, `create_organization`, server users, modules, firewall, backups) answers with `approval.scope` `organization` or `instance` and an `approval.url`. It waits in **Organization settings › Approvals** (the organization's administrators decide) or **Server admin › Approvals** (instance admins), and they get an email. Tell the user where (`message` names the page). Follow it with `list_approvals { id }` (the result is there once approved; `failed` has `result.error`); withdraw it with `decide_approval { id, decision: "cancel" }`. `approve` and `reject` answer `403 human_required`. `400 approval_unavailable` means nobody could decide it (no active administrator and no instance admin): tell the user, do not retry. `400 organization_required`: pass `organizationId`. Guide: [Approvals outside projects](../../../docs/guides/approvals.md#approvals-outside-projects).
+Some calls always wait for a person, whatever your policy ([Always approval](../../../docs/reference/permissions.md#always-approval)): turning modules and plugins on or off, installing plugins, plugin settings without secrets (`update_plugin_settings`, `og_configure`, `og_install_font`, `seo_configure`, `geo_llms_txt_update`), webhooks and CORS origins (`update_settings { section: "cors" }`), `promote_dataset`, `import_project_settings` and copying a project to another server. A dry run runs at once; the real call waits in Tasks. Over the HTTP API, a token's call of such a route answers `202` with the held request.
+
+A Studio-only change answers `403 studio_only`. It did not run, and no role, policy or approval lets an agent through. Tell the user what you wanted to change and why, and give them `details.url`, the Studio screen.
+
+A held call outside projects (`create_project`, `create_organization`, modules, plugins, backups) answers with `approval.scope` `organization` or `instance` and an `approval.url`. It waits in **Organization settings › Approvals** (the organization's administrators decide) or **Server admin › Approvals** (instance admins), and they get an email. Tell the user where (`message` names the page). Follow it with `list_approvals { id }` (the result is there once approved; `failed` has `result.error`); withdraw it with `decide_approval { id, decision: "cancel" }`. `approve` and `reject` answer `403 human_required`. `400 approval_unavailable` means nobody could decide it (no active administrator and no instance admin): tell the user, do not retry. `400 organization_required`: pass `organizationId`. Guide: [Approvals outside projects](../../../docs/guides/approvals.md#approvals-outside-projects).
 
 ## People-only credentials
 
@@ -48,7 +55,7 @@ Personal agent tokens, organization tokens, OAuth consent and owner grants are c
 
 ## Instance tokens
 
-An [instance token](../../../docs/guides/access-control/tokens.md#instance-tokens) (`tsi_…`) is a service credential for the whole server, without a person. Only the instance admin manages them, and only a person creates them: Server admin › Security › Tokens, or `separe-server tokens create --instance` on the server. With an instance-scope agent credential you may `list_tokens` and `revoke_token` with `scope: "instance"`; `create_token` with `scope: "instance"` answers `403 human_required`.
+An [instance token](../../../docs/guides/access-control/tokens.md#instance-tokens) (`tsi_…`) is a service credential for the whole server, without a person. Only the instance admin manages them, in the Studio: Server admin › Security › Tokens, or `separe-server tokens create --instance` on the server. An instance-scope agent credential lists them with `list_tokens { scope: "instance" }`; creating and revoking them is Studio only.
 
 - **Scope `read`**: reads the content of every project in reach, drafts included; private content only of the types named in `types.read`. For a search indexer or a report across every site.
 - **Scope `ops`**: health checks, metrics, analytics summaries, database statistics (no rows), backup status and updates; no content. For monitoring.

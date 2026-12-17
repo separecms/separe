@@ -1,8 +1,8 @@
 // TES-767: the one Block dialog (Sign-ins, Live traffic, the client sheet and Analytics › Requests). An address or its
 // network, the server or one project, 1 hour, 24 hours, 7 days or for good, a reason, and before anything changes a
 // preview from a dry run: what the target did in the last 24 hours, and whether the scope's firewall would stop it at
-// all (off or monitor mode: turn it on with the block, or only record). POST /v1/instance/firewall/block; agents use
-// block_client.
+// all (off or monitor mode: turn it on with the block, or only record). POST /v1/instance/firewall/block. Studio only
+// (TES-856: agents cannot block or unblock).
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, Loader2, TriangleAlert } from 'lucide-react'

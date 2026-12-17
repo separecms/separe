@@ -14,11 +14,11 @@
  */
 export const TOOL_VERBS = [
   'get', 'list', 'create', 'update', 'set', 'upsert', 'delete',
-  'add', 'apply', 'ask', 'block', 'call', 'cancel', 'check', 'clean', 'copy', 'decide', 'decode', 'describe', 'discard', 'draft', 'edit', // TES-770: draft (text for a person to review, nothing stored)
-  'export', 'geocode', 'import', 'invite', 'merge', 'move', 'preview', 'promote', 'propose',
-  'prune', 'purge', 'query', 'react', 'read', 'refresh', 'register', 'rename', 'replace', 'replay', 'reply', 'reschedule', // TES-772: replay (run an AI run again as a new one)
+  'add', 'apply', 'ask', 'call', 'cancel', 'check', 'clean', 'copy', 'decide', 'decode', 'describe', 'discard', 'draft', 'edit', // TES-770: draft (text for a person to review, nothing stored)
+  'export', 'geocode', 'import', 'merge', 'move', 'preview', 'promote', 'propose',
+  'query', 'react', 'read', 'refresh', 'register', 'rename', 'replace', 'replay', 'reply', 'reschedule', // TES-772: replay (run an AI run again as a new one)
   'resolve', 'restore', 'retry', 'review', 'revert', 'revoke', 'rotate', 'run', 'schedule', 'search', 'send', 'share', 'start', 'submit', 'sync', // TES-556: share (a document with chosen people)
-  'test', 'transcribe', 'unblock', 'unshare', 'unsync', 'upload', 'validate', 'verify', 'wait', 'write', // TES-817: apply (a template onto the dashboard: replace or append); TES-586: write_note (the owner's name); TES-815: ask (ask_assistant: one chat turn, a question with an answer)
+  'test', 'transcribe', 'unshare', 'unsync', 'upload', 'validate', 'verify', 'wait', 'write', // TES-817: apply (a template onto the dashboard: replace or append); TES-586: write_note (the owner's name); TES-815: ask (ask_assistant: one chat turn, a question with an answer)
 ] as const
 
 /** Verbs that say the same as a listed one: the name to use instead. */

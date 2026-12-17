@@ -377,7 +377,7 @@ test('suspended organization: settings are read-only and nothing is sent through
   }
 })
 
-test('call_api: the organization email route needs confirm for PUT and DELETE, supports dryRun', async () => {
+test('call_api: the organization email route needs confirm for PUT and DELETE; agents read it, and its changes are Studio only', async () => {
   const put = parseCall({ method: 'PATCH', path: `/v1/organizations/${acme}/email` })
   assert.equal(put.organizationId, acme)
   assert.equal(needsConfirm(put), true)
@@ -388,20 +388,21 @@ test('call_api: the organization email route needs confirm for PUT and DELETE, s
   const r = await tool(adminToken, 'call_api', { project: proj, method: 'GET', path: E })
   assert.equal(r.ok, true, JSON.stringify(r.raw).slice(0, 400))
   assert.equal(r.data.source, 'stored')
-  const unconfirmed = await tool(adminToken, 'call_api', { project: proj, method: 'PATCH', path: E, body: { fromName: 'Agent' } })
-  assert.equal(unconfirmed.ok, false)
-  assert.match(JSON.stringify(unconfirmed.raw), /confirmation_required/)
-  await allowPrivate(async () => {
-    const dry = await tool(adminToken, 'call_api', { project: proj, method: 'PATCH', path: E, body: { fromName: 'Agent' }, dryRun: true })
-    assert.equal(dry.ok, true, JSON.stringify(dry.raw).slice(0, 400))
-    assert.equal(dry.data.dryRun, true)
-  })
+  // A change of the transport or the sender is Studio only (TES-856): refused with the Studio address, the dry run too.
+  for (const more of [{}, { dryRun: true }, { confirm: true }]) {
+    const r = await tool(adminToken, 'call_api', { project: proj, method: 'PATCH', path: E, body: { fromName: 'Agent' }, ...more })
+    assert.equal(r.ok, false)
+    assert.equal(r.data.error.code, 'studio_only', JSON.stringify(r.raw).slice(0, 400))
+    assert.match(r.data.error.details.url, new RegExp(`/admin/organizations/${acme}/settings/email$`))
+  }
+  const removed = await tool(adminToken, 'call_api', { project: proj, method: 'DELETE', path: E, confirm: true })
+  assert.equal(removed.data.error?.code, 'studio_only', JSON.stringify(removed.raw).slice(0, 400))
   // A project token cannot reach organization routes.
   const denied = await tool(ptok, 'call_api', { method: 'GET', path: E })
   assert.equal(denied.ok, false)
 })
 
-test('MCP: get_settings and update_settings (confirm, dry run, verify, credentials out of the audit log)', async () => {
+test('MCP: get_settings reads the organization\'s email; update_settings refuses the transport (Studio only, credentials out of the audit log)', async () => {
   const listed = (await call('POST', '/mcp', { token: adminToken, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json.result.tools
   const upd = listed.find((t: any) => t.name === 'update_settings')
   assert.ok(listed.some((t: any) => t.name === 'get_settings'))
@@ -414,26 +415,32 @@ test('MCP: get_settings and update_settings (confirm, dry run, verify, credentia
   assert.equal(g.data.effective.level, 'organization')
   assert.ok(!JSON.stringify(g.data).includes(smtp.pass))
 
-  const noConfirm = await tool(adminToken, 'update_settings', { scope: 'organization', section: 'email', value: { fromName: 'Agent Agency' } })
-  assert.equal(noConfirm.ok, false)
-  assert.match(JSON.stringify(noConfirm.raw), /confirmation_required/)
-
+  // The transport, its credentials and the sender are a person's (TES-856): every change, the dry run too, is
+  // studio_only with the Studio address, and nothing is saved; people change them in the Studio (the tests above).
   await allowPrivate(async () => {
-    const dry = await tool(adminToken, 'update_settings', { scope: 'organization', section: 'email', value: { kind: 'smtp', smtp: { host: '127.0.0.1', port: PORT, security: 'none', username: smtp.user }, password: smtp.pass, verify: true }, dryRun: true })
-    assert.equal(dry.ok, true, JSON.stringify(dry.raw).slice(0, 400))
-    assert.equal(dry.data.verify.ok, true)
-    const saved = await tool(adminToken, 'update_settings', { scope: 'organization', section: 'email', value: { fromName: 'Agent Agency', password: smtp.pass, verify: true }, confirm: true })
-    assert.equal(saved.ok, true, JSON.stringify(saved.raw).slice(0, 400))
-    assert.equal(saved.data.effective.from, 'Agent Agency <web@acme.test>')
+    for (const args of [
+      { value: { fromName: 'Agent Agency' } },
+      { value: { kind: 'smtp', smtp: { host: '127.0.0.1', port: PORT, security: 'none', username: smtp.user }, password: smtp.pass, verify: true }, dryRun: true },
+      { value: { fromName: 'Agent Agency', password: smtp.pass, verify: true }, confirm: true },
+    ]) {
+      const r = await tool(adminToken, 'update_settings', { scope: 'organization', section: 'email', ...args })
+      assert.equal(r.ok, false)
+      assert.equal(r.data.error.code, 'studio_only', JSON.stringify(r.raw).slice(0, 400))
+      assert.match(r.data.error.details.url, new RegExp(`/admin/organizations/${acme}/settings/email$`))
+    }
   })
+  const after = await tool(adminToken, 'get_settings', { scope: 'organization', section: 'email' })
+  assert.equal(after.data.effective.from, g.data.effective.from, 'nothing saved')
   const audit = JSON.stringify(app.admin.db.prepare("SELECT details FROM audit_log WHERE action = 'mcp.tool' AND details LIKE '%update_settings%'").all())
   assert.ok(audit.includes('redacted'), audit.slice(0, 300))
   assert.ok(!audit.includes(smtp.pass), 'the password is kept out of the audit log')
 
   // A developer organization token is refused; a project token does not get the tool's organization.
-  const devCall = await tool(devToken, 'update_settings', { scope: 'organization', section: 'email', value: { fromName: 'x' }, confirm: true })
+  const devCall = await tool(devToken, 'update_settings', { scope: 'organization', section: 'email', value: {}, confirm: true })
   assert.equal(devCall.ok, false)
   assert.match(JSON.stringify(devCall.raw), /organization:administrator/)
+  const devTransport = await tool(devToken, 'update_settings', { scope: 'organization', section: 'email', value: { fromName: 'x' }, confirm: true })
+  assert.equal(devTransport.data.error?.code, 'studio_only', JSON.stringify(devTransport.raw).slice(0, 400))
   const ptok = await h.token(['admin'], {}, proj)
   const pCall = await tool(ptok, 'get_settings', { scope: 'organization', section: 'email', organizationId: acme })
   assert.equal(pCall.ok, false)

@@ -348,7 +348,7 @@ test('the environment has no say: SEPARE_SESSION_* is ignored and every value ca
   }
 })
 
-test('MCP: get_settings and update_settings for an instance admin\'s agent token (confirm, dry run); refused for others', async () => {
+test('MCP: an instance admin\'s agent token reads the session limits; changing them is Studio only (TES-856); refused for others', async () => {
   const pat = (await owner.call('POST', '/v1/auth/agent-tokens', { label: 'ops agent', currentPassword: PW })).json.secret as string
   assert.ok(pat)
   const ed = new Client(); await ed.login(editorEmail, PW)
@@ -371,17 +371,18 @@ test('MCP: get_settings and update_settings for an instance admin\'s agent token
   const get = await tool(pat, 'get_settings', { scope: 'instance', section: 'sessions' })
   assert.ok(get.ok, JSON.stringify(get.data))
   assert.equal(get.data.settings.idleMinutes, 720)
-  const noConfirm = await tool(pat, 'update_settings', { scope: 'instance', section: 'sessions', value: { idleMinutes: 120 } })
-  assert.equal(noConfirm.ok, false)
-  assert.equal(noConfirm.data.code, 'confirmation_required')
-  const dry = await tool(pat, 'update_settings', { scope: 'instance', section: 'sessions', value: { idleMinutes: 120 }, dryRun: true })
-  assert.ok(dry.ok, JSON.stringify(dry.data))
-  assert.equal(dry.data.effective.idleMinutes, 120)
-  const done = await tool(pat, 'update_settings', { scope: 'instance', section: 'sessions', value: { idleMinutes: 120 }, confirm: true })
-  assert.ok(done.ok, JSON.stringify(done.data))
-  assert.equal(done.data.settings.idleMinutes, 120)
-  const back = await tool(pat, 'update_settings', { scope: 'instance', section: 'sessions', value: { idleMinutes: null }, confirm: true })
-  assert.equal(back.data.settings.idleMinutes, 720)
+  // The session limits are Studio only for agents: refused with the screen, with or without confirm or a dry run.
+  for (const extra of [{}, { dryRun: true }, { confirm: true }]) {
+    const r = await tool(pat, 'update_settings', { scope: 'instance', section: 'sessions', value: { idleMinutes: 120 }, ...extra })
+    assert.equal(r.ok, false, JSON.stringify(extra))
+    assert.equal(r.data.code, 'studio_only')
+    assert.match(r.data.details.url, /\/admin\/instance\/sign-in$/)
+  }
+  assert.equal((await owner.call('GET', '/v1/instance/sessions')).json.settings.idleMinutes, 720, 'nothing changed')
+  // A person changes them in the Studio.
+  assert.equal((await owner.call('PATCH', '/v1/instance/sessions', { idleMinutes: 120 })).status, 200)
+  assert.equal((await tool(pat, 'get_settings', { scope: 'instance', section: 'sessions' })).data.settings.idleMinutes, 120)
+  await owner.call('DELETE', '/v1/instance/sessions')
   // an editor's agent token: no instance tools
   const edGet = await tool(edPat, 'get_settings', { scope: 'instance', section: 'sessions' })
   assert.equal(edGet.ok, false)

@@ -4,10 +4,7 @@
 // are in the toolset "ai" (not the core set), and on the fixed floor for
 // agents' own runs: an agent never manages agents or starts, cancels or reverts runs without a person.
 import { ANN, registerToolProvider, type Tool, type ToolContext } from '../registry.ts'
-import { AUTONOMY_LEVELS } from '../../ai/autonomy.ts'
 import { RUN_SORTS, RUN_STATUSES, RUN_TRIGGERS } from '../../ai/runtime/store.ts'
-import { AGENT_ROLES, LIMIT_RANGES } from '../../ai/custom-agents.ts'
-import { BUDGET_PERIODS } from '../../ai/budget.ts'
 import { apiTool, enc, str, bool, strs, pagingProps, pagingQuery } from './_api.ts'
 import { CONVERSATION_SORTS } from '../../ai/assistant/store.ts' // TES-539
 import { assertCan } from '../../auth/permissions.ts'
@@ -19,23 +16,6 @@ const isConversation = (id: unknown) => typeof id === 'string' && id.startsWith(
 /** The assistant's conversations are an audit view: project admins only over MCP (the routes also let owners read their own). */
 const auditor = (tc: ToolContext) => { assertCan(tc.access, 'admin') }
 
-const agentFields = {
-  name: str('1 to 60 characters', { maxLength: 60 }), description: str('What the agent does, at most 500 characters', { maxLength: 500 }), enabled: bool('false turns it off (its runs stop before their next step)'),
-  slug: str('Custom agents, new only: 2 to 40 lowercase letters, digits and dashes (default from the name)'),
-  role: str('Custom agents: the role of its own credential (viewer reads; contributor drafts and uploads; editor also publishes). Never above your own access', { enum: [...AGENT_ROLES] }),
-  instructions: str('Custom agents: its job and how to do it (an always-on agent-level instruction, at most 8,000 characters)', { maxLength: 8000 }),
-  tools: { type: 'object', description: 'Custom agents: { toolsets: ["core", "<toolset>", "<plugin>"], allow?: [tool names], deny?: [tool names] } (get_project_context names the toolsets; an unknown one answers 422 unknown_toolset); its call_api reads every route and writes only in the policy groups of these tools', properties: { toolsets: strs('Toolsets'), allow: strs('Extra tools'), deny: strs('Tools it never gets') }, additionalProperties: false },
-  scope: { type: 'object', description: 'Custom agents: { datasets?: [names] (null = all), types?: { read?: [types or "*"], write?: [types] } }: its credential\'s scope', properties: { datasets: { type: ['array', 'null'], items: { type: 'string' } }, types: { type: 'object' } }, additionalProperties: false },
-  autonomy: str('Custom agents: suggest (proposals), approve (drafts; requireApproval waits in Tasks; the default) or auto (role editor only). The fixed floor always waits for a person', { enum: [...AUTONOMY_LEVELS] }),
-  requireApproval: strs('Custom agents: tools or policy groups that wait for a person (default ["content.publish", "admin", "media"])'),
-  budget: { type: ['object', 'null'], description: `Custom agents: its own budget inside the project's: { limitUsd, period: ${BUDGET_PERIODS.join(' | ')} } or null`, properties: { limitUsd: { type: 'number' }, period: { type: 'string', enum: [...BUDGET_PERIODS] } } },
-  limits: { type: 'object', description: `Custom agents: per-run limits, on by default (${Object.entries(LIMIT_RANGES).map(([k, [a, b]]) => `${k} ${a}–${b}`).join(', ')})` },
-  models: { type: ['array', 'null'], description: 'Custom agents, instance admins only: its own models ([{ provider, model }]); null = the project\'s', items: { type: 'object' } },
-  // TES-773
-  trust: { type: ['object', 'null'], description: 'Custom agents: how it acts per action: { "<tool or policy group>": "propose" | "notify" | "silent" } (propose: a proposal; notify: it acts and tells the starter; silent: it acts). The most specific entry wins; the fixed floor and requireApproval still hold first; null clears it', additionalProperties: { type: 'string', enum: ['propose', 'notify', 'silent'] } },
-  quietHours: { type: ['object', 'null'], description: 'Custom agents: { from: "HH:MM", to: "HH:MM", timezone } (from after to spans midnight): runs started by automations, schedules and standing goals in these hours wait until "to"; runs a person starts run at once. null: none', properties: { from: { type: 'string' }, to: { type: 'string' }, timezone: { type: 'string' } } },
-  dryRun: bool('Check and return the result without saving'),
-}
 
 registerToolProvider((tc: ToolContext): Tool[] => {
   const pid = tc.project.id
@@ -62,30 +42,6 @@ registerToolProvider((tc: ToolContext): Tool[] => {
         'agent (an id or slug): that one agent; a custom agent comes with its instructions, spend (spentUsd, reservedUsd, remainingUsd, resetsAt of its budget period) and toolList (offered, max, leftOut: tools its toolsets add beyond the cap), and activity (7 days of runs, successRate, costUsd, recent runs with report.line).',
       props: { agent: str('One agent (id or slug)'), templates: bool('Instead: the agent templates (admins), with params') },
       call: (a) => ({ method: 'GET', path: a.templates ? `/v1/projects/${pid}/ai/agent-templates` : a.agent ? `/v1/projects/${pid}/ai/agents/${enc(a.agent)}` : `/v1/projects/${pid}/ai/agents` }),
-    }),
-    apiTool(tc, {
-      name: 'upsert_ai_agent', toolset: 'ai', title: 'Create or change an AI agent', group: 'admin.agents', module: 'ai', perm: 'admin', ann: 'update',
-      description: 'Create a custom agent (the agents module; leave agent out and send name, role, instructions, tools …) or change one (agent: its id or slug). Built-in agents change name, description and enabled. ' +
-        'A custom agent acts with its own credential: its role (viewer, contributor, editor) and scope, which must stay within your own access (403 ai_agent_exceeds_owner); you become its owner when you set its role, scope or autonomy or turn it on, and it stops when you lose that access. ' +
-        'autonomy auto needs role editor (422 ai_autonomy_not_allowed). New agents start off, with autonomy approve, a budget of 5 USD a day and per-run limits. An agent\'s own credential cannot call this (403 self_modification). Always dryRun first. ' +
-        'enabled is the kill switch of one agent ({ agent, enabled: false }): the assistant off answers 403 ai_assistant_disabled in the Studio (instance admins keep it); the actions agent off makes AI actions and saved actions answer 403 ai_agent_disabled; ' +
-        'a custom agent off ends its queued and waiting runs now and stops a working run before its next step. Turning a custom agent on makes you its owner. Every custom agent at once: set_ai_agents_paused. ' +
-        'template (new; list_ai_agents { templates: true }) with params, slug, name, enabled: from a template.',
-      props: { agent: str('The agent to change (id or slug); leave out to create a custom agent'), template: str('Template id'), params: { type: 'object', description: 'Its params' }, ...agentFields },
-      call: (a) => {
-        const { agent, template, params, ...body } = a
-        if (template && !agent) {
-          const pick = Object.fromEntries(['slug', 'name', 'enabled', 'dryRun'].filter((k) => body[k] !== undefined).map((k) => [k, body[k]]))
-          return { method: 'POST', path: `/v1/projects/${pid}/ai/agents/from-template`, body: { template, ...(params ? { params } : {}), ...pick } }
-        }
-        return agent ? { method: 'PUT', path: `/v1/projects/${pid}/ai/agents/${enc(agent)}`, body } : { method: 'POST', path: `/v1/projects/${pid}/ai/agents`, body }
-      },
-    }),
-    apiTool(tc, {
-      name: 'delete_ai_agent', toolset: 'ai', title: 'Delete an AI agent', group: 'admin.agents', module: 'agents', perm: 'admin', ann: 'destructive', confirm: true,
-      description: 'Delete a custom agent: its credential and instructions go with it, its active runs are cancelled, its finished runs stay readable. Built-in agents are turned off instead (409 ai_agent_builtin). dryRun: true shows what would go.',
-      props: { agent: str('The agent id or slug'), dryRun: bool('Show what would be deleted') }, required: ['agent'],
-      call: (a) => ({ method: 'DELETE', path: `/v1/projects/${pid}/ai/agents/${enc(a.agent)}`, query: { dryRun: a.dryRun ? 'true' : undefined } }),
     }),
     scopedTool({
       name: 'set_ai_agents_paused', toolset: 'ai', title: 'Pause or resume AI agents', group: 'admin.agents', module: 'agents', perm: 'admin', ann: 'update',

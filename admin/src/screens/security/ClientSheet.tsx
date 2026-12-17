@@ -1,7 +1,7 @@
 // TES-767: the one client detail (Sign-ins, Live traffic): an address's network, host name, place and network owner
 // (RDAP, looked up only on click), its attempts in the last hour and day, the accounts it tried, the addresses that
 // tried the same account, its user agents, the bans and rules that cover it, and Block, Unblock and See all.
-// GET /v1/instance/security/clients/:ip; agents use list_traffic { client }.
+// GET /v1/instance/security/clients/:ip; Studio only (TES-856: agents cannot read it).
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'

@@ -166,15 +166,19 @@ test('update from template takes role, tools, autonomy, ask-first list, budget a
   assert.ok(acts.length >= 2, 'the updates are in the activity log')
 })
 
-test('the agent path (call_api); the module off hides templates', async () => {
+test('the agent path (call_api reads; copying is Studio only); the module off hides templates', async () => {
   const tok = await h.token(['admin'])
   const mcp = async (name: string, args: Record<string, unknown>) => (await call('POST', '/mcp?toolsets=core', { token: tok, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })).json.result
   assert.equal((await call('POST', T, { body: { ...TEMPLATE, slug: 'seo', name: 'SEO', instructionsLocked: false } })).status, 201)
   const listed = await mcp('call_api', { method: 'GET', path: `/v1/projects/${pid}/ai/agent-templates` })
   assert.ok(!listed.isError, JSON.stringify(listed))
   assert.match(JSON.stringify(listed), /"seo"/)
+  // TES-856: copying a template into an agent is Studio only, a dry run too; the refusal names the Studio screen.
   const copied = await mcp('call_api', { method: 'POST', path: `/v1/projects/${pid}/ai/agents/from-template`, body: { template: 'seo', dryRun: true } })
-  assert.ok(!copied.isError, JSON.stringify(copied))
+  assert.equal(copied.isError, true, JSON.stringify(copied))
+  assert.equal(copied.structuredContent.error.code, 'studio_only')
+  assert.match(copied.structuredContent.error.details.url, /\/settings\/ai\/agents$/)
+  assert.equal((await call('POST', `${A}/from-template`, { body: { template: 'seo', dryRun: true }, ...as(admin) })).status, 200, 'a person copies it')
   // The module off: templates and the copy route are refused.
   app.admin.updateProject(pid, { settings: { modules: { agents: false } } } as never)
   assert.equal((await call('GET', `/v1/projects/${pid}/ai/agent-templates`, as(admin))).json.error.code, 'module_disabled')

@@ -232,7 +232,7 @@ test('reminders: a dry run, one email a day per person, an activity entry', asyn
   assert.ok((await call('GET', `/v1/projects/${pid}/two-factor`)).json.people.find((p: any) => p.email === 'editor@tf.test').remindedAt)
 })
 
-test('the server level: instance admins only, and over MCP with a dry run', async () => {
+test('the server level: instance admins only; over MCP an agent reads it, and changing it is Studio only (TES-856)', async () => {
   const pat = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'policy agent' } }))
   assert.equal(pat.status, 201, pat.text)
   let rid = 0
@@ -242,21 +242,23 @@ test('the server level: instance admins only, and over MCP with a dry run', asyn
     const parsed = JSON.parse(r.result.content[0].text)
     return { ok: !r.result.isError, data: r.result.isError ? parsed.error : parsed }
   }
-  const dry = await tool(pat.json.secret, 'update_settings', { scope: 'instance', section: 'twoFactor', value: { required: true, roles: ['admin'], graceDays: 14 }, dryRun: true })
-  assert.ok(dry.ok, JSON.stringify(dry.data))
-  assert.equal(dry.data.dryRun, true)
-  assert.equal(dry.data.policy.graceDays, 14)
+  // The policy is Studio only for agents: refused with the screen, also as a dry run or with confirm.
+  for (const extra of [{ dryRun: true }, {}, { confirm: true }]) {
+    const r = await tool(pat.json.secret, 'update_settings', { scope: 'instance', section: 'twoFactor', value: { required: true, roles: ['admin'], graceDays: 14 }, ...extra })
+    assert.equal(r.ok, false, JSON.stringify(r.data))
+    assert.equal(r.data.code, 'studio_only')
+    assert.match(r.data.details.url, /\/admin\/instance\/sign-in$/)
+  }
   assert.equal(app.admin.settings.get(INSTANCE_KEY), undefined)
-  const noConfirm = await tool(pat.json.secret, 'update_settings', { scope: 'instance', section: 'twoFactor', value: { required: true, roles: ['admin'] } })
-  assert.equal(noConfirm.data.code, 'confirmation_required')
-  const set = await tool(pat.json.secret, 'update_settings', { scope: 'instance', section: 'twoFactor', value: { required: true, roles: ['admin'], graceDays: 14 }, confirm: true })
-  assert.ok(set.ok, JSON.stringify(set.data))
+  // A person sets it in the Studio; the agent reads it.
+  const set = await call('PATCH', '/v1/instance/two-factor', { body: { required: true, roles: ['admin'], graceDays: 14 } })
+  assert.equal(set.status, 200, set.text)
   assert.equal(events('auth.2fa.policy_updated')[0].details.level, 'instance')
   const read = await tool(pat.json.secret, 'get_settings', { scope: 'instance', section: 'twoFactor' })
   assert.deepEqual(read.data.policy.roles, ['admin'])
-  // Reminders over MCP: a dry run lists, nothing is sent.
+  // Reminders are a person's too: call_api is refused, also as a dry run.
   const rem = await tool(pat.json.secret, 'call_api', { method: 'POST', path: `/v1/projects/${pid}/two-factor/reminders`, body: { dryRun: true } })
-  assert.ok(rem.ok, JSON.stringify(rem.data))
+  assert.equal(rem.data.code, 'studio_only', JSON.stringify(rem.data))
   // An editor's credential: no instance section.
   const viewerPat = (await call('POST', '/v1/auth/agent-tokens', { ...as(viewer), body: { label: 'viewer 2' } }))
   if (viewerPat.status === 201) {

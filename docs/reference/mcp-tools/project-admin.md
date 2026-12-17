@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # MCP: schema and project administration
@@ -94,13 +94,12 @@ See [Archiving a project](../../guides/access-control.md#archiving-a-project).
 
 ## admin.datasets and ops.copy
 
-The operations `get_dataset` lists in `operations`, each with its MCP tool. Load them with the `admin` toolset. `ops.copy` also covers Copy to another server (`POST /copy-to-server` through `call_api`).
+The operations `get_dataset` lists in `operations`, each with its MCP tool. Load them with the `admin` toolset. `ops.copy` also covers Copy to another server (`POST /copy-to-server` through `call_api`). Promoting and copying to another server always wait for a person's approval in Tasks; deleting a dataset is Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 | Tool | Group | Permission | Purpose |
 |---|---|---|---|
 | `copy_dataset` | `admin.datasets` | `admin` | Copy every document into a new dataset. Not destructive. |
 | `refresh_search_index` | `admin` | `admin` | Start rebuilding the search index of a dataset, or of every dataset. Not destructive, idempotent. |
-| `delete_dataset` (confirm) | `admin.datasets` | `admin` | Delete a dataset and everything in it. Destructive. |
 | `update_dataset` | `admin.datasets` | `admin` | Create a dataset, or change its visibility, default flag or freeze. Not destructive, idempotent. |
 | `promote_dataset` (confirm) | `ops.copy` | `admin` | Copy content into another dataset after a diff. Destructive, idempotent. |
 
@@ -109,10 +108,6 @@ The operations `get_dataset` lists in `operations`, each with its MCP tool. Load
   - A name that exists is `409 conflict`, and the hint names `promote_dataset`. An invalid name is `400 invalid_dataset`.
 - **`promote_dataset`** `{ target, dataset?, mode?, deleteMissing?, ids?, redirects?, createTarget?, dryRun?, confirm? }`: the source is `dataset`. It carries the managed redirects unless `ids` is given or `redirects: false`, and reports `draftsLeft`, `redirects` (created, updated, conflicts) and `restricted` (documents that keep their people) as the [HTTP route](../http-api/datasets.md#backups-and-data-ops) does.
 - **`refresh_search_index`** `{ dataset? }`: starts rebuilding the [search index](../../guides/search.md#the-index) from the documents, in place (searches keep finding every document), and answers at once: `{ ok, started: [names], datasets: [{ dataset, state, progress? }] }`. `call_api` `GET /v1/projects/<project>/search` reads the state again. Rarely needed: every write updates the index, and a schema change that affects search rebuilds it.
-- **`delete_dataset`** `{ dataset, dryRun? }`: `dataset` is required.
-  - `dryRun: true` reports `wouldDelete`: the documents, assets and revisions that would go.
-  - Without `dryRun` the call needs `confirm: true`. It deletes the documents (drafts included), asset documents, revisions, releases and webhooks of the dataset.
-  - The default dataset cannot be deleted (`400`). The hint says how to change the default.
 - **`update_dataset`** `{ dataset?, create?, visibility?, default?, frozen?, note?, dryRun? }`: creates a dataset or changes one.
   - `create: "<name>"` makes a dataset, public unless `visibility: "private"` (`409 dataset_exists` when it exists). The other arguments then apply to it. Without `create` they change `dataset`.
   - `visibility` is `public` or `private`. `default: true` makes it the project default.
@@ -120,8 +115,8 @@ The operations `get_dataset` lists in `operations`, each with its MCP tool. Load
 - **`promote_dataset`** `{ target, mode?, deleteMissing?, ids?, createTarget?, dryRun?, dataset? }`: `dataset` is the source.
   - `mode`: `published` (the default) copies the published documents and keeps the target's drafts. `all` makes the target an exact copy, drafts included.
   - `deleteMissing` removes published documents the source does not have. `ids` promotes only those documents. `createTarget: true` creates a missing target dataset.
-  - `dryRun: true` returns the diff: `added`, `changed`, `removed` and a `sample` of 30 changes. Without `dryRun` the call needs `confirm: true`.
-  - A safety snapshot of the target is taken first (`safetySnapshot`). Undo with `restore_snapshot`.
+  - `dryRun: true` returns the diff: `added`, `changed`, `removed` and a `sample` of 30 changes. It runs at once. Without `dryRun` the call needs `confirm: true` and always waits for a person's approval in Tasks, whatever the agent policy.
+  - A safety snapshot of the target is taken first (`safetySnapshot`). A person undoes the promotion by restoring it in the Studio.
 
 The same changes over HTTP, through `call_api`: `PATCH …/datasets/<name>` for visibility and the default dataset (`dryRun` supported), `POST …/datasets { name, visibility? }` for an empty dataset.
 
@@ -152,90 +147,48 @@ Load them with the `schema` toolset. See [Content modeling](../../guides/content
 | Tool | Permission | Purpose |
 |---|---|---|
 | `list_tokens` | `admin` | Tokens with their roles, scopes and policies, or one token. |
-| `create_token` | `admin` | Create a token. The secret is returned once. |
-| `update_token` | `admin` | Change limits, type scopes, the agent policy and the custom agent it acts as. |
-| `revoke_token` (confirm) | `admin` | Delete a token. |
 
-`list_tokens` and `revoke_token` take `scope`:
+`list_tokens` takes `scope`:
 
 - `project` (the default): the project's API tokens (`tok_…`). Policy group `admin.tokens`.
-- `instance`: [instance tokens](policies.md#instance-tokens) (`itk_…`, secret `tsi_…`), same as [`/v1/instance/tokens`](../http-api/projects.md#instance-tokens). Only an instance admin's personal agent token. Policy group `instance`. Agents list and revoke instance tokens but never create one.
-
-The tools:
+- `instance`: [instance tokens](policies.md#instance-tokens) (`itk_…`, secret `tsi_…`), same as [`/v1/instance/tokens`](../http-api/projects.md#instance-tokens). Only an instance admin's personal agent token. Policy group `instance`.
 
 - **`list_tokens`** `{ scope?, id? }` and [paging](../mcp-tools.md#paging): each token with `role`, permissions, dataset scope, type scope (`types`), rate limit, agent policy, OAuth origin and `origin` (who created it). Secrets are never shown again after creation.
   - With `id`: that one token, same as `GET …/tokens/:id`. It adds who created it (`origin`, `originSummary`), its agent policy (`{ requireApproval }`) and a one-line `summary`.
   - `scope: "instance"`: every instance token, newest first, with its access (`read` or `ops`), `status` (`active`, `expired`, `revoked`), `expiresAt`, `organizations`, `types`, `allowedIps`, `rateLimit`, who created it, `lastUsedAt` and `lastUsedIp`.
-- **`create_token`** `{ scope?, label?, role?, permissions?, datasets?, types?, rateLimit?, policy?, agentId? }`: returns the token and its secret, once.
-  - `role`: `viewer` (the default), `contributor`, `editor`, `developer` or `admin`. `permissions` (advanced) is a custom list instead of a role.
-  - `types` is the [type scope](../permissions.md#type-scope) `{ read, write }`. The default is `{ read: ["*"] }`: no private content.
-  - `agentId`: the token acts as that custom agent ([Tokens that act as an agent](../../guides/custom-agents.md#tokens-that-act-as-an-agent)).
-  - A token with admin (role `admin`, or `admin` in `permissions`) is for people (`403 human_required`): it would outlive the agent's session ([Credentials that can administer](../http-api/ai.md#credentials-that-can-administer)).
-  - Never wider than the caller ([No escalation](policies.md#no-escalation)).
-  - The usual agent token is a `contributor`: drafts and assets, no publishing.
-  - `scope: "instance"` answers `403 human_required`: only people create instance tokens, in **Server admin › Security › Tokens** or with `separe-server tokens create --instance`.
-- **`update_token`** `{ id, rateLimit?, types?, policy?, agentId? }`: same as `PATCH …/tokens/:id`. A key of `types` left out keeps its list.
-  - Project tokens only, and not the token you are using.
-  - `agentId` links the token to a custom agent. `null` removes the link. A credential that acts as an agent cannot link (`403 self_modification`).
-  - A linked token lists and calls only the agent's tools. Another tool answers `tool_not_allowed`.
-- **`revoke_token`** `{ scope?, id }`: clients using the token get `401` at once. A revoked instance token stays in the list as revoked for 90 days.
+
+Creating, changing and revoking tokens of every kind is Studio only: the token routes answer agents `403 studio_only` with the Studio link in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)). A person creates a token in Settings › API › Tokens (Server admin › Security › Tokens for instance tokens) and gives its secret to the website or the agent.
 
 ## Members and roles
 
-Policy group `admin.members` (`organizations` with `scope: "organization"`). One set of tools for the project (the default) and, with `scope: "organization"` and `organizationId?`, its organization ([Organizations](instance.md#organizations)). They call the [member routes](../http-api/projects.md#members), so the same rules apply as over HTTP and in the Studio:
-
-- They need `admin` in the project, except `list_roles` (`content:read`). A credential limited to datasets or document types never holds `admin`: it cannot invite or change roles.
-- Only an owner gives or takes the owner role. A project always keeps at least one owner.
-- Organization roles apply only in projects of their organization.
-- Every change is in the activity log. Invite links are never returned to agents.
+Policy group `admin.members` (`organizations` with `scope: "organization"`). Two read tools for the project (the default) and, with `scope: "organization"` and `organizationId?`, its organization ([Organizations](instance.md#organizations)). They call the [member routes](../http-api/projects.md#members).
 
 | Tool | Permission | Purpose |
 |---|---|---|
 | `list_members` | `admin` | The project's members, paged. |
 | `list_roles` | `content:read` | Built-in, project and organization roles. |
-| `update_members` (confirm to remove) | `admin` | One role for several people, or removal. |
-| `invite_members` | `admin` | Invite up to 100 addresses with one role. |
-| `upsert_role` | `admin` | Create or change a custom role. |
-| `delete_role` (confirm) | `admin` | Delete a custom role, optionally moving its members. |
 
 - **`list_members`** `{ scope?, organizationId?, page?, pageSize?, sort?, order?, role?, q? }`: same as `GET /v1/projects/:pid/members`.
   - `role` lists only the members with that role, by the same rules as [`GET …/members?role=`](../http-api/projects.md#filter-members-by-role): a built-in role, or a project or organization role by id or name. Another value is `unknown_role`.
   - Each member has `id`, `email`, `name`, `role` (the built-in role; `viewer` is the fallback of a custom role), `roleId` and `roleName` (a custom role), `roleSource` (`project` or `organization`), `twoFactor` and `joinedAt`.
 - **`list_roles`**: `{ builtin, roles, organizationRoles }`. `roles` are the project's own custom roles, `organizationRoles` those of its organization, each with `source` and its members in this project.
-- **`update_members`** `{ scope?, organizationId?, userIds, role?, remove?, projectIds?, dryRun? }`: same as [`PATCH /v1/projects/:pid/members`](../http-api/projects.md#bulk-member-changes).
-  - `role` is a built-in role, a project role (`rol_…` or its name) or an organization role (`orl_…` or its name).
-  - Call with `dryRun: true` first and show the preview: each person's `action` (`change`, `add`, `remove`, `unchanged`, `skip`), `from` and `to`, and the `problems`.
-  - All or nothing: with a problem nothing changes (`403 forbidden`, `409 last_owner`, `404 not_member`).
-  - `remove: true` needs `confirm: true`. A dry run is read-only for the agent policy.
-  - With `scope: "organization"`, `projectIds` (a list or `"all"`) is required: the role applies in those projects of the organization, all or nothing per project.
-- **`invite_members`** `{ scope?, organizationId?, emails, role?, projectIds?, projectRole?, dryRun? }`: same as [`POST /v1/projects/:pid/invitations`](../http-api/projects.md#bulk-invitations) with `emails`. `role` defaults to `editor`.
-  - With `scope: "organization"`, `role` is the organization role (default `member`). `projectIds` (a list or `"all"`) with `projectRole` (default `editor`) also gives a role in those projects.
-  - Each address gets a `status`: `invite`, `member`, `invited`, `invalid` or `rate_limited` (with `retryAfter`).
-  - Without `dryRun`, one invitation email and one `invite.created` event per new address. More than 100 addresses: `400 too_many_addresses`.
-- **`upsert_role`** `{ scope?, organizationId?, id?, name?, description?, permissions?, datasets?, types? }`: same as `POST` and `PATCH …/roles`.
-  - Without `id` it creates a custom role. With `id` it changes one, and a field left out keeps its value.
-  - `permissions` never include `admin`. `types` is a [type scope](../permissions.md#type-scope). Project roles (`rol_…`) may also limit `datasets`.
-- **`delete_role`** `{ scope?, organizationId?, id, reassign? }` (`confirm: true`): `409 role_in_use` while it is assigned, with the people in `details`; `reassign` (a built-in role except owner, or another custom role) moves them first. Same as `DELETE …/roles/:id`.
 
-Single changes (add one member, change one role, resend or revoke an invitation) go through `call_api` on `…/members` and `…/invitations`.
+Inviting people, changing and removing members, and creating, changing and deleting custom roles are Studio only, for projects, organizations and the server. The member, invitation and role routes answer agents `403 studio_only` with the Studio link in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)). Tell the person what to change and give them the link.
 
 ## Notifications to channels
 
 The tools of the [notifications module](../../guides/notification-channels.md) (`notifications`), in the toolset `automations` and the policy group `admin.integrations` (`instance` and `organizations` for those scopes). Each takes `scope` (`project`, `organization` or `instance`) and `organizationId`, and runs the [HTTP routes](../http-api/automations-and-webhooks.md#notifications-to-channels) of that level, so the level's administrators may use them.
 
+Notification channels are Studio only: agents read them with `list_notification_channels`, and a person creates, changes, tests and deletes them in the level's Settings › Notifications ([Agent boundaries](../permissions.md#agent-boundaries)). Rules and deliveries are agent work.
+
 | Tool | Permission | Purpose |
 |---|---|---|
 | `list_notification_channels` | `admin` | The channels of a level, never their secrets. |
-| `upsert_notification_channel` | `admin` | Create or change a channel (`dryRun` checks only). |
-| `delete_notification_channel` (confirm) | `admin` | Delete a channel and its delivery log. |
-| `test_notification_channel` | `admin` | Send a `Separe test: …` message now. |
 | `list_notification_rules` | `admin` | The rules of a level, or (`actions: true`) the actions a rule can name. |
 | `upsert_notification_rule` | `admin` | Create or change a rule; `dryRun: true` answers the preview. |
 | `delete_notification_rule` (confirm) | `admin` | Delete a rule. |
 | `list_notification_deliveries` | `admin` | The delivery log. |
 
-- **`upsert_notification_channel`** `{ scope?, id?, name, kind, format?, url?, addresses?, provider?, numbers?, sender?, dailyCap?, accountSid?, authToken?, apiKey?, apiSecret?, token?, threads?, connectionId?, space?, rotateSecret?, enabled?, paused?, dryRun? }`: without `id` it creates a channel. Kind `chat` (a project's, with the [chat module](../../guides/chat-channels.md#post-activity-to-a-space)) takes `connectionId` and `space`. `url`, `authToken`, `apiSecret` and `token` are secrets: kept out of the audit log, never returned. A signed JSON channel answers its `signingSecret` once. `paused: false` resumes a channel that paused itself.
-- **`test_notification_channel`** `{ scope?, id }`: answers `{ ok, status, response, error }`. It sends outside Separe (`openWorldHint`).
 - **`upsert_notification_rule`** `{ scope?, id?, name, enabled?, filters, channels, template?, batchSeconds?, maxPerHour?, quietHours?, includePrivate?, dryRun? }`: `filters.action` is required (`document.published`, `forms.*`, `*`). Run it with `dryRun: true` first: `preview` lists which of the latest 50 entries match and the message each channel gets.
 - **`list_notification_deliveries`** `{ scope?, channel?, rule?, status?, page?, pageSize? }`: newest first, 20 a page. Retry one with `call_api` (`POST …/notification-deliveries/<id>/retry`).
 
@@ -263,8 +216,6 @@ The tools of the [digests module](../../guides/digests.md) (`digests`), in the t
 | `create_snapshot` | `admin` | A point-in-time backup. |
 | `list_snapshots` | `admin` | Snapshots, newest first. |
 | `get_snapshot` | `admin` | One snapshot: what it holds, its sizes, who made it and its activity. |
-| `restore_snapshot` (confirm) | `admin` | Restore the project, some datasets or some documents. |
-| `prune_revisions` (confirm) | `admin` | Delete old revisions of one dataset. |
 
 - **`create_snapshot`** `{ label?, datasets?, target? }`: every document including drafts, the schema, settings and asset files. The answer has `size { total, added }`.
 - **`list_snapshots`** `{ target?, kind? }` and [paging](../mcp-tools.md#paging) (`pageSize` defaults to 30): each with its kind (`manual`, `scheduled`, `safety`, `deploy`, `migration`), label, `createdBy` (`{ kind: user | token | schedule | system, id, name }` or `null`), document counts, `assets` and `size { total, added }`.
@@ -274,11 +225,7 @@ The tools of the [digests module](../../guides/digests.md) (`digests`), in the t
 - **`get_snapshot`** `{ id, target? }`: one snapshot, from the target that holds it when `target` is left out.
   - Its `datasets` (documents, drafts, files, comments), `discussions`, `schema { version, types }`, `compression`, `encrypted`, `missingAssets` (up to 50, with `missingAssetsTotal`), `assets` (a count), `schedule`, `restoreOf` and `sizes { added, total, data, files, documents }`.
   - `activity`: its events (created, copied, downloaded, restored, deleted, on any target), newest first, each with `action`, `summary`, `actor`, `via`, `outcome` and `ts`. A caller without `activity:read` gets `activity: null` and a hint.
-- **`restore_snapshot`** `{ id, target?, datasets?, ids?, schema?, discussions?, redirects?, dryRun? }`: takes a safety snapshot first. Call with `dryRun: true`, show the diff, then call with `confirm: true`.
-  - The restored documents' comments are replaced by the snapshot's. `datasets[].comments` counts them (`restored`, `skipped`, `removed`). See [Comments in a restore](../../self-hosting/backups-and-migration.md#comments-in-a-restore).
-  - A restore of whole datasets (no `ids`) also brings back the project's [discussions](../../guides/discussions.md#backups-restores-and-exports) the snapshot holds that are gone, merged: nothing newer is removed. The answer counts them in `discussions { categories, discussions, posts, skipped, attachments }`. `discussions: false` leaves them alone ([Discussions in a restore](../../self-hosting/backups-and-migration.md#discussions-in-a-restore)).
-  - It also puts back each restored dataset's redirects as the snapshot holds them (`datasets[].redirects { restored, removed, unchanged }`), so a promotion's safety snapshot undoes its redirect merge. `redirects: false` leaves them alone ([Redirects in a restore](../../self-hosting/backups-and-migration.md#redirects-in-a-restore)).
-- **`prune_revisions`** `{ dataset?, days?, keepLast?, dryRun? }`: deletes old revisions by the project's retention settings (`settings.history`), or a stricter one-off `days` or `keepLast`. Documents never change. Same as `POST …/history/prune`. Destructive, idempotent.
-  - `dryRun: true` reports what would go (`deleted`, per dataset, `protected`); the real call needs `confirm: true`.
 
-Diffing, copying and deleting snapshots, backup targets and schedules, and NDJSON imports go through `call_api` ([HTTP API: backups and data ops](../http-api/datasets.md#backups-and-data-ops)). Archives are imported with `import_archive` ([content.write](content.md#contentwrite)).
+Restoring, deleting and pruning snapshots, and pruning revisions, are Studio only: their routes answer agents `403 studio_only` with the Studio link in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)). A restore's dry run stays open to agents: `call_api` `POST …/snapshots/<id>/restore` with `body: { dryRun: true }` returns the diff to show the person before they restore in the Studio. Backup targets are Studio only too.
+
+Diffing and copying snapshots, schedules and NDJSON imports go through `call_api` ([HTTP API: backups and data ops](../http-api/datasets.md#backups-and-data-ops)). Archives are imported with `import_archive` ([content.write](content.md#contentwrite)).

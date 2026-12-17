@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-17
 ---
 
 # HTTP API: datasets and data operations
@@ -32,7 +32,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
   - `frozen: true` makes the dataset read-only for everyone; `note` (up to 200 characters) says why. `frozen: false` makes it writable again, also when an operation froze it and stopped. MCP: `update_dataset`. See [Datasets: Freeze a dataset](../../guides/datasets.md#freeze-a-dataset).
   - Every dataset object (this answer, `GET …/datasets`, `GET …/datasets/:name` under `dataset`) carries `frozen`: `null`, or `{ at, by: { kind, id, label }, reason: "manual" | "promote" | "restore" | "migration", note?, operation?: { id, label, expiresAt } }`. `by` is shown to admins only. An operation's freeze ends by itself at `operation.expiresAt` unless the operation renews it.
   - Freezing and unfreezing need `admin` on that dataset.
-- **DELETE `/v1/projects/:projectId/datasets/:name?confirm=<name>`**: MCP: `delete_dataset`.
+- **DELETE `/v1/projects/:projectId/datasets/:name?confirm=<name>`**: Studio only. Agents and tokens get `403 studio_only` ([Agent boundaries](../permissions.md#agent-boundaries)).
   - `?dryRun=true` needs no `confirm` and deletes nothing. It returns:
 
     ```text
@@ -446,7 +446,7 @@ curl "$SEPARE/v1/projects/$PROJECT/datasets/production" -H "Authorization: Beare
   ```
 
   - `path` and `method` are the route to call.
-  - `mcp` is the MCP tool: `copy_dataset`, `export_dataset`, `create_snapshot`, `promote_dataset`, `prune_revisions` or `delete_dataset`. It is `null` for the default and visibility, which go through `call_api`.
+  - `mcp` is the MCP tool: `update_dataset`, `copy_dataset`, `export_dataset`, `create_snapshot` or `promote_dataset`. It is `null` for the default and visibility, which go through `call_api`, and for pruning revisions and deleting the dataset, which are Studio only for agents.
   - `reason` says why the caller may not run it, for example: the default dataset cannot be deleted, or a token without `admin`.
 - **`requests`**: `null` without `analytics:read` or when analytics is off
 - **`access`**: Admins also get `tokens` (`scope: "dataset" | "all"`, `agent`), custom `roles`, `cors` (per project) and the dataset's `webhooks`
@@ -459,7 +459,8 @@ Export, import, snapshots, backup targets and schedules, promotion, deploys and 
 - The archive import into one dataset (`POST /p/:projectId/v1/import/:dataset`) needs `content:write`, and `admin` with the archive's schema or settings, listed in its row.
 - Writes are audited.
 - The CLI calls these routes: `separe dataset`, `separe backup` and `separe migration` ([CLI: dataset](../cli/data.md#dataset), [backup](../cli/data.md#backup)).
-- So do the MCP tools `create_snapshot`, `list_snapshots`, `get_snapshot`, `restore_snapshot`, `export_dataset` and `import_archive`.
+- So do the MCP tools `create_snapshot`, `list_snapshots`, `get_snapshot`, `export_dataset` and `import_archive`.
+- Studio only for agents and tokens (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)): restoring (except a dry run), deleting and pruning snapshots, and backup targets. Promoting a dataset, applying a settings file and copying to another server wait for a person's approval.
 
 | Method | Path | Description |
 |---|---|---|

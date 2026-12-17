@@ -97,7 +97,7 @@ test('marks: every tool that reads outsiders\' content or sends data out is mark
   for (const n of ['list_comments', 'list_discussions', 'list_notes', 'list_email_messages', 'list_analytics_requests', 'list_activity', 'list_profiles', 'check_preview', 'resolve_embed', 'upload_asset', 'import_archive', 'list_ai_runs', 'list_tasks']) {
     assert.equal(tools.get(n)?.untrustedOutput, true, `${n} is untrustedOutput`)
   }
-  for (const n of ['run_automation', 'test_automation', 'retry_automation_run', 'upsert_automation', 'send_test_email', 'invite_members', 'update_plugin_settings', 'start_translation_job']) {
+  for (const n of ['run_automation', 'test_automation', 'retry_automation_run', 'upsert_automation', 'send_test_email', 'update_plugin_settings', 'start_translation_job']) { // TES-856: invite_members is Studio only, no tool
     const t = tools.get(n)!
     assert.ok(t && sendsOut(t, {}), `${n} sends data out`)
   }

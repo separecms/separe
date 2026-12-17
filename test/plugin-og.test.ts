@@ -14,6 +14,7 @@ import { createHttpApp } from '../src/server/http.ts'
 import { BUILTIN_PLUGINS } from '../src/plugins/builtin.ts'
 import { sendsOut } from '../src/ai/runtime/taint.ts'
 import { decideCall } from '../src/ai/autonomy.ts'
+import { agents } from '../src/agent/index.ts'
 import { bindOgTemplate, checkOgTemplate, checkOgTypeOptions, defineOgTemplate, fit, h, slot } from '../sdk/og.js'
 import { jsx } from '../sdk/og-jsx-runtime.js'
 
@@ -213,14 +214,30 @@ const edit = (id: string, set: Record<string, unknown>) => ({ actionType: 'sanit
 const mcp = async (token: string, method: string, params: unknown) => (await (await http.request('http://cms.test/mcp?toolsets=core,og', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()) as any
 let readToken = ''
 let editorToken = ''
-/** 0.121 (DUP-9): og_configure switches types; every other option goes through the settings pages (templates, brand). */
+/**
+ * 0.121 (DUP-9): og_configure switches types; every other option goes through the settings pages (templates, brand).
+ * TES-856: og_configure is approval tier. A dry run answers at once; any other call waits for a person, so the helper
+ * checks that it is held, has the owner approve it in Tasks, and returns what the approved call answered.
+ */
 let ogAdmin = ''
 const ogTypes = async (args: Record<string, unknown>, token?: string) => {
   ogAdmin ||= app.admin.createToken({ projectId: pid, label: 'og-admin', permissions: ['admin'] }).secret
   const r = (await mcp(token ?? ogAdmin, 'tools/call', { name: 'og_configure', arguments: args })) as any
   if (r.error) return { ok: false, code: String(r.error.data?.code ?? r.error.message), json: r.error }
   const text = r.result.content?.[0]?.text ?? '{}'
-  return r.result.isError ? { ok: false, code: JSON.parse(text).error?.code, json: JSON.parse(text) } : { ok: true, code: null, json: r.result.structuredContent ?? JSON.parse(text) }
+  if (r.result.isError) return { ok: false, code: JSON.parse(text).error?.code, json: JSON.parse(text) }
+  const out = r.result.structuredContent ?? JSON.parse(text)
+  if (args.dryRun === true) { assert.notEqual(out.status, 'approval_required', 'a dry run runs at once'); return { ok: true, code: null, json: out } }
+  assert.equal(out.status, 'approval_required', JSON.stringify(out))
+  return approve(out.approval.id)
+}
+/** The owner approves a held call in Tasks; the outcome of the call that then ran (from the store: Tasks redacts `code`). */
+async function approve(approvalId: string): Promise<{ ok: boolean; code: string | null; json: any }> {
+  const d = await call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: [`call:${approvalId}`], decision: 'approve' } })
+  assert.equal(d.status, 200, d.text)
+  assert.equal(d.json.ok, 1, d.text)
+  const res = agents(app).credentials.approval(approvalId)!.result as any
+  return res?.error ? { ok: false, code: res.error.code, json: res } : { ok: true, code: null, json: res }
 }
 const ogPage = (page: string, values: Record<string, unknown>, o: { token?: string; dryRun?: boolean } = {}) =>
   call('PUT', `/v1/projects/${pid}/plugins/og/settings/${page}`, { ...(o.token ? { token: o.token } : {}), body: { values, ...(o.dryRun ? { dryRun: true } : {}) } })
@@ -386,7 +403,7 @@ test('a private image: the card is drawn without it, like a document without an 
 })
 
 // Private types never get share images: no card, no URL, no preview, and nothing turns them on.
-test('private types: no card, no info URL, no preview; the Studio list and og_configure cannot turn them on', async () => {
+test('private types: no card, no info URL, no preview; the Studio list and og_configure (approved by a person) cannot turn them on', async () => {
   assert.equal((await act([create('lead1', 'lead', { title: 'Secret lead', slug: { current: 'secret' } }), publish('lead1')])).status, 200)
   for (const token of [null, readToken]) assert.equal((await call('GET', `/plugins/og/${pid}/info?id=lead1`, { token })).status, 404) // they cannot read it
   const owner = await call('GET', `/plugins/og/${pid}/info?id=lead1`) // the owner may read it: still no card
@@ -573,8 +590,9 @@ test('MCP: og tools are listed with annotations; preview returns the image; deni
   const dry = (await mcp(admin, 'tools/call', { name: 'og_configure', arguments: { types: { category: true }, dryRun: true } })).result
   assert.ok(!dry.isError, JSON.stringify(dry))
   assert.deepEqual([dry.structuredContent.appliesTo, dry.structuredContent.types.find((t: any) => t.type === 'category').covered], [{ on: ['category'], off: [] }, true])
-  const priv = (await mcp(admin, 'tools/call', { name: 'og_configure', arguments: { types: { lead: true } } })).result
-  assert.ok(priv.isError && /og_private_type/.test(JSON.stringify(priv.content)), JSON.stringify(priv))
+  // Without a dry run the call waits for a person (approval tier); approved, it still refuses a private type.
+  const priv = await ogTypes({ types: { lead: true } }, admin)
+  assert.deepEqual([priv.ok, priv.code], [false, 'og_private_type'], JSON.stringify(priv.json))
   const prev = (await mcp(readToken, 'tools/call', { name: 'og_preview', arguments: { id: 'lead1' } })).result
   assert.ok(prev.isError, JSON.stringify(prev)) // a reader cannot read it; the owner gets og_private_type (REST test above)
 })

@@ -11,6 +11,7 @@ import { securityHarness } from './security-helpers.ts'
 import { builtinAgent } from '../src/ai/agents.ts'
 import { definePlugin } from '../sdk/schema.js'
 import { deployCli, pullCli } from '../sdk/cli/deploy.ts'
+import { agents } from '../src/agent/index.ts'
 import '../src/cli/local-server.ts' // commands without --url run the server in-process (sdk/cli/local-backend.ts)
 
 const quiet = async <T>(fn: () => Promise<T> | T) => { const e = console.error; console.error = () => {}; try { return await fn() } finally { console.error = e } }
@@ -188,7 +189,7 @@ test('an agency applies one project\'s file to another project; webhooks new the
   assert.deepEqual((await push(file, '?dryRun=true', pidB)).json.changes, [])
 })
 
-test('CLI: separe pull settings, separe deploy --only settings (confirmation, --yes, --dry-run, problems)', async () => {
+test('CLI: separe pull settings, separe deploy --only settings (over HTTP a token\'s push waits for a person; locally: confirmation, --yes, --dry-run, problems)', async () => {
   const lines: string[] = []
   const fetch = async (url: string, init?: RequestInit) => h.http.request(url, init)
   const target = ['--url', 'http://cms.test', '--project', h.pid, '--token', admin]
@@ -198,14 +199,23 @@ test('CLI: separe pull settings, separe deploy --only settings (confirmation, --
     process.stderr.write = ((t: string) => { lines.push(String(t)); return true }) as typeof process.stderr.write
     try { return await cli(args, { fetch, cwd: tmp, out: (t) => lines.push(t), ...extra }) } finally { process.stderr.write = write }
   }
-  const deploy = (args: string[], extra?: Record<string, unknown>) => run(deployCli, ['--only', 'settings', ...args, ...target], extra)
+  // Without --url: in-process on this machine (the server CLI, not an agent).
+  const deploy = (args: string[], extra?: Record<string, unknown>) => run(deployCli, ['--only', 'settings', ...args, '--project', h.pid], { app: h.app, ...extra })
   const file = join(tmp, 'separe.settings.json')
   assert.equal(await run(pullCli, ['settings', ...target]), 0, lines.join('\n'))
   assert.match(lines.join(' ').replace(/\s+/g, ' '), /Wrote separe\.settings\.json .*no secrets/)
   const saved = readFileSync(file, 'utf8')
   for (const s of SECRETS) assert.ok(!saved.includes(s), `file: no ${s}`)
+  // TES-856: over HTTP a token is an agent: applying a settings file (its dry run too) waits for a person in Tasks,
+  // so the command stops with approval_required and nothing is saved.
   lines.length = 0
-  assert.equal(await deploy(['--dry-run']), 0)
+  const waiting = () => agents(h.app).credentials.approvals(h.pid, { status: 'pending' }).filter((r) => r.tool === 'call_api' && JSON.stringify(r.args).includes('/settings-file')).length
+  const before = waiting()
+  assert.equal(await run(deployCli, ['--only', 'settings', '--dry-run', ...target]), 1)
+  assert.match(lines.join('\n'), /approval/)
+  assert.equal(waiting(), before + 1, 'the call waits in Tasks')
+  lines.length = 0
+  assert.equal(await deploy(['--dry-run']), 0, lines.join('\n'))
   assert.match(lines.join('\n'), /Up to date/)
   const f = JSON.parse(saved)
   f.settings.cache.maxAge = 300
@@ -214,6 +224,10 @@ test('CLI: separe pull settings, separe deploy --only settings (confirmation, --
   assert.equal(await deploy(['--dry-run']), 0)
   assert.match(lines.join('\n'), /~ settings\.cache\.maxAge: 120 → 300/)
   assert.equal(h.app.project(h.pid).settings.cache!.maxAge, 120, '--dry-run writes nothing')
+  lines.length = 0
+  assert.equal(await run(deployCli, ['--only', 'settings', '--yes', ...target]), 1, 'over HTTP the token\'s push waits for a person')
+  assert.match(lines.join('\n'), /approval/)
+  assert.equal(h.app.project(h.pid).settings.cache!.maxAge, 120)
   // Without a terminal and without --yes: refused.
   lines.length = 0
   assert.equal(await deploy([]), 1)
@@ -399,8 +413,9 @@ test('TES-531: the new sections are checked first: secrets, unknown keys and for
   const clean = (await pull(src.pid)).json
   clean.ai.enabled = !clean.ai.enabled
   clean.retention.ai = 45
-  const token = await h.token(['admin'], {}, src.pid)
-  const denied = await push(clean, '?dryRun=true', src.pid, token)
+  // A person in the Studio (an API token is an agent: its settings-file push waits for approval, TES-856).
+  const padmin = await h.member('checks-admin@sec.test', 'admin', src.pid)
+  const denied = await h.call('PUT', `/v1/projects/${src.pid}/settings-file?dryRun=true`, { body: clean, cookie: padmin.cookie, csrf: padmin.csrf })
   assert.equal(denied.status, 422, denied.text)
   const codes = denied.json.error.details.problems.map((p: any) => `${p.code} ${p.path}`)
   assert.ok(codes.includes('forbidden ai') && codes.includes('forbidden retention'), JSON.stringify(codes))
@@ -532,12 +547,13 @@ test('TES-847: notification channels and rules travel by name; secrets only as e
 
     // A project admin who is not an instance admin may not set an env: reference.
     const third = await project('Notify third')
-    const admin3 = await h.token(['admin'], {}, third.pid)
-    const denied = await push(file, '?dryRun=true', third.pid, admin3)
+    // A person in the Studio (API tokens are agents: a settings-file push waits for approval, notification channels are Studio only).
+    const admin3 = await h.member('notify-admin@sec.test', 'admin', third.pid)
+    const denied = await h.call('PUT', `/v1/projects/${third.pid}/settings-file?dryRun=true`, { body: file, cookie: admin3.cookie, csrf: admin3.csrf })
     assert.equal(denied.status, 422)
     assert.ok(denied.json.error.details.problems.some((p: any) => p.path === 'notifications.channels[1]' && p.code === 'env_reference_forbidden'), denied.text)
     // The same channel through the route: 403.
-    const direct = await h.call('POST', `/v1/projects/${third.pid}/notification-channels`, { token: admin3, body: { name: 'Team chat', kind: 'webhook', format: 'slack', url: 'env:SEPARE_TEST_TEAM_CHAT' } })
+    const direct = await h.call('POST', `/v1/projects/${third.pid}/notification-channels`, { cookie: admin3.cookie, csrf: admin3.csrf, body: { name: 'Team chat', kind: 'webhook', format: 'slack', url: 'env:SEPARE_TEST_TEAM_CHAT' } })
     assert.equal(direct.status, 403)
     assert.equal(direct.json.error.code, 'env_reference_forbidden')
   } finally {

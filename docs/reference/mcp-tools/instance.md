@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # MCP: organizations and the instance
 
-This page lists the MCP tools for organizations, dashboards, the firewall, server backups and the instance. For how tools are grouped, toolsets, results, errors and paging, read the [MCP tools reference](../mcp-tools.md).
+This page lists the MCP tools for organizations, dashboards, server backups and the instance. For how tools are grouped, toolsets, results, errors and paging, read the [MCP tools reference](../mcp-tools.md).
 
 **On this page**
 
@@ -32,7 +32,7 @@ These tools call the [organization routes](../http-api/organizations.md#organiza
 | `create_project` | `organizations` | write | `name`, `dataset?`, `organizationId?` |
 | `create_organization` | `organizations` | write | `name`, `slug?`, `administratorEmail?`, `quotas?` |
 
-The member and role tools (`list_members`, `update_members`, `invite_members`, `list_roles`, `upsert_role`, `delete_role`) take `scope: "organization"` and `organizationId?`. They are described below and in [Members and roles](project-admin.md#members-and-roles).
+`list_members` and `list_roles` take `scope: "organization"` and `organizationId?`. They are described below and in [Members and roles](project-admin.md#members-and-roles).
 
 Who may call them:
 
@@ -40,7 +40,7 @@ Who may call them:
 - `get_organization`: any member. Each part of the overview follows the role.
 - `create_project`: organization administrators and developers, organization tokens, the superadmin.
 - `create_organization`: the superadmin.
-- The member tools: organization administrators. `list_roles`: any member.
+- `list_members`: organization administrators see every member and the invitations. `list_roles`: any member.
 
 The tools:
 
@@ -57,15 +57,12 @@ The tools:
   - `organizationId` is needed only when the credential can create projects in several organizations. The description lists them.
   - The organization's project quota applies (`409 quota_exceeded`). Any other argument is refused with `bad_request` and a hint.
   - The result's `hint` lists the next steps: model the content in the site's `separe.config.ts` and run `separe schema deploy` (or `upsert_type` on a live schema), `create_form`, `update_settings` for the preview URL and languages, and `call_api` for CORS origins, datasets and members. Then call `get_project_context` for the setup checklist.
-- **Members, invitations and roles** are the [scoped member tools](project-admin.md#members-and-roles) with `scope: "organization"`:
+- **Members and roles** are read with the [scoped member tools](project-admin.md#members-and-roles) and `scope: "organization"`:
   - `list_members { scope: "organization" }`: the members with their organization role and projects, and the pending invitations (administrators see everyone).
-  - `invite_members { scope: "organization", emails, role?, projectIds?, projectRole?, dryRun? }`: `role` is `developer` or `member` (the default); making someone `administrator` needs a person (`403 human_required`). Someone already in the organization, or in one of its projects, joins at once; anyone else gets an invitation email (the link is never returned to agents). `projectIds` (a list or `"all"`) with `projectRole` (a built-in role except owner, or an organization role; default `editor`) gives them a role in those projects too. Call with `dryRun: true` first: each address gets a `status` (`invite`, `add`, `member`, `invited`, `invalid`, `disabled`, `rate_limited`). The members quota applies. Same as [`POST /v1/organizations/:oid/members`](../http-api/organizations.md#organizations).
-  - `update_members { scope: "organization", userIds, projectIds, role | remove, dryRun? }`: one role (a built-in role or an organization role; project roles are per project) for several people in some or all of the organization's projects, or `remove: true` (`confirm: true`). `results[]` has, per project, `ok`, the `changes` and the `problems`; all or nothing per project. Same as [`PATCH /v1/organizations/:oid/members`](../http-api/projects.md#bulk-member-changes).
   - `list_roles { scope: "organization" }`: the organization's [custom roles](../../guides/access-control/members.md#organization-custom-roles), `{ roles: [{ id, name, description, permissions, types, members, projects, invitations }], builtin, permissions }`. They are offered in every project of the organization.
-  - `upsert_role { scope: "organization", id?, name, description?, permissions, types? }`: without `id` it creates a role, with `id` it changes one. `permissions` never include `admin`; `types` is a [type scope](../permissions.md#type-scope). There is no dataset scope. A change applies in every project at once.
-  - `delete_role { scope: "organization", id, reassign? }` (`confirm: true`): `409 role_in_use` while it is assigned, with the projects and people in `details`; `reassign` moves them first (`reassign: "admin"` needs the superadmin). It has no dry run.
+  - Inviting people and changing members, their roles and the custom roles are Studio only (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)).
 - **Dry runs**: every tool here that lists `dryRun` honours it. A dry run skips the agent policy's approval and the confirmation because it changes nothing.
-- **Moving a project to another organization**: `call_api` `POST /v1/projects/<project>/transfer` with `body: { organizationId }` (the target). It needs the administrator role in the project's organization, and administrator or developer in the target (`403 transfer_not_allowed`), or the superadmin. Run it with `dryRun: true` first and show the result: who joins the target, and which credentials lose access. Then call it with `confirm: true`.
+- **Moving a project to another organization** is Studio only: `POST /v1/projects/<project>/transfer` answers agents `403 studio_only`. A person moves it in the project's Settings › Data › Transfer.
 - **Agent connections** (organization administrators): `call_api` `GET /v1/organizations/<organization>/agent-connections` lists every personal agent token and OAuth connection of people that reaches the organization ([HTTP API](../http-api/organizations.md#organizations)).
   - `kind` is `personal_token`, `oauth` or `project_grant`. `status` is `active`, `revoked` or `disabled`.
 
@@ -74,8 +71,7 @@ The tools:
         createdAt, lastUsedAt, expiresAt, revokedAt, revokedBy }], personalAgentAccess }
   ```
 
-- `call_api` `DELETE /v1/organizations/<organization>/agent-connections/<id>` with `confirm: true` ends one connection in this organization only. It keeps working in the person's other organizations. A `project_grant` is disconnected. `409 already_revoked` when it is revoked here already.
-- `call_api` `PATCH /v1/organizations/<organization>` with `body: { settings: { personalAgentAccess: false } }` and `confirm: true` stops every personal agent connection in the organization's projects at once (`403 personal_agent_access_disabled`). Project and organization tokens keep working. Turning it back on needs a person (`403 human_required`). See [Organizations: connections](../../guides/organizations.md#connections).
+- Ending a connection and turning personal agent access off for the organization are Studio only (`403 studio_only`). See [Organizations: connections](../../guides/organizations.md#connections).
 - **Organization email**: the `email` section of [`get_settings` / `update_settings`](settings.md#settings) with `scope: "organization"`. It is the organization's [email transport](../../self-hosting/email.md#organization-email), for organization administrators. A developer gets `403 forbidden`. Same as [`GET` and `PATCH /v1/organizations/:oid/email`](../http-api/email.md#organization-email). Reading returns:
   - `source` (`stored` or `none`), `locked` and `lock`: `{ "reason": "off" }` while an instance admin has turned organization transports off (instance section `email`, `organizations: false`), else `null`;
   - the settings, and which credentials are set (never their values);
@@ -84,20 +80,13 @@ The tools:
   - `invitations.level`;
   - `projects` (`uses`: `organization`, `project` or `server`);
   - the last 24 hours by status.
-- **Changing the organization email**: `update_settings { scope: "organization", section: "email", value, organizationId?, dryRun?, confirm }`. It sets the transport of the organization's projects on "Inherit", and of its invitations.
-  - `value` keys: `kind` (`smtp`, `resend`, `postmark`, `ses`, `mailgun`, `sendgrid`, `brevo`), `fromName`, `fromAddress`, `replyTo`, `smtp`, `postmark`, `ses`, `mailgun`, `password`, `apiKey`, `serverToken`, `secretAccessKey`, `verify` and `testTo`.
-  - Keys left out keep their value. `fromAddress` is required.
-  - The four credential keys are kept out of the audit log.
-  - Call it with `dryRun: true` and `verify: true` in the value first, then with `confirm: true` and `verify: true`.
-  - SMTP hosts must be public mail servers (`422 email_host_blocked`).
-  - `409 organization_email_locked` while the server turns organization transports off. `423 organization_suspended` for a suspended organization.
-  - To go back to the server's transport: `call_api` `DELETE /v1/organizations/<id>/email` with `confirm: true`.
-- **Organization activity settings, modules and plugins**: the sections `activity`, `modules` and `plugins` in scope `organization` ([Sections](settings.md#sections)).
+- **Changing the organization email** (the transport, its credentials, the sender and the look of emails) is Studio only: `update_settings { scope: "organization", section: "email" }` with those keys, and `DELETE …/email`, answer agents `403 studio_only`. A person sets it in the organization's Settings › Email.
+- **Organization activity settings, modules and plugins**: the sections `activity`, `modules` and `plugins` in scope `organization` ([Sections](settings.md#sections)). Changes to `modules` and `plugins` always wait for a person's approval in the organization's **Approvals**; a dry run runs at once.
 - **`create_organization`**: needs an instance-scope credential: an instance admin's personal agent token with `admin` and no organization. `quotas` is `{ projects, members, storageBytes, apiRequestsPerMonth }`.
   - An existing account named in `administratorEmail` becomes administrator. A new address is invited.
   - `409 slug_taken`.
 
-Everything else in the organization (member roles, removing members, invitations, organization settings, the activity log) goes through `call_api` on `/v1/organizations/<organization>/…`. Organization tokens cannot be created or revoked by agents (`403 human_required`).
+The organization's activity log and its other reads go through `call_api` on `/v1/organizations/<organization>/…`. Members, invitations, roles, tokens, agent connections, two-factor, the brand, notification channels, AI instructions and personas, and the organization's settings (name, slug, agent access) are Studio only. Their routes answer agents `403 studio_only` with the Studio link in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 ## Dashboards
 
@@ -140,25 +129,9 @@ The widgets to place are in `call_api GET /v1/dashboards/project/<project>/catal
 
 ## Firewall
 
-Group `admin.firewall`, covered by `admin` in policies. Offered while the firewall module is on. See [Firewall and bot protection](../../self-hosting/firewall.md).
+The firewall of projects and of the server is Studio only, reads included: its settings, tests, bans and curated lists. Agents get `403 studio_only` with the Studio link in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)). A person manages it in the Studio ([Firewall and bot protection](../../self-hosting/firewall.md)).
 
-| Tool | Permission | Annotations | Arguments |
-|---|---|---|---|
-| `get_firewall` | `firewall:write` or `analytics:read` | read-only | `scope?`, `events?`, `bans?`, `limit?`, `listEntries?`, `listSources?`, `listHistory?`, `historyLimit?` |
-| `update_firewall` (confirm) | `firewall:write` | destructive, idempotent | `scope?`, `mode?`, `presets?`, `rules?`, `autoBan?`, `ban?`, `unban?`, `dryRun?` |
-| `test_firewall` | `firewall:write` or `analytics:read` | read-only | `scope?`, `ip?`, `userAgent?`, `path?`, `method?`, `principal?`, `tokenId?`, `country?`, `headers?`, `layer?`, `instanceAdmin?`, `settings?` |
-
-- **`get_firewall`**: the mode, presets, rules, auto-ban and the preset catalog.
-  - Each AI preset has its `tradeoff`: `ai-training` keeps pages out of model training, and `ai-search` also removes the site from AI search citations.
-  - With `events: true`, the recent events and per-rule counters. With `bans: true`, the bans. Events need access without dataset or type limits (`403 forbidden` otherwise).
-- **`update_firewall`**: `rules` replaces the whole list. Refused with `firewall_self_lockout` when it would block the owners' or admins' recent sessions, or this credential.
-- **`test_firewall`**: explains the decision rule by rule. `settings` tests unsaved changes.
-
-`scope` is `project` (the default) or `instance`. The instance firewall is for instance admins' personal agent tokens, and counts in the policy group `instance.firewall` ([Instance firewall](#instance-firewall)):
-
-- **`get_firewall { scope: "instance" }`**: the instance mode, presets (with `protect-sign-in`), rules, auto-ban, the curated lists in use and the shared-state backend. `listEntries: true` adds every entry of the lists. `listSources: true` adds the public list sources and the last check and apply; `listHistory: true` the lists' activity log ([Instance firewall](#instance-firewall)).
-- **`update_firewall { scope: "instance" }`**: the same change, for every request the server receives (CMS layer only). Refused with `firewall_self_lockout` when instance admins could no longer sign in.
-- **`test_firewall { scope: "instance" }`**: explains the instance decision, and the project's when the path belongs to one. `path` defaults to `/v1/auth/login`. `instanceAdmin: true` tests as a signed-in instance admin.
+A website's firewall helper keeps its two token routes: `GET …/firewall/snapshot` and `POST …/firewall/report`.
 
 ## Server backups
 
@@ -169,7 +142,6 @@ Group `instance`, covered by `instance` in policies. Offered to an instance admi
 | `get_server_backups` | read-only | `part?` (`status`, `archives`, `restore`, `projects`, `history`, `usage`); with `history`: `kind?`, `projectId?`, `status?`, `source?`, `from?`, `to?`, `page?`, `pageSize?`, `sort?`, `order?` |
 | `run_server_backup` | write | – |
 | `verify_server_backup` | write, idempotent | `id` |
-| `delete_server_backup` (confirm) | destructive | `id` |
 | `preview_server_backup_retention` | read-only | `retention?` |
 
 - **`get_server_backups`**: one read of the backups, by `part` (default `status`). History filters with another part answer `400 bad_request`.
@@ -191,8 +163,8 @@ Group `instance`, covered by `instance` in policies. Offered to an instance admi
 - **One project's switch**: the `backups` section in scope `project`, on that project: `update_settings { section: "backups", value: { enabled, reason? } }`. Instance admins only.
   - `enabled: false` turns the project's manual and scheduled snapshots off. Its admins see the `reason`.
   - Safety snapshots and the server backups still include the project.
-- Targets: `call_api` on `/v1/instance/backups/targets`.
 - There is no tool that starts a restore: a person does it in the Studio (with the password and a typed confirmation), or with `separe-server backup server restore` on the server.
+- Backup targets, and restoring, deleting and downloading server backups, are Studio only: their routes answer agents `403 studio_only` ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 ## Instance
 
@@ -206,26 +178,16 @@ Only personal agent tokens of instance admins, with `admin` and without an organ
 | `list_plugin_catalog` | read-only | `name?`, `detail?` |
 | `get_plugin` | read-only | `name`, `detail?` |
 | `get_plugin_settings`, `update_plugin_settings` with `scope: "instance"` | see [Plugin settings](#modules-and-plugins) | `scope`, `plugin`, `section`, `values`, `dryRun?` |
-| `set_user_role` (confirm to remove) | destructive, idempotent | `id`, `scope`, `projectId?` or `organizationId?`, `role?` or `roleId?` |
-| `list_user_sign_ins` | read-only | `id`, `page?`, `pageSize?` |
-| `read_user_ai_preferences` | read-only | `id`, `reason` |
-| `list_sign_ins` | read-only, idempotent | `range?`, `from?`, `to?`, `filters?`, `exclude?`, `summary?`, `page?`, `pageSize?` |
 | `list_ai_models` | read-only, open world | `provider`, `secrets?`, `q?`, `vision?`, `page?`, `pageSize?` |
 
-**`list_sign_ins`** is the security log's Sign-ins ([Sign-ins and live traffic](../../self-hosting/security.md#sign-ins-and-live-traffic)): every sign-in attempt on the server, unknown accounts included, newest first.
+Everything else at the instance (reading users, testing plugins, the site address and project hosts, database maintenance, file moves) is `call_api` on `/v1/instance/…`, for the same instance admin credentials. The calls keep the route's checks and audit; `DELETE`, `PUT`, `PATCH` and the destructive `POST`s need `confirm: true` ([call_api](call-api.md#instance-routes)), and `dryRun: true` works where the route has a dry run. `describe_api { filter: "/v1/instance" }` lists the routes, and `describe_api { route }` gives the body, an example and the docs of one. The sections below name the route for each task.
 
-- `filters` and `exclude` take the dimensions of the [HTTP filters](../http-api/operations.md#security-log) as arrays: `{ "result": ["unknown_account", "locked"], "ip": ["203.0.113.0/24"] }`. An unknown dimension is `400 bad_request` with the list.
-- Each event is brief: time, result, method, account, address, country, client, the sentence, and the count of folded repeats.
-- `summary: true` returns the totals, the timeline and the top addresses, countries, accounts and user agents instead.
-- `list_user_sign_ins` is the sessions of one user; `list_sign_ins` is every attempt, also on accounts that do not exist.
+Some instance areas are Studio only: users and invitations, instance tokens, sign-in methods, sessions and two-factor, the AI providers, the email transport, notification channels, backup targets, restoring and deleting server backups, updating the server, the firewall and security traffic. Their routes answer agents `403 studio_only` ([Agent boundaries](../permissions.md#agent-boundaries)). Turning modules and plugins on or off and installing plugins wait for a person's approval.
 
-Everything else at the instance (users, invitations and sessions, installing and testing plugins, the site address and project hosts, database maintenance, file moves) is `call_api` on `/v1/instance/…`, for the same instance admin credentials. The calls keep the route's checks and audit; `DELETE`, `PUT`, `PATCH` and the destructive `POST`s need `confirm: true` ([call_api](call-api.md#instance-routes)), and `dryRun: true` works where the route has a dry run. `describe_api { filter: "/v1/instance" }` lists the routes, and `describe_api { route }` gives the body, an example and the docs of one. The sections below name the route for each task.
-
-The instance settings (AI with its trace export, email, sessions, logging, backups, modules, embeds, search engines) are sections of [`get_settings` / `update_settings`](settings.md#settings) with `scope: "instance"`. These tools also take `scope: "instance"`:
+The instance settings are sections of [`get_settings` / `update_settings`](settings.md#settings) with `scope: "instance"`; the tier of each section is in [Settings](settings.md#sections). These tools also take `scope: "instance"`:
 
 - `test_ai` ([AI](ai.md#ai));
-- `get_firewall`, `update_firewall`, `test_firewall` ([Instance firewall](#instance-firewall));
-- `list_tokens`, `create_token`, `revoke_token` ([admin.tokens](project-admin.md#admintokens)).
+- `list_tokens` ([admin.tokens](project-admin.md#admintokens)).
 
 ### Instance status
 
@@ -239,10 +201,10 @@ The instance settings (AI with its trace export, email, sessions, logging, backu
 
 The parts:
 
-- `health`: the checks of `separe doctor`, run by the server on itself without outbound calls. Same as [`GET /v1/instance/doctor?offline=1`](../http-api/operations.md#caching-and-metrics). Each check has `status` (`ok`, `warn`, `fail`, `skip`), its `area`, a message and a one-line `hint`; one that warns or fails also says `why` it matters, the Studio `screen` that fixes it and the `commands` to run ([The report](../../self-hosting/install-and-configure.md#the-report)). `checks` narrows them. The email transport and the AI key are not verified here: use `update_settings` with `verify: true` in a dry run, and `test_ai { scope: "instance" }`. Fixes are host operations: report them to a person.
+- `health`: the checks of `separe doctor`, run by the server on itself without outbound calls. Same as [`GET /v1/instance/doctor?offline=1`](../http-api/operations.md#caching-and-metrics). Each check has `status` (`ok`, `warn`, `fail`, `skip`), its `area`, a message and a one-line `hint`; one that warns or fails also says `why` it matters, the Studio `screen` that fixes it and the `commands` to run ([The report](../../self-hosting/install-and-configure.md#the-report)). `checks` narrows them. The email transport and the AI key are not verified here: use `test_ai { scope: "instance" }`, and ask a person to check the email in Server admin › Email. Fixes are host operations: report them to a person.
 - `setup`: where the setup of the server stands, same as [`GET /v1/instance/setup`](../http-api/operations.md#site-address).
   - `checklist` is what is left, from the server's real state: `site_address`, `email`, `project` (the first one) and `backups`. Each item has `done`, a `detail`, the guide and the `tools` to use.
-  - Do the open items: the site address (`call_api` `PUT /v1/instance/site-address`); `update_settings` with `scope: "instance"` and `section: "email"`, then `send_test_email`; `create_project`; `update_settings` with `scope: "instance"` and `section: "backups"`.
+  - Do the open items: the site address (`call_api` `PUT /v1/instance/site-address`); the server email, which a person sets in Server admin › Email (then `send_test_email`); `create_project`; `update_settings` with `scope: "instance"` and `section: "backups"`.
   - Items are never marked by hand. They are done when the server is set up.
   - `active` and `steps` describe the Studio's first-run wizard, which only asks for the site address (step `site`).
 - `storage`: the database and the media storage, no credentials. Same data as [`GET /v1/instance/storage`](../http-api/operations.md#caching-and-metrics).
@@ -287,6 +249,7 @@ The parts:
 ### Modules and plugins
 
 - **Turning modules on or off**: the `modules` section of [`update_settings`](settings.md#settings) with `scope: "instance"`.
+  - A change always waits for a person's approval (Server admin › Approvals; Tasks for a project), whatever the agent policy. `dryRun: true` runs at once.
   - `value: { "<module>": true | false }` changes those modules. The others keep their state.
   - `null` puts a module back to its default: `ai`, `forms`, `discussions` and `type_locks` on, the others off.
   - `mode: "replace"` stores exactly the given map. Modules left out go back to their default.
@@ -298,24 +261,24 @@ The parts:
   - Without `name`, each plugin comes as a summary: `name`, `title`, `version`, `category`, `origin`, `status`, `instance`, `install`, `health`, the count of `tools` and `projects`, `changelog`.
   - `name` or `detail: true` returns the whole entries: every installed plugin from its manifest, with permissions, network hosts, extension points, MCP tools, skills, the instance switch and load errors.
   - Instance admins also get the projects where it is on.
-- **Turning plugins on or off**: the `plugins` section of [`update_settings`](settings.md#settings) at every scope, the same value `{ "<name>": true | false | null }`: `scope: "instance"` (instance admins; `null` puts a plugin back to its default, on), `scope: "organization"` (an organization only turns plugins off) and the project (project admins; `force` and `dryRun` for the types-in-use check). Reading lists each plugin with `enabled` and `source`, and `stored`.
+- **Turning plugins on or off**: the `plugins` section of [`update_settings`](settings.md#settings) at every scope, the same value `{ "<name>": true | false | null }`: `scope: "instance"` (instance admins; `null` puts a plugin back to its default, on), `scope: "organization"` (an organization only turns plugins off) and the project (project admins; `force` and `dryRun` for the types-in-use check). A change always waits for a person's approval; a dry run runs at once. Reading lists each plugin with `enabled` and `source`, and `stored`.
 - **`get_plugin`**: group `plugins.config`, instance admins. What Server admin › Modules & plugins › <plugin> shows. Same as [`GET /v1/instance/plugins/:name`](../http-api/schema-and-structure.md#plugins-and-taxonomies):
   - the catalog entry: `origin`, `install.installable` / `uninstallable`, tools with titles, permissions, hosts with their purposes, and `llm`;
   - `readme` (`{ chars }`), the newest `changelog` entry (`more` counts the others) and the options schema's `keys`; `detail: true` returns the README as Markdown, every changelog entry and the whole options schema;
   - the instance options: which secrets are set (never their values), `lockedByConfig` and `instanceOnly`;
   - the server LLM status when the plugin needs one, where it is on, health and recent errors;
   - `settings`: its settings pages, `scope` instance (Server admin › Plugin settings) or project. Read and change them with `get_plugin_settings` and `update_plugin_settings`.
-- **Installing a plugin**: `call_api` `POST /v1/instance/plugins/<name>/install` (group `plugins.config`, instance admins) installs a first-party plugin that ships with the server (`origin: "bundled"`, `install.installable`) at once, without a restart. See [Install a bundled plugin from Server admin](../../extending/plugins.md#install-a-bundled-plugin-from-server-admin).
-  - Call it with `dryRun: true` first, and tell the person what it uses (`preview`: permissions, hosts, the server LLM). Then call it with `confirm: true`.
+- **Installing a plugin**: `call_api` `POST /v1/instance/plugins/<name>/install` (group `plugins.config`, instance admins) installs a first-party plugin that ships with the server (`origin: "bundled"`, `install.installable`) without a restart. See [Install a bundled plugin from Server admin](../../extending/plugins.md#install-a-bundled-plugin-from-server-admin).
+  - Call it with `dryRun: true` first, and tell the person what it uses (`preview`: permissions, hosts, the server LLM). Then call it with `confirm: true`: the call waits for a person's approval in Server admin › Approvals, and the plugin is installed once approved.
   - Errors: `404 plugin_not_bundled`, `409 plugin_installed_by_config` (the config file wins) and `409 plugin_builtin`.
   - Projects then turn it on with `update_settings { section: "plugins", value: { "<name>": true } }`.
-- **Uninstalling a plugin**: `call_api` `POST /v1/instance/plugins/<name>/uninstall` with `body: { force? }` (dry run first, then `confirm: true`) uninstalls a plugin installed in Server admin, at once and in every project. Its settings are kept.
+- **Uninstalling a plugin**: `call_api` `POST /v1/instance/plugins/<name>/uninstall` with `body: { force? }` (dry run first, then `confirm: true`) uninstalls a plugin installed in Server admin, in every project, once a person approves it. Its settings are kept.
   - `409 plugin_types_in_use` while schemas use its types. `force: true` uninstalls anyway.
   - `409 plugin_installed_by_config` and `409 plugin_builtin`: turn those off with `update_settings { scope: "instance", section: "plugins" }`.
   - `restartRecommended: true` when its cleanup was not clean.
 - **Plugin settings** (`get_plugin_settings`, `update_plugin_settings`; group `plugins.config`): the one read and write path for plugin options, one settings page at a time ([Plugin and AI tools](plugins.md#plugin-and-ai-tools) for the project). `scope: "instance"` (instance admins) reaches the server's pages, Server admin › Plugin settings: the plugin's instance-only options (the ones its manifest lists in `instanceOnlyOptions`, such as the provider, API keys and server limits). Every other option is set per project. See [Instance options and secrets](../../extending/plugins.md#instance-options-and-secrets).
-  - `update_plugin_settings { scope: "instance", plugin, section, values }` changes only the keys you send, and they must be on that page; `null` resets a key to its default. Call it with `dryRun: true` first, then `confirm: true`.
-  - A secret is a string to set, `null` to remove, left out to keep. Secrets are sealed with `SEPARE_SECRET_KEY`, never returned, and masked in the audit log.
+  - `update_plugin_settings { scope: "instance", plugin, section, values }` changes only the keys you send, and they must be on that page; `null` resets a key to its default. Call it with `dryRun: true` first, then `confirm: true`. The real call always waits for a person's approval in Server admin › Approvals.
+  - Secret options are Studio only: a call that sets one answers `403 studio_only`, and a person sets it in Server admin › Plugin settings. Secrets are sealed with `SEPARE_SECRET_KEY`, never returned, and masked in the audit log.
   - Errors: `422 plugin_option_set_by_config` for keys the server's `separe.config.*` sets, `422 invalid_options` (a key that is not on the page), `409 plugin_not_active` while the plugin is off for the server, and `403 forbidden` for a credential that is not an instance admin's.
   - Turning a plugin on or off is the `plugins` section of `update_settings`, at every scope.
 - **Testing a plugin**: `call_api` `POST /v1/instance/plugins/<name>/test` with `body: { project? }` (instance admins) runs the plugin's read-only check (manifest `test`) as you, in the named project or the first one where the plugin is on. Returns `{ ok, status, ms, project, title, summary, hint, result }`. Errors: `404 plugin_test_unavailable` and `409 plugin_not_enabled`.
@@ -323,29 +286,12 @@ The parts:
 ### Users
 
 - **One user**: `call_api` `GET /v1/instance/users/<id>` returns one user as Server admin › Users shows them: status, instance admin, two-factor, password set, the number of sessions, `projects` (with `role`, `roleId`, `roleName`), `organizations` (with `role`) and `agentAccess` (`{ tokens, apps }`, the personal agent tokens and connected apps the user holds). ([HTTP API](../http-api/accounts.md#users)).
-- **Changing a user**: `call_api` `PATCH /v1/instance/users/<id>` with `body: { name?, status? }` and `confirm: true` renames a user, or disables or enables them (`status`). Disabling pauses the user's agent credentials; it does not revoke personal agent tokens (an OAuth client that refreshes meanwhile loses its grant). Revoking another person's agent tokens and connected apps is for people ([Account recovery](../http-api/ai.md#account-recovery)).
-  - Changing anyone's email address (with the address, Forgot password hands over the account), setting passwords, and promoting or demoting instance admins are for people (`403 human_required`).
-  - Re-enabling a disabled instance admin needs a person's step-up confirmation (`403 step_up_people_only` for agents).
-- **`set_user_role`** `{ id, scope, projectId? | organizationId?, role? | roleId? }`: a user's membership of one project or one organization.
-  - `scope: "project"` with `projectId`: adds the user to the project with a built-in `role` or a custom `roleId` of that project, or changes their role there. It uses the [members routes](../http-api/projects.md#members) as the instance admin. A project keeps at least one owner (`400` with a hint).
-  - `scope: "organization"` with `organizationId`: adds the user to the organization (`member` or `developer`), or changes their organization role. Granting or removing `administrator` is for people (`403 human_required`).
-  - A user without a password yet gets an invitation (`member: null`, `invitation`).
-  - `role: null` removes the membership and needs `confirm: true`. The account stays. Removing a user from an organization also removes them from its projects.
-  - The last owner and the last administrator cannot be removed.
-- **`list_user_sign_ins`**: the user's [sign-in history](../http-api/accounts.md#sign-in-history), paged: `signIns` with time, `result`, `method`, IP (in the instance IP mode), `device`, `country` and `session`. Also the active `sessions`: device, IP, country, method, created and last seen.
-- **`read_user_ai_preferences`**: a user's AI preferences and the proposals waiting for them, for a support request or an abuse report. `reason` (3 to 300 characters) is recorded as `user.ai_preferences_read`, and the user sees who read them, when and why in Account › AI ([When an instance admin reads them](../../guides/ai-instructions.md#when-an-instance-admin-reads-them)).
-- **Signing a session out**: `call_api` `DELETE /v1/instance/users/<id>/sessions/<session>` with `confirm: true` signs the user out of one session. Ids come from `list_user_sign_ins`. `404` for an unknown one.
 - **Users**: `call_api` `GET /v1/instance/users` lists every account with status, two-factor, `projectCount`, `projectRoles` (projects per role, highest first), `organizationCount` and `organizations` (id, name and role).
   - `q` searches email and name. `status` is `invited`, `active` or `disabled`. `admins: true` lists instance admins only.
   - The query `projectId` and `organizationId` (comma-separated ids) narrow the list to members of any of those projects or organizations. Both together match members of both.
   - It takes `page`, `pageSize`, `sort` and `order` in the query. `sort` also takes `projects` and `organizations`.
-- **Inviting**: `call_api` `POST /v1/instance/invitations` with `body: { email }` invites a person to the instance. The invite link is never returned to agents.
-  - `body: { emails }` invites up to 100 addresses. Call it with `dryRun: true` first: each address gets a status (`invite`, `member`, `invited`, `invalid`, `disabled`, `rate_limited`).
-  - Instance admin invitations (`isInstanceAdmin: true`) are sent by people. An agent gets the dry run only.
-- **Several accounts at once**: `call_api` `PATCH /v1/instance/users` with `body: { userIds, status: "disabled" }` (or `"active"`) and `dryRun: true` first, then `confirm: true` ([Bulk changes of accounts](../http-api/accounts.md#bulk-changes-of-accounts)).
-  - All or nothing: an unknown id, your own account or the last active instance admin blocks the change, and the dry run lists every problem.
-  - `role: "instance-admin"` or `"user"` changes instance admin rights. That is for people (`403 human_required`).
 - The instance activity log is `list_activity { scope: "instance" }` ([Activity](automations-and-analytics.md#activity)).
+- Changing users (name, status, email address, password, instance admin rights), their project and organization roles, invitations, signing out sessions, and reading users' sign-ins, sessions and AI preferences are Studio only (Server admin › Users). These routes answer agents `403 studio_only` with the Studio link in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 ### Storage, email and AI
 
@@ -367,23 +313,12 @@ The parts:
   - the settings, and which credentials are set (never their values);
   - the transport in effect, `problem` and the available kinds;
   - the last 24 hours of account emails by status.
-- **Changing the server email**: `update_settings { scope: "instance", section: "email", value, dryRun?, confirm }`. It applies at once. Keys left out keep their value. See [Server email](../../self-hosting/email.md#server-email-for-agents).
-  - `value` keys: `kind`, `fromName`, `fromAddress`, `replyTo`, `smtp` (`{ host, port, security, username, timeoutSeconds, authMethod }`), `postmark` (`{ stream }`), `ses` (`{ region, accessKeyId, configurationSet }`), `mailgun` (`{ domain, region }`), `password`, `apiKey`, `serverToken`, `secretAccessKey`, `verify` and `testTo`.
-  - `password` is the SMTP password. `apiKey` is the key of `resend`, `mailgun`, `sendgrid` or `brevo` (pass `kind` with it). `serverToken` is Postmark's, `secretAccessKey` Amazon SES's. These four are kept out of the audit log.
-  - Call it with `dryRun: true` and `verify: true` in the value first. That connects to the SMTP server or calls the provider without sending. The answer's `verify` has `status` (`ok` or `warn`) and `steps`: report them ([Steps of a check](../http-api/email.md#steps-of-a-check)). A failure is `422 email_transport_invalid`, with the steps in `details.steps` (the failing step's `message` and `hint`), the server's answer in `details.response` and the fix in `hint`.
-  - Then call with `confirm: true` and `verify: true` to save.
-  - `testTo` sends a real test email: ask the person for the address.
+- **Changing the server email** (the transport, its credentials, the sender and the look of emails) is Studio only: `update_settings { scope: "instance", section: "email" }` with those keys answers agents `403 studio_only`. A person sets it in Server admin › Email ([Server email](../../self-hosting/email.md#server-email-for-agents)). `send_test_email` stays open to agents.
 - **Session timeouts** (the `sessions` section, scope `instance`): how long Studio sign-ins last. Same as [`GET` and `PATCH /v1/instance/sessions`](../http-api/accounts.md#sessions). Reading returns:
   - `settings`: `idleMinutes` (a session without Remember me ends after this long without activity; default 720), `rememberDays` (a remembered session; default 30), `maxDays` (every session, from sign-in; default 90) and `stepUpMinutes` (how long "Don't ask again" in the Studio's "Confirm it's you" dialog lasts; default 60, 0 = not offered);
   - `source` per value: `stored` (Server admin › Sign-in methods › Sessions) or `default`;
   - `defaults` and `ranges`.
-- **Changing the session timeouts**: `update_settings { scope: "instance", section: "sessions", value: { idleMinutes?, rememberDays?, maxDays?, stepUpMinutes? }, dryRun?, confirm }`.
-  - Values left out keep their value. `null` restores a default.
-  - `stepUpMinutes` is 0 (off; ends every running one) or 5 to 480. A lower value shortens the running ones. Only people confirm in the Studio, so this changes nothing for you. Ask the person before you lengthen it ([Don't ask again](../../self-hosting/security.md#dont-ask-again)).
-  - Call it with `dryRun: true` first, then with `confirm: true`.
-  - A change applies at once to every session: a shorter timeout can sign people out. They keep their unsaved edits on their device.
-  - `422 invalid_session_settings` for a value out of range.
-  - Agent credentials (personal agent tokens, OAuth grants) are not sessions and never time out with inactivity.
+- **Changing the session timeouts** is Studio only: `update_settings { scope: "instance", section: "sessions" }` answers agents `403 studio_only`. A person sets them in Server admin › Sign-in methods › Sessions.
 - **Logging** (the `logging` section, scope `instance`): what this server logs. Reading returns:
   - `activity`: the instance's own activity settings (retention, archive, categories, `ip` of instance and organization events);
   - `limits`: the most projects and organizations may log, as [`GET /v1/instance/logging`](../http-api/activity-and-analytics.md#activity), with `stored` and `defaults`.
@@ -397,15 +332,7 @@ The parts:
   - `settings.purposes`: a chain per purpose (`assistant`, `translation`). A purpose left out uses the default chain;
   - which keys and header values are set (never their values);
   - the models in effect (`effective.chain`, `effective.canSeeImages`), what each purpose uses (`effective.purposes`) and `problem`.
-- **Changing the server AI**: `update_settings { scope: "instance", section: "ai", value, dryRun?, confirm }`. It applies at once. See [Server AI](../../guides/ai/operations.md#for-agents).
-  - `value` keys: `providers`, `models`, `purposes` and `secrets`. Plus `verify`. Any other key is `422 invalid_llm_settings`, with the shape in the hint.
-  - `providers` and `models` replace their lists: the main model first, then fallbacks tried in order on provider errors.
-  - `secrets` is `{ <provider id>: { apiKey, headers: { <name>: <value> } } }`.
-  - `purposes` is `{ assistant?: [models], translation?: [models] }`, a model per purpose ([A model per purpose](../../guides/ai/models.md#a-model-per-purpose)). A list replaces that purpose's chain, and `null` clears it. Each entry names an existing provider id. An unknown purpose or provider is `422 invalid_llm_settings`, with a hint.
-  - A key goes in `secrets` under its provider id. `providers: []` turns the server AI off.
-  - Secrets left out are kept while a provider's kind and base URL stay the same.
-  - Call with `dryRun: true` and `verify: true` in the value first. That makes one tiny call per model, also of each purpose's chain. A failure is `422 llm_test_failed`, with every model's result in `details.results` and the fix in `hint`. Then call with `confirm: true`.
-  - `apiKey` and `secrets` are kept out of the audit log.
+- **Changing the server AI** (providers, models, keys) is Studio only: `update_settings { scope: "instance", section: "ai" }` answers agents `403 studio_only`. A person sets it in Server admin › AI ([Server AI](../../guides/ai/operations.md#for-agents)).
 - **Testing the server AI**: `test_ai { scope: "instance" }` ([AI](ai.md#ai)). `results[]` holds each model's time, short answer and usage. `purposes.<purpose>.results[]` holds the same for each purpose with a chain of its own.
 - **`list_ai_models`**: a provider's models ([`POST /v1/instance/ai/models`](../http-api/ai.md#server-llm)), to pick ids for the instance `ai` section. It is free, and it proves the key.
   - `provider`: a saved provider id, or `{ kind, baseUrl?, referer?, title?, headers? }`. `secrets`: `{ apiKey, headers }`, kept out of the audit log.
@@ -416,55 +343,13 @@ The parts:
 ### Health and updates
 
 - **Health and updates**: `get_instance_status` with `part: "health"` or `part: "updates"` ([Instance status](#instance-status)). `updates.updater` has the [updater](../../self-hosting/updater.md): whether it is installed and answers, the running or last update with its log, and the history.
-- **Updating the server**: [`start_update`](#start_update).
-
-#### start_update
-
-Updates this server to a newer release through its [updater](../../self-hosting/updater.md) (Docker installs by the install script, with `--with updater`). Instance admins' agent credentials only. Annotations: `destructiveHint: true`, `idempotentHint: false`, `openWorldHint: true`.
-
-```json
-{ "version": "0.201.0", "dryRun": true }
-```
-
-- **`version`** (required): one of `get_instance_status { part: "updates" }` `versions[].version`, newer than the running version.
-- **`dryRun: true`**: the updater checks the release against the official channel (npm with provenance, the tag, the installer's SHA-256) and returns `{ dryRun: true, plan: { version, from, release, steps } }`. Nothing changes, and no approval is needed.
-- **Without `dryRun`**: the call always waits for a person's approval in **Server admin › Approvals**, whatever the credential's agent policy. The answer is `approval_required` with the approval's id; `list_approvals { id }` has the result once someone decided. After the approval, the answer is `{ job }`.
-- Follow the update with `get_instance_status { part: "updates" }`: `updater.job.phase`, `outcome` and `log`. The server restarts during the update, so calls fail for a minute.
-- Before you ask for an update, read what changes: `call_api` `GET /v1/instance/updates/notes?version=<x.y.z>` has the breaking changes and the Upgrade notes. Tell the person about them.
-- Errors: `updater_not_installed` (the hint has the command that adds it), `updater_unreachable`, `update_not_newer`, `update_unknown_version`, `update_in_progress`, `update_rate_limited`, `release_not_found`, `release_unverified` ([Updater error codes](../http-api/error-codes/operations.md#updater-error-codes)).
+- **Updating the server** is Studio only: a person selects **Update to x.y.z** in Server admin › Updates ([Updater](../../self-hosting/updater.md)). `POST /v1/instance/updates/start` answers agents `403 studio_only` ([Agent boundaries](../permissions.md#agent-boundaries)).
+  - Before the person updates, read what changes: `call_api` `GET /v1/instance/updates/notes?version=<x.y.z>` has the breaking changes and the Upgrade notes. Tell the person about them.
+  - Follow the update with `get_instance_status { part: "updates" }`: `updater.job.phase`, `outcome` and `log`. The server restarts during the update, so calls fail for a minute.
 - **Retrying file moves**: `call_api` `POST /v1/instance/file-moves/retry` with `body: { ids? }` tries the waiting file moves (`get_instance_status { part: "file_moves" }`) again now. Call it with `dryRun: true` first. It does not fix the cause: when `error` names the storage, tell the person what to change on the host.
   - It is for instance admins; an `ops` instance token reads the moves only.
-- **Instance tokens**: `list_tokens`, `create_token` and `revoke_token` with `scope: "instance"` ([admin.tokens](project-admin.md#admintokens)). `create_token` returns the secret once: give it to the person.
+- **Instance tokens**: `list_tokens { scope: "instance" }` lists them ([admin.tokens](project-admin.md#admintokens)). Creating and revoking them is Studio only.
 
 ### Instance firewall
 
-Group `instance.firewall`, covered by `instance` in policies. So the "Ask before admin changes" preset asks a person first. Offered while the firewall module is on.
-
-The settings, the bans and the test console are `get_firewall`, `update_firewall` and `test_firewall` with `scope: "instance"` ([Firewall](#firewall)). `get_firewall { scope: "instance" }` also reads the curated lists: `listEntries` (every entry), `listSources` (the [public list sources](../../self-hosting/firewall.md#public-list-sources) with licence and link, which are selected, `SEPARE_FIREWALL_LISTS_URL`, the last check, the pending check and the last apply) and `listHistory` (the lists' activity log, `historyLimit` entries, default 20). One tool writes them.
-
-| Tool | Annotations | Arguments |
-|---|---|---|
-| `update_firewall_lists` (confirm unless `dryRun`) | destructive, open world | `sources?`, `dryRun?`, `checkId?`, `full?`, `document?`, `reset?`, `force?` |
-
-- **`update_firewall_lists`**: changes the [curated lists](../../self-hosting/firewall.md#curated-list-updates) without a release. One call does one thing:
-  - `sources`: chooses the public sources, `["ai-robots-txt", "crawler-user-agents"]`, one of them, or `[]`. The lists change only when a check is applied. Not with `dryRun`.
-  - `dryRun: true` (no other action): the check. It makes network requests: it downloads the selected sources and `SEPARE_FIREWALL_LISTS_URL` when set, normalizes them, runs the safety check and returns `checkId`, the diff per list (each entry with `source` and `category`), counts, source versions, skipped entries with reasons and `upToDate`. Lists are cut to 50 entries unless `full: true`. Nothing is applied.
-  - `checkId` with `confirm: true`: applies that check, within an hour (`409 firewall_lists_check_expired` otherwise).
-  - `confirm: true` alone: checks and applies in one go. `400 firewall_lists_url_missing` when no source is selected and no URL is configured.
-  - `document`: a lists document (`force` accepts a version that is not newer than the active one); `dryRun` shows the entries added and removed.
-  - `reset: true`: back to the built-in lists; `dryRun` shows the change.
-
-Live traffic and blocking ([Live traffic](../../self-hosting/firewall.md#live-traffic)):
-
-| Tool | Annotations | Arguments |
-|---|---|---|
-| `list_traffic` | read-only, idempotent | as `list_sign_ins`, and `all?`, `client?`, `account?` |
-| `block_client` (confirm unless `dryRun`) | destructive | `target`, `scope?`, `duration?`, `reason?`, `mode?`, `dryRun?` |
-| `unblock_client` (confirm unless `dryRun`) | destructive, idempotent | `target`, `scope?`, `dryRun?` |
-
-- **`list_traffic`**: firewall decisions, probes of secret paths, refused requests, bans and sign-ins, with the same filters as `list_sign_ins`.
-  - `all: true` lists every request of the analytics request log instead.
-  - `client: "203.0.113.66"` returns that client instead of a list: counts, network, host name, place, the accounts it tried, its user agents, its bans and the rules that name it. `account` adds the other addresses that tried that account.
-- **`block_client`**: `duration` `1h`, `24h` (the default) or `7d` bans the target; `permanent` adds it to the scope's `blocked-clients` rule. Call it with `dryRun: true` first: the answer has `preview` (what the block would have matched in the last 24 hours) and `effective`. When the scope's firewall is off, `effective` is `false` and nothing is refused until `mode: "enforce"` (or `"monitor"`) turns it on. Signed-in people and tokens are never refused.
-- **`unblock_client`**: lifts the ban and the `blocked-clients` entry. `404 block_not_found` when there is neither; `list_traffic { client }` shows what covers an address.
-- `scope` is `"instance"` (the default) or a project id.
+The instance firewall, its curated lists, live traffic and blocking are Studio only, reads included. Agents get `403 studio_only` with the Studio link in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)). A person manages them in Server admin › Firewall and Server admin › Traffic ([Firewall and bot protection](../../self-hosting/firewall.md)).

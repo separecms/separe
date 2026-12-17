@@ -76,7 +76,7 @@ const CLIENT_DETAILS_ABOUT = 'the client details module (TES-700): what Separe r
 const PERSONAS_ABOUT = (level: string) => `the AI assistant's personas (how it answers; never what it may do) of ${level}. Reading: personas (every persona here, on or off: id, name, description, effort, toolsets, starters, source builtin | plugin | instance | organization | project, enabled, switchSource, guidance: a built-in's or plugin's prompt text, null for own ones), default, and stored (this level's list, enabled and default). ` +
   'Value (keys left out keep their value): personas ([{ id, name, description, icon?, effort?: low | medium | high, toolsets? (toolset names: get_project_context { tools: true }), starters? }], this level\'s own, replaces the list; ids are lower-case, not a built-in\'s), ' +
   'enabled ({ "<persona>": true | false | null }: a level turns off what the levels above leave on; an organization only turns off; separe is always on), default (a persona id that is on here, or null). ' +
-  'Built-ins: separe (the default), short, detailed, technical. To change how one answers, add an instruction with appliesTo.personas at the same level (upsert_ai_instruction; the Studio keeps a persona\'s own text as the always-on instruction "persona-<id>"). dryRun: true returns preview and changed without saving; 404 persona_not_found, 409 persona_disabled (a default that is off), 400 invalid_persona'
+  'Built-ins: separe (the default), short, detailed, technical. Personas and instructions are Studio only (agent boundaries): reading works, a change answers 403 studio_only with the Studio address. dryRun: true returns preview and changed without saving; 404 persona_not_found, 409 persona_disabled (a default that is off), 400 invalid_persona'
 
 /** TES-835: the manual of the twoFactor section, the same at the project, organization and instance. */
 const TWO_FACTOR_ABOUT = (level: string, roles: string) => `whether people of ${level} must use two-factor authentication. ` +
@@ -84,10 +84,10 @@ const TWO_FACTOR_ABOUT = (level: string, roles: string) => `whether people of ${
   'The strictest policy of the server, organizations and projects wins. After the grace period the person\'s Studio session opens only the setup (403 two_factor_setup_required); until it is on they cannot add agent tokens or apps. ' +
   'ALWAYS dryRun: true first: people and counts { coveredOff, overdue } are who it affects. Reminders: call_api POST …/two-factor/reminders { userIds?, dryRun }'
 
-/** TES-830: the brand section: the display name only (images: set_brand_image). */
+/** TES-830: the brand section: the display name only (images: the Studio). TES-856: changing it is Studio only. */
 const BRAND_ABOUT = (level: string) => `the brand of ${level}: { name } (a short display name, at most 24 characters; null clears it). ` +
   'Reading returns name, logo, logoDark and mark ({ url, png, icon32?, icon180? } or null) and effective: the brand after the fallback (a project without its own name, logos or mark shows its organization\'s), with from { name, logo, mark }: project | organization | null. ' +
-  'The images are files: set_brand_image { scope, slot: logo | logoDark | mark, assetId | url | remove, dryRun }. Where it shows: the switchers and project lists, the project sidebar and dashboard, the invitation page, the favicon while a project is open, and emails sent for a project (Settings › Email › Branding name and logo fall back to it). The sign-in page keeps the server\'s brand'
+  'Changing the brand (name and images) is Studio only (agent boundaries: 403 studio_only with the Studio address). Where it shows: the switchers and project lists, the project sidebar and dashboard, the invitation page, the favicon while a project is open, and emails sent for a project (Settings › Email › Branding name and logo fall back to it). The sign-in page keeps the server\'s brand'
 function brandValue(v: Obj): Obj {
   const extra = Object.keys(v).filter((k) => k !== 'name')
   if (extra.length) throw new SepareError(400, 'bad_request', `The brand section changes only name: ${extra.join(', ')} ${extra.length > 1 ? 'are' : 'is'} not set here`, { details: { allowed: ['name'] }, hint: 'Images are files: set_brand_image { slot: "logo" | "logoDark" | "mark", assetId | url } (remove: true clears a slot)' })
@@ -96,7 +96,7 @@ function brandValue(v: Obj): Obj {
 const PROJECT: Record<string, Section> = {
   project: { read: '', merge: '', dryRun: true, group: 'settings', out: (r) => ({ name: r.project?.name, settings: r.project?.settings }),
     about: 'name and settings (preview {url, secret, origins}, exposeSchema, defaultDataset, media, cache, history {groupWindowMinutes; retention, days and keepLast are read only here: set them in section retention}); value: { name?, settings? }, settings deep-merge (null clears a key, arrays replace). dryRun checks everything and returns the settings it would save without saving; a refused change saves nothing. ' +
-      'Sections with their own route are refused here (400 with the call in hint): sites (section "sites"), languages (settings.i18n: section "i18n", which previews URL changes), modules (section "modules"), plugins (section "plugins"; options: update_plugin_settings), firewall (update_firewall), ai (section "ai"), forms (update_form) and the schema owner (set_schema_owner). ' +
+      'Sections with their own route are refused here (400 with the call in hint): sites (section "sites"), languages (settings.i18n: section "i18n", which previews URL changes), modules (section "modules"), plugins (section "plugins"; options: update_plugin_settings), firewall (Studio only), ai (section "ai"), forms (update_form) and the schema owner (set_schema_owner). ' +
       'media: { metadata: "strip" (default) | "keepCredit" | "keep", creditFromMetadata (default true), maxImageMb, maxFileMb (capped by the server), altText: "optional" | "warn" (default) | "required" (blocks publishing images without alt), inlinePdf, ' +
       'delivery: { optimize (default true), maxDimension (2560), quality (80) } (plain image URLs serve AVIF/WebP), upload: { resize (default true), maxDimension (4096) } (large uploads stored downscaled) }' },
   sites: { read: '/sites', replace: '/sites', dryRun: true, group: 'settings', out: (r) => ({ sites: r.sites ?? [], ...(r.urlImpact ? { urlImpact: r.urlImpact } : {}), ...(r.trashed ? { trashed: r.trashed } : {}), ...(r.restored ? { restored: r.restored } : {}) }),
@@ -374,7 +374,7 @@ const INSTANCE: Record<string, Section> = {
     about: 'the default Meta app token for Instagram and Facebook embeds of every project: { metaToken } (null removes it)' },
   // TES-767: the security log behind Server admin › Live traffic.
   security: { read: '/v1/instance/security/settings', merge: '/v1/instance/security/settings', dryRun: true, group: 'instance', out: (r) => r.settings,
-    about: 'the security log (list_sign_ins, list_traffic): { retentionDays: 1-90 (default 7; events keep full client addresses, deleted hourly after that), reverseDns: true | false (default true: look up host names of client addresses, cached an hour), traffic: true | false (default true: with the firewall module on, record firewall decisions, probes, refused requests and bans) }; null puts a value back to its default' },
+    about: 'the security log (Studio only, reads too): { retentionDays: 1-90 (default 7; events keep full client addresses, deleted hourly after that), reverseDns: true | false (default true: look up host names of client addresses, cached an hour), traffic: true | false (default true: with the firewall module on, record firewall decisions, probes, refused requests and bans) }; null puts a value back to its default' },
   // TES-765: Server admin › Site address › Search engines.
   searchEngines: { read: '/v1/instance/search-engines', merge: '/v1/instance/search-engines', dryRun: true, group: 'instance',
     about: 'search engines and this server: the administration (Studio, APIs, MCP, OAuth, sign-in) is always noindex and disallowed in robots.txt; public images, thumbs and share cards are indexable, public files noindex, all crawlable for link previews. ' +
@@ -406,7 +406,7 @@ function section(env: ScopeEnv, scope: Scope, name: unknown): Section {
   if (!sectionsOf(env, scope).includes(n)) {
     const elsewhere = (Object.keys(SCOPES) as Scope[]).filter((s) => s !== scope && sectionsOf(env, s).includes(n))
     throw new SepareError(400, 'unknown_section', `Unknown settings section "${n}" in scope "${scope}"`, { details: { scope, sections: sectionsOf(env, scope) },
-      hint: `Sections of scope ${scope}: ${sectionsOf(env, scope).join(', ')}${elsewhere.length ? `; "${n}" exists in scope ${elsewhere.join(' and ')}` : ''}${n === 'firewall' ? '; the firewall is get_firewall and update_firewall' : ''}` })
+      hint: `Sections of scope ${scope}: ${sectionsOf(env, scope).join(', ')}${elsewhere.length ? `; "${n}" exists in scope ${elsewhere.join(' and ')}` : ''}${n === 'firewall' ? '; the firewall is Studio only (agent boundaries)' : ''}` })
   }
   return SCOPES[scope][n]
 }
@@ -463,7 +463,7 @@ function updateSettingsTool(env: ScopeEnv): ScopedTool {
     description: 'Change one settings section of the project (default), its organization or the instance (scope; the sections are those of get_settings). Read get_settings { scope, section, about: true } first (the section\'s keys and rules). ' +
       'One rule everywhere: mode "merge" (default) changes only the keys you send (nested objects merge, null clears a key, lists replace); mode "replace" sets the whole section. ' +
       'dryRun previews where the section supports it; force confirms removing languages or sites that are in use, URL conflicts and turning off a plugin whose types the schema uses; organization and instance transports (ai, email, sessions, signin, twoFactor, logging) need confirm: true. ' +
-      'Modules and plugins switch the same way at every scope: section "modules" or "plugins" with { "<name>": true | false }. The firewall: get_firewall and update_firewall.',
+      'Modules and plugins switch the same way at every scope: section "modules" or "plugins" with { "<name>": true | false }; each waits for a person\'s approval. Brand, AI keys, email transport, personas and sign-in: Studio only.',
     inputSchema: toolHelpers.obj({ scope: scopeProp(['project', 'organization', 'instance'], 'Whose settings'), section: { type: 'string', enum: ALL_NAMES }, value: { type: 'object', description: 'The settings to set (get_settings { section, about: true } describes them)' },
       mode: { type: 'string', enum: ['merge', 'replace'], description: 'merge (default) or replace' }, dryRun: bool('Preview without saving (sections that support it)'), force: bool('Remove languages or sites that are still used, accept URL conflicts, turn off a plugin whose types are used'),
       organizationId: organizationIdProp, confirm: toolHelpers.confirm }, ['section', 'value']),

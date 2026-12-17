@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # MCP: call_api and describe_api
@@ -15,13 +15,14 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 
 `call_api` runs one HTTP route of the project in-process, as the agent. Permissions, dataset and type scopes, validation, side effects and audit entries are exactly those of a direct HTTP request.
 
-Use it for everything without a dedicated tool: members, invitations, roles, datasets, CORS, webhooks, snapshots and backups, plugins, the activity log and deploys, and for an instance admin the server's users, plugins, site address and database.
+Use it for everything without a dedicated tool: datasets, CORS and webhooks, snapshots and backup schedules, plugins, the activity log and deploys, and for an instance admin the server's plugins, site address and database.
 
 ```json
 { "name": "call_api", "arguments": {
-  "method": "POST",
-  "path": "/v1/projects/38mtb72w/members",
-  "body": { "email": "new-editor@example.com", "role": "editor" }
+  "method": "PATCH",
+  "path": "/v1/projects/38mtb72w/datasets/staging",
+  "body": { "visibility": "private" },
+  "dryRun": true
 } }
 ```
 
@@ -50,6 +51,11 @@ Arguments:
 ### Limits
 
 `call_api` never reaches another project, and reaches the instance routes only for an instance admin's agent credential ([Instance routes](#instance-routes)). Such a path fails with `403 path_not_allowed` or `403 project_not_allowed`, before any approval.
+
+`call_api` is judged by the route it calls ([Agent boundaries](../permissions.md#agent-boundaries)):
+
+- A Studio-only route (members, invitations, roles, tokens, the brand, chat and notification channels, the firewall, deleting a dataset, restoring a snapshot, …) answers `403 studio_only` with the Studio link in `details.url`. Give the person the link.
+- An approval-tier route (modules, plugins, webhooks, CORS, promoting, settings files, copying to another server) waits for a person in Tasks, whatever the agent policy.
 
 A malformed path (relative, or with `?`, `#`, `..`, `//` or encoded slashes) fails with `400 invalid_path`.
 
@@ -82,7 +88,7 @@ Any other write is refused with `403 route_not_in_toolsets`, before a hold, an a
 } }
 ```
 
-`details.toolset` is the toolset named like the group when it writes there (`content.write` → `content`), else the one with the most write tools in that group; it is missing when no toolset writes there. For a custom agent the hint names its settings instead: a project admin adds that toolset in Settings › AI › Agents, or with `upsert_ai_agent { tools: { toolsets } }`.
+`details.toolset` is the toolset named like the group when it writes there (`content.write` → `content`), else the one with the most write tools in that group; it is missing when no toolset writes there. For a custom agent the hint names its settings instead: a project admin adds that toolset in the Studio, in Settings › AI › Agents.
 
 The agent runtime judges each call by its route ([Custom agents: The HTTP API for agents](../../guides/custom-agents.md#the-http-api-for-agents)):
 
@@ -95,7 +101,7 @@ An MCP connection's own `call_api` has no such limit: its token's permissions an
 
 ### Instance routes
 
-An instance admin's personal agent token or OAuth connection, with `admin` and the instance scope (`whoami` shows `scope: "instance"`), also reaches every `/v1/instance/…` route ([HTTP API: Operations](../http-api/operations.md)): users and invitations, plugins, the site address and project hosts, the database and its maintenance, file moves, backups, email, AI and the firewall.
+An instance admin's personal agent token or OAuth connection, with `admin` and the instance scope (`whoami` shows `scope: "instance"`), also reaches the `/v1/instance/…` routes ([HTTP API: Operations](../http-api/operations.md)): users (to read), plugins, the site address and project hosts, the database and its maintenance, file moves, backups and modules.
 
 ```json
 { "name": "call_api", "arguments": { "path": "/v1/instance/users", "query": { "q": "olga" } } }
@@ -103,9 +109,10 @@ An instance admin's personal agent token or OAuth connection, with `admin` and t
 
 Rules:
 
-- They run as the credential's person, with the route's own checks and audit, exactly as from the Studio. A change that needs a person's step-up confirmation stays with people (`403 step_up_people_only`), and so do the routes that are people-only (`403 human_required`): instance tokens, deciding an approval, making someone an instance admin.
+- They run as the credential's person, with the route's own checks and audit, exactly as from the Studio. A change that needs a person's step-up confirmation stays with people (`403 step_up_people_only`), and so does deciding an approval (`403 human_required`).
+- The Studio-only areas answer `403 studio_only` with the Studio link in `details.url`: users and invitations, instance tokens, sign-in methods, sessions and two-factor, the AI providers, the email transport, notification channels, backup targets, restoring and deleting server backups, updating the server, the firewall and security traffic ([Agent boundaries](../permissions.md#agent-boundaries)). Modules and plugin installs always wait for a person's approval.
 - `DELETE`, `PUT`, `PATCH` and the destructive `POST`s need `confirm: true` (see `confirm` above); an invitation or a file move retry does not. The routes with a dry run take `dryRun: true` (`describe_api` marks them).
-- They count in the policy group `instance` (`instance.firewall` for the firewall; plugin writes also count as `plugins.config`). A call the policy holds waits for an instance admin, at the instance ([Approvals outside projects](../../guides/approvals.md#approvals-outside-projects)); follow it with `list_approvals`.
+- They count in the policy group `instance` (plugin writes also count as `plugins.config`). A call the policy holds waits for an instance admin, at the instance ([Approvals outside projects](../../guides/approvals.md#approvals-outside-projects)); follow it with `list_approvals`.
 - Organization tokens, project tokens, other people's credentials and credentials limited to some projects or an organization get `403 path_not_allowed`, before any approval.
 - Invite links are never returned.
 - `describe_api { filter: "/v1/instance" }` lists the routes for these credentials only.

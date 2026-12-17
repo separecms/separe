@@ -1,5 +1,6 @@
 // Deleting a project: the project's owners and admins, administrators of its organization and
-// instance admins may delete it; developers and below may not, and agents and tokens never do (human_required).
+// instance admins may delete it; developers and below may not, and agents and tokens never do (TES-856: studio_only,
+// with the Studio address).
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
@@ -27,8 +28,9 @@ test('a project admin deletes the project; developers, tokens and missing confir
   const token = await h.token(['admin'], {}, pid)
   const byToken = await call('DELETE', `/v1/projects/${pid}?confirm=${pid}`, { token })
   assert.equal(byToken.status, 403)
-  assert.equal(byToken.json.error.code, 'human_required')
-  assert.match(byToken.json.error.hint, /archive/)
+  assert.equal(byToken.json.error.code, 'studio_only')
+  assert.match(byToken.json.error.details.url, new RegExp(`/admin/p/${pid}/production/settings/general$`))
+  assert.ok(app.admin.project(pid), 'still there')
 
   assert.equal((await call('DELETE', `/v1/projects/${pid}`, as(admin))).status, 400)
   assert.equal((await call('DELETE', `/v1/projects/${pid}?confirm=${pid}`, as(admin))).status, 200)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Error codes: agents, AI and MCP
@@ -57,7 +57,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 422 | `ai_instructions_too_large` | The save would put a prompt over 24,000 characters of always-on instructions. |
 | 422 | `no_organization` | An instruction tool with `level: "organization"` in a project that belongs to no organization. Use `level: "project"`. |
 | 400 | `invalid_ai_agent` | `PUT …/ai/agents/:id` with an unknown field, or a name or description that is not valid (`details.field`). |
-| 422, 400 | `unknown_toolset` | A custom agent's `tools.toolsets` (`POST`/`PUT …/ai/agents`, MCP `upsert_ai_agent`, `422`) or the MCP URL's `?toolsets=` (`400`, in a JSON-RPC error `-32602` whose `data` carries the fields) names something that is not a toolset: a policy group, a module or a typo. `details.unknown` and `details.valid` list the names; the hint names the closest one ([Toolsets](../../mcp-tools.md#toolsets)). |
+| 422, 400 | `unknown_toolset` | A custom agent's `tools.toolsets` (`POST`/`PUT …/ai/agents`, `422`) or the MCP URL's `?toolsets=` (`400`, in a JSON-RPC error `-32602` whose `data` carries the fields) names something that is not a toolset: a policy group, a module or a typo. `details.unknown` and `details.valid` list the names; the hint names the closest one ([Toolsets](../../mcp-tools.md#toolsets)). |
 | 404, 403 | `ai_agent_not_found` | No agent with that id or slug in the project. The built-in ones are `assistant` and `actions`. `403` for a token whose linked agent is gone. |
 | 403 | `ai_agent_disabled` | The project's `actions` agent is turned off: AI actions, saved AI actions, bulk `runAction`, the `ai.saved_action` step and knowledge builds refuse before any model call. |
 | 422 | `ai_agent_setting_unavailable` | A change to a built-in agent's tools, autonomy, models, budget or limits. They change `name`, `description` and `enabled`; custom agents come with the agents module. |
@@ -133,6 +133,8 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 410 | `proposal_expired` | A proposal older than 30 minutes (on its stored time; a restart does not expire it). AI action proposals too. Ask again for the change. |
 | 499 | `client_closed` | The request was cancelled while the model was answering (the panel's Stop button, a closed tab). The partial answer is kept. |
 | 400 | `approval_unavailable` | A call the agent policy holds, outside projects, that nobody could ever decide. |
+| 403 | `studio_only` | An agent (MCP, an API token of any kind, an AI agent, the assistant, `call_api`) made a change that only a person in the Studio makes, or read an area agents cannot read (the firewall, security traffic, sign-ins, sessions, other people's AI preferences). `details.area` names the area and `details.url` the Studio screen ([Agent boundaries](../../permissions.md#agent-boundaries)). |
+| 403 | `approval_required` | An agent's call of a route that always waits for a person (modules, plugins, webhooks, CORS, promoting, settings files, copying to another server) reached the route without being held: from an AI run or tool that was not approved, a non-JSON request, or a credential without an MCP form. `details.url` is the Studio screen. |
 | – | `credential_gone` | An approved call could not run because the agent credential was deleted or its user lost access; the approval is marked failed. Reconnect the agent. |
 | – | `unknown_tool` | An approved call names a tool that no longer exists (a plugin was disabled, a provider removed); the approval is marked failed. |
 | 403 | `tool_not_granted` | An MCP call names a project tool that exists, but the credential may not use it: its permission or its type scope does not grant it. A read token calling `list_submissions` gets it, because form submissions are private types. `details` has `tool`, `toolset` and, when a permission is missing, `permission`; the hint says what to grant. Tools of a module or plugin that is off stay `unknown_tool`. |
@@ -145,16 +147,18 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 400 | `dry_run_unsupported` | `dryRun` on an MCP tool without a `dryRun` argument, or on a `call_api` route, settings section or release action that has no dry run. |
 | 400 | `unknown_section` | `get_settings` or `update_settings` with a section that does not exist or whose module is off. The hint lists the sections. |
 | 400 | `replace_unsupported` | `update_settings` with `mode: "replace"` on a section that only merges. Use `mode: "merge"`. |
-| 400 | `read_only_section` | `update_settings` on a section that is read-only there (the firewall: change it with `update_firewall`). |
+| 400 | `read_only_section` | `update_settings` on a section that is read-only there (the firewall: a person changes it in the Studio). |
 | 403 | `human_required` | `decide_task`: approving or rejecting a tool call. Only a person signed in to the Studio decides those; the agent that asked may `cancel`. Other routes: [General](general.md#general-content-and-delivery). |
 | 409 | `task_closed` | `decide_task` on a request or automation step that is already decided, cancelled or expired. `list_tasks` with `status: "closed"` shows the outcome. |
 
 - **`not_an_image`, `no_image`**: Upload the image first. `not_an_image` is `400` from the image editor and the near-duplicate search on an asset that is not an image.
 - **`ai_instruction_not_found`**: Inherited instructions are changed at their own level.
 - **`ai_instructions_too_large`**: `details.surfaces` lists the prompts (project, dataset, agent, surface, characters). Shorten it, narrow it with `appliesTo`, or make it `on_request`.
-- **`ai_agent_disabled`**: A project admin turns it on: `PUT /v1/projects/:pid/ai/agents/actions` with `{ "enabled": true }` (MCP `upsert_ai_agent`).
+- **`ai_agent_disabled`**: A project admin turns it on: `PUT /v1/projects/:pid/ai/agents/actions` with `{ "enabled": true }`, in the Studio.
 - **`ai_run_limit`**: A run past `limits.maxRunMinutes` ends `timed_out` with this code as its error (`details.limit: "minutes"`); the tool call limit and the write limit end the agent's tool calls instead.
 - **`approval_unavailable`**: The organization has no active administrator and the server no active instance admin (or, for a server call, no active instance admin). `details.scope`, `details.organizationId`. Make someone an administrator, or connect without "Ask me before admin changes" ([Approvals outside projects](../../../guides/approvals.md#approvals-outside-projects)).
+- **`studio_only`**: Nothing changed. Tell the user what you wanted to change and why, and give them `details.url`. Do not retry: no role, policy or approval lets an agent through.
+- **`approval_required`**: Make the call over MCP (its tool, or `call_api`): it waits for a person in Tasks or Approvals and runs once approved. Over the HTTP API, a token's call of such a route is held the same way and answers `202` with the request.
 - **`invalid_arguments`**: `details` is `{ tool, unknown, known }`; the hint lists the tool's arguments. Nothing runs.
 - **`dry_run_unsupported`**: Nothing runs. `describe_api { filter }` marks the routes that support it.
 - **`ai_private_media`**: The file is in a private dataset and the project does not allow AI to send its files (`settings.ai.privateMedia`, Settings › AI › Access). `422`: a private file (form upload), which is never sent.
@@ -189,7 +193,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`invalid_run`**: Send `run` as `{ "kind": "agent", "id": "<run>" }` (an AI run) or `{ "kind": "automation", "id": "<run>" }`, in a project's assistant.
 - **`ai_delegation_limit`**, **`ai_delegation_cycle`**: the agent's model reads them as the result of `delegate_to_agent` and does the task itself or reports what is left. A project admin changes `limits.maxDelegations` (0 to 3) ([Delegation](../../../guides/custom-agents.md#delegation)).
 - **`ai_budget_exceeded`** of a run: `details.scope` is `project`, `agent` (its period budget cannot cover the run's reservation; `details.spentUsd`, `reservedUsd`, `runUsd`) or `run` (the run spent its own budget).
-- **`ai_assistant_disabled`**: A project admin turns it on: `PUT /v1/projects/:pid/ai/agents/assistant { "enabled": true }` (MCP `upsert_ai_agent { agent: "assistant", enabled: true }`). Instance admins are exempt.
+- **`ai_assistant_disabled`**: A project admin turns it on: `PUT /v1/projects/:pid/ai/agents/assistant { "enabled": true }` in the Studio (Settings › AI › Agents). Instance admins are exempt.
 - **`llm_chat_unavailable`**: Add an Anthropic, OpenAI, OpenRouter or OpenAI-compatible model in Server admin › AI.
 - **`assistant_irreversible`**: Tell the person where to do it in the Studio: Server admin (users, organizations, backups) or the organization's settings.
 - **`assistant_instance_scope`**: Open the assistant in Server admin (outside projects) for the server's settings.

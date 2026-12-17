@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Branding
@@ -118,16 +118,10 @@ The project and organization views return `brand` with each part and `effective`
 
 ## Agents
 
-Two MCP tools cover the brand:
+The brand is Studio only. Agents read it:
 
-- **`update_settings { section: "brand", value: { name } }`** sets the display name. `get_settings { section: "brand" }` reads the whole brand with `effective`. Both work with `scope: "organization"`.
-- **`set_brand_image { slot, assetId | url | remove, dryRun }`** sets or clears an image. `assetId` is an image of the project's media library; `url` is an `https` address the server fetches. `scope: "organization"` sets the organization's.
-
-```json
-{ "name": "set_brand_image", "arguments": { "project": "<id>", "slot": "mark", "assetId": "image-…", "dryRun": true } }
-```
-
-Details: [MCP tools: settings](../reference/mcp-tools/settings.md#brand-images).
+- `get_settings { section: "brand" }` returns the whole brand with `effective`. `scope: "organization"` reads the organization's.
+- A change of the name or an image answers `403 studio_only`. Give the user the Studio link from `details.url` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 ## Emails
 

@@ -89,7 +89,7 @@ test('optional modules: their tools declare the module and are filtered with mod
   assert.equal(module('list_automations'), 'automations')
   assert.equal(module('list_email_messages'), null, 'email is core')
   assert.equal(module('get_analytics_overview'), 'analytics')
-  assert.equal(module('get_firewall'), 'firewall')
+  assert.equal(tools.get('get_firewall'), undefined, 'the firewall has no tools (Studio only)')
   assert.equal(module('start_translation_job'), 'translation')
   assert.equal(module('get_translation_status'), null, 'the translation status is core i18n')
   assert.equal(module('query'), null)
@@ -99,12 +99,14 @@ test('optional modules: their tools declare the module and are filtered with mod
 
 test('call_api: the route decides permissions (no escalation); paths stay inside the project', async () => {
   const reader = await h.token(['content:read'])
-  // A reader cannot mint tokens, add members or change settings through call_api: the HTTP route refuses, as over HTTP.
-  for (const [method, path, body] of [['POST', `${M}/tokens`, { label: 'x', permissions: ['admin'] }], ['POST', `${M}/members`, { email: 'x@y.test', role: 'admin' }], ['PATCH', M, { settings: { timeZone: 'Europe/Vienna' } }]] as const) {
+  // A reader cannot mint tokens, add members or change settings through call_api: refused as over HTTP (tokens and
+  // members are Studio only for every agent; the settings by the route's permission).
+  for (const [method, path, body, code] of [['POST', `${M}/tokens`, { label: 'x', permissions: ['admin'] }, 'studio_only'], ['POST', `${M}/members`, { email: 'x@y.test', role: 'admin' }, 'studio_only'], ['PATCH', M, { settings: { timeZone: 'Europe/Vienna' } }, 'forbidden']] as const) {
     const viaMcp = await tool(reader, 'call_api', { method, path, body })
     const viaHttp = await h.call(method, path, { token: reader, body })
-    assert.equal(viaMcp.data.code, 'forbidden', `${method} ${path}`)
+    assert.equal(viaMcp.data.code, code, `${method} ${path}`)
     assert.equal(viaHttp.status, 403)
+    assert.equal(viaHttp.json.error.code, code, `${method} ${path} over HTTP`)
   }
   // Reads work like HTTP.
   const q = await tool(reader, 'call_api', { path: `${P}/data/query/production`, query: { query: 'count(*[_type == "post"])' } })
@@ -121,12 +123,15 @@ test('call_api: the route decides permissions (no escalation); paths stay inside
 
 test('call_api: approvals follow the route group; confirm for DELETE and destructive writes; dry runs only where supported', async () => {
   // 0.17 (WS-C): a policy only says which calls wait for a person; call_api is judged by the group of the route it calls.
-  const approve = await h.token(['admin'], { policy: { requireApproval: ['admin.tokens'] } })
-  assert.ok((await tool(approve, 'call_api', { path: `${M}/tokens` })).ok, 'reads never wait')
-  assert.ok((await tool(approve, 'call_api', { method: 'POST', path: `${M}/cors`, body: { origin: 'https://b.test' } })).ok, 'another group runs')
-  const queued = await tool(approve, 'call_api', { method: 'POST', path: `${M}/tokens`, body: { label: 'later' } })
-  assert.equal(queued.data.status, 'approval_required')
-  // An editor cannot approve it: approving a call needs the permission of its route (admin for tokens).
+  const approve = await h.token(['admin'], { policy: { requireApproval: ['admin.datasets'] } })
+  assert.ok((await tool(approve, 'call_api', { path: `${M}/datasets` })).ok, 'reads never wait')
+  const other = await tool(approve, 'call_api', { method: 'PATCH', path: `${M}/redirect-settings`, body: { auto: true } })
+  assert.ok(other.ok, `another group runs: ${JSON.stringify(other.data)}`)
+  const queued = await tool(approve, 'call_api', { method: 'POST', path: `${M}/datasets`, body: { name: 'later', visibility: 'private' } })
+  assert.equal(queued.data.status, 'approval_required', JSON.stringify(queued.data))
+  // An approval-tier route (CORS) waits for a person whatever the policy (TES-856).
+  assert.equal((await tool(approve, 'call_api', { method: 'POST', path: `${M}/cors`, body: { origin: 'https://b.test' } })).data.status, 'approval_required')
+  // An editor cannot approve it: approving a call needs the permission of its route (admin for datasets).
   const editor = await h.member('editor@surface.test', 'editor')
   const task = `call:${queued.data.approval.id}`
   const byEditor = await decideTask(h.call, `${M}/tasks`, task, { cookie: editor.cookie, csrf: editor.csrf, body: { decision: 'approve' } })
@@ -134,10 +139,11 @@ test('call_api: approvals follow the route group; confirm for DELETE and destruc
   const byOwner = await decideTask(h.call, `${M}/tasks`, task, { body: { decision: 'approve' } })
   assert.equal(byOwner.status, 200, byOwner.text)
   const writes = await h.token(['admin'], { policy: { requireApproval: ['writes'] } })
-  assert.equal((await tool(writes, 'call_api', { method: 'POST', path: `${M}/cors`, body: { origin: 'https://d.test' } })).data.status, 'approval_required')
+  assert.equal((await tool(writes, 'call_api', { method: 'PATCH', path: `${M}/redirect-settings`, body: { auto: false } })).data.status, 'approval_required')
   const full = await h.token(['admin'])
   assert.equal((await tool(full, 'call_api', { method: 'DELETE', path: `${M}/cors/x` })).data.code, 'confirmation_required')
-  assert.equal((await tool(full, 'call_api', { method: 'POST', path: `${M}/history/prune`, body: {} })).data.code, 'confirmation_required')
+  assert.equal((await tool(full, 'call_api', { method: 'POST', path: `${M}/redirects/x/delete`, body: {} })).data.code, 'confirmation_required')
+  assert.equal((await tool(full, 'call_api', { method: 'POST', path: `${M}/history/prune`, body: {}, confirm: true })).data.code, 'studio_only', 'pruning revisions is a person\'s')
   assert.equal((await tool(full, 'call_api', { method: 'POST', path: `${M}/cors`, body: { origin: 'https://c.test' }, dryRun: true })).data.code, 'dry_run_unsupported')
   const dry = await tool(full, 'call_api', { method: 'PATCH', path: `${M}/i18n`, body: { i18n: { languages: [{ id: 'en' }, { id: 'de' }], defaultLanguage: 'en' } }, dryRun: true })
   assert.equal(dry.data.dryRun, true, JSON.stringify(dry.data))
@@ -184,20 +190,24 @@ test('TES-305, TES-715: one settings model: PATCH changes the keys sent (null cl
   for (const path of ['/i18n', '/email', '/translation/settings']) assert.equal((await h.call('PUT', `${M}${path}`, { body: {} })).status, 404, path)
 })
 
-test('tokens: one endpoint shape (GET /tokens, GET|PATCH /tokens/:id); no self-modification; unknown fields refused', async () => {
+test('tokens: one endpoint shape (GET /tokens, GET|PATCH /tokens/:id); tokens never change tokens (Studio only); unknown fields refused', async () => {
   const t = await h.call('POST', `${M}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'agent', permissions: ['admin'] } })
   const id = t.json.token.id
   const list = await h.call('GET', `${M}/tokens`)
   const row = list.json.tokens.find((x: any) => x.id === id)
   assert.ok('effectiveRateLimit' in row && 'policySummary' in row && 'oauth' in row && list.json.defaults)
-  assert.equal((await h.call('PATCH', `${M}/tokens/${id}`, { token: t.json.secret, body: { rateLimit: 1000 } })).json.error.code, 'self_modification')
+  // A token never changes tokens, its own included: Studio only (TES-856).
+  const self = await h.call('PATCH', `${M}/tokens/${id}`, { token: t.json.secret, body: { rateLimit: 1000 } })
+  assert.equal(self.json.error.code, 'studio_only', self.text)
+  assert.match(self.json.error.details.url, /\/settings\/api\/tokens$/)
   assert.equal((await h.call('PATCH', `${M}/tokens/${id}`, { body: { rateLimit: 30, policy: { requireApproval: ['content.publish'] } } })).status, 200)
   const one = await h.call('GET', `${M}/tokens/${id}`)
   assert.equal(one.json.token.rateLimit, 30)
   assert.deepEqual(one.json.policy.requireApproval, ['content.publish'])
   assert.equal((await h.call('PATCH', `${M}/tokens/${id}`, { body: { label: 'x' } })).status, 400)
   // TES-528: once it carries a policy the token cannot write over HTTP at all.
-  assert.equal((await h.call('PATCH', `${M}/tokens/${id}`, { token: t.json.secret, body: { rateLimit: 1000 } })).json.error.code, 'agent_policy_requires_mcp')
+  assert.equal((await h.call('PATCH', `${M}/redirect-settings`, { token: t.json.secret, body: { auto: false } })).json.error.code, 'agent_policy_requires_mcp')
+  assert.equal((await h.call('PATCH', `${M}/tokens/${id}`, { token: t.json.secret, body: { rateLimit: 1000 } })).status, 403)
   const reader = await h.token(['content:read'])
   assert.equal((await h.call('PATCH', `${M}/tokens/${id}`, { token: reader, body: { rateLimit: null } })).status, 403)
   for (const path of [`${M}/agent/tokens`, `${M}/tokens/${id}/policy`]) assert.equal((await h.call('GET', path)).status, 404, path)

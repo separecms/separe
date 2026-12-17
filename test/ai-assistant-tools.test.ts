@@ -219,10 +219,10 @@ test('an editor is not offered admin tools; the tool list stays bounded; loading
   const ownerBox = assistant(app).prompt(ctxOf(accessOf(owner)), projectAiSettings(app, pid), null, null).box
   let r = loadInto(ownerBox, [], ['releases'])
   assert.deepEqual(r.added, ['releases'])
-  // TES-736: admin has get_snapshot, so admin and collaboration no longer fit together; admin and pages do.
-  r = loadInto(ownerBox, r.loaded, ['admin', 'pages'])
+  // TES-856: admin is small since its Studio-only tools left; automations and collaboration fit together, not with releases.
+  r = loadInto(ownerBox, r.loaded, ['automations', 'collaboration'])
   assert.deepEqual(r.dropped, ['releases'])
-  assert.deepEqual(r.loaded, ['admin', 'pages'])
+  assert.deepEqual(r.loaded, ['automations', 'collaboration'])
   assert.ok(assistant(app).offered(ownerBox, r.loaded).length <= MAX_ASSISTANT_TOOLS)
   assert.equal(MAX_ASSISTANT_TOOLS, MAX_AGENT_TOOLS, 'the same cap as custom agents')
   // More than fits in one call: the last ones are refused (load their tools by name instead).

@@ -2,7 +2,7 @@
 
 Scheduled emails an administrator defines for a project or an organization: the digests module (`digests`). Each recipient's copy is rendered with their own access, and nobody gets an empty one. Guide: [Digests](../../../docs/guides/digests.md). A person's own daily digest of mentions and replies (Account › Notifications) is not this; it needs no module.
 
-The tools are in the toolset `email` (connect with `?toolsets=core,email`, or `call_tool`); each takes `scope` (`project`, `organization`) and needs a project admin or an organization administrator. While the module is off they are hidden and the routes answer `404 module_disabled`: turn it on with `update_settings { section: "modules" }` (instance admins), or ask.
+The tools are in the toolset `email` (connect with `?toolsets=core,email`, or `call_tool`); each takes `scope` (`project`, `organization`) and needs a project admin or an organization administrator. While the module is off they are hidden and the routes answer `404 module_disabled`: turning it on with `update_settings { section: "modules" }` (instance admins) waits for a person's approval.
 
 1. **Look first**: `list_digests`, and `list_digest_sources` for the sections the level offers (each with its `settingsSchema`, and `visibleToYou`).
 2. **Draft with a dry run**: `upsert_digest { name, sections, recipients, schedule, dryRun: true }`.

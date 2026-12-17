@@ -66,7 +66,7 @@ registerToolProvider(({ app, project, access }): Tool[] => [
       + 'per dataset the documents, drafts, asset documents and comments, the discussions, sizes (total: what a restore brings back; added: what it stored on its target, null when unknown; data: its packed documents, comments and discussions; files: the asset files it references; documents: the documents before compression), '
       + 'the number of asset files, missingAssets (files that were already gone from the server when it was taken: a restore brings back their documents without them), restoreOf for a safety snapshot taken before a restore, '
       + 'and activity: who created, copied, downloaded, restored or deleted it (on any target), newest first. activity is null with a hint when your role cannot read the activity log (activity:read). '
-      + 'Restore with restore_snapshot; compare, copy, download and delete through call_api (…/snapshots/<id>/diff, /copy, /download, DELETE).',
+      + 'Compare, copy and download through call_api (…/snapshots/<id>/diff, /copy, /download); restoring and deleting are Studio only.',
     inputSchema: obj({ id: { type: 'string', description: 'The snapshot id (from list_snapshots)' }, target: { type: 'string', description: 'Backup target name or id (default: the target that holds it, local first)' } }, ['id']),
     run: async (a) => {
       const base = `/v1/projects/${project.id}/snapshots/${encodeURIComponent(String(a.id))}`
@@ -79,29 +79,6 @@ registerToolProvider(({ app, project, access }): Tool[] => [
       } else activityHint = 'Reading the activity of a snapshot needs activity:read (the activity log); ask a project admin to grant it'
       const missing = Array.isArray(missingAssets) ? missingAssets : []
       return { ...rest, assets: Array.isArray(assets) ? assets.length : 0, missingAssets: missing.slice(0, 50), ...(missing.length > 50 ? { missingAssetsTotal: missing.length } : {}), activity, ...(activityHint ? { activityHint } : {}) }
-    },
-  },
-  {
-    name: 'restore_snapshot', toolset: 'admin', group: 'ops.backups', title: 'Restore snapshot', perm: 'admin',
-    annotations: { title: 'Restore snapshot', ...ANN.destructive }, confirm: true,
-    description: 'Restore a snapshot (whole project, some datasets, or selected document ids). ALWAYS call with dryRun: true first and show the user the diff; then call again with confirm: true. A safety snapshot of the current state is taken automatically before writing. '
-      + 'The restored documents\' comments are replaced by the snapshot\'s (datasets[].comments: restored, skipped, removed); nothing is notified. '
-      + 'A restore of whole datasets also brings back the project discussions the snapshot holds that are gone (discussions: { discussions, posts }; merged, nothing newer is removed); discussions: false leaves them alone. '
-      + 'It also puts back each restored dataset\'s redirects as the snapshot holds them (datasets[].redirects: restored, removed, unchanged; a promotion\'s safety snapshot undoes its redirect merge); redirects: false leaves them alone.',
-    inputSchema: obj({
-      id: { type: 'string' }, target: { type: 'string' }, datasets: { type: 'array', items: { type: 'string' } },
-      ids: { type: 'array', items: { type: 'string' }, description: 'Restore only these documents (others untouched)' },
-      schema: { type: 'boolean', description: 'Restore the schema too (default: true for full restores)' },
-      discussions: { type: 'boolean', description: 'false: leave the project\'s discussions alone (default: bring back the ones that are gone)' },
-      redirects: { type: 'boolean', description: 'false: leave the datasets\' redirects alone (default: a restore of whole datasets puts back the snapshot\'s)' },
-      dryRun: { type: 'boolean', description: 'Only report what would change' },
-    }, ['id']),
-    run: async (a) => {
-      const dryRun = a.dryRun === true // CON-4 (0.121): one rule: dryRun is opt-in, the restore needs confirm: true (the server checks it)
-      // TES-309: through the HTTP route, so its checks (admin; schema:write unless only documents are restored) and audit entry apply.
-      const r: Awaited<ReturnType<ReturnType<typeof dataops>['restore']>> = await callApi(app, access.principal, { method: 'POST', path: `/v1/projects/${project.id}/snapshots/${encodeURIComponent(a.id)}/restore`,
-        body: { target: a.target, datasets: a.datasets, ids: a.ids, schema: a.schema, dryRun, ...(a.discussions === false ? { discussions: false } : {}), ...(a.redirects === false ? { redirects: false } : {}) } })
-      return { ...r, datasets: r.datasets.map((d) => ({ ...d, diff: d.diff ? { added: d.diff.added, removed: d.diff.removed, changed: d.diff.changed, sample: d.diff.changes.slice(0, 30) } : undefined })) }
     },
   },
   {
@@ -174,42 +151,13 @@ registerToolProvider(({ app, project, access }): Tool[] => [
     },
   },
   {
-    name: 'delete_dataset', toolset: 'admin', title: 'Delete dataset', perm: 'admin', group: 'admin.datasets',
-    annotations: { title: 'Delete dataset', ...ANN.destructive }, confirm: true,
-    description: 'Delete one dataset and everything in it: documents (drafts included), asset documents, revisions, releases and webhooks of the dataset. This cannot be undone. '
-      + 'Call it with dryRun: true first: wouldDelete counts the documents, assets and revisions that would go. Show it to the user, consider create_snapshot { datasets: [<name>] }, '
-      + 'then call again with confirm: true. The default dataset cannot be deleted (make another one the default first). Needs admin.',
-    inputSchema: obj({
-      dataset: { type: 'string', description: 'The dataset to delete (required; never the default dataset)' },
-      dryRun: { type: 'boolean', description: 'Only report what would be deleted' },
-    }, ['dataset']),
-    run: (a, ctx) => callApi(app, access.principal, { method: 'DELETE', path: `/v1/projects/${project.id}/datasets/${encodeURIComponent(ctx.ds.name)}`,
-      query: a.dryRun === true ? { dryRun: 'true' } : { confirm: ctx.ds.name } }),
-  },
-  {
-    name: 'prune_revisions', toolset: 'admin', title: 'Prune old revisions', perm: 'admin', group: 'ops.backups',
-    annotations: { title: 'Prune old revisions', ...ANN.destructive }, confirm: true,
-    description: 'Delete old revisions (document history) of one dataset by the project\'s retention settings (settings.history: days, keepLast; get_dataset shows them under history.retention), '
-      + 'or by a stricter one-off days / keepLast. Revisions newer than the cutoff and the newest keepLast per document stay; documents themselves never change. '
-      + 'Call it with dryRun: true first: the report says how many revisions would go (deleted, per dataset). Then call again with confirm: true. '
-      + 'Needs admin.',
-    inputSchema: obj({
-      dataset,
-      days: { type: 'integer', description: 'Keep revisions newer than this many days (default: the project setting)' },
-      keepLast: { type: 'integer', description: 'Always keep this many newest revisions per document (default: the project setting)' },
-      dryRun: { type: 'boolean', description: 'Only report what would be deleted' },
-    }),
-    run: (a, ctx) => callApi(app, access.principal, { method: 'POST', path: `/v1/projects/${project.id}/history/prune`,
-      body: { datasets: [ctx.ds.name], days: a.days, keepLast: a.keepLast, dryRun: a.dryRun === true, via: 'mcp' } }),
-  },
-  {
     name: 'promote_dataset', toolset: 'admin', egress: true, title: 'Promote dataset', perm: 'admin', group: 'ops.copy',
     annotations: { title: 'Promote dataset', ...ANN.destructive }, confirm: true,
     description: 'Copy the content of one dataset (default: the project default dataset) into another one, e.g. staging → production. mode "published" (default) copies the published documents '
       + 'and keeps the target\'s drafts; "all" makes the target an exact copy (drafts included). deleteMissing removes published documents the source does not have; ids promotes only those documents. '
       + 'The managed redirects of the source go along (merged: the target keeps its own; a source with another destination in the target wins and is listed in redirects.conflicts), except with ids or redirects: false. '
       + 'Call it with dryRun: true first: diff counts added, changed and removed documents with a sample of the changes, redirects what happens to the redirects, draftsLeft the drafts that stay in the source. Show it to the user, then call again with confirm: true; '
-      + 'a safety snapshot of the target is taken first (restore_snapshot undoes the documents; the snapshot holds no redirects). createTarget: true creates a missing target dataset. Needs admin.',
+      + 'a safety snapshot of the target is taken first (a person restores it in the Studio to undo the documents; the snapshot holds no redirects). Always waits for a person\'s approval (a dry run does not). createTarget: true creates a missing target dataset. Needs admin.',
     inputSchema: obj({
       dataset: { type: 'string', description: 'The source dataset (default: the project default dataset)' },
       target: { type: 'string', description: 'The target dataset' },

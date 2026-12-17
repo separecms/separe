@@ -258,21 +258,30 @@ test('delivery per kind: immediate | daily | off', async () => {
   assert.equal(bad.status, 400)
 })
 
-test('MCP: update_settings { section: "approvals" } with a dry run, merge keeps the reminder hours, a write token is refused', async () => {
+test('MCP: update_settings { section: "approvals" } is Studio only (a dry run too), a write token is refused; a person sets the rules with a dry run first', async () => {
   const adminToken = await h.token(['admin'])
   const call1 = async (token: string, args: Record<string, unknown>) => (await call('POST', '/mcp?toolsets=core', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'update_settings', arguments: args } } })).json.result
   assert.equal((await call('PUT', RULES, { body: { rules: [], remindAfterHours: 6 } })).status, 200)
-  const dry = await call1(adminToken, { section: 'approvals', value: { rules: [{ id: 'two', actions: ['publish'], count: 2 }] }, dryRun: true })
-  assert.ok(!dry.isError, JSON.stringify(dry))
-  assert.match(dry.content[0].text, /"dryRun":\s*true/)
+  // TES-856: approval rules are a person's decision; every agent hears studio_only with the Studio address.
+  for (const dryRun of [true, false]) {
+    const token = adminToken
+    const r = await call1(token, { section: 'approvals', value: { rules: [{ id: 'two', actions: ['publish'], count: 2 }] }, dryRun })
+    assert.equal(r.isError, true, JSON.stringify(r))
+    assert.equal(r.structuredContent.error.code, 'studio_only')
+    assert.match(r.structuredContent.error.details.url, /\/settings\/members\/approvals$/)
+  }
+  const denied = await call1(agentToken, { section: 'approvals', value: { rules: [] } })
+  assert.ok(denied.isError, JSON.stringify(denied)) // a write token lacks admin
   assert.equal((await call('GET', RULES)).json.approvals.rules.length, 0, 'nothing stored')
-  const set = await call1(adminToken, { section: 'approvals', value: { rules: [{ id: 'two', actions: ['publish'], count: 2 }] } })
-  assert.ok(!set.isError, JSON.stringify(set))
+  assert.equal((await call('PUT', RULES, { token: adminToken, body: { rules: [] } })).json.error?.code, 'studio_only')
+  // A person in the Studio: a dry run stores nothing, then the rules are saved.
+  const dry = await call('PUT', RULES, { body: { rules: [{ id: 'two', actions: ['publish'], count: 2 }], remindAfterHours: 6, dryRun: true } })
+  assert.equal(dry.status, 200, dry.text)
+  assert.equal((await call('GET', RULES)).json.approvals.rules.length, 0, 'nothing stored')
+  assert.equal((await call('PUT', RULES, { body: { rules: [{ id: 'two', actions: ['publish'], count: 2 }], remindAfterHours: 6 } })).status, 200)
   const now = (await call('GET', RULES)).json.approvals
   assert.equal(now.rules[0].id, 'two')
-  assert.equal(now.remindAfterHours, 6, 'merge keeps the hours')
-  const denied = await call1(agentToken, { section: 'approvals', value: { rules: [] } })
-  assert.ok(denied.isError, JSON.stringify(denied))
+  assert.equal(now.remindAfterHours, 6)
   assert.equal((await call('PUT', RULES, { body: { rules: [] } })).status, 200)
 })
 

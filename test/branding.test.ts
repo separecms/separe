@@ -1,7 +1,7 @@
 // TES-830: the brand of organizations and projects (src/branding/brand.ts, docs/guides/branding.md): image checks and
 // storage (SVG through the sanitizer, raster as WebP, PNG copies and favicons), the routes with their denials, the
 // display name on the settings PATCH, the fallback from a project to its organization, the views and lists that
-// carry it, emails, imports, and the MCP tools (update_settings section brand, set_brand_image).
+// carry it, emails, imports, and the agent boundary (the brand is Studio only; agents read it with get_settings).
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
@@ -173,42 +173,41 @@ test('DELETE clears a slot and removes its files; an import keeps the images and
   assert.ok(warnings.some((w) => w.includes('settings.brand')))
 })
 
-test('MCP: update_settings section brand and set_brand_image (asset, url refused unless https, remove, dry run)', async () => {
+test('agents: the brand is Studio only (update_settings section brand and the image routes refuse; set_brand_image is not a tool)', async () => {
   const token = await h.token(['admin'])
   let id = 0
+  const rpc = async (method: string, params: Record<string, unknown>) => (await call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: ++id, method, params } })).json
   const tool = async (name: string, args: Record<string, unknown>) => {
-    const r = (await call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } } })).json
+    const r = await rpc('tools/call', { name, arguments: args })
     const text = r.result?.content?.[0]?.text
     let data: any
     try { data = JSON.parse(text) } catch { data = text }
-    return { ok: !r.result?.isError && !r.error, data }
+    return { ok: !r.result?.isError && !r.error, data, raw: r }
   }
-  const list = (await call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: ++id, method: 'tools/list' } })).json.result.tools as { name: string; annotations: Record<string, unknown> }[]
-  const t = list.find((x) => x.name === 'set_brand_image')!
-  assert.equal(t.annotations.readOnlyHint, false)
-  assert.equal(t.annotations.idempotentHint, true)
+  const nameBefore = (await call('GET', P)).json.brand?.name ?? app.admin.project(pid)!.name
+  const list = (await rpc('tools/list', {})).result.tools as { name: string }[]
+  assert.ok(!list.some((x) => x.name === 'set_brand_image'), 'set_brand_image is not a tool')
+  const gone = await tool('set_brand_image', { slot: 'logo', remove: true })
+  assert.equal(gone.raw.error?.data?.code, 'unknown_tool', JSON.stringify(gone.raw))
+  // update_settings section brand: studio_only with the Studio address; nothing changes.
   const named = await tool('update_settings', { section: 'brand', value: { name: 'Agent' } })
-  assert.ok(named.ok, JSON.stringify(named.data))
-  assert.equal(named.data.name, 'Agent')
+  assert.equal(named.ok, false)
+  assert.equal(named.data.error.code, 'studio_only', JSON.stringify(named.data))
+  assert.match(named.data.error.details.url, new RegExp(`/admin/p/${pid}/production/settings/general$`))
   assert.equal((await tool('update_settings', { section: 'brand', value: { logo: 'x' } })).ok, false)
-  const up = await call('POST', `/p/${pid}/v1/assets/images/production?filename=logo.png`, { raw: await png(320, 80), headers: { 'content-type': 'image/png' } })
-  assert.equal(up.status, 201, up.text)
-  const dry = await tool('set_brand_image', { slot: 'logo', assetId: up.json.document._id, dryRun: true })
-  assert.ok(dry.ok, JSON.stringify(dry.data))
-  assert.equal(dry.data.dryRun, true)
-  const set = await tool('set_brand_image', { slot: 'logo', assetId: up.json.document._id })
-  assert.ok(set.ok, JSON.stringify(set.data))
-  assert.match(set.data.brand.logo.url, /\.webp$/)
-  const http = await tool('set_brand_image', { slot: 'logo', url: 'http://example.com/logo.png' })
-  assert.equal(http.ok, false)
-  assert.equal((await tool('set_brand_image', { slot: 'logo' })).ok, false)
-  const removed = await tool('set_brand_image', { slot: 'logo', remove: true })
-  assert.ok(removed.ok)
-  assert.equal(removed.data.brand.logo, null)
+  // The image routes refuse the token too; a person uploads in the Studio (the tests above).
+  const up = await put(`${P}/brand/logo`, await png(320, 80), { token })
+  assert.equal(up.status, 403, up.text)
+  assert.equal(up.json.error.code, 'studio_only')
+  assert.match(up.json.error.details.url, /\/settings\/general$/)
+  assert.equal((await call('DELETE', `${P}/brand/logo`, { token })).json.error?.code, 'studio_only')
+  // Reads stay open.
   const read = await tool('get_settings', { section: 'brand' })
-  assert.equal(read.data.name, 'Agent')
-  // A read token does not get the tool.
+  assert.ok(read.ok, JSON.stringify(read.data))
+  assert.equal(read.data.name ?? null, nameBefore ?? null)
+  assert.notEqual(read.data.name, 'Agent')
+  // A read token gets neither.
   const reader = await h.token(['content:read'])
-  const denied = (await call('POST', '/mcp?toolsets=all', { token: reader, body: { jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: 'set_brand_image', arguments: { slot: 'mark', remove: true } } } })).json
+  const denied = (await call('POST', '/mcp?toolsets=all', { token: reader, body: { jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: 'update_settings', arguments: { section: 'brand', value: { name: 'Reader' } } } } })).json
   assert.ok(denied.error || denied.result?.isError)
 })

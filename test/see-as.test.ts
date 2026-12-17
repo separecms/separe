@@ -89,13 +89,14 @@ test('off by default: the state is null, and tokens can read it', async () => {
 
 test('who may not start it: anonymous, tokens, agents, members, admins of other projects and organizations', async () => {
   assert.equal((await start({ anonymous: true }, { userId: viewer.user.id })).status, 401)
-  // Tokens and agent credentials, even an instance admin's: people only.
+  // Tokens and agent credentials, even an instance admin's: people only (TES-856: Studio only, with the screen).
   const tok = await h.token(['admin'])
   const t = await start({ token: tok }, { userId: viewer.user.id, projectId: pid })
-  assert.equal(t.status, 403); assert.equal(t.json.error.code, 'see_as_people_only')
+  assert.equal(t.status, 403); assert.equal(t.json.error.code, 'studio_only')
+  assert.match(t.json.error.details.url, /\/admin\/instance\/users$/)
   for (const [method, body] of [['PATCH', { allowChanges: true }], ['DELETE', undefined]] as const) {
     const r = await call(method, '/v1/see-as', { token: tok, ...(body ? { body } : {}) })
-    assert.equal(r.status, 403, `${method}: ${r.text}`); assert.equal(r.json.error.code, 'see_as_people_only')
+    assert.equal(r.status, 403, `${method}: ${r.text}`); assert.equal(r.json.error.code, 'studio_only')
   }
   const pat = await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'root agent' } })
   ok(pat, 201)

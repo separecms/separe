@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # MCP tools reference
@@ -35,7 +35,7 @@ Separe includes a [Model Context Protocol](https://modelcontextprotocol.io) serv
 - [Forms and collaboration](mcp-tools/collaboration.md): forms, the publishing calendar, comments, discussions, notes, the Inbox and the translation workflow.
 - [AI tools](mcp-tools/ai.md): AI settings and usage, instructions, agents and runs, memory, feedback and evals, saved AI actions and the assistant's tools.
 - [Automations, analytics and email](mcp-tools/automations-and-analytics.md): automations, request analytics, the activity log and email.
-- [Organizations and the instance](mcp-tools/instance.md): organizations, dashboards, the firewall, server backups and the instance tools.
+- [Organizations and the instance](mcp-tools/instance.md): organizations, dashboards, server backups and the instance tools.
 - [Plugin tools](mcp-tools/plugins.md): the tools that plugins add, transcripts, and adding a tool to the server.
 - [Credentials, projects and policies](mcp-tools/policies.md): which credential reaches which projects, agent policies, approvals, dry runs, audit, and the coverage matrix.
 
@@ -77,9 +77,9 @@ Every tool is in exactly one toolset. A core tool is listed with `core` and with
 - **`automations`** (Automations): automations, their runs and hook keys, and notifications to channels (chats, email addresses, SMS).
 - **`email`** (Email): the email log, suppressions, the domain check, test emails and resending, and the digests administrators define.
 - **`analytics`** (Analytics and dashboards): request analytics, usage and alerts, and the dashboards.
-- **`ai`** (AI): AI governance, instructions, AI actions, custom agents with their runs and evals, feedback, preferences and the AI log.
-- **`admin`** (Project administration): members and roles, tokens, datasets, project settings and archiving, the activity log, the firewall, snapshots and promotion, the search index, plugin settings and jobs.
-- **`instance`** (Server administration): users, server backups, the site address, the instance firewall, database maintenance, the plugin catalog and AI models. Instance admins only.
+- **`ai`** (AI): the AI configuration to read (agents, instructions, goals, eval cases), proposed instructions, AI actions, runs, goal checks and evals, feedback, preferences and the AI log.
+- **`admin`** (Project administration): the lists of members, roles and tokens, datasets, project settings and archiving, the activity log, snapshots and promotion, the search index, plugin settings and jobs.
+- **`instance`** (Server administration): server backups, the server status, the plugin catalog and AI models. Instance admins only.
 - **`organizations`** (Organizations): organizations, creating and transferring projects, agent connections.
 - **A plugin name**, such as `seo` or `ai-assets` (Plugin seo, …): the MCP tools of that plugin, while it is enabled in the project.
 - **`all`**: every tool the credential may call.
@@ -109,9 +109,10 @@ Most clients (Claude Code, claude.ai, Cursor) only offer the model the listed to
 
 Other rules:
 
-- **Modules.** The tools of AI, forms, automations, the firewall, the translation workflow, analytics, user profiles, the publishing calendar, preview links, comments, discussions, notes, notifications and digests are offered only while their module is on for the project ([Modules](../self-hosting/modules.md)).
+- **Modules.** The tools of AI, forms, automations, the translation workflow, analytics, user profiles, the publishing calendar, preview links, comments, discussions, notes, notifications and digests are offered only while their module is on for the project ([Modules](../self-hosting/modules.md)).
 - **One project.** A credential for one project gets no `project` argument. A credential for several projects gets a required `project` on every project tool, and `list_projects` joins the core set.
 - **Permissions first.** A tool the credential's permissions do not allow is never listed and fails when called (`403 forbidden`).
+- **Agent boundaries.** Some changes are Studio only: they have no write tool, and `call_api` answers `403 studio_only` with the Studio link in `details.url`. Others always wait for a person in Tasks, whatever the agent policy ([Agent boundaries](permissions.md#agent-boundaries)).
 
 ## Tools by toolset
 
@@ -121,9 +122,9 @@ Load a toolset to list these tools, or call them by name. A tool of an optional 
   Core tools in it: `call_api`, `call_tool`, `create_document`, `delete_document`, `describe_api`, `discard_draft`, `edit_document`, `get_document`, `get_history`, `get_project_context`, `get_schema`, `get_settings`, `list_projects`, `publish`, `query`, `read_docs`, `run_document_actions`, `search_docs`, `search_documents`, `unpublish`, `validate_documents`, `whoami`.
 - **`pages`**: `add_synced_block`, `create_template`, `delete_view`, `export_csv`, `list_synced_block_usages`, `list_templates`, `list_terms`, `list_views`, `merge_terms`, `query_view`, `sync_page_structure`, `unsync_block`, `upsert_terms`, `upsert_view`.
   Core tools in it: `get_backlinks`, `get_page_tree`, `move_page`.
-- **`data`**: `check_data_integrity`, `clean_up_document_data`, `export_dataset`, `get_dataset`, `import_archive`, `import_notion`, `list_deleted_documents`, `purge_deleted_document`, `restore_deleted_document`, `run_bulk_action`, `upsert_documents`.
+- **`data`**: `check_data_integrity`, `clean_up_document_data`, `export_dataset`, `get_dataset`, `import_archive`, `import_notion`, `list_deleted_documents`, `restore_deleted_document`, `run_bulk_action`, `upsert_documents`.
 - **`releases`**: `add_to_release`, `cancel_schedule`, `create_release`, `get_release`, `list_releases`, `list_schedules`, `schedule_document`, `validate_release`.
-- **`media`**: `clean_up_orphaned_files`, `copy_file_to_library`, `delete_assets`, `delete_other_files`, `get_asset`, `get_media_stats`, `list_asset_folders`, `list_other_files`, `list_similar_assets`, `replace_asset`, `transcribe_asset`, `update_asset_folder`, `update_assets`.
+- **`media`**: `clean_up_orphaned_files`, `copy_file_to_library`, `delete_assets`, `get_asset`, `get_media_stats`, `list_asset_folders`, `list_other_files`, `list_similar_assets`, `replace_asset`, `transcribe_asset`, `update_asset_folder`, `update_assets`.
   Core tools in it: `list_assets`, `upload_asset`.
 - **`schema`**: `add_field_member`, `delete_type`, `get_structure`, `rename_field`, `set_schema_owner`, `set_type_locked`, `update_structure`.
   Core tools in it: `upsert_type`.
@@ -131,13 +132,13 @@ Load a toolset to list these tools, or call them by name. A tool of an optional 
 - **`collaboration`**: `add_comment`, `decide_approval`, `decide_task`, `delete_comment`, `delete_note`, `edit_comment`, `get_discussion`, `get_note`, `list_approvals`, `list_comment_notifications`, `list_comments`, `list_discussions`, `list_inbox`, `list_mentionable_people`, `list_notes`, `react_to_comment`, `reply_to_discussion`, `resolve_comment`, `set_note_reminder`, `start_discussion`, `update_discussion`, `update_note`, `write_note`.
   Core tools in it: `list_tasks`.
 - **`forms`**: `add_submission_note`, `create_form`, `get_form`, `list_submissions`, `send_test_submission`, `update_form`, `update_submission_status`.
-- **`automations`**: `cancel_automation_run`, `create_automation_from_template`, `delete_notification_channel`, `delete_notification_rule`, `get_automation`, `get_automation_run`, `get_automation_version_diff`, `list_automation_runs`, `list_automation_step_types`, `list_automation_templates`, `list_automations`, `list_notification_channels`, `list_notification_deliveries`, `list_notification_rules`, `restore_automation_version`, `retry_automation_run`, `rotate_automation_hook_key`, `run_automation`, `set_automation_enabled`, `test_automation`, `test_notification_channel`, `upsert_automation`, `upsert_notification_channel`, `upsert_notification_rule`.
+- **`automations`**: `cancel_automation_run`, `create_automation_from_template`, `delete_notification_rule`, `get_automation`, `get_automation_run`, `get_automation_version_diff`, `list_automation_runs`, `list_automation_step_types`, `list_automation_templates`, `list_automations`, `list_notification_channels`, `list_notification_deliveries`, `list_notification_rules`, `restore_automation_version`, `retry_automation_run`, `rotate_automation_hook_key`, `run_automation`, `set_automation_enabled`, `test_automation`, `upsert_automation`, `upsert_notification_rule`.
 - **`email`**: `delete_digest`, `get_email_message`, `list_digest_sources`, `list_digests`, `list_email_messages`, `preview_digest`, `send_digest`, `send_test_email`, `set_email_suppression`, `upsert_digest`.
 - **`analytics`**: `apply_dashboard_template`, `get_analytics_overview`, `get_analytics_usage`, `get_dashboard`, `get_widget_data`, `list_analytics_alerts`, `list_analytics_queries`, `list_analytics_requests`, `list_dashboard_templates`, `query_analytics`.
-- **`ai`**: `add_ai_feedback`, `cancel_ai_run`, `delete_ai_action`, `delete_ai_agent`, `delete_ai_eval_case`, `delete_ai_instruction`, `delete_my_ai_preference`, `get_ai_eval_run`, `get_ai_usage`, `list_ai_actions`, `list_ai_agents`, `list_ai_calls`, `list_ai_eval_cases`, `list_ai_feedback`, `list_ai_instructions`, `list_ai_runs`, `list_my_ai_preferences`, `preview_ai_prompt`, `propose_instruction`, `revert_ai_run`, `run_agent_action`, `run_ai_action`, `run_ai_evals`, `set_ai_agents_paused`, `start_ai_run`, `test_ai`, `test_chat_connection`, `update_ai_run`, `upsert_ai_action`, `upsert_ai_agent`, `upsert_ai_eval_case`, `upsert_ai_instruction`, `upsert_chat_connection`.
-- **`admin`**: `copy_dataset`, `create_snapshot`, `create_token`, `delete_dataset`, `delete_role`, `get_activity_event`, `get_firewall`, `get_plugin_settings`, `get_snapshot`, `import_project_settings`, `invite_members`, `list_activity`, `list_members`, `list_roles`, `list_snapshots`, `list_tokens`, `promote_dataset`, `prune_revisions`, `refresh_search_index`, `restore_snapshot`, `revoke_token`, `set_project_archived`, `test_firewall`, `update_dataset`, `update_firewall`, `update_members`, `update_plugin_settings`, `update_token`, `upsert_role`.
+- **`ai`**: `add_ai_feedback`, `cancel_ai_run`, `delete_ai_action`, `delete_my_ai_preference`, `get_ai_eval_run`, `get_ai_usage`, `list_ai_actions`, `list_ai_agents`, `list_ai_calls`, `list_ai_eval_cases`, `list_ai_feedback`, `list_ai_instructions`, `list_ai_runs`, `list_my_ai_preferences`, `preview_ai_prompt`, `propose_instruction`, `revert_ai_run`, `run_agent_action`, `run_ai_action`, `run_ai_evals`, `set_ai_agents_paused`, `start_ai_run`, `test_ai`, `update_ai_run`, `upsert_ai_action`.
+- **`admin`**: `copy_dataset`, `create_snapshot`, `get_activity_event`, `get_plugin_settings`, `get_snapshot`, `import_project_settings`, `list_activity`, `list_members`, `list_roles`, `list_snapshots`, `list_tokens`, `promote_dataset`, `refresh_search_index`, `set_project_archived`, `update_dataset`, `update_plugin_settings`.
   Core tools in it: `update_settings`.
-- **`instance`**: `delete_server_backup`, `get_instance_status`, `get_plugin`, `get_server_backups`, `list_ai_models`, `list_plugin_catalog`, `list_user_sign_ins`, `preview_server_backup_retention`, `run_server_backup`, `set_user_role`, `update_firewall_lists`, `verify_server_backup`.
+- **`instance`**: `get_instance_status`, `get_plugin`, `get_server_backups`, `list_ai_models`, `list_plugin_catalog`, `preview_server_backup_retention`, `run_server_backup`, `verify_server_backup`.
 - **`organizations`**: `create_organization`, `create_project`, `get_organization`, `list_organizations`.
 - **A plugin's name** (`seo`, `geo`, `og`, `seo-insights`, `ai-assets`, …): that plugin's tools ([Plugin tools](mcp-tools/plugins.md)).
 
@@ -225,7 +226,7 @@ Page sizes, as default and maximum:
 |---|---|---|
 | `list_assets`, `list_similar_assets`, `list_other_files`, `list_email_messages`, `list_comments`, `list_notes`, `list_ai_runs` | 20 | 200 |
 | `list_activity`, the analytics lists | 20 | 500 |
-| `list_discussions`, `list_submissions`, `search_documents`, `list_user_sign_ins` | 20 | 100 |
+| `list_discussions`, `list_submissions`, `search_documents` | 20 | 100 |
 | `get_translation_status` (a type's matrix) | 20 | 200 |
 | `list_snapshots` | 30 | 500 |
 | `list_automation_runs`, `list_deleted_documents`, `list_profiles`, `list_ai_calls` | 50 | 500 |

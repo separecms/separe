@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Custom AI agents and background runs
@@ -70,6 +70,7 @@ Content-Type: application/json
 - Add `?dryRun=true` to check it without saving.
 - A new agent starts **off**, with the role `contributor`, the `core` toolset, autonomy `approve`, a budget of 5 USD a day and the default limits, unless you send other values.
 - You become its **owner**. The agent never does more than you may do (`403 ai_agent_exceeds_owner`).
+- Creating, changing and deleting agents is Studio only. The HTTP routes take a Studio session; agents and API tokens get `403 studio_only` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 To see what its runs send to the model, open **Preview prompt** on the agent's page (project admins). It shows the **Effective prompt** (Settings › AI › Instructions) for the agent: its instructions, the tools of its toolsets and the content model its role sees. Over MCP, call `preview_ai_prompt` with:
 
@@ -106,7 +107,7 @@ Content-Type: application/json
 - `slug`, `name` and `enabled` are optional. The slug is the template's, or the next free one (`seo-reviewer-2`). Change the rest on the agent afterwards.
 - An organization template with the same id or slug wins over a ready agent.
 
-Over MCP, `list_ai_agents { "templates": true }` lists them, and `upsert_ai_agent { "template": "seo-reviewer", "params": { … } }` creates one (with `dryRun`).
+Over MCP, `list_ai_agents { "templates": true }` lists them. Creating an agent is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 ## Fields
 
@@ -217,7 +218,7 @@ Only tools the agent's role may call count. For example, a contributor agent wit
 {
   "error": "route_not_in_toolsets",
   "message": "DELETE /v1/projects/<project>/automations/<id> writes in the policy group \"automations.manage\", and no tool of the toolsets of this agent writes there",
-  "hint": "A project admin adds the toolset \"automations\" to this agent: Settings › AI › Agents, or upsert_ai_agent { tools: { toolsets } }. Reads need no toolset."
+  "hint": "A project admin adds the toolset \"automations\" to this agent in the Studio: Settings › AI › Agents. Reads need no toolset."
 }
 ```
 
@@ -344,7 +345,7 @@ Tools with untrusted output (marked `untrustedOutput` in the tool registry):
 
 In a tainted run, these calls **wait for a person at every autonomy level** (reason `egress_after_untrusted`):
 
-- tools that send data out (marked `egress`, or annotated open-world; tools of plugins with outbound network access by default, except the plugin tools that only read stored data, such as `ai_assets_status`, the GEO tools other than `geo_llms_txt_check_site` and `geo_llms_txt_update`, and the share card tools other than `og_install_font`): `upload_asset` and `replace_asset` from a URL, the email tools, `send_test_submission`, `invite_members`, the embed and geocoding tools, `check_preview`, `start_translation_job`, `update_plugin_settings`, `promote_dataset`, and the automation tools (`run_automation`, `test_automation`, `retry_automation_run`, `upsert_automation`);
+- tools that send data out (marked `egress`, or annotated open-world; tools of plugins with outbound network access by default, except the plugin tools that only read stored data, such as `ai_assets_status`, the GEO tools other than `geo_llms_txt_check_site` and `geo_llms_txt_update`, and the share card tools other than `og_install_font`): `upload_asset` and `replace_asset` from a URL, the email tools, `send_test_submission`, the embed and geocoding tools, `check_preview`, `start_translation_job`, `update_plugin_settings`, `promote_dataset`, and the automation tools (`run_automation`, `test_automation`, `retry_automation_run`, `upsert_automation`);
 - calls that send data out by their arguments: attachments given by URL, a settings change that sends a test email or connects to a server, turning an automation on, and a settings file that saves webhooks;
 - **publishing**: any call that changes what is live (`publish`, `unpublish`, `schedule_document`, the visibility action (`run_document_actions`), a `run_document_actions` call that publishes);
 - `call_api` writes to routes outside Separe's own data ([The HTTP API for agents](#the-http-api-for-agents)).
@@ -415,7 +416,7 @@ Content-Type: application/json
 { "paused": true }
 ```
 
-A start while a level is paused answers `403 ai_agents_paused` (`details.level`). MCP: `upsert_ai_agent { agent, enabled }` and `set_ai_agents_paused`.
+A start while a level is paused answers `403 ai_agents_paused` (`details.level`). MCP: `set_ai_agents_paused { paused: true }` pauses. Resuming, and turning an agent on or off, are Studio only.
 
 The assistant and the ✨ AI actions are not agent runs: the pauses do not stop them. Turn AI off for that.
 
@@ -905,12 +906,10 @@ A goal's `mode` says what an automatic check (its schedule or an event) does whe
 ### Goals over MCP
 
 - `list_ai_goals { agent }`: the goals with their newest report; `goal` for one goal, `goal` and `report` for one report.
-- `upsert_ai_goal`: create a goal (no `goal`) or change one, its `mode` too; `dryRun` checks it.
-- `delete_ai_goal`: delete a goal and its reports (`confirm: true`).
 - `check_ai_goal`: check a goal now (a report, no writes).
 - `run_ai_goal_fixes`: run the fixes of a report as proposals.
 
-The writes are on the fixed floor: an agent's own run never changes goals ([Autonomy and approvals](#autonomy-and-approvals)).
+Creating, changing and deleting goals is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 ## Notifications and webhooks
 
@@ -923,7 +922,7 @@ The writes are on the fixed floor: an agent's own run never changes goals ([Auto
 
 ## Agents over MCP
 
-External agents manage and start agents with these tools ([MCP tools](../reference/mcp-tools/ai.md#instructions-agents-and-runs)). Load them with:
+External agents read and start agents with these tools ([MCP tools](../reference/mcp-tools/ai.md#instructions-agents-and-runs)). Load them with:
 
 ```text
 …/mcp?toolsets=core,ai
@@ -931,9 +930,9 @@ External agents manage and start agents with these tools ([MCP tools](../referen
 
 The tools:
 
-- `list_ai_agents` (`agent` for one, with its `activity`), `upsert_ai_agent` (also its `enabled` switch), `delete_ai_agent`, `set_ai_agents_paused`;
+- `list_ai_agents` (`agent` for one, with its `activity`), `set_ai_agents_paused` (`paused: true`);
 - `start_ai_run` (`documents` hands it documents), `list_ai_runs` (`id` for one run, with its timeline steps and its `report`; `report: true` adds each run's report line; `document` and `active` for the runs on a document; `q` searches the id, task and error; `sort: "cost"` puts the dearest first), `cancel_ai_run`, `update_ai_run` (pause, resume, take over), `revert_ai_run`;
-- `list_ai_goals`, `upsert_ai_goal`, `delete_ai_goal`, `check_ai_goal`, `run_ai_goal_fixes` ([standing goals](#standing-goals));
+- `list_ai_goals`, `check_ai_goal`, `run_ai_goal_fixes` ([standing goals](#standing-goals));
 - `list_tasks`, `decide_task` (people decide `ai_call`, `ai_proposal` and `ai_instruction` tasks in the Studio).
 
 Saved AI actions are MCP prompts too: `prompts/list` lists them as `action_<id>`.
@@ -994,7 +993,7 @@ Rules for the link:
 - Project admins link tokens. A credential that acts as an agent never does (`403 self_modification`).
 - `"agentId": null` removes the link. When the agent is deleted, the link stays and the token is refused (`403 ai_agent_not_found`) until an admin links it to another agent or removes the link: it never gets its own, wider access back by itself.
 - A linked token is never an automation's run-as credential (`422 run_as_agent_credential`).
-- `POST …/tokens` takes `agentId` as well. MCP: `create_token` and `update_token` with `agentId`.
+- `POST …/tokens` takes `agentId` as well, in a Studio session. Tokens are Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 - The token list shows `actsAsAgentId`.
 - Multi-project credentials (personal agent tokens, OAuth grants for several projects) are not linked: an agent belongs to one project.
 

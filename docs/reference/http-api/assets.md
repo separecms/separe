@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-17
 ---
 
 # HTTP API: assets
@@ -523,7 +523,7 @@ Server admin: **GET `/v1/instance/storage/usage`** (instance admins) answers the
   projects: [{ id, name, organizationId, dataset, total, bySource }] }
 ```
 
-MCP (toolset `media`): `list_other_files`, `delete_other_files`, `copy_file_to_library`, `clean_up_orphaned_files`.
+MCP (toolset `media`): `list_other_files`, `copy_file_to_library`, `clean_up_orphaned_files` (its scan and dry run). Deleting files and the real cleanup are Studio only: `POST …/files/delete` and `POST …/files/orphans/cleanup` without `dryRun` answer `403 studio_only` to agents and tokens ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 ## Asset CDN
 

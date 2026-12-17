@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Access control
@@ -59,14 +59,14 @@ The columns map to the permission strings `content:read`, `content:write`, `cont
 - **Discussions**: every role reads the project's discussions, and every role except viewer writes in them.
 - **Contributors** write drafts and upload assets but never publish. An editor or admin publishes their work.
 - **Viewers** read. Their editor says **Read only** above the fields and has no Publish, release picker or AI panels; the same goes for a type outside a custom role's write scope and for a locked type.
-- **Owner and admin** manage people and tokens, so giving them (adding, changing a role, inviting, in bulk) asks you to confirm it is you, and the project's owners and admins get an email notice. Agents never give these roles (`403 human_required`). The same goes for the organization administrator role ([HTTP API: Credentials that can administer](../reference/http-api/ai.md#credentials-that-can-administer)).
+- **Owner and admin** manage people and tokens, so giving them (adding, changing a role, inviting, in bulk) asks you to confirm it is you, and the project's owners and admins get an email notice. Agents never change members or roles at all (`403 studio_only`, [Agent boundaries](../reference/permissions.md#agent-boundaries)). The same goes for the organization administrator role ([HTTP API: Credentials that can administer](../reference/http-api/ai.md#credentials-that-can-administer)).
 - **Developers** work on the schema and the modules. They cannot manage members, tokens, webhooks, CORS, datasets or project settings.
 
 Owners and the preview secret:
 
 - A project always keeps at least one owner.
 - Only owners can make someone an owner or change an owner's role.
-- Owners and admins can delete the project, in **Settings › General › Delete project**. Administrators of the project's [organization](#organization-roles) and instance admins can too. Deleting needs a person: agents and tokens get `403 human_required`.
+- Owners and admins can delete the project, in **Settings › General › Delete project**. Administrators of the project's [organization](#organization-roles) and instance admins can too. Deleting needs a person: agents and tokens get `403 studio_only`.
 - Only an instance admin can delete an organization, once it has no projects.
 - Instance admins act as owners in every project.
 - Only admins and owners see the project's preview secret (`settings.preview.secret`). **Settings › Websites** shows it masked, with **Show** and **Copy**. Other members preview through short-lived draft-mode tokens.

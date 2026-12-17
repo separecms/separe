@@ -125,7 +125,7 @@ test('O3-06: a transfer lists the project tokens that keep working', async () =>
   assert.ok(!dry.json.effects.some((e: string) => e.includes('(s)')), dry.text)
 })
 
-test('O3-07: agents cannot grant, take away or remove the organization administrator role', async () => {
+test('O3-07: agents cannot grant, take away or remove the organization administrator role (TES-856: no member change at all)', async () => {
   const token = (await call('POST', `/v1/organizations/${A}/tokens`, { ...aAdmin.opts, body: { label: 'robot', role: 'administrator', currentPassword: PW } })).json.secret as string
   const m = await person('m@alpha.test')
   await call('POST', `/v1/organizations/${A}/members`, { body: { email: 'm@alpha.test', role: 'member' } })
@@ -137,11 +137,15 @@ test('O3-07: agents cannot grant, take away or remove the organization administr
   ] as const) {
     const r = await call(method, path, { token, ...(body ? { body } : {}) })
     assert.equal(r.status, 403, `${method} ${path}: ${r.text}`)
-    assert.equal(r.json.error.code, 'human_required')
+    assert.equal(r.json.error.code, 'studio_only')
+    assert.match(r.json.error.details.url, new RegExp(`/admin/organizations/${A}/settings/members$`))
   }
   assert.equal(app.identity.orgs.role(A, aAdmin.user.id), 'administrator')
-  // Other roles stay reachable for agents; people may grant administrator.
-  assert.equal((await call('PATCH', `/v1/organizations/${A}/members/${m.user.id}`, { token, body: { role: 'developer' } })).status, 200)
+  // Members are a Studio area: other roles are refused to agents too; people change them and may grant administrator.
+  const other = await call('PATCH', `/v1/organizations/${A}/members/${m.user.id}`, { token, body: { role: 'developer' } })
+  assert.equal(other.json.error?.code, 'studio_only', other.text)
+  assert.equal(app.identity.orgs.role(A, m.user.id), 'member')
+  assert.equal((await call('PATCH', `/v1/organizations/${A}/members/${m.user.id}`, { ...aAdmin.opts, body: { role: 'developer' } })).status, 200)
   assert.equal((await call('PATCH', `/v1/organizations/${A}/members/${m.user.id}`, { ...aAdmin.opts, body: { currentPassword: 'member-password-1', role: 'administrator' } })).status, 200)
 })
 

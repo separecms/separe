@@ -237,29 +237,35 @@ test('versions, restore and dry runs; activity events carry the slug, level, ver
   assert.ok(!JSON.stringify(mine).includes('keep it short'), 'no instruction text in the activity log')
 })
 
-test('MCP: the instruction tools, dry runs, confirm for deletes, list_ai_instructions { slug }; initialize, the resource and skills', async () => {
+test('MCP: the instruction tools read (changes are Studio only), list_ai_instructions { slug }; initialize, the resource and skills', async () => {
   const adminTok = await h.token(['admin', 'ai:use'])
   const reader = await h.token(['content:read'])
   const names = (await call('POST', '/mcp?toolsets=core,ai', { token: adminTok, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json.result.tools
-  for (const n of ['list_ai_instructions', 'upsert_ai_instruction', 'delete_ai_instruction', 'preview_ai_prompt', 'list_ai_agents', 'upsert_ai_agent', 'list_ai_runs']) {
+  for (const n of ['list_ai_instructions', 'preview_ai_prompt', 'list_ai_agents', 'list_ai_runs']) {
     const t = names.find((x: any) => x.name === n)
     assert.ok(t, n)
     assert.ok(t.title && t.annotations && typeof t.annotations.readOnlyHint === 'boolean', `${n} is annotated`)
   }
-  assert.equal(names.find((x: any) => x.name === 'delete_ai_instruction').annotations.destructiveHint, true)
   assert.ok(!names.some((x: any) => x.name === 'propose_edit'), 'the assistant\'s own tools are not MCP tools')
-  const dry = await mcp(adminTok, 'upsert_ai_instruction', { slug: 'mcp-rule', title: 'MCP rule', body: 'From an agent.', dryRun: true })
-  assert.equal(dry.isError, false, JSON.stringify(dry))
-  assert.equal(dry.structuredContent.dryRun, true)
-  const saved = await mcp(adminTok, 'upsert_ai_instruction', { slug: 'mcp-rule', title: 'MCP rule', body: 'From an agent.' })
-  assert.equal(saved.isError, false, JSON.stringify(saved))
-  const id = saved.structuredContent.instruction.id
-  // The body never reaches the MCP audit log.
-  assert.ok(!JSON.stringify((await call('GET', `/v1/projects/${pid}/activity?pageSize=200`)).json).includes('From an agent.'))
-  const noConfirm = await mcp(adminTok, 'delete_ai_instruction', { id })
-  assert.ok(noConfirm.isError, 'a delete needs confirm: true')
+  // TES-856: instructions and agents are changed in the Studio: their write tools do not exist, the routes refuse agents.
+  for (const gone of ['upsert_ai_instruction', 'delete_ai_instruction', 'upsert_ai_agent']) {
+    assert.ok(!names.some((x: any) => x.name === gone), `${gone} is not offered`)
+    assert.equal((await mcp(adminTok, gone, { slug: 'mcp-rule', title: 'MCP rule', body: 'From an agent.', dryRun: true })).error?.data?.code, 'unknown_tool', gone)
+  }
+  for (const who of [adminTok, reader]) {
+    const refused = await call('POST', I, { token: who, body: { slug: 'mcp-rule', title: 'MCP rule', body: 'From an agent.', dryRun: true } })
+    assert.equal(refused.status, 403, refused.text)
+    assert.equal(refused.json.error.code, 'studio_only')
+    assert.match(refused.json.error.details.url, /\/settings\/ai\/instructions$/)
+  }
+  // A person writes it in the Studio.
+  const saved = await call('POST', I, { body: { slug: 'mcp-rule', title: 'MCP rule', body: 'From a person.' } })
+  assert.equal(saved.status, 201, saved.text)
+  const id = saved.json.instruction.id
+  // The body never reaches the activity log.
+  assert.ok(!JSON.stringify((await call('GET', `/v1/projects/${pid}/activity?pageSize=200`)).json).includes('From a person.'))
   // TES-627, 0.121: one instruction and its versions are list_ai_instructions { id, versions }, the versions for admins
-  // only (403 for a reader, as on HTTP); restoring one is upsert_ai_instruction { id, restoreVersion }.
+  // only (403 for a reader, as on HTTP).
   assert.ok(!names.some((x: any) => ['list_ai_instruction_versions', 'set_ai_agent_enabled', 'get_ai_instruction', 'restore_ai_instruction_version', 'get_ai_agent', 'get_ai_run'].includes(x.name)), 'the merged tools are gone')
   const versions = await mcp(adminTok, 'list_ai_instructions', { id, versions: true })
   assert.equal(versions.isError, false, JSON.stringify(versions))
@@ -268,28 +274,24 @@ test('MCP: the instruction tools, dry runs, confirm for deletes, list_ai_instruc
   assert.ok(noVersions.isError && JSON.stringify(noVersions).includes('forbidden'), JSON.stringify(noVersions))
   assert.equal((await mcp(reader, 'list_ai_instructions', { id })).structuredContent.instruction.id, id, 'a reader still reads the instruction')
   assert.ok((await mcp(adminTok, 'list_ai_instructions', { versions: true })).isError, 'versions needs id')
-  const edited = await mcp(adminTok, 'upsert_ai_instruction', { id, body: 'From an agent, edited.' })
-  assert.equal(edited.structuredContent.instruction.version, 2, JSON.stringify(edited))
-  assert.ok((await mcp(adminTok, 'upsert_ai_instruction', { id, restoreVersion: 1, body: 'x' })).isError, 'restoreVersion goes with id alone')
-  assert.ok((await mcp(reader, 'upsert_ai_instruction', { id, restoreVersion: 1 })).isError, 'a reader cannot restore')
-  const restoredDry = await mcp(adminTok, 'upsert_ai_instruction', { id, restoreVersion: 1, dryRun: true })
-  assert.equal(restoredDry.isError, false, JSON.stringify(restoredDry))
-  const restored = await mcp(adminTok, 'upsert_ai_instruction', { id, restoreVersion: 1 })
-  assert.equal(restored.isError, false, JSON.stringify(restored))
-  assert.equal(restored.structuredContent.instruction.version, 3)
-  assert.equal(restored.structuredContent.instruction.body, 'From an agent.')
+  const edited = await call('PUT', `${I}/${id}`, { body: { body: 'From a person, edited.' } })
+  assert.equal(edited.json.instruction.version, 2, edited.text)
+  for (const [m, path, body] of [['PUT', `${I}/${id}`, { body: 'x' }], ['POST', `${I}/${id}/restore`, { version: 1 }], ['DELETE', `${I}/${id}`, undefined]] as const) {
+    const viaApi = await mcp(adminTok, 'call_api', { method: m, path, ...(body ? { body } : {}) })
+    assert.equal(viaApi.structuredContent?.error?.code, 'studio_only', `${m} ${path}: ${JSON.stringify(viaApi)}`)
+  }
+  const restored = await call('POST', `${I}/${id}/restore`, { body: { version: 1 } })
+  assert.equal(restored.json.instruction.version, 3, restored.text)
+  assert.equal((await mcp(adminTok, 'list_ai_instructions', { id })).structuredContent.instruction.body, 'From a person.')
   // list_ai_agents { agent } reads one agent.
   const one = await mcp(reader, 'list_ai_agents', { agent: 'assistant' })
   assert.equal(one.structuredContent.agent.slug, 'assistant', JSON.stringify(one).slice(0, 300))
-  // TES-627: upsert_ai_agent { enabled } is the switch of one agent.
-  const off = await mcp(adminTok, 'upsert_ai_agent', { agent: 'actions', enabled: false })
-  assert.equal(off.isError, false, JSON.stringify(off))
-  assert.equal(off.structuredContent.agent.enabled, false)
-  assert.ok((await mcp(reader, 'upsert_ai_agent', { agent: 'actions', enabled: true })).isError, 'a reader cannot switch an agent')
-  assert.equal((await mcp(adminTok, 'upsert_ai_agent', { agent: 'actions', enabled: true })).structuredContent.agent.enabled, true)
-  assert.equal((await mcp(adminTok, 'delete_ai_instruction', { id, confirm: true })).structuredContent.deleted, true)
-  const denied = await mcp(reader, 'upsert_ai_instruction', { slug: 'r', title: 'R', body: 'r' })
-  assert.ok(denied.isError || denied.error, 'a reader cannot write instructions')
+  // Switching an agent on or off is a person's change too; the agents read the result.
+  for (const who of [adminTok, reader]) assert.equal((await call('PUT', `${P}/agents/actions`, { token: who, body: { enabled: false } })).json.error?.code, 'studio_only')
+  assert.equal((await call('PUT', `${P}/agents/actions`, { body: { enabled: false } })).json.agent.enabled, false)
+  assert.equal((await mcp(reader, 'list_ai_agents', { agent: 'actions' })).structuredContent.agent.enabled, false)
+  assert.equal((await call('PUT', `${P}/agents/actions`, { body: { enabled: true } })).json.agent.enabled, true)
+  assert.equal((await call('DELETE', `${I}/${id}`)).json.deleted, true)
   assert.ok((await mcp(reader, 'list_ai_instructions', {})).structuredContent.instructions.length > 0)
   // DUP-10: MCP reads an on-request instruction with list_ai_instructions { slug }; read_instruction is the assistant's.
   assert.ok(!names.some((x: any) => x.name === 'read_instruction'), 'read_instruction is not an MCP tool')
@@ -377,12 +379,19 @@ test('0.121: the instance and organization levels run as the credential\'s insta
   assert.equal(inst.isError, false, JSON.stringify(inst))
   assert.equal(inst.structuredContent.level, 'instance')
   assert.equal((await mcp(pat, 'list_ai_instructions', { level: 'organization' })).structuredContent.level, 'organization')
-  const saved = await mcp(pat, 'upsert_ai_instruction', { level: 'instance', title: 'Server rule', body: 'Be kind.', dryRun: true })
-  assert.equal(saved.isError, false, JSON.stringify(saved))
+  // TES-856: instructions are changed in the Studio at every level; pausing agents is an agent's call, resuming a person's.
+  const saved = await mcp(pat, 'call_api', { method: 'POST', path: '/v1/instance/ai/instructions', body: { title: 'Server rule', body: 'Be kind.', dryRun: true } })
+  assert.equal(saved.structuredContent?.error?.code, 'studio_only', JSON.stringify(saved))
   for (const scope of ['instance', 'organization']) {
-    const r = await mcp(pat, 'set_ai_agents_paused', { scope, paused: false })
+    const r = await mcp(pat, 'set_ai_agents_paused', { scope, paused: true })
     assert.equal(r.isError, false, `${scope}: ${JSON.stringify(r)}`)
     assert.equal(r.structuredContent.level, scope)
+    const resume = await mcp(pat, 'set_ai_agents_paused', { scope, paused: false })
+    assert.equal(resume.structuredContent?.error?.code, 'studio_only', `${scope}: ${JSON.stringify(resume)}`)
+  }
+  for (const path of ['/v1/instance/ai/agents/pause', `/v1/organizations/${OID}/ai/agents/pause`]) {
+    const r = await call('PUT', path, { body: { paused: false } })
+    assert.equal(r.status, 200, `a person resumes them: ${r.text}`)
   }
   const conv = await mcp(pat, 'list_ai_runs', { kind: 'conversation', instance: true })
   assert.equal(conv.isError, false, JSON.stringify(conv))

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Organizations
@@ -84,7 +84,7 @@ Instance admins are the superadmin of every organization. They:
 
 The `projects` and `members` quotas apply to the superadmin too. A suspended organization's projects are read-only for them as well.
 
-Suspending and deleting organizations, and managing organization tokens, are for people signed in to the Studio. Agents get `403 human_required`.
+Suspending and deleting organizations, and managing organization tokens, are for people signed in to the Studio. Agents get `403 human_required` for a suspension and `403 studio_only` for the rest ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 ## Who sees whom
 
@@ -179,11 +179,11 @@ The response (`201`):
 Managing members:
 
 - **Change a role** with `PATCH …/members/:userId` (`{ "role": "administrator" }`). **Remove someone** with `DELETE …/members/:userId`.
-- Granting or taking away the administrator role, and removing an administrator, needs a person, because administrators create organization tokens. Agents get `403 human_required`. Giving the role (also by invitation or in bulk, and owner or admin in the organization's projects) asks you to confirm it is you, the superadmin too, and the administrators get a notice. Over the API, send `currentPassword` (or `code`) with the change; without it the answer is `403 reauth_required`.
+- Granting or taking away the administrator role, and removing an administrator, needs a person, because administrators create organization tokens. Members and roles are Studio only: agents get `403 studio_only`. Giving the role (also by invitation or in bulk, and owner or admin in the organization's projects) asks you to confirm it is you, the superadmin too, and the administrators get a notice. Over the API, send `currentPassword` (or `code`) with the change; without it the answer is `403 reauth_required`.
 - Every person may remove themselves (leave). Removing a member also removes their memberships in the organization's projects.
 - An organization always keeps at least one administrator. Demoting or removing the last one answers `409 last_administrator`.
 - Every project keeps an owner. Someone who is the only owner of a project there cannot be removed and cannot leave: `409 sole_owner` names the projects. Make someone else owner first.
-- Only an owner removes an owner. Removing someone who owns a project there needs a person who owns those projects, or an instance admin. Agents and organization tokens get `403 human_required`, other administrators `403 forbidden`.
+- Only an owner removes an owner. Removing someone who owns a project there needs a person who owns those projects, or an instance admin. Agents and organization tokens get `403 studio_only`, other administrators `403 forbidden`.
 - Resend or revoke a pending invitation with `POST …/invitations/:id/resend` and `DELETE …/invitations/:id`.
 - Accepting an invitation never lowers the role of someone who is already an administrator, or a developer when the invitation says member.
 - Invite links are returned only to people, and only when no email leaves the server or sending failed. Agents never get them.
@@ -572,7 +572,7 @@ The response, shortened:
 
 ## Organization tokens
 
-An organization token (`tsg_…`) is the agents' master token for one organization. Administrators create them in person. Agents get `403 human_required`.
+An organization token (`tsg_…`) is the agents' master token for one organization. Administrators create them in person. Agents get `403 studio_only` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 For a credential over every organization (a search indexer, server monitoring), the instance admin creates an [instance token](access-control/tokens.md#instance-tokens) instead. It can be narrowed to some organizations.
 
@@ -622,7 +622,7 @@ How an organization token works:
 An organization token can carry an agent policy, exactly like a [project token](ai-agents.md#agent-policies): `{ "requireApproval": [tool or group names, or "writes"] }`.
 
 - **Studio:** **Organization settings › Tokens & connections › New token** has a **Require approval** section. Pick presets such as *Ask before publishing* or *Ask before every change*, or tool groups. The shield button next to a token changes it later. The list shows each token's policy.
-- **API:** `POST /v1/organizations/:oid/tokens` takes `policy`. `PATCH /v1/organizations/:oid/tokens/:id` with `{ "policy": { … } }` changes it, and `{ "policy": null }` removes it. Both need an administrator who is a person (`403 human_required` for agents). An unknown tool group is `400 bad_request`.
+- **API:** `POST /v1/organizations/:oid/tokens` takes `policy`. `PATCH /v1/organizations/:oid/tokens/:id` with `{ "policy": { … } }` changes it, and `{ "policy": null }` removes it. Both need an administrator who is a person (`403 studio_only` for agents). An unknown tool group is `400 bad_request`.
 
 How it works:
 
@@ -657,7 +657,7 @@ The response:
 An organization token can have a rate limit, like [project tokens](ai-agents.md#rate-limits) and [instance tokens](access-control/tokens.md#instance-tokens): requests per minute over REST and MCP, for every project it reaches together.
 
 - **Studio:** **Organization settings › Tokens & connections › New token** has a **Rate limit** switch. The shield button next to a token (**Limits and approval**) changes it later. The list shows each token's limit.
-- **API:** `POST /v1/organizations/:oid/tokens` takes `rateLimit` (1 to 100,000). `PATCH /v1/organizations/:oid/tokens/:id` with `{ "rateLimit": 600 }` changes it, and `{ "rateLimit": null }` removes it. A key you leave out keeps its value, so one `PATCH` can change the limit, the policy or both. Both need an administrator who is a person (`403 human_required` for agents).
+- **API:** `POST /v1/organizations/:oid/tokens` takes `rateLimit` (1 to 100,000). `PATCH /v1/organizations/:oid/tokens/:id` with `{ "rateLimit": 600 }` changes it, and `{ "rateLimit": null }` removes it. A key you leave out keeps its value, so one `PATCH` can change the limit, the policy or both. Both need an administrator who is a person (`403 studio_only` for agents).
 - **MCP:** agents read the limit with `call_api` `GET /v1/organizations/<id>/tokens`. Only people change it.
 
 A spent budget answers `429 rate_limited` with `Retry-After` and a hint that names the token. Responses to the token carry `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`.
@@ -735,7 +735,7 @@ curl -b cookies.txt -X DELETE -H "X-CSRF-Token: $CSRF" \
   "$SEPARE/v1/organizations/org_default/agent-connections/<connection id>"
 ```
 
-Agents use `call_api`: `GET /v1/organizations/<organization>/agent-connections`, and `DELETE …/agent-connections/<id>` with `confirm: true`.
+Agents read the list with `call_api` `GET /v1/organizations/<organization>/agent-connections`. Revoking a connection is Studio only (`403 studio_only`, [Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 ### Turn personal agent access off
 
@@ -750,7 +750,7 @@ PATCH /v1/organizations/<id>
 - Every personal agent token and OAuth connection stops working in the organization's projects at once. They answer `403 personal_agent_access_disabled` with a hint.
 - Project tokens and organization tokens keep working. Use them for automation in such an organization.
 - The consent screen no longer offers the organization.
-- Turning it back on needs a person in the Studio. Agents get `403 human_required`. An agent can turn it off with `call_api` `PATCH /v1/organizations/<organization>` and `body: { settings: { personalAgentAccess: false } }`.
+- The setting is Studio only: agents get `403 studio_only` for both directions ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 The default is allowed.
 
@@ -780,13 +780,13 @@ curl -b cookies.txt -X PATCH "$SEPARE/v1/organizations/org_default/plugins" \
 - Both routes answer the resulting states and what is stored: `{ modules | plugins: [...], stored: { … } }`.
 - The switches live in `organization.settings.modules` and `organization.settings.plugins`, as maps such as `{ "automations": false }`. `PATCH /v1/organizations/:oid` refuses them (`400 bad_request`, the hint names `PATCH …/modules` or `PATCH …/plugins`).
 - Plugin options stay per project. See [Plugins](../extending/plugins.md).
-- Agents use MCP `update_settings` with `scope: "organization"` and the section `modules` or `plugins`.
+- Agents use MCP `update_settings` with `scope: "organization"` and the section `modules` or `plugins`. The call always waits for a person in the organization's **Approvals** and runs once approved.
 
 ## Email
 
 An organization can have its own **email transport**, between the server's (**Server admin › Email**) and each project's (**Settings › Email**). An agency sets SMTP or a provider once, and every project of the organization on the provider **Inherit** sends through it.
 
-Administrators set it in **Organization settings › Email**, with `PATCH /v1/organizations/:oid/email`, or with MCP `update_settings` (`scope: "organization"`, section `email`).
+Administrators set it in **Organization settings › Email**, or with `PATCH /v1/organizations/:oid/email` in a Studio session. The transport, its credentials and the sender are Studio only: agents get `403 studio_only` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 - **Precedence:** a project's own provider, then the organization's transport, then the server's. The project's **Settings › Email** names what it inherits, such as "Inherits Organization: Acme (SMTP smtp.acme.com)".
 - **Invitations to the organization** go through its transport and sender. Password resets, security notices and project invitations always use the server's.
@@ -805,13 +805,12 @@ Agents reach organizations through MCP:
 - `list_organizations` (core): the organizations the credential can see, with its role, counts, `suspended`, and `canCreateProjectsIn`.
 - The toolset `organizations` (`?toolsets=core,organizations`):
   - `get_organization` (usage and quotas; `overview: true` is [the organization home](#the-organization-home));
-  - `invite_members` and `update_members` with `scope: "organization"` (up to 100 addresses; one role for several people in some or all projects; dry run first);
-  - the organization roles: `list_roles`, `upsert_role` and `delete_role` with `scope: "organization"` ([Organization custom roles](access-control/members.md#organization-custom-roles));
-  - moving a project: `call_api` `POST /v1/projects/<project>/transfer` with `{ organizationId }`, a dry run, then `confirm: true`;
-  - the organization email: `get_settings` and `update_settings` with `scope: "organization"` and section `email`. Dry run with `verify: true`, then `confirm: true`;
+  - `list_members` and `list_roles` with `scope: "organization"`: the members and the organization roles;
+  - the organization email: `get_settings` reads it; the log, the sandbox and the rate limit change with `update_settings` (`scope: "organization"`, section `email`);
   - `create_organization`: superadmin with an instance-scope credential;
   - `create_project`, with `organizationId`;
-  - the agent connections through `call_api` ([Connections](#connections)): administrators only; revoking and turning off need `confirm: true`.
+  - the agent connections through `call_api` `GET` ([Connections](#connections)): administrators only.
+- Members, invitations, roles, tokens, agent connections, the organization's name, slug and settings, its brand, the email transport and moving a project are Studio only. The call answers `403 studio_only` with the Studio address in `details.url` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 - `call_api` reaches `/v1/organizations/<the project's organization>/…` as the credential's person (or the organization token). Other organizations answer `403 path_not_allowed`. Project tokens cannot use these routes.
 - The policy group `organizations` covers these tools and routes. The "Ask before admin changes" preset holds its changes (`writes:organizations`); reading runs at once. An admin OAuth grant gets the same rule when the person ticks **Ask me before admin changes** under **Custom** on the consent screen (off by default).
 
@@ -865,4 +864,5 @@ Who reads it:
 - **`organization_not_empty`** (409): deleting an organization that still has projects (`details.projects`). Transfer or delete them first.
 - **`organization_email_locked`** (409): setting the organization's email transport on a server whose instance admin turned organization transports off (Server admin › Email). See [Email](#email).
 - **`forbidden`** (403): the caller's organization role is too low (`details.required`: `organization:administrator`, `organization:developer` or `instance:admin`), or an agent credential without `admin` tried to change the organization.
-- **`human_required`** (403): an agent tried to create or revoke an organization token, or to suspend or delete an organization.
+- **`human_required`** (403): an agent tried to suspend an organization.
+- **`studio_only`** (403): an agent tried a change that only a person makes in the Studio: tokens, members, roles, invitations, the organization's name, slug or settings, its brand, deleting it. `details.url` is the Studio screen.

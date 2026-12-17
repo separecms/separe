@@ -82,11 +82,14 @@ test('a token with an agent policy is refused on HTTP writes (agent_policy_requi
   for (const [method, path, body] of [
     ['PATCH', `${P}/assets/production/${asset}`, { altText: 'x' }],
     ['POST', `${P}/tree/production/kb/move`, { id: 'kb-2', parent: null }],
-    ['DELETE', `/v1/projects/${pid}/tokens/nope`, undefined],
   ] as const) {
     const r = await call(method, path, { token: editor, ...(body ? { body } : {}) })
     assert.equal(r.json.error?.code, 'agent_policy_requires_mcp', `${method} ${path}: ${r.text}`)
   }
+  // Tokens are Studio only (TES-856): every agent hears studio_only there, policy or not.
+  const tokens = await call('DELETE', `/v1/projects/${pid}/tokens/nope`, { token: editor })
+  assert.equal(tokens.status, 403, tokens.text)
+  assert.equal(tokens.json.error?.code, 'studio_only', tokens.text)
   // Reads work: GET, and the read-only query POST.
   assert.equal((await call('GET', `${P}/data/query/production?query=${encodeURIComponent('count(*)')}`, { token: editor })).status, 200)
   assert.equal((await call('POST', `${P}/data/query/production`, { token: editor, body: { query: 'count(*)' } })).status, 200)

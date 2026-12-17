@@ -94,9 +94,10 @@ const create = (type: string, id: string, attributes: Record<string, unknown>) =
 ]
 const sitemapJson = (site: string, extra = '') => call('GET', `/p/${pid}/v1/routes/production/sitemap?site=${site}${extra}`, { token: null })
 const sitemapXml = (site: string, extra = '', headers?: Record<string, string>) => call('GET', `/p/${pid}/v1/routes/production/sitemap.xml?site=${site}${extra}`, { token: null, headers })
-/** 0.121 (DUP-9): the crawling settings page, the one write path for the sitemap and robots options. */
+/** 0.121 (DUP-9): the crawling settings page, the one write path for the sitemap and robots options. The owner in the
+ * Studio saves it by default (an admin token's plugin settings wait for a person's approval, TES-856). */
 const crawling = (values: Record<string, unknown>, o: { token?: string; dryRun?: boolean } = {}) =>
-  call('PUT', `/v1/projects/${pid}/plugins/seo/settings/crawling`, { token: o.token ?? adminToken, body: { values, ...(o.dryRun ? { dryRun: true } : {}) } })
+  call('PUT', `/v1/projects/${pid}/plugins/seo/settings/crawling`, { token: o.token, body: { values, ...(o.dryRun ? { dryRun: true } : {}) } })
 const blogSitemap = (sitemap: unknown, extra: Record<string, unknown> = {}) => crawling({ sites: [{ site: 'blog', sitemap, ...extra }] })
 
 test('setup: two sites sharing posts and pages', async () => {
@@ -191,7 +192,7 @@ test('XML and JSON per site; the ETag changes only for the site whose settings c
   assert.ok(!b1.text.includes('https://blog.test/about'))
 
   // A change of another plugin option that is not per site still reaches both.
-  assert.equal((await call('PUT', `/v1/projects/${pid}/plugins/seo/settings/analysis`, { token: adminToken, body: { values: { titleWidthPx: 600 } } })).status, 200)
+  assert.equal((await call('PUT', `/v1/projects/${pid}/plugins/seo/settings/analysis`, { body: { values: { titleWidthPx: 600 } } })).status, 200)
   assert.equal((await sitemapXml('main', '', { 'if-none-match': etagMain })).status, 200)
 })
 
@@ -244,16 +245,16 @@ test('reset: a site entry holds the page\'s per-site keys; the entry goes when i
 
 test('the settings page and the settings file round-trip a site\'s sitemap values', async () => {
   const sites = [{ site: 'blog', robots: { disallow: ['/drafts'] }, sitemap: { images: false, types: [{ type: 'post', changefreq: 'daily' }, { type: 'page', exclude: true }] } }]
-  const put = await call('PUT', `/v1/projects/${pid}/plugins/seo/settings/crawling`, { token: adminToken, body: { values: { sites } } })
+  const put = await call('PUT', `/v1/projects/${pid}/plugins/seo/settings/crawling`, { body: { values: { sites } } })
   assert.equal(put.status, 200, put.text)
   assert.deepEqual(put.json.values.sites, sites)
   const file = await call('GET', `/v1/projects/${pid}/settings-file`, { token: adminToken })
   assert.equal(file.status, 200, file.text)
   assert.deepEqual(file.json.plugins.seo.options.sites, sites)
-  // Clear it, push the file back, and the values return.
+  // Clear it, push the file back (the owner; a token's push waits for approval), and the values return.
   assert.equal((await crawling({ sites: [{ site: 'blog' }] })).status, 200)
   assert.equal((await sitemapJson('blog')).json.find((e: any) => e.url === 'https://blog.test/blog/post-1').changeFrequency, 'weekly')
-  const push = await call('PUT', `/v1/projects/${pid}/settings-file`, { token: adminToken, body: file.json })
+  const push = await call('PUT', `/v1/projects/${pid}/settings-file`, { body: file.json })
   assert.equal(push.status, 200, push.text)
   assert.deepEqual(app.plugins.projectSettings(app.project(pid), 'seo').options?.sites, sites)
   const blog = (await sitemapJson('blog')).json

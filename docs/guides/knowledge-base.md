@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Knowledge base
@@ -472,7 +472,7 @@ An agent reads a private type only when its credential is granted the type ([Pri
 
 Grant the type:
 
-- **Project token:** **Settings › API › Connections › Edit** (tick the type under **Document types**), or `types: { read: ["*", "handbook"] }` with `update_token`.
+- **Project token:** **Settings › API › Connections › Edit** (tick the type under **Document types**), or `types: { read: ["*", "handbook"] }` on `PATCH …/tokens/:id` in a Studio session.
 - **OAuth connection:** the backing token under **Settings › API › Connections**.
 - **Personal agent token:** **Account › Connections › Read private data**.
 

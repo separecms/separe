@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # MCP: forms and collaboration
@@ -134,7 +134,7 @@ These tools are offered while the comments module is on, except `list_comment_no
 - **`edit_comment`** (group `content.write`, not destructive, idempotent) `{ id, body?, attachments?, dryRun?, dataset? }`: `attachments` is the full list after the edit (ids of the comment's own files to keep, new uploads, assets or URLs). Your own comments only (`403 comment_not_yours`). A person's credential edits that person's comments.
 - **`resolve_comment`** (group `content.write`, idempotent) `{ id, resolved?, dataset? }`: resolve the thread (default) or reopen it.
 - **`react_to_comment`** (group `content.write`, not destructive) `{ id, emoji, action?, dataset? }`: add (`action: "add"`, the default) or remove (`"remove"`) your emoji reaction. People only (`403 comments_people_only` for a project token); each emoji once per person; at most 20 different emoji per comment (`422 too_many_reactions`); `422 invalid_reaction` for anything but one emoji. Nobody is notified.
-- **`delete_comment`** (group `content.write`, not destructive: it can be restored) `{ id, dataset? }`: move to the Trash. Your own, or any as a project admin. `restore_deleted_document { kind: "comments", id }` brings it back (the author or an admin); `purge_deleted_document { kind: "comments", id }` deletes it for good (admins, `dryRun: true` first, then `confirm: true`; a first comment with replies keeps its place without its text, and a second purge is `409 comment_purged`).
+- **`delete_comment`** (group `content.write`, not destructive: it can be restored) `{ id, dataset? }`: move to the Trash. Your own, or any as a project admin. `restore_deleted_document { kind: "comments", id }` brings it back (the author or an admin). Deleting it for good is Studio only (Trash › Comments).
 - **`list_comment_notifications`** (group `content.read`; read-only unless `markRead`) `{ unread?, page?, pageSize?, markRead? }`: your person's mentions and replies, newest first (one page of the newest 100: `page`, `pageSize` default 50, `total`, `pages`), and mentions in page text ([Mentions of people](content.md#mentions-of-people): `reason: "text_mention"`, `comment: null`, `mention`). `markRead` takes notification ids or `["all"]`. Project tokens have none (`403 comments_people_only`).
 
 ## Discussions
@@ -172,7 +172,7 @@ Related:
 
 - **Categories and uploads** have no tool: use `call_api` ([HTTP: Discussions](../http-api/collaboration.md#discussions)). A post `DELETE`, a discussion `PATCH` and the category routes count as `admin.discussions`, like pinning, locking and trashing with `update_discussion`.
 - **Notifications** of discussions are in `list_comment_notifications`, with `discussion` instead of `document`.
-- **The Trash**: restore a discussion or a reply with `restore_deleted_document { kind: "discussions", id }`. Delete it for good with `purge_deleted_document { kind: "discussions", id }` (its author or a project admin; `dryRun: true` first, then `confirm: true`).
+- **The Trash**: restore a discussion or a reply with `restore_deleted_document { kind: "discussions", id }`. Deleting it for good is Studio only (Trash › Discussions).
 
 ## Notes
 
@@ -189,7 +189,7 @@ These tools are offered while the notes module is on, in the toolset `collaborat
   - `cover` is an image asset id, or `{ asset: { _ref }, hotspot? }`. Upload it with `upload_asset { private: true }`, so it is as private as the note.
   - `properties` are the note's own properties, `[{ name, kind, value?, options?, to? }]`. `kind` is `text`, `number`, `checkbox`, `date`, `url`, `select`, `multiSelect`, `person` or `relation`. At most 50, with names unique ignoring case.
 - **`update_note`** (group `content.write`, idempotent) `{ id, title?, body?, icon?, cover?, properties?, notebook?, visibility?, pinned?, links?, ifRevisionID?, dryRun?, dataset? }`: the body and the properties are replaced as a whole (a property keeps its `_key` by name); `null` removes the icon, the cover or the properties; `visibility` is the author's to change.
-- **`delete_note`** (group `content.write`, destructive) `{ id, dryRun?, confirm, dataset? }`: `dryRun: true` first, then `confirm: true`. The note goes to the Trash (`restore_deleted_document { kind: "notes", id }` brings it back, `purge_deleted_document { kind: "notes", id }` deletes it for good: the author, or a project admin for a shared note) and its reminders are cancelled. AI agents wait for a person's approval (the fixed floor).
+- **`delete_note`** (group `content.write`, destructive) `{ id, dryRun?, confirm, dataset? }`: `dryRun: true` first, then `confirm: true`. The note goes to the Trash (`restore_deleted_document { kind: "notes", id }` brings it back; deleting it for good is Studio only) and its reminders are cancelled. AI agents wait for a person's approval (the fixed floor).
 - **Notebooks**: `list_notes` returns them (`notebooks`, each with its `icon`). `call_api` `POST /p/<project>/v1/notes/<dataset>/notebooks` with `body: { title, description?, icon? }` creates one (`dryRun: true` checks it first); `PATCH /p/<project>/v1/notes/<dataset>/notebooks/<id>` changes the name or the icon.
 - **Following a note**: `call_api` `POST /p/<project>/v1/notes/<dataset>/<id>/follow` with `body: { following, userIds? }` follows (`true`; the Studio's **Follow**) or unfollows (`false`), like a discussion; `userIds` adds or removes other people who may read the note instead (needs edit access). Without `userIds` it is your person (`403 notes_people_only` for a project token). Commenting and being @mentioned subscribe a person too.
 - **`set_note_reminder`** (group `content.write`, not destructive) `{ id, at?, text?, remove?, dryRun?, dataset? }`: a reminder at `at` notifies every subscriber once; `remove` takes a reminder id (`nrm_…`) to delete.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # MCP: content tools
@@ -187,7 +187,7 @@ Every tool in the table is read-only, except the two synced block tools and `lis
   - With `documents`: checks JSON you are about to write. `moveTargets: true` adds the empty fields that accept each unknown value.
   - Each issue: `{ kind, severity, path, keyedPath, code, message, hint, fix }`.
 - **`list_deleted_documents`** `{ kind?, q?, types?, deletedBy?, from?, to?, page?, pageSize?, sort?, order?, id?, dataset? }`: the Trash, newest first, as `{ keptDays, items, total, facets }`.
-  - `kind`: `documents` (the default: documents and media), `comments`, `notes` or `discussions` (each while its module is on). A team kind answers `{ kind, items: [{ id, kind: comment | note | discussion | post, title, on, author, deletedAt, deletedBy, expiresAt, can: { restore, purge } }], total, page, pageSize, pages }`: what you may restore ([HTTP: Comments, notes and discussions in the Trash](../http-api/documents.md#comments-notes-and-discussions-in-the-trash)). `restore_deleted_document` and `purge_deleted_document` take the same `kind`; only comments are purged.
+  - `kind`: `documents` (the default: documents and media), `comments`, `notes` or `discussions` (each while its module is on). A team kind answers `{ kind, items: [{ id, kind: comment | note | discussion | post, title, on, author, deletedAt, deletedBy, expiresAt, can: { restore, purge } }], total, page, pageSize, pages }`: what you may restore ([HTTP: Comments, notes and discussions in the Trash](../http-api/documents.md#comments-notes-and-discussions-in-the-trash)). `restore_deleted_document` takes the same `kind`.
   - Each item: `id`, `type`, `title`, `kind`, `deletedAt`, `expiresAt`, `deletedBy`, `via`, `published`, `draft` and `restoreAs`.
   - With `id`, that item with its last versions (`document`, `versions`) and, for a tree page, `children`: the child pages its deletion moved up, each with `state` `back`, `moved` or `missing`.
   - Only types you may read.
@@ -311,7 +311,7 @@ The translation workflow read `list_translation_jobs` is in this group too ([Tra
   - `providers` may hold the preset `social`.
   - A network that refuses the server gives `partial: true` and a `warning` (`embed_provider_refused`). The `embed` is then a link card with the post id; save it.
   - `embed_not_embeddable`: the post does not exist, is private or may not be embedded.
-- **The Meta app token** of Instagram and Facebook embeds is the `embeds` section of [`get_settings` / `update_settings`](settings.md#settings): `{ metaToken }`, a string or `null`. It is write-only and encrypted. `scope: "instance"` sets the instance default and needs an instance admin.
+- **The Meta app token** of Instagram and Facebook embeds is the `embeds` section of [`get_settings` / `update_settings`](settings.md#settings): `{ metaToken }`, a string or `null`. It is write-only and encrypted, and setting it is Studio only ([Agent boundaries](../permissions.md#agent-boundaries)). `scope: "instance"` holds the instance default.
 - **Refreshing embeds**: `call_api` `POST /v1/projects/<project>/embeds/refresh` with `body: { dataset?, ids?, olderThanDays?, limit? }` (`content:write`; `dryRun: true` lists them first) re-resolves embed previews that are older or were never resolved, and saves them in place, one transaction per document.
   - Published documents also need `content:publish`, and the call counts as `content.publish` in agent policies for callers that may publish.
   - `olderThanDays`: default 30. `limit`: default 25.
@@ -371,7 +371,6 @@ The translation workflow writes are in this group too: `start_translation_job`, 
 | Tool | Permission | Purpose |
 |---|---|---|
 | `merge_terms` | `content:publish` | Merge one term into another. |
-| `purge_deleted_document` (confirm) | `content:write` (documents: `admin`) | Delete Trash items permanently. |
 | `set_dictionary_entries` (confirm to delete) | `content:publish` | Create, change or delete dictionary entries. |
 | `update_redirects` (confirm to delete or replace) | `content:publish` | Create, change, delete or import redirects. |
 | `schedule_document` | `content:publish` | Publish or unpublish one document at a given time. |
@@ -388,9 +387,7 @@ The translation workflow writes are in this group too: `start_translation_job`, 
   - It changes the draft and the published version at once, without a publish. It is publishing for the agent policy.
   - `get_schema { format: "guide" }` and [Access control](../../guides/access-control/private-content.md#private-documents) explain the rules.
 - **`merge_terms`**: arguments in [Taxonomies: agents](../../guides/taxonomies.md#agents-mcp).
-- **`purge_deleted_document`** `{ kind?, id | ids, dryRun?, dataset? }`: up to 100 `ids`. Deletes [Trash](../../guides/drafts-and-publishing/trash.md) items for good. Cannot be undone. `dryRun: true` first, then `confirm: true`.
-  - Documents and media (the default, project admins): with the document's revisions and an unused media file. Activity: `document.purged` and `asset.purged`.
-  - `kind: "comments"` (project admins), `"notes"` (the author; a project admin also a shared note) and `"discussions"` (a discussion with its replies, or one reply: the author or a project admin). Whoever may restore a note or a discussion may delete it for good; `can.purge` in `list_deleted_documents { kind }` says so.
+- **Deleting from the Trash for good** is Studio only: `POST …/trash/<dataset>/purge` answers agents `403 studio_only` with the Studio link in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)). Items in the Trash go for good when their time runs out (`expiresAt`).
 - **`set_dictionary_entries`** `{ entries, replace?, dryRun? }`: `entries` is `{ key: { messages, description?, status? } | null }`. `null` deletes a key in every language. Returns `{ created, updated, deleted, missing?, issues }` (`missing`: keys to delete that were not there). Live at once. `status: "reviewed"` clears the "new" mark. A call that deletes (a `null` entry, or `replace: true`) needs `confirm: true`; run it with `dryRun: true` first.
 - **`update_redirects`** `{ upsert?, delete?, import?, dryRun?, dataset? }`: one call for every redirect change of a dataset.
   - `upsert`: `[{ id?, from, to, status?, match?, site?, lang?, enabled?, note? }]` creates, or changes the redirect with `id`.

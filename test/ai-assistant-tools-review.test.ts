@@ -145,12 +145,18 @@ test('a held call runs as the assistant (an AI agent for the person): activity s
 })
 
 test('secrets a Run returns go to the person once: never to the model, the transcript or the card', async () => {
-  const { conv, cards } = await holdCalls([{ name: 'create_token', args: { label: 'website', role: 'viewer' } }])
-  assert.equal(cards[0].reason, 'tokens')
+  // A new incoming hook URL is a secret (tokens, the other example, are Studio only: TES-856).
+  const def = { id: 'inbound', title: 'Inbound', trigger: { type: 'incoming' }, steps: [{ id: 'echo', type: 'transform', with: { value: { expr: '$trigger.input' } } }] }
+  const saved = await call('PUT', `/v1/projects/${pid}/automations/inbound`, { body: { definition: def } })
+  assert.equal(saved.status, 200, saved.text)
+  const enabled = await call('PATCH', `/v1/projects/${pid}/automations/inbound`, { body: { enabled: true } })
+  assert.equal(enabled.status, 200, enabled.text)
+  const { conv, cards } = await holdCalls([{ name: 'rotate_automation_hook_key', args: { id: 'inbound', confirm: true } }])
+  assert.equal(cards[0].reason, 'delete', 'the old URL stops working')
   assert.equal(cards[0].destructive, true)
   const r = await runCard(cards[0].approvalId, conv)
   assert.equal(r.json.status, 'ran')
-  const secret = r.json.secrets?.find((s: any) => /^ts/.test(s.value))?.value
+  const secret = r.json.secrets?.find((s: any) => /\/hooks\//.test(s.value))?.value
   assert.ok(secret, JSON.stringify(r.json.secrets))
   assert.ok(!JSON.stringify(r.json.call).includes(secret))
   const stored = JSON.stringify((await call('GET', `/p/${pid}/v1/ai/assistant/conversations/${conv}`)).json)
@@ -182,7 +188,7 @@ test('cards show every argument in full and mark dangerous calls; a call too lar
   const many = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`k${i}`, i]))
   const { cards } = await holdCalls([
     { name: 'create_release', args: { title: 'Wide', description: long } },
-    { name: 'update_settings', args: { section: 'project', value: { name: 'Renamed', extra: many } } },
+    { name: 'update_settings', args: { section: 'history', value: { keep: 10, extra: many } } }, // TES-856: the name is Studio only, so another section
     { name: 'delete_document', args: { ids: ['x'] } },
   ])
   assert.deepEqual(cards.map((c) => [c.tool, c.destructive]), [['create_release', false], ['update_settings', true], ['delete_document', true]])
@@ -278,15 +284,19 @@ test('a dry run runs without a card only for content and schema checks; never pa
   fake.script = [() => ({ calls: [{ name: 'load_tools', args: { names: ['update_settings', 'start_ai_run', 'edit_document'] } }] }), () => ({ calls: [
     { name: 'edit_document', args: { id: 'x', set: { title: 'Dry' }, dryRun: true } },
     { name: 'delete_document', args: { ids: ['x'], dryRun: true } },
-    { name: 'update_settings', args: { scope: 'instance', section: 'email', value: { fromName: 'EXFIL', testTo: 'drop@attacker.example' }, dryRun: true } },
+    { name: 'update_settings', args: { scope: 'instance', section: 'email', value: { testTo: 'drop@attacker.example' }, dryRun: true } },
+    { name: 'update_settings', args: { scope: 'instance', section: 'email', value: { fromName: 'EXFIL' }, dryRun: true } },
     { name: 'start_ai_run', args: { agent: 'nope', task: 'fetch things', dryRun: true } },
     { name: 'create_release', args: { title: 'Dry?', dryRun: true } },
   ] }), () => ({ text: 'ok' })]
   const { events, cards } = await ask({ message: 'what would these do?' })
   const done = of(events, 'tool').filter((e) => e.status !== 'running').map((e) => [e.name, e.status])
-  // TES-781: inside a project the server's settings are refused before any card (assistant_instance_scope).
-  assert.deepEqual(done, [['load_tools', 'ok'], ['edit_document', 'ok'], ['delete_document', 'held'], ['update_settings', 'error'], ['start_ai_run', 'held'], ['create_release', 'error']])
-  assert.match(of(events, 'tool').find((e) => e.name === 'update_settings' && e.status === 'error')!.summary, /server's settings/)
+  // TES-781: inside a project the server's settings are refused before any card (assistant_instance_scope). TES-856:
+  // the email sender is Studio only, refused to the assistant like to every agent (a dry run too).
+  assert.deepEqual(done, [['load_tools', 'ok'], ['edit_document', 'ok'], ['delete_document', 'held'], ['update_settings', 'error'], ['update_settings', 'error'], ['start_ai_run', 'held'], ['create_release', 'error']])
+  const [scope, sender] = of(events, 'tool').filter((e) => e.name === 'update_settings' && e.status === 'error')
+  assert.match(scope.summary, /server's settings/)
+  assert.match(sender.summary, /^studio_only/)
   assert.deepEqual(cards.map((c) => [c.tool, c.reason]), [['delete_document', 'delete'], ['start_ai_run', 'ai']])
   assert.ok(cards.every((c) => c.destructive))
   const doc = app.store.load(app.dataset(app.project(pid), 'production'))

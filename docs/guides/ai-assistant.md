@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # AI assistant
@@ -407,10 +407,9 @@ Other instructions can be limited to the persona too: **Where › Personas** in 
 
 For agents and scripts:
 
-- `update_settings` with section `ai.personas` at scope `project`, `organization` or `instance` (send `dryRun: true` first).
 - `get_settings` with section `ai.personas` reads every persona of the level, with the guidance of the built-ins.
+- Changing personas and their text is Studio only: `update_settings` with section `ai.personas` answers `403 studio_only` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 - `get_project_context` lists the personas of a project and its default; with `{ tools: true }` it lists the toolsets.
-- The text of a persona: `upsert_ai_instruction` with the slug `persona-<id>`, `appliesTo: { "personas": ["<id>"] }` and the persona's level.
 - The HTTP routes are in the [AI reference](../reference/http-api/ai.md#personas).
 
 ## All of Separe: toolsets
@@ -771,7 +770,7 @@ What to know:
   GET /v1/projects/:pid/ai/agents
   ```
 
-- Agents use `list_ai_agents` and `upsert_ai_agent` (with `enabled` to turn one on or off).
+- Agents read them with `list_ai_agents`. Turning one on or off is Studio only.
 - Every change is a version of the agent and an activity event `ai.agent_updated`.
 - House rules for every AI, not only the assistant, are project instructions ([Add an instruction](ai-instructions.md#add-an-instruction)).
 

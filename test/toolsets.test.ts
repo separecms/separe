@@ -1,7 +1,7 @@
 // TES-713: one axis of toolsets. Every tool declares exactly one toolset (src/mcp/toolsets.ts TOOLSETS, or its plugin's
 // name); ?toolsets=, a custom agent's tools.toolsets and the assistant's load_tools select by it alone, plus core and
 // all. Policy groups and module names select nothing. A name that is not a toolset is never silent: the MCP URL refuses
-// it (TES-747: 400, JSON-RPC -32602 unknown_toolset), and an agent with one is refused (422 unknown_toolset). Migration 036 rewrites
+// it (TES-747: 400, JSON-RPC -32602 unknown_toolset), and an agent with one is refused in the Studio (422 unknown_toolset). Migration 036 rewrites
 // the stored toolsets of custom agents.
 import './all-modules.ts'
 import { test, after } from 'node:test'
@@ -131,7 +131,7 @@ test('the server instructions name the valid toolsets; a name that is not one is
   assert.doesNotMatch(clean, /Not toolsets/)
 })
 
-test('an agent with a name that is not a toolset is refused: 422 unknown_toolset with the valid names and the closest one (HTTP and MCP)', async () => {
+test('an agent with a name that is not a toolset is refused: 422 unknown_toolset with the valid names and the closest one; agents are changed in the Studio', async () => {
   const base = { enabled: false, role: 'contributor', autonomy: 'approve' }
   const bad = await call('POST', `/v1/projects/${pid}/ai/agents`, { body: { ...base, name: 'Old names', slug: 'old-names', tools: { toolsets: ['core', 'content.write'] } } })
   assert.equal(bad.status, 422, bad.text)
@@ -145,9 +145,11 @@ test('an agent with a name that is not a toolset is refused: 422 unknown_toolset
   const put = await call('PUT', `/v1/projects/${pid}/ai/agents/new-names`, { body: { tools: { toolsets: ['translation'] } } })
   assert.equal(put.status, 422, put.text)
   assert.match(put.json.error.hint, /Did you mean "i18n"\?/)
+  // TES-856: managing agents is Studio only: upsert_ai_agent is no tool, and call_api hears studio_only.
   const mcp = await rpc('tools/call', { name: 'upsert_ai_agent', arguments: { agent: 'new-names', tools: { toolsets: ['reviews'] } } }, 'all')
-  const err = JSON.parse(mcp.result.content[0].text).error
-  assert.equal(err.code, 'unknown_toolset', JSON.stringify(err))
+  assert.equal(mcp.error?.data?.code, 'unknown_tool', JSON.stringify(mcp))
+  const api = await rpc('tools/call', { name: 'call_api', arguments: { method: 'PUT', path: `/v1/projects/${pid}/ai/agents/new-names`, body: { tools: { toolsets: ['reviews'] } } } }, 'all')
+  assert.equal(JSON.parse(api.result.content[0].text).error.code, 'studio_only', JSON.stringify(api))
   assert.equal(getAgent(app, pid, 'new-names').tools.toolsets.join(','), 'core,i18n,seo', 'nothing saved')
 })
 

@@ -235,14 +235,20 @@ test('TES-242: webhook secrets are sealed at rest, shown once, rotatable by admi
   const chosen = 'my-own-signing-secret-123'
   assert.equal((await h.call('POST', `/v1/projects/${h.pid}/hooks/${id}/secret`, { body: { secret: chosen } })).json.secret, chosen)
 
-  // MCP: write-only for agents, rotation needs confirm.
+  // MCP: write-only for agents, rotation needs confirm, and webhooks are the approval tier: the rotation waits for a person.
   const adminTok = await h.token(['admin'])
   const mcp = (name: string, args: Record<string, unknown>) => h.call('POST', '/mcp?toolsets=all', { token: adminTok, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })
   const hooks = `/v1/projects/${h.pid}/hooks`
   assert.doesNotMatch((await mcp('call_api', { path: hooks })).text, new RegExp(chosen))
   assert.equal((await mcp('call_api', { method: 'POST', path: `${hooks}/${id}/secret`, body: {} })).json.result.isError, true)
-  const viaMcp = JSON.parse((await mcp('call_api', { method: 'POST', path: `${hooks}/${id}/secret`, body: {}, confirm: true })).json.result.content[0].text)
-  assert.ok(viaMcp.secret.length >= 24 && viaMcp.secret !== chosen)
+  const held = JSON.parse((await mcp('call_api', { method: 'POST', path: `${hooks}/${id}/secret`, body: {}, confirm: true })).json.result.content[0].text)
+  assert.equal(held.status, 'approval_required', JSON.stringify(held))
+  assert.equal(h.app.admin.hook(h.pid, id)!.secret, chosen, 'not rotated before a person approves')
+  const approved = await h.call('POST', `/v1/projects/${h.pid}/tasks/decide`, { body: { ids: [`call:${held.approval.id}`], decision: 'approve' } })
+  assert.equal(approved.status, 200, approved.text)
+  const rotatedByAgent = h.app.admin.hook(h.pid, id)!.secret
+  assert.ok(rotatedByAgent.length >= 24 && rotatedByAgent !== chosen, 'rotated once approved')
+  assert.ok(!approved.text.includes(rotatedByAgent), 'the stored result of the approved call does not keep the new secret')
 
   // Secrets stored in plain text before 0.5 are sealed at startup.
   h.app.admin.db.prepare('UPDATE webhooks SET secret = ?, secret_hint = NULL WHERE id = ?').run('legacy-plain-secret-0001', id)

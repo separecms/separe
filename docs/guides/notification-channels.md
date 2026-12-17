@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Notifications to channels
@@ -283,23 +283,19 @@ A project's channels and rules travel in its [settings file](settings-as-code.md
 
 ## Agents and the API
 
-Every part has an agent path. The MCP tools take `scope` (`project`, `organization` or `instance`):
+Channels hold addresses and secrets, so a person sets them up in the Studio: agents get `403 studio_only` for channel changes ([Agent boundaries](../reference/permissions.md#agent-boundaries)). Agents read the channels and manage the rules. The MCP tools take `scope` (`project`, `organization` or `instance`):
 
-- `list_notification_channels`, `upsert_notification_channel`, `delete_notification_channel`, `test_notification_channel`
+- `list_notification_channels`
 - `list_notification_rules` (with `actions: true`, the catalog of actions), `upsert_notification_rule` (with `dryRun: true`, the preview), `delete_notification_rule`
 - `list_notification_deliveries`
 
 A good order for an agent:
 
-1. `upsert_notification_channel`, then `test_notification_channel`.
+1. `list_notification_channels`: pick the channel. With none, give the user the Studio link to add one.
 2. `upsert_notification_rule` with `dryRun: true`: read the preview.
 3. The same call without `dryRun`.
 
-For example, a Google Chat channel and a rule for published posts:
-
-```json
-{ "tool": "upsert_notification_channel", "arguments": { "name": "Team chat", "kind": "webhook", "format": "google_chat", "url": "https://chat.googleapis.com/v1/spaces/…" } }
-```
+For example, a rule for published posts:
 
 ```json
 { "tool": "upsert_notification_rule", "arguments": { "name": "Published posts", "filters": { "action": ["document.published"], "docType": ["post"] }, "channels": ["nch_…"], "dryRun": true } }

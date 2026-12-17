@@ -3,6 +3,7 @@
 // organizations) return only the data of those projects: no rows, counts, names or totals of the others. Routes that
 // cover the whole organization (tokens, connections, email, settings, switches, member and role changes) answer 403
 // limited_to_projects, and so does any organization route that does not declare it filters (orgCaller's `limited`).
+// The Studio-only changes among them (TES-856: settings, members, roles, connections, transfers) answer studio_only.
 // The same connection without a limit sees everything as before.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -180,17 +181,21 @@ test('the organization activity log holds only the limited projects\' events (li
 })
 
 test('organization-wide reads and changes answer limited_to_projects; the whole-organization connection keeps them', async () => {
-  const refused: ['GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', string, unknown?][] = [
+  // TES-856: changes of a Studio-only area answer studio_only to every agent (the organization's name, members, roles,
+  // connections), and the approval-tier switches refuse an in-process call nobody held (approval_required); the rest
+  // answers limited_to_projects.
+  const refused: ['GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', string, unknown?, string?][] = [
     ['GET', `/v1/organizations/${A}/tokens`], ['GET', `/v1/organizations/${A}/agent-connections`], ['GET', `/v1/organizations/${A}/email`],
-    ['GET', `/v1/organizations/${A}/email/messages`], ['PATCH', `/v1/organizations/${A}`, { name: 'Renamed' }],
-    ['PATCH', `/v1/organizations/${A}/modules`, { modules: { forms: false } }], ['PATCH', `/v1/organizations/${A}/plugins`, { plugins: {} }],
-    ['POST', `/v1/organizations/${A}/members`, { email: 'x@agency.test' }], ['POST', `/v1/organizations/${A}/roles`, { name: 'X', permissions: ['content:read'] }],
+    ['GET', `/v1/organizations/${A}/email/messages`], ['PATCH', `/v1/organizations/${A}`, { name: 'Renamed' }, 'studio_only'],
+    ['PATCH', `/v1/organizations/${A}/modules`, { modules: { forms: false } }, 'approval_required'], ['PATCH', `/v1/organizations/${A}/plugins`, { plugins: {} }, 'approval_required'],
+    ['POST', `/v1/organizations/${A}/members`, { email: 'x@agency.test' }, 'studio_only'], ['POST', `/v1/organizations/${A}/roles`, { name: 'X', permissions: ['content:read'] }, 'studio_only'],
     ['PUT', `/v1/organizations/${A}/ai/agents/pause`, { paused: true }],
-    ['DELETE', `/v1/organizations/${A}/agent-connections/${full.token.id}`],
+    ['DELETE', `/v1/organizations/${A}/agent-connections/${full.token.id}`, undefined, 'studio_only'],
   ]
-  for (const [method, path, body] of refused) {
+  for (const [method, path, body, code = 'limited_to_projects'] of refused) {
     const e = await refusal(() => callApi(app, asLimited, { method, path, body }))
-    assert.equal(e.code, 'limited_to_projects', `${method} ${path}: ${e.code} ${e.message}`)
+    assert.equal(e.status, 403, `${method} ${path}: ${e.status}`)
+    assert.equal(e.code, code, `${method} ${path}: ${e.code} ${e.message}`)
     assert.ok(e.hint)
   }
   assert.ok((await get(asFull, `/v1/organizations/${A}/tokens`)).tokens)
@@ -202,25 +207,30 @@ test('organization-wide reads and changes answer limited_to_projects; the whole-
 })
 
 test('writes that act in projects stay inside the limit', async () => {
-  // Role changes in projects: the limited projects only; another project of the organization does not exist for it.
-  const outside = await refusal(() => callApi(app, asLimited, { method: 'PATCH', path: `/v1/organizations/${A}/members`, body: { userIds: [inPA2.user.id], role: 'viewer', projectIds: [PA2], dryRun: true } }))
-  assert.equal(outside.status, 404)
-  const every = await callApi<any>(app, asLimited, { method: 'PATCH', path: `/v1/organizations/${A}/members`, body: { userIds: [inPA.user.id], role: 'viewer', projectIds: 'all', dryRun: true } })
-  assert.deepEqual(every.results.map((r: any) => r.project.id), [PA])
+  // TES-856: role changes in projects are Studio only for every agent, inside the limit and outside it (the same
+  // answer either way, so it says nothing about the other project).
+  for (const [u, projectIds] of [[inPA2, [PA2]], [inPA, 'all']] as const) {
+    const e = await refusal(() => callApi(app, asLimited, { method: 'PATCH', path: `/v1/organizations/${A}/members`, body: { userIds: [u.user.id], role: 'viewer', projectIds, dryRun: true } }))
+    assert.equal(e.status, 403)
+    assert.equal(e.code, 'studio_only', e.message)
+    assert.match(String((e.details as any)?.url), new RegExp(`/admin/organizations/${A}/settings/members$`))
+  }
   // A transfer moves only a limited project.
   const B = (await call('POST', '/v1/organizations', { body: { name: 'Other Co', slug: 'other-co', administratorEmail: 'admin@agency.test', currentPassword: 'owner-password-1' } })).json.organization.id as string
   const hidden = await refusal(() => callApi(app, asLimited, { method: 'POST', path: `/v1/projects/${PA2}/transfer`, body: { organizationId: B, dryRun: true } }))
   assert.equal(hidden.status, 404)
   assert.match(hidden.message, new RegExp(`Project ${PA2}`), 'refused for the project, before the target is looked at')
-  // Its own project passes the source check (this connection does not reach the new organization B).
-  assert.equal((await refusal(() => callApi(app, asLimited, { method: 'POST', path: `/v1/projects/${PA}/transfer`, body: { organizationId: B, dryRun: true } }))).code, 'organization_not_found')
+  // Its own project: a transfer is Studio only for an agent (TES-856).
+  assert.equal((await refusal(() => callApi(app, asLimited, { method: 'POST', path: `/v1/projects/${PA}/transfer`, body: { organizationId: B, dryRun: true } }))).code, 'studio_only')
   // TES-712: through call_api, from its own project, the path of another project is refused before the route.
   const moved = await tool(limited.secret, 'call_api', { project: PA, method: 'POST', path: `/v1/projects/${PA2}/transfer`, body: { organizationId: B }, dryRun: true })
   assert.equal(moved.ok, false)
   assert.equal(moved.data.error.code, 'project_not_allowed')
   assert.equal((await tool(limited.secret, 'call_api', { project: PA2, method: 'POST', path: `/v1/projects/${PA2}/transfer`, body: { organizationId: B }, dryRun: true })).ok, false, 'a project outside the limit')
-  const dry = await callApi<any>(app, principalOf(full.token.id), { method: 'POST', path: `/v1/projects/${PA2}/transfer`, body: { organizationId: B, dryRun: true } })
-  assert.equal(dry.dryRun, true)
+  // The whole-organization connection reaches the project, and hears that a transfer is the Studio's.
+  const dry = await refusal(() => callApi(app, principalOf(full.token.id), { method: 'POST', path: `/v1/projects/${PA2}/transfer`, body: { organizationId: B, dryRun: true } }))
+  assert.equal(dry.code, 'studio_only')
+  assert.match(String((dry.details as any)?.url), new RegExp(`/admin/p/${PA2}/production/settings/data/transfer$`))
   // Creating a project stays allowed (the new project joins the connection's limit).
   const made = await tool(limited.secret, 'create_project', { name: 'New for the agent', organizationId: A })
   assert.ok(made.ok, JSON.stringify(made.data))

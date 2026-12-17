@@ -10,6 +10,7 @@ import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
 import { hashPassword } from '../src/auth/password.ts'
 import { analytics } from '../src/analytics/index.ts'
+import { agents } from '../src/agent/index.ts'
 import { DEFAULT_ON, MODULES, moduleEnabled, moduleForPath, onlyModules } from '../src/modules.ts'
 import { resolveSwitch, mergeSwitchMap, readSwitchMap } from '../src/lib/switches.ts'
 import { flat } from './cli-helpers.ts'
@@ -140,7 +141,7 @@ test('a project admin turns a module off for one project, never on beyond the in
   assert.equal(moduleEnabled(app, 'analytics', pid), true)
 })
 
-test('TES-677: PATCH …/modules answers like the organization route; PATCH refuses settings.modules; only admins switch', async () => {
+test('TES-677: PATCH …/modules answers like the organization route; PATCH refuses settings.modules; only admins switch (an agent\'s switch waits for a person)', async () => {
   const r = await call('PATCH', `/v1/projects/${pid}/modules`, { session: projectAdmin, body: { modules: { analytics: false } } })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   assert.equal(r.json.stored.analytics, false)
@@ -159,12 +160,18 @@ test('TES-677: PATCH …/modules answers like the organization route; PATCH refu
   assert.equal((await call('PATCH', `/v1/projects/${pid}/modules`, { token: editorToken, body: { modules: { analytics: false } } })).status, 403)
   assert.equal((await call('PATCH', `/v1/projects/${pid}/modules`, { body: { modules: { analytics: false } } })).status, 401)
   assert.equal(moduleEnabled(app, 'analytics', pid), true)
-  // MCP: update_settings section "modules" at the project uses the route (an editor's call is refused).
+  // MCP: update_settings section "modules" at the project uses the route (an editor's call is refused). Switching a
+  // module is approval tier (TES-856): an admin agent's call waits in Tasks and runs once a person approves it.
   const adminToken = app.admin.createToken({ projectId: pid, label: 'agent', permissions: ['admin'] }).secret
   const mcp = async (token: string, args: Record<string, unknown>) => (await call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'update_settings', arguments: args } } })).json
   const viaMcp = await mcp(adminToken, { section: 'modules', value: { analytics: false } })
   assert.equal(viaMcp.result.isError, false, JSON.stringify(viaMcp))
-  assert.equal(JSON.parse(viaMcp.result.content[0].text).stored.analytics, false)
+  const held = JSON.parse(viaMcp.result.content[0].text)
+  assert.equal(held.status, 'approval_required', JSON.stringify(held))
+  assert.equal(moduleEnabled(app, 'analytics', pid), true, 'nothing changed yet')
+  const decided = await call('POST', `/v1/projects/${pid}/tasks/decide`, { session: owner, body: { ids: [`call:${held.approval.id}`], decision: 'approve' } })
+  assert.equal(decided.json.ok, 1, JSON.stringify(decided.json))
+  assert.equal((agents(app).credentials.approval(held.approval.id)!.result as any).stored.analytics, false)
   const denied = await mcp(editorToken, { section: 'modules', value: { analytics: null } })
   assert.ok(denied.error || denied.result?.isError, JSON.stringify(denied))
   assert.equal(moduleEnabled(app, 'analytics', pid), false)
@@ -211,7 +218,7 @@ test('MCP: tools of modules that are off are not offered', async () => {
   const names = async () => ((await call('POST', '/mcp?toolsets=all', { token: tok.json.secret, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json.result.tools as { name: string }[]).map((t) => t.name)
   assert.equal((await call('PATCH', '/v1/instance/modules', { session: owner, body: { modules: { ...onlyModules([]), magic_link: undefined } } })).status, 200) // TES-687: not the magic link
   let list = await names()
-  for (const n of ['list_automations', 'get_analytics_overview', 'get_firewall', 'start_translation_job']) assert.ok(!list.includes(n), `${n} hidden`)
+  for (const n of ['list_automations', 'get_analytics_overview', 'start_translation_job']) assert.ok(!list.includes(n), `${n} hidden`)
   assert.ok(list.includes('list_tasks') && list.includes('query'))
   // 0.121: calling one by name says the module is off and how to turn it on (not "unknown tool"); a misspelt tool is still unknown.
   const callTool = async (name: string) => (await call('POST', '/mcp?toolsets=all', { token: tok.json.secret, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } } })).json
@@ -227,7 +234,9 @@ test('MCP: tools of modules that are off are not offered', async () => {
   assert.ok(list.includes('get_translation_status'))
   assert.equal((await call('PATCH', '/v1/instance/modules', { session: owner, body: { modules: { ...onlyModules(['automations', 'analytics', 'firewall', 'translation']), magic_link: undefined } } })).status, 200)
   list = await names()
-  for (const n of ['list_automations', 'get_analytics_overview', 'get_firewall']) assert.ok(list.includes(n), `${n} offered`)
+  for (const n of ['list_automations', 'get_analytics_overview']) assert.ok(list.includes(n), `${n} offered`)
+  // The firewall has no tools with its module on either: it is Studio only, reads too (TES-856).
+  for (const n of ['get_firewall', 'update_firewall', 'test_firewall']) assert.ok(!list.includes(n), `${n} is not a tool`)
 })
 
 test('CLI: separe instance | on | off against a data directory (the way out of a firewall lockout)', async () => {

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # HTTP API: organizations and dashboards
@@ -24,6 +24,7 @@ These routes accept a session (**S**) or an organization token (**O**, its own o
 - Write routes refuse agent credentials whose permissions do not include `admin` (`403 forbidden`).
 - An agent connection limited to some projects of the organization gets the data of those projects only. Routes that cover the whole organization answer it `403 limited_to_projects` ([Organizations: a connection limited to some projects](../../guides/organizations.md#a-connection-limited-to-some-projects)).
 - Agents reach these routes through MCP: `list_organizations`, the [`organizations` toolset](../mcp-tools/instance.md#organizations), and `call_api` for the project's organization.
+- Studio only for agents and tokens (`403 studio_only` with `details.url`, [Agent boundaries](../permissions.md#agent-boundaries)): members, invitations, roles, tokens, agent connections, two-factor, the brand, the email transport, notification channels, AI instructions, personas and agent templates, `PATCH` of `name`, `slug` or `settings`, and `DELETE`. Modules and plugins wait for a person's approval.
 
 In the **Who** column, "superadmin" is an instance admin, and "member" means anyone who can see the organization.
 
@@ -46,7 +47,7 @@ In the **Who** column, "superadmin" is an instance admin, and "member" means any
 | POST | `/v1/projects/:projectId/transfer` | administrator of the project's organization and administrator or developer of the target, or the superadmin | Move the project to another organization. |
 | GET | `/v1/organizations/:oid/tokens` | administrator | `{ tokens: [{ id, organizationId, label, role, prefix, createdBy, createdByEmail, createdAt, expiresAt, lastUsedAt, agentPolicy, policySummary, rateLimit }], roles }`. |
 | POST | `/v1/organizations/:oid/tokens` | administrator (a person) | `{ label?, role?, expiresInDays?, policy?, rateLimit? }` → `201 { token, secret, mcp }`. |
-| PATCH | `/v1/organizations/:oid/tokens/:id` | administrator (a person) | `{ policy?, rateLimit? }` → `{ token }`: set the token's agent policy and/or rate limit, `null` removes either; a key left out keeps its value. Any other field: `400 bad_request`. Agents: `403 human_required`. |
+| PATCH | `/v1/organizations/:oid/tokens/:id` | administrator (a person) | `{ policy?, rateLimit? }` → `{ token }`: set the token's agent policy and/or rate limit, `null` removes either; a key left out keeps its value. Any other field: `400 bad_request`. Agents: `403 studio_only`. |
 | DELETE | `/v1/organizations/:oid/tokens/:id` | administrator (a person) | `204`. The token stops working at once. |
 | GET | `/v1/organizations/:oid/agent-connections` | administrator | Every personal agent connection of people that reaches the organization ([Connections](../../guides/organizations.md#connections)). |
 | DELETE | `/v1/organizations/:oid/agent-connections/:id` | administrator | Revoke one in this organization → `{ ok, connection }`. It keeps working in the person's other organizations. `409 already_revoked`. |
@@ -69,7 +70,7 @@ The lists (`/v1/organizations`, `…/members`, `…/projects`, `…/tokens`) tak
 - **POST `/v1/organizations`**: `slug` defaults to one made from the name. `administratorEmail` adds an existing account as administrator (`administrator`), or invites a new address (`invitation`). With `administratorEmail` the superadmin confirms it is them: send `currentPassword` or `code` with it ([Step-up confirmation](accounts.md#step-up-confirmation)). Errors: `403 reauth_required` (no confirmation), `409 slug_taken`, `409 account_disabled` (the named administrator's account is disabled).
 - **PATCH `/v1/organizations/:oid`**:
   - `settings` is `{ defaultRole?, personalAgentAccess?, brand? }` and merges key by key. `brand` takes only `{ name }` ([Brand](#brand)). The module and plugin switches have their own routes ([Modules and plugins](#modules-and-plugins)).
-  - `personalAgentAccess` (default `true`): `false` turns off every personal agent token and OAuth connection in the organization's projects (`403 personal_agent_access_disabled`). Turning it back on needs a person (`403 human_required` for agents).
+  - `personalAgentAccess` (default `true`): `false` turns off every personal agent token and OAuth connection in the organization's projects (`403 personal_agent_access_disabled`). Agents get `403 studio_only` for both directions.
   - `defaultRole` is `developer`, `member` or `none`. `null` resets it to `member`. `administrator` is refused with `400`.
   - `quotas` is `{ projects?, members?, storageBytes?, apiRequestsPerMonth? }` with whole numbers. `null` for one key removes that limit. `"quotas": null` removes them all.
   - `suspended: true | false` needs a person. An agent gets `403 human_required`.
@@ -131,7 +132,7 @@ The organization's logo, dark logo, mark and display name ([Branding](../../guid
 - **PUT `/v1/organizations/:oid/brand/:slot`**: the body is the image. `slot` is `logo`, `logoDark` or `mark`. `?dryRun=1` checks it and stores nothing.
 - **DELETE `/v1/organizations/:oid/brand/:slot`**: clears the slot.
 
-The answers, the rules, the errors and `GET /v1/brand/:file` are those of a [project's brand](projects.md#brand). Each change is recorded as `organization.brand_updated`. MCP: `set_brand_image { scope: "organization" }`, and `update_settings { scope: "organization", section: "brand" }` for the name.
+The answers, the rules, the errors and `GET /v1/brand/:file` are those of a [project's brand](projects.md#brand). Each change is recorded as `organization.brand_updated`. Agents read it with `get_settings { scope: "organization", section: "brand" }`; changes are Studio only.
 
 ### Members and invitations
 
@@ -143,18 +144,18 @@ The answers, the rules, the errors and `GET /v1/brand/:file` are those of a [pro
   - Someone the organization already knows joins at once: someone with an organization role or a membership in one of its projects, or any existing account when the superadmin asks. The answer is `201 { member, invitation: null }`.
   - Anyone else gets an invitation email, and joins on acceptance. The answer is `201 { member: null, invitation, emailSent, emailError?, inviteUrl? }`.
   - `inviteUrl` is only returned to people, when no email leaves the server or sending failed. Agents get a `note`.
-  - The role `administrator` needs a person (`403 human_required` for agents), who confirms it: send `currentPassword` or `code` with it, also as the superadmin (`403 reauth_required` without; [Step-up confirmation](accounts.md#step-up-confirmation)).
+  - The role `administrator` needs a person (`403 studio_only` for agents), who confirms it: send `currentPassword` or `code` with it, also as the superadmin (`403 reauth_required` without; [Step-up confirmation](accounts.md#step-up-confirmation)).
   - `dryRun: true` (in the body or `?dryRun=1`) with `email` previews that one address like the [bulk form](projects.md#bulk-invitations), and changes nothing.
   - Errors: `409 already_member`, `409 account_disabled`, `409 quota_exceeded` (`members`).
 
 - **PATCH `/v1/organizations/:oid/members/:userId`**:
   - `409 last_administrator` when it would demote the last administrator.
   - `404` for someone who is not a member.
-  - Granting or removing `administrator` needs a person (`403 human_required` for agents).
-- **DELETE `/v1/organizations/:oid/members/:userId`**: `409 last_administrator`. Removing an administrator needs a person (`403 human_required` for agents).
+  - Granting or removing `administrator` needs a person (`403 studio_only` for agents).
+- **DELETE `/v1/organizations/:oid/members/:userId`**: `409 last_administrator`. Removing an administrator needs a person (`403 studio_only` for agents).
   - the person's project memberships in the organization go too, so the rules of project owners apply.
   - The only owner of a project cannot be removed, nor leave: `409 sole_owner` with `details.projects`. Make someone else owner of those projects first.
-  - Removing someone who owns a project there needs a person (`403 human_required` for agents and organization tokens) who owns those projects or is an instance admin (`403 forbidden` otherwise, with `details.projects`).
+  - Removing someone who owns a project there needs a person (`403 studio_only` for agents and organization tokens) who owns those projects or is an instance admin (`403 forbidden` otherwise, with `details.projects`).
 
 ### Roles
 
@@ -192,7 +193,7 @@ The answers, the rules, the errors and `GET /v1/brand/:file` are those of a [pro
   - `expiresInDays` is 1–3650, or `null` for never.
   - `rateLimit` is 1–100000 requests per minute, or `null` for unlimited.
   - `policy` is an [agent policy](../../guides/organizations.md#require-approval-on-organization-tokens), `{ requireApproval: [tool or group names, or "writes"] }`. Its MCP calls wait in the Tasks of the project they act in. Its HTTP writes get `403 agent_policy_requires_mcp`.
-  - Errors: agents get `403 human_required`. Another role is `400 unknown_role`. An invalid policy is `400 bad_request`.
+  - Errors: agents get `403 studio_only`. Another role is `400 unknown_role`. An invalid policy is `400 bad_request`.
 - **GET `/v1/organizations/:oid/agent-connections`**:
 
   ```text
@@ -213,10 +214,10 @@ The answers, the rules, the errors and `GET /v1/brand/:file` are those of a [pro
   - The answer is `{ modules: [{ name, enabled, source }], stored: { … } }`. `source` is `default`, `instance` or `organization`.
   - Turning `type_locks` off adds `warnings` that name the projects whose locked types are unlocked by it.
   - `400 bad_request` for an unknown module, or a body that is not a map. `400 instance_only_module` for a module the server alone decides.
-  - MCP: `update_settings { scope: "organization", section: "modules" }`.
+  - MCP: `update_settings { scope: "organization", section: "modules" }`. An agent's change waits for a person's approval.
 - **PATCH `/v1/organizations/:oid/plugins`**: the plugins the organization turns off for its projects, with the same body shape and rules.
   - The answer is `{ plugins: [{ name, title, enabled, source }], stored: { … } }`.
-  - MCP: `update_settings { scope: "organization", section: "plugins" }`.
+  - MCP: `update_settings { scope: "organization", section: "plugins" }`. An agent's change waits for a person's approval.
 
 ### Usage and quotas
 

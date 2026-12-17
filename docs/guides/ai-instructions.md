@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-17
 ---
 
 # Instructions and saved AI actions
@@ -40,13 +40,13 @@ A project admin adds an instruction in the Studio:
 6. Read the check above the buttons. Every change is checked with a dry run while you type: it says which version the save becomes, its size, and any warning or refusal.
 7. Choose **Add instruction**.
 
-Over the API, or with the MCP tool `upsert_ai_instruction`:
+Over the API, in a Studio session. Instructions are Studio only: agents and API tokens get `403 studio_only` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 1. Check it with a dry run. Nothing is saved:
 
    ```bash
    curl -X POST "$SEPARE/v1/projects/$PROJECT/ai/instructions" \
-     -H "Authorization: Bearer $TOKEN" \
+     -b cookies.txt -H "X-CSRF-Token: $CSRF" \
      -H 'content-type: application/json' \
      -d '{
        "title": "Headlines",
@@ -68,7 +68,7 @@ Over the API, or with the MCP tool `upsert_ai_instruction`:
      }
    ```
 
-In the examples, `$SEPARE` is the server's address (`http://localhost:4400` for the demo), `$PROJECT` the project id and `$TOKEN` a token with `admin` in the project.
+In the examples, `$SEPARE` is the server's address (`http://localhost:4400` for the demo) and `$PROJECT` the project id. The writes use a Studio session (`cookies.txt` and `$CSRF`, from [signing in](../reference/http-api/accounts.md#auth-and-sessions)); the reads and previews also take `$TOKEN`, a token with `admin` in the project.
 
 From now on, every AI surface of the project gets the text, except the automation steps `ai.classify` and `ai.extract` ([Surfaces](#surfaces)).
 
@@ -195,7 +195,7 @@ Switch off the server's "Plain language" in one project:
 
 ```bash
 curl -X POST "$SEPARE/v1/projects/$PROJECT/ai/instructions" \
-  -H "Authorization: Bearer $TOKEN" \
+  -b cookies.txt -H "X-CSRF-Token: $CSRF" \
   -H 'content-type: application/json' \
   -d '{
     "slug": "no-plain-language",
@@ -311,7 +311,7 @@ Every save that changes an instruction is a new version. Separe keeps the last 1
 
    ```bash
    curl -X POST "$SEPARE/v1/projects/$PROJECT/ai/instructions/$ID/restore" \
-     -H "Authorization: Bearer $TOKEN" \
+     -b cookies.txt -H "X-CSRF-Token: $CSRF" \
      -H 'content-type: application/json' \
      -d '{ "version": 2 }'
    ```
@@ -363,7 +363,7 @@ Over HTTP, an instance admin sends the reason in the query (3 to 300 characters;
 GET /v1/instance/users/<user id>/ai/preferences?reason=<why>
 ```
 
-An instance admin's agent uses the MCP tool `read_user_ai_preferences { id, reason }` (toolset `instance`).
+Agents cannot read other people's preferences: the route answers `403 studio_only` to them.
 
 Over HTTP, as the signed-in person:
 
@@ -405,7 +405,7 @@ The rules:
 - Proposing a project, dataset or agent instruction needs `content:write`. A custom agent proposes for itself only, or for the project.
 - Activity: `ai.instruction_proposed`, `ai.instruction_accepted`, `ai.instruction_rejected` and `ai.instruction_expired`.
 
-Agents propose with `propose_instruction` (the assistant and custom agent runs have it too). Admins list proposals with `list_ai_instructions { status: "pending" }` and reject one with `delete_ai_instruction`.
+Agents propose with `propose_instruction` (the assistant and custom agent runs have it too). Agents list proposals with `list_ai_instructions { status: "pending" }`. Accepting and rejecting them is Studio only.
 
 ## Expiry and last use
 
@@ -511,10 +511,9 @@ Agents manage instructions with the tools of the `ai` toolset:
 …/mcp?toolsets=core,ai
 ```
 
-The tools call the routes, so the same admins may write:
+The tools call the routes. Writing instructions is Studio only, so the tools read, preview and propose:
 
 - **Read**: `list_ai_instructions`. Pass `id` for one, `{ id, versions: true }` for its versions and `{ status: "pending" }` for proposals.
-- **Write**: `upsert_ai_instruction` (always `dryRun: true` first; `{ id, restoreVersion }` restores a version) and `delete_ai_instruction`.
 - **Preview**: `preview_ai_prompt`.
 - **Propose**: `propose_instruction` ([Proposed instructions](#proposed-instructions)).
 - **Preferences**: `list_my_ai_preferences` and `delete_my_ai_preference`, with a person's own credential ([Your preferences](#your-preferences)).

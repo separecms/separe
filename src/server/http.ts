@@ -55,7 +55,7 @@ import { registerFeeds } from './routes/feeds.ts' // 0.99 (TES-557): the feeds m
 import { registerRedirects } from './routes/redirects.ts' // WS-K 0.5 (TES-248)
 import { registerDictionary } from './routes/dictionary.ts' // WS-K 0.5 (TES-247)
 import { agents } from '../agent/index.ts'
-import { nearRoutes, type RouteInfo } from '../mcp/api.ts' // TES-747: the near-miss routes of a 404
+import { nearRoutes, routeKeyOf, type RouteInfo } from '../mcp/api.ts' // TES-747: the near-miss routes of a 404
 import { declaresVersion, refusalCode, MCP_UNAUTHORIZED_HINT } from '../mcp/protocol.ts' // TES-747
 import { registerDataops } from './routes/dataops.ts' // WS-E
 import { registerDocs } from './routes/docs.ts'
@@ -135,6 +135,9 @@ import { orphanedInstanceScope, ORPHANED_SCOPE_HINT } from '../agent/credentials
 import { personalTokenFor } from '../mcp/credential.ts' // TES-344
 import { partDenial, partUnavailable, personalAgentAccessAllowed } from '../agent/reach.ts' // TES-446
 import { isEmptyPolicy } from '../mcp/policy.ts' // TES-344
+import { isAgentCaller, personApproved, routeIds, routeRule, studioOnly, studioUrl, areaOf } from '../auth/agent-boundaries.ts' // TES-856
+import { DRY_RUN_ROUTES } from '../mcp/dry-runs.ts' // TES-856: a declared dry run needs no approval
+import { holdApiCall } from '../mcp/server.ts' // TES-856: an agent's HTTP call of an approval-tier route is held as call_api
 import { INSTANCE_TOKEN_PREFIX, instanceTokenStatus, instanceTokenView, ipAllowed, ipNotAllowed, recordInstanceTokenDenial } from '../identity/instance-tokens.ts' // TES-475
 import { clientIp, geoCountry } from '../identity/request.ts'
 import { noteTokenUse } from '../client-details/record.ts' // TES-700
@@ -202,6 +205,83 @@ export function policyWriteGuard(p: Principal, method: string, path: string): vo
   throw new SepareError(403, 'agent_policy_requires_mcp', 'This token has an agent policy (approvals), which only applies on MCP; the HTTP API refuses its writes', {
     hint: 'Write over MCP, where the policy applies (call_api reaches the same routes), or remove the policy from the token in Settings › API › Tokens',
   })
+}
+
+/**
+ * TES-856: the agent boundaries (src/auth/agent-boundaries.ts) on every request of an agent: a token of any kind, a
+ * personal agent credential or OAuth connection, and in-process dispatch of MCP tools, call_api, the assistant and the
+ * project's AI agents. A Studio-only route answers 403 studio_only (with the Studio address); an approval-tier route
+ * runs only inside a call a person approved, and an agent's HTTP call of one is held for a person as call_api (202 with
+ * the approval), as the same call over MCP is. People signed in to the Studio are never stopped here.
+ */
+/** TES-856: a dry run of a route that declares one (src/mcp/dry-runs.ts): in the query and an object body, or (in-process) in either. */
+function declaredDryRun(app: App, method: string, path: string, query: string | undefined, body: unknown, either = false): boolean {
+  const inQuery = query === 'true' || query === '1'
+  const inBody = typeof body === 'object' && body !== null && !Array.isArray(body) && (body as { dryRun?: unknown }).dryRun === true
+  // Over the network both (a route reads one of them); in-process, a tool's dispatch puts it where its route reads it.
+  if (either ? !inQuery && !inBody : !inQuery || (body !== undefined && !inBody)) return false
+  const key = routeKeyOf(app, method, path)
+  return !!key && DRY_RUN_ROUTES.has(key)
+}
+
+/** TES-856: the permission a refused hold names: the admin of the level the route acts at. */
+const holdPermission = (path: string) => path.startsWith('/v1/instance') ? 'instance:admin' : path.startsWith('/v1/organizations') ? 'organization administrator' : 'admin'
+
+/** TES-856: does the caller reach the project or organization of a route (any permission there)? */
+function reachesTarget(app: App, p: Principal, path: string, params: Record<string, string>): boolean {
+  // Account routes are a person's: a credential without a user (project, organization, instance tokens) is refused
+  // by the route itself (401 not a person).
+  if (path.startsWith('/v1/auth/')) return p.kind === 'user' || p.kind === 'personal'
+  if (params.pid) return !!app.admin.project(params.pid) && app.identity.access(p, params.pid).perms.size > 0
+  if (params.oid) {
+    if (p.kind === 'organization') return p.token.organizationId === params.oid
+    const user = p.kind === 'user' || p.kind === 'personal' ? p.user : null
+    return !!user && (user.isInstanceAdmin || !!app.identity.orgs.role(params.oid, user.id))
+  }
+  return true
+}
+
+async function boundaryGuard(app: App, c: Context<Env>, p: Principal, internal: boolean): Promise<Response | null> {
+  if (!isAgentCaller(p)) return null
+  const method = c.req.method, path = c.req.path
+  const rule = routeRule(method, path)
+  if (!rule) return null
+  const ct = c.req.header('content-type') ?? ''
+  let parsed = false, body: unknown
+  const readBody = async () => {
+    if (parsed) return body
+    parsed = true
+    if (ct && !ct.includes('json') && !ct.startsWith('text/')) return body = undefined
+    const text = await c.req.text() // cached by Hono: the route reads the same body
+    try { body = text ? JSON.parse(text) : undefined } catch { body = undefined }
+    return body
+  }
+  const b = typeof rule.boundary === 'function' ? rule.boundary({ body: await readBody(), params: rule.params, app }) : rule.boundary
+  if (b.tier === 'agent') return null
+  // A project or organization the caller does not reach is the route's to refuse (404 or 403, as without the
+  // boundaries): the boundary's answer, with its Studio link, would tell an outsider that the project exists.
+  if (!reachesTarget(app, p, path, rule.params)) return null
+  if (b.tier === 'studio') throw studioOnly(app, b.area!, routeIds(path, rule.params), { read: method === 'GET' || method === 'HEAD' })
+  if (personApproved()) return null
+  // A declared dry run (DRY_RUN_ROUTES: the route reads it) changes nothing and needs no approval. It carries dryRun in
+  // the query and, with a JSON object body, in the body too (as call_api sends it), so a route that reads either one checks.
+  if (declaredDryRun(app, method, path, c.req.query('dryRun'), ct ? await readBody() : undefined)) return null
+  const where = studioUrl(app, b.area!, routeIds(path, rule.params))
+  const refuse = (why: string) => new SepareError(403, 'approval_required', `${areaOf(b.area!).label}: an agent's change waits for a person's approval, ${why}`, {
+    details: { area: b.area, url: where },
+    hint: `Make the call over MCP (its tool, or call_api), where it waits for a person in Tasks or Approvals, or ask a person to make it in the Studio: ${where}`,
+  })
+  // In-process: a tool's dry run reaches a route that declares one (promote_dataset, import_project_settings, …);
+  // any other call that reached the route without being held is refused (its tool decides the tier first).
+  if (internal && declaredDryRun(app, method, path, c.req.query('dryRun'), ct ? await readBody() : undefined, true)) return null
+  if (internal) throw refuse('and this call was not held for one')
+  if (ct && !ct.includes('json') && !ct.startsWith('text/')) throw refuse('and only a JSON request can be held')
+  const out = await holdApiCall(app, p, { method, path, query: c.req.query(), body: await readBody() })
+  if (!out) throw refuse('which this credential can only ask for over MCP')
+  // A credential with no call_api here (an operations instance token) cannot ask: the route's own refusal.
+  if (out.unknownTool || (!out.error && out.result === undefined)) throw forbidden(holdPermission(path))
+  if (out.error) throw new SepareError(out.error.code === 'approval_unavailable' || out.error.code.startsWith('invalid') ? 400 : 403, out.error.code, out.error.message, { ...(out.error.details !== undefined ? { details: out.error.details } : {}), ...(out.error.hint ? { hint: out.error.hint } : {}) })
+  return c.json(out.result as object, 202)
 }
 
 export function createHttpApp(app: App) {
@@ -454,6 +534,7 @@ export function createHttpApp(app: App) {
     const internal = internalPrincipal(c.env)
     if (internal) {
       seeAsGuard(app, internal, c.req.method, c.req.path, clientIp(c)) // TES-493: the limits of the mode hold for in-process dispatch too
+      await boundaryGuard(app, c, internal, true) // TES-856: the agent boundaries hold for in-process dispatch too
       c.set('principal', internal)
       c.set('internal', true)
       return next()
@@ -523,8 +604,10 @@ export function createHttpApp(app: App) {
       }
     }
     seeAsGuard(app, principal, c.req.method, c.req.path, clientIp(c)) // TES-493: read-only unless allowed; the account and credentials never
-    policyWriteGuard(principal, c.req.method, c.req.path) // TES-528: approvals exist only on MCP
     c.set('principal', principal)
+    const held = await boundaryGuard(app, c, principal, false) // TES-856: before the policy guard (a held call waits for a person, not for MCP)
+    if (held) { c.res = held; finish(c, ph !== null ? 'project' : null); return c.res }
+    policyWriteGuard(principal, c.req.method, c.req.path) // TES-528: approvals exist only on MCP
     // TES-700: the client of a token's use (the client details module); never for in-process dispatch (returned above).
     if (principal.kind === 'token' || principal.kind === 'personal') noteTokenUse(app, principal, { ip: clientIp(c), userAgent: c.req.header('user-agent') ?? null, country: geoCountry(c) })
     phase(c, 'auth', authStart)

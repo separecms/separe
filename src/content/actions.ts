@@ -467,7 +467,7 @@ function hidesDocument(ctx: Ctx, id: string, type: string) {
   return new SepareError(403, 'visibility_hides_document', `Making ${id} private would hide it from this ${token ? 'token' : 'role'}: it does not read private "${type}" documents`, {
     details: { id, type },
     hint: token
-      ? `A token reads private documents only of the types its types.read names. Ask a project admin to grant it (types: { read: ["*", "${type}"] }, Settings › API › Tokens or update_token), or use an admin token or a member's session`
+      ? `A token reads private documents only of the types its types.read names. Ask a project admin to grant it (types: { read: ["*", "${type}"] }, Settings › API › Tokens), or use an admin token or a member's session`
       : `Your role reads private documents only of the types it names. Ask a project admin to add "${type}" to the role's read scope (Settings › Members › Roles)`,
   })
 }

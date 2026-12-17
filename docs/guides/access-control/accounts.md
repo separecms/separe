@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-17
 ---
 
 # Accounts and sign-in
@@ -55,7 +55,7 @@ Instance admins change the three values in **Server admin › Sign-in methods �
 
 The same page sets how long **Don't ask again** in the "Confirm it's you" dialog lasts (`stepUpMinutes`): 5 to 480 minutes, default 60, or off. Off ends every running one. Raising it asks you to confirm. What it covers and what always asks: [Security › Don't ask again](../../self-hosting/security.md#dont-ask-again).
 
-Agents with an instance admin's personal agent token use `get_settings` and `update_settings` with `scope: "instance"` and section `sessions` ([MCP tools](../../reference/mcp-tools/settings.md#settings)). The HTTP routes are `GET`, `PATCH` and `DELETE /v1/instance/sessions` ([HTTP API](../../reference/http-api/accounts.md#sessions)).
+Agents with an instance admin's personal agent token read them with `get_settings` (`scope: "instance"`, section `sessions`; [MCP tools](../../reference/mcp-tools/settings.md#settings)). Changing them is Studio only (`403 studio_only`, [Agent boundaries](../../reference/permissions.md#agent-boundaries)). The HTTP routes are `GET`, `PATCH` and `DELETE /v1/instance/sessions` ([HTTP API](../../reference/http-api/accounts.md#sessions)).
 
 ### Sessions over the API
 
@@ -202,7 +202,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/two-factor/reminders" -b cookies.txt 
   -H 'content-type: application/json' -d '{"userIds": ["usr_…"]}'
 ```
 
-Agents use `update_settings` with the section `twoFactor` (with `dryRun`), and `call_api` on `POST …/two-factor/reminders` (with `dryRun`) for the reminders. The routes: [HTTP API › Accounts](../../reference/http-api/accounts.md#two-factor-policies).
+Two-factor policies and reminders are Studio only: agents get `403 studio_only` ([Agent boundaries](../../reference/permissions.md#agent-boundaries)). They read the policy with `get_settings` and the section `twoFactor`. The routes: [HTTP API › Accounts](../../reference/http-api/accounts.md#two-factor-policies).
 
 ## Your account: profile, email, sessions
 
@@ -261,11 +261,4 @@ Instance admins open **Server admin › Users**. **Server admin** (the shield) i
   - Both list the project, organization and instance tokens the person created, which stay: revoke any you do not know.
 - **Delete**: removes the account and its memberships. If the user is the only owner of a project, you have to confirm (`?force=true`).
 
-Agents can do the same with an instance admin's personal agent token. The MCP tools are `set_user_role` (a project or an organization role; `role: null` removes the membership) and `list_user_sign_ins`. Listing, reading, renaming and disabling users and signing out a session are `call_api` on `/v1/instance/users` ([MCP tools](../../reference/mcp-tools/instance.md#users)).
-
-Some actions stay with people in the Studio and answer `403 human_required` to agents:
-
-- setting passwords;
-- instance admin rights;
-- changing an instance admin's email address;
-- granting the organization administrator role.
+Managing users is Studio only. An agent with an instance admin's personal agent token lists and reads users with `call_api` `GET /v1/instance/users` ([MCP tools](../../reference/mcp-tools/instance.md#users)). Every change (roles, renaming, disabling, passwords, sign-outs, deleting) answers `403 studio_only`, and so do reads of a user's sign-ins and sessions ([Agent boundaries](../../reference/permissions.md#agent-boundaries)).

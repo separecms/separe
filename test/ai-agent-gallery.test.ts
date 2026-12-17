@@ -1,7 +1,7 @@
 // TES-844: the agent template gallery (src/ai/agent-gallery.ts). Built-in ready agents listed with this project's
 // defaults next to the organization's templates; a dry run saves nothing; invalid params; the agent is created off with
 // a write scope of the chosen type, under a free slug; an organization template of the same slug wins; the agent path
-// (list_ai_agents { templates }, upsert_ai_agent { template }); the denials. No model is called.
+// (list_ai_agents { templates } reads; creating an agent is Studio only, TES-856); the denials. No model is called.
 import './all-modules.ts'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -22,6 +22,7 @@ const as = (w: { cookie: string; csrf: string }) => ({ cookie: w.cookie, csrf: w
 let rpc = 0
 const mcp = async (token: string, name: string, args: Record<string, unknown>) => {
   const r = (await call('POST', '/mcp?toolsets=core,ai', { token, body: { jsonrpc: '2.0', id: ++rpc, method: 'tools/call', params: { name, arguments: args } } })).json
+  if (r.error) return { ok: false, data: r.error.data ?? r.error }
   return r.result?.isError ? { ok: false, data: JSON.parse(r.result.content[0].text).error } : { ok: !r.error, data: r.result?.structuredContent ?? r.error }
 }
 
@@ -71,19 +72,26 @@ test('invalid params, unknown fields and templates; an organization template of 
   assert.equal(copy.json.agent.name, 'House link checker')
 })
 
-test('denials: editors and anonymous callers are refused; the agent path (list_ai_agents, upsert_ai_agent)', async () => {
+test('denials: editors, anonymous callers and agents are refused; the agent path reads the templates (list_ai_agents)', async () => {
   assert.equal((await call('GET', `${P}/ai/agent-templates`, as(editor))).status, 403)
   assert.equal((await call('POST', `${P}/ai/agents/from-template`, { body: { template: 'copy-editor' }, ...as(editor) })).status, 403)
   assert.equal((await call('GET', `${P}/ai/agent-templates`, { anonymous: true })).status, 401)
-  // The agent path: list the templates, create one with a dry run, then for real.
+  // The agent path reads the templates. TES-856: creating an agent is Studio only: upsert_ai_agent is not a tool, and the
+  // route refuses an agent's call (a dry run too) with the Studio address.
   const tok = await h.token(['admin'])
   const listed = await mcp(tok, 'list_ai_agents', { templates: true })
   assert.ok(listed.ok, JSON.stringify(listed.data))
   assert.ok(listed.data.builtIn.some((t: any) => t.id === 'freshness-reviewer'))
-  const dry = await mcp(tok, 'upsert_ai_agent', { template: 'freshness-reviewer', params: { type: 'article' }, dryRun: true })
-  assert.ok(dry.ok, JSON.stringify(dry.data))
-  assert.equal(dry.data.dryRun, true)
-  const made = await mcp(tok, 'upsert_ai_agent', { template: 'freshness-reviewer', slug: 'stale-pages' })
-  assert.ok(made.ok, JSON.stringify(made.data))
-  assert.deepEqual([made.data.agent.slug, made.data.agent.role, made.data.agent.enabled], ['stale-pages', 'viewer', false])
+  const gone = await mcp(tok, 'upsert_ai_agent', { template: 'freshness-reviewer', params: { type: 'article' }, dryRun: true })
+  assert.equal(gone.data.code, 'unknown_tool', JSON.stringify(gone.data))
+  for (const dryRun of [true, false]) {
+    const refused = await call('POST', `${P}/ai/agents/from-template`, { token: tok, body: { template: 'freshness-reviewer', slug: 'stale-pages', dryRun } })
+    assert.equal(refused.status, 403, refused.text)
+    assert.equal(refused.json.error.code, 'studio_only')
+    assert.match(refused.json.error.details.url, /\/settings\/ai\/agents$/)
+  }
+  // A person in the Studio creates it.
+  const made = await call('POST', `${P}/ai/agents/from-template`, { body: { template: 'freshness-reviewer', slug: 'stale-pages' } })
+  assert.equal(made.status, 201, made.text)
+  assert.deepEqual([made.json.agent.slug, made.json.agent.role, made.json.agent.enabled], ['stale-pages', 'viewer', false])
 })

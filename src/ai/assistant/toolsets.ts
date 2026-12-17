@@ -106,7 +106,7 @@ export function boxOf(own: Tool[], mcp: Tool[], coreNames: ReadonlySet<string>):
 }
 
 /**
- * TES-781: inside a project the assistant works on the project: a scoped tool (update_settings, get_firewall, …) with
+ * TES-781: inside a project the assistant works on the project: a scoped tool (update_settings, get_settings, …) with
  * scope "instance" is refused before any card, also for an instance admin. The server's settings are the
  * instance-scope assistant's (Server admin), with the instance rules for them.
  */

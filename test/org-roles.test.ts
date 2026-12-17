@@ -270,10 +270,16 @@ test('bulk removal previews, then removes; non-members are reported, never added
   assert.ok(events('member.added', { projectId: PA2 }).some((e) => e.target_id === outsider.id && e.details.bulk === true))
 })
 
-test('tokens and bulk changes: a project admin token works in its project only; lesser tokens are refused', async () => {
+// TES-856: members and roles are a Studio area. Every token is refused: studio_only where it reaches the project or the
+// organization, the route's own 404 where it does not (so the answer tells an outsider nothing).
+const studioOnly = (r: { status: number; json: any; text: string }) => {
+  assert.equal(r.status, 403, r.text)
+  assert.equal(r.json.error.code, 'studio_only', r.text)
+  assert.ok(r.json.error.details.url, r.text)
+}
+test('tokens and bulk changes: tokens never change members (studio_only in their reach, 404 outside); people do', async () => {
   const adminToken = await h.token(['admin'])
-  const ok = await call('PATCH', `/v1/projects/${PA}/members`, { token: adminToken, body: { userIds: [carol.id], role: 'viewer', dryRun: true } })
-  assert.equal(ok.status, 200, ok.text)
+  studioOnly(await call('PATCH', `/v1/projects/${PA}/members`, { token: adminToken, body: { userIds: [carol.id], role: 'viewer', dryRun: true } }))
   assert.equal((await call('PATCH', `/v1/projects/${PA2}/members`, { token: adminToken, body: { userIds: [carol.id], role: 'viewer' } })).status, 404) // TES-743: as for an unknown project
   assert.equal((await call('PATCH', `/v1/organizations/${A}/members`, { token: adminToken, body: { userIds: [carol.id], projectIds: [PA2], role: 'viewer' } })).status, 404, 'a project token cannot reach other projects through the organization route')
   const editorToken = await h.token(['content:read', 'content:write', 'content:publish'])
@@ -285,19 +291,25 @@ test('tokens and bulk changes: a project admin token works in its project only; 
   const orgDevToken = (await call('POST', `/v1/organizations/${A}/tokens`, { ...as(orgAdmin), body: { currentPassword: 'member-password-1', label: 'dev agent', role: 'developer' } })).json.secret as string
   assert.equal((await call('PATCH', `/v1/organizations/${A}/members`, { token: orgDevToken, body: { userIds: [carol.id], projectIds: 'all', role: 'viewer' } })).status, 403)
   assert.equal((await call('PATCH', `/v1/projects/${PA}/members`, { token: orgDevToken, body: { userIds: [carol.id], role: 'viewer' } })).status, 403)
-  const viaOrg = await call('PATCH', `/v1/organizations/${A}/members`, { token: orgAdminToken, body: { userIds: [carol.id], projectIds: [PA], role: 'owner', dryRun: true } })
+  studioOnly(await call('PATCH', `/v1/organizations/${A}/members`, { token: orgAdminToken, body: { userIds: [carol.id], projectIds: [PA], role: 'owner', dryRun: true } }))
+  studioOnly(await call('PATCH', `/v1/organizations/${A}/members`, { token: orgAdminToken, body: { userIds: [carol.id], projectIds: [PA], role: 'contributor' } }))
+  assert.equal(app.identity.store.grant(PA, carol.id)!.role, 'viewer', 'unchanged')
+  assert.equal((await call('PATCH', `/v1/organizations/${B}/members`, { token: orgAdminToken, body: { userIds: [carol.id], projectIds: [PB], role: 'viewer' } })).status, 404, 'nothing in another organization')
+  // The organization administrator makes the change in the Studio: administrator, not owner, so no owners.
+  const viaOrg = await call('PATCH', `/v1/organizations/${A}/members`, { ...as(orgAdmin), body: { userIds: [carol.id], projectIds: [PA], role: 'owner', dryRun: true } })
   assert.equal(viaOrg.status, 200, viaOrg.text)
-  assert.equal(viaOrg.json.results[0].ok, false, 'an organization token is admin, not owner: it cannot make owners')
-  const applied = await call('PATCH', `/v1/organizations/${A}/members`, { token: orgAdminToken, body: { userIds: [carol.id], projectIds: [PA], role: 'contributor' } })
+  assert.equal(viaOrg.json.results[0].ok, false, 'an organization administrator is admin, not owner: it cannot make owners')
+  const applied = await call('PATCH', `/v1/organizations/${A}/members`, { ...as(orgAdmin), body: { userIds: [carol.id], projectIds: [PA], role: 'contributor' } })
   assert.equal(applied.json.results[0].ok, true, applied.text)
   assert.equal(app.identity.store.grant(PA, carol.id)!.role, 'contributor')
-  assert.equal((await call('PATCH', `/v1/organizations/${B}/members`, { token: orgAdminToken, body: { userIds: [carol.id], projectIds: [PB], role: 'viewer' } })).status, 404, 'nothing in another organization')
-  // MCP: update_members with a contributor token is refused, with an admin token it previews.
+  // MCP: update_members is not a tool; call_api refuses the route.
   const contributor = await h.token(['content:read', 'content:write'])
-  assert.equal((await tool(contributor, 'update_members', { userIds: [carol.id], role: 'viewer', dryRun: true })).ok, false)
-  const mcp = await tool(adminToken, 'update_members', { userIds: [carol.id], role: 'viewer', dryRun: true })
-  assert.equal(mcp.ok, true, JSON.stringify(mcp.raw))
-  assert.equal(mcp.data.dryRun, true)
+  for (const t of [contributor, adminToken]) {
+    const gone = await tool(t, 'update_members', { userIds: [carol.id], role: 'viewer', dryRun: true })
+    assert.equal(gone.raw.error?.data?.code, 'unknown_tool', JSON.stringify(gone.raw))
+  }
+  const api = await tool(adminToken, 'call_api', { method: 'PATCH', path: `/v1/projects/${PA}/members`, body: { userIds: [carol.id], role: 'viewer' }, dryRun: true })
+  assert.equal(api.data?.error?.code, 'studio_only', JSON.stringify(api.raw))
 })
 
 // ------------------------------------------------------------------------------------------------ bulk role changes across the organization's projects
@@ -331,11 +343,12 @@ test('Set role in projects: per-project results, all or nothing per project, onl
   assert.equal((await call('PATCH', `/v1/organizations/${A}/members`, { ...as(orgAdmin), body: { ...body, role: 'Nope' } })).json.error.code, 'unknown_role')
   // Who may: administrators only.
   for (const s of [orgDev, orgMember, projAdmin]) assert.equal((await call('PATCH', `/v1/organizations/${A}/members`, { ...as(s), body })).status, 403, s.email)
-  // MCP for the organization token.
+  // MCP for the organization token: no update_members tool, and call_api refuses the route (TES-856, Studio only).
   const t = (await call('POST', `/v1/organizations/${A}/tokens`, { ...as(orgAdmin), body: { currentPassword: 'member-password-1', label: 'mcp', role: 'administrator' } })).json.secret as string
   const m = await tool(t, 'update_members', { scope: 'organization', userIds: [carol.id], projectIds: 'all', role: roleId, dryRun: true })
-  assert.equal(m.ok, true, JSON.stringify(m.raw))
-  assert.ok(m.data.results.every((x: any) => x.project.id !== PB))
+  assert.equal(m.raw.error?.data?.code, 'unknown_tool', JSON.stringify(m.raw))
+  const api = await tool(t, 'call_api', { project: PA, method: 'PATCH', path: `/v1/organizations/${A}/members`, body: { userIds: [carol.id], projectIds: 'all', role: roleId }, dryRun: true })
+  assert.equal(api.data?.error?.code, 'studio_only', JSON.stringify(api.raw))
 })
 
 // ------------------------------------------------------------------------------------------------ deleting an organization role
@@ -358,15 +371,21 @@ test('deleting an organization role is refused while assigned (409 with the proj
   assert.equal(e.length, 1)
   assert.equal(e[0].details.reassignedTo, 'contributor')
   assert.ok(events('member.role_changed', { projectId: PA }).some((x) => x.target_id === dan.id && x.details.via === 'organization_role_deleted'))
-  // An unassigned role goes without a replacement; MCP needs confirm.
+  // An unassigned role goes without a replacement (a person in the Studio).
+  const made = await call('POST', `/v1/organizations/${A}/roles`, { ...as(orgAdmin), body: { name: 'Temp', permissions: ['content:read'] } })
+  assert.equal(made.status, 201, made.text)
+  assert.equal((await call('DELETE', `/v1/organizations/${A}/roles/${made.json.role.id}`, as(orgAdmin))).status, 200)
+  // TES-856: agents have no role tools (upsert_role and delete_role are gone), call_api refuses the route, list_roles reads.
   const t = (await call('POST', `/v1/organizations/${A}/tokens`, { ...as(orgAdmin), body: { currentPassword: 'member-password-1', label: 'mcp2', role: 'administrator' } })).json.secret as string
-  const made = await tool(t, 'upsert_role', { scope: 'organization', name: 'Temp', permissions: ['content:read'] })
-  assert.equal(made.ok, true, JSON.stringify(made.raw))
-  assert.equal((await tool(t, 'delete_role', { scope: 'organization', id: made.data.role.id })).ok, false, 'needs confirm')
-  assert.equal((await tool(t, 'delete_role', { scope: 'organization', id: made.data.role.id, confirm: true })).ok, true)
   const projectToken = await h.token(['admin'])
-  assert.equal((await tool(projectToken, 'upsert_role', { scope: 'organization', name: 'Nope', permissions: ['content:read'] })).ok, false, 'a project token has no organization tools')
-  assert.ok((await tool(t, 'list_roles', { scope: 'organization' })).data.roles.every((x: any) => x.name !== 'Temp'))
+  for (const [tok, name] of [[t, 'upsert_role'], [t, 'delete_role'], [projectToken, 'upsert_role']] as const) {
+    const gone = await tool(tok, name, { scope: 'organization', name: 'Nope', id: 'x', permissions: ['content:read'], confirm: true })
+    assert.equal(gone.raw.error?.data?.code, 'unknown_tool', `${name}: ${JSON.stringify(gone.raw)}`)
+  }
+  const api = await tool(t, 'call_api', { project: PA, method: 'POST', path: `/v1/organizations/${A}/roles`, body: { name: 'Nope', permissions: ['content:read'] }, confirm: true })
+  assert.equal(api.data?.error?.code, 'studio_only', JSON.stringify(api.raw))
+  const roles = (await tool(t, 'list_roles', { scope: 'organization' })).data.roles
+  assert.ok(Array.isArray(roles) && roles.every((x: any) => x.name !== 'Temp' && x.name !== 'Nope'), JSON.stringify(roles))
 })
 
 test('a transferred project does not keep roles of its old organization', async () => {
@@ -412,12 +431,14 @@ test('bulk invitations to a project: a pasted list, a preview per address, one r
   const limited = await call('POST', `/v1/projects/${PA}/invitations`, { body: { emails: ['busy@x.test'], dryRun: true } })
   assert.equal(limited.json.results[0].status, 'rate_limited')
   assert.ok(limited.json.results[0].retryAfter > 0)
-  // MCP: invite_members previews and never returns links; a contributor token is refused.
+  // TES-856: agents never invite: invite_members is not a tool, and an admin token hears studio_only over HTTP and call_api.
   const adminToken = await h.token(['admin'])
   const m = await tool(adminToken, 'invite_members', { emails: ['agent1@x.test', 'agent2@x.test'], role: 'viewer' })
-  assert.equal(m.ok, true, JSON.stringify(m.raw))
-  assert.ok(!JSON.stringify(m.data).includes('ticket='))
-  assert.equal((await tool(await h.token(['content:read', 'content:write']), 'invite_members', { emails: ['agent3@x.test'] })).ok, false)
+  assert.equal(m.raw.error?.data?.code, 'unknown_tool', JSON.stringify(m.raw))
+  studioOnly(await call('POST', `/v1/projects/${PA}/invitations`, { token: adminToken, body: { emails: ['agent1@x.test'], role: 'viewer' } }))
+  const api = await tool(adminToken, 'call_api', { method: 'POST', path: `/v1/projects/${PA}/invitations`, body: { emails: ['agent1@x.test'], role: 'viewer' }, confirm: true })
+  assert.equal(api.data?.error?.code, 'studio_only', JSON.stringify(api.raw))
+  assert.equal(app.identity.store.pendingInvitation(PA, 'agent1@x.test'), undefined)
 })
 
 test('bulk invitations to the organization, with a role in chosen projects', async () => {
@@ -445,68 +466,52 @@ test('bulk invitations to the organization, with a role in chosen projects', asy
   assert.equal((await call('POST', `/v1/organizations/${A}/members`, { ...as(orgAdmin), body: { currentPassword: 'member-password-1', ...body, projectRole: 'owner' } })).status, 403)
   assert.equal((await call('POST', `/v1/organizations/${A}/members`, { ...as(orgAdmin), body: { ...body, projectIds: [PB] } })).status, 404)
   for (const s of [orgDev, orgMember, projAdmin]) assert.equal((await call('POST', `/v1/organizations/${A}/members`, { ...as(s), body: { emails: ['q@client.test'] } })).status, 403, s.email)
-  // An agent cannot make administrators in bulk either.
+  // An agent cannot invite at all (TES-856, Studio only): no administrators in bulk, no tool, not even a dry run.
   const t = (await call('POST', `/v1/organizations/${A}/tokens`, { ...as(orgAdmin), body: { currentPassword: 'member-password-1', label: 'inv', role: 'administrator' } })).json.secret as string
-  assert.equal((await call('POST', `/v1/organizations/${A}/members`, { token: t, body: { emails: ['boss@client.test'], role: 'administrator' } })).json.error.code, 'human_required')
+  studioOnly(await call('POST', `/v1/organizations/${A}/members`, { token: t, body: { emails: ['boss@client.test'], role: 'administrator' } }))
+  studioOnly(await call('POST', `/v1/organizations/${A}/members`, { token: t, body: { emails: ['agent@client.test'], dryRun: true } }))
   const m = await tool(t, 'invite_members', { scope: 'organization', emails: ['agent@client.test'], dryRun: true })
-  assert.equal(m.ok, true, JSON.stringify(m.raw))
-  assert.equal(m.data.results[0].status, 'invite')
+  assert.equal(m.raw.error?.data?.code, 'unknown_tool', JSON.stringify(m.raw))
+  assert.equal(app.identity.store.pendingOrganizationInvitation(A, 'boss@client.test'), undefined)
 })
 
 // ------------------------------------------------------------------------------------------------ security review (P1, P8)
-test('a dry run changes nothing in every tool that takes dryRun, and skips the approval only because of that', async () => {
-  // An organization token whose policy asks before every organizations call.
+test('a dry run changes nothing; an agent\'s member change is refused whatever its policy and even as a dry run', async () => {
+  // An organization token whose policy asks before every organizations call: members are Studio only (TES-856), so
+  // its calls are refused at once (never held), with and without dryRun, and nothing is created.
   const t = await call('POST', `/v1/organizations/${A}/tokens`, { ...as(orgAdmin), body: { currentPassword: 'member-password-1', label: 'gated', role: 'administrator', policy: { requireApproval: ['organizations'] } } })
   assert.equal(t.status, 201, t.text)
   const gated = t.json.secret as string
-  // invite_organization_member, one address: without dryRun it waits for a person; with it, nothing is created.
-  const queued = await tool(gated, 'invite_members', { scope: 'organization', emails: ['gated@x.test' ]})
-  assert.equal(queued.data?.status, 'approval_required', JSON.stringify(queued.raw))
+  for (const dryRun of [false, true]) {
+    const r = await tool(gated, 'call_api', { project: PA, method: 'POST', path: `/v1/organizations/${A}/members`, body: { emails: ['gated@x.test'] }, confirm: true, ...(dryRun ? { dryRun } : {}) })
+    assert.equal(r.data?.error?.code, 'studio_only', JSON.stringify(r.raw))
+    const u = await tool(gated, 'call_api', { project: PA, method: 'PATCH', path: `/v1/organizations/${A}/members`, body: { userIds: [carol.id], projectIds: 'all', role: 'editor' }, confirm: true, ...(dryRun ? { dryRun } : {}) })
+    assert.equal(u.data?.error?.code, 'studio_only', JSON.stringify(u.raw))
+  }
   assert.equal(app.identity.store.pendingOrganizationInvitation(A, 'gated@x.test'), undefined)
+  for (const name of ['invite_members', 'update_members', 'upsert_role', 'delete_role']) {
+    assert.equal((await tool(gated, name, { scope: 'organization', dryRun: true })).raw.error?.data?.code, 'unknown_tool', name)
+  }
+  // A person's dry run over HTTP: one address is a preview, and a known account (a project member) is not added.
   const membersBefore = app.identity.orgs.memberCount(A)
-  const dry = await tool(gated, 'invite_members', { scope: 'organization', emails: ['dryone@x.test'], dryRun: true })
-  assert.equal(dry.ok, true, JSON.stringify(dry.raw))
-  assert.equal(dry.data.dryRun, true)
-  assert.equal(dry.data.results[0].status, 'invite')
-  assert.equal(app.identity.store.pendingOrganizationInvitation(A, 'dryone@x.test'), undefined, 'no invitation from a dry run')
-  // A known account (a project member) would be added at once: the dry run does not add it.
+  const http = await call('POST', `/v1/organizations/${A}/members`, { ...as(orgAdmin), body: { email: 'httpdry@x.test', dryRun: true } })
+  assert.equal(http.status, 200, http.text)
+  assert.equal(http.json.results[0].status, 'invite', http.text)
+  assert.equal(app.identity.store.pendingOrganizationInvitation(A, 'httpdry@x.test'), undefined)
   const known = await person('known@a.test')
   assert.equal((await call('POST', `/v1/projects/${PA}/members`, { body: { email: known.email, role: 'viewer' } })).status, 201)
   app.admin.db.prepare('DELETE FROM organization_members WHERE organization_id = ? AND user_id = ?').run(A, known.id)
-  const dryKnown = await tool(gated, 'invite_members', { scope: 'organization', emails: [known.email], dryRun: true })
-  assert.equal(dryKnown.data.results[0].status, 'add')
+  const dryKnown = await call('POST', `/v1/organizations/${A}/members`, { ...as(orgAdmin), body: { email: known.email, dryRun: true } })
+  assert.equal(dryKnown.json.results[0].status, 'add', dryKnown.text)
   assert.equal(app.identity.orgs.role(A, known.id), undefined, 'not added by a dry run')
   assert.equal(app.identity.orgs.memberCount(A), membersBefore)
-  // The same over HTTP: one address with dryRun is a preview.
-  const http = await call('POST', `/v1/organizations/${A}/members`, { ...as(orgAdmin), body: { email: 'httpdry@x.test', dryRun: true } })
-  assert.equal(http.status, 200, http.text)
-  assert.equal(app.identity.store.pendingOrganizationInvitation(A, 'httpdry@x.test'), undefined)
   const projectDry = await call('POST', `/v1/projects/${PA}/invitations`, { body: { email: 'pdry@x.test', role: 'viewer', dryRun: true } })
   assert.equal(projectDry.status, 200, projectDry.text)
   assert.equal(app.identity.store.pendingInvitation(PA, 'pdry@x.test'), undefined)
-
-  // The other tools with dryRun: nothing changes.
-  const adminToken = await h.token(['admin'])
-  const invitesBefore = app.identity.store.invitations(PA).length
-  assert.equal((await tool(adminToken, 'invite_members', { emails: ['tooldry@x.test'], dryRun: true })).ok, true)
-  assert.equal(app.identity.store.invitations(PA).length, invitesBefore)
   const grantBefore = JSON.stringify(app.identity.store.grant(PA, carol.id))
-  assert.equal((await tool(adminToken, 'update_members', { userIds: [carol.id], role: 'editor', dryRun: true })).ok, true)
-  assert.equal((await tool(adminToken, 'update_members', { userIds: [carol.id], remove: true, dryRun: true })).ok, true)
+  assert.equal((await call('PATCH', `/v1/projects/${PA}/members`, { body: { userIds: [carol.id], role: 'editor', dryRun: true } })).status, 200)
+  assert.equal((await call('PATCH', `/v1/organizations/${A}/members`, { ...as(orgAdmin), body: { userIds: [carol.id], projectIds: 'all', role: 'editor', dryRun: true } })).status, 200)
   assert.equal(JSON.stringify(app.identity.store.grant(PA, carol.id)), grantBefore)
-  const orgDry = await tool(gated, 'update_members', { scope: 'organization', userIds: [carol.id], projectIds: 'all', role: 'editor', dryRun: true })
-  assert.equal(orgDry.ok, true, JSON.stringify(orgDry.raw))
-  assert.equal(JSON.stringify(app.identity.store.grant(PA, carol.id)), grantBefore)
-  const orgQueued = await tool(gated, 'update_members', { scope: 'organization', userIds: [carol.id], projectIds: 'all', role: 'editor' })
-  assert.equal(orgQueued.data?.status, 'approval_required')
-  // upsert_org_role and delete_org_role take no dryRun: a dry run is refused, never run for real.
-  const roles = app.identity.store.orgRoles(A).length
-  const up = await tool(gated, 'upsert_role', { scope: 'organization', name: 'Dry', permissions: ['content:read'], dryRun: true })
-  assert.equal(up.ok, false)
-  assert.match(JSON.stringify(up.raw), /dry_run_unsupported|dryRun/)
-  const anyRole = app.identity.store.orgRoles(A)[0]
-  assert.equal((await tool(gated, 'delete_role', { scope: 'organization', id: anyRole.id, dryRun: true })).ok, false)
-  assert.equal(app.identity.store.orgRoles(A).length, roles)
 })
 
 test('deleting an organization role: only an owner of every project (the superadmin) moves its members to admin; archived projects fall back to viewer', async () => {

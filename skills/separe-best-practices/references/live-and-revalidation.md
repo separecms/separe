@@ -82,7 +82,7 @@ It lives in one process. Several instances or serverless functions need a shared
 
    `readWebhook` verifies the signature against the **raw body** before parsing and refuses timestamps more than five minutes off. Never parse the JSON first and verify afterwards. Purge your CDN in the same handler if you use one.
 
-2. **The webhook.** A person creates it in **Settings › API › Webhooks › New webhook** (or `POST /v1/projects/<project>/hooks` with their admin token): URL `https://<site>/api/revalidate`, the dataset, events `published`, `unpublished`, `deleted`, projection `{_id, _type, "slug": slug.current}`. The signing secret is shown once; it becomes `SEPARE_WEBHOOK_SECRET` on the site ([Creating a webhook](../../../docs/guides/webhooks.md#creating-a-webhook)). Filters can fire only on relevant changes, e.g. `delta::changedAny(slug)` ([Filter on what changed](../../../docs/guides/webhooks.md#filter-on-what-changed)).
+2. **The webhook.** A person creates it in **Settings › API › Webhooks › New webhook** (a `POST /v1/projects/<project>/hooks` with an API token waits for a person's approval in Tasks): URL `https://<site>/api/revalidate`, the dataset, events `published`, `unpublished`, `deleted`, projection `{_id, _type, "slug": slug.current}`. The signing secret is shown once; it becomes `SEPARE_WEBHOOK_SECRET` on the site ([Creating a webhook](../../../docs/guides/webhooks.md#creating-a-webhook)). Filters can fire only on relevant changes, e.g. `delta::changedAny(slug)` ([Filter on what changed](../../../docs/guides/webhooks.md#filter-on-what-changed)).
 
 3. **Test it** once the site is deployed: **Send test** on the webhook (a signed `separe.test` body the route accepts) must return 200. **Deliveries** shows each request and the response; failed ones are retried.
 
@@ -106,7 +106,7 @@ for await (const event of stream) {
 // stream.close() on unmount
 ```
 
-- The browser needs the site's origin under **Settings › API › CORS origins** (a person adds it, or `npx separe cors add https://www.example.com` with their admin token).
+- The browser needs the site's origin under **Settings › API › CORS origins** (a person adds it, or `npx separe cors add https://www.example.com` with their admin token; that change waits for a person's approval in Tasks).
 - Drafts in the browser (`includeDrafts: true`) need a `content:read` browser token and draft mode only.
 - A server-rendered page must drop its server cache entry before the browser refetches, or the browser gets the old page again.
 - Limits: 20 open streams per token, user or IP (`429 too_many_connections`); a reverse proxy must not buffer the stream and must keep its read timeout above the 25-second ping.

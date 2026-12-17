@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Comments
@@ -195,7 +195,7 @@ Open the menu (**⋯**) of a comment.
 - **Edit**: only your own comments. Nobody edits someone else's comment, admins included. New mentions in an edit are notified.
 - **Move to Trash**: your own comments. Project admins may move anyone's comment to the Trash. **Undo** in the message brings it back.
 - **Trash › Comments** (the project's one [Trash](drafts-and-publishing/trash.md)) lists your trashed comments (an admin's: everyone's), with the document each is on and when it leaves the Trash. **Restore** puts one back into its thread.
-- Project admins delete a trashed comment for good: the bin button on its row in **Trash › Comments**, then confirm. Agents use the MCP tool `purge_deleted_document { kind: "comments", id }`. Over HTTP:
+- Project admins delete a trashed comment for good: the bin button on its row in **Trash › Comments**, then confirm. Agents cannot (`403 studio_only`). Over HTTP, in a Studio session:
 
   ```http
   POST /p/:projectId/v1/trash/:dataset/purge
@@ -313,7 +313,7 @@ Agents review by commenting instead of rewriting. The MCP tools are offered whil
 - `list_comments`: the threads of a document, or of every document you may read in the dataset (the review queue), with files and reactions. `people: true` lists who you may mention. `awaiting: "me"` lists the threads [waiting for you](#waiting-for-me).
 - `add_comment`: a new thread, with an `anchor` on a field or a block, or a reply with `threadId`. `attachments` adds files.
 - `edit_comment`, `resolve_comment`, `delete_comment`.
-- `list_deleted_documents`, `restore_deleted_document` and `purge_deleted_document` with `kind: "comments"`: the comments in the Trash.
+- `list_deleted_documents` and `restore_deleted_document` with `kind: "comments"`: the comments in the Trash.
 - `react_to_comment`: add or remove an emoji reaction (agents acting for a person).
 - `list_comment_notifications`: your person's mentions and replies, and mentions in the text of pages (`reason: "text_mention"`).
 

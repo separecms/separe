@@ -13,6 +13,7 @@ import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
 import { validateOptions } from '../src/plugins/options.ts'
 import { allowedHosts, checkManifest } from '../src/plugins/manifest.ts'
+import { agents } from '../src/agent/index.ts'
 
 process.env.SEPARE_ALLOW_PRIVATE_NETWORK = '0' // the site check must refuse private addresses here
 
@@ -567,7 +568,7 @@ test('permissions: every new route denies anonymous and write-only callers; writ
   assert.ok(!p.text.includes('SECRET'))
 })
 
-test('MCP: config, update (dry run, admin only), test section; exclude over HTTP (content:write)', async () => {
+test('MCP: config, update (dry run, admin only, a person approves the save), test section; exclude over HTTP (content:write)', async () => {
   const c = await rpc(readToken, 'geo_llms_txt', { view: 'config' })
   assert.equal(c.json.result.isError, false, JSON.stringify(c.json))
   assert.equal(c.json.result.structuredContent.mode, 'blocks')
@@ -578,8 +579,14 @@ test('MCP: config, update (dry run, admin only), test section; exclude over HTTP
   assert.equal(dry.json.result.isError, false, JSON.stringify(dry.json))
   assert.equal(dry.json.result.structuredContent.saved, false)
   assert.match(dry.json.result.structuredContent.diff, /^-## Featured/m)
-  const save = await rpc(adminToken, 'geo_llms_txt_update', { header: { site: 'main', notes: 'Prices in EUR.' }, note: 'Notes' })
-  assert.equal(save.json.result.structuredContent.saved, true)
+  // TES-856: geo_llms_txt_update is approval tier: without a dry run the call waits for a person; the owner approves it.
+  const held = await rpc(adminToken, 'geo_llms_txt_update', { header: { site: 'main', notes: 'Prices in EUR.' }, note: 'Notes' })
+  assert.equal(held.json.result.structuredContent.status, 'approval_required', JSON.stringify(held.json))
+  assert.doesNotMatch(await txt(), /Prices in EUR\./, 'nothing saved yet')
+  const approvalId = held.json.result.structuredContent.approval.id as string
+  const decided = await call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: [`call:${approvalId}`], decision: 'approve' } })
+  assert.equal(decided.json.ok, 1, JSON.stringify(decided.json))
+  assert.equal((agents(app).credentials.approval(approvalId)!.result as any).saved, true)
   assert.match(await txt(), /^# Cactus Shop\n\n> Hardy cacti and how to keep them alive\.\n\nPrices in EUR\./)
   const hist = (await rpc(readToken, 'geo_llms_txt', { view: 'config' })).json.result.structuredContent.history
   const restore = await rpc(adminToken, 'geo_llms_txt_update', { restore: hist[1].id, dryRun: true })

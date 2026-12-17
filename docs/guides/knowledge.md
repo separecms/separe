@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Knowledge bases (the knowledge module)
@@ -209,7 +209,7 @@ A build is governed like every AI call: the AI module, the `ai:use` permission, 
   { "enabled": false }
   ```
 
-  Agents call `upsert_ai_agent` ([Built-in agents](ai-assistant.md)).
+  The switch is Studio only for agents ([Agent boundaries](../reference/permissions.md#agent-boundaries), [Built-in agents](ai-assistant.md)).
 
 A build that stops keeps what it wrote, and the report says why in `stopped`. Start it again: it continues with what is still to do.
 

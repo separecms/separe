@@ -419,57 +419,53 @@ async function tool(name: string, args: Record<string, unknown> = {}) {
 /** TES-712: the instance routes through call_api (no project: the scoped variant). */
 const api = (method: string, path: string, more: Record<string, unknown> = {}) => tool('call_api', { method, path, ...more })
 
-test('MCP: an instance admin agent edits users, project and organization roles, and reads sign-ins', async () => {
+test('MCP: an instance admin agent reads users; their changes, roles and sign-ins are Studio only (TES-856)', async () => {
   const t = await owner.call('POST', '/v1/auth/agent-tokens', { label: 'Admin agent', currentPassword: PW })
   assert.equal(t.status, 201, JSON.stringify(t.json))
   pat = t.json.secret
   const saved = { cookie: owner.cookie }
   owner.cookie = ''
+  const rpc = async (name: string, args: Record<string, unknown> = {}) => (await owner.call('POST', '/mcp?toolsets=all', { jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }, { authorization: `Bearer ${pat}` })).json
+  const studioOnly = (r: { ok: boolean; data: any }, url: RegExp) => {
+    assert.equal(r.ok, false, JSON.stringify(r.data))
+    assert.equal(r.data.code, 'studio_only', JSON.stringify(r.data))
+    assert.match(r.data.details.url, url)
+  }
   try {
     const list = (await owner.call('POST', '/mcp?toolsets=all', { jsonrpc: '2.0', id: ++rpcId, method: 'tools/list' }, { authorization: `Bearer ${pat}` })).json.result.tools
-    for (const n of ['set_user_role', 'list_user_sign_ins', 'call_api']) {
-      const x = list.find((y: any) => y.name === n)
-      assert.ok(x, `missing ${n}`)
-      assert.ok(x.title && x.annotations && typeof x.annotations.readOnlyHint === 'boolean' && typeof x.annotations.destructiveHint === 'boolean' && typeof x.annotations.idempotentHint === 'boolean', n)
+    const x = list.find((y: any) => y.name === 'call_api')
+    assert.ok(x, 'missing call_api')
+    assert.ok(x.title && x.annotations && typeof x.annotations.readOnlyHint === 'boolean' && typeof x.annotations.destructiveHint === 'boolean' && typeof x.annotations.idempotentHint === 'boolean')
+    // Roles and sign-ins have no tools: a person changes roles and reads sign-ins in the Studio.
+    for (const gone of ['set_user_role', 'list_user_sign_ins']) {
+      assert.ok(!list.some((y: any) => y.name === gone), `${gone} is not a tool`)
+      assert.equal((await rpc(gone, { id: carolId })).error?.data?.code, 'unknown_tool', gone)
     }
-    assert.equal(list.find((y: any) => y.name === 'list_user_sign_ins').annotations.readOnlyHint, true)
 
     const u = await api('GET', `/v1/instance/users/${carolId}`)
     assert.ok(u.ok, JSON.stringify(u.data))
     assert.equal(u.data.user.email, 'carol@cms.test')
-    const e = await api('PATCH', `/v1/instance/users/${carolId}`, { body: { name: 'Caroline' }, confirm: true })
-    assert.ok(e.ok, JSON.stringify(e.data))
-    assert.equal(e.data.user.name, 'Caroline')
-    // TES-596 (review): anyone's address, passwords and admin rights are for people only.
-    const plainEmail = await api('PATCH', `/v1/instance/users/${carolId}`, { body: { email: 'Caroline@cms.test' }, confirm: true })
-    assert.equal(plainEmail.data.code, 'human_required')
-    const adminEmail = await api('PATCH', `/v1/instance/users/${ownerId}`, { body: { email: 'agent-owned@cms.test' }, confirm: true })
-    assert.equal(adminEmail.ok, false)
-    assert.equal(adminEmail.data.code, 'human_required')
-
-    const add = await tool('set_user_role', { scope: 'project', id: carolId, projectId: pid2, role: 'viewer' })
-    assert.ok(add.ok, JSON.stringify(add.data))
-    assert.equal(add.data.member.role, 'viewer')
-    const change = await tool('set_user_role', { scope: 'project', id: carolId, projectId: pid2, role: 'editor' })
-    assert.ok(change.ok, JSON.stringify(change.data))
-    assert.equal(change.data.member.role, 'editor')
-    assert.equal((await tool('set_user_role', { scope: 'project', role: null, id: carolId, projectId: pid2 })).ok, false, 'needs confirm: true')
-    assert.ok((await tool('set_user_role', { scope: 'project', role: null, id: carolId, projectId: pid2, confirm: true })).ok)
-    assert.deepEqual((await api('GET', `/v1/instance/users/${carolId}`)).data.projects, [])
-
+    // Changing anyone (a name, an address, an instance admin's address) is Studio only.
+    studioOnly(await api('PATCH', `/v1/instance/users/${carolId}`, { body: { name: 'Caroline' }, confirm: true }), /\/admin\/instance\/users$/)
+    studioOnly(await api('PATCH', `/v1/instance/users/${carolId}`, { body: { email: 'Caroline@cms.test' }, confirm: true }), /\/admin\/instance\/users$/)
+    studioOnly(await api('PATCH', `/v1/instance/users/${ownerId}`, { body: { email: 'agent-owned@cms.test' }, confirm: true }), /\/admin\/instance\/users$/)
+    assert.notEqual(app.admin.userById(carolId)!.name, 'Caroline')
+    assert.equal(app.admin.userById(carolId)!.email, 'carol@cms.test')
+    // Project and organization roles through call_api: Studio only.
+    studioOnly(await api('POST', `/v1/projects/${pid2}/members`, { project: pid2, body: { email: 'carol@cms.test', role: 'viewer' } }), /\/settings\/members\/members$/)
     const org = app.identity.orgs.forUser(ownerId)[0].organization.id
-    const om = await tool('set_user_role', { scope: 'organization', id: carolId, organizationId: org, role: 'member' })
-    assert.ok(om.ok, JSON.stringify(om.data))
-    assert.equal((await tool('set_user_role', { scope: 'organization', id: carolId, organizationId: org, role: 'administrator' })).data.code, 'human_required')
-    assert.ok((await tool('set_user_role', { scope: 'organization', role: null, id: carolId, organizationId: org, confirm: true })).ok)
-
-    const si = await tool('list_user_sign_ins', { id: carolId, pageSize: 5 })
-    assert.ok(si.ok, JSON.stringify(si.data))
-    assert.ok(si.data.signIns.length > 0 && Array.isArray(si.data.sessions))
-    const sid = si.data.sessions[0].id
-    assert.ok((await api('DELETE', `/v1/instance/users/${carolId}/sessions/${sid}`, { confirm: true })).ok)
-    assert.equal((await api('DELETE', `/v1/instance/users/${carolId}/sessions/${sid}`, { confirm: true })).data.code, 'not_found')
+    studioOnly(await api('POST', `/v1/organizations/${org}/members`, { body: { email: 'carol@cms.test', role: 'member' } }), /\/settings\/members$/)
+    assert.equal(app.identity.store.grant(pid2, carolId), undefined)
+    // Sign-ins and sessions: agents neither read nor end them.
+    studioOnly(await api('GET', `/v1/instance/users/${carolId}/sign-ins`), /\/admin\/instance\/sign-ins$/)
+    const sid = (await owner.call('GET', `/v1/instance/users/${carolId}/sign-ins?pageSize=1`, undefined, { cookie: saved.cookie })).json.sessions?.[0]?.id ?? 'any-session'
+    studioOnly(await api('DELETE', `/v1/instance/users/${carolId}/sessions/${sid}`, { confirm: true }), /\/admin\/instance\/sign-ins$/)
   } finally { owner.cookie = saved.cookie }
+  // A person makes the same change in the Studio.
+  const e = await owner.call('PATCH', `/v1/instance/users/${carolId}`, { name: 'Caroline' })
+  assert.equal(e.status, 200, JSON.stringify(e.json))
+  assert.equal(e.json.user.name, 'Caroline')
+  assert.equal((await owner.call('GET', `/v1/instance/users/${carolId}/sign-ins?pageSize=1`)).status, 200)
 })
 
 test('MCP: call_api GET /v1/instance/users filters by project and organization and returns the organizations', async () => {

@@ -571,7 +571,7 @@ test('people only: tokens, agents and MCP never ask for or use a link', async ()
   assert.ok(viaApi.result?.isError || viaApi.error, 'call_api refuses the route')
 })
 
-test('MCP: an instance admin\'s agent reads and changes the methods under the same guard; others are refused', async () => {
+test('MCP: an instance admin\'s agent reads the methods; changing them is Studio only (TES-856); others are refused', async () => {
   const pat = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'sign-in agent' } })).json.secret as string
   const readOnly = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'reader', permissions: ['content:read'] } })).json.secret as string
   const edPat = (await call('POST', '/v1/auth/agent-tokens', { cookie: member.cookie, csrf: member.csrf, body: { label: 'mine' } })).json.secret as string
@@ -588,20 +588,19 @@ test('MCP: an instance admin\'s agent reads and changes the methods under the sa
   assert.deepEqual(get.data.methods.map((m: any) => m.id), ['password', 'magic_link'])
   const about = await tool(pat, 'get_settings', { scope: 'instance', section: 'signin', about: true })
   assert.match(about.data.sections.signin.about, /sign_in_lockout/)
-  const noConfirm = await tool(pat, 'update_settings', { scope: 'instance', section: 'signin', value: { methods: { magic_link: true } } })
-  assert.equal(noConfirm.data.code, 'confirmation_required')
-  // The guard holds for agents: the magic link cannot go off while... (password is on now, so it can; then back on).
-  const off = await tool(pat, 'update_settings', { scope: 'instance', section: 'signin', value: { magic_link: false }, confirm: true })
-  assert.ok(off.ok, JSON.stringify(off.data))
-  assert.equal(moduleEnabled(app, 'magic_link'), false)
-  const both = await tool(pat, 'update_settings', { scope: 'instance', section: 'signin', value: { methods: { password: false } }, confirm: true })
-  assert.equal(both.ok, false)
-  assert.equal(both.data.code, 'sign_in_lockout')
-  const dry = await tool(pat, 'update_settings', { scope: 'instance', section: 'signin', value: { methods: { magic_link: true } }, dryRun: true })
-  assert.ok(dry.ok, JSON.stringify(dry.data))
-  assert.equal(moduleEnabled(app, 'magic_link'), false)
-  const on = await tool(pat, 'update_settings', { scope: 'instance', section: 'signin', value: { methods: { magic_link: true } }, confirm: true })
-  assert.ok(on.ok, JSON.stringify(on.data))
+  // Changing the methods is Studio only for agents: refused with the screen, with or without confirm or a dry run; the
+  // lockout guard for people is tested over HTTP above.
+  for (const extra of [{}, { confirm: true }, { dryRun: true }]) {
+    for (const value of [{ magic_link: false }, { methods: { password: false } }]) {
+      const r = await tool(pat, 'update_settings', { scope: 'instance', section: 'signin', value, ...extra })
+      assert.equal(r.ok, false, JSON.stringify(r.data))
+      assert.equal(r.data.code, 'studio_only')
+      assert.match(r.data.details.url, /\/admin\/instance\/sign-in$/)
+    }
+  }
+  assert.equal(moduleEnabled(app, 'magic_link'), true)
+  const viaApi = await tool(pat, 'call_api', { method: 'PATCH', path: '/v1/instance/sign-in-methods', body: { methods: { magic_link: false } } })
+  assert.equal(viaApi.data.code, 'studio_only', JSON.stringify(viaApi.data))
   assert.equal(moduleEnabled(app, 'magic_link'), true)
   // A read-only agent credential reads but cannot change.
   const roGet = await tool(readOnly, 'get_settings', { scope: 'instance', section: 'signin' })

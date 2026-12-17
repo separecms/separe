@@ -1,7 +1,7 @@
 // TES-475: Server admin › Security › Tokens. Instance tokens (tsi_…) are service credentials for the whole server, without a
 // person: `read` reads the content of every project in reach, `ops` reads health, metrics, analytics summaries, database
 // statistics, backup status and updates. Instance admins only. The secret is shown once, with the MCP command (the
-// pattern of Organization › Tokens & connections). Only people create them (TES-528); agents use list_tokens / revoke_token
+// pattern of Organization › Tokens & connections). Only people create them (TES-528); agents only read them (list_tokens)
 // with scope "instance". Revoked and expired tokens are deleted 90 days later.
 import { useMemo, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'

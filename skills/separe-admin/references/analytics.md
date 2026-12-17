@@ -46,4 +46,4 @@ Retention: how long the request log is kept (1–90 days) changes only with `upd
 
 ## Erase
 
-Only when the user asks for it: `call_api` `DELETE /v1/projects/<project>/analytics` with `dryRun: true`, tell the user how many rows would go, then again with `query: { confirm: "<project>" }` and `confirm: true`. Settings and rules stay; recording continues unless you set `enabled: false` in the `analytics` section first.
+Erasing analytics data is [Studio only](../../../docs/reference/permissions.md#agent-boundaries): a person erases it in Analytics › Settings. Give the user `details.url` of the `403 studio_only` answer. Settings and rules stay; recording continues unless `enabled: false` is set in the `analytics` section first (agents may set it).

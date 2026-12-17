@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-17
 ---
 
 # Server AI: security, agents and troubleshooting
@@ -37,7 +37,9 @@ Audit actions: `instance.ai_updated` and `instance.ai_reset`.
 
 ## For agents
 
-An agent with an instance admin's personal agent token (with `admin` and no organization scope) uses `get_settings` and `update_settings` with `scope: "instance"` and `section: "ai"`, plus `test_ai` and `list_ai_models`. Organization and project tokens get `403 forbidden` for this scope.
+The server's AI providers, their keys and the models are Studio only. An agent reads them and tests them; a person changes them in **Server admin › AI** ([Agent boundaries](../../reference/permissions.md#agent-boundaries)).
+
+An agent with an instance admin's personal agent token (with `admin` and no organization scope) uses `get_settings` with `scope: "instance"` and `section: "ai"`, plus `test_ai` and `list_ai_models`. Organization and project tokens get `403 forbidden` for this scope.
 
 1. Read the settings: the source, the providers and models, which secrets are set, and the LLM in effect.
 
@@ -46,55 +48,22 @@ An agent with an instance admin's personal agent token (with `admin` and no orga
    ```
 
 2. `list_ai_models` with the provider and its key, to find model ids. `q` filters, and `vision: true` keeps models that accept images.
-3. Test the change: `update_settings` with `providers`, `models`, `secrets` and `verify: true` in `value`, and `dryRun: true`. Report each `verify.results[]` entry (time and answer), or the error's `hint` and `details.results`.
+3. `test_ai { scope: "instance" }` checks every model in effect, at any time.
+4. For a change, tell the user what to change and why. `update_settings` with `scope: "instance"` and `section: "ai"` answers `403 studio_only`, with the Studio screen in `details.url`.
 
-   ```json
-   {
-     "name": "update_settings",
-     "arguments": {
-       "scope": "instance", "section": "ai", "dryRun": true,
-       "value": {
-         "providers": [{ "id": "anthropic", "kind": "anthropic" }],
-         "models": [{ "provider": "anthropic", "model": "claude-sonnet-5-5" }],
-         "secrets": { "anthropic": { "apiKey": "…" } },
-         "verify": true
-       }
-     }
-   }
-   ```
-
-4. Save it: the same call with `confirm: true` instead of `dryRun`. `apiKey` and `secrets` are masked in the audit log.
-5. `test_ai { scope: "instance" }` checks every model in effect, at any time.
-6. A model per purpose: send `purposes` in `value`. A list sets that purpose's chain, and `null` clears it.
-
-   ```json
-   {
-     "name": "update_settings",
-     "arguments": {
-       "scope": "instance", "section": "ai", "confirm": true,
-       "value": {
-         "purposes": {
-           "translation": [{ "provider": "anthropic", "model": "claude-haiku-5-5" }],
-           "assistant": null
-         }
-       }
-     }
-   }
-   ```
-
-   The purposes are `assistant`, `translation` and `transcription`. `get_settings` returns them in `settings.purposes`, and what each one uses in `effective.purposes`.
+The purposes are `assistant`, `translation` and `transcription`. `get_settings` returns them in `settings.purposes`, and what each one uses in `effective.purposes`.
 
 `get_settings` with `about: true` returns the manual of the section.
 
 Per project:
 
 - **`get_settings { section: "ai" }`** shows the project's AI settings, and whether you may use AI.
-- **`update_settings { section: "ai", value }`** changes them. Always use `dryRun: true` first. Instance-only fields need an instance admin's credential. A project's own model set names a connection and any model it serves. Find ids with `list_ai_models`.
-- **`test_ai`** tests the project's set, or a draft `models`, before saving (instance admins).
+- **`update_settings { section: "ai", value }`** changes the assistant's name and the knowledge sources. Always use `dryRun: true` first. Who may use AI, the models and the budget are Studio only (`403 studio_only`).
+- **`test_ai`** tests the project's set, or a draft `models` (instance admins).
 - **`get_ai_usage`** (`by: "agent"` for the cost per agent), and **`list_ai_calls`** read the usage totals and the AI log (`id`: one call with its body, for admins only).
-- **Instructions**: `list_ai_instructions` (`id`, `versions: true`), `upsert_ai_instruction` (`restoreVersion`), `delete_ai_instruction` and `preview_ai_prompt`. `level: "instance"` reaches the server's instructions.
-- **Agents and runs**: `list_ai_agents` (`agent` for one), `upsert_ai_agent` (also its `enabled` switch) and `list_ai_runs` (`id` for one). The assistant's conversations are `list_ai_runs { kind: "conversation" }` and `list_ai_runs { id: "conv_…" }` (project admins; `instance: true` for every project).
-- **Custom agents** (the `agents` module): `delete_ai_agent`, `set_ai_agents_paused` (`scope: "instance"` pauses every agent of the server), `start_ai_run`, `cancel_ai_run`, `update_ai_run` and `revert_ai_run`. Load them with `?toolsets=core,ai`.
+- **Instructions**: `list_ai_instructions` (`id`, `versions: true`), `preview_ai_prompt` and `propose_instruction`. `level: "instance"` reaches the server's instructions. Writing instructions is Studio only.
+- **Agents and runs**: `list_ai_agents` (`agent` for one) and `list_ai_runs` (`id` for one). The assistant's conversations are `list_ai_runs { kind: "conversation" }` and `list_ai_runs { id: "conv_…" }` (project admins; `instance: true` for every project). Changing agents is Studio only.
+- **Custom agents** (the `agents` module): `set_ai_agents_paused { paused: true }` (`scope: "instance"` pauses every agent of the server; resuming is Studio only), `start_ai_run`, `cancel_ai_run`, `update_ai_run` and `revert_ai_run`. Load them with `?toolsets=core,ai`.
 
 See [MCP tools: AI](../../reference/mcp-tools/ai.md#ai), [MCP tools: Instance](../../reference/mcp-tools/instance.md#instance), and the `separe-admin` skill.
 

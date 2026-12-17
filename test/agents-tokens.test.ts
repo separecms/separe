@@ -244,28 +244,38 @@ test('TES-207 denial: resources of projects outside the credential are neither l
 // ------------------------------------------------------------------------------------------------ TES-208
 let agentTok = { id: '', secret: '' }
 let childId = ''
-test('TES-208: a token created by an agent records its origin and keeps the agent\'s approvals (no escalation)', async () => {
+test('TES-208: a token records who created it; tokens are Studio only, so an agent creates and edits none (no escalation)', async () => {
   const agent = await projectToken(A, { label: 'Ops agent', permissions: ['admin'], policy: { requireApproval: ['content.publish'] } })
   agentTok = { id: agent.token.id, secret: agent.secret }
-  assert.deepEqual(agent.token.origin, { kind: 'user', id: (await call('GET', '/v1/auth/me')).json.user.id, label: (await call('GET', '/v1/auth/me')).json.user.name || 'owner@g.test' })
-  const child = await ok(agentTok.secret, 'create_token', { label: 'Writer bot', role: 'editor', policy: { requireApproval: ['content.write'] } })
+  const me = (await call('GET', '/v1/auth/me')).json.user
+  assert.deepEqual(agent.token.origin, { kind: 'user', id: me.id, label: me.name || 'owner@g.test' })
+  // TES-856: create_token and update_token are not tools; the routes refuse every agent with the Studio address.
+  const listed = await names(agentTok.secret)
+  for (const gone of ['create_token', 'update_token', 'revoke_token']) {
+    assert.ok(!listed.includes(gone), `${gone} is not offered`)
+    assert.equal((await tool(agentTok.secret, gone, { label: 'Writer bot' })).data.code, 'jsonrpc_-32602', `${gone} is an unknown tool`)
+  }
+  const made = await call('POST', `/v1/projects/${A}/tokens`, { token: agentTok.secret, body: { label: 'Writer bot', role: 'editor' } })
+  assert.equal(made.status, 403, JSON.stringify(made.json))
+  assert.equal(made.json.error.code, 'studio_only')
+  assert.match(made.json.error.details.url, new RegExp(`/admin/p/${A}/production/settings/api/tokens$`))
+  // A person in the Studio creates the token; its origin is that person.
+  const child = await projectToken(A, { label: 'Writer bot', role: 'editor', policy: { requireApproval: ['content.publish'] } })
   childId = child.token.id
-  assert.equal(child.token.origin.kind, 'token')
-  assert.equal(child.token.origin.id, agentTok.id)
-  assert.equal(child.token.origin.label, 'Ops agent')
-  // 0.17: the child waits for approval where it asked to and where its creator does.
-  assert.deepEqual([...child.token.agentPolicy.requireApproval].sort(), ['content.publish', 'content.write'])
+  assert.equal(child.token.origin.kind, 'user')
+  assert.equal(child.token.origin.id, me.id)
   const view = await call('GET', `/v1/projects/${A}/tokens/${childId}`)
   assert.equal(view.status, 200, JSON.stringify(view.json))
-  assert.equal(view.json.origin.id, agentTok.id)
-  assert.match(view.json.originSummary, /Ops agent/)
+  assert.equal(view.json.origin.id, me.id)
+  assert.notEqual(view.json.originSummary, 'unknown')
   assert.equal(view.json.token.role, 'editor')
   assert.match(view.json.summary, /publishing/) // TES-791: the policy in words, not group keys
-  // The agent cannot drop its own approvals from the child by editing it.
-  const put = await ok(agentTok.secret, 'update_token', { id: childId, policy: { requireApproval: [] } })
-  assert.ok(put)
+  // The agent cannot drop the child's approvals by editing it.
+  const put = await call('PATCH', `/v1/projects/${A}/tokens/${childId}`, { token: agentTok.secret, body: { policy: { requireApproval: [] } } })
+  assert.equal(put.status, 403, JSON.stringify(put.json))
+  assert.equal(put.json.error.code, 'studio_only')
   assert.deepEqual((await call('GET', `/v1/projects/${A}/tokens/${childId}`)).json.policy.requireApproval, ['content.publish'])
-  // The same read over MCP.
+  // The read over MCP stays.
   const viaMcp = await ok(agentTok.secret, 'list_tokens', { id: childId })
   assert.deepEqual(viaMcp.policy.requireApproval, ['content.publish'])
 })

@@ -109,7 +109,7 @@ test('types.read grants exactly the named private types (read: null = all)', asy
   assert.equal((await h.call('POST', `/v1/projects/${h.pid}/tokens`, { body: { currentPassword: 'owner-password-1', permissions: ['content:read'], types: ['lead'] } })).status, 400)
 })
 
-test('grants can be changed later (governance) and through MCP; revoking takes effect at once', async () => {
+test('grants can be changed later in the Studio (not by agents); revoking takes effect at once', async () => {
   const created = await h.call('POST', `/v1/projects/${h.pid}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'later', permissions: ['content:read'] } })
   const { secret, token } = created.json
   const count = async () => (await h.call('POST', `${P}/data/query/production`, { token: secret, body: { query: 'count(*[_type == "lead"])' } })).json.result
@@ -119,10 +119,19 @@ test('grants can be changed later (governance) and through MCP; revoking takes e
   assert.deepEqual(h.app.admin.tokens(h.pid).find((t) => t.id === token.id)!.types, { read: ['*', 'lead'], write: null })
   assert.equal((await h.call('PATCH', `/v1/projects/${h.pid}/tokens/${token.id}`, { body: { types: { read: ['*'] } } })).status, 200)
   assert.equal(await count(), 0)
+  // Tokens are Studio only: an admin agent has no update_token tool, and the route refuses its token.
   const admin = await h.token(['admin'])
-  const viaMcp = await tool(admin, 'update_token', { id: token.id, types: { read: ['*', 'note'] } })
-  assert.equal(viaMcp.error, false, viaMcp.text)
-  assert.equal((await h.call('POST', `${P}/data/query/production`, { token: secret, body: { query: 'count(*[_type == "note"])' } })).json.result, 1)
+  const viaMcp = await mcp(admin, 'tools/call', { name: 'update_token', arguments: { id: token.id, types: { read: ['*', 'note'] } } })
+  assert.equal(viaMcp.json.error?.data?.code, 'unknown_tool', viaMcp.text)
+  const viaHttp = await h.call('PATCH', `/v1/projects/${h.pid}/tokens/${token.id}`, { token: admin, body: { types: { read: ['*', 'note'] } } })
+  assert.equal(viaHttp.status, 403, viaHttp.text)
+  assert.equal(viaHttp.json.error.code, 'studio_only')
+  assert.match(viaHttp.json.error.details.url, /\/settings\/api\/tokens$/)
+  const notes = async () => (await h.call('POST', `${P}/data/query/production`, { token: secret, body: { query: 'count(*[_type == "note"])' } })).json.result
+  assert.equal(await notes(), 0)
+  // The person in the Studio grants it.
+  assert.equal((await h.call('PATCH', `/v1/projects/${h.pid}/tokens/${token.id}`, { body: { types: { read: ['*', 'note'] } } })).status, 200)
+  assert.equal(await notes(), 1)
 })
 
 test('admin tokens and session users keep their access', async () => {

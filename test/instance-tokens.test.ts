@@ -331,27 +331,33 @@ test('MCP: read gets read tools in its projects; ops gets the operations tools; 
   assert.ok(!JSON.stringify(projectTool.raw).includes('Published post'), JSON.stringify(projectTool.raw).slice(0, 300))
   const noProject = await callTool(ops.secret, 'query', { query: '*' })
   assert.ok(noProject.raw.error || noProject.raw.result?.isError, JSON.stringify(noProject.raw).slice(0, 300)) // a JSON-RPC error, not an HTTP 404
-  // The instance admin's agent lists and revokes instance tokens through MCP; only people create them (TES-528).
+  // TES-856: the instance admin's agent lists instance tokens through MCP; creating and revoking them is a person's,
+  // in the Studio (the token tools do not exist, and the routes answer studio_only to the agent).
   const pat = await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'admin agent' } })
   assert.equal(pat.status, 201, pat.text)
   {
     const adminNames = await toolNames(pat.json.secret)
-    for (const t of ['list_tokens', 'create_token', 'revoke_token']) assert.ok(adminNames.includes(t), `admin agent lacks ${t}`)
-    const refused = await callTool(pat.json.secret, 'create_token', { scope: 'instance', label: 'From MCP' })
-    assert.equal(refused.ok, false)
-    assert.match(JSON.stringify(refused.raw), /human_required/)
-    assert.match(JSON.stringify(refused.raw), /Server admin › Security › Tokens/)
-    // The route refuses an agent principal too (in-process dispatch as the agent's user).
+    assert.ok(adminNames.includes('list_tokens'), 'admin agent lacks list_tokens')
+    for (const t of ['create_token', 'update_token', 'revoke_token']) assert.ok(!adminNames.includes(t), `admin agent has ${t}`)
+    const refused = await rpc(pat.json.secret, 'tools/call', { name: 'create_token', arguments: { scope: 'instance', label: 'From MCP' } })
+    assert.equal(refused.error?.data?.code, 'unknown_tool', JSON.stringify(refused))
+    // The route refuses the agent (call_api, and an in-process dispatch as the agent's user) with the Studio address.
+    const viaApi = await callTool(pat.json.secret, 'call_api', { method: 'POST', path: '/v1/instance/tokens', body: { scope: 'ops', expiresInDays: 7 } })
+    assert.equal(viaApi.ok, false)
+    assert.equal(viaApi.data.error?.code, 'studio_only', JSON.stringify(viaApi.raw))
+    assert.match(viaApi.data.error.details.url, /\/admin\/instance\/tokens$/)
     const { callApi } = await import('../src/mcp/dispatch.ts')
     const admin = app.admin.userByEmail('owner@sec.test')!
     await assert.rejects(callApi(app, { kind: 'user', user: admin, agent: { kind: 'personal', id: 'cred', label: 'agent' } } as never, { method: 'POST', path: '/v1/instance/tokens', body: { scope: 'ops', expiresInDays: 7 } }),
-      (e: any) => e.code === 'human_required')
+      (e: any) => e.code === 'studio_only')
     const made = await token({ scope: 'ops', label: 'By a person' })
     assert.ok((await callTool(pat.json.secret, 'list_tokens', { scope: 'instance' })).data.tokens.some((t: any) => t.id === made.id))
-    const unconfirmed = await callTool(pat.json.secret, 'revoke_token', { scope: 'instance', id: made.id })
-    assert.equal(unconfirmed.ok, false)
-    assert.match(JSON.stringify(unconfirmed.raw), /confirmation_required/)
-    assert.equal((await callTool(pat.json.secret, 'revoke_token', { scope: 'instance', id: made.id, confirm: true })).data.token.status, 'revoked')
+    const revoke = await callTool(pat.json.secret, 'call_api', { method: 'DELETE', path: `/v1/instance/tokens/${made.id}`, confirm: true })
+    assert.equal(revoke.data.error?.code, 'studio_only', JSON.stringify(revoke.raw))
+    assert.equal((await call('GET', `/v1/instance/tokens/${made.id}`)).json.token.status, 'active', 'the agent did not revoke it')
+    // A person revokes it in the Studio.
+    assert.equal((await call('DELETE', `/v1/instance/tokens/${made.id}`)).status, 200)
+    assert.equal((await call('GET', `/v1/instance/tokens/${made.id}`)).json.token.status, 'revoked')
   }
 })
 

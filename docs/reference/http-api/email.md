@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # HTTP API: email
@@ -158,7 +158,7 @@ The server's transport, as set in **Server admin › Email**. It sends account e
   - `problem` (`{ code, message, hint }` or `null`): the saved setting cannot be used, for example a credential sealed with another secret key.
   - `log`: account emails per status in the last 24 hours.
   - `organizations`: whether organizations may send through their own transport (`false`: every organization uses this one).
-- **PATCH `/v1/instance/email`**: merges over the current setting. Fields you leave out keep their value. A saved change applies at once. MCP: `update_settings { scope: "instance", section: "email" }`.
+- **PATCH `/v1/instance/email`**: merges over the current setting. Fields you leave out keep their value. A saved change applies at once. The transport, credentials, sender, branding and `organizations` are Studio only for agents and tokens (`403 studio_only`); the other fields stay open to them (MCP `update_settings { scope: "instance", section: "email" }`).
   - `organizations: false` turns organization transports off for the whole server, `true` allows them again ([Turning organization email off](../../self-hosting/email.md#turning-organization-email-off)). Sent alone, it changes nothing else; it asks for the same confirmation and notifies the instance admins like a transport change.
   - The body holds the fields of `settings`. `smtp`, `postmark`, `ses` and `mailgun` are objects. `resend`, `sendgrid` and `brevo` take only their key.
   - Credentials go inline (`smtp: { password }`, `resend: { apiKey }`, `postmark: { serverToken }`, `ses: { secretAccessKey }`, `mailgun: { apiKey }`, `sendgrid: { apiKey }`, `brevo: { apiKey }`), or as `secrets: { "smtp.password": "…" | null }`. `null` removes one.
@@ -294,7 +294,7 @@ Precedence: a project's own provider, then the organization's transport, then th
   - `effective.label` reads "Organization: Acme (SMTP smtp.acme.com)" or "Server default (Dev inbox)".
   - `log`: the last 24 hours of email through the organization's transport, by status.
   - `privateNetwork`: whether SMTP hosts on private networks are allowed (`SEPARE_ALLOW_PRIVATE_NETWORK`).
-- **PATCH `/v1/organizations/:oid/email`**: the body is as for [`PATCH /v1/instance/email`](#server-email). MCP: `update_settings { scope: "organization", section: "email" }`. `call_api` needs `confirm: true`.
+- **PATCH `/v1/organizations/:oid/email`**: the body is as for [`PATCH /v1/instance/email`](#server-email). The transport, credentials, sender and branding are Studio only for agents and tokens (`403 studio_only`); `DELETE` too.
   - Fields: `kind` (`smtp`, `resend`, `postmark`, `ses`, `mailgun`, `sendgrid`, `brevo`), `fromName`, `fromAddress` (required), `replyTo`, `smtp`, `postmark`, `ses` and `mailgun`.
   - Credentials go inline, or in `secrets`.
   - Control fields: `dryRun` (also `?dryRun=true`), `verify` and `testTo`.

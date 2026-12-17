@@ -21,6 +21,27 @@ const tool = async (token: string, name: string, args: Record<string, unknown> =
   try { data = JSON.parse(text) } catch { data = text }
   return { ok: !r.result.isError, data: r.result.isError ? data.error : data, unknown: false }
 }
+/**
+ * TES-856: an approval-tier call (modules and plugins) waits for a person; the owner approves it in the Studio (Tasks of
+ * the project, or the Approvals of the organization or the server) and the call runs. Returns the call's result; for the
+ * organization and the server, whose module lists are longer than an approval keeps, the section as get_settings reads it.
+ */
+const approve = async (held: { data: any }, where: 'project' | 'instance' | string = 'project', section = 'modules') => {
+  assert.equal(held.data?.status, 'approval_required', JSON.stringify(held.data).slice(0, 300))
+  const id = held.data.approval.id as string
+  if (where === 'project') {
+    const r = await h.call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: [`call:${id}`], decision: 'approve' } })
+    assert.equal(r.json.results?.[0]?.ok, true, r.text)
+    return r.json.results[0].task.details.result
+  }
+  const base = where === 'instance' ? '/v1/instance/approvals' : `/v1/organizations/${where}/approvals`
+  const r = await h.call('POST', `${base}/${id}/decide`, { body: { decision: 'approve' } })
+  assert.equal(r.status, 200, r.text)
+  assert.equal(r.json.approval.status, 'approved', r.text)
+  const read = await tool(pat, 'get_settings', { scope: where === 'instance' ? 'instance' : 'organization', ...(where === 'instance' ? {} : { organizationId: where }), section })
+  assert.equal(read.ok, true, JSON.stringify(read.data))
+  return read.data
+}
 const names = async (token: string, toolsets = 'all') => ((await rpc(token, 'tools/list', undefined, toolsets)).result.tools as { name: string; description: string }[])
 
 const admin = await h.token(['admin', 'content:read', 'content:write', 'content:publish', 'schema:write'])
@@ -98,14 +119,15 @@ test('settings: one model with a scope; about returns the manual; unknown sectio
   const elsewhere = await tool(admin, 'get_settings', { section: 'sessions' })
   assert.equal(elsewhere.data.code, 'unknown_section')
   assert.match(elsewhere.data.hint, /"sessions" exists in scope instance/)
-  // The modules section is the project's switches (TES-677: PATCH …/modules, the answer of every level).
-  const mods = await tool(admin, 'update_settings', { section: 'modules', value: { forms: false } })
-  assert.deepEqual(mods.data.stored, { forms: false })
-  assert.deepEqual(mods.data.modules.find((m: any) => m.name === 'forms'), { name: 'forms', enabled: false, source: 'project' })
-  assert.equal((await tool(admin, 'update_settings', { section: 'modules', value: { forms: null } })).ok, true)
+  // The modules section is the project's switches (TES-677: PATCH …/modules, the answer of every level). TES-856: an
+  // agent's change waits for a person's approval and runs once approved.
+  const mods = await approve(await tool(admin, 'update_settings', { section: 'modules', value: { forms: false } }))
+  assert.deepEqual(mods.stored, { forms: false })
+  assert.deepEqual(mods.modules.find((m: any) => m.name === 'forms'), { name: 'forms', enabled: false, source: 'project' })
+  assert.deepEqual((await approve(await tool(admin, 'update_settings', { section: 'modules', value: { forms: null } }))).stored, {})
 })
 
-test('scope instance: an instance admin\'s agent needs no project argument; confirm for transports; denied to project tokens', async () => {
+test('scope instance: an instance admin\'s agent needs no project argument; sessions are Studio only; modules wait for approval; denied to project tokens', async () => {
   // A second project, so the credential reaches several and project tools need "project".
   const second = await h.call('POST', '/v1/projects', { body: { name: 'Second' } })
   assert.equal(second.status, 201, second.text)
@@ -119,40 +141,43 @@ test('scope instance: an instance admin\'s agent needs no project argument; conf
   assert.equal(sessions.data.settings.idleMinutes, 720)
   const all = await tool(pat, 'get_settings', { scope: 'instance' })
   for (const s of ['email', 'sessions', 'logging', 'modules', 'embeds']) assert.ok(all.data[s] && !all.data[s].error, s)
-  const noConfirm = await tool(pat, 'update_settings', { scope: 'instance', section: 'sessions', value: { idleMinutes: 60 } })
-  assert.equal(noConfirm.data.code, 'confirmation_required')
-  const dry = await tool(pat, 'update_settings', { scope: 'instance', section: 'sessions', value: { idleMinutes: 60 }, dryRun: true })
-  assert.equal(dry.data.effective.idleMinutes, 60)
-  const saved = await tool(pat, 'update_settings', { scope: 'instance', section: 'sessions', value: { idleMinutes: 60 }, confirm: true })
-  assert.equal(saved.data.settings.idleMinutes, 60)
-  await tool(pat, 'update_settings', { scope: 'instance', section: 'sessions', value: { idleMinutes: null }, confirm: true })
-  // Instance modules: merge changes the named modules, replace sets the complete list.
-  const on = await tool(pat, 'update_settings', { scope: 'instance', section: 'modules', value: { analytics: true } })
-  assert.equal(on.data.modules.find((m: any) => m.name === 'analytics').enabled, true, JSON.stringify(on.data).slice(0, 300))
-  const off = await tool(pat, 'update_settings', { scope: 'instance', section: 'modules', value: { analytics: false } })
-  assert.equal(off.data.modules.find((m: any) => m.name === 'analytics').enabled, false)
-  assert.equal(off.data.modules.find((m: any) => m.name === 'forms').enabled, true, 'modules it did not name keep their state')
-  assert.deepEqual(off.data.stored, { analytics: false }, 'one stored shape: { "<module>": true | false }')
-  const replaced = await tool(pat, 'update_settings', { scope: 'instance', section: 'modules', value: { calendar: true }, mode: 'replace' })
-  assert.deepEqual(replaced.data.stored, { calendar: true }, 'replace stores exactly the given map')
-  assert.equal((await tool(pat, 'update_settings', { scope: 'instance', section: 'modules', value: { calendar: null } })).data.stored.calendar, undefined)
+  // TES-856: the sessions section is Studio only; an agent hears studio_only with the Studio address, dry run or not.
+  for (const extra of [{}, { dryRun: true }, { confirm: true }]) {
+    const refused = await tool(pat, 'update_settings', { scope: 'instance', section: 'sessions', value: { idleMinutes: 60 }, ...extra })
+    assert.deepEqual([refused.ok, refused.data.code], [false, 'studio_only'], JSON.stringify(refused.data))
+    assert.match(refused.data.details.url, /\/admin\/instance\/sign-in$/)
+  }
+  assert.equal((await tool(pat, 'get_settings', { scope: 'instance', section: 'sessions' })).data.settings.idleMinutes, 720, 'nothing changed')
+  // A person in the Studio changes it.
+  assert.equal((await h.call('PATCH', '/v1/instance/sessions', { body: { idleMinutes: 60 } })).json.settings.idleMinutes, 60)
+  await h.call('DELETE', '/v1/instance/sessions')
+  // Instance modules: merge changes the named modules, replace sets the complete list. Each change waits for approval.
+  const on = await approve(await tool(pat, 'update_settings', { scope: 'instance', section: 'modules', value: { analytics: true } }), 'instance')
+  assert.equal(on.modules.find((m: any) => m.name === 'analytics').enabled, true, JSON.stringify(on).slice(0, 300))
+  const off = await approve(await tool(pat, 'update_settings', { scope: 'instance', section: 'modules', value: { analytics: false } }), 'instance')
+  assert.equal(off.modules.find((m: any) => m.name === 'analytics').enabled, false)
+  assert.equal(off.modules.find((m: any) => m.name === 'forms').enabled, true, 'modules it did not name keep their state')
+  assert.deepEqual(off.stored, { analytics: false }, 'one stored shape: { "<module>": true | false }')
+  const replaced = await approve(await tool(pat, 'update_settings', { scope: 'instance', section: 'modules', value: { calendar: true }, mode: 'replace' }), 'instance')
+  assert.deepEqual(replaced.stored, { calendar: true }, 'replace stores exactly the given map')
+  assert.equal((await approve(await tool(pat, 'update_settings', { scope: 'instance', section: 'modules', value: { calendar: null } }), 'instance')).stored.calendar, undefined)
   // TES-517 (B12): the organization takes the same value for modules and for plugins, and only turns names off.
   const oid = h.app.identity.orgs.ofProject(pid)!
-  const orgMods = await tool(pat, 'update_settings', { scope: 'organization', organizationId: oid, section: 'modules', value: { forms: false } })
-  assert.deepEqual(orgMods.data.stored, { forms: false }, JSON.stringify(orgMods.data).slice(0, 300))
-  assert.equal(orgMods.data.modules.find((m: any) => m.name === 'forms').source, 'organization')
-  const orgPlugins = await tool(pat, 'update_settings', { scope: 'organization', organizationId: oid, section: 'plugins', value: { seo: false } })
-  assert.deepEqual(orgPlugins.data.stored, { seo: false }, JSON.stringify(orgPlugins.data).slice(0, 300))
+  const orgMods = await approve(await tool(pat, 'update_settings', { scope: 'organization', organizationId: oid, section: 'modules', value: { forms: false } }), oid)
+  assert.deepEqual(orgMods.stored, { forms: false }, JSON.stringify(orgMods).slice(0, 300))
+  assert.equal(orgMods.modules.find((m: any) => m.name === 'forms').source, 'organization')
+  const orgPlugins = await approve(await tool(pat, 'update_settings', { scope: 'organization', organizationId: oid, section: 'plugins', value: { seo: false } }), oid, 'plugins')
+  assert.deepEqual(orgPlugins.stored, { seo: false }, JSON.stringify(orgPlugins).slice(0, 300))
   assert.deepEqual((await tool(pat, 'get_settings', { scope: 'organization', organizationId: oid, section: 'plugins' })).data.stored, { seo: false })
-  await tool(pat, 'update_settings', { scope: 'organization', organizationId: oid, section: 'modules', value: { forms: null } })
-  await tool(pat, 'update_settings', { scope: 'organization', organizationId: oid, section: 'plugins', value: { seo: null } })
+  await approve(await tool(pat, 'update_settings', { scope: 'organization', organizationId: oid, section: 'modules', value: { forms: null } }), oid)
+  await approve(await tool(pat, 'update_settings', { scope: 'organization', organizationId: oid, section: 'plugins', value: { seo: null } }), oid, 'plugins')
   assert.deepEqual(h.app.identity.orgs.get(oid)!.settings.plugins, undefined)
   // The same call in a project still works when the project is named.
   assert.equal((await tool(pat, 'get_settings', { project: pid, scope: 'instance', section: 'sessions' })).ok, true)
   // Denials: a project admin token and a reader.
-  for (const [tok, name, args] of [[admin, 'get_settings', {}], [admin, 'update_settings', { value: { idleMinutes: 5 }, confirm: true }], [reader, 'get_settings', {}]] as const) {
+  for (const [tok, name, args, code] of [[admin, 'get_settings', {}, 'forbidden'], [admin, 'update_settings', { value: { idleMinutes: 5 }, confirm: true }, 'studio_only'], [reader, 'get_settings', {}, 'forbidden']] as const) {
     const r = await tool(tok, name, { scope: 'instance', section: 'sessions', ...args })
-    assert.deepEqual([r.ok, r.data.code], [false, 'forbidden'], `${name}: ${JSON.stringify(r.data)}`)
+    assert.deepEqual([r.ok, r.data.code], [false, code], `${name}: ${JSON.stringify(r.data)}`) // TES-856: the sessions section is Studio only for every agent
   }
   const orgScope = await tool(admin, 'get_settings', { scope: 'organization', section: 'email' })
   assert.equal(orgScope.ok, false, 'a project token does not act in its organization')

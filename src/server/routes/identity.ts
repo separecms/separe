@@ -191,7 +191,7 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
   http.get('/v1/auth/sessions', (c) => { const u = sessionUser(c); return c.json({ sessions: sessionsOut(app, u.id, getCookie(c, cookieName(c, 'separe_session')), false) }) })
   http.delete('/v1/auth/sessions/:sid', (c) => {
     const u = sessionUser(c)
-    if (!store.revokeSession(u.id, c.req.param('sid'))) throw notFound('Session', 'The sessions list (GET /v1/auth/sessions, or list_user_sign_ins for a user) shows the ids')
+    if (!store.revokeSession(u.id, c.req.param('sid'))) throw notFound('Session', 'The sessions list (GET /v1/auth/sessions, or Server admin › Users for a user) shows the ids')
     app.activity.record({ action: 'auth.session.revoked', actor: actor(c), target: { type: 'session', id: c.req.param('sid') } })
     return c.json({ ok: true })
   })
@@ -483,7 +483,7 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
   http.delete('/v1/instance/users/:id/sessions/:sid', (c) => {
     instanceAdmin(c)
     const u = findUser(c.req.param('id'))
-    if (!store.revokeSession(u.id, c.req.param('sid'))) throw notFound('Session', 'The sessions list (GET /v1/auth/sessions, or list_user_sign_ins for a user) shows the ids')
+    if (!store.revokeSession(u.id, c.req.param('sid'))) throw notFound('Session', 'The sessions list (GET /v1/auth/sessions, or Server admin › Users for a user) shows the ids')
     app.activity.record({ action: 'auth.session.revoked', actor: actor(c), target: { type: 'user', id: u.id }, details: { session: c.req.param('sid'), email: u.email, byAdmin: true } })
     return c.json({ ok: true })
   })

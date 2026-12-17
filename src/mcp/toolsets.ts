@@ -229,9 +229,9 @@ export function normalizeTool(t: Tool | GlobalTool) {
  */
 export const policyTool = (t: Tool | GlobalTool, args?: Record<string, unknown>) => {
   if (args && 'policyFor' in t && t.policyFor) {
-    try { const p = t.policyFor(args); if (p) return { name: t.name, ...p, ...(t.hold ? { hold: true } : {}) } } catch { /* invalid calls fail in the tool itself */ }
+    try { const p = t.policyFor(args); if (p) return { name: t.name, ...p } } catch { /* invalid calls fail in the tool itself */ }
   }
-  return { name: t.name, group: t.group, readOnly: t.annotations.readOnlyHint === true || t.name === 'call_api', also: 'also' in t ? t.also : undefined, ...(t.hold ? { hold: true } : {}) }
+  return { name: t.name, group: t.group, readOnly: t.annotations.readOnlyHint === true || t.name === 'call_api', also: 'also' in t ? t.also : undefined }
 }
 /**
  * For listing: call_api is offered when the policy allows at least reading through it (each call is judged by its

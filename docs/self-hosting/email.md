@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Email
@@ -69,7 +69,7 @@ The server's transport sends:
 - the **account emails**: invitations, password resets, email-change confirmations and security notices;
 - the mail of every project on **Inherit** whose organization has no [transport of its own](#organization-email).
 
-An instance admin sets it in **Server admin › Email** in the Studio (`/admin/instance/email`), with `PATCH /v1/instance/email`, or with the MCP tool `update_settings` (`scope: "instance"`, section `email`). It is stored in the admin database, so it survives restarts and needs no `.env` change.
+An instance admin sets it in **Server admin › Email** in the Studio (`/admin/instance/email`), or with `PATCH /v1/instance/email` in a Studio session. Agents cannot change it (`403 studio_only`). It is stored in the admin database, so it survives restarts and needs no `.env` change.
 
 ### Set it up in the Studio
 
@@ -134,7 +134,7 @@ The same settings over the API, for Gmail:
 
 ```bash
 curl -X PATCH "$SEPARE_URL/v1/instance/email" \
-  -H "authorization: Bearer $TOKEN" \
+  -b cookies.txt -H "X-CSRF-Token: $CSRF" \
   -H 'content-type: application/json' \
   -d '{
     "kind": "smtp",
@@ -152,7 +152,7 @@ curl -X PATCH "$SEPARE_URL/v1/instance/email" \
   }'
 ```
 
-`$TOKEN` is an instance admin's personal agent token with `admin`.
+`cookies.txt` and `$CSRF` are an instance admin's Studio session ([signing in](../reference/http-api/accounts.md#auth-and-sessions)). The transport is Studio only: tokens and agents get `403 studio_only` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 #### API providers
 
@@ -316,11 +316,11 @@ Saving or resetting **Server admin › Email** asks you to confirm it's you with
 - Before the change applies, every instance admin gets a notice through the transport that was in place.
 - For a day afterwards, confirmation links are paused: sensitive changes are confirmed with a password or a code.
 - While sign-in is by email link only, a change of the transport must pass the connection check (`verify: true`), and a transport that delivers nothing is refused: `409 sign_in_lockout`.
-- An instance admin's agent changes it over MCP with `confirm: true`.
+- Agents cannot change it (`403 studio_only`).
 
 ### Server email for agents
 
-An agent with an instance admin's personal agent token (with `admin` and no organization scope) uses `get_settings` and `update_settings` with `scope: "instance"` and `section: "email"`. Organization and project tokens get `403 forbidden` for this scope.
+The transport, its credentials, the sender and the look of emails are Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)). An agent with an instance admin's personal agent token (with `admin` and no organization scope) reads them and tests them. Organization and project tokens get `403 forbidden` for this scope.
 
 1. Read the settings: the source, the settings, which credentials are set, and the last day's account emails.
 
@@ -328,33 +328,14 @@ An agent with an instance admin's personal agent token (with `admin` and no orga
    { "name": "get_settings", "arguments": { "scope": "instance", "section": "email" } }
    ```
 
-2. Test the change. Put the fields the person gave into `value`, with `verify: true`, and pass `dryRun: true`. Report `verify.steps`: a step with status `warn` (its `message` and `hint`) says what is limited. A failed check is `422 email_transport_invalid`: report the failing step of `details.steps` (its `message` and `hint`), not the transcript.
-
-   ```json
-   {
-     "name": "update_settings",
-     "arguments": {
-       "scope": "instance",
-       "section": "email",
-       "dryRun": true,
-       "value": {
-         "kind": "smtp",
-         "fromAddress": "cms@example.com",
-         "smtp": { "host": "smtp.example.com", "port": 587, "security": "starttls", "username": "cms" },
-         "password": "…",
-         "verify": true
-       }
-     }
-   }
-   ```
-
-3. Save it: the same call with `confirm: true` instead of `dryRun`. Add `testTo` to the value, with an address the person names.
+2. For a change of the transport, tell the user what to change and why. `update_settings` with those keys answers `403 studio_only`, with the Studio screen in `details.url`.
+3. The log, the sandbox, debug mode and the rate limit stay with agents: `update_settings` with only those keys, `dryRun: true` first.
 
 `get_settings` with `about: true` returns the manual of the section.
 
-The same agent reaches these routes through `call_api`. `PATCH`, `DELETE` and the `POST`s need `confirm: true`. See [MCP tools: Instance](../reference/mcp-tools/instance.md#instance).
+The same agent reaches these routes through `call_api`. The `POST`s need `confirm: true`. See [MCP tools: Instance](../reference/mcp-tools/instance.md#instance).
 
-- `GET|PATCH|DELETE /v1/instance/email` (`GET` is also the status: the effective transport, its `source` and the last 24 hours' counts)
+- `GET /v1/instance/email` (also the status: the effective transport, its `source` and the last 24 hours' counts)
 - `POST /v1/instance/email/test`
 - `POST /v1/instance/email/domain-check`
 - `/v1/instance/email/messages[/:id[/resend]]`
@@ -414,7 +395,7 @@ Account emails (password resets, email changes, security notices) and **project*
 
 ### Who can change it
 
-Organization administrators, as people or as agents: the `administrator` organization token, or a personal agent token of an administrator with `admin`.
+Organization administrators, signed in to the Studio. Their agents and the `administrator` organization token read it; a change answers `403 studio_only`.
 
 Everyone else is refused:
 
@@ -446,19 +427,7 @@ Scripts send this body to `PATCH /v1/instance/email`. `true` allows organization
 { "organizations": false }
 ```
 
-Agents send the same value with `update_settings`:
-
-```json
-{
-  "name": "update_settings",
-  "arguments": {
-    "scope": "instance",
-    "section": "email",
-    "confirm": true,
-    "value": { "organizations": false }
-  }
-}
-```
+Agents cannot change it (`403 studio_only`).
 
 While they are off:
 
@@ -497,23 +466,7 @@ Under the transport settings, **Organization settings › Email** lists the orga
 - `POST /v1/organizations/:oid/email/test` with `{ "to": "you@example.com" }` sends a test email through the transport the organization uses now: its own, or the server's while it has none. The answer is `{ ok, message, transcript, error, steps, through }`; `through` is `organization` or `server`. The conversation with the server's transport is returned to instance admins only.
 - Test emails are logged with the organization, at most 10 per organization in 10 minutes.
 
-Agents use `get_settings` and `update_settings` with `scope: "organization"` and `section: "email"`, in the same three steps as for the [server's email](#server-email-for-agents): read, test with `dryRun: true`, save with `confirm: true`. `get_settings` also returns the lock, what projects on Inherit use, and which projects override it.
-
-```json
-{
-  "name": "update_settings",
-  "arguments": {
-    "scope": "organization",
-    "section": "email",
-    "dryRun": true,
-    "value": { "kind": "resend", "fromAddress": "hello@acme.com", "apiKey": "…", "verify": true }
-  }
-}
-```
-
-`organizationId` names the organization when the credential reaches several.
-
-`password`, `apiKey`, `serverToken` and `secretAccessKey` are kept out of the audit log. `call_api` reaches the same routes for the project's organization. `PATCH` and `DELETE` need `confirm: true`, and `PATCH` supports `dryRun`.
+Agents read the organization's email with `get_settings` (`scope: "organization"`, `section: "email"`): the settings, the lock, what projects on Inherit use, and which projects override it. `organizationId` names the organization when the credential reaches several. Changing the transport, its credentials or the sender is Studio only: agents get `403 studio_only` ([Agent boundaries](../reference/permissions.md#agent-boundaries)). They send tests with `call_api` `POST …/email/test`.
 
 ## Local development
 
@@ -591,7 +544,7 @@ An instance admin sets the server default in [Server admin › Email](#server-em
 
 These steps are for a project, in **Settings › Email**. For the server's transport, use the same provider-side steps and enter the values in [Server admin › Email](#server-email-examples).
 
-- In a project, the settings can also be changed with the MCP tool `update_settings` (section `email`), with `PATCH /v1/projects/:pid/email`, the SDK or the CLI.
+- In a project, the settings can also be changed with `PATCH /v1/projects/:pid/email` in a Studio session. The transport, credentials and sender are Studio only for agents, tokens and the CLI (`403 studio_only`).
 - Credentials are sealed and never shown again ([Credentials and the secret key](#credentials-and-the-secret-key)).
 
 ### SMTP
@@ -684,11 +637,11 @@ When a DNS lookup fails (a timeout, `SERVFAIL`), the check says the record **cou
 
 ## Project settings
 
-Change a project's settings with a `PATCH`:
+Change a project's settings with a `PATCH` in a Studio session. The provider, credentials, sender and branding are Studio only: tokens and agents get `403 studio_only`.
 
 ```bash
 curl -X PATCH "$SEPARE_URL/v1/projects/$SEPARE_PROJECT_ID/email" \
-  -H "authorization: Bearer $TOKEN" \
+  -b cookies.txt -H "X-CSRF-Token: $CSRF" \
   -H 'content-type: application/json' \
   -d '{
     "provider": "resend",
@@ -952,7 +905,7 @@ One address gets at most 5 new invitations an hour from one project, organizatio
 The project's email tools, with the matching HTTP routes:
 
 - **Read the settings:** `get_settings { section: "email" }`. HTTP: `GET /v1/projects/:pid/email`.
-- **Change them:** `update_settings { section: "email", value }`. HTTP: `PATCH …/email`, which merges. `verify: true` in the value checks the connection first; `dryRun` saves nothing.
+- **Change them:** the transport, its credentials, the sender and the branding are Studio only (`403 studio_only`, [Agent boundaries](../reference/permissions.md#agent-boundaries)). The log, the sandbox, debug mode and the rate limit change with `update_settings { section: "email", value }`. HTTP: `PATCH …/email`, which merges.
 - **Send a test** (confirm): `send_test_email`. HTTP: `POST …/email/test`.
 - **Read the log:** `list_email_messages`, `get_email_message`. HTTP: `GET …/email/messages[/:id]`.
 - **Resend** (confirm): `call_api` `POST …/email/messages/:id/resend`.
@@ -962,13 +915,13 @@ The project's email tools, with the matching HTTP routes:
 A typical flow:
 
 1. `get_settings { section: "email" }`.
-2. `update_settings` with the provider and key the user gave, with `verify: true` in the value and `dryRun: true`. Report `verify.steps`, or the failing step of `details.steps` on `422 email_transport_invalid`. Then the same call without `dryRun`.
+2. With no transport, give the user the Studio link from `details.url` (or **Settings › Email**) to set the provider and key.
 3. `send_test_email` to the user's address. Ask first. Report its `steps`.
 4. The domain check (`call_api` `POST /v1/projects/<project>/email/domain-check`), then explain any missing DNS records.
 
 What to know:
 
-- The server's transport is not a project setting. Instance admins' agents use `get_settings` and `update_settings` with `scope: "instance"` ([Server email for agents](#server-email-for-agents)).
+- The server's transport is not a project setting. Instance admins' agents read it with `get_settings` and `scope: "instance"` ([Server email for agents](#server-email-for-agents)).
 - The email tools are the toolset `email` (`?toolsets=core,email`), in the policy groups `email.read` and `email.manage`. Changing the `email` settings section counts as `email.manage`.
 - Agents never see credentials.
 

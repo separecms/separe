@@ -1,5 +1,5 @@
 // TES-767: blocking from Security › Sign-ins, Live traffic and Analytics, one path for people (the Block dialog), agents
-// (block_client / unblock_client) and the CLI (separe firewall block). A target is an address or a CIDR range; the scope
+// (TES-856: the Studio only, not agents) and the CLI (separe firewall block). A target is an address or a CIDR range; the scope
 // is the instance or one project.
 //
 //   1h, 24h, 7d   a ban (src/firewall/index.ts): stops anonymous requests from the target until it ends; signed-in

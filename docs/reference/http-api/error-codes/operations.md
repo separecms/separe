@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Error codes: operations
@@ -88,7 +88,7 @@ Export, import, snapshots, backup targets, promotion and migrations. See [Backup
 | 422 | `backup_too_new` | The archive was made by a newer Separe. Upgrade the server first. |
 | 500 | `restore_rollback_failed` | Putting the previous files back failed. `details.safetyDir` holds them. |
 | 503 | `maintenance` | A restore runs (`Retry-After`). `/healthz` says when the server is back. |
-| 403 | `people_only` | Starting, cancelling or confirming a restore, or asking for or using a sign-in link, with a token or an agent. |
+| 403 | `people_only` | Starting, cancelling or confirming a restore, or asking for or using a sign-in link, without a Studio session. Agents and tokens get `403 studio_only` first ([Agent boundaries](../../permissions.md#agent-boundaries)). |
 | 400 | `confirmation_required` | Restore of a server backup: `confirm` is not the host of the site address (`details.expected`). Other destructive calls: [General](general.md#general-content-and-delivery). |
 | 409 | `restore_running` | A restore is already in progress. |
 | 409 | `restore_pending` | A restore waits for the next start. Restart, or cancel it. |
@@ -216,7 +216,7 @@ Server admin › Database & storage and `get_instance_status { part: "database" 
 
 ## Updater error codes
 
-The [updater](../../../self-hosting/updater.md) and `POST /v1/instance/updates/start`, `GET /v1/instance/updates/notes` and the MCP tool `start_update`. The updater's own codes pass through unchanged, with its hint.
+The [updater](../../../self-hosting/updater.md), `POST /v1/instance/updates/start` and `GET /v1/instance/updates/notes`. The updater's own codes pass through unchanged, with its hint.
 
 | Status | Code | When it happens · what to do |
 |---|---|---|
@@ -243,7 +243,7 @@ A finished job carries its own code in `updater.job.error`: `installer_failed` (
 |---|---|---|
 | 422 | `invalid_email_settings` | A setting is invalid (project settings or `PATCH /v1/instance/email`); `details.field` names it and `hint` lists the accepted values. |
 | 422 | `email_transport_invalid` | `PATCH /v1/instance/email`, `/v1/organizations/:oid/email` or `/v1/projects/:pid/email` with `verify: true`: the SMTP server or the provider refused the setting, and nothing was saved. |
-| 409 | `organization_email_locked` | `PATCH /v1/organizations/:oid/email` (MCP `update_settings`, scope `organization`, section `email`) while an instance admin turned organization transports off (Server admin › Email; `PATCH /v1/instance/email` with `{ "organizations": false }`). |
+| 409 | `organization_email_locked` | `PATCH /v1/organizations/:oid/email` while an instance admin turned organization transports off (Server admin › Email; `PATCH /v1/instance/email` with `{ "organizations": false }`). |
 | 422 | `email_host_blocked` | An organization's SMTP host is a private, loopback or link-local address or `localhost` (`details.field: "smtp.host"`). |
 | – | `organization_suspended` | Email log, in an entry's `error`: the message belongs to a suspended organization, which sends no email. As an HTTP error: [Organizations](accounts.md#organization-error-codes). |
 | 422 | `invalid_email` | A recipient (test email, suppression, a message) is not an email address. |

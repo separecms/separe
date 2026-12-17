@@ -206,7 +206,7 @@ test('a plugin persona shows only where the plugin is on', () => {
   }
 })
 
-test('the agent path: get_project_context lists the personas and the default; update_settings ai.personas with dryRun', async () => {
+test('the agent path: get_project_context lists the personas and the default; changing them is Studio only, a dry run too', async () => {
   const tok = await h.token(['content:read', 'content:write', 'admin'])
   const mcp = async (name: string, args: Record<string, unknown>) => {
     const r = await call('POST', '/mcp?toolsets=all', { body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, token: tok })
@@ -215,7 +215,14 @@ test('the agent path: get_project_context lists the personas and the default; up
   const ctx = await mcp('get_project_context', {})
   assert.equal(ctx.personas.default, 'separe')
   assert.ok(ctx.personas.list.some((p: any) => p.id === 'technical'))
-  const dry = await mcp('update_settings', { section: 'ai.personas', value: { enabled: { detailed: false } }, dryRun: true })
-  assert.equal(dry.dryRun, true)
+  // TES-856: personas are Studio only; the refusal names the Studio screen.
+  for (const dryRun of [true, false]) {
+    const refused = await mcp('update_settings', { section: 'ai.personas', value: { enabled: { detailed: false } }, dryRun })
+    assert.equal(refused.error?.code, 'studio_only', JSON.stringify(refused))
+    assert.match(refused.error.details.url, /\/settings\/ai\/personas$/)
+  }
   assert.equal(personasAt(app, { projectId: pid }).personas.find((p) => p.id === 'detailed')?.enabled, true)
+  const person = await setPersonas({ enabled: { detailed: false }, dryRun: true })
+  assert.equal(person.status, 200, `a person previews it: ${person.text}`)
+  assert.equal(person.json.dryRun, true)
 })

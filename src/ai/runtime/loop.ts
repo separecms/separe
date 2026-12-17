@@ -20,6 +20,8 @@ import { trackReads } from '../../lib/read-tracker.ts'
 import { prefixVersionOf } from './cache.ts'
 import { callEffects } from './classify.ts' // feat/comment-attachments: an attachment by URL is egress
 import { callAnnotations, callFacts, callRefusal, supportsDryRun } from '../../mcp/server.ts'
+import { toolBoundary } from '../../auth/agent-boundaries.ts' // TES-856
+import type { App } from '../../server/context.ts'
 import { isObj } from '../../lib/json.ts'
 import { stepInput, stepOutput, stepTarget } from './step-detail.ts'
 
@@ -55,6 +57,8 @@ export interface ModelCallRecord { started: number; messages: ChatMessage[]; res
   prefixVersion?: string }
 
 export interface LoopInput<E> {
+  /** TES-856: the server (the agent boundaries name the Studio screen of a call they refuse). */
+  app?: App
   /** The project context the tools run in; null for the instance-scope assistant (TES-781), whose tools take none. */
   ctx: Ctx | null
   runs: RunStore
@@ -222,7 +226,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
         if (++toolCalls > i.limits.maxToolCalls) out = { content: '{"error":"tool_limit","message":"Too many tool calls in this turn; answer with what you have"}', summary: 'Skipped: tool call limit', isError: true, chars: 0 }
         else if (tc.invalidArguments !== undefined) out = { content: '{"error":"invalid_arguments","message":"The arguments were not valid JSON"}', summary: 'Invalid arguments', isError: true, chars: 0 }
         else if (!tool) out = fail('unknown_tool', `Unknown tool ${tc.name}`, `unknown_tool: Unknown tool ${tc.name}`)
-        else if ((refused = callRefusal(tool, tc.arguments))) out = refusedOut(tc.name, refused) // TES-711: before any hold
+        else if ((refused = callRefusal(tool, tc.arguments, i.app, i.ctx?.project.id))) out = refusedOut(tc.name, refused) // TES-711: before any hold
         else {
           // Decided in code, never by the model: the floor holds at every autonomy level. The facts are the call's
           // (2026-11-24: a call-dependent tool such as list_comment_notifications reads unless it marks something read).
@@ -233,7 +237,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
           // A tool that reaches outside Separe (egress, or annotated open-world: it fetches an address or calls an outside
           // service), from its marks and this call's arguments: the one rule of src/ai/runtime/taint.ts.
           const egress = sendsOut(tool, effects)
-          const d = decideCall(i.autonomy, { name: tool.name, group: facts.group, annotations: callAnnotations(tool, facts), also: facts.also, egress, exposes: effects.exposes, destroys: effects.destroys, untrustedOutput: tool.untrustedOutput, proposes: tool.proposes, publishes: publishes(facts), launches: effects.launches }, { tainted }, i.requireApproval)
+          const d = decideCall(i.autonomy, { approval: toolBoundary(tool.name, args, i.app).tier === 'approval', name: tool.name, group: facts.group, annotations: callAnnotations(tool, facts), also: facts.also, egress, exposes: effects.exposes, destroys: effects.destroys, untrustedOutput: tool.untrustedOutput, proposes: tool.proposes, publishes: publishes(facts), launches: effects.launches }, { tainted }, i.requireApproval)
           // With a person present (the assistant): every call that can send data out or fetch an address waits for the
           // click, read or not, tainted or not (untrusted text of an earlier turn stays in the history). A dry run runs
           // without the click only for a tool whose dry run is known to change nothing (i.dryRunSafe: content and schema
