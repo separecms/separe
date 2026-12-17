@@ -5,8 +5,8 @@
 // chat module, TES-833) a space the project's chat app posts to. The delivery log says
 // what went out. Agents use the notification tools (list_notification_rules, upsert_notification_rule with dryRun as the
 // preview, …) on the same routes.
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BellRing, Loader2, Mail, MessageSquareText, MessagesSquare, MoreHorizontal, Pencil, Play, Plus, Power, RefreshCw, Search, Send, Smartphone, Trash2, Webhook, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -103,12 +103,21 @@ export interface NotificationsSettingsProps {
 /**
  * The page of a level: its header (TES-847: the title, the description with the other levels, and the open tab's New
  * rule or New channel, as on the other module settings pages), then the tabs Rules, Channels and Delivery log.
+ * `?tab=channels&channel=<id>` opens a channel (TES-833: the links of a chat connection that channels still use).
  */
 export function NotificationsSettings({ base, level, description, related = [] }: NotificationsSettingsProps) {
-  const [tab, setTab] = useState<'rules' | 'channels' | 'log'>('rules')
+  const [search, setSearch] = useSearchParams()
+  const linked = search.get('channel')
+  const [tab, setTab] = useState<'rules' | 'channels' | 'log'>(() => (search.get('tab') === 'channels' || linked ? 'channels' : search.get('tab') === 'log' ? 'log' : 'rules'))
   const [ruleEditing, setRuleEditing] = useState<Rule | 'new' | null>(null)
   const [channelEditing, setChannelEditing] = useState<Channel | 'new' | null>(null)
   const channels = useQuery({ queryKey: ['notifications', base, 'channels'], queryFn: () => api<{ canManage: boolean; channels: Channel[] }>(`${base}/notification-channels`) })
+  useEffect(() => {
+    if (!linked || !channels.data) return
+    const hit = channels.data.channels.find((c) => c.id === linked)
+    if (hit && channels.data.canManage) setChannelEditing(hit)
+    setSearch((s) => { s.delete('channel'); s.delete('tab'); return s }, { replace: true })
+  }, [linked, channels.data, setSearch])
   const rules = useQuery({ queryKey: ['notifications', base, 'rules'], queryFn: () => api<{ canManage: boolean; rules: Rule[] }>(`${base}/notification-rules`) })
   const canManage = channels.data?.canManage ?? rules.data?.canManage ?? false
   const failing = (channels.data?.channels ?? []).filter((c) => c.state === 'paused' || c.state === 'failing')

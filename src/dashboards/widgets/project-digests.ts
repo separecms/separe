@@ -77,18 +77,23 @@ export const PROJECT_DIGESTS: Record<string, ProjectDigest> = {
       link: { label: 'Open Analytics', url: studioLink(ctx, 'analytics') },
     }
   },
+  // TES-819: a reader of the log (activity:read) gets every event; a reader of the content only the content changes
+  // they may read (view=content: their datasets, types and documents, names instead of emails), linked to the documents.
   activity: async (ctx, s, p) => {
     const limit = limitOf(s, 10)
-    const actions = Array.isArray(s.action) ? (s.action as string[]).join(',') : undefined
-    const r = await ctx.call<{ items?: Record<string, any>[]; total?: number }>({ method: 'GET', path: `/v1/projects/${enc(ctx.project!.id)}/activity`,
-      query: { from: p.from, to: p.to, page: 1, pageSize: limit, sort: 'time', order: 'desc', ...(actions ? { action: actions } : {}) } })
-    const items = r.items ?? []
+    const actions = Array.isArray(s.action) && s.action.length ? (s.action as string[]).join(',') : undefined
+    const full = ctx.access.can('activity:read')
+    const r = await ctx.call<{ events?: Record<string, any>[]; total?: number }>({ method: 'GET', path: `/v1/projects/${enc(ctx.project!.id)}/activity`,
+      query: { from: p.from, to: p.to, page: 1, pageSize: limit, sort: 'time', order: 'desc', ...(actions ? { action: actions } : {}), ...(full ? {} : { view: 'content' }) } })
+    const items = r.events ?? []
     if (!items.length) return nothing()
+    const urlOf = (e: Record<string, any>) => (full ? studioLink(ctx, `activity/${enc(e.id)}`)
+      : e.target?.type === 'document' && e.target.id && e.docType ? studioLink(ctx, docPath(String(e.docType), String(e.target.id))) : undefined)
     return {
       empty: false,
-      blocks: [{ kind: 'list', items: items.map((e) => ({ label: [e.actor?.label, e.docType].filter(Boolean).join(' · ') || undefined, text: String(e.summary || e.action), url: studioLink(ctx, `activity/${enc(e.id)}`) })),
+      blocks: [{ kind: 'list', items: items.map((e) => ({ label: [e.actor?.label, e.docType].filter(Boolean).join(' · ') || undefined, text: String(e.summary || e.action), url: urlOf(e) })),
         more: Math.max(0, (r.total ?? items.length) - items.length) }],
-      link: { label: 'Open Activity', url: studioLink(ctx, 'activity') },
+      ...(full ? { link: { label: 'Open Activity', url: studioLink(ctx, 'activity') } } : {}),
     }
   },
   health: async (ctx, s, _p, data) => {

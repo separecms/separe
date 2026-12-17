@@ -13,7 +13,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { App } from '../server/context.ts'
 import type { AgentPolicy, ApiToken, Permission, User } from '../store/types.ts'
 import type { Principal } from '../auth/permissions.ts'
-import { normalizePolicy, isEmptyPolicy } from '../mcp/policy.ts'
+import { normalizePolicy, isEmptyPolicy, POLICY_PRESETS } from '../mcp/policy.ts'
 import { AGENT_DEFAULT_PERMISSIONS, expand, intersectScope, tokenRolePermissions, typesFromJson, TOKEN_TYPES } from '../auth/permissions.ts'
 import { newId, randomSecret, sha256, nowIso } from '../lib/ids.ts'
 import { fetchUrl } from '../media/media.ts'
@@ -36,8 +36,9 @@ type Row = Record<string, any>
  */
 const OAUTH_SCOPES: Permission[] = ['content:read', 'content:write', 'content:publish', 'assets:write', 'schema:write', 'admin']
 /** WS-O: the policy an admin-scoped OAuth grant gets when the person ticks "Ask me before admin changes" on the consent screen
- * (opt-in, like Sanity and Notion: by default an agent does what the person's role allows). */
-const OAUTH_ADMIN_POLICY: AgentPolicy = { requireApproval: ['writes:admin.members', 'writes:admin.tokens', 'writes:instance', 'writes:organizations'] } // 0.18: organization changes too; TES-694: changes only, reads run
+ * (opt-in, like Sanity and Notion: by default an agent does what the person's role allows). TES-856: the "Ask before admin
+ * changes" preset itself (project, organization and server changes; reads run). */
+const OAUTH_ADMIN_POLICY: AgentPolicy = { requireApproval: [...POLICY_PRESETS.admin.policy.requireApproval] }
 const ACCESS_TTL_S = 3600
 const REFRESH_TTL_S = 30 * 86400
 const CODE_TTL_S = 60
@@ -470,7 +471,7 @@ export class OAuthServer {
     return this.#issueCode(this.#request(p.requestId), p.userId, p.grant)
   }
 
-  /** WS-O: admin-scoped grants hold member/token/instance/organization tools for approval only when the person asked for it. */
+  /** WS-O: admin-scoped grants hold admin, organization and instance changes for approval only when the person asked for it. */
   #consentPolicy(perms: Permission[], requireApproval: boolean | undefined): AgentPolicy | null {
     return perms.includes('admin') && requireApproval === true ? OAUTH_ADMIN_POLICY : null
   }

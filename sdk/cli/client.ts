@@ -71,6 +71,7 @@ export async function runClient(argv: string[]): Promise<number> {
     case 'whoami': return (await import('./login.ts')).loginCli(cmd, rest) // TES-344
     case 'documents': return (await import('./documents.ts')).documentsCli(rest)
     case 'cors': return (await import('./cors.ts')).corsCli(rest)
+    case 'digest': return (await import('./digest.ts')).digestCli(rest) // TES-819
     case 'media': return (await import('./media.ts')).mediaCli(rest) // TES-705
     case 'doctor': return (await import('./doctor-remote.ts')).remoteDoctorCli(rest)
     case 'api': return (await import('./api.ts')).apiCli(rest) // TES-517

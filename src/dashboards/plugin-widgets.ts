@@ -3,6 +3,8 @@
 // shows only where the plugin is on (and its own `visible` says so), and its `data(ctx, settings)` is what agents read
 // with get_widget_data. The Studio draws it with the plugin's `studio.dashboardWidgets` entry of the same name.
 // TES-725: a widget declares its width in grid columns (`width`, 3 to 12); `size: 'half' | 'full'` is read as 6 or 12.
+// TES-819: `digest(ctx, settings, period)` makes it a digest section too: what happened in the period, as blocks
+// (src/digest/blocks.ts), checked and bounded by the server like the built-in sections.
 // docs/reference/plugin-api/context.md#dashboard-widgets
 import { isObj } from '../lib/json.ts'
 import { DASHBOARD_SCOPES, GRID_COLUMNS, MIN_WIDTH, SIZE_WIDTHS, WIDGET_CATEGORIES, type DashboardScope, type JsonSchema, type WidgetAccess, type WidgetCategory } from './types.ts'
@@ -22,12 +24,14 @@ export interface PluginWidget {
   settings?: JsonSchema
   visible?: (access: WidgetAccess, info: Record<string, unknown>) => unknown
   data?: (ctx: any, settings: Record<string, unknown>) => unknown
+  /** TES-819: the widget as a digest section ({ empty, blocks, note?, link? }) for the period { from, to, ms }. */
+  digest?: (ctx: any, settings: Record<string, unknown>, period: { from: string; to: string; ms: number }) => unknown
 }
 
 /** Check `dashboardWidgets` of a definition: `{ widgets }`, or `{ error }` for the load error. */
 export function normalizePluginWidgets(v: unknown): { widgets: PluginWidget[] } | { error: string } {
   if (v === undefined) return { widgets: [] }
-  if (!Array.isArray(v)) return { error: 'dashboardWidgets must be a list of widgets [{ name, scope, title, description, category, width?, settings?, visible?, data? }]' }
+  if (!Array.isArray(v)) return { error: 'dashboardWidgets must be a list of widgets [{ name, scope, title, description, category, width?, settings?, visible?, data?, digest? }]' }
   if (v.length > MAX_WIDGETS) return { error: `at most ${MAX_WIDGETS} dashboard widgets` }
   const out: PluginWidget[] = []
   const seen = new Set<string>()
@@ -48,11 +52,12 @@ export function normalizePluginWidgets(v: unknown): { widgets: PluginWidget[] } 
     if (w.settings !== undefined && (!isObj(w.settings) || w.settings.type !== 'object' || (w.settings.properties !== undefined && !isObj(w.settings.properties)))) {
       return { error: `${at}.settings must be a JSON schema of type object, e.g. { type: 'object', properties: { period: { type: 'string', enum: ['7d', '30d'], default: '7d' } } }` }
     }
-    for (const k of ['visible', 'data'] as const) if (w[k] !== undefined && typeof w[k] !== 'function') return { error: `${at}.${k} must be a function` }
+    for (const k of ['visible', 'data', 'digest'] as const) if (w[k] !== undefined && typeof w[k] !== 'function') return { error: `${at}.${k} must be a function` }
     out.push({
       name: w.name, scope: w.scope as DashboardScope, title: (w.title as string).trim(), description: (w.description as string).trim(), category: w.category as WidgetCategory,
       width: (w.width as number | undefined) ?? SIZE_WIDTHS[(w.size as keyof typeof SIZE_WIDTHS | undefined) ?? 'half'], ...(w.settings ? { settings: w.settings as JsonSchema } : {}),
       ...(w.visible ? { visible: w.visible as PluginWidget['visible'] } : {}), ...(w.data ? { data: w.data as PluginWidget['data'] } : {}),
+      ...(w.digest ? { digest: w.digest as PluginWidget['digest'] } : {}),
     })
   }
   return { widgets: out }

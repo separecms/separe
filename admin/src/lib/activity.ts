@@ -194,10 +194,10 @@ function fallbackSummary(action: string, target: ActivityTarget | null, docs: nu
 }
 
 // ------------------------------------------------------------------------------------------------ labels
-export const VIA_LABEL: Record<string, string> = { studio: 'Studio', mcp: 'MCP', api: 'API', cli: 'CLI', automation: 'Automation', plugin: 'Plugin', webhook: 'Webhook', system: 'System' }
+export const VIA_LABEL: Record<string, string> = { studio: 'Studio', mcp: 'MCP', api: 'API', cli: 'CLI', automation: 'Automation', plugin: 'Plugin', webhook: 'Webhook', chat: 'Chat', system: 'System' }
 export const VIA_HINT: Record<string, string> = {
   studio: 'A person in the Studio', mcp: 'An AI agent over MCP', api: 'An API token (SDK, scripts, your website)', cli: 'The separe CLI',
-  automation: 'An automation run', plugin: 'A plugin inside the server', webhook: 'An incoming webhook', system: 'The server itself (scheduled jobs, retention)',
+  automation: 'An automation run', plugin: 'A plugin inside the server', webhook: 'An incoming webhook', chat: 'A person in a team chat (a decision from a card)', system: 'The server itself (scheduled jobs, retention)',
 }
 export const ACTOR_KIND_LABEL: Record<string, string> = {
   user: 'People', agent: 'Agents', token: 'API tokens', system: 'System', anonymous: 'Anonymous',
@@ -223,7 +223,7 @@ export const ACT_DIMS: ActDimDef[] = [
   { id: 'actorKind', label: 'Actor kind', hint: 'People, agents, the kinds of tokens, automations, plugins, admins acting as a user, the system', values: opts(ACTOR_KIND_LABEL) },
   { id: 'action', label: 'Action', hint: 'An action, or a prefix ending in *: document.*, member.*', mono: true, prefix: true },
   { id: 'category', label: 'Area', hint: 'Content, media, schema, access, settings, plugins, automations, data, security, agents', values: opts(CATEGORY_LABEL) },
-  { id: 'via', label: 'Channel', hint: 'Studio, MCP, API, CLI, automation, plugin, webhook or system', values: opts(VIA_LABEL) },
+  { id: 'via', label: 'Channel', hint: 'Studio, MCP, API, CLI, automation, plugin, webhook, chat or system', values: opts(VIA_LABEL) },
   { id: 'client', label: 'Client', hint: 'The MCP client or the tool (Claude Code, Cursor, separe-cli)', mono: true },
   { id: 'outcome', label: 'Outcome', hint: 'Success, denied (permissions) or failed', values: opts(OUTCOME_LABEL) },
   { id: 'dataset', label: 'Dataset', hint: 'The dataset the event touched', mono: true },

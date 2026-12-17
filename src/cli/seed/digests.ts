@@ -4,7 +4,8 @@
 //     goes to the notification channel "Editorial team inbox" (src/cli/seed/notifications.ts), rendered as a viewer
 //     (no private types, no submissions), so the history has a channel's delivery too (TES-819). Its AI summary is off;
 //   - "Daily agent report": on working days at 07:00, for members who subscribe (admins and developers may): the AI
-//     agents' runs, AI activity and project health; demo@example.com subscribes.
+//     runs that failed or wait for a person, the agents' goals that found work, the AI spend, AI activity and project
+//     health; demo@example.com subscribes.
 // Nothing leaves the server: the demo's people have example.com addresses, which the email pipeline never hands to a
 // provider (reserved addresses, src/email/service.ts), and the seed's email is quiet as well.
 import type { App } from '../../server/context.ts'
@@ -43,9 +44,11 @@ export async function seedDigests(app: App, o: { projectId: string; owner: User 
     ...(inbox ? { targets: [{ channel: inbox.id }], audienceRole: 'viewer' } : {}),
   }, caller, false)
   await svc.upsert(owner, null, {
-    name: DEMO_DIGESTS.agents, description: 'The AI agents\' runs, AI activity and project health, every working day',
+    name: DEMO_DIGESTS.agents, description: 'AI runs, the agents\' goals, AI spend and activity, and project health, every working day',
     sections: [
-      { source: 'agent-activity' },
+      { source: 'ai-runs', title: 'AI runs' },
+      { source: 'ai-goals', title: 'Goals that found work' },
+      { source: 'ai-spend' },
       { source: 'activity', title: 'AI activity', settings: { action: ['ai.*'], limit: 8 } },
       { source: 'health' },
     ],

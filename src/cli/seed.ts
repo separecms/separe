@@ -59,6 +59,7 @@ import { seedNotifications } from './seed/notifications.ts' // TES-842
 import { seedDigests } from './seed/digests.ts' // TES-819
 import { seedKnowledge } from './seed/knowledge.ts' // TES-763
 import { seedChat } from './seed/chat.ts' // TES-833
+import { POLICY_PRESETS } from '../mcp/policy.ts' // TES-856: the demo's Ops assistant asks before admin changes
 import { seedAiHistory } from './seed/ai-history.ts' // TES-828: the AI area's history (calls, runs, a conversation; the Researcher on)
 import { seedHandbook } from './seed/handbook.ts' // 0.54 (TES-443): the Notion-style editorial handbook
 import { seedDemoViews } from './seed/views.ts' // C14, TES-522: the posts' table, gallery and list views
@@ -1294,7 +1295,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (demoOrg && showcase && !ownOrg) {
     const svc = agents(app).credentials
     const ops = svc.createPersonal({ userId: owner.id, label: 'Ops assistant', permissions: ['content:read', 'admin'], scope: 'organizations', organizations: [{ organizationId: demoOrg.id, projects: null }],
-      policy: { requireApproval: ['writes:admin.members', 'writes:admin.tokens', 'writes:instance', 'writes:organizations'] } }).token
+      policy: { requireApproval: [...POLICY_PRESETS.admin.policy.requireApproval] } }).token
     const args = { name: 'Spring campaign', organizationId: demoOrg.id }
     svc.createApproval({ projectId: null, scope: 'organization', organizationId: demoOrg.id, credential: { kind: 'personal', id: ops.id, label: `Claude Code · ${ops.label}` }, userId: owner.id,
       tool: 'create_project', args, summary: `Create project: ${JSON.stringify(args)}` })

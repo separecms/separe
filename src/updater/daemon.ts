@@ -204,8 +204,9 @@ export class Updater {
   resume() {
     const j = this.#job
     if (!j || j.finishedAt) return
+    const since = j.log.at(-1)?.at ?? null // the step's lines after this one are new; the earlier ones are in the log
     this.#step(`The updater restarted during the job (phase ${j.phase}); carrying on`, 'warn')
-    this.#start(() => this.#run(j, j.phase))
+    this.#start(() => this.#run(j, j.phase, since))
   }
 
   // ---------------------------------------------------------------------------------------------- the job
@@ -229,14 +230,10 @@ export class Updater {
     this.#write('history.json', this.#stored)
   }
 
-  async #exec(j: UpdateJob, step: string, args: string[], resume: boolean): Promise<RunResult | null> {
+  async #exec(j: UpdateJob, step: string, args: string[], resume: boolean, since: string | null = null): Promise<RunResult | null> {
     const name = `${j.id}-${step}`
     const onLine = (l: string) => this.#step(l)
-    if (resume) {
-      const r = await this.o.runner.resume(name, onLine)
-      if (r) return r
-      return null
-    }
+    if (resume) return this.o.runner.resume(name, onLine, since)
     return this.o.runner.run(name, args, onLine)
   }
 
@@ -258,7 +255,7 @@ export class Updater {
     }
   }
 
-  async #run(j: UpdateJob, from: UpdatePhase = 'checking'): Promise<void> {
+  async #run(j: UpdateJob, from: UpdatePhase = 'checking', since: string | null = null): Promise<void> {
     const v = j.version
     if (from === 'verifying') { this.#finish('unchanged', 'The updater restarted before the update began; nothing was changed', 'Start the update again'); return }
     let before: string[] | null = null
@@ -276,7 +273,7 @@ export class Updater {
       if (from === 'checking') this.#step(`Running the installer: separe-server upgrade --version v${v}`)
       const sha = j.release?.installer.sha256
       const args = ['upgrade', '--version', `v${v}`, '--yes', '--json', ...(sha ? ['--installer-sha256', sha] : [])]
-      const r = await this.#exec(j, 'upgrade', args, from === 'updating')
+      const r = await this.#exec(j, 'upgrade', args, from === 'updating', since)
       if (r) {
         const result = lastJson(r.stdout)
         if (typeof result?.backup === 'string' && result.backup) j.backup = result.backup
@@ -307,14 +304,14 @@ export class Updater {
       this.#finish('updated', `Updated from ${j.from ?? '?'} to ${v}${after ? '' : ' (doctor gave no report; /healthz answers)'}`)
       return
     }
-    return this.#rollback(j, 'carrying on the rollback after a restart', true)
+    return this.#rollback(j, 'carrying on the rollback after a restart', true, since)
   }
 
-  async #rollback(j: UpdateJob, reason: string, resume = false): Promise<void> {
+  async #rollback(j: UpdateJob, reason: string, resume = false, since: string | null = null): Promise<void> {
     this.#phase('rolling_back')
     if (!resume) this.#step(`Rolling back: ${reason}`, 'warn')
     const args = ['upgrade', '--rollback', '--yes', '--json']
-    let r = await this.#exec(j, 'rollback', args, resume)
+    let r = await this.#exec(j, 'rollback', args, resume, since)
     // A restart before the rollback's helper started: start it now, unless the previous version already answers.
     if (!r && resume && (await this.current()) !== j.from) r = await this.#exec(j, 'rollback', args, false)
     const now = await this.current()

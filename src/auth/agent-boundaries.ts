@@ -187,7 +187,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${I}/backups/**`, A],
   [W, `${I}/embed/settings`, studio('social-embeds')],
   // the other instance settings
-  ...each(A, I, 'activity/**', 'client-details', 'database/**', 'file-moves/**', 'geocode', 'logging', 'search-engines', 'setup', 'site-address/**'),
+  ...each(A, I, 'activity/**', 'client-details', 'database/**', 'digests/**', 'file-moves/**', 'geocode', 'logging', 'search-engines', 'setup', 'site-address/**'),
   // ---- organizations
   [W, '/v1/organizations', A], // create_organization
   ['PATCH', O, ({ body }) => organizationBoundary(body)],

@@ -28,7 +28,7 @@ registerToolProvider(({ app, project, access }): Tool[] => [
   {
     name: 'create_snapshot', toolset: 'admin', group: 'ops.backups', title: 'Create snapshot', perm: 'admin',
     annotations: { title: 'Create snapshot', ...ANN.write },
-    description: 'Create a point-in-time snapshot (backup) of the project or some datasets: every document incl. drafts, schema, settings, asset files and the documents\' comments. Use before risky bulk edits; restore with restore_snapshot.',
+    description: 'Create a point-in-time snapshot (backup) of the project or some datasets: every document incl. drafts, schema, settings, asset files and the documents\' comments. Use before risky bulk edits; a person restores it in the Studio (Settings › Data › Backups; restoring is Studio only).',
     inputSchema: obj({ label: { type: 'string', description: 'Short note, e.g. "before bulk retagging"' }, datasets: { type: 'array', items: { type: 'string' }, description: 'Default: all datasets' }, target: { type: 'string', description: 'Backup target name (default "local")' } }),
     run: async (a) => {
       const s = await dataops(app).snapshots.create(project.id, { label: a.label, datasets: a.datasets, target: a.target, kind: 'manual', actor: access.principal.kind === 'user' ? access.principal.user.email : access.principal.kind === 'token' ? `token:${access.principal.token.label}` : access.principal.kind, by: freezeBy(access), activity: false })

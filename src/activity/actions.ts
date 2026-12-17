@@ -544,6 +544,8 @@ const SUMMARIES = {
     sent: (d, l) => `${d.kind === 'manual' ? 'Sent' : 'Ran'} the digest ${quote(named(d, l, 'name'))}: ${count(d.sent, 'email')} sent${num(d.skipped) ? `, ${d.skipped} skipped` : ''}${num(d.failed) ? `, ${d.failed} failed` : ''}`,
     subscribed: (d, l) => `Subscribed to the digest ${quote(named(d, l, 'name'))}`,
     unsubscribed: (d, l) => `Unsubscribed from the digest ${quote(named(d, l, 'name'))}`,
+    paused: (d) => `Paused every digest of ${d.level === 'instance' ? 'the server' : `this ${d.level === 'organization' ? 'organization' : 'project'}`}${str(d.until) ? ` until ${String(d.until).slice(0, 16).replace('T', ' ')} UTC` : ''}`,
+    resumed: (d) => `Resumed the digests of ${d.level === 'instance' ? 'the server' : `this ${d.level === 'organization' ? 'organization' : 'project'}`}`,
   }),
 
   // TES-833: the chat module: connected chat apps and people's chat accounts

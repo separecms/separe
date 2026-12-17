@@ -14,7 +14,7 @@ interface RequestInfo {
   /** 2026-12-01: the client's country from a trusted proxy's geo header (geoCountry), for the details of account emails. */
   country?: () => string | null
 }
-export interface RequestMeta { requestId: string | null; via: 'studio' | 'mcp' | 'api' | 'cli' | 'plugin' | 'webhook' | 'system'; client: string | null }
+export interface RequestMeta { requestId: string | null; via: 'studio' | 'mcp' | 'api' | 'cli' | 'plugin' | 'webhook' | 'chat' | 'system'; client: string | null }
 export const requestContext = new AsyncLocalStorage<RequestInfo>()
 export const currentRequest = (): RequestInfo => requestContext.getStore() ?? { ip: null, userAgent: null }
 

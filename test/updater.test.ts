@@ -9,12 +9,12 @@ import { mkdtempSync, rmSync, mkdirSync, statSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
-import { request } from 'node:http'
+import { request, createServer } from 'node:http'
 import { Updater } from '../src/updater/daemon.ts'
 import { verifyRelease, provenanceStatement, OFFICIAL } from '../src/updater/channel.ts'
 import { parseUpdateRequest, stableVersion, UpdaterError, type ReleaseCheck } from '../src/updater/protocol.ts'
 import type { Runner, RunResult } from '../src/updater/runner.ts'
-import { demux, helperName } from '../src/updater/runner.ts'
+import { demux, dockerRunner, helperName, logsSince } from '../src/updater/runner.ts'
 import { updaterStatus, updaterUpdate } from '../src/updater/client.ts'
 import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
@@ -142,18 +142,90 @@ describe('the protocol', () => {
     assert.equal(out.join(''), '{"ok":true}')
     assert.equal(err.join(''), 'progress\n')
     assert.equal(helperName('upd_1/../x y'), 'separe-update-upd_1-..-x-y')
+    // A resumed step follows the helper's log after the job's last line (Docker's seconds.nanoseconds), not from the start.
+    assert.equal(logsSince('2026-12-17T19:07:21.500Z'), `&since=${Date.parse('2026-12-17T19:07:21Z') / 1000}.500000000`)
+    assert.equal(logsSince('2026-12-17T19:07:21.007Z'), `&since=${Date.parse('2026-12-17T19:07:21Z') / 1000}.007000000`)
+    assert.equal(logsSince(null), '')
+    assert.equal(logsSince('not a date'), '')
+  })
+})
+
+describe('the Docker runner (a fake Docker Engine on a socket)', () => {
+  const frame = (kind: number, text: string) => { const b = Buffer.from(text); const h = Buffer.alloc(8); h[0] = kind; h.writeUInt32BE(b.length, 4); return Buffer.concat([h, b]) }
+  /** Docker's API for one helper `h1`: the updater's own container runs `own.Image`, which may be gone. */
+  async function engine(own: { Image: string; Config: { Image: string } }, images: string[]) {
+    const seen: { created: string[]; logs: string[]; cmd: string[] | null } = { created: [], logs: [], cmd: null }
+    const socket = sockFor('docker')
+    const server = createServer((req, res) => {
+      const chunks: Buffer[] = []
+      req.on('data', (b) => chunks.push(b))
+      req.on('end', () => {
+        const url = new URL(req.url ?? '/', 'http://docker')
+        const json = (status: number, body?: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(body === undefined ? '' : JSON.stringify(body)) }
+        if (req.method === 'DELETE') return json(204)
+        if (req.method === 'POST' && url.pathname === '/containers/create') {
+          const body = JSON.parse(Buffer.concat(chunks).toString())
+          seen.created.push(body.Image); seen.cmd = body.Cmd
+          return images.includes(body.Image) ? json(201, { Id: 'h1' }) : json(404, { message: `No such image: ${body.Image}` })
+        }
+        if (req.method === 'POST' && url.pathname === '/containers/h1/start') return json(204)
+        if (req.method === 'POST' && url.pathname === '/containers/h1/wait') return json(200, { StatusCode: 0 })
+        if (req.method === 'GET' && url.pathname === '/containers/h1/logs') {
+          seen.logs.push(url.search)
+          res.writeHead(200); res.end(Buffer.concat([frame(2, '[6/7] Starting Separe\n'), frame(1, '{"ok":true,"backup":"/b"}\n')])); return
+        }
+        if (req.method === 'GET' && url.pathname.startsWith('/containers/separe-update-')) return json(200, { Id: 'h1' })
+        if (req.method === 'GET' && url.pathname.startsWith('/containers/')) return json(200, own)
+        json(404, { message: 'not found' })
+      })
+    })
+    await new Promise<void>((r) => server.listen(socket, () => r()))
+    return { socket, seen, close: () => new Promise<void>((r) => server.close(() => r())) }
+  }
+
+  test('a helper runs the host command from the updater\'s image; when its ID is gone (a rebuild of the same release), from its name', async () => {
+    const d = await engine({ Image: 'sha256:gone', Config: { Image: 'separe:local' } }, ['separe:local'])
+    try {
+      const lines: string[] = []
+      const r = await dockerRunner({ socket: d.socket }).run('upd_1-doctor-after', ['doctor', '--json', '--offline'], (l) => lines.push(l))
+      assert.deepEqual(r, { code: 0, stdout: '{"ok":true,"backup":"/b"}\n' })
+      assert.deepEqual(d.seen.created, ['sha256:gone', 'separe:local'])
+      assert.deepEqual(d.seen.cmd, ['/usr/local/bin/separe-server', 'doctor', '--json', '--offline'])
+      assert.deepEqual(lines, ['[6/7] Starting Separe'])
+      assert.equal(d.seen.logs[0].includes('since='), false) // a new step follows its whole log
+    } finally { await d.close() }
+    const ok = await engine({ Image: 'sha256:abc', Config: { Image: 'separe:local' } }, ['sha256:abc'])
+    try {
+      assert.equal((await dockerRunner({ socket: ok.socket }).run('upd_1-upgrade', ['upgrade'], () => undefined)).code, 0)
+      assert.deepEqual(ok.seen.created, ['sha256:abc']) // the ID first, when it is there
+    } finally { await ok.close() }
+    const none = await engine({ Image: 'sha256:gone', Config: { Image: 'sha256:gone' } }, [])
+    try {
+      const lines: string[] = []
+      assert.equal((await dockerRunner({ socket: none.socket }).run('upd_1-upgrade', ['upgrade'], (l) => lines.push(l))).code, 125)
+      assert.match(lines[0], /could not create the helper container: No such image/)
+    } finally { await none.close() }
+  })
+
+  test('a resumed step follows the helper from the job\'s last line on', async () => {
+    const d = await engine({ Image: 'sha256:abc', Config: { Image: 'separe:local' } }, ['sha256:abc'])
+    try {
+      const r = await dockerRunner({ socket: d.socket }).resume('upd_1-upgrade', () => undefined, '2026-12-17T19:07:21.500Z')
+      assert.equal(r?.code, 0)
+      assert.match(d.seen.logs[0], new RegExp(`since=${Date.parse('2026-12-17T19:07:21Z') / 1000}\\.500000000`))
+    } finally { await d.close() }
   })
 })
 
 // ------------------------------------------------------------------------------------------------ the daemon
 
 interface Script { [step: string]: (args: string[]) => RunResult | Promise<RunResult> }
-function fakeRunner(script: Script) {
+function fakeRunner(script: Script, resume?: Runner['resume']) {
   const calls: { name: string; args: string[] }[] = []
   const runner: Runner = {
     kind: 'docker',
     async run(name, args, onLine) { calls.push({ name, args }); onLine(`ran ${args.join(' ')}`); const step = name.replace(/^upd_[0-9a-f]+-/, ''); return (script[step] ?? (() => ({ code: 0, stdout: '' })))(args) },
-    async resume() { return null },
+    resume: resume ?? (async () => null),
   }
   return { runner, calls }
 }
@@ -161,14 +233,14 @@ const doctorReport = (fail: string[] = []) => ({ code: fail.length ? 1 : 0, stdo
 const release = (version: string): ReleaseCheck => ({ version, tag: `v${version}`, npm: { integrity: INTEGRITY, provenance: true, repository: OFFICIAL.repository, workflow: OFFICIAL.workflow, ref: 'refs/heads/main' }, installer: { url: OFFICIAL.installer, sha256: sha256(INSTALLER), tag: `v${version}` }, checkedAt: new Date().toISOString() })
 
 /** A daemon with a fake server (its /healthz version is `server.version`) and a fake runner. */
-function daemon(script: Script, o: { verify?: (v: string, c: string | null) => Promise<ReleaseCheck>; stateDir?: string; now?: () => number } = {}) {
+function daemon(script: Script, o: { verify?: (v: string, c: string | null) => Promise<ReleaseCheck>; stateDir?: string; now?: () => number; resume?: Runner['resume'] } = {}) {
   const server = { version: '0.1.0' as string | null }
   const f = (async (input: string | URL | Request) => {
     const url = String(input instanceof Request ? input.url : input)
     if (url.endsWith('/healthz')) return server.version ? new Response(JSON.stringify({ ok: true, version: server.version })) : new Response('{}', { status: 503 })
     return new Response('', { status: 404 })
   }) as typeof fetch
-  const { runner, calls } = fakeRunner(script)
+  const { runner, calls } = fakeRunner(script, o.resume)
   const stateDir = o.stateDir ?? dirFor('state')
   const socket = sockFor('u')
   const lines: string[] = []
@@ -378,7 +450,12 @@ describe('the updater daemon', () => {
     await first.u.close()
     const saved = JSON.parse(readFileSync(join(state, 'job.json'), 'utf8'))
     assert.equal(saved.phase, 'updating')
-    const second = daemon({ 'doctor-after': () => doctorReport() }, { stateDir: state })
+    // The new updater follows the same helper (the installer) from the job's last line on: the lines the first one
+    // logged are not repeated, and the installer's result still counts.
+    const resumed: { name: string; since: string | null | undefined }[] = []
+    const second = daemon({ 'doctor-after': () => doctorReport() }, { stateDir: state, resume: async (name, onLine, since) => {
+      resumed.push({ name, since }); onLine('[6/7] Starting Separe'); return { code: 0, stdout: '{"ok":true,"backup":"/b"}' }
+    } })
     second.server.version = '0.2.0' // the installer finished meanwhile
     await second.u.listen()
     try {
@@ -386,6 +463,9 @@ describe('the updater daemon', () => {
       const j = second.u.status().job!
       assert.equal(j.outcome, 'updated')
       assert.ok(j.log.some((l) => /restarted during the job/.test(l.text)))
+      assert.deepEqual(resumed, [{ name: `${saved.id}-upgrade`, since: saved.log.at(-1).at }])
+      assert.equal(j.log.filter((l) => l.text.startsWith('ran upgrade')).length, 1) // the first updater's line, once
+      assert.equal(j.backup, '/b')
     } finally { await second.u.close() }
   })
 })
