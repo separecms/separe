@@ -1,4 +1,5 @@
 Summary:
+- Breaking: a token with its own permission list, or a custom role, starts an AI agent with a built-in role (editor, contributor and up) only when it also holds the new `content:private-fields`, because the agent reads private fields (`403 ai_agent_exceeds_starter`). Add the permission to such tokens and roles.
 - Private fields: one document type can hold public and private data. Mark a field, a tab or a fieldset `visibility: "private"`; only people and tokens with the new permission `content:private-fields` read and write it, and websites, viewers and anonymous readers never get it, on any path.
 
 ### Added
@@ -14,3 +15,6 @@ Summary:
 ### Security
 - Readers without `content:private-fields` never get a private value: documents, `GET /data/doc`, GROQ (projections, `*`, `...`, filters, `order()`, `->`, `select()`, `coalesce()`), every perspective (drafts, releases), search (private fields are never indexed), history and revision diffs, validation messages, the Trash, live events (the changed field names), exports by non-admins, form submission lists, `llms.txt` and the public `schema.json`, MCP `get_document`, `query` and `search_documents`. The query cache keeps the audiences apart.
 - Webhooks without `includePrivate` and plugins' `onPublish` hooks without `includePrivate` get documents without private fields. Preview links read without the permission, so the people a link is shared with never see private fields.
+
+### Upgrade notes
+- **Tokens with their own permission list and custom roles** (project and organization) do not hold `content:private-fields`; tokens and members with a built-in role get their role's answer. Such a token or role that starts AI agents (`start_ai_run`, Run in the Studio) now gets `403 ai_agent_exceeds_starter` for an agent whose role is contributor or above. Add `content:private-fields` to the token (**Settings › API › Tokens**) or the role (**Settings › Members › Roles**), or give the agent a custom role without it.

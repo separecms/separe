@@ -113,7 +113,7 @@ Separe turns the principal into a set of permission strings for the project, opt
 - **Roles:** owner, admin, developer, editor and contributor have it. Viewer does not.
 - **Tokens:** a token with a role gets its role's answer. A custom permission list has it only when it names it. A website's read token (`["content:read"]`) does not.
 - **Custom roles** (project and organization): tick **Private fields** in the role's permissions, or add `content:private-fields` to its list.
-- **Agents** get it through their role: the default agent role, contributor, has it. A personal agent token or OAuth connection never holds more than its user's role.
+- **Agents** get it through their role: the default agent role, contributor, has it. A personal agent token or OAuth connection never holds more than its user's role. Starting an [AI agent](../guides/ai-agents.md) whose role has it needs it too (`403 ai_agent_exceeds_starter`).
 - **Preview links** read with `content:read` alone: the people a link is shared with never see private fields.
 - It is dataset-scoped like the other content permissions.
 
