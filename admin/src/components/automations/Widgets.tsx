@@ -11,6 +11,7 @@ import { cronWords } from '@/lib/cron'
 import { documentTypes, fieldTitle, resolveFields } from '@/lib/schema'
 import { formTypes, statusesOf } from '@/lib/forms'
 import { sentenceCase } from '@/lib/labels'
+import { allZones, browserZone } from '@/lib/time'
 import { useProjectMembers } from '@/lib/queries'
 import { useReleases } from '@/lib/releases'
 import { actionsApi } from '@/lib/ai-actions'
@@ -378,11 +379,9 @@ export function StatusWidget({ id, value, onChange, ctx, schema, label }: Widget
   return <Combo id={id} value={typeof value === 'string' ? value : ''} options={options} onChange={onChange} placeholder="Choose a status" label={label} disabled={ctx.disabled} />
 }
 
-let zones: string[] | null = null
-const timeZones = () => (zones ??= (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? ['UTC', 'Europe/Bratislava', 'Europe/London', 'America/New_York'])
 export function TimezoneWidget({ id, value, onChange, ctx, label }: WidgetProps) {
-  const options = useMemo(() => timeZones().map((z) => ({ value: z, label: z.replace(/_/g, ' ') })), [])
-  return <Combo id={id} value={typeof value === 'string' ? value : ''} options={options} onChange={onChange} placeholder={`UTC (your time zone is ${Intl.DateTimeFormat().resolvedOptions().timeZone})`} label={label} disabled={ctx.disabled} clearLabel="UTC" />
+  const options = useMemo(() => allZones().map((z) => ({ value: z, label: z.replace(/_/g, ' ') })), [])
+  return <Combo id={id} value={typeof value === 'string' ? value : ''} options={options} onChange={onChange} placeholder={`UTC (your time zone is ${browserZone().replace(/_/g, ' ')})`} label={label} disabled={ctx.disabled} clearLabel="UTC" />
 }
 
 export function DatasetWidget({ id, value, onChange, ctx, label }: WidgetProps) {
@@ -525,7 +524,7 @@ export function ScheduleWidget({ id, value, onChange, ctx, label }: WidgetProps)
                 <SelectTrigger className="w-auto" aria-label="Minute"><SelectValue /></SelectTrigger>
                 <SelectContent>{[0, 5, 10, 15, 20, 30, 45].map((m) => <SelectItem key={m} value={String(m)}>at :{String(m).padStart(2, '0')}</SelectItem>)}</SelectContent>
               </Select>
-            : <Input type="time" value={time} className="w-32" aria-label="Time" disabled={ctx.disabled} onChange={(e) => { const [h, m] = e.target.value.split(':').map(Number); if (!Number.isNaN(h)) set({ hour: h, minute: m || 0 }) }} />}
+            : <DateTimeInput kind="time" value={time} aria-label="Time" disabled={ctx.disabled} onChange={(v) => { const [h, m] = v.split(':').map(Number); if (v && !Number.isNaN(h)) set({ hour: h, minute: m || 0 }) }} />}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
