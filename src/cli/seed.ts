@@ -57,6 +57,7 @@ import { seedAgentWork } from './seed/agent-work.ts' // TES-772, TES-773
 import { seedPreviewLinks } from './seed/preview-links.ts' // TES-561
 import { seedRestricted, seedLocked } from './seed/restricted.ts' // TES-556, TES-852
 import { seedNotifications } from './seed/notifications.ts' // TES-842
+import { seedAutomationRecipes } from './seed/automation-recipes.ts' // TES-857
 import { seedDigests } from './seed/digests.ts' // TES-819
 import { seedKnowledge } from './seed/knowledge.ts' // TES-763
 import { seedChat } from './seed/chat.ts' // TES-833
@@ -1251,6 +1252,9 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // TES-842, TES-847: an email channel, a sample signed JSON channel, the rule "Published posts to the team" (on, with a
   // sent delivery) and a night digest rule, off (src/cli/seed/notifications.ts).
   if (showcase && moduleEnabled(app, 'notifications', project.id)) await seedNotifications(app, { projectId: project.id, owner })
+  // TES-857: automations of the no-code editor: a condition, Notify people, Post to a channel, Wait, Find documents, For
+  // each and Add a comment (src/cli/seed/automation-recipes.ts).
+  if (showcase) await seedAutomationRecipes(app, ctx)
   // TES-819: the digests "Weekly editorial digest" (sent once: a run in its history) and "Daily agent report" (members
   // subscribe; the demo admin has) (src/cli/seed/digests.ts).
   if (showcase && moduleEnabled(app, 'digests', project.id)) await seedDigests(app, { projectId: project.id, owner })

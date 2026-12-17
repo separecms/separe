@@ -225,18 +225,19 @@ export async function seedShowcase(app: App, { ctx, owner, agentToken, assets, i
   let automationTask: string | null = null
   if (moduleEnabled(app, 'automations', pid)) {
     const auto = automations(app)
-    auto.save(ctx, { id: 'email-editors-on-publish', title: 'Email the editors when a post is published', description: 'One email per published post, to the editors\' address (the dev inbox on a local server).',
+    // TES-857: values in text are placeholders ({{ … }}, chips in the Studio) and conditions are rules (the condition builder).
+    auto.save(ctx, { id: 'email-editors-on-publish', title: 'Email the editors when a post is published', description: 'One email per published post to every editor (the dev inbox on a local server).',
       trigger: { type: 'content.changed', events: ['published'], types: ['post'] },
-      steps: [{ id: 'mail', type: 'email.send', title: 'Email the editors', with: { to: ['editors@example.com'],
-        subject: { expr: '"Published: " + coalesce($trigger.document.title, $trigger.documentId)' },
-        text: { expr: '"A post went live on the Separe Journal: " + coalesce($trigger.document.title, $trigger.documentId)' } } }] } as never)
+      steps: [{ id: 'mail', type: 'email.send', title: 'Email the editors', with: { to: { roles: ['editor'] },
+        subject: 'Published: {{ $trigger.document.title }}',
+        text: 'A post went live on the Separe Journal: {{ $trigger.document.title }}' } }] } as never)
     auto.enable(ctx, 'email-editors-on-publish')
     auto.save(ctx, { id: 'review-before-publishing', title: 'Ask an editor to review', description: 'A Run button on posts: an editor approves the draft in Tasks, and the approved post is published.',
       trigger: { type: 'manual', on: ['document'], types: ['post'] },
       steps: [
-        { id: 'review', type: 'approval', title: 'Ask an editor', with: { title: { expr: '"Review “" + coalesce($trigger.document.title, $trigger.documentId) + "”"' }, assignees: { roles: ['editor'] }, timeout: 'P7D', onTimeout: 'reject' } },
-        { id: 'approved', type: 'if', title: 'Approved?', with: { condition: { expr: '$steps.review.decision == "approved"' } }, then: ['publish'] },
-        { id: 'publish', type: 'content.publish', title: 'Publish the post', with: { id: { expr: '$trigger.documentId' } } },
+        { id: 'review', type: 'approval', title: 'Ask an editor', with: { title: 'Review “{{ $trigger.document.title }}”', assignees: { roles: ['editor'] }, timeout: 'P7D', onTimeout: 'reject' } },
+        { id: 'approved', type: 'if', title: 'Approved?', with: { condition: { all: [{ field: '$steps.review.decision', op: '==', value: 'approved' }] } }, then: ['publish'] },
+        { id: 'publish', type: 'content.publish', title: 'Publish the post', with: { id: '{{ $trigger.documentId }}' } },
       ] } as never)
     auto.enable(ctx, 'review-before-publishing')
     // Leo asked for a review of the agent's checklist: an open approval in Tasks.
@@ -251,16 +252,16 @@ export async function seedShowcase(app: App, { ctx, owner, agentToken, assets, i
     if (moduleEnabled(app, 'forms', pid)) {
       auto.save(ctx, { id: 'route-quote-requests', title: 'Route quote requests', description: 'Each new quote request is assigned to the project owner in Submissions, with a follow-up in two days and a note.',
         trigger: { type: 'form.submitted', form: 'quoteRequest' },
-        steps: [{ id: 'route', type: 'submission.update', title: 'Assign it to sales', with: { id: { expr: '$trigger.documentId' }, status: 'in_progress', assignee: owner.id, followUp: 'P2D',
-          note: { expr: '"Routed by the automation: " + coalesce($trigger.submission.company, $trigger.submission.name, "a new request")' } } }] } as never)
+        steps: [{ id: 'route', type: 'submission.update', title: 'Assign it to sales', with: { id: '{{ $trigger.documentId }}', status: 'in_progress', assignee: owner.id, followUp: 'P2D',
+          note: 'Routed by the automation: {{ coalesce($trigger.submission.company, $trigger.submission.name, "a new request") }}' } }] } as never)
       auto.enable(ctx, 'route-quote-requests')
     }
     auto.save(ctx, { id: 'alt-text-for-new-images', title: 'Alt text for new images', description: 'Off: needs AI. Writes alt text on every uploaded image that has none; a dry run shows what it would cost.',
-      trigger: { type: 'asset.uploaded', filter: '$trigger.asset.mimeType match "image/*"' },
-      steps: [{ id: 'alt', type: 'ai.action', title: 'Describe the image', with: { action: 'altText', assetId: { expr: '$trigger.assetId' } } }] } as never)
+      trigger: { type: 'asset.uploaded', filter: { all: [{ field: '$trigger.asset.mimeType', op: 'startsWith', value: 'image/' }] } },
+      steps: [{ id: 'alt', type: 'ai.action', title: 'Describe the image', with: { action: 'altText', assetId: '{{ $trigger.assetId }}' } }] } as never)
     auto.save(ctx, { id: 'signed-partner-hook', title: 'Draft a post from a signed webhook', description: 'Off: a partner site posts { title } signed like Separe webhooks (separe-signature); unsigned or replayed requests are refused.',
       trigger: { type: 'incoming', signature: { scheme: 'separe' }, input: { type: 'object', required: ['title'], properties: { title: { type: 'string', maxLength: 200 } } } },
-      steps: [{ id: 'draft', type: 'content.create', title: 'Draft the post', with: { type: 'post', document: { expr: '{ "title": $trigger.input.title }' } } }] } as never)
+      steps: [{ id: 'draft', type: 'content.create', title: 'Draft the post', with: { type: 'post', document: { title: '{{ $trigger.input.title }}' } } }] } as never)
     await seedAutomationHistory(app, ctx) // TES-774: a template's versions with a restore, a fallback and a failed run
   }
 

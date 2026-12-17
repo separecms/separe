@@ -39,23 +39,39 @@ export interface AutomationTemplate {
 }
 
 const def = (d: unknown) => d as AutomationDefinition
-const DOC_TITLE = 'coalesce($trigger.document.title, $trigger.document.name, $trigger.documentId)'
-const SUB_NAME = 'coalesce($trigger.submission.name, $trigger.submission.email, $trigger.documentId)'
+// TES-857: values in text are placeholders, conditions are rules: the Studio shows them as chips and a condition builder.
+const DOC = '{{ $trigger.documentId }}'
+const DOC_TITLE = '{{ coalesce($trigger.document.title, $trigger.document.name, $trigger.documentId) }}'
+const SUB_NAME = '{{ coalesce($trigger.submission.name, $trigger.submission.email, "Someone") }}'
 
 export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
   {
-    id: 'notify-on-publish', title: 'Announce published content', category: 'publishing',
-    description: 'Posts a message to Slack (or any incoming webhook) when a document of a type is published.',
+    id: 'notify-on-publish', title: 'Tell the team when something is published', category: 'publishing',
+    description: 'When a document of a type is published, the people of a role get a notification in their Studio Inbox (and an email, as their settings say).',
+    steps: ['A document is published', 'Notify the people of a role'],
+    params: [
+      { name: 'type', title: 'Document type', kind: 'type', prefer: ['post', 'article', 'news', 'page'] },
+      { name: 'role', title: 'Who is notified', kind: 'role', default: 'editor' },
+    ],
+    build: (p) => def({
+      id: 'notify-on-publish', title: 'Tell the team when something is published',
+      trigger: { type: 'content.changed', events: ['published'], types: [p.type] },
+      steps: [{ id: 'notify', type: 'notify', title: 'Notify the team', with: { to: { roles: [p.role] }, title: `Published: ${DOC_TITLE}` } }],
+    }),
+  },
+  {
+    id: 'post-to-webhook-on-publish', title: 'Post to Slack when something is published', category: 'publishing',
+    description: 'Posts the title to a Slack, Teams or Google Chat incoming webhook (or Zapier, Make, n8n) when a document of a type is published.',
     steps: ['A document is published', 'Post its title to the webhook (3 retries)'],
     params: [
       { name: 'type', title: 'Document type', kind: 'type', prefer: ['post', 'article', 'news', 'page'] },
       { name: 'secret', title: 'Webhook secret', kind: 'secret', default: 'SLACK_WEBHOOK_URL', description: 'The secret that holds the webhook URL (Automations › Secrets, with the webhook\'s host).' },
     ],
     build: (p) => def({
-      id: 'notify-on-publish', title: 'Announce published content',
+      id: 'post-to-webhook-on-publish', title: 'Post to Slack when something is published',
       trigger: { type: 'content.changed', events: ['published'], types: [p.type] },
       steps: [{ id: 'announce', type: 'http.request', title: 'Post to the webhook', retry: { attempts: 3, backoffSeconds: 30 },
-        with: { method: 'POST', url: { secret: p.secret }, json: { expr: `{ "text": "Published: " + ${DOC_TITLE} }` } } }],
+        with: { method: 'POST', url: { secret: p.secret }, json: { text: `Published: ${DOC_TITLE}` } } }],
     }),
   },
   {
@@ -71,10 +87,10 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
       id: 'approve-before-publishing', title: 'Approve before publishing', description: 'Publishes a document only after a person approved it.',
       trigger: { type: 'manual', on: ['document'], types: [p.type] },
       steps: [
-        { id: 'approve', type: 'approval', title: 'Ask for approval', with: { title: { expr: `"Publish “" + ${DOC_TITLE} + "”?"` }, description: { expr: '"Requested by " + $trigger.actor.id + ". Open the document to review the draft."' },
+        { id: 'approve', type: 'approval', title: 'Ask for approval', with: { title: `Publish “${DOC_TITLE}”?`, description: 'Open the document to review the draft, then approve or reject.',
           assignees: { roles: [p.role] }, timeout: p.timeout, onTimeout: 'reject' } },
-        { id: 'approved', type: 'if', title: 'Approved?', with: { condition: { expr: '$steps.approve.decision == "approved"' } }, then: ['publish'] },
-        { id: 'publish', type: 'content.publish', title: 'Publish the document', with: { id: { expr: '$trigger.documentId' } } },
+        { id: 'approved', type: 'if', title: 'Approved?', with: { condition: { all: [{ field: '$steps.approve.decision', op: '==', value: 'approved' }] } }, then: ['publish'] },
+        { id: 'publish', type: 'content.publish', title: 'Publish the document', with: { id: DOC } },
       ],
     }),
   },
@@ -90,13 +106,33 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     build: (p) => def({
       id: 'unpublish-after-date', title: 'Unpublish after a date',
       trigger: { type: 'date.relative', types: [p.type], field: p.field, offset: p.offset },
-      steps: [{ id: 'unpublish', type: 'content.unpublish', title: 'Unpublish the document', with: { id: { expr: '$trigger.documentId' } } }],
+      steps: [{ id: 'unpublish', type: 'content.unpublish', title: 'Unpublish the document', with: { id: DOC } }],
+    }),
+  },
+  {
+    id: 'stale-content-review', title: 'Review old content', category: 'content',
+    description: 'Every Monday, finds the documents nobody has changed for six months and asks the people of a role to review them, with a comment on each.',
+    steps: ['Every Monday', 'Find documents not changed for 6 months', 'Stop when there are none', 'Comment on each and notify the role'],
+    params: [
+      { name: 'type', title: 'Document type', kind: 'type', prefer: ['page', 'post', 'article'] },
+      { name: 'role', title: 'Who reviews', kind: 'role', default: 'editor' },
+    ],
+    build: (p) => def({
+      id: 'stale-content-review', title: 'Review old content',
+      trigger: { type: 'schedule', cron: '0 8 * * 1', timezone: 'UTC' },
+      steps: [
+        { id: 'old', type: 'content.find', title: 'Find old documents', with: { type: p.type, where: { all: [{ field: '_updatedAt', op: 'olderThan', value: 'P180D' }] }, orderBy: '_updatedAt', order: 'asc', limit: 20 } },
+        { id: 'any', type: 'filter', title: 'Anything to review?', with: { condition: { all: [{ field: '$steps.old.count', op: '>', value: 0 }] } } },
+        { id: 'each', type: 'forEach', title: 'For each old document', with: { items: '{{ $steps.old.documents }}' }, body: ['comment'] },
+        { id: 'comment', type: 'comment.add', title: 'Ask for a review', with: { document: '{{ $item._id }}', text: 'Nobody has changed this for six months. Is it still right?' } },
+        { id: 'notify', type: 'notify', title: 'Notify the reviewers', with: { to: { roles: [p.role] }, title: '{{ $steps.old.count }} documents wait for a review', message: '{{ $steps.old.documents }}' } },
+      ],
     }),
   },
   {
     id: 'weekly-digest', title: 'Weekly digest email', category: 'schedules',
-    description: 'Every week, emails the titles of the documents changed since the last digest. No email when nothing is new.',
-    steps: ['Every week at the time you pick', 'Find the documents changed since the last digest', 'Stop when there are none', 'Email their titles'],
+    description: 'Every week, emails the titles of the documents changed in the last seven days. No email when nothing is new.',
+    steps: ['Every week at the time you pick', 'Find the documents changed this week', 'Stop when there are none', 'Email their titles'],
     params: [
       { name: 'type', title: 'Document type', kind: 'type', prefer: ['post', 'article', 'news'] },
       { name: 'to', title: 'Send to', kind: 'emails' },
@@ -107,11 +143,10 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
       id: 'weekly-digest', title: 'Weekly digest',
       trigger: { type: 'schedule', cron: p.cron, timezone: p.timezone },
       steps: [
-        { id: 'recent', type: 'query', title: 'Changed since the last digest', with: { query: '*[_type == $type && _updatedAt > $since] | order(_updatedAt desc)[0...20]{ "title": coalesce(title, name, _id) }',
-          params: { type: p.type, since: { expr: 'coalesce($trigger.previousAt, "1970-01-01T00:00:00Z")' } } } },
-        { id: 'anything', type: 'filter', title: 'Anything new?', with: { condition: { expr: 'count($steps.recent.result) > 0' } } },
-        { id: 'mail', type: 'email.send', title: 'Send the digest', with: { to: p.to, subject: { expr: '"Weekly digest: " + string(count($steps.recent.result)) + " changed"' },
-          text: { expr: 'array::join($steps.recent.result[].title, "\\n")' } } },
+        { id: 'recent', type: 'content.find', title: 'Changed this week', with: { type: p.type, where: { all: [{ field: '_updatedAt', op: 'newerThan', value: 'P7D' }] }, orderBy: '_updatedAt', order: 'desc', limit: 20 } },
+        { id: 'anything', type: 'filter', title: 'Anything new?', with: { condition: { all: [{ field: '$steps.recent.count', op: '>', value: 0 }] } } },
+        { id: 'mail', type: 'email.send', title: 'Send the digest', with: { to: { emails: p.to }, subject: 'Weekly digest: {{ $steps.recent.count }} changed',
+          text: 'Changed this week: {{ $steps.recent.documents }}' } },
       ],
     }),
   },
@@ -127,16 +162,27 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     ],
     build: (p) => def({
       id: 'translate-on-flag', title: 'Translate on a flag',
-      trigger: { type: 'content.matches', types: [p.type], condition: `${p.field} == true` },
+      trigger: { type: 'content.matches', types: [p.type], condition: { all: [{ field: p.field, op: '==', value: true }] } },
       steps: [
-        { id: 'translate', type: 'ai.action', title: 'Translate', with: { action: 'translate', documentId: { expr: '$trigger.documentId' }, from: p.from, to: p.to } },
-        { id: 'clearFlag', type: 'content.patch', title: 'Clear the flag', with: { id: { expr: '$trigger.documentId' }, set: { [p.field]: false } } },
+        { id: 'translate', type: 'ai.action', title: 'Translate', with: { action: 'translate', documentId: DOC, from: p.from, to: p.to } },
+        { id: 'clearFlag', type: 'content.patch', title: 'Clear the flag', with: { id: DOC, set: { [p.field]: false } } },
       ],
     }),
   },
   {
+    id: 'alt-text-for-images', title: 'Alt text for new images', category: 'ai', modules: ['ai'],
+    description: 'When an image is uploaded, AI describes it and saves the description as its alt text. Images that have alt text are left alone.',
+    steps: ['An image is uploaded', 'AI writes its alt text'],
+    params: [{ name: 'locale', title: 'Language', kind: 'locale' }],
+    build: (p) => def({
+      id: 'alt-text-for-images', title: 'Alt text for new images',
+      trigger: { type: 'asset.uploaded', filter: { all: [{ field: '$trigger.asset.mimeType', op: 'startsWith', value: 'image/' }] } },
+      steps: [{ id: 'alt', type: 'ai.action', title: 'Describe the image', with: { action: 'altText', assetId: '{{ $trigger.assetId }}', ...(p.locale ? { locale: p.locale } : {}) } }],
+    }),
+  },
+  {
     id: 'form-notify', title: 'Email new form submissions', category: 'forms', modules: ['forms'],
-    description: 'Emails people when a form is submitted, with the sender\'s name and email.',
+    description: 'Emails people when a form is submitted, with the sender\'s name and message.',
     steps: ['A form is submitted', 'Email the people you pick'],
     params: [
       { name: 'form', title: 'Form', kind: 'formType', prefer: ['contact', 'enquiry', 'newsletter'] },
@@ -145,8 +191,23 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     build: (p) => def({
       id: 'form-notify', title: 'Email new form submissions',
       trigger: { type: 'form.submitted', form: p.form },
-      steps: [{ id: 'mail', type: 'email.send', title: 'Email the team', with: { to: p.to, subject: { expr: `"New submission: " + ${SUB_NAME}` },
-        text: { expr: `${SUB_NAME} + " sent the form " + $trigger.form + ". Open Submissions to answer."` } } }],
+      steps: [{ id: 'mail', type: 'email.send', title: 'Email the team', with: { to: { emails: p.to }, subject: `New submission: ${SUB_NAME}`,
+        text: `${SUB_NAME} sent the form. Open Submissions in the Studio to answer.` } }],
+    }),
+  },
+  {
+    id: 'thank-you-email', title: 'Thank people who send a form', category: 'forms', modules: ['forms'],
+    description: 'Sends the person who submitted a form a short thank-you email (when the form asks for an email address).',
+    steps: ['A form is submitted', 'Email the sender a thank-you'],
+    params: [
+      { name: 'form', title: 'Form', kind: 'formType', prefer: ['contact', 'newsletter', 'enquiry'] },
+      { name: 'subject', title: 'Subject', kind: 'text', default: 'Thank you, we got your message' },
+    ],
+    build: (p) => def({
+      id: 'thank-you-email', title: 'Thank people who send a form',
+      trigger: { type: 'form.submitted', form: p.form, filter: { all: [{ field: '$trigger.submission.email', op: 'notEmpty' }] } },
+      steps: [{ id: 'thanks', type: 'email.send', title: 'Say thank you', with: { to: { emails: ['{{ $trigger.submission.email }}'] }, subject: p.subject,
+        text: `Hello ${SUB_NAME},\n\nthank you for your message. We will get back to you soon.` } }],
     }),
   },
   {
@@ -162,10 +223,10 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
       id: 'lead-reminder', title: 'Remind about unanswered submissions',
       trigger: { type: 'form.submitted', form: p.form },
       steps: [
-        { id: 'answered', type: 'waitFor', title: 'Wait for an answer', with: { event: { type: 'submission.status', form: p.form }, filter: '$event.documentId == $trigger.documentId', timeout: p.timeout } },
-        { id: 'unanswered', type: 'if', title: 'Still unanswered?', with: { condition: { expr: '$steps.answered.timedOut' } }, then: ['remind'] },
-        { id: 'remind', type: 'email.send', title: 'Send a reminder', with: { to: p.to, subject: { expr: `"Unanswered: " + ${SUB_NAME}` },
-          text: { expr: '"Nobody has answered this submission yet. Open Submissions to answer it."' } } },
+        { id: 'answered', type: 'waitFor', title: 'Wait for an answer', with: { event: { type: 'submission.status', form: p.form }, filter: { all: [{ field: '$event.documentId', op: '==', value: DOC }] }, timeout: p.timeout } },
+        { id: 'unanswered', type: 'if', title: 'Still unanswered?', with: { condition: { all: [{ field: '$steps.answered.timedOut', op: '==', value: true }] } }, then: ['remind'] },
+        { id: 'remind', type: 'email.send', title: 'Send a reminder', with: { to: { emails: p.to }, subject: `Unanswered: ${SUB_NAME}`,
+          text: 'Nobody has answered this submission yet. Open Submissions to answer it.' } },
       ],
     }),
   },

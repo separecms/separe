@@ -6,6 +6,7 @@ import { isObj } from '../../lib/json.ts'
 import { evaluateCondition, evaluateExpr, isExpr, assertNoSecrets, tryExplain, type ConditionExplanation } from '../expr.ts'
 import { parseDuration, addDuration, durationMs } from '../time.ts'
 import { defineStepRunner, type StepContext } from './index.ts'
+import { isConditionObject } from '../definition/values.ts'
 import type { SwitchStep, ForEachStep } from '../definition/types.ts'
 
 /** Max items of a forEach (limits.maxForEach, 1000). */
@@ -13,18 +14,17 @@ export const maxForEach = () => limits.maxForEach
 /** Longest delay: one year. */
 const MAX_DELAY_MS = 366 * 864e5
 
-/** A condition given as a plain string is treated as a GROQ expression ("$trigger.x > 3"). */
+/** The condition: a TES-857 condition object (rules), GROQ text ("$trigger.x > 3"), or an expression's result. */
 function condition(ctx: StepContext, input: Record<string, unknown>): boolean {
   const raw = ctx.step.with?.condition
-  if (typeof raw === 'string') return evaluateCondition(raw, ctx.scope, ctx.expr)
+  if (typeof raw === 'string' || isConditionObject(raw)) return evaluateCondition(raw, ctx.scope, ctx.expr)
   return input.condition === true
 }
 
 /** TES-774: the condition's checks and the values they read, so a run shows why it matched or not. */
 function explain(ctx: StepContext): { explain?: ConditionExplanation } {
   const raw = ctx.step.with?.condition
-  const expr = typeof raw === 'string' ? raw : isExpr(raw) ? raw.expr : null
-  const e = expr ? tryExplain(expr, ctx.scope, ctx.expr) : undefined
+  const e = typeof raw === 'string' || isExpr(raw) || isConditionObject(raw) ? tryExplain(raw, ctx.scope, ctx.expr) : undefined
   return e ? { explain: e } : {}
 }
 

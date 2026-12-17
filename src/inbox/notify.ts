@@ -59,6 +59,7 @@ const EMAIL: Record<string, { subject: string; heading: string; button: string; 
   'agents.escalated': { subject: 'An agent asks for you', heading: 'An AI agent asks for a person', button: 'Open the run', footer: 'You receive this because the agent asked you or your role', off: 'Turn off agent question emails' },
   'agents.goals': { subject: 'An agent goal found issues', heading: 'A standing goal found issues', button: 'Open the report', footer: 'You receive this because you set up the goal or administer the project', off: 'Turn off goal report emails' },
   'automations.failed': { subject: 'Automation run failed', heading: 'An automation run failed', button: 'Open the run', footer: 'You receive this because you made the automation or administer the project', off: 'Turn off failed run emails' },
+  'automations.message': { subject: 'From an automation', heading: 'An automation notifies you', button: 'Open', footer: 'You receive this because an automation names you or your role', off: 'Turn off automation messages' }, // TES-857
   'views.matched': { subject: 'New in a saved view', heading: 'A document entered a view you follow', button: 'Open the view', footer: 'You receive this because you follow this saved view', off: 'Turn off saved view emails' },
   'agents.run': { subject: 'An agent acted', heading: 'An AI agent acted for you', button: 'Open the run', footer: 'You receive this because you started this agent run', off: 'Turn off agent run emails' },
 }
@@ -107,7 +108,7 @@ function email(app: App, project: Project, user: User, row: InboxRow): void {
   const dataset = row.dataset ?? project.settings.defaultDataset
   const url = projectUrl(app, project.id, dataset, row.subject.path)
   void notifyPerson(app, { user, kind: row.kind, projectId: project.id, source: 'notification', ref: { notificationId: row.id }, key: `inbox:${row.key}`,
-    message: (to, manage) => inboxEmail({ to, kind: row.kind, subject: words.subject, heading: words.heading, line: row.subject.title, text: row.subject.text ?? null, project: project.name, url, button: words.button,
+    message: (to, manage) => inboxEmail({ to, kind: row.kind, subject: row.kind === 'automations.message' ? row.subject.title.slice(0, 150) : words.subject, heading: words.heading, line: row.subject.title, text: row.subject.text ?? null, project: project.name, url, button: words.button,
       footer: `${words.footer} in ${project.name}.`, manage, manageLabel: words.off, brand: app.email.brand(project.id) }),
     digest: { line: row.subject.title, safeLine: `${words.heading} in ${project.name}`, url, dataset: row.dataset, documentId: row.subject.documentId ?? null, ...(row.subject.taskId ? { taskId: row.subject.taskId } : {}) } })
 }

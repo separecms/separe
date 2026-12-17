@@ -10,12 +10,15 @@
 // is accepted too (unless the node says "x-literal": true; "x-expr-only": true accepts only expressions), and
 // `{ "secret": "NAME" }` where the node says "x-secret": true. Expressions are evaluated at run time, so their result is not checked here.
 import { EMAIL } from '../../lib/names.ts'
+import { hasPlaceholders } from './values.ts'
 
 export type JsonSchema = Record<string, unknown>
 export interface SchemaIssue { path: string; code: string; message: string; hint?: string }
 interface SchemaOptions {
   /** Accept Expr and SecretRef values (step `with` blocks). */
   values?: boolean
+  /** TES-857: inside an "x-literal" list or object: its items take fixed values too. */
+  literal?: boolean
   /** Root schema for $ref resolution (defaults to the schema itself). */
   root?: JsonSchema
   /** Stop after this many issues (default 50). */
@@ -73,6 +76,7 @@ function check(v: unknown, s: JsonSchema, path: string, out: SchemaIssue[], root
   if (s === true as unknown) return
   if (s === false as unknown) { out.push({ path, code: 'unknown_field', message: `${path || 'value'} is not allowed here` }); return }
   if (typeof s.$ref === 'string') return check(v, resolveRef(s.$ref, root), path, out, root, opts, max, depth + 1)
+  if (opts.values && s['x-literal'] === true && !opts.literal) opts = { ...opts, literal: true }
   if (opts.values) {
     if (isExpr(v)) {
       if (s['x-literal'] === true) out.push({ path, code: 'expr_not_allowed', message: `${path} takes a literal value, not an expression`, hint: 'Write the value itself; expressions are not evaluated in this field' })
@@ -80,6 +84,11 @@ function check(v: unknown, s: JsonSchema, path: string, out: SchemaIssue[], root
     }
     if (s['x-expr-only'] === true && !isSecretRef(v)) {
       out.push({ path, code: 'expr_required', message: `${path} must be an expression: { "expr": "<GROQ>" }`, hint: 'Wrap the value: { "expr": "…" }' })
+      return
+    }
+    // TES-857: text with {{ … }} placeholders is resolved at run time, like an expression.
+    if (typeof v === 'string' && hasPlaceholders(v)) {
+      if (s['x-literal'] === true || opts.literal) out.push({ path, code: 'value_not_allowed', message: `${path} takes a fixed value; values from the trigger or earlier steps ({{ … }}) are not filled in here`, hint: 'Write the value itself' })
       return
     }
     if (isSecretRef(v)) {

@@ -12,7 +12,7 @@ import { useProject } from '@/lib/project'
 import { toast } from 'sonner'
 import { ago, fullDate, timeOnly } from '@/lib/time'
 import {
-  RUN_STATUS, automationsApi, autoKeys, durationLabel, isActive, runDuration, useRuns, useTask, useTriggerTypes, waitingSummary,
+  RUN_STATUS, automationsApi, autoKeys, durationLabel, isActive, runDuration, runTriggerWords, useRuns, useTask, useTriggerTypes, waitingSummary,
   type Automation, type Run, type RunStatus, type StepRun, type StepStatus, type StepTypeMeta,
 } from '@/lib/automations'
 import { Badge } from '@/components/ui/badge'
@@ -26,6 +26,7 @@ import { LogList } from '@/components/app/LogList' // TES-517 (B14): the shared 
 import { JsonTree } from '@/components/app/JsonTree'
 import { cn } from '@/lib/utils'
 import { groupOf, stepIcon } from './meta'
+import { conditionWords } from './ConditionBuilder'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { DocumentPicker } from '@/components/app/DocumentPicker'
@@ -51,7 +52,7 @@ export function StepStatusIcon({ status, className }: { status: StepStatus; clas
   const s = STEP_STATUS[status] ?? STEP_STATUS.pending
   return <span className={cn('inline-flex shrink-0', s.cls, className)} title={s.label}><s.icon className="size-4" aria-label={s.label} /></span>
 }
-const DRY_LABEL = { ran: 'ran', simulated: 'simulated', skipped: 'mocked' } as const
+const DRY_LABEL = { ran: 'ran', simulated: 'simulated', skipped: 'not sent' } as const
 
 /** TES-551 (M2): an ai.agent step opens the AI run it started (Settings › AI › Calls › <run>). */
 function AiRunLink({ s }: { s: StepRun }) {
@@ -99,7 +100,7 @@ function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed, onRe
             <button type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{title || s.stepId}{s.iteration !== undefined && <span className="font-normal text-muted-foreground"> · item {s.iteration + 1}</span>}</span>
-                <span className="block truncate font-mono text-[11px] text-muted-foreground">{s.stepId} · {s.type}{s.attempt > 1 ? ` · attempt ${s.attempt}` : ''}</span>
+                {(meta?.title !== title || s.attempt > 1) && <span className="block truncate text-[11px] text-muted-foreground">{[meta?.title !== title ? meta?.title ?? s.type : null, s.attempt > 1 ? `attempt ${s.attempt}` : null].filter(Boolean).join(' · ')}</span>}
               </span>
               {s.dryRun && s.dryRun !== 'ran' && <Badge variant="outline" className="hidden h-5 px-1.5 text-[10px] font-normal sm:inline-flex">{DRY_LABEL[s.dryRun]}</Badge>}
               {s.retry && <ToneBadge tone="violet" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title={`Attempt ${s.retry.next} of ${s.retry.of} starts ${fullDate(s.retry.at)}`} data-testid="step-retry"><Repeat className="size-3" aria-hidden />Retry {s.retry.next} of {s.retry.of} at {clock(s.retry.at)}</ToneBadge>}
@@ -293,10 +294,10 @@ export function WaitingNotice({ pid, run, automation }: { pid: string; run: Run;
       <div className="min-w-0 flex-1">
         <p className="font-medium break-words">{text}</p>
         <p className="text-xs text-muted-foreground">
-          At step <span className="font-mono">{w.stepId}</span>
+          At the step “{automation?.draft?.steps.find((x) => x.id === w.stepId)?.title || automation?.draft?.steps.find((x) => x.id === w.stepId)?.type || w.stepId}”
           {w.kind === 'approval' && task.data?.dueAt ? <> · due {ago(task.data.dueAt)}</> : null}
           {w.kind !== 'event' && w.kind !== 'approval' && w.until ? <> · until {fullDate(w.until)}</> : null}
-          {w.event?.filter ? <> · where <code className="font-mono [overflow-wrap:anywhere]">{w.event.filter}</code></> : null}
+          {w.event?.filter ? <> · when <span className="[overflow-wrap:anywhere]">{conditionWords(w.event.filter, [])}</span></> : null}
         </p>
         {w.event && <WaitMisses misses={w.event.misses} />}
       </div>
@@ -365,7 +366,7 @@ export function RunList({ pid, automationId, automations, empty }: { pid: string
       <span className="flex items-center gap-1.5"><RunStatusBadge status={r.status} />{r.dryRun && <FlaskConical className="size-3.5 text-muted-foreground" aria-label="Dry run" />}
         {r.status === 'waiting' && r.waiting?.kind === 'approval' && <ShieldCheck className="size-3.5 text-violet-600 dark:text-violet-400" aria-label="Waiting for approval" />}</span>) },
     ...(!automationId ? [{ id: 'automation', header: 'Automation', sortable: true, firstOrder: 'asc', className: 'max-w-40 truncate', cell: (r) => <span title={title(r.automationId)}>{title(r.automationId)}</span> } satisfies Column<Run>] : []),
-    { id: 'trigger', header: 'Trigger', showFrom: 'md', className: 'max-w-64 truncate text-muted-foreground', cell: (r) => <span title={r.trigger.summary}>{r.trigger.summary}</span> },
+    { id: 'trigger', header: 'Trigger', showFrom: 'md', className: 'max-w-64 truncate text-muted-foreground', cell: (r) => <span title={r.trigger.summary}>{runTriggerWords(r.trigger.summary, p.schema)}</span> },
     { id: 'time', header: 'Started', sortable: true, className: 'whitespace-nowrap text-muted-foreground', cell: (r) => <TimeAgo date={r.startedAt} /> },
     { id: 'duration', header: 'Duration', align: 'right', showFrom: 'sm', className: 'tabular-nums text-muted-foreground', cell: (r) => (isActive(r.status) ? <Loader2 className="ml-auto size-3.5 animate-spin" /> : durationLabel(runDuration(r))) },
   ]

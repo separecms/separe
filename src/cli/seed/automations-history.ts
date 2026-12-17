@@ -32,9 +32,9 @@ export async function seedAutomationHistory(app: App, ctx: Ctx): Promise<void> {
     id: DEMO_FALLBACK_AUTOMATION, title: 'Take a page offline', description: 'Run it with { "page": "<id>", "strict": true|false }. A page that does not exist is skipped, or with strict the run fails.',
     trigger: { type: 'manual' },
     steps: [
-      { id: 'unpublish', type: 'content.unpublish', title: 'Unpublish the page', with: { id: { expr: '$trigger.input.page' } }, onError: 'continue' },
-      { id: 'strict', type: 'if', title: 'Strict?', with: { condition: { expr: '$trigger.input.strict == true && defined($steps.unpublish.error)' } }, then: ['stop'] },
-      { id: 'stop', type: 'fail', title: 'Fail the run', with: { message: { expr: '"The page " + $trigger.input.page + " does not exist"' } } },
+      { id: 'unpublish', type: 'content.unpublish', title: 'Unpublish the page', with: { id: '{{ $trigger.input.page }}' }, onError: 'continue' },
+      { id: 'strict', type: 'if', title: 'Strict?', with: { condition: { all: [{ field: '$trigger.input.strict', op: '==', value: true }, { field: '$steps.unpublish.error', op: 'notEmpty' }] } }, then: ['stop'] },
+      { id: 'stop', type: 'fail', title: 'Fail the run', with: { message: 'The page {{ $trigger.input.page }} does not exist' } },
     ],
   } as never)
   auto.enable(ctx, DEMO_FALLBACK_AUTOMATION)
@@ -43,7 +43,7 @@ export async function seedAutomationHistory(app: App, ctx: Ctx): Promise<void> {
   // Version 2: a strict run records the missing page instead of failing; the failed run is retried from that step.
   const v = auto.get(ctx, DEMO_FALLBACK_AUTOMATION) as { draft: AutomationDefinition; draftVersion: number }
   auto.save(ctx, { ...v.draft, description: 'Run it with { "page": "<id>", "strict": true|false }. A page that does not exist is skipped, or with strict recorded in the run.',
-    steps: v.draft.steps.map((s) => s.id === 'stop' ? { id: 'stop', type: 'set', title: 'Record the missing page', with: { missingPage: { expr: '$trigger.input.page' } } } : s) } as never,
+    steps: v.draft.steps.map((s) => s.id === 'stop' ? { id: 'stop', type: 'set', title: 'Record the missing page', with: { missingPage: '{{ $trigger.input.page }}' } } : s) } as never,
   { ifVersion: v.draftVersion, note: 'Strict runs record the missing page instead of failing' })
   auto.enable(ctx, DEMO_FALLBACK_AUTOMATION)
   await auto.retry(ctx, failed.id, { fromStep: 'stop' })
@@ -55,8 +55,8 @@ export async function seedAutomationHistory(app: App, ctx: Ctx): Promise<void> {
     description: 'Run it with { "page": "<id>" }: it waits up to a week for the translation agency\'s hook to report that page done ({ "page": "<id>", "status": "done" }), then publishes the page.',
     trigger: { type: 'manual' },
     steps: [
-      { id: 'translated', type: 'waitFor', title: 'Wait for the agency', with: { event: { type: 'incoming' }, filter: '$event.body.page == $trigger.input.page && $event.body.status == "done"', timeout: 'P7D' } },
-      { id: 'publish', type: 'content.publish', title: 'Publish the page', with: { id: { expr: '$trigger.input.page' } } },
+      { id: 'translated', type: 'waitFor', title: 'Wait for the agency', with: { event: { type: 'incoming' }, filter: { all: [{ field: '$event.body.page', op: '==', value: '{{ $trigger.input.page }}' }, { field: '$event.body.status', op: '==', value: 'done' }] }, timeout: 'P7D' } },
+      { id: 'publish', type: 'content.publish', title: 'Publish the page', with: { id: '{{ $trigger.input.page }}' } },
     ],
   } as never)
   const on = auto.enable(ctx, DEMO_WAITING_AUTOMATION)

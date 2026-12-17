@@ -1,17 +1,10 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-17
 ---
 
 # Automations
 
-Build rules of the form "when something happens, do these things". You build them visually in the Studio, and every automation is also plain JSON, so AI agents and config-as-code can read, write, test and run the same thing.
-
-Examples:
-
-- a lead form with a big budget creates a Lead and posts to Slack;
-- a product running low on stock calls the ERP;
-- a post flagged for translation gets translated;
-- an event goes offline the day after it happened.
+Build rules of the form "when something happens, do these things": email the editors when a post goes live, flag a big quote request, thank people who sign up, remind someone about a page that needs work. You build them in the Studio with forms, no code needed. Every automation is also plain JSON, so AI agents and config-as-code can read, write, test and run the same thing.
 
 For outgoing notifications on every publish without steps, [webhooks](../guides/webhooks.md) may be enough.
 
@@ -21,55 +14,88 @@ Every trigger and step type, with all its fields, is in the generated [Automatio
 
 **On this page**
 
+- [Build one in the Studio](#build-one-in-the-studio)
 - [Pages](#pages)
 - [Concepts](#concepts)
-- [A first automation](#a-first-automation)
+- [A first automation as JSON](#a-first-automation-as-json)
 - [For agents](#for-agents)
 - [Config as code](#config-as-code)
 - [Start from a template](#start-from-a-template)
 - [Examples to start from](#examples-to-start-from)
 
+## Build one in the Studio
+
+"When a quote request with a big budget arrives, notify the owners and post it to the team's channel."
+
+1. Open **Automations** (under **More** in the sidebar) and click **New automation**.
+2. Give it a name, for example *Flag big quote requests*.
+3. Under **What starts it**, pick **A form is submitted**. Click **Create**.
+4. Click the trigger on the canvas. Its dialog opens. Pick the form: **Quote requests**.
+5. Click **Add step** and pick **If / else**. Under **When**, click **Add a rule**:
+   - pick the value to check: **Submission › Budget**;
+   - pick how to compare: **is one of**;
+   - pick the values: *€15,000–50,000* and *Over €50,000*.
+6. Click **Done**. On the canvas, click **Add to then** under the If step and pick **Notify people in the Studio**.
+   - **Who:** click **Owner** and **Admin**.
+   - **Title:** type `Big quote request from `, then click the value button (`{ }`) and pick **Submission › Company**. The value shows as a chip; each run fills in the company of that submission.
+7. Add **Post to a channel** after it, and pick a channel from **Settings › Notifications**.
+8. Click **Test**, choose **Submission** and pick a recent submission. Click **Run the test**. Each step says what it would do; nothing is sent.
+9. Click **Save**, then switch the automation **On**.
+
+What to know:
+
+- A trigger or a step opens in a dialog with a form made for it: people and roles, documents, fields, a schedule, a date, rules.
+- Text fields take values: type `{{` or click the value button. The list shows the values this step can use, in words: the document's fields, the submission's answers, the output of earlier steps.
+- Conditions are rules, grouped with *all of*, *any of* or *none of*. **Write it in GROQ** is there when a rule cannot say it.
+- Step ids, retries, timeouts and expressions sit under **More options**. Most automations never need them.
+- The Demo site has three ready examples: *Flag big quote requests*, *Thank newsletter signups* and *Posts missing a description*.
+
+[Automations in the Studio](automations/studio.md) has every screen.
+
 ## Pages
 
-- [Automations: triggers, steps and flow](automations/flows.md): triggers, signed incoming hooks, steps and plugin steps, expressions, branches and errors, approvals, waiting for events, parallel work and concurrency.
+- [Automations in the Studio](automations/studio.md): the canvas and the step dialog, values and rules, testing, turning on and watching runs, running one by hand, tasks and approvals, alerts.
+- [Automations: triggers, steps and flow](automations/flows.md): triggers, signed incoming hooks, steps and plugin steps, values in text and rules, expressions, branches and errors, approvals, waiting for events, parallel work and concurrency.
 - [Automations: testing, runs and security](automations/runs-and-security.md): validation, dry runs and cost estimates, saving and enabling, runs, failure alerts, run-as and security, secrets, limits and server settings.
-- [Automations in the Studio](automations/studio.md): the builder and its views, testing, enabling and watching runs, running one by hand, branches and waits in the builder, tasks and approvals, alerts.
 
 ## Concepts
 
 - **Automation:** one trigger, a list of steps, and settings. It is stored per project as a versioned JSON definition.
-- **Trigger:** what starts a run. A content change, a document starting to match a condition, a schedule, a date field, a form submission, a button, an incoming webhook, or an agent call.
-- **Step:** one unit of work, such as a condition, a query, a content write, an AI call, an HTTP request or an email. Each has an `id`. Later steps read its output as `$steps.<id>`.
-- **Expression:** any value in a step's `with` can be `{ "expr": "<GROQ-lite>" }`, computed at run time. There is no separate expression language, and no JavaScript.
+- **Trigger:** what starts a run. A document changes or starts to match rules, a schedule, a date in a document, a form submission, a button, another app calling a webhook, or an AI agent asking.
+- **Step:** one thing to do: email people, notify them in the Studio, post to a channel, add a comment, ask for an approval, find, update, create or publish documents, wait, decide, call an AI or an API. Each has an `id`. Later steps read its output as `$steps.<id>`.
+- **Values in text:** a text value can hold `{{ $trigger.document.title }}`, filled in at run time. In the Studio these are the chips.
+- **Rules:** a condition is a list of rules such as `{ "field": "$trigger.submission.budget", "op": ">=", "value": 10000 }`, grouped with `all`, `any` and `not`.
+- **Expression:** for what values and rules cannot say, any value in a step's `with` can be `{ "expr": "<GROQ-lite>" }`. There is no JavaScript.
 - **Run:** one execution, stored step by step: input, output, error, attempts. Runs survive restarts. They can be retried from the failed step, and cancelled.
-- **Dry run:** a test run without side effects. Content writes are validated but not saved, and outbound calls are skipped.
-- **Draft and active version:** saving creates a new draft version, and enabling makes a version active. Editing a running automation never changes what runs until you enable again.
+- **Test (dry run):** a run without side effects. Content writes are validated but not saved; emails, messages and calls are skipped.
+- **Saved version and the one that is on:** saving creates a new version, and turning an automation on makes a version active. Editing an automation that is on never changes what runs until you turn on the new version.
 
-## A first automation
+## A first automation as JSON
 
-"When a contact form arrives with a budget of 10,000 or more, create a Lead and post it to Slack."
+The same kind of rule, written as JSON: "When a contact form arrives with a budget of 10,000 or more, create a Lead and tell the sales team."
 
 1. Write the definition, here as `big-leads.json`:
 
    ```json
    {
      "id": "big-leads",
-     "title": "Big leads to Slack",
-     "trigger": { "type": "form.submitted", "form": "contact", "filter": "$trigger.submission.budget >= 10000" },
+     "title": "Big leads",
+     "trigger": { "type": "form.submitted", "form": "contact",
+       "filter": { "all": [{ "field": "$trigger.submission.budget", "op": ">=", "value": 10000 }] } },
      "steps": [
        { "id": "lead", "type": "content.create",
          "with": { "type": "lead", "publish": true,
-           "document": { "expr": "{ \"name\": $trigger.submission.name, \"email\": $trigger.submission.email, \"budget\": $trigger.submission.budget }" } } },
-       { "id": "slack", "type": "http.request",
-         "with": { "method": "POST", "url": { "secret": "SLACK_WEBHOOK_URL" },
-           "json": { "expr": "{ \"text\": \"New lead: \" + $trigger.submission.name + \" (\" + $steps.lead.id + \")\" }" } } }
+           "document": { "name": "{{ $trigger.submission.name }}", "email": "{{ $trigger.submission.email }}", "budget": "{{ $trigger.submission.budget }}" } } },
+       { "id": "tell", "type": "notify",
+         "with": { "to": { "roles": ["editor"] }, "title": "New lead: {{ $trigger.submission.name }}",
+           "text": "Budget {{ $trigger.submission.budget }}. The lead is {{ $steps.lead.id }}." } }
      ]
    }
    ```
 
    - `trigger.filter` decides whether a run starts at all.
-   - Steps run in order. `slack` reads the id of the document that `lead` created.
-   - The Slack URL is a [secret](automations/runs-and-security.md#secrets), never pasted into the definition.
+   - Steps run in order. `tell` reads the id of the document that `lead` created.
+   - `"{{ $trigger.submission.budget }}"` alone keeps the number a number.
 
 2. Check it:
 
@@ -88,7 +114,7 @@ Every trigger and step type, with all its fields, is in the generated [Automatio
           "sample": { "submission": { "name": "Ada", "email": "ada@example.com", "budget": 20000 } } }'
    ```
 
-4. Save it, and enable it:
+4. Save it, and turn it on:
 
    ```bash
    curl -X PUT "$SEPARE/v1/projects/$PROJECT/automations/big-leads" \
@@ -104,7 +130,7 @@ Every trigger and step type, with all its fields, is in the generated [Automatio
 
 Agents use the same JSON over MCP. The tools are listed in [MCP tools: automations](../reference/mcp-tools/automations-and-analytics.md#automations). The skill `separe-automations` walks through the flow:
 
-1. `list_automation_step_types` (the format, step and trigger types, with schemas and examples). When a [template](#start-from-a-template) is close, `create_automation_from_template` saves the first steps; the skill's examples are close starting points too.
+1. `list_automation_step_types` (the format, step and trigger types, with schemas and examples). Write text values with `{{ … }}` and conditions as rules, so people can change the automation in the Studio's forms. When a [template](#start-from-a-template) is close, `create_automation_from_template` saves the first steps; the skill's examples are close starting points too.
 2. Write the JSON. Run `upsert_automation` with `dryRun: true` until there are no errors.
 3. `test_automation` on a real document or submission. Show the user what would happen.
 4. `upsert_automation`, as a draft. Pass `ifVersion` when editing.
@@ -159,18 +185,20 @@ The [CLI reference](../reference/cli/content.md#deploy) has every option.
 
 ## Start from a template
 
-A template is a ready automation that fits your content model: you pick the document type, field, form or addresses, preview it, and save it as a draft. Nothing runs until you enable it.
+A template is a ready automation that fits your content model: you pick the document type, field, form, people or channel, preview it, and save it. Nothing runs until you turn it on.
 
-- **Notify on publish**: `content.changed` for published documents of a type, then `http.request` to a webhook URL from a secret (Slack, Teams, …), with retries.
-- **Approve before publishing**: a button on documents, `approval` by a role (3 days), then `content.publish`.
-- **Unpublish after a date**: `date.relative` a day after a date field, then `content.unpublish`.
-- **Weekly digest**: `schedule` on Mondays at 07:00, `query` the new documents, `filter`, then `email.send`.
-- **Translate on flag** (the AI module): `content.matches` a boolean field, `ai.action` translate, then `content.patch` clears the flag.
-- **Email form submissions** (the forms module): `form.submitted`, then `email.send`.
-- **Remind if a submission is not answered** (the forms module): `form.submitted`, `waitFor` a status change (2 days), then `email.send`.
+- **Tell the team when something is published**: a notification in the Studio for the people of a role.
+- **Post to Slack when something is published**: the title to a webhook URL from a secret (Slack, Teams, Zapier), with retries.
+- **Approve before publishing**: a button on documents, an approval by a role (3 days), then publish.
+- **Unpublish after a date**: a day after a date field, the document goes offline.
+- **Review old content**: every Monday, documents nobody changed in six months get a comment, and a role is told.
+- **Weekly digest email**: every week, the titles of the documents changed in the last seven days.
+- **Translate on a flag** (the AI module): a yes/no field starts an AI translation, then the flag is cleared.
+- **Alt text for new images** (the AI module): AI describes each uploaded image.
+- **Email new form submissions**, **Thank people who send a form** and **Remind about unanswered submissions** (the forms module).
 - **Research, write, review** (the AI agents module): three AI agents and the automation that runs them. Installing it needs a project admin.
 
-In the Studio: **From a template** in the Automations header, or **New automation**, then **From a template…**.
+In the Studio: **From a template** in the Automations header, or **New automation**, then **Start from a template…**.
 
 1. Pick a template. One whose module is off says so.
 2. Fill in its fields. Each starts with this project's default: the first form, your email, and the document type that fits the template (a type with the field it needs, then a type the template suggests, then the type with the most documents). When nothing tells the types apart, the type is empty and you pick one; a date or other field is filled only when its name says what it is (an end date for *Unpublish after a date*).
@@ -185,7 +213,7 @@ To have an agent build one, describe what should happen in plain words, for exam
 
 The skill is served over MCP, with nothing to install. Its examples, as complete JSON:
 
-- **Notify on publish**: `content.changed` for published posts, then `http.request` to Slack.
+- **Notify on publish**: `content.changed` for published posts, then `notify` the editors, or `http.request` to Slack.
 - **Approve before publishing**: a `manual` button on posts, `approval` by an admin (3 days), then `content.publish`.
 - **Unpublish after a date**: `date.relative` one day after `date`, then `content.unpublish`.
 - **Weekly digest**: `schedule` on Mondays at 07:00, `query` the new posts, `filter`, then `email.send`.
@@ -193,7 +221,7 @@ The skill is served over MCP, with nothing to install. Its examples, as complete
 - **Lead routing**: `form.submitted` with a budget of 10k or more, `ai.classify`, `content.create` a lead, then Slack or email.
 - **Remind if a lead is not answered**: `form.submitted`, `waitFor` an `submission.status` change (2 days), then `email.send`.
 
-Adjust types, fields and addresses to your schema, then validate and dry-run.
+Adjust types, fields and people to your schema, then validate and dry-run.
 
 The recipes in the guides have complete definitions:
 

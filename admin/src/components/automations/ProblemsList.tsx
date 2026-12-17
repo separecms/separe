@@ -4,13 +4,14 @@ import type { ValidationIssue } from '@/lib/automations'
 import { cn } from '@/lib/utils'
 import { useBuilder } from './context'
 import { issueTarget, TRIGGER } from './graph'
+import { issueText } from './SchemaForm'
 
 export function ProblemsList({ className, onPicked }: { className?: string; onPicked?: () => void }) {
   const { def, issues, validating, select } = useBuilder()
   const sorted = [...issues].sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1))
   const where = (i: ValidationIssue) => {
     const t = issueTarget(def, i.path)
-    if (t.node === TRIGGER) return 'Trigger'
+    if (t.node === TRIGGER) return 'When this happens'
     if (t.node) { const s = def.steps.find((x) => x.id === t.node); return s?.title || t.node }
     return 'Automation'
   }
@@ -27,8 +28,8 @@ export function ProblemsList({ className, onPicked }: { className?: string; onPi
             onClick={() => { const t = issueTarget(def, i.path); select(t.node, t.field); onPicked?.() }}>
             {i.level === 'error' ? <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-label="Error" /> : <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-label="Warning" />}
             <span className="min-w-0 flex-1">
-              <span className="block">{i.message}</span>
-              <span className="block text-xs text-muted-foreground">{where(i)} · <span className="font-mono">{i.path}</span>{i.hint ? ` · ${i.hint}` : ''}</span>
+              <span className="block">{issueText(i)}</span>
+              <span className="block text-xs text-muted-foreground" title={i.path}>{where(i)}</span>
             </span>
           </button>
         </li>

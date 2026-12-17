@@ -9,7 +9,7 @@ import { useProject } from '@/lib/project'
 import { fullDate, shortDate } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { TONE_TEXT } from '@/lib/tone'
-import { autoKeys, durationLabel, isActive, runDuration, useAutomation, useRun, useStepTypes, type Run } from '@/lib/automations'
+import { autoKeys, durationLabel, isActive, runDuration, runTriggerWords, useAutomation, useRun, useStepTypes, type Run } from '@/lib/automations'
 import { useQueryClient } from '@tanstack/react-query'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -146,7 +146,7 @@ function RunBody({ run, title }: { run: Run; title?: string }) {
                 // TES-845: a retry names the run it retries (a link) and the step it started at; earlier steps are kept.
                 <p className="flex items-start gap-2 text-sm" data-testid="run-retry-of"><TriggerIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0 [overflow-wrap:anywhere]">A retry of <Link to={runHref(p.to, { id: run.retryOf.runId, automationId: run.automationId }, search)} className="font-mono text-xs underline-offset-4 hover:underline">{run.retryOf.runId}</Link> from the step {titles.get(run.retryOf.stepId) ? <>“{titles.get(run.retryOf.stepId)}” </> : null}<code className="font-mono text-xs">{run.retryOf.stepId}</code>. The steps before it kept their results from that run.</span></p>
-              ) : <p className="flex items-start gap-2 text-sm"><TriggerIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{run.trigger.summary}</span></p>}
+              ) : <p className="flex items-start gap-2 text-sm"><TriggerIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]" title={run.trigger.summary}>{runTriggerWords(run.trigger.summary, p.schema)}</span></p>}
               {run.trigger.documentId && (
                 <p className="text-sm"><span className="text-muted-foreground">Document </span>{docType.data
                   ? <Link to={p.to('content', docType.data, run.trigger.documentId)} className="font-mono text-xs underline-offset-4 hover:underline [overflow-wrap:anywhere]">{run.trigger.documentId}</Link>

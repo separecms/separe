@@ -22,6 +22,7 @@ import { parse } from '../../query/parser.ts'
 import { parseDuration, durationMs } from '../time.ts'
 import type { Node } from '../../query/parser.ts'
 import { isObj, type Obj } from '../../lib/json.ts'
+import { checkConditionShape, conditionRules, isConditionObject, textParts } from './values.ts' // TES-857
 
 interface ValidateOptions {
   stepTypes?: StepTypeMeta[]
@@ -162,6 +163,19 @@ export function validateDefinition(input: unknown, opts: ValidateOptions = {}): 
     addSite(owner, { path, text, refs: r.refs, extraParams })
   }
 
+  /** TES-857: a condition: GROQ text, `{ expr }`, a boolean, or a condition object (each rule's field is GROQ, its value a value). */
+  const conditionField = (owner: string, path: string, cond: unknown, extraParams?: Set<string>) => {
+    if (cond === undefined || cond === null || typeof cond === 'boolean') return
+    if (typeof cond === 'string') { groqField(owner, path, cond, path, extraParams); return }
+    if (isExpr(cond)) { groqField(owner, path, cond.expr, `${path} expression`, extraParams); return }
+    if (!isConditionObject(cond)) { err(path, 'invalid_condition', `${path} is not a condition`, 'A condition is { "all": [{ "field": "$trigger.document.title", "op": "notEmpty" }] } (all / any / not groups of { field, op, value }) or GROQ text'); return }
+    for (const i of checkConditionShape(cond, path)) err(i.path, 'invalid_condition', i.message, 'Rules are { "field": "<expression>", "op": "==", "value": … }; list_automation_step_types lists the operators')
+    for (const { rule, path: rp } of conditionRules(cond, path)) {
+      if (typeof rule.field === 'string' && rule.field.trim()) groqField(owner, `${rp}.field`, rule.field, `${rp}.field`, extraParams) // an empty one has its own issue
+      if (rule.value !== undefined) collectValues(rule.value, `${rp}.value`, undefined, owner)
+    }
+  }
+
   const trigger = isObj(def.trigger) ? def.trigger : null
   const tmeta = trigger && typeof trigger.type === 'string' ? triggerMetas.get(trigger.type) : undefined
   if (trigger) {
@@ -178,8 +192,8 @@ export function validateDefinition(input: unknown, opts: ValidateOptions = {}): 
       for (const k of ['input'] as const) if (trigger[k] !== undefined && isObj(trigger[k]) && (trigger[k] as Obj).type !== undefined && (trigger[k] as Obj).type !== 'object') err(`trigger.${k}`, 'invalid_value', 'trigger.input must be a JSON Schema of type object')
       // TES-589: the cross-field rules of a signed incoming hook (the schema checks each field).
       if (trigger.type === 'incoming' && trigger.signature !== undefined) for (const m of signatureIssues(trigger.signature)) err('trigger.signature', 'invalid_signature_config', m, 'Example: { "scheme": "hmac", "header": "X-Signature", "encoding": "base64" }')
-      groqField('', 'trigger.filter', trigger.filter, 'trigger.filter')
-      groqField('', 'trigger.condition', trigger.condition, 'trigger.condition')
+      conditionField('', 'trigger.filter', trigger.filter)
+      conditionField('', 'trigger.condition', trigger.condition)
     }
   }
 
@@ -242,7 +256,7 @@ export function validateDefinition(input: unknown, opts: ValidateOptions = {}): 
           const { filter: inner, ...rest } = w.event
           if (inner !== undefined) err(`${p}.with.event.filter`, 'unknown_field', 'with.event.filter is not used by waitFor', 'Put the condition in with.filter, where $event is the event: "$event.documentId == $trigger.documentId"')
           for (const x of validateSchema(rest, em.schema as JsonSchema, `${p}.with.event`, { values: true })) err(x.path, x.code, x.message, x.hint)
-          groqField(id, `${p}.with.event.condition`, w.event.condition, `${p}.with.event.condition`)
+          conditionField(id, `${p}.with.event.condition`, w.event.condition)
         }
       }
       if ((type === 'approval' || type === 'waitFor') && typeof w.timeout === 'string') {
@@ -256,6 +270,16 @@ export function validateDefinition(input: unknown, opts: ValidateOptions = {}): 
     if (depth > 32) return
     const allowed = secretOk || schema?.['x-secret'] === true
     if (isExpr(v)) { groqField(owner, path, v.expr, `${path} expression`); return }
+    if (schema?.['x-condition'] === true) {
+      const extra = schema['x-groq-params']
+      conditionField(owner, path, v, Array.isArray(extra) ? new Set(extra.map(String)) : undefined)
+      return
+    }
+    // TES-857: text with {{ … }} placeholders: each placeholder is an expression (x-literal fields were refused above).
+    if (typeof v === 'string' && v.includes('{{') && schema?.['x-groq'] !== true && schema?.['x-literal'] !== true) {
+      textParts(v).forEach((part, i) => { if ('expr' in part) groqField(owner, path, part.expr, `${path} value ${i + 1}`) })
+      return
+    }
     if (isSecretRef(v)) {
       // Positions the schema describes were checked by validateSchema; free-form ones (inside an open object) are checked here.
       if (!schema && !allowed) err(path, 'secret_not_allowed', `${path} cannot hold a secret`, 'Secrets are allowed only in fields marked "accepts secrets" (URLs, headers, signing keys); the step would refuse it at run time')

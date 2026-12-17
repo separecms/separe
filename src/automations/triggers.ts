@@ -20,6 +20,7 @@ import { getPath, parsePath } from '../content/paths.ts'
 import { isObj } from '../lib/json.ts'
 import { releases, type Release } from '../releases/service.ts'
 import { evaluateCondition, tryExplain, type Scope } from './expr.ts'
+import type { Condition } from './definition/types.ts'
 import { addDuration, dateValue, parseDuration, nextScheduleFire, checkZone } from './time.ts'
 import type { AutomationEngine } from './engine.ts'
 import type { AutomationRow, AutomationStore, WaitRow } from './store.ts'
@@ -267,7 +268,7 @@ export class TriggerDispatcher {
 
   /** content.matches for waits: a document that starts (or, with onExit, stops) matching in this commit. */
   #contentEdgeEvents(t: ContentMatchesTrigger, project: Project, ds: Dataset, changes: Map<string, Change>, touchedPub: Set<string>, origin: Origin): TriggerEvent[] {
-    if (typeof t.condition !== 'string' || !t.condition) return []
+    if (!t.condition) return []
     const out: TriggerEvent[] = []
     const holds = (doc: Doc | null) => !!doc && evaluateCondition(t.condition, { trigger: null, steps: {}, vars: {}, automation: { id: '', version: 0 }, run: { id: '', attempt: 1, dryRun: false, depth: 0 } },
       { view: this.app.content.publicView(ds, project.id), identity: null, defaultLocale: project.settings.i18n.defaultLanguage, now: new Date(this.engine.now()).toISOString() }, doc)
@@ -303,7 +304,7 @@ export class TriggerDispatcher {
     }
   }
 
-  #condition(cond: string, def: AutomationDefinition, project: Project, ds: Dataset, doc: Doc): boolean {
+  #condition(cond: Condition, def: AutomationDefinition, project: Project, ds: Dataset, doc: Doc): boolean {
     return evaluateCondition(cond, triggerScope(null, def), { view: this.app.content.publicView(ds, project.id), identity: null, defaultLocale: project.settings.i18n.defaultLanguage, now: new Date(this.engine.now()).toISOString() }, doc)
   }
 

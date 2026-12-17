@@ -1,9 +1,8 @@
-// TES-281: automations in the Studio, on desktop (canvas) and at 375 px (steps view, panels as sheets): open an
-// automation made from the skill's "Notify on publish" example, edit a step with an expression, validate, dry-run it on a real document, enable it, publish a document to
-// trigger it and see the run.
+// TES-281, rebuilt in TES-857: automations in the Studio on desktop. A trigger and a step open in a dialog; values go
+// into text as chips (no expressions), conditions are rules; then validate, test on a real document, turn it on,
+// publish a document to trigger it and see the run.
 import { test, expect, studio, uid, createDoc, PID } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
-import { PREVIEW_ORIGIN } from '../support/preview-site.ts'
 
 const noOverflow = async (page: Page) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
@@ -11,85 +10,79 @@ const noOverflow = async (page: Page) => {
 }
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 768
 
-/** Selects a step: a canvas node on desktop, an outline row on phones (where the panel opens as a sheet). */
-async function openStep(page: Page, id: string) {
+/** Opens a trigger or step: a canvas node on desktop, an outline row on phones; both open the dialog. */
+async function openNode(page: Page, id: string) {
   if (isPhone(page)) await page.locator(`[data-outline-row="${id}"]`).click()
   else await page.locator(`[data-canvas-node="${id}"]`).click()
-  await expect(page.getByTestId('side-panel')).toHaveAttribute('data-node', id)
+  const dialog = page.getByTestId('step-dialog')
+  await expect(dialog).toHaveAttribute('data-node', id)
+  return dialog
 }
 
-test('automations: skill example, expression, validate, dry run, enable, trigger by publishing, see the run', async ({ page, api }) => {
+test('automations: values as chips, a rule, validate, test, turn on, trigger by publishing, see the run', async ({ page, api }) => {
   test.setTimeout(120_000)
   const title = uid('E2E notify ')
   const name = uid('Automation author ')
   const docId = await createDoc(api, 'author', { name }, { publish: true })
-  // The "Notify on publish" example of the separe-automations skill posts to SLACK_WEBHOOK_URL; point it at the local preview site (204 on /favicon.ico).
-  const secret = await api.put(`/v1/projects/${PID}/automation-secrets/SLACK_WEBHOOK_URL`, { data: { value: `${PREVIEW_ORIGIN}/favicon.ico` } })
-  expect(secret.ok(), await secret.text()).toBeTruthy()
-
-  // TES-517 C6: no template gallery; an agent saves the skill's example (upsert_automation), here over the API.
-  const exampleId = `e2e-notify-${Date.now().toString(36)}`
-  const made = await api.put(`/v1/projects/${PID}/automations/${exampleId}`, { data: { definition: {
-    id: exampleId, title, trigger: { type: 'content.changed', events: ['published'], types: ['post'] },
-    steps: [{ id: 'slack', type: 'http.request', title: 'Post to Slack', retry: { attempts: 3, backoffSeconds: 30 },
-      with: { method: 'POST', url: { secret: 'SLACK_WEBHOOK_URL' }, json: { expr: '{ "text": "Published: " + coalesce($trigger.document.title, $trigger.documentId) }' } } }],
+  // An agent's start (upsert_automation over the API): authors published, then a Studio notification to the owners.
+  const id = `e2e-notify-${Date.now().toString(36)}`
+  const made = await api.put(`/v1/projects/${PID}/automations/${id}`, { data: { definition: {
+    id, title, trigger: { type: 'content.changed', events: ['published'], types: ['author'] },
+    steps: [{ id: 'tell', type: 'notify', title: 'Tell the owners', with: { to: { roles: ['owner', 'admin'] }, title: 'Published' } }],
   } } })
   expect(made.ok(), await made.text()).toBeTruthy()
   await page.goto(studio('/automations'))
   await expect(page.getByRole('heading', { name: 'Automations', exact: true })).toBeVisible()
-  await noOverflow(page)
   await page.getByTestId('automation-list').getByText(title).click()
-  await expect(page.getByTestId('automation-builder')).toBeVisible()
+  const builder = page.getByTestId('automation-builder')
+  await expect(builder).toBeVisible()
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  // The header says what starts it in words, and the nodes carry no ids or type names.
+  await expect(builder.getByTestId('builder-summary')).toContainText('Author is published')
+  await expect(page.locator('[data-canvas-node="tell"] [data-testid="node-words"]')).toHaveText('Notify owners and admins')
   await noOverflow(page)
-  const automationId = decodeURIComponent(new URL(page.url()).pathname.split('/automations/')[1].split('/')[0])
 
   // TES-350: the trigger node is as tall as a step (two lines; the summary does not wrap).
   if (!isPhone(page)) {
-    // Measure with the web fonts in place: under a full e2e run the fallback font wrapped the summary differently.
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
     const h = async (sel: string) => (await page.locator(sel).first().boundingBox())!.height
     await expect.poll(async () => Math.abs(await h('[data-canvas-node="$trigger"]') - await h('[data-canvas-node]:not([data-canvas-node="$trigger"])'))).toBeLessThanOrEqual(1)
   }
 
-  // The trigger listens to authors, so publishing one starts a run.
-  if (isPhone(page)) await page.locator('[data-outline-row="$trigger"]').click()
-  else await page.locator('[data-canvas-node="$trigger"]').click()
-  const panel = page.getByTestId('side-panel')
-  await expect(panel).toHaveAttribute('data-node', '$trigger')
-  const types = panel.getByLabel('Types', { exact: true })
-  for (let i = 0; i < 5 && (await panel.getByRole('button', { name: /^Remove / }).count()); i++) await panel.getByRole('button', { name: /^Remove / }).first().click()
-  await types.fill('author')
-  await types.press('Enter')
-  if (isPhone(page)) await panel.getByRole('button', { name: 'Close panel' }).click()
+  // The trigger: its type in words, and a rule picked from the document's fields.
+  let dialog = await openNode(page, '$trigger')
+  await expect(dialog.getByTestId('trigger-type')).toContainText('A document changes')
+  // A new rule opens its value list by itself.
+  await dialog.getByTestId('add-rule').click()
+  await expect(page.getByTestId('value-picker')).toBeVisible()
+  await page.locator('[data-testid="value-picker"] [data-value-expr="$trigger.document.name"]').click()
+  await expect(dialog.getByTestId('rule-field')).toContainText('Name')
+  await dialog.getByTestId('rule-op').click()
+  await page.getByRole('option', { name: 'is not empty', exact: true }).click()
+  await dialog.getByTestId('step-done').click()
+  await expect(dialog).toBeHidden()
 
-  // Edit a step: its JSON body is an expression; complete $trigger from the trigger's scope.
-  await openStep(page, 'slack')
-  const body = panel.locator('[data-field="with.json"]')
-  if (!(await body.getByText('Expression').count())) {
-    await body.getByTestId('value-mode').click()
-    await page.getByRole('menuitemradio', { name: 'Expression (GROQ)' }).click()
-  }
-  const editor = body.getByRole('combobox')
-  await editor.fill('{ "text": "Published: " + $trigger.')
-  await expect(page.getByTestId('expr-completions')).toBeVisible()
-  await page.getByTestId('expr-completions').getByRole('option', { name: /^\$trigger\.documentId/ }).first().click()
-  await expect(editor).toHaveValue(/\$trigger\.documentId$/)
-  await expect(page.getByTestId('expr-completions')).toHaveCount(0)
-  await editor.press('End')
-  await editor.pressSequentially(' }', { delay: 30 })
-  await expect(editor).toHaveValue(/^\{ "text": "Published: " \+ \$trigger\.documentId \}$/)
-  if (isPhone(page)) await panel.getByRole('button', { name: 'Close panel' }).click()
+  // The step: the title is text with a value inserted as a chip.
+  dialog = await openNode(page, 'tell')
+  const field = dialog.locator('[data-field="with.title"]')
+  const text = field.locator('[data-value-text]')
+  await text.click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(': ')
+  await field.getByTestId('insert-value').click()
+  await page.locator('[data-testid="value-picker"] [data-value-expr="$trigger.document.name"]').click()
+  await expect(text.locator('[data-expr="$trigger.document.name"]')).toBeVisible()
+  await dialog.getByTestId('step-done').click()
 
-  // Live validation: no errors.
-  const builder = page.getByTestId('automation-builder')
+  // Live validation: no problems; save.
   await expect(builder.getByTestId('validation-status')).not.toHaveAttribute('aria-label', /problems|Checking/, { timeout: 15_000 })
-
-  // Save the draft.
   await builder.getByTestId('save-draft').click()
   await expect(builder.getByTestId('unsaved')).toHaveCount(0)
+  const saved = await (await api.get(`/v1/projects/${PID}/automations/${id}`)).json()
+  expect(saved.draft.steps[0].with.title).toBe('Published: {{ $trigger.document.name }}')
+  expect(saved.draft.trigger.filter).toEqual({ all: [{ field: '$trigger.document.name', op: 'notEmpty' }] })
 
-  // Dry run on a real document: every step reports, nothing is written or sent.
+  // A test on a real document: every step reports, nothing is written or sent.
   await builder.getByTestId('open-test').click()
   const testPanel = page.getByTestId('test-panel')
   await testPanel.getByRole('radio', { name: 'Document' }).click()
@@ -97,32 +90,31 @@ test('automations: skill example, expression, validate, dry run, enable, trigger
   await testPanel.locator(`[data-doc="${docId}"]`).click()
   await testPanel.getByTestId('run-test').click()
   await expect(testPanel.getByTestId('run-timeline')).toBeVisible({ timeout: 20_000 })
-  await expect(testPanel.locator('[data-status="succeeded"], [data-status="skipped"]').first()).toBeVisible({ timeout: 20_000 })
+  await expect(testPanel.locator('[data-step="tell"]')).toHaveAttribute('data-status', /succeeded|skipped/, { timeout: 20_000 })
   await testPanel.getByRole('button', { name: 'Close test panel' }).click()
 
-  // Enable.
+  // Turn it on.
   await builder.getByTestId('builder-enabled').click()
-  await expect(builder.getByTestId('enabled-badge')).toContainText('Enabled', { timeout: 15_000 })
+  await expect(builder.getByTestId('enabled-badge')).toHaveText('On', { timeout: 15_000 })
 
   // Publish a document of the trigger's type, then see the run in the automation's history.
   const second = uid('Automation trigger ')
   const triggered = await createDoc(api, 'author', { name: second }, { publish: true })
   await builder.getByRole('tab', { name: 'Runs' }).click()
-  // TES-820: the document filter is a document picker (a typed id is looked up as it is). The run exists first.
-  await expect.poll(async () => ((await (await api.get(`/v1/projects/${PID}/automation-runs?automationId=${automationId}&documentId=${triggered}`)).json()).runs ?? []).length, { timeout: 30_000 }).toBeGreaterThan(0)
+  await expect.poll(async () => ((await (await api.get(`/v1/projects/${PID}/automation-runs?automationId=${id}&documentId=${triggered}`)).json()).runs ?? []).length, { timeout: 30_000 }).toBeGreaterThan(0)
   await page.getByRole('combobox', { name: 'Filter by document' }).click()
   await page.getByPlaceholder('Search documents…').fill(triggered)
   await page.locator(`[data-testid="document-picker-option"][data-doc="${triggered}"]`).click()
   await expect(page.getByTestId('run-list').locator('[data-run]').first()).toBeVisible({ timeout: 30_000 })
+  // TES-857: the trigger column in words.
+  await expect(page.getByTestId('run-list').locator('[data-run]').first()).toContainText('Author published')
   await page.getByTestId('run-list').locator('[data-run]').first().click()
   const run = page.getByTestId('run-page')
   await expect(run.getByTestId('run-timeline')).toBeVisible()
-  // The real run posts to the preview site and succeeds; the run page polls until it ends.
-  await expect(run.locator('[data-step="slack"]')).toHaveAttribute('data-status', 'succeeded', { timeout: 30_000 })
+  await expect(run.locator('[data-step="tell"]')).toHaveAttribute('data-status', 'succeeded', { timeout: 30_000 })
   await noOverflow(page)
 
-  // Clean up through the API.
-  await api.delete(`/v1/projects/${PID}/automations/${automationId}`)
+  await api.delete(`/v1/projects/${PID}/automations/${id}`)
 })
 
 test('automations: the editor offers manual automations and the list shows state', async ({ page, api }) => {
@@ -179,7 +171,7 @@ test('automations: the edge after an if/parallel step leaves from its bottom and
   await api.delete(`/v1/projects/${PID}/automations/${id}`)
 })
 
-// TES-517 C6: New automation starts empty: a trigger, a title and an id (no template gallery).
+// TES-517 C6, TES-857: New automation starts empty: a name and what starts it, picked from cards in words.
 test('automations: New automation starts from scratch with a trigger', async ({ page, api }) => {
   const title = uid('E2E scratch ')
   await page.goto(studio('/automations'))
@@ -187,11 +179,11 @@ test('automations: New automation starts from scratch with a trigger', async ({ 
   const dialog = page.getByTestId('new-automation')
   await expect(dialog.getByRole('heading', { name: 'New automation' })).toBeVisible()
   await expect(dialog.locator('[data-template]')).toHaveCount(0)
-  await dialog.getByLabel('Trigger').click()
-  await page.getByRole('option', { name: 'Schedule', exact: true }).click()
-  await dialog.getByLabel('Title').fill(title)
+  await dialog.locator('[data-trigger-type="schedule"]').click()
+  await expect(dialog.locator('[data-trigger-type="schedule"]')).toHaveAttribute('aria-checked', 'true')
+  await dialog.getByLabel('Name').fill(title)
   await noOverflow(page)
-  await dialog.getByRole('button', { name: 'Create automation' }).click()
+  await dialog.getByTestId('new-automation-create').click()
   await expect(page.getByTestId('automation-builder')).toBeVisible()
   const id = decodeURIComponent(new URL(page.url()).pathname.split('/automations/')[1].split('/')[0])
   const saved = await (await api.get(`/v1/projects/${PID}/automations/${id}`)).json()
@@ -215,9 +207,7 @@ test('automations: an incoming hook shows its key once and New key replaces it',
   expect(first).toMatch(/\/hooks\/[\w-]{20,}$/)
   await dialog.getByRole('button', { name: 'I copied it' }).click()
 
-  if (isPhone(page)) await page.locator('[data-outline-row="$trigger"]').click()
-  else await page.locator('[data-canvas-node="$trigger"]').click()
-  const panel = page.getByTestId('side-panel')
+  const panel = await openNode(page, '$trigger')
   await expect(panel.getByTestId('incoming-url')).toContainText('/hooks/:key')
   await panel.getByTestId('rotate-hook-key').click()
   await page.getByRole('button', { name: 'Create new key' }).click()
@@ -226,6 +216,7 @@ test('automations: an incoming hook shows its key once and New key replaces it',
   expect(second).toMatch(/\/hooks\/[\w-]{20,}$/)
   expect(second).not.toBe(first)
   await dialog.getByRole('button', { name: 'I copied it' }).click()
+  await panel.getByTestId('step-done').click()
   // The old URL stops working; the new one starts a run.
   expect((await api.post(new URL(first).pathname, { data: { n: 1 } })).status()).toBe(404)
   expect((await api.post(new URL(second).pathname, { data: { n: 1 } })).status()).toBe(202)

@@ -17,7 +17,7 @@ const def = (steps: unknown[], trigger: unknown = { type: 'manual' }, extra: Rec
 test('registry: every planned step and trigger type, with full metadata and a valid example', () => {
   const planned = ['if', 'switch', 'forEach', 'set', 'transform', 'filter', 'delay', 'stop', 'fail', 'query', 'content.create', 'content.patch', 'content.upsert', 'content.publish', 'content.unpublish', 'content.delete', 'content.duplicate', 'content.from_template',
     'release.add', 'schedule.document', 'cache.revalidate', 'ai.action', 'ai.saved_action', 'ai.classify', 'ai.extract', 'ai.agent', 'http.request', 'webhook.send', 'email.send',
-    'parallel', 'waitFor', 'approval', 'submission.update'] // 0.10 (WS-F); TES-589: submission.update
+    'parallel', 'waitFor', 'approval', 'submission.update', 'notify', 'channel.post', 'comment.add', 'content.find'] // 0.10 (WS-F); TES-589: submission.update; TES-857: people steps, content.find
   assert.deepEqual([...BUILTIN_STEP_TYPES].sort(), planned.sort())
   assert.deepEqual([...TRIGGER_TYPES].sort(), ['asset.uploaded', 'content.changed', 'content.matches', 'date.relative', 'form.submitted', 'submission.assigned', 'submission.status', 'manual', 'mcp', 'release.published', 'schedule', 'schema.changed', 'incoming'].sort())
   for (const s of stepTypes()) {

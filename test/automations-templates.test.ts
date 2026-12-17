@@ -92,7 +92,7 @@ test('templates over MCP: list, preview, create', async () => {
   assert.ok(list.data.templates.some((t: any) => t.id === 'weekly-digest'))
   const preview = await tool(writeTok, 'create_automation_from_template', { template: 'weekly-digest', params: { to: ['news@example.com'] }, dryRun: true })
   assert.ok(preview.ok, JSON.stringify(preview.data))
-  assert.deepEqual(preview.data.definition.steps.at(-1).with.to, ['news@example.com'])
+  assert.deepEqual(preview.data.definition.steps.at(-1).with.to, { emails: ['news@example.com'] })
   const made = await tool(writeTok, 'create_automation_from_template', { template: 'weekly-digest', id: 'digest', params: { to: ['news@example.com'], timezone: 'Europe/Bratislava' }, test: {} })
   assert.ok(made.ok, JSON.stringify(made.data))
   assert.equal(made.data.automation.id, 'digest')

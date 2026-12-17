@@ -9,7 +9,7 @@ import { assertCan } from '../../auth/permissions.ts'
 import type { Action, WriteResult } from '../../content/service.ts'
 import { releases } from '../../releases/service.ts'
 import { invalidateProject } from '../../cache/index.ts'
-import { assertNoSecrets } from '../expr.ts'
+import { assertNoSecrets, evaluateCondition } from '../expr.ts'
 import { defineStepRunner, type StepContext } from './index.ts'
 import { upsertDocuments, type UpsertReport } from '../../content/upsert.ts' // TES-488
 import { baseOf } from '../../lib/names.ts'
@@ -58,6 +58,27 @@ defineStepRunner('query', (ctx, input) => {
   assertNoSecrets(input.params, 'query')
   const r = ctx.app.content.query(ctx.ctx, input.query, isObj(input.params) ? input.params : {}, perspective as 'published')
   return { result: r.result }
+})
+
+// TES-857: Find documents: a type, conditions on the document's own fields, an order and a limit (no GROQ to write).
+const FIELD_PATH = /^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*$/
+defineStepRunner('content.find', (ctx, input) => {
+  const type = typeof input.type === 'string' ? input.type.trim() : ''
+  if (!type) throw new SepareError(422, 'invalid_input', 'content.find needs a document type')
+  const orderBy = typeof input.orderBy === 'string' && input.orderBy ? input.orderBy : '_updatedAt'
+  if (!FIELD_PATH.test(orderBy)) throw new SepareError(422, 'invalid_input', `Cannot sort by "${orderBy}"`, { hint: 'Give a field name such as "_updatedAt" or "seo.title"' })
+  const dir = input.order === 'asc' ? 'asc' : 'desc'
+  const limit = Math.min(Math.max(Math.floor(Number(input.limit ?? 20)) || 20, 1), 1000)
+  const r = ctx.app.content.query(ctx.ctx, `*[_type == $type] | order(${orderBy} ${dir})`, { type }, input.drafts === true ? 'drafts' : 'published')
+  const all = Array.isArray(r.result) ? r.result as Obj[] : []
+  const where = ctx.step.with?.where
+  const documents: Obj[] = []
+  for (const doc of all) {
+    if (where !== undefined && where !== null && where !== true && !evaluateCondition(where, ctx.scope, ctx.expr, doc)) continue
+    documents.push(doc)
+    if (documents.length >= limit) break
+  }
+  return { documents, count: documents.length, first: documents[0] ?? null }
 })
 
 defineStepRunner('content.create', (ctx, input) => {

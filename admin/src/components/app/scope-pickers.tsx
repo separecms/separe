@@ -52,7 +52,9 @@ export interface RolesPeopleSource { roles: { id: string; label: string; hint?: 
  * members from a searchable list: { roles?, users? } (users are ids; an email stored by an agent shows as it is).
  * `source` replaces the project's roles and members (an organization's roles and members).
  */
-export function RolesPeoplePicker({ id, value, onChange, disabled, peopleLabel = 'People', source }: { id: string; value: Assignees; onChange: (v: Assignees | undefined) => void; disabled?: boolean; peopleLabel?: string; source?: RolesPeopleSource }) {
+export function RolesPeoplePicker({ id, value, onChange, disabled, peopleLabel = 'People', source, bare }: { id: string; value: Assignees; onChange: (v: Assignees | undefined) => void; disabled?: boolean; peopleLabel?: string; source?: RolesPeopleSource
+  /** Without its own border, inside a box that has one. */
+  bare?: boolean }) {
   const p = useOptionalProject()
   const v = value
   const roles = v.roles ?? []
@@ -72,7 +74,7 @@ export function RolesPeoplePicker({ id, value, onChange, disabled, peopleLabel =
   const member = (u: string) => members.data?.find((x) => x.id === u || x.email?.toLowerCase() === u.toLowerCase())
   const memberName = (u: string) => { const m = member(u); return m?.name || m?.email || u }
   return (
-    <div className="space-y-3 rounded-md border p-3">
+    <div className={bare ? 'space-y-3' : 'space-y-3 rounded-md border p-3'}>
       <div className="space-y-1.5">
         <p className="text-xs font-medium text-muted-foreground" id={`${id}-roles`}>Roles</p>
         <div role="group" aria-labelledby={`${id}-roles`} className="flex flex-wrap gap-1.5">

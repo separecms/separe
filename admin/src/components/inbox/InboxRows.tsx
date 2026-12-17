@@ -6,7 +6,7 @@
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { AlarmClock, Bell, Bot, Check, Clock, Eye, ListChecks, Mail, MailOpen, MessageSquareReply, RotateCcw, TriangleAlert, Undo2 } from 'lucide-react'
+import { AlarmClock, Bell, Bot, Check, Clock, Eye, ListChecks, Mail, MailOpen, MessageSquareReply, RotateCcw, TriangleAlert, Undo2, Workflow } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { inboxApi, refreshInbox, snoozeChoices, KIND_LABEL, type InboxItem, type InboxView } from '@/lib/inbox'
 import { TASK_KIND_LABEL } from '@/components/tasks/AllTasks'
@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils'
 
 const ICON: Record<string, typeof Bell> = {
   task: ListChecks, thread: MessageSquareReply, 'review.waiting': ListChecks, 'review.requested': Eye, 'review.reminder': Clock,
-  'agents.escalated': Bot, 'agents.goals': Bot, 'agents.run': Bot, 'automations.failed': TriangleAlert, 'views.matched': Eye,
+  'agents.escalated': Bot, 'agents.goals': Bot, 'agents.run': Bot, 'automations.failed': TriangleAlert, 'automations.message': Workflow, 'views.matched': Eye,
 }
 export const itemKindLabel = (it: InboxItem): string =>
   it.source === 'task' ? TASK_KIND_LABEL[it.kind as TaskKind] ?? 'Task'

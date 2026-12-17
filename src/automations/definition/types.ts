@@ -2,6 +2,7 @@
 // S (Studio). Written by the lead before the workstreams start.
 // Design: internal/automations.md. Every value in a step's `with` is literal JSON or an expression object.
 import type { DefinitionDiff } from './diff.ts' // TES-774
+import type { AutomationCondition } from './values.ts' // TES-857
 export type { DefinitionChange, DefinitionDiff, FieldChange } from './diff.ts'
 
 /** A GROQ-lite expression evaluated against the run scope ($trigger, $steps, $vars, $automation, $run, $identity). */
@@ -9,6 +10,12 @@ export interface Expr { expr: string }
 /** A reference to an encrypted project secret; resolved only inside the runner, never logged or returned. */
 export interface SecretRef { secret: string }
 export type Value = null | boolean | number | string | Value[] | { [k: string]: Value } | Expr | SecretRef
+/**
+ * TES-857: a condition: rules `{ field, op, value }` in all / any / not groups (the Studio's condition builder; `field`
+ * is an expression, `value` may hold `{{ … }}` placeholders), or GROQ text for power users and agents.
+ */
+export type Condition = string | AutomationCondition
+export type { AutomationCondition, ConditionRule, AutomationConditionOp, Recipients } from './values.ts'
 
 // ------------------------------------------------------------------ triggers
 
@@ -20,8 +27,8 @@ export interface TriggerBase {
   type: TriggerType
   /** Dataset the trigger listens to; defaults to the project's default dataset. */
   dataset?: string
-  /** GROQ condition on the trigger scope ($trigger.*); the run starts only when it is true. */
-  filter?: string
+  /** Condition on the trigger scope ($trigger.*); the run starts only when it is true. */
+  filter?: Condition
 }
 export interface ContentChangedTrigger extends TriggerBase {
   type: 'content.changed'
@@ -34,8 +41,8 @@ export interface ContentChangedTrigger extends TriggerBase {
 }
 export interface ContentMatchesTrigger extends TriggerBase {
   type: 'content.matches'
-  /** GROQ condition on the document; fires once when a document starts matching (edge-triggered). */
-  condition: string
+  /** Condition on the document (its own fields); fires once when a document starts matching (edge-triggered). */
+  condition: Condition
   types?: string[]
   /** Also fire when a document stops matching. */
   onExit?: boolean
@@ -50,7 +57,7 @@ export interface DateRelativeTrigger extends TriggerBase {
   field: string
   /** ISO-8601 duration, negative = before: "-P1D", "PT2H". */
   offset: string
-  condition?: string
+  condition?: Condition
   timezone?: string
 }
 export interface FormSubmittedTrigger extends TriggerBase { type: 'form.submitted'; form?: string }
@@ -163,10 +170,19 @@ export interface Automation {
 // ------------------------------------------------------------------ step type registry (metadata)
 
 export type SideEffect = 'none' | 'content' | 'external'
+/** TES-857: where the Studio's step catalogue lists a step type, by what a person wants to do. */
+export type StepCategory = 'notify' | 'content' | 'flow' | 'ai' | 'connect' | 'advanced'
+/** TES-857: where the trigger picker lists a trigger type. */
+export type TriggerCategory = 'content' | 'forms' | 'time' | 'other'
 export interface StepTypeMeta {
   type: string
   group: 'logic' | 'content' | 'ai' | 'people' | 'outbound' | 'plugin'
+  /** In plain words, as the Studio's catalogue shows it ("Send an email"). */
   title: string
+  /** TES-857: one sentence for people: what it does (the description is for agents). */
+  summary?: string
+  /** TES-857: the catalogue section (default: connect for plugin steps, advanced otherwise). */
+  category?: StepCategory
   /** Agent-readable: what it does, when to use it, what it returns. */
   description: string
   sideEffect: SideEffect
@@ -183,7 +199,12 @@ export interface StepTypeMeta {
 }
 export interface TriggerTypeMeta {
   type: TriggerType
+  /** In plain words, completing "When …" ("A form is submitted"). */
   title: string
+  /** TES-857: one sentence for people. */
+  summary?: string
+  /** TES-857: the trigger picker's section. */
+  category?: TriggerCategory
   description: string
   /** JSON Schema of the trigger object. */
   schema: Record<string, unknown>
@@ -248,7 +269,7 @@ export interface Run {
   /** For waits: the step id and until when. */
   waiting?: { stepId: string; until?: string; reason: string; kind?: 'delay' | 'approval' | 'event'; taskId?: string
     /** TES-774: a waitFor step: the event it waits for, its filter, and the events of that type whose filter was false. */
-    event?: { type: string; filter: string | null; misses: { count: number; last: { at: string; summary: string | null; explain?: unknown } | null } | null } } | null
+    event?: { type: string; filter: Condition | null; misses: { count: number; last: { at: string; summary: string | null; explain?: unknown } | null } | null } } | null
   /** TES-845: a retry: the run it retries and the step it started from. */
   retryOf?: { runId: string; stepId: string }
   /** Chain depth (automation writes triggering automations). */

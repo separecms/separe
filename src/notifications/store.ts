@@ -132,6 +132,11 @@ export class NotificationStore {
     const r = this.#get("SELECT * FROM notification_deliveries WHERE batch_key = ? AND status = 'pending' AND attempts = 0 AND lease_until IS NULL ORDER BY created_at DESC LIMIT 1", batchKey)
     return r ? toDelivery(r) : null
   }
+  /** TES-857: the delivery an automation step queued under this key (any status): a retried step posts once. */
+  byBatchKey(batchKey: string): Delivery | null {
+    const r = this.#get('SELECT * FROM notification_deliveries WHERE batch_key = ? ORDER BY created_at DESC LIMIT 1', batchKey)
+    return r ? toDelivery(r) : null
+  }
   /** The skipped row of a rule's limit in this hour (later events over the limit count into it). */
   openSkip(batchKey: string, sinceIso: string): Delivery | null {
     const r = this.#get("SELECT * FROM notification_deliveries WHERE batch_key = ? AND status = 'skipped' AND created_at >= ? ORDER BY created_at DESC LIMIT 1", batchKey, sinceIso)

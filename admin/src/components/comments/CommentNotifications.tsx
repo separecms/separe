@@ -10,7 +10,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { AtSign, Bell, BellRing, Bot, CheckCheck, ChevronRight, Clock, Eye, FileText, Inbox, ListChecks, MessageSquareReply, NotebookPen, Settings2, TriangleAlert } from 'lucide-react'
+import { AtSign, Bell, BellRing, Bot, CheckCheck, ChevronRight, Clock, Eye, FileText, Inbox, ListChecks, MessageSquareReply, NotebookPen, Settings2, TriangleAlert, Workflow } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { inboxApi, inboxKeys, refreshInbox, useBellNotifications, useInboxCounts, type InboxItem } from '@/lib/inbox' // TES-771
 import { useQuery } from '@tanstack/react-query'
@@ -128,7 +128,7 @@ function NotificationThread({ items, onPick }: { items: CommentNotification[]; o
 }
 
 /** TES-771: the icon of an Inbox notification's kind. */
-const INBOX_ICON: Record<string, typeof Bell> = { 'review.waiting': ListChecks, 'review.requested': Eye, 'review.reminder': Clock, 'agents.escalated': Bot, 'agents.goals': Bot, 'agents.run': Bot, 'automations.failed': TriangleAlert, 'views.matched': Eye }
+const INBOX_ICON: Record<string, typeof Bell> = { 'review.waiting': ListChecks, 'review.requested': Eye, 'review.reminder': Clock, 'agents.escalated': Bot, 'agents.goals': Bot, 'agents.run': Bot, 'automations.failed': TriangleAlert, 'automations.message': Workflow, 'views.matched': Eye }
 
 export function NotificationRow({ n, unread, onPick }: { n: CommentNotification; unread: boolean; onPick: () => void }) {
   if (n.inbox) {
