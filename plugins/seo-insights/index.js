@@ -197,6 +197,32 @@ export const dashboardWidgets = [{
       opportunities: o.opportunities,
     }
   },
+  // A digest section (Settings › Digests): clicks and impressions of the digest's period against the period before,
+  // and the top queries. Search Console reports with a delay of two or three days; a period it has no days of yet
+  // shows the last 28 days instead. Empty while Search Console is not connected or not refreshed yet.
+  digest(ctx, settings, period) {
+    const st = status(ctx)
+    if (!st.connected) return { empty: true, blocks: [] }
+    const limit = settings.limit ?? 3
+    const o = siteOverview(ctx, { site: settings.site || undefined, limit })
+    if (!o.synced) return { empty: true, blocks: [] }
+    const day = (t) => new Date(t).toISOString().slice(0, 10)
+    const sum = (from, to) => o.daily.filter((d) => d.date >= from && d.date < to).reduce((n, d) => ({ clicks: n.clicks + d.clicks, impressions: n.impressions + d.impressions, days: n.days + 1 }), { clicks: 0, impressions: 0, days: 0 })
+    const from = day(period.from), to = day(Date.parse(period.to) + 864e5)
+    const now = sum(from, to)
+    const before = sum(day(Date.parse(period.from) - period.ms), from)
+    const rate = (a, b) => (b > 0 ? (a - b) / b : null)
+    const pct = (v) => (typeof v === 'number' ? v / 100 : null) // the overview's change is in percent; a digest count's is a fraction
+    const own = now.days > 0
+    const cur = own ? now : o.current
+    if (!cur.impressions) return { empty: true, blocks: [] }
+    const blocks = [{ kind: 'counts', counts: [
+      { label: own ? 'Clicks' : 'Clicks (28 days)', value: cur.clicks, change: own ? rate(now.clicks, before.clicks) : pct(o.change.clicks) },
+      { label: own ? 'Impressions' : 'Impressions (28 days)', value: cur.impressions, change: own ? rate(now.impressions, before.impressions) : pct(o.change.impressions) },
+    ] }]
+    if (o.queries.length) blocks.push({ kind: 'rows', rows: o.queries.slice(0, limit).map((q) => ({ label: q.query, value: `${q.clicks} clicks, ${q.impressions} impressions${q.position ? `, position ${q.position}` : ''}` })) })
+    return { empty: false, blocks }
+  },
 }]
 
 /** `plugin:seo-insights/sync`: refresh on a fixed schedule (an automation with a schedule trigger). */

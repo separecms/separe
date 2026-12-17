@@ -17,6 +17,7 @@ import { ViewService } from '../../views/service.ts'
 import type { DocumentView, ViewRows } from '../../views/types.ts'
 import { enc, limitOf, pctx, period, pid, projectCan, rows, settingsOf, typesSetting, textWidget } from './shared.ts'
 import { PROJECT_DIGESTS } from './project-digests.ts'
+import { OPS_WIDGETS } from './project-ops.ts'
 
 interface RecentRow { _id: string; _type: string; _updatedAt: string; [k: string]: unknown }
 
@@ -190,10 +191,12 @@ const WIDGETS: DashboardWidgetDef[] = [
     // TES-819: `action` (the activity filter grammar's action values) and `limit` serve the digest section most.
     settings: settingsOf({ period: period('30d'), action: activityActions, limit: rows(5, 3, 20) }),
     visible: projectCan('activity:read'),
+    // TES-819: as a digest section it reaches readers of the content too, with the content changes they may read.
+    digestVisible: (a) => a.can('activity:read') || a.can('content:read'),
     data: async (ctx, s) => {
       const action = Array.isArray(s.action) && s.action.length ? (s.action as string[]).join(',') : undefined
-      const r = await ctx.call<{ items?: unknown[]; total?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/activity`, query: { range: String(s.period ?? '30d'), page: 1, pageSize: limitOf(s, 5), sort: 'time', order: 'desc', ...(action ? { action } : {}) } })
-      return { period: s.period ?? '30d', total: r.total ?? null, events: r.items ?? [] }
+      const r = await ctx.call<{ events?: unknown[]; total?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/activity`, query: { range: String(s.period ?? '30d'), page: 1, pageSize: limitOf(s, 5), sort: 'time', order: 'desc', ...(action ? { action } : {}) } })
+      return { period: s.period ?? '30d', total: r.total ?? null, events: r.events ?? [] }
     },
   },
   {
@@ -419,9 +422,12 @@ const WIDGETS: DashboardWidgetDef[] = [
  * TES-819: every project widget, each with its digest adapter (./project-digests.ts) when it has one: the dashboard's
  * catalogue is the digests' catalogue (src/digest/sources.ts).
  */
-export const PROJECT_WIDGETS: DashboardWidgetDef[] = WIDGETS.map((w) => {
+const WITH_DIGESTS: DashboardWidgetDef[] = WIDGETS.map((w) => {
   const adapter = PROJECT_DIGESTS[w.id]
   if (!adapter || !w.data) return w
   const data = w.data
   return { ...w, digest: (ctx, settings, p) => adapter(ctx, settings, p, async (x) => data(ctx, x)) }
 })
+/** The generic widgets (View, Query, Text) close the catalogue; the second batch (./project-ops.ts) comes before them. */
+const GENERIC_AT = WITH_DIGESTS.findIndex((w) => w.id === 'view')
+export const PROJECT_WIDGETS: DashboardWidgetDef[] = [...WITH_DIGESTS.slice(0, GENERIC_AT), ...OPS_WIDGETS, ...WITH_DIGESTS.slice(GENERIC_AT)]

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 
 # Plugin API
@@ -45,7 +45,7 @@ The server part of a plugin (`definePlugin`), by extension point:
 - [Automation steps](plugin-api/routes-and-tools.md#automation-steps): [the step definition](plugin-api/routes-and-tools.md#the-step-definition) and [the step context](plugin-api/routes-and-tools.md#the-step-context-ctx).
 - [Sitemap](plugin-api/routes-and-tools.md#sitemap) and [file sources](plugin-api/routes-and-tools.md#file-sources).
 - [The plugin context](plugin-api/context.md#the-plugin-context): [`ctx.routes`](plugin-api/context.md#ctxroutes), [`ctx.assets`](plugin-api/context.md#ctxassets), [`ctx.llm`](plugin-api/context.md#ctxllm), [`ctx.schema`](plugin-api/context.md#ctxschema), [`ctx.plugins.callTool`](plugin-api/context.md#ctxpluginscalltool), [`ctx.plugins.call`](plugin-api/context.md#ctxpluginscall), [`ctx.fetch`](plugin-api/context.md#ctxfetch), [`ctx.audit`](plugin-api/context.md#ctxaudit), [`ctx.cache`](plugin-api/context.md#ctxcache), [`ctx.configure`](plugin-api/context.md#ctxconfigure).
-- [Background jobs](plugin-api/context.md#background-jobs) and [dashboard widgets](plugin-api/context.md#dashboard-widgets).
+- [Background jobs](plugin-api/context.md#background-jobs), [dashboard widgets](plugin-api/context.md#dashboard-widgets) and their [digest sections](plugin-api/context.md#digest-sections).
 - [Errors (PluginError)](plugin-api/packaging.md#errors-pluginerror) and [error codes](plugin-api/packaging.md#error-codes).
 - [Skills](plugin-api/packaging.md#skills), [manifest](plugin-api/packaging.md#manifest), [version and changelog](plugin-api/packaging.md#version-and-changelog), [icon](plugin-api/packaging.md#icon).
 - [Setup and cleanup](plugin-api/packaging.md#setup-and-cleanup).

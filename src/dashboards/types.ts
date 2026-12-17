@@ -121,6 +121,11 @@ export interface DashboardWidgetDef {
    * nothing to tell (a digest whose every section is empty is not sent). A widget without it is not a digest source.
    */
   digest?(ctx: WidgetContext, settings: Record<string, unknown>, period: DigestPeriod): DigestSectionOut | Promise<DigestSectionOut>
+  /**
+   * TES-819: who may get the widget as a digest section, when that differs from the dashboard (`visible`): the Recent
+   * activity section reaches readers without activity:read with the content changes they may read.
+   */
+  digestVisible?(access: WidgetAccess, ctx: WidgetContext): boolean
   /** What the card shows, for agents (get_widget_data). A widget without data returns its configuration. */
   data?(ctx: WidgetContext, settings: Record<string, unknown>): unknown | Promise<unknown>
   /** Plugin widgets: the plugin's Studio module draws it. */
