@@ -177,8 +177,10 @@ The installer's log is `/var/log/separe-install.log`, and its result is `/var/lo
 **Read the updater from the server:**
 
 ```bash
-sudo docker compose exec updater separe-server updater status
+sudo separe-server updater status
 ```
+
+The host command asks from the server's container, which owns the socket. The updater's own container cannot: it runs as root without capabilities, and the socket belongs to the server's user.
 
 ## Reference
 
