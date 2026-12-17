@@ -71,7 +71,7 @@ When off:
 - custom agents and their runs are kept, but hidden, and no run works: queued and running ones end before their next step (`module_disabled`);
 - their routes answer `404 module_disabled` and their tools are not listed; the `ai.agent` step is not offered.
 
-These keep working, because they are part of the AI module: the Studio assistant, AI actions, saved actions, instructions, the built-in agents (`assistant` and `actions`), the assistant's runs and agents that connect over MCP.
+These keep working, because they are part of the AI module: the Studio assistant, AI actions, saved actions, instructions, the built-in agents (`assistant`, `actions`, and `digest` while digests are on), the assistant's runs and agents that connect over MCP.
 
 ### Forms and submissions (`forms`), on by default
 

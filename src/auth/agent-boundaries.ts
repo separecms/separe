@@ -22,6 +22,8 @@ import type { Principal } from './permissions.ts'
 import { SepareError } from '../lib/errors.ts'
 import { callScope } from '../activity/scope.ts'
 import { aiCall } from '../ai/runtime/scope.ts'
+import { DigestStore } from '../digest/store.ts'
+import { changesTargets, targetsOf } from '../digest/audience.ts'
 
 export type Tier = 'agent' | 'approval' | 'studio'
 
@@ -35,6 +37,7 @@ const AREAS = {
   'ai-telemetry': { label: 'AI trace export', instance: 'ai' },
   'chat-connections': { label: 'Chat channels', project: 'settings/ai/chat' },
   'notification-channels': { label: 'Notification channels', project: 'settings/notifications', organization: 'settings/notifications', instance: 'notifications' },
+  'digest-targets': { label: 'A digest\'s channel targets and audience role', project: 'settings/digests' },
   'backup-targets': { label: 'Backup targets', project: 'settings/data/backups', instance: 'backups' },
   'social-embeds': { label: 'Social embeds token', project: 'settings/media', instance: 'site' },
   'plugin-secrets': { label: 'Secret plugin settings', project: 'settings/plugins', instance: 'plugins' },
@@ -108,6 +111,21 @@ function pluginSettingsBoundary(app: App | undefined, plugin: string | undefined
   const keys = isObj(values) ? Object.keys(values) : []
   const sites = isObj(values) && Array.isArray(values.sites) ? values.sites.flatMap((s) => (isObj(s) ? Object.keys(s) : [])) : []
   return [...keys, ...sites].some((k) => secrets.includes(k)) ? studio('plugin-secrets') : approval('plugins')
+}
+
+/**
+ * TES-819 (owner, 2026-12-17): where a digest goes besides people (notification channels, chat spaces) and the role
+ * its copy is rendered as are Studio only. A write that adds, changes or removes them (its dry run too) is refused to
+ * agents; a write that leaves them as stored is agent work, and so is everything else of a digest. Deleting a digest
+ * that has targets removes them, so it is the Studio's too. Without the app (no stored digest to compare), naming
+ * targets or the role at all counts as a change.
+ */
+function digestBoundary(app: App | undefined, pid: string, id: string | null, body: unknown, deleting = false): Boundary {
+  const stored = id && app ? new DigestStore(app.admin.db).get(id) : null
+  const prev = stored && stored.projectId === pid ? stored : null // another project's digest is the route's 404
+  if (deleting) return targetsOf(prev?.definition).length ? studio('digest-targets') : AGENT
+  if (id && !app) return has(body, 'targets', 'audienceRole') ? studio('digest-targets') : AGENT
+  return changesTargets(prev?.definition ?? null, body) ? studio('digest-targets') : AGENT
 }
 
 // ---------------------------------------------------------------- routes
@@ -225,6 +243,10 @@ export const ROUTE_RULES: RouteRule[] = [
   // the firewall: no reads either, except what a website's firewall helper sends and reads with its token
   ['POST', `${P}/firewall/report`, A], ['GET', `${P}/firewall/snapshot`, A],
   ['*', `${P}/firewall/**`, studio('firewall')],
+  // a digest's channel targets (TES-819); the rest of a digest is agent work below
+  ['POST', `${P}/digests`, ({ body, params, app }) => digestBoundary(app, params.pid, null, body)],
+  ['PATCH', `${P}/digests/:id`, ({ body, params, app }) => digestBoundary(app, params.pid, params.id, body)],
+  ['DELETE', `${P}/digests/:id`, ({ params, app }) => digestBoundary(app, params.pid, params.id, undefined, true)],
   // ---- everything else of a project is agent work: content, schema, data, settings, automations, email, media, …
   // Content, schema, data, settings, automations, email, media, collaboration and AI work: agents (role and policy).
   ...each(A, P, 'activity/**', 'analytics/**', 'archive', 'automation-alerts/**', 'automation-runs/**', 'automation-secrets/**', 'automations/**', 'backup/schedules/**',

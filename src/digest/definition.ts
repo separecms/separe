@@ -18,6 +18,7 @@ import { SepareError, badRequest } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { isTimeZone } from '../email/notifications.ts'
 import { SCHEDULE_PRESETS, checkScheduleCron, scheduleCron, type DigestSchedule, type SchedulePreset } from './schedule.ts'
+import { AUDIENCE_ROLES, MAX_TARGETS, audienceOf, targetKey, targetsOf, type AudienceRole, type DigestTarget } from './audience.ts' // TES-819 (5)
 
 /** TES-819: a project's, an organization's, or (instance admins) the server's own digest. */
 export type DigestLevel = 'project' | 'organization' | 'instance'
@@ -43,6 +44,12 @@ export interface DigestDefinition {
   schedule: DigestSchedule
   skipWhenEmpty: boolean
   enabled: boolean
+  /** TES-819 (5): notification channels and chat spaces that get the digest besides people (project digests; ./targets.ts). Absent in older definitions. */
+  targets?: DigestTarget[]
+  /** TES-819 (5): the role a target's copy is rendered as (./audience.ts). */
+  audienceRole?: AudienceRole
+  /** TES-819 (4): an AI summary opens each copy (./summary.ts); off by default. */
+  aiSummary?: { enabled: boolean }
 }
 
 export const DIGEST_LIMITS = { sections: 12, people: 500, recipients: 500, perOwner: 20, name: 80, description: 300, title: 80 } as const
@@ -71,7 +78,7 @@ const sectionError = (path: string, message: string, hint: string, details: Reco
 /** A digest's definition after the check, from a create (`prev` null) or a change (absent fields keep `prev`'s). */
 export function checkDefinition(body: unknown, prev: DigestDefinition | null, c: CheckContext): DigestDefinition {
   if (!isObj(body)) throw badRequest('The body must be a digest: { name, sections, recipients, schedule }', undefined, 'list_digest_sources lists the sections a digest can have')
-  const known = ['name', 'description', 'dataset', 'sections', 'recipients', 'schedule', 'skipWhenEmpty', 'enabled']
+  const known = ['name', 'description', 'dataset', 'sections', 'recipients', 'schedule', 'skipWhenEmpty', 'enabled', 'targets', 'audienceRole', 'aiSummary']
   for (const k of Object.keys(body)) if (!known.includes(k)) throw badRequest(`Unknown field "${k}"`, { field: k }, `A digest has ${known.join(', ')}`)
 
   const name = body.name !== undefined ? text(body.name, 'name', DIGEST_LIMITS.name, true)! : prev?.name
@@ -90,7 +97,49 @@ export function checkDefinition(body: unknown, prev: DigestDefinition | null, c:
     if (typeof body[k] !== 'boolean') throw badRequest(`${k} must be true or false`, { field: k })
     return body[k] as boolean
   }
-  return { name, description, dataset, sections, recipients, schedule, skipWhenEmpty: bool('skipWhenEmpty', true), enabled: bool('enabled', true) }
+  const targets = body.targets !== undefined ? checkTargetShape(body.targets, c) : targetsOf(prev)
+  const audienceRole = body.audienceRole !== undefined && body.audienceRole !== null ? checkAudience(body.audienceRole) : audienceOf(prev)
+  const aiSummary = body.aiSummary !== undefined ? checkAiSummary(body.aiSummary, c) : { enabled: prev?.aiSummary?.enabled === true }
+  return { name, description, dataset, sections, recipients, schedule, skipWhenEmpty: bool('skipWhenEmpty', true), enabled: bool('enabled', true), targets, audienceRole, aiSummary }
+}
+
+// TES-819 (5): the shape of the targets; the channels and connections they name are checked by the service (./targets.ts).
+function checkTargetShape(v: unknown, c: CheckContext): DigestTarget[] {
+  const hint = '[{ "channel": "<notification channel id>" }, { "chat": "<chat connection id>", "space": "spaces/<id>" }]: list_digest_sources lists them under targets'
+  if (v === null) return []
+  if (!Array.isArray(v)) throw badRequest('targets must be a list', { field: 'targets' }, hint)
+  if (v.length && c.level !== 'project') throw badRequest('Only a project digest goes to channels', { field: 'targets' }, c.level === 'organization' ? 'An organization digest goes to people; add the channel to a digest of one of its projects' : 'A server digest goes to instance admins by email; add the channel to a project digest')
+  if (v.length > MAX_TARGETS) throw new SepareError(400, 'digest_limit_reached', `A digest goes to at most ${MAX_TARGETS} channels`, { details: { limit: MAX_TARGETS }, hint: 'Send to fewer channels, or split the digest' })
+  const seen = new Set<string>()
+  const out: DigestTarget[] = []
+  v.forEach((t, i) => {
+    const path = `targets[${i}]`
+    if (!isObj(t)) throw badRequest(`${path} must be an object`, { field: path }, hint)
+    const keys = Object.keys(t)
+    let target: DigestTarget
+    if (typeof t.channel === 'string' && t.channel && keys.every((k) => k === 'channel')) target = { channel: t.channel.slice(0, 64) }
+    else if (typeof t.chat === 'string' && t.chat && keys.every((k) => k === 'chat' || k === 'space')) {
+      const space = typeof t.space === 'string' ? t.space.trim() : ''
+      if (!space) throw badRequest(`${path}.space: a chat target names the space the app posts in`, { field: `${path}.space` }, 'Google Chat: spaces/<id> (open the space; its URL ends with /space/<id>). Add the app to the space first')
+      target = { chat: t.chat.slice(0, 64), space: space.slice(0, 128) }
+    } else throw badRequest(`${path} must be { channel } or { chat, space }`, { field: path }, hint)
+    const key = targetKey(target)
+    if (!seen.has(key)) { seen.add(key); out.push(target) }
+  })
+  return out
+}
+
+function checkAudience(v: unknown): AudienceRole {
+  if (!(AUDIENCE_ROLES as readonly unknown[]).includes(v)) throw badRequest(`audienceRole must be one of ${AUDIENCE_ROLES.join(', ')}`, { field: 'audienceRole' }, 'A channel\'s copy is rendered as this role, without private types, private datasets or form submissions (viewer is the safest)')
+  return v as AudienceRole
+}
+
+// TES-819 (4): the AI summary. Organizations have no AI settings of their own, so their digests have no summary.
+function checkAiSummary(v: unknown, c: CheckContext): { enabled: boolean } {
+  if (v === null) return { enabled: false }
+  if (!isObj(v) || typeof v.enabled !== 'boolean' || Object.keys(v).some((k) => k !== 'enabled')) throw badRequest('aiSummary must be { "enabled": true | false }', { field: 'aiSummary' }, 'An AI summary of 2 to 4 sentences opens each copy (the project\'s AI budget pays for it)')
+  if (v.enabled && c.level !== 'project') throw badRequest(`${c.level === 'organization' ? 'An organization' : 'A server'} digest has no AI summary`, { field: 'aiSummary' }, c.level === 'organization' ? 'Organizations have no AI settings of their own; turn the summary on in a digest of one of its projects' : 'The AI settings are a project\'s; turn the summary on in a project digest')
+  return { enabled: v.enabled }
 }
 
 function text(v: unknown, field: string, max: number, required: boolean): string | null {

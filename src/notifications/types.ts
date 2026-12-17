@@ -126,6 +126,10 @@ export interface Message {
   facts?: { label: string; value: string }[]
   /** Messages with the same key belong in one chat thread (the entry's subject, else the rule). */
   thread?: string | null
+  /** TES-819: a digest's Markdown rendering (src/digest/targets.ts): Discord and signed JSON carry it. */
+  markdown?: string | null
+  /** TES-819: who sent it, for an email's footer, when it is not a rule (a digest). */
+  footer?: string | null
 }
 
 export const DELIVERY_STATUSES = ['pending', 'sent', 'failed', 'skipped'] as const

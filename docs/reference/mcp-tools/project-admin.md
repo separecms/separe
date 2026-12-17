@@ -198,16 +198,17 @@ The tools of the [digests module](../../guides/digests.md) (`digests`), in the t
 
 | Tool | Permission | Purpose |
 |---|---|---|
-| `list_digest_sources` | `admin` | The sections a digest can have, with their settings schema. |
+| `list_digest_sources` | `admin` | The sections a digest can have, with their settings schema; for a project also the channels it can go to and whether an AI summary is available. |
 | `list_digests` | `admin` | The digests; with `id` one, with `runs: true` its history. |
 | `upsert_digest` | `admin` | Create or change a digest; `dryRun: true` answers the preview and the next runs. |
 | `delete_digest` (confirm) | `admin` | Delete a digest with its history. |
 | `preview_digest` | `admin` | The email as you get it, or `as` one recipient. Sends nothing. |
 | `send_digest` (confirm for a real send) | `admin` | `test: true` to you only; `dryRun: true` who would get it; otherwise send it now. |
 
-- **`upsert_digest`** `{ scope?, id?, name, description?, dataset?, sections, recipients, schedule, skipWhenEmpty?, enabled?, dryRun? }`: the body of [a digest](../http-api/email.md#digests). Run it with `dryRun: true` first and read `preview.sections` (each section's outcome) and `nextRuns`.
+- **`upsert_digest`** `{ scope?, id?, name, description?, dataset?, sections, recipients, schedule, skipWhenEmpty?, enabled?, aiSummary?, dryRun? }`: the body of [a digest](../http-api/email.md#digests). Run it with `dryRun: true` first and read `preview.sections` (each section's outcome) and `nextRuns`. `aiSummary: { enabled }` (project digests) opens each copy with an AI summary. A digest's channels (`targets`, `audienceRole`) are not an input: they are Studio only, and a call that changes them answers `403 studio_only`. `list_digests` shows them.
+- **`delete_digest`**: a digest that has channels is deleted in the Studio only (`403 studio_only`).
 - **`preview_digest`** `{ scope?, id, as? }`: a preview `as` a recipient is recorded in the activity log (`digest.previewed`).
-- **`send_digest`** `{ scope?, id, test?, dryRun?, confirm? }`: a real send mails every recipient now (`openWorldHint`) and needs `confirm: true`; a test or a dry run does not. While the digests are paused a real send answers `409 digests_paused`.
+- **`send_digest`** `{ scope?, id, test?, dryRun?, confirm? }`: a real send mails every recipient and posts to the digest's channels now (`openWorldHint`) and needs `confirm: true`; a test or a dry run does not. A test writes the AI summary when it is on (one model call). While the digests are paused a real send answers `409 digests_paused`.
 - **Pausing every digest** of a place is a route, not a tool: `call_api` with `PUT /v1/projects/<id>/digests/pause` (or `/v1/organizations/<id>/…`, `/v1/instance/…`) and `{ paused, until? }` ([HTTP API: digests](../http-api/email.md#digests)). `list_digests` answers the pause in force.
 
 ## ops.backups

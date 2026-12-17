@@ -126,7 +126,7 @@ An instruction belongs to one level. A request gets the instructions of every le
 
 - **`project`** (the default): one project. Project admins write them.
 - **`dataset`**: requests in one dataset of the project, such as rules for `staging`. Send `"level": "dataset"` and `"dataset": "staging"`.
-- **`agent`**: one agent of the project. The built-in agents are `assistant` (the Studio assistant: its persona goes here) and `actions` (the AI actions and saved actions). Send `"level": "agent"` and `"agent": "assistant"`.
+- **`agent`**: one agent of the project. The built-in agents are `assistant` (the Studio assistant: its persona goes here), `actions` (the AI actions and saved actions) and, while the digests module is on, `digest` (the [AI summary of digests](digests.md#ai-summary)). Send `"level": "agent"` and `"agent": "assistant"`.
 - **`user`**: one person's own preferences, in every project they work in. Only that person writes and reads them: [Your preferences](#your-preferences).
 
 The project, dataset and agent levels share one route, `/v1/projects/:pid/ai/instructions`. Its list shows the project's own instructions and what the project inherits from the instance and its organization.

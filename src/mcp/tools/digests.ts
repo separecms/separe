@@ -4,6 +4,8 @@
 // with call_api: one PUT adds nothing a tool would (CONTRIBUTING § Agent tools: the budget); list_digests shows it.
 // Thin adapters over the HTTP routes (src/server/routes/digests.ts), run in-process as the caller, so the routes'
 // checks decide (project admin, organization administrator). Guide: guides/digests.
+// TES-819: a digest's channel targets and audience role are Studio only (src/auth/agent-boundaries.ts): upsert_digest
+// does not offer them, and a call that changes them answers 403 studio_only; reading them is open.
 import { ANN, toolHelpers, type ToolHints } from '../registry.ts'
 import { callApi, type ApiCall } from '../dispatch.ts'
 import type { Principal } from '../../auth/permissions.ts'
@@ -48,13 +50,13 @@ const SCHEDULE = {
 registerScopedTools((env): ScopedTool[] => [
   {
     name: 'list_digest_sources', ...common, title: 'List digest sources', annotations: ann('List digest sources', ANN.read), policyFor: policy(true),
-    description: 'The sections a digest can have: dashboard widgets with a digest view (id, title, description, settingsSchema, visibleToYou). A recipient sees a section only where they could see the widget.',
+    description: 'The sections a digest can have: dashboard widgets with a digest view (id, title, description, settingsSchema, visibleToYou). A recipient sees a section only where they could see the widget. A project\'s answer also has targets (its notification channels and chat connections; set in the Studio only) and aiSummary (whether a summary can be written now).',
     inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp }),
     run: (a: any) => run(env, a, (base) => ({ method: 'GET', path: `${base}/digest-sources` })),
   },
   {
     name: 'list_digests', ...common, title: 'List digests', annotations: ann('List digests', ANN.read), policyFor: policy(true),
-    description: 'Digests of a project, organization or (instance) the server: name, enabled, sections, recipients, schedule, nextRunAt, lastRun, and the place\'s pause (set it with call_api PUT …/digests/pause { paused, until? }). id: one digest; with runs: true its history (each run with every recipient\'s outcome).',
+    description: 'Digests of a project, organization or (instance) the server: name, enabled, sections, recipients, schedule, aiSummary, targets (channels and chat spaces, read only), audienceRole, nextRunAt, lastRun, and the place\'s pause (set it with call_api PUT …/digests/pause { paused, until? }). id: one digest; with runs: true its history (each run with every recipient\'s and target\'s outcome, and the summary\'s).',
     inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp, id: str('One digest'), runs: bool('The history of id'), page: int('History page, from 1', { minimum: 1 }), pageSize: int('Runs per page (default 20, max 100)', { minimum: 1, maximum: 100 }) }),
     run: (a: any) => run(env, a, (base) => (a.id
       ? (a.runs ? { method: 'GET', path: `${base}/digests/${enc(a.id)}/runs`, query: { page: a.page, pageSize: a.pageSize } } : { method: 'GET', path: `${base}/digests/${enc(a.id)}` })
@@ -62,11 +64,12 @@ registerScopedTools((env): ScopedTool[] => [
   },
   {
     name: 'upsert_digest', ...common, title: 'Create or change a digest', annotations: ann('Create or change a digest', ANN.update), policyFor: policy(false),
-    description: 'Create (no id) or change (id; absent fields kept) a digest. dryRun: true saves nothing and answers the preview and the next 3 runs: preview first. Limits: 20 digests, 12 sections, 500 recipients. Guide: guides/digests.',
+    description: 'Create (no id) or change (id; absent fields kept) a digest. dryRun: true saves nothing and answers the preview and the next 3 runs: preview first. aiSummary { enabled } opens each copy with an AI summary (project digests; the project\'s AI budget pays). Channel targets and the audience role are set in the Studio only: leave them out. Limits: 20 digests, 12 sections, 500 recipients. Guide: guides/digests.',
     inputSchema: toolHelpers.obj({
       scope: scopeArg, organizationId: organizationIdProp, id: str('Digest to change'), name: str('Name (the email subject starts with it)'), description: str('One line shown in Account › Notifications'),
       dataset: str('Project digests: the dataset sections read (default the project\'s)'), sections: SECTIONS, recipients: RECIPIENTS, schedule: SCHEDULE,
       skipWhenEmpty: bool('Skip a recipient with nothing new (default true)'), enabled: bool('Off with false'), dryRun: bool('Preview only'),
+      aiSummary: { type: 'object', description: 'Project digests: { enabled: true } opens each copy with 2 to 4 sentences by the project\'s model (off by default; one call per distinct copy)', properties: { enabled: { type: 'boolean' } }, required: ['enabled'] },
     }),
     run: (a: any) => run(env, a, (base) => (a.id
       ? { method: 'PATCH', path: `${base}/digests/${enc(a.id)}`, body: omit(a, [...LEVEL, 'id']) }
@@ -86,7 +89,7 @@ registerScopedTools((env): ScopedTool[] => [
   },
   {
     name: 'send_digest', ...common, title: 'Send a digest', egress: true, confirmFor: (a: { test?: unknown; dryRun?: unknown }) => !a.test && !a.dryRun, annotations: ann('Send a digest', { ...ANN.destructiveWrite, openWorldHint: true }), policyFor: policy(false),
-    description: 'test: true mails your own rendering to you only. Otherwise sends it now to every recipient (their own access; empty ones skipped); needs confirm: true. dryRun: each recipient\'s outcome, nothing sent.',
+    description: 'test: true mails your own rendering to you only. Otherwise sends it now to every recipient (their own access; empty ones skipped) and to its channel targets; needs confirm: true. dryRun: each recipient\'s and target\'s outcome, nothing sent.',
     inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp, id: str('Digest id'), test: bool('Only to you'), dryRun: bool('Who would get it'), confirm: toolHelpers.confirm }, ['id']),
     run: (a: any) => run(env, a, (base) => (a.test
       ? { method: 'POST', path: `${base}/digests/${enc(a.id)}/test` }

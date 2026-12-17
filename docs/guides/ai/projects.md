@@ -278,7 +278,7 @@ curl "$SEPARE/v1/projects/$PROJECT/ai/calls?range=24h&latency=10000..&sort=laten
 Filters, for calls and usage (all of them: [Filters of the AI log](../../reference/http-api/ai.md#filters-of-the-ai-log)):
 
 - **The period:** `days` (default 30), a preset in `range` (`24h`, `7d`, `30d`, `90d`, `1y`, `today`, `yesterday`, `thisMonth`, `lastMonth`), or `from` and `to`.
-- **`feature`**: `action`, `saved_action`, `assistant`, `translate`, `transcribe`, `automation`, `agent`, `plugin` for every plugin, or `plugin:<name>`.
+- **`feature`**: `action`, `saved_action`, `assistant`, `translate`, `transcribe`, `automation`, `agent`, `digest` (a digest's AI summary), `plugin` for every plugin, or `plugin:<name>`.
 - **`model`**, **`provider`**, **`agent`** and **`status`**.
 - **`user`**: a user or token id, or part of the name.
 - **`cost`** and **`latency`**: ranges, such as `cost=0.05..` or `latency=..500`.

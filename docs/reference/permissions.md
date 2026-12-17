@@ -362,6 +362,7 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 - AI providers and their keys.
 - The email transport and its credentials, the sender and the domain, for projects, organizations and the server.
 - Chat channels (chat connections) and notification channels.
+- Where a digest goes besides people: its channels and chat spaces, and the role they see it as. Agents still change the rest of a digest, and a call that sends the channels back unchanged runs. Deleting a digest that has channels is Studio only too. [Digests: Channels](../guides/digests.md#channels).
 - Backup targets of projects and of the server.
 - The social embeds token and secret plugin settings.
 

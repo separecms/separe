@@ -39,6 +39,12 @@ const ABOUT: Record<string, { does: string; off: string; autonomy: string }> = {
     off: 'AI actions, saved AI actions, the bulk action Run AI action… and the automation step ai.saved_action stop at once: they answer ai_agent_disabled before any model call.',
     autonomy: 'Proposes drafts you accept',
   },
+  // TES-819: the digests module's agent (listed while the module is on).
+  digest: {
+    does: 'Writes the AI summary that opens a digest whose summary is on: 2 to 4 sentences from that copy\'s own sections, one model call per distinct copy in a run. It changes nothing.',
+    off: 'Digests still go out, with one plain line where the summary would be. No model call is made.',
+    autonomy: 'Writes text only',
+  },
 }
 
 export function AgentsView({ previewTo }: { previewTo?: (agent: AiAgent) => string }) {
@@ -81,7 +87,7 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
 }) {
   const p = useProject()
   const qc = useQueryClient()
-  const fixed = ABOUT[a.kind] ?? ABOUT[a.slug]
+  const fixed = ABOUT[a.slug] ?? ABOUT[a.kind] // a module's built-in agent has its own entry (digest), before its kind's
   const about = fixed ?? { does: a.description, off: 'It stops at once.', autonomy: a.autonomy }
   const [name, setName] = useState(a.name)
   const [description, setDescription] = useState(a.description)
@@ -131,7 +137,7 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
       <div className="grid gap-4 px-4 py-4">
         {!a.enabled && <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs text-amber-900 dark:text-amber-200" data-testid="agent-off-note"><span className="font-medium">Off.</span> {about.off}</p>}
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
-          <dt className="text-muted-foreground">Acts as</dt><dd>The person who uses it, with their access</dd>
+          <dt className="text-muted-foreground">Acts as</dt><dd>{a.slug === 'digest' ? 'The digest: it reads only the copy it summarizes' : 'The person who uses it, with their access'}</dd>
           <dt className="text-muted-foreground">Autonomy</dt><dd>{about.autonomy}</dd>
           <dt className="text-muted-foreground">Version</dt><dd className="tabular-nums">v{a.version}</dd>
         </dl>
@@ -162,7 +168,7 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
             <span className="flex-1" />
             {canWrite && <Button variant="outline" size="sm" onClick={onAdd} data-testid="agent-add-instruction"><Plus />Add</Button>}
           </div>
-          <p className="text-xs text-muted-foreground">{a.kind === 'assistant' ? 'Its persona and its job: tone, audience, what to focus on. They come after the binding policy and before the project’s instructions.' : 'Rules for everything the AI actions write, on top of the project’s instructions.'}</p>
+          <p className="text-xs text-muted-foreground">{a.kind === 'assistant' ? 'Its persona and its job: tone, audience, what to focus on. They come after the binding policy and before the project’s instructions.' : a.slug === 'digest' ? 'Rules for every digest summary it writes, on top of the project’s instructions.' : 'Rules for everything the AI actions write, on top of the project’s instructions.'}</p>
           {loading ? <Skeleton className="h-14 rounded-lg" /> : error ? <ErrorState size="compact" title="Its instructions could not be loaded" error={error} onRetry={onRetry} />
             : rows.length === 0 ? <EmptyState variant="card" size="compact" title="No instructions of its own" data-testid="agent-instructions-empty" />
             : (

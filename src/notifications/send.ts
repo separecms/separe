@@ -109,7 +109,7 @@ async function sendEmail(ctx: SendContext, c: Channel, d: Delivery): Promise<Att
   let sent = 0
   for (const to of c.config.addresses ?? []) {
     const msg = channelNotificationEmail({ to, title: d.message.title, text: d.message.text, url: d.message.url, more: d.message.more,
-      list: d.message.lines.map((l, i) => ({ label: `${i + 1}`, text: l.text, url: l.url })), subtitle: d.message.subtitle ?? null, facts: d.message.facts ?? [], rule: ctx.ruleName ?? 'Send a test', where: ctx.where, manageUrl: ctx.manageUrl, brand })
+      list: d.message.lines.map((l, i) => ({ label: `${i + 1}`, text: l.text, url: l.url })), subtitle: d.message.subtitle ?? null, facts: d.message.facts ?? [], rule: ctx.ruleName ?? 'Send a test', where: ctx.where, manageUrl: ctx.manageUrl, brand, footer: d.message.footer ?? null })
     try {
       const r = await email.send({ projectId: c.projectId, organizationId: c.projectId ? null : c.organizationId, source: 'channel', ref: { channelId: c.id, deliveryId: d.id, ...(d.ruleId ? { ruleId: d.ruleId } : {}) },
         idempotencyKey: `notification:${d.id}:${to}`, message: msg })

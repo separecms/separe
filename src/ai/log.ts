@@ -16,7 +16,7 @@ import { normalizeAiSettings, readProjectAiSettings } from './settings.ts'
 import { parseJsonColumn } from '../lib/json.ts'
 
 /** TES-517 (C5), TES-551: `saved_action` is a run of a saved AI action (src/ai/saved-actions.ts). TES-457: `transcribe` is speech to text (src/media/transcribe.ts). */
-export type AiFeature = 'action' | 'assistant' | 'translate' | 'automation' | 'plugin' | 'saved_action' | 'transcribe' | /** TES-551 (M2): custom agents' background runs */ 'agent' | /** TES-551 (M5): the LLM judge of evals */ 'eval'
+export type AiFeature = 'action' | 'assistant' | 'translate' | 'automation' | 'plugin' | 'saved_action' | 'transcribe' | /** TES-551 (M2): custom agents' background runs */ 'agent' | /** TES-551 (M5): the LLM judge of evals */ 'eval' | /** TES-819 (4): the AI summary of a digest (src/digest/summary.ts) */ 'digest'
 export type AiCallStatus = 'ok' | 'error' | 'refused' | 'budget'
 export const AI_CALL_STATUSES: AiCallStatus[] = ['ok', 'error', 'refused', 'budget']
 

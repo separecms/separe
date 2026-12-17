@@ -322,7 +322,8 @@ test('MCP: the instruction tools read (changes are Studio only), list_ai_instruc
 
 test('agents: the built-in assistant and actions; built-ins change name, description and enabled only; admins only', async () => {
   const list = (await call('GET', `${P}/agents`, as(editor))).json.agents
-  assert.deepEqual(list.map((a: any) => [a.slug, a.kind, a.autonomy]), [['assistant', 'assistant', 'suggest'], ['actions', 'actions', 'approve']])
+  // TES-819: the digests module (on here) adds its built-in agent, the digest summaries.
+  assert.deepEqual(list.map((a: any) => [a.slug, a.kind, a.autonomy]), [['assistant', 'assistant', 'suggest'], ['actions', 'actions', 'approve'], ['digest', 'actions', 'suggest']])
   assert.equal((await call('PUT', `${P}/agents/assistant`, { body: { name: 'Pip' }, ...as(editor) })).status, 403)
   const dry = await call('PUT', `${P}/agents/assistant`, { body: { name: 'Pip', dryRun: true } })
   assert.deepEqual([dry.json.dryRun, dry.json.changed], [true, ['name']])

@@ -4,11 +4,14 @@
 // the person editing gets it, the next runs, a preview as any recipient, a test to yourself and the history of runs.
 // The page pauses every digest of its place at once (PUT …/digests/pause); a pause of a level above shows as a note.
 // Agents use the digest tools (list_digests, upsert_digest with dryRun as the preview, send_digest, …) on the same routes.
+// TES-819: a project digest can open with an AI summary and go to notification channels and chat spaces besides people
+// (Targets, rendered as an audience role, with a preview of the Markdown the channels get). Targets are set here only:
+// agents are refused (403 studio_only).
 import { useAuth } from '@/lib/auth'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, Loader2, MoreHorizontal, Newspaper, Pause, Pencil, Play, Plus, Power, Send, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, Hash, Loader2, MessageSquare, MoreHorizontal, Newspaper, Pause, Pencil, Play, Plus, Power, Send, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { toastError } from '@/lib/toast'
@@ -44,26 +47,44 @@ type Preset = 'daily' | 'weekly' | 'monthly' | 'custom'
 interface Schedule { preset: Preset; hour: number; weekday: number; monthDay: number; cron: string; timeZone: string; quietWeekdays: number[]; recipientZones?: boolean }
 interface Section { key?: string; source: string; title: string | null; settings: Record<string, unknown> }
 interface Recipients { mode: 'assigned' | 'subscribe'; people: string[]; roles: string[] }
-interface Run { id: string; kind: 'scheduled' | 'manual'; startedAt: string; finishedAt: string | null; recipients: number; sent: number; skipped: number; failed: number }
+interface Run { id: string; kind: 'scheduled' | 'manual'; startedAt: string; finishedAt: string | null; recipients: number; sent: number; skipped: number; failed: number; aiCalls?: number }
+/** A target as the API shows it (name null: the channel or connection was deleted). */
+interface TargetView { key: string; kind: 'channel' | 'chat'; channel?: string; chat?: string; space?: string; name: string | null; detail: string | null; state: string }
+type Target = { channel: string } | { chat: string; space: string }
+type AudienceRole = 'viewer' | 'contributor' | 'editor' | 'developer'
 interface Digest {
   id: string; name: string; description: string | null; enabled: boolean; dataset: string | null; sections: Section[]; recipients: Recipients; schedule: Schedule
   scheduleLabel: string; skipWhenEmpty: boolean; nextRunAt: string | null; lastRun: Run | null; paused?: boolean
+  aiSummary?: { enabled: boolean }; targets?: TargetView[]; audienceRole?: AudienceRole
 }
 /** A pause of every digest of a place: this level's own, or one above it (effective). */
 interface DigestPause { level: DigestLevel; id: string | null; until: string | null; by: string | null; at: string }
 interface PauseState { own: DigestPause | null; effective: DigestPause | null }
 interface Source { id: string; title: string; description: string; category: string; settingsSchema: JsonSchema | null; repeatable: boolean; visibleToYou: boolean }
+/** What a project's digest can go to besides people, and whether it can have an AI summary now (GET …/digest-sources). */
+interface Catalog {
+  targets?: { notifications: boolean; chat: boolean; audienceRoles: AudienceRole[]; channels: { id: string; name: string; kind: string; format: string | null; target: string | null; state: string }[]; chatConnections: { id: string; name: string; platform: string; state: string }[] }
+  aiSummary?: { available: boolean; reason: string | null; message: string | null; hint: string | null }
+}
 type Outcome = 'shown' | 'empty' | 'hidden' | 'unavailable' | 'error'
 interface PreviewOut {
   subject: string; html: string; markdown: string; period: { from: string; to: string; timeZone?: string; text?: string }; as: { id: string; name: string | null; email: string } | null
   sections: { key: string; source: string; title: string; outcome: Outcome; error?: string }[]; empty: boolean; wouldSend: boolean
   recipients: { id: string; name: string | null; email: string; state: 'ok' | 'opted_out' | 'unreachable' }[]
+  /** What the targets get: the audience role's rendering and its Markdown. */
+  audience?: { role: AudienceRole; available: boolean; sections: PreviewOut['sections']; markdown: string; empty: boolean; wouldSend?: boolean }
 }
-interface Delivery { id: string; userId: string; status: 'sent' | 'skipped_empty' | 'opted_out' | 'unreachable' | 'failed'; error: string | null; periodFrom: string | null; periodTo: string; user: { name: string | null; email: string } | null }
+interface Delivery {
+  id: string; userId: string; status: 'sent' | 'skipped_empty' | 'opted_out' | 'unreachable' | 'failed'; error: string | null; periodFrom: string | null; periodTo: string; user: { name: string | null; email: string } | null
+  target?: { key: string; kind: string; name: string | null; detail: string | null } | null; summary?: string | null
+}
 
 const DIGEST_STATUS: Record<string, StatusInfo> = { on: { label: 'On', tone: 'ok' }, off: { label: 'Off', tone: 'muted' }, paused: { label: 'Paused', tone: 'warn' } }
 const DELIVERY_STATUS: Record<string, StatusInfo> = { sent: { label: 'Sent', tone: 'ok' }, skipped_empty: { label: 'Nothing new', tone: 'muted' }, opted_out: { label: 'Unsubscribed', tone: 'muted' }, unreachable: { label: 'No address', tone: 'warn' }, failed: { label: 'Failed', tone: 'bad' } }
 const OUTCOME: Record<Outcome, StatusInfo> = { shown: { label: 'Shown', tone: 'ok' }, empty: { label: 'Nothing new', tone: 'muted' }, hidden: { label: 'Not visible', tone: 'warn' }, unavailable: { label: 'Unavailable', tone: 'warn' }, error: { label: 'Failed', tone: 'bad' } }
+const ROLE_LABEL: Record<AudienceRole, string> = { viewer: 'Viewer', contributor: 'Contributor', editor: 'Editor', developer: 'Developer' }
+const TARGET_STATE: Record<string, StatusInfo> = { off: { label: 'Off', tone: 'muted' }, paused: { label: 'Paused', tone: 'warn' }, failing: { label: 'Failing', tone: 'bad' }, setup: { label: 'Not set up', tone: 'warn' }, missing: { label: 'Deleted', tone: 'bad' } }
+const targetOf = (t: TargetView): Target => (t.kind === 'chat' ? { chat: t.chat!, space: t.space ?? '' } : { channel: t.channel! })
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const ORG_ROLES = [{ id: 'administrator', label: 'Administrator' }, { id: 'developer', label: 'Developer' }, { id: 'member', label: 'Member' }]
 const INSTANCE_ROLES = [{ id: 'admin', label: 'Instance admins' }]
@@ -93,7 +114,7 @@ export function DigestsSettings({ base, level, description, openId, pagePath, pr
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
   const q = useQuery({ queryKey: ['digests', base], queryFn: () => api<{ canManage: boolean; digests: Digest[]; pause?: PauseState }>(`${base}/digests`) })
-  const sources = useQuery({ queryKey: ['digests', base, 'sources'], queryFn: () => api<{ sources: Source[] }>(`${base}/digest-sources`).then((r) => r.sources), staleTime: 300_000 })
+  const sources = useQuery({ queryKey: ['digests', base, 'sources'], queryFn: () => api<{ sources: Source[] } & Catalog>(`${base}/digest-sources`), staleTime: 300_000, select: (r) => r.sources })
   const canManage = q.data?.canManage ?? false
   const refresh = useRefresh(base)
   const open = (id: string | null) => navigate(id ? `${pagePath}/${encodeURIComponent(id)}` : pagePath)
@@ -216,6 +237,11 @@ function DigestSheet({ base, level, digest, sources, canManage, project, members
   const [recipients, setRecipients] = useState<Recipients>(digest?.recipients ?? { mode: 'assigned', people: [], roles: level === 'project' ? ['editor'] : level === 'organization' ? ['administrator'] : ['admin'] })
   const [schedule, setSchedule] = useState<Schedule>(digest?.schedule ?? NEW_SCHEDULE())
   const [skipEmpty, setSkipEmpty] = useState(digest?.skipWhenEmpty ?? true)
+  const [aiSummary, setAiSummary] = useState(digest?.aiSummary?.enabled ?? false)
+  const [targets, setTargets] = useState<Target[]>((digest?.targets ?? []).map(targetOf))
+  const [audienceRole, setAudienceRole] = useState<AudienceRole>(digest?.audienceRole ?? 'viewer')
+  // The same request as the sections' catalogue (one fetch): the channels, chat connections and the AI summary's state.
+  const catalog = useQuery({ queryKey: ['digests', base, 'sources'], queryFn: () => api<{ sources: Source[] } & Catalog>(`${base}/digest-sources`), staleTime: 300_000, select: (r): Catalog => ({ targets: r.targets, aiSummary: r.aiSummary }), enabled: level === 'project' })
   const [busy, setBusy] = useState<'save' | 'test' | 'send' | null>(null)
   const [error, setError] = useState<unknown>(null)
   const body = useMemo(() => ({
@@ -224,7 +250,8 @@ function DigestSheet({ base, level, digest, sources, canManage, project, members
     recipients: recipients.mode === 'subscribe' ? { mode: 'subscribe', roles: recipients.roles } : recipients,
     schedule: { preset: schedule.preset, hour: schedule.hour, weekday: schedule.weekday, monthDay: schedule.monthDay, quietWeekdays: schedule.quietWeekdays, recipientZones: schedule.recipientZones !== false,
       ...(schedule.timeZone ? { timeZone: schedule.timeZone } : {}), ...(schedule.preset === 'custom' ? { cron: schedule.cron } : {}) },
-  }), [name, about, enabled, skipEmpty, sections, recipients, schedule])
+    ...(level === 'project' ? { aiSummary: { enabled: aiSummary }, targets, audienceRole } : {}),
+  }), [name, about, enabled, skipEmpty, sections, recipients, schedule, level, aiSummary, targets, audienceRole])
   const live = useLivePreview(base, digest?.id ?? null, body)
   const save = async () => {
     setBusy('save'); setError(null)
@@ -244,16 +271,18 @@ function DigestSheet({ base, level, digest, sources, canManage, project, members
     if (!digest) return
     setBusy('send')
     try {
-      const dry = await api<{ wouldSend: number; recipients: { outcome: string }[] }>(`${base}/digests/${digest.id}/send`, { method: 'POST', body: { dryRun: true } })
+      const dry = await api<{ wouldSend: number; recipients: { outcome: string }[]; targets?: { outcome: string }[] }>(`${base}/digests/${digest.id}/send`, { method: 'POST', body: { dryRun: true } })
+      const all = dry.recipients.length + (dry.targets?.length ?? 0)
       const ok = await confirmDialog({ title: `Send “${digest.name}” now?`, confirmLabel: 'Send now',
-        description: dry.wouldSend ? `${dry.wouldSend} of ${dry.recipients.length} recipients get it now (the others have nothing new, unsubscribed or have no address). The next scheduled digest covers only what happens after this one.` : 'Nobody would get it now: there is nothing new for anyone.' })
+        description: dry.wouldSend ? `${dry.wouldSend} of ${all} ${dry.targets?.length ? 'recipients and channels' : 'recipients'} get it now (the others have nothing new, unsubscribed or have no address). The next scheduled digest covers only what happens after this one.` : 'Nobody would get it now: there is nothing new for anyone.' })
       if (!ok) return
       const r = await api<{ run: Run }>(`${base}/digests/${digest.id}/send`, { method: 'POST', body: {} })
       toast.success('Digest sent', { description: `${r.run.sent} sent, ${r.run.skipped} skipped${r.run.failed ? `, ${r.run.failed} failed` : ''}` })
       onSaved(digest.id)
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
-  const ready = !!name.trim() && sections.length > 0 && (recipients.mode === 'subscribe' || recipients.roles.length + recipients.people.length > 0)
+  const ready = !!name.trim() && sections.length > 0 && (recipients.mode === 'subscribe' || recipients.roles.length + recipients.people.length > 0 || targets.length > 0)
+    && targets.every((t) => !('chat' in t) || /^spaces\/[A-Za-z0-9_-]+$/.test(t.space))
   return (
     <Sheet open onOpenChange={(o) => { if (!o) onClose() }}>
       <SheetContent side="right" className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-6xl" data-testid="digest-sheet">
@@ -283,11 +312,28 @@ function DigestSheet({ base, level, digest, sources, canManage, project, members
                   source={level === 'organization' ? { roles: ORG_ROLES, people: members?.map((m) => ({ id: m.id, name: m.name, email: m.email })) }
                     : level === 'instance' ? { roles: INSTANCE_ROLES, people: members?.map((m) => ({ id: m.id, name: m.name, email: m.email })) } : undefined} />
               </Block>
+              {level === 'project' && (
+                <Block title="Channels" description="Besides people, the digest can go to the project's notification channels and chat spaces. They get it as the role you choose sees it, without private types and form submissions.">
+                  <TargetsEditor catalog={catalog} value={targets} onChange={setTargets} role={audienceRole} onRole={setAudienceRole} known={digest?.targets ?? []} />
+                </Block>
+              )}
               <Block title="Schedule"><ScheduleEditor value={schedule} onChange={setSchedule} level={level} /></Block>
               <div className="flex items-start gap-3 rounded-md border p-3">
                 <Switch id="digest-skip" checked={skipEmpty} onCheckedChange={setSkipEmpty} />
                 <div className="space-y-0.5"><Label htmlFor="digest-skip">Skip when there is nothing new</Label><p className="text-xs text-muted-foreground">A recipient whose sections are all empty gets no email. A note alone does not count as news.</p></div>
               </div>
+              {level === 'project' && (
+                <div className="flex items-start gap-3 rounded-md border p-3" data-testid="digest-ai-summary">
+                  <Switch id="digest-ai" checked={aiSummary} onCheckedChange={setAiSummary} />
+                  <div className="space-y-0.5">
+                    <Label htmlFor="digest-ai" className="gap-1.5"><Sparkles className="size-3.5 text-muted-foreground" aria-hidden />Open with an AI summary</Label>
+                    <p className="text-xs text-muted-foreground">2 to 4 sentences on the period, written from each copy's own sections. One model call per distinct copy, paid from the project's AI budget. Over the budget or on an error, the digest goes out with one plain line instead.</p>
+                    {aiSummary && catalog.data?.aiSummary && !catalog.data.aiSummary.available && (
+                      <p className="text-xs text-warning" role="status">Not available now: {catalog.data.aiSummary.message}{catalog.data.aiSummary.hint ? ` ${catalog.data.aiSummary.hint}` : ''}</p>
+                    )}
+                  </div>
+                </div>
+              )}
               {error != null && <ActionError error={error} title="The digest was not saved" />}
             </form>
             <LivePane live={live} base={base} digest={digest} />
@@ -368,6 +414,104 @@ function SectionsEditor({ sources, value, onChange, project }: { sources: Return
         </Select>
       )}
     </div>
+  )
+}
+
+// ----------------------------------------------------------------------------------------------------------- targets
+function TargetsEditor({ catalog, value, onChange, role, onRole, known }: {
+  catalog: ReturnType<typeof useQuery<Catalog>>; value: Target[]; onChange: (v: Target[]) => void; role: AudienceRole; onRole: (r: AudienceRole) => void; known: TargetView[]
+}) {
+  if (catalog.isLoading) return <Skeleton className="h-16 w-full" />
+  if (catalog.error) return <ErrorState error={catalog.error} onRetry={() => catalog.refetch()} size="compact" />
+  const c = catalog.data?.targets
+  if (!c) return null
+  const channels = new Map(c.channels.map((x) => [x.id, x]))
+  const conns = new Map(c.chatConnections.map((x) => [x.id, x]))
+  const knownBy = new Map(known.map((k) => [k.key, k]))
+  const keyOf = (t: Target) => ('channel' in t ? `channel:${t.channel}` : `chat:${t.chat}:${t.space}`)
+  const usedChannels = new Set(value.flatMap((t) => ('channel' in t ? [t.channel] : [])))
+  const addable = c.channels.filter((x) => !usedChannels.has(x.id))
+  const setAt = (i: number, t: Target) => onChange(value.map((x, j) => (j === i ? t : x)))
+  if (!c.notifications && !c.chat && !value.length) {
+    return <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">Turn on Notifications to channels or Chat channels for this project to send the digest to a team chat or a webhook.</p>
+  }
+  return (
+    <div className="space-y-3" data-testid="digest-targets">
+      {value.length > 0 && (
+        <ul className="space-y-2" aria-label="Channels">
+          {value.map((t, i) => {
+            const k = knownBy.get(keyOf(t))
+            if ('channel' in t) {
+              const ch = channels.get(t.channel)
+              const state = ch?.state ?? (k?.name ? k.state : 'missing')
+              return (
+                <li key={`ch-${t.channel}`} className="flex items-center gap-2 rounded-md border p-2" data-target={t.channel}>
+                  <Hash className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{ch?.name ?? k?.name ?? 'A deleted channel'}</p>{ch?.target && <p className="truncate text-xs text-muted-foreground">{ch.target}</p>}</div>
+                  {state !== 'active' && <StatusChip status={state} map={TARGET_STATE} />}
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${ch?.name ?? 'the channel'}`} onClick={() => onChange(value.filter((_, j) => j !== i))}><Trash2 /></Button>
+                </li>
+              )
+            }
+            const conn = conns.get(t.chat)
+            const bad = !!t.space && !/^spaces\/[A-Za-z0-9_-]+$/.test(t.space)
+            return (
+              <li key={`chat-${i}`} className="space-y-2 rounded-md border p-2" data-target={t.chat}>
+                <div className="flex items-center gap-2">
+                  <MessageSquare className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <p className="min-w-0 flex-1 truncate text-sm font-medium">{conn?.name ?? k?.name ?? 'A deleted chat connection'}</p>
+                  {(conn?.state ?? 'missing') !== 'active' && <StatusChip status={conn?.state ?? 'missing'} map={TARGET_STATE} />}
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${conn?.name ?? 'the chat space'}`} onClick={() => onChange(value.filter((_, j) => j !== i))}><Trash2 /></Button>
+                </div>
+                <div className="space-y-1 pl-6">
+                  <Label htmlFor={`digest-space-${i}`} className="text-xs">Space</Label>
+                  <Input id={`digest-space-${i}`} value={t.space} onChange={(e) => setAt(i, { chat: t.chat, space: e.target.value.trim() })} placeholder="spaces/AAAA…" className="font-mono" aria-invalid={bad || !t.space} aria-describedby={`digest-space-${i}-hint`} />
+                  <p id={`digest-space-${i}-hint`} className={cn('text-xs', bad ? 'text-destructive' : 'text-muted-foreground')}>{bad ? 'A Google Chat space is spaces/<id>.' : 'Open the space in Google Chat: its address ends with /space/<id>. Add the app to the space first.'}</p>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {(addable.length > 0 || c.chatConnections.length > 0) && value.length < 10 && (
+        <Select value="" onValueChange={(v) => onChange([...value, v.startsWith('chat:') ? { chat: v.slice(5), space: '' } : { channel: v }])}>
+          <SelectTrigger className="w-full" aria-label="Add a channel" data-testid="digest-add-target"><span className="flex items-center gap-2 text-muted-foreground"><Plus className="size-4" />Add a channel</span></SelectTrigger>
+          <SelectContent position="popper" className="max-h-80 w-(--radix-select-trigger-width)">
+            {addable.map((x) => <SelectItem key={x.id} value={x.id}><span className="flex flex-col"><span>{x.name}</span><span className="text-xs text-muted-foreground">{x.target ?? x.kind}</span></span></SelectItem>)}
+            {c.chatConnections.map((x) => <SelectItem key={x.id} value={`chat:${x.id}`}><span className="flex flex-col"><span>{x.name}</span><span className="text-xs text-muted-foreground">A space of this chat connection</span></span></SelectItem>)}
+          </SelectContent>
+        </Select>
+      )}
+      {!addable.length && !c.chatConnections.length && !value.length && (
+        <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">This project has no notification channel or chat connection yet. Add one in Settings › Notifications or Settings › AI › Chat channels.</p>
+      )}
+      {value.length > 0 && (
+        <div className="grid gap-1.5 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-3">
+          <Label htmlFor="digest-audience">Channels see it as</Label>
+          <Select value={role} onValueChange={(v) => onRole(v as AudienceRole)}>
+            <SelectTrigger id="digest-audience" className="w-full sm:w-56" data-testid="digest-audience"><SelectValue /></SelectTrigger>
+            <SelectContent>{c.audienceRoles.map((r) => <SelectItem key={r} value={r}>{ROLE_LABEL[r]}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function AudiencePreview({ audience }: { audience: NonNullable<PreviewOut['audience']> }) {
+  return (
+    <section className="space-y-2" aria-label="What the channels get" data-testid="digest-audience-preview">
+      <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Channels get · as {ROLE_LABEL[audience.role].toLowerCase()}</h4>
+      {!audience.available ? <p className="rounded-md border border-dashed bg-background p-3 text-sm text-muted-foreground">The digest reads a private dataset: channels get nothing.</p> : (
+        <>
+          <ul className="flex flex-wrap gap-1.5" aria-label="Sections for channels">
+            {audience.sections.map((s) => <li key={s.key}><Badge variant="outline" className="gap-1.5 font-normal" title={s.error}>{s.title}<StatusChip status={s.outcome} map={OUTCOME} /></Badge></li>)}
+          </ul>
+          {audience.empty && <p className="text-xs text-muted-foreground" role="status">{audience.wouldSend ? 'Nothing new for the channels; they still get it.' : 'Nothing new for the channels in this period: they would get nothing now.'}</p>}
+          <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-md border bg-background p-3 font-mono text-xs [overflow-wrap:anywhere]" tabIndex={0} aria-label="The Markdown the channels get">{audience.markdown}</pre>
+        </>
+      )}
+    </section>
   )
 }
 
@@ -496,6 +640,7 @@ function LivePane({ live, base, digest }: { live: Live; base: string; digest: Di
           <EmailPreview html={shown.html} />
         </>
       )}
+      {mine?.audience && !as && <AudiencePreview audience={mine.audience} />}
       {(live.data?.nextRuns.length ?? 0) > 0 && (
         <div className="space-y-1"><h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Next runs</h4>
           <ul className="text-sm" data-testid="digest-next-runs">{live.data!.nextRuns.map((t) => <li key={t}>{fullDate(t)}</li>)}</ul></div>
@@ -524,12 +669,18 @@ function History({ base, digestId }: { base: string; digestId: string }) {
           <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 p-3 text-sm">
             <span className="font-medium">{fullDate(r.startedAt)}</span>
             <Badge variant="outline" className="font-normal">{r.kind === 'manual' ? 'Sent by hand' : 'Scheduled'}</Badge>
-            <span className="text-muted-foreground">{r.sent} sent · {r.skipped} skipped{r.failed ? ` · ${r.failed} failed` : ''}</span>
+            <span className="text-muted-foreground">{r.sent} sent · {r.skipped} skipped{r.failed ? ` · ${r.failed} failed` : ''}{r.aiCalls ? ` · ${r.aiCalls} AI ${r.aiCalls === 1 ? 'summary' : 'summaries'}` : ''}</span>
           </summary>
           <ul className="divide-y border-t">
             {r.deliveries.map((d) => (
               <li key={d.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                <span className="min-w-0 truncate">{d.user?.name || d.user?.email || 'A former member'}{d.error && <span className="block truncate text-xs text-destructive">{d.error}</span>}</span>
+                <span className="min-w-0">
+                  {d.target
+                    ? <span className="flex items-center gap-1.5 truncate">{d.target.kind === 'chat' ? <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <Hash className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}{d.target.name ?? 'A deleted channel'}{d.target.detail && <span className="truncate text-xs text-muted-foreground">{d.target.detail}</span>}</span>
+                    : <span className="block truncate">{d.user?.name || d.user?.email || 'A former member'}</span>}
+                  {d.error && <span className="block truncate text-xs text-destructive" title={d.error}>{d.error}</span>}
+                  {d.summary && d.summary !== 'written' && <span className="block truncate text-xs text-muted-foreground" title={d.summary}>{d.summary}</span>}
+                </span>
                 <StatusChip status={d.status} map={DELIVERY_STATUS} />
               </li>
             ))}
