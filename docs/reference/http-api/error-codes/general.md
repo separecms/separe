@@ -53,7 +53,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 400 | `invalid_firewall_test`, `invalid_firewall_ban`, `invalid_firewall_report` | Bad input to the firewall test console, bans or website report. |
 | 400 | `invalid_firewall_lists` | A curated lists document failed validation (unknown list, unsafe pattern, a pattern that matches ordinary browsers or search engines, bad version). |
 | 400 | `unsupported` | The operation is not available here. |
-| 400 | `firewall_lists_url_missing` | A lists update without a document while `SEPARE_FIREWALL_LISTS_URL` is not set; over MCP (`update_firewall_lists`), a check while no public source is selected and no URL is set. |
+| 400 | `firewall_lists_url_missing` | A lists update without a document while `SEPARE_FIREWALL_LISTS_URL` is not set, or a check while no public source is selected and no URL is set. |
 | 409 | `firewall_lists_outdated` | The lists document is not newer than the active lists (pass `force: true`) or older than the lists built into the release. |
 | 400, 502 | `firewall_lists_fetch_failed` | `SEPARE_FIREWALL_LISTS_URL` or a public list source is not an HTTPS URL (`400`), or its download failed (`502`: private address, timeout, too large, non-200, not JSON). The active lists stay. |
 | 400 | `invalid_firewall_list_sources` | Unknown public list source, a malformed `checkId`, or an unknown field on the list-source routes. |

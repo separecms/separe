@@ -140,7 +140,7 @@ export function planEval(app: App, access: Access, input: StartInput): Plan {
     const custom = new Set(listAgents(app, pid).filter(evaluable).map((a) => a.id))
     cases = store.cases(pid).filter((c) => c.enabled && custom.has(c.agentId) && (!agentIds || agentIds.includes(c.agentId)))
   }
-  if (!cases.length) throw new SepareError(422, 'ai_eval_no_cases', 'No eval cases to run', { hint: draft ? 'Add eval cases to the agents this instruction reaches (Settings › AI › Agents › <agent> › Evals, MCP upsert_ai_eval_case)' : 'Add eval cases first (POST …/ai/evals/cases, MCP upsert_ai_eval_case)' })
+  if (!cases.length) throw new SepareError(422, 'ai_eval_no_cases', 'No eval cases to run', { hint: draft ? 'Add eval cases to the agents this instruction reaches (Settings › AI › Agents › <agent> › Evals; eval cases are written in the Studio)' : 'Add eval cases first: a person writes them in the Studio (Settings › AI › Agents › <agent> › Evals)' })
   if (cases.length > MAX_CASES_PER_RUN) throw new SepareError(422, 'ai_eval_too_many_cases', `An eval run takes at most ${MAX_CASES_PER_RUN} cases (${cases.length} match)`, { hint: 'Name the cases, or one agent' })
   return { cases, variants: draft ? ['current', 'draft'] : ['current'], judge: input.judge === true, draft, agentId }
 }

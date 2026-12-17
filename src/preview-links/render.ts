@@ -15,6 +15,7 @@ import { escapeHtml } from '../lib/text.ts'
 import { isObj, type Obj } from '../lib/json.ts'
 import { readerDate } from '../lib/time-zone.ts'
 import { documentTitle, titleField } from '../schema/title.ts'
+import { bylineRoles } from '../schema/byline.ts'
 
 export interface PreviewAsset { url: string; kind: 'image' | 'video' | 'audio' | 'file'; name: string; mimeType: string; size: number | null; width: number | null; height: number | null }
 
@@ -80,15 +81,38 @@ class Renderer {
     return /^https?:/i.test(probe) ? `<a href="${e(s)}" rel="noopener noreferrer nofollow">${e(s)}</a>` : e(s)
   }
 
-  /** A reference: the target's title and type, when the link reads the target; a neutral note otherwise. Never more of it. */
-  reference(id: string): string {
+  /**
+   * A reference: the target's title and type, when the link reads the target; a neutral note otherwise. Never more of
+   * it. `note` replaces the type after the title (a byline's role).
+   */
+  reference(id: string, note?: string): string {
     const d = id ? this.env.lookup(id) : undefined
-    if (!d) return '<span class="ref ref-none">A linked document that is not part of this preview</span>'
+    if (!d) return `<span class="ref ref-none">A linked document that is not part of this preview${note ? ` (${e(note)})` : ''}</span>`
     const def = this.env.schema.get(d._type)
     const title = documentTitle(def, d, this.env.lang, { max: 200 }) || documentTitle(def, d, this.env.defaultLang, { max: 200 }) || 'Untitled'
     const href = this.env.hrefOf?.(id) ?? null
     const name = href ? `<a href="${e(href)}">${e(title)}</a>` : e(title)
-    return `<span class="ref">${name}<span class="ref-type">${e(def ? labelOf(def) : humanize(d._type))}</span></span>`
+    return `<span class="ref">${name}<span class="ref-type">${e(note ?? (def ? labelOf(def) : humanize(d._type)))}</span></span>`
+  }
+
+  /** TES-561: a byline: each person with the title of their role (the field's roles), never the stored value ("author"). */
+  byline(def: Def, v: unknown[]): string {
+    const roles = bylineRoles(def as FieldDef)
+    const items = v.map((x) => {
+      if (!isObj(x)) return ''
+      const person = refOf(x.person) || (typeof x.person === 'string' ? baseRef(x.person) : '')
+      const role = typeof x.role === 'string' && x.role ? roles.find((r) => r.value === x.role)?.title ?? humanize(x.role) : undefined
+      return `<li>${this.reference(person, role)}</li>`
+    }).filter(Boolean)
+    return items.length ? `<ul class="items">${items.join('')}</ul>` : ''
+  }
+
+  /** A value from a field's list of options (`options.list`: values or { title, value }): its title. */
+  listed(def: Def | undefined, v: string | number): string | null {
+    const list = def?.options?.list
+    if (!Array.isArray(list)) return null
+    const hit = list.find((o) => (isObj(o) ? o.value === v : o === v))
+    return isObj(hit) && typeof hit.title === 'string' && hit.title.trim() ? hit.title.trim() : null
   }
 
   /** An image, a video, an audio file or a download link, from an asset id. */
@@ -204,7 +228,9 @@ class Renderer {
     }
     const items = v.map((x) => {
       const m = member(x)
-      const html = this.value(m, x, depth + 1)
+      // A list of strings with options (tags from a fixed list): the option's title.
+      const listed = typeof x === 'string' || typeof x === 'number' ? this.listed(def, x) : null
+      const html = listed ? e(listed) : this.value(m, x, depth + 1)
       if (!html) return ''
       const kind = isObj(x) && !refOf(x) && !assetRefOf(x) && (def?.of?.length ?? 0) > 1 && m ? `<p class="item-kind">${e(labelOf({ name: m.name ?? m.type, title: m.title ?? this.env.schema.get(m.type)?.title }))}</p>` : ''
       return `<li>${kind}${html}</li>`
@@ -231,8 +257,10 @@ class Renderer {
     }
     const type = def?.type
     if (typeof v === 'boolean') return v ? 'Yes' : 'No'
-    if (typeof v === 'number') return e(String(v))
+    if (typeof v === 'number') return e(this.listed(def, v) ?? String(v))
     if (typeof v === 'string') {
+      const title = this.listed(def, v)
+      if (title) return e(title)
       if (type === 'date') return this.date(v, false)
       if (type === 'datetime') return this.date(v, true)
       if (type === 'url') return this.link(v)
@@ -240,7 +268,7 @@ class Renderer {
       if (type === 'reference') return this.reference(baseRef(v))
       return this.text(v)
     }
-    if (Array.isArray(v)) return this.array(def, v, depth)
+    if (Array.isArray(v)) return type === 'byline' ? this.byline(def!, v) : this.array(def, v, depth)
     if (!isObj(v)) return ''
     if (type === 'json') return `<pre class="json">${e(JSON.stringify(v, null, 2).slice(0, 20_000))}</pre>`
     if (assetRefOf(v)) return this.media(assetRefOf(v), { alt: v.alt, caption: v.caption, title: v.title })

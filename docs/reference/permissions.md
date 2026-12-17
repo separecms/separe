@@ -184,7 +184,7 @@ In the Studio, **Settings › API › Tokens › New token** asks for the role f
 ### Token properties
 
 - **`role`**: `viewer`, `contributor`, `editor`, `developer` or `admin`, with the permissions of the [built-in role](#built-in-roles) of that name. `owner` is for people only. An `admin` token holds `admin`, which expands to every permission. `null` for a token with a custom permission list.
-- **`permissions`**: the role's permissions, or a custom list (the advanced layer). A custom list is any subset of the [permission strings](#permission-strings), for special tokens such as a form intake token (`["content:create"]`) or a dictionary token (`["dictionary:register"]`).
+- **`permissions`**: the role's permissions, or a custom list (the advanced layer). A custom list is any subset of the [permission strings](#permission-strings), for special tokens such as a form intake token (`["content:create"]`) or a dictionary token (`["dictionary:register"]`). A project token whose list is exactly what the `editor` role held in an earlier release (content, assets, automations and discussions, without `preview:share`) is the `editor` role: it shares previews and starts AI agents of the editor role. Other lists stay custom.
 - **`datasets`**: an optional allow-list of dataset names. `null` (the default) means all datasets.
 - **`label`**: free text shown in the Studio.
 - **`prefix`**: the first 12 characters of the secret, for recognising it in lists.
@@ -299,7 +299,7 @@ Groups, presets and the rules are in [MCP tools: agent policies](mcp-tools/polic
 - Agents never create, change or revoke tokens: tokens are Studio only ([Agent boundaries](#agent-boundaries)).
 - Every token records its creator (`origin`). `GET /v1/projects/:pid/tokens/:id` and `list_tokens { id }` show a token's role, origin and approvals.
 - These are for people only: personal agent tokens, organization tokens, OAuth consent, approving and rejecting agents' tool calls, owner grants, instance-admin promotion, suspending and deleting organizations, and deleting projects or users.
-- OAuth grants can include `admin` only when the person ticks it on the consent screen. Such a grant holds changes to members, tokens, the organization and the instance for approval (reads run) only when the person also ticks **Ask me before admin changes** (off by default): without it, the agent does what the person's role allows, like any other credential.
+- OAuth grants can include `admin` only when the person ticks it on the consent screen. Such a grant holds the project's admin changes, organization changes and instance changes for approval (reads run; the "Ask before admin changes" preset) only when the person also ticks **Ask me before admin changes** (off by default): without it, the agent does what the person's role allows, like any other credential.
 
 ## Agent boundaries
 

@@ -59,6 +59,14 @@ export class ChatStore {
     this.#run('UPDATE chat_connections SET name = ?, dataset = ?, config = ?, secrets = ?, enabled = ?, shared_spaces = ?, consecutive_failures = 0, updated_at = ? WHERE id = ?',
       c.name, c.dataset, JSON.stringify(c.config), JSON.stringify(c.secrets), c.enabled ? 1 : 0, c.sharedSpaces ? 1 : 0, nowIso(), id)
   }
+  /**
+   * The notification channels of kind `chat` that send through a connection (the notifications module's table, the same
+   * database; a chat channel belongs to the connection's project). Deleting a connection they use is refused.
+   */
+  channelsUsing(projectId: string, connectionId: string): { id: string; name: string }[] {
+    return this.#all("SELECT id, name, config FROM notification_channels WHERE project_id = ? AND kind = 'chat' ORDER BY LOWER(name), id", projectId)
+      .filter((r) => json<{ connectionId?: unknown }>(r.config, {}).connectionId === connectionId).map((r) => ({ id: r.id as string, name: r.name as string }))
+  }
   deleteConnection(id: string) {
     this.#run('DELETE FROM chat_events WHERE connection_id = ?', id)
     this.#run('DELETE FROM chat_threads WHERE connection_id = ?', id)

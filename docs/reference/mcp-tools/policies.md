@@ -143,7 +143,7 @@ The groups:
 | Preset | `requireApproval` |
 |---|---|
 | `publishing` (Ask before publishing) | `["content.publish"]` |
-| `admin` (Ask before admin changes) | `["writes:admin", "writes:instance", "writes:organizations", "ops.copy"]` |
+| `admin` (Ask before admin changes) | `["writes:admin", "writes:instance", "writes:organizations"]` |
 | `everything` (Ask before every change) | `["writes"]` |
 
 Rules:

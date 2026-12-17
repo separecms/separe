@@ -23,7 +23,9 @@ test('"Ask before admin changes": admin, instance and organization reads run, th
     assert.equal(decide(p, read(g)).approval, false, `a read of ${g} runs`)
     assert.equal(decide(p, write(g)).approval, true, `a write of ${g} waits`)
   }
-  assert.equal(decide(p, write('ops.copy')).approval, true)
+  // TES-856: promoting and copying to another server always wait for a person, so the preset does not name ops.copy.
+  assert.deepEqual(p.requireApproval, ['writes:admin', 'writes:instance', 'writes:organizations'])
+  assert.equal(decide(p, write('ops.copy')).approval, false)
   // TES-856: restoring a snapshot is Studio only for agents (src/auth/agent-boundaries.ts), so no policy entry names it.
   assert.ok(!p.requireApproval?.includes('restore_snapshot'))
   assert.equal(decide(p, write('content.write')).approval, false)

@@ -41,8 +41,8 @@ export function OutsideApprovals({ level, readOnly }: { level: ApprovalLevel; /*
       error={q.error} onRetry={() => q.refetch()} loading={q.isLoading} count={approvals.length}
       empty={{ icon: Hand, waiting: 'No calls waiting', all: 'No calls yet', testId: 'outside-approvals-empty',
         text: level.scope === 'instance'
-          ? 'When an agent asks to create an organization, change users or another server setting and its connection says “Ask me before admin changes”, the call waits here. Instance admins get an email.'
-          : 'When an agent asks to create a project, invite people or change the organization and its connection says “Ask me before admin changes”, the call waits here. Administrators get an email.' }}>
+          ? 'When an agent asks to create an organization or change a server setting and its connection says “Ask me before admin changes”, the call waits here. Instance admins get an email.'
+          : 'When an agent asks to create a project or change the organization and its connection says “Ask me before admin changes”, the call waits here. Administrators get an email.' }}>
       {approvals.map((a) => (
         <li key={a.id}>
           <HeldCallCard a={a} busy={busy} onDecide={!readOnly && a.canDecide ? (v) => decide(a, v) : undefined} />

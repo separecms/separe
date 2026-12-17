@@ -4,8 +4,9 @@
 // connection is not complete. People link their own chat account in Account › Chat accounts.
 // Agents read them (call_api GET /v1/projects/<pid>/chat-connections); changes are Studio only (TES-856).
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleCheck, Loader2, MessagesSquare, Plus, Send, Trash2 } from 'lucide-react'
+import { BellRing, CircleCheck, Loader2, MessagesSquare, Plus, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { CHAT_STATE, chatConnectionsApi, type ChatConnection, type ChatConnectionInput, type ChatTestResult } from '@/lib/chat'
@@ -23,6 +24,7 @@ import { ToneBadge } from '@/components/app/ToneBadge'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
+import { ApiError } from '@/lib/api'
 import { ReadOnlyNotice, SettingsHeader } from './shared'
 
 const DEFAULT_DATASET = '__default'
@@ -101,6 +103,8 @@ function ConnectionCard({ conn, onChanged }: { conn: ChatConnection; onChanged: 
   const [space, setSpace] = useState('')
   const [testing, setTesting] = useState(false)
   const [result, setResult] = useState<ChatTestResult | null>(null)
+  // TES-833: the notification channels that still send through it (deleting is refused while there are any).
+  const [inUse, setInUse] = useState<{ id: string; name: string }[] | null>(null)
   const state = CHAT_STATE[conn.state]
   const patch: ChatConnectionInput = {
     ...(name.trim() && name.trim() !== conn.name ? { name: name.trim() } : {}),
@@ -132,15 +136,22 @@ function ConnectionCard({ conn, onChanged }: { conn: ChatConnection; onChanged: 
     } catch (err) { toastError(err) } finally { setTesting(false) }
   }
   const remove = async () => {
+    if (conn.channels.length) { setInUse(conn.channels); return }
     if (!(await confirmDialog({ title: `Remove “${conn.name}”?`, description: 'The app stops answering in this project. People keep their linked chat accounts, and Google Chat keeps the app until you remove it there.', confirmLabel: 'Remove connection', destructive: true }))) return
-    try { await capi.remove(conn.id); toast.success('Connection removed'); onChanged() } catch (err) { toastError(err) }
+    try { await capi.remove(conn.id); toast.success('Connection removed'); onChanged() } catch (err) {
+      // A channel made meanwhile (another tab, an agent): the server names it.
+      if (err instanceof ApiError && err.code === 'chat_connection_in_use' && Array.isArray(err.details?.channels)) { setInUse(err.details.channels); onChanged() } else toastError(err)
+    }
   }
   const missing = new Set(conn.missing)
   return (
-    <SectionCard data-testid="chat-connection" id={`chat-${conn.id}`}
+    <SectionCard id={`chat-${conn.id}`}
       title={<span className="flex flex-wrap items-center gap-2">{conn.name}{conn.name !== conn.platformTitle && <span className="font-normal text-muted-foreground">{conn.platformTitle}</span>}<ToneBadge tone={state.tone} data-testid="chat-state">{state.label}</ToneBadge></span>}
       description={state.text}
-      actions={<Button variant="ghost" size="sm" onClick={remove} aria-label={`Remove ${conn.name}`}><Trash2 />Remove</Button>}
+      actions={<>
+        <Button variant="ghost" size="sm" onClick={remove} aria-label={`Remove ${conn.name}`}><Trash2 />Remove</Button>
+        <InUseDialog name={conn.name} channels={inUse} onClose={() => setInUse(null)} />
+      </>}
       footer={<div className="flex justify-end"><Button size="sm" onClick={() => save()} disabled={!dirty || busy} data-testid="chat-save">{busy && <Loader2 className="animate-spin" />}Save</Button></div>}>
       <form onSubmit={save} className="space-y-6">
         {conn.state === 'setup' && <SetupSteps conn={conn} />}
@@ -234,5 +245,34 @@ function SetupSteps({ conn }: { conn: ChatConnection }) {
       <li>Tell people to open <span className="font-medium">Account › Chat accounts</span> in Separe and send their code to the app.</li>
       {conn.missing.length > 0 && <li className="list-none text-muted-foreground">Still needed: {conn.missing.map((m) => (m === 'projectNumber' ? 'the project number' : 'the service account key')).join(' and ')}.</li>}
     </ol>
+  )
+}
+
+/** TES-833: a connection that notification channels still send through is not removed: the channels, each a link. */
+function InUseDialog({ name, channels, onClose }: { name: string; channels: { id: string; name: string }[] | null; onClose: () => void }) {
+  const p = useProject()
+  const n = channels?.length ?? 0
+  return (
+    <Dialog open={!!channels} onOpenChange={(o) => { if (!o) onClose() }}>
+      <DialogContent data-testid="chat-connection-in-use">
+        <DialogHeader>
+          <DialogTitle>“{name}” is still in use</DialogTitle>
+          <DialogDescription>
+            {n === 1 ? 'A notification channel sends' : `${n} notification channels send`} through this connection. Delete {n === 1 ? 'it' : 'them'}, or pick another chat connection in {n === 1 ? 'it' : 'them'}, then remove the connection.
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="divide-y rounded-md border text-sm" data-testid="chat-connection-channels">
+          {channels?.map((c) => (
+            <li key={c.id}>
+              <Link className="flex items-center gap-2 px-3 py-2 underline-offset-4 hover:bg-muted/50 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                to={`${p.to('settings', 'notifications')}?tab=channels&channel=${encodeURIComponent(c.id)}`} onClick={onClose}>
+                <BellRing className="size-4 shrink-0 text-muted-foreground" aria-hidden />{c.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <DialogFooter><Button variant="outline" onClick={onClose}>Close</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
