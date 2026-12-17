@@ -8,6 +8,7 @@ import { QuickLinksWidget } from '@/screens/dashboard/quick-links'
 import { QueryWidget, TextWidget, ViewWidget } from '@/screens/dashboard/data-widgets'
 import { BackupsWidget, HealthWidget } from '@/screens/dashboard/admin-widgets'
 import { AgentActivityWidget, CommentsForYouWidget, ContentStatsWidget, KnowledgeWidget, SiteStatusWidget, UpcomingWidget } from '@/screens/dashboard/purpose-widgets'
+import { AiGoalsWidget, AiRunsWidget, AiSpendWidget, AutomationRunsWidget, CommentsAwaitingWidget, EmailDeliveryWidget } from '@/screens/dashboard/ops-widgets'
 import { OrgActivityWidget, OrgAttentionWidget, OrgProjectsWidget, OrgUsageWidget } from '@/screens/organizations/home-widgets'
 import { InstanceBackupsWidget, InstanceHealthWidget, InstanceServerSetupWidget, StorageWidget, UpdatesWidget } from '@/screens/instance/dashboard-widgets'
 
@@ -45,6 +46,13 @@ export const widgetComponents: { [S in DashboardScope]: Record<string, WidgetCom
     'site-status': SiteStatusWidget,
     knowledge: KnowledgeWidget,
     'agent-activity': AgentActivityWidget,
+    // TES-819: the second batch, made for digests first (screens/dashboard/ops-widgets.tsx).
+    'ai-runs': AiRunsWidget,
+    'ai-goals': AiGoalsWidget,
+    'automation-runs': AutomationRunsWidget,
+    'comments-awaiting': CommentsAwaitingWidget,
+    'ai-spend': AiSpendWidget,
+    'email-delivery': EmailDeliveryWidget,
     // TES-725: the generic widgets a project admin places (screens/dashboard/data-widgets.tsx).
     view: ViewWidget,
     query: QueryWidget,

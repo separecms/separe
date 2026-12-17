@@ -14,6 +14,8 @@ import { storageBytes } from '../../organizations/usage.ts'
 import { checkForUpdates } from '../../updates/check.ts'
 import type { DashboardWidgetDef, WidgetContext } from '../types.ts'
 import { problemsOf, type CheckResult } from '../../setup/doctor-checks.ts' // TES-750: the short form of a check that warns or fails
+import type { DigestSectionOut } from '../../digest/blocks.ts'
+import { INSTANCE_DIGESTS } from './instance-digests.ts'
 
 const admin = (a: { can(p: string): boolean }) => a.can('admin')
 
@@ -47,7 +49,7 @@ function diskOf(dir: string) {
   } catch { return { path: d, totalBytes: null, freeBytes: null, freePercent: null } }
 }
 
-export const INSTANCE_WIDGETS: DashboardWidgetDef[] = [
+const WIDGETS: DashboardWidgetDef[] = [
   {
     id: 'server-setup', scope: 'instance', title: 'Getting started with the server', category: 'technical', width: 12,
     description: 'What is left to set up on the server (site address, email, first project, backups). It hides itself when everything is done or the superadmin hid it.',
@@ -116,3 +118,14 @@ export const INSTANCE_WIDGETS: DashboardWidgetDef[] = [
     },
   },
 ]
+
+/**
+ * TES-819: every instance widget, each with its digest adapter (./instance-digests.ts) when it has one: the server's
+ * own digests (instance admins) take their sections from this dashboard.
+ */
+export const INSTANCE_WIDGETS: DashboardWidgetDef[] = WIDGETS.map((w) => {
+  const adapter = INSTANCE_DIGESTS[w.id]
+  if (!adapter || !w.data) return w
+  const data = w.data
+  return { ...w, digest: (ctx, settings): Promise<DigestSectionOut> => adapter(ctx, async () => data(ctx, settings)) }
+})

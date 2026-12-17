@@ -1,25 +1,27 @@
-// TES-819: the digests module for agents: digests a project or organization administrator defines (sections from the
-// dashboard widgets, recipients, a schedule), their preview, a test to yourself, a send with dryRun and the history.
+// TES-819: the digests module for agents: digests a project or organization administrator (or an instance admin, for
+// the server) defines (sections from the dashboard widgets, recipients, a schedule), their preview, a test to yourself,
+// a send with dryRun, the history, and a pause of every digest of a place at once.
 // Thin adapters over the HTTP routes (src/server/routes/digests.ts), run in-process as the caller, so the routes'
 // checks decide (project admin, organization administrator). Guide: guides/digests.
 import { ANN, toolHelpers, type ToolHints } from '../registry.ts'
 import { callApi, type ApiCall } from '../dispatch.ts'
 import type { Principal } from '../../auth/permissions.ts'
-import { registerScopedTools, scopeOf, scopeProp, projectOf, organizationAs, organizationIdOf, organizationIdProp, type ScopeEnv, type ScopedTool } from './_scope.ts'
+import { registerScopedTools, scopeOf, scopeProp, projectOf, organizationAs, organizationIdOf, organizationIdProp, instanceAs, type ScopeEnv, type ScopedTool } from './_scope.ts'
 import { str, bool, enc, int } from './_api.ts'
 import { RECIPIENT_MODES } from '../../digest/definition.ts'
 import { SCHEDULE_PRESETS } from '../../digest/schedule.ts'
 
-const SCOPES = ['project', 'organization'] as const
+const SCOPES = ['project', 'organization', 'instance'] as const
 const scopeArg = scopeProp(SCOPES, 'Whose digests')
 const ann = (title: string, a: ToolHints) => ({ title, ...a })
 const GROUP = 'admin.integrations'
-const policy = (readOnly: boolean) => (a: { scope?: unknown }) => (a.scope === 'organization' ? { group: 'organizations', readOnly } : undefined)
+const policy = (readOnly: boolean) => (a: { scope?: unknown }) => (a.scope === 'organization' ? { group: 'organizations', readOnly } : a.scope === 'instance' ? { group: 'instance', readOnly } : undefined)
 const common = { toolset: 'email', module: 'digests', group: GROUP, perm: 'admin' } as const
 
 function target(env: ScopeEnv, a: { scope?: unknown; organizationId?: unknown }): { base: string; as: Principal } {
   const scope = scopeOf(env, a, SCOPES)
   if (scope === 'project') { const { project, access } = projectOf(env); return { base: `/v1/projects/${enc(project.id)}`, as: access.principal } }
+  if (scope === 'instance') return { base: '/v1/instance', as: instanceAs(env) }
   return { base: `/v1/organizations/${enc(organizationIdOf(env, a))}`, as: organizationAs(env) }
 }
 const run = (env: ScopeEnv, a: Record<string, unknown>, call: (base: string) => ApiCall) => { const t = target(env, a); return callApi(env.app, t.as, call(t.base)) }
@@ -33,13 +35,13 @@ const SECTIONS = {
 }
 const RECIPIENTS = {
   type: 'object',
-  description: 'assigned: the people (user ids) and roles named; subscribe: members opt in (roles limit who may). Roles: project built-in or custom ids; organization administrator, developer, member. An unsubscribe is final for administrators.',
+  description: 'assigned: the people (user ids) and roles named; subscribe: members opt in (roles limit who may). Roles: project built-in or custom ids; organization administrator, developer, member; instance admin. An unsubscribe is final for administrators.',
   properties: { mode: { type: 'string', enum: [...RECIPIENT_MODES] }, people: { type: 'array', items: { type: 'string' } }, roles: { type: 'array', items: { type: 'string' } } },
 }
 const SCHEDULE = {
   type: 'object',
-  description: 'daily | weekly (weekday 0-6, 0 Sunday) | monthly (monthDay) at hour, or custom cron (max 4 runs a day); timeZone; quietWeekdays.',
-  properties: { preset: { type: 'string', enum: [...SCHEDULE_PRESETS] }, hour: { type: 'integer', minimum: 0, maximum: 23 }, weekday: { type: 'integer', minimum: 0, maximum: 6 }, monthDay: { type: 'integer', minimum: 1, maximum: 28 }, cron: { type: 'string' }, timeZone: { type: 'string' }, quietWeekdays: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 } } },
+  description: 'daily | weekly (weekday 0-6, 0 Sunday) | monthly (monthDay) at hour, or custom cron (max 4 runs a day); timeZone; quietWeekdays; recipientZones (default true: a person with their own time zone gets a preset digest at its hour in their zone).',
+  properties: { preset: { type: 'string', enum: [...SCHEDULE_PRESETS] }, hour: { type: 'integer', minimum: 0, maximum: 23 }, weekday: { type: 'integer', minimum: 0, maximum: 6 }, monthDay: { type: 'integer', minimum: 1, maximum: 28 }, cron: { type: 'string' }, timeZone: { type: 'string' }, quietWeekdays: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 } }, recipientZones: { type: 'boolean' } },
 }
 
 registerScopedTools((env): ScopedTool[] => [
@@ -51,7 +53,7 @@ registerScopedTools((env): ScopedTool[] => [
   },
   {
     name: 'list_digests', ...common, title: 'List digests', annotations: ann('List digests', ANN.read), policyFor: policy(true),
-    description: 'Digests of a project or organization: name, enabled, sections, recipients, schedule, nextRunAt, lastRun. id: one digest; with runs: true its history (each run with every recipient\'s outcome).',
+    description: 'Digests of a project, organization or (instance) the server: name, enabled, sections, recipients, schedule, nextRunAt, lastRun, and the place\'s pause. id: one digest; with runs: true its history (each run with every recipient\'s outcome).',
     inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp, id: str('One digest'), runs: bool('The history of id'), page: int('History page, from 1', { minimum: 1 }), pageSize: int('Runs per page (default 20, max 100)', { minimum: 1, maximum: 100 }) }),
     run: (a: any) => run(env, a, (base) => (a.id
       ? (a.runs ? { method: 'GET', path: `${base}/digests/${enc(a.id)}/runs`, query: { page: a.page, pageSize: a.pageSize } } : { method: 'GET', path: `${base}/digests/${enc(a.id)}` })
@@ -88,5 +90,11 @@ registerScopedTools((env): ScopedTool[] => [
     run: (a: any) => run(env, a, (base) => (a.test
       ? { method: 'POST', path: `${base}/digests/${enc(a.id)}/test` }
       : { method: 'POST', path: `${base}/digests/${enc(a.id)}/send`, body: { dryRun: !!a.dryRun } })),
+  },
+  {
+    name: 'pause_digests', ...common, title: 'Pause or resume digests', annotations: ann('Pause or resume digests', ANN.update), policyFor: policy(false),
+    description: 'Pause (paused: true, until optional ISO time) or resume (paused: false) every digest of a project, organization or the server at once. A pause reaches down (the server\'s holds all, an organization\'s its projects\' too); paused runs are skipped and roll into the next digest; send_digest is refused, test still works.',
+    inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp, paused: bool('true pauses, false resumes'), until: str('Optional end of the pause (ISO time, at most a year ahead)') }, ['paused']),
+    run: (a: any) => run(env, a, (base) => ({ method: 'PUT', path: `${base}/digests/pause`, body: { paused: a.paused, ...(a.until ? { until: a.until } : {}) } })),
   },
 ])

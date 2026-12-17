@@ -306,12 +306,13 @@ Precedence: a project's own provider, then the organization's transport, then th
 
 ## Digests
 
-The [digests module](../../guides/digests.md) (`digests`): digests a project admin or an organization administrator defines, sent on a schedule to each recipient with their own access. The same routes under a project (`/v1/projects/:projectId`, permission `admin`) and an organization (`/v1/organizations/:oid`, administrators; a credential limited to some projects reads only). While the module is off, a project's routes answer `404 module_disabled`, and so do an organization's.
+The [digests module](../../guides/digests.md) (`digests`): digests a project admin, an organization administrator or an instance admin defines, sent on a schedule to each recipient with their own access. The same routes under a project (`/v1/projects/:projectId`, permission `admin`), an organization (`/v1/organizations/:oid`, administrators; a credential limited to some projects reads only) and the server (`/v1/instance`, instance admins; its recipients are instance admins, role `admin`). While the module is off, a project's routes answer `404 module_disabled`, and so do an organization's and the server's.
 
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
 | GET | `…/digest-sources` | S, T | `admin` | The sections a digest can have: `{ sources: [{ id, title, description, category, settingsSchema, repeatable, visibleToYou }] }`. |
-| GET | `…/digests` | S, T | `admin` | `{ canManage, digests }`, each with `scheduleLabel`, `nextRunAt` and `lastRun`. |
+| GET | `…/digests` | S, T | `admin` | `{ canManage, pause: { own, effective }, digests }`, each with `scheduleLabel`, `nextRunAt`, `lastRun` and `paused`. |
+| PUT | `…/digests/pause` | S, T | `admin` | `{ paused, until? }`: pause or resume every digest of the place → `{ changed, pause: { own, effective } }`. |
 | POST | `…/digests` | S, T | `admin` | Create a digest → `201 { digest, nextRuns }`. `dryRun` saves nothing and answers `{ dryRun, digest, nextRuns, preview }`. |
 | POST | `…/digests/preview` | S, T | `admin` | `{ definition, as? }`: preview a definition that is not saved. |
 | GET | `…/digests/:id` | S, T | `admin` | `{ digest }`. |
@@ -333,17 +334,19 @@ The [digests module](../../guides/digests.md) (`digests`): digests a project adm
     "dataset": "production",
     "sections": [{ "source": "recently-edited", "title": "Edited this week", "settings": { "limit": 8 } }, { "source": "tasks" }],
     "recipients": { "mode": "assigned", "people": ["usr_…"], "roles": ["editor"] },
-    "schedule": { "preset": "weekly", "weekday": 1, "hour": 8, "timeZone": "Europe/Bratislava", "quietWeekdays": [] },
+    "schedule": { "preset": "weekly", "weekday": 1, "hour": 8, "timeZone": "Europe/Bratislava", "quietWeekdays": [], "recipientZones": true },
     "skipWhenEmpty": true,
     "enabled": true
   }
   ```
 
   - `sections`: up to 12, each `{ source, title?, settings?, key? }`; `source` is a source id and `settings` follow its `settingsSchema`.
-  - `recipients.mode`: `assigned` (the people and roles named) or `subscribe` (members opt in; `roles` limit who may). Project roles are built-in roles or custom roles by id or name; organization roles are `administrator`, `developer` and `member`. People must be members.
-  - `schedule.preset`: `daily`, `weekly` (`weekday` 0 Sunday to 6 Saturday), `monthly` (`monthDay` 1 to 28) or `custom` (`cron`, at most four runs a day). `timeZone` defaults to the project's.
+  - `recipients.mode`: `assigned` (the people and roles named) or `subscribe` (members opt in; `roles` limit who may). Project roles are built-in roles or custom roles by id or name; organization roles are `administrator`, `developer` and `member`; the server's role is `admin`. People must be members (instance admins for the server).
+  - `schedule.preset`: `daily`, `weekly` (`weekday` 0 Sunday to 6 Saturday), `monthly` (`monthDay` 1 to 28) or `custom` (`cron`, at most four runs a day). `timeZone` defaults to the project's (UTC for an organization and the server).
+  - `schedule.recipientZones` (default `true`): a daily, weekly or monthly digest goes out at `hour` in each recipient's own time zone (Account › Notifications), else in `timeZone`. A custom schedule always runs in `timeZone`. `nextRunAt` is the earliest send time of any zone.
   - `dataset`: project digests only; the project's default when left out.
-- **Preview** (`preview` of a dry run, and the preview routes): `{ subject, html, text, markdown, period: { from, to }, as, sections: [{ key, source, title, outcome }], empty, wouldSend, recipients: [{ id, name, email, state }] }`. `outcome` is `shown`, `empty`, `hidden` (the person could not see the widget), `unavailable` or `error`. `state` is `ok`, `opted_out` or `unreachable`.
+- **The pause** (`PUT …/digests/pause`): `{ "paused": true }` until resumed, `{ "paused": true, "until": "2026-12-31T08:00:00Z" }` until then (at most a year ahead), `{ "paused": false }` to resume. A pause reaches down: the server's holds every digest, an organization's its own and its projects', a project's its own. `own` is this place's pause, `effective` the one in force (possibly a level above), each `{ level, id, until, by, at }` or `null`. While paused, scheduled runs are skipped and a send answers `409 digests_paused`; a dry run and a test still work. Recorded as `digest.paused` and `digest.resumed`.
+- **Preview** (`preview` of a dry run, and the preview routes): `{ subject, html, text, markdown, period: { from, to, timeZone, text }, as, paused?, sections: [{ key, source, title, outcome }], empty, wouldSend, recipients: [{ id, name, email, state }] }`. `outcome` is `shown`, `empty`, `hidden` (the person could not see the widget), `unavailable` or `error`. `state` is `ok`, `opted_out` or `unreachable`. `period.timeZone` is the zone this copy follows (the person's own or the digest's) and `period.text` the period as the email says it.
 - **A run**: `{ id, kind: "scheduled" | "manual", cutoff, startedAt, finishedAt, recipients, sent, skipped, failed }`; each delivery has `userId`, `periodFrom`, `periodTo`, `status` (`sent`, `skipped_empty`, `opted_out`, `unreachable`, `failed`), `emailMessageId` and `error`. Runs are kept 90 days.
-- **Recorded** as `digest.created`, `digest.updated`, `digest.deleted`, `digest.test_sent` and `digest.sent`.
-- **Errors**: `400 digest_section_invalid`, `400 digest_source_unknown`, `400 digest_recipient_not_member`, `400 digest_schedule_invalid`, `422 invalid_timezone`, `400`/`409 digest_limit_reached`, `404 digest_not_found`, `409 conflict` (a send of a digest that is off). See [digest error codes](error-codes/operations.md#digest-error-codes).
+- **Recorded** as `digest.created`, `digest.updated`, `digest.deleted`, `digest.test_sent`, `digest.sent`, `digest.paused` and `digest.resumed`.
+- **Errors**: `400 digest_section_invalid`, `400 digest_source_unknown`, `400 digest_recipient_not_member`, `400 digest_schedule_invalid`, `422 invalid_timezone`, `400`/`409 digest_limit_reached`, `404 digest_not_found`, `409 conflict` (a send of a digest that is off), `409 digests_paused`. See [digest error codes](error-codes/operations.md#digest-error-codes).

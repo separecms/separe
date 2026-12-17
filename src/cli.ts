@@ -150,6 +150,7 @@ switch (cmd) {
   case 'updater': await done(await (await import('./cli/updater.ts')).updaterCli(rest)) // TES-775: the opt-in updater service (serve, status)
   case 'database': await done(await (await import('./cli/database.ts')).databaseCli(rest)) // TES-460: status, maintenance, search index
   case 'cors': await done(await (await import('../sdk/cli/cors.ts')).corsCli(rest)) // 0.17
+  case 'digest': await done(await (await import('../sdk/cli/digest.ts')).digestCli(rest)) // TES-819
   case 'media': await done(await (await import('../sdk/cli/media.ts')).mediaCli(rest)) // TES-705: upload
   case 'project': await done(await (await import('./cli/project.ts')).projectServerCli(rest)) // TES-698: create and list
   case 'api': await done(await (await import('../sdk/cli/api.ts')).apiCli(rest)) // TES-517: every route, remote or local

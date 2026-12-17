@@ -194,7 +194,7 @@ Notification channels are Studio only: agents read them with `list_notification_
 
 ## Digests
 
-The tools of the [digests module](../../guides/digests.md) (`digests`), in the toolset `email` and the policy group `admin.integrations` (`organizations` for that scope). Each takes `scope` (`project` or `organization`) and `organizationId`, and runs the [HTTP routes](../http-api/email.md#digests) of that level: project admins and organization administrators may use them.
+The tools of the [digests module](../../guides/digests.md) (`digests`), in the toolset `email` and the policy group `admin.integrations` (`organizations` for that scope). Each takes `scope` (`project`, `organization` or `instance`) and `organizationId`, and runs the [HTTP routes](../http-api/email.md#digests) of that level: project admins, organization administrators and, with `instance` (the policy group `instance`), instance admins with a personal agent token may use them.
 
 | Tool | Permission | Purpose |
 |---|---|---|
@@ -204,10 +204,12 @@ The tools of the [digests module](../../guides/digests.md) (`digests`), in the t
 | `delete_digest` (confirm) | `admin` | Delete a digest with its history. |
 | `preview_digest` | `admin` | The email as you get it, or `as` one recipient. Sends nothing. |
 | `send_digest` (confirm for a real send) | `admin` | `test: true` to you only; `dryRun: true` who would get it; otherwise send it now. |
+| `pause_digests` | `admin` | Pause or resume every digest of the scope at once. |
 
 - **`upsert_digest`** `{ scope?, id?, name, description?, dataset?, sections, recipients, schedule, skipWhenEmpty?, enabled?, dryRun? }`: the body of [a digest](../http-api/email.md#digests). Run it with `dryRun: true` first and read `preview.sections` (each section's outcome) and `nextRuns`.
 - **`preview_digest`** `{ scope?, id, as? }`: a preview `as` a recipient is recorded in the activity log (`digest.previewed`).
-- **`send_digest`** `{ scope?, id, test?, dryRun?, confirm? }`: a real send mails every recipient now (`openWorldHint`) and needs `confirm: true`; a test or a dry run does not.
+- **`send_digest`** `{ scope?, id, test?, dryRun?, confirm? }`: a real send mails every recipient now (`openWorldHint`) and needs `confirm: true`; a test or a dry run does not. While the digests are paused a real send answers `409 digests_paused`.
+- **`pause_digests`** `{ scope?, organizationId?, paused, until? }`: `paused: true` pauses every digest of the scope until resumed, or until `until` (an ISO time, at most a year ahead); `paused: false` resumes them. A pause of the organization holds its projects' digests as well, the server's every digest. The answer is `{ changed, pause: { own, effective } }`.
 
 ## ops.backups
 

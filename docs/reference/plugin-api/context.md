@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Plugin API: the plugin context, jobs and widgets
@@ -13,6 +13,7 @@ The API version and the index of every extension point are on the [Plugin API](.
 - [The plugin context](#the-plugin-context)
 - [Background jobs](#background-jobs)
 - [Dashboard widgets](#dashboard-widgets)
+- [Digest sections](#digest-sections)
 
 ## The plugin context
 
@@ -496,3 +497,41 @@ Rules:
 - **Visibility decides.** A widget the viewer may not see never shows, and its data answers `403 dashboard_widget_hidden`. When the plugin is on again, the widget is back in its place.
 - **Failures stay in the card.** A throwing `visible` hides the widget and counts in the plugin's health. A throwing `data` shows the error in the card (`500 plugin_error`, or your `PluginError`).
 - **Declare it.** List `dashboardWidgets` (and `studio.dashboardWidgets`) in the manifest's `extensionPoints` and the ids in `provides.dashboardWidgets`. A plugin that adds widgets is listed under **Widgets** in Server admin › Modules & plugins. One that also extends the system is in both lists. A plugin that only adds widgets may say `"category": "widgets"`.
+
+## Digest sections
+
+A widget with a `digest(ctx, settings, period)` function is also a section of the [digests](../../guides/digests.md) of its scope: administrators pick it in **Add a section** next to the built-in ones, and agents see it in `list_digest_sources`. At each run the server calls it once per recipient with that person's access, as on their dashboard: `visible` decides first, and `ctx` (with `ctx.dashboard.call`) reads as that person.
+
+```js
+dashboardWidgets: [{
+  name: 'longest-reads',
+  scope: 'project',
+  // … title, settings, visible, data as above
+  digest: (ctx, settings, period) => {
+    const docs = longest(ctx, { ...settings, changedSince: period.from })
+    if (!docs.length) return { empty: true, blocks: [] }
+    return {
+      empty: false,
+      blocks: [{ kind: 'list', items: docs.map((d) => ({ text: d.title, label: `${d.minutes} min`, url: d.url })) }],
+    }
+  },
+}]
+```
+
+- **`period`**: `{ from, to, ms }`, ISO times of this recipient's period and its length in milliseconds. The period before is `from - ms` to `from`.
+- **The answer**: `{ empty, blocks, link?, note? }`.
+  - `empty: true` when nothing happened in the period: the section is left out, and a recipient whose every section is empty gets no email.
+  - `note: true` for a note that never makes a digest worth sending on its own.
+  - `link`: `{ label, url }`, where the section lives in the Studio (an absolute `http(s)` URL).
+- **Blocks**, up to four, drawn the same in HTML, plain text and Markdown:
+  - `{ kind: 'list', items: [{ text, label?, url? }], more? }`: up to 20 items; `more` counts the rest.
+  - `{ kind: 'counts', counts: [{ label, value, change? }] }`: up to 6 numbers; `change` is a fraction against the period before (`0.25` is +25 %), or `null`.
+  - `{ kind: 'rows', rows: [{ label, value }] }`: up to 12 label and value pairs.
+  - `{ kind: 'text', markdown }`: paragraphs, `-` lists, `**bold**` and `[links](https://…)`.
+
+Rules:
+
+- **Bounded.** The server cuts what a section returns to the limits above and drops unknown block kinds and links that are not `http(s)`, so no plugin makes an email that clips or carries a script link. A section without blocks is empty.
+- **Failures stay in the section.** A throwing `digest` marks the section `error` in the preview and the history, counts in the plugin's health, and the other sections still go out.
+- **Only while on.** A plugin that is off for a project, or a widget the person may not see, leaves the section out (`unavailable`, `hidden`).
+- **Example:** the first-party SEO insights plugin's `search` widget (`plugins/seo-insights/index.js`).

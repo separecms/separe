@@ -169,7 +169,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${I}/backups/**`, A],
   [W, `${I}/embed/settings`, studio('social-embeds')],
   // the other instance settings
-  ...each(A, I, 'activity/**', 'client-details', 'database/**', 'file-moves/**', 'geocode', 'logging', 'search-engines', 'setup', 'site-address/**'),
+  ...each(A, I, 'activity/**', 'client-details', 'database/**', 'digests/**', 'file-moves/**', 'geocode', 'logging', 'search-engines', 'setup', 'site-address/**'),
   // ---- organizations
   [W, '/v1/organizations', A], // create_organization
   ['PATCH', O, ({ body }) => organizationBoundary(body)],
@@ -371,7 +371,7 @@ export const AGENT_TOOLS: ReadonlySet<string> = new Set([
   'run_automation', 'retry_automation_run', 'cancel_automation_run', 'list_notification_channels', 'list_notification_rules', 'list_notification_deliveries',
   'upsert_notification_rule', 'delete_notification_rule',
   // email and digests
-  'list_email_messages', 'get_email_message', 'send_test_email', 'set_email_suppression', 'list_digests', 'list_digest_sources', 'preview_digest', 'upsert_digest', 'send_digest', 'delete_digest',
+  'list_email_messages', 'get_email_message', 'send_test_email', 'set_email_suppression', 'list_digests', 'list_digest_sources', 'preview_digest', 'upsert_digest', 'send_digest', 'delete_digest', 'pause_digests',
   // analytics, activity, dashboards
   'get_analytics_overview', 'get_analytics_usage', 'list_analytics_alerts', 'list_analytics_queries', 'list_analytics_requests', 'query_analytics', 'list_activity',
   'get_activity_event', 'get_dashboard', 'get_widget_data', 'list_dashboard_templates', 'apply_dashboard_template',

@@ -1,6 +1,7 @@
 // TES-819: the digests module (on in the demo). Settings › Digests lists the two demo digests; the weekly one opens
 // with its live preview (each section's outcome) and a history with its run. A new digest picks a section from the
-// list, saves, and is deleted again through the API. Account › Notifications lists the digests with a switch each.
+// list, saves, and is deleted again through the API. Pause all shows the notice and Resume all lifts it. Account ›
+// Notifications lists the digests with a switch each. Server admin › Digests is the same editor for the server.
 // Desktop width.
 import { test, expect, uid, PID, studio } from '../support/fixtures.ts'
 
@@ -23,6 +24,8 @@ test('digests: the demo digests, the live preview, the history, and a new digest
     await expect(sheet.getByTestId('digest-preview-subject')).toContainText('Weekly editorial digest')
     await expect(sheet.getByTestId('digest-preview')).toContainText('Shown')
     await expect(sheet.getByTestId('digest-next-runs')).toBeVisible()
+    // The period in a named time zone (the digest's or the person's own), not the browser's.
+    await expect(sheet.getByTestId('digest-preview-period')).toContainText(/\([A-Za-z_]+\/[A-Za-z_]+\)|\(UTC\)/)
     await sheet.getByRole('tab', { name: 'History' }).click()
     await expect(sheet.getByTestId('digest-history')).toContainText('sent')
     await page.keyboard.press('Escape')
@@ -41,10 +44,23 @@ test('digests: the demo digests, the live preview, the history, and a new digest
     createdId = all.digests.find((d) => d.name === name)?.id ?? null
     expect(createdId).toBeTruthy()
 
+    // Pause every digest of the project for a day: the notice, the Paused chips; then resume them.
+    await page.getByTestId('digests-pause').click()
+    await page.getByRole('menuitem', { name: 'For a day' }).click()
+    await expect(page.getByTestId('digests-paused')).toContainText('paused until')
+    await expect(list.getByText('Paused').first()).toBeVisible()
+    await page.getByTestId('digests-resume').click()
+    await expect(page.getByTestId('digests-paused')).toHaveCount(0)
+
+    // Server admin › Digests: the same editor for the server's digests.
+    await page.goto('/admin/instance/digests')
+    await expect(page.getByTestId('instance-digests').getByRole('heading', { name: 'Digests' })).toBeVisible()
+
     // Account › Notifications: the digests with a switch each.
     await page.goto('/admin/account/notifications')
     await expect(page.getByTestId('account-digests')).toContainText('Weekly editorial digest')
   } finally {
     if (createdId) await api.delete(`${base}/digests/${createdId}`)
+    await api.put(`${base}/digests/pause`, { data: { paused: false } })
   }
 })

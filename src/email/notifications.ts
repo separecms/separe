@@ -141,6 +141,12 @@ export function digestSchedule(app: Pick<App, 'admin'>, user: User): { hour: num
   return { hour, timeZone: 'UTC', source: 'instance' }
 }
 
+/** TES-819: the time zone a person set for themselves (Account › Notifications), or null (defined digests follow it). */
+export function ownTimeZone(app: Pick<App, 'admin'>, userId: string): string | null {
+  const tz = read(app, userId).timeZone
+  return isTimeZone(tz) ? tz : null
+}
+
 /** Does this kind concern this person (the Studio and the API list only those)? */
 function concerns(app: App, user: User, k: NotificationKind): boolean {
   if (k.audience === 'instance') return user.isInstanceAdmin

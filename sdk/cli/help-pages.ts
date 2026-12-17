@@ -310,6 +310,27 @@ export const HELP_PAGES: Record<string, HelpPage> = {
     target: remote('an admin token'),
   },
 
+  digest: {
+    title: 'Digests: list, preview and send email digests',
+    usage: [
+      ['separe digest list', 'the digests, their next run and whether they are paused'],
+      ['separe digest preview <id> [--as <user id>] [--html]', 'the digest as it would go out now (Markdown; --html the email\'s HTML), as you or one recipient'],
+      ['separe digest send <id> --dry-run', 'who would get it now and who would be skipped'],
+      ['separe digest send <id> --yes', 'send it to every recipient now'],
+    ],
+    options: [
+      ['--org <id>', 'an organization\'s digests (its administrators)'],
+      ['--instance', 'the server\'s own digests (instance admins)'],
+      ['--as <user id>', 'preview: as this recipient, with their access and time zone'],
+      ['--html', 'preview: print the email\'s HTML'],
+      ['--dry-run', 'send: list the recipients and what would happen, send nothing'],
+      ['--yes', 'send: confirm the send (a paused digest is refused: digests_paused)'],
+      ['--json', 'the API\'s answer as JSON'],
+    ],
+    examples: ['separe digest list', 'separe digest preview dig_… --as usr_…', 'separe digest send dig_… --dry-run'],
+    target: remote('an admin token'),
+  },
+
   api: {
     title: 'Call any HTTP route of the server',
     about: ['The answer is printed as JSON (other content types as they come). An error answer exits 1 and prints the server\'s code, message, details and hint. Routes: docs/reference/http-api.md'],

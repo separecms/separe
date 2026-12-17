@@ -2,9 +2,11 @@
 //
 //   /v1/projects/:pid               project admins (admin permission)
 //   /v1/organizations/:oid          organization administrators (a credential limited to some projects reads only)
+//   /v1/instance                    instance admins (the server's own digests: health, backups, storage, updates)
 //
 //   GET    …/digest-sources                    the sections a digest can have (dashboard widgets with a digest adapter)
-//   GET    …/digests                           { digests, canManage }
+//   GET    …/digests                           { digests, canManage, pause: { own, effective } }
+//   PUT    …/digests/pause                     { paused, until? }: pause or resume every digest of the place at once
 //   POST   …/digests                           create { name, sections, recipients, schedule, … } (?dryRun: the preview and the next runs)
 //   POST   …/digests/preview                   preview a definition that is not saved { definition, as? }
 //   GET    …/digests/:id                       one digest
@@ -20,8 +22,8 @@
 //   GET    /v1/auth/digests                    the digests they get or may subscribe to
 //   PUT    /v1/auth/digests/:id/subscription   { subscribed: true | false }: only they can make this choice
 //
-// The module gate: project paths are gated in src/modules.ts (404 module_disabled); an organization's are checked
-// here at the organization's level, and a person's list leaves out digests where the module is off.
+// The module gate: project paths are gated in src/modules.ts (404 module_disabled); an organization's and the
+// server's are checked here at their level, and a person's list leaves out digests where the module is off.
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Env, Http, Helpers } from './shared.ts'
@@ -42,6 +44,11 @@ export function registerDigests(http: Http, app: App, h: Helpers) {
   const svc = () => digests(app)
   const target = (c: Context<Env>, level: DigestOwner['level'], write: boolean): Target => {
     const principal = c.get('principal')
+    if (level === 'instance') {
+      const user = h.instanceAdmin(c)
+      if (!moduleEnabled(app, 'digests')) throw moduleDisabled('digests')
+      return { owner: { level, projectId: null, organizationId: null }, manage: true, place: svc().instancePlace(principal, user), principal, user }
+    }
     if (level === 'project') {
       const a = h.access(c, c.req.param('pid')!)
       h.need(a, 'admin')
@@ -69,7 +76,12 @@ export function registerDigests(http: Http, app: App, h: Helpers) {
   const routes = (prefix: string, level: DigestOwner['level']) => {
     const p = (path: string) => `${prefix}${path}`
     http.get(p('/digest-sources'), (c) => { const t = target(c, level, false); return c.json({ level, sources: svc().sources(level, t.place) }) })
-    http.get(p('/digests'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, digests: svc().list(t.owner) }) })
+    http.get(p('/digests'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, pause: svc().pauseState(t.owner), digests: svc().list(t.owner) }) })
+    // Before /digests/:id: "pause" is not an id.
+    http.put(p('/digests/pause'), async (c) => {
+      const t = target(c, level, true)
+      return c.json(svc().pause(t.owner, await objectBody(h, c), t.principal))
+    })
     http.post(p('/digests'), async (c) => {
       const t = target(c, level, true)
       const { dry, rest } = dryRunOf(c, await objectBody(h, c))
@@ -125,6 +137,7 @@ export function registerDigests(http: Http, app: App, h: Helpers) {
   }
   routes('/v1/organizations/:oid', 'organization')
   routes('/v1/projects/:pid', 'project')
+  routes('/v1/instance', 'instance')
 
   // ---------------------------------------------------------------- a person's own digests
   http.get('/v1/auth/digests', (c) => { c.header('Cache-Control', 'private, no-store'); return c.json(svc().mine(h.userOf(c))) })

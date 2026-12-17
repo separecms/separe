@@ -75,6 +75,11 @@ export interface DigestSchedule {
   timeZone: string
   /** Weekdays (0 Sunday … 6 Saturday) with no run: a run that falls on one moves to the next day that is not quiet, and its period with it. */
   quietWeekdays: number[]
+  /**
+   * Daily, weekly and monthly: a person who set their own time zone (Account › Notifications) gets it at `hour` in
+   * their zone, quiet weekdays too (default true; a custom cron always runs in `timeZone`).
+   */
+  recipientZones?: boolean
 }
 
 /** The cron expression of a schedule: the preset's, or the custom one. */

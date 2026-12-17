@@ -106,9 +106,9 @@ When off: a person's own notifications (the bell, **Account › Notifications** 
 
 ### Digests (`digests`)
 
-Digests a project admin or an organization administrator defines: one email on a schedule with what happened (recent edits, tasks, submissions, activity, project health, the AI agents), for the people and roles they choose or for members who subscribe. Each recipient's copy is rendered with their own access. See [Digests](../guides/digests.md).
+Digests a project admin, an organization administrator or an instance admin defines: one email on a schedule with what happened (recent edits, tasks, submissions, activity, project health, AI runs and spend, automation runs, email delivery, plugin sections; for the server its health, backups, disk and updates), for the people and roles they choose or for members who subscribe. Each recipient's copy is rendered with their own access, at the hour in their own time zone. Every digest of a place can be paused at once. See [Digests](../guides/digests.md).
 
-When off: a person's own daily digest (**Account › Notifications**) keeps working; it is not part of this module. No defined digest is sent, the Digests pages and tools are hidden, and the routes `…/digests` and `…/digest-sources` answer `404 module_disabled`. Definitions, subscriptions and the history are kept; runs that came due meanwhile are skipped.
+When off: a person's own daily digest (**Account › Notifications**) keeps working; it is not part of this module. No defined digest is sent, the Digests pages and tools are hidden, and the routes `…/digests` and `…/digest-sources` (of a project, an organization and `/v1/instance`) answer `404 module_disabled`. Definitions, subscriptions and the history are kept; runs that came due meanwhile are skipped.
 
 ### Firewall (`firewall`)
 
