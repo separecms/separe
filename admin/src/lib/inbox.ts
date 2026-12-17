@@ -163,5 +163,5 @@ export function snoozeChoices(now = new Date()): { id: string; label: string; at
 export const KIND_LABEL: Record<string, string> = {
   'review.waiting': 'Needs your decision', 'review.requested': 'Review request', 'review.reminder': 'Reminder',
   'agents.escalated': 'Agent question', 'agents.goals': 'Agent goal report', 'agents.run': 'Agent action',
-  'automations.failed': 'Failed automation', 'views.matched': 'Saved view',
+  'automations.failed': 'Failed automation', 'automations.message': 'Automation', 'views.matched': 'Saved view', // TES-857: a Notify people step
 }

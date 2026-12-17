@@ -25,6 +25,8 @@ import {
 import { groupOf, stepIcon, triggerIcon } from './meta'
 import { StepStatusIcon } from './RunViews'
 import { RowMenu } from './StepsView'
+import { stepWords } from './step-words'
+import { issueText } from './SchemaForm'
 
 type StepData = { step: Step; meta?: StepTypeMeta; issues: ValidationIssue[]; status?: StepStatus; branches: Branch[]; container: boolean; branchList: boolean; canWrite: boolean }
 type TriggerData = { title: string; summary: string; type: string; issues: ValidationIssue[] }
@@ -260,7 +262,7 @@ function Issues({ issues }: { issues: ValidationIssue[] }) {
   const errors = issues.filter((i) => i.level === 'error').length
   return (
     <span className={cn('inline-flex items-center gap-0.5 rounded-full px-1.5 text-[10px] font-medium', errors ? 'bg-destructive/10 text-destructive' : 'bg-amber-500/10 text-amber-700 dark:text-amber-400')}
-      title={issues.map((i) => i.message).join('\n')} data-testid="node-issues">
+      title={issues.map(issueText).join('\n')} data-testid="node-issues">
       {errors ? <AlertCircle className="size-3" /> : <TriangleAlert className="size-3" />}{errors || issues.length}
     </span>
   )
@@ -273,7 +275,7 @@ const TriggerNodeView = memo(function TriggerNodeView({ data, selected }: NodePr
       <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon className="size-4" /></span>
       {/* TES-350: two lines like a step (label and title, then the summary on one line with the rest in the tooltip) */}
       <span className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-center gap-1.5"><span className="shrink-0 text-[10px] font-semibold tracking-wide text-primary uppercase">Trigger</span><span className="truncate text-sm font-medium" title={data.title}>{data.title}</span><Issues issues={data.issues} /></span>
+        <span className="flex min-w-0 items-center gap-1.5"><span className="shrink-0 text-[10px] font-semibold tracking-wide text-primary uppercase">When</span><span className="truncate text-sm font-medium" title={data.title}>{data.title}</span><Issues issues={data.issues} /></span>
         <span className="block truncate text-xs text-muted-foreground" title={data.summary} data-testid="trigger-summary">{data.summary.replace(/^When (\S)/, (_, c: string) => c.toUpperCase())}</span>
       </span>
       <Handle type="source" position={Position.Bottom} id="next" className="size-2.5! border-2! border-background! bg-primary!" />
@@ -299,6 +301,7 @@ const StepNodeView = memo(function StepNodeView({ id, data, selected }: NodeProp
   const g = groupOf(meta?.group)
   const Icon = stepIcon(step.type, meta?.group)
   const errors = issues.some((i) => i.level === 'error')
+  const schema = useProject().schema
   return (
     <>
       {data.canWrite && (
@@ -306,7 +309,7 @@ const StepNodeView = memo(function StepNodeView({ id, data, selected }: NodeProp
           <Button size="icon-sm" variant="ghost" aria-label="Add step after" title="Add step after" onClick={() => b.addStep({ after: id })}><Plus /></Button>
           {data.branchList && <Button size="icon-sm" variant="ghost" aria-label="Add branch" title="Add a parallel branch" onClick={() => b.edit((d) => addBranch(d, id))} data-testid="canvas-add-branch"><Columns3 /></Button>}
           <Button size="icon-sm" variant="ghost" aria-label="Duplicate" title="Duplicate" onClick={() => { const r = duplicateStep(b.def, id, b.metas); b.edit(() => r.def); b.select(r.id) }}><CopyPlus /></Button>
-          <Button size="icon-sm" variant="ghost" aria-label={step.disabled ? 'Enable step' : 'Disable step'} title={step.disabled ? 'Enable' : 'Disable'} onClick={() => b.edit((d) => toggleDisabled(d, id))}>{step.disabled ? <Eye /> : <EyeOff />}</Button>
+          <Button size="icon-sm" variant="ghost" aria-label={step.disabled ? 'Run this step again' : 'Skip this step in runs'} title={step.disabled ? 'Run it again' : 'Skip in runs'} onClick={() => b.edit((d) => toggleDisabled(d, id))}>{step.disabled ? <Eye /> : <EyeOff />}</Button>
           <Button size="icon-sm" variant="ghost" className="text-destructive hover:text-destructive" aria-label="Delete step" title="Delete" onClick={() => b.removeStep(id)}><Trash2 /></Button>
           {/* TES-825: moving up, down and to another branch, which the steps tab used to offer */}
           <PlacedRowMenu step={step} />
@@ -320,9 +323,9 @@ const StepNodeView = memo(function StepNodeView({ id, data, selected }: NodeProp
         <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', g.cls)}><Icon className="size-4" /></span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5"><span className="truncate text-sm font-medium" title={step.title || meta?.title || step.type}>{step.title || meta?.title || step.type}</span><Issues issues={issues} /></span>
-          <span className="block truncate font-mono text-[11px] text-muted-foreground">{step.id} · {data.branchList ? `${branches.length} branches` : step.type}</span>
+          <span className="block truncate text-xs text-muted-foreground" data-testid="node-words">{data.branchList ? `${branches.length} branches side by side` : stepWords(step, meta, schema)}</span>
           {/* TES-774: the first problem in words on the node, not only as a count */}
-          {issues[0] && <span className={cn('block truncate text-[11px]', errors ? 'text-destructive' : 'text-amber-700 dark:text-amber-400')} title={issues.map((i) => i.message).join('\n')} data-testid="node-issue">{issues[0].message}</span>}
+          {issues[0] && <span className={cn('block truncate text-[11px]', errors ? 'text-destructive' : 'text-amber-700 dark:text-amber-400')} title={issues.map(issueText).join('\n')} data-testid="node-issue">{issueText(issues[0])}</span>}
         </span>
         {status && <StepStatusIcon status={status} />}
         {container ? (

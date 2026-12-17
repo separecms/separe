@@ -379,16 +379,17 @@ export function disconnect(def: Def, source: string, handle: string | null | und
   return updateStep(def, source, { next: null })
 }
 
-/** Renames a step and rewrites what points at it: branches, next, goto handlers, positions and `$steps.<id>` in expressions. */
+/**
+ * Renames a step and rewrites what points at it: branches, next, goto handlers, positions and `$steps.<id>` wherever a
+ * value reads it (TES-857: placeholders in text, condition rules, expressions, the trigger filter).
+ */
 export function renameStep(def: Def, from: string, to: string, metas?: Map<string, StepTypeMeta>): Def {
   if (from === to || def.steps.some((s) => s.id === to)) return def
   const re = new RegExp(`\\$steps\\.${from}\\b`, 'g')
   const rewrite = (v: unknown): unknown => {
+    if (typeof v === 'string') return v.replace(re, `$steps.${to}`)
     if (Array.isArray(v)) return v.map(rewrite)
-    if (v && typeof v === 'object') {
-      if ('expr' in v && typeof (v as { expr: unknown }).expr === 'string') return { ...v, expr: (v as { expr: string }).expr.replace(re, `$steps.${to}`) }
-      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rewrite(x)]))
-    }
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rewrite(x)]))
     return v
   }
   const steps = def.steps.map((s) => {
@@ -401,7 +402,7 @@ export function renameStep(def: Def, from: string, to: string, metas?: Map<strin
   })
   const positions = { ...(def.ui?.positions ?? {}) }
   if (positions[from]) { positions[to] = positions[from]; delete positions[from] }
-  const trigger = def.trigger.filter ? { ...def.trigger, filter: def.trigger.filter.replace(re, `$steps.${to}`) } : def.trigger
+  const trigger = def.trigger.filter ? { ...def.trigger, filter: rewrite(def.trigger.filter) } as Def['trigger'] : def.trigger
   return { ...def, trigger, steps, ui: def.ui ? { ...def.ui, positions } : def.ui }
 }
 

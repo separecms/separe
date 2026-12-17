@@ -191,7 +191,7 @@ test('Post to a channel: queued on the project\'s channel once; another project\
   assert.equal(r.status, 'succeeded', JSON.stringify(r.error))
   const d = notifications(app).store.delivery(stepOut(r.id, 'post').deliveryId)!
   assert.equal(d.message.title, 'Published Spring news')
-  assert.match(d.message.url, /\/content\/post\/p1$/)
+  assert.match(d.message.url ?? '', /\/content\/post\/p1$/)
   const other = app.admin.createProject({ name: 'Other', ownerId: owner.id })
   const foreign = notifications(app).upsertChannel({ level: 'project', organizationId: null, projectId: other.id }, null, { name: 'Theirs', kind: 'email', addresses: ['them@example.com'] }, { kind: 'user', user: owner }).channel.id
   const bad = install({ trigger: { type: 'manual' }, steps: [{ id: 'post', type: 'channel.post', with: { channel: foreign, title: 'x' } }] })

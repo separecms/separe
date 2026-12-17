@@ -242,21 +242,31 @@ export function summarizeTrigger(t: AutomationDefinition['trigger'] | undefined,
   const types = 'types' in t && t.types?.length ? t.types.map(typeTitle).join(', ') : 'any type'
   const form = 'form' in t && t.form ? typeTitle(t.form) : ''
   switch (t.type) {
-    case 'content.changed': return `When ${types} is ${(t.events?.length ? t.events : ['published']).join(' or ')}`
-    case 'content.matches': return `When ${types} starts matching ${t.condition || '…'}`
+    case 'content.changed': return `When ${types === 'any type' ? 'a document' : types} is ${(t.events?.length ? t.events : ['published']).map((e) => (e === 'updated' ? 'changed' : e)).join(' or ')}`
+    case 'content.matches': return `When ${types} starts to match ${typeof t.condition === 'string' ? t.condition || '…' : 'the rules'}`
     case 'schedule': return t.cron ? `${cronWords(t.cron) ?? `On schedule ${t.cron}`}${t.timezone ? ` (${t.timezone})` : ''}` : t.everyMinutes ? `Every ${plural(t.everyMinutes, 'minute')}` : 'On a schedule'
-    case 'date.relative': return `${t.offset || '…'} relative to ${t.field ? `the ${fieldTitle(t.types?.[0] ?? '', t.field)} of ${types}` : `${types}.…`}`
+    case 'date.relative': return `${offsetWords(t.offset)} ${t.field ? `the ${fieldTitle(t.types?.[0] ?? '', t.field)} of ${types}` : `a date of ${types}`}`
     case 'form.submitted': return form ? `When form “${form}” is submitted` : 'When a form is submitted'
     case 'submission.status': return `When a submission${form ? ` of “${form}”` : ''} moves${t.to?.length ? ` to ${t.to.map((x) => sentenceCase(x).toLowerCase()).join(' or ')}` : ''}`
     case 'submission.assigned': return `When a submission${form ? ` of “${form}”` : ''} is assigned${t.assignees?.length ? ` to ${t.assignees.length === 1 ? 'one person' : `${t.assignees.length} people`}` : ''}`
-    case 'release.published': return 'When a release publishes'
-    case 'asset.uploaded': return 'When an asset is uploaded'
+    case 'release.published': return 'When a release is published'
+    case 'asset.uploaded': return 'When a file is uploaded'
     case 'schema.changed': return 'When the schema changes'
-    case 'manual': return `By hand${t.on?.includes('document') ? `, from a ${types === 'any type' ? 'document' : types} document` : ''}`
-    case 'incoming': return 'From an incoming webhook'
-    case 'mcp': return 'When an agent calls it over MCP'
+    case 'manual': return `When someone clicks Run${t.on?.includes('document') ? ` on a ${types === 'any type' ? '' : `${types} `}document` : ''}`
+    case 'incoming': return 'When another app sends data'
+    case 'mcp': return 'When an AI agent asks for it'
     default: return title ?? (t as { type: string }).type
   }
+}
+
+/** "1 day before", "2 hours after", "On" (P0D), for a date trigger's offset. */
+function offsetWords(offset: string | undefined): string {
+  if (!offset) return 'On'
+  const before = offset.startsWith('-')
+  const d = parseDuration(before ? offset.slice(1) : offset)
+  if (!d) return `${offset} from`
+  if (d.n === 0) return 'On'
+  return `${durationText(before ? offset.slice(1) : offset)} ${before ? 'before' : 'after'}`
 }
 
 /** Manual automations offered in the document editor for a type (on: ['document']). */
@@ -329,4 +339,23 @@ export function durationText(v: unknown): string {
   if (!d) return typeof v === 'string' ? v : ''
   const w = { M: 'minute', H: 'hour', D: 'day', W: 'week' }[d.unit]
   return `${d.n} ${w}${d.n === 1 ? '' : 's'}`
+}
+
+/** TES-857: a run's stored trigger summary ("published post hello-world") in words for the Studio ("Blog post
+ *  published"); the stored text stays as it is for agents and in the tooltip. */
+export function runTriggerWords(summary: string, schema: LabelSchema): string {
+  const title = (t: string) => schema.types?.find((x) => x.name === t)?.title
+  let m = /^(published|created|updated|deleted|unpublished|matched|unmatched) (\S+) \S+$/.exec(summary)
+  if (m && title(m[2])) return `${title(m[2])} ${m[1] === 'updated' ? 'changed' : m[1]}`
+  m = /^submission (\S+) \S+$/.exec(summary)
+  if (m) return `${title(m[1]) ?? 'Form'} submitted`
+  m = /^(\S+) \S+: (.+) → (.+)$/.exec(summary)
+  if (m && title(m[1])) return `${title(m[1])}: ${m[2]} → ${m[3]}`
+  m = /^(\S+) \S+ assigned to (.+)$/.exec(summary)
+  if (m && title(m[1])) return `${title(m[1])} assigned`
+  if (/^schedule /.test(summary)) return 'On schedule'
+  m = /^(manual|agent) run by (.+)$/.exec(summary)
+  if (m) return m[1] === 'agent' ? `Asked by ${m[2]}` : `Run by ${m[2]}`
+  if (/^uploaded /.test(summary)) return 'File uploaded'
+  return summary
 }

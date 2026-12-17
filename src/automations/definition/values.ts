@@ -128,7 +128,7 @@ export function checkConditionShape(cond: unknown, path: string, depth = 0): Con
   }
   const out: ConditionShapeIssue[] = []
   for (const k of keys) if (k !== 'field' && k !== 'op' && k !== 'value') out.push({ path: `${path}.${k}`, message: `Unknown condition key "${k}" (use field, op, value, or all / any / not)` })
-  if (typeof cond.field !== 'string' || !cond.field.trim()) out.push({ path: `${path}.field`, message: 'Pick the value to check (field: an expression such as "$trigger.document.title")' })
+  if (typeof cond.field !== 'string' || !cond.field.trim()) out.push({ path: `${path}.field`, message: 'A rule has nothing to check yet: pick a value (field: an expression such as "$trigger.document.title")' })
   if (typeof cond.op !== 'string' || !OPS.has(cond.op)) out.push({ path: `${path}.op`, message: `op must be one of: ${AUTOMATION_CONDITION_OPS.join(' ')}` })
   else {
     const need = OP_INFO[cond.op as AutomationConditionOp].value

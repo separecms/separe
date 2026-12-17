@@ -95,6 +95,9 @@ test('automations: insert a step on a line, remove a line, by mouse and by keybo
     const palette = page.getByRole('dialog', { name: 'Add a step' })
     await palette.locator(`[data-step-type="${type}"]`).click()
     await expect(palette).toHaveCount(0)
+    // TES-857: the new step opens in its dialog; Done goes back to the canvas.
+    await page.getByTestId('step-dialog').getByTestId('step-done').click()
+    await expect(page.getByTestId('step-dialog')).toHaveCount(0)
   }
   // A straight line has an empty box, so Playwright calls it invisible: move the mouse to its middle instead, until its
   // actions show (the canvas may still be panning to a new step).

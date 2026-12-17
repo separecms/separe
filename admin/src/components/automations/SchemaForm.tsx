@@ -1,6 +1,8 @@
 // TES-281: a form generated from a JSON Schema (a step type's withSchema, a trigger type's schema, a manual trigger's input).
-// Every field can hold a fixed value, a GROQ expression ({ expr }) or, where the schema marks it with "x-secret", a secret
-// reference ({ secret }). "x-expr-only" fields are always expressions; "x-groq" strings are GROQ text edited with completion.
+// TES-857: each field gets the editor its schema names ("x-ui": people, a document, a type's fields, a schedule, a
+// condition…, Widgets.tsx); text fields take values as chips (values-ui.tsx); "x-advanced" fields sit under More options.
+// GROQ expressions ({ expr }) and secrets ({ secret }) stay available: a value an agent wrote shows as it is, and More
+// options › Expressions offers them on every field. "x-expr-only" fields are always expressions.
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { sentenceCase } from '@/lib/labels'
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
@@ -17,12 +19,19 @@ import { CodeEditor } from '@/components/app/CodeEditor'
 import { durationText, formatDuration, parseDuration, type DurationUnit, type SecretInfo, type ValidationIssue } from '@/lib/automations'
 import { cn } from '@/lib/utils'
 import { ExpressionEditor } from './ExpressionEditor'
+import { ValueText } from './values-ui'
+import {
+  ChannelWidget, ChoicesWidget, ConditionWidget, DatasetWidget, DateWidget, DocumentWidget, FieldValuesWidget, FieldWidget, LocaleWidget, MembersWidget, OffsetWidget, PageTemplateWidget,
+  RecipientsWidget, ReleaseWidget, SavedActionWidget, ScheduleWidget, StatusWidget, TimezoneWidget, TypeWidget, type WidgetProps,
+} from './Widgets'
 import type { Completion } from './graph'
 
 export interface JsonSchema {
   type?: string | string[]; title?: string; description?: string; enum?: unknown[]; default?: unknown; format?: string; pattern?: string
-  properties?: Record<string, JsonSchema>; required?: string[]; items?: JsonSchema; additionalProperties?: boolean | JsonSchema
+  properties?: Record<string, JsonSchema>; required?: string[]; items?: JsonSchema; additionalProperties?: boolean | JsonSchema; anyOf?: JsonSchema[]
   minimum?: number; maximum?: number; maxLength?: number; 'x-secret'?: boolean; 'x-expr-only'?: boolean; 'x-groq'?: boolean; 'x-multiline'?: boolean; 'x-literal'?: boolean
+  /** TES-857: the Studio editor of the field, whether it sits under "More options", words for enum values and the sibling naming the document type. */
+  'x-ui'?: string; 'x-advanced'?: boolean; 'x-labels'?: Record<string, string>; 'x-type-from'?: string; 'x-field-types'?: string[]; 'x-relative'?: boolean; 'x-event'?: boolean; 'x-condition'?: boolean
   propertyNames?: { pattern?: string }; examples?: unknown[]
 }
 export interface FormCtx {
@@ -39,6 +48,10 @@ export interface FormCtx {
   disabled?: boolean
   /** Hand-made editors for some fields, by full path ("with.assignees"); they replace the generated field. */
   fields?: Record<string, CustomField>
+  /** TES-857: the object the field belongs to (a field picker reads the document type from its sibling). */
+  siblings?: Record<string, unknown>
+  /** TES-857: offer GROQ expressions and secrets on every field (More options › Expressions). */
+  expressions?: boolean
 }
 export interface CustomFieldProps { name: string; schema: JsonSchema; value: unknown; onChange: (v: unknown) => void; required?: boolean; ctx: FormCtx }
 export type CustomField = ComponentType<CustomFieldProps>
@@ -48,36 +61,45 @@ type Mode = 'value' | 'expr' | 'secret'
 const modeOf = (v: unknown): Mode => (v && typeof v === 'object' && !Array.isArray(v) ? ('expr' in v ? 'expr' : 'secret' in v ? 'secret' : 'value') : 'value')
 const typeOf = (s: JsonSchema) => (Array.isArray(s.type) ? s.type.find((t) => t !== 'null') : s.type)
 const allowsSecret = (s: JsonSchema) => !!s['x-secret'] || s.format === 'secret'
+/** TES-857: pickers say what they hold; their agent-oriented descriptions stay out of the form. */
+const QUIET_WIDGETS = new Set(['type', 'types', 'formType', 'field', 'fieldList', 'fields', 'channel', 'duration', 'offset', 'schedule', 'document', 'condition', 'recipients', 'people', 'select', 'switch',
+  'events', 'places', 'statuses', 'status', 'member', 'members', 'timezone', 'locale', 'locales', 'release', 'savedAction', 'pageTemplate', 'agent', 'dataset', 'datetime', 'perspective', 'formSchema', 'event', 'button'])
+const isAdvanced = (s: JsonSchema) => !!s['x-advanced']
 
-/** All properties of an object schema as fields. */
-export function SchemaFields({ schema, value, onChange, ctx, omit = [] }: {
-  schema: JsonSchema; value: Record<string, unknown>; onChange: (v: Record<string, unknown>) => void; ctx: FormCtx; omit?: string[]
+/** All properties of an object schema as fields. `part` picks the everyday fields or those under More options. */
+export function SchemaFields({ schema, value, onChange, ctx, omit = [], part = 'all' }: {
+  schema: JsonSchema; value: Record<string, unknown>; onChange: (v: Record<string, unknown>) => void; ctx: FormCtx; omit?: string[]; part?: 'basic' | 'advanced' | 'all'
 }) {
-  const props = Object.entries(schema.properties ?? {}).filter(([k]) => !omit.includes(k))
   const required = new Set(schema.required ?? [])
+  const props = Object.entries(schema.properties ?? {}).filter(([k, s]) => !omit.includes(k) && s['x-ui'] !== 'hidden'
+    && (part === 'all' || (part === 'advanced') === (isAdvanced(s) && !required.has(k))))
   const set = (k: string, v: unknown) => {
     const next = { ...value }
     if (v === undefined) delete next[k]; else next[k] = v
     onChange(next)
   }
   // An open map (no properties, additionalProperties: a schema), e.g. the set step's variables: name → value rows.
-  if (!props.length && schema.additionalProperties && typeof schema.additionalProperties === 'object') {
+  if (!props.length && part !== 'advanced' && schema.additionalProperties && typeof schema.additionalProperties === 'object' && !Object.keys(schema.properties ?? {}).length) {
     return <MapFields schema={schema} value={value} onChange={onChange} ctx={ctx} />
   }
   // Keys the schema does not describe (written by hand or by an agent) stay editable as JSON.
-  const extra = Object.keys(value).filter((k) => !(k in (schema.properties ?? {})) && !omit.includes(k))
-  if (!props.length && !extra.length) return <p className="text-sm text-muted-foreground">This has no settings.</p>
+  const extra = part === 'basic' ? [] : Object.keys(value).filter((k) => !(k in (schema.properties ?? {})) && !omit.includes(k))
+  if (!props.length && !extra.length) return part === 'all' ? <p className="text-sm text-muted-foreground">This has no settings.</p> : null
+  const inner = { ...ctx, siblings: value }
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {props.map(([k, s]) => {
         const Custom = ctx.fields?.[ctx.pathPrefix ? `${ctx.pathPrefix}.${k}` : k]
-        return Custom ? <Custom key={k} name={k} schema={s} required={required.has(k)} value={value[k]} onChange={(v) => set(k, v)} ctx={ctx} />
-          : <ValueField key={k} name={k} schema={s} required={required.has(k)} value={value[k]} onChange={(v) => set(k, v)} ctx={ctx} />
+        return Custom ? <Custom key={k} name={k} schema={s} required={required.has(k)} value={value[k]} onChange={(v) => set(k, v)} ctx={inner} />
+          : <ValueField key={k} name={k} schema={s} required={required.has(k)} value={value[k]} onChange={(v) => set(k, v)} ctx={inner} />
       })}
-      {extra.map((k) => <ValueField key={k} name={k} schema={{ description: 'Not described by the step type' }} value={value[k]} onChange={(v) => set(k, v)} ctx={ctx} />)}
+      {extra.map((k) => <ValueField key={k} name={k} schema={{ description: 'Not described by the step type' }} value={value[k]} onChange={(v) => set(k, v)} ctx={inner} />)}
     </div>
   )
 }
+
+/** Does a schema have fields under More options? */
+export const hasAdvancedFields = (schema: JsonSchema | undefined) => Object.entries(schema?.properties ?? {}).some(([k, s]) => isAdvanced(s) && !(schema?.required ?? []).includes(k) && s['x-ui'] !== 'hidden')
 
 export function ValueField({ name, schema, value, onChange, required, ctx }: {
   name: string; schema: JsonSchema; value: unknown; onChange: (v: unknown) => void; required?: boolean; ctx: FormCtx
@@ -90,7 +112,11 @@ export function ValueField({ name, schema, value, onChange, required, ctx }: {
   const literal = !!schema['x-literal'] && !exprOnly
   const mode: Mode = exprOnly ? 'expr' : modeOf(value)
   const label = schema.title ?? sentenceCase(name)
-  const descId = schema.description || issues.length ? `${id}-desc` : undefined
+  const widget = schema['x-ui']
+  const showDescription = !!schema.description && !QUIET_WIDGETS.has(widget ?? '') && schema.description.replace(/\.$/, '').toLowerCase() !== label.toLowerCase()
+  const descId = showDescription || issues.length ? `${id}-desc` : undefined
+  // TES-857: an empty required field is a gap to fill, not a mistake: it says so quietly and is not marked red.
+  const invalid = issues.some((i) => i.level === 'error' && i.code !== 'missing_field')
   const setMode = (m: Mode) => {
     if (m === mode) return
     if (m === 'expr') onChange({ expr: value === undefined || value === null ? '' : typeof value === 'string' ? JSON.stringify(value) : modeOf(value) === 'value' ? JSON.stringify(value) : '' })
@@ -100,25 +126,54 @@ export function ValueField({ name, schema, value, onChange, required, ctx }: {
   let control: ReactNode
   if (mode === 'expr') {
     const expr = (value as { expr?: string } | undefined)?.expr ?? ''
-    control = <ExpressionEditor id={id} label={label} value={expr} onChange={(v) => onChange({ expr: v })} completions={ctx.completions} invalid={issues.some((i) => i.level === 'error')} describedBy={descId}
-      placeholder={exprOnly ? 'e.g. $trigger.document.stock < 5' : 'GROQ, e.g. $trigger.document.title'} />
+    control = (
+      <div className="space-y-1">
+        <ExpressionEditor id={id} label={label} value={expr} onChange={(v) => onChange({ expr: v })} completions={ctx.completions} invalid={invalid} describedBy={descId}
+          placeholder={exprOnly ? 'e.g. $trigger.document.stock < 5' : 'GROQ, e.g. $trigger.document.title'} />
+        {!exprOnly && !ctx.disabled && <Button type="button" size="xs" variant="ghost" className="text-muted-foreground" onClick={() => onChange(undefined)}>Use a simple value instead</Button>}
+      </div>
+    )
   } else if (mode === 'secret') {
-    control = <SecretSelect id={id} value={(value as { secret?: string }).secret ?? ''} onChange={(s) => onChange({ secret: s })} ctx={ctx} />
-  } else control = <Literal id={id} path={path} schema={schema} value={value} onChange={onChange} ctx={ctx} label={label} describedBy={descId} invalid={issues.some((i) => i.level === 'error')} />
+    control = (
+      <div className="space-y-1">
+        <SecretSelect id={id} value={(value as { secret?: string }).secret ?? ''} onChange={(s) => onChange({ secret: s })} ctx={ctx} />
+        {!ctx.disabled && <Button type="button" size="xs" variant="ghost" className="text-muted-foreground" onClick={() => onChange(undefined)}>Type the value instead</Button>}
+      </div>
+    )
+  } else control = <Literal id={id} name={name} path={path} schema={schema} value={value} onChange={onChange} ctx={ctx} label={label} describedBy={descId} invalid={invalid} required={required} />
 
+  const secretToggle = !ctx.literalOnly && !ctx.expressions && allowsSecret(schema) && mode === 'value' && !ctx.disabled
+  const menu = !exprOnly && !literal && !ctx.literalOnly && ctx.expressions && widget !== 'condition'
+  const help = (showDescription || issues.length > 0) && (
+    <div id={descId} className="space-y-0.5 text-xs">
+      {issues.map((i, n) => i.code === 'missing_field'
+        ? <p key={n} className="text-muted-foreground">Fill this in to finish the step.</p>
+        : <p key={n} className={i.level === 'error' ? 'text-destructive' : 'text-amber-700 dark:text-amber-400'}>{issueText(i)}</p>)}
+      {showDescription && <p className="text-muted-foreground">{schema.description}</p>}
+    </div>
+  )
+  // A yes/no setting reads as one line: the words, then the switch.
+  if (mode === 'value' && (widget === 'switch' || (!widget && typeOf(schema) === 'boolean' && !schema.enum))) {
+    const on = value === undefined ? !!schema.default : !!value
+    return (
+      <div className="space-y-1.5" data-field={path}>
+        <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
+          <Label htmlFor={id} className="min-w-0 flex-1 flex-col items-start gap-0.5"><span>{label}</span>{showDescription && <span className="text-xs font-normal text-muted-foreground">{schema.description}</span>}</Label>
+          <Switch id={id} checked={on} onCheckedChange={(v) => onChange(v === !!schema.default && !required ? undefined : v)} disabled={ctx.disabled} aria-describedby={descId} />
+        </div>
+        {issues.length > 0 && help}
+      </div>
+    )
+  }
   return (
     <div className="space-y-1.5" data-field={path}>
       <div className="flex min-h-6 items-center gap-2">
         <Label htmlFor={id} className="min-w-0 flex-1 truncate">{label}{required && <span className="text-destructive" aria-hidden> *</span>}{required && <span className="sr-only"> (required)</span>}</Label>
-        {!exprOnly && !literal && !ctx.literalOnly && <ModeMenu mode={mode} onMode={setMode} secret={allowsSecret(schema) || mode === 'secret'} label={label} disabled={ctx.disabled} />}
+        {secretToggle && <Button type="button" size="xs" variant="ghost" className="h-6 gap-1 px-1.5 text-xs font-normal text-muted-foreground" onClick={() => setMode('secret')} title="Use a stored secret (an API key, a token)"><KeyRound className="size-3" />Use a secret</Button>}
+        {menu && <ModeMenu mode={mode} onMode={setMode} secret={allowsSecret(schema) || mode === 'secret'} label={label} disabled={ctx.disabled} />}
       </div>
       {control}
-      {(schema.description || issues.length > 0) && (
-        <div id={descId} className="space-y-0.5 text-xs">
-          {issues.map((i, n) => <p key={n} className={i.level === 'error' ? 'text-destructive' : 'text-amber-700 dark:text-amber-400'}>{i.message}{i.hint ? ` · ${i.hint}` : ''}</p>)}
-          {schema.description && <p className="text-muted-foreground">{schema.description}</p>}
-        </div>
-      )}
+      {help}
     </div>
   )
 }
@@ -160,18 +215,32 @@ function SecretSelect({ id, value, onChange, ctx }: { id: string; value: string;
   )
 }
 
-function Literal({ id, path, schema, value, onChange, ctx, label, describedBy, invalid }: {
-  id: string; path: string; schema: JsonSchema; value: unknown; onChange: (v: unknown) => void; ctx: FormCtx; label: string; describedBy?: string; invalid?: boolean
+const WIDGETS: Record<string, ComponentType<WidgetProps>> = {
+  recipients: RecipientsWidget, people: RecipientsWidget, member: MembersWidget, members: MembersWidget, document: DocumentWidget,
+  type: TypeWidget, types: TypeWidget, formType: TypeWidget, field: FieldWidget, fieldList: FieldWidget, fields: FieldValuesWidget,
+  channel: ChannelWidget, release: ReleaseWidget, savedAction: SavedActionWidget, pageTemplate: PageTemplateWidget,
+  locale: LocaleWidget, locales: LocaleWidget, status: StatusWidget, statuses: StatusWidget, timezone: TimezoneWidget, dataset: DatasetWidget,
+  events: ChoicesWidget, places: ChoicesWidget, datetime: DateWidget, offset: OffsetWidget, schedule: ScheduleWidget, condition: ConditionWidget,
+}
+
+function Literal({ id, name, path, schema, value, onChange, ctx, label, describedBy, invalid, required }: {
+  id: string; name: string; path: string; schema: JsonSchema; value: unknown; onChange: (v: unknown) => void; ctx: FormCtx; label: string; describedBy?: string; invalid?: boolean; required?: boolean
 }) {
+  const widget = schema['x-ui']
+  // The run dialog asks a person for input: plain controls, no values to insert.
+  const W = widget && !ctx.literalOnly ? WIDGETS[widget] : undefined
+  if (W) return <W id={id} path={path} name={name} schema={schema} value={value} onChange={onChange} ctx={ctx} label={label} describedBy={describedBy} invalid={invalid} required={required} />
   const t = typeOf(schema)
   const common = { id, 'aria-describedby': describedBy, 'aria-invalid': invalid || undefined, disabled: ctx.disabled }
+  if (widget === 'duration' || schema.format === 'duration') return <DurationInput {...common} value={typeof value === 'string' ? value : ''} onChange={onChange} placeholder={typeof schema.default === 'string' ? schema.default : undefined} label={label} />
   if (schema.enum?.length) {
+    const words = schema['x-labels'] ?? {}
     return (
       <Select value={value === undefined || value === null ? '__unset' : String(value)} onValueChange={(v) => onChange(v === '__unset' ? undefined : schema.enum!.find((e) => String(e) === v))} disabled={ctx.disabled}>
         <SelectTrigger {...common} className="w-full"><SelectValue /></SelectTrigger>
         <SelectContent>
-          <SelectItem value="__unset"><span className="text-muted-foreground">{schema.default !== undefined ? `Default (${String(schema.default)})` : 'Not set'}</span></SelectItem>
-          {schema.enum.map((e) => <SelectItem key={String(e)} value={String(e)}>{String(e)}</SelectItem>)}
+          {!required && <SelectItem value="__unset"><span className="text-muted-foreground">{schema.default !== undefined ? `Default: ${words[String(schema.default)] ?? sentenceCase(String(schema.default))}` : 'Not set'}</span></SelectItem>}
+          {schema.enum.map((e) => <SelectItem key={String(e)} value={String(e)}>{words[String(e)] ?? sentenceCase(String(e))}</SelectItem>)}
         </SelectContent>
       </Select>
     )
@@ -181,41 +250,40 @@ function Literal({ id, path, schema, value, onChange, ctx, label, describedBy, i
     return <div className="flex h-9 items-center"><Switch {...common} checked={on} onCheckedChange={(v) => onChange(v)} aria-label={label} /></div>
   }
   if (t === 'number' || t === 'integer') {
-    return <Input {...common} type="number" inputMode={t === 'integer' ? 'numeric' : 'decimal'} min={schema.minimum} max={schema.maximum} step={t === 'integer' ? 1 : 'any'}
+    return <Input {...common} type="number" inputMode={t === 'integer' ? 'numeric' : 'decimal'} min={schema.minimum} max={schema.maximum} step={t === 'integer' ? 1 : 'any'} className="max-w-48"
       placeholder={schema.default !== undefined ? String(schema.default) : undefined} value={typeof value === 'number' ? String(value) : ''}
       onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))} />
   }
-  if (t === 'string') {
+  if (widget === 'groq' || (schema['x-groq'] && !ctx.literalOnly)) {
     const v = typeof value === 'string' ? value : ''
-    if (schema['x-groq'] && !ctx.literalOnly) return <ExpressionEditor id={id} label={label} value={v} onChange={(x) => onChange(x || undefined)} completions={ctx.completions} invalid={invalid} describedBy={describedBy} placeholder="GROQ" />
-    // Long text (an email body, a prompt, a note) gets room and keeps its line breaks: the schema says so with
-    // x-multiline, or allows 1,000 characters or more.
-    const long = !schema.format && !schema.enum && (schema.maxLength ?? 0) >= 1000
-    if (schema['x-multiline'] || long) return <Textarea {...common} value={v} onChange={(e) => onChange(e.target.value || undefined)} rows={long ? 8 : 4} className="max-h-[60vh] resize-y" />
-    if (schema.format === 'duration') return <DurationInput {...common} value={v} onChange={onChange} placeholder={typeof schema.default === 'string' ? schema.default : undefined} label={label} />
-    if (schema.format === 'date') return <DateTimeInput {...common} aria-invalid={invalid || undefined} value={v} onChange={(x) => onChange(x || undefined)} />
-    return <Input {...common} type={schema.format === 'email' ? 'email' : schema.format === 'uri' ? 'url' : 'text'} value={v} placeholder={schema.format === 'date-time' ? '2026-12-31T09:00:00Z' : schema.default !== undefined ? String(schema.default) : undefined}
-      onChange={(e) => onChange(e.target.value || undefined)} />
+    return <ExpressionEditor id={id} label={label} value={v} onChange={(x) => onChange(x || undefined)} completions={ctx.completions} invalid={invalid} describedBy={describedBy} placeholder="GROQ" />
   }
-  if (t === 'array' && schema.items?.enum?.length) {
-    const list = Array.isArray(value) ? value as string[] : (schema.default as string[] | undefined) ?? []
-    return (
-      <div id={id} role="group" aria-label={label} className="flex flex-wrap gap-1.5">
-        {schema.items.enum.map((opt) => {
-          const on = list.includes(String(opt))
-          return <Button key={String(opt)} type="button" size="xs" variant={on ? 'secondary' : 'outline'} aria-pressed={on} disabled={ctx.disabled}
-            className={cn('font-normal', on && 'border border-primary/30')} onClick={() => onChange(on ? list.filter((x) => x !== opt) : [...list, String(opt)])}>{String(opt)}</Button>
-        })}
-      </div>
-    )
+  if (widget === 'secret' && !ctx.literalOnly) return <SecretSelect id={id} value={typeof value === 'string' ? value : ''} onChange={(x) => onChange(x || undefined)} ctx={ctx} />
+  if (widget === 'json') return <JsonValue id={id} value={value} onChange={onChange} label={label} describedBy={describedBy} disabled={ctx.disabled} />
+  if (widget === 'keyValue') {
+    const v = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+    return <MapFields schema={{ ...schema, additionalProperties: typeof schema.additionalProperties === 'object' ? schema.additionalProperties : { type: 'string' } }} value={v} onChange={(x) => onChange(Object.keys(x).length ? x : undefined)} ctx={{ ...ctx, pathPrefix: path }} />
   }
+  if (t === 'string' || widget === 'text' || widget === 'textarea' || (Array.isArray(schema.anyOf) && typeof value === 'string')) {
+    const v = typeof value === 'string' ? value : ''
+    // Long text (an email body, a prompt, a note) gets room and keeps its line breaks.
+    const long = widget === 'textarea' || !!schema['x-multiline'] || (!schema.format && (schema.maxLength ?? 0) >= 1000)
+    if (schema.format === 'date' && !widget) return <DateTimeInput {...common} aria-invalid={invalid || undefined} value={v} onChange={(x) => onChange(x || undefined)} />
+    if (ctx.literalOnly || schema['x-literal']) {
+      if (long) return <Textarea {...common} value={v} onChange={(e) => onChange(e.target.value || undefined)} rows={6} className="max-h-[60vh] resize-y" />
+      return <Input {...common} type={schema.format === 'email' ? 'email' : schema.format === 'uri' ? 'url' : 'text'} value={v} placeholder={schema.default !== undefined ? String(schema.default) : undefined} onChange={(e) => onChange(e.target.value || undefined)} />
+    }
+    return <ValueText id={id} label={label} value={v} onChange={onChange} multiline={long} rows={long ? 6 : undefined} describedBy={describedBy} invalid={invalid} disabled={ctx.disabled}
+      placeholder={schema.default !== undefined ? `Default: ${String(schema.default)}` : long ? 'Type, or insert values with {{' : undefined} />
+  }
+  if (t === 'array' && schema.items?.enum?.length) return <ChoicesWidget id={id} path={path} name={name} schema={schema} value={value} onChange={onChange} ctx={ctx} label={label} />
   if (t === 'array' && (!schema.items || ['string', 'number', 'integer'].includes(typeOf(schema.items) ?? '') || (!typeOf(schema.items) && !schema.items.properties))) {
     return <TagsInput id={id} value={Array.isArray(value) ? value as (string | number)[] : []} onChange={(v) => onChange(v.length ? v : undefined)} numeric={!!schema.items && typeOf(schema.items) !== 'string'} disabled={ctx.disabled} label={label} />
   }
   if (t === 'object' && schema.properties && Object.keys(schema.properties).length) {
     const v = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
     return (
-      <fieldset className="space-y-3 rounded-md border p-3">
+      <fieldset className="space-y-4 rounded-lg border p-3">
         <legend className="sr-only">{label}</legend>
         <SchemaFields schema={schema} value={v} onChange={(x) => onChange(Object.keys(x).length ? x : undefined)} ctx={{ ...ctx, pathPrefix: path }} />
       </fieldset>
@@ -305,7 +373,15 @@ function MapFields({ schema, value, onChange, ctx }: { schema: JsonSchema; value
 
 const UNITS: { id: DurationUnit; label: string }[] = [{ id: 'M', label: 'minutes' }, { id: 'H', label: 'hours' }, { id: 'D', label: 'days' }, { id: 'W', label: 'weeks' }]
 /** An ISO 8601 duration as a number and a unit (P7D = 7 days); other durations ("P1DT2H") stay editable as text. */
-function DurationInput({ id, value, onChange, placeholder, label, disabled, ...aria }: {
+/** An issue in words for a person: the message without its JSON or expression asides, the hint only when it has none. */
+export function issueText(i: { message: string; hint?: string; code?: string; path?: string }): string {
+  if (i.code === 'missing_field' && i.path) return `Fill in ${(i.path.split('.').pop() ?? '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}`
+  const msg = i.message.replace(/\s*\([^)]*[":$][^)]*\)/g, '').replace(/^(steps\[\d+\]|steps\.\w+|trigger)(\.with)?\./, '')
+  const hint = i.hint && !/[{}$`"]|\w+_\w+/.test(i.hint) ? ` · ${i.hint}` : ''
+  return msg + hint
+}
+
+export function DurationInput({ id, value, onChange, placeholder, label, disabled, ...aria }: {
   id: string; value: string; onChange: (v: string | undefined) => void; placeholder?: string; label: string; disabled?: boolean; 'aria-describedby'?: string; 'aria-invalid'?: boolean
 }) {
   const parsed = parseDuration(value)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # HTTP API: automations, tasks and webhooks
@@ -359,6 +359,7 @@ Errors of the automation routes come in the usual envelope; codes marked **run**
 | 422 | `invalid_secret_name`, `invalid_secret_value` | Secrets API: a name that is not `UPPER_SNAKE_CASE`, an empty or over-long value | |
 | 422 | `invalid_secret_hosts` | Secrets API: `hosts` is not an array of host names (a scheme, port or path, more than 20) | `["api.example.com", "*.example.net"]` |
 | 422 | `secret_host_not_allowed` | **run**: a step would send a secret to a host the secret does not allow (`details.secret`, `host`, `allowed`); validation warns about literal URLs | Add the host to the secret, or call an allowed host |
+| 422 | `no_recipients` | **run**: an `email.send` or `notify` step found nobody to reach (the roles have no members, a value was empty) | Check the roles and values in `to`; test the step on a real document |
 | 422 | `expression_error` | **run**: a GROQ expression failed at run time (`details.expr`, `details.pos`) | Test it with the query tool on real data |
 | 422 | `value_too_deep` | **run**: a `with` value nested more than 64 levels | |
 | 422 | `invalid_cron`, `invalid_schedule`, `invalid_timezone`, `invalid_duration`, `invalid_date` | A schedule, zone, offset or delay the engine cannot use (also in `details.issues`) | The hint shows a valid example |

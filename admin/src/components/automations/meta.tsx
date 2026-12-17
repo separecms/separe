@@ -3,7 +3,7 @@ import type { ComponentType } from 'react'
 import {
   Bot, Braces, CalendarClock, CircleStop, Clock, FilePen, FilePlus2, Filter, GitBranch, GitFork, Globe, Hand, Inbox, Layers2, Mail,
   Plug, Repeat, Search, Send, Sparkles, Tags, Trash2, Upload, Users, Variable, Webhook, Zap, CircleX, Copy, LayoutTemplate, RefreshCw, Image, Shapes,
-  Columns3, Hourglass, ShieldCheck, ClipboardList, UserCheck, BotMessageSquare,
+  Columns3, Hourglass, ShieldCheck, ClipboardList, UserCheck, BotMessageSquare, MessageSquare, MessageSquareText,
 } from 'lucide-react'
 import type { StepTypeMeta, TriggerType } from '@/lib/automations'
 
@@ -26,6 +26,7 @@ const TYPE_ICONS: Record<string, Icon> = {
   'content.duplicate': Copy, 'content.from_template': LayoutTemplate, 'release.add': Layers2, 'schedule.document': CalendarClock, 'cache.revalidate': RefreshCw, 'taxonomy.tag': Tags,
   'ai.action': Sparkles, 'ai.classify': Tags, 'ai.extract': Braces, 'ai.generate': Bot, 'ai.agent': BotMessageSquare, 'notify.studio': Inbox, // TES-551 (M2): ai.agent
   'http.request': Globe, 'webhook.send': Webhook, 'email.send': Mail, 'submission.update': UserCheck, // TES-589
+  notify: Inbox, 'channel.post': MessageSquare, 'comment.add': MessageSquareText, 'content.find': Search, 'content.upsert': FilePen, 'ai.saved_action': Sparkles, // TES-857
 }
 export const stepIcon = (type: string, group?: string): Icon => TYPE_ICONS[type] ?? groupOf(group).icon
 
@@ -34,5 +35,18 @@ const TRIGGER_ICONS: Partial<Record<TriggerType, Icon>> = {
   'release.published': Layers2, 'asset.uploaded': Image, 'schema.changed': Shapes, manual: Hand, incoming: Webhook, mcp: Bot,
 }
 export const triggerIcon = (type?: string): Icon => TRIGGER_ICONS[type as TriggerType] ?? Zap
+
+/** TES-857: the palette's step categories and the trigger picker's, in words (StepTypeMeta.category, TriggerTypeMeta.category). */
+export const STEP_CATEGORIES: { id: string; label: string; hint: string }[] = [
+  { id: 'notify', label: 'Tell people', hint: 'Emails, Studio notifications, channels, comments, approvals' },
+  { id: 'content', label: 'Work with content', hint: 'Find, update, create, publish' },
+  { id: 'flow', label: 'Decide and wait', hint: 'Conditions, waits, loops' },
+  { id: 'ai', label: 'AI', hint: 'Write, translate, sort, extract' },
+  { id: 'connect', label: 'Connect other apps', hint: 'Webhooks and APIs' },
+  { id: 'advanced', label: 'Advanced', hint: 'Values, GROQ, errors, caches' },
+]
+export const TRIGGER_CATEGORIES: { id: string; label: string }[] = [
+  { id: 'content', label: 'Content' }, { id: 'forms', label: 'Forms' }, { id: 'time', label: 'Time' }, { id: 'other', label: 'Other' },
+]
 
 export const SIDE_EFFECT_LABEL = { none: 'No side effects', content: 'Changes content', external: 'Calls an external service' } as const

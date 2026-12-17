@@ -78,6 +78,7 @@ Separe notifies only people who may read what the notification is about. A perso
 - **Agent goal report** (`agents.goals`): a standing goal of an agent found issues. It goes to who set up the goal, else to the project's admins.
 - **Agent action** (`agents.run`): an agent acted on its own and reports it. It goes to whoever started the run.
 - **Failed automation** (`automations.failed`): an automation run failed after its retries. It goes to who made the automation, else to the project's admins, and only to people who read automations. A person who got the automation's alert email for the same failure gets the Inbox row without a second email.
+- **Automation message** (`automations.message`): an automation's **Notify people in the Studio** step names you or your role. Its text is the automation's; people who may not read its document are skipped.
 - **Saved view** (`views.matched`): a document entered a view you follow.
 
 These notifications come from the project's [activity log](activity.md): an area records what happened, and the Inbox turns the entry into a notification.

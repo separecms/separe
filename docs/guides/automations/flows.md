@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-17
 ---
 
 # Automations: triggers, steps and flow
 
-What starts an automation and what it does: triggers and signed incoming hooks, steps and plugin steps, expressions, branches, approvals, waiting for events and parallel work.
+What starts an automation and what it does: triggers and signed incoming hooks, steps and plugin steps, values in text and rules, expressions, branches, approvals, waiting for events and parallel work.
 
 The concepts, a first automation, agents and config as code are on [Automations](../automations.md). Every trigger and step type, with all its fields, is in the generated [Automation reference](../../reference/automations.md).
 
@@ -14,6 +14,7 @@ The concepts, a first automation, agents and config as code are on [Automations]
 - [Signed incoming hooks](#signed-incoming-hooks)
 - [Steps](#steps)
 - [Plugin steps](#plugin-steps)
+- [Values in text and rules](#values-in-text-and-rules)
 - [Expressions](#expressions)
 - [Flow: branches, jumps and errors](#flow-branches-jumps-and-errors)
 - [Approvals: waiting for a person](#approvals-waiting-for-a-person)
@@ -23,10 +24,10 @@ The concepts, a first automation, agents and config as code are on [Automations]
 
 ## Triggers
 
-Every trigger takes `type`, an optional `dataset` (default: the project's default dataset), and an optional `filter`, a GROQ condition on `$trigger`.
+Every trigger takes `type`, an optional `dataset` (default: the project's default dataset), and an optional `filter`: [rules](#values-in-text-and-rules) or a GROQ condition on `$trigger`. In the Studio it is *Only start when…*.
 
 - **`content.changed`:** a matching document is created, updated, published, unpublished or deleted (`events`, default `["published"]`). `filter` may use `delta::changedAny(status)`, `before()` and `after()`. Use it to notify on publish, or react to status changes.
-- **`content.matches`:** a document **starts** matching `condition`. It is edge-triggered: once, not on every save. With `onExit`, also when it stops. Use it for low stock, or "needs translation" flags.
+- **`content.matches`:** a document **starts** matching `condition` (rules on its own fields, such as `{ "field": "stock", "op": "<", "value": 5 }`, or GROQ). It is edge-triggered: once, not on every save. With `onExit`, also when it stops. Use it for low stock, or "needs translation" flags.
 - **`schedule`:** a five-field `cron` (`"0 7 * * 1"`; day of week `0` and `7` are Sunday) or `everyMinutes`, in a `timezone` (default UTC). Use it for digests and clean-ups.
   - `$trigger.at` is the tick, and `$trigger.previousAt` the tick before it (`null` the first time). So a digest can select `_updatedAt > $trigger.previousAt`.
   - A run started on request sees the last tick, and does not move it.
@@ -105,13 +106,14 @@ A secret you send must be 16 to 512 characters on one line, and for `standard` a
 
 ## Steps
 
-The step types, by group:
+The step types, by what they do (the Studio's palette groups them the same way):
 
-- **Logic:** `if`, `switch`, `forEach` (one item at a time, or [concurrently](#concurrency-in-foreach)), [`parallel`](#parallel-work), `set`, `transform`, `filter`, `delay`, [`waitFor`](#waiting-for-events), `stop`, `fail`.
-- **Content:** `query`, `content.create`, `content.patch`, [`content.upsert`](#create-or-update-by-a-unique-field), `content.publish`, `content.unpublish`, `content.delete`, `content.duplicate`, [`content.from_template`](../notion-style-pages/templates.md#repeat-a-template) (a page from a template; with the `schedule` trigger, a repeating template), `release.add`, `schedule.document`, `cache.revalidate`.
+- **Tell people:** `email.send` (people, roles and addresses), `notify` (a notification in the Studio's Inbox, and an email or chat message as each person's settings say), `channel.post` (a notification channel from **Settings › Notifications**: Slack, Microsoft Teams, Google Chat, Discord, an email list or SMS), `comment.add` (a comment on a document, as the automation) and [`approval`](#approvals-waiting-for-a-person) (a task in Tasks; the run waits for the decision).
+- **Work with content:** `content.find` (documents of a type that match rules, sorted and limited: `documents`, `count`, `first`), `content.patch` (update fields), `content.create`, [`content.upsert`](#create-or-update-by-a-unique-field), `content.publish`, `content.unpublish`, `content.delete`, `content.duplicate`, [`content.from_template`](../notion-style-pages/templates.md#repeat-a-template) (a page from a template; with the `schedule` trigger, a repeating template), `release.add`, `schedule.document`, [`submission.update`](#triage-a-submission) (assign and update a form submission).
+- **Decide and wait:** `if`, `filter`, `switch`, `forEach` (one item at a time, or [concurrently](#concurrency-in-foreach)), [`parallel`](#parallel-work), `delay`, [`waitFor`](#waiting-for-events), `stop`, `fail`.
 - **AI:** `ai.action` (generate, transform, translate, summarize, seo, [altText](#alt-text-for-images)), `ai.saved_action`, `ai.classify`, `ai.extract`, and (the `agents` module) `ai.agent`: see [Run an AI agent](#run-an-ai-agent). Translations are [checked against the glossary](#translations-and-the-glossary), and dry runs [estimate the cost](runs-and-security.md#cost-estimates).
-- **People:** [`approval`](#approvals-waiting-for-a-person). It creates a task in Tasks, and the run waits for the decision. [`submission.update`](#triage-a-submission) assigns and updates a form submission.
-- **Outbound:** `http.request`, `webhook.send`, `email.send`.
+- **Connect other apps:** `http.request`, `webhook.send`.
+- **Advanced:** `set` (remember values as `$vars`), `transform`, `query` (GROQ), `cache.revalidate`.
 
 Every step has `id`, `type` and `with`. Optionally it has `title`, `next`, `retry`, `timeoutSeconds`, `onError` and `disabled`. Each step type declares:
 
@@ -126,6 +128,11 @@ The [reference](../../reference/automations.md#steps) has every field, output an
 - Every email is in the [email log](../../self-hosting/email.md#the-email-log), with a link back to the run.
 - The step's output lists the log entries (`messages: [{ id, to, status }]`).
 - A retried step never sends the same email twice. The log deduplicates by the step and recipient.
+- `to` is `{ "roles": [...], "users": [...], "emails": [...] }`: the members of roles, members by id, and addresses (each may be a value such as `{{ $trigger.submission.email }}`). At most 50 recipients; none at run time fails the step (`no_recipients`).
+
+**`notify`** tells members in the Studio's Inbox (kind `automations.message`), with a link to the trigger's document. Each person also gets an email or a chat message, as their [notification settings](../inbox.md#email-or-the-inbox-only) say. Members who may not read the document are skipped.
+
+**`channel.post`** posts through a project or organization [notification channel](../notification-channels.md). A turned-off channel fails the step (`409 channel_disabled`).
 
 There is no inline JavaScript step. Custom code lives in a reviewed, versioned [plugin step](#plugin-steps).
 
@@ -261,9 +268,47 @@ What to know:
 
 To write one, read [Plugins: automation steps](../../reference/plugin-api/routes-and-tools.md#automation-steps). The example plugin [`examples/plugins/automation-step-example`](../../../examples/plugins/automation-step-example/README.md) adds *Slugify text* and *Post to a chat webhook*.
 
+## Values in text and rules
+
+Most values need no expression.
+
+**Values in text.** Any text value can hold placeholders, filled in when the step runs:
+
+```json
+{ "subject": "New request from {{ $trigger.submission.company }}", "to": { "roles": ["owner"] } }
+```
+
+- A placeholder starts with `$` (`$trigger`, `$steps.<id>`, `$vars`, `$item`, `$index`), or is a function call on one, such as `{{ upper($trigger.document.title) }}`.
+- A value that is only one placeholder keeps its type: `"{{ $steps.find.documents }}"` is a list, `"{{ $trigger.submission.budget }}"` a number.
+- A missing value becomes empty text.
+- `\{{` writes two braces.
+
+In the Studio, placeholders are the chips of a text field.
+
+**Rules.** A condition is a rule or a group of rules:
+
+```json
+{ "all": [
+  { "field": "$trigger.submission.budget", "op": ">=", "value": 10000 },
+  { "any": [
+    { "field": "$trigger.submission.country", "op": "in", "value": ["SK", "CZ"] },
+    { "field": "$trigger.submission.email", "op": "endsWith", "value": ".sk" }
+  ] }
+] }
+```
+
+- `field` is the value to check, `op` how to compare, and `value` what to compare with (it may hold placeholders).
+- Operators: `==` `!=` `contains` `notContains` `startsWith` `endsWith` `empty` `notEmpty` `>` `>=` `<` `<=` `in` `notIn` `before` `after` `olderThan` `newerThan` `changed`.
+- `olderThan` and `newerThan` take a duration (`"P7D"`); `changed` compares the document before and after the change.
+- Groups are `all`, `any` and `not`.
+- In `content.find` `where` and `content.matches` `condition`, `field` is a field of the document itself (`"description"`, `"stock"`).
+- A rule that is incomplete fails validation (`invalid_condition`).
+
+Where rules cannot say it, a condition can still be GROQ text.
+
 ## Expressions
 
-A value in `with` is either literal JSON, or an expression object:
+For what values and rules cannot say, a value in `with` can be an expression object:
 
 ```json
 { "subject": { "expr": "\"Lead: \" + $trigger.submission.name" }, "to": ["sales@example.com"] }

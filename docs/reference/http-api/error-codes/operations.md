@@ -135,6 +135,7 @@ The [notifications module](../../../guides/notification-channels.md).
 | 422 | `invalid_notification_rule` | A rule body with a missing or wrong field: no action, a channel of another level, an unknown placeholder, a value out of range, a project outside the organization (`details.unknown`). |
 | 422 | `invalid_activity_filter` | `filters` with an unknown name or a value of the wrong shape. The filter names are in `GET …/notification-rules/actions` (`filters`). |
 | 404 | `notification_channel_not_found` | No channel with that id at this level. List them with `GET …/notification-channels`. |
+| 409 | `channel_disabled` | An automation's `channel.post` step names a channel that is turned off. Turn the channel on in **Settings › Notifications**, or pick another one. |
 | 404 | `notification_rule_not_found` | No rule with that id at this level. List them with `GET …/notification-rules`. |
 | 404 | `short_link_not_found` | `GET /n/:code`: an SMS short link that does not exist or has expired (deliveries are kept 30 days). Open the Studio and find the change in the activity log. |
 

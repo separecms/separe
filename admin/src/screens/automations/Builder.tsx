@@ -16,7 +16,7 @@ import { useProject } from '@/lib/project'
 import { useDebounced, useMediaQuery, useShortcut } from '@/lib/hooks'
 import { ago } from '@/lib/time'
 import {
-  automationsApi, autoKeys, invalidateAutomations, isActive, useAutomation, useRun, useSecrets, useStepTypes, useTriggerTypes,
+  automationsApi, autoKeys, invalidateAutomations, isActive, summarizeTrigger, useAutomation, useRun, useSecrets, useStepTypes, useTriggerTypes,
   type AutomationDefinition, type AutomationRecord, type AutomationVersion, type Run, type Step, type StepStatus,
 } from '@/lib/automations'
 import { Button } from '@/components/ui/button'
@@ -37,7 +37,8 @@ import { confirmDialog } from '@/components/app/confirm'
 import { BuilderCtx, useBuilder, type BuilderCtxValue, type Selection } from '@/components/automations/context'
 import { addStep as addStepTo, branchesOf, emptyBranches, idFromType, issuesByNode, makeRoom, placeNear, removeStep as removeStepFrom, setPosition, uniqueId, type Def, type Where } from '@/components/automations/graph'
 import { StepsView } from '@/components/automations/StepsView'
-import { SidePanel } from '@/components/automations/SidePanel'
+import { NodeDialog } from '@/components/automations/StepDialog'
+import { issueText } from '@/components/automations/SchemaForm'
 import { StepPalette } from '@/components/automations/StepPalette'
 import { ProblemsList } from '@/components/automations/ProblemsList'
 import { JsonTab } from '@/components/automations/JsonTab'
@@ -125,13 +126,13 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
 
   // ---- selection, panels
   const [selection, setSelection] = useState<Selection>({ node: null })
-  const [aside, setAside] = useState<'panel' | 'test' | null>(null)
+  const [aside, setAside] = useState<'test' | null>(null)
+  // TES-857: a selected trigger or step opens in a dialog (NodeDialog); the test panel stays beside the canvas.
   const select = useCallback((node: string | null, field?: string) => {
     setSelection({ node, field, nonce: field !== undefined ? Date.now() : undefined })
-    if (node) setAside('panel'); else setAside((a) => (a === 'panel' ? null : a))
     if (node && view !== 'canvas') setView(fallback)
   }, [view, fallback]) // eslint-disable-line react-hooks/exhaustive-deps
-  const closePanel = () => { setAside(null); setSelection({ node: null }) }
+  const closePanel = () => setSelection({ node: null })
 
   // ---- step palette
   const [palette, setPalette] = useState<Where | null>(null)
@@ -179,7 +180,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
       const a = await api.save(draft, { ifVersion: automation.draftVersion })
       setDraft(a.draft); setBase(JSON.stringify(a.draft))
       applyServer(a)
-      toast.success(`Draft saved (v${a.draftVersion})`, { description: a.enabled ? 'Runs keep using the active version until you enable the draft.' : undefined })
+      toast.success('Saved', { description: a.enabled ? 'Runs keep using the version that is on until you turn on the new one.' : `Version ${a.draftVersion}.` })
       return a
     } catch (e) { toastError(e); return null } finally { setBusy(null) }
   }
@@ -195,12 +196,12 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
       if (hook) setHookKey(hook)
       applyServer(a)
       if (a.approval?.state === 'pending') toast.info('Waiting for approval', { description: 'An admin approves enabling automations with external or destructive steps.' })
-      else toast.success(`Enabled v${a.activeVersion ?? version ?? current.draftVersion}`)
+      else toast.success('Turned on', { description: `Runs use version ${a.activeVersion ?? version ?? current.draftVersion}.` })
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
   const disable = async () => {
     setBusy('enable')
-    try { applyServer(await api.disable(id)); toast.success('Disabled', { description: 'The trigger no longer starts runs; open runs finish.' }) } catch (e) { toastError(e) } finally { setBusy(null) }
+    try { applyServer(await api.disable(id)); toast.success('Turned off', { description: 'Nothing starts new runs; open runs finish.' }) } catch (e) { toastError(e) } finally { setBusy(null) }
   }
   const remove = async () => {
     if (!(await confirmDialog({ title: `Delete “${automation.title}”?`, description: 'The automation, its versions and its run history are deleted. Waiting runs are cancelled.', confirmLabel: 'Delete automation', destructive: true }))) return
@@ -240,9 +241,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
   const pending = automation.approval?.state === 'pending'
   const rejected = automation.approval?.state === 'rejected'
 
-  const panel = aside === 'test'
-    ? <TestPanel run={testRun} onRun={setTestStart} onClose={() => setAside(null)} />
-    : aside === 'panel' ? <SidePanel onClose={closePanel} /> : null
+  const panel = aside === 'test' ? <TestPanel run={testRun} onRun={setTestStart} onClose={() => setAside(null)} /> : null
 
   return (
     <BuilderCtx.Provider value={ctx}>
@@ -255,19 +254,19 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
               <h1 className="truncate text-base font-semibold sm:text-lg">{draft.title || automation.title}</h1>
               {dirty && <Badge variant="outline" className="border-amber-500/40 font-normal text-amber-700 dark:text-amber-400" data-testid="unsaved">Unsaved changes</Badge>}
             </div>
-            <p className="truncate font-mono text-xs text-muted-foreground">{id} · draft v{automation.draftVersion}{automation.enabled && automation.nextFireAt ? <span className="font-sans"> · next run {ago(automation.nextFireAt)}</span> : null}</p>
+            <p className="truncate text-xs text-muted-foreground" data-testid="builder-summary">{summarizeTrigger(draft.trigger, triggerTypes.find((t) => t.type === draft.trigger.type)?.title, p.schema)}{automation.enabled && automation.nextFireAt ? <> · next run {ago(automation.nextFireAt)}</> : null}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <ProblemsButton errors={errors} warnings={issues.length - errors} validating={validating} />
             <Button size="sm" variant={aside === 'test' ? 'secondary' : 'outline'} onClick={() => setAside(aside === 'test' ? null : 'test')} aria-pressed={aside === 'test'} data-testid="open-test"><FlaskConical />Test</Button>
             {canWrite && <Button size="sm" variant={dirty ? 'default' : 'outline'} disabled={!dirty || !!busy} onClick={() => void save()} title={`Save draft (${modKey}S)`} data-testid="save-draft">
-              {busy === 'save' ? <Loader2 className="animate-spin" /> : <Save />}Save<span className="hidden sm:inline"> draft</span>
+              {busy === 'save' ? <Loader2 className="animate-spin" /> : <Save />}Save
             </Button>}
             <label className={cn('flex h-8 items-center gap-2 rounded-md border px-2.5 text-sm', !canWrite && 'opacity-60')}>
               {busy === 'enable' ? <Loader2 className="size-4 animate-spin" /> : null}
               {/* TES-335: one state indicator: the switch and its label (there used to be a badge too) */}
-              <span className={cn('sr-only sm:not-sr-only', automation.enabled ? 'text-success' : 'text-muted-foreground')} data-testid="enabled-badge">{automation.enabled ? `Enabled · v${automation.activeVersion}` : 'Disabled'}</span>
-              <Switch checked={automation.enabled} disabled={!canWrite || !!busy} onCheckedChange={(on) => void (on ? enable() : disable())} aria-label="Enabled" data-testid="builder-enabled" />
+              <span className={cn('sr-only sm:not-sr-only', automation.enabled ? 'text-success' : 'text-muted-foreground')} data-testid="enabled-badge" title={automation.enabled ? `Runs version ${automation.activeVersion}` : undefined}>{automation.enabled ? 'On' : 'Off'}</span>
+              <Switch checked={automation.enabled} disabled={!canWrite || !!busy} onCheckedChange={(on) => void (on ? enable() : disable())} aria-label="Turn the automation on" data-testid="builder-enabled" />
             </label>
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button size="icon-sm" variant="ghost" aria-label="More actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
@@ -298,9 +297,9 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
           <Banner tone="sky" icon={<GitCompareArrows className="size-4" />} testId="draft-differs"
             actions={<>
               <Button size="xs" variant="outline" className="bg-background" onClick={() => setView('versions')}>Compare</Button>
-              {canWrite && <Button size="xs" disabled={!!busy} onClick={() => void enable(dirty ? undefined : automation.draftVersion)}>Enable draft</Button>}
+              {canWrite && <Button size="xs" disabled={!!busy} onClick={() => void enable(dirty ? undefined : automation.draftVersion)}>Turn on the changes</Button>}
             </>}>
-            <span className="font-medium">The draft differs from the active version.</span> Runs use v{automation.activeVersion} until you enable the draft (v{automation.draftVersion}).
+            <span className="font-medium">You have saved changes that are not on yet.</span> Runs use version {automation.activeVersion} until you turn on version {automation.draftVersion}.
           </Banner>
         )}
 
@@ -327,17 +326,18 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
             </div>
             {view === 'canvas' && <ProblemsBar errors={errors} total={issues.length} />}
           </div>
-          {large && panel && <aside className="w-[400px] shrink-0 border-l bg-background" aria-label={aside === 'test' ? 'Test' : 'Step settings'}>{panel}</aside>}
+          {large && panel && <aside className="w-[420px] shrink-0 border-l bg-background" aria-label="Test">{panel}</aside>}
         </div>
       </div>
       {!large && (
-        <Sheet open={!!panel} onOpenChange={(o) => { if (!o) { if (aside === 'panel') closePanel(); else setAside(null) } }}>
+        <Sheet open={!!panel} onOpenChange={(o) => { if (!o) setAside(null) }}>
           <SheetContent className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md" showCloseButton={false} aria-describedby={undefined}>
-            <SheetHeader className="sr-only"><SheetTitle>{aside === 'test' ? 'Test' : 'Step settings'}</SheetTitle><SheetDescription>Edit the selected trigger or step.</SheetDescription></SheetHeader>
+            <SheetHeader className="sr-only"><SheetTitle>Test</SheetTitle><SheetDescription>Try the automation with sample data.</SheetDescription></SheetHeader>
             {panel}
           </SheetContent>
         </Sheet>
       )}
+      <NodeDialog />
       <StepPalette open={!!palette} onOpenChange={(o) => !o && setPalette(null)} stepTypes={stepTypes} onPick={pick}
         context={paletteContext(palette)} />
       <Sheet open={jsonOpen} onOpenChange={setJsonOpen}>
@@ -408,7 +408,7 @@ function SettingsView() {
   const general = (byNode.get('*') ?? []).filter((i) => !i.path.startsWith('settings.alerts'))
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6 p-4 sm:p-6" data-testid="settings-view">
-      {general.length > 0 && <ul className="space-y-1">{general.map((i, n) => <li key={n} className={cn('text-sm', i.level === 'error' ? 'text-destructive' : 'text-amber-700 dark:text-amber-400')}>{i.message}{i.hint ? ` · ${i.hint}` : ''}</li>)}</ul>}
+      {general.length > 0 && <ul className="space-y-1">{general.map((i, n) => <li key={n} className={cn('text-sm', i.level === 'error' ? 'text-destructive' : 'text-amber-700 dark:text-amber-400')}>{issueText(i)}</li>)}</ul>}
       <section className="space-y-4">
         <div className="space-y-1.5"><Label htmlFor="af-title">Title</Label><Input id="af-title" value={def.title} onChange={(e) => edit((d) => ({ ...d, title: e.target.value }))} disabled={!canWrite} /></div>
         <div className="space-y-1.5"><Label htmlFor="af-desc">Description</Label><Textarea id="af-desc" rows={3} value={def.description ?? ''} placeholder="What it does and why; agents read this too." onChange={(e) => edit((d) => ({ ...d, description: e.target.value || undefined }))} disabled={!canWrite} /></div>

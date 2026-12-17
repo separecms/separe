@@ -171,7 +171,7 @@ export function validateDefinition(input: unknown, opts: ValidateOptions = {}): 
     if (!isConditionObject(cond)) { err(path, 'invalid_condition', `${path} is not a condition`, 'A condition is { "all": [{ "field": "$trigger.document.title", "op": "notEmpty" }] } (all / any / not groups of { field, op, value }) or GROQ text'); return }
     for (const i of checkConditionShape(cond, path)) err(i.path, 'invalid_condition', i.message, 'Rules are { "field": "<expression>", "op": "==", "value": … }; list_automation_step_types lists the operators')
     for (const { rule, path: rp } of conditionRules(cond, path)) {
-      groqField(owner, `${rp}.field`, rule.field, `${rp}.field`, extraParams)
+      if (typeof rule.field === 'string' && rule.field.trim()) groqField(owner, `${rp}.field`, rule.field, `${rp}.field`, extraParams) // an empty one has its own issue
       if (rule.value !== undefined) collectValues(rule.value, `${rp}.value`, undefined, owner)
     }
   }
