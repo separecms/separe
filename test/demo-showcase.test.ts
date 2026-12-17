@@ -397,6 +397,7 @@ test('TES-819: digests: "Weekly editorial digest" to the editors with a run in i
   assert.ok(history.runs[0].sent >= 1, JSON.stringify(history.runs[0].deliveries.map((d) => d.status)))
   const agents = list.find((d) => d.name === DEMO_DIGESTS.agents)!
   assert.deepEqual([agents.recipients.mode, agents.schedule.quietWeekdays], ['subscribe', [0, 6]])
+  assert.deepEqual(agents.sections.map((s) => s.source), ['ai-runs', 'ai-goals', 'ai-spend', 'activity', 'health'], 'the second batch of sources')
   const mine = svc.mine(owner).digests
   assert.ok(mine.find((d) => d.id === agents.id)?.receives, 'demo@example.com subscribed to the agent report')
   assert.ok(mine.find((d) => d.id === weekly.id)?.receives, 'and gets the weekly digest')

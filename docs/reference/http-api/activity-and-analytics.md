@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # HTTP API: activity and analytics
@@ -60,6 +60,7 @@ Who did what, where and how: the activity log of a project, an organization or t
   - `actorKind` also takes `admin_as_user`, `project_token`, `organization_token`, `instance_token`, `automation` and `plugin` (matched by credential or channel).
   - `ip` is the address as stored, or a prefix ending in `*` (`192.0.2.*`). The per-document route refuses it (`403 forbidden`).
   - `actor=<user id>` also matches the events of agents that acted for that person (`actor.onBehalfOf`).
+  - `view=content` (project only): the content changes for a reader without `activity:read` who has `content:read`, as in a [digest's](../../guides/digests.md#sections) **Recent activity** section. Only the category `content`, in the reader's datasets and types, with no IP address, user agent or client, and emails only for a reader who may see member emails. `archive` and another `category` answer `400 bad_request`, as does another `view` value or `view` at the organization or the server.
   - `group=request`: one event per request id (the content or media change, else another change, else a review decision, else the MCP tool call), the request's other events in `event.folded`. `total` and paging count rows. With `after` or `archive`: `400 bad_request`; another value: `400 bad_request`.
 - **`actor.onBehalfOf`** on an event: `{ id, name, email?, removed? }`, the person an agent acted for (a personal access token, an OAuth connection or a one-project OAuth grant). `email` only for readers who see member emails; `removed: true` when the account is gone (`name` is then the one the event recorded). Tokens of a project, an organization or the instance act for nobody. The CSV export has the columns `onBehalfOfId` and `onBehalfOfName`.
 - **Failures**: a failed or denied MCP call (`mcp.tool`, `mcp.read`) or HTTP write (`request.denied`) has `details.error` (the code), `details.message`, `details.hint` and `details.status` (the HTTP status). Message and hint are cut at 300 characters, with secret-looking values redacted. An MCP call also has `details.tool`, `details.title` and `details.args` (for `call_api`: `method`, `path` and `query` as given, the body as its keys).

@@ -7,7 +7,7 @@
 //     "dataset": "production",                                            project digests: the dataset sections read
 //     "sections": [{ "key": "s1", "source": "recently-edited", "title": "Edited this week", "settings": { "limit": 8 } }, …],
 //     "recipients": { "mode": "assigned", "people": ["usr_…"], "roles": ["editor"] },     or mode "subscribe"
-//     "schedule": { "preset": "weekly", "hour": 8, "weekday": 1, "timeZone": "Europe/Bratislava", "quietWeekdays": [] },
+//     "schedule": { "preset": "weekly", "hour": 8, "weekday": 1, "timeZone": "Europe/Bratislava", "quietWeekdays": [], "recipientZones": true },
 //     "skipWhenEmpty": true,
 //     "enabled": true
 //   }
@@ -19,7 +19,8 @@ import { isObj } from '../lib/json.ts'
 import { isTimeZone } from '../email/notifications.ts'
 import { SCHEDULE_PRESETS, checkScheduleCron, scheduleCron, type DigestSchedule, type SchedulePreset } from './schedule.ts'
 
-export type DigestLevel = 'project' | 'organization'
+/** TES-819: a project's, an organization's, or (instance admins) the server's own digest. */
+export type DigestLevel = 'project' | 'organization' | 'instance'
 export interface DigestOwner { level: DigestLevel; projectId: string | null; organizationId: string | null }
 
 export interface DigestSection { key: string; source: string; title: string | null; settings: Record<string, unknown> }
@@ -30,7 +31,7 @@ export interface DigestRecipients {
   mode: RecipientMode
   /** User ids. */
   people: string[]
-  /** Project: built-in roles (owner, admin, developer, editor, contributor, viewer) or custom roles (id or name); organization: administrator, developer, member. */
+  /** Project: built-in roles (owner, admin, developer, editor, contributor, viewer) or custom roles (id or name); organization: administrator, developer, member; instance: admin (the instance admins). */
   roles: string[]
 }
 export interface DigestDefinition {
@@ -78,7 +79,7 @@ export function checkDefinition(body: unknown, prev: DigestDefinition | null, c:
   const description = body.description !== undefined ? text(body.description, 'description', DIGEST_LIMITS.description, false) : prev?.description ?? null
 
   let dataset = body.dataset !== undefined ? (body.dataset === null || body.dataset === '' ? null : String(body.dataset)) : prev?.dataset ?? null
-  if (c.level === 'organization') dataset = null
+  if (c.level !== 'project') dataset = null
   else if (dataset !== null && !c.datasets.includes(dataset)) throw badRequest(`There is no dataset "${dataset.slice(0, 64)}" in this project`, { field: 'dataset', datasets: c.datasets }, `dataset is one of ${c.datasets.join(', ')}, or null for the project's default`)
 
   const sections = body.sections !== undefined ? checkSections(body.sections, c) : prev?.sections ?? []
@@ -128,7 +129,8 @@ function checkSections(v: unknown, c: CheckContext): DigestSection[] {
 }
 
 function checkRecipients(v: unknown, prev: DigestRecipients | null, c: CheckContext): DigestRecipients {
-  const hint = c.level === 'project' ? '{ "mode": "assigned", "people": ["usr_…"], "roles": ["editor", "admin"] } or { "mode": "subscribe", "roles": [] }' : '{ "mode": "assigned", "roles": ["administrator"] } or { "mode": "subscribe" }'
+  const hint = c.level === 'project' ? '{ "mode": "assigned", "people": ["usr_…"], "roles": ["editor", "admin"] } or { "mode": "subscribe", "roles": [] }'
+    : c.level === 'organization' ? '{ "mode": "assigned", "roles": ["administrator"] } or { "mode": "subscribe" }' : '{ "mode": "assigned", "roles": ["admin"] } (every instance admin) or { "mode": "subscribe" }'
   if (!isObj(v)) throw badRequest('recipients must be an object', { field: 'recipients' }, hint)
   for (const k of Object.keys(v)) if (!['mode', 'people', 'roles'].includes(k)) throw badRequest(`recipients.${k} is not a field`, { field: `recipients.${k}` }, hint)
   const mode = (v.mode ?? prev?.mode ?? 'assigned') as RecipientMode
@@ -150,10 +152,11 @@ function checkRecipients(v: unknown, prev: DigestRecipients | null, c: CheckCont
 }
 
 function checkSchedule(v: unknown, prev: DigestSchedule | null, c: CheckContext): DigestSchedule {
-  const hint = '{ "preset": "weekly", "hour": 8, "weekday": 1 } (daily, weekly, monthly) or { "preset": "custom", "cron": "0 8 * * 1-5" }; with "timeZone" and "quietWeekdays" (0 Sunday … 6 Saturday)'
+  const hint = '{ "preset": "weekly", "hour": 8, "weekday": 1 } (daily, weekly, monthly) or { "preset": "custom", "cron": "0 8 * * 1-5" }; with "timeZone", "quietWeekdays" (0 Sunday … 6 Saturday) and "recipientZones"'
   if (!isObj(v)) throw new SepareError(400, 'digest_schedule_invalid', 'schedule must be an object', { hint })
-  for (const k of Object.keys(v)) if (!['preset', 'hour', 'weekday', 'monthDay', 'cron', 'timeZone', 'quietWeekdays'].includes(k)) throw new SepareError(400, 'digest_schedule_invalid', `schedule.${k} is not a field`, { hint })
-  const base: DigestSchedule = prev ?? { preset: 'weekly', hour: 8, weekday: 1, monthDay: 1, cron: '', timeZone: c.defaultTimeZone, quietWeekdays: [] }
+  for (const k of Object.keys(v)) if (!['preset', 'hour', 'weekday', 'monthDay', 'cron', 'timeZone', 'quietWeekdays', 'recipientZones'].includes(k)) throw new SepareError(400, 'digest_schedule_invalid', `schedule.${k} is not a field`, { hint })
+  // Definitions saved before recipientZones existed read as true (the field is new and on by default).
+  const base: DigestSchedule = { recipientZones: true, ...(prev ?? { preset: 'weekly', hour: 8, weekday: 1, monthDay: 1, cron: '', timeZone: c.defaultTimeZone, quietWeekdays: [] }) }
   const preset = (v.preset ?? base.preset) as SchedulePreset
   if (!(SCHEDULE_PRESETS as readonly string[]).includes(preset)) throw new SepareError(400, 'digest_schedule_invalid', `schedule.preset must be ${SCHEDULE_PRESETS.join(', ')}`, { hint })
   const int = (k: 'hour' | 'weekday' | 'monthDay', min: number, max: number) => {
@@ -166,9 +169,11 @@ function checkSchedule(v: unknown, prev: DigestSchedule | null, c: CheckContext)
   const quiet = v.quietWeekdays ?? base.quietWeekdays
   if (!Array.isArray(quiet) || quiet.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw new SepareError(400, 'digest_schedule_invalid', 'schedule.quietWeekdays must be a list of weekdays from 0 (Sunday) to 6 (Saturday)', { hint })
   if (new Set(quiet).size >= 7) throw new SepareError(400, 'digest_schedule_invalid', 'Every weekday is quiet: the digest would never go out', { hint: 'Leave at least one weekday out of quietWeekdays, or switch the digest off (enabled: false)' })
+  const recipientZones = v.recipientZones ?? base.recipientZones
+  if (typeof recipientZones !== 'boolean') throw new SepareError(400, 'digest_schedule_invalid', 'schedule.recipientZones must be true or false', { hint: 'true (the default): a person who set their own time zone gets a daily, weekly or monthly digest at its hour in their zone; false: everyone at the hour in timeZone' })
   const s: DigestSchedule = {
     preset, hour: int('hour', 0, 23), weekday: int('weekday', 0, 6), monthDay: int('monthDay', 1, 28), cron: '',
-    timeZone, quietWeekdays: [...new Set(quiet as number[])].sort(),
+    timeZone, quietWeekdays: [...new Set(quiet as number[])].sort(), recipientZones,
   }
   if (preset === 'custom') {
     const cron = v.cron ?? (prev?.preset === 'custom' ? prev.cron : undefined)
@@ -188,4 +193,12 @@ export function scheduleLabel(s: DigestSchedule): string {
   const names = [...s.quietWeekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => days[d])
   const quiet = names.length ? `, not on ${names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0]}` : ''
   return `${what}${quiet} (${s.timeZone})`
+}
+
+/**
+ * TES-819: the zone a person's copy follows: their own time zone (Account › Notifications) for a daily, weekly or
+ * monthly digest that follows recipients' zones, else the digest's. A custom (cron) schedule always runs in its own zone.
+ */
+export function recipientZone(s: DigestSchedule, own: string | null | undefined): string {
+  return own && s.preset !== 'custom' && s.recipientZones !== false ? own : s.timeZone
 }

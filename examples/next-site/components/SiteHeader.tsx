@@ -66,6 +66,6 @@ export async function SiteHeader({ site, lang, switcher }: { site: string; lang:
     <HeaderShell
       brand={<SiteBrand name={name} logo={settings?.logo?.asset ? urlFor(settings.logo).width(64).url() : null} href={home} label={`${stegaClean(name)}: ${c('nav.home')}`} />}
       links={links} languages={languages}
-      labels={{ main: c('nav.main'), mobile: c('nav.mobile'), menu: c('nav.menu'), light: c('theme.light'), dark: c('theme.dark') }} />
+      labels={{ main: c('nav.main'), mobile: c('nav.mobile'), menu: c('nav.menu'), light: c('theme.light'), dark: c('theme.dark'), submenu: c('nav.submenu') }} />
   )
 }

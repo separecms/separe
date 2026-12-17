@@ -12,13 +12,13 @@
 // ORG_SECTIONS (lib/organizations.ts), not from this registry, and go away when a second organization exists.
 import { useMemo } from 'react'
 import { useLocation } from 'react-router'
-import { Activity, BellRing, Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HeartPulse, History, KeyRound, LogIn, Mail, UsersRound, type LucideIcon } from 'lucide-react'
+import { Activity, BellRing, Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HeartPulse, History, KeyRound, LogIn, Mail, Newspaper, UsersRound, type LucideIcon } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useInstanceModules } from '@/lib/modules'
 import { adminOrgPath, orgAccess, useOrganizations, useSingleOrganization, visibleOrgSections, type OrgSectionId } from '@/lib/organizations'
 import type { ModuleName } from '@/lib/types'
 
-export type AdminSection = 'users' | 'organizations' | 'activity' | 'health' | 'database' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'traffic' | 'sign-in' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'ai' | 'backups' | 'notifications'
+export type AdminSection = 'users' | 'organizations' | 'activity' | 'health' | 'database' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'traffic' | 'sign-in' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'ai' | 'backups' | 'notifications' | 'digests'
 
 /**
  * TES-825: pages that became part of another one. Their old addresses (/instance/<old>[/…]) redirect to the new place;
@@ -123,6 +123,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   ] },
   { id: 'services', label: 'Services', items: [
     { id: 'notifications', label: 'Notifications', icon: BellRing, hint: 'Send chosen activity of the whole server to a team chat, email addresses or phones', keywords: 'google chat slack teams discord webhook sms twilio vonage alerts channels rules', module: 'notifications' },
+    { id: 'digests', label: 'Digests', icon: Newspaper, hint: 'Scheduled emails about this server for its instance admins: health, backups, disk, updates', keywords: 'digest weekly report summary email schedule pause health backups disk updates', module: 'digests' }, // TES-819
     { id: 'email', label: 'Email', icon: Mail, hint: 'How the server sends email, and whether organizations may use their own transport', keywords: 'smtp transport mail organizations' },
     { id: 'ai', label: 'AI', icon: Bot, hint: 'The language models this server uses and who may use them', keywords: 'llm model provider assistant', module: 'ai', subs: [ // 0.21 (WS-W); 0.37 (TES-374): sub-pages
       { id: 'providers', label: 'Providers', hint: 'Connections, keys, the main model and its fallbacks', keywords: 'llm key anthropic openai openrouter fallback' },

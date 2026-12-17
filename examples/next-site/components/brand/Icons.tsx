@@ -7,6 +7,7 @@ const UI = {
   moon: <path d="M13.25 9.6A5.5 5.5 0 0 1 6.4 2.75a5.5 5.5 0 1 0 6.85 6.85z" />,
   menu: <path d="M2.5 5h11M2.5 11h11" />,
   close: <path d="M4 4l8 8M12 4l-8 8" />,
+  chevron: <path d="M4.5 6.5L8 10l3.5-3.5" />,
   download: <path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10" />,
   external: <path d="M6.5 3.5h-3v9h9v-3M9 3h4v4M13 3L7.5 8.5" />,
   play: <path d="M5 3.5v9l7-4.5z" />,

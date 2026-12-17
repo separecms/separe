@@ -52,6 +52,7 @@ export const CLI_COMMANDS: CliCommand[] = [
     client: { subcommands: ['query', 'get', 'create', 'patch', 'publish', 'unpublish', 'delete'], group: 'Content', summary: 'query, get, create, patch, publish, unpublish, delete' } },
   { name: 'media', subcommands: ['upload'], group: 'Website and code', summary: 'upload files to the media library', client: { group: 'Content' } }, // TES-705
   { name: 'cors', subcommands: ['list', 'add', 'remove'], group: 'Website and code', summary: 'the browser origins allowed to call the API', client: { group: 'Content' } },
+  { name: 'digest', subcommands: ['list', 'preview', 'send'], group: 'Website and code', summary: 'scheduled email digests: list, preview, send now', client: { group: 'Content' } }, // TES-819
   { name: 'api', group: 'Website and code', summary: 'call any HTTP route', client: { group: 'Content' } }, // TES-517
   // Data
   { name: 'dataset', subcommands: ['list', 'export', 'import', 'promote'], group: 'Data', summary: 'list, export, import (Separe, Sanity, NDJSON, Notion), promote', client: { group: 'Data' } },

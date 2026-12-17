@@ -7,6 +7,8 @@
 //   - a document the seed does not know (made by hand) stays as it is, and so do the form submissions;
 //   - a file the Demo site has stays as it is (title, alt text, folder); a file it lacks is added;
 //   - the seed's schema types replace the types of the same name; types added by hand stay.
+// The brand (TES-830): the Demo site's and the organization's logos and marks, and the organization's brand name, are
+// set where they are missing; one someone set or changed stays.
 // Accounts, memberships, roles, invitations, profiles, settings, comments, tokens and everything else stay as they are.
 // A demo person with no account on this server gets one, made the way the first run makes it (a password nobody
 // knows, a member of the Demo site); an account that exists is never changed and gets no membership. The documents'
@@ -34,6 +36,7 @@ import type { OrganizationRole } from '../organizations/store.ts'
 import { DEMO_FORM_TYPES } from './seed/forms.ts'
 import { CLIENT_EDITOR_ROLE, DEMO_CLIENT_EDITOR, DEMO_TEAM, demoPasswordHash, demoPeopleWithoutLogin, seedNameParts } from './seed/people.ts'
 import { organizationSlug, seed } from './seed.ts'
+import { seedDemoBrand, type DemoBrandResult } from './seed/brand.ts'
 
 export interface DemoRefreshOptions {
   /** The organization's name (or its slug), as `demo --organization` was given it. */
@@ -58,6 +61,8 @@ export interface DemoRefreshResult {
   datasets: { dataset: string; diff: DocDiff; kept: number; files: { added: number; kept: number }; submissions: number }[]
   /** Demo people with no account on this server: the accounts the refresh creates (or would create). */
   accounts: { email: string; name: string; role: string }[]
+  /** TES-830: the brand images (and the organization's brand name) the refresh sets (or would set), where they are missing. */
+  brand: DemoBrandResult
   /** The snapshot taken before the refresh (Settings › Data › Backups restores it). */
   safetySnapshot?: string
 }
@@ -202,8 +207,9 @@ export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<D
       }
     })
     const report = (plans: ReturnType<typeof plan>) => plans.map((p) => ({ dataset: p.name, diff: changedFields(diffDocs(p.current, p.next), p.current, p.next), kept: p.kept, files: p.files, submissions: p.submissions }))
-    const base: Omit<DemoRefreshResult, 'datasets' | 'dryRun'> = { organization: org, project: { id: project.id, name: project.name }, schema: { changes: schemaChanges, keptTypes: keptTypes.map((t) => t.name) }, accounts }
-    if (opts.dryRun) return { dryRun: true, ...base, datasets: report(plan(userIds())) }
+    const ownerActor = { kind: 'user' as const, user: owner }
+    const base: Omit<DemoRefreshResult, 'datasets' | 'dryRun' | 'brand'> = { organization: org, project: { id: project.id, name: project.name }, schema: { changes: schemaChanges, keptTypes: keptTypes.map((t) => t.name) }, accounts }
+    if (opts.dryRun) return { dryRun: true, ...base, brand: await seedDemoBrand(app, project, ownerActor, { organization: true, dryRun: true }), datasets: report(plan(userIds())) }
 
     const ops = dataops(app)
     const names = scratch.admin.datasets(from.id).map((d) => d.name)
@@ -227,7 +233,8 @@ export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<D
         replaceDataset(app, app.project(project.id), ds, p.next, { author: owner.id, kind: 'restore', notify: false, label: 'refresh of the demo content' })
       }
       revalidate(app, project.id)
-      return { dryRun: false, ...base, datasets, safetySnapshot: safety.id }
+      const brand = await seedDemoBrand(app, project, ownerActor, { organization: true })
+      return { dryRun: false, ...base, brand, datasets, safetySnapshot: safety.id }
     }))
   } finally {
     mail.quiet = wasQuiet
@@ -264,6 +271,9 @@ export function printRefresh(r: DemoRefreshResult) {
     if (c.added + c.changed + c.removed > 20) lines.push(`                … and ${c.added + c.changed + c.removed - 20} more`)
   }
   lines.push(`  Accounts:   ${r.accounts.length ? `${r.dryRun ? 'would create' : 'created'} ${r.accounts.map((a) => `${a.email} (${a.role})`).join(', ')}: demo people with no account here, who cannot sign in` : 'none created'}; every existing account, member and role stays as it is`)
+  const b = r.brand
+  const brand = [b.project.length && `the Demo site's ${b.project.join(', ')}`, b.organization.length && `the organization's ${b.organization.join(', ')}`, b.name && 'the organization\'s brand name'].filter(Boolean)
+  lines.push(`  Brand:      ${brand.length ? `${r.dryRun ? 'would set' : 'set'} ${brand.join('; ')}` : 'complete'}; brand images and names set by hand stay as they are`)
   if (r.safetySnapshot) lines.push(`  Snapshot:   ${r.safetySnapshot} (taken before the refresh; Settings › Data › Backups restores it)`)
   if (r.dryRun) lines.push(`\n  Run it without --dry-run to refresh.`)
   console.log(lines.join('\n') + '\n')
