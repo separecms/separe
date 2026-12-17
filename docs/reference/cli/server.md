@@ -829,7 +829,7 @@ npx separe-server firewall update-lists --file lists.json
 
 **`unblock <address|range>`** lifts the ban and the `blocked-clients` entry (`--scope`, `--dry-run`). Exit code `1` when nothing covers the target.
 
-**`update-lists`** updates the curated user-agent lists ([Curated list updates](../../self-hosting/firewall.md#curated-list-updates)). A running server picks the new lists up within a minute. Over HTTP and MCP: `POST /v1/instance/firewall/lists` and `update_firewall_lists`.
+**`update-lists`** updates the curated user-agent lists ([Curated list updates](../../self-hosting/firewall.md#curated-list-updates)). A running server picks the new lists up within a minute. Over HTTP: `POST /v1/instance/firewall/lists`, by an instance admin in the Studio (the firewall is Studio only for agents).
 
 - Without flags: download `SEPARE_FIREWALL_LISTS_URL` when it is set, then check the chosen [public list sources](../../self-hosting/firewall.md#public-list-sources) and merge what changed.
 - **`--sources <ids|none>`**: choose the public sources (`ai-robots-txt`, `crawler-user-agents`, comma separated), store the choice, then check and merge them. `none` turns them off.

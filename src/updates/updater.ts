@@ -1,5 +1,5 @@
 // TES-775 (step 2): the server's view of the opt-in updater (src/updater/), for Server admin › Updates, the routes of
-// src/server/routes/updates.ts, MCP start_update and doctor's `updater` check. The server never updates itself: it can
+// src/server/routes/updates.ts (a person in the Studio; agents are refused: TES-856) and doctor's `updater` check. The server never updates itself: it can
 // only ask the updater, over its socket and with the shared secret, to update to a version from the official channel.
 // Results come back by reading the updater's status: a finished job is recorded once (activity instance.update_finished,
 // an email to instance admins), by whichever server process reads it first (the new version after an update, or the old

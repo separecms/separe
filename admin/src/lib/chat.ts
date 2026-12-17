@@ -8,6 +8,8 @@ export interface ChatConnection {
   id: string; platform: 'google_chat'; platformTitle: string; name: string; dataset: string | null; enabled: boolean; sharedSpaces: boolean
   projectNumber: string | null; clientEmail: string | null; serviceAccountKey: { set: boolean; hint: string | null; updatedAt: string | null }
   state: ChatConnectionState; missing: string[]; eventsUrl: string; people: number
+  /** The notification channels that send through it: deleting the connection is refused while there are any. */
+  channels: { id: string; name: string }[]
   lastEventAt: string | null; lastSentAt: string | null; lastFailedAt: string | null; lastError: string | null; consecutiveFailures: number; createdAt: string; updatedAt: string
 }
 export interface ChatConnectionInput { name?: string; dataset?: string | null; projectNumber?: string | null; serviceAccountKey?: string | null; enabled?: boolean; sharedSpaces?: boolean }

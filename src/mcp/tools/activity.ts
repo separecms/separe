@@ -21,7 +21,7 @@ const FACET_DIMS = ACTIVITY_DIMS.filter((d) => d !== 'target' && d !== 'q')
 const FILTERS = {
   filters: objectArg('Only events matching these dimensions, e.g. { "via": "mcp", "action": "document.*", "outcome": ["denied", "failed"] }. A list (or a comma-separated string) is OR; different dimensions are AND. ' +
     'Dimensions: actor (user, token or credential id; a person also matches what agents did for them: add actorKind "user" for only their own actions, or "agent" for only what agents did for them), actorKind (user = a person, token, agent, system, anonymous, admin_as_user; and by credential or surface: project_token, organization_token, instance_token, automation, plugin), ' +
-    'via (the channel: studio, mcp, api, cli, automation, plugin, webhook, system), client (claude-code matches every version), ' +
+    'via (the channel: studio, mcp, api, cli, automation, plugin, webhook, chat, system), client (claude-code matches every version), ' +
     'category (the area: content, media, schema, access, settings, plugins, automations, data, security, agents, system), action (document.published, or a prefix: document.*), outcome (success, denied, failed), ' +
     'dataset, targetType (document, documents, asset, token, member, …), target (an id, e.g. a document id), docType, ip (the address as stored, or a prefix such as 192.0.2.*; needs activity:read), q (text in the summary, labels and ids). "(none)" matches events without a value.'),
   exclude: objectArg('Leave out events matching these dimensions (the same names and values as filters), e.g. { "via": "studio" }'),
@@ -86,7 +86,7 @@ registerScopedTools((env): ScopedTool[] => [
   {
     name: 'list_activity', toolset: 'admin', untrustedOutput: true, title: 'Activity log', group: 'admin.audit', perm: 'content:read', annotations: { title: 'Activity log', ...ANN.read }, policyFor: readPolicy,
     description: 'Who did what, where and how: the activity log, newest first; scope "organization" or "instance" reads that log (filters then also take project and organization; project "(none)" = events outside projects). Each event has the actor (kind, id, label), action (document.published, document.edited, asset.uploaded, schema.saved, token.created, mcp.tool, request.denied, …), ' +
-      'category, via (the surface: studio, mcp, api, cli, automation, plugin, webhook, system), client, outcome (success, denied, failed), the target with its label at the time, for content the document type, revision and changed field paths (never values), ' +
+      'category, via (the surface: studio, mcp, api, cli, automation, plugin, webhook, chat, system), client, outcome (success, denied, failed), the target with its label at the time, for content the document type, revision and changed field paths (never values), ' +
       'a one-sentence summary and redacted details. Draft edits by one actor on one document are coalesced into one "document.edited" event (count = saves, firstTs = first save) while they keep coming; ' +
       'publishing and every other action is its own event; a transaction or an MCP call over several documents is one event with details.documents. MCP write calls are events with details.tool and details.credential; reads are not events (they are in analytics). ' +
       'Needs activity:read (project admins have it) — except with `document`, which returns one document\'s activity to anyone who can read that document. Paged: page and pageSize (default 20; total and pages in the answer), sort time (default), action, actor, category or count; ' +

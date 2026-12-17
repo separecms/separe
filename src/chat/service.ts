@@ -28,6 +28,7 @@ import { isObj } from '../lib/json.ts'
 import { nowIso, sha256 } from '../lib/ids.ts'
 import { sealSecrets, secretState } from '../lib/secrets.ts'
 import { allowPrivateNetwork } from '../lib/outbound.ts'
+import { requestContext } from '../identity/request.ts'
 import { RateLimiter, perMinute, type RateWindow } from '../lib/rate-limit.ts'
 import { clip } from '../activity/actions.ts'
 import { moduleEnabled } from '../modules.ts'
@@ -66,6 +67,14 @@ const notFound = (id: string) => new SepareError(404, 'not_found', `Chat connect
 
 export type ConnectionState = 'setup' | 'active' | 'failing' | 'off'
 
+/**
+ * TES-833: what a person does from a chat (a decision on a card, linking an account, the assistant's work for them) is
+ * recorded "via chat" in Activity, whether it runs in the platform's request or in the queue's job.
+ */
+function viaChat<T>(conn: ChatConnection, run: () => Promise<T>): Promise<T> {
+  return requestContext.run({ ip: null, userAgent: null, meta: () => ({ requestId: null, via: 'chat', client: conn.platform }) }, run)
+}
+
 export class ChatService {
   app: App
   store: ChatStore
@@ -102,6 +111,7 @@ export class ChatService {
       id: c.id, platform: c.platform, platformTitle: PLATFORM_TITLES[c.platform], name: c.name, dataset: c.dataset, enabled: c.enabled, sharedSpaces: c.sharedSpaces,
       projectNumber: c.config.projectNumber ?? null, clientEmail: c.config.clientEmail ?? null, serviceAccountKey: secretState(c.secrets, 'privateKey'),
       state: this.stateOf(c), missing: this.adapter(c.platform).required(c), eventsUrl: this.eventsUrl(c), people: this.store.linkedUsers(c.id),
+      channels: c.projectId ? this.store.channelsUsing(c.projectId, c.id) : [], // the notification channels that send through it
       lastEventAt: c.lastEventAt, lastSentAt: c.lastSentAt, lastFailedAt: c.lastFailedAt, lastError: c.lastError, consecutiveFailures: c.consecutiveFailures, createdAt: c.createdAt, updatedAt: c.updatedAt,
     }
   }
@@ -182,6 +192,14 @@ export class ChatService {
 
   remove(access: Access, id: string) {
     const c = this.connection(access.projectId, id)
+    // TES-833: notification channels that post through it would fail at every send: they go first (or point elsewhere).
+    const channels = this.store.channelsUsing(access.projectId, c.id)
+    if (channels.length) {
+      throw new SepareError(409, 'chat_connection_in_use', `${channels.length === 1 ? 'A notification channel sends' : `${channels.length} notification channels send`} through the chat connection "${c.name}"`, {
+        details: { connectionId: c.id, channels },
+        hint: `Delete ${channels.length === 1 ? 'that channel' : 'those channels'}, or pick another chat connection in ${channels.length === 1 ? 'it' : 'them'}, in Settings › Notifications › Channels; then delete the connection`,
+      })
+    }
     this.store.deleteConnection(c.id)
     this.app.activity.record({ action: 'chat.connection_deleted', projectId: access.projectId, actor: access, target: { type: 'chat_connection', id: c.id, label: c.name }, details: { name: c.name, platform: c.platform } })
     return { ok: true, deleted: c.id }
@@ -261,7 +279,7 @@ export class ChatService {
         ? 'Hi. I answer in direct messages only: send me a direct message.'
         : `Hi, I am the Separe assistant of ${this.app.project(projectId).name}. ${this.store.linkOf(conn.platform, e.workspace, e.senderId) ? 'Ask me anything.' : 'First link your Separe account: in Separe, open Account › Chat accounts, get a code and send it to me here as: link <code>'}`)
     }
-    if (e.kind === 'click') return ad.clickAnswer(e, await this.#click(conn, e))
+    if (e.kind === 'click') return ad.clickAnswer(e, await viaChat(conn, () => this.#click(conn, e)))
     if (e.isBot || !e.senderId || !e.text) return {}
     if (!this.#connLimit.take(conn.id).ok) return {}
     if (!this.#senderLimit.take(`${conn.id}|${e.senderId}`).ok) return { text: 'You are sending messages faster than I can answer. Wait a minute, then ask again.' }
@@ -283,7 +301,7 @@ export class ChatService {
     const conn = row ? this.store.connection(row.connectionId) : null
     if (!row || !conn || !conn.enabled || !conn.projectId || !moduleEnabled(this.app, 'chat', conn.projectId)) { if (row) this.store.finish(id, 'skipped'); return }
     try {
-      await this.#answer(conn, row.payload as ChatMessageEvent)
+      await viaChat(conn, () => this.#answer(conn, row.payload as ChatMessageEvent))
       this.store.finish(id, 'done')
     } catch (e) {
       const msg = (e as Error).message ?? String(e)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Analytics
@@ -151,7 +151,7 @@ Analytics and the [activity log](../guides/activity.md#filters-period-and-paging
 
 - **Who:** `actor` (a user, token or agent credential id), in both.
 - **Kind of actor:** `actorKind`, in both. Analytics knows `anonymous`, `token`, `agent` and `user`; Activity has more kinds (system, automation, plugin, …).
-- **Channel:** `source` here (where a request came from: studio, website, server, mcp, cli, plugin), `via` in Activity (how a change was made: studio, api, mcp, cli, automation, plugin, webhook, system).
+- **Channel:** `source` here (where a request came from: studio, website, server, mcp, cli, plugin), `via` in Activity (how a change was made: studio, api, mcp, cli, automation, plugin, webhook, chat, system).
 
 Filters are never silently ignored. When the server could apply a filter to only part of the period, a note above the view says which and why. That happens for a period that reaches back before the filterable rollups, or past the request log's retention.
 

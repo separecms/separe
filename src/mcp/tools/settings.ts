@@ -90,7 +90,7 @@ const BRAND_ABOUT = (level: string) => `the brand of ${level}: { name } (a short
   'Changing the brand (name and images) is Studio only (agent boundaries: 403 studio_only with the Studio address). Where it shows: the switchers and project lists, the project sidebar and dashboard, the invitation page, the favicon while a project is open, and emails sent for a project (Settings › Email › Branding name and logo fall back to it). The sign-in page keeps the server\'s brand'
 function brandValue(v: Obj): Obj {
   const extra = Object.keys(v).filter((k) => k !== 'name')
-  if (extra.length) throw new SepareError(400, 'bad_request', `The brand section changes only name: ${extra.join(', ')} ${extra.length > 1 ? 'are' : 'is'} not set here`, { details: { allowed: ['name'] }, hint: 'Images are files: set_brand_image { slot: "logo" | "logoDark" | "mark", assetId | url } (remove: true clears a slot)' })
+  if (extra.length) throw new SepareError(400, 'bad_request', `The brand section changes only name: ${extra.join(', ')} ${extra.length > 1 ? 'are' : 'is'} not set here`, { details: { allowed: ['name'] }, hint: 'Brand images and the project name are set by a person in the Studio (Settings › General): agents read them with get_settings { section: "brand" }' })
   return { brand: { name: v.name ?? null } }
 }
 const PROJECT: Record<string, Section> = {

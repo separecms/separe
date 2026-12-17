@@ -218,6 +218,7 @@ test('linking: a code from Account › Chat accounts, sent in a direct message; 
   assert.equal(links.length, 1)
   assert.equal(links[0].platform, 'google_chat')
   assert.equal(activity('chat.account_linked').length, 1)
+  assert.equal(activity('chat.account_linked')[0].via, 'chat', 'linking from the chat is recorded via chat')
 })
 
 test('a linked person asks: one assistant turn with their access, streamed into the thread', async () => {
@@ -269,7 +270,9 @@ test('a held call arrives as a card; Run decides it as the person, the card is u
   assert.equal(lastText(), 'The release Chat launch is created.', 'the continuation is posted in the thread')
   const again = await send(click(card!, 'Run'))
   assert.match(again.json.text, /already run/)
-  assert.ok(activity('ai.call_approved').some((x) => x.details?.tool === 'create_release'), 'the decision is in the activity log')
+  const decided = activity('ai.call_approved').find((x) => x.details?.tool === 'create_release')
+  assert.ok(decided, 'the decision is in the activity log')
+  assert.equal(decided.via, 'chat', 'decided via chat (TES-833)')
 })
 
 test('a Needs you item reaches the direct message as a card; Reject needs a reason; Approve publishes', async () => {
@@ -295,6 +298,8 @@ test('a Needs you item reaches the direct message as a card; Reject needs a reas
   assert.match(JSON.stringify(ok.json.cardsV2), /Approved by editor@chat\.test/, ok.text)
   const doc = await call('GET', `/p/${pid}/v1/data/doc/production/chatpost`)
   assert.equal(doc.json.documents?.[0]?._id, 'chatpost', `published: ${doc.text}`)
+  const published = activity('document.published').find((x) => x.target?.id === 'chatpost')
+  assert.equal(published?.via, 'chat', `the approval from the card is recorded via chat: ${JSON.stringify(published)}`)
 })
 
 test('a notification channel of kind chat posts as the app into a space', async () => {
@@ -309,6 +314,32 @@ test('a notification channel of kind chat posts as the app into a space', async 
   assert.match(p.url, /^\/v1\/spaces\/AAQATeam\/messages/)
   assert.equal(p.auth, 'Bearer ya29.local')
   assert.ok(JSON.parse(p.body).cardsV2, 'the Google Chat card of the message')
+})
+
+test('deleting a connection that notification channels use is refused, with the channels; an agent never deletes one', async () => {
+  const other = await call('POST', C, { body: { name: 'Second app' } })
+  assert.equal(other.status, 201, other.text)
+  const id = other.json.connection.id as string
+  const ch = await call('POST', `/v1/projects/${pid}/notification-channels`, { body: { name: 'Editors space', kind: 'chat', connectionId: id, space: 'spaces/AAQAEditors' } })
+  assert.equal(ch.status, 201, ch.text)
+  const listed = (await call('GET', C)).json.connections.find((c: { id: string }) => c.id === id)
+  assert.deepEqual(listed.channels, [{ id: ch.json.channel.id, name: 'Editors space' }], 'the Studio sees which channels use it')
+  const refused = await call('DELETE', `${C}/${id}`)
+  assert.equal(refused.status, 409, refused.text)
+  assert.equal(refused.json.error.code, 'chat_connection_in_use')
+  assert.deepEqual(refused.json.error.details.channels, [{ id: ch.json.channel.id, name: 'Editors space' }])
+  assert.match(refused.json.error.hint, /Settings › Notifications/)
+  assert.ok((await call('GET', C)).json.connections.some((c: { id: string }) => c.id === id), 'nothing deleted')
+  // Agents: chat connections are Studio only (TES-856), whatever the role.
+  const tok = await h.token(['admin'])
+  const agent = await call('DELETE', `${C}/${id}`, { token: tok })
+  assert.equal(agent.status, 403, agent.text)
+  assert.equal(agent.json.error.code, 'studio_only')
+  assert.equal(activity('chat.connection_deleted').filter((e) => e.target?.id === id).length, 0)
+  // The channel gone, the connection goes.
+  assert.equal((await call('DELETE', `/v1/projects/${pid}/notification-channels/${ch.json.channel.id}`)).status, 200)
+  assert.deepEqual((await call('GET', C)).json.connections.find((c: { id: string }) => c.id === id).channels, [])
+  assert.equal((await call('DELETE', `${C}/${id}`)).status, 200)
 })
 
 test('the durable queue: an event a stopped process left is answered by the job', async () => {

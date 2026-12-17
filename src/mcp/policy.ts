@@ -62,7 +62,9 @@ export const EMPTY_POLICY: AgentPolicy = { requireApproval: [] }
 /** Ready-made policies for the Studio and docs. */
 export const POLICY_PRESETS: Record<string, { title: string; description: string; policy: AgentPolicy }> = {
   publishing: { title: 'Ask before publishing', description: 'Publishing, unpublishing and deleting documents wait for a person, and so do moves and term writes that change published documents, asset metadata edits (live at once) and plugin tools that may write, for callers that may publish.', policy: { requireApproval: ['content.publish'] } },
-  admin: { title: 'Ask before admin changes', description: 'Admin changes, datasets, copies to another server, organization and instance changes wait for a person.', policy: { requireApproval: ['writes:admin', 'writes:instance', 'writes:organizations', 'ops.copy'] } },
+  // TES-856: changes only (reads run). Members, tokens and copies to another server are left out: members and tokens are
+  // Studio only for every agent, and promoting or copying always waits for a person (src/auth/agent-boundaries.ts).
+  admin: { title: 'Ask before admin changes', description: 'Changes to the project\'s administration (datasets, the schema owner, notification rules and the other admin tools), organizations and the server wait for a person; reading them runs.', policy: { requireApproval: ['writes:admin', 'writes:instance', 'writes:organizations'] } },
   everything: { title: 'Ask before every change', description: 'Every tool that changes something waits for a person; reading needs no approval.', policy: { requireApproval: [WRITES] } },
 }
 
