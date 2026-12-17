@@ -135,7 +135,7 @@ export function generateDemoActivity(app: App, o: DemoOptions): number {
   put({ ...call, ts: at(0, 9, 25), action: 'mcp.tool', outcome: 'denied', category: 'access', target: { type: 'tool', id: 'call_api', label: null },
     details: { tool: 'call_api', title: 'Call an HTTP API route', group: 'api', outcome: 'denied', error: 'studio_only', status: 403,
       message: 'API tokens and connections: agents cannot change this; a person makes this change in the Studio',
-      hint: 'Tell the user what you wanted to change and why, and give them the link to Settings › API › Tokens', credential: patCred, args: { method: 'POST', path: `/v1/projects/${project.id}/tokens`, body: { keys: ['label', 'role'] } } } })
+      hint: 'Tell the user what you wanted to change and why, and give them the link to Settings › API › Tokens', credential: patCred, args: { method: 'POST', path: `/v1/projects/${project.id}/tokens`, body: { label: 'Deploy bot', role: 'editor', currentPassword: '[redacted]' } } } })
   put({ ...call, ts: at(0, 9, 30), action: 'mcp.tool', category: 'content', target: { type: 'tool', id: 'run_document_actions', label: null },
     details: { tool: 'run_document_actions', title: 'Run document and release actions', group: 'content.write', outcome: 'ok', dryRun: true, credential: patCred, args: { actions: '[3 items]', dryRun: true } } })
   put({ ts: at(1, 3, 0), action: 'activity.archived', actor: { kind: 'system', id: null, label: null }, via: 'system', dataset: null, category: 'settings', target: { type: 'activity', id: project.id, label: null },

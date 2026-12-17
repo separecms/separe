@@ -24,7 +24,8 @@ test('"Ask before admin changes": admin, instance and organization reads run, th
     assert.equal(decide(p, write(g)).approval, true, `a write of ${g} waits`)
   }
   assert.equal(decide(p, write('ops.copy')).approval, true)
-  assert.equal(decide(p, write('ops.backups', 'restore_snapshot')).approval, true)
+  // TES-856: restoring a snapshot is Studio only for agents (src/auth/agent-boundaries.ts), so no policy entry names it.
+  assert.ok(!p.requireApproval?.includes('restore_snapshot'))
   assert.equal(decide(p, write('content.write')).approval, false)
 })
 

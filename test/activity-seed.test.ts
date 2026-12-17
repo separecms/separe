@@ -37,7 +37,8 @@ test('seed: Studio editors, an MCP agent, an automation, a plugin, denied and fa
   assert.equal(failed.details?.tool, 'call_api')
   assert.ok(failed.details?.message && failed.details?.hint)
   assert.match(failed.summary, /^Tried to call PATCH \/v1\/projects\/.+\/i18n: /)
-  assert.ok(forOwner.some((e) => e.outcome === 'denied' && (e.details?.args as Record<string, unknown>)?.password === '[redacted]'))
+  // TES-856: an agent's Studio-only call (creating a token), its secret argument redacted.
+  assert.ok(forOwner.some((e) => e.outcome === 'denied' && e.details?.error === 'studio_only' && (e.details?.args as { body?: Record<string, unknown> })?.body?.currentPassword === '[redacted]'))
   assert.ok(count(dims({ actorKind: 'system' })) >= 1, 'a job of the server itself')
 })
 

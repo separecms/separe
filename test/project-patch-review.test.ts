@@ -36,7 +36,7 @@ test('setup: two sites, a site-scoped article on shop, shop\'s per-site singleto
 test('TES-677: PATCH refuses the sections with their own route (firewall, plugins, languages, sites) and writes nothing', async () => {
   const before = state()
   const own: [string, unknown, RegExp][] = [
-    ['firewall', { mode: 'monitor', presets: ['ai-training'] }, /PATCH \/v1\/projects\/<project>\/firewall.*update_firewall/],
+    ['firewall', { mode: 'monitor', presets: ['ai-training'] }, /PATCH \/v1\/projects\/<project>\/firewall.*Studio only for agents/],
     ['plugins', { 'plain-review': { enabled: true, options: { speed: 400 } } }, /\/v1\/projects\/<project>\/plugins.*update_plugin_settings/],
     ['i18n', { languages: [{ id: 'en', title: 'English' }], defaultLanguage: 'en' }, /PATCH \/v1\/projects\/<project>\/i18n.*section: "i18n"/],
     ['sites', keep, /PUT \/v1\/projects\/<project>\/sites.*section: "sites"/],
