@@ -16,13 +16,13 @@ import { orgApi, orgKeys, orgsUnsupported, type OrgSettings } from '@/lib/organi
 import { Switch } from '@/components/ui/switch'
 import { EmptyState } from '@/components/app/common'
 import { PluginIconBox, categoryLabel } from '@/components/plugins/PluginOverview'
-import { DetailBlock, LearnMore, DetailLinks, ModulesPluginsLayout, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleDependants, pluginOffSummary, type CatalogRow } from '@/components/modules/ModulesPlugins'
+import { DetailBlock, LearnMore, DetailLinks, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleDependants, pluginOffSummary, type CatalogRow } from '@/components/modules/ModulesPlugins'
 import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
 
 /** One entry of GET /v1/plugins/catalog (plugin API v2): only loaded plugins can be switched per organization. */
-interface CatalogPlugin { name: string; title?: string; description?: string; version?: string | null; icon?: string | null; iconUrl?: string | null; category?: string | null; docs?: string | null; llm?: string | null; status?: 'loaded' | 'available' | 'error'; instance?: { enabled: boolean } }
+interface CatalogPlugin { name: string; title?: string; description?: string; version?: string | null; icon?: string | null; iconUrl?: string | null; category?: string | null; docs?: string | null; llm?: string | null; firstParty?: boolean; status?: 'loaded' | 'available' | 'error'; instance?: { enabled: boolean } }
 
 /** A stored switch map as a lookup: { name: false } is off; a name not listed follows the instance. */
 const switchOn = (v: OrgSettings['plugins']) => (name: string, instanceOn: boolean) => instanceOn && v?.[name] !== false
@@ -87,7 +87,7 @@ export function OrgModules() {
         {pl.description && <p className="text-foreground/90">{pl.description}</p>}
         <p className="text-xs text-muted-foreground">{categoryLabel(pl.category) ?? 'Other'}</p>
         <DetailBlock label="Who decides">{!avail ? <>Off on this server: an instance admin turns it on in {instanceLink}.</> : 'Each project turns it on and configures it in Settings › Modules & plugins.'}</DetailBlock>
-        <DetailLinks><LearnMore docs={pl.docs} title={title} /></DetailLinks>
+        <DetailLinks><LearnMore docs={pl.docs} title={title} />{pl.firstParty && <SitePage kind="plugin" name={pl.name} title={title} />}</DetailLinks>
       </>,
       data: { plugin: pl.name },
     }

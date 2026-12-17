@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronsUpDown, Database, Menu, Search, Settings } from 'lucide-react'
+import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronsUpDown, Database, FolderKanban, Menu, Search, Settings } from 'lucide-react'
 import { projectApi } from '@/lib/api'
 import { ProjectCtx, useProject, type ProjectCtxValue } from '@/lib/project'
 import { qk } from '@/lib/queries'
@@ -384,12 +384,16 @@ function Topbar() {
       <span className="hidden min-w-0 items-center lg:flex"><OrgSwitcher currentId={organization?.id} />{/* TES-335: shrinks (and truncates) only when the bar runs out of room */}{orgSwitcherShown && <span className="text-muted-foreground/40" aria-hidden>/</span>}</span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className="max-w-32 gap-1 px-2 font-medium sm:max-w-44" data-tour="project-switcher"><span className="truncate">{project.name}</span><ChevronsUpDown className="size-3.5 opacity-50" /></Button>
+          <Button variant="ghost" size="sm" className="max-w-32 gap-1.5 px-2 font-medium sm:max-w-44" data-tour="project-switcher" data-testid="project-switcher">
+            {/* TES-830: the project's mark (its organization's without one of its own), as in the menu below */}
+            <EntityMark brand={brand?.effective} name={project.name} className="size-4 rounded-[4px]" fallback={null} />
+            <span className="truncate">{project.name}</span><ChevronsUpDown className="size-3.5 opacity-50" /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64">
           <DropdownMenuLabel className="truncate text-xs text-muted-foreground" data-testid="project-menu-label">{organization ? `Projects in ${organization.name}` : 'Projects'}</DropdownMenuLabel>
           {(me?.projects ?? []).filter((p) => (!p.archivedAt || p.id === pid) && (!organization || !projectOrgId(p) || projectOrgId(p) === organization.id)).map((p) => ( /* WS-G (TES-209): archived projects stay off the switcher; 0.18: projects of this organization */
-            <DropdownMenuItem key={p.id} onSelect={() => (needsDocumentLoad(p.id, p.settings) ? window.location.assign(`/admin/p/${p.id}`) : navigate(`/p/${p.id}`))}>
+            <DropdownMenuItem key={p.id} onSelect={() => (needsDocumentLoad(p.id, p.settings) ? window.location.assign(`/admin/p/${p.id}`) : navigate(`/p/${p.id}`))} data-testid={`project-switcher-${p.id}`}>
+              <EntityMark brand={p.brand} name={p.name} className="size-4 rounded-[4px]" fallback={<FolderKanban className="size-4 shrink-0" />} />{/* TES-830 */}
               <span className="flex-1 truncate">{p.name}</span><span className="font-mono text-xs text-muted-foreground">{p.id}</span>{p.id === pid && <Check />}
             </DropdownMenuItem>
           ))}

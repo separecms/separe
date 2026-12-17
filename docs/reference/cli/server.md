@@ -378,6 +378,7 @@ Dry run: the refresh would bring the Demo site "Demo site" (7cr5wa0e) of the org
   production: 2 documents added, 3 reset to the seed, 0 removed (drafts the seed does not have), 412 unchanged (files included)
               1 document made by hand and 45 form submissions stay; 0 files added, 38 files the site has stay as they are
   Accounts:   none created; every existing account, member and role stays as it is
+  Brand:      would set the Demo site's mark; brand images and names set by hand stay as they are
 ```
 
 The refresh finds the organization by the slug of its name, and its Demo site: the project named "Demo site", or the organization's only project.
@@ -390,6 +391,7 @@ The refresh finds the organization by the slug of its name, and its Demo site: t
 - A document the demo does not have stays, and so do form submissions.
 - A file the site has stays as it is. A file the demo adds is put in the folder of the same path, or at the top level.
 - The schema gets the demo's types, and keeps the types added by hand.
+- The [brand](../../guides/branding.md) of the Demo site and of its organization (logos, marks, the brand name) gets the demo's images where one is missing. One set or changed by hand stays.
 
 Before it writes, the refresh takes a snapshot of the project (**Settings › Data › Backups** restores it). Like the first run it is quiet: no emails, no notifications. Values that depend on the day (publish dates, embargoes) differ between runs, so a second refresh resets the few documents that have them.
 

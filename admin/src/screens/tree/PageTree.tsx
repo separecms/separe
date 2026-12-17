@@ -1,5 +1,5 @@
 // 0.37 (K1, TES-375): the desk pane of a tree type (knowledge bases, docs, handbooks): nested pages with expand/collapse,
-// drag to reorder and nest (dnd-kit), "Add child page", "Move to…", child page counts and delete with the children
+// drag to reorder and nest (the shared SortableTree, TES-727), "Add child page", "Move to…", child page counts and delete with the children
 // moved up. Keyboard: ↑↓ focus · →← expand/collapse · Enter open · Alt+↑↓ reorder · Alt+→← indent/outdent · M move to… ·
 // Del delete. Every change is a server move (src/tree/service.ts), so validation (cycles, maxDepth) has the last word.
 // TES-411: trees over LAZY_ABOVE pages load one level at a time (expanding a page loads its level) and the filter
@@ -9,13 +9,10 @@
 // page icons instead of thumbnails, "New page", Rename and Duplicate in the row menu, a slot above the rows. Its rows are
 // tight so deep titles keep their room (TES-447): 12 px a level, the publication status only for drafts and unpublished
 // changes (after the title), the row actions and drag handle over the row's end on hover, the full title as a tooltip.
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core'
-import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
-import { ArrowDown, ArrowLeft, ArrowRightLeft, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, CornerDownRight, ExternalLink, GripVertical, IndentDecrease, IndentIncrease, Languages, Layers, Loader2, MoreHorizontal, Network, PencilLine, Plus, Trash2, Workflow, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRightLeft, ArrowUp, ChevronsDownUp, ChevronsUpDown, Copy, CornerDownRight, ExternalLink, IndentDecrease, IndentIncrease, Languages, Layers, Loader2, MoreHorizontal, Network, PencilLine, Plus, Trash2, Workflow, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { storage } from '@/lib/hooks'
@@ -36,9 +33,11 @@ import { optimistic } from '@/lib/optimistic' // TES-787
 import { movedToTrash } from '@/lib/trash'
 import { invalidateDesk } from '@/components/structure/api'
 import { structureIcon } from '@/components/structure/icons'
-import { INDENT, dropNeighbours, projectDrop } from '@/components/tree/dnd'
+import { INDENT } from '@/components/tree/dnd'
+import { SortableTree, type SortableTreeHandle, type SortableTreeMove, type SortableTreeRowState } from '@/components/tree/SortableTree' // TES-727: shared with the taxonomy manager and the Menus plugin
+import { applyFlatMove, childrenMap, moveBody, type MoveBody } from '@/components/tree/flat'
 import { LAZY_ABOVE, LEVEL_LIMIT, indexPages, usePageMedia, type PageMedia, invalidatePageTree, newPageAttributes, titleFieldOf, treeApi, treeSite, usePageNodes, type PageNode } from '@/components/tree/api'
-import { MoveToDialog, subtreeHeight } from '@/components/tree/MoveToDialog'
+import { MoveToDialog } from '@/components/tree/MoveToDialog'
 import { deletePage } from '@/components/tree/actions'
 import { SyncStructureDialog } from '@/components/tree/SyncStructureDialog'
 import { duplicatePage, renamePage, usePageIcons } from '@/screens/pages/api'
@@ -53,8 +52,11 @@ import { toastError } from '@/lib/toast'
 import { SearchField } from '@/components/app/SearchField'
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
 
-/** TES-787: a page's place as the tree's move route takes it. */
-type MoveBody = { id: string; parent?: string | null; before?: string; after?: string }
+
+const pageId = (n: PageNode) => n.id
+// Large trees: a page whose child pages are not loaded yet still opens (its level loads).
+const pageHasChildren = (n: PageNode) => n.children > 0
+const NO_IDS: ReadonlySet<string> = new Set()
 
 export interface PageTreePane { title: string; icon?: string; hrefFor: (id: string) => string; listHref: string; backHref?: string }
 
@@ -130,8 +132,7 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
   // Enter and the blur that follows both end a rename: only the first one counts.
   const renamingRef = useRef(false)
   const setRenaming = (r: { id: string; value: string } | null) => { renamingRef.current = !!r; setRenamingState(r) }
-  const [focusId, setFocusId] = useState<string | null>(selected ?? null)
-  const rowRefs = useRef(new Map<string, HTMLElement>())
+  const treeRef = useRef<SortableTreeHandle>(null)
 
   // ---------------------------------------------------------------- visible rows
   const q = search.trim().toLowerCase()
@@ -147,6 +148,9 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
     return { hits: new Set(hits.map((n) => n.id)), rows: nodes.filter((n) => keep.has(n.id)) }
   }, [q, nodes, partial, treeQ.searchResult])
   const visible = matches ? matches.rows : nodes.filter((n) => !n.path.some((a) => collapsed.has(a)))
+  // The rows on screen: every page, or the matches of the filter with their ancestors.
+  const shown = useMemo(() => childrenMap(matches ? matches.rows : nodes), [matches, nodes])
+  const kidsOf = useCallback((n: PageNode) => shown.get(n.id), [shown])
   // 0.43 (TES-413): each row's thumbnail (featured image or preview media), read for the rows on screen.
   const pageMedia = usePageMedia(p, notion ? undefined : typeDef, visible.map((n) => n.id), { lang, stamp: treeQ.stamp })
   const pageIcons = usePageIcons(p, notion ? typeDef : undefined, visible.map((n) => n.id), treeQ.stamp)
@@ -227,89 +231,25 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
     } catch (e) { fail(e) } finally { setBusy(null) }
   }
 
-  // Structural keyboard and menu operations, expressed as moves.
+  // ---------------------------------------------------------------- the tree (components/tree/SortableTree.tsx)
   const siblingsOf = (n: PageNode) => idx.children.get(n.depth === 0 ? null : n.parent) ?? []
-  // Large trees: unloaded levels count as one more level (the server checks maxDepth exactly).
-  const heightOf = (n: PageNode) => Math.max(subtreeHeight(nodes, n.id, n.depth), n.children > 0 && !idx.children.has(n.id) ? 2 : 1)
-  const fitsUnder = (n: PageNode, parentDepth: number) => !maxDepth || parentDepth + 1 + heightOf(n) <= maxDepth
-  const ops = {
-    up: (n: PageNode) => { const s = siblingsOf(n); const i = s.findIndex((x) => x.id === n.id); if (i > 0) move({ id: n.id, before: s[i - 1].id }) },
-    down: (n: PageNode) => { const s = siblingsOf(n); const i = s.findIndex((x) => x.id === n.id); if (i >= 0 && i < s.length - 1) move({ id: n.id, after: s[i + 1].id }) },
-    indent: (n: PageNode) => {
-      const s = siblingsOf(n); const i = s.findIndex((x) => x.id === n.id)
-      if (i <= 0 || !fitsUnder(n, s[i - 1].depth)) return
-      expand(s[i - 1].id)
-      if (partial && !opened.has(s[i - 1].id)) setOpened(new Set([...opened, s[i - 1].id]))
-      move({ id: n.id, parent: s[i - 1].id })
-    },
-    outdent: (n: PageNode) => { if (n.depth === 0 || !n.parent) return; const par = idx.byId.get(n.parent); move({ id: n.id, parent: par && par.depth > 0 ? par.parent : null, after: n.parent }) },
+  // TES-787: a move shows at once (the tree after it); the server's tree replaces it, a refusal puts the old one back.
+  const onMove = (m: SortableTreeMove) => {
+    if (m.parent && partial && !opened.has(m.parent)) setOpened(new Set([...opened, m.parent]))
+    move(moveBody(nodes, m), applyFlatMove(nodes, m))
   }
-  const canIndent = (n: PageNode) => { const s = siblingsOf(n); const i = s.findIndex((x) => x.id === n.id); return i > 0 && fitsUnder(n, s[i - 1].depth) }
-
-  // ---------------------------------------------------------------- drag and drop
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
-  const [drag, setDrag] = useState<{ id: string; over: string; offset: number } | null>(null)
-  // While dragging, the dragged page's subtree travels with it (hidden from the list).
-  const dragItems = drag ? visible.filter((n) => !n.path.includes(drag.id)) : visible
-  const dragMax = (id: string) => { const n = idx.byId.get(id); return (maxDepth ?? 20) - (n ? heightOf(n) : 1) }
-  const projection = drag ? projectDrop(dragItems, drag.id, drag.over, drag.offset, dragMax(drag.id), indent) : null
-  const onDragStart = (e: DragStartEvent) => setDrag({ id: String(e.active.id), over: String(e.active.id), offset: 0 })
-  const onDragMove = (e: DragMoveEvent) => setDrag((d) => d && { ...d, offset: e.delta.x, over: e.over ? String(e.over.id) : d.over })
-  const onDragEnd = (e: DragEndEvent) => {
-    const d = drag
-    setDrag(null)
-    if (!d || !e.over) return
-    const pr = projectDrop(dragItems, d.id, String(e.over.id), e.delta.x, dragMax(d.id), indent)
-    const where = dropNeighbours(dragItems, d.id, pr)
-    if (where.unchanged) return
-    const n = idx.byId.get(d.id)!
-    const delta = pr.depth - n.depth
-    // Optimistic: the row (and its subtree) at the new place until the server's tree arrives.
-    const sub = nodes.filter((x) => x.path.includes(d.id)).map((x) => ({ ...x, depth: x.depth + delta }))
-    const rest = dragItems.filter((x) => x.id !== d.id)
-    const at = Math.min(pr.index, rest.length)
-    const preview = [...rest.slice(0, at), { ...n, depth: pr.depth, parent: pr.parent }, ...sub, ...rest.slice(at)]
-    if (pr.parent) { expand(pr.parent); if (partial && !opened.has(pr.parent)) setOpened(new Set([...opened, pr.parent])) }
-    move({ id: d.id, parent: pr.parent, before: where.before, after: where.after }, [...preview, ...nodes.filter((x) => !preview.some((y) => y.id === x.id))])
-  }
-
-  // ---------------------------------------------------------------- keyboard
-  const focusRow = (id: string | undefined) => { if (!id) return; setFocusId(id); requestAnimationFrame(() => rowRefs.current.get(id)?.focus()) }
-  const onRowKey = (e: KeyboardEvent, n: PageNode) => {
-    if ((e.target as HTMLElement).closest('input')) return
-    const i = visible.findIndex((x) => x.id === n.id)
-    const kids = n.children > 0
-    const isCollapsed = collapsed.has(n.id)
-    if (e.altKey && canWrite && !q) {
-      const op = { ArrowUp: ops.up, ArrowDown: ops.down, ArrowRight: ops.indent, ArrowLeft: ops.outdent }[e.key as 'ArrowUp']
-      if (op) { e.preventDefault(); op(n); return }
-    }
+  const onRowKey = (n: PageNode, e: KeyboardEvent) => {
     switch (e.key) {
-      case 'ArrowDown': e.preventDefault(); focusRow(visible[i + 1]?.id); break
-      case 'ArrowUp': e.preventDefault(); focusRow(visible[i - 1]?.id); break
-      case 'ArrowRight': e.preventDefault(); if (kids && isCollapsed) expand(n.id); else if (kids) focusRow(visible[i + 1]?.id); break
-      case 'ArrowLeft': e.preventDefault(); if (kids && !isCollapsed && !q) setCollapsed(new Set([...collapsed, n.id])); else focusRow(n.depth > 0 ? n.parent ?? undefined : undefined); break
       case 'Enter': e.preventDefault(); open(n.id); break
       case 'F2': if (notion && canWrite && titled) { e.preventDefault(); setRenaming({ id: n.id, value: n.title }) } break
-      case 'm': case 'M': if (canWrite && !e.metaKey && !e.ctrlKey) { e.preventDefault(); setMoving(n) } break
+      case 'm': case 'M': if (canWrite && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); setMoving(n) } break
       case 'Delete': case 'Backspace': if (canPublish) { e.preventDefault(); remove(n) } break
-      case 'Home': e.preventDefault(); focusRow(visible[0]?.id); break
-      case 'End': e.preventDefault(); focusRow(visible[visible.length - 1]?.id); break
     }
   }
 
   // ---------------------------------------------------------------- render
-  const addRowIndex = (() => {
-    if (!adding) return -1
-    if (!adding.parent) return dragItems.length
-    const start = dragItems.findIndex((x) => x.id === adding.parent)
-    let end = start
-    while (end + 1 < dragItems.length && dragItems[end + 1].path.includes(adding.parent)) end++
-    return end + 1
-  })()
-  const addDepth = adding?.parent ? (idx.byId.get(adding.parent)?.depth ?? 0) + 1 : 0
-  const addRow = adding && (
-    <div key="__add__" className="flex h-9 items-center gap-1.5 pr-2" style={{ paddingLeft: (notion ? 22 : 30) + addDepth * indent }}>
+  const addRow = (parent: string | null) => adding && adding.parent === parent && (
+    <div className="flex h-9 items-center gap-1.5 pr-2" style={{ paddingLeft: (notion ? 22 : 30) + (parent ? (idx.byId.get(parent)?.depth ?? 0) + 1 : 0) * indent }}>
       {adding.parent ? <CornerDownRight className="size-3.5 shrink-0 text-muted-foreground" /> : <Plus className="size-3.5 shrink-0 text-muted-foreground" />}
       <Input autoFocus value={adding.value} disabled={busy === '__add__'} placeholder={adding.parent ? `New page in ${idx.byId.get(adding.parent)?.title ?? '…'}` : 'New page title…'}
         aria-label="New page title" className="h-7" data-testid="page-tree-new-title"
@@ -319,21 +259,15 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
       {busy === '__add__' ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : <Button variant="ghost" size="icon-xs" className="pointer-coarse:size-8" aria-label="Cancel" onClick={() => setAdding(null)}><X /></Button>}
     </div>
   )
-  // Long levels (more than LEVEL_LIMIT pages) load in parts: a "Load more" row ends the loaded part of each one.
-  const moreAfter = new Map<number, string[]>()
-  if (!q) for (const level of treeQ.more.keys()) {
-    let at = -1
-    if (level === '') at = dragItems.length - 1
-    else if (!collapsed.has(level)) dragItems.forEach((n, i) => { if (n.path.includes(level)) at = i })
-    if (at >= 0) moreAfter.set(at, [...(moreAfter.get(at) ?? []), level])
-  }
+  // Long levels (more than LEVEL_LIMIT pages) load in parts: a "Load more" row ends the loaded part of each open one.
   const moreRow = (level: string) => {
-    const info = treeQ.more.get(level)!
+    const info = treeQ.more.get(level)
+    if (q || !info || (level && (collapsed.has(level) || !idx.children.get(level)?.length))) return null
     const depth = level ? (idx.byId.get(level)?.depth ?? 0) + 1 : 0
     const where = level ? `in “${idx.byId.get(level)?.title || 'Untitled'}”` : 'at the top level'
     const next = Math.min(LEVEL_LIMIT, info.total - info.loaded)
     return (
-      <div key={`more:${level}`} className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 py-1 pr-2 text-xs text-muted-foreground" style={{ paddingLeft: (notion ? 22 : 30) + depth * indent }} data-testid="page-tree-more">
+      <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 py-1 pr-2 text-xs text-muted-foreground" style={{ paddingLeft: (notion ? 22 : 30) + depth * indent }} data-testid="page-tree-more">
         <span>{info.loaded.toLocaleString()} of {info.total.toLocaleString()} pages {where}</span>
         <Button variant="outline" size="xs" disabled={treeQ.loadingLevels.has(level)} onClick={() => treeQ.loadMore(level)} data-testid="page-tree-load-more">
           {treeQ.loadingLevels.has(level) && <Loader2 className="animate-spin" />}Load {next.toLocaleString()} more
@@ -341,25 +275,7 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
       </div>
     )
   }
-  const rows: ReactNode[] = []
-  const tabbable = [focusId, selected].find((x) => x && visible.some((v) => v.id === x)) ?? visible[0]?.id
-  dragItems.forEach((n, i) => {
-    if (i === addRowIndex) rows.push(addRow)
-    rows.push(
-      <PageRow key={n.id} n={n} access={marks.get(n.id)} indent={indent} depth={drag?.id === n.id && projection ? projection.depth : n.depth} href={pane.hrefFor(n.id)}
-        selected={selected === n.id} focused={tabbable === n.id} hit={!!matches?.hits.has(n.id)} busy={busy === n.id}
-        collapsed={collapsed.has(n.id) && !q} loading={treeQ.loadingLevels.has(n.id)} media={pageMedia.enabled ? { value: pageMedia.media.get(n.id), icon: TypeIcon, pid: p.pid, ds: p.ds } : undefined}
-        notion={notion ? { icon: <PageIcon typeDef={typeDef} id={n.id} title={n.title} icon={pageIcons.get(n.id)} canWrite={canWrite} />, renaming: renaming?.id === n.id ? renaming.value : undefined, canRename: titled,
-          onRenameStart: () => setRenaming({ id: n.id, value: n.title }), onRenameChange: (value) => setRenamingState({ id: n.id, value }), onRename: (v) => (v === null ? setRenaming(null) : rename(n, v)), onDuplicate: () => duplicate(n) } : undefined} locales={i18n ? p.locales.map((l) => l.id) : undefined} dragDisabled={!canWrite || !!q} canWrite={canWrite} canPublish={canPublish} orderable={orderable}
-        canAddChild={!maxDepth || n.depth + 1 < maxDepth} canIndent={canIndent(n)} siblings={siblingsOf(n)}
-        rowRef={(el) => { if (el) rowRefs.current.set(n.id, el); else rowRefs.current.delete(n.id) }}
-        onToggle={() => { const s = new Set(collapsed); if (s.has(n.id)) s.delete(n.id); else s.add(n.id); setCollapsed(s) }}
-        onOpen={() => { setFocusId(n.id); open(n.id) }} onKeyDown={(e) => onRowKey(e, n)}
-        onAddChild={() => startAdd(n.id)} onMoveTo={() => setMoving(n)} onDelete={() => remove(n)} ops={ops} />,
-    )
-    for (const level of (moreAfter.get(i) ?? []).sort((a, b) => (idx.byId.get(b)?.depth ?? -1) - (idx.byId.get(a)?.depth ?? -1))) rows.push(moreRow(level))
-  })
-  if (addRowIndex === dragItems.length) rows.push(addRow)
+  const after = (n: PageNode | null) => { const more = moreRow(n ? n.id : ''), add = addRow(n ? n.id : null); return more || add ? <>{more}{add}</> : null }
   const total = treeQ.data?.count ?? 0
   const parents = nodes.filter((n) => n.children > 0)
 
@@ -404,7 +320,7 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
       )}
       <div className={cn('flex shrink-0 items-center gap-2 p-2', !notion && 'border-b')}>
         <SearchField className="flex-1" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={partial ? 'Search all pages…' : 'Filter pages…'} aria-label="Filter pages" inputClassName={cn('h-8', search && 'pr-8')}
-            onKeyDown={(e) => { if (e.key === 'Escape') setSearch(''); if (e.key === 'ArrowDown') { e.preventDefault(); focusRow(visible[0]?.id) } }}>
+            onKeyDown={(e) => { if (e.key === 'Escape') setSearch(''); if (e.key === 'ArrowDown') { e.preventDefault(); treeRef.current?.focus() } }}>
           {search && <Button variant="ghost" size="icon-sm" className="absolute top-1/2 right-0.5 size-7 -translate-y-1/2 text-muted-foreground" aria-label="Clear filter" onClick={() => setSearch('')}><X /></Button>}
         </SearchField>
       </div>
@@ -420,11 +336,19 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
           ) : q && visible.length === 0 ? (treeQ.searching || (partial && q !== debounced.trim().toLowerCase())
             ? <div className="flex justify-center p-6" aria-busy="true"><Loader2 className="size-4 animate-spin text-muted-foreground" /><span className="sr-only">Searching…</span></div>
             : <NoMatches query={search} onClear={() => setSearch('')} />) : (
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={() => setDrag(null)}>
-              <SortableContext items={dragItems.map((n) => n.id)} strategy={verticalListSortingStrategy}>
-                <div role="tree" aria-label={`${listTitle} pages`} className="p-1.5" data-testid="page-tree-rows">{rows}</div>
-              </SortableContext>
-            </DndContext>
+            <SortableTree ref={treeRef} variant={notion ? 'compact' : 'list'} indent={indent} className="p-1.5" testId="page-tree-rows" label={`${listTitle} pages`}
+              items={shown.get(null) ?? []} getId={pageId} getChildren={kidsOf} hasChildren={pageHasChildren} getLabel={(n) => n.title || 'Untitled'}
+              maxDepth={maxDepth ?? undefined} readOnly={!canWrite || !!q} selectedId={selected ?? null}
+              collapsed={q ? NO_IDS : collapsed} onCollapsedChange={q ? undefined : setCollapsed} onMove={onMove}
+              onRowClick={(n) => open(n.id)} onRowKeyDown={onRowKey} renderAfter={after} rowAttributes={(n) => ({ 'data-testid': 'page-tree-row', 'data-page-id': n.id })}
+              renderRow={(n, st) => (
+                <PageRow n={n} st={st} access={marks.get(n.id)} href={pane.hrefFor(n.id)} hit={!!matches?.hits.has(n.id)} busy={busy === n.id}
+                  loading={treeQ.loadingLevels.has(n.id)} media={pageMedia.enabled ? { value: pageMedia.media.get(n.id), icon: TypeIcon, pid: p.pid, ds: p.ds } : undefined}
+                  notion={notion ? { icon: <PageIcon typeDef={typeDef} id={n.id} title={n.title} icon={pageIcons.get(n.id)} canWrite={canWrite} />, renaming: renaming?.id === n.id ? renaming.value : undefined, canRename: titled,
+                    onRenameStart: () => setRenaming({ id: n.id, value: n.title }), onRenameChange: (value) => setRenamingState({ id: n.id, value }), onRename: (v) => (v === null ? setRenaming(null) : rename(n, v)), onDuplicate: () => duplicate(n) } : undefined}
+                  locales={i18n ? p.locales.map((l) => l.id) : undefined} canWrite={canWrite} canPublish={canPublish} orderable={orderable}
+                  canAddChild={!maxDepth || n.depth + 1 < maxDepth} onOpen={() => open(n.id)} onAddChild={() => startAdd(n.id)} onMoveTo={() => setMoving(n)} onDelete={() => remove(n)} />
+              )} />
           )}
       </div>
       {canWrite && nodes.length > 0 && (
@@ -435,14 +359,14 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
       )}
       {i18n && lang && <SyncStructureDialog open={syncOpen} onOpenChange={setSyncOpen} type={type} tapi={tapi} lang={lang} onDone={refresh} />}
       <MoveToDialog page={moving} nodes={nodes} idx={idx} maxDepth={maxDepth} remote={partial ? { tapi, lang, site, known: treeQ.byId } : undefined} onOpenChange={(o) => !o && setMoving(null)}
-        onMove={(parent) => { const n = moving!; setMoving(null); if (parent) { expand(parent); if (partial && !opened.has(parent)) setOpened(new Set([...opened, parent])) } move({ id: n.id, parent }).then(() => focusRow(n.id)) }} />
+        onMove={(parent) => { const n = moving!; setMoving(null); if (parent) { expand(parent); if (partial && !opened.has(parent)) setOpened(new Set([...opened, parent])) } move({ id: n.id, parent }, parent === (n.depth === 0 ? null : n.parent) ? undefined : applyFlatMove(nodes, { id: n.id, parent, index: (idx.children.get(parent) ?? []).filter((x) => x.id !== n.id).length })).then(() => treeRef.current?.focus(n.id)) }} />
     </div>
   )
 }
 
 // ---------------------------------------------------------------- row
 interface RowProps {
-  n: PageNode; depth: number; indent: number; href: string; selected: boolean; focused: boolean; hit: boolean; busy: boolean; collapsed: boolean
+  n: PageNode; st: SortableTreeRowState; href: string; hit: boolean; busy: boolean
   /** TES-411: its level is loading. */ loading?: boolean
   /** TES-412: the project's languages (translatable tree types), for the row's translation status. */ locales?: string[]
   /** TES-413: the page's thumbnail (undefined while it loads, null without one); left out for types without media. */
@@ -451,36 +375,16 @@ interface RowProps {
   access?: ListedDocument
   /** 0.54: the Notion-style sidebar: the page's emoji icon, inline rename and duplicate. */
   notion?: { icon: ReactNode; renaming?: string; canRename: boolean; onRenameStart: () => void; onRenameChange: (v: string) => void; onRename: (v: string | null) => void; onDuplicate: () => void }
-  dragDisabled: boolean; canWrite: boolean; canPublish: boolean; orderable: boolean; canAddChild: boolean; canIndent: boolean; siblings: PageNode[]
-  rowRef: (el: HTMLElement | null) => void; onToggle: () => void; onOpen: () => void; onKeyDown: (e: KeyboardEvent) => void
-  onAddChild: () => void; onMoveTo: () => void; onDelete: () => void
-  ops: Record<'up' | 'down' | 'indent' | 'outdent', (n: PageNode) => void>
+  canWrite: boolean; canPublish: boolean; orderable: boolean; canAddChild: boolean
+  onOpen: () => void; onAddChild: () => void; onMoveTo: () => void; onDelete: () => void
 }
 
+/** A page's content in its tree row (the grip, the expand button and the keyboard are the tree's; the sidebar places the grip). */
 function PageRow(props: RowProps) {
-  const { n, depth, indent, selected, focused, hit, busy, collapsed, dragDisabled, canWrite, canPublish, orderable, siblings, locales, notion } = props
+  const { n, st, hit, busy, canWrite, canPublish, orderable, locales, notion } = props
   const missing = locales && n.translations ? locales.filter((l) => !n.translations!.includes(l)) : []
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: n.id, disabled: dragDisabled })
-  const style: CSSProperties = { transform: CSS.Translate.toString(transform), transition }
-  const leaf = n.children === 0
   const renamePicked = useRef(false)
-  const at = siblings.findIndex((x) => x.id === n.id)
   const childLabel = `${n.children} child page${n.children === 1 ? '' : 's'}`
-  const grip = !dragDisabled ? (
-    <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Drag ${n.title}`} tabIndex={-1}
-      className={cn('flex shrink-0 cursor-grab touch-none items-center justify-center rounded hover:text-foreground active:cursor-grabbing',
-        notion ? 'h-6 w-4 text-muted-foreground/70 pointer-coarse:hidden' : 'h-7 w-5 text-muted-foreground/40 opacity-0 group-hover/row:opacity-100 pointer-coarse:h-8 pointer-coarse:w-7 pointer-coarse:opacity-100')}>
-      <GripVertical className="size-3.5" />
-    </button>
-  ) : notion ? null : <span className="w-5 shrink-0 pointer-coarse:w-7" />
-  const toggle = leaf
-    ? <span className={cn('shrink-0', notion ? 'w-4 pointer-coarse:w-8' : 'w-5 pointer-coarse:w-8')} />
-    : (
-      <button type="button" tabIndex={-1} onClick={props.onToggle} aria-label={collapsed ? `Expand ${n.title}` : `Collapse ${n.title}`}
-        className={cn('flex shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground pointer-coarse:size-8', notion ? 'size-4' : 'size-5')}>
-        {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-      </button>
-    )
   const actions = canWrite && (
     // Notion-style: over the row's end while it is hovered or focused, so the title keeps the room; in place on touch.
     <div className={cn('flex shrink-0 items-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100 [&_[data-slot=button]]:pointer-coarse:size-8',
@@ -496,58 +400,48 @@ function PageRow(props: RowProps) {
           <DropdownMenuItem onSelect={props.onMoveTo}><ArrowRightLeft />Move to…<DropdownMenuShortcut>M</DropdownMenuShortcut></DropdownMenuItem>
           <DropdownMenuSeparator />
           {orderable && <>
-            <DropdownMenuItem disabled={at <= 0} onSelect={() => props.ops.up(n)}><ArrowUp />Move up<DropdownMenuShortcut>⌥↑</DropdownMenuShortcut></DropdownMenuItem>
-            <DropdownMenuItem disabled={at < 0 || at >= siblings.length - 1} onSelect={() => props.ops.down(n)}><ArrowDown />Move down<DropdownMenuShortcut>⌥↓</DropdownMenuShortcut></DropdownMenuItem>
+            <DropdownMenuItem disabled={!st.moves.up} onSelect={() => st.moves.up?.()}><ArrowUp />Move up<DropdownMenuShortcut>⌥↑</DropdownMenuShortcut></DropdownMenuItem>
+            <DropdownMenuItem disabled={!st.moves.down} onSelect={() => st.moves.down?.()}><ArrowDown />Move down<DropdownMenuShortcut>⌥↓</DropdownMenuShortcut></DropdownMenuItem>
           </>}
-          <DropdownMenuItem disabled={!props.canIndent} onSelect={() => props.ops.indent(n)}><IndentIncrease />Indent<DropdownMenuShortcut>⌥→</DropdownMenuShortcut></DropdownMenuItem>
-          <DropdownMenuItem disabled={depth === 0} onSelect={() => props.ops.outdent(n)}><IndentDecrease />Outdent<DropdownMenuShortcut>⌥←</DropdownMenuShortcut></DropdownMenuItem>
+          <DropdownMenuItem disabled={!st.moves.indent} onSelect={() => st.moves.indent?.()}><IndentIncrease />Indent<DropdownMenuShortcut>⌥→</DropdownMenuShortcut></DropdownMenuItem>
+          <DropdownMenuItem disabled={!st.moves.outdent} onSelect={() => st.moves.outdent?.()}><IndentDecrease />Outdent<DropdownMenuShortcut>⌥←</DropdownMenuShortcut></DropdownMenuItem>
           {canPublish && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onSelect={props.onDelete}><Trash2 />Delete…</DropdownMenuItem></>}
         </DropdownMenuContent>
       </DropdownMenu>
-      {notion && grip}
+      {notion && st.grip}
     </div>
   )
   return (
-    <div ref={setNodeRef} style={style} className={cn(isDragging && 'relative z-20')}>
-      <div ref={props.rowRef} role="treeitem" aria-level={depth + 1} aria-selected={selected} aria-expanded={leaf ? undefined : !collapsed} aria-label={n.title}
-        tabIndex={focused ? 0 : -1} onKeyDown={props.onKeyDown} data-testid="page-tree-row" data-page-id={n.id}
-        onClick={(e) => { if (!(e.target as HTMLElement).closest('button,input,a,[role=menuitem]')) props.onOpen() }}
-        className={cn('group/row relative flex cursor-pointer items-center gap-1 rounded-md pr-1 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60',
-          notion ? 'h-8 pointer-coarse:h-10' : 'h-9',
-          selected ? 'bg-accent' : notion ? 'hover:bg-accent/60' : 'hover:bg-accent/50', isDragging && 'bg-background shadow-lg ring-1 ring-foreground/10')}
-        style={{ paddingLeft: (notion ? 4 : 2) + depth * indent }}>
-        {!notion && grip}
-        {toggle}
-        {!notion && n.status && <Tooltip><TooltipTrigger asChild><span className={cn('mx-1 size-1.5 shrink-0 rounded-full', statusDot(n.status))} aria-label={n.status} /></TooltipTrigger><TooltipContent side="left">{n.status === 'changed' ? 'Published, with unpublished changes' : n.status === 'draft' ? 'Draft: not published yet' : 'Published'}</TooltipContent></Tooltip>}
-        {props.media && <Thumb media={props.media.value} icon={props.media.icon} pid={props.media.pid} ds={props.media.ds} size={20} className="mr-0.5 rounded-sm" />}
-        {notion?.icon}
-        {notion?.renaming !== undefined ? (
-          <Input autoFocus value={notion.renaming} aria-label={`Rename ${n.title || 'page'}`} className="h-7 min-w-0 flex-1" data-testid="page-tree-rename"
-            onFocus={(e) => e.currentTarget.select()} onChange={(e) => notion.onRenameChange(e.target.value)}
-            onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); notion.onRename(notion.renaming!) } if (e.key === 'Escape') { e.preventDefault(); notion.onRename(null) } }}
-            onBlur={() => notion.onRename(notion.renaming!)} />
-        ) : (
-          <Link to={props.href} tabIndex={-1} title={notion ? n.title || 'Untitled' : undefined} data-testid="page-tree-title"
-            className={cn('min-w-0 truncate', !notion && 'flex-1', selected && 'font-medium', hit && 'rounded-sm bg-amber-500/15 px-0.5')}>
-            {n.title || <span className="text-muted-foreground italic">Untitled</span>}
-          </Link>
-        )}
-        {notion && notion.renaming === undefined && <PageStatus status={n.status} className="mx-0.5" />}
-        <AccessMark mark={props.access} testid="tree" />
-        {notion && n.children > 0 && collapsed && <span className="shrink-0 text-[10px] text-muted-foreground/70 tabular-nums" aria-label={childLabel} title={childLabel} data-testid="page-child-count">{n.children}</span>}
-        {notion && <span className="flex-1" />}
-        {(busy || props.loading) && <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />}
-        {locales && locales.length > 1 && n.translations && (
-          <Tooltip><TooltipTrigger asChild>
-            <span className={cn('flex shrink-0 items-center gap-0.5 rounded px-1 text-[11px] tabular-nums', missing.length ? 'text-muted-foreground' : 'text-emerald-600 dark:text-emerald-400')} data-testid="page-translations">
-              <Languages className="size-3" aria-hidden />{n.translations.length}/{locales.length}
-              <span className="sr-only">{missing.length ? `, missing ${missing.join(', ')}` : ', translated into every language'}</span>
-            </span>
-          </TooltipTrigger><TooltipContent>{`In ${n.translations.join(', ').toUpperCase()}`}{missing.length ? ` · Missing ${missing.join(', ').toUpperCase()}` : ''}</TooltipContent></Tooltip>
-        )}
-        {n.children > 0 && !notion && <Tooltip><TooltipTrigger asChild><span className="shrink-0 rounded px-1 text-[11px] text-muted-foreground tabular-nums" data-testid="page-child-count">{n.children}</span></TooltipTrigger><TooltipContent>{childLabel}</TooltipContent></Tooltip>}
-        {actions}
-      </div>
-    </div>
+    <>
+      {!notion && n.status && <Tooltip><TooltipTrigger asChild><span className={cn('mx-1 size-1.5 shrink-0 rounded-full', statusDot(n.status))} aria-label={n.status} /></TooltipTrigger><TooltipContent side="left">{n.status === 'changed' ? 'Published, with unpublished changes' : n.status === 'draft' ? 'Draft: not published yet' : 'Published'}</TooltipContent></Tooltip>}
+      {props.media && <Thumb media={props.media.value} icon={props.media.icon} pid={props.media.pid} ds={props.media.ds} size={20} className="mr-0.5 rounded-sm" />}
+      {notion?.icon}
+      {notion?.renaming !== undefined ? (
+        <Input autoFocus value={notion.renaming} aria-label={`Rename ${n.title || 'page'}`} className="h-7 min-w-0 flex-1" data-testid="page-tree-rename"
+          onFocus={(e) => e.currentTarget.select()} onChange={(e) => notion.onRenameChange(e.target.value)}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); notion.onRename(notion.renaming!) } if (e.key === 'Escape') { e.preventDefault(); notion.onRename(null) } }}
+          onBlur={() => notion.onRename(notion.renaming!)} />
+      ) : (
+        <Link to={props.href} tabIndex={-1} title={notion ? n.title || 'Untitled' : undefined} data-testid="page-tree-title"
+          className={cn('min-w-0 truncate', !notion && 'flex-1', st.selected && 'font-medium', hit && 'rounded-sm bg-amber-500/15 px-0.5')}>
+          {n.title || <span className="text-muted-foreground italic">Untitled</span>}
+        </Link>
+      )}
+      {notion && notion.renaming === undefined && <PageStatus status={n.status} className="mx-0.5" />}
+      <AccessMark mark={props.access} testid="tree" />
+      {notion && n.children > 0 && st.collapsed && <span className="shrink-0 text-[10px] text-muted-foreground/70 tabular-nums" aria-label={childLabel} title={childLabel} data-testid="page-child-count">{n.children}</span>}
+      {notion && <span className="flex-1" />}
+      {(busy || props.loading) && <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />}
+      {locales && locales.length > 1 && n.translations && (
+        <Tooltip><TooltipTrigger asChild>
+          <span className={cn('flex shrink-0 items-center gap-0.5 rounded px-1 text-[11px] tabular-nums', missing.length ? 'text-muted-foreground' : 'text-emerald-600 dark:text-emerald-400')} data-testid="page-translations">
+            <Languages className="size-3" aria-hidden />{n.translations.length}/{locales.length}
+            <span className="sr-only">{missing.length ? `, missing ${missing.join(', ')}` : ', translated into every language'}</span>
+          </span>
+        </TooltipTrigger><TooltipContent>{`In ${n.translations.join(', ').toUpperCase()}`}{missing.length ? ` · Missing ${missing.join(', ').toUpperCase()}` : ''}</TooltipContent></Tooltip>
+      )}
+      {n.children > 0 && !notion && <Tooltip><TooltipTrigger asChild><span className="shrink-0 rounded px-1 text-[11px] text-muted-foreground tabular-nums" data-testid="page-child-count">{n.children}</span></TooltipTrigger><TooltipContent>{childLabel}</TooltipContent></Tooltip>}
+      {actions}
+    </>
   )
 }

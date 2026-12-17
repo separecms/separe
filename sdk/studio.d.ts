@@ -747,20 +747,26 @@ export function BarList(props: { items: { label: ReactNode; value: number; to?: 
 export interface SortableTreeMove { id: string; parent: string | null; index: number }
 /** TES-727: a row's place and the moves it may make (undefined: not possible), for a row menu with Indent and Outdent. */
 export interface SortableTreeRowState {
-  depth: number; parent: string | null; index: number; hasChildren: boolean; collapsed: boolean; toggle(): void; dragging: boolean; focused: boolean
+  depth: number; parent: string | null; index: number; hasChildren: boolean; collapsed: boolean; toggle(): void; dragging: boolean; focused: boolean; selected: boolean
   moves: { up?: () => void; down?: () => void; indent?: () => void; outdent?: () => void }
+  /** `variant: 'compact'`: the drag handle, for the row to place itself (null when read-only). */
+  grip: ReactNode
 }
+/** TES-727: focus a row of a `SortableTree` from outside (a search field's ↓): `focus()` the first row, `focus(id)` a given one. */
+export interface SortableTreeHandle { focus(id?: string): void }
 /**
- * TES-727: a tree of nested items, as the Menus plugin edits menu items. Rows are dragged by their grip, up and down and
- * between levels (the drop depth follows the horizontal offset), and moved with the keyboard: ↑↓ focus, →← expand,
- * collapse or go to the parent, Alt+↑↓ reorder, Alt+→← indent and outdent. The tree owns no data: `onMove` reports
- * each move and the caller changes its items. `maxDepth` is the number of levels (1: a flat list), checked with the
- * moved row's own children.
+ * TES-727: a tree of nested items, as the Menus plugin edits menu items (and the Studio its taxonomies and page trees).
+ * Rows are dragged by their grip, up and down and between levels (the drop depth follows the horizontal offset), and
+ * moved with the keyboard: ↑↓ focus, →← expand, collapse or go to the parent, Alt+↑↓ reorder, Alt+→← indent and
+ * outdent. The tree owns no data: `onMove` reports each move and the caller changes its items. `maxDepth` is the number
+ * of levels (1: a flat list), checked with the moved row's own children.
  */
 export function SortableTree<T>(props: {
   items: T[]
   getId(item: T): string
   getChildren(item: T): T[] | undefined | null
+  /** Children that are not loaded yet count too (a level that loads when it opens). */
+  hasChildren?(item: T): boolean
   getLabel?(item: T): string
   renderRow(item: T, state: SortableTreeRowState): ReactNode
   onMove(move: SortableTreeMove): void
@@ -768,5 +774,21 @@ export function SortableTree<T>(props: {
   readOnly?: boolean
   label: string
   onRowKeyDown?(item: T, e: import('react').KeyboardEvent): void
+  /** A click on a row outside its buttons, links and fields. */
+  onRowClick?(item: T): void
+  /** The selected item: aria-selected, and the tab stop until a row has the focus. */
+  selectedId?: string | null
+  /** The ids of closed rows when you keep them; default: the tree's own. */
+  collapsed?: ReadonlySet<string>
+  onCollapsedChange?(collapsed: Set<string>): void
+  /** Content after an item's visible rows (null: after the last row), such as an inline "new item" row. */
+  renderAfter?(parent: T | null): ReactNode
+  rowAttributes?(item: T): Record<string, string | undefined>
+  /** `card` (default): bordered rows; `list`: a pane's list; `compact`: a sidebar, the grip in `state.grip`. */
+  variant?: 'card' | 'list' | 'compact'
+  /** px per level (default 20, 12 for `compact`). */
+  indent?: number
   className?: string
+  testId?: string
+  ref?: import('react').Ref<SortableTreeHandle>
 }): ReactNode

@@ -7,6 +7,9 @@ import { MEDIA_DRY_RUN_ROUTES } from '../media/dry-run-routes.ts'
 
 export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   ...MEDIA_DRY_RUN_ROUTES,
+  'POST /v1/instance/digests', // TES-819: the digests module (the server's)
+  'PATCH /v1/instance/digests/:id', // TES-819
+  'POST /v1/instance/digests/:id/send', // TES-819
   'POST /v1/organizations/:oid/digests', // TES-819: the digests module
   'PATCH /v1/organizations/:oid/digests/:id', // TES-819: the digests module
   'POST /v1/organizations/:oid/digests/:id/send', // TES-819: the digests module

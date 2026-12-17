@@ -24,6 +24,7 @@ import { ErrorState, PageHeader, SectionCard } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { confirmTurnOff, pluginOffSummary } from '@/components/modules/ModulesPlugins'
 import { fullDate } from '@/lib/time'
+import { siteCatalogUrl } from '@/lib/site-links' // TES-753
 import { toastError } from '@/lib/toast'
 
 
@@ -167,9 +168,10 @@ function Details({ d }: { d: PluginDetails }) {
             <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
               {compat && <Row label="Needs">{[compat.separe && `Separe ${compat.separe}`, compat.pluginApi !== undefined && `plugin API ${[compat.pluginApi].flat().join(' or ')}`, compat.node && `Node ${compat.node}`].filter(Boolean).join(', ')}</Row>}
               {d.installedAt && <Row label="Installed">{fullDate(d.installedAt)}</Row>}
-              {(p.docs || p.homepage) && (
+              {(p.docs || p.homepage || p.firstParty) && (
                 <Row label="Links">
                   <span className="flex flex-wrap gap-x-3">
+                    {p.firstParty && <a href={siteCatalogUrl('plugin', p.name)} target="_blank" rel="noopener" className="inline-flex items-center gap-1 underline-offset-2 hover:underline" data-testid="plugin-site-page">On separe.dev<ExternalLink className="size-3" aria-hidden /><span className="sr-only"> (opens in a new tab)</span></a>}{/* TES-753 */}
                     {p.docs && <a href={p.docs} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:underline">Docs<ExternalLink className="size-3" aria-hidden /></a>}
                     {p.homepage?.startsWith('https://') && <a href={p.homepage} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:underline">Homepage<ExternalLink className="size-3" aria-hidden /></a>}
                   </span>

@@ -4,7 +4,7 @@ updated: 2026-12-17
 
 # CLI: code and content
 
-The commands a website or plugin repository runs against a project: deploy the repository's parts and pull them back, the schema as code, TypeScript types, documents, media uploads and any API route.
+The commands a website or plugin repository runs against a project: deploy the repository's parts and pull them back, the schema as code, TypeScript types, documents, media uploads, digests and any API route.
 
 How to run the CLI, the options every command takes, the targets and the overview of every command are on the [CLI reference](../cli.md).
 
@@ -16,6 +16,7 @@ How to run the CLI, the options every command takes, the targets and the overvie
 - [typegen](#typegen)
 - [documents](#documents)
 - [media](#media)
+- [digest](#digest)
 - [api](#api)
 
 ## deploy
@@ -395,6 +396,32 @@ Rules:
 Over HTTP each file is `POST /p/:projectId/v1/assets/images/:dataset` or `…/files/:dataset`.
 
 The server makes the image sizes websites ask for on its own: after uploads, publishes, imports, restores and promotions ([Sizes before the first visitor](../../guides/images-and-media/delivery.md#sizes-before-the-first-visitor)). To make them for chosen images at once, call `POST /p/:projectId/v1/assets/:dataset/warm` ([HTTP API](../http-api/assets.md)).
+
+## digest
+
+`separe digest list | preview | send` works with the [digests](../../guides/digests.md) of the digests module: of the project (default), of an organization (`--org <id>`) or of the server (`--instance`). It needs an admin token of the project, an organization administrator for `--org` and an instance admin for `--instance`; without `--url` it runs on this machine's data as the instance admin.
+
+```bash
+npx separe digest list
+npx separe digest preview dig_8f2k1x --as usr_4hq9m2
+npx separe digest send dig_8f2k1x --dry-run
+npx separe digest send dig_8f2k1x --yes
+```
+
+```text
+Weekly editorial digest           5 sections  next 2026-12-21 07:00 UTC       dig_8f2k1x
+Daily agent report                5 sections  next 2026-12-18 06:00 UTC       dig_3m0p7a
+```
+
+- **`list`**: each digest with its sections, its next run (or `off`, `paused`) and its id. A line above says when every digest of the place is paused.
+- **`preview <id>`**: the subject, the period in the zone that copy follows, each section's outcome (`shown`, `empty`, `hidden`, `unavailable`, `error`) and the email as Markdown.
+  - **`--as <user id>`**: as this recipient, with their access and time zone.
+  - **`--html`**: print the email's HTML instead.
+- **`send <id> --dry-run`**: every recipient and what would happen (`would_send`, `skipped_empty`, `opted_out`, `unreachable`); nothing is sent.
+- **`send <id> --yes`**: send it to every recipient now. Without `--yes` the command stops with `confirmation_required`. A paused digest answers `digests_paused`.
+- **`--json`**: the API's answer.
+
+Over HTTP these are `GET …/digests`, `POST …/digests/:id/preview` and `POST …/digests/:id/send` under `/v1/projects/:projectId`, `/v1/organizations/:organizationId` or `/v1/instance` ([HTTP API: digests](../http-api/email.md#digests)).
 
 ## api
 
