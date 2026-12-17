@@ -36,6 +36,9 @@ test('private fields: the Internal tab and its fields are marked for the admin, 
   await page.goto(studio('/schema/project?edit=1'))
   const b = page.getByTestId('type-builder')
   await expect(b.getByText('Also on Internal')).toBeVisible() // internalNotes, listed under Case study
+  // TES-860: the Internal tab lists it too, instead of reading empty.
+  const internalTab = b.locator('[data-testid="builder-tab"][data-tab="internal"]')
+  await expect(internalTab.getByTestId('shared-field').filter({ hasText: 'Listed under Case study' })).toBeVisible()
   await b.getByRole('tab', { name: 'Settings' }).click()
   await expect(page.getByTestId('type-settings').getByTestId('type-groups')).toContainText('private')
 

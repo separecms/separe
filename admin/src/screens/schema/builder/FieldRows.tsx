@@ -77,7 +77,8 @@ const soleMember = (f: DraftField) => ((f.of ?? []).length === 1 && withFields(f
 // ------------------------------------------------------------------------------------------------ tabs and fieldsets
 
 interface Run { id: string; group: string | undefined; fieldset: string | undefined; title?: string; fields: DraftField[] }
-interface TabGroup { name: string | undefined; title: string; runs: Run[]; total: number }
+/** `shared`: fields listed under another tab that the form also shows on this one (TES-859, TES-860). */
+interface TabGroup { name: string | undefined; title: string; runs: Run[]; total: number; shared?: { field: DraftField; from: string }[] }
 
 const placeIn = (def: DraftType, f: DraftField): FieldPlace => ({
   group: primaryTab(def, f), // TES-859: a field on several tabs is listed under its first one
@@ -104,6 +105,10 @@ function rootLayout(def: DraftType): { grouped: boolean; tabs: TabGroup[] } {
       tab.runs.push(run)
     }
     run.fields.push(f)
+    for (const g of fieldGroups(f)) {
+      const other = g !== at.group ? tabs.find((t) => t.name === g) : undefined
+      if (other) { (other.shared ??= []).push({ field: f, from: tab.title }); other.total++ }
+    }
   }
   const grouped = groups.length > 0 || def.fields.some((f) => placeIn(def, f).fieldset)
   for (const t of tabs) if (!t.runs.length) t.runs.push({ id: [t.name ?? '', '', 0].join(SEP), group: t.name, fieldset: undefined, fields: [] })
@@ -352,6 +357,26 @@ function Included({ type, ctx }: { type: string; ctx: BuilderContext }) {
   )
 }
 
+/** TES-860: fields listed under another tab that the form also shows on this one; they are changed where they are listed. */
+function SharedHere({ shared }: { shared: { field: DraftField; from: string }[] }) {
+  const { actions } = useTree()
+  return (
+    <div role="group" aria-label="Also shown on this tab" data-testid="builder-shared" className="border-t border-dashed bg-muted/20 first:border-t-0">
+      <p className="px-3 pt-2 pb-1 text-xs text-muted-foreground">Also shown on this tab. Each is listed, and changed, under its first tab.</p>
+      <ul className="pb-1">
+        {shared.map(({ field: f, from }) => (
+          <li key={f._k} data-testid="shared-field" data-field={String(f.name ?? '')}>
+            <button type="button" className="flex min-h-11 w-full items-center gap-2 px-3 py-1 text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => actions.select(f._k)} aria-label={`${f.title || titleFromName(String(f.name ?? ''))}, listed under ${from}. Open settings`}>
+              <FieldLabel title={f.title || titleFromName(String(f.name ?? ''))} name={String(f.name ?? '')} className="flex-1" />
+              <span className="shrink-0 text-xs text-muted-foreground">Listed under {from}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 /** The type's own fields: a card per tab, a titled part per fieldset. */
 function RootFields({ def, query }: { def: DraftType; query: string }) {
   const { readOnly, actions, shown, ctx } = useTree()
@@ -384,11 +409,12 @@ function RootFields({ def, query }: { def: DraftType; query: string }) {
                   <div key={run.id} role={run.fieldset ? 'group' : undefined} aria-label={run.fieldset ? `Fieldset: ${run.title}` : undefined} data-fieldset={run.fieldset} className="border-b border-border/60 last:border-b-0">
                     {run.fieldset && <p className="flex items-center gap-2 border-b border-border/60 bg-muted/40 px-3 py-1.5 text-xs font-medium text-muted-foreground">Fieldset<span className="text-foreground">{run.title}</span><span className="font-normal tabular-nums">{plural(run.fields.length, 'field')}</span></p>}
                     <Rows id={runId(run.id)} fields={fields} all={run.fields} path="" gutter={def.fields.some(holds)} className={run.fieldset ? 'ml-3 border-l-2 border-border/80' : undefined}
-                      empty={<EmptyState size="compact" title={grouped && tab.name ? (readOnly ? 'No field is in this tab' : 'No field is in this tab yet') : readOnly ? 'This type has no fields' : 'No fields yet'}>
+                      empty={tab.shared?.length ? null : <EmptyState size="compact" title={grouped && tab.name ? (readOnly ? 'No field is in this tab' : 'No field is in this tab yet') : readOnly ? 'This type has no fields' : 'No fields yet'}>
                         {!readOnly && (grouped && tab.name ? 'Add one, or drag a field here.' : 'Add the first one.')}</EmptyState>} />
                   </div>
                 )
               })}
+              {!shown && !!tab.shared?.length && <SharedHere shared={tab.shared} />}
               {groups.map((e) => <Included key={e.type} type={e.type} ctx={ctx} />)}
             </div>
           </section>
