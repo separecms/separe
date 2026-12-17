@@ -6,6 +6,11 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [2.17.0] - 2026-12-17
+
+### Changed
+- **The service account key is Studio only.** An instance admin adds it in **Server admin › Plugin settings › SEO insights**. Agents cannot set secret plugin settings ([Agent boundaries](../../docs/reference/permissions.md#agent-boundaries)). The `seo-insights` skill says so.
+
 ## [2.16.0] - 2026-12-15
 
 ### Changed

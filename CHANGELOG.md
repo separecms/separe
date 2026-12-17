@@ -4,6 +4,44 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.204.0] - 2026-12-17
+
+### Breaking
+- Agent boundaries. Every write route and MCP tool has one of three tiers. Agents act within their role and policy (`agent`), some changes always wait for a person (`approval`), and credentials, people, secrets, AI agent governance and irreversible deletes are made in the Studio only (`studio`, `403 studio_only`). The MCP write tools of the Studio-only areas are removed.
+
+### Added
+- Branding: organizations and projects get a logo, a dark logo, a square mark and a display name, shown in the switchers, project lists, the sidebar, the dashboard, invitations, emails and the browser tab. A project without its own shows its organization's.
+- A person sets it in the Studio; agents read it with `get_settings { section: "brand" }`.
+- Chat channels (the new `chat` module, needs AI): connect a project to Google Chat, ask the AI assistant in a direct message with your own access, and approve or reject what waits for you with buttons.
+- People link their chat account with a one-time code (Account › Chat accounts) and choose which notifications come as direct messages; notification rules can post to a space as the chat app.
+- Digests: scheduled email digests an administrator defines for a project or an organization, from the dashboard widgets, rendered for each recipient with their own access (an optional module).
+- Settings › Digests with a live preview, **Preview as**, a test to yourself, **Send now** and the history; a per-digest unsubscribe only the person can undo.
+- Agents: `list_digest_sources`, `list_digests`, `upsert_digest` (`dryRun` preview), `preview_digest`, `send_digest` and `delete_digest`.
+- Knowledge bases build themselves: an AI run writes one entry per topic from the sources into a release for review, and rewrites only the topics whose sources changed.
+- Sources that disagree become tasks; the value a person keeps is saved as an instruction the next build follows.
+- Navigation menus: the built-in **Menus** plugin (off until a project turns it on) adds menu documents edited as a tree, named locations per site, notices for items whose page is gone and `separe/next/menus` for the website. The demo's header and footer come from it.
+- Link fields can store weak references (`weak: true`), and plugins get the `SortableTree` component.
+- **Module and plugin indexes.** Each release writes `docs/releases/modules.json` and `docs/releases/plugins.json`: every module and first-party plugin with its description, docs link and changelog, in the shape a website or a plugin registry reads ([Module and plugin indexes](docs/reference/module-and-plugin-indexes.md)).
+
+### Changed
+- Contributors: `scripts/gates.sh --auto` plans what a change needs (the e2e specs it touches, Postgres, a Docker build) and runs only that; a new release tag no longer re-runs most unit tests.
+
+### Fixed
+- Inbox: **Mark unread** and **Mark read** on every update, comment mentions, replies and note notices included (`POST …/inbox/state { read: false }` worked only for the Inbox's own notifications).
+- A role change applies to the two-factor requirement at once; an `ai.agent` step's duration counts the agent run.
+- Studio polish: the selected option of a choice control shows in dark mode, the agent run page keeps its header and controls on one row at 1280 px.
+- Escape right after a dialog opens over another dialog closes only the new one; the welcome no longer closes (and counts as skipped) when Escape closes Connect your agent.
+- Writes keep their speed on a server that has served reads: 16 concurrent writers create about 35 % more drafts a second than before, and as many as one writer.
+
+### Plugins
+- **AI visibility** (`geo`) 2.16.0 → 2.17.0 ([changelog](https://github.com/separecms/separe/blob/v0.204.0/plugins/geo/CHANGELOG.md))
+- **Menus** (`menus`) 1.0.0, first release ([changelog](https://github.com/separecms/separe/blob/v0.204.0/plugins/menus/CHANGELOG.md))
+- **Share images** (`og`) 2.14.1 → 2.15.0 ([changelog](https://github.com/separecms/separe/blob/v0.204.0/plugins/og/CHANGELOG.md))
+- **SEO** (`seo`) 3.28.0 → 3.29.0 ([changelog](https://github.com/separecms/separe/blob/v0.204.0/plugins/seo/CHANGELOG.md))
+- **SEO insights** (`seo-insights`) 2.16.0 → 2.17.0 ([changelog](https://github.com/separecms/separe/blob/v0.204.0/plugins/seo-insights/CHANGELOG.md))
+
+[Detailed notes for 0.204.0](docs/releases/0.204.0.md)
+
 ## [0.203.0] - 2026-12-15
 
 ### Added

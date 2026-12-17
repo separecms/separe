@@ -4,6 +4,11 @@ All notable changes to the `og` plugin. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-17
+
+### Changed
+- **`og_configure` and `og_install_font` always wait for a person.** An agent's change to the plugin's settings (`update_plugin_settings`) waits too. Dry runs still run at once. The real call waits in the project's Tasks, whatever the agent policy says ([Agent boundaries](../../docs/reference/permissions.md#agent-boundaries)). The `og` skill says so.
+
 ## [2.14.1] - 2026-12-09
 
 ### Fixed

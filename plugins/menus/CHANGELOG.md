@@ -1,3 +1,11 @@
+# Changelog: Menus
+
+All notable changes to the `menus` plugin. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses [Semantic Versioning](https://semver.org/). Its version lives in `manifest.json`; entries come from `changes/*.md` fragments, assembled at each Separe release.
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-17
+
 ### Added
 - **The Menus plugin.** Built in and off until a project turns it on. A `menu` document (site scoped) holds nested items: a localized label and a core `link` (a page, a URL, an email, a phone number, an anchor or a file), with a depth limit (Levels, 1 to 6, default 3).
 - **Locations.** The website declares named locations (`header` and `footer` by default; a site can have its own list), and a menu picks the locations it shows in. A menu for fewer sites wins over one for every site; on the same footing the newest wins, and the menu editor and the Menus page say so.
