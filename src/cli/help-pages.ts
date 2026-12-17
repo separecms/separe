@@ -88,7 +88,7 @@ export const SERVER_HELP_PAGES: Record<string, HelpPage> = {
       ['--socket <path>', 'the Unix socket (default SEPARE_UPDATER_SOCKET, /run/separe-updater/updater.sock)'],
       json('status: the updater\'s answer as JSON'),
     ],
-    examples: ['sudo docker compose exec updater separe-server updater status', 'sudo docker compose logs -f updater'],
+    examples: ['sudo separe-server updater status', 'sudo docker compose logs -f updater'],
     advanced: [
       ['--state-dir <dir>', 'serve: where the running job and the history are kept (default /var/lib/separe-updater)'],
       ['--server-url <url>', 'serve: the server it checks after an update (default http://separe:4400, the Compose service)'],

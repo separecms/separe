@@ -483,12 +483,12 @@ Error codes:
 The optional [updater](../../self-hosting/updater.md) of a Docker install: the service that updates the server when an instance admin asks in **Server admin › Updates**, or an agent with a person's approval. Its Compose service runs `separe-server updater serve`. You read it with `status`.
 
 ```bash
-# On the server, in the install folder
-sudo docker compose exec updater separe-server updater status
-sudo docker compose exec updater separe-server updater status --json
+# On the server (the host command runs it in the server's container)
+sudo separe-server updater status
+sudo separe-server updater status --json
 ```
 
-- **`updater status`**: asks the updater on its socket for its version, the running or last update and the history. `--json` prints the answer. It needs `SEPARE_UPDATER_SECRET`, as the server does.
+- **`updater status`**: asks the updater on its socket for its version, the running or last update and the history. `--json` prints the answer. It needs `SEPARE_UPDATER_SECRET` and the server's user, which owns the socket: run it in the server's container, as the host command does, not in the updater's.
 - **`updater serve`**: runs the updater. Its Compose service does this, as root with the Docker socket. You do not run it yourself.
 
 Flags:
