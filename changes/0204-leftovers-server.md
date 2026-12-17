@@ -1,5 +1,4 @@
 Summary:
-- Removing a chat connection that notification channels still send through is refused (`409 chat_connection_in_use`); the Studio lists those channels with links. Decisions made from chat are recorded in Activity with the channel **Chat**.
 - Tokens with an earlier editor role's permission list are the editor role again: they share previews and start AI agents of the editor role. The preview page shows a byline's role and a listed value by their titles.
 - Stored agent policies, AI agents and agent templates no longer name the MCP tools removed in 0.204; **Ask before admin changes** holds the project's admin changes, organizations and the server.
 
@@ -11,6 +10,3 @@ Summary:
 
 ### Changed
 - **Ask before admin changes.** The preset is `["writes:admin", "writes:instance", "writes:organizations"]` (without `ops.copy`: promoting and copying to another server always wait for a person). An OAuth connection whose person ticked **Ask me before admin changes** gets this preset; it named `writes:admin.members` and `writes:admin.tokens`, which hold nothing since members and tokens are Studio only. Migration `096_removed_agent_tools` gives stored grants and policies with the old presets the new one, so they also hold the project's other admin changes (datasets, notification rules, other people's profiles).
-- **Chat connections in use.** `DELETE /v1/projects/:projectId/chat-connections/:id` answers `409 chat_connection_in_use` while notification channels of kind `chat` send through the connection, with `details.channels` (`id`, `name`) and a hint. Connections list those channels as `channels`. In Settings › AI › Chat channels, **Remove** shows them, each a link that opens the channel in Settings › Notifications (`?tab=channels&channel=<id>`).
-- **Activity channel `chat`.** Decisions from a chat card, linking a chat account and the assistant's work for a person in a chat are recorded with `via: "chat"` (Channel **Chat** in Activity and in account emails), not `system` or `api`.
-- **Chat direct messages** are documented as best effort: sent once, without retry; the Inbox keeps the item.
