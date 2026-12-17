@@ -28,6 +28,7 @@ import { expandSchema } from '../taxonomy/expand.ts'
 import { checkCustomFeedsSchema } from '../feeds/custom-config.ts' // 0.100 (TES-656): options.customFeeds
 import { closestName } from './fields/check.ts' // TES-686: near misses
 import { camelName } from './builder.ts' // TES-686: a name that fits the rule
+import { checkFieldVisibility } from './private-fields.ts' // TES-858
 
 export type { MetaIssue }
 
@@ -37,7 +38,7 @@ const TYPE_NAME = /^[a-z][a-zA-Z0-9]{0,63}$/
  * as "present" on every document (`doc.constructor` is a function) and cannot be addressed by a patch path.
  */
 const inherited = (name: string) => name in Object.prototype
-const FIELDSET_KEYS = new Set(['name', 'title', 'description', 'collapsible', 'collapsed', 'columns'])
+const FIELDSET_KEYS = new Set(['name', 'title', 'description', 'collapsible', 'collapsed', 'columns', 'visibility']) // TES-858: visibility
 /** TES-517 C8: the keys that were replaced by conditions on `hidden`, `readOnly` and `validation.required`. */
 const REMOVED_CONDITION_KEYS: Record<string, string> = {
   conditions: '"conditions" was removed: use "hidden" with the opposite condition, e.g. hidden: { "not": <the condition> } (or { "field": "hasCta", "op": "!=", "value": true })',
@@ -115,6 +116,7 @@ export function checkSchema(def: unknown, opts: CheckOptions = {}): MetaIssue[] 
   })
   issues.push(...checkPrivacy(types)) // WS-I: visibility, forms, public→private references
   issues.push(...checkProfileType(types)) // TES-483
+  issues.push(...checkFieldVisibility(types)) // TES-858: private fields, groups and fieldsets
   return issues
 }
 
@@ -187,9 +189,7 @@ function checkType(t: TypeDef, path: string, ctx: Ctx) {
   checkFields(t.fields, `${path}.fields`, ctx, false, fieldsets)
   ctx.issues.push(...checkTypeOptions(t, path))
   const groups = new Set((t.groups ?? []).map((g) => g.name))
-  t.fields.forEach((f, i) => {
-    if (f?.group && !groups.has(f.group)) ctx.issues.push({ path: `${path}.fields[${i}].group`, message: `Unknown group "${f.group}"` })
-  })
+  t.fields.forEach((f, i) => { if (isObj(f) && f.group !== undefined) checkGroupRef(f.group, `${path}.fields[${i}].group`, groups, ctx) })
   if (t.preview?.select) {
     for (const [k, expr] of Object.entries(t.preview.select)) checkExpr(expr, `${path}.preview.select.${k}`, ctx)
   }
@@ -234,7 +234,7 @@ function checkInclude(t: TypeDef, path: string, ctx: Ctx) {
       const known = [...ctx.objectTypes]
       return ctx.issues.push({ path: isObj(e) ? `${ep}.type` : ep, message: `include names "${entry.type}", which is not a reusable group (an object type) of this schema.${known.length ? ` Object types: ${known.join(', ')}` : ' Add one with { "type": "object", "fields": [...] }'}` })
     }
-    if (isObj(e) && e.group !== undefined && (typeof e.group !== 'string' || !groups.has(e.group))) ctx.issues.push({ path: `${ep}.group`, message: `Unknown group "${String(e.group)}"; declare it in "groups" on the type` })
+    if (isObj(e) && e.group !== undefined) checkGroupRef(e.group, `${ep}.group`, groups, ctx)
     if (isObj(e) && e.fieldset !== undefined && (typeof e.fieldset !== 'string' || !fieldsets.has(e.fieldset))) ctx.issues.push({ path: `${ep}.fieldset`, message: `Unknown fieldset "${String(e.fieldset)}"; declare it in "fieldsets" on the type` })
     for (const f of Array.isArray(o.fields) ? o.fields : []) {
       if (!isObj(f) || typeof f.name !== 'string') continue
@@ -243,6 +243,25 @@ function checkInclude(t: TypeDef, path: string, ctx: Ctx) {
       if (clash) ctx.issues.push({ path: ep, message: `"${entry.type}" brings a field named "${f.name}", which ${why}; rename one of them, or use the group as a field (its values then nest under the field)` })
       else own.set(f.name, `the included group "${entry.type}"`)
     }
+  })
+}
+
+/**
+ * TES-859: a field's `group` (or an include entry's): one group name, or a list of them (as in Sanity: the field shows
+ * on each of those tabs). Every name is declared in the type's `groups`, once.
+ */
+function checkGroupRef(g: unknown, path: string, groups: Set<string | undefined>, ctx: Ctx) {
+  const list = typeof g === 'string' ? [g] : Array.isArray(g) ? g : null
+  if (!list || !list.length || list.some((x) => typeof x !== 'string' || !x)) {
+    return ctx.issues.push({ path, message: 'group must be the name of a group, or a list of group names: "seo" or ["content", "seo"]' })
+  }
+  const declared = [...groups].filter(Boolean)
+  const seen = new Set<string>()
+  list.forEach((name: string, i) => {
+    const p = Array.isArray(g) ? `${path}[${i}]` : path
+    if (seen.has(name)) ctx.issues.push({ path: p, message: `Group "${name}" is listed twice` })
+    seen.add(name)
+    if (!groups.has(name)) ctx.issues.push({ path: p, message: `Unknown group "${name}"; declare it in "groups" on the type${declared.length ? ` (declared: ${declared.join(', ')})` : ''}` })
   })
 }
 

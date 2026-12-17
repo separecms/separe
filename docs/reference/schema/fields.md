@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 
 # Schema: fields, conditions and validation
@@ -21,7 +21,8 @@ The top level of a schema and the index of every key and field type are on the [
 - **`type`** (string): A [field type](field-types.md#field-types) or the name of an object type in the schema.
 - **`title`** (string): Label. Defaults to the humanized name (`publishedAt` → "Published At").
 - **`description`** (string): Help text for editors and agents.
-- **`group`** (string): Name of a group in the type's `groups`.
+- **`group`** (string | string[]): The tab (a group in the type's `groups`) the field shows on, or a list of tabs. A field on several tabs shows on each of them with one value. See [Editor layout](types.md#editor-layout-width-fieldsets-tabs).
+- **`visibility`** (`"public"` | `"private"`): `"private"` keeps the value away from websites and readers without `content:private-fields`. Top-level fields of document types only. See [Private fields](#private-fields).
 - **`hidden`** (`true` | `Condition`): `true`: never shown in the Studio; the value is kept and still validated. A condition: hidden, and not validated, while it holds. See [Conditional fields](#conditional-fields).
 - **`readOnly`** (`true` | `Condition`): Shown but not editable in the Studio, always or while the condition holds.
 - **`deprecated`** (`{ reason }`): Values produce a `deprecated_field` warning with the reason.
@@ -165,6 +166,42 @@ What uses the conditions:
 - Typegen makes fields with a `hidden` condition optional. A field with a conditional `required` is optional too.
 - The agent digest marks fields `[hidden if …]` and `[*if …]` (required while it holds).
 - The server and the Studio evaluate conditions with the same code, so they agree on every condition.
+
+## Private fields
+
+A private field keeps its value away from the website, anonymous readers, viewers and read tokens. The document stays public; only the field is private. Use it for internal data next to public content: a budget, a client contact, internal notes.
+
+Mark a field, a group (tab) or a fieldset:
+
+```ts
+defineType({
+  name: 'project',
+  type: 'document',
+  groups: [
+    { name: 'caseStudy', title: 'Case study', default: true },
+    { name: 'internal', title: 'Internal', visibility: 'private' },
+  ],
+  fieldsets: [{ name: 'contact', title: 'Client contact', visibility: 'private' }],
+  fields: [
+    defineField({ name: 'title', type: 'string', group: 'caseStudy' }),
+    defineField({ name: 'budget', type: 'number', group: 'internal' }),
+    defineField({ name: 'contactEmail', type: 'email', fieldset: 'contact' }),
+    defineField({ name: 'notes', type: 'text', visibility: 'private' }),
+  ],
+})
+```
+
+The rules:
+
+- **A field is private** when its own `visibility` is `"private"`, when any of its groups is private, or when its fieldset is private.
+- **A field cannot be more public than its group or fieldset.** `visibility: "public"` on a field in a private group fails meta-validation (`private_field_group`).
+- **Top-level fields of document types only.** A private object field hides its whole value. Fields inside objects and arrays, fields of object types and reusable groups, and slugs (URLs are public) cannot be private (`private_field_place`). Computed fields (`inverse`, `rollup`, `formula`) cannot either.
+- **Who reads them:** principals with the permission `content:private-fields`. The built-in roles owner, admin, developer, editor and contributor have it; viewer does not. A token's own permission list grants it; the website's read tokens (`content:read`) do not have it. See [Permissions](../permissions.md#private-fields).
+- **For everyone else the field does not exist:** documents, queries (projections, `...`, filters, `order()`, `->`, `select()`, `coalesce()`), drafts and releases, search, history, webhooks without `includePrivate`, exports and the public schema. Live events leave out their names.
+- **Writes without the permission:** leave the field out and its stored value is kept. Sending another value, or unsetting it, is refused with `403 private_field_forbidden`. A new document may bring private values (a form, an import).
+- **Typegen** makes private fields optional and marks them in their comment. JSON Schema marks them `"x-separe-private": true` and never lists them as required.
+
+How to use them step by step: [Private fields](../../guides/access-control/private-content.md#private-fields).
 
 ## Validation rules
 

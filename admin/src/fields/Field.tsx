@@ -28,6 +28,9 @@ import { FieldCommentButton } from '@/components/comments/FieldCommentButton' //
 import { FieldPresence } from '@/components/realtime/Presence' // TES-434
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { propertyKind } from './properties/model'
+import { HiddenValue, PrivateBadge, PrivateIcon } from '@/components/app/Private' // TES-858: the Studio's one privacy mark
+import { useOptionalProject } from '@/lib/project'
+import { isPrivateField } from '@separecms/groups'
 import { WithPlaceholders, placeholderKind } from '@/components/templates/Placeholders' // TES-482 (N1)
 import { propertyIcon } from './properties/icons'
 import { PropertyRow } from './properties/PropertyRow'
@@ -100,6 +103,7 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
   cellOnly?: boolean
 }) {
   const f = useForm()
+  const project = useOptionalProject() // TES-858: may this person read private fields?
   const kind = kindOf(field, f.schema)
   const entry = fieldEntry(kind, field)
   const plugin = usePluginField(field, kind)
@@ -144,11 +148,14 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
   const parentAbsent = !!parent && typeof parent === 'object' && !Array.isArray(parent) && Object.keys(parent).every((k) => k === '_type')
   const required = !publishFills && !parentAbsent && (isRequired(field) || validationRules(field).some((r) => (r.level ?? 'error') === 'error' && conditionOn(r.required, scope)))
   const isGroup = kind === 'object' || kind === 'array'
+  // TES-858: a private top-level field (its own visibility, or its tab's or fieldset's).
+  const privateField = !!top && !!f.typeDef && f.typeDef.type === 'document' && isPrivateField(f.typeDef, field)
+  const hiddenValue = privateField && !!project && !project.can('content:private-fields') // the server never sent the value
   // 0.44 (TES-421): an object whose texts are per language (the SEO fields) is not "shared": its badge says which
   // languages have content.
   const perLocale = top && !localized && !synced && !f.oneLanguage && f.locales.length > 1 && isGroup
     ? nestedLocales(field, value, f.schema, f.locales.map((l) => l.id), f.defaultLocale) : null
-  const input = <FieldInput field={field} value={inner} onChange={setInner} path={innerPath} id={id} readOnly={readOnly} level={level} />
+  const input = hiddenValue ? <HiddenValue /> : <FieldInput field={field} value={inner} onChange={setInner} path={innerPath} id={id} readOnly={readOnly} level={level} />
   // TES-514: a stored value that does not fit this field (of the shown language, or the whole localized value). The
   // country input shows an unknown stored code itself ("Unknown code QQ", replaceable in place), so it keeps its input;
   // the editor's "Invalid values" panel still lists the value.
@@ -159,7 +166,7 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
   if (variant === 'property') {
     const pk = propertyKind(field, kind)
     const compact = !plugin && pk !== 'other' && pk !== 'image' && !entry?.bare
-    const cell = compact
+    const cell = hiddenValue ? <HiddenValue /> : compact
       ? <div className="min-w-0">
           <FieldInput field={field} value={inner} onChange={setInner} path={innerPath} id={id} readOnly={readOnly} level={level} variant="property" autoFocus={autoFocus} />
         </div>
@@ -167,7 +174,7 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
     if (cellOnly) return cell
     return (
       <PropertyRow path={path} icon={propertyIcon(field, pk)} nameFor={id} required={required} issues={issues} testId={`property-${field.name}`}
-        name={<>{fieldTitle(field)}{localized && <span className="ml-1.5 font-mono text-[10px] text-muted-foreground/80 uppercase" aria-label={`in ${f.locale}`}>{f.locale}</span>}{synced && syncLinked && <Link2 className="ml-1 inline size-3" aria-label="synced from the source" />}<span className="ml-1.5 inline-flex align-middle empty:hidden"><FieldPresence field={field.name} path={top ? undefined : path} /></span></>}>
+        name={<>{fieldTitle(field)}{localized && <span className="ml-1.5 font-mono text-[10px] text-muted-foreground/80 uppercase" aria-label={`in ${f.locale}`}>{f.locale}</span>}{synced && syncLinked && <Link2 className="ml-1 inline size-3" aria-label="synced from the source" />}{privateField && <PrivateIcon kind="field" className="ml-1 align-middle" />}<span className="ml-1.5 inline-flex align-middle empty:hidden"><FieldPresence field={field.name} path={top ? undefined : path} /></span></>}>
         {cell}
       </PropertyRow>
     )
@@ -185,6 +192,7 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
           </button>
         ) : <label htmlFor={id} className="text-sm font-medium">{fieldTitle(field)}</label>}
         {required && <span className="text-xs text-destructive animate-in fade-in" aria-label="required">*</span>}
+        {privateField && <PrivateBadge kind="field" />}
         <FieldPresence field={field.name} path={top ? undefined : path} />{/* TES-592: nested fields show who is in them too */}
         {localized && (
           <Tooltip><TooltipTrigger asChild>
@@ -252,7 +260,7 @@ function PropertySection({ set, paths, children }: { set: Fieldset; paths: strin
         <h3 className="m-0">
           <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}
             className="flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-left text-xs font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
-            <ChevronRight className={cn('size-3.5 transition-transform motion-reduce:transition-none', open && 'rotate-90')} />{title}
+            <ChevronRight className={cn('size-3.5 transition-transform motion-reduce:transition-none', open && 'rotate-90')} />{title}{set.visibility === 'private' && <PrivateIcon kind="field" inline />}
             {!open && errors > 0 && <Badge variant="destructive" className="ml-auto h-4 px-1.5 text-[10px]">{errors}</Badge>}
           </button>
         </h3>
@@ -472,7 +480,7 @@ function FieldsetBox({ set, paths, children }: { set: Fieldset; paths: string[];
   const bodyId = `fs-${set.name}`
   const head = (
     <span className="min-w-0 flex-1">
-      <span className="block text-sm font-semibold">{title}</span>
+      <span className="flex items-center gap-2 text-sm font-semibold">{title}{set.visibility === 'private' && (collapsible ? <PrivateIcon kind="field" inline /> : <PrivateBadge kind="field" />)}</span>
       {set.description && <span className="block text-xs font-normal text-muted-foreground">{set.description}</span>}
     </span>
   )

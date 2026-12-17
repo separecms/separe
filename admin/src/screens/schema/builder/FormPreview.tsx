@@ -1,6 +1,7 @@
 // Type builder: a live preview of the form editors get, drawn with the editor's own inputs from the draft. Typing works
 // (to try a condition or a select), nothing is saved. A field that cannot be drawn before the type is saved says so
 // instead of breaking the preview.
+import { inGroup } from '@separecms/groups'
 import { Component, useMemo, useState, type ReactNode } from 'react'
 import { Eye } from 'lucide-react'
 import { toTypeDef, type Draft } from '@separecms/type-editor'
@@ -30,7 +31,7 @@ export function FormPreview({ draft }: { draft: Draft }) {
   const [tab, setTab] = useState('all')
   const groups = typeDef.groups ?? []
   const group = groups.some((g) => g.name === tab) ? tab : 'all'
-  const fields = (typeDef.fields ?? []).filter((f: FieldDef) => f.hidden !== true && (group === 'all' || f.group === group))
+  const fields = (typeDef.fields ?? []).filter((f: FieldDef) => f.hidden !== true && (group === 'all' || inGroup(f, group))) // TES-859
   const ctx: FormContextValue = {
     pid: p.pid, ds: p.ds, papi: p.papi, schema, typeDef, locale: p.defaultLocale, locales: p.locales, defaultLocale: p.defaultLocale,
     issueMap: new Map(), focus: null, readOnly: false, doc, to: p.to,

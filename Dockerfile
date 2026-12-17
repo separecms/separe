@@ -39,6 +39,8 @@ COPY src/schema/types.ts /app/src/schema/types.ts
 COPY src/forms/types.ts /app/src/forms/types.ts
 COPY src/editor/expand.ts /app/src/editor/expand.ts
 COPY src/schema/type-editor.ts /app/src/schema/type-editor.ts
+# TES-858, TES-859: a field's tabs and its privacy (the alias @separecms/groups; type-editor.ts and diff-type.ts import it).
+COPY src/schema/groups.ts /app/src/schema/groups.ts
 # TES-758: the type builder counts its changes with the save review's comparison.
 COPY src/schema/diff-type.ts /app/src/schema/diff-type.ts
 # TES-750: the type builder reads Required, the featured image and the corrections log by the server's own rules.

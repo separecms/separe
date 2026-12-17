@@ -7,6 +7,7 @@ import { emailService } from '../email/service.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { POLICY_TYPE, seedPolicies, withoutTypeLocks } from './seed/policies.ts' // TES-684
 import { PRESS_RELEASE_TYPE, seedPressReleases } from './seed/press.ts' // TES-559
+import { PROJECT_TYPE, seedProjects } from './seed/projects.ts' // TES-858: public and private fields in one type
 import { seedMenus } from './seed/menus.ts' // TES-727
 import { LAYOUT_BLOCKS, LAYOUT_GUIDE_BODY, LAYOUT_GUIDE_PAGE } from './seed/layout-blocks.ts' // TES-723
 import { DEMO_OG_TEMPLATE } from './seed-og.ts' // 0.44 (TES-414)
@@ -326,7 +327,8 @@ export const DEMO_SCHEMA: SchemaDefinition = {
         { name: 'topics', type: 'array', of: [{ type: 'reference', to: [{ type: 'topic' }], options: { allowCreate: true } }], validation: { max: 5 }, group: 'content', description: 'Pick the most specific topics; parents are implied.' }, // WS-H
         { name: 'tags', type: 'array', group: 'content', of: [{ type: 'string' }], options: { layout: 'tags', translate: 'translate', search: { weight: 4 } }, validation: { unique: true } }, // TES-432: tags weigh more than body text
         { name: 'mainImage', type: 'image', group: 'content', options: { hotspot: true }, fields: [{ name: 'alt', type: 'string', validation: { required: true, message: 'Alt text is required for accessibility' } }] },
-        { name: 'excerpt', type: 'text', group: 'content', options: { rows: 3, search: { weight: 6 } }, validation: { max: 300 } }, // TES-432: the excerpt ranks right after the title
+        // TES-859: on the Content and SEO tabs (one value): the SEO plugin falls back to it for the meta description.
+        { name: 'excerpt', type: 'text', group: ['content', 'seo'], options: { rows: 3, search: { weight: 6 } }, validation: { max: 300 } }, // TES-432: the excerpt ranks right after the title
         { name: 'audio', type: 'audio', title: 'Listen', group: 'content', description: 'An audio version of the post or a podcast episode.' }, // audio-field
         // TES-558: a members-only story (off) is marked as paywalled for search engines; empty on most posts.
         { name: 'isAccessibleForFree', type: 'boolean', title: 'Free to read', group: 'content', options: { translate: 'ignore' },
@@ -479,6 +481,8 @@ export const DEMO_SCHEMA: SchemaDefinition = {
     POLICY_TYPE,
     // TES-559: press releases, held back by their embargo time (options.embargo; src/cli/seed/press.ts).
     PRESS_RELEASE_TYPE,
+    // TES-858: client projects: a public case study and a private Internal tab (src/cli/seed/projects.ts).
+    PROJECT_TYPE,
   ],
 }
 
@@ -582,6 +586,8 @@ export const DEMO_STRUCTURE: Structure = {
     { kind: 'type', type: 'policy', title: 'Policies', icon: 'scale' },
     // TES-559: press releases, one under embargo (the Embargoed badge shows here).
     { kind: 'type', type: 'pressRelease', title: 'Press releases', icon: 'megaphone' },
+    // TES-858: client projects, with private fields (the Internal tab).
+    { kind: 'type', type: 'project', title: 'Client projects', icon: 'briefcase' },
     // TES-826: form submissions live in Submissions (sidebar), not in Content.
     { kind: 'divider' },
     { kind: 'link', title: 'Web', url: 'http://localhost:3000', icon: 'globe' },
@@ -924,6 +930,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   seedPolicies(app, ctx)
   app.schemas.save(project.id, deployed, { author: owner.id, via: 'code' })
   seedPressReleases(app, ctx) // TES-559: one published, one under embargo with its publish scheduled for the embargo time
+  seedProjects(app, ctx) // TES-858: two client projects with a private Internal tab
   for (const [type, s] of Object.entries(DEMO_FORM_SETTINGS)) saveFormSettings(app, project.id, type, s)
 
   // Drawn pictures, portraits and client logos (src/cli/seed/images.ts), rendered and uploaded in parallel.

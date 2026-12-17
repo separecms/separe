@@ -275,7 +275,8 @@ function restore(p: Planner, a: ActionOf<'restore'>, id: string | undefined) {
   const snap = svc.store.revision(ctx.ds, id, a.revision)
   if (!snap || !svc.canRead(ctx, snap)) throw notFound(`Revision ${a.revision} of ${id}`)
   if (a.fields !== undefined || a.block !== undefined) return restorePart(p, a, id, snap)
-  const doc = { ...snap, _id: draftOf(id) }
+  // TES-858: without content:private-fields the revision comes back without its private values (the current ones stay).
+  const doc = { ...svc.redact(ctx, snap), _id: draftOf(id) }
   mutations.push({ createOrReplace: doc })
   kinds.set(draftOf(id), 'restore')
   p.aiBase.set(draftOf(id), stampOf(snap._ai)) // TES-560: the revision's content comes back with its stamp

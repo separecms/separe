@@ -23,6 +23,7 @@ Show the user the diff and the impact table before any deploy that is not purely
 | New required field, tighter rule, removed list value (`list_options_removed`), removed reference target | breaking when documents would fail (`schema_breaking_change`, exit `2`) | fix content first, or deploy with `--force` after the user agreed and fix it afterwards |
 | Breaking change no document fails (new required field on an empty type) | deploys with a `breaking_change_saved` warning | nothing |
 | Layout only (`groups`, `fieldsets`, `width`, previews, presets) | safe | deploy |
+| Making a field, tab or fieldset private or public (`field_made_private`, `field_made_public`) | not breaking; the website stops (or starts) getting the values at once | check the website does not need a field you make private |
 
 ## Safe sequences
 

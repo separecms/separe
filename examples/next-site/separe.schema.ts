@@ -320,7 +320,8 @@ export const post = defineType({
       ],
     }),
     // Search: the excerpt ranks right after the title (the title weighs 10 by default).
-    defineField({ name: 'excerpt', type: 'text', group: 'content', options: { rows: 3, search: { weight: 6 } }, validation: { max: 300 } }),
+    // On the Content and SEO tabs (one value): the meta description falls back to it.
+    defineField({ name: 'excerpt', type: 'text', group: ['content', 'seo'], options: { rows: 3, search: { weight: 6 } }, validation: { max: 300 } }),
     defineField({ name: 'audio', type: 'audio', title: 'Listen', group: 'content', description: 'An audio version of the post or a podcast episode.' }), // audio-field
     // A members-only story (off) is marked as paywalled for search engines (the SEO plugin; the post wraps that part in .paywall).
     defineField({ name: 'isAccessibleForFree', type: 'boolean', title: 'Free to read', group: 'content', options: { translate: 'ignore' },
@@ -823,6 +824,35 @@ export const pressRelease = defineType({
   ],
 })
 
+// Client projects: a public case study (the website lists them at /work) and a private "Internal" tab. The website's
+// token never gets the private fields (budget, client contact, internal notes); editors and agents with their role do.
+export const project = defineType({
+  name: 'project',
+  type: 'document',
+  title: 'Client project',
+  icon: 'briefcase',
+  description: 'Work for a client: the case study on the website, and the team\'s internal record (budget, client contact, notes), which only people and agents allowed to read private fields see.',
+  groups: [
+    { name: 'caseStudy', title: 'Case study', default: true },
+    { name: 'internal', title: 'Internal', visibility: 'private' },
+  ],
+  fieldsets: [{ name: 'contact', title: 'Client contact' }],
+  fields: [
+    defineField({ name: 'title', type: 'string', group: 'caseStudy', validation: { required: true } }),
+    defineField({ name: 'slug', type: 'slug', group: 'caseStudy', options: { source: 'title' }, validation: { required: true } }),
+    defineField({ name: 'client', type: 'string', title: 'Client', group: 'caseStudy', description: 'The client\'s name as the case study shows it.' }),
+    defineField({ name: 'year', type: 'number', group: 'caseStudy', validation: { integer: true, min: 2000, max: 2100 } }),
+    defineField({ name: 'services', type: 'array', group: 'caseStudy', of: [{ type: 'string' }], options: { layout: 'tags' } }),
+    defineField({ name: 'summary', type: 'text', group: 'caseStudy', options: { rows: 3 }, validation: { max: 300 } }),
+    defineField({ name: 'budget', type: 'number', title: 'Budget (EUR)', group: 'internal', description: 'Agreed budget without VAT.' }),
+    defineField({ name: 'health', type: 'string', title: 'Health', group: 'internal', options: { list: [{ value: 'onTrack', title: 'On track' }, { value: 'atRisk', title: 'At risk' }, { value: 'offTrack', title: 'Off track' }], layout: 'radio' } }),
+    defineField({ name: 'contactName', type: 'string', title: 'Name', group: 'internal', fieldset: 'contact' }),
+    defineField({ name: 'contactEmail', type: 'email', title: 'Email', group: 'internal', fieldset: 'contact' }),
+    // On both tabs, one value; private because the Internal tab is private.
+    defineField({ name: 'internalNotes', type: 'text', title: 'Internal notes', group: ['caseStudy', 'internal'], options: { rows: 4 }, description: 'For the team: what to watch, what was promised. Never on the website.' }),
+  ],
+})
+
 export default defineSchema([
   siteSettings,
   author,
@@ -849,4 +879,5 @@ export default defineSchema([
   guide,
   policy,
   pressRelease,
+  project,
 ])

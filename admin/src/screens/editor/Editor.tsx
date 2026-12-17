@@ -1,4 +1,5 @@
 // Document editor: schema-driven form, autosave, lifecycle footer, issues popover, history view, references.
+import { fieldGroups, inGroup } from '@separecms/groups' // TES-859
 import { TypeLockNotice } from '@/components/app/TypeLockNotice' // TES-684
 import { EmbargoNotice, embargoReason } from '@/components/app/Embargo' // TES-559
 import { embargoFieldOf, useEmbargoAhead } from '@/lib/embargo'
@@ -69,7 +70,7 @@ import { PluginDocumentActionItems, PluginDocumentBadges, PluginDocumentView, Pl
 import { usePluginDocumentViews } from '@/components/plugins/PluginsProvider'
 import { isDocI18n, isPerSite, siteOfId } from '@/lib/sites'
 import { DocumentSiteLangControls, PreviewButton, hasSitesPicker, sitesLabel } from '@/components/i18n/EditorControls'
-import { PrivateBadge, isPrivate } from '@/components/app/Private' // WS-I; 0.54: one lock everywhere
+import { PrivateBadge, PrivateIcon, isPrivate } from '@/components/app/Private' // WS-I; 0.54: one lock everywhere; TES-858: private tabs
 import { canAddInStudio, documentVisibility, hasDocumentVisibility, inheritsVisibility, isFormType } from '@/lib/forms' // TES-455, TES-477; TES-826
 import { SubmissionBar } from '@/components/forms/SubmissionBar' // WS-I
 import { SaveAsTemplateDialog, TemplateBanner } from '@/components/templates/SaveAsTemplate' // TES-482 (N1): templates
@@ -198,8 +199,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const footerDate = versionMode || syncedCopy ? null : publishedField
   const groups = useMemo(() => {
     const all = typeDef.groups ?? []
-    const featuredIn = featuredImageField(typeDef) ? (featuredImageField(typeDef)?.group ?? all.find((g) => g.default)?.name ?? all[0]?.name) : undefined
-    return all.filter((g) => g.name === featuredIn || typeDef.fields.some((f) => f.hidden !== true && f.name !== footerDate && f.group === g.name))
+    const featuredIn = featuredImageField(typeDef) ? (fieldGroups(featuredImageField(typeDef))[0] ?? all.find((g) => g.default)?.name ?? all[0]?.name) : undefined
+    return all.filter((g) => g.name === featuredIn || typeDef.fields.some((f) => f.hidden !== true && f.name !== footerDate && inGroup(f, g.name))) // TES-859: a field on several tabs
   }, [typeDef, footerDate])
   // 0.54 (TES-443): a Notion-style type opens on its page (the "all" tab, titled Page); its groups stay tabs.
   const pageMode = isDocumentMode(typeDef)
@@ -660,7 +661,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     if (footerDate && segs[0] === footerDate) { document.querySelector<HTMLElement>('[data-testid="publish-date"]')?.click(); return }
     const top = typeDef.fields.find((f) => f.name === segs[0])
     if (pageMode) setGroup('all') // every field is on the page (properties, or "more fields")
-    else if (groups.length && group !== 'all' && top?.group !== group) setGroup(top?.group ?? 'all')
+    else if (groups.length && group !== 'all' && !inGroup(top, group)) setGroup(fieldGroups(top).find((g) => groups.some((x) => x.name === g)) ?? 'all')
     const loc = segs.find((s) => typeof s === 'string' && p.locales.some((l) => l.id === s)) as string | undefined
     if (loc && loc !== effLocale) setLocale(loc)
     setFocus({ path, n: Date.now() })
@@ -868,10 +869,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const title = docTitle(typeDef, doc, effLocale)
   const featured = featuredImageField(typeDef) // 0.43 (TES-413): shown above the fields
   // 0.44 (TES-422): on "All fields" and on its own group (a built-in featured image: the default group), not on SEO.
-  const featuredGroup = featured?.group ?? groups.find((g) => g.default)?.name ?? groups[0]?.name
+  const featuredGroup = fieldGroups(featured)[0] ?? groups.find((g) => g.default)?.name ?? groups[0]?.name
   const showFeatured = !!featured && featured.hidden !== true && (!groups.length || group === 'all' || group === featuredGroup)
-  const visibleFields = typeDef.fields.filter((f) => f.hidden !== true && f !== featured && f.name !== footerDate && (group === 'all' || f.group === group))
-  const groupErrorCount = (g: string) => errors.filter((i) => { const top = typeDef.fields.find((f) => f.name === pathSegments(i.path)[0]); return g === 'all' || top?.group === g }).length
+  const visibleFields = typeDef.fields.filter((f) => f.hidden !== true && f !== featured && f.name !== footerDate && (group === 'all' || inGroup(f, group)))
+  const groupErrorCount = (g: string) => errors.filter((i) => { const top = typeDef.fields.find((f) => f.name === pathSegments(i.path)[0]); return g === 'all' || inGroup(top, g) }).length // TES-859: on every tab the field shows on
   const updatedAt = info.draft?._updatedAt ?? info.published?._updatedAt
   /** A menu's close hands the focus to the panel picked in it (afterMenu): the panel keeps it, not the menu's button. */
   const closeAndOpen = (e: Event) => { const open = afterMenu.current; if (open) { afterMenu.current = null; e.preventDefault(); open() } }
@@ -976,7 +977,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
             }}>
               <TabsList variant="line" className="border-b-0 pt-1.5">
                 {(groups.length ? [{ name: 'all', title: pageMode ? 'Page' : 'All fields' }, ...groups] : [{ name: group, title: pageMode ? 'Page' : 'Editor' }]).map((g) => (
-                  <TabsTrigger key={g.name} value={g.name} className="gap-1.5">{g.title}{groupErrorCount(g.name) > 0 && <span className="flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] text-white">{groupErrorCount(g.name)}</span>}</TabsTrigger>
+                  <TabsTrigger key={g.name} value={g.name} className="gap-1.5">{g.title}{'visibility' in g && g.visibility === 'private' && <PrivateIcon kind="field" inline />}{groupErrorCount(g.name) > 0 && <span className="flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] text-white">{groupErrorCount(g.name)}</span>}</TabsTrigger>
                 ))}
                 {views.length > 0 && <span aria-hidden className="my-2.5 w-px shrink-0 self-stretch bg-border" />}
                 <PluginViewTabs views={views} badgeProps={{ id, type: typeDef.name, typeDef, document: doc, locale: effLocale }} separator={false} />

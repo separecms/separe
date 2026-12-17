@@ -14,7 +14,10 @@ export interface FieldDef {
   type: string
   title?: string
   description?: string
-  group?: string
+  /** TES-859: the tab (group) the field shows on, or a list of tabs (one value, shown on each). */
+  group?: string | string[]
+  /** TES-858: "private": only people and tokens with content:private-fields read and write it (top-level fields of document types). */
+  visibility?: 'public' | 'private'
   /** `true`: never shown (still validated); a condition: hidden, and not validated, while it holds. */
   hidden?: ConditionalFlag
   /** `true`, or a condition: read-only while it holds. */
@@ -64,7 +67,7 @@ export interface FieldDef {
   tone?: 'info' | 'warning' | 'success'
 }
 /** L2: a collapsible group of fields on a type or object. */
-export interface Fieldset { name: string; title?: string; description?: string; collapsible?: boolean; collapsed?: boolean; columns?: number }
+export interface Fieldset { name: string; title?: string; description?: string; collapsible?: boolean; collapsed?: boolean; columns?: number; visibility?: 'public' | 'private' }
 // WS-G page builder: presentation metadata on array members (see components/pagebuilder).
 export interface MemberPreview { image?: string; description?: string; category?: string }
 /** 0.17: a page-builder variant is an item of the `options.list` of a member's string field (usually `variant`). */
@@ -85,7 +88,7 @@ export interface TypeDef {
   /** TES-247: copy fields of translations follow the source document. */
   translationSync?: boolean
   icon?: string
-  groups?: { name: string; title: string; default?: boolean }[]
+  groups?: { name: string; title: string; default?: boolean; visibility?: 'public' | 'private' }[]
   /** L2: collapsible fieldsets (accordions) that fields join with `fieldset`. */
   fieldsets?: Fieldset[]
   fields: FieldDef[]

@@ -40,6 +40,7 @@ export const PERMISSIONS: Record<string, { label: string; risk?: string }> = {
   'discussions:read': { label: 'Read the project\'s discussions' }, // TES-585
   'discussions:write': { label: 'Start discussions and reply in them as you' }, // TES-585
   'preview:share': { label: 'Share preview links of drafts and releases with people outside' }, // TES-561
+  'content:private-fields': { label: 'Read and write private fields (internal notes, budgets, contacts)' }, // TES-858
   'firewall:write': { label: 'Change the firewall', risk: 'Can block traffic to the website' }, // TES-257
   'automations:read': { label: 'Read automations and their run history' }, // TES-281
   'automations:write': { label: 'Build, save and enable automations', risk: 'Acts on content and calls other services' }, // TES-281

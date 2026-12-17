@@ -6,6 +6,7 @@ import type { FieldDef, MemberDef, TypeDef } from './types.ts'
 import { diffMemberMeta } from './pagebuilder.ts'
 import { stableStringify } from '../lib/json.ts'
 import { isRequired, plainRules } from './rules.ts' // TES-750
+import { isPrivateField } from './groups.ts' // TES-858
 
 export interface SchemaChange { kind: string; path: string; breaking: boolean }
 
@@ -84,6 +85,11 @@ export function diffType(old: TypeDef, t: TypeDef, changes: SchemaChange[], o: D
   if (!!old.siteScoped !== !!t.siteScoped) changes.push({ kind: t.siteScoped ? 'site_scoped_enabled' : 'site_scoped_disabled', path: name, breaking: !!t.siteScoped })
   if ((old.i18n ?? 'field') !== (t.i18n ?? 'field')) changes.push({ kind: t.i18n === 'document' ? 'document_i18n_enabled' : 'document_i18n_disabled', path: name, breaking: t.i18n === 'document' })
   diffFields(old.fields, t.fields, name, changes)
+  // TES-858: a field made private or public (its own visibility, or its group's or fieldset's) changes who reads it.
+  if (t.type === 'document' && Array.isArray(old.fields) && Array.isArray(t.fields)) {
+    const was = new Map(old.fields.map((f) => [f.name, isPrivateField(old, f)]))
+    for (const f of t.fields) if (was.has(f.name) && was.get(f.name) !== isPrivateField(t, f)) changes.push({ kind: isPrivateField(t, f) ? 'field_made_private' : 'field_made_public', path: `${name}.${f.name}`, breaking: false })
+  }
   if (stableStringify(old.validation ?? []) !== stableStringify(t.validation ?? [])) {
     changes.push({ kind: 'custom_rules_changed', path: name, breaking: (t.validation ?? []).length > 0 })
   }

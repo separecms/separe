@@ -33,10 +33,11 @@ export type SchemaOpName = (typeof SCHEMA_OPS)[number]
 /** The deploy command a schema managed in code needs after the code changed. */
 export const DEPLOY_COMMAND = 'npx separe schema deploy'
 /** Field settings a kind change keeps (they decide who sees or edits the field, and where it shows). */
-const KEPT_ON_KIND_CHANGE = ['audience', 'hidden', 'readOnly', 'group', 'fieldset', 'width', 'localized', 'deprecated'] as const
+const KEPT_ON_KIND_CHANGE = ['audience', 'visibility', 'hidden', 'readOnly', 'group', 'fieldset', 'width', 'localized', 'deprecated'] as const
 /** Field settings that decide who sees or edits a field: any change to them shows on the card, marked destructive. */
 const ACCESS_SETTINGS: { key: string; label: string; get: (f: Json) => unknown }[] = [
   { key: 'audience', label: 'Who sees it (audience)', get: (f) => f.audience ?? 'members' },
+  { key: 'visibility', label: 'Private field', get: (f) => f.visibility === 'private' }, // TES-858
   { key: 'hidden', label: 'Hidden', get: (f) => f.hidden ?? false },
   { key: 'readOnly', label: 'Read-only', get: (f) => f.readOnly ?? false },
   { key: 'allowPrivateRef', label: 'May point at private documents', get: (f) => f.allowPrivateRef ?? (Array.isArray(f.of) && isObj(f.of[0]) ? (f.of[0] as Json).allowPrivateRef : undefined) ?? false },

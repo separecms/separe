@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Schema: checks, forms in code and changes
@@ -136,7 +136,7 @@ Saving a schema (whole schema or one type) compares it with the current version 
 **Not breaking**:
 
 - Types: `type_added`, `type_metadata_changed`, `type_options_changed`, `type_locked`, `type_unlocked`, `visibility_changed`, `form_changed`, `singleton_disabled`, `site_scoped_disabled`, `document_i18n_disabled`.
-- Fields: `field_added`, `field_removed`, `field_required_removed`, `member_type_added`, `list_options_added`, `reference_target_added`, `localized_toggled`, `metadata_changed`, `field_settings_changed`, `fields_reordered`, `presentation_changed`.
+- Fields: `field_added`, `field_removed`, `field_required_removed`, `member_type_added`, `list_options_added`, `reference_target_added`, `localized_toggled`, `field_made_private`, `field_made_public`, `metadata_changed`, `field_settings_changed`, `fields_reordered`, `presentation_changed`.
 - Taxonomies and trees: `taxonomy_enabled`, `taxonomy_disabled`, `hierarchy_enabled`, `hierarchy_disabled`, `max_depth_relaxed`, `leaf_only_disabled`, `tree_enabled`, `tree_disabled`, `tree_max_depth_relaxed`.
 - Built-in fields and relations: `featured_image_enabled`, `featured_image_disabled`, `featured_image_changed`, `corrections_enabled`, `corrections_disabled`, `corrections_changed`, `editor_enabled`, `editor_disabled`, `editor_changed`, `inverse_added`, `inverse_removed`, `inverse_renamed`.
 
@@ -150,6 +150,7 @@ Notes on some kinds:
 - **`fields_reordered`**: the same fields of a type, an object or a list item in another order. The path is the type or the field that holds them. The form shows the fields in that order.
 - **`type_metadata_changed`**: title, description, icon, preview, presets, orderings, groups, fieldsets, `ai`, `translationSync` or `profile`.
 - **`visibility_changed`**: `visibility` or `perDocumentVisibility`.
+- **`field_made_private`**, **`field_made_public`**: a top-level field became [private or public](fields.md#private-fields): its own `visibility`, or that of its group or fieldset. Never breaking: the stored values stay; who reads them changes.
 - **`type_options_changed`**: the type's `options`: `dates`, `schedule`, and plugin keys such as [`og`](../share-images.md#type-options), [`seo`](../../guides/seo.md#which-types-get-seo) or `aiAssist`.
 - **`type_locked`**, **`type_unlocked`**: `options.locked` was turned on or off. Listed with `type_options_changed`.
 - **`presentation_changed`**: page builder preview or presets.

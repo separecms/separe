@@ -11,7 +11,9 @@ export const FIELD_TYPES = [
 export type FieldType = (typeof FIELD_TYPES)[number]
 
 /** WS-L: a collapsible group of fields in the editor (`fieldset` on a field names one). */
-export interface Fieldset { name: string; title: string; description?: string; collapsible?: boolean; collapsed?: boolean; columns?: number }
+export interface Fieldset { name: string; title: string; description?: string; collapsible?: boolean; collapsed?: boolean; columns?: number
+  /** TES-858, fieldsets of document types: "private" makes every field in it private (src/schema/private-fields.ts). */
+  visibility?: Visibility }
 
 export interface Rule {
   /** TES-517 C8: `true`, or a condition: required only while it holds. */
@@ -38,7 +40,8 @@ export interface FieldDef {
   type: string
   title?: string
   description?: string
-  group?: string
+  /** The editor tab(s) the field shows on: a group name, or TES-859 a list of them (one value on every tab). */
+  group?: string | string[]
   /**
    * TES-517 C8 (as in Sanity): `true` never shows the field in the Studio (it is still validated); a condition hides it
    * while the condition holds, and a field hidden by its condition is not validated (its value is kept).
@@ -77,6 +80,12 @@ export interface FieldDef {
    * or "private" (the person and administrators). No effect in other types.
    */
   audience?: 'public' | 'members' | 'private'
+  /**
+   * TES-858, top-level fields of document types: "private" keeps the value from anonymous readers, websites and tokens
+   * without `content:private-fields` (src/schema/private-fields.ts). A field in a private group or fieldset is private
+   * too; it cannot be "public" there. Default "public".
+   */
+  visibility?: Visibility
   // WS-L field-level additions (docs/reference/schema/fields.md#field-definition)
   /** Editor grid width: "1/4" | "1/3" | "1/2" | "2/3" | "3/4" | "full" (default). */
   width?: string
@@ -129,7 +138,8 @@ export interface TypeDef {
   /** TES-247: document-level i18n only. Fields with `options.translate: "copy"` stay in sync from the source document on save (per field `_syncUnlinked` opts out). */
   translationSync?: boolean
   icon?: string
-  groups?: { name: string; title: string; default?: boolean }[]
+  /** TES-858: `visibility: "private"` on a group of a document type makes every field in it private. */
+  groups?: { name: string; title: string; default?: boolean; visibility?: Visibility }[]
   /** WS-L: collapsible fieldsets (fields join one with `fieldset`). */
   fieldsets?: Fieldset[]
   fields: FieldDef[]
@@ -190,7 +200,7 @@ export interface TypeDef {
    * fields. The values are top-level fields of the document (`metaTitle`, not `seo.metaTitle`). An entry is the group's
    * name or `{ type, group?, fieldset? }` (a tab or fieldset of this type for the group's fields). src/taxonomy/expand.ts.
    */
-  include?: (string | { type: string; group?: string; fieldset?: string })[]
+  include?: (string | { type: string; group?: string | string[]; fieldset?: string })[]
   /** 0.29: document-type options (src/schema/dates.ts). */
   options?: TypeOptions
   /**

@@ -3,8 +3,8 @@
 // fieldsets its fields can join, and the type's options in plain words (TypeOptions.tsx). A read-only builder (a schema
 // managed in code, a plugin's type, no schema:write) shows the same sections with the values as text.
 import { useId, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
-import { camelName, type BuilderContext, type Draft, type Json, type Section as SectionKind } from '@separecms/type-editor'
+import { EyeOff, Plus, Trash2 } from 'lucide-react'
+import { camelName, inGroup, type BuilderContext, type Draft, type Json, type Section as SectionKind } from '@separecms/type-editor'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -15,6 +15,7 @@ import { useProject } from '@/lib/project'
 import { schemaTypeIcon } from '../icons'
 import { Facts, SettingsSection, TypeOptions, goToSection as go, optionSections } from './TypeOptions'
 import { KindSection, kindOrTaxonomy } from './KindSection'
+import { PRIVATE_HINT } from '@/components/app/Private' // TES-858
 
 export interface TypeSettingsProps {
   draft: Draft
@@ -35,14 +36,15 @@ export interface TypeSettingsProps {
 
 function Sections({ kind, title, hint, addLabel, placeholder, draft, readOnly, addSection, updateSection, removeSection }: Pick<TypeSettingsProps, 'draft' | 'readOnly' | 'addSection' | 'updateSection' | 'removeSection'> & { kind: SectionKind; title: string; hint: string; addLabel: string; placeholder: string }) {
   const [text, setText] = useState('')
-  const list = (draft.def[kind] ?? []) as { name: string; title: string; collapsed?: boolean }[]
-  const used = (name: string) => draft.def.fields.filter((f) => f[kind === 'groups' ? 'group' : 'fieldset'] === name).length
+  const list = (draft.def[kind] ?? []) as { name: string; title: string; collapsed?: boolean; visibility?: 'public' | 'private' }[]
+  const used = (name: string) => draft.def.fields.filter((f) => (kind === 'groups' ? inGroup(f, name) : f.fieldset === name)).length // TES-859: a field on several tabs counts on each
+  const noun = kind === 'groups' ? 'tab' : 'fieldset'
   const size = (name: string) => `${used(name)} ${used(name) === 1 ? 'field' : 'fields'}`
   const add = () => { if (text.trim()) { addSection(kind, text.trim()); setText('') } }
   return (
     <SettingsSection id={kind} testId={`type-${kind}`} title={title} hint={hint} state={list.length ? list.map((s) => s.title || s.name).join(' · ') : 'None'}>
       {readOnly ? (list.length
-        ? <Facts items={list.map((s) => [s.title || s.name, size(s.name)] as const)} />
+        ? <Facts items={list.map((s) => [s.title || s.name, `${size(s.name)}${s.visibility === 'private' ? ', private' : ''}`] as const)} />
         : <p className="text-sm text-muted-foreground">{kind === 'groups' ? 'This type has no tabs: the form shows every field on one page.' : 'This type has no fieldsets.'}</p>) : (
         <>
           {list.length > 0 && (
@@ -51,6 +53,14 @@ function Sections({ kind, title, hint, addLabel, placeholder, draft, readOnly, a
                 <li key={s.name} className="flex items-center gap-2">
                   <Input value={s.title} aria-label={`${title}: title of ${s.name}`} className="h-8" onChange={(e) => updateSection(kind, s.name, { title: e.target.value })} />
                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{size(s.name)}</span>
+                  {/* TES-858: a private tab or fieldset makes every field in it private. */}
+                  {draft.def.type === 'document' && (
+                    <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground" title={`Every field in this ${noun} is private. ${PRIVATE_HINT.field}.`}>
+                      <Switch size="sm" checked={s.visibility === 'private'} aria-label={`${s.title || s.name}: private ${noun}`} data-testid={`private-${noun}`}
+                        onCheckedChange={(v) => updateSection(kind, s.name, { visibility: v ? 'private' : undefined })} />
+                      <EyeOff className="size-3.5" aria-hidden />Private
+                    </label>
+                  )}
                   <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${s.title || s.name}`} onClick={() => removeSection(kind, s.name)}><Trash2 /></Button>
                 </li>
               ))}

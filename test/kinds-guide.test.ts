@@ -33,5 +33,6 @@ test('the options are the keys buildType writes for them, and the block opens th
   assert.match(guide, /\n {2}- One per site \(/)
   assert.match(guide, /Notion-style pages: editor: \{mode: "document"/)
   // Compact: the whole manual is read on every schema task.
-  assert.ok(guide.length < 7500, `the guide has ${guide.length} characters`)
+  // TES-858, TES-859: 7,700 since a field's group lists and private fields joined the field line.
+  assert.ok(guide.length < 7700, `the guide has ${guide.length} characters`)
 })

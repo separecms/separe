@@ -818,6 +818,28 @@ export interface PressRelease extends DocumentBase {
   contact?: string
 }
 
+/** Work for a client: the case study on the website, and the team's internal record (budget, client contact, notes), which only people and agents allowed to read private fields see. */
+export interface Project extends DocumentBase {
+  _type: "project"
+  title: string
+  slug: Slug
+  /** The client's name as the case study shows it. */
+  client?: string
+  year?: number
+  services?: Array<string>
+  summary?: string
+  /** Agreed budget without VAT. Private: only readers with content:private-fields get it (absent for websites and anonymous readers) */
+  budget?: number
+  /** Private: only readers with content:private-fields get it (absent for websites and anonymous readers) */
+  health?: "onTrack" | "atRisk" | "offTrack"
+  /** Private: only readers with content:private-fields get it (absent for websites and anonymous readers) */
+  contactName?: string
+  /** Private: only readers with content:private-fields get it (absent for websites and anonymous readers) */
+  contactEmail?: string
+  /** For the team: what to watch, what was promised. Never on the website. Private: only readers with content:private-fields get it (absent for websites and anonymous readers) */
+  internalNotes?: string
+}
+
 /** A heading, a short text and one button, in a coloured panel. */
 export interface KitCallToAction {
   _type?: "kitCallToAction"
@@ -850,7 +872,7 @@ export interface KitPricingTable {
   } & { _type: "kitPlan"; _key: string })>
 }
 
-export type AllDocuments = SiteSettings | Author | Topic | Country | Category | Post | Page | Contact | Consultation | MetrologyOrder | Newsletter | JobApplication | EventRegistration | QuoteRequest | FieldShowcase | Handbook | BacklogItem | Snippet | Guide | Policy | PressRelease
+export type AllDocuments = SiteSettings | Author | Topic | Country | Category | Post | Page | Contact | Consultation | MetrologyOrder | Newsletter | JobApplication | EventRegistration | QuoteRequest | FieldShowcase | Handbook | BacklogItem | Snippet | Guide | Policy | PressRelease | Project
 export type DocumentType = AllDocuments['_type']
 
 /** A public profile (the profiles module): what `->` on a user field and `client.profiles` return. */
@@ -2317,6 +2339,17 @@ export type PolicyLinksResult = Array<{
   slug: string
 }>
 
+/** lib/queries.ts:235 WORK */
+export type WorkResult = Array<{
+  _id: string
+  title: string
+  slug: string
+  client: string | null
+  year: number | null
+  services: Array<string> | null
+  summary: string | null
+}>
+
 declare module "separe" {
   interface SepareQueries {
     "*[_type == \"siteSettings\" && $site in _sites][0]{\n  \"siteName\": separe::locale(siteName, $lang),\n  \"tagline\": separe::locale(tagline, $lang),\n  logo, contactEmail,\n  \"social\": social[]{ _key, network, url }\n}": SettingsResult
@@ -2333,5 +2366,6 @@ declare module "separe" {
     "*[_type == \"fieldShowcase\" && slug.current == $slug && $site in _sites][0]{\n  _id, title, summary, accent, eventDate, startsAt, opensAt, price, body, format, features, website, email, hostCountry, audience,\n  \"seo\": seo{ title, description },\n  \"ctaLabel\": select(hasCta == true => ctaLabel),\n  \"why\": sections[_type == \"textBlock\"]{ _key, heading, text },\n  \"sponsors\": data.sponsors,\n  \"organiser\": author->{ _id, name, \"href\": separe::url(_id, $lang, $site) },\n  \"cta\": select(defined(cta) => { \"label\": cta.text, \"href\": separe::href(cta, $lang, $site) }),\n  \"related\": related[]->{ _id, \"title\": coalesce(separe::locale(title, $lang), title), \"href\": separe::url(_id, $lang, $site) },\n  \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n  \"cover\": cover{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions},\n  \"photos\": photos[]{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions},\n  \"brochure\": brochure.asset->{ _id, url, originalFilename, size },\n  clip, snippet, video, episode,\n  \"posts\": posts[]{ _key, url, provider, title, text, authorName, authorHandle, authorUrl, publishedAt, thumbnailUrl, postId },\n  venue, area, details, ticket,\n  // A speaker who is also an author of the site gets the author's portrait.\n  \"speakers\": speakers[]{ _key, name, role, \"avatar\": *[_type == \"author\" && name == ^.name][0].avatar },\n  \"quotes\": sections[_type == \"quoteBlock\"]{ _key, quote, by },\n  \"agenda\": agenda[]{ _key, time, topic },\n  \"faq\": faq[]{ _key, question, answer }\n}": EventResult
     "*[_type == \"policy\" && slug.current == $slug][0]{ _id, title, version, effectiveFrom, summary, body }": PolicyResult
     "*[_type == \"policy\" && defined(slug.current)] | order(title asc){ _id, title, \"slug\": slug.current }": PolicyLinksResult
+    "*[_type == \"project\" && defined(slug.current)] | order(year desc, title asc){ _id, title, \"slug\": slug.current, client, year, services, summary }": WorkResult
   }
 }

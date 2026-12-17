@@ -166,7 +166,8 @@ const receivedOf = (d: Record<string, unknown>) => String(sub(d).receivedAt ?? d
  * select fields); `facets` counts the values of each filter field under the other filters.
  */
 export function listSubmissions(app: App, ctx: Ctx, type: string, o: SubmissionFilter) {
-  const all = [...app.store.load(ctx.ds).values()].filter((d) => d._type === type && !d._id.startsWith('drafts.') && (!o.id || d._id === o.id))
+  // TES-858: private fields of a form type only for readers with content:private-fields (lists, search, filters, facets).
+  const all = [...app.store.load(ctx.ds).values()].filter((d) => d._type === type && !d._id.startsWith('drafts.') && (!o.id || d._id === o.id)).map((d) => app.content.redact(ctx, d))
   let list = narrow(app, ctx, type, all, o)
   const fields = o.fields ?? {}
   let facets: Record<string, { value: string; count: number }[]> | undefined

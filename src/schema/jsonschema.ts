@@ -3,6 +3,7 @@
 // get_schema { format: "json-schema" }. Sugar field types are expanded first (like typegen), so the schema
 // describes what is stored and returned by queries. It is descriptive: Separe's own validator stays the authority
 // (custom rules, uniqueness, reference targets and conditional fields are not expressed here).
+import { isPrivateField } from './groups.ts' // TES-858
 import type { FieldDef, MemberDef, SchemaDefinition, TypeDef } from './types.ts'
 import { GEOJSON_SCHEMA, GEOJSON_TYPES, geometryOf } from './fields/shared/geometry.ts' // TES-385
 import { expandSchema, getFieldType } from './fields/index.ts'
@@ -130,13 +131,15 @@ export function schemaJsonSchema(def: SchemaDefinition | { def: SchemaDefinition
 
   const localized = (inner: JS): JS => ({ type: 'object', description: 'One value per locale', properties: Object.fromEntries(opts.locales.map((l) => [l, inner])), additionalProperties: false })
 
-  const objectOf = (fields: FieldDef[] | undefined, extra: JS = {}, required: string[] = []): JS => {
+  const objectOf = (fields: FieldDef[] | undefined, extra: JS = {}, required: string[] = [], owner?: TypeDef): JS => {
     const props: JS = { ...extra }
     const req = [...required]
     for (const f of fields ?? []) {
       if (!objectNames.has(f.type) && getFieldType(f.type)?.noValue) continue
-      props[f.name] = fieldSchema(f)
-      if (isRequired(f) && !isCondition(f.hidden)) req.push(f.name)
+      // TES-858: a private field is marked and never required (readers without content:private-fields never get it).
+      const priv = !!owner && isPrivateField(owner, f)
+      props[f.name] = priv ? { ...fieldSchema(f), 'x-separe-private': true } : fieldSchema(f)
+      if (isRequired(f) && !isCondition(f.hidden) && !priv) req.push(f.name)
     }
     return { type: 'object', properties: props, ...(req.length ? { required: req } : {}) }
   }
@@ -269,7 +272,7 @@ export function schemaJsonSchema(def: SchemaDefinition | { def: SchemaDefinition
       }
       // TES-684: a locked type's documents are read-only (options.locked).
       const locked = (t.options as { locked?: unknown } | undefined)?.locked === true
-      return { ...objectOf(t.fields, sys, ['_id', '_type']), ...(t.title ? { title: t.title } : {}), ...(t.description ? { description: t.description } : {}), ...(locked ? { readOnly: true, 'x-separe-locked': true } : {}), ...(embargoField(t) ? { 'x-separe-embargo': embargoField(t)!.name } : {}) } // TES-559
+      return { ...objectOf(t.fields, sys, ['_id', '_type'], t), ...(t.title ? { title: t.title } : {}), ...(t.description ? { description: t.description } : {}), ...(locked ? { readOnly: true, 'x-separe-locked': true } : {}), ...(embargoField(t) ? { 'x-separe-embargo': embargoField(t)!.name } : {}) } // TES-559
     }
     return { ...objectOf(t.fields, { _type: { const: t.name } }), ...(t.title ? { title: t.title } : {}), ...(t.description ? { description: t.description } : {}) }
   }

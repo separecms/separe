@@ -17,6 +17,7 @@ import { eachRef, stableStringify, type Obj } from '../lib/json.ts'
 import { scopeReads, limitsTypes, limitsReads, isSystemType, namedTypes, typesKey, isWriteOnly, type Access } from '../auth/permissions.ts'
 import { publicView, canReadPrivate, canReadTypeIn, privacyOf, isPrivateDoc, isPrivateAsset, hasDocumentVisibility, ownVisibility, visibilityOf, withoutTemplates, type Privacy } from './visibility.ts' // WS-I; TES-455; TES-477
 import { isTemplate } from './templates.ts' // TES-482 (N1)
+import { privateFieldFreeView, readsPrivateFields, redactFor } from './private-fields.ts' // TES-858
 import { NOTE_TYPE, NOTE_TYPES, isNoteDoc, isNoteType } from '../notes/model.ts' // TES-586
 import { can } from '../auth/permissions.ts'
 import { privateRefs, revisionFiles } from '../notes/files.ts' // security review (notes-pages): files the notes' Trash and history hold
@@ -471,6 +472,14 @@ export class ContentViews {
     return readTracker() ? trackedView(v) : v
   }
   #viewFor(ctx: Ctx, perspective: Perspective, opts: { templates?: boolean } = {}): DatasetView {
+    const v = this.#documentView(ctx, perspective, opts)
+    // TES-858: readers of private content without content:private-fields read every document without its private
+    // fields (the public view already leaves them out). One view per view it maps, so readers share it and its indexes.
+    if (!canReadPrivate(ctx.access, ctx.ds.name) || readsPrivateFields(ctx.access, ctx.ds.name)) return v
+    return privateFieldFreeView(v, this.schemas.get(ctx.project.id))
+  }
+  /** The documents a principal may read (viewFor before private fields). */
+  #documentView(ctx: Ctx, perspective: Perspective, opts: { templates?: boolean } = {}): DatasetView {
     const v = this.#typeView(ctx, perspective, opts)
     // TES-556: restricted documents the caller is not invited to, and private files only they use, are not in the view.
     // One view per set of hidden documents (readers with the same set share it, its indexes and its query cache).
@@ -882,14 +891,25 @@ export class ContentViews {
     return value
   }
 
-  /** Raw documents by id. Pass a Ctx to apply the principal's read scope (hidden documents come back as null). */
+  /**
+   * Raw documents by id. Pass a Ctx to apply the principal's read scope (hidden documents come back as null) and, TES-858,
+   * its access to private fields (left out without content:private-fields).
+   */
   getDocuments(target: Dataset | Ctx, ids: string[]): (Doc | null)[] {
     const ctx = 'ds' in target ? target : null
     const raw = this.store.load(ctx ? ctx.ds : (target as Dataset))
+    const schema = ctx ? this.schemas.get(ctx.project.id) : undefined
     return ids.map((id) => {
       const d = raw.get(id) ?? null
-      return d && ctx && !this.canRead(ctx, d, isDraftId(id) ? 'raw' : 'published') ? null : d // C15: type scopes + WS-I private content
+      if (!d || !ctx) return d
+      if (!this.canRead(ctx, d, isDraftId(id) ? 'raw' : 'published')) return null // C15: type scopes + WS-I private content
+      return redactFor(ctx.access, ctx.ds.name, schema!, d) // TES-858: without private fields unless the caller reads them
     })
+  }
+
+  /** TES-858: a document (a revision, a release version, a Trash entry) as the caller may read it: without private fields unless it holds content:private-fields. */
+  redact<T extends object>(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, d: T): T {
+    return redactFor(ctx.access, ctx.ds.name, this.schemas.get(ctx.project.id), d)
   }
 
   /**

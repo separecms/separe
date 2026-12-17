@@ -320,7 +320,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
       // TES-450: the snapshot itself must be readable. An id used again by another type, or a revision from the time
       // the document was private, was returned to a reader whose scope only covers the document as it is now.
       if (!doc || !app.content.canRead(ctx, doc)) throw notFound('Revision')
-      return c.json({ document: doc })
+      return c.json({ document: app.content.redact(ctx, doc) }) // TES-858: private fields only for content:private-fields
     }
     const revisions = app.store.history(ctx.ds, c.req.param('id'), queryInt(c.req.query('limit'), { def: 50, max: 200 }))
     // WS-R (TES-014): ?group=1 also returns `groups`: consecutive edits by one author within the project's window

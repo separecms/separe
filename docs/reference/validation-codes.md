@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-17
 ---
 
 # Validation codes
@@ -408,6 +408,11 @@ The [rollups and formulas](schema/field-types.md#rollup) check reports these cod
 - **`computed_in_scope`**: a computed field is named inside a filter or projection, after `->` or through `^`, where it is not computed.
 - **`computed_too_large`**: the compiled expression would be longer than 4,000 characters. A formula holds what it reads (formulas, rollups, inverse relations), each once.
 - **`computed_field_invalid`**: any other problem: not a top-level field of a document type, `localized`, `validation` or `initialValue`, an unknown option, a bad `returns`.
+
+The [private fields](schema/fields.md#private-fields) check reports these codes:
+
+- **`private_field_place`**: `visibility` where it cannot apply: a field of an object type, a nested field, a slug, a computed field, or a group or fieldset of an object type.
+- **`private_field_group`**: a field marked `visibility: "public"` in a private group or fieldset. A field cannot be more public than its group.
 
 ```json
 { "path": "types[3].fields[14].options.calc", "code": "rollup_calc_mismatch",

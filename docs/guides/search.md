@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 
 # Search
@@ -269,6 +269,7 @@ Every caller's `q` has at most 200 characters.
 What is indexed:
 
 - Private types and private documents are indexed, so the people who may read them find them.
+- [Private fields](access-control/private-content.md#private-fields) are not indexed. A search finds a document by its public fields only, so its hits never tell anyone what a private field holds.
 - [Templates](notion-style-pages/templates.md#templates) are not indexed. Nobody finds them by search.
 - A deleted document's words leave the index. After a delete for good (from the Trash, an erasure), SQLite's text index is merged in the background, so no deleted word stays in its pages.
 
