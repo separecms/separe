@@ -8,19 +8,20 @@
 import { lockedNow, typeLocksKey, type TypeLockView } from '@/lib/type-locks' // TES-684
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, ArrowRight, Loader2, Puzzle, Settings2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpRight, Loader2, Puzzle, Settings2 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
 import { ApiError } from '@/lib/api'
 import { usePluginCatalog, usePluginReadme, type CatalogEntry } from '@/lib/plugins'
+import { siteCatalogUrl } from '@/lib/site-links' // TES-753
 import { invalidatePluginSettings } from '@/lib/plugin-settings'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { EmptyState, SectionCard } from '@/components/app/common'
-import { DetailBlock, DetailLinks, LearnMore, ModulesPluginsLayout, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleDependants, pluginOffSummary, type CatalogRow } from '@/components/modules/ModulesPlugins'
+import { DetailBlock, DetailLinks, LearnMore, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleDependants, pluginOffSummary, type CatalogRow } from '@/components/modules/ModulesPlugins'
 import { useInstanceModules } from '@/lib/modules'
 import { qk } from '@/lib/queries'
 import { confirmDialog } from '@/components/app/confirm'
@@ -98,7 +99,7 @@ export function PluginsSettings({ name }: { name?: string }) {
             intro: 'While a module is off, its screens, settings and agent tools are hidden in this project. Its data stays.',
             empty: <EmptyState icon={Puzzle} title="No optional modules" variant="card">This server has no modules a project can switch.</EmptyState> }}
           plugins={{
-            rows: ctx.status === 'success' ? plugins.map((s) => pluginRow(s, p, ctx.errors[s.name], llmOf(s.name))) : undefined,
+            rows: ctx.status === 'success' ? plugins.map((s) => pluginRow(s, p, ctx.errors[s.name], llmOf(s.name), !!catalog.data?.plugins.find((x) => x.name === s.name)?.firstParty)) : undefined,
             loading: ctx.status === 'pending', error: ctx.status === 'error' ? ctx.error : undefined, onRetry: () => qc.invalidateQueries({ queryKey: pluginsKey(p.pid) }),
             categories: PLUGIN_GROUPS, testId: 'project-plugins-list',
             intro: 'Installed for the server by an instance admin. Turn one on to use it in this project; Configure opens its settings for this project.',
@@ -151,7 +152,7 @@ function PluginSwitch({ plugin }: { plugin: ServerPlugin }) {
 }
 
 /** A plugin as a row of the Plugins tab (components/modules/ModulesPlugins.tsx). */
-function pluginRow(plugin: ServerPlugin, p: ReturnType<typeof useProject>, studioError?: string, llm?: string | null): CatalogRow {
+function pluginRow(plugin: ServerPlugin, p: ReturnType<typeof useProject>, studioError?: string, llm?: string | null, firstParty?: boolean): CatalogRow {
   const instanceOff = plugin.instanceEnabled === false
   const failures = p.can('admin') ? plugin.health?.errors.length ?? 0 : 0
   const on = isOn(plugin)
@@ -175,6 +176,7 @@ function pluginRow(plugin: ServerPlugin, p: ReturnType<typeof useProject>, studi
       <DetailLinks>
         <Button asChild variant="ghost" size="sm"><Link to={detailsTo} aria-label={`${plugin.title} details`}>Plugin page<ArrowRight /></Link></Button>
         <LearnMore docs={plugin.docs} title={plugin.title} />
+        {firstParty && <SitePage kind="plugin" name={plugin.name} title={plugin.title} />}
       </DetailLinks>
     </>,
     data: { plugin: plugin.name },
@@ -209,7 +211,8 @@ function PluginPage({ plugin, studioError }: { plugin: ServerPlugin; studioError
           <div className="min-w-0 flex-1 space-y-1.5">
             <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xl font-semibold tracking-tight">{plugin.title}<span className="font-mono text-sm font-normal text-muted-foreground">{plugin.version}</span></h1>
             {plugin.description && <p className="max-w-3xl text-sm text-muted-foreground">{plugin.description}</p>}
-            {entry && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"><AuthorLine p={entry} />{entry.category && <span>{categoryLabel(entry.category)}</span>}{entry.license && <span>{entry.license} licence</span>}</div>}
+            {entry && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"><AuthorLine p={entry} />{entry.category && <span>{categoryLabel(entry.category)}</span>}{entry.license && <span>{entry.license} licence</span>}
+              {entry.firstParty && <a href={siteCatalogUrl('plugin', plugin.name)} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 underline-offset-2 hover:text-foreground hover:underline" data-testid="plugin-site-page">On separe.dev<ArrowUpRight className="size-3" aria-hidden /><span className="sr-only"> (opens in a new tab)</span></a>}{/* TES-753 */}</div>}
             {/* 0.33: the plugin's own Studio pages (GEO: "AI visibility", where llms.txt is edited with a preview). */}
             {(tools.length > 0 || (on && pages.length > 0)) && plugin.enabled && !instanceOff && (
               <div className="flex flex-wrap gap-2 pt-1" data-testid="plugin-tools">
