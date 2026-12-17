@@ -22,6 +22,7 @@ import { SearchInput } from '@/components/app/filter-bar'
 import { moduleIcon, type ModuleRow } from '@/lib/modules'
 import { CATEGORY_LABEL } from '@/components/plugins/PluginOverview'
 import { cn } from '@/lib/utils'
+import { siteCatalogUrl } from '@/lib/site-links' // TES-753
 
 export type CatalogTab = 'modules' | 'plugins'
 /** Plugin categories (the manifest's `category`) in the catalog's order; a plugin without one is listed under Other. */
@@ -262,6 +263,15 @@ export function LearnMore({ docs, title }: { docs?: string | null; title: string
   )
 }
 
+/** TES-753: the page of a module or a first-party plugin on separe.dev (what it does, screenshots), in a new tab. */
+export function SitePage({ kind, name, title }: { kind: 'module' | 'plugin'; name: string; title: string }) {
+  return (
+    <Button asChild variant="ghost" size="sm">
+      <a href={siteCatalogUrl(kind, name)} target="_blank" rel="noopener" aria-label={`${title} on separe.dev (opens in a new tab)`} data-testid="row-site-page">On separe.dev<ArrowUpRight /></a>
+    </Button>
+  )
+}
+
 // ------------------------------------------------------------------------------------------------ modules
 
 /** The level a switch decides for, as the confirmation says it. */
@@ -303,6 +313,7 @@ export function moduleCatalogRow(m: ModuleRow, o: ModuleRowOptions): CatalogRow 
       {o.note && <DetailBlock label="Who decides" testId="module-note">{o.note}</DetailBlock>}
       <DetailLinks>
         <LearnMore docs={m.docs} title={m.title} />
+        <SitePage kind="module" name={m.name} title={m.title} />
       </DetailLinks>
     </>,
     data: { module: m.name },

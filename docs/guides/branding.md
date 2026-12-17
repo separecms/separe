@@ -38,7 +38,8 @@ What the brand does not change:
 The **mark** shows:
 
 - in the organization switcher and its list, and on **All organizations**;
-- in the projects menu and in the project rows of the organization's home;
+- in a project's top bar, on the project switcher and in its list;
+- in the **Projects** menu of the organization pages and in the project rows of the organization's home;
 - at the top of the project sidebar, with the display name;
 - as the browser tab's icon while a project is open.
 

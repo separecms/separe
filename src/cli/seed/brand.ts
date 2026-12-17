@@ -4,7 +4,7 @@
 // Demo site has its own mark and a logo for light and for dark backgrounds, and takes its display name from the
 // organization ("Demo"), so both the own images and the fallback show.
 import type { App } from '../../server/context.ts'
-import type { Access } from '../../auth/permissions.ts'
+import type { Access, Principal } from '../../auth/permissions.ts'
 import type { Project } from '../../store/types.ts'
 import { setBrandImage, setBrandName, storedBrand, type BrandSlot, type BrandTarget } from '../../branding/brand.ts'
 
@@ -43,24 +43,40 @@ export const DEMO_BRAND = {
   },
 } as const
 
-/** Sets what the target does not have yet (a second seed or a refresh keeps what someone changed). */
-async function fill(app: App, target: BrandTarget, images: Partial<Record<BrandSlot, Uint8Array>>, actor: Access) {
+/** What the demo brand sets (or would set): the image slots of the Demo site and of its organization, and the organization's name. */
+export interface DemoBrandResult { project: BrandSlot[]; organization: BrandSlot[]; name: boolean }
+
+/** Sets what the target does not have yet (a second seed or a refresh keeps what someone changed); the slots it set. */
+async function fill(app: App, target: BrandTarget, images: Partial<Record<BrandSlot, Uint8Array>>, actor: Principal | Access, dryRun: boolean) {
   let t = target
+  const set: BrandSlot[] = []
   for (const [slot, bytes] of Object.entries(images) as [BrandSlot, Uint8Array][]) {
     const stored = storedBrand(t.scope === 'project' ? t.project.settings.brand : t.organization.settings.brand)
     if (stored[slot]) continue
+    set.push(slot)
+    if (dryRun) continue
     await setBrandImage(app, t, slot, bytes, { actor, source: 'seed' })
     t = t.scope === 'project' ? { scope: 'project', project: app.project(t.project.id) } : { scope: 'organization', organization: app.identity.orgs.get(t.organization.id)! }
   }
-  return t
+  return { target: t, set }
 }
 
-/** The Demo site's brand, and its organization's when `organization` is set (not for a demo next to real projects). */
-export async function seedDemoBrand(app: App, project: Project, actor: Access, o: { organization: boolean }) {
-  await fill(app, { scope: 'project', project: app.project(project.id) }, { logo: DEMO_BRAND.site.logo, logoDark: DEMO_BRAND.site.logoDark, mark: DEMO_BRAND.site.mark }, actor)
+/**
+ * The Demo site's brand, and its organization's when `organization` is set (not for a demo next to real projects). Used
+ * by the seed and by `demo --organization … --refresh` (TES-830): only what is missing is set; `dryRun` only reports it.
+ */
+export async function seedDemoBrand(app: App, project: Project, actor: Principal | Access, o: { organization: boolean; dryRun?: boolean }): Promise<DemoBrandResult> {
+  const dryRun = !!o.dryRun
+  const site = await fill(app, { scope: 'project', project: app.project(project.id) }, { logo: DEMO_BRAND.site.logo, logoDark: DEMO_BRAND.site.logoDark, mark: DEMO_BRAND.site.mark }, actor, dryRun)
+  const out: DemoBrandResult = { project: site.set, organization: [], name: false }
   const orgId = app.project(project.id).organizationId
   const org = o.organization && orgId ? app.identity.orgs.get(orgId) : undefined
-  if (!org) return
-  const t = await fill(app, { scope: 'organization', organization: org }, { logo: DEMO_BRAND.organization.logo, mark: DEMO_BRAND.organization.mark }, actor)
-  if (t.scope === 'organization' && !storedBrand(t.organization.settings.brand).name) setBrandName(app, t, DEMO_BRAND.organization.name)
+  if (!org) return out
+  const { target: t, set } = await fill(app, { scope: 'organization', organization: org }, { logo: DEMO_BRAND.organization.logo, mark: DEMO_BRAND.organization.mark }, actor, dryRun)
+  out.organization = set
+  if (t.scope === 'organization' && !storedBrand(t.organization.settings.brand).name) {
+    out.name = true
+    if (!dryRun) setBrandName(app, t, DEMO_BRAND.organization.name)
+  }
+  return out
 }

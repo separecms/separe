@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Plugin API: Studio plugins
@@ -812,7 +812,15 @@ h(SortableTree, {
 })
 ```
 
-`state.moves` holds the moves a row may make (`undefined` when not possible), for a row menu with **Indent** and **Outdent**. The types are `SortableTreeMove` and `SortableTreeRowState` in `separe/studio`.
+`state.moves` holds the moves a row may make (`undefined` when not possible), for a row menu with **Indent** and **Outdent**. The types are `SortableTreeMove`, `SortableTreeRowState` and `SortableTreeHandle` in `separe/studio`.
+
+The Studio's taxonomy manager and page tree are the same component. The props they use are there for a plugin too:
+
+- **`variant`**: `card` (bordered rows, the default), `list` (a pane's list) or `compact` (a sidebar; the row places the drag handle, `state.grip`, itself).
+- **`selectedId`** and **`onRowClick`**: the open item (`aria-selected`, the first tab stop) and a click on a row outside its buttons and links.
+- **`collapsed`** and **`onCollapsedChange`**: keep the closed rows yourself, to store them or to load a level when it opens (`hasChildren` tells the tree that an item has children not loaded yet).
+- **`renderAfter`**: content after an item's rows, or after the last row for `null`, such as an inline "new item" field.
+- **`ref`**: `focus()` the first row, or `focus(id)` a row, from a search field.
 
 ### Styling
 
