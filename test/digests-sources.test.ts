@@ -187,25 +187,30 @@ test('time zones: a person\'s own zone moves their copy to the hour in their zon
   const d = await ok(call('PATCH', `${V}/digests/${weeklyId}`, { body: { schedule: { preset: 'daily', hour: 8, timeZone: 'Europe/Bratislava' } } }))
   assert.equal(d.digest.schedule.recipientZones, true)
   const next = Date.parse(d.digest.nextRunAt)
-  // 08:00 in Tokyo comes before 08:00 in Bratislava.
-  assert.equal(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', hourCycle: 'h23' }).format(new Date(next)), '08')
+  // The next run is whichever comes first, 08:00 in Tokyo or 08:00 in Bratislava: which one depends on the time of day
+  // the test runs at, so the test follows the order instead of assuming it. One of them is always within 16 hours.
+  const hourIn = (tz: string, t: number) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(new Date(t))
+  const tokyoFirst = hourIn('Asia/Tokyo', next) === '08'
+  assert.ok(tokyoFirst || hourIn('Europe/Bratislava', next) === '08', d.digest.nextRunAt)
+  assert.ok(next - Date.now() <= 16 * 3600e3 + 60e3, `the earlier of the two hours: ${d.digest.nextRunAt}`)
   const asViewer = await ok(call('POST', `${V}/digests/${weeklyId}/preview`, { body: { as: viewer.user.id } }))
   assert.equal(asViewer.period.timeZone, 'Asia/Tokyo')
   assert.match(asViewer.period.text, /\(Asia\/Tokyo\)$/)
   const asEditor = await ok(call('POST', `${V}/digests/${weeklyId}/preview`, { body: { as: editor.user.id } }))
   assert.equal(asEditor.period.timeZone, 'Europe/Bratislava')
   // The Tokyo run mails the viewer only; the Bratislava run the editor.
+  const [first, second, secondZone] = tokyoFirst ? ['viewer@src.test', 'editor@src.test', 'Europe/Bratislava'] : ['editor@src.test', 'viewer@src.test', 'Asia/Tokyo']
   await ok(call('POST', `${P}/data/mutate/production`, { body: { mutations: [{ patch: { id: 'p1', set: { title: 'Spring launch, v2' } } }] } }))
   mail.sent.length = 0
   stmt(app.admin.db, 'UPDATE digests SET next_run_at = ? WHERE id = ?').run(new Date(next).toISOString(), weeklyId)
   assert.equal(await digests(app).tick(next + 60_000), 1)
-  assert.equal(sentTo('viewer@src.test').length, 1)
-  assert.equal(sentTo('editor@src.test').length, 0)
+  assert.equal(sentTo(first).length, 1)
+  assert.equal(sentTo(second).length, 0)
   const after = Date.parse(digests(app).store.get(weeklyId)!.nextRunAt!)
-  assert.equal(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Bratislava', hour: '2-digit', hourCycle: 'h23' }).format(new Date(after)), '08')
+  assert.equal(hourIn(secondZone, after), '08')
   assert.equal(await digests(app).tick(after + 60_000), 1)
-  assert.equal(sentTo('editor@src.test').length, 1)
-  assert.equal(sentTo('viewer@src.test').length, 1, 'the viewer is not mailed again at the Bratislava hour')
+  assert.equal(sentTo(second).length, 1)
+  assert.equal(sentTo(first).length, 1, `${first} is not mailed again at the hour in ${secondZone}`)
   // recipientZones: false sends everyone at the digest's hour.
   const off = await ok(call('PATCH', `${V}/digests/${weeklyId}`, { body: { schedule: { recipientZones: false } } }))
   assert.equal(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Bratislava', hour: '2-digit', hourCycle: 'h23' }).format(new Date(off.digest.nextRunAt)), '08')
