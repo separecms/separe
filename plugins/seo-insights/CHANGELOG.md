@@ -6,6 +6,11 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [2.18.0] - 2026-12-18
+
+### Added
+- **Search insights in digests.** The `search` widget is a digest section: clicks and impressions of the digest's period against the period before, and the top queries. A period Search Console has no days of yet (it reports two or three days late) shows the last 28 days. Empty while Search Console is not connected or not refreshed ([Digests: sections from plugins](../../docs/guides/digests.md#sections-from-plugins)).
+
 ## [2.17.0] - 2026-12-17
 
 ### Changed

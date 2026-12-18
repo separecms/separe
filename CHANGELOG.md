@@ -4,6 +4,41 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.205.0] - 2026-12-18
+
+### Breaking
+- Automations without code. Every trigger and step opens in a large dialog with its own form: people and roles, documents, fields, schedules, values as chips in text (`{{ $trigger.document.title }}`) and conditions as rules; expressions and step ids sit under **More options**. Existing automations should be recreated.
+- A token with its own permission list, or a custom role, starts an AI agent with a built-in role (editor, contributor and up) only when it also holds the new `content:private-fields`, because the agent reads private fields (`403 ai_agent_exceeds_starter`). Add the permission to such tokens and roles.
+
+### Added
+- New steps: **Notify people in the Studio**, **Post to a channel**, **Add a comment** and **Find documents**; emails go to roles, people and addresses; New automation picks what starts it from cards in words.
+- The Demo site has three new recipes (*Flag big quote requests*, *Thank newsletter signups*, *Posts without a meta description*), and its other automations use values and rules.
+- Digests can open with an AI summary (off by default): 2 to 4 sentences per copy, one model call per distinct copy, within the project's AI budget, with a plain line instead when it cannot be written.
+- A project digest can also go to notification channels and Google Chat spaces, rendered as a role you choose without private types or form submissions; only the Studio sets them.
+- Digests: more sections (AI runs, agent goals, AI spend, automation runs, comments waiting for you, email delivery, plugin sections such as Search insights), server digests for instance admins in Server admin › Digests, and the hour in each recipient's own time zone.
+- Pause every digest of a project, an organization or the server at once, in the Studio and over HTTP (agents with `call_api`).
+- `separe digest list | preview | send` in the client CLI.
+- A field can show on several tabs, as in Sanity: `group: ["content", "seo"]`, with one value on each.
+- Private fields: one document type can hold public and private data. Mark a field, a tab or a fieldset `visibility: "private"`; only people and tokens with the new permission `content:private-fields` read and write it, and websites, viewers and anonymous readers never get it, on any path.
+
+### Changed
+- The taxonomy manager and the page tree share the menus' tree: the same drag, Alt+↑↓, Alt+←→ and Enter, and every move shows at once.
+- The topbar's project switcher shows each project's mark; `demo --refresh` sets the demo brand where it is missing.
+- Modules and first-party plugins link to their page on separe.dev; the Next.js example's header menus open on click and close on Escape.
+- Removing a chat connection that notification channels still send through is refused (`409 chat_connection_in_use`); the Studio lists those channels with links. Decisions made from chat are recorded in Activity with the channel **Chat**.
+
+### Fixed
+- Tokens with an earlier editor role's permission list are the editor role again: they share previews and start AI agents of the editor role. The preview page shows a byline's role and a listed value by their titles.
+- Stored agent policies, AI agents and agent templates no longer name the MCP tools removed in 0.204; **Ask before admin changes** holds the project's admin changes, organizations and the server.
+- Updater: after a rollback, the next update to the same release runs its doctor check and could roll back again (Docker 29 dropped the image the updater's helpers started from).
+- Updater: a job carried on after the updater restarted no longer repeats the installer's log; `sudo separe-server updater status` reads the updater from the server.
+
+### Plugins
+- **Menus** (`menus`) 1.0.0 → 1.1.0 ([changelog](https://github.com/separecms/separe/blob/v0.205.0/plugins/menus/CHANGELOG.md))
+- **SEO insights** (`seo-insights`) 2.17.0 → 2.18.0 ([changelog](https://github.com/separecms/separe/blob/v0.205.0/plugins/seo-insights/CHANGELOG.md))
+
+[Detailed notes for 0.205.0](docs/releases/0.205.0.md)
+
 ## [0.204.0] - 2026-12-17
 
 ### Breaking

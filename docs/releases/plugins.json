@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "plugins",
-  "version": "0.204.0",
-  "date": "2026-12-17",
+  "version": "0.205.0",
+  "date": "2026-12-18",
   "plugins": [
     {
       "name": "ai-assets",
@@ -755,7 +755,7 @@
       "name": "menus",
       "title": "Menus",
       "description": "Navigation menus: menu documents with nested items (a page, a URL, an email, a phone number or a file), named locations the website declares (header, footer, …) with a menu per site, a tree editor with drag between levels and keyboard moves, notices for items whose page is gone, and a helper that returns a location's menu with resolved URLs.",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxyZWN0IHg9IjMiIHk9IjMiIHdpZHRoPSIxOCIgaGVpZ2h0PSI1IiByeD0iMS41Ii8+CiAgPHBhdGggZD0iTTcgMTJoMTAiLz4KICA8cGF0aCBkPSJNMTAgMTZoNyIvPgogIDxwYXRoIGQ9Ik0xMCAyMGg3Ii8+CiAgPHBhdGggZD0iTTcgMTJ2OGgxIi8+Cjwvc3ZnPg==",
       "category": "content",
@@ -892,6 +892,11 @@
       "source": "plugins/menus",
       "readme": true,
       "changelog": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-18",
+          "markdown": "### Changed\n- **The menu editor's tree is the Studio's shared tree.** The taxonomy manager and the page tree now use the same `SortableTree`, so dragging, Alt+↑↓, Alt+←→ and Enter work alike in all three. The menu editor itself is unchanged; `CORE-NEEDS.md` says the follow-up is done."
+        },
         {
           "version": "1.0.0",
           "date": "2026-12-17",
@@ -1623,7 +1628,7 @@
       "name": "seo-insights",
       "title": "SEO insights",
       "description": "Search performance from Google Search Console next to every document: clicks, impressions, CTR, position, top queries and trends, with opportunities and next steps. Prominent words and internal link suggestions, also without Google.",
-      "version": "2.17.0",
+      "version": "2.18.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik0zIDE3YTkgOSAwIDAgMSAxOCAwIi8+CiAgPHBhdGggZD0ibTEyIDE3IDQtNSIvPgogIDxwYXRoIGQ9Ik0xMiA4djEuNSIvPgogIDxwYXRoIGQ9Ik02IDExbDEgMSIvPgogIDxwYXRoIGQ9Ik0xOCAxMWwtMSAxIi8+CiAgPHBhdGggZD0iTTMgMjFoMTgiLz4KPC9zdmc+",
       "category": "seo",
@@ -1828,6 +1833,11 @@
       "source": "plugins/seo-insights",
       "readme": true,
       "changelog": [
+        {
+          "version": "2.18.0",
+          "date": "2026-12-18",
+          "markdown": "### Added\n- **Search insights in digests.** The `search` widget is a digest section: clicks and impressions of the digest's period against the period before, and the top queries. A period Search Console has no days of yet (it reports two or three days late) shows the last 28 days. Empty while Search Console is not connected or not refreshed ([Digests: sections from plugins](../../docs/guides/digests.md#sections-from-plugins))."
+        },
         {
           "version": "2.17.0",
           "date": "2026-12-17",

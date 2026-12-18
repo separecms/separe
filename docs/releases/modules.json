@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "modules",
-  "version": "0.204.0",
-  "date": "2026-12-17",
+  "version": "0.205.0",
+  "date": "2026-12-18",
   "categories": [
     {
       "id": "ai",
@@ -112,7 +112,27 @@
         "path": "docs/guides/automations.md",
         "url": "https://separe.dev/docs/guides/automations"
       },
-      "changelog": []
+      "changelog": [
+        {
+          "version": "0.205.0",
+          "date": "2026-12-18",
+          "notes": "docs/releases/0.205.0.md",
+          "entries": [
+            {
+              "kind": "Breaking",
+              "text": "Automations without code. Every trigger and step opens in a large dialog with its own form: people and roles, documents, fields, schedules, values as chips in text (`{{ $trigger.document.title }}`) and conditions as rules; expressions and step ids sit under **More options**. Existing automations should be recreated."
+            },
+            {
+              "kind": "Added",
+              "text": "New steps: **Notify people in the Studio**, **Post to a channel**, **Add a comment** and **Find documents**; emails go to roles, people and addresses; New automation picks what starts it from cards in words."
+            },
+            {
+              "kind": "Added",
+              "text": "The Demo site has three new recipes (*Flag big quote requests*, *Thank newsletter signups*, *Posts without a meta description*), and its other automations use values and rules."
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "notifications",
@@ -136,8 +156,8 @@
     {
       "name": "digests",
       "title": "Digests",
-      "summary": "Scheduled email digests of a project or organization for chosen people",
-      "description": "Digests an administrator defines for a project or an organization: a name, sections (the dashboard widgets that can tell what happened in a period: tasks, recent edits, submissions, activity, project health, API traffic, agent runs, saved views, a note), the recipients (people and roles the administrator names, or members who subscribe) and a schedule (daily, weekly, monthly or a cron expression, at most four runs a day, quiet weekdays). At each run every recipient gets a digest rendered with their own access: a section they may not see is left out, and nobody gets an empty digest. Every recipient can unsubscribe with one click, and an administrator cannot subscribe them again. Preview, a test to yourself, a dry run of a send and the history of every run are in the Studio and the digest tools for agents.",
+      "summary": "Scheduled email digests of a project, organization or server for chosen people",
+      "description": "Digests an administrator defines for a project or an organization, and instance admins for the server: a name, sections (the dashboard widgets that can tell what happened in a period: tasks, recent edits, submissions, activity, project health, API traffic, AI runs, agent goals, AI spend, automation runs, comments waiting for you, email delivery, saved views, plugin sections, a note; for the server its health, backups, disk and updates), the recipients (people and roles the administrator names, or members who subscribe) and a schedule (daily, weekly, monthly or a cron expression, at most four runs a day, quiet weekdays, at the hour in each recipient's own time zone). At each run every recipient gets a digest rendered with their own access: a section they may not see is left out, and nobody gets an empty digest. Every recipient can unsubscribe with one click, and an administrator cannot subscribe them again. Every digest of a place can be paused at once. Preview, a test to yourself, a dry run of a send and the history of every run are in the Studio, the digest tools for agents and separe digest.",
       "whenOff": "A person's own daily digest (Account › Notifications) keeps working: it is not part of this module. No defined digest is sent, the Digests pages and tools are hidden, and the routes answer 404 module_disabled. Definitions, subscriptions and the history are kept; runs that came due meanwhile are skipped.",
       "offSummary": "No defined digest is sent and its pages and tools are hidden; definitions and history are kept. A person's own daily digest keeps working.",
       "category": "collaboration",
@@ -151,6 +171,33 @@
         "url": "https://separe.dev/docs/guides/digests"
       },
       "changelog": [
+        {
+          "version": "0.205.0",
+          "date": "2026-12-18",
+          "notes": "docs/releases/0.205.0.md",
+          "entries": [
+            {
+              "kind": "Added",
+              "text": "Digests can open with an AI summary (off by default): 2 to 4 sentences per copy, one model call per distinct copy, within the project's AI budget, with a plain line instead when it cannot be written."
+            },
+            {
+              "kind": "Added",
+              "text": "A project digest can also go to notification channels and Google Chat spaces, rendered as a role you choose without private types or form submissions; only the Studio sets them."
+            },
+            {
+              "kind": "Added",
+              "text": "Digests: more sections (AI runs, agent goals, AI spend, automation runs, comments waiting for you, email delivery, plugin sections such as Search insights), server digests for instance admins in Server admin › Digests, and the hour in each recipient's own time zone."
+            },
+            {
+              "kind": "Added",
+              "text": "Pause every digest of a project, an organization or the server at once, in the Studio and over HTTP (agents with `call_api`)."
+            },
+            {
+              "kind": "Added",
+              "text": "`separe digest list | preview | send` in the client CLI."
+            }
+          ]
+        },
         {
           "version": "0.204.0",
           "date": "2026-12-17",
@@ -499,6 +546,17 @@
         "url": "https://separe.dev/docs/guides/chat-channels"
       },
       "changelog": [
+        {
+          "version": "0.205.0",
+          "date": "2026-12-18",
+          "notes": "docs/releases/0.205.0.md",
+          "entries": [
+            {
+              "kind": "Changed",
+              "text": "Removing a chat connection that notification channels still send through is refused (`409 chat_connection_in_use`); the Studio lists those channels with links. Decisions made from chat are recorded in Activity with the channel **Chat**."
+            }
+          ]
+        },
         {
           "version": "0.204.0",
           "date": "2026-12-17",

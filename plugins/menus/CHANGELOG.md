@@ -4,6 +4,11 @@ All notable changes to the `menus` plugin. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-18
+
+### Changed
+- **The menu editor's tree is the Studio's shared tree.** The taxonomy manager and the page tree now use the same `SortableTree`, so dragging, Alt+↑↓, Alt+←→ and Enter work alike in all three. The menu editor itself is unchanged; `CORE-NEEDS.md` says the follow-up is done.
+
 ## [1.0.0] - 2026-12-17
 
 ### Added
