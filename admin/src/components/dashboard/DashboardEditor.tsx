@@ -17,7 +17,7 @@
 // organization administrator saves the dashboard as a template of the organization (More › Save as template).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCenter, pointerWithin, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/core'
+import { DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCenter, pointerWithin, rectIntersection, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/core'
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { GripVertical, Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -63,8 +63,12 @@ export default function DashboardEditor({ onDone, tab, toolbarTop = 'top-3', ...
 }
 
 const MEASURE_ALWAYS = { droppable: { strategy: MeasuringStrategy.Always } }
-/** The pointer's section or tile first; the keyboard (no pointer) and the gaps between tiles go by the nearest centre. */
-const collision: CollisionDetection = (args) => { const hit = pointerWithin(args); return hit.length ? hit : closestCenter(args) }
+/** The pointer's section or tile; the keyboard (no pointer) moves the tile onto its neighbour, so the one it overlaps
+ *  most; the gaps between tiles go by the nearest centre. */
+const collision: CollisionDetection = (args) => {
+  const hit = args.pointerCoordinates ? pointerWithin(args) : rectIntersection(args)
+  return hit.length ? hit : closestCenter(args)
+}
 /** Typing in one field is one undo step. */
 const MERGE_MS = 1200
 
