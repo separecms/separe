@@ -9,6 +9,7 @@ import { pluginOf, type PluginStepMeta, type StepTypeMeta } from '@/lib/automati
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { cn } from '@/lib/utils'
 import { GROUPS, STEP_CATEGORIES, stepIcon } from './meta'
+import { stepSummary } from './form-hints'
 
 export function StepPalette({ open, onOpenChange, stepTypes, onPick, context }: {
   open: boolean; onOpenChange: (o: boolean) => void; stepTypes: StepTypeMeta[]; onPick: (type: string) => void; context?: string
@@ -42,11 +43,11 @@ export function StepPalette({ open, onOpenChange, stepTypes, onPick, context }: 
                 const Icon = stepIcon(t.type, t.group)
                 const tg = GROUPS.find((x) => x.id === t.group) ?? g
                 return (
-                  <CommandItem key={t.type} value={`${t.title} ${heading} ${t.summary ?? ''} ${t.type}`} onSelect={() => { onOpenChange(false); onPick(t.type) }} className="items-start gap-3 py-2" data-step-type={t.type}>
+                  <CommandItem key={t.type} value={`${t.title} ${heading} ${stepSummary(t) ?? ''} ${t.type}`} onSelect={() => { onOpenChange(false); onPick(t.type) }} className="items-start gap-3 py-2" data-step-type={t.type}>
                     <span className={cn('mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md', tg.cls)}><Icon className="size-4" /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">{t.title}</span>
-                      <span className="line-clamp-2 text-xs text-muted-foreground">{t.summary ?? t.description}</span>
+                      <span className="line-clamp-2 text-xs text-muted-foreground">{stepSummary(t) ?? t.description}</span>
                     </span>
                     {t.sideEffect !== 'none' && (
                       <span className={cn('mt-1 shrink-0', t.sideEffect === 'external' ? 'text-rose-600 dark:text-rose-400' : 'text-sky-600 dark:text-sky-400')} title={t.sideEffect === 'external' ? 'Reaches people or other services' : 'Changes content'}>

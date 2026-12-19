@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # What the demo shows
@@ -274,7 +274,7 @@ Both websites have German under `/de`. What is not translated yet shows in Engli
 
 - **Flag big quote requests:** a quote request with a budget of €15,000 or more notifies the owners and admins in the Studio, with the company as a value in the title, and posts to the project's notification channel. Its **Runs** tab has a test on *Northwind Studio*: the *Big budget?* rule took `then`, and the notification reads *Big quote request from Northwind Studio* ([Build one in the Studio](../../guides/automations.md#build-one-in-the-studio)).
 - **Thank newsletter signups:** emails each new subscriber at the address they gave, waits three days, then sends the most read posts.
-- **Posts without a meta description** (off): every Monday it finds the posts with an empty description, comments on each and tells the editors. Its test run found them ([Values in text and rules](../../guides/automations/flows.md#values-in-text-and-rules)).
+- **Posts without a meta description** (off): every Monday it finds the posts with an empty description, comments on each and tells the editors. Its test run found them ([Values in text and rules](../../guides/automations/flows.md#values-in-text-and-rules)). Open the run and the step *Find posts without a description*: its output lists the posts as links with their titles, and **JSON** shows the raw value. Its trigger has no *Only start when…*: a schedule has no event to test.
 - **Email the editors when a post is published:** the editors' role as recipients and the post's title in the subject. Publish a post, then open **Email log** in the sidebar. On a local server the email lands there, in the dev inbox.
 - **Ask an editor to review:** a **Run** button on posts. An editor approves the draft in **Tasks**, and the post is published; *Approved?* is the rule *Decision is approved*. Its **Runs** tab also has a test run (the flask icon) on *Alt text checklist*: the approval answered *approved*, the publish was only simulated, and the *Approved?* step shows why it took the `then` branch ([Test a flow](../../guides/automations/runs-and-security.md#dry-runs)).
 - **Route quote requests:** each new quote request from the website is assigned to the project owner in **Submissions**, set to *In progress*, with a follow-up in two days and a note ([Triage a submission](../../guides/automations/flows.md#triage-a-submission)). Send the form on the website, then open **Submissions › Quote requests**.

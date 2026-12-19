@@ -617,8 +617,13 @@ test('TES-857: the no-code automations: rules, placeholders, Notify people, Post
   assert.equal(dry.length, 1, 'a test run of the schedule')
   const run = automations(app).getRun(ctx, dry[0].id)
   assert.equal(run.status, 'succeeded', JSON.stringify(run.error))
-  const found = run.steps.find((s) => s.stepId === 'find')!.output as { count: number }
+  const found = run.steps.find((s) => s.stepId === 'find')!.output as { count: number; documents: { _id: string; _type: string; title?: unknown }[] }
   assert.ok(found.count > 0, 'some posts have no meta description')
+  // TES-857: the run's page lists the posts it found as links with their titles (whole documents in the output), and
+  // the schedule has no "Only start when…" rules (the Studio hides them for schedules).
+  assert.ok(found.documents.every((d) => d._type === 'post' && typeof d._id === 'string' && d.title), 'whole documents, with titles')
+  assert.equal(scheduled.draft.trigger.type, 'schedule')
+  assert.equal((scheduled.draft.trigger as { filter?: unknown }).filter, undefined)
   if (moduleEnabled(app, 'forms', pid)) {
     const big = autos.find((a) => a.id === DEMO_BIG_QUOTES)!
     assert.ok(big.enabled)

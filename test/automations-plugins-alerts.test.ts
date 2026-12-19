@@ -43,8 +43,8 @@ const stepsPlugin = definePlugin({
   options: [{ name: 'greeting', type: 'string', initialValue: 'hi' }],
   automationSteps: [
     defineStep({
-      name: 'echo', title: 'Echo', description: 'Returns its input and what the context holds.', sideEffect: 'none', dryRun: 'run',
-      withSchema: { type: 'object', properties: { text: { type: 'string' } } }, outputSchema: { type: 'object' },
+      name: 'echo', title: 'Echo', summary: 'Repeat the text it gets.', description: 'Returns its input and what the context holds.', sideEffect: 'none', dryRun: 'run',
+      withSchema: { type: 'object', properties: { text: { type: 'string', title: 'Text', 'x-ui': 'textarea' } } }, outputSchema: { type: 'object' },
       run(ctx: any, input: any) {
         seen.keys = Object.keys(ctx).sort()
         return { text: input.text, greeting: ctx.options.greeting, ids: { run: ctx.run, automation: ctx.automation, project: ctx.project, dataset: ctx.dataset, step: ctx.step }, dryRun: ctx.dryRun, key: ctx.idempotencyKey }
@@ -122,6 +122,10 @@ test('plugin steps: listed per project, run with options and ids only, no store 
   assert.equal(echo.group, 'plugin')
   assert.deepEqual(echo.plugin, { name: 'test-steps', title: 'Test steps' })
   assert.match(echo.description, /\(plugin: test-steps\)$/)
+  // TES-857: the sentence for people and the form hints reach the Studio as the plugin wrote them; a step without a summary has none.
+  assert.equal(echo.summary, 'Repeat the text it gets.')
+  assert.deepEqual(echo.withSchema.properties.text, { type: 'string', title: 'Text', 'x-ui': 'textarea' })
+  assert.equal(types.find((t: any) => t.type === 'plugin:test-steps/boom').summary, undefined)
   const otherTypes = (await call('GET', `/v1/projects/${other.id}/automations/step-types`, { token: otherToken })).json.stepTypes
   assert.ok(!otherTypes.some((t: any) => t.type.startsWith('plugin:test-steps/')), 'not listed where the plugin is disabled')
   assert.deepEqual((await call('GET', `${A}/plugins/test-steps`)).json.plugin.provides.automationSteps.slice(0, 2), ['plugin:test-steps/echo', 'plugin:test-steps/boom'])
@@ -267,6 +271,11 @@ test('plugin steps: invalid definitions do not load the plugin', async () => {
   assert.match(app.plugins.loadErrors.at(-1)!.message, /step name/)
   assert.ok(!app.plugins.plugins.has('bad-steps'))
   assert.throws(() => defineStep({ name: 'x', title: 'X', description: 'does things', sideEffect: 'external', dryRun: 'run', withSchema: { type: 'object' }, outputSchema: {}, run() {} } as never), /cannot use dryRun "run"/)
+  // TES-857: a summary is one sentence for people, at most 200 characters.
+  assert.throws(() => defineStep({ name: 'x', title: 'X', summary: 'x'.repeat(201), description: 'does things', sideEffect: 'none', dryRun: 'run', withSchema: { type: 'object' }, outputSchema: {}, run() {} } as never), /summary must be one sentence/)
+  await app.plugins.register([{ name: 'bad-summary', version: '1.0.0', automationSteps: [{ name: 'x', title: 'X', summary: '', description: 'does things', sideEffect: 'none', dryRun: 'run', withSchema: { type: 'object' }, outputSchema: {}, run() {} }] } as never])
+  assert.match(app.plugins.loadErrors.at(-1)!.message, /summary must be one sentence/)
+  assert.ok(!app.plugins.plugins.has('bad-summary'))
 })
 
 // ------------------------------------------------------------------------------------------------ alerts

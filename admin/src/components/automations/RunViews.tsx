@@ -20,10 +20,12 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ActionError, CopyButton, EmptyState } from '@/components/app/common'
+import { ActionError, EmptyState } from '@/components/app/common'
 import { useTableState, type Column } from '@/components/app/data-table'
 import { LogList } from '@/components/app/LogList' // TES-517 (B14): the shared log list
-import { JsonTree } from '@/components/app/JsonTree'
+import { ValueBox } from './ValueView'
+import { spanOf } from './value-rows'
+import { pluginFormSchema } from './form-hints'
 import { cn } from '@/lib/utils'
 import { groupOf, stepIcon } from './meta'
 import { conditionWords } from './ConditionBuilder'
@@ -73,76 +75,132 @@ export const retryableStep = (run: Run): StepRun | undefined => run.steps.find((
 export function StepTimeline({ run, metas, titles, onFocusStep, detailed, onRetryFromStep }: { run: Run; metas: Map<string, StepTypeMeta>; titles?: Map<string, string>; onFocusStep?: (id: string) => void; detailed?: boolean; onRetryFromStep?: (stepId: string) => void }) {
   if (!run.steps.length) return <p className="text-sm text-muted-foreground">No steps ran{isActive(run.status) ? ' yet' : ''}.</p>
   const retryable = onRetryFromStep ? retryableStep(run) : undefined
+  // TES-857: on a run's page (detailed) the steps are a timeline: a rail of status marks, and a bar per step for when
+  // it ran within the run and for how long. An open run's bars grow with the clock (the page polls).
+  const runStart = Date.parse(run.startedAt)
+  const runTotal = runDuration(run) ?? Date.now() - runStart
   return (
-    <ol className="relative space-y-1.5" aria-label="Steps" data-testid="run-timeline">
+    <ol className={cn('relative', detailed ? 'space-y-0' : 'space-y-1.5')} aria-label="Steps" data-testid="run-timeline" data-layout={detailed ? 'rail' : 'list'}>
       {run.steps.map((s, i) => <TimelineItem key={`${s.stepId}-${s.iteration ?? ''}-${i}`} s={s} meta={metas.get(s.type)} title={titles?.get(s.stepId) || metas.get(s.type)?.title} onFocusStep={onFocusStep} defaultOpen={s.status === 'failed'} detailed={detailed}
+        span={detailed ? spanOf(s, runStart, runTotal) : null} last={i === run.steps.length - 1}
         onRetry={onRetryFromStep && retryable === s ? () => onRetryFromStep(s.stepId) : undefined} />)}
     </ol>
   )
 }
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed, onRetry }: { s: StepRun; meta?: StepTypeMeta; title?: string; onFocusStep?: (id: string) => void; defaultOpen?: boolean; detailed?: boolean; onRetry?: () => void }) {
+const BAR_TONE: Partial<Record<StepStatus, string>> = { failed: 'bg-destructive', running: 'bg-sky-500 animate-pulse', waiting: 'bg-violet-500', skipped: 'bg-muted-foreground/40', cancelled: 'bg-muted-foreground/40' }
+function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed, onRetry, span, last }: { s: StepRun; meta?: StepTypeMeta; title?: string; onFocusStep?: (id: string) => void; defaultOpen?: boolean; detailed?: boolean; onRetry?: () => void; span?: { left: number; width: number } | null; last?: boolean }) {
   const [open, setOpen] = useState(!!defaultOpen)
   const Icon = stepIcon(s.type, meta?.group)
   const g = groupOf(meta?.group)
   const timing = !!detailed && !!s.startedAt
   const hasDetail = s.input !== undefined || s.output !== undefined || !!s.error || timing || !!s.retries?.length || !!onRetry
+  // A failure the run carried on from (onError) is a warning, not a failed run.
+  const warned = !!s.fallback && s.status === 'failed'
+  const failed = s.status === 'failed' && !warned
+  const status = warned
+    ? <span className={cn('inline-flex shrink-0', TONE_TEXT.warn)} title="Failed, and the run carried on"><AlertTriangle className="size-4" aria-label="Failed, and the run carried on" /></span>
+    : <StepStatusIcon status={s.status} />
+  const name = <span className={cn('block truncate text-sm font-medium', failed && detailed && 'text-destructive')}>{title || s.stepId}{s.iteration !== undefined && <span className="font-normal text-muted-foreground"> · item {s.iteration + 1}</span>}</span>
+  const sub = [meta?.title !== title ? meta?.title ?? s.type : null, s.attempt > 1 ? `attempt ${s.attempt}` : null].filter(Boolean).join(' · ')
+  const badges = <>
+    {s.dryRun && s.dryRun !== 'ran' && <Badge variant="outline" className="hidden h-5 px-1.5 text-[10px] font-normal sm:inline-flex">{DRY_LABEL[s.dryRun]}</Badge>}
+    {s.retry && <ToneBadge tone="violet" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title={`Attempt ${s.retry.next} of ${s.retry.of} starts ${fullDate(s.retry.at)}`} data-testid="step-retry"><Repeat className="size-3" aria-hidden />Retry {s.retry.next} of {s.retry.of} at {clock(s.retry.at)}</ToneBadge>}
+    {!s.retry && !!s.retries?.length && <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title="Attempts that failed before this one" data-testid="step-retries"><Repeat className="size-3" aria-hidden />{plural(s.retries.length, 'failed attempt')}</Badge>}
+    {s.kept && <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal text-muted-foreground" title="It ran in the run this one retries and did not run again; its result is kept" data-testid="step-kept"><History className="size-3" aria-hidden />Kept</Badge>}
+    {s.fallback && <ToneBadge tone="warn" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title="The step failed; the automation is set to carry on" data-testid="step-fallback"><CornerDownRight className="size-3" aria-hidden />{s.fallback.onError === 'goto' ? `Went to ${s.fallback.to}` : 'Continued'}</ToneBadge>}
+  </>
+  const detail = (
+    <>
+      {timing && (
+        <dl className="flex flex-wrap gap-x-5 gap-y-1 text-xs" data-testid="step-timing">
+          <div className="flex gap-1.5"><dt className="text-muted-foreground">Started</dt><dd className="tabular-nums" title={fullDate(s.startedAt!)}>{clock(s.startedAt!)}</dd></div>
+          {s.finishedAt && <div className="flex gap-1.5"><dt className="text-muted-foreground">Finished</dt><dd className="tabular-nums" title={fullDate(s.finishedAt)}>{clock(s.finishedAt)}</dd></div>}
+          {s.durationMs !== undefined && <div className="flex gap-1.5"><dt className="text-muted-foreground">Took</dt><dd className="tabular-nums">{durationLabel(s.durationMs)}</dd></div>}
+          <div className="flex gap-1.5"><dt className="text-muted-foreground">Attempt</dt><dd className="tabular-nums">{s.attempt}{s.attempt > 1 ? ` (${s.attempt - 1} ${s.attempt === 2 ? 'retry' : 'retries'})` : ''}</dd></div>
+          {s.dryRun && <div className="flex gap-1.5"><dt className="text-muted-foreground">Dry run</dt><dd>{DRY_LABEL[s.dryRun]}</dd></div>}
+          {detailed && <div className="flex gap-1.5"><dt className="text-muted-foreground">Step</dt><dd className="font-mono">{s.stepId}</dd></div>}
+        </dl>
+      )}
+      {s.error && <ActionError error={s.error} />}
+      {s.fallback && <p className="text-xs text-muted-foreground">{s.fallback.onError === 'goto' ? <>The step failed; the automation is set to go on at <code className="font-mono text-foreground">{s.fallback.to}</code>.</> : 'The step failed; the automation is set to carry on.'}</p>}
+      {(!!s.retries?.length || s.retry) && <Attempts s={s} />}
+      <StepWhy output={s.output} />
+      {detailed && s.input !== undefined && s.output !== undefined
+        ? <div className="@container"><div className="grid gap-3 @3xl:grid-cols-2">{valueBoxes(s, meta, detailed)}</div></div>
+        : valueBoxes(s, meta, detailed)}
+      <AiRunLink s={s} />
+      {(onFocusStep || onRetry) && (
+        <div className="flex flex-wrap gap-2">
+          {onFocusStep && <Button size="xs" variant="outline" onClick={() => onFocusStep(s.stepId)}>Show step</Button>}
+          {onRetry && <Button size="xs" variant="outline" onClick={onRetry} data-testid="retry-from-step"><RotateCcw />Retry from here</Button>}
+        </div>
+      )}
+    </>
+  )
+  if (detailed) {
+    // The rail: the status mark sits on a line that joins the steps; the row is the button that opens the step.
+    return (
+      <li data-step={s.stepId} data-status={s.status} data-kept={s.kept || undefined} className="relative pl-9">
+        {!last && <span className="absolute top-8 bottom-0 left-[13px] w-px bg-border" aria-hidden />}
+        <span className={cn('absolute top-1.5 left-0 flex size-7 items-center justify-center rounded-full border bg-card', failed && 'border-destructive/50 bg-destructive/10', warned && 'border-amber-500/50')}>{status}</span>
+        <Collapsible open={open} onOpenChange={setOpen}>
+          <CollapsibleTrigger asChild disabled={!hasDetail}>
+            <button type="button" className={cn('flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-2 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default disabled:hover:bg-transparent', failed && 'bg-destructive/5 hover:bg-destructive/10', s.kept && 'opacity-70')}>
+              <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-md', g.cls)}><Icon className="size-3.5" /></span>
+              <span className="min-w-0 flex-1">
+                {name}
+                {failed && s.error ? <span className="line-clamp-2 text-xs text-destructive" data-testid="step-error-line">{s.error.message}</span>
+                  : sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}
+              </span>
+              <span className="hidden shrink-0 items-center gap-1.5 md:flex">{badges}</span>
+              {span && (
+                <span className="relative hidden h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted sm:block 2xl:w-40" aria-hidden data-testid="step-bar">
+                  <span className={cn('absolute inset-y-0 rounded-full bg-primary/70', BAR_TONE[s.status])} style={{ left: `${span.left}%`, width: `${span.width}%` }} />
+                </span>
+              )}
+              <span className="w-14 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{durationLabel(s.durationMs)}</span>
+              {hasDetail ? <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} aria-hidden /> : <span className="size-4 shrink-0" />}
+            </button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="space-y-3 px-2 pt-1 pb-4">{detail}</div>
+          </CollapsibleContent>
+        </Collapsible>
+      </li>
+    )
+  }
   return (
     <li data-step={s.stepId} data-status={s.status} data-kept={s.kept || undefined} className={cn('rounded-lg border bg-card', s.kept && 'bg-muted/30 dark:bg-muted/20')}>
       <Collapsible open={open} onOpenChange={setOpen}>
         <div className="flex items-center gap-2 p-2 pr-3">
-          {/* A failure the run carried on from (onError) is a warning, not a failed run. */}
-          {s.fallback && s.status === 'failed'
-            ? <span className={cn('inline-flex shrink-0', TONE_TEXT.warn)} title="Failed, and the run carried on"><AlertTriangle className="size-4" aria-label="Failed, and the run carried on" /></span>
-            : <StepStatusIcon status={s.status} />}
+          {status}
           <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-md', g.cls)}><Icon className="size-3.5" /></span>
           <CollapsibleTrigger asChild disabled={!hasDetail}>
             <button type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{title || s.stepId}{s.iteration !== undefined && <span className="font-normal text-muted-foreground"> · item {s.iteration + 1}</span>}</span>
-                {(meta?.title !== title || s.attempt > 1) && <span className="block truncate text-[11px] text-muted-foreground">{[meta?.title !== title ? meta?.title ?? s.type : null, s.attempt > 1 ? `attempt ${s.attempt}` : null].filter(Boolean).join(' · ')}</span>}
+                {name}
+                {sub && <span className="block truncate text-[11px] text-muted-foreground">{sub}</span>}
               </span>
-              {s.dryRun && s.dryRun !== 'ran' && <Badge variant="outline" className="hidden h-5 px-1.5 text-[10px] font-normal sm:inline-flex">{DRY_LABEL[s.dryRun]}</Badge>}
-              {s.retry && <ToneBadge tone="violet" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title={`Attempt ${s.retry.next} of ${s.retry.of} starts ${fullDate(s.retry.at)}`} data-testid="step-retry"><Repeat className="size-3" aria-hidden />Retry {s.retry.next} of {s.retry.of} at {clock(s.retry.at)}</ToneBadge>}
-              {!s.retry && !!s.retries?.length && <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title="Attempts that failed before this one" data-testid="step-retries"><Repeat className="size-3" aria-hidden />{plural(s.retries.length, 'failed attempt')}</Badge>}
-              {s.kept && <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal text-muted-foreground" title="It ran in the run this one retries and did not run again; its result is kept" data-testid="step-kept"><History className="size-3" aria-hidden />Kept</Badge>}
-              {s.fallback && <ToneBadge tone="warn" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title="The step failed; the automation is set to carry on" data-testid="step-fallback"><CornerDownRight className="size-3" aria-hidden />{s.fallback.onError === 'goto' ? `Went to ${s.fallback.to}` : 'Continued'}</ToneBadge>}
+              {badges}
               <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{durationLabel(s.durationMs)}</span>
               {hasDetail && <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />}
             </button>
           </CollapsibleTrigger>
         </div>
         <CollapsibleContent>
-          <div className="space-y-3 border-t px-3 py-3">
-            {timing && (
-              <dl className="flex flex-wrap gap-x-5 gap-y-1 text-xs" data-testid="step-timing">
-                <div className="flex gap-1.5"><dt className="text-muted-foreground">Started</dt><dd className="tabular-nums" title={fullDate(s.startedAt!)}>{clock(s.startedAt!)}</dd></div>
-                {s.finishedAt && <div className="flex gap-1.5"><dt className="text-muted-foreground">Finished</dt><dd className="tabular-nums" title={fullDate(s.finishedAt)}>{clock(s.finishedAt)}</dd></div>}
-                {s.durationMs !== undefined && <div className="flex gap-1.5"><dt className="text-muted-foreground">Took</dt><dd className="tabular-nums">{durationLabel(s.durationMs)}</dd></div>}
-                <div className="flex gap-1.5"><dt className="text-muted-foreground">Attempt</dt><dd className="tabular-nums">{s.attempt}{s.attempt > 1 ? ` (${s.attempt - 1} ${s.attempt === 2 ? 'retry' : 'retries'})` : ''}</dd></div>
-                {s.dryRun && <div className="flex gap-1.5"><dt className="text-muted-foreground">Dry run</dt><dd>{DRY_LABEL[s.dryRun]}</dd></div>}
-              </dl>
-            )}
-            {s.error && (
-              <ActionError error={s.error} />
-            )}
-            {s.fallback && <p className="text-xs text-muted-foreground">{s.fallback.onError === 'goto' ? <>The step failed; the automation is set to go on at <code className="font-mono text-foreground">{s.fallback.to}</code>.</> : 'The step failed; the automation is set to carry on.'}</p>}
-            {(!!s.retries?.length || s.retry) && <Attempts s={s} />}
-            <StepWhy output={s.output} />
-            {s.input !== undefined && <Detail label="Input" copy={detailed ? s.input : undefined}><JsonTree value={s.input} openDepth={1} /></Detail>}
-            {s.output !== undefined && <Detail label="Output" copy={detailed ? s.output : undefined}><JsonTree value={s.output} openDepth={1} /></Detail>}
-            <AiRunLink s={s} />
-            {(onFocusStep || onRetry) && (
-              <div className="flex flex-wrap gap-2">
-                {onFocusStep && <Button size="xs" variant="outline" onClick={() => onFocusStep(s.stepId)}>Show step</Button>}
-                {onRetry && <Button size="xs" variant="outline" onClick={onRetry} data-testid="retry-from-step"><RotateCcw />Retry from here</Button>}
-              </div>
-            )}
-          </div>
+          <div className="space-y-3 border-t px-3 py-3">{detail}</div>
         </CollapsibleContent>
       </Collapsible>
     </li>
   )
+}
+/** A step's input and output as readable values (labels from the step type: a plugin step's form hints, its output titles). */
+function valueBoxes(s: StepRun, meta: StepTypeMeta | undefined, copy?: boolean) {
+  return <>
+    {s.input !== undefined && <ValueBox label="Input" value={s.input} schema={meta && s.type.startsWith('plugin:') ? pluginFormSchema(meta.withSchema) : meta?.withSchema} copy={copy} testId="step-input" />}
+    {s.output !== undefined && <ValueBox label="Output" value={s.output} schema={meta?.outputSchema} copy={copy} testId="step-output" />}
+  </>
 }
 /** TES-774: the attempts of a retried step that failed before the last one, and when the next one starts. */
 function Attempts({ s }: { s: StepRun }) {
@@ -230,13 +288,6 @@ function StepWhy({ output }: { output: unknown }) {
 
 /** The trigger filter's explanation on a run that did not start (dry runs). */
 export const runWhy = (run: Run): ConditionExplanation | null => (isExplanation(run.error?.explain) ? run.error.explain : null)
-
-const Detail = ({ label, children, copy }: { label: string; children: ReactNode; copy?: unknown }) => (
-  <div className="space-y-1">
-    <div className="flex min-h-6 items-center justify-between gap-2 text-xs font-medium text-muted-foreground">{label}{copy !== undefined && <CopyButton text={JSON.stringify(copy, null, 2)} size="xs" variant="ghost" label={`Copy ${label.toLowerCase()}`} />}</div>
-    <div className="max-h-80 overflow-auto rounded-md border bg-muted/30 py-1.5">{children}</div>
-  </div>
-)
 
 /** Cancel an open run; retry an ended one from the start, the failed step or any step. A retry is a new run (onNewRun).
  *  TES-774: a dry run is tested again instead (the saved draft, with the same document or trigger data). */

@@ -4,6 +4,7 @@ import { OP_INFO, isConditionObject, onlyPlaceholder, textParts, type Automation
 import { durationText, type Step, type StepTypeMeta } from '@/lib/automations'
 import { sentenceCase } from '@/lib/labels'
 import type { SchemaDef } from '@/lib/types'
+import { stepSummary } from './form-hints'
 
 type Rec = Record<string, unknown>
 const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -64,5 +65,5 @@ export function stepWords(step: Step, meta: StepTypeMeta | undefined, schema: Sc
   }
   // A step with its own name shows what it is; an unnamed one shows its settings.
   if (step.title && step.title !== base) return line || base
-  return line || meta?.summary || base
+  return line || stepSummary(meta) || base
 }
