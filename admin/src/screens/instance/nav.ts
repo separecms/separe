@@ -12,10 +12,11 @@
 // ORG_SECTIONS (lib/organizations.ts), not from this registry, and go away when a second organization exists.
 import { useMemo } from 'react'
 import { useLocation } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
 import { Activity, BellRing, Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HeartPulse, History, KeyRound, LogIn, Mail, Newspaper, UsersRound, type LucideIcon } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useInstanceModules } from '@/lib/modules'
-import { adminOrgPath, orgAccess, useOrganizations, useSingleOrganization, visibleOrgSections, type OrgSectionId } from '@/lib/organizations'
+import { adminOrgPath, orgAccess, orgApi, orgKeys, orgModuleOn, useOrganizations, useSingleOrganization, visibleOrgSections, type OrgSectionId } from '@/lib/organizations'
 import type { ModuleName } from '@/lib/types'
 
 export type AdminSection = 'users' | 'organizations' | 'activity' | 'health' | 'database' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'traffic' | 'sign-in' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'ai' | 'backups' | 'notifications' | 'digests'
@@ -154,9 +155,12 @@ export const adminItemOwns = (i: AdminNavItem, segment: string | undefined) => !
 /** TES-624: is /instance/organization/<section> this organization item's page? */
 export const adminOrgItemOpen = (i: AdminNavItem, section: string | undefined, sub: string | undefined) => !!i.orgSection && section === 'organization' && sub === i.orgSection
 
-/** TES-624: the Organization group of Server admin, while the server has one organization (the superadmin sees every section). */
-export function organizationGroup(name: string): AdminNavGroup {
-  return { id: 'organization', label: 'Organization', items: visibleOrgSections(orgAccess(null, true)).map((s) => ({
+/**
+ * TES-624: the Organization group of Server admin, while the server has one organization (the superadmin sees every
+ * section). TES-871: a section of a module (Notifications, Digests) only while the module is on for the organization.
+ */
+export function organizationGroup(name: string, moduleOn: (m: string) => boolean): AdminNavGroup {
+  return { id: 'organization', label: 'Organization', items: visibleOrgSections(orgAccess(null, true), moduleOn).map((s) => ({
     id: `organization-${s.id}` as AdminOrgItemId, label: s.label, icon: s.icon, hint: `${s.hint} (${name})`, keywords: `organization ${name} ${s.id}`, to: adminOrgPath(s.id), orgSection: s.id,
     wide: s.id === 'activity', ...(s.module ? { module: s.module } : {}), // TES-823: Client details while its module is on
   })) }
@@ -191,14 +195,18 @@ export function useAdminNav(enabled = true) {
   const single = useSingleOrganization() // TES-624
   const list = modules.data?.modules
   const one = admin && single.single ? single.org : undefined
+  // TES-871: what the organization switched off for itself (the same answer its page reads, AdminOrganization.tsx).
+  const orgQ = useQuery({ queryKey: orgKeys.detail(one?.id ?? ''), queryFn: () => orgApi.get(one!.id), enabled: !!one })
+  const orgSettings = orgQ.data?.organization.settings
   const groups = useMemo(() => {
     if (!admin) return []
-    const base = visibleAdminNav({ organizations: orgs.supported, moduleOn: (m) => !!list?.find((x) => x.name === m)?.enabled })
+    const instanceOn = (m: string) => !!list?.find((x) => x.name === m)?.enabled
+    const base = visibleAdminNav({ organizations: orgs.supported, moduleOn: instanceOn })
     if (!one) return base
     // TES-624: the organization's sections right after People.
     const at = base.findIndex((g) => g.id === 'people') + 1
-    return [...base.slice(0, at), organizationGroup(one.name), ...base.slice(at)]
-  }, [admin, orgs.supported, list, one?.id, one?.name])
+    return [...base.slice(0, at), organizationGroup(one.name, orgModuleOn(orgSettings, instanceOn)), ...base.slice(at)]
+  }, [admin, orgs.supported, list, one?.id, one?.name, orgSettings])
   const items = useMemo(() => groups.flatMap((g) => g.items), [groups])
   return { admin, groups, items, modulesReady: !!modules.data, modulesLoading: modules.isLoading, orgsLoading: orgs.isLoading, organization: one }
 }

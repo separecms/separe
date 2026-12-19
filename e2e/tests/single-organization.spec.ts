@@ -100,6 +100,43 @@ test('one organization: no switcher or All organizations; its sections in Server
   await phone.close()
 })
 
+// TES-871: the Organization group follows the modules as the rest of Server admin does: Notifications and Digests are
+// there only while their module is on for the server and for the organization.
+test('one organization: its Notifications and Digests leave Server admin while their module is off', async ({ page }) => {
+  const h = await signIn(page)
+  const oid = ((await (await page.request.get('/v1/organizations')).json()).organizations as { id: string }[])[0].id
+  const instance = (modules: Record<string, boolean>) => page.request.patch('/v1/instance/modules', { headers: h, data: { modules } })
+  const org = (modules: Record<string, boolean | null>) => page.request.patch(`/v1/organizations/${oid}/modules`, { headers: h, data: { modules } })
+  const before = ((await (await page.request.get('/v1/instance/modules')).json()).modules as { name: string; enabled: boolean }[])
+    .filter((m) => m.name === 'notifications' || m.name === 'digests').reduce<Record<string, boolean>>((a, m) => ({ ...a, [m.name]: m.enabled }), {})
+  const nav = page.getByTestId('admin-sidebar').getByRole('navigation', { name: 'Server admin' })
+  try {
+    expect((await instance({ notifications: true, digests: true })).ok()).toBe(true)
+    expect((await org({ notifications: true, digests: true })).ok()).toBe(true)
+    await page.goto('/admin/instance/users')
+    for (const s of ['notifications', 'digests']) {
+      await expect(nav.getByTestId(`admin-nav-organization-${s}`)).toBeVisible()
+      await expect(nav.getByTestId(`admin-nav-${s}`)).toBeVisible()
+    }
+    // Off for the server: gone from Services and from the Organization group.
+    expect((await instance({ digests: false })).ok()).toBe(true)
+    await page.reload()
+    await expect(nav.getByTestId('admin-nav-organization-general')).toBeVisible()
+    await expect(nav.getByTestId('admin-nav-digests')).toHaveCount(0)
+    await expect(nav.getByTestId('admin-nav-organization-digests')).toHaveCount(0)
+    await expect(nav.getByTestId('admin-nav-organization-notifications')).toBeVisible()
+    // Off for the organization only: gone from the Organization group, the server's own page stays.
+    expect((await org({ notifications: false })).ok()).toBe(true)
+    await page.reload()
+    await expect(nav.getByTestId('admin-nav-organization-general')).toBeVisible()
+    await expect(nav.getByTestId('admin-nav-organization-notifications')).toHaveCount(0)
+    await expect(nav.getByTestId('admin-nav-notifications')).toBeVisible()
+  } finally {
+    await org({ notifications: null, digests: null })
+    await instance(before)
+  }
+})
+
 test('a second organization brings the switcher, All organizations and Organization settings back', async ({ page }) => {
   const headers = await signIn(page)
   const name = uid('Second org ')
