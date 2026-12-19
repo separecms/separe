@@ -22,6 +22,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { EmptyState, NoMatches, ErrorState, statusDot } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
+import { HoverActions } from '@/components/app/HoverActions'
 import { LAZY_ABOVE, downloadExport, indexTree, invalidateTerms, taxonomyApi, termLabel, termsKey, useTermTree, type TermNode, type TermTree } from '@/components/taxonomy/api'
 import { MergeDialog } from './MergeDialog'
 import { ImportDialog } from './ImportDialog'
@@ -280,9 +281,8 @@ function TermRow(props: RowProps) {
       {t.code && editing === null && <span className="shrink-0 rounded border bg-muted/40 px-1 font-mono text-[10px] leading-4 text-muted-foreground">{t.code}</span>}
       {editing === null && <UsageBadge t={t} tapi={props.tapi} pid={props.pid} />}
       {canWrite && editing === null && (
-        <div className="flex shrink-0 items-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100 [&_[data-slot=button]]:pointer-coarse:size-8">
+        <HoverActions className="gap-0 [&_[data-slot=button]]:pointer-coarse:size-8">
           {hierarchical && canIndent && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`Add a term inside ${title}`} onClick={props.onAddChild}><Plus /></Button></TooltipTrigger><TooltipContent>Add child term</TooltipContent></Tooltip>}
-          {hierarchical && !canIndent && <span className="size-6 pointer-coarse:size-8" aria-hidden />}{/* keeps the usage counts in one column at the deepest level */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${title}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
@@ -297,7 +297,7 @@ function TermRow(props: RowProps) {
                 <DropdownMenuItem variant="destructive" onSelect={props.onDelete}><Trash2 />Delete…</DropdownMenuItem></>}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
+        </HoverActions>
       )}
     </>
   )

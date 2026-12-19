@@ -3,6 +3,7 @@
 // F2 renames, Delete deletes.
 // TES-527: the rows are the document list's (ListView, compact) and come from the desk's paginated list query
 // (lib/doclist.ts), the same data path as the desk list of several types; the end of the list loads more by itself.
+import { HoverActions } from '@/components/app/HoverActions'
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
@@ -182,7 +183,7 @@ export function FlatPages({ typeDef, selected, pane, title, Icon, top, after, ba
 function RowMenu({ title, titled, canPublish, onOpen, onRename, onDuplicate, onDelete }: { title: string; titled: boolean; canPublish: boolean; onOpen: () => void; onRename: () => void; onDuplicate: () => void; onDelete: () => void }) {
   const picked = useRef(false)
   return (
-    <div className="flex shrink-0 items-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100">
+    <HoverActions>
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" className="pointer-coarse:size-8" aria-label={`Actions for ${title || 'Untitled'}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52" onCloseAutoFocus={(e) => { if (picked.current) { e.preventDefault(); picked.current = false } }}>
@@ -192,6 +193,6 @@ function RowMenu({ title, titled, canPublish, onOpen, onRename, onDuplicate, onD
           {canPublish && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onSelect={onDelete}><Trash2 />Delete…</DropdownMenuItem></>}
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </HoverActions>
   )
 }

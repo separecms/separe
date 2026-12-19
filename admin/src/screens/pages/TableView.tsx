@@ -19,6 +19,7 @@ import { AccessMark } from '@/components/sharing/Share' // TES-850: the Restrict
 import { storage } from '@/lib/hooks'
 import type { TypeDef, ViewRow } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { HoverActions } from '@/components/app/HoverActions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -230,7 +231,7 @@ export function TableView(props: TableProps) {
             <tr key={r._id} className="group/row" {...peekAttrs({ id: r._id, type: typeDef.name, title: r.title || undefined, href: props.hrefFor(r._id) })} data-selected={isPicked || undefined} aria-selected={sel ? isPicked : undefined} data-testid="view-row" data-id={r._id} data-depth={props.nested ? r.depth ?? 0 : undefined} data-context={r.context || undefined}
               aria-level={props.nested ? (r.depth ?? 0) + 1 : undefined} aria-expanded={props.nested && (r.children ?? 0) > 0 ? !!r.expanded : undefined}>
               <td role="gridcell" tabIndex={active.r === ri && active.c === 0 ? 0 : -1} data-cell={`${ri}:0`} data-peek-key onKeyDown={(e) => onKey(e, ri, 0)} onFocus={() => setActive({ r: ri, c: 0 })}
-                className={cn('sticky left-0 z-10 border-b bg-background p-0 outline-none group-hover/row:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset', isPicked && 'bg-accent')} data-testid="view-title-cell">
+                className={cn('sticky left-0 z-10 border-b bg-background p-0 outline-none [--row-bg:var(--color-muted)] group-hover/row:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset', isPicked && 'bg-accent')} data-testid="view-title-cell">
                 <div className={cn('flex min-h-9 min-w-0 items-center gap-1.5 px-2', searching && 'min-h-11', r.context && 'text-muted-foreground')} style={props.nested ? { paddingLeft: 4 + (r.depth ?? 0) * NEST_INDENT } : undefined}
                   title={r.context ? 'Shown because a sub-page matches the filter' : undefined}>
                   {sel && <Checkbox checked={isPicked} tabIndex={-1} aria-label={`Select ${r.title || 'Untitled'}`} data-testid="select-row"
@@ -253,9 +254,12 @@ export function TableView(props: TableProps) {
                   <AccessMark mark={marks.get(r._id)} testid="view" />
                   <ListPresence id={r._id} />{/* TES-592: who is in it (the dataset's one subscription; the row follows its document) */}
                   <RowActivity id={r._id} />{/* releases and open comment threads (ViewBody provides the counts) */}
-                  <Button variant="outline" size="xs" asChild className="h-6 shrink-0 px-1.5 text-xs opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden">
-                    <Link to={props.hrefFor(r._id)} tabIndex={-1} aria-label={`Open ${r.title || 'page'}`}><Maximize2 className="size-3" />Open</Link>
-                  </Button>
+                  {/* over the cell's end on hover, so the title keeps the column's width */}
+                  <HoverActions className="pointer-coarse:hidden">
+                    <Button variant="outline" size="xs" asChild className="h-6 px-1.5 text-xs">
+                      <Link to={props.hrefFor(r._id)} tabIndex={-1} aria-label={`Open ${r.title || 'page'}`}><Maximize2 className="size-3" />Open</Link>
+                    </Button>
+                  </HoverActions>
                 </div>
               </td>
               {columns.map((c, ci) => {

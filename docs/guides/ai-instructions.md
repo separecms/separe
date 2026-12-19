@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Instructions and saved AI actions
@@ -558,6 +558,8 @@ A saved AI action is a prompt saved for a document type: for one field, for the 
 6. Choose **Create**.
 
 The action shows in the ✨ menu of that field (or the document) for every document of the type.
+
+A field with no built-in AI action (a date, a number, a reference) shows no ✨ button until it has a saved action. To save its first one, start from the ✨ menu in the editor header and pick the field under **Action for**.
 
 A good assistant chat can become an action too: **Save as action** in the chat's header drafts one from the conversation for you to review ([Save a chat as an action](ai-assistant.md#save-a-chat-as-an-action)).
 

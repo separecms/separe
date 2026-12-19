@@ -371,7 +371,9 @@ export function AgentFieldButton({ field, path, kind, locale }: { field: FieldDe
   const mode = mode0 === 'image' && a.mediaBlocked ? null : mode0 // TES-549: no image to the provider from a blocked dataset
   const instructable = a.enabled && !!targetKind(p.schema, field)
   const saved = instructable ? a.actions.filter((i) => i.path === path) : []
-  if (!mode && !instructable && !plugins.length) return null
+  // A field shows ✨ only when it has something to run: a built-in action, a saved action or a plugin's. "Save an action…"
+  // alone (a date, a number) is not a reason; new actions start from the document's ✨ menu or Settings › AI.
+  if (!mode && !saved.length && !plugins.length) return null
   const title = fieldTitle(field) // TES-335: "Excerpt", never the raw name "excerpt"
   const others = p.locales.filter((l) => l.id !== loc)
   return (

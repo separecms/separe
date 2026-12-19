@@ -104,6 +104,9 @@ function CreditRow({ sortId, credit, person, name, lead, roles, loading, failed,
   const known = roles.some((r) => r.value === role)
   const missing = !loading && !failed && !!credit.person?._ref && !person
   const label = name || 'No person'
+  const draft = !!person && isDraftId(person._originalId ?? '')
+  const roleTitle = roles.find((r) => r.value === role)?.title ?? role
+  // One compact row at any width: the name, and under it the role (a quiet select) with "Lead author" and "draft".
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} data-testid="byline-row"
       className={cn('flex min-w-0 items-center gap-2 bg-background px-1.5 py-1.5 first:rounded-t-lg last:rounded-b-lg', isDragging && 'relative z-10 shadow-md')}>
@@ -119,20 +122,25 @@ function CreditRow({ sortId, credit, person, name, lead, roles, loading, failed,
           <span className="flex min-w-0 flex-1 flex-col">
             {person ? <Link to={f.to('content', person._type, baseId(person._id))} className="truncate text-sm font-medium underline-offset-2 hover:underline">{label}</Link>
               : <span className={cn('truncate text-sm', missing && 'text-destructive')}>{missing ? 'Missing person' : label}</span>}
-            {(lead || (person && isDraftId(person._originalId ?? ''))) && <span className="truncate text-xs text-muted-foreground">{[lead && 'Lead author', person && isDraftId(person._originalId ?? '') && 'draft'].filter(Boolean).join(' · ')}</span>}
+            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+              {readOnly ? <span className="shrink-0">{roleTitle}</span> : (
+                <Select value={role} onValueChange={onRole}>
+                  <SelectTrigger size="sm" aria-label={`Role of ${label}`}
+                    className="-ml-1.5 h-6 shrink-0 gap-1 border-0 bg-transparent px-1.5 text-xs text-muted-foreground shadow-none hover:bg-accent hover:text-foreground data-[size=sm]:h-6 dark:bg-transparent dark:hover:bg-accent [&_svg:not([class*='size-'])]:size-3.5">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {!known && <SelectItem value={role}>{role}</SelectItem>}
+                    {roles.map((r) => <SelectItem key={r.value} value={r.value} disabled={r.value !== role && isTaken(r.value)}>{r.title}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              )}
+              {(lead || draft) && <span className="truncate">· {[lead && 'Lead author', draft && 'draft'].filter(Boolean).join(' · ')}</span>}
+            </span>
           </span>
         </>
       )}
-      {readOnly ? <span className="shrink-0 px-2 text-sm text-muted-foreground">{roles.find((r) => r.value === role)?.title ?? role}</span> : (
-        <Select value={role} onValueChange={onRole}>
-          <SelectTrigger size="sm" className="w-32 shrink-0" aria-label={`Role of ${label}`}><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {!known && <SelectItem value={role}>{role}</SelectItem>}
-            {roles.map((r) => <SelectItem key={r.value} value={r.value} disabled={r.value !== role && isTaken(r.value)}>{r.title}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      )}
-      {!readOnly && <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Remove ${label}`} onClick={onRemove}><X /></Button>}
+      {!readOnly && <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground" aria-label={`Remove ${label}`} onClick={onRemove}><X /></Button>}
     </li>
   )
 }

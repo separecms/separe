@@ -111,7 +111,7 @@ test('media: the quick look of an image field saves its details and opens the fu
   const dialog = page.getByRole('dialog', { name: 'File details' })
   await expect(dialog.getByTestId('asset-detail-title')).toHaveText(name)
   await expect(dialog.getByTestId('asset-detail')).toHaveAttribute('data-variant', 'dialog')
-  for (const tab of ['Details', 'File', 'Usage', 'URLs', 'History']) await expect(dialog.getByRole('tab', { name: tab })).toBeVisible()
+  for (const tab of ['File', 'Usage', 'URLs', 'History']) await expect(dialog.getByRole('tab', { name: tab })).toBeVisible()
   await dialog.locator('#asset-title').fill('Quick title')
   await dialog.getByTestId('asset-save').click()
   await expect(page.getByText('File details saved')).toBeVisible()

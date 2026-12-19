@@ -26,6 +26,7 @@ import { PaneCollapseButton } from '@/components/structure/paneControls' // TES-
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { EmptyState, NoMatches, ErrorState, Thumb, statusDot } from '@/components/app/common'
 import { cn } from '@/lib/utils'
+import { HoverActions } from '@/components/app/HoverActions'
 import { createDocument } from '@/screens/desk/actions'
 import { optimistic } from '@/lib/optimistic' // TES-787
 
@@ -379,9 +380,8 @@ function PageRow(props: RowProps) {
   const renamePicked = useRef(false)
   const childLabel = `${n.children} child page${n.children === 1 ? '' : 's'}`
   const actions = canWrite && (
-    // Notion-style: over the row's end while it is hovered or focused, so the title keeps the room; in place on touch.
-    <div className={cn('flex shrink-0 items-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100 [&_[data-slot=button]]:pointer-coarse:size-8',
-      notion && 'absolute inset-y-0.5 right-0.5 rounded-md bg-accent pl-1 shadow-[-10px_0_8px_-4px_var(--color-accent)] pointer-coarse:static pointer-coarse:bg-transparent pointer-coarse:shadow-none')}>
+    // over the row's end while it is hovered or focused, so the title keeps the room; in place on touch.
+    <HoverActions className="gap-0 [&_[data-slot=button]]:pointer-coarse:size-8">
       {props.canAddChild && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`Add a page inside ${n.title}`} onClick={props.onAddChild}><Plus /></Button></TooltipTrigger><TooltipContent>Add child page</TooltipContent></Tooltip>}
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${n.title}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
@@ -402,7 +402,7 @@ function PageRow(props: RowProps) {
         </DropdownMenuContent>
       </DropdownMenu>
       {notion && st.grip}
-    </div>
+    </HoverActions>
   )
   return (
     <>

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-19
 ---
 
 # Media library: the library and uploads
@@ -207,7 +207,7 @@ The page has a fixed layout at desktop width:
 
 Image fields and the image and file pickers open the same view in a large dialog, so you stay in the editor.
 
-- The dialog has a **Details** tab with the same sections and the same save bar, then the tabs of the page.
+- The dialog has the page's layout: the preview with the tabs under it, and **Details** beside it with the same sections and save bar.
 - **Open the full page** goes to the file's page.
 - Pickers add **Use this file**.
 - In an image field, clicking the image opens the quick look. What you save there shows in the field at once. **Hotspot & crop** stays a button of its own; the field's **⋯** menu has **Image details** and **Open in media library**.

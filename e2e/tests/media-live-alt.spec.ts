@@ -62,7 +62,7 @@ test('image field: an empty alt shows the media library\'s alt text, follows its
   await expect(inherited).toContainText('Updated library alt', { timeout: 15_000 })
 
   await inherited.getByRole('button', { name: 'Override' }).click()
-  const input = field.locator('input').first()
+  const input = field.locator('textarea').first() // an overridden alt wraps, like the library's
   await expect(input).toBeFocused()
   await expect(input).toHaveAttribute('placeholder', 'Updated library alt')
   await input.fill('Only in this post')
@@ -91,7 +91,7 @@ for (const width of [1280, 375]) {
     await page.getByTestId('image-details').click()
     const dialog = page.getByRole('dialog', { name: 'File details' })
     await expect(dialog.getByTestId('asset-detail-title')).toHaveText(name)
-    for (const tab of ['Details', 'Usage', 'URLs', 'History']) await expect(dialog.getByRole('tab', { name: tab })).toBeVisible()
+    for (const tab of ['File', 'Usage', 'URLs', 'History']) await expect(dialog.getByRole('tab', { name: tab })).toBeVisible()
     await dialog.locator('#asset-alt').fill('Saved in the details')
     await dialog.locator('#asset-title').fill('Details title')
     await dialog.getByTestId('asset-save').click()

@@ -127,12 +127,21 @@ export function StringInput(props: WidgetProps<string> & { type?: string; placeh
       {!readOnly && <Button type="button" size="sm" variant="outline" onClick={() => setOverriding(true)}>Override</Button>}
     </div>
   )
+  // An image's alt is a sentence: it wraps like the library's alt text above, and stays one line of text (Enter adds no break).
+  const alt = own?.mode === 'library'
   return (
     <div className="space-y-1.5">
       <div className="group/counter relative">
-        <AffixInput id={id} type={type} value={value ?? ''} readOnly={readOnly} placeholder={inherited ?? opt(field, 'placeholder') ?? placeholder} prepend={opt(field, 'prepend')} append={opt(field, 'append')}
-          autoFocus={!!inherited && overriding && !value} onBlur={() => { if (!value) setOverriding(false) }}
-          onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)} className={cn(counter && 'pr-16')} />
+        {alt ? (
+          <AutoTextarea id={id} minRows={2} value={value ?? ''} readOnly={readOnly} placeholder={inherited ?? opt(field, 'placeholder') ?? placeholder}
+            autoFocus={!!inherited && overriding && !value} onBlur={() => { if (!value) setOverriding(false) }}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }}
+            onChange={(e) => { const v = e.target.value.replace(/\s*\n+\s*/g, ' '); onChange(v === '' ? undefined : v) }} className={cn('resize-none', counter && 'pr-16')} />
+        ) : (
+          <AffixInput id={id} type={type} value={value ?? ''} readOnly={readOnly} placeholder={inherited ?? opt(field, 'placeholder') ?? placeholder} prepend={opt(field, 'prepend')} append={opt(field, 'append')}
+            autoFocus={!!inherited && overriding && !value} onBlur={() => { if (!value) setOverriding(false) }}
+            onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)} className={cn(counter && 'pr-16')} />
+        )}
         <Counter value={value} field={field} />
       </div>
       {inherited && !readOnly && (

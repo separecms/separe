@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useStoredState } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
+import { HoverActions } from '@/components/app/HoverActions'
 import { toastError } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -186,7 +187,7 @@ export function FolderTree({ value, onSelect, canWrite, actions, onNavigated, cl
             return (
               <li key={r.value || 'all'} role="treeitem" aria-selected={active} aria-expanded={expanded} aria-level={Math.max(1, r.depth)} tabIndex={i === focus ? 0 : -1} data-row={i}
                 data-folder={r.value || 'all'} aria-keyshortcuts={r.folder && canWrite ? 'F2 Shift+F10' : undefined} onKeyDown={(e) => onKey(i, e)} onClick={() => { setFocus(i); choose(r) }} {...dropProps(r)}
-                className={cn('group/row flex h-8 cursor-pointer items-center gap-1 rounded-md pr-1 text-sm outline-none select-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50',
+                className={cn('group/row relative flex h-8 cursor-pointer items-center gap-1 rounded-md pr-1 text-sm outline-none select-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50',
                   active && 'bg-accent font-medium', over === r.value && 'bg-primary/10 ring-2 ring-primary/50', r.value === ROOT_FOLDER && 'mt-1')}
                 style={{ paddingLeft: `${0.25 + Math.max(0, r.depth - 1) * 0.875}rem` }}>
                 {r.folder ? (
@@ -198,11 +199,10 @@ export function FolderTree({ value, onSelect, canWrite, actions, onNavigated, cl
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 flex-1 truncate">{r.label}</span>
                 {r.count !== undefined && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{r.count}</span>}
-                {r.folder && canWrite && (
+                {r.folder && canWrite && (<HoverActions>
                   <FolderMenu folder={r.folder} actions={actions} index={index} open={menuFor === r.value} onOpenChange={(o) => setMenuFor(o ? r.value : null)} returnFocus={() => focusRow(i)}
-                    trigger={<Button size="icon-xs" variant="ghost" tabIndex={-1} aria-label={`Actions for ${r.label}`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
-                      className="opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100"><MoreHorizontal /></Button>} />
-                )}
+                    trigger={<Button size="icon-xs" variant="ghost" tabIndex={-1} aria-label={`Actions for ${r.label}`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}><MoreHorizontal /></Button>} />
+                </HoverActions>)}
               </li>
             )
           })}

@@ -133,7 +133,7 @@ export function ListView({ items, columns = [], label, selected, hrefFor, typeOf
             <span className="flex-1" />
             {!selecting && <ListPresence id={r.id} />}{/* TES-434: who is in it */}
             {!selecting && <CommentCount id={r.id} />}{/* TES-521 */}
-            {!selecting && actions && over(actions(r))}
+            {!selecting && actions?.(r)}{/* the row menu comes as HoverActions, over the row's end */}
           </>)
           return (
             <li key={r.id} data-id={r.id} {...(selecting || edit ? {} : peekAttrs({ id: r.id, type: r.type, title: r.title, href: hrefFor(r.id) }))}>

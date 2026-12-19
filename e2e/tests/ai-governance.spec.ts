@@ -14,7 +14,7 @@
 //     open on pages of their own instead of sheets (intercepted): reload, the back link keeps the filters, not found.
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { test, expect, seeded, studio, uid, PID, createDoc, withInstanceLlm } from '../support/fixtures.ts'
+import { test, expect, seeded, studio, uid, PID, createDoc, withInstanceLlm, allFields } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
@@ -315,6 +315,7 @@ test('round trip: Server admin › AI › Projects, Settings › AI, an editor w
     // The admin sees ✨ in the editor; an editor (role not allowed) does not.
     await page.goto(studio(`/content/post/${id}`))
     await expect(page.getByTestId('editor-footer')).toBeVisible()
+    await allFields(page) // ✨ shows on fields with an action to run (the title); the writing canvas has none
     await expect(page.getByTestId('field-ai-assist').first()).toBeAttached()
     await page.getByTestId('editor-ai-menu').click()
     await expect(page.getByRole('menuitem', { name: 'Fill empty fields' })).toBeVisible()
