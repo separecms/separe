@@ -3,7 +3,7 @@
 // structure folds into the breadcrumb and a crumb shows it again; the list has one toolbar (Search, Filter, Display,
 // the count, Copy link, ⋯) with its view, filters and sort in the URL; the editor header keeps a few controls and one
 // Document panels menu. TES-803: the pane's count sits in its toolbar, and the list's crumb (or ⌘K) opens the list
-// wide in place of the pane's Open full width. TES-803: the wide table has the pane's keys (J / K move, Space peeks, X
+// wide in place of the pane's Open full width. TES-803: the wide table has the pane's keys (J / K move, X
 // selects, Enter opens). TES-807: + New opens the editor with the new document; the table's new row names the type.
 // TES-822: the Classic look has the same screens (only the style differs). Desktop only.
 import { test, expect, studio, PID } from '../support/fixtures.ts'
@@ -87,7 +87,7 @@ test.describe('Content', () => {
     await expect(page).toHaveURL(/[?&]sort=title%3Aasc\b/)
   })
 
-  test('TES-803: the wide table: J and K move the focus, Space peeks, X selects, Enter opens', async ({ page }) => {
+  test('TES-803: the wide table: J and K move the focus, X selects, Enter opens; Space opens no Peek', async ({ page }) => {
     await page.goto(studio(LIST))
     const table = flex(page).getByTestId('view-table')
     const rows = table.getByTestId('view-row')
@@ -102,15 +102,10 @@ test.describe('Content', () => {
     await expect(cells.nth(0)).toBeFocused()
     await expect(page.getByTestId('editor-footer')).toHaveCount(0)
 
-    // Space peeks at the focused row and closes it again; it no longer selects the row.
+    // Space opens no Peek in Content (the editor opens beside the list) and does not select the row.
     const row = rows.first()
-    const title = (await row.getAttribute('data-peek-title'))!
     await page.keyboard.press('Space')
-    const peek = page.getByTestId('peek-panel')
-    await expect(peek).toBeVisible()
-    await expect(peek).toContainText(title)
-    await page.keyboard.press('Space')
-    await expect(peek).toHaveCount(0)
+    await expect(page.getByTestId('peek-panel')).toHaveCount(0)
     await expect(row).toHaveAttribute('aria-selected', 'false')
     await expect(cells.nth(0)).toBeFocused()
 

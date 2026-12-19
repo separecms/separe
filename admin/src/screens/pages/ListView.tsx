@@ -30,7 +30,6 @@ import type { ViewField } from './fields'
 import { Snippet } from '@/components/app/Snippet' // TES-432
 import { contextSnippet } from '@/lib/search'
 import { peekAttrs } from '@/lib/peek' // TES-788
-import { PeekButton } from '@/components/app/PeekHost'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 // TES-527: a list view's properties (the property renderers) load with the first list that shows them, so the desk's
@@ -96,7 +95,7 @@ export function ListView({ items, columns = [], label, selected, hrefFor, typeOf
   const p = useProject()
   const restricted = useRestrictedIds(p.pid, p.ds) // TES-556: the Restricted mark; TES-852: and the Locked one
   return (
-    <ul role="list" aria-label={label} aria-busy={busy || undefined} data-testid="doc-list" data-peek-list="" className={cn('@container/doclist p-1.5 transition-opacity', busy && 'opacity-70')}
+    <ul role="list" aria-label={label} aria-busy={busy || undefined} data-testid="doc-list" data-peek-off="" className={cn('@container/doclist p-1.5 transition-opacity', busy && 'opacity-70')}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && selecting) { e.preventDefault(); selecting.stop() }
         if (e.key.toLowerCase() === 'a' && (e.metaKey || e.ctrlKey) && selecting?.selectAll) { e.preventDefault(); selecting.selectAll() }
@@ -190,16 +189,16 @@ export function ListView({ items, columns = [], label, selected, hrefFor, typeOf
           </span>
           {badges}
         </>)
-        // TES-788: a row is peekable (Space, or the button that shows on hover and always on a touch screen).
-        const peek = !selecting ? { id: r.id, type: r.type, title: r.title, href: hrefFor(r.id) } : null
+        // The row names its document for the preload on intent (TES-787). Content has no Peek: the editor opens beside
+        // the list (the list carries data-peek-off, components/app/PeekHost.tsx).
+        const named = !selecting ? { id: r.id, type: r.type, title: r.title, href: hrefFor(r.id) } : null
         return (
-          <li key={r.id} data-id={r.id} className={peek ? 'group/peek relative' : undefined} {...(peek ? peekAttrs(peek) : {})}>
+          <li key={r.id} data-id={r.id} {...(named ? peekAttrs(named) : {})}>
             {props
-              ? <div className={cn(rowCls, 'relative', peek && 'pointer-coarse:pr-11')}>{body}</div>
+              ? <div className={cn(rowCls, 'relative')}>{body}</div>
               : selecting
               ? <button type="button" role="checkbox" aria-checked={!!picked} onClick={(e) => selecting.toggle(r.id, e.shiftKey)} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault() }} data-desk-item="" className={rowCls}>{body}</button>
-              : <Link to={hrefFor(r.id)} aria-current={selected === r.id ? 'page' : undefined} data-desk-item="" className={cn(rowCls, 'pointer-coarse:pr-11')}>{body}</Link>}
-            {peek && <PeekButton target={peek} reveal="hover" className="absolute top-1/2 right-1.5 -translate-y-1/2 bg-background/85 backdrop-blur-sm" />}
+              : <Link to={hrefFor(r.id)} aria-current={selected === r.id ? 'page' : undefined} data-desk-item="" className={rowCls}>{body}</Link>}
           </li>
         )
       })}

@@ -37,7 +37,8 @@ const INTENT_MS = 120
 
 /** Elements Space peeks from: the row itself, its link, or a control that stands for the row (`data-peek-key`). */
 function keyTarget(el: Element | null): PeekTarget | null {
-  if (!el || !el.closest('[data-peek-id]')) return null
+  // Content's lists and tables name their rows (for the preload) but have no Peek: the editor opens beside them.
+  if (!el || !el.closest('[data-peek-id]') || el.closest('[data-peek-off]')) return null
   return el.matches('[data-peek-id], a[href], [data-peek-key], [data-desk-item]') ? peekTargetOf(el) : null
 }
 

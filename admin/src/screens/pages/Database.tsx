@@ -13,7 +13,7 @@
 // Select); the search, the filters and the sort are in the URL. Crumbs of folded structure panes show them; J and K
 // open the next and the previous document (the table: below).
 // TES-803: the table keeps the document list's keys: J and K (or the arrows) move the focus between the rows, Enter
-// opens, Space peeks (the rows carry the peek attributes), X selects or deselects the focused row.
+// opens, X selects or deselects the focused row (Content has no Peek; the rows name their documents for the preload).
 // TES-807: + New creates the document and opens it, and the list narrows beside the editor as for any document; the
 // table's and the board's own "+ New" rows stay for quick entry.
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates

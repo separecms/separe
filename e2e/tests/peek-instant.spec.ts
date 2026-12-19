@@ -1,6 +1,7 @@
-// TES-788, TES-787: peek and an instant Studio. In the document list Space peeks at the focused row (J moves and the
-// peek follows, Space again and Esc close it), the eye button peeks at a row, Publish and Open work from the card, and a
-// viewer's card has no Publish. A webhook switch flips at once (before the server answers), Undo and ⌘Z switch it back,
+// TES-788, TES-787: peek and an instant Studio. In a release's document list Space peeks at the focused row (J moves
+// and the peek follows, Space again and Esc close it), the eye button peeks at a row, Publish and Open work from the
+// card, and a viewer's card has no Publish. Content has no Peek (the editor opens beside its lists): Space and the
+// pointer do nothing there. A webhook switch flips at once (before the server answers), Undo and ⌘Z switch it back,
 // and a refused write flips it back with the server's hint. Each worker works in a project of its own (desktop only:
 // the Studio is designed for desktop first).
 import { test, expect, uid, adminApi, seeded, type APIRequestContext } from '../support/fixtures.ts'
@@ -15,6 +16,7 @@ let api: APIRequestContext
 let PID = ''
 let HOOK = ''
 let viewerEmail = ''
+let RELEASE = ''
 
 test.beforeAll(async () => {
   api = await adminApi()
@@ -29,6 +31,16 @@ test.beforeAll(async () => {
     { createOrReplace: { _id: 'drafts.gamma', _type: 'post', title: 'Gamma post', category: 'Notes' } },
   ] } })
   expect(m.ok(), await m.text()).toBe(true)
+  // A release with a version of each post: its document list is where Peek lives.
+  const actions = `/p/${PID}/v1/data/actions/production`
+  const rel = await api.post(actions, { data: { actions: [{ actionType: 'sanity.action.release.create', metadata: { title: 'Peek release' } }] } })
+  expect(rel.ok(), await rel.text()).toBe(true)
+  RELEASE = (await rel.json()).releases[0].id
+  for (const [id, title, category] of [['alpha', 'Alpha post', 'News'], ['beta', 'Beta post', 'Guides'], ['gamma', 'Gamma post', 'Notes']]) {
+    const v = await api.post(actions, { data: { actions: [{ actionType: 'sanity.action.document.version.create', publishedId: id, versionId: `versions.${RELEASE}.${id}`,
+      document: { _id: `versions.${RELEASE}.${id}`, _type: 'post', title, category } }] } })
+    expect(v.ok(), await v.text()).toBe(true)
+  }
   const hook = await api.post(`/v1/projects/${PID}/hooks`, { data: { name: 'Peek hook', url: 'http://127.0.0.1:9/peek-hook', dataset: 'production' } })
   expect(hook.status(), await hook.text()).toBe(201)
   HOOK = (await hook.json()).hook.id
@@ -45,17 +57,14 @@ test.afterAll(async () => {
 
 const at = (path = '') => `/admin/p/${PID}/production${path}`
 const peek = (page: Page) => page.getByTestId('peek-panel')
-// TES-822: the list in its pane beside a document (a type's list alone opens wide on desktop; content-screens.spec.ts
-// peeks there).
-const rowOf = (page: Page, title: string) => page.getByTestId('doc-list').locator('[data-peek-id]').filter({ hasText: title })
-/** The eye button of a row: shown while the pointer is on the row. */
+const rowOf = (page: Page, title: string) => page.getByTestId('release-documents').locator('[data-peek-id]').filter({ hasText: title })
+/** The eye button of a row. */
 async function peekButton(row: Locator) {
-  await row.hover()
   return row.getByTestId('peek-button')
 }
 async function openList(page: Page) {
-  await page.goto(at((page.viewportSize()?.width ?? 1440) >= 1024 ? '/content/post/alpha' : '/content/post'))
-  await expect(page.getByTestId('doc-list').locator('[data-peek-id]')).toHaveCount(3)
+  await page.goto(at(`/releases/${RELEASE}`))
+  await expect(page.getByTestId('release-documents').locator('[data-peek-id]')).toHaveCount(3)
 }
 const published = async (id: string) => {
   const r = await api.post(`/p/${PID}/v1/data/query/production`, { data: { query: `*[_id == "${id}"][0].title`, perspective: 'raw' } })
@@ -64,10 +73,10 @@ const published = async (id: string) => {
 
 test('Space peeks at the focused row; J moves and the peek follows; Space and Esc close it', async ({ page }) => {
   await openList(page)
-  const rows = page.getByTestId('doc-list').locator('[data-peek-id]')
+  const rows = page.getByTestId('release-documents').locator('[data-peek-id]')
   const titles = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-peek-title')!))
   const url = page.url()
-  await rows.nth(0).getByRole('link').first().focus()
+  await rows.nth(0).locator('[data-peek-key]').first().focus()
   await page.keyboard.press('Space')
   const card = peek(page)
   await expect(card).toBeVisible()
@@ -78,7 +87,7 @@ test('Space peeks at the focused row; J moves and the peek follows; Space and Es
   await page.keyboard.press('j')
   await expect(card.getByTestId('document-peek-title')).toHaveText(titles[1])
   expect(page.url()).toBe(url)
-  await expect(rows.nth(1).getByRole('link').first()).toBeFocused()
+  await expect(rows.nth(1).locator('[data-peek-key]').first()).toBeFocused()
   // Space on the row it shows closes it; Space opens it again; Esc closes it.
   await page.keyboard.press('Space')
   await expect(card).toBeHidden()
@@ -123,6 +132,17 @@ test('a viewer peeks too, with Open and without Publish', async ({ browser }) =>
     await expect(card.getByTestId('peek-open')).toBeVisible()
     await expect(card.getByTestId('peek-publish')).toHaveCount(0)
   } finally { await page.context().close() }
+})
+
+test('Content has no Peek: no eye button on its rows, and Space opens no card', async ({ page }) => {
+  await page.goto(at('/content/post/alpha'))
+  const rows = page.getByTestId('doc-list').locator('[data-peek-id]')
+  await expect(rows).toHaveCount(3)
+  await rows.nth(1).hover()
+  await expect(page.getByTestId('doc-list').getByTestId('peek-button')).toHaveCount(0)
+  await rows.nth(1).getByRole('link').first().focus()
+  await page.keyboard.press('Space')
+  await expect(peek(page)).toHaveCount(0)
 })
 
 test('a webhook switch flips at once; Undo and ⌘Z switch it back; a refusal flips it back with the reason', async ({ page }) => {

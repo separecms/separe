@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-19
 ---
 
 # Studio: lists and views
@@ -73,7 +73,6 @@ A type with no documents yet shows **Create the first one**. When another datase
 
 - `J` and `K`, or `↑` and `↓`, move the focus between the rows of the table. The list stays wide.
 - `Enter` opens the focused document.
-- `Space` peeks at it. `Space` again, or `Esc`, closes the peek.
 - `X` selects or deselects it. The row's checkbox works by click too.
 
 In the other layouts, `J` and `K` open the next and the previous document.
