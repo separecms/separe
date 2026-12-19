@@ -15,6 +15,7 @@ import { seal, unseal } from '../../lib/secrets.ts' // WS-S (TES-242)
 import { readCache, type ReadCache } from '../read-cache.ts' // WS-X
 import { instanceSettings, type InstanceSettings } from '../settings.ts' // TES-517 (B4)
 import { DATASET_NAME } from '../../lib/names.ts'
+import { HookList, aroundHooks, type AroundHook } from '../../lib/hooks.ts' // TES-878
 import { DEFAULT_ORGANIZATION_ID, joinOrganizationOfProject } from '../../organizations/store.ts' // 0.18 (WS-O1)
 import { DEFAULT_LIMITS, sessionClock, sessionDeadline, touchInterval, type SessionEnd, type SessionLimits, type SessionTimes } from '../../auth/sessions.ts' // TES-429
 
@@ -114,6 +115,12 @@ export class AdminStore {
   cache: ReadCache
   /** TES-517: instance settings (the `meta` table), read through the same cache. */
   settings: InstanceSettings
+  /**
+   * TES-878: what goes with a deleted account, project or dataset that its rows' foreign keys do not take (files,
+   * settings, personal data elsewhere). Each hook runs before the delete, in the order added, and may return what runs
+   * after it (src/lib/hooks.ts aroundHooks).
+   */
+  readonly deletion = { user: new HookList<AroundHook<[id: string]>>(), project: new HookList<AroundHook<[id: string]>>(), dataset: new HookList<AroundHook<[id: string]>>() }
   constructor(db: DatabaseSync) { this.db = db; this.cache = readCache(db); this.settings = instanceSettings(db); this.sealWebhookSecrets() }
 
   #get(sql: string, ...p: any[]): Row | undefined { return stmt(this.db, sql).get(...p) as Row | undefined }
@@ -153,7 +160,8 @@ export class AdminStore {
       patch.passwordHash ?? u.password_hash, patch.isInstanceAdmin === undefined ? u.is_instance_admin : patch.isInstanceAdmin ? 1 : 0,
       promoted ? now : u.admin_since ?? null, patch.status ?? u.status, now, id)
   }
-  deleteUser(id: string) {
+  deleteUser(id: string) { aroundHooks(this.deletion.user, [id], () => this.#deleteUser(id)) }
+  #deleteUser(id: string) {
     const run = () => {
       // The person's assistant conversations go with them (GDPR), with their messages and proposals, not 90 days later.
       // TES-551: so do their AI runs (with their steps) and every proposal they made (AI actions too).
@@ -291,7 +299,7 @@ export class AdminStore {
     this.#run('UPDATE projects SET name = ?, settings = ?, updated_at = ? WHERE id = ?', patch.name ?? p.name,
       JSON.stringify(mergeSettings(p.settings, patch.settings)), nowIso(), id)
   }
-  deleteProject(id: string) { this.#run('DELETE FROM projects WHERE id = ?', id) }
+  deleteProject(id: string) { aroundHooks(this.deletion.project, [id], () => this.#run('DELETE FROM projects WHERE id = ?', id)) }
   /** WS-G (TES-209): archive (by = who) or unarchive (archived = false) a project. */
   setArchived(id: string, archived: boolean, by: CredentialOrigin | null = null) {
     this.#run('UPDATE projects SET archived_at = ?, archived_by = ?, updated_at = ? WHERE id = ?', archived ? nowIso() : null, archived && by ? JSON.stringify(by) : null, nowIso(), id)
@@ -357,7 +365,7 @@ export class AdminStore {
     if (op !== ifOperation) return false
     return Number(this.#run('UPDATE datasets SET frozen = ? WHERE id = ? AND frozen = ?', frozen ? JSON.stringify(frozen) : null, id, cur).changes) === 1
   }
-  deleteDataset(id: string) { this.#run('DELETE FROM datasets WHERE id = ?', id) }
+  deleteDataset(id: string) { aroundHooks(this.deletion.dataset, [id], () => this.#run('DELETE FROM datasets WHERE id = ?', id)) }
   /** WS-X: write-behind on Postgres outside a transaction; contentVersion() reads after it see the new value. */
   bumpContentVersion(id: string): void {
     runDeferred(this.db, 'UPDATE datasets SET content_version = content_version + 1 WHERE id = ?', id)

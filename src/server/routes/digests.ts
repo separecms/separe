@@ -33,8 +33,6 @@ import type { Principal } from '../../auth/permissions.ts'
 import { personOf } from '../../auth/permissions.ts'
 import type { User } from '../../store/types.ts'
 import { SepareError, badRequest } from '../../lib/errors.ts'
-import { orgCaller } from '../../organizations/access.ts'
-import { moduleDisabled, moduleEnabled } from '../../modules.ts'
 import { digests } from '../../digest/service.ts'
 import type { DigestOwner } from '../../digest/definition.ts'
 import type { DashboardPlace } from '../../dashboards/service.ts'
@@ -46,26 +44,16 @@ interface Target { owner: DigestOwner; manage: boolean; place: DashboardPlace; p
 export function registerDigests(http: Http, app: App, h: Helpers) {
   const svc = () => digests(app)
   const target = (c: Context<Env>, level: DigestOwner['level'], write: boolean): Target => {
-    const principal = c.get('principal')
-    if (level === 'instance') {
-      const user = h.instanceAdmin(c)
-      if (!moduleEnabled(app, 'digests')) throw moduleDisabled('digests')
-      return { owner: { level, projectId: null, organizationId: null }, manage: true, place: svc().instancePlace(principal, user), principal, user }
-    }
-    if (level === 'project') {
-      const a = h.access(c, c.req.param('pid')!)
-      h.need(a, 'admin')
-      const owner: DigestOwner = { level, projectId: a.projectId, organizationId: null }
-      const place = svc().projectPlace(a.projectId, null, a, personOf(a))
-      if (!place) throw new SepareError(403, 'forbidden', 'This credential cannot read the project\'s default dataset', { hint: 'Digests are defined by a project admin with access to its default dataset' })
-      return { owner, manage: true, place, principal: a.principal, user: a.principal.kind === 'user' ? a.principal.user : null }
-    }
-    const caller = orgCaller(app, principal, c.req.param('oid')!, 'administrator', { limited: !write })
-    const oid = caller.organization.id
-    if (!moduleEnabled(app, 'digests', undefined, oid)) throw moduleDisabled('digests')
-    const manage = !caller.readOnly && !caller.projects
-    if (write && !manage) throw new SepareError(403, 'forbidden', 'Changing digests needs an administrator of the organization', { details: { required: 'organization:administrator' }, hint: 'This credential reads them only; ask an administrator of the organization' })
-    return { owner: { level, organizationId: oid, projectId: null }, manage, place: svc().organizationPlace(caller, principal), principal, user: caller.user ?? null }
+    // TES-878: a credential limited to some projects reads the organization's digests only; the module is checked at
+    // the caller's level (the server's and an organization's here, a project's also in src/modules.ts).
+    const t = h.levelCaller(c, level, { write, module: 'digests', refuse: () => new SepareError(403, 'forbidden', 'Changing digests needs an administrator of the organization', { details: { required: 'organization:administrator' }, hint: 'This credential reads them only; ask an administrator of the organization' }) })
+    const owner: DigestOwner = { level, projectId: t.projectId, organizationId: t.organizationId }
+    if (t.org) return { owner, manage: t.manage, place: svc().organizationPlace(t.org, t.principal), principal: t.principal, user: t.user }
+    if (!t.access) return { owner, manage: true, place: svc().instancePlace(t.principal, t.user!), principal: t.principal, user: t.user }
+    const a = t.access
+    const place = svc().projectPlace(a.projectId, null, a, personOf(a))
+    if (!place) throw new SepareError(403, 'forbidden', 'This credential cannot read the project\'s default dataset', { hint: 'Digests are defined by a project admin with access to its default dataset' })
+    return { owner, manage: true, place, principal: a.principal, user: t.user }
   }
   /** The digest's own place for the caller (a project digest reads its own dataset). */
   const placeFor = (t: Target, d: { projectId: string | null; definition: { dataset: string | null } }) => {

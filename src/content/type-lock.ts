@@ -16,7 +16,7 @@
 // locked there: no write is refused, the lock routes answer 404 module_disabled, and the stored overrides are kept.
 //
 // Where it is checked: the write pipeline (src/content/write.ts, dry runs too, before validation, so agents learn it
-// before they try) and the store commit (src/server/context.ts, the backstop for every other path: imports, system
+// before they try) and the store commit (src/content/gate.ts, the backstop for every other path: imports, system
 // writes, link repairs, replaces). Releases and schedules check it when a version or a schedule is added. A restore of a
 // snapshot or a backup is the one exception: it replaces the project's data as it was (PreparedWrite.typeLocks).
 import { SepareError } from '../lib/errors.ts'

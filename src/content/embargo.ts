@@ -14,7 +14,7 @@
 // Not affected: drafts, unpublishing, deleting, reads and delivery (an embargoed draft was never public).
 // No bypass and no admin override: whoever may edit the document changes the date.
 //
-// Where it is checked: the write pipeline (src/content/write.ts, dry runs too) and the store commit (src/server/context.ts,
+// Where it is checked: the write pipeline (src/content/write.ts, dry runs too) and the store commit (src/content/gate.ts,
 // the backstop for writes that do not pass the pipeline: promotions, system writes). Releases and document schedules
 // check it up front against their publish time (src/releases/service.ts); imports leave embargoed documents out per
 // document (src/dataops/import.ts). A restore of a snapshot or a backup brings the data back as it was and passes.

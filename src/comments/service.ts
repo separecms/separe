@@ -1594,18 +1594,15 @@ export function comments(app: App): CommentService {
  */
 export function installComments(app: App) {
   // feat/comment-attachments (GDPR): a deleted account's unsent uploads go with it; its reactions go by the foreign key.
-  const deleteUser = app.admin.deleteUser.bind(app.admin)
-  app.admin.deleteUser = (id) => { void commentAttachments(app).forgetUploader(id).catch(() => {}); deleteUser(id) }
+  app.admin.deletion.user.add('comments', (id) => { void commentAttachments(app).forgetUploader(id).catch(() => {}) })
   // Security review: a deleted dataset or project takes its comment files with it (the rows go by the foreign key).
   const dropFiles = (files: { projectId: string; file: string }[]) => {
     const byProject = new Map<string, string[]>()
     for (const f of files) byProject.set(f.projectId, [...(byProject.get(f.projectId) ?? []), f.file])
     for (const [pid, list] of byProject) commentAttachments(app).dropLater(pid, list)
   }
-  const deleteDataset = app.admin.deleteDataset.bind(app.admin)
-  app.admin.deleteDataset = (id) => { const files = commentAttachments(app).filesOfScope({ datasetId: id }); deleteDataset(id); dropFiles(files) }
-  const deleteProject = app.admin.deleteProject.bind(app.admin)
-  app.admin.deleteProject = (id) => { const files = commentAttachments(app).filesOfScope({ projectId: id }); deleteProject(id); dropFiles(files) }
+  app.admin.deletion.dataset.add('comments', (id) => { const files = commentAttachments(app).filesOfScope({ datasetId: id }); return () => dropFiles(files) })
+  app.admin.deletion.project.add('comments', (id) => { const files = commentAttachments(app).filesOfScope({ projectId: id }); return () => dropFiles(files) })
   app.content.listen({ name: 'comments', drafts: true, inTransaction: false, run: (ctx, w) => {
     notifyTextMentions(app, ctx, w)
     if (!w.deletes.length) return

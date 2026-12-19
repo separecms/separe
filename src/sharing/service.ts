@@ -887,6 +887,6 @@ const NONE: ReadonlySet<string> = new Set()
 export function installSharing(app: App): SharingService {
   const svc = new SharingService(app)
   app.content.sharing = svc.rule()
-  app.schemas.guardSchema = (projectId, next) => svc.guardSchema(projectId, next)
+  app.schemas.hooks.guards.add('sharing', (projectId, next) => svc.guardSchema(projectId, next))
   return svc
 }

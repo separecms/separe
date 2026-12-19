@@ -9,6 +9,7 @@ import type { RouteInfo } from '../../firewall/classify.ts' // WS-W
 import type { SessionEndReason, SessionRow } from '../../store/sqlite/admin-store.ts' // TES-429
 import type { Ctx } from '../../content/service.ts'
 import { isObj } from '../../lib/json.ts'
+import type { Level, LevelCaller, LevelOptions } from './levels.ts'
 
 /** `internal` is set for in-process dispatches from MCP management tools (src/mcp/dispatch.ts). */
 export type Env = { Variables: { principal: Principal; internal?: boolean
@@ -86,4 +87,9 @@ export interface Helpers {
   setSessionCookie(c: Context<Env>, value: string, session: SessionRow): void
   /** WS-S (TES-214): is `origin` this instance (request host, any scheme, or SEPARE_PUBLIC_URL)? */
   isSelfOrigin(c: Context<Env>, origin: string | undefined): boolean
+  /**
+   * TES-878: the caller of a route served at the instance, an organization and a project (src/server/routes/levels.ts):
+   * the level's check, the module switch at the caller's level, and whether the caller may change what the level stores.
+   */
+  levelCaller(c: Context<Env>, level: Level, opts?: LevelOptions): LevelCaller
 }

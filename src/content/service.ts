@@ -48,10 +48,9 @@ export class ContentService extends ContentCommits {
     schemas.impactOf = (projectId, next, types) => this.impact(projectId, next, types)
     schemas.integrityOf = (projectId, next, types) => this.integrityImpact(projectId, next, types) // TES-514
     schemas.removedFieldData = (projectId, paths) => this.removedFieldData(projectId, paths) // 0.17
-    schemas.onChange = (projectId) => setImmediate(() => this.revalidateProject(projectId))
+    schemas.hooks.changed.add('revalidate', (projectId) => setImmediate(() => this.revalidateProject(projectId)))
     // TES-477: the first read of a dataset (per schema) repairs inherited visibility that no write of this pipeline set.
-    const load = store.load.bind(store)
-    store.load = (ds) => { const raw = load(ds); this.ensureInherited(ds, raw); return raw }
+    store.hooks.afterLoad.add('inherited-visibility', (ds, raw) => this.ensureInherited(ds, raw))
   }
 
   // ------------------------------------------------------------------ reads

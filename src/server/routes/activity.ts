@@ -244,15 +244,14 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
   const reader = (c: Context<Env>, level: Level): Reader => {
     const principal = c.get('principal')
     if (level === 'project') {
-      const a = h.access(c, c.req.param('pid')!)
-      h.need(a, 'activity:read')
+      const a = h.levelCaller(c, level, { project: 'activity:read' }).access!
       const hidden = hiddenDatasets(a)
       const types = typeScope(a)
       const scope: ActivityScope = { projectId: a.projectId, datasets: a.datasets, hiddenDatasets: hidden, ...types }
       return { level, scope, pid: a.projectId, oid: null, manage: can(a, 'admin'), narrowed: !!a.datasets || hidden.length > 0 || narrowsTypes(types), principal, emails: showsEmails(a), network: true }
     }
     if (level === 'organization') {
-      const caller = orgCaller(app, principal, c.req.param('oid')!, 'administrator', { limited: true })
+      const caller = h.levelCaller(c, level, { limited: true }).org!
       // 0.121: an agent credential without admin (read-only in organizations) reads no project's log (activity:read is
       // admin's), so it does not read the organization's log of every project either.
       if (caller.readOnly) throw new SepareError(403, 'forbidden', 'This agent credential cannot read the organization\'s activity log: its permissions do not include admin', { details: { required: 'admin' },
@@ -266,7 +265,7 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
       return { level, scope: { organizationId: caller.organization.id, ...(limit ? { projectIds: limit } : {}), ...(scoped.length ? { excludeProjects: scoped } : {}) }, pid: null, oid: caller.organization.id, manage: !caller.readOnly && !limit,
         narrowed: !!limit || scoped.length > 0, principal, emails: true, network: true, projects: limit }
     }
-    h.instanceAdmin(c)
+    h.levelCaller(c, level)
     return { level, scope: {}, pid: null, oid: null, manage: true, narrowed: false, principal, emails: true, network: true }
   }
 

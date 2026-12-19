@@ -18,8 +18,6 @@ import type { App } from '../context.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 import type { Principal } from '../../auth/permissions.ts'
 import { SepareError } from '../../lib/errors.ts'
-import { can } from '../../auth/permissions.ts'
-import { orgCaller } from '../../organizations/access.ts'
 import { geoip } from '../../firewall/geoip.ts'
 import { trustedProxies } from '../../identity/request.ts'
 import {
@@ -32,21 +30,14 @@ import { guardRetention } from './retention.ts'
 
 interface Target { level: ClientLevel; pid: string | null; oid: string | null; manage: boolean; principal: Principal }
 
+const denied = () => new SepareError(403, 'forbidden', 'Changing the client details settings needs an administrator', { details: { required: 'admin' }, hint: 'Ask an administrator of this level to change them; you can read them' })
+
 export function registerClientDetails(http: Http, app: App, h: Helpers) {
+  // TES-714: a credential limited to some projects reads these settings (no project data) and changes none. TES-838:
+  // core routes, so no module is checked here.
   const target = (c: Context<Env>, level: ClientLevel, write = false): Target => {
-    const principal = c.get('principal')
-    if (level === 'project') {
-      const a = h.access(c, c.req.param('pid')!)
-      h.need(a, 'admin')
-      return { level, pid: a.projectId, oid: null, manage: can(a, 'admin'), principal }
-    }
-    if (level === 'organization') {
-      // TES-714: a credential limited to some projects reads these settings (no project data) and changes none.
-      const caller = orgCaller(app, principal, c.req.param('oid')!, 'administrator', { limited: !write })
-      return { level, pid: null, oid: caller.organization.id, manage: !caller.readOnly && !caller.projects, principal }
-    }
-    h.instanceAdmin(c)
-    return { level, pid: null, oid: null, manage: true, principal }
+    const t = h.levelCaller(c, level, { write, refuse: denied })
+    return { level, pid: t.projectId, oid: t.organizationId, manage: t.manage, principal: t.principal }
   }
   const stored = (t: Target): ClientDetailsSettings => (t.level === 'project' ? projectClientDetails(app, t.pid!) : t.level === 'organization' ? organizationClientDetails(app, t.oid) : instanceClientDetails(app))
   // TES-838: the module switch at this level (source: the level that decided, as in GET …/modules).
@@ -66,7 +57,6 @@ export function registerClientDetails(http: Http, app: App, h: Helpers) {
   const get = (level: ClientLevel) => (c: Context<Env>) => c.json(view(target(c, level)))
   const patch = (level: ClientLevel) => async (c: Context<Env>) => {
     const t = target(c, level, true)
-    if (!t.manage) throw new SepareError(403, 'forbidden', 'Changing the client details settings needs an administrator', { details: { required: 'admin' }, hint: 'Ask an administrator of this level to change them; you can read them' })
     const b = await h.body(c)
     const { dryRun, ...change } = (b ?? {}) as Record<string, unknown>
     // TES-838: while the module is off here only the IP policy can change; the other keys belong to the module.

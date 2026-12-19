@@ -1,6 +1,7 @@
-// WS-G (TES-209): archived projects are read-only. Every write path asks here: the content write pipeline (dry runs
-// included, so agents learn it before they try), the store commit (backstop for imports, forms, uploads, jobs), schema
-// saves, and the HTTP guard for the other project routes (src/server/http.ts). Reads and delivery keep working.
+// WS-G (TES-209): archived projects are read-only. Every write path asks here: content writes through the gate in
+// ./gate.ts (the write pipeline, dry runs included so agents learn it before they try, and the store commit, the backstop
+// for imports, forms, uploads, jobs), schema saves, and the HTTP guard for the other project routes (src/server/http.ts).
+// Reads and delivery keep working.
 import { SepareError } from '../lib/errors.ts'
 import { organizationSuspended } from '../organizations/access.ts' // 0.18 (WS-O1)
 

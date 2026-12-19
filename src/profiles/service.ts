@@ -591,6 +591,5 @@ export function installProfiles(app: App) {
   const svc = profiles(app)
   app.content.profiles = { resolver: (project) => svc.resolver(project), stamp: (project) => (svc.enabled(project.id) ? svc.stamp(project.id) : '') }
   // The rows go with the user (foreign keys); the avatar file is removed here, before them.
-  const deleteUser = app.admin.deleteUser.bind(app.admin)
-  app.admin.deleteUser = (id) => { svc.dropAvatarOf(id); deleteUser(id) }
+  app.admin.deletion.user.add('profiles', (id) => { svc.dropAvatarOf(id) })
 }

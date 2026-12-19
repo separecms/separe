@@ -7,7 +7,7 @@ import type { Access } from '../auth/permissions.ts'
 import type { ProjectSettings } from '../store/types.ts'
 import { SepareError, forbidden } from '../lib/errors.ts'
 import { can } from '../auth/permissions.ts'
-import { assertDatasetWritable } from './freeze.ts' // review of 0.79: a frozen dataset refuses the change
+import { assertContentWritable } from './gate.ts' // review of 0.79: a frozen dataset refuses the change; TES-878
 import { siteIds, siteUsage } from './i18n.ts'
 import { isPerSite, perSiteId } from '../schema/i18n.ts'
 import { restoreOne } from './trash.ts'
@@ -105,7 +105,7 @@ export function planSiteChange(app: App, a: Access | null, pid: string, next: Pi
   const trashed = removed.flatMap((site) => perSiteDocs(app, pid, site))
   const restoring = restorable(app, pid, added)
   for (const d of [...trashed, ...restoring]) {
-    assertDatasetWritable(app.admin, pid, d.dataset)
+    assertContentWritable(app.admin, pid, d.dataset, { datasetOnly: true })
     const raw = app.store.load(app.admin.dataset(pid, d.dataset)!)
     const type = (raw.get(d.id) ?? raw.get(`drafts.${d.id}`))?._type ?? d.id.split('--')[0]
     if (a && !can(a, 'content:publish', d.dataset, type)) {

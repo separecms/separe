@@ -20,8 +20,7 @@ import type { ValidationContext } from '../schema/validate.ts'
 import { checkIntegrity, applyFixes, moveValue, countKinds, severitiesOf, isPathUnder, INTEGRITY_KINDS, CLEANABLE_KINDS, type IntegrityCounts, type IntegrityIssue, type IntegrityKind, type IntegritySeverities } from '../schema/integrity.ts'
 import { SepareError, documentNotFound, forbidden } from '../lib/errors.ts'
 import { can, assertCan } from '../auth/permissions.ts'
-import { assertWritable } from './archive.ts'
-import { assertDatasetWritable } from './freeze.ts' // TES-536
+import { assertContentWritable } from './gate.ts' // TES-878: the one write gate
 import { parsePath } from './paths.ts'
 import { documentTitle } from '../schema/title.ts'
 import { newKey } from '../lib/ids.ts'
@@ -389,8 +388,7 @@ const reasonOf = (e: SepareError) => ({ code: e.code, message: e.message, ...(e.
  */
 export function cleanUp(svc: ContentService, ctx: Ctx, options: CleanUpOptions): CleanUpReport {
   assertCan(ctx.access, 'content:write', ctx.ds.name)
-  assertWritable(svc.admin, ctx.project.id)
-  assertDatasetWritable(svc.admin, ctx.project.id, ctx.ds.name) // TES-536
+  assertContentWritable(svc.admin, ctx.project.id, ctx.ds.name) // TES-536
   const dryRun = flag(options.dryRun)
   const env = svc.integrityEnv(ctx)
   const ids = stringList(options.ids, 'ids', INTEGRITY_LIMITS.ids)

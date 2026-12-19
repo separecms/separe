@@ -1035,13 +1035,11 @@ export function firewall(app: App): Firewall {
     // Deleting a project drops its firewall (settings, compiled rules, bans).
     const admin = app.admin
     const fw = f
-    const del = admin.deleteProject.bind(admin)
-    admin.deleteProject = (id) => {
-      del(id)
+    admin.deletion.project.add('firewall', (id) => () => {
       stmt(admin.db, 'DELETE FROM firewall_settings WHERE scope = ?').run(id)
       stmt(admin.db, 'DELETE FROM firewall_bans WHERE scope = ?').run(id)
       fw.invalidate(id)
-    }
+    })
   }
   return f
 }

@@ -5,6 +5,7 @@ import type { FirewallSettings } from '../firewall/settings.ts' // WS-W
 import type { Doc } from '../query/index.ts'
 import type { ValidationResult } from '../schema/types.ts'
 import type { I18nSettings, SiteI18n } from '../i18n/permalinks.ts' // WS-K
+import type { StoreHooks } from './hooks.ts' // TES-878
 
 /**
  * TES-010: `release:<id>[,<id>…][,drafts]` lays release versions (first id on top) over published, or over drafts over
@@ -445,6 +446,8 @@ export interface DatasetStoreStats {
 
 /** Content persistence. Reads go through an in-memory snapshot of each dataset. */
 export interface ContentStore {
+  /** TES-878: the guards and hooks of commits, loads, history purges and dropped datasets (src/store/hooks.ts). */
+  readonly hooks: StoreHooks
   /** All raw documents of a dataset (drafts included), keyed by full _id. Must not be mutated by callers. */
   load(ds: Dataset): Map<string, Doc>
   /** Increases whenever the dataset content changes (commit or external edit); used to invalidate query views. */

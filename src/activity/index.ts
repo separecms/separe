@@ -55,13 +55,13 @@ export function installActivity(app: App) {
   app.redirects.activity = log
   app.dictionary.activity = log
   // Schema saves (HTTP, MCP, deploys and plugins alike): the schema service reports each real save.
-  app.schemas.onSaved = (projectId, r, opts) => {
+  app.schemas.hooks.saved.add('activity', (projectId, r, opts) => {
     const types = [...new Set(r.changes.map((c) => c.path.split('.')[0].split('[')[0]))].slice(0, 50)
     log.record({
       action: 'schema.saved', projectId, actor: authorActor(app, projectId, opts.author), target: { type: 'schema', id: String(r.version) },
       details: { version: r.version, changes: r.changes.length, breaking: r.breaking, forced: !!opts.force, types },
     })
-  }
+  })
   app.content.listen({ name: 'activity', drafts: true, inTransaction: false, run: (ctx, w) => onContentCommit(app, ctx, w) })
 }
 

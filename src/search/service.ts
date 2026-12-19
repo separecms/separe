@@ -1172,16 +1172,10 @@ export function readSearchInput(raw: Record<string, unknown>): SearchInput {
  */
 export function installSearch(app: App) {
   const svc = search(app)
-  const commit = app.store.commit.bind(app.store)
-  app.store.commit = (ds, w) => {
-    svc.before.set(w, app.store.generation(ds))
-    commit(ds, w)
-  }
+  app.store.hooks.beforeCommit.add('search', (ds, w) => { svc.before.set(w, app.store.generation(ds)) })
   app.content.listen({ name: 'search', drafts: true, quiet: true, inTransaction: true, run: (ctx, w) => svc.onCommit(ctx, w) })
-  const purge = app.store.purgeHistory.bind(app.store)
-  app.store.purgeHistory = (ds, ids) => { purge(ds, ids); svc.purged() }
-  const drop = app.store.dropDataset.bind(app.store)
-  app.store.dropDataset = (ds) => { drop(ds); try { svc.forget(ds) } catch (e) { console.error('[separe] search index cleanup failed', e) } }
+  app.store.hooks.afterPurge.add('search', () => svc.purged())
+  app.store.hooks.afterDrop.add('search', (ds) => { try { svc.forget(ds) } catch (e) { console.error('[separe] search index cleanup failed', e) } })
 }
 
 export { fold }

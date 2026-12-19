@@ -371,6 +371,5 @@ export function eraseUserAi(app: App, userId: string) {
 
 /** The account deletion hook (App start). */
 export function installAiMemory(app: App) {
-  const deleteUser = app.admin.deleteUser.bind(app.admin)
-  app.admin.deleteUser = (id) => { try { eraseUserAi(app, id) } catch (e) { console.error('[separe] erasing AI preferences failed:', (e as Error).message) } deleteUser(id) }
+  app.admin.deletion.user.add('ai-memory', (id) => { try { eraseUserAi(app, id) } catch (e) { console.error('[separe] erasing AI preferences failed:', (e as Error).message) } })
 }

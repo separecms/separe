@@ -8,6 +8,7 @@ import { stmt, runDeferred, tx } from '../store/sqlite/db.ts'
 import { readCache } from '../store/read-cache.ts'
 import { instanceSettings } from '../store/settings.ts'
 import type { AgentPolicy } from '../store/types.ts'
+import { HookList, aroundHooks, type AroundHook } from '../lib/hooks.ts' // TES-878
 
 type Row = Record<string, any>
 
@@ -119,6 +120,8 @@ export function joinOrganizationOfProject(db: DatabaseSync, projectId: string, u
 
 export class OrganizationStore {
   db: DatabaseSync
+  /** TES-878: what goes with a deleted organization besides its rows (brand files): before the delete, and what runs after it. */
+  readonly deletion = new HookList<AroundHook<[id: string]>>()
   constructor(db: DatabaseSync) { this.db = db }
 
   #get(sql: string, ...p: any[]): Row | undefined { return stmt(this.db, sql).get(...p) as Row | undefined }
@@ -149,9 +152,11 @@ export class OrganizationStore {
     if (patch.suspended) this.#run('UPDATE organizations SET suspended_at = ?, suspended_by = ? WHERE id = ?', patch.suspended.at, patch.suspended.by, id)
   }
   delete(id: string) {
-    this.#run('DELETE FROM organizations WHERE id = ?', id)
-    const prefix = `notice:quota:${id}:`
-    this.#run('DELETE FROM meta WHERE substr(key, 1, ?) = ?', prefix.length, prefix) // TES-530: its open quota episodes (no LIKE: ids may hold _)
+    aroundHooks(this.deletion, [id], () => {
+      this.#run('DELETE FROM organizations WHERE id = ?', id)
+      const prefix = `notice:quota:${id}:`
+      this.#run('DELETE FROM meta WHERE substr(key, 1, ?) = ?', prefix.length, prefix) // TES-530: its open quota episodes (no LIKE: ids may hold _)
+    })
   }
 
   /** The organization of a project (cached through the project row). */

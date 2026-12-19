@@ -56,21 +56,16 @@ export class TriggerDispatcher {
   install() {
     const app = this.app
     const store = app.store
-    const commit = store.commit.bind(store)
-    store.commit = (ds, w) => {
-      // State before the write of every touched id and its draft/published sibling.
+    // State before the write of every touched id and its draft/published sibling; the triggers run inside the commit
+    // transaction (src/store/hooks.ts).
+    store.hooks.beforeCommit.add('automations', (ds, w) => {
       const m = store.load(ds)
       const before = new Map<string, Doc | null>()
       for (const id of [...w.upserts.map((d) => d._id), ...w.deletes]) for (const x of [baseOf(id), `drafts.${baseOf(id)}`]) if (!before.has(x)) before.set(x, m.get(x) ?? null)
-      let ran = false
-      const prev = w.inTransaction
-      w.inTransaction = () => { prev?.(); ran = true; this.onCommit(ds, w, before) }
-      try { commit(ds, w) } finally { w.inTransaction = prev }
-      if (!ran) this.onCommit(ds, w, before) // the store ran no transaction (nothing to write): right after the commit
-    }
+      return () => this.onCommit(ds, w, before)
+    })
     releases(app).eventListeners.push((ctx, op, release, txId, versions) => { if (op === 'release.published') this.onRelease(ctx, release, txId, versions) })
-    const prevSchema = app.schemas.onChange
-    app.schemas.onChange = (pid) => { prevSchema?.(pid); try { this.onSchema(pid) } catch (e) { console.error('[separe] automation schema trigger', e) } }
+    app.schemas.hooks.changed.add('automations', (pid) => { try { this.onSchema(pid) } catch (e) { console.error('[separe] automation schema trigger', e) } })
   }
 
   /** Enabled automations of a project for these trigger types, with their active definitions and dataset. */

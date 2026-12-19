@@ -31,8 +31,7 @@ import type { App } from '../context.ts'
 import type { Access } from '../../auth/permissions.ts'
 import { can, principalKey } from '../../auth/permissions.ts'
 import { SepareError, unauthorized } from '../../lib/errors.ts'
-import { moduleEnabled, moduleOff, requireModule } from '../../modules.ts'
-import { orgCaller } from '../../organizations/access.ts'
+import { moduleEnabled, requireModule } from '../../modules.ts'
 import { getAgent, listAgents, updateAgent, type AgentProfile } from '../../ai/agents.ts'
 import { agentAccess, createAgent, customView, deleteAgent, updateCustomAgent, agentTokenOf } from '../../ai/custom-agents.ts'
 import { createTemplate, deleteTemplate, getTemplate, instantiateTemplate, listTemplates, projectTemplates, templateView, updateFromTemplate, updateTemplate } from '../../ai/agent-templates.ts' // TES-551 (M6)
@@ -104,29 +103,29 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const stopped = paused ? runner().stopActive({ code: 'ai_agents_paused', message: `AI agents were paused (${level})` }, level === 'project' ? { projectId: id! } : level === 'organization' ? { organizationId: id! } : {}) : 0
     return { ...state, stoppedRuns: stopped }
   }
-  http.get('/v1/instance/ai/agents/pause', (c) => { h.instanceAdmin(c); nocache(c); return c.json(pauseState(app, 'instance')) })
+  http.get('/v1/instance/ai/agents/pause', (c) => { h.levelCaller(c, 'instance'); nocache(c); return c.json(pauseState(app, 'instance')) })
   http.put('/v1/instance/ai/agents/pause', async (c) => {
-    const u = h.instanceAdmin(c)
+    const u = h.levelCaller(c, 'instance').user!
     return c.json(pause('instance', null, await pauseBody(c), c.get('principal'), `user:${u.id}`))
   })
   http.get('/v1/organizations/:oid/ai/agents/pause', (c) => {
-    const caller = orgCaller(app, c.get('principal'), c.req.param('oid')!, 'read', { write: false, limited: true }) // TES-714: a switch, no project data
+    const t = h.levelCaller(c, 'organization', { organization: 'read' }) // TES-714: a switch, no project data
     nocache(c)
-    return c.json(pauseState(app, 'organization', caller.organization.id))
+    return c.json(pauseState(app, 'organization', t.organizationId!))
   })
   http.put('/v1/organizations/:oid/ai/agents/pause', async (c) => {
-    const p = c.get('principal')
-    const caller = orgCaller(app, p, c.req.param('oid')!, 'administrator', { write: true })
-    return c.json(pause('organization', caller.organization.id, await pauseBody(c), p, p.kind === 'user' ? `user:${p.user.id}` : null))
+    const t = h.levelCaller(c, 'organization', { write: true })
+    const p = t.principal
+    return c.json(pause('organization', t.organizationId, await pauseBody(c), p, p.kind === 'user' ? `user:${p.user.id}` : null))
   })
   http.get('/v1/projects/:pid/ai/agents/pause', (c) => {
-    const a = projectAccess(c); h.need(a, 'content:read')
+    const a = h.levelCaller(c, 'project', { project: 'content:read' }).access!
     nocache(c)
     return c.json({ ...pauseState(app, 'project', a.projectId), levels: pausesOf(app, a.projectId) })
   })
   http.put('/v1/projects/:pid/ai/agents/pause', async (c) => {
-    const a = projectAccess(c); h.need(a, 'admin')
-    requireModule(app, 'agents', a.projectId)
+    const a = h.levelCaller(c, 'project').access!
+    requireModule(app, 'agents', a.projectId) // after the permission (a 403 before a 404)
     if (agentTokenOf(a)) throw new SepareError(403, 'self_modification', 'An AI agent cannot pause or resume agents', { hint: 'A person does this' })
     return c.json(pause('project', a.projectId, await pauseBody(c), a, principalKey(a.principal)))
   })
@@ -174,11 +173,10 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
   // ---------------------------------------------------------------------------------------------- organization templates (M6)
   /** An organization's templates exist only while the agents module is on for it. */
   const orgTemplates = (c: Context<Env>, need: 'read' | 'administrator') => {
-    const p = c.get('principal')
-    const caller = orgCaller(app, p, c.req.param('oid')!, need, need === 'read' ? { write: false } : { write: true })
-    if (!moduleEnabled(app, 'agents', undefined, caller.organization.id)) throw moduleOff(app, 'agents')
+    const t = h.levelCaller(c, 'organization', { write: need !== 'read', organization: need, limited: false, module: 'agents' })
+    const p = t.principal
     if (need !== 'read' && p.kind === 'user' && p.agent) throw new SepareError(403, 'self_modification', 'An AI agent cannot change agent templates', { hint: 'A person does this' })
-    return caller
+    return t.org!
   }
   http.get('/v1/organizations/:oid/ai/agent-templates', (c) => {
     const caller = orgTemplates(c, 'read'); nocache(c)

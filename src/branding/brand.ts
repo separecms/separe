@@ -298,17 +298,13 @@ export async function brandFile(app: App, file: string): Promise<{ path: string;
 
 /** A deleted project or organization leaves no brand files behind (unless another one still names them). */
 export function installBranding(app: App) {
-  const deleteProject = app.admin.deleteProject.bind(app.admin)
-  app.admin.deleteProject = (id) => {
+  app.admin.deletion.project.add('branding', (id) => {
     const b = storedBrand(app.admin.project(id)?.settings.brand)
-    deleteProject(id)
-    for (const s of BRAND_SLOTS) dropFile(app, b[s])
-  }
+    return () => { for (const s of BRAND_SLOTS) dropFile(app, b[s]) }
+  })
   const orgs = app.identity.orgs
-  const deleteOrg = orgs.delete.bind(orgs)
-  orgs.delete = (id) => {
+  orgs.deletion.add('branding', (id) => {
     const b = storedBrand(orgs.get(id)?.settings.brand)
-    deleteOrg(id)
-    for (const s of BRAND_SLOTS) dropFile(app, b[s])
-  }
+    return () => { for (const s of BRAND_SLOTS) dropFile(app, b[s]) }
+  })
 }
