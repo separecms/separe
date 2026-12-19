@@ -22,15 +22,16 @@ test('the desk: the root shows recent work, a type list opens wide until a docum
   assert.equal(deskPlan(desk({ wide: false, viewsList: true, docOpen: true })).wideCrumb, false)
 })
 
-test('folded panes take no room: no strip while the panes fit, a strip only for the list that does not', () => {
+test('folded panes share one strip: the way back to them, and a strip for the list only when it does not fit', () => {
   const panes = [{ key: 'root', width: 264 }, { key: 'collections', width: 264 }, { key: 'posts', width: 340 }]
   const fold = new Set(['root', 'collections'])
-  // 1280 px: without folding the structure would be two strips; folded, the editor gets the strips' room.
+  // 1280 px: without folding the structure would be two strips; folded, they share one and the editor gets the rest.
   const strips = planPanes({ width: 1072, panes, doc: true })
   const folded = planPanes({ width: 1072, panes, doc: true, fold })
   assert.deepEqual(strips.collapsed, new Set(['root', 'collections']))
   assert.deepEqual(folded.folded, ['root', 'collections'])
-  assert.equal(folded.flex, strips.flex + 2 * PANE_STRIP)
+  assert.equal(folded.flex, strips.flex + PANE_STRIP)
+  assert.equal(folded.foldStrip, 'collections')
   assert.ok(!folded.collapsed.has('posts'))
   // A crumb opens a folded pane (`expanded`): it shows as a pane, the other stays folded.
   const shown = planPanes({ width: 1072, panes, doc: true, fold, expanded: 'collections' })
@@ -39,10 +40,11 @@ test('folded panes take no room: no strip while the panes fit, a strip only for 
   // Too narrow for the list too: the list becomes the one strip.
   const narrow = planPanes({ width: 900, panes, doc: true, fold })
   assert.deepEqual([...narrow.collapsed].filter((k) => !narrow.folded.includes(k)), ['posts'])
-  // A wide list (a focused column): the structure folds, nothing shows left of it.
+  // A wide list (a focused column): the structure folds into the one strip left of it.
   const wide = planPanes({ width: 1072, panes: panes.slice(0, 2), doc: false, focus: true, fold })
   assert.deepEqual(wide.folded, ['root', 'collections'])
-  assert.equal(wide.flex, 1072)
+  assert.equal(wide.flex, 1072 - PANE_STRIP)
+  assert.equal(wide.foldStrip, 'collections')
 })
 
 const P = (s: string) => new URLSearchParams(s)

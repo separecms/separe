@@ -198,7 +198,7 @@ A type with a [featured image](../content-modeling/fields.md#featured-image) sho
 ### More editor features
 
 - **Groups**: the tab row starts with **All fields**, which shows every field, then one tab per group. A field without a group shows only on **All fields**. A type without groups has one **Editor** tab. Plugin views follow. The JSON and **How to get** are not tabs: they are [Inspect](#inspect), in the document menu.
-- **Localized fields**: they get a locale switcher that shows which translations are complete.
+- **Localized fields**: the header gets a language menu (the language you edit, with a dot that shows whether its translations are complete). It looks like the translations menu of a document per language.
   - It appears only when the type has a localized field somewhere, also inside objects and arrays.
   - A localized field has a language badge with a dot per language. A field without one holds one value for every language.
   - An object with per-language texts inside, such as the SEO fields, has the language badge too. Its dots show which languages have content. Its shared settings (noindex, sitemap) have no badge.

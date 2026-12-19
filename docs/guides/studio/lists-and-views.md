@@ -30,7 +30,8 @@ From 1024 px, Content keeps few panes in view:
 - **A type list opens wide**: the type's view across the desk ([The wide list](#the-wide-list)). Opening a document brings the list back to its pane, next to the editor.
 - **The list's crumb opens it wide again**: with a document open, click the list's crumb in the editor's breadcrumb, such as *Blog posts*. The list keeps its view, search, filters and sort. `Tab` reaches the crumb, and `⌘K` offers **Open the list full width**.
 - **The Structure folds into the breadcrumb** while a list is open: *Content › Content collections › Blog posts*. Click a crumb to show that pane beside the list. Click it again, or the pane's collapse button, to fold it back.
-- **Strips** show only when the panes do not fit ([Panes](#panes)).
+- **One strip at the left edge** is the way back to the folded Structure. It names the nearest folded pane, such as *Content collections*; click it to show that pane. While the pane is open the strip is gone, and the pane's collapse button folds it back.
+- **Other strips** show only when the panes do not fit ([Panes](#panes)).
 
 ### Types
 

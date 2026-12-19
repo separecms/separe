@@ -46,7 +46,7 @@ Start from a template when the user wants a dashboard "for" something (a website
 To arrange it by hand:
 
 1. Read the definition: `get_settings { section: "dashboard" }` (or `call_api GET /v1/dashboards/project/<id>/definition`). Without a stored one it is the default, to start from.
-2. See what can be placed: `call_api GET /v1/dashboards/project/<id>/catalog`. Each widget has its `width`, whether it is `repeatable`, and its `settingsSchema`.
+2. See what can be placed: `call_api GET /v1/dashboards/project/<id>/catalog`. Each widget has its `width`, whether it is `repeatable`, its `settingsSchema`, and `roles`: the built-in roles that would see it (a widget whose data a role cannot read is hidden from that role).
 3. Send the whole definition with a dry run first: `update_settings { section: "dashboard", value: { sections: [...] }, dryRun: true }`, then without `dryRun`. That is `PUT …/definition`.
 4. Change one widget without resending the rest: `call_api PATCH /v1/dashboards/project/<id>/definition { "widgets": { "<key>": { "width": 6, "title": "Posts" } }, "dryRun": true }`. `null` for a title or settings removes it; `null` for the widget removes the widget. Keys come from step 1.
 5. Tabs for roles: send `value: { tabs: [{ title: "Overview", sections: [...] }, { title: "Site health", roles: ["developer"], sections: [...] }] }`. Every tab needs a `title`; `roles` takes built-in role names or custom role ids (empty: everyone). Owners and admins see every tab. A `PATCH` with `sections` on a dashboard with tabs needs `tab`.

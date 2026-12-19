@@ -25,7 +25,6 @@ import type { Doc, DocInfo, TypeDef, ValidationIssue } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -1198,9 +1197,8 @@ function SaveIndicator({ state, savedAt, updatedAt, compact }: { state: string; 
   )
 }
 
-/** Up to this many locales show as pills; more switch to a select. */
-const LOCALE_PILLS_MAX = 2
-
+/** The editing language of a document with localized fields: one menu, styled as the translations menu of a document
+ * per language (EditorControls), with each language's state. */
 function LocaleSwitcher({ value, onChange, info }: { value: string; onChange: (l: string) => void; info: DocInfo }) {
   const p = useProject()
   const level = (loc: string) => {
@@ -1209,46 +1207,28 @@ function LocaleSwitcher({ value, onChange, info }: { value: string; onChange: (l
   }
   const dot = (lv: string) => cn('size-1.5 shrink-0 rounded-full', lv === 'ok' ? 'bg-emerald-500' : lv === 'warning' ? 'bg-amber-500' : 'bg-destructive')
   const status = (lv: string) => (lv === 'ok' ? 'complete' : lv === 'warning' ? 'missing translations' : 'has errors')
-  if (p.locales.length > LOCALE_PILLS_MAX) {
-    const cur = p.locales.find((l) => l.id === value)
-    return (
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger size="sm" className="h-8 w-auto min-w-36 gap-2 font-medium" aria-label="Editing locale">
-          <Languages className="size-3.5 text-muted-foreground" />
-          <span className="font-mono text-xs font-semibold uppercase">{value}</span>
-          <span className="truncate text-muted-foreground">{cur?.title}</span>
-          <span className={dot(level(value))} />
-        </SelectTrigger>
-        <SelectContent position="popper" align="end">
-          {p.locales.map((l) => {
-            const lv = level(l.id)
-            return (
-              <SelectItem key={l.id} value={l.id} aria-label={`${l.title}, ${status(lv)}`}>
-                <span className={dot(lv)} />
-                <span className="w-6 font-mono text-xs font-semibold uppercase">{l.id}</span>
-                <span>{l.title}</span>
-                {l.id === p.defaultLocale && <span className="text-xs text-muted-foreground">default</span>}
-              </SelectItem>
-            )
-          })}
-        </SelectContent>
-      </Select>
-    )
-  }
+  const cur = p.locales.find((l) => l.id === value)
   return (
-    // aria-checked, not data-state: each pill sits in a TooltipTrigger, whose Slot overwrites data-state with "closed".
-    <ToggleGroup type="single" variant="outline" size="sm" value={value} onValueChange={(v) => v && onChange(v)} aria-label="Editing locale">
-      {p.locales.map((l) => {
-        const lv = level(l.id)
-        return (
-          <Tooltip key={l.id}><TooltipTrigger asChild>
-            <ToggleGroupItem value={l.id} className="gap-1.5 px-2.5 text-xs font-semibold uppercase aria-checked:border-foreground aria-checked:bg-foreground aria-checked:text-background aria-checked:hover:bg-foreground/90" aria-label={`${l.title}${lv !== 'ok' ? ' (incomplete)' : ''}`}>
-              {l.id}<span className={dot(lv)} />
-            </ToggleGroupItem>
-          </TooltipTrigger><TooltipContent>{l.title}{l.id === p.defaultLocale ? ' (default)' : ''}{l.id === value ? ' · editing' : ''} · {status(lv)}</TooltipContent></Tooltip>
-        )
-      })}
-    </ToggleGroup>
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger size="sm" className="h-8 w-auto gap-1.5 px-2 font-medium" aria-label="Editing locale" title={`Editing ${cur?.title ?? value}`}>
+        <Languages className="size-4" />
+        <span className="font-mono text-xs font-semibold uppercase">{value}</span>
+        <span className={dot(level(value))} />
+      </SelectTrigger>
+      <SelectContent position="popper" align="end">
+        {p.locales.map((l) => {
+          const lv = level(l.id)
+          return (
+            <SelectItem key={l.id} value={l.id} aria-label={`${l.title}, ${status(lv)}`}>
+              <span className={dot(lv)} />
+              <span className="w-6 font-mono text-xs font-semibold uppercase">{l.id}</span>
+              <span>{l.title}</span>
+              {l.id === p.defaultLocale && <span className="text-xs text-muted-foreground">default</span>}
+            </SelectItem>
+          )
+        })}
+      </SelectContent>
+    </Select>
   )
 }
 
