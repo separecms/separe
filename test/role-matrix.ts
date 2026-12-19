@@ -64,7 +64,7 @@ export interface Person {
   projects: Partial<Record<ProjectKey, Place>>
   /** What the person learns about others (Studio sessions). */
   sees: {
-    /** The emails of a project's members (lists, the member page, pickers, mentions). TES-865 decides the viewer's case. */
+    /** The emails of the Demo site's members (lists, the member page, pickers, mentions). TES-865: admins and who may publish; the project setting members.showEmails (off in the demo) shows them to everyone. */
     memberEmails: boolean
     /** Account details of members: status, last sign-in, two-factor, instance admin. */
     memberAccounts: boolean
@@ -91,7 +91,9 @@ const NAV_ALL = [...NAV_READ, 'submissions', 'discussions', 'automations', 'anal
 const without = (list: readonly string[], ...out: string[]) => list.filter((x) => !out.includes(x))
 
 const everything = { memberEmails: true, memberAccounts: true, submissions: true, privateFields: true, handbook: true }
-const member = { memberEmails: true, memberAccounts: false, submissions: true, privateFields: true, handbook: true }
+const member = { memberEmails: false, memberAccounts: false, submissions: true, privateFields: true, handbook: true }
+/** TES-865: who may publish (editors, developers, the Client editor) sees the members' emails too. */
+const publisher = { ...member, memberEmails: true }
 
 export const PEOPLE: readonly Person[] = [
   { key: 'demo', email: 'demo@example.com', name: 'Demo Admin', is: 'Instance admin: every project and organization, Server admin', account: 'active', instanceAdmin: true,
@@ -105,16 +107,16 @@ export const PEOPLE: readonly Person[] = [
     sees: { ...everything, orgMembers: { demo: 'shared-projects' } }, mentions: 'readers', nav: NAV_ALL, serverAdmin: false },
   { key: 'sam', email: 'sam@example.com', name: 'Sam Okafor', is: 'Developer of the Demo site and of the Demo organization', account: 'active',
     organizations: { demo: 'developer' }, projects: { demo: { role: 'developer' } },
-    sees: { ...member, orgMembers: { demo: 'shared-projects' } }, mentions: 'readers', nav: without(NAV_ALL, 'activity'), serverAdmin: false },
+    sees: { ...publisher, orgMembers: { demo: 'shared-projects' } }, mentions: 'readers', nav: without(NAV_ALL, 'activity'), serverAdmin: false },
   { key: 'mira', email: 'mira@example.com', name: 'Mira Novak', is: 'Editor: writes, reviews and publishes', account: 'active',
     organizations: {}, projects: { demo: { role: 'editor' } },
-    sees: { ...member, orgMembers: { demo: 'shared-projects' } }, mentions: 'readers', nav: without(NAV_ALL, 'analytics', 'activity', 'email', 'schema'), serverAdmin: false },
+    sees: { ...publisher, orgMembers: { demo: 'shared-projects' } }, mentions: 'readers', nav: without(NAV_ALL, 'analytics', 'activity', 'email', 'schema'), serverAdmin: false },
   { key: 'leo', email: 'leo@example.com', name: 'Leo Park', is: 'Contributor in the Demo site only: drafts, never publishes', account: 'active',
     organizations: {}, projects: { demo: { role: 'contributor' } },
     sees: { ...member, orgMembers: { demo: 'shared-projects' } }, mentions: 'readers', nav: without(NAV_ALL, 'automations', 'analytics', 'activity', 'email', 'schema'), serverAdmin: false },
   { key: 'ines', email: 'ines@example.com', name: 'Inês Costa', is: 'Viewer: reads, changes nothing', account: 'active',
     organizations: {}, projects: { demo: { role: 'viewer' } },
-    // TES-865 (the owner's decision): a viewer sees every member's email, as every member signed in to the Studio does.
+    // TES-865 (the owner's decision, 2026-12-19): viewers and contributors see the members' names, not their emails.
     sees: { ...member, privateFields: false, orgMembers: { demo: 'shared-projects' } }, mentions: null, nav: without(NAV_ALL, 'automations', 'analytics', 'activity', 'email', 'schema'), serverAdmin: false },
   { key: 'lena', email: 'lena@example.com', name: 'Lena Brandt', is: 'The custom project role Translator: German drafts in production', account: 'active',
     organizations: {}, projects: { demo: { role: 'viewer', custom: 'Translator', datasets: ['production'], readTypes: ['post', 'page', 'guide', 'author', 'category', 'topic', 'country'] } },
@@ -123,7 +125,7 @@ export const PEOPLE: readonly Person[] = [
   { key: 'nora', email: 'nora@example.com', name: 'Nora Fischer', is: 'The organization role Client editor: edits and publishes pages, nothing else', account: 'active',
     organizations: {}, projects: { demo: { role: 'viewer', custom: 'Client editor', readTypes: ['page', 'author', 'category'] } },
     // She cannot read posts, so she mentions nobody in one (in a page she may: the people who read pages).
-    sees: { ...member, submissions: false, privateFields: false, handbook: false, orgMembers: { demo: 'shared-projects' } }, mentions: null,
+    sees: { ...publisher, submissions: false, privateFields: false, handbook: false, orgMembers: { demo: 'shared-projects' } }, mentions: null,
     nav: without(NAV_ALL, 'submissions', 'discussions', 'automations', 'analytics', 'activity', 'email', 'schema'), serverAdmin: false },
   { key: 'freya', email: 'freya@example.com', name: 'Freya Nilsson', is: 'In both organizations: editor of the Acme website, contributor in the Demo site', account: 'active',
     organizations: { acme: 'member' }, projects: { demo: { role: 'contributor' }, acme: { role: 'editor' } },
@@ -155,7 +157,8 @@ export const permissionsIn = (p: Person, project: ProjectKey): readonly Perm[] =
 /**
  * Who is listed where, for the people the matrix names: members of the Demo site (the people a member sees in its
  * member list), people one may mention in a post of the Demo site (who may read posts, active accounts only), and the
- * Acme Agency people a member of the Acme website sees in the organization (those they share a project with).
+ * Acme Agency people a member of the Acme website sees in the organization (those they share a project with, and TES-865
+ * the organization's administrators, by name).
  */
 export const LISTED = {
   demoMembers: ['demo', 'henrik', 'priya', 'sam', 'mira', 'leo', 'ines', 'lena', 'nora', 'freya', 'marek'],
@@ -163,7 +166,7 @@ export const LISTED = {
   mentionableInPost: ['demo', 'henrik', 'priya', 'sam', 'mira', 'leo', 'ines', 'lena', 'freya'],
   notMentionableInPost: ['nora', 'marek', 'daniel', 'mateo'],
   acmeSharedProject: ['freya', 'mateo'],
-  acmeAdministratorsOnly: ['daniel'],
+  acmeAdministrators: ['daniel'],
 }
 
 /**

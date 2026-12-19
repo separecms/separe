@@ -57,7 +57,7 @@ Separe turns the principal into a set of permission strings for the project, opt
 
 - **`content:read`**: read any perspective (`published`, `drafts`, `raw`) on public and private datasets. Also history, issue reports, schema read, the member list, `llms.txt` and `schema.json`. API tokens and agent credentials read private content only of the types their [type scope](#type-scope) names in `types.read`.
 - **`content:write`**: mutations on `drafts.*` ids, and the actions `create`, `edit`, `discard` and `restore`.
-- **`content:publish`**: the actions `publish`, `unpublish`, `delete` and `separe.action.document.visibility` ([private documents](../guides/access-control/private-content.md#private-documents)), and mutations on published ids (no `drafts.` prefix).
+- **`content:publish`**: the actions `publish`, `unpublish`, `delete` and `separe.action.document.visibility` ([private documents](../guides/access-control/private-content.md#private-documents)), and mutations on published ids (no `drafts.` prefix). In the Studio it also shows the members' emails ([Who sees whom](../guides/access-control.md#a-projects-members)).
 - **`content:create`**: create new documents of the private types in the token's `types.write`, such as form submissions, with server-generated ids. It reads nothing, not even `content:read`. For [form tokens](../guides/access-control/private-content.md#tokens-and-private-data).
 - **`content:private-fields`**: read and write the [private fields](schema/fields.md#private-fields) of the documents the credential reads (fields, tabs and fieldsets with `visibility: "private"`). See [Private fields](#private-fields).
 - **`assets:write`**: upload, import and delete assets. Edit asset metadata (`title`, `altText`, `description`, `tags`, credit and license, `hotspot`, `crop`, `folder`).
@@ -370,7 +370,7 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 **Access**
 
 - API tokens of every kind: create, change and revoke. Agent connections of people and organizations.
-- Members, invitations, roles and custom roles, for projects, organizations and the server.
+- Members, invitations, roles and custom roles, for projects, organizations and the server. Who sees the members' emails (`settings.members`).
 - Approval rules, sign-in methods, sessions settings and two-factor policies.
 - Project transfers between organizations, and the settings of an organization (name, slug, agent access).
 
@@ -415,7 +415,7 @@ Everything else runs by role and policy. Among it:
 - Data: export, snapshots, creating and copying datasets, imports into drafts.
 - Media, translations, analytics (except the security areas), comments, discussions, notes, tasks and knowledge.
 
-`update_settings` takes the tier of its section: `brand`, the project's name, AI providers and governance, email credentials, personas, two-factor, sessions and sign-in are Studio only; `modules`, `plugins` and `cors` wait for approval; websites, languages, routing and the rest are agent work.
+`update_settings` takes the tier of its section: `brand`, the project's name, `settings.members`, AI providers and governance, email credentials, personas, two-factor, sessions and sign-in are Studio only; `modules`, `plugins` and `cors` wait for approval; websites, languages, routing and the rest are agent work.
 
 ## Organizations
 

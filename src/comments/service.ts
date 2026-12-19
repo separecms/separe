@@ -859,7 +859,7 @@ export class CommentService {
 
   /**
    * The people the caller may mention in a comment on this document: project members, and administrators of the
-   * project's organization, who may read it. Emails only for a Studio session; agent credentials and tokens get ids
+   * project's organization, who may read it. Emails as the members list shows them (src/identity/member-view.ts); others get ids
    * and the names of src/content/people.ts (never an email: "Member" for an unnamed person, the public profile for a token).
    */
   people(ctx: Ctx, documentId: unknown): { id: string; name: string; email?: string }[] {

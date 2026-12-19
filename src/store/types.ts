@@ -153,6 +153,8 @@ export interface ProjectSettings {
    * changes with PATCH /v1/projects/:pid, the images with PUT/DELETE /v1/projects/:pid/brand/:slot.
    */
   brand?: import('../branding/brand.ts').StoredBrand | null
+  /** TES-865: the members list. `showEmails`: every member signed in to the Studio sees the members' emails (default: admins and editors only; src/identity/member-view.ts). */
+  members?: { showEmails?: boolean } | null
 }
 
 export interface Project {

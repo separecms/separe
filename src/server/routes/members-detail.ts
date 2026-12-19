@@ -15,7 +15,7 @@ import type { Obj } from '../../lib/json.ts'
 import type { MemberRow } from '../../store/sqlite/identity-store.ts'
 import { moduleDisabled, moduleEnabled } from '../../modules.ts'
 import { profiles, type ProfileView } from '../../profiles/service.ts'
-import { memberForNonAdmin, seesMemberAccounts, seesMemberEmails } from '../../identity/member-view.ts'
+import { memberForNonAdmin, seesEmailOf, seesMemberAccounts, seesMemberEmails } from '../../identity/member-view.ts'
 import { seesCustom, type Audience } from '../../profiles/model.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 
@@ -46,19 +46,19 @@ export function registerMemberDetail(http: Http, app: App, h: Helpers) {
     const svc = profiles(app)
     return new Map(svc.list(app.project(a.projectId), (uid) => svc.viewerInProject(a, uid)).map((p) => [p._id, p]))
   }
-  /** TES-743 (F4): account details for admins only, emails for people signed in to the Studio (src/identity/member-view.ts). */
+  /** TES-743 (F4): account details for admins only; TES-865: emails for admins and editors, or everyone when the project shows them (src/identity/member-view.ts). */
   const memberOut = (a: Access, m: MemberRow, organization?: ReturnType<typeof organizationOf>) => seesMemberAccounts(a) ? {
     id: m.id, name: m.name, names: m.names ?? null, email: m.email, role: m.role, roleId: m.roleId, roleName: m.roleName, roleSource: m.roleSource ?? null,
     status: m.status, isInstanceAdmin: m.isInstanceAdmin, twoFactor: m.twoFactor, joinedAt: m.joinedAt, createdAt: m.createdAt,
     lastLoginAt: m.lastLoginAt, emailVerifiedAt: m.emailVerifiedAt, ...(organization !== undefined ? { organization } : {}),
-  } : { ...memberForNonAdmin(m, seesMemberEmails(a)), ...(organization !== undefined ? { organization } : {}) }
+  } : { ...memberForNonAdmin(m, seesEmailOf(a, seesMemberEmails(a, app.project(a.projectId).settings), m.id)), ...(organization !== undefined ? { organization } : {}) }
 
   // ================================================================ export (registered before /members/:uid)
   http.get('/v1/projects/:pid/members/export', (c) => {
     const a = lister(c)
-    // TES-743 (F4): the account columns (status, last sign-in, second factor) for admins, emails for Studio sessions.
+    // TES-743 (F4): the account columns (status, last sign-in, second factor) for admins; TES-865: emails as the list shows them.
     const admin = seesMemberAccounts(a)
-    const emails = seesMemberEmails(a)
+    const emails = seesMemberEmails(a, app.project(a.projectId).settings)
     const q = c.req.query()
     const format = (q.format ?? 'csv').trim().toLowerCase()
     if (!(MEMBER_EXPORT_FORMATS as readonly string[]).includes(format)) throw badRequest(`Unknown format "${format}"`, { allowed: MEMBER_EXPORT_FORMATS }, 'format=csv (a spreadsheet) or format=json')
@@ -113,7 +113,7 @@ export function registerMemberDetail(http: Http, app: App, h: Helpers) {
     const out: Obj[] = rows.map((m) => {
       const n = m.names
       const row: Obj = { id: m.id, name: m.name, firstName: n?.firstName ?? '', middleName: n?.middleName ?? '', lastName: n?.lastName ?? '', nickname: n?.nickname ?? '', nameDisplay: n?.display ?? '', role: m.roleName ?? m.role, joined: m.joinedAt }
-      if (emails) row.email = m.email
+      if (seesEmailOf(a, emails, m.id)) row.email = m.email
       if (admin) Object.assign(row, { status: m.status, lastSignIn: m.lastLoginAt ?? '', twoFactor: m.twoFactor ? 'yes' : 'no' })
       const p = views?.get(m.id)
       if (p) {

@@ -169,12 +169,14 @@ test('organization administrators are admin of every project of their organizati
   assert.equal((await call('GET', `/v1/projects/${h.pid}`, as(aDev))).status, 403)
 })
 
-test('members see only the people they share a project with; administrators see everyone', async () => {
+test('members see the people they share a project with and the administrators, by name; administrators see everyone', async () => {
   const m = await call('GET', `/v1/organizations/${A}/members`, as(aMember))
-  const emails = m.json.members.map((x: any) => x.email).sort()
-  assert.ok(emails.includes('member@a.test') && emails.includes('owner@sec.test'))
-  assert.ok(!emails.includes('member2@a.test'), 'no shared project with member2')
-  assert.ok(!emails.includes('admin@a.test'))
+  const uid = (email: string) => app.admin.userByEmail(email)!.id
+  const ids = m.json.members.map((x: any) => x.userId)
+  assert.ok(ids.includes(uid('member@a.test')) && ids.includes(uid('owner@sec.test')))
+  assert.ok(!ids.includes(uid('member2@a.test')), 'no shared project with member2')
+  assert.ok(ids.includes(uid('admin@a.test')), 'TES-865: the administrators, whom a member asks for access')
+  assert.ok(m.json.members.every((x: any) => !('email' in x) && !('status' in x)), 'TES-865: names only, emails stay with administrators')
   assert.deepEqual(m.json.invitations, [])
   assert.equal(m.json.visibility, 'shared-projects')
   const admin = await call('GET', `/v1/organizations/${A}/members`, as(aAdmin))

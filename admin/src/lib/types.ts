@@ -244,6 +244,8 @@ export interface MediaSettings {
   warm?: { enabled?: boolean; maxWidth?: number; qualities?: number[]; aspectRatios?: string[] }
 }
 export interface ProjectSettings {
+  /** TES-865: every member signed in to the Studio sees the members' emails (default: admins and who may publish). */
+  members?: { showEmails?: boolean } | null
   /** WS-S, QQ: media handling (Settings › Media; src/media/settings.ts) */
   media?: MediaSettings
   defaultDataset: string
@@ -277,7 +279,7 @@ export interface Project { id: string; name: string; settings: ProjectSettings; 
 export interface Dataset { id: string; projectId: string; name: string; visibility: 'public' | 'private'; contentVersion: number; createdAt: string; /** TES-536 */ frozen?: DatasetFreeze | null }
 /** TES-536: who made a dataset read-only, when and why (an operation's freeze ends by itself at operation.expiresAt). */
 export interface DatasetFreeze { at: string; /** admins only */ by?: { kind: string; id: string; label: string }; reason: 'manual' | 'promote' | 'restore' | 'migration'; note?: string; operation?: { id: string; label: string; expiresAt: string } }
-export interface User { id: string; email: string; name: string; isInstanceAdmin: boolean; status: string; createdAt: string; lastLoginAt: string | null
+export interface User { id: string; /** TES-865: left out of other members for a viewer or contributor (Settings › Members › Member emails) */ email: string; name: string; isInstanceAdmin: boolean; status: string; createdAt: string; lastLoginAt: string | null
   /** 2026-12-04: the name in parts (left out for an account with a single name); `name` is made from it. */ names?: import('./names').NameParts }
 export interface Me { user: User; csrfToken?: string; projects: Project[]; twoFactor?: boolean; /** TES-835: what the two-factor policies ask of the person (only while one covers them) */ twoFactorPolicy?: import('./two-factor').TwoFactorRequirement; /** TES-396: the first-run wizard is open (instance admins) */ setupWizard?: boolean
   /** 0.18: the organizations the person belongs to, with their role in each. */ organizations?: { id: string; name: string; slug: string; role: import('./organizations').OrgRole | null; member?: boolean; /** TES-830 */ brand?: import('./branding').BrandSummary | null }[]

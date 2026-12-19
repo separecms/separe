@@ -52,6 +52,7 @@ import { USER_ID } from '../schema/fields/types/mention.ts'
 import { studioDocPath } from '../notes/model.ts' // TES-586
 import { EMAIL_PER_SENDER, EMAIL_WINDOW_MS, SENT_BY_AUTHOR, sentByParams } from './email-limits.ts' // shared with comment emails
 import { baseOf } from '../lib/names.ts'
+import { pickerEmails } from '../identity/member-view.ts' // TES-865
 
 export const MENTION_LIMITS = {
   /** People notified per document and write (the first ones in the text). */
@@ -330,7 +331,7 @@ export function mentionablePeople(app: App, ctx: Ctx, q: { documentId?: unknown;
     if (u) users.set(u.id, u)
   }
   const labels = people(app, ctx.project, a)
-  const emails = a.principal.kind === 'user'
+  const emails = pickerEmails(a, ctx.project.settings) // TES-865: as the members list shows them (src/identity/member-view.ts)
   const words = typeof q.query === 'string' ? q.query.trim().toLowerCase().split(/\s+/).filter(Boolean) : []
   const out: MentionablePerson[] = []
   for (const u of users.values()) {

@@ -35,7 +35,7 @@ import { requirementFor, twoFactorChanged, twoFactorDue } from '../../auth/two-f
 import { forgetDevices, revokeMagicLinks } from '../../auth/magic-link.ts' // TES-537
 import { requireStepUp } from '../../auth/step-up.ts' // TES-537
 import { isSuperadmin } from '../../auth/permissions.ts'
-import { memberForNonAdmin, seesMemberAccounts, seesMemberEmails } from '../../identity/member-view.ts'
+import { memberForNonAdmin, seesEmailOf, seesMemberAccounts, seesMemberEmails } from '../../identity/member-view.ts'
 import { agentAccessHeld, createdTokensNotice, recoverAccess, recoveryAnswer, recoveryDetails, recoverySentence, type Recovery } from '../../auth/credential-recovery.ts' // TES-597
 import { bulkProjectInvite } from './members-bulk.ts' // feat/org-roles
 import { confirmAdminRole, noticeAdminRole, roleAdministers } from '../../auth/credential-power.ts' // TES-596 (third review)
@@ -606,15 +606,15 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     if (profQ && !['public', 'private'].includes(profQ)) throw badRequest(`Unknown profile filter "${profQ}"`, { allowed: ['public', 'private'] }, 'profile=public or profile=private (the profiles module must be on)')
     if (profQ && !publicOf) throw moduleDisabled('profiles', a.projectId)
     // TES-743 (F4): account details (status, instance admin, second factor, sign-ins) for admins only; emails for people
-    // signed in to the Studio (src/identity/member-view.ts). Sorting uses only what the caller sees.
+    // TES-865: emails for editors and admins, or for every Studio session when the project shows them (src/identity/member-view.ts). Sorting uses only what the caller sees.
     const admin = seesMemberAccounts(a)
-    const emails = seesMemberEmails(a)
+    const emails = seesMemberEmails(a, app.project(a.projectId).settings)
     // TES-835: twoFactor=on|off (admins), and for a member without it whom a policy requires, twoFactorRequired { state, deadline }.
     const tfQ = c.req.query('twoFactor')?.trim()
     if (tfQ && tfQ !== 'on' && tfQ !== 'off') throw badRequest(`Unknown twoFactor filter "${tfQ}"`, { allowed: ['on', 'off'] }, 'twoFactor=on or twoFactor=off')
     if (tfQ && !admin) throw new SepareError(403, 'forbidden', 'Only project admins see who has two-factor authentication', { hint: 'Leave twoFactor out' })
     const all = memberOut(a.projectId).filter((m) => (!ref || (want ? m.roleId === want : !m.roleId && m.role === ref.role)) && (!tfQ || m.twoFactor === (tfQ === 'on')))
-      .map((m) => (admin ? { ...m, ...twoFactorDue(app, m) } : memberForNonAdmin(m, emails)))
+      .map((m) => (admin ? { ...m, ...twoFactorDue(app, m) } : memberForNonAdmin(m, seesEmailOf(a, emails, m.id))))
       .map((m) => (publicOf ? { ...m, profilePublic: publicOf(m.id) } : m))
       .filter((m) => !profQ || (m as { profilePublic?: boolean }).profilePublic === (profQ === 'public'))
     const { rows, ...info } = pageArray(all, p, { name: (m) => m.name || ('email' in m ? m.email ?? '' : ''), email: (m) => ('email' in m ? m.email ?? '' : ''), role: (m) => m.roleName ?? m.role, joined: (m) => m.joinedAt,

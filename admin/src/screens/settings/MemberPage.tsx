@@ -322,10 +322,12 @@ function MemberDetailView({ member: m, profile: data, profileError, onRetryProfi
           <SectionCard title="Contact" id="member-contact" description="How to reach this person. Never shown on a website.">
             <Rows>
               <Row label="Email" wide>
-                <span className="flex min-w-0 flex-wrap items-center gap-2" data-testid="member-email">
-                  <a href={`mailto:${m.email}`} className="inline-flex min-w-0 items-center gap-1.5 underline-offset-4 hover:underline [overflow-wrap:anywhere]"><Mail className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />{m.email}</a>
-                  <CopyButton text={m.email} label="Copy the email address" size="icon-sm" variant="ghost" className="size-7 text-muted-foreground" />
-                </span>
+                {m.email ? (
+                  <span className="flex min-w-0 flex-wrap items-center gap-2" data-testid="member-email">
+                    <a href={`mailto:${m.email}`} className="inline-flex min-w-0 items-center gap-1.5 underline-offset-4 hover:underline [overflow-wrap:anywhere]"><Mail className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />{m.email}</a>
+                    <CopyButton text={m.email} label="Copy the email address" size="icon-sm" variant="ghost" className="size-7 text-muted-foreground" />
+                  </span>
+                ) : <Empty>Shown to admins and editors</Empty>}
               </Row>
               {profilesOn && !profileError && (
                 <Row label="Phone" wide>
