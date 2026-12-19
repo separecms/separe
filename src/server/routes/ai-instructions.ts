@@ -25,7 +25,6 @@ import type { App } from '../context.ts'
 import type { Access, Principal } from '../../auth/permissions.ts'
 import { can, inDatasetScope } from '../../auth/permissions.ts'
 import { SepareError, notFound, unauthorized } from '../../lib/errors.ts'
-import { orgCaller } from '../../organizations/access.ts'
 import { deleteInstruction, getInScope, instructionStore, instructionView, listProject, listScope, restoreInstruction, saveInstruction, versionsOf, type Editor, type InstructionScope } from '../../ai/instructions/service.ts'
 import { MAX_PER_USER, MAX_USER_BODY, MAX_USER_CHARS } from '../../ai/instructions/model.ts'
 import { acceptProposal, isPerson, listPreferences, needsPerson, rejectProposal, textProblems, PROPOSAL_DAYS } from '../../ai/memory.ts'
@@ -119,27 +118,21 @@ export function registerAiInstructions(http: Http, app: App, h: Helpers) {
   const instance: InstructionScope = { level: 'instance' }
   level({
     prefix: '/v1/instance/ai/instructions', versions: true,
-    caller: (c) => { h.instanceAdmin(c); const p = c.get('principal'); return { actor: p, principal: p, admin: true } },
+    caller: (c) => { const p = h.levelCaller(c, 'instance').principal; return { actor: p, principal: p, admin: true } },
     list: () => listScope(app, instance), createScope: () => instance, row: (_w, id) => ({ i: getInScope(app, instance, id), scope: instance }), one: (_w, i) => instructionView(i),
   })
   level({
     prefix: '/v1/organizations/:oid/ai/instructions', versions: true,
     caller: (c, op) => {
-      const p = c.get('principal')
       const write = op !== 'read'
-      const caller = orgCaller(app, p, c.req.param('oid')!, write ? 'administrator' : 'read', { write, limited: !write }) // TES-714: reads hold no project data
-      return { actor: p, principal: p, admin: write, scope: { level: 'organization', organizationId: caller.organization.id } }
+      const t = h.levelCaller(c, 'organization', { write, organization: write ? 'administrator' : 'read' }) // TES-714: reads hold no project data
+      return { actor: t.principal, principal: t.principal, admin: write, scope: { level: 'organization', organizationId: t.organizationId! } }
     },
     list: (_c, w) => listScope(app, w.scope!), createScope: (w) => w.scope!,
     row: (w, id) => ({ i: getInScope(app, w.scope!, id), scope: w.scope! }), one: (_w, i) => instructionView(i),
   })
 
   // ---- the project: levels project, dataset and agent
-  const projectAccess = (c: Context<Env>): Access => {
-    const a = h.access(c, c.req.param('pid')!)
-    if (a.principal.kind === 'anonymous') throw unauthorized()
-    return a
-  }
   /** The scope a project write names: level project (default), dataset (body.dataset) or agent (body.agent). */
   const scopeOfBody = (a: Access, b: Record<string, unknown>): InstructionScope => {
     const level = b.level ?? (b.agent ? 'agent' : b.dataset ? 'dataset' : 'project')
@@ -159,8 +152,7 @@ export function registerAiInstructions(http: Http, app: App, h: Helpers) {
   level({
     prefix: '/v1/projects/:pid/ai/instructions', versions: true, proposals: true,
     caller: (c, op) => {
-      const a = projectAccess(c)
-      h.need(a, op === 'read' ? 'content:read' : 'admin')
+      const a = h.levelCaller(c, 'project', { project: op === 'read' ? 'content:read' : 'admin' }).access!
       // A proposal is never in a prompt until a person accepts it: a token or an agent credential may reject only.
       if (op === 'accept' && !isPerson(a)) throw needsPerson()
       return { actor: a, principal: a.principal, admin: can(a, 'admin'), access: a }
@@ -229,7 +221,7 @@ export function registerAiInstructions(http: Http, app: App, h: Helpers) {
 
   // ---------------------------------------------------------------------------------------------- the prompt preview
   http.post('/v1/projects/:pid/ai/prompt/preview', async (c) => {
-    const a = projectAccess(c); h.need(a, 'admin')
+    const a = h.levelCaller(c, 'project').access!
     nocache(c)
     return c.json(previewPrompt(app, a, await body(c)))
   })

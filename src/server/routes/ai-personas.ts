@@ -11,9 +11,7 @@
 //   GET|PATCH  /v1/projects/:pid/ai/personas      read: content:read; write: admin
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
-import { unauthorized } from '../../lib/errors.ts'
 import { requireModule } from '../../modules.ts'
-import { orgCaller } from '../../organizations/access.ts'
 import { personaRow, personasAt, setPersonas, storedPersonas, type PersonaAt, type PersonaLevel } from '../../ai/personas.ts'
 import { validToolsets } from '../../mcp/toolsets.ts'
 import type { Env, Http, Helpers } from './shared.ts'
@@ -36,32 +34,27 @@ export function registerAiPersonas(http: Http, app: App, h: Helpers) {
     return c.json({ ...view(level, id), ...(dry ? { dryRun: true, preview: r.stored } : {}), changed: r.changed })
   }
 
-  http.get('/v1/instance/ai/personas', (c) => { h.instanceAdmin(c); requireModule(app, 'ai'); noStore(c); return c.json(view('instance', null)) })
-  http.patch('/v1/instance/ai/personas', async (c) => { h.instanceAdmin(c); requireModule(app, 'ai'); return write(c, 'instance', null, c.get('principal')) })
+  // TES-878: an organization's personas follow the ai module of the server (requireModule without the organization).
+  http.get('/v1/instance/ai/personas', (c) => { h.levelCaller(c, 'instance', { module: 'ai' }); noStore(c); return c.json(view('instance', null)) })
+  http.patch('/v1/instance/ai/personas', async (c) => { h.levelCaller(c, 'instance', { module: 'ai' }); return write(c, 'instance', null, c.get('principal')) })
 
   http.get('/v1/organizations/:oid/ai/personas', (c) => {
-    const caller = orgCaller(app, c.get('principal'), c.req.param('oid')!, 'read', { write: false, limited: true }) // a setting, no project data
+    const t = h.levelCaller(c, 'organization', { organization: 'read' }) // a setting, no project data
     requireModule(app, 'ai'); noStore(c)
-    return c.json(view('organization', caller.organization.id))
+    return c.json(view('organization', t.organizationId))
   })
   http.patch('/v1/organizations/:oid/ai/personas', async (c) => {
-    const caller = orgCaller(app, c.get('principal'), c.req.param('oid')!, 'administrator', { write: true })
+    const t = h.levelCaller(c, 'organization', { write: true })
     requireModule(app, 'ai')
-    return write(c, 'organization', caller.organization.id, c.get('principal'))
+    return write(c, 'organization', t.organizationId, c.get('principal'))
   })
 
-  const projectAccess = (c: Context<Env>) => {
-    const a = h.access(c, c.req.param('pid')!)
-    if (a.principal.kind === 'anonymous') throw unauthorized()
-    requireModule(app, 'ai', a.projectId)
-    return a
-  }
   http.get('/v1/projects/:pid/ai/personas', (c) => {
-    const a = projectAccess(c); h.need(a, 'content:read'); noStore(c)
+    const a = h.levelCaller(c, 'project', { module: 'ai', project: 'content:read' }).access!; noStore(c)
     return c.json(view('project', a.projectId))
   })
   http.patch('/v1/projects/:pid/ai/personas', async (c) => {
-    const a = projectAccess(c); h.need(a, 'admin')
+    const a = h.levelCaller(c, 'project', { module: 'ai' }).access!
     return write(c, 'project', a.projectId, a)
   })
 }

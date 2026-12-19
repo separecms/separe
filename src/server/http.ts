@@ -129,6 +129,7 @@ import { registerSearch } from './routes/search.ts' // TES-432
 import { registerKnowledge } from './routes/knowledge.ts' // TES-763 (M2)
 import { registerPassages } from './routes/passages.ts' // TES-763
 import { registerTranscripts } from './routes/transcripts.ts' // TES-457
+import { levelCaller } from './routes/levels.ts' // TES-878
 import { orgTokenView, organizationSuspended, quotaExceeded } from '../organizations/access.ts' // 0.18 (WS-O1)
 import { countApiRequest, apiRequestsThisMonth } from '../organizations/usage.ts' // 0.18 (WS-O1)
 import { orphanedInstanceScope, ORPHANED_SCOPE_HINT } from '../agent/credentials.ts' // WS-O3 (O3-02)
@@ -859,7 +860,7 @@ export function createHttpApp(app: App) {
     if (p.kind === 'user' && (p.organizationScope || p.organizationProjects)) throw forbidden('instance:admin') // TES-717: nor one limited to some projects
     return u
   }
-  const h: Helpers = { userOf, access, need, pctx, body, bool, instanceAdmin, instanceOps, setSessionCookie, isSelfOrigin }
+  const h: Helpers = { userOf, access, need, pctx, body, bool, instanceAdmin, instanceOps, setSessionCookie, isSelfOrigin, levelCaller: levelCaller(app, { access, need, instanceAdmin }) }
   registerIdentity(http, app, h) // WS-B: first, so its request context + audit middleware wrap the other routes
   registerAgents(http, app, h) // WS-D: before the other routes, so its per-token rate limiter runs before every route
   registerAuth(http, app, h)

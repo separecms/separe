@@ -13,8 +13,6 @@ import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 import { SepareError, badRequest } from '../../lib/errors.ts'
-import { orgCaller } from '../../organizations/access.ts'
-import { organizationPrincipal } from './organizations.ts'
 import { BUILTIN_ROLES } from '../../identity/service.ts'
 import { twoFactorReminderEmail } from '../../email/templates.ts'
 import {
@@ -54,20 +52,17 @@ export function registerTwoFactor(http: Http, app: App, h: Helpers) {
   })
 
   // ---------------------------------------------------------------- the levels
-  const P = (c: Context<Env>) => organizationPrincipal(app, c.get('principal'))
   const instanceLevel = (c: Context<Env>): Level => {
-    h.instanceAdmin(c)
+    h.levelCaller(c, 'instance')
     return { level: 'instance', id: null, name: 'This server', policy: instancePolicy(app), activity: {}, roleOptions: [{ id: 'admin', name: 'Instance admins' }] }
   }
   const orgLevel = (c: Context<Env>, write: boolean): Level => {
-    const caller = orgCaller(app, P(c), c.req.param('oid')!, 'administrator', { write })
-    const o = caller.organization
+    const o = h.levelCaller(c, 'organization', { write, limited: false, organizationToken: true }).org!.organization
     return { level: 'organization', id: o.id, name: o.name, policy: organizationPolicy(o), activity: { organizationId: o.id },
       roleOptions: LEVEL_ROLES.organization!.map((r) => ({ id: r, name: `${r[0].toUpperCase()}${r.slice(1)}s` })) }
   }
   const projectLevel = (c: Context<Env>): Level => {
-    const a = h.access(c, c.req.param('pid')!)
-    h.need(a, 'admin')
+    const a = h.levelCaller(c, 'project').access!
     const p = app.project(a.projectId)
     const oid = id.orgs.ofProject(p.id)
     return { level: 'project', id: p.id, name: p.name, policy: projectPolicy(p), activity: { projectId: p.id },

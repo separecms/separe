@@ -29,8 +29,6 @@ import type { Env, Http, Helpers } from './shared.ts'
 import { dryRunOf, objectBody, queryInt } from './shared.ts'
 import type { Principal } from '../../auth/permissions.ts'
 import { SepareError } from '../../lib/errors.ts'
-import { orgCaller } from '../../organizations/access.ts'
-import { moduleDisabled, moduleEnabled } from '../../modules.ts'
 import { notifications } from '../../notifications/service.ts'
 import { actionCatalog } from '../../notifications/catalog.ts'
 import { studio } from '../../email/notices.ts'
@@ -41,23 +39,11 @@ interface Target { owner: Owner; manage: boolean; principal: Principal; who: str
 export function registerNotificationChannels(http: Http, app: App, h: Helpers) {
   const svc = () => notifications(app)
   const target = (c: Context<Env>, level: Level, write: boolean): Target => {
-    const principal = c.get('principal')
+    // TES-878: a credential limited to some projects reads the organization's notifications only; the module is checked at the caller's level.
+    const t = h.levelCaller(c, level, { write, module: 'notifications', refuse: () => new SepareError(403, 'forbidden', 'Changing notifications to channels needs an administrator of the organization', { details: { required: 'organization:administrator' }, hint: 'This credential reads them only; ask an administrator of the organization' }) })
+    const principal = t.principal
     const who = principal.kind === 'user' ? principal.user.name || 'an administrator' : 'an agent'
-    if (level === 'project') {
-      const a = h.access(c, c.req.param('pid')!)
-      h.need(a, 'admin')
-      return { owner: { level, projectId: a.projectId, organizationId: null }, manage: true, principal, who }
-    }
-    if (level === 'organization') {
-      const caller = orgCaller(app, principal, c.req.param('oid')!, 'administrator', { limited: !write })
-      const oid = caller.organization.id
-      if (!moduleEnabled(app, 'notifications', undefined, oid)) throw moduleDisabled('notifications')
-      const manage = !caller.readOnly && !caller.projects
-      if (write && !manage) throw new SepareError(403, 'forbidden', 'Changing notifications to channels needs an administrator of the organization', { details: { required: 'organization:administrator' }, hint: 'This credential reads them only; ask an administrator of the organization' })
-      return { owner: { level, organizationId: oid, projectId: null }, manage, principal, who }
-    }
-    h.instanceAdmin(c)
-    return { owner: { level, organizationId: null, projectId: null }, manage: true, principal, who }
+    return { owner: { level, projectId: t.projectId, organizationId: t.organizationId }, manage: t.manage, principal, who }
   }
 
   // TES-847: an SMS short link (channel option shortLinks): the code is a delivery id without its prefix (about 100

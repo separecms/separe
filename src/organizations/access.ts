@@ -94,7 +94,7 @@ export interface OrgCaller {
   projects: string[] | null
 }
 
-type OrgNeed = 'read' | 'developer' | 'administrator' | 'superadmin'
+export type OrgNeed = 'read' | 'developer' | 'administrator' | 'superadmin'
 
 /**
  * TES-714: the answer to a caller limited to some projects on a route that covers the whole organization (its settings,
