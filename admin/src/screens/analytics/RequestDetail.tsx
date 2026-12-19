@@ -13,7 +13,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CopyButton, EmptyState, ErrorState, Kbd, copy } from '@/components/app/common'
 import { CodeEditor } from '@/components/app/CodeEditor'
-import { ago } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { singleKeyBlocked, useShortcut } from '@/lib/hooks'
 import { useAnalyticsSource } from './source'
@@ -23,6 +22,7 @@ import { AddressMenu } from '@/screens/security/AddressMenu' // TES-767
 import { formatGroq } from '@separecms/groq-format' // the server's formatter (src/query/format.ts), shared with Queries
 import { PHASE_LABEL, curlFor, fetchFor, queryPairs, requestFilter, timeWithZone } from './request-utils'
 import { BackLink } from '@/components/app/detail-page'
+import { TimeAgo } from '@/components/app/TimeAgo'
 
 
 export function RequestDetailPage({ id, listPath, detailPath, queryPath }: { id: number; listPath: string; detailPath: (id: number) => string; queryPath: (fp: string) => string }) {
@@ -149,7 +149,7 @@ export function RequestSummary({ d, projectName, actions }: { d: RequestDetail; 
       <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-b-xl border-t bg-border sm:grid-cols-3 2xl:grid-cols-6">
         <Stat label="Status"><span className="flex items-center gap-2"><StatusCode status={r.status} />{r.error && <code className="truncate font-mono text-xs text-red-700 dark:text-red-400">{r.error}</code>}</span></Stat>
         <Stat label="Duration"><span className={cn('font-mono tabular-nums', r.ms >= 500 ? 'text-red-700 dark:text-red-400' : r.ms >= 100 ? 'text-amber-800 dark:text-amber-300' : '')}>{fmtMs(r.ms)}</span></Stat>
-        <Stat label="Time"><span className="block font-mono text-xs break-words" title={r.time}>{timeWithZone(r.time)}</span><span className="text-xs text-muted-foreground">{ago(r.time)}</span></Stat>
+        <Stat label="Time"><span className="block font-mono text-xs break-words" title={r.time}>{timeWithZone(r.time)}</span><TimeAgo date={r.time} className="text-xs text-muted-foreground" /></Stat>
         <Stat label="Who"><span className="block truncate" title={r.actor ?? undefined}>{who}</span><span className="text-xs text-muted-foreground">{ACTOR_KIND_LABEL[r.actorKind] ?? r.actorKind}</span></Stat>
         <Stat label={projectName ? 'Project / dataset' : 'Dataset'}>
           <span className="block truncate">{projectName ? `${r.project ? projectName(r.project) ?? r.project : 'Instance'}${r.dataset ? ` / ${r.dataset}` : ''}` : r.dataset ?? '–'}</span>

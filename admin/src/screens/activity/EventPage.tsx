@@ -18,7 +18,6 @@ import { fmtClock, fmtDateTime, fmtFull, displayTz, setDisplayTz } from '@/lib/a
 import { useOptionalProject } from '@/lib/project'
 import { changedFields, changeText, eventChanges, eventSentence, fieldLabel, searchWithout, sentenceText } from '@/lib/detail-pages'
 import { saveBlob } from '@/lib/download'
-import { ago } from '@/lib/time'
 import { ApiError } from '@/lib/api'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -31,6 +30,7 @@ import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, TechnicalIds } f
 import { cn } from '@/lib/utils'
 import { ActorAvatar, actorName, behalfName, channelName, DocumentList, OutcomeBadge, targetPath } from './parts'
 import { useActivityFilters, useActivitySource } from './source'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { clientDevice } from '@/components/client-details/ClientSummary' // TES-700
 
 /** The event's address on this Activity page, keeping the list's search (filters, page). */
@@ -105,7 +105,7 @@ function EventBody({ e, back }: { e: ActivityEvent; back: ReactNode }) {
           {e.count > 1 && <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">{e.count} saves</Badge>}
           {e.archived && <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-normal">Archived</Badge>}
         </>}
-        subtitle={<span data-testid="event-when"><time dateTime={e.ts}>{ago(e.ts)}</time> · <span className="tabular-nums">{fmtFull(e.ts)}</span> <span className="whitespace-nowrap">({displayTz()})</span></span>}
+        subtitle={<span data-testid="event-when"><TimeAgo date={e.ts} /> · <span className="tabular-nums">{fmtFull(e.ts)}</span> <span className="whitespace-nowrap">({displayTz()})</span></span>}
         actions={<>
           <CopyButton text={share} label="Copy link" size="sm" />
           <CopyButton text={json} label="Copy JSON" size="sm" />

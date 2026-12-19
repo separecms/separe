@@ -32,6 +32,7 @@ import { ReadOnlyNotice, SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { formatBytes } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { TimeAgo } from '@/components/app/TimeAgo'
 
 const targetName = (targets: BackupTarget[] | undefined, id: string) => targets?.find((t) => t.id === id)?.name ?? id
 /** "2 Dec 2026, 07:21": the restored snapshot's time in a safety snapshot's title. */
@@ -134,7 +135,7 @@ function SnapshotTable({ q, state, targets, onChanged, empty }: { q: UseQueryRes
             <span className={cn('min-w-0 truncate', isQuietKind(s.kind) ? 'text-muted-foreground' : 'font-medium')} data-testid="snapshot-title">{snapshotTitle(s, snapshotWhen)}</span>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-            <time dateTime={s.createdAt} title={fullDate(s.createdAt)} className="whitespace-nowrap" data-testid="snapshot-time">{ago(s.createdAt)}</time>
+            <TimeAgo date={s.createdAt} className="whitespace-nowrap" data-testid="snapshot-time" />
             {who && <><span aria-hidden>·</span><span className="min-w-0 truncate" data-testid="snapshot-by">{who}</span></>}
           </div>
           {/* Phones: what it holds and its size, the columns this width hides. */}

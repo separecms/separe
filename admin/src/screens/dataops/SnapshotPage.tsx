@@ -29,6 +29,7 @@ import { activityBase } from '@/screens/activity/source'
 import { ReadOnlyNotice } from '@/screens/settings/shared'
 import { snapshotHref, snapshotWhen } from './BackupsSettings'
 import { cn } from '@/lib/utils'
+import { TimeAgo } from '@/components/app/TimeAgo'
 
 export function SnapshotPage({ id }: { id: string }) {
   const p = useProject()
@@ -78,7 +79,7 @@ function SnapshotBody({ s, back, list }: { s: SnapshotDetail; back: ReactNode; l
           {s.encrypted && <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal"><Lock className="size-3" aria-hidden />Encrypted</Badge>}
           {s.missingAssets.length > 0 && <ToneBadge tone="warn" className="h-5 gap-1 px-1.5 text-[11px] font-normal"><FileWarning className="size-3" aria-hidden />{plural(s.missingAssets.length, 'file')} missing</ToneBadge>}
         </>}
-        subtitle={<span data-testid="snapshot-page-when"><time dateTime={s.createdAt}>{ago(s.createdAt)}</time> · <span className="tabular-nums">{fullDate(s.createdAt)}</span>{who && <> · by <span className="text-foreground" data-testid="snapshot-page-by">{who}</span></>}</span>}
+        subtitle={<span data-testid="snapshot-page-when"><TimeAgo date={s.createdAt} /> · <span className="tabular-nums">{fullDate(s.createdAt)}</span>{who && <> · by <span className="text-foreground" data-testid="snapshot-page-by">{who}</span></>}</span>}
         actions={<>
           <Button variant="outline" size="sm" onClick={() => actions.compare(ref)}><FileDiff />Compare…</Button>
           <Button size="sm" onClick={() => actions.restore(ref)}><RotateCcw />Restore…</Button>
@@ -140,7 +141,7 @@ function SnapshotBody({ s, back, list }: { s: SnapshotDetail; back: ReactNode; l
 
       <div className="grid items-start gap-6 md:grid-cols-2" data-testid="snapshot-facts">
         <FactCard title="Snapshot" testId="snapshot-facts-main">
-          <Fact label="Taken"><time dateTime={s.createdAt}>{fullDate(s.createdAt)}</time><span className="block text-xs text-muted-foreground">{ago(s.createdAt)}</span></Fact>
+          <Fact label="Taken"><time dateTime={s.createdAt}>{fullDate(s.createdAt)}</time><TimeAgo date={s.createdAt} className="block text-xs text-muted-foreground" /></Fact>
           <Fact label="Made by" testId="snapshot-fact-by">{who ?? <span className="text-muted-foreground">Not recorded</span>}{s.createdBy?.kind === 'system' && <span className="block text-xs text-muted-foreground">Taken on its own, as part of another operation</span>}</Fact>
           <Fact label="Kind"><span className="inline-flex flex-wrap items-center gap-2"><KindBadge kind={s.kind} /><span className="text-xs text-muted-foreground">{SNAPSHOT_KINDS[s.kind]?.hint}</span></span></Fact>
           <Fact label="Label">{s.label || <span className="text-muted-foreground">None</span>}</Fact>

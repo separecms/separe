@@ -20,6 +20,7 @@ import { ActionError } from '@/components/app/StateScreen'
 import { useStepUp } from '@/components/identity/StepUp'
 import { withCode } from '@/components/app/code-text'
 import { cn } from '@/lib/utils'
+import { TimeAgo } from '@/components/app/TimeAgo'
 
 const PHASE: Record<UpdatePhase, string> = {
   verifying: 'Checking the release', checking: 'Checking the server', updating: 'Running the installer',
@@ -94,7 +95,7 @@ function UpdateDialog({ version, current, onClose, onConfirm }: { version: strin
                         <span className="font-mono text-sm font-semibold">{v.version}</span>
                         <Badge variant="secondary" className="capitalize">{v.kind}</Badge>
                         {v.security > 0 && <Badge variant="destructive">Security fixes</Badge>}
-                        {v.published && <span className="text-xs text-muted-foreground">{ago(v.published)}</span>}
+                        {v.published && <TimeAgo date={v.published} className="text-xs text-muted-foreground" />}
                       </div>
                       {v.breaking.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-amber-700 dark:text-amber-400">{v.breaking.map((b) => <li key={b}>Breaking: {withCode(b)}</li>)}</ul>}
                       {/* The highlights lead with the breaking entries, listed above already. */}
@@ -229,7 +230,7 @@ export function UpdaterSection({ r }: { r: InstanceUpdates }) {
                 <li key={h.id} className="flex flex-wrap items-center gap-2 py-1.5">
                   <span className="font-mono">{h.from ?? '?'} → {h.version}</span>
                   {h.outcome && <Badge variant={OUTCOME[h.outcome].variant}>{OUTCOME[h.outcome].label}</Badge>}
-                  <span className="text-muted-foreground">{ago(h.requestedAt)}</span>
+                  <TimeAgo date={h.requestedAt} className="text-muted-foreground" />
                 </li>
               ))}
             </ul>

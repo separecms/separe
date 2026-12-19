@@ -24,7 +24,6 @@ import { oauthApi, type ConsentInfo } from '@/lib/agent'
 import { ChoiceOption, PermissionList, ReachChooser, reachAll, reachInput, reachProjects, reachValid, type Reach } from '@/components/agent/AccessChooser' // TES-446, TES-755; TES-758: shared with the agent token dialog
 import { approveBody, datasetChoice, datasetSummary, offeredPresets, offersCustom, presetOf, presetScopes, presetUsable, reachSummary, rememberedPreset, rememberPreset, type ConsentPreset, type PresetId } from '@/lib/consent'
 import { storage } from '@/lib/hooks'
-import { ago, fullDate } from '@/lib/time'
 import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
@@ -39,6 +38,7 @@ import { isHttpUrl } from '@/lib/urls'
 import { ActionError } from '@/components/app/common'
 import { PolicyLead, useAgentCredentialsBlocked } from '@/components/identity/TwoFactorPolicy' // TES-846
 import { TwoFactorSetupDialog } from '@/components/identity/TwoFactorSetup'
+import { TimeAgo } from '@/components/app/TimeAgo'
 
 const H2 = 'text-sm font-semibold'
 /** TES-805: the preset last allowed per app (client id → preset), in this browser only. */
@@ -300,7 +300,7 @@ function Registered({ at }: { at?: string }) {
   const [, tick] = useState(0)
   useEffect(() => { const t = window.setInterval(() => tick((n) => n + 1), 30_000); return () => window.clearInterval(t) }, [])
   if (!at || Number.isNaN(Date.parse(at))) return <>It registered itself</>
-  return <span data-testid="consent-registered">Registered itself <time dateTime={at} title={fullDate(at)} className="font-medium text-foreground">{ago(at)}</time></span>
+  return <span data-testid="consent-registered">Registered itself <TimeAgo date={at} className="font-medium text-foreground" /></span>
 }
 
 function Fact({ icon, term, testId, children }: { icon: ReactNode; term: string; testId?: string; children: ReactNode }) {

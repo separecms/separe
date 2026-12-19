@@ -9,11 +9,11 @@ import { useQuery } from '@tanstack/react-query'
 import { ListChecks } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { tasksApi, taskKeys, type Task, type TaskKind } from '@/lib/tasks'
-import { ago, fullDate } from '@/lib/time'
 import { EmptyState, NoMatches } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
 import { ListHeader, useListDensity, useListDisplay, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header'
 import type { ListDisplaySpec } from '@/lib/list-view'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { BulkDecideButtons } from './BulkDecide' // TES-796
 import { ApprovalProgress } from './ReviewInbox' // TES-771
 import { TaskRowActions } from './TaskRowActions' // TES-771
@@ -89,7 +89,7 @@ export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | un
     { id: 'kind', header: 'Kind', width: '9rem', sortable: true, firstOrder: 'asc', className: 'text-muted-foreground', cell: (task) => TASK_KIND_LABEL[task.kind] },
     { id: 'document', header: 'Document', width: '11rem', showFrom: '3xl', className: 'text-muted-foreground', cell: (task) => (task.document ? <span className="block max-w-[11rem] truncate" title={`${task.document.type} · ${task.document.id}`}>{task.document.title || task.document.id}</span> : '—') },
     { id: 'requestedBy', header: 'Requested by', width: '9rem', showFrom: '4xl', className: 'text-muted-foreground', cell: (task) => <span className="block max-w-[9rem] truncate">{task.requestedBy?.label ?? '—'}</span> },
-    { id: 'time', header: 'Waiting since', width: '7.5rem', align: 'right', sortable: true, className: 'text-muted-foreground tabular-nums', cell: (task) => <span title={fullDate(task.createdAt)}>{ago(task.createdAt)}</span> },
+    { id: 'time', header: 'Waiting since', width: '7.5rem', align: 'right', sortable: true, className: 'text-muted-foreground tabular-nums', cell: (task) => <TimeAgo date={task.createdAt} /> },
   ]
   // TES-771: the row's ⋯ menu (open, snooze, copy link, and actions other areas register) is always the last column.
   const actions: Column<Task> = { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', align: 'right', cell: (task) => <TaskRowActions task={task} href={tabHref(task)} /> }

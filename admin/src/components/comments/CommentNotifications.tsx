@@ -27,6 +27,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/app/common'
 import { EmptyState } from '@/components/app/layout'
 import { cn } from '@/lib/utils'
+import { TimeAgo } from '@/components/app/TimeAgo'
 
 /** The Studio path of a notification's document: a note opens on the Notes screen (TES-586), anything else in Content. */
 const docPath = (pid: string, d: { dataset: string; type: string; id: string }) => d.type === NOTE_TYPE
@@ -181,7 +182,7 @@ function NeedsList({ q, onPick }: { q: { data?: { items: InboxItem[] }; error: u
               <span className="min-w-0 flex-1 space-y-0.5">
                 <span className="block truncate text-sm font-medium">{it.title}</span>
                 {it.summary && <span className="line-clamp-2 block text-xs text-muted-foreground">{it.summary}</span>}
-                <span className="block text-xs text-muted-foreground">{itemKindLabel(it)} <time dateTime={it.createdAt} title={fullDate(it.createdAt)}>{ago(it.createdAt)}</time></span>
+                <span className="block text-xs text-muted-foreground">{itemKindLabel(it)} <TimeAgo date={it.createdAt} /></span>
               </span>
             </button>
           </li>

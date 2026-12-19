@@ -16,6 +16,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { CodeBlock, EmptyState, ErrorState, PageHeader, SectionCard } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { withCode } from '@/components/app/code-text' // `code` spans in messages and highlights (plain text from the server)
 import { UpdaterSection, updaterReady, useUpdateFlow } from './UpdaterPanel' // TES-775
 
@@ -43,7 +44,7 @@ function VersionRow({ v, onUpdate }: { v: UpdateVersion; onUpdate?: (version: st
         <Badge variant="secondary" className="capitalize">{v.kind}</Badge>
         <SecurityFlag security={v.notes?.security} />
         {v.deprecated && <Badge variant="destructive">Deprecated</Badge>}
-        {v.published && <span className="text-xs text-muted-foreground">{ago(v.published)}</span>}
+        {v.published && <TimeAgo date={v.published} className="text-xs text-muted-foreground" />}
         {onUpdate && <Button variant="outline" size="sm" className="ml-auto" onClick={() => onUpdate(v.version)} data-testid="update-to">Update to {v.version}</Button>}
         <a href={v.url} target="_blank" rel="noreferrer" className={cn(!onUpdate && 'ml-auto', 'inline-flex items-center gap-1 text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline')}>
           Release notes<ArrowUpRight className="size-3.5" aria-hidden /><span className="sr-only"> for {v.version} (opens in a new tab)</span>
