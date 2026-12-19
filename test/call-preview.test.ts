@@ -25,7 +25,7 @@ test('argument labels read as words', () => {
 })
 
 test('enabling an automation: the request says which automation, when it runs and what its steps do', async () => {
-  const agent = await h.token(['content:read', 'content:write', 'automations:read', 'automations:write'])
+  const agent = await h.token(['content:read', 'content:private-fields', 'content:write', 'automations:read', 'automations:write']) // TES-865: a form trigger reads submissions
   await tool(agent, 'upsert_automation', { definition: { id: 'welcome', title: 'Welcome email', trigger: { type: 'form.submitted', form: 'contact' },
     steps: [{ id: 'mail', type: 'email.send', with: { to: 'a@example.com', subject: 'Hi' } }, { id: 'keep', type: 'set', with: { ok: true } }] } })
   const r = await tool(agent, 'set_automation_enabled', { enabled: true, id: 'welcome' })
@@ -62,7 +62,7 @@ test('a tool without its own explanation still gets a preview from the registry'
 })
 
 test('without readable arguments the preview names the tool, never the values or the target', async () => {
-  const agent = await h.token(['content:read', 'content:write', 'automations:read', 'automations:write'])
+  const agent = await h.token(['content:read', 'content:private-fields', 'content:write', 'automations:read', 'automations:write']) // TES-865: a form trigger reads submissions
   await tool(agent, 'upsert_automation', { definition: { id: 'hidden-one', title: 'Hidden one', trigger: { type: 'manual' }, steps: [{ id: 'mail', type: 'email.send', with: { to: 'a@example.com', subject: 'Hi' } }] } })
   await tool(agent, 'set_automation_enabled', { enabled: true, id: 'hidden-one' })
   const req = agents(h.app).credentials.approvals(pid, { status: 'pending', limit: 50 }).find((a) => a.args.id === 'hidden-one')!
