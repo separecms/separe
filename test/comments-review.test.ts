@@ -119,9 +119,11 @@ test('email subjects name no document; the body does', async () => {
   assert.equal(sent.subject, 'Mention from edith@rev.test · Security')
 })
 
-test('people: emails only for a Studio session; agent credentials and tokens get ids and names; organization administrators are listed', async () => {
+test('people: emails for admins and publishers in the Studio; agent credentials and tokens get ids and names; organization administrators are listed', async () => {
   const session = (await h.call('GET', `${C}/people?documentId=z1`, as(viewer))).json.people
-  assert.ok(session.every((p: any) => typeof p.email === 'string'))
+  assert.ok(session.length > 0 && session.every((p: any) => p.email === undefined), 'TES-865: a viewer gets names only')
+  const owner = (await h.call('GET', `${C}/people?documentId=z1`)).json.people
+  assert.ok(owner.every((p: any) => typeof p.email === 'string'), 'an admin in the Studio gets the emails')
   const pat = (await h.call('POST', '/v1/auth/agent-tokens', { ...as(viewer), body: { label: 'agent' } })).json.secret as string
   const r = await h.call('POST', '/mcp?toolsets=all', { token: pat, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_comments', arguments: { project: h.pid, documentId: 'z1', people: true } } } })
   const out = r.json.result.structuredContent ?? JSON.parse(r.json.result.content[0].text)

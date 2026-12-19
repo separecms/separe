@@ -65,8 +65,14 @@ test('defined in code: read-only with a notice; Edit in the Studio hands it to l
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(chip).toBeVisible()
   expect((await (await api.get(DEF)).json()).dashboard.owner).toBe('code')
-  if (!(await note.isVisible())) await chip.click()
-  await note.getByTestId('dashboard-owner-live').focus()
+  // The note may still be closing after Cancel (focus returns to the chip): open it again until its button holds focus.
+  await expect(dialog).toBeHidden()
+  const live = note.getByTestId('dashboard-owner-live')
+  await expect(async () => {
+    if (!(await note.isVisible())) await chip.click()
+    await live.focus({ timeout: 1000 })
+    await expect(live).toBeFocused({ timeout: 500 })
+  }).toPass({ timeout: 10_000 })
   await page.keyboard.press('Enter')
   await dialog.getByRole('button', { name: 'Edit in the Studio' }).click()
   await expect(chip).toHaveCount(0)
