@@ -216,7 +216,8 @@ test('F4: a member without admin gets names and roles of the others, not their a
   const row = list.json.members.find((m: any) => m.id === owner.id)
   assert.ok(row, 'the owner is listed')
   for (const k of ACCOUNT) assert.equal(k in row, false, `${k} is not for a viewer`)
-  assert.deepEqual([row.role, typeof row.name, row.email], ['owner', 'string', 'owner@sec.test'], 'a Studio session keeps names, roles and emails (pickers, assignees)')
+  assert.deepEqual([row.role, typeof row.name, 'email' in row], ['owner', 'string', false], 'TES-865: a viewer keeps names and roles (pickers, assignees), not emails')
+  assert.equal(typeof list.json.members.find((m: any) => m.email !== undefined)?.email, 'string', 'the viewer\'s own email')
   // The member page and both export formats follow the same rule.
   const one = await call('GET', `/v1/projects/${PA}/members/${owner.id}`, as(viewer))
   assert.equal(one.status, 200, one.text)

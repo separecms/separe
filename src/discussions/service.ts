@@ -554,7 +554,7 @@ export class DiscussionService {
 
   /**
    * The people the caller may mention: project members, and administrators of the project's organization, who may read
-   * discussions. Emails only for a Studio session; agent credentials and tokens get the names of src/content/people.ts.
+   * discussions. Emails as the members list shows them (src/identity/member-view.ts); others get the names of src/content/people.ts.
    */
   people(ctx: DCtx): { id: string; name: string; email?: string }[] {
     this.check(ctx)

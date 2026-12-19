@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Configuration reference
@@ -294,6 +294,7 @@ Use a long random preview secret, and set the same value as `SEPARE_PREVIEW_SECR
 | `timeZone` | string | unset |
 | `activity` | object | unset |
 | `map` | object | unset |
+| `members` | `{ showEmails? }` | unset |
 | `dashboard` | `{ sections, updatedAt, updatedBy }` | unset |
 | `history` | object | unset |
 | `i18n` | object | always present (English only) |
@@ -359,6 +360,7 @@ Use a long random preview secret, and set the same value as `SEPARE_PREVIEW_SECR
   - Values above the instance's [logging limits](../guides/activity.md#limits) return `400 logging_limit_exceeded`.
   - Also `PATCH /v1/projects/:id/activity/settings`. The organization and instance settings are `PATCH /v1/organizations/:oid/activity/settings` and `PATCH /v1/instance/activity/settings` (with `ip` for instance events).
 - **`map`**: the map style of map fields in the Studio (**Settings › Media › Maps**): `style`, `apiKey`, `attribution` and `origins`. `style` is a MapLibre style URL, where `{key}` is replaced with `apiKey`. Unset, maps use OpenFreeMap. Invalid values return `400 invalid_map_settings`. See [Maps](../guides/maps.md#change-the-map-style).
+- **`members`**: `showEmails: true` shows the members' emails to every member signed in to the Studio (**Settings › Members › Member emails**). Unset, emails are for project admins and roles that may publish ([Who sees whom](../guides/access-control.md#a-projects-members)). Agents never get them, and only a person changes the setting: agents get `403 studio_only`. Invalid values return `400 invalid_member_settings`.
 - **`clientDetails`**: what the [client details module](../guides/client-details.md) records for the project: `forms` and `security` (`false` turns an area off), `ip` (`"truncated"`, `"hashed"` or `"none"`, also while the module is off) and `retentionDays` (1–3650), within the server's cap. Changed only with `PATCH /v1/projects/:id/client-details` or **Settings › Client details** (`PATCH /v1/projects/:id` refuses it); invalid values return `400 invalid_client_details`.
 - **`dashboard`**: the project dashboard a project admin arranged: `{ "sections": [{ "key", "title"?, "widgets": [{ "key", "widget", "width", "title"?, "settings"? }] }], "updatedAt", "updatedBy" }`. Unset, the project shows the built-in dashboard. It has its own routes (`PUT` and `DELETE /v1/dashboards/project/<project>/definition`); `PATCH /v1/projects/<project>` refuses it with a hint to them. A settings file, an archive or a snapshot carries it, checked for its shape. See [HTTP API › Dashboards](http-api/organizations.md#the-project-dashboards-definition) and [Dashboards](../guides/dashboards.md#arrange-the-project-dashboard).
 - **`history`**: revision retention and history grouping. Invalid values return `400 invalid_history_settings`. See [History and restore](../guides/drafts-and-publishing.md#revision-retention).

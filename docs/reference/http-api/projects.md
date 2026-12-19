@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # HTTP API: projects, members and tokens
@@ -144,6 +144,7 @@ Every settings route follows one rule: **`PATCH` changes** only the keys you sen
 | Revision history | `GET …/retention` (`history`) | `…/retention` (days, `historyKeepLast`); `/v1/projects/:projectId` (`settings.history.groupWindowMinutes`) | – |
 | Data retention (every log's days) | `GET …/retention` | `…/retention` | – |
 | Map style | `GET /v1/projects/:projectId` | `/v1/projects/:projectId` (`settings.map`) | – |
+| Member emails (a person only) | `GET /v1/projects/:projectId` | `/v1/projects/:projectId` (`settings.members`) | – |
 | Translation provider | `GET …/translation/settings` | `…/translation/settings` | – |
 | Analytics | `GET …/analytics/settings` | `…/analytics/settings` | – |
 | Email | `GET …/email` | `…/email` | – |
@@ -168,7 +169,7 @@ An agent's or a token's `PUT` always waits for a person's approval in the projec
 - **GET `/v1/projects/:projectId/settings-file`**: Never a secret. `forms`, `ai`, `retention` and `views` ([Settings as code](../../guides/settings-as-code.md#what-the-file-holds)).
 - **PUT `/v1/projects/:projectId/settings-file`**: `?dryRun=true` only reports. Answers `{ dryRun, project, changed, changes: [{ section, path, action, from?, to? }], applied, warnings }`. A section of a module that is off is refused (`module_disabled`); `enabled`, `models`, `budget` and `retention.ai` need an instance admin (`forbidden`).
 
-- **GET**: `settings` holds `exposeSchema`, `timeZone`, `preview`, `sites`, `i18n`, `modules`, `media`, `cache`, `analytics`, `redirects`, `history` (only `groupWindowMinutes`), `activity` (without `retentionDays`) and `map`.
+- **GET**: `settings` holds `exposeSchema`, `timeZone`, `preview`, `sites`, `i18n`, `modules`, `media`, `cache`, `analytics`, `redirects`, `history` (only `groupWindowMinutes`), `activity` (without `retentionDays`), `map` and `members`.
   - Left out: secret-looking keys (a `secret`, `token`, `apiKey` or `password`) unless the value is an `env:NAME` reference, CDN purge headers that are not `env:` references, the generic CDN purge `url`, retention values, the default dataset, the firewall, form and AI settings and the schema owner.
   - `ai` also holds `agents` (`{ assistant: { name, enabled }, actions: { name, enabled } }`) and `instructions`, the project's own [instructions](../../guides/ai-instructions.md#instructions-as-code) matched by level, dataset or agent and slug. Push creates and changes them, and never deletes one.
   - `plugins`: `{ "<name>": { enabled?, options? } }` without secret and server-wide options. `roles`: like `GET …/roles`, without ids. `webhooks`: `{ name, dataset, url: null, host, events, filter, projection, includePrivate, debounceSeconds, enabled }`; secrets, headers and URLs never travel.
@@ -210,8 +211,9 @@ Every write of this section (members, invitations, roles, bulk changes) is Studi
 
 - **Who sees which member fields**: the member list, one member and the export follow the same rule.
   - Project admins and the instance admin: every field, the account details included (`status`, `isInstanceAdmin`, `twoFactor`, `createdAt`, `lastLoginAt`, `emailVerifiedAt`).
-  - Other people signed in to the Studio (`content:read`): `id`, `name`, `names`, `email`, `role`, `roleId`, `roleName`, `roleSource`, `joinedAt`, and `profilePublic` with the profiles module on. The Studio's pickers and assignees show the email next to the name and search by it.
-  - Agents of a person without `admin` (MCP, a personal agent credential): the same without `email`.
+  - Other people signed in to the Studio (`content:read`): `id`, `name`, `names`, `role`, `roleId`, `roleName`, `roleSource`, `joinedAt`, and `profilePublic` with the profiles module on.
+  - `email` for those of them whose role may publish (`content:publish`), and for everyone when `settings.members.showEmails` is `true`. A person always gets their own. The Studio's pickers and assignees then show the email next to the name and search by it.
+  - Agents of a person without `admin` (MCP, a personal agent credential): never `email`, whatever the setting.
   - `sort=name` and `sort=email` use only the fields the caller gets.
 
 - **POST `/v1/projects/:projectId/members`**:

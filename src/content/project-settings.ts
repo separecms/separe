@@ -17,10 +17,11 @@ import { checkMapSettings } from '../maps/settings.ts' // TES-385
 import { normalizeFeedSettings } from '../feeds/config.ts' // 0.99 (TES-557)
 import { checkStoredDashboard } from '../dashboards/definition.ts' // TES-725
 import { normalizeTypeLocks } from './type-lock.ts' // TES-684
+import { checkMemberSettings } from '../identity/member-view.ts' // TES-865
 
 /**
  * Validate and normalize a settings patch against the current settings: cache (400 invalid_cache_settings),
- * analytics (400 invalid_analytics_settings), media (400 invalid_media_settings), history (400 invalid_history_settings), map (400 invalid_map_settings), feeds (400 invalid_feed_settings), sites and i18n (422 invalid_settings).
+ * analytics (400 invalid_analytics_settings), media (400 invalid_media_settings), history (400 invalid_history_settings), map (400 invalid_map_settings), members (400 invalid_member_settings), feeds (400 invalid_feed_settings), sites and i18n (422 invalid_settings).
  * The API writes languages with their own route (PATCH …/i18n, `updateI18n`); here `i18n` comes from an archive or a snapshot.
  * `settings.firewall` is not handled here (it has its own store and lockout check); callers remove it first.
  * Returns the patch to store and whether sites or languages changed (documents need revalidation).
@@ -47,6 +48,7 @@ export function prepareSettingsPatch(prev: ProjectSettings, settings: Partial<Pr
   if ('dashboard' in s) s.dashboard = checkStoredDashboard(s.dashboard) // TES-725: an archive's or snapshot's dashboard definition (400 invalid_dashboard); the API has its own route
   if ('brand' in s && s.brand !== null) { const b = storedBrand(s.brand); s.brand = Object.keys(b).length ? b : null } // TES-830: the checked shape (the routes decide what may change)
   if ('typeLocks' in s) s.typeLocks = normalizeTypeLocks(s.typeLocks) // TES-684: from a snapshot or an archive (the API changes them on their own route)
+  if ('members' in s) s.members = checkMemberSettings(s.members) // TES-865: 400 invalid_member_settings
   return applyLanguagePatch(prev, s as Partial<ProjectSettings>)
 }
 

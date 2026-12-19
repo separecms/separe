@@ -25,14 +25,14 @@ export function YouMarker({ className }: { className?: string }) {
  * `badges`, and the email under it. Members, organization members and server users use it.
  */
 export function PersonCell({ name, email, src, you, badges, nameTestId, below }: {
-  name?: string | null; email: string; src?: string | null; you?: boolean; badges?: React.ReactNode; nameTestId?: string; below?: React.ReactNode
+  name?: string | null; email?: string | null; src?: string | null; you?: boolean; badges?: React.ReactNode; nameTestId?: string; below?: React.ReactNode
 }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
       <UserAvatar name={name} email={email} src={src} className="size-8 shrink-0" fallbackClassName="text-xs" />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5 font-medium" data-testid={nameTestId}><span className="truncate">{name || email}</span>{you && <YouMarker />}{badges}</div>
-        {name && <div className="truncate text-xs text-muted-foreground">{email}</div>}
+        {name && email && <div className="truncate text-xs text-muted-foreground">{email}</div>}
         {below}
       </div>
     </div>

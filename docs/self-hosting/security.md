@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Security
@@ -318,7 +318,7 @@ The rules:
 - **Organization tokens can carry an agent policy** (Require approval), like project tokens. Only people decide the queued calls.
 - **Slugs name no other organization.** Slugs are unique on the server, so only the superadmin changes them. Anyone else gets `403 forbidden` for a new slug, taken or free, so `409 slug_taken` cannot list other organizations.
 - **Refused requests from outside stay anonymous.** A `request.denied` event of a person or token from another organization goes into the project's log as "Someone outside this organization" or "A token from outside this organization": no name, email, ids, address or client. The full identity is in an instance-level copy that only the instance admin reads (`details.project` names the project). See [Activity: refused requests](../guides/activity.md#refused-requests).
-- **Account details of members are for admins.** Members without `admin` see the other members' names, roles and (in the Studio) emails, not whether an account is an instance admin, its second factor or its sign-ins ([Who sees which member fields](../reference/http-api/projects.md#members)).
+- **Account details of members are for admins.** Members without `admin` see the other members' names and roles, not whether an account is an instance admin, its second factor or its sign-ins. Emails are for admins and roles that may publish, unless an admin shows them to every member ([Who sees which member fields](../reference/http-api/projects.md#members)).
 
 The test `test/security-organizations-walk.test.ts` calls every registered route and every MCP tool as the people and tokens of one organization, with another organization's ids. A new route that leaks fails the gates.
 

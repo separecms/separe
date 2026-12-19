@@ -141,7 +141,8 @@ test('who sees whom: member lists, emails, account details and the organization'
     const exp = (await call('GET', `/v1/projects/${pids.demo}/members/export?format=json`, as(p.key))).json.members
     assert.equal(exp.every((m: any) => 'status' in m), p.sees.memberAccounts, `${p.key}: the export's account columns`)
   }
-  // The organizations: administrators see everyone and the account status; others see the people they share a project with.
+  // The organizations: administrators see everyone, the emails and the account status; others see the people they share a
+  // project with and (TES-865) the organization's administrators, by name only.
   for (const p of active) {
     for (const org of ['demo', 'acme'] as const) {
       const r = await call('GET', `/v1/organizations/${oids[org]}/members`, as(p.key))
@@ -150,12 +151,13 @@ test('who sees whom: member lists, emails, account details and the organization'
       allowed(r, `${p.key}: the ${org} organization's members`)
       assert.equal(r.json.visibility, how === 'all' ? 'all' : 'shared-projects', `${p.key} in the ${org} organization`)
       assert.equal(r.json.members.every((m: any) => 'status' in m), how === 'all', `${p.key}: account status in the ${org} organization`)
-      assert.ok(r.json.members.every((m: any) => typeof m.email === 'string'), `${p.key}: emails in the Studio`)
+      assert.equal(r.json.members.every((m: any) => typeof m.email === 'string'), how === 'all', `${p.key}: emails in the ${org} organization`)
+      if (how !== 'all') assert.ok(r.json.members.every((m: any) => !('email' in m)), `${p.key}: no email at all in the ${org} organization`)
       if (how !== 'all') assert.equal(r.json.invitations.length, 0, `${p.key}: no invitations outside administrators`)
       if (org === 'acme' && how === 'shared-projects') {
         const ids = new Set(r.json.members.map((m: any) => m.userId))
         for (const k of LISTED.acmeSharedProject) assert.ok(ids.has(userId(k)), `${p.key} sees ${k} (a shared project)`)
-        for (const k of LISTED.acmeAdministratorsOnly) assert.ok(!ids.has(userId(k)), `${p.key} does not see ${k} (no shared project)`)
+        for (const k of LISTED.acmeAdministrators) assert.ok(ids.has(userId(k)), `${p.key} sees ${k} (an administrator of the organization)`)
       }
     }
   }
@@ -226,15 +228,18 @@ test('agents acting for people: tools, calls allowed and refused, agent boundari
   }
 })
 
-test('TES-861: an organization member list keeps account status to administrators and emails to people in the Studio', async () => {
+test('TES-861, TES-865: an organization member list keeps account status and emails to administrators', async () => {
   const oid = oids.demo
-  // A member in the Studio: emails, no status, and a search by email works.
+  // A member in the Studio: names, no emails, no status; searching by an address finds nobody, by a name finds them.
   const mine = (await call('GET', `/v1/organizations/${oid}/members?q=${encodeURIComponent('mira@')}`, as('ines'))).json
-  assert.equal(mine.members.length, 1)
-  assert.ok(!('status' in mine.members[0]) && !('twoFactor' in mine.members[0]))
-  // An administrator: the status of the disabled account.
+  assert.equal(mine.members.length, 0, 'an address is not found by searching for it')
+  const named = (await call('GET', `/v1/organizations/${oid}/members?q=Mira`, as('ines'))).json
+  assert.equal(named.members.length, 1)
+  assert.ok(!('email' in named.members[0]) && !('status' in named.members[0]) && !('twoFactor' in named.members[0]))
+  // An administrator: the emails and the status of the disabled account; a search by email works.
   const admin = (await call('GET', `/v1/organizations/${oid}/members`, as('henrik'))).json
   assert.equal(admin.members.find((m: any) => m.userId === userId('marek'))?.status, 'disabled')
+  assert.equal((await call('GET', `/v1/organizations/${oid}/members?q=${encodeURIComponent('mira@')}`, as('henrik'))).json.members.length, 1)
   // An agent acting for a member: no emails, and searching by an address finds nobody.
   const found = await tool(tokens.leo, 'call_api', { method: 'GET', path: `/v1/organizations/${oid}/members`, query: { q: 'mira@example.com' } })
   assert.ok(found.ok, JSON.stringify(found.data).slice(0, 200))
@@ -242,4 +247,31 @@ test('TES-861: an organization member list keeps account status to administrator
   const byName = await tool(tokens.leo, 'call_api', { method: 'GET', path: `/v1/organizations/${oid}/members`, query: { q: 'Mira' } })
   assert.equal(byName.data.members.length, 1)
   assert.ok(!('email' in byName.data.members[0]))
+})
+
+test('TES-865: settings.members.showEmails shows the members\' emails to every member in the Studio, never to agents', async () => {
+  const patch = (body: unknown) => call('PATCH', `/v1/projects/${pids.demo}`, { ...as('priya'), body })
+  const viewerSees = async () => (await call('GET', `/v1/projects/${pids.demo}/members`, as('ines'))).json.members.every((m: any) => typeof m.email === 'string')
+  assert.equal(await viewerSees(), false, 'off by default: names only for a viewer')
+  // A bad value is refused with a code and a hint, and changes nothing.
+  for (const bad of [{ showEmails: 'yes' }, { everyone: true }, []]) {
+    const r = await patch({ settings: { members: bad } })
+    assert.equal(r.status, 400, JSON.stringify(r.json))
+    assert.equal(r.json.error.code, 'invalid_member_settings')
+    assert.ok(r.json.error.hint)
+  }
+  // Who sees people's emails is a person's decision: an admin's agent is refused (agent boundaries).
+  toolRefused(await tool(tokens.priya, 'call_api', { project: pids.demo, method: 'PATCH', path: `/v1/projects/${pids.demo}`, body: { settings: { members: { showEmails: true } } } }), 'studio_only', 'an agent turns on member emails')
+  allowed(await patch({ settings: { members: { showEmails: true } } }), 'turn on')
+  try {
+    assert.equal(await viewerSees(), true, 'on: a viewer sees the emails')
+    const one = (await call('GET', `/v1/projects/${pids.demo}/members/${userId('marek')}`, as('leo'))).json.member
+    assert.equal(typeof one.email, 'string', 'on: a contributor sees a member\'s email')
+    assert.ok(!('status' in one), 'the account details stay with admins')
+    const ment = await tool(tokens.leo, 'list_mentionable_people', { project: pids.demo, documentId: 'hello-world' })
+    assert.ok(ment.ok && ment.data.people.every((x: any) => !x.email), 'agents get no emails, whatever the setting')
+  } finally {
+    allowed(await patch({ settings: { members: null } }), 'turn off')
+  }
+  assert.equal(await viewerSees(), false)
 })

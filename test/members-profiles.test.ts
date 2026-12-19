@@ -73,7 +73,9 @@ test('phone: never public (422 not_in_list), never on a website or to a project 
 test('GET …/members/:uid: a member for whoever may list the members, with the organization role; 404 for others', async () => {
   const r = await h.call('GET', `${V}/members/${ada.user.id}`, as(bob))
   assert.equal(r.status, 200, r.text)
-  assert.equal(r.json.member.email, 'ada@sec.test')
+  assert.ok(!('email' in r.json.member), 'TES-865: a viewer sees names, not emails')
+  assert.equal((await h.call('GET', `${V}/members/${bob.user.id}`, as(bob))).json.member.email, 'bob@sec.test', 'their own email')
+  assert.equal((await h.call('GET', `${V}/members/${ada.user.id}`, as(carol))).json.member.email, 'ada@sec.test', 'an admin sees it')
   assert.equal(r.json.member.role, 'editor')
   // TES-743 (F4): account details (sign-ins, second factor, status) are for admins; others get the joined date.
   assert.ok(!('lastLoginAt' in r.json.member) && !('twoFactor' in r.json.member) && 'joinedAt' in r.json.member)
@@ -121,8 +123,8 @@ test('export: a member (no admin) gets the team fields only; JSON of the selecte
   const r = await h.call('GET', `${V}/members/export?format=json&ids=${ada.user.id},${bob.user.id}`, as(bob))
   assert.equal(r.status, 200, r.text)
   assert.equal(r.json.count, 2)
-  assert.deepEqual(r.json.members.map((m: any) => m.email).sort(), ['ada@sec.test', 'bob@sec.test'])
-  const a = r.json.members.find((m: any) => m.email === 'ada@sec.test')
+  assert.deepEqual(r.json.members.map((m: any) => m.email ?? null).sort(), ['bob@sec.test', null], 'TES-865: a viewer exports their own email only')
+  const a = r.json.members.find((m: any) => m.id === ada.user.id)
   assert.deepEqual(Object.keys(a.profile.fields).sort(), ['desk', 'tagline'], 'no private custom field for a member')
   assert.equal(a.profile.phone, '+421 2 5550 0101', 'shared with the team above')
   assert.deepEqual(r.json.definition.map((f: any) => f.name).sort(), ['desk', 'tagline'])

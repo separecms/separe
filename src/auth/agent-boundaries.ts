@@ -92,10 +92,11 @@ const has = (v: unknown, ...keys: string[]) => isObj(v) && keys.some((k) => v[k]
 /** The email transport, its credentials, the sender and the look of emails (Studio only); the log, sandbox, debug and rate limit stay with agents. */
 const EMAIL_TRANSPORT_KEYS = ['provider', 'kind', 'from', 'fromName', 'fromAddress', 'replyTo', 'smtp', 'postmark', 'ses', 'mailgun', 'sendgrid', 'resend', 'brevo', 'secrets', 'password', 'apiKey', 'serverToken', 'secretAccessKey', 'branding', 'domain', 'organizations']
 const emailBoundary = (v: unknown): Boundary => (has(v, ...EMAIL_TRANSPORT_KEYS) ? studio('email-transport') : AGENT)
-/** A project's name, brand and preview secret (Studio only); its other settings stay with agents. */
+/** A project's name, brand, preview secret and who sees members' emails (Studio only); its other settings stay with agents. */
 function projectBoundary(v: unknown): Boundary {
   if (!isObj(v)) return AGENT
   if (v.name !== undefined || has(v.settings, 'brand')) return studio('brand')
+  if (has(v.settings, 'members')) return studio('members') // TES-865: people's personal data is a person's decision
   if (isObj(v.settings) && has(v.settings.preview, 'secret')) return studio('plugin-secrets')
   return AGENT
 }

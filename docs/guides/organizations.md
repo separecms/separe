@@ -92,7 +92,7 @@ Separe keeps organizations private from each other, and people private inside an
 
 - **Outsiders** learn nothing. Every organization route answers `404 organization_not_found` to callers who cannot see the organization, whether it exists or not, so ids cannot be probed. Project lists, `GET /v1/auth/me`, MCP `list_projects` and `list_organizations` list only what the caller can see.
 - **Administrators** see every member, each account's status and every pending invitation (`visibility: "all"`).
-- **Developers and members** see only the people they share a project with (`visibility: "shared-projects"`), without account status and without invitations. An agent acting for them gets no emails. In Sanity every member sees the whole organization. In Separe, a client of an agency never sees the agency's other clients ([Who sees whom](access-control.md#who-sees-whom)).
+- **Developers and members** see the people they share a project with and the organization's administrators (`visibility: "shared-projects"`), by name, without emails, account status or invitations. In Sanity every member sees the whole organization. In Separe, a client of an agency never sees the agency's other clients ([Who sees whom](access-control.md#who-sees-whom)).
 
 `GET /v1/organizations/:oid/projects` follows the same rule. Administrators and organization tokens get every project. Everyone else gets the projects they are a member of.
 

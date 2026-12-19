@@ -297,20 +297,22 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     const oid = caller.organization.id
     const all = orgs.members(oid)
-    // Multi-tenant privacy: administrators see everyone; others only the people they share a project with. TES-714: a
-    // credential limited to some projects sees the members of those projects, and no invitations (they may name others).
+    // Multi-tenant privacy: administrators see everyone; others the people they share a project with and (TES-865, owner
+    // 2026-12-19) the organization's administrators, so a member knows whom to ask (by name: no email, no account status).
+    // TES-714: a credential limited to some projects sees the members of those projects, and no invitations (they may name others).
     const mine = limitedMemberIds(app, caller)
     const admin = caller.role === 'administrator'
     const everyone = admin && !mine
     const peers = !admin && caller.user ? orgs.peers(oid, caller.user.id) : null
-    const shown = (uid: string) => everyone || ((admin || !!peers?.has(uid)) && (!mine || mine.has(uid)))
+    const admins = new Set(admin ? [] : all.filter((m) => m.role === 'administrator').map((m) => m.userId))
+    const shown = (uid: string) => everyone || ((admin || !!peers?.has(uid) || admins.has(uid)) && (!mine || mine.has(uid)))
     // TES-835: administrators see who has two-factor authentication (and who must set it up by when); twoFactor=on|off filters.
     const tf = c.req.query('twoFactor')?.trim()
     if (tf && tf !== 'on' && tf !== 'off') throw badRequest(`Unknown twoFactor filter "${tf}"`, { allowed: ['on', 'off'] }, 'twoFactor=on or twoFactor=off')
     if (tf && !admin) throw new SepareError(403, 'forbidden', 'Only organization administrators see who has two-factor authentication', { hint: 'Leave twoFactor out' })
-    // TES-861: the rule of a project's members list (src/identity/member-view.ts): the account's status for administrators
-    // only, the email for administrators and people signed in to the Studio (an agent acting for a member gets none).
-    const emails = admin || !caller.agent
+    // TES-861, TES-865: the account's status and the emails for administrators only. A project's settings decide who sees
+    // emails in that project's members list (src/identity/member-view.ts); the organization's list has no such setting.
+    const emails = admin
     const members = all.filter((m) => shown(m.userId) && (!tf || m.twoFactor === (tf === 'on')))
       .map((m) => ({ userId: m.userId, ...(emails ? { email: m.email } : {}), name: m.name, role: m.role, joinedAt: m.joinedAt, ...(admin ? { status: m.status, twoFactor: m.twoFactor, ...twoFactorDue(app, m) } : {}) }))
     const out = { invitations: everyone ? id.store.organizationInvitations(oid, 'pending').map(inviteOut) : [], visibility: everyone ? 'all' : mine ? 'limited-projects' : 'shared-projects' }

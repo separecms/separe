@@ -20,6 +20,9 @@ import { BulkPreviewDialog, EmailListField, InvitePreviewList, RoleOptionItems, 
 import { ago, fullDate } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import { SectionCard } from '@/components/app/layout'
+import { qk } from '@/lib/queries'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -59,8 +62,34 @@ export function MembersSettings() {
       {/* The project's two-factor policy first, where an admin looks for it (the organization and the server have their own
           page); the people without it are the table's "Two-factor: off" filter (TES-835). */}
       {!ro && <TwoFactorPolicyCard level="project" id={p.pid} canManage={!ro} showPeople={false} />}
+      {!ro && <MemberEmailsCard />}
       <MembersTable />
     </div>
+  )
+}
+
+/** TES-865: who sees the members' emails. Admins and who may publish always do; the switch shows them to every member. */
+function MemberEmailsCard() {
+  const p = useProject()
+  const qc = useQueryClient()
+  const on = p.project.settings.members?.showEmails === true
+  const [busy, setBusy] = useState(false)
+  const set = async (v: boolean) => {
+    setBusy(true)
+    try {
+      await p.papi.patchProject({ settings: { members: v ? { showEmails: true } : null } })
+      await qc.invalidateQueries({ queryKey: qk.project(p.pid) })
+      await qc.invalidateQueries({ queryKey: ['members', p.pid] })
+      toast.success(v ? 'Every member sees the emails' : 'Emails are for admins and editors')
+    } catch (e) { toastError(e) } finally { setBusy(false) }
+  }
+  return (
+    <SectionCard title="Member emails" id="member-emails" description="Admins, editors and other roles that may publish always see the members' emails. Viewers and contributors see names only. Agents never get emails.">
+      <div className="flex items-center justify-between gap-4">
+        <Label htmlFor="member-emails-switch" className="font-normal">Show emails to every member</Label>
+        <Switch id="member-emails-switch" checked={on} onCheckedChange={set} disabled={busy} data-testid="member-emails-switch" />
+      </div>
+    </SectionCard>
   )
 }
 

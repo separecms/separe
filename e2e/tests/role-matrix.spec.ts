@@ -44,7 +44,7 @@ for (const p of PEOPLE.filter((x) => x.nav)) {
     await expect(page.getByTestId('account-server-admin')).toHaveCount(p.serverAdmin ? 1 : 0)
     await page.keyboard.press('Escape')
 
-    // The members: everyone in the Studio sees the emails; account status and Invite member are for admins.
+    // The members: emails for admins and who may publish (TES-865); account status and Invite member are for admins.
     await page.goto(studio('/settings/members/members'))
     await expect(page.getByText(person('leo').email, { exact: true })).toHaveCount(p.sees.memberEmails ? 1 : 0)
     await expect(page.getByText(person('freya').name, { exact: true })).toBeVisible() // the person from the other organization is a member too

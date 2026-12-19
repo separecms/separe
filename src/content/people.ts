@@ -14,6 +14,7 @@ import type { Project, User } from '../store/types.ts'
 import { isObj } from '../lib/json.ts'
 import { moduleEnabled } from '../modules.ts'
 import { profiles } from '../profiles/service.ts'
+import { pickerEmails } from '../identity/member-view.ts'
 
 /** TES-538: what a person whose account is gone is called, as an author, in a mention, as a person value. */
 export const FORMER_MEMBER = 'Former member'
@@ -96,11 +97,12 @@ export function people(app: App, project: Project, access: Access): People {
 
 /**
  * The people a caller may mention in a project: its members and the administrators of its organization, kept when
- * `mayRead` says they can read the thing mentioned in. Emails only for a Studio session; agent credentials and tokens
- * get ids and the names of `people()` (never an email).
+ * `mayRead` says they can read the thing mentioned in. Emails as the members list shows them (TES-865: admins and
+ * editors in the Studio, or every Studio session when the project shows them); everyone else, agents and tokens
+ * included, gets ids and the names of `people()` (never an email).
  */
 export function mentionable(app: App, project: Project, access: Access, mayRead: (u: User) => boolean): { id: string; name: string; email?: string }[] {
-  const emails = access.principal.kind === 'user' && !access.principal.agent // a Studio session, not an agent acting as the person
+  const emails = pickerEmails(access, project.settings) // TES-865 (src/identity/member-view.ts)
   const users = new Map<string, User>()
   for (const m of app.admin.members(project.id)) users.set(m.id, m)
   const oid = app.identity.orgs.ofProject(project.id)

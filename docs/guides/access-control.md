@@ -119,7 +119,9 @@ What a person learns about the other people of a project and an organization dep
 
 - **Who may list the members**: every member who may read content (`content:read`), viewers and custom roles included. Tokens and agents need `admin`; an agent acting for an editor gets `403 forbidden`.
 - **Names, roles, profiles and the date they joined**: everyone who may list the members.
-- **Emails**: every person signed in to the Studio, viewers included. An agent gets them only with `admin`.
+- **Emails**: project admins, and people signed in to the Studio whose role may publish (`content:publish`: editors, developers, custom roles that publish). Viewers and contributors see names only, and their own email.
+- **Member emails** (Settings › Members, admins): **Show emails to every member** shows the emails to every person signed in to the Studio. Only a person can turn it on or off; agents get `403 studio_only`.
+- **Agents** get emails only with `admin`, whatever the setting.
 - **Account details** (status, last sign-in, two-factor, instance admin): project admins, owners and instance admins only. A disabled account is listed for everyone, with its status for admins.
 - **Invitations**: project admins only.
 
@@ -128,10 +130,10 @@ What a person learns about the other people of a project and an organization dep
 **Organization settings › Members** and `GET /v1/organizations/<organization>/members`:
 
 - **Administrators** (and instance admins) see every member, the invitations and each account's status.
-- **Everyone else** sees the people they share a project with (`visibility: shared-projects`), without account status and without invitations.
-- **Agents** acting for someone who is not an administrator get no emails, and a search by an address finds nobody.
+- **Administrators** also see the emails. A search by an address works only for them.
+- **Everyone else** sees the people they share a project with and the organization's administrators (`visibility: shared-projects`), by name and role. They see no emails, no account status and no invitations, and a search by an address finds nobody.
 
-An organization administrator without a project role administers every project of the organization, but members see them in the organization's list only when they share a project.
+An organization administrator without a project role administers every project of the organization. Members see them in the organization's list, so they know whom to ask for access.
 
 ### Mentions and assignees
 
@@ -139,7 +141,7 @@ The **@** picker in a document's text (`list_mentionable_people` for agents):
 
 - **Who may mention**: people who may edit the document (`content:write` in the dataset and on its type). A viewer gets `403 forbidden`.
 - **Whom**: the project's members who may read the document, and the organization's administrators. A disabled account, a member whose role does not reach the document's type and people of other organizations are not offered.
-- **Emails**: shown to people in the Studio. Agents get names only.
+- **Emails**: shown to the people who see them in the members list (above). Agents get names only.
 
 Other pickers of people, such as a form submission's assignee, offer the project's members with the rule of [a project's members](#a-projects-members). Assigning a submission needs `content:publish`.
 

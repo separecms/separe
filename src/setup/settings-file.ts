@@ -50,7 +50,7 @@ export const SETTINGS_FILE_FORMAT = 'separe-project-settings'
 export const SETTINGS_FILE_VERSION = 1
 
 /** The project settings the file carries. */
-const SETTINGS_KEYS = ['exposeSchema', 'timeZone', 'preview', 'sites', 'i18n', 'modules', 'media', 'cache', 'analytics', 'redirects', 'history', 'activity', 'map'] as const
+const SETTINGS_KEYS = ['exposeSchema', 'timeZone', 'preview', 'sites', 'i18n', 'modules', 'media', 'cache', 'analytics', 'redirects', 'history', 'activity', 'map', 'members'] as const
 /** Settings the file never carries, and where they are changed instead. */
 const NOT_IN_FILE: Record<string, string> = {
   defaultDataset: 'the default dataset depends on the project\'s datasets: PATCH /v1/projects/<project>/datasets/<name> { "default": true }',
