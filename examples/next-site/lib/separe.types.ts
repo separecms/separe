@@ -143,14 +143,23 @@ export interface Country extends DocumentBase {
   flag?: string
 }
 
-/** The section a post belongs to (News, Guides, Podcast). Every category has a page that lists its posts (/categories/{slug}). */
+/** The section a post belongs to (News, Guides, Podcast), with subcategories such as Guides › Writing. Every category has a page that lists its posts and its subcategories' posts (/categories/{slug}). */
 export interface Category extends DocumentBase {
   _type: "category"
   title: Localized<string>
+  /** Unique within the taxonomy; generated from the title. */
   slug: Slug
-  color?: string
-  /** The lead of the category page, one or two sentences. */
+  /** Optional stable key, e.g. an ISO country code or a status value. Unique within the taxonomy. */
+  code?: string
   description?: Localized<string>
+  /** Leave empty for a top-level term. */
+  parent?: Reference<"category">
+  /** Sort position among siblings (lower first). */
+  order?: number
+  /** Set when this term was merged into another one and kept as a redirect alias. */
+  mergedInto?: Reference<"category">
+  /** A subcategory without one takes its parent's colour on the website. */
+  color?: string
   seo?: Seo
 }
 
@@ -177,7 +186,7 @@ export interface Post extends DocumentBase {
   plannedFor?: string
   /** Who wrote it, in the order to show them, and who took the photos or edited it. */
   author: SepareByline<"author", "author" | "photos" | "editing" | "contributor">
-  /** Star the main one: it is the primary category for breadcrumbs, the article section and {category} URLs. */
+  /** Pick the most specific category; its parent is implied. Star the main one: it is the primary category for breadcrumbs, the article section and {category} URLs. */
   categories?: Array<(Reference<"category"> & { _type: "reference"; _key: string })>
   /** The primary item of "categories": one of its items, the first until an editor or agent picks another. The Studio sets it with the star on a row. */
   primaryCategory?: Reference<"category">
@@ -2057,12 +2066,23 @@ export type PostsResult = {
   } | null>
 }
 
-/** lib/queries.ts:142 CATEGORY_PAGE */
+/** lib/queries.ts:143 CATEGORY_PAGE */
 export type CategoryPageResult = {
   _id: string
   title: string | null
   description: string | null
   color: string | null
+  breadcrumbs: Array<{
+    _id: string
+    title: string | null
+    href: string | null
+  }> | null
+  children: Array<{
+    _id: string
+    title: string | null
+    href: string | null
+    count: number
+  }>
   posts: Array<{
     _id: string
     _lang: Locale
@@ -2097,7 +2117,7 @@ export type CategoryPageResult = {
   } | null>
 } | null
 
-/** lib/queries.ts:152 TOPIC */
+/** lib/queries.ts:157 TOPIC */
 export type TopicResult = {
   _id: string
   title: string | null
@@ -2130,7 +2150,7 @@ export type TopicResult = {
   } | null>
 } | null
 
-/** lib/queries.ts:163 TOPICS */
+/** lib/queries.ts:168 TOPICS */
 export type TopicsResult = Array<{
   _id: string
   title: string | null
@@ -2140,7 +2160,7 @@ export type TopicsResult = Array<{
   count: number
 }>
 
-/** lib/queries.ts:176 AUTHOR */
+/** lib/queries.ts:181 AUTHOR */
 export type AuthorResult = {
   _id: string
   name: string
@@ -2186,7 +2206,7 @@ export type AuthorResult = {
   } | null>
 } | null
 
-/** lib/queries.ts:187 AUTHORS */
+/** lib/queries.ts:192 AUTHORS */
 export type AuthorsResult = Array<{
   _id: string
   name: string
@@ -2202,7 +2222,7 @@ export type AuthorsResult = Array<{
   count: number
 }>
 
-/** lib/queries.ts:199 GUIDE_TREE */
+/** lib/queries.ts:204 GUIDE_TREE */
 export type GuideTreeResult = Array<{
   _id: string
   title: string
@@ -2210,7 +2230,7 @@ export type GuideTreeResult = Array<{
   parent: string | null
 }>
 
-/** lib/queries.ts:205 GUIDE_PAGE */
+/** lib/queries.ts:210 GUIDE_PAGE */
 export type GuidePageResult = {
   _id: string
   title: string
@@ -2222,7 +2242,7 @@ export type GuidePageResult = {
   }>
 } | null
 
-/** lib/queries.ts:220 EVENT */
+/** lib/queries.ts:225 EVENT */
 export type EventResult = {
   _id: string
   title: string
@@ -2369,7 +2389,7 @@ export type EventResult = {
   }> | null
 } | null
 
-/** lib/queries.ts:244 POLICY */
+/** lib/queries.ts:249 POLICY */
 export type PolicyResult = {
   _id: string
   title: string
@@ -2379,14 +2399,14 @@ export type PolicyResult = {
   body: Array<PortableTextBlock> | null
 } | null
 
-/** lib/queries.ts:245 POLICY_LINKS */
+/** lib/queries.ts:250 POLICY_LINKS */
 export type PolicyLinksResult = Array<{
   _id: string
   title: string
   slug: string
 }>
 
-/** lib/queries.ts:249 WORK */
+/** lib/queries.ts:254 WORK */
 export type WorkResult = Array<{
   _id: string
   title: string
@@ -2402,9 +2422,9 @@ declare module "separe" {
     "*[_type == \"siteSettings\" && $site in _sites][0]{\n  \"siteName\": separe::locale(siteName, $lang),\n  \"tagline\": separe::locale(tagline, $lang),\n  logo, contactEmail,\n  \"social\": social[]{ _key, network, url }\n}": SettingsResult
     "*[_id == $id && _type == \"page\"][0]{\n  _id, \"title\": separe::locale(title, $lang),\n  \"featuredImage\": featuredImage{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions},\n  \"breadcrumbs\": separe::ancestors(_id){ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site) },\n  \"children\": *[_type == \"page\" && parent._ref == ^._id && $site in _sites] | order(order asc){ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site) },\n  \"sections\": separe::visible(sections)[]{\n    _type, _key, variant, display, reverse,\n    \"eyebrow\": separe::locale(eyebrow, $lang), \"heading\": separe::locale(heading, $lang), \"subheading\": separe::locale(subheading, $lang), \"intro\": separe::locale(intro, $lang), \"text\": separe::locale(text, $lang), \"points\": separe::locale(points, $lang), \"hours\": separe::locale(hours, $lang), \"note\": separe::locale(note, $lang),\n    // The media-and-text image's points (a lookbook): each with its label and a link, from the point's own URL or the\n    // URL of the page or post it references. The position is relative to the whole image; imagePoints() places it.\n    \"image\": image{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions,\n      \"points\": points[]{ _key, x, y, \"label\": coalesce(separe::locale(label, $lang), separe::locale(ref->title, $lang)), \"href\": coalesce(href, separe::url(ref, $lang, $site)) } },\n    \"cta\": cta{ \"label\": separe::locale(label, $lang), href }, \"primary\": primary{ \"label\": separe::locale(label, $lang), href }, \"secondary\": secondary{ \"label\": separe::locale(label, $lang), href },\n    \"items\": items[]{ _key, \"title\": separe::locale(title, $lang), \"text\": separe::locale(text, $lang), icon, value, \"label\": separe::locale(label, $lang), \"question\": separe::locale(question, $lang), \"answer\": separe::locale(answer, $lang), name, \"role\": separe::locale(role, $lang), \"avatar\": avatar{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions} },\n    \"plans\": plans[]{ _key, \"name\": separe::locale(name, $lang), price, \"unit\": separe::locale(unit, $lang), \"text\": separe::locale(text, $lang), \"features\": separe::locale(features, $lang), featured, \"cta\": cta{ \"label\": separe::locale(label, $lang), href } },\n    \"logos\": logos[]{ _key, name, url, \"image\": image{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions} },\n    \"people\": people[]->{ _id, name, role, \"avatar\": avatar{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions}, \"bio\": separe::locale(bio, $lang), \"country\": country->{ \"title\": separe::locale(title, $lang), flag } },\n    \"content\": separe::locale(content, $lang),\n    \"images\": images[]{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions},\n    \"download\": download.asset->{ _id, url, originalFilename, size },\n    // The video section's upload; the hero's and media-and-text's clip (a video field) and the audio section's episode.\n    \"video\": file.asset->{ url, mimeType }, url, caption, clip, episode, address, venue,\n    // The embed section (the built-in embed type): its URL is url above.\n    provider, \"embedTitle\": title,\n    // The Blocks kit pricing table, a plugin's section type (examples/plugins/blocks-kit): the plugin's component reads\n    // its own fields, so it gets them as stored (plain strings, no languages).\n    _type == \"kitPricingTable\" => { currency, plans }\n  },\n  // A product page (Field notebook): its variants and rating are kept once, in the ProductGroup item of the SEO plugin's\n  // structured data (SEO › Structured data). The page shows the same values that search engines read.\n  \"product\": seo.jsonLd[preset == \"ProductGroup\"][0]{ priceCurrency, ratingValue, ratingCount, bestRating,\n    variants[]{ _key, name, sku, size, color, price, availability } }\n}": PageResult
     "*[_type == \"page\" && $site in _sites && !defined(parent)] | order(order asc){\n  _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site)\n}": TopPagesResult
-    "*[_id == $id && _type == \"post\"][0]{\n  _id, _lang, title, excerpt, publishedAt, updatedAt, tags,\n  // AI provenance (an AI agent wrote or changed the post): separe/ai-disclosure turns it into the line under the post.\n  _ai,\n  \"mainImage\": mainImage{..., \"alt\": separe::imageAlt(@, $contentLang), \"lqip\": asset->metadata.lqip},\n  \"body\": body[]{...,\n    _type == \"block\" => { markDefs[]{..., _type == \"link\" && kind == \"internal\" => {\n      \"href\": separe::url(reference._ref, $lang, $site), \"guideSlug\": select(reference->_type == \"guide\" => reference->slug.current) }},\n    children[]{..., _type == \"mention\" => {\n      \"title\": coalesce(separe::locale(@->title, $lang), @->name), \"href\": separe::url(_ref, $lang, $site), \"guideSlug\": select(@->_type == \"guide\" => @->slug.current) }} },\n    _type == \"inlineImage\" => { \"alt\": separe::imageAlt(@, $contentLang), \"dimensions\": asset->metadata.dimensions },\n    _type == \"gallery\" => { \"images\": images[]{..., \"alt\": separe::imageAlt(@, $contentLang)} },\n    // An attachment: the file's URL, name, kind and size for its download link.\n    _type == \"file\" => { \"asset\": asset->{ _id, url, originalFilename, mimeType, size } }\n  },\n  // The audio field (a post read aloud): resolveAudio() builds the file's URL from the asset reference.\n  audio,\n  // A members-only story (false: the post wraps its paywalled part in .paywall) and a live blog's updates, newest first.\n  isAccessibleForFree,\n  \"liveUpdates\": liveUpdates[]{ _key, time, headline, text } | order(time desc),\n  // The corrections and updates log (options.corrections), newest first: listed under the article.\n  \"corrections\": corrections[]{ _key, date, kind, text } | order(date desc),\n  // The byline: authors first (the first is the lead author), then photos and editing credits, each with a role.\n  \"byline\": author[]{ role, \"person\": person->{ _id, name, role, avatar, \"bio\": separe::locale(bio, $lang), \"country\": country->{ \"title\": separe::locale(title, $lang), flag }, \"href\": separe::url(_id, $lang, $site) } },\n  \"category\": primaryCategory->{ _id, \"title\": separe::locale(title, $lang), color, \"href\": separe::url(_id, $lang, $site) },\n  \"categories\": categories[]->{ _id, \"title\": separe::locale(title, $lang), color, \"href\": separe::url(_id, $lang, $site) },\n  \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n  \"related\": *[_type == \"post\" && $site in _sites && _lang == ^._lang && _id != ^._id && count(categories[@._ref in ^.^.categories[]._ref]) > 0] | order(publishedAt desc)[0...3]{ _id, title, \"href\": separe::url(_id, $lang, $site) }\n}": PostResult
-    "{\n  \"total\": count(*[_type == \"post\" && $site in _sites && !defined(_translationOf)]),\n  \"posts\": (*[_type == \"post\" && $site in _sites && !defined(_translationOf)] | order(publishedAt desc))[$start...$end]{ \"doc\": separe::translation(_id, $lang) }.doc{\n    _id, _lang, title, publishedAt, excerpt, \"href\": separe::url(_id, $lang, $site),\n    \"mainImage\": mainImage{..., \"alt\": separe::imageAlt(@, ^._lang), \"lqip\": asset->metadata.lqip},\n    \"authors\": author[role == \"author\"].person->name, \"category\": primaryCategory->{ _id, \"title\": separe::locale(title, $lang), color, \"href\": separe::url(_id, $lang, $site) }, \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n    // Media tags on the cards: an audio version, a video or a gallery in the body.\n    \"listen\": defined(audio), \"video\": count(body[_type == \"video\"]) > 0, \"photos\": count(body[_type == \"gallery\"]) > 0\n  }\n}": PostsResult
-    "*[_id == $id && _type == \"category\"][0]{\n  _id, \"title\": separe::locale(title, $lang), \"description\": separe::locale(description, $lang), color,\n  \"posts\": (*[_type == \"post\" && $site in _sites && !defined(_translationOf) && references(^._id) && ^._id in categories[]._ref] | order(publishedAt desc)){ \"doc\": separe::translation(_id, $lang) }.doc{\n    _id, _lang, title, publishedAt, excerpt, \"href\": separe::url(_id, $lang, $site),\n    \"mainImage\": mainImage{..., \"alt\": separe::imageAlt(@, ^._lang), \"lqip\": asset->metadata.lqip},\n    \"authors\": author[role == \"author\"].person->name, \"category\": primaryCategory->{ _id, \"title\": separe::locale(title, $lang), color, \"href\": separe::url(_id, $lang, $site) }, \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n    // Media tags on the cards: an audio version, a video or a gallery in the body.\n    \"listen\": defined(audio), \"video\": count(body[_type == \"video\"]) > 0, \"photos\": count(body[_type == \"gallery\"]) > 0\n  }\n}": CategoryPageResult
+    "*[_id == $id && _type == \"post\"][0]{\n  _id, _lang, title, excerpt, publishedAt, updatedAt, tags,\n  // AI provenance (an AI agent wrote or changed the post): separe/ai-disclosure turns it into the line under the post.\n  _ai,\n  \"mainImage\": mainImage{..., \"alt\": separe::imageAlt(@, $contentLang), \"lqip\": asset->metadata.lqip},\n  \"body\": body[]{...,\n    _type == \"block\" => { markDefs[]{..., _type == \"link\" && kind == \"internal\" => {\n      \"href\": separe::url(reference._ref, $lang, $site), \"guideSlug\": select(reference->_type == \"guide\" => reference->slug.current) }},\n    children[]{..., _type == \"mention\" => {\n      \"title\": coalesce(separe::locale(@->title, $lang), @->name), \"href\": separe::url(_ref, $lang, $site), \"guideSlug\": select(@->_type == \"guide\" => @->slug.current) }} },\n    _type == \"inlineImage\" => { \"alt\": separe::imageAlt(@, $contentLang), \"dimensions\": asset->metadata.dimensions },\n    _type == \"gallery\" => { \"images\": images[]{..., \"alt\": separe::imageAlt(@, $contentLang)} },\n    // An attachment: the file's URL, name, kind and size for its download link.\n    _type == \"file\" => { \"asset\": asset->{ _id, url, originalFilename, mimeType, size } }\n  },\n  // The audio field (a post read aloud): resolveAudio() builds the file's URL from the asset reference.\n  audio,\n  // A members-only story (false: the post wraps its paywalled part in .paywall) and a live blog's updates, newest first.\n  isAccessibleForFree,\n  \"liveUpdates\": liveUpdates[]{ _key, time, headline, text } | order(time desc),\n  // The corrections and updates log (options.corrections), newest first: listed under the article.\n  \"corrections\": corrections[]{ _key, date, kind, text } | order(date desc),\n  // The byline: authors first (the first is the lead author), then photos and editing credits, each with a role.\n  \"byline\": author[]{ role, \"person\": person->{ _id, name, role, avatar, \"bio\": separe::locale(bio, $lang), \"country\": country->{ \"title\": separe::locale(title, $lang), flag }, \"href\": separe::url(_id, $lang, $site) } },\n  \"category\": primaryCategory->{ _id, \"title\": separe::locale(title, $lang), \"color\": coalesce(color, parent->color), \"href\": separe::url(_id, $lang, $site) },\n  \"categories\": categories[]->{ _id, \"title\": separe::locale(title, $lang), \"color\": coalesce(color, parent->color), \"href\": separe::url(_id, $lang, $site) },\n  \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n  \"related\": *[_type == \"post\" && $site in _sites && _lang == ^._lang && _id != ^._id && count(categories[@._ref in ^.^.categories[]._ref]) > 0] | order(publishedAt desc)[0...3]{ _id, title, \"href\": separe::url(_id, $lang, $site) }\n}": PostResult
+    "{\n  \"total\": count(*[_type == \"post\" && $site in _sites && !defined(_translationOf)]),\n  \"posts\": (*[_type == \"post\" && $site in _sites && !defined(_translationOf)] | order(publishedAt desc))[$start...$end]{ \"doc\": separe::translation(_id, $lang) }.doc{\n    _id, _lang, title, publishedAt, excerpt, \"href\": separe::url(_id, $lang, $site),\n    \"mainImage\": mainImage{..., \"alt\": separe::imageAlt(@, ^._lang), \"lqip\": asset->metadata.lqip},\n    \"authors\": author[role == \"author\"].person->name, \"category\": primaryCategory->{ _id, \"title\": separe::locale(title, $lang), \"color\": coalesce(color, parent->color), \"href\": separe::url(_id, $lang, $site) }, \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n    // Media tags on the cards: an audio version, a video or a gallery in the body.\n    \"listen\": defined(audio), \"video\": count(body[_type == \"video\"]) > 0, \"photos\": count(body[_type == \"gallery\"]) > 0\n  }\n}": PostsResult
+    "*[_id == $id && _type == \"category\"][0]{\n  _id, \"title\": separe::locale(title, $lang), \"description\": separe::locale(description, $lang), \"color\": coalesce(color, parent->color),\n  \"breadcrumbs\": separe::ancestors(_id){ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site) },\n  \"children\": (*[_type == \"category\" && parent._ref == ^._id && !defined(mergedInto)] | order(order asc)){\n    _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"count\": count(*[_type == \"post\" && $site in _sites && !defined(_translationOf) && count(categories[@._ref in separe::descendants(^.^._id)]) > 0])\n  },\n  \"posts\": (*[_type == \"post\" && $site in _sites && !defined(_translationOf) && count(categories[@._ref in separe::descendants(^.^._id)]) > 0] | order(publishedAt desc)){ \"doc\": separe::translation(_id, $lang) }.doc{\n    _id, _lang, title, publishedAt, excerpt, \"href\": separe::url(_id, $lang, $site),\n    \"mainImage\": mainImage{..., \"alt\": separe::imageAlt(@, ^._lang), \"lqip\": asset->metadata.lqip},\n    \"authors\": author[role == \"author\"].person->name, \"category\": primaryCategory->{ _id, \"title\": separe::locale(title, $lang), \"color\": coalesce(color, parent->color), \"href\": separe::url(_id, $lang, $site) }, \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n    // Media tags on the cards: an audio version, a video or a gallery in the body.\n    \"listen\": defined(audio), \"video\": count(body[_type == \"video\"]) > 0, \"photos\": count(body[_type == \"gallery\"]) > 0\n  }\n}": CategoryPageResult
     "*[_id == $id && _type == \"topic\"][0]{\n  _id, \"title\": separe::locale(title, $lang), \"description\": separe::locale(description, $lang), color,\n  \"breadcrumbs\": separe::ancestors(_id){ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site) },\n  \"children\": (*[_type == \"topic\" && parent._ref == ^._id && !defined(mergedInto)] | order(order asc)){\n    _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"count\": count(*[_type == \"post\" && $site in _sites && !defined(_translationOf) && count(topics[@._ref in separe::descendants(^.^._id)]) > 0])\n  },\n  \"posts\": (*[_type == \"post\" && $site in _sites && !defined(_translationOf) && count(topics[@._ref in separe::descendants(^.^._id)]) > 0] | order(publishedAt desc)){ \"doc\": separe::translation(_id, $lang) }.doc{\n    _id, _lang, title, publishedAt, excerpt, \"href\": separe::url(_id, $lang, $site), \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) }\n  }\n}": TopicResult
     "*[_type == \"topic\" && !defined(mergedInto)] | order(order asc){\n  _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"parent\": parent._ref, color,\n  \"count\": count(*[_type == \"post\" && $site in _sites && !defined(_translationOf) && count(topics[@._ref in separe::descendants(^.^._id)]) > 0])\n}": TopicsResult
     "*[_id == $id && _type == \"author\"][0]{\n  _id, name, role, avatar, \"bio\": separe::locale(bio, $lang),\n  \"country\": country->{ \"title\": separe::locale(title, $lang), flag },\n  \"profile\": profile->{ name, title, bio, pronouns, avatar, links, \"tagline\": separe::locale(fields.tagline, $lang), \"expertise\": fields.expertise },\n  \"posts\": (*[_type == \"post\" && $site in _sites && !defined(_translationOf) && references(^._id) && ^._id in author[role == \"author\"].person._ref] | order(publishedAt desc)){ \"doc\": separe::translation(_id, $lang) }.doc{\n    _id, _lang, title, publishedAt, excerpt, \"href\": separe::url(_id, $lang, $site), \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n    // The other authors of a co-authored post (\"with Lena Brandt\").\n    \"authors\": author[role == \"author\"].person->{ _id, name }\n  }\n}": AuthorResult

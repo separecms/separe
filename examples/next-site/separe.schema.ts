@@ -139,18 +139,15 @@ export const category = defineType({
   type: 'document',
   title: 'Category',
   icon: 'tag',
-  description: 'The section a post belongs to (News, Guides, Podcast). Every category has a page that lists its posts (/categories/{slug}).',
-  // A category page has a URL (/categories/{slug}), so it has Content and SEO tabs like posts and pages.
+  // A hierarchical taxonomy of two levels (Guides › Writing): the built-in term fields (title, slug, description as the
+  // lead of the category page, parent) and the tree manager in the Studio.
+  taxonomy: { hierarchical: true, maxDepth: 2 },
+  description: 'The section a post belongs to (News, Guides, Podcast), with subcategories such as Guides › Writing. Every category has a page that lists its posts and its subcategories\' posts (/categories/{slug}).',
+  // A category page has a URL (/categories/{slug}), so it has Content and SEO tabs like posts and pages. The built-in
+  // term fields are on the default tab, Content.
   groups: [{ name: 'content', title: 'Content', default: true }, { name: 'seo', title: 'SEO' }],
   fields: [
-    defineField({ name: 'title', type: 'string', localized: true, group: 'content', validation: { required: true } }),
-    defineField({ name: 'slug', type: 'slug', options: { source: 'title' }, group: 'content', validation: { required: true } }),
-    defineField({ name: 'color', type: 'color', group: 'content' }),
-    // The lead of the category page; the SEO plugin falls back to it for the meta description.
-    defineField({
-      name: 'description', type: 'text', localized: true, group: ['content', 'seo'], options: { rows: 2 }, validation: { max: 300 },
-      description: 'The lead of the category page, one or two sentences.',
-    }),
+    defineField({ name: 'color', type: 'color', group: 'content', description: 'A subcategory without one takes its parent\'s colour on the website.' }),
     defineField({ name: 'seo', type: 'seo', title: 'SEO', group: 'seo', options: { search: false } }),
   ],
 })
@@ -305,7 +302,7 @@ export const post = defineType({
     defineField({
       name: 'categories',
       type: 'array',
-      description: 'Star the main one: it is the primary category for breadcrumbs, the article section and {category} URLs.',
+      description: 'Pick the most specific category; its parent is implied. Star the main one: it is the primary category for breadcrumbs, the article section and {category} URLs.',
       group: 'content',
       of: [{ type: 'reference', to: [{ type: 'category' }] }],
       options: { primary: true },

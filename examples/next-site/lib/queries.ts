@@ -86,8 +86,8 @@ const GUIDE_RICH_TEXT = `markDefs[]{..., _type == "link" && kind == "internal" =
 // ---------------------------------------------------------------- posts (document-level translations)
 // A subtopic takes its top-level topic's colour (only the four top-level topics have one in the demo).
 const TOPIC_PILLS = `"topics": topics[]->{ _id, "title": separe::locale(title, $lang), "href": separe::url(_id, $lang, $site), "color": coalesce(color, parent->color, parent->parent->color) }`
-// A category links to its page (/categories/{slug}), like a topic.
-const CATEGORY = `{ _id, "title": separe::locale(title, $lang), color, "href": separe::url(_id, $lang, $site) }`
+// A category links to its page (/categories/{slug}), like a topic. A subcategory takes its parent's colour.
+const CATEGORY = `{ _id, "title": separe::locale(title, $lang), "color": coalesce(color, parent->color), "href": separe::url(_id, $lang, $site) }`
 
 // $id is the translation in the page language, or the source when the post is not translated (a fallback page).
 export const POST = defineQuery(`*[_id == $id && _type == "post"][0]{
@@ -133,14 +133,19 @@ export const POSTS = defineQuery(`{
   "posts": (${ARCHIVE} | order(publishedAt desc))[$start...$end]{ "doc": separe::translation(_id, $lang) }.doc${POST_CARD}
 }`)
 
-// ---------------------------------------------------------------- categories (a category page per category)
-// Categories have their own permalink (/categories/{slug}): the page shows the description and the posts of this site in
-// the category (any of their categories, not only the primary one), as the archive's cards. The SEO plugin gives the
-// page its title, description, canonical and hreflang from the category's SEO tab.
-const POSTS_IN_CATEGORY = `*[_type == "post" && $site in _sites && !defined(_translationOf) && references(^._id) && ^._id in categories[]._ref]`
+// ---------------------------------------------------------------- categories (a two-level taxonomy)
+// Categories have their own permalink (/categories/{slug}), subcategories too (/categories/writing). The page shows the
+// description and the posts of this site in the category or any category below it (separe::descendants; any of a
+// post's categories, not only the primary one), as the archive's cards. A parent lists its subcategories, a subcategory
+// its breadcrumbs. The SEO plugin gives the page its title, description, canonical and hreflang from the SEO tab.
+const POSTS_IN_CATEGORY = `*[_type == "post" && $site in _sites && !defined(_translationOf) && count(categories[@._ref in separe::descendants(^.^._id)]) > 0]`
 
 export const CATEGORY_PAGE = defineQuery(`*[_id == $id && _type == "category"][0]{
-  _id, "title": separe::locale(title, $lang), "description": separe::locale(description, $lang), color,
+  _id, "title": separe::locale(title, $lang), "description": separe::locale(description, $lang), "color": coalesce(color, parent->color),
+  "breadcrumbs": separe::ancestors(_id){ _id, "title": separe::locale(title, $lang), "href": separe::url(_id, $lang, $site) },
+  "children": (*[_type == "category" && parent._ref == ^._id && !defined(mergedInto)] | order(order asc)){
+    _id, "title": separe::locale(title, $lang), "href": separe::url(_id, $lang, $site), "count": count(${POSTS_IN_CATEGORY})
+  },
   "posts": (${POSTS_IN_CATEGORY} | order(publishedAt desc)){ "doc": separe::translation(_id, $lang) }.doc${POST_CARD}
 }`)
 
