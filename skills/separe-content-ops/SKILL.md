@@ -283,7 +283,7 @@ People see this in the Studio's **Inspect › How to get** of every document (th
 
 ## Form submissions
 
-Submissions are documents of form types, which are private: a token reads them only with the form type in its `types.read` (and the forms module must be on). They are personal data: never copy them into content, prompts or logs ([Work on submissions as a team](../../docs/guides/forms/submissions.md#work-on-submissions-as-a-team)).
+Submissions are documents of form types, which are private: a token reads them only with the form type in its `types.read` and the permission `content:private-fields` (and the forms module must be on); a viewer's agent reads none (`needsPrivateFields` in `get_project_context`, `403 form_submissions_forbidden`). They are personal data: never copy them into content, prompts or logs ([Work on submissions as a team](../../docs/guides/forms/submissions.md#work-on-submissions-as-a-team)).
 
 - `list_submissions` without `type` gives each form with counts per status and `assignedToMe`; with `type` the newest items, filtered by `status`, `q`, `assignee` (`"me"`, `"none"`, `"any"`, a user id), `due: true` (follow-up date today or earlier), `from` / `to` (received, ISO 8601) and `fields` (the form's text and select fields, `{ "topics": ["Events"] }`; `facets: true` counts their values).
 - To find a person without knowing the form, leave out `type` and pass `q` (or another filter): one search across every form you may read, each item with its `_type`.

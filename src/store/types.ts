@@ -49,6 +49,7 @@ export type Permission = 'content:read' | 'content:write' | 'content:publish' | 
   // account, and manage those links. Owners, admins, developers and editors have it; custom roles and tokens can grant it.
   | 'preview:share'
   // TES-858: read and write the private fields of documents (`visibility: "private"` on a field, group or fieldset).
+  // TES-865: and the documents of form types (submissions: visitors' personal data).
   // Owners, admins, developers, editors and contributors have it; viewers and read tokens (websites) do not.
   | 'content:private-fields'
 export const PERMISSIONS: Permission[] = ['content:read', 'content:write', 'content:publish', 'assets:write', 'schema:write', 'admin', 'content:create', 'analytics:read', 'firewall:write',

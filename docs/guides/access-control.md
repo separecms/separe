@@ -145,7 +145,8 @@ Other pickers of people, such as a form submission's assignee, offer the project
 
 ### Other people's content
 
-- **Private types** (form submissions, a handbook): every member whose role reaches the type. A custom role with readable types, such as the demo's Translator, does not see them.
+- **Private types** (a handbook): every member whose role reaches the type. A custom role with readable types, such as the demo's Translator, does not see them.
+- **Form submissions**: roles with `content:private-fields` whose role reaches the form (contributor and up). They hold visitors' personal data, so a viewer does not read them ([Form submissions](../reference/permissions.md#form-submissions)).
 - **Private fields**: roles with `content:private-fields`. A viewer reads the document without them.
 - **Datasets**: a custom role limited to datasets gets `403` in the others.
 

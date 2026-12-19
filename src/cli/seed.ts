@@ -1252,7 +1252,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   const [read, browser, forms] = websiteTokens(DEMO_FORMS).map((t) => app.admin.createToken({ projectId: project.id, label: t.label, permissions: t.permissions as Permission[], ...(t.types ? { types: t.types } : {}), createdBy: owner.id }))
   // An integration token that exports the submissions (to a spreadsheet, a CRM or a mailing tool): it
   // reads production and may read the form types, but not the handbook. docs/getting-started/demo.md shows it.
-  const exporter = app.admin.createToken({ projectId: project.id, label: 'Form export', permissions: ['content:read'], datasets: ['production'], types: { read: ['*', ...DEMO_FORMS], write: null }, createdBy: owner.id })
+  // TES-865: submissions are personal data, so it holds content:private-fields as well.
+  const exporter = app.admin.createToken({ projectId: project.id, label: 'Form export', permissions: ['content:read', 'content:private-fields'], datasets: ['production'], types: { read: ['*', ...DEMO_FORMS], write: null }, createdBy: owner.id })
   // The submissions go through the real intake (src/cli/seed/forms.ts).
   await seedSubmissions(app, { ctx, pdf: demoPdf })
   // TES-587: an application refused after its CV was stored: the orphan of Media › Other files.

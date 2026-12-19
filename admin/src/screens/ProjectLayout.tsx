@@ -101,17 +101,21 @@ export function ProjectLayout() {
     const perms = new Set(suspended ? readOnlyPermissions(info.permissions) : info.permissions)
     const s = info.project.settings
     const locks = new Map<string, TypeLockView>((lockList ?? []).map((l) => [l.type, l]))
+    const schema = schemaQ.data.resolved ?? schemaQ.data.schema
+    // TES-865: form submissions are visitors' personal data: their types need content:private-fields (viewers lack it).
+    const readsSubmissions = perms.has('content:private-fields') || perms.has('admin')
+    const forms = new Set(readsSubmissions ? [] : schema.types.filter((t) => t.type === 'document' && t.visibility === 'private' && t.perDocumentVisibility !== true && !!t.form).map((t) => t.name))
     return {
       pid, ds: dsParam, papi, project: info.project, role: info.role, perms, can: (p) => perms.has(p) || perms.has('admin'),
       organization: orgRef, suspended, brand: info.brand,
-      datasets, dataset: datasets.find((d) => d.name === dsParam), schema: schemaQ.data.resolved ?? schemaQ.data.schema, storedSchema: schemaQ.data.schema, schemaOwner: schemaQ.data.owner ?? s.schemaOwner ?? 'code', schemaVersion: schemaQ.data.version, translateModes: schemaQ.data.translateModes ?? {},
+      datasets, dataset: datasets.find((d) => d.name === dsParam), schema, storedSchema: schemaQ.data.schema, schemaOwner: schemaQ.data.owner ?? s.schemaOwner ?? 'code', schemaVersion: schemaQ.data.version, translateModes: schemaQ.data.translateModes ?? {},
       schemaNotices: { structureProblems: schemaQ.data.structureProblems ?? [] },
       locales: s.i18n.languages.map((l) => ({ id: l.id, title: l.title })), defaultLocale: s.i18n.defaultLanguage,
       customRole: info.customRole,
       // C15: the type scope (the server applies private content; "*" reads every other type).
-      canReadType: (t) => { const r = info.scope?.types.read; return !r || r.includes(t) || r.includes('*') },
+      canReadType: (t) => { const r = info.scope?.types.read; return !forms.has(t) && (!r || r.includes(t) || r.includes('*')) },
       // TES-684: a locked type is read-only for everyone, so every screen that writes treats it as not writable.
-      canWriteType: (t) => { const s = info.scope?.types; return !suspended && !lockedNow(locks.get(t)) && (!s?.write || s.write.includes(t)) && (!s?.read || s.read.includes(t) || s.read.includes('*')) },
+      canWriteType: (t) => { const s = info.scope?.types; return !suspended && !forms.has(t) && !lockedNow(locks.get(t)) && (!s?.write || s.write.includes(t)) && (!s?.read || s.read.includes(t) || s.read.includes('*')) },
       typeLock: (t) => locks.get(t) ?? null,
       typeLocked: (t) => lockedNow(locks.get(t)),
       sites, site, setSite,

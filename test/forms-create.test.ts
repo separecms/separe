@@ -277,7 +277,7 @@ test('denied: read-only tokens and anonymous callers cannot create, change or te
 })
 
 test('MCP: create_form (dry run, then save), get_form, update_form, send_test_submission', async () => {
-  const t = await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'password1234', label: 'agent', permissions: ['content:read', 'content:write', 'content:publish', 'schema:write'], types: { read: null } } })
+  const t = await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'password1234', label: 'agent', permissions: ['content:read', 'content:write', 'content:publish', 'schema:write', 'content:private-fields'], types: { read: null } } }) // TES-865: test submissions are submissions
   const tok = t.json.secret
   const tools = (await call('POST', '/mcp?toolsets=all', { token: tok, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json.result.tools
   for (const n of ['create_form', 'update_form', 'get_form', 'send_test_submission']) {

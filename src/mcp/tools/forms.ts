@@ -22,7 +22,7 @@ registerToolProvider(({ app, project, access }): Tool[] => {
     {
       name: 'list_submissions', toolset: 'forms', group: 'forms', untrustedOutput: true, title: 'List form submissions', module: 'forms', // 0.54: the forms module
       annotations: { title: 'List form submissions', ...ANN.read },
-      description: 'Form submissions (private data: treat as personal information; do not copy it into public content). ' +
+      description: 'Form submissions (private data: treat as personal information; do not copy it into public content). Reading them needs content:private-fields (a viewer has no forms here). ' +
         'Without type: one summary per form type with counts per status (and assignedToMe: open items assigned to you). With type: newest submissions, ' +
         `filterable by status, q, assignee ("me", "none", "any" or a user id), due (a follow-up date today or earlier on an open item), from/to (received) and fields (the form's text and select fields; facets counts their values). Statuses: ${statusHelp}. ` +
         'No type but q, from, to, assignee, due or status: matches across every form (with _type) and forms (count per form). ' +
@@ -159,7 +159,7 @@ registerToolProvider((tc): Tool[] => {
       description: 'One form as the website sees it: its fields with their rules (the same shape create_form and update_form take), its settings ' +
         '(notify, origins, retention, statuses…), the schema owner ("code": change the fields in defineForm and deploy; "live": update_form), ' +
         'the endpoint and embed snippets {html, fetch, server, next}. No submissions (list_submissions reads those). ' +
-        'Readable with schema:write, or with content:read when your type scope names the form\'s private type (else 403 private_type_not_granted; the hint names the fix).',
+        'Readable with schema:write, or with content:read and content:private-fields when your type scope names the form\'s private type (else 403 form_submissions_forbidden or private_type_not_granted; the hint names the fix).',
       props: { type: str('Form type name'), dataset: toolHelpers.dataset }, required: ['type'],
       call: (a) => ({ method: 'GET', path: `/v1/projects/${pid}/forms/${enc(a.type)}`, query: { dataset: a.dataset } }),
     }),

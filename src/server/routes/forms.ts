@@ -34,7 +34,7 @@ import { submitForm, formType, originAllowed, admitFormSubmission } from '../../
 import { verifyPrivateUrl, privateBlobKey, PRIVATE_FILE_RE } from '../../forms/signed.ts'
 import { signedAssetUrl } from '../../media/private.ts' // TES-022, TES-452
 import { eraseSubmissions } from '../../forms/retention.ts'
-import { submissionType, privateTypeNotGranted, formSummaries, listSubmissions, searchSubmissions, readFieldFilters, updateSubmissions, addSubmissionNote, deleteSubmissionNote } from '../../forms/submissions.ts'
+import { submissionType, typeReadRefusal, formSummaries, listSubmissions, searchSubmissions, readFieldFilters, updateSubmissions, addSubmissionNote, deleteSubmissionNote } from '../../forms/submissions.ts'
 import { readPeriod } from '../../lib/period.ts' // TES-799
 import { submissionsCsv } from '../../forms/export.ts'
 import { submissionsWithClient } from '../../client-details/record.ts' // TES-700
@@ -196,7 +196,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
       throw new SepareError(404, 'form_not_found', `No form "${c.req.param('type')}"`, { hint: 'List the forms you may read with GET /p/<project>/v1/forms/<dataset> (MCP: list_submissions)' })
     }
     // A schema reader knows the type exists (GET /schema), so the refusal names the missing grant (TES-697).
-    if (!editor && !app.content.canReadType({ project, ds, access: a }, t.name, 'private')) throw privateTypeNotGranted(a, t.name)
+    if (!editor && !app.content.canReadType({ project, ds, access: a }, t.name, 'private')) throw typeReadRefusal(app, a, project.id, ds.name, t.name)
     const url = `${app.config.publicUrl}/p/${a.projectId}/v1/forms/${ds.name}/${t.name}`
     // 0.17: `settings` are the operational settings (editable here at any time); the fields follow the schema owner.
     // `form` is the schema's part (enabled, honeypot, uploads, requireToken…), so nothing is listed twice.

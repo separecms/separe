@@ -12,7 +12,7 @@ import { moduleStates, moduleEnabled } from '../../modules.ts' // 0.17 (WS-C): t
 import { personasAt } from '../../ai/personas.ts' // TES-777
 import type { Access } from '../../auth/permissions.ts'
 import { accessScope, can, inDatasetScope, roleOf, scopeReads, scopeWrites } from '../../auth/permissions.ts'
-import { privateTypes } from '../../content/visibility.ts'
+import { privateTypes, privacyOf, readsSubmissions } from '../../content/visibility.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { getFieldType, listFieldTypes, describeFieldTypeDef } from '../../schema/fields/index.ts' // WS-L
 import { kindsGuide } from '../../schema/kinds-guide.ts' // TES-686
@@ -93,11 +93,14 @@ export const typeGuide = (): string => 'How to write a type definition for upser
  * TES-453: the private types of the project (types outside the credential's read scope left out): the ones this
  * credential reads and the ones it was not granted, so an agent asks for a grant instead of reporting them empty.
  */
-function privateTypeGrants(app: App, project: Project, access: Access): { privateContent?: { readable: string[]; notGranted: string[] } } {
+function privateTypeGrants(app: App, project: Project, access: Access): { privateContent?: { readable: string[]; notGranted: string[]; needsPrivateFields?: string[] } } {
   const names = [...privateTypes(app.schemas.get(project.id))].filter((t) => !isNoteType(t) && scopeReads(access, t)) // TES-586: notes have their own tools
   if (!names.length) return {}
   const readable = names.filter((t) => app.content.canReadType({ access, project }, t, 'private')) // C15: the one read rule
-  return { privateContent: { readable, notGranted: names.filter((t) => !readable.includes(t)) } }
+  const notGranted = names.filter((t) => !readable.includes(t))
+  // TES-865: the form types among them need the permission content:private-fields, not a type scope.
+  const forms = readsSubmissions(access) ? [] : notGranted.filter((t) => privacyOf(app.schemas.get(project.id)).forms.has(t))
+  return { privateContent: { readable, notGranted, ...(forms.length ? { needsPrivateFields: forms } : {}) } }
 }
 
 registerToolProvider(({ app, project, access, credential, toolsets = new Set(['core']), apiLimit }) => {

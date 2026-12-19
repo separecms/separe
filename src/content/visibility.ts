@@ -13,6 +13,8 @@ import { isTemplate } from './templates.ts' // TES-482 (N1)
 import { NOTE_TYPES } from '../notes/model.ts' // TES-586
 import { withoutPrivateFields, hasPrivateFields, isPrivateField } from './private-fields.ts' // TES-858
 import { fieldGroups } from '../schema/groups.ts' // TES-859
+import { isFormType } from '../schema/type-options.ts' // TES-865
+import { SepareError } from '../lib/errors.ts'
 
 /**
  * TES-455: the privacy of a schema's document types.
@@ -23,7 +25,12 @@ import { fieldGroups } from '../schema/groups.ts' // TES-859
  */
 export interface Privacy { types: Set<string>; perDocument: Map<string, Visibility>; any: Set<string>
   /** TES-477: page trees among `perDocument`: their pages inherit the visibility of the nearest ancestor that has its own. */
-  inheriting: Set<string> }
+  inheriting: Set<string>
+  /**
+   * TES-865: form types (fully private types with a `form` option, open or closed): their documents are submissions,
+   * visitors' personal data. Reading or writing them needs `content:private-fields` as well (scopeReadsIn).
+   */
+  forms: Set<string> }
 
 const cache = new WeakMap<SchemaIndex, Privacy>()
 
@@ -34,15 +41,19 @@ export function privacyOf(schema: SchemaIndex): Privacy {
     const types = new Set<string>()
     const perDocument = new Map<string, Visibility>()
     const inheriting = new Set<string>()
+    const forms = new Set<string>()
     // TES-850: and the types of modules that are on (the knowledge module's private entry type), never in `def`.
     for (const t of [...schema.def.types, ...(schema.moduleTypes ?? [])]) {
       if (t.type === 'document' && t.perDocumentVisibility === true) {
         perDocument.set(t.name, t.visibility === 'private' ? 'private' : 'public')
         if (inheritsVisibility(t)) inheriting.add(t.name)
-      } else if (t.visibility === 'private') types.add(t.name)
+      } else if (t.visibility === 'private') {
+        types.add(t.name)
+        if (t.type === 'document' && isFormType(t)) forms.add(t.name)
+      }
     }
     for (const t of NOTE_TYPES) types.add(t) // TES-586: notes and notebooks are private in every schema
-    p = { types, perDocument, any: new Set([...types, ...perDocument.keys()]), inheriting }
+    p = { types, perDocument, any: new Set([...types, ...perDocument.keys()]), inheriting, forms }
     cache.set(schema, p)
   }
   return p
@@ -127,15 +138,49 @@ export function canReadPrivate(a: Access, dataset: string): boolean {
 }
 
 /**
+ * TES-865: may the principal read form submissions (the documents of form types) in this dataset? They hold visitors'
+ * personal data, so they need `content:private-fields` (the permission of private fields, TES-858) besides content:read.
+ * Without `dataset`, the permission anywhere in the project counts.
+ */
+export function readsSubmissions(a: Access, dataset?: string): boolean {
+  return dataset !== undefined ? can(a, 'content:private-fields', dataset) : a.perms.has('content:private-fields')
+}
+
+/**
+ * The type scope with the schema's rules (C15 scopeReads, and TES-865: a form type only for readers of submissions). A
+ * form type a principal may not read is treated as a type its scope does not name, so every path that honours type
+ * scopes (views, search, the activity log, the Trash, exports, counts) leaves its documents out.
+ */
+export function scopeReadsIn(a: Access, p: Privacy, type: string, privateContent = false, dataset?: string): boolean {
+  if (p.forms.has(type) && !readsSubmissions(a, dataset)) return false
+  return scopeReads(a, type, privateContent)
+}
+
+/**
+ * TES-865: 403 form_submissions_forbidden, for a caller with content:read but without content:private-fields that asks
+ * for the submissions of a form (or writes one). It reads the schema, so naming the type tells it nothing new; callers
+ * without content:read keep getting "not found".
+ */
+export function formSubmissionsForbidden(type: string, write = false): SepareError {
+  return new SepareError(403, 'form_submissions_forbidden', write ? `Changing the submissions of "${type}" needs the permission content:private-fields: they hold visitors' personal data` : `Reading the form "${type}" and its submissions needs the permission content:private-fields: submissions hold visitors' personal data`, {
+    details: { type, required: 'content:private-fields' },
+    hint: 'The roles owner, admin, developer, editor and contributor read submissions; a viewer does not. Ask a project admin for one of those roles, or for a custom role or token that grants content:private-fields (Settings › Members › Roles, Settings › API › Tokens)',
+  })
+}
+
+/** TES-865: does the principal miss form types of this schema (there are some, and it may not read submissions)? */
+export const hidesForms = (a: Access, p: Privacy, dataset?: string): boolean => p.forms.size > 0 && !readsSubmissions(a, dataset)
+
+/**
  * C15: the type-level read rule (ContentService.canReadType is this with the project's schema): may the principal read
  * documents of `type` at all (`'any'`), or its private content (`'private'`)? A private type has nothing else. Without
- * `dataset`, content:read anywhere in the project counts.
+ * `dataset`, content:read anywhere in the project counts. TES-865: form types also need content:private-fields.
  */
 export function canReadTypeIn(a: Access, p: Privacy, type: string, dataset?: string, content: 'any' | 'private' = 'any'): boolean {
   if (isSystemType(type)) return true
   const privateOnly = content === 'private' || p.types.has(type)
   if (!(dataset !== undefined ? canReadPrivate(a, dataset) : a.perms.has('content:read'))) return !privateOnly
-  return scopeReads(a, type, privateOnly)
+  return scopeReadsIn(a, p, type, privateOnly, dataset)
 }
 
 /**
