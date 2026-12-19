@@ -46,6 +46,9 @@ const REMOVED_CONDITION_KEYS: Record<string, string> = {
   readOnlyIf: '"readOnlyIf" was removed: use readOnly: <the condition>',
 }
 const RULE_KEYS = new Set(['required', 'min', 'max', 'length', 'regex', 'regexName', 'invert', 'integer', 'unique', 'level', 'message'])
+/** TES-876: the hint of a rule that is not an object. */
+const RULE_HINT = 'A rule is an object, e.g. { "required": true }, { "min": 1, "max": 80 }, { "regex": "^[a-z-]+$", "message": "Lowercase and dashes" } or { "expr": "<GROQ-lite on @>", "message": "…" }; a list of them for several. ' +
+  'Sanity rule functions (Rule => Rule.required()) are not supported: write the rule as the object'
 // WS-A: { "plugin": "<plugin>.<validator>", "options"?, "level"?, "message"? }
 const PLUGIN_RULE_KEYS = new Set(['plugin', 'options', 'level', 'message'])
 const PLUGIN_REF = /^[a-z][a-z0-9-]{0,47}\.[a-zA-Z][a-zA-Z0-9_]{0,63}$/
@@ -378,10 +381,11 @@ function checkField(f: FieldDef | MemberDef, p: string, ctx: Ctx, inLocalized: b
   const rules = v == null ? [] : Array.isArray(v) ? v : [v]
   rules.forEach((r, i) => {
     const rp = Array.isArray(v) ? `${p}.validation[${i}]` : `${p}.validation`
-    if (!isObj(r)) return ctx.issues.push({ path: rp, message: 'Rule must be an object' })
+    // TES-876: what to send instead. A Sanity rule function (Rule => Rule.required()) arrives as a string or is lost in JSON.
+    if (!isObj(r)) return ctx.issues.push({ path: rp, code: 'invalid_rule', message: 'Rule must be an object', hint: RULE_HINT })
     if ('expr' in r) return checkExpr(r.expr, `${rp}.expr`, ctx)
     if ('plugin' in r) return checkPluginRule(r, rp, ctx)
-    for (const k of Object.keys(r)) if (!RULE_KEYS.has(k)) ctx.issues.push({ path: `${rp}.${k}`, message: `Unknown rule "${k}"` })
+    for (const k of Object.keys(r)) if (!RULE_KEYS.has(k)) ctx.issues.push({ path: `${rp}.${k}`, code: 'unknown_rule', message: `Unknown rule "${k}"`, hint: `Rule keys: ${[...RULE_KEYS].join(', ')}; or { "expr": "<GROQ-lite on @>", "message": "…" }` })
     if ('regex' in r && typeof r.regex === 'string') {
       try { new RegExp(r.regex) } catch { ctx.issues.push({ path: `${rp}.regex`, message: 'Invalid regular expression' }) }
     }

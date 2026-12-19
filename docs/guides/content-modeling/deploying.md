@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-19
 ---
 
 # Content modeling: deploying and evolving a schema
@@ -411,7 +411,7 @@ Every project has one schema owner (`settings.schemaOwner`):
 "Live writes" are every schema change that does not come from a deploy:
 
 - the Studio;
-- `PUT /v1/projects/:pid/schema`, and `PUT` / `DELETE /v1/projects/:pid/schema/types/:name`;
+- `PUT` and `PATCH /v1/projects/:pid/schema`, and `PUT` / `DELETE /v1/projects/:pid/schema/types/:name`;
 - the MCP tools `upsert_type`, `delete_type`, `add_field_member`, `update_structure` and `create_form`;
 - field changes through `update_form`, and `rename_field` with the schema.
 
@@ -445,11 +445,12 @@ Other ways to do the same:
 With the owner `live`, edit the schema here:
 
 - **Studio**: **Schema › Edit JSON**. The whole schema as JSON with live validation. Saving shows the changes and their impact first.
-- **MCP**: `upsert_type` and `delete_type`, each with `dryRun: true` first (the whole schema at once: `call_api` `PUT …/schema` with `confirm: true`). They need a token with `schema:write`.
-- **HTTP API**: the whole schema or one type, with `?dryRun=true` to preview:
+- **MCP**: `upsert_type` and `delete_type`, each with `dryRun: true` first. `upsert_type { types: [...] }` sets up several types in one step, references among them included (the whole schema at once: `call_api` `PUT …/schema` with `confirm: true`). They need a token with `schema:write`.
+- **HTTP API**: the whole schema, several types or one type, with `?dryRun=true` to preview:
 
   ```http
   PUT /v1/projects/<project>/schema
+  PATCH /v1/projects/<project>/schema
   PUT /v1/projects/<project>/schema/types/<name>
   ```
 

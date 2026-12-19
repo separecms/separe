@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # MCP: core tools
@@ -130,10 +130,27 @@ These tools are not in the core set. Call them by name, or load their toolset:
   - `versions`: the saved schema versions with their change lists and authors, newest first (at most 50).
 
   `version: <n>` returns that saved schema version with its change list.
-- **`upsert_type`** `{ definition, force?, dryRun?, ifVersion? }` (`definition` is the type JSON): a live edit, only while the schema owner is `live`. Otherwise it answers `409 schema_managed_in_code`: change the site's `separe.config.ts` and run `separe schema deploy`.
+- **`upsert_type`** `{ definition | types, force?, dryRun?, ifVersion? }`: a live edit, only while the schema owner is `live`. Otherwise it answers `409 schema_managed_in_code`: change the site's `separe.config.ts` and run `separe schema deploy`.
+  - `definition` is one type as JSON. `types` is a list of them, saved in one step. Send one of the two.
   - Returns the change list, `breaking`, an impact report, `forceRequired` and `warnings`.
-  - The whole schema in one step is `call_api` `PUT /v1/projects/<project>/schema { schema: { types }, dryRun? }` with `confirm: true`.
-  - `ifVersion` is the schema version you read the type at (`get_schema`). When someone changed this type since, the call answers `409 schema_type_changed` (`details.changedBy`, `details.version`) and writes nothing: read the type again and apply your change to it. A change to another type in between does not count.
+  - `ifVersion` is the schema version you read the types at (`get_schema`). When someone changed one of them since, the call answers `409 schema_type_changed` (`details.changedBy`, `details.version`) and writes nothing: read the type again and apply your change to it. A change to another type in between does not count.
+
+  Set up several types at once with `types`:
+
+  - They are checked together with the rest of the schema, so references among them resolve in any order. A `post` can point at an `author` created in the same call.
+  - One invalid type rejects the whole call, and nothing is saved. A dry run returns the changes of all of them.
+  - Types the call does not list are kept.
+
+  ```json
+  { "types": [
+      { "name": "post", "type": "document", "fields": [
+        { "name": "title", "type": "string", "validation": { "required": true } },
+        { "name": "author", "type": "reference", "to": [{ "type": "author" }] }] },
+      { "name": "author", "type": "document", "fields": [{ "name": "name", "type": "string" }] }],
+    "dryRun": true }
+  ```
+
+  The whole schema in one step, removing the types it does not list, is `call_api` `PUT /v1/projects/<project>/schema { schema: { types }, dryRun? }` with `confirm: true`.
   - `include: ["<object type>"]` on a document type spreads a reusable group's fields into it ([Schema: include](../schema/types.md#include)).
   - `rollup` and `formula` fields compute a value when it is read ([rollup](../schema/field-types.md#rollup), [formula](../schema/field-types.md#formula)). A problem with one answers `422 invalid_schema`, with `code` and `hint` in each entry of `details`. Try one first with `call_api` `POST …/schema/types/<type>/computed-preview`.
   - `force` is needed only when documents would fail validation. Other breaking changes save with a `breaking_change_saved` warning.

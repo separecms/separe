@@ -81,7 +81,9 @@ export function checkTargets(to: unknown, path: string, documentTypes: Set<strin
   to.forEach((t, i) => {
     const name = (t as { type?: unknown })?.type
     if (typeof name !== 'string' || (!documentTypes.has(name) && !name.startsWith('separe.'))) {
-      out.push({ path: `${path}[${i}].type`, code: 'unknown_reference_target', message: `"${String(name)}" is not a document type in this schema`, hint: targetHint(documentTypes, typeof name === 'string' ? name : undefined) })
+      // TES-876: the type may simply not exist yet: create it in the same call, so an agent need not guess the order.
+      const create = typeof name === 'string' && name ? `Or create the document type "${name}" in the same call (upsert_type { types: [...] }, PATCH /v1/projects/<project>/schema { types }), or create it first` : ''
+      out.push({ path: `${path}[${i}].type`, code: 'unknown_reference_target', message: `"${String(name)}" is not a document type in this schema`, hint: [targetHint(documentTypes, typeof name === 'string' ? name : undefined), create].filter(Boolean).join('. ') })
     }
   })
   return out

@@ -6,7 +6,7 @@ Guides: [Content modeling: validation](../../../docs/guides/content-modeling/fie
 
 ## Rule objects, not rule builders
 
-The schema is JSON on the server, so Sanity's rule builder does not exist. `defineField` throws when `validation` is a function.
+The schema is JSON on the server, so Sanity's rule builder does not exist. `defineField` throws when `validation` is a function, and the server answers a rule that is not an object with `invalid_rule` and the object to write instead.
 
 ```ts
 // Incorrect (Sanity): throws in defineField

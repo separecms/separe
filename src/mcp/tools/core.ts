@@ -173,14 +173,20 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
       },
     },
     {
-      name: 'upsert_type', toolset: 'schema', perm: 'schema:write', group: 'schema', annotations: { title: 'Create or update a type', ...ANN.destructive },
-      description: 'Create or replace one content type (document or object) on a project whose schema is edited live. With a separe.config.ts, change it there and run `separe schema deploy`; ' +
-        'while the schema is managed in code (get_schema shows the owner) this answers 409 schema_managed_in_code; a dryRun still previews. Returns the changes and their impact on documents. ' +
-        'Breaking changes save without force (with a warning) unless existing documents would fail validation; only then is force: true needed (the result says forceRequired). Use dryRun: true first. ' +
-        'Whole schema: call_api PUT /v1/projects/<project>/schema { schema: { types }, dryRun }.',
-      inputSchema: obj({ definition: { type: 'object', description: '{ name, type, title, fields }: see get_schema { format: "guide" } and { format: "field-types" }' }, force: { type: 'boolean' }, dryRun: dry,
-        ifVersion: { type: 'integer', description: 'The schema version you read the type at (get_schema). When someone changed the type since, the call answers 409 schema_type_changed instead of replacing their change' } }, ['definition']),
-      run: (a) => app.schemas.upsertType(project.id, a.definition, { author: access.author, dryRun: a.dryRun, force: a.force, ...(a.ifVersion !== undefined && a.ifVersion !== null ? { ifVersion: Number(a.ifVersion) } : {}) }),
+      name: 'upsert_type', toolset: 'schema', perm: 'schema:write', group: 'schema', annotations: { title: 'Create or update types', ...ANN.destructive },
+      description: 'Create or replace content types on a live-edited schema: one in definition, or several in types, checked together (references among them resolve in any order) and saved all or none; other types are kept. ' +
+        'Schema managed in code (get_schema shows the owner): 409 schema_managed_in_code (change separe.config.ts, `separe schema deploy`); a dryRun still previews. Returns the changes and their impact on documents. ' +
+        'Breaking changes save with a warning; force: true only when existing documents would fail (forceRequired). Use dryRun: true first.',
+      inputSchema: obj({ definition: { type: 'object', description: '{ name, type, title, fields }: see get_schema { format: "guide" } and { format: "field-types" }' },
+        types: { type: 'array', items: { type: 'object' }, description: 'Several definitions, saved together' }, force: { type: 'boolean' }, dryRun: dry,
+        ifVersion: { type: 'integer', description: 'The schema version you read the types at (get_schema): 409 schema_type_changed when one changed since, instead of replacing that change' } }),
+      run: (a) => {
+        const list = Array.isArray(a.types) ? a.types : a.definition !== undefined && a.definition !== null ? [a.definition] : null
+        if (!list || (Array.isArray(a.types) && a.definition !== undefined && a.definition !== null)) {
+          throw new SepareError(400, 'bad_request', 'Send definition (one type) or types (several), not both', { hint: 'upsert_type { types: [{ "name": "author", "type": "document", "fields": [...] }, { "name": "post", ... }], dryRun: true }' })
+        }
+        return app.schemas.upsertTypes(project.id, list, { author: access.author, dryRun: a.dryRun, force: a.force, ...(a.ifVersion !== undefined && a.ifVersion !== null ? { ifVersion: Number(a.ifVersion) } : {}) })
+      },
     },
     {
       name: 'delete_type', toolset: 'schema', perm: 'schema:write', group: 'schema', annotations: { title: 'Delete a type', ...ANN.destructive }, confirm: true, description: 'Remove a content type (live-edited schemas only; 409 schema_managed_in_code otherwise). Documents of that type are kept but become invalid; needs force only when documents of the type exist (forceRequired in the dry run). Run with dryRun: true first, then confirm: true.',

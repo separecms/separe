@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-19
 ---
 
 # HTTP API: schema and structure
@@ -30,6 +30,7 @@ Each project has one schema owner (`settings.schemaOwner`). See [Content modelin
 | PUT | `/v1/projects/:projectId/schema/owner` | `admin` | Change the owner: `{ owner: "code" \| "live", dryRun? }`. |
 | GET | `/v1/projects/:projectId/schema/code` | `content:read` | The stored schema as a `separe.config.ts` module (`text/plain`): `defineType` per type, `defineForm` for form types. |
 | PUT | `/v1/projects/:projectId/schema` | `schema:write` | Live edit: replace the whole schema. |
+| PATCH | `/v1/projects/:projectId/schema` | `schema:write` | Live edit: create or replace several types in one step and keep the others. |
 | GET | `/v1/projects/:projectId/schema/types/:name` | `content:read` | `{ type }` |
 | PUT | `/v1/projects/:projectId/schema/types/:name` | `schema:write` | Live edit: create or replace one type. |
 | GET | `/v1/projects/:projectId/schema/integrity` | `schema:write` | [Data integrity](documents.md#data-integrity) counts for the whole project, per dataset and type. |
@@ -61,6 +62,13 @@ Each project has one schema owner (`settings.schemaOwner`). See [Content modelin
   - `"live"` takes a project without a repository over. `"code"` refuses live writes again.
 - **GET `/v1/projects/:projectId/schema/code`**: `?type=<name>` for one type (`404` when unknown). The same code `separe schema pull --format ts` writes.
 - **PUT `/v1/projects/:projectId/schema`**: Body `{ schema: { types } }` or `{ types }`, plus `dryRun?`, `force?` (also as query parameters). `409 schema_managed_in_code` while the code owns the schema (dry runs too).
+- **PATCH `/v1/projects/:projectId/schema`**: the body is `{ types: [...], dryRun?, force?, ifVersion? }` (`dryRun` and `force` also as query parameters). MCP `upsert_type { types }` does the same.
+  - The listed types are created, or replace the type of the same name. Types the body does not list are kept.
+  - The types are checked together with the rest of the schema, so references among them resolve in any order.
+  - One invalid type answers `422 invalid_schema` and nothing is saved.
+  - `ifVersion` works as on `PUT …/schema/types/:name`, for each listed type.
+  - A type listed twice, or a body without `types`, answers `400 bad_request`. A plugin's type answers `409 plugin_type`.
+  - `409 schema_managed_in_code` while the code owns the schema; a dry run answers the change with that code as its first warning.
 - **PUT `/v1/projects/:projectId/schema/types/:name`**: the body is the type definition, or `{ definition }`. The name comes from the URL.
   - Query: `?dryRun=true`, `?force=true`, `?ifVersion=<n>`.
   - `?ifVersion=<n>` is the schema version the caller read the type at. When this type was changed since, the answer is `409 schema_type_changed` (dry runs too) with `details: { type, ifVersion, version, changedIn, changedBy, changedAt }`, and nothing is written. A change to another type in between is not a conflict.
