@@ -13,8 +13,8 @@ export default defineStructure({
     { kind: 'group', id: 'collections', title: 'Content collections', icon: 'library', children: [
       { kind: 'type', type: 'post', title: 'Blog posts', icon: 'pen-line', ordering: [ { field: 'publishedAt', direction: 'desc' } ] },
       { kind: 'type', type: 'author', title: 'Authors', icon: 'user' },
-      { kind: 'type', type: 'category', title: 'Categories', icon: 'tag' },
       { kind: 'divider', title: 'Taxonomies' },
+      { kind: 'type', type: 'category', title: 'Categories', icon: 'tag' },
       { kind: 'type', type: 'topic', title: 'Topics', icon: 'tags' },
       { kind: 'type', type: 'country', title: 'Countries', icon: 'globe' },
       { kind: 'divider' },

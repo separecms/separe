@@ -290,17 +290,15 @@ export const DEMO_SCHEMA: SchemaDefinition = {
       fields: [{ name: 'flag', type: 'string', description: 'Flag emoji' }],
     },
     {
-      name: 'category', type: 'document', title: 'Category', icon: 'tag',
-      description: 'The section a post belongs to (News, Guides, Podcast). Every category has a page that lists its posts (/categories/{slug}).',
+      // A hierarchical taxonomy of two levels (Guides › Writing): the built-in term fields (title, slug, description as the
+      // lead of the category page, parent), the tree manager in the Studio, and separe::descendants for a parent's page.
+      name: 'category', type: 'document', title: 'Category', icon: 'tag', taxonomy: { hierarchical: true, maxDepth: 2 },
+      description: 'The section a post belongs to (News, Guides, Podcast), with subcategories such as Guides › Writing. Every category has a page that lists its posts and its subcategories\' posts (/categories/{slug}).',
       // A category page is a page with a URL, so it has Content and SEO tabs like posts and pages (texts: ./seed/seo.ts).
+      // The built-in term fields are on the default tab, Content.
       groups: [{ name: 'content', title: 'Content', default: true }, { name: 'seo', title: 'SEO' }],
       fields: [
-        { name: 'title', type: 'string', localized: true, group: 'content', validation: { required: true } },
-        { name: 'slug', type: 'slug', options: { source: 'title' }, group: 'content', validation: { required: true } },
-        { name: 'color', type: 'color', group: 'content' },
-        // On the Content and SEO tabs (one value), like a post's excerpt: the SEO plugin falls back to it for the meta description.
-        { name: 'description', type: 'text', localized: true, group: ['content', 'seo'], options: { rows: 2 }, validation: { max: 300 },
-          description: 'The lead of the category page, one or two sentences.' },
+        { name: 'color', type: 'color', group: 'content', description: 'A subcategory without one takes its parent\'s colour on the website.' },
         { name: 'seo', type: 'seo', title: 'SEO', group: 'seo', options: { search: false } },
       ],
     },
@@ -345,7 +343,7 @@ export const DEMO_SCHEMA: SchemaDefinition = {
         { name: 'author', type: 'byline', title: 'Byline', to: [{ type: 'author' }], group: 'content', validation: { required: true }, inverse: { name: 'posts', title: 'Posts' },
           description: 'Who wrote it, in the order to show them, and who took the photos or edited it.' },
         { name: 'categories', type: 'array', group: 'content', of: [{ type: 'reference', to: [{ type: 'category' }] }], validation: { max: 3 },
-          options: { primary: true }, description: 'Star the main one: it is the primary category for breadcrumbs, the article section and {category} URLs.' }, // 0.44 (TES-424): adds primaryCategory
+          options: { primary: true }, description: 'Pick the most specific category; its parent is implied. Star the main one: it is the primary category for breadcrumbs, the article section and {category} URLs.' }, // 0.44 (TES-424): adds primaryCategory
         { name: 'topics', type: 'array', of: [{ type: 'reference', to: [{ type: 'topic' }], options: { allowCreate: true } }], validation: { max: 5 }, group: 'content', description: 'Pick the most specific topics; parents are implied.' }, // WS-H
         { name: 'tags', type: 'array', group: 'content', of: [{ type: 'string' }], options: { layout: 'tags', translate: 'translate', search: { weight: 4 } }, validation: { unique: true } }, // TES-432: tags weigh more than body text
         { name: 'mainImage', type: 'image', group: 'content', options: { hotspot: true }, fields: [{ name: 'alt', type: 'string', validation: { required: true, message: 'Alt text is required for accessibility' } }] },
@@ -581,6 +579,17 @@ export const DEMO_NEW_STRINGS = {
   ],
 }
 
+/**
+ * The subcategories of the demo's category taxonomy (id = slug, title in English and German, parent category). Their
+ * descriptions and SEO texts are in ./seed/seo.ts (CATEGORY_SEO). News › Events has the Content Summit posts, Guides ›
+ * Writing the guides for editors and Guides › Development those for developers.
+ */
+export const DEMO_SUBCATEGORIES: [string, { en: string; de: string }, string][] = [
+  ['events', { en: 'Events', de: 'Veranstaltungen' }, 'news'],
+  ['writing', { en: 'Writing', de: 'Schreiben' }, 'guides'],
+  ['development', { en: 'Development', de: 'Entwicklung' }, 'guides'],
+]
+
 /** Desk structure of the demo: the "Submissions" example (3+ levels: Submissions → per form → list → document). */
 export const DEMO_STRUCTURE: Structure = {
   title: 'Content',
@@ -592,8 +601,8 @@ export const DEMO_STRUCTURE: Structure = {
     { kind: 'group', id: 'collections', title: 'Content collections', icon: 'library', children: [
       { kind: 'type', type: 'post', title: 'Blog posts', icon: 'pen-line', ordering: [{ field: 'publishedAt', direction: 'desc' }] },
       { kind: 'type', type: 'author', title: 'Authors', icon: 'user' },
-      { kind: 'type', type: 'category', title: 'Categories', icon: 'tag' },
       { kind: 'divider', title: 'Taxonomies' },
+      { kind: 'type', type: 'category', title: 'Categories', icon: 'tag' }, // a two-level taxonomy (Guides › Writing)
       { kind: 'type', type: 'topic', title: 'Topics', icon: 'tags' },
       { kind: 'type', type: 'country', title: 'Countries', icon: 'globe' },
       { kind: 'divider' },
@@ -1065,9 +1074,13 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     { actionType: 'create', type: 'author', id: 'ada-lovelace', attributes: { name: 'Ada Lovelace', role: 'Editor', avatar: img(avatar), country: 'GB', bio: { en: 'Writes about engines and ideas.' }, seo: AUTHOR_SEO['ada-lovelace'] } },
     // The team as authors (the Team page's grid), each with a drawn portrait.
     ...DEMO_AUTHORS.map((a) => ({ actionType: 'create' as const, type: 'author', id: a.id, attributes: { name: a.name, role: a.role, avatar: pic(`face-${a.face}`), country: a.country, bio: a.bio, ...(AUTHOR_SEO[a.id] ? { seo: AUTHOR_SEO[a.id] } : {}) } })),
-    { actionType: 'create', type: 'category', id: 'news', attributes: { title: { en: 'News', de: 'Neuigkeiten' }, color: '#4f46e5', ...CATEGORY_SEO.news } },
-    { actionType: 'create', type: 'category', id: 'guides', attributes: { title: { en: 'Guides', de: 'Anleitungen' }, color: '#16a34a', ...CATEGORY_SEO.guides } },
-    { actionType: 'create', type: 'category', id: 'podcast', attributes: { title: { en: 'Podcast', de: 'Podcast' }, color: '#db2777', ...CATEGORY_SEO.podcast } },
+    { actionType: 'create', type: 'category', id: 'news', attributes: { title: { en: 'News', de: 'Neuigkeiten' }, color: '#4f46e5', order: 10, ...CATEGORY_SEO.news } },
+    { actionType: 'create', type: 'category', id: 'guides', attributes: { title: { en: 'Guides', de: 'Anleitungen' }, color: '#16a34a', order: 20, ...CATEGORY_SEO.guides } },
+    { actionType: 'create', type: 'category', id: 'podcast', attributes: { title: { en: 'Podcast', de: 'Podcast' }, color: '#db2777', order: 30, ...CATEGORY_SEO.podcast } },
+    // The subcategories (the category taxonomy has two levels). A post picks the most specific one; its parent's page
+    // lists it too. They have no colour of their own: the website gives them their parent's.
+    ...DEMO_SUBCATEGORIES.map(([id, title, parent], i) => ({ actionType: 'create' as const, type: 'category', id,
+      attributes: { title, parent, order: (i + 1) * 10, ...CATEGORY_SEO[id] } })),
     { actionType: 'create', type: 'post', id: 'hello-world', attributes: {
       title: 'Hello world', publishedAt: '2026-11-01T09:00:00Z', author: 'ada-lovelace', categories: ['news'], topics: ['nextjs', 'content-strategy', 'seo'], tags: ['intro', 'separe'], // 0.44 (TES-424): primaryCategory filled with the only category
       mainImage: pic('notebook', { alt: 'A blank notebook and a cup of coffee' }), _sites: ['main', 'blog'],
@@ -1078,14 +1091,14 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
       corrections: demoCorrections('hello-world'), // TES-567: the post's corrections log (src/cli/seed/corrections.ts)
     } },
     { actionType: 'create', type: 'post', id: 'connect-an-agent', attributes: {
-      title: 'Connect an AI agent', publishedAt: '2026-11-05T09:00:00Z', author: 'ada-lovelace', categories: ['news', 'guides'], primaryCategory: 'guides', topics: ['agents', 'editorial-workflow'], tags: ['mcp', 'agents'], // 0.44 (TES-424): a primary that is not the first
+      title: 'Connect an AI agent', publishedAt: '2026-11-05T09:00:00Z', author: 'ada-lovelace', categories: ['news', 'development'], primaryCategory: 'development', topics: ['agents', 'editorial-workflow'], tags: ['mcp', 'agents'], // 0.44 (TES-424): a primary that is not the first
       mainImage: img(hero, 'The Studio and the website side by side'), _sites: ['blog'],
       excerpt: 'Connect Claude Code or any MCP client to your content.', // TES-350: the published version has one too; the draft below changes it
       // TES-555: the post ends with the Blocks kit call to action (a plugin's block in rich text), when the plugin is on.
       body: withKit ? [CONNECT_AGENT_BODY, CONNECT_AGENT_CTA] : CONNECT_AGENT_BODY, seo: POST_SEO['connect-an-agent'],
     } },
     { actionType: 'create', type: 'post', id: 'type-for-long-articles', attributes: { // WS-H: a third post for the topic archive
-      title: 'Readable type for long articles', publishedAt: '2026-11-03T09:00:00Z', author: 'ada-lovelace', categories: ['guides'], topics: ['typography', 'css', 'accessibility'],
+      title: 'Readable type for long articles', publishedAt: '2026-11-03T09:00:00Z', author: 'ada-lovelace', categories: ['development'], topics: ['typography', 'css', 'accessibility'],
       mainImage: pic('measure66'), _sites: ['main', 'blog'],
       excerpt: 'A few CSS rules that make long-form text pleasant to read.',
       body: articleBlocksBody(pic('measure45'), pic('measure66'), pic('measure95')), // TES-351: the article blocks demo
@@ -1139,7 +1152,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
       } } : {}),
     } },
   ]), { keepCreatedAt: true })
-  app.content.actions(ctx, ['ada-lovelace', ...DEMO_AUTHORS.map((a) => a.id), 'news', 'guides', 'podcast', 'hello-world', 'connect-an-agent', 'type-for-long-articles', ...MEDIA_POSTS, ...NEWS_POSTS, 'home', 'about', 'team', ...DEMO_PAGES.map(([id]) => id), 'home-blog', 'siteSettings--main', 'siteSettings--blog']
+  app.content.actions(ctx, ['ada-lovelace', ...DEMO_AUTHORS.map((a) => a.id), 'news', 'guides', 'podcast', ...DEMO_SUBCATEGORIES.map(([id]) => id), 'hello-world', 'connect-an-agent', 'type-for-long-articles', ...MEDIA_POSTS, ...NEWS_POSTS, 'home', 'about', 'team', ...DEMO_PAGES.map(([id]) => id), 'home-blog', 'siteSettings--main', 'siteSettings--blog']
     .map((id) => ({ actionType: 'publish' as const, id })))
   seedMenus(app, ctx, pluginTypes.has('menu')) // TES-727: the header and footer menus (src/cli/seed/menus.ts)
   // TES-248: a managed redirect (Settings › Languages & URLs › Redirects); the pre-0.5 demo used a `redirect` document type for this.
@@ -1651,7 +1664,7 @@ export function seedInstructions(app: App, projectId: string, owner: User, opts:
  * in it, the categories in it, and the posts in the order of their publishing dates. Posts dated from the seed time (the
  * news posts) keep it, as do the documents other parts of the seed create. Needs `keepCreatedAt`.
  */
-const DEMO_AUTHOR_DAYS = [55, 45, 24, 17, 12, 8, 3], DEMO_CATEGORY_DAYS = [29, 18, 7], DEMO_POST_DAYS = [27, 26, 22, 19, 18, 14, 10, 9, 5, 2]
+const DEMO_AUTHOR_DAYS = [55, 45, 24, 17, 12, 8, 3], DEMO_CATEGORY_DAYS = [29, 18, 7, 6, 5, 4], DEMO_POST_DAYS = [27, 26, 22, 19, 18, 14, 10, 9, 5, 2]
 export function demoCreatedAt(actions: Action[], now = Date.now()): Action[] {
   const ago = (days: number) => new Date(now - days * 86_400_000 - 3 * 3_600_000).toISOString()
   const posts = actions.filter((a): a is Extract<Action, { actionType: 'create' }> & { attributes: Record<string, unknown> } => a.actionType === 'create' && a.type === 'post' && !!a.attributes)

@@ -1069,7 +1069,8 @@ export class ViewService {
       const td = this.schema(ctx).get(type)
       const title = td ? this.preview(td).title : null
       if (!title) continue
-      const rows = this.app.content.query(ctx, `*[_id in $ids]{_id, "t": ${title}}`, { ids: list }, perspective).result as { _id: string; t?: unknown }[]
+      // A preview title may read $lang (a taxonomy's default preview: separe::locale(title, $lang)).
+      const rows = this.app.content.query(ctx, `*[_id in $ids]{_id, "t": ${title}}`, { ids: list, lang }, perspective).result as { _id: string; t?: unknown }[]
       for (const r of rows) { const s = localizedText(r.t, lang); if (s) out.set(r._id, s) }
     }
     return out

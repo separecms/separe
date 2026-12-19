@@ -1,4 +1,5 @@
-// Taxonomy: add a child term in the tree manager, then tag a post with it through the terms field.
+// Taxonomy: add a child term in the tree manager, then tag a post with it through the terms field; the demo's two-level
+// categories with the primary star.
 import { test, expect, uid, groq, createDoc, openDoc, studio, allFields } from '../support/fixtures.ts'
 
 test('taxonomy: add a nested term in the tree, then pick it in a terms field', async ({ page, api }) => {
@@ -56,4 +57,24 @@ test('taxonomy: a large taxonomy loads one level at a time and filters on the se
   await page.getByRole('textbox', { name: 'Filter terms' }).fill('design')
   await expect.poll(() => levels.some((q) => q.includes('q=design'))).toBe(true)
   await expect(tree.locator('[role="treeitem"]').first()).toContainText(/Design/)
+})
+
+test('categories: a two-level taxonomy; a post\'s categories show their path and the star picks the primary one', async ({ page, api }) => {
+  // The tree manager shows the subcategories under their parents.
+  await page.goto(studio('/content/collections/category'))
+  const tree = page.getByRole('tree', { name: 'Category terms' })
+  await expect(tree.getByRole('treeitem', { name: /^Writing/ })).toHaveAttribute('aria-level', '2')
+  await expect(tree.getByRole('treeitem', { name: /^Guides/ })).toHaveAttribute('aria-level', '1')
+
+  // Categories written by slug; the first is the primary one until the star picks another.
+  const postId = await createDoc(api, 'post', { title: uid('Filed '), publishedAt: '2026-11-02T09:00:00Z', _lang: 'en', categories: ['news', 'writing'] })
+  await openDoc(page, 'post', postId)
+  await allFields(page)
+  const writing = page.getByRole('button', { name: 'Remove Writing' })
+  await expect(writing.locator('..')).toContainText(/Guides\s*\/\s*Writing/)
+  await expect(page.getByRole('button', { name: 'Primary category: News' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Make Writing the primary category' }).click()
+  await expect(page.getByRole('button', { name: 'Primary category: Writing' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('save-indicator')).toHaveText(/Saved/, { timeout: 15_000 })
+  await expect.poll(() => groq(api, `*[_id == "drafts.${postId}"][0]{ "c": categories[]._ref, "p": primaryCategory._ref }`, 'raw')).toEqual({ c: ['news', 'writing'], p: 'writing' })
 })

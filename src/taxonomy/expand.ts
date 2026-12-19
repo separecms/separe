@@ -34,17 +34,22 @@ export const isTaxonomyDef = (t: { type?: string; taxonomy?: unknown } | undefin
 /** The built-in term fields of a taxonomy, followed by its own fields. */
 function termFields(t: TypeDef, opts: ExpandOptions = {}): FieldDef[] {
   const loc = opts.multiLocale ? { localized: true } : {}
+  // A taxonomy with tabs (groups, e.g. Content and SEO for terms with a page): the built-in fields are on its default
+  // tab (the one marked default, else the first). Fields outside every group would show on "All fields" only.
+  const groups = Array.isArray(t.groups) ? t.groups.filter((g) => g && typeof g.name === 'string' && g.name) : []
+  const home = (groups.find((g) => g.default) ?? groups[0])?.name
+  const tab = home ? { group: home } : {}
   const fields: FieldDef[] = [
-    { name: 'title', type: 'string', title: 'Title', ...loc, validation: { required: true, max: 200 } },
+    { name: 'title', type: 'string', title: 'Title', ...loc, ...tab, validation: { required: true, max: 200 } },
     { name: 'slug', type: 'slug', title: 'Slug', description: 'Unique within the taxonomy; generated from the title.',
-      options: { source: 'title', maxLength: 96 }, validation: { required: true } },
+      options: { source: 'title', maxLength: 96 }, ...tab, validation: { required: true } },
     { name: 'code', type: 'string', title: 'Code', description: 'Optional stable key, e.g. an ISO country code or a status value. Unique within the taxonomy.',
-      validation: { unique: true, max: 64 } },
-    { name: 'description', type: 'text', title: 'Description', ...loc, options: { rows: 2 } },
+      ...tab, validation: { unique: true, max: 64 } },
+    { name: 'description', type: 'text', title: 'Description', ...loc, ...tab, options: { rows: 2 } },
   ]
   if (t.taxonomy?.hierarchical) {
     fields.push({ name: 'parent', type: 'reference', title: 'Parent', to: [{ type: t.name }], taxonomy: t.name,
-      description: 'Leave empty for a top-level term.' })
+      description: 'Leave empty for a top-level term.', ...tab })
   }
   fields.push(
     { name: 'order', type: 'number', title: 'Order', description: 'Sort position among siblings (lower first).', hidden: true },

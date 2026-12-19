@@ -143,14 +143,23 @@ export interface Country extends DocumentBase {
   flag?: string
 }
 
-/** The section a post belongs to (News, Guides, Podcast). Every category has a page that lists its posts (/categories/{slug}). */
+/** The section a post belongs to (News, Guides, Podcast), with subcategories such as Guides › Writing. Every category has a page that lists its posts and its subcategories' posts (/categories/{slug}). */
 export interface Category extends DocumentBase {
   _type: "category"
   title: Localized<string>
+  /** Unique within the taxonomy; generated from the title. */
   slug: Slug
-  color?: string
-  /** The lead of the category page, one or two sentences. */
+  /** Optional stable key, e.g. an ISO country code or a status value. Unique within the taxonomy. */
+  code?: string
   description?: Localized<string>
+  /** Leave empty for a top-level term. */
+  parent?: Reference<"category">
+  /** Sort position among siblings (lower first). */
+  order?: number
+  /** Set when this term was merged into another one and kept as a redirect alias. */
+  mergedInto?: Reference<"category">
+  /** A subcategory without one takes its parent's colour on the website. */
+  color?: string
   seo?: Seo
 }
 
@@ -177,7 +186,7 @@ export interface Post extends DocumentBase {
   plannedFor?: string
   /** Who wrote it, in the order to show them, and who took the photos or edited it. */
   author: SepareByline<"author", "author" | "photos" | "editing" | "contributor">
-  /** Star the main one: it is the primary category for breadcrumbs, the article section and {category} URLs. */
+  /** Pick the most specific category; its parent is implied. Star the main one: it is the primary category for breadcrumbs, the article section and {category} URLs. */
   categories?: Array<(Reference<"category"> & { _type: "reference"; _key: string })>
   /** The primary item of "categories": one of its items, the first until an editor or agent picks another. The Studio sets it with the star on a row. */
   primaryCategory?: Reference<"category">

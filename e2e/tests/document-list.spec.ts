@@ -2,7 +2,7 @@
 // posts, authors) shows view tabs; a table view shows compact title-first rows in the pane; the demo's "Covers"
 // gallery shows the post images and keeps the view when a card opens; the "Reading list" shows the title plus a few
 // properties; Display switches the layout (gallery card size) and "Save for me" keeps it as a personal view; Filter
-// holds the view's property filters; the list's crumb opens the view wide. TES-636: a type with one view (categories)
+// holds the view's property filters; the list's crumb opens the view wide. TES-636: a type with one view (press releases)
 // is a plain list without view tabs, and Add view is in the list's menu. TES-822: on desktop a type's list alone opens
 // wide, so these tests open a document to see the list in its pane. Desktop and 375 px.
 import { test, expect, studio } from '../support/fixtures.ts'
@@ -63,8 +63,8 @@ test('blog posts: view tabs, compact rows, the Covers gallery and the Reading li
   expect(await overflow(page)).toBeLessThanOrEqual(1)
 })
 
-test('categories: one view is a plain list without tabs; Add view is in the list\'s menu', async ({ page }) => {
-  await page.goto(studio('/content/category'))
+test('press releases: one view is a plain list without tabs; Add view is in the list\'s menu', async ({ page }) => {
+  await page.goto(studio('/content/pressRelease'))
   const first = isMobile() ? page.getByTestId('doc-list').locator('[data-desk-item]').first() : page.getByTestId('view-table').getByTestId('view-title-cell').getByRole('link').first()
   await expect(first).toBeVisible()
   if (!isMobile()) await first.click() // the list goes to its pane beside the document

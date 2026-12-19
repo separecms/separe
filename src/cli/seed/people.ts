@@ -184,14 +184,14 @@ export function seedTeamActivity(app: App, { ctx, byKey, img }: Activity) {
   const as = (k: string): Ctx => ({ ...ctx, access: resolveAccess({ kind: 'user', user: byKey[k] }, pid, () => 'owner') })
   app.content.actions(as('amara'), [{ actionType: 'create', type: 'post', id: TEAM_POSTS.review, attributes: {
     _lang: 'en', title: 'A second pair of eyes: how we review every post', slug: 'how-we-review-posts', publishedAt: '2026-11-13T09:00:00Z', author: 'amara-mensah',
-    categories: ['guides'], topics: ['editorial-workflow', 'content-strategy'], tags: ['review', 'workflow'], _sites: ['blog'],
+    categories: ['writing'], topics: ['editorial-workflow', 'content-strategy'], tags: ['review', 'workflow'], _sites: ['blog'],
     mainImage: img('workshop'), excerpt: 'Every post gets a second reader before it goes live.', body: REVIEW_BODY, seo: POST_SEO[TEAM_POSTS.review] } }])
   app.content.actions(as('kenji'), [{ actionType: 'edit', id: TEAM_POSTS.review, patch: { set: { excerpt: 'Every post gets a second reader before it goes live. Here is what the second reader checks, and what they leave alone.' } } }])
   app.content.actions(as('amara'), [{ actionType: 'publish', id: TEAM_POSTS.review }])
   app.content.actions(as('kenji'), [
     { actionType: 'create', type: 'post', id: TEAM_POSTS.plainWords, attributes: {
       _lang: 'en', title: 'Plain words for expert readers', slug: 'plain-words-for-expert-readers', publishedAt: '2026-11-14T09:00:00Z', author: 'kenji-watanabe',
-      categories: ['guides'], topics: ['content-strategy', 'ux-design'], tags: ['writing', 'style'], _sites: ['main', 'blog'],
+      categories: ['writing'], topics: ['content-strategy', 'ux-design'], tags: ['writing', 'style'], _sites: ['main', 'blog'],
       mainImage: img('pages'), excerpt: 'Experts read faster when the text is plain. Four habits that make a technical page easier for everyone.', body: PLAIN_WORDS_BODY, seo: POST_SEO[TEAM_POSTS.plainWords] } },
     { actionType: 'publish', id: TEAM_POSTS.plainWords },
   ])
