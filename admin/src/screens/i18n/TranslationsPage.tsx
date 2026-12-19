@@ -89,7 +89,7 @@ function Matrix({ typeName, title, types }: { typeName: string; title: string; t
   return (
     <Page>
         <PageHeader
-          title="Translation status" back={{ to: p.to('content', typeName), label: 'Back to documents' }}
+          title="Translation status" back={{ to: p.to('content', typeName), label: title }}
           description={<>One document per language. <strong>Outdated</strong> means the source was edited after the translation.{site && <> Showing {site.name}.</>}</>}
         />
         {types.length > 1 && (

@@ -49,14 +49,27 @@ export function SecretOnce({ title = 'Copy the secret now', description = 'It wi
     </Alert>
   )
 }
-export function CopyButton({ text, label = 'Copy', size = 'sm', variant = 'outline', className }: { text: string; label?: string; size?: 'sm' | 'xs' | 'icon-sm'; variant?: 'outline' | 'ghost' | 'secondary'; className?: string }) {
+/**
+ * The one copy-to-clipboard button: copies `text`, toasts `toast` (or "Copied to clipboard") and shows a check for a
+ * moment ("Copied" on a button with text). Icon-only sizes (`icon-sm`, `icon-xs`) get a tooltip with `label`, which is
+ * also their accessible name; `ariaLabel` names a button with text more precisely ("Copy code" for "Copy").
+ */
+export function CopyButton({ text, label = 'Copy', copiedLabel = 'Copied', ariaLabel, toast: message, size = 'sm', variant = 'outline', className, disabled, testId }: {
+  text: string; label?: string; copiedLabel?: string; ariaLabel?: string
+  /** The toast after copying (default "Copied to clipboard"). */ toast?: string
+  size?: 'sm' | 'xs' | 'icon-sm' | 'icon-xs'; variant?: 'outline' | 'ghost' | 'secondary'; className?: string; disabled?: boolean; testId?: string
+}) {
   const [done, setDone] = useState(false)
-  return (
-    <Button type="button" size={size} variant={variant} className={className} aria-label={label}
-      onClick={async () => { if (await copy(text)) { setDone(true); setTimeout(() => setDone(false), 1500) } }}>
-      {done ? <Check /> : <Copy />}{size !== 'icon-sm' && label}
+  const icon = size === 'icon-sm' || size === 'icon-xs'
+  const button = (
+    <Button type="button" size={size} variant={variant} className={className} disabled={disabled} data-testid={testId}
+      aria-label={done ? copiedLabel : icon ? label : ariaLabel ?? label}
+      onClick={async () => { if (await copy(text, message)) { setDone(true); setTimeout(() => setDone(false), 1500) } }}>
+      {done ? <Check /> : <Copy />}{!icon && (done ? copiedLabel : label)}
     </Button>
   )
+  if (!icon) return button
+  return <Tooltip><TooltipTrigger asChild>{button}</TooltipTrigger><TooltipContent>{done ? copiedLabel : label}</TooltipContent></Tooltip>
 }
 /**
  * A read-only block of code with a Copy button in a header row above it (the button never sits on top of the text or

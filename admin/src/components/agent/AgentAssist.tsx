@@ -29,7 +29,7 @@ import { FieldChangeList, useFieldSelection } from '@/components/app/FieldDiff'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ActionError, copy, EmptyState, Kbd, modKey } from '@/components/app/common'
+import { ActionError, CopyButton, EmptyState, Kbd, modKey } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { isFormType } from '@/lib/forms' // TES-826
 
@@ -262,7 +262,7 @@ export function JobView({ job, model, onInstruction, onRetry, onAccept, onClose 
               <Button variant="outline" onClick={onClose} disabled={job.phase === 'applying'}>{r.suggestion ? 'Close' : 'Reject'}</Button>
               {r.suggestion ? (
                 <>
-                  <Button variant="outline" onClick={() => copy(r.suggestion!.altText)}>Copy</Button>
+                  <CopyButton text={r.suggestion!.altText} variant="outline" size="sm" className="h-9" toast="Alt text copied" />
                   <Button onClick={async () => {
                     try { await p.papi.mutate(p.ds, [{ patch: { id: r.suggestion!.assetId, set: { altText: r.suggestion!.altText } } }]); toast.success('Alt text saved on the asset'); onClose() } catch (e) { toast.error(describeError(e).title) }
                   }}><ImageIcon />Save to asset</Button>

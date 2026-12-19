@@ -22,7 +22,7 @@ import { instructionKeys } from '@/lib/instructions'
 import { aiAgentKeys, aiRunsApi } from '@/lib/ai-agents' // TES-772: the run timeline reads the run
 import { RunTimeline } from '@/components/ai/runs/RunTimeline' // TES-772
 import { Link, useLocation } from 'react-router'
-import { AlertCircle, ArrowDown, ArrowUp, BookOpen, Copy, ListChecks, RotateCcw, Bookmark, Bot, Check, ChevronRight, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, MoreHorizontal, Pencil, ScrollText, Search, SearchX, Sparkles, Square, Trash2, Upload, WandSparkles, Workflow, X } from 'lucide-react'
+import { AlertCircle, ArrowDown, ArrowUp, BookOpen, ListChecks, RotateCcw, Bookmark, Bot, Check, ChevronRight, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, MoreHorizontal, Pencil, ScrollText, Sparkles, Square, Trash2, Upload, WandSparkles, Workflow, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { describeError, ApiError } from '@/lib/api'
@@ -36,6 +36,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortc
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { confirmDialog } from '@/components/app/confirm'
+import { CopyButton, EmptyState, Kbd, NoMatches } from '@/components/app/common'
+import { SearchField } from '@/components/app/SearchField'
 import { cn } from '@/lib/utils'
 import { assistantLocationStore, currentLocation } from '@/lib/assistant-location'
 import { contextChips, contextPayload, type ContextKind } from '@/lib/assistant-context'
@@ -638,15 +640,7 @@ function TurnErrorView({ error, who, onRetry }: { error: TurnError; who: TurnErr
 
 /** TES-770: copy an answer's text (Markdown) to the clipboard. */
 function CopyAnswer({ text }: { text: string }) {
-  const [done, setDone] = useState(false)
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500) } catch { toast.error('Could not copy', { description: 'The browser did not allow it. Select the text and copy it instead.' }) }
-  }
-  return (
-    <Tooltip><TooltipTrigger asChild>
-      <Button type="button" variant="ghost" size="icon-xs" className="size-6 text-muted-foreground" aria-label={done ? 'Copied' : 'Copy the answer'} onClick={() => void copy()} data-testid="assistant-copy">{done ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}</Button>
-    </TooltipTrigger><TooltipContent>{done ? 'Copied' : 'Copy'}</TooltipContent></Tooltip>
-  )
+  return <CopyButton text={text} size="icon-xs" variant="ghost" className="text-muted-foreground [&_svg]:size-3.5" label="Copy the answer" toast="Answer copied" testId="assistant-copy" />
 }
 
 function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, onCall, secrets, rated, onRated, memory, errorWho, onRetry }: { turn: Turn; pid: string; ds: string; busy: { id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null; pathOf: (p: Proposal) => string; onDecide: (p: Proposal, k: 'apply' | 'discard', o?: { force?: boolean; paths?: string[] }) => void; onRequest: (p: Proposal) => void; onCall: (c: HeldCall, k: 'run' | 'cancel') => void; secrets: Record<string, { path: string; value: string }[]>; rated: FeedbackValue | null; onRated: (v: FeedbackValue | null) => void; memory: MemoryActions; errorWho: TurnErrorWho; onRetry?: () => void }) {
@@ -821,30 +815,23 @@ function ConversationList({ scope, current, onPick, onNew }: { scope: AssistantS
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 border-b p-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input ref={search} autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search conversations" aria-label="Search your conversations" maxLength={200} className="h-8 pr-14 pl-8 text-sm" data-testid="assistant-search"
-            onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') } }} />
+        <SearchField ref={search} autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search conversations" aria-label="Search your conversations" maxLength={200} inputClassName="h-8 pr-14 text-sm" data-testid="assistant-search"
+          onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') } }}>
           {list.isFetching && searching ? <Loader2 className="absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-label="Searching" />
-            : !q && <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border bg-muted px-1 font-mono text-[10px] text-muted-foreground" aria-hidden>/</kbd>}
-        </div>
+            : !q && <Kbd className="absolute top-1/2 right-2 -translate-y-1/2">/</Kbd>}
+        </SearchField>
       </div>
       {list.isLoading ? <div className="space-y-2 p-3" aria-label="Loading conversations">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
         : list.error ? <div className="p-3"><ErrorState size="compact" title="Could not load conversations" error={list.error} onRetry={() => list.refetch()} /></div>
         : !rows.length && searching ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center" data-testid="assistant-search-empty">
-            <SearchX className="size-5 text-muted-foreground" aria-hidden />
-            <p className="text-sm font-medium">No conversation matches “{term}”</p>
-            <p className="text-xs text-muted-foreground">The search looks at the titles and messages of your own conversations here.</p>
-            <Button size="sm" variant="outline" onClick={() => { setQ(''); search.current?.focus() }}>Clear the search</Button>
+          <div className="flex flex-1 items-center justify-center p-2" data-testid="assistant-search-empty">
+            <NoMatches query={term} size="compact" onClear={() => { setQ(''); search.current?.focus() }}>The search looks at the titles and messages of your own conversations here.</NoMatches>
           </div>
         ) : !rows.length ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center" data-testid="assistant-list-empty">
-            <History className="size-5 text-muted-foreground" />
-            <p className="text-sm font-medium">No conversations yet</p>
-            <p className="text-xs text-muted-foreground">Your conversations are private to you and kept while you use them.</p>
-            <Button size="sm" variant="outline" onClick={onNew}><MessageSquarePlus />New conversation</Button>
-          </div>
+          <EmptyState icon={History} size="compact" title="No conversations yet" className="flex-1 p-2" data-testid="assistant-list-empty"
+            action={<Button size="xs" variant="outline" onClick={onNew}><MessageSquarePlus />New conversation</Button>}>
+            Your conversations are private to you and kept while you use them.
+          </EmptyState>
         ) : (
           <ul className="min-h-0 flex-1 divide-y overflow-y-auto" data-testid="assistant-conversations" aria-busy={list.isFetching}>
             {rows.map((c) => (

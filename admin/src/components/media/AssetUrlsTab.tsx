@@ -1,27 +1,26 @@
 // WS-P: the URLs tab: optimized (QQ), original and download URLs, a transform builder for raster images (size, fit, format,
 // quality) with presets, (TES-543) the project's named presets, and ready snippets (Markdown, HTML, field value JSON).
 import { useState } from 'react'
-import { Check, Copy, ExternalLink } from 'lucide-react'
+import { Copy, ExternalLink } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { copy } from '@/components/app/common'
+import { copy, CopyButton } from '@/components/app/common'
 import type { AssetDetail } from './api'
 import { assetKind, isAnimatedAsset } from './shared'
 import { withQuery } from '@/lib/schema'
 import { useProject } from '@/lib/project'
 
 function UrlRow({ label, url, testId }: { label: string; url: string; testId?: string }) {
-  const [done, setDone] = useState(false)
   return (
     <div className="space-y-1.5">
       <Label className="text-xs text-muted-foreground">{label}</Label>
       <div className="flex gap-1.5">
         <Input readOnly value={url} className="h-8 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label={label} data-testid={testId} />
-        <Button type="button" size="icon-sm" variant="outline" aria-label={`Copy ${label}`} onClick={() => { copy(url, `${label} copied`); setDone(true); setTimeout(() => setDone(false), 1200) }}>{done ? <Check /> : <Copy />}</Button>
+        <CopyButton text={url} size="icon-sm" label={`Copy ${label}`} toast={`${label} copied`} />
         <Button type="button" size="icon-sm" variant="ghost" aria-label={`Open ${label}`} asChild><a href={url} target="_blank" rel="noreferrer"><ExternalLink /></a></Button>
       </div>
     </div>
@@ -107,7 +106,7 @@ export function AssetUrlsTab({ detail }: { detail: AssetDetail }) {
           <div key={label} className="group/snip relative">
             <p className="mb-1 text-xs text-muted-foreground">{label}</p>
             <pre className={cn('overflow-x-auto rounded-md border bg-muted/40 p-2.5 pr-10 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all')}>{code}</pre>
-            <Button type="button" size="icon-xs" variant="ghost" className="absolute top-6 right-1.5" aria-label={`Copy ${label}`} onClick={() => copy(code, `${label} copied`)}><Copy /></Button>
+            <CopyButton text={code} size="icon-xs" variant="ghost" className="absolute top-6 right-1.5" label={`Copy ${label}`} toast={`${label} copied`} />
           </div>
         ))}
       </section>

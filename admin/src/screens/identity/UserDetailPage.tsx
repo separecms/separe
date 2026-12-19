@@ -31,12 +31,12 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { BackLink, DetailHeader } from '@/components/app/detail-page'
+import { BackLink, DetailHeader, DetailMissing } from '@/components/app/detail-page'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { CodeBlock, EmptyState, ErrorState, SectionCard } from '@/components/app/common'
+import { CodeBlock, ErrorState, SectionCard } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { SessionList, SignInHistory } from '@/components/identity/sign-ins' // TES-377
 import { UserAiPreferencesCard } from '@/components/ai/PreferenceReads' // TES-551: the audited read
@@ -163,14 +163,10 @@ export function UserDetailPage({ uid }: { uid: string }) {
   if (q.error) {
     const missing = q.error instanceof ApiError && q.error.status === 404
     return (
-      <div className="space-y-6" data-testid="user-page" data-state={missing ? 'not-found' : 'error'}>
-        <BackToUsers />
-        {missing ? (
-          <EmptyState variant="card" icon={UserX} title="User not found" action={<Button variant="outline" asChild><Link to="/instance/users">Back to Users</Link></Button>}>
-            No account has this ID. It may have been deleted.
-          </EmptyState>
-        ) : <><h1 className="text-xl font-semibold tracking-tight">User</h1><ErrorState error={q.error} onRetry={() => q.refetch()} /></>}
-      </div>
+      <DetailMissing back={<BackToUsers />} testId="user-page" missing={missing} icon={UserX} title="User not found"
+        backTo="/instance/users" backLabel="Back to Users" heading="User" error={q.error} onRetry={() => q.refetch()}>
+        No account has this ID. It may have been deleted.
+      </DetailMissing>
     )
   }
   if (!q.data) {

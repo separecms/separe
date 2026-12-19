@@ -4,9 +4,9 @@
 // the deleted version, read-only and laid out like the editor (DocumentView), or a media file's preview and facts.
 // The back link keeps the list's search and filters (they travel in the query string). API: GET /trash/:dataset/:id.
 import { useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Bot, Copy, File as FileIcon, Image as ImageIcon, KeyRound, Loader2, MoreHorizontal, Puzzle, RotateCcw, SearchX, Sparkles, Trash2, Workflow, type LucideIcon } from 'lucide-react'
+import { Bot, Copy, File as FileIcon, Image as ImageIcon, KeyRound, Loader2, MoreHorizontal, Puzzle, RotateCcw, SearchX, Sparkles, Trash2, Workflow, type LucideIcon } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
 import { ago, fullDate } from '@/lib/time'
@@ -16,7 +16,7 @@ import { typeIcon } from '@/lib/icons'
 import type { Doc, TypeDef } from '@/lib/types'
 import { trashApi, trashKey, trashPreviewUrl, type TrashDetail } from '@/lib/trash'
 import { initials } from '@/lib/format'
-import { copy, CopyButton, EmptyState, ErrorState, Page, SectionCard } from '@/components/app/common'
+import { copy, CopyButton, EmptyState, Page, SectionCard } from '@/components/app/common'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useMediaQuery } from '@/lib/hooks'
@@ -29,6 +29,7 @@ import { DocumentView } from './DocumentView'
 import { deleter, wasLabel, type DeleterKind } from './model'
 import { formatBytes } from '@/lib/format'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { BackLink, DetailMissing } from '@/components/app/detail-page'
 
 /** The list's address with its search and filters, and the item to highlight when you get there. */
 function useBack(id: string) {
@@ -40,10 +41,7 @@ function useBack(id: string) {
 function BackToTrash({ id }: { id: string }) {
   const back = useBack(id)
   return (
-    <Link to={back.to} state={back.state} data-testid="trash-back"
-      className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground outline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-      <ArrowLeft className="size-3.5" aria-hidden />Trash
-    </Link>
+    <BackLink to={back.to} state={back.state} testId="trash-back">Trash</BackLink>
   )
 }
 
@@ -54,13 +52,11 @@ export function TrashDetailPage() {
   if (q.error) {
     const missing = q.error instanceof ApiError && q.error.status === 404
     return (
-      <Page data-testid="trash-detail" data-state={missing ? 'not-found' : 'error'}>
-        <BackToTrash id={id} />
-        {missing ? (
-          <EmptyState variant="card" icon={SearchX} title="Not in the Trash" action={<Button variant="outline" asChild><Link to={p.to('trash')}>Back to the Trash</Link></Button>}>
-            Nothing with the ID <span className="font-mono [overflow-wrap:anywhere]">{id}</span> is in the Trash of {p.ds}. It may have been restored, deleted permanently, or removed when its time in the Trash ran out.
-          </EmptyState>
-        ) : <><h1 className="text-xl font-semibold tracking-tight">Deleted item</h1><ErrorState error={q.error} onRetry={() => q.refetch()} /></>}
+      <Page>
+        <DetailMissing back={<BackToTrash id={id} />} testId="trash-detail" missing={missing} icon={SearchX} title="Not in the Trash"
+          backTo={p.to('trash')} backLabel="Back to the Trash" heading="Deleted item" error={q.error} onRetry={() => q.refetch()}>
+          Nothing with the ID <span className="font-mono [overflow-wrap:anywhere]">{id}</span> is in the Trash of {p.ds}. It may have been restored, deleted permanently, or removed when its time in the Trash ran out.
+        </DetailMissing>
       </Page>
     )
   }

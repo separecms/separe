@@ -5,7 +5,7 @@
 // editable); the fields follow the schema owner ("Edit fields" when the schema is live).
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { ArrowLeft, Check, Code2, Minus, Pencil, SearchX } from 'lucide-react'
+import { Check, Code2, Minus, Pencil, SearchX } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { label, type FormSummary } from '@/lib/forms'
 import { Button } from '@/components/ui/button'
@@ -13,12 +13,13 @@ import { EmptyState, Page, SectionCard } from '@/components/app/common'
 import { FormBuilderSheet, FormEmbed, TestSubmission } from './FormBuilder'
 import { LeadStorageNote } from './LeadStorageNote'
 import { StatusPill } from './PrivacyBits'
+import { BackLink } from '@/components/app/detail-page'
 
 /** Back to the form's submissions, keeping the list's status filter and page. */
 function BackToSubmissions({ type, title }: { type: string; title?: string }) {
   const p = useProject()
   const { search } = useLocation()
-  return <Link to={`${p.to('submissions', type)}${search}`} className="inline-flex max-w-full items-center gap-1 rounded-sm text-sm text-muted-foreground outline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" data-testid="form-settings-back"><ArrowLeft className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{title ?? 'Submissions'}</span></Link>
+  return <BackLink to={`${p.to('submissions', type)}${search}`} testId="form-settings-back">{title ?? 'Submissions'}</BackLink>
 }
 
 /** A form type that does not exist (or is not a form): the not-found state. */

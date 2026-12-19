@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Archive, ArchiveRestore, ArrowLeft, CalendarClock, CalendarX2, Check, ChevronDown, ChevronRight, CircleAlert, CircleOff,
+  AlertCircle, Archive, ArchiveRestore, CalendarClock, CalendarX2, Check, ChevronDown, ChevronRight, CircleAlert, CircleOff,
   Copy, FilePen, FilePlus2, Layers2, Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, SquareTerminal, Trash2, Upload, Share2,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -38,6 +38,7 @@ import { PeekButton } from '@/components/app/PeekHost'
 import { ReleaseSummarySection } from '@/components/releases/ReleaseSummary' // TES-770
 import { StatePanel } from '@/components/app/StateScreen' // TES-808
 import { AddDocumentsDialog } from '@/components/releases/AddDocumentsDialog' // TES-827
+import { BackLink } from '@/components/app/detail-page'
 
 type Tab = 'open' | 'published' | 'archived'
 const TAB_STATES: Record<Tab, ReleaseState[]> = { open: ['active', 'scheduled'], published: ['published'], archived: ['archived'] }
@@ -206,7 +207,7 @@ function ReleaseDetail({ id }: { id: string }) {
 
   return (
     <Page>
-        <Button variant="ghost" size="sm" asChild className="-ml-2 text-muted-foreground"><Link to={p.to('releases')}><ArrowLeft />Releases</Link></Button>
+        <BackLink to={p.to('releases')} testId="release-back">Releases</BackLink>
         <PageHeader
           title={<span className="flex flex-wrap items-center gap-2"><span className="break-words">{r.title}</span><StateBadge release={r} /></span>}
           description={<>

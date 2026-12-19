@@ -51,6 +51,7 @@ import { RolesPeoplePicker } from '@/components/app/scope-pickers'
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
+import { BackLink } from '@/components/app/detail-page'
 
 // The canvas and @xyflow/react are their own lazy chunk: phones (steps view) never load them.
 const Canvas = lazy(() => import('@/components/automations/Canvas'))
@@ -68,7 +69,7 @@ export function Builder({ id }: { id: string }) {
   if (q.error) return (
     <div className="mx-auto max-w-lg space-y-4 p-8">
       <ErrorState error={q.error} onRetry={() => q.refetch()} />
-      <Button variant="link" asChild className="px-0"><Link to={p.to('automations')}><ArrowLeft />All automations</Link></Button>
+      <BackLink to={p.to('automations')} testId="automation-back">All automations</BackLink>
     </div>
   )
   if (stepTypes.error || triggerTypes.error) return <div className="mx-auto max-w-lg p-8"><ErrorState error={stepTypes.error ?? triggerTypes.error} onRetry={() => { stepTypes.refetch(); triggerTypes.refetch() }} /></div>

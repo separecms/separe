@@ -2,12 +2,12 @@
 // setting, …) and waits for the person: the tool, why it waits and its arguments, with Run and Cancel. Run makes exactly
 // this call once, with the person's access; nothing happens before the click. Content edits are proposals instead
 // (ProposalCard). TES-825: no tool-name chip and no internal ids in the outcome (data-tool keeps the tool for tests).
-import { AlertCircle, Check, Clock, Copy, Loader2, Play, ShieldAlert, Wrench, X } from 'lucide-react'
+import { AlertCircle, Check, Clock, Loader2, Play, ShieldAlert, Wrench, X } from 'lucide-react'
 import { plainResult, type HeldCall } from '@/lib/assistant'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { copy, SecretOnce } from '@/components/app/common'
+import { CopyButton, SecretOnce } from '@/components/app/common'
 import { timeOnly } from '@/lib/time'
 
 /** Why a call waits, in plain words (the server's floor reasons, src/ai/autonomy.ts). */
@@ -63,7 +63,7 @@ export function CallCard({ call: c, busy, secrets, onRun, onCancel }: { call: He
                 <div key={x.path} className="flex min-w-0 items-center gap-1.5">
                   <span className="shrink-0 text-[11px] text-muted-foreground">{x.path}</span>
                   <code className="min-w-0 flex-1 truncate rounded bg-muted px-1 py-0.5 font-mono text-[11px]" title={x.value}>{x.value}</code>
-                  <Button size="icon-xs" variant="ghost" aria-label={`Copy ${x.path}`} onClick={() => void copy(x.value, 'Copied')}><Copy /></Button>
+                  <CopyButton text={x.value} size="icon-xs" variant="ghost" label={`Copy ${x.path}`} />
                 </div>
               ))}
             </SecretOnce>

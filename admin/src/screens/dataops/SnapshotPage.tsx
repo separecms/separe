@@ -20,9 +20,9 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ToneBadge } from '@/components/app/ToneBadge'
-import { CopyButton, EmptyState, ErrorState, SectionCard } from '@/components/app/common'
+import { EmptyState, ErrorState, SectionCard } from '@/components/app/common'
 import { DataTable, type Column } from '@/components/app/data-table'
-import { BackLink, DetailHeader, DetailMissing, DetailSkeleton } from '@/components/app/detail-page'
+import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, TechnicalIds } from '@/components/app/detail-page'
 import { KindBadge, kindIcon, useDataops, useSnapshotActions } from '@/components/dataops/Snapshots'
 import { ActorAvatar, actorName, EventTime, OutcomeBadge, ViaBadge } from '@/screens/activity/parts'
 import { activityBase } from '@/screens/activity/source'
@@ -160,17 +160,8 @@ function SnapshotBody({ s, back, list }: { s: SnapshotDetail; back: ReactNode; l
 
       <SnapshotActivity id={s.id} targets={targets.data?.targets ?? []} />
 
-      <SectionCard title="Technical ids" description="For agents (get_snapshot), the HTTP API and the CLI (separe backup show)." bodyClassName="p-0 sm:p-0">
-        <dl className="divide-y" data-testid="snapshot-ids">
-          {([['Snapshot', s.id, 'snapshot-id'], ['Target', s.targetId, 'snapshot-target-id'], ['Schedule', s.schedule?.id, 'snapshot-schedule-id']] as const).filter(([, v]) => !!v).map(([label, v, testId]) => (
-            <div key={label} className="flex min-w-0 items-center gap-3 px-4 py-2 sm:px-5" data-testid={testId}>
-              <dt className="w-20 shrink-0 text-xs text-muted-foreground">{label} id</dt>
-              <dd className="min-w-0 flex-1 font-mono text-xs break-all">{v}</dd>
-              <CopyButton text={v!} label={`Copy ${label.toLowerCase()} id`} size="icon-sm" variant="ghost" className="size-7 shrink-0 text-muted-foreground" />
-            </div>
-          ))}
-        </dl>
-      </SectionCard>
+      <TechnicalIds testId="snapshot-ids" description="For agents (get_snapshot), the HTTP API and the CLI (separe backup show)."
+        ids={[['Snapshot', s.id, 'snapshot-id'], ['Target', s.targetId, 'snapshot-target-id'], ['Schedule', s.schedule?.id, 'snapshot-schedule-id']]} />
       {actions.dialogs}
     </div>
   )

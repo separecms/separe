@@ -27,7 +27,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CopyButton, ErrorState, SectionCard } from '@/components/app/common'
 import { JsonTree } from '@/components/app/JsonTree'
-import { BackLink, DetailHeader, DetailMissing, DetailSkeleton } from '@/components/app/detail-page'
+import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, TechnicalIds } from '@/components/app/detail-page'
 import { cn } from '@/lib/utils'
 import { ActorAvatar, actorName, behalfName, channelName, DocumentList, OutcomeBadge, targetPath } from './parts'
 import { useActivityFilters, useActivitySource } from './source'
@@ -125,7 +125,7 @@ function EventBody({ e, back }: { e: ActivityEvent; back: ReactNode }) {
         <HowCard e={e} />
         <OriginCard e={e} />
       </div>
-      <TechnicalIds e={e} />
+      <EventIds e={e} />
       {!e.archived && <Related e={e} />}
       <JsonPanel json={json} value={e.raw ?? e} onSave={save} />
     </div>
@@ -430,24 +430,12 @@ function OriginCard({ e }: { e: ActivityEvent }) {
 }
 
 /** Every id of the event in full, each with Copy. */
-function TechnicalIds({ e }: { e: ActivityEvent }) {
+function EventIds({ e }: { e: ActivityEvent }) {
   const ids: [string, string | null | undefined, string][] = [
     ['Event', e.id, 'event-id'], ['Actor', e.actor.id, 'event-actor-id'], ['Person', e.actor.onBehalfOf?.id, 'event-person-id'], ['Request', e.requestId, 'event-request-id'],
     ['Target', e.target?.id, 'event-target-id'], ['Revision', e.revision, 'event-revision'], ['Project', e.projectId, 'event-project-id'],
   ]
-  return (
-    <SectionCard title="Technical ids" bodyClassName="p-0 sm:p-0">
-      <dl className="divide-y" data-testid="event-ids">
-        {ids.filter(([, v]) => !!v).map(([label, v, testId]) => (
-          <div key={label} className="flex min-w-0 items-center gap-3 px-4 py-2 sm:px-5" data-testid={testId}>
-            <dt className="w-20 shrink-0 text-xs text-muted-foreground">{label} id</dt>
-            <dd className="min-w-0 flex-1 font-mono text-xs break-all">{v}</dd>
-            <CopyButton text={v!} label={`Copy ${label.toLowerCase()} id`} size="icon-sm" variant="ghost" className="size-7 shrink-0 text-muted-foreground" />
-          </div>
-        ))}
-      </dl>
-    </SectionCard>
-  )
+  return <TechnicalIds ids={ids} testId="event-ids" />
 }
 
 // ------------------------------------------------------------------------------------------------ related

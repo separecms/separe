@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Code2, ExternalLink, Lightbulb, ScrollText, Sparkles, Timer } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Code2, ExternalLink, Lightbulb, ScrollText, Sparkles, Timer } from 'lucide-react'
 import { analyticsKeys, fmtBytes, fmtClock, fmtMs, GROUP_LABEL, ACTOR_KIND_LABEL, requestsApi, type Dim, type RequestDetail, type RequestRow } from '@/lib/analytics'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -22,6 +22,7 @@ import { JsonView } from './JsonView'
 import { AddressMenu } from '@/screens/security/AddressMenu' // TES-767
 import { formatGroq } from '@separecms/groq-format' // the server's formatter (src/query/format.ts), shared with Queries
 import { PHASE_LABEL, curlFor, fetchFor, queryPairs, requestFilter, timeWithZone } from './request-utils'
+import { BackLink } from '@/components/app/detail-page'
 
 
 export function RequestDetailPage({ id, listPath, detailPath, queryPath }: { id: number; listPath: string; detailPath: (id: number) => string; queryPath: (fp: string) => string }) {
@@ -45,7 +46,7 @@ export function RequestDetailPage({ id, listPath, detailPath, queryPath }: { id:
 
   const nav = (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <Button asChild variant="ghost" size="sm" className="-ml-2"><Link to={back}><ArrowLeft />All requests</Link></Button>
+      <BackLink to={back} testId="request-back">All requests</BackLink>
       <div className="flex items-center gap-1" role="group" aria-label="Within the current filter">
         <Button variant="outline" size="sm" disabled={!q.data?.navigation.newer} onClick={() => go(q.data?.navigation.newer)} aria-keyshortcuts="k"><ChevronLeft />Newer<Kbd className="ml-1 hidden sm:inline-flex">k</Kbd></Button>
         <Button variant="outline" size="sm" disabled={!q.data?.navigation.older} onClick={() => go(q.data?.navigation.older)} aria-keyshortcuts="j">Older<Kbd className="ml-1 hidden sm:inline-flex">j</Kbd><ChevronRight /></Button>

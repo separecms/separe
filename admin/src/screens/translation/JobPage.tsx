@@ -5,7 +5,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, Ban, BookOpenCheck, Check, ExternalLink, Loader2, RotateCcw, SearchX, X } from 'lucide-react'
+import { AlertTriangle, Ban, BookOpenCheck, Check, ExternalLink, Loader2, RotateCcw, SearchX, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
 import { useProject } from '@/lib/project'
@@ -14,12 +14,13 @@ import { ITEM_STATUS, SCOPE_LABEL, trKeys, translationApi, type ItemStatus, type
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ActionError, EmptyState, ErrorState, Page, SectionCard } from '@/components/app/common'
+import { ActionError, Page, SectionCard } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { ACTIVE, JobStatusBadge, Progress, useTypeTitle, what } from './JobsTab'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
+import { BackLink, DetailMissing } from '@/components/app/detail-page'
 
 
 const ITEM_TONE: Record<ItemStatus, Tone> = {
@@ -30,7 +31,7 @@ const ITEM_TONE: Record<ItemStatus, Tone> = {
 function BackToJobs() {
   const p = useProject()
   const { search } = useLocation()
-  return <Link to={`${p.to('translations', 'jobs')}${search}`} className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground outline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" data-testid="job-back"><ArrowLeft className="size-3.5" aria-hidden />Translation jobs</Link>
+  return <BackLink to={`${p.to('translations', 'jobs')}${search}`} testId="job-back">Translation jobs</BackLink>
 }
 
 export function JobPage({ id }: { id: string }) {
@@ -43,13 +44,11 @@ export function JobPage({ id }: { id: string }) {
   if (q.error) {
     const missing = q.error instanceof ApiError && q.error.status === 404
     return (
-      <Page data-testid="job-page" data-state={missing ? 'not-found' : 'error'}>
-        <BackToJobs />
-        {missing ? (
-          <EmptyState variant="card" icon={SearchX} title="Job not found" action={<Button variant="outline" asChild><Link to={p.to('translations', 'jobs')}>Back to the jobs</Link></Button>}>
-            No translation job in “{p.ds}” has this ID.
-          </EmptyState>
-        ) : <><h1 className="text-xl font-semibold tracking-tight">Translation job</h1><ErrorState error={q.error} onRetry={() => q.refetch()} /></>}
+      <Page>
+        <DetailMissing back={<BackToJobs />} testId="job-page" missing={missing} icon={SearchX} title="Job not found"
+          backTo={p.to('translations', 'jobs')} backLabel="Back to the jobs" heading="Translation job" error={q.error} onRetry={() => q.refetch()}>
+          No translation job in “{p.ds}” has this ID.
+        </DetailMissing>
       </Page>
     )
   }

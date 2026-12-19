@@ -5,13 +5,13 @@ import { Link } from 'react-router'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeSlug from 'rehype-slug'
-import { AlertTriangle, Check, Copy, ExternalLink, Info, Lightbulb, Link2, OctagonAlert, MessageSquareWarning, FileCode2 } from 'lucide-react'
+import { AlertTriangle, ExternalLink, Info, Lightbulb, Link2, OctagonAlert, MessageSquareWarning, FileCode2 } from 'lucide-react'
 import { resolveDocLink, repoPathOf, docSlug } from '@/lib/docs'
 import { useTheme } from '@/components/app/theme'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { HIGHLIGHT_LIMIT, languageLabel, useHighlighter } from '@/lib/highlight'
-import { copy } from '@/components/app/common'
+import { CopyButton } from '@/components/app/common'
 
 // ------------------------------------------------------------------ remark: GitHub alerts
 type MdNode = { type: string; value?: string; children?: MdNode[]; data?: { hProperties?: Record<string, string> } }
@@ -58,17 +58,13 @@ const ALERTS: Record<string, { label: string; icon: typeof Info; cls: string }> 
 // ------------------------------------------------------------------ code
 // Schema screen: the Studio's one highlighter (lib/highlight.ts, each language loaded on first use) and its code colours.
 function CodeBlock({ lang, code }: { lang: string; code: string }) {
-  const [copied, setCopied] = useState(false)
   const hl = useHighlighter(code.length <= HIGHLIGHT_LIMIT ? lang : undefined)
   const html = useMemo(() => (hl.status === 'ready' ? hl.html(code) : null), [hl, code])
-  const copyCode = async () => { if (await copy(code, 'Code copied')) { setCopied(true); setTimeout(() => setCopied(false), 1500) } }
   return (
     <div className="group/code relative my-5 overflow-hidden rounded-lg border bg-muted/40" data-slot="code-block" data-lang={lang || undefined} data-highlight={hl.status}>
       <div className="flex h-8 items-center justify-between border-b bg-muted/50 px-3 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
         <span>{languageLabel(lang) || 'Code'}</span>
-        <button type="button" onClick={copyCode} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 normal-case tracking-normal hover:bg-accent hover:text-foreground" aria-label="Copy code">
-          {copied ? <><Check className="size-3.5" />Copied</> : <><Copy className="size-3.5" />Copy</>}
-        </button>
+        <CopyButton text={code} size="xs" variant="ghost" ariaLabel="Copy code" toast="Code copied" className="-mr-1.5 h-6 text-[11px] font-medium tracking-normal normal-case" />
       </div>
       <pre className="overflow-x-auto p-4 text-[13px] leading-relaxed"><code className="hljs font-mono">{html === null ? code : <span dangerouslySetInnerHTML={{ __html: html }} />}</code></pre>
     </div>

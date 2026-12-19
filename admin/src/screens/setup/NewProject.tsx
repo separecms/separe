@@ -2,7 +2,7 @@
 // its dashboard guides the rest. Beside the form: how to let an agent create it (components/project-setup/NewProjectForm.tsx).
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { ArrowLeft, FolderPlus } from 'lucide-react'
+import { FolderPlus } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
 import { BrandMark } from '@/components/app/Brand'
@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { canCreateIn, useCurrentOrg } from '@/lib/organizations' // 0.18 (WS-O2)
+import { BackLink } from '@/components/app/detail-page'
 
 export function NewProjectPage() {
   const { me } = useAuth()
@@ -47,7 +48,7 @@ export function NewProjectPage() {
         <UserMenu />
       </header>
       <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
-        <Button variant="ghost" size="sm" asChild className="mb-4 -ml-2 text-muted-foreground"><Link to="/projects"><ArrowLeft />Projects</Link></Button>
+        <BackLink to="/projects" testId="new-project-back" className="mb-4">Projects</BackLink>
         {allowed ? (
           <div className="space-y-6">
             <PageHeader title="New project" description={<>Give it a name{singleOrg && orgs.orgs.length > 1 ? <> (in <span className="font-medium text-foreground">{singleOrg.name}</span>)</> : ''}. You build the content model afterwards, by hand or with an agent.</>} />

@@ -6,7 +6,7 @@
 // options.withFilename, highlighted lines (click a line number, the "Highlight lines" button for the selected lines, or
 // type them: "2, 4-6") and a copy button.
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { Check, Code2, Copy, Highlighter } from 'lucide-react'
+import { Code2, Highlighter } from 'lucide-react'
 import { opt } from '@/lib/fieldtypes'
 import { useHighlighter } from '@/lib/highlight'
 import { CodeEditor, EDITOR_LINE_PX, EDITOR_PAD_PX } from '@/components/app/CodeEditor'
@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { WidgetProps } from './context'
 import { CODE_LANGUAGES } from './summaries'
-import { copy } from '@/components/app/common'
+import { CopyButton } from '@/components/app/common'
 
 export interface CodeValue { _type?: string; _key?: string; code?: string; language?: string; filename?: string; highlightedLines?: number[]; [k: string]: unknown }
 
@@ -93,7 +93,6 @@ export function CodeInput({ field, value, onChange, id, readOnly }: WidgetProps<
   const lastClicked = useRef<number | null>(null)
   const [tabLeaves, setTabLeaves] = useState(false)
   const [linesText, setLinesText] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
   const hintId = useId()
   const hl = useHighlighter(lang)
   const set = (patch: Partial<CodeValue>) => {
@@ -148,7 +147,6 @@ export function CodeInput({ field, value, onChange, id, readOnly }: WidgetProps<
     if (!el) return
     set({ highlightedLines: toggleLines(v.highlightedLines, selectedLines(el.value, el.selectionStart, el.selectionEnd)) })
   }
-  const copyCode = async () => { if (await copy(code, 'Code copied')) { setCopied(true); setTimeout(() => setCopied(false), 1500) } }
 
   const highlighter = hl.status === 'ready' ? (text: string) => <span dangerouslySetInnerHTML={{ __html: hl.html(text) }} />
     : lang === 'groq' ? undefined : (text: string) => text
@@ -201,9 +199,7 @@ export function CodeInput({ field, value, onChange, id, readOnly }: WidgetProps<
               </Button>
             </TooltipTrigger><TooltipContent>Highlight or un-highlight the lines of the selection</TooltipContent></Tooltip>
           )}
-          <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={copyCode} disabled={!code} data-testid="code-copy" aria-label={copied ? 'Copied' : 'Copy code'}>
-            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}{copied ? 'Copied' : 'Copy'}
-          </Button>
+          <CopyButton text={code} size="sm" variant="ghost" className="h-7 px-2 text-xs [&_svg]:size-3.5" ariaLabel="Copy code" toast="Code copied" disabled={!code} testId="code-copy" />
         </div>
       </div>
     </div>

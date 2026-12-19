@@ -11,6 +11,7 @@ import { inboxApi, refreshInbox, snoozeChoices } from '@/lib/inbox'
 import type { Task } from '@/lib/tasks'
 import { toastError } from '@/lib/toast'
 import { toast } from 'sonner'
+import { copy } from '@/components/app/StateScreen'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
@@ -26,7 +27,7 @@ export function TaskRowActions({ task, href }: { task: Task; href: string }) {
   const snooze = async (at: string) => {
     try { await inboxApi(p.pid).state([task.id], { snoozeUntil: at }); refreshInbox(qc, p.pid); toast.success('Snoozed in your Inbox') } catch (e) { toastError(e) }
   }
-  const copy = async () => { try { await navigator.clipboard.writeText(new URL(href, location.origin).toString()); toast.success('Link copied') } catch (e) { toastError(e) } }
+  const copyLink = () => copy(new URL(href, location.origin).toString(), 'Link copied')
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -40,7 +41,7 @@ export function TaskRowActions({ task, href }: { task: Task; href: string }) {
             {snoozeChoices().map((c) => <DropdownMenuItem key={c.id} onSelect={() => void snooze(c.at.toISOString())}>{c.label}</DropdownMenuItem>)}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-        <DropdownMenuItem onSelect={() => void copy()}><Link2 />Copy link</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void copyLink()}><Link2 />Copy link</DropdownMenuItem>
         {extra.length > 0 && <DropdownMenuSeparator />}
         {extra.map((a) => <DropdownMenuItem key={a.id} onSelect={() => void a.run(task, p)}>{a.icon}{a.label}</DropdownMenuItem>)}
       </DropdownMenuContent>
