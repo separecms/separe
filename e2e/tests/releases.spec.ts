@@ -212,6 +212,7 @@ test('releases: add documents from the release page', async ({ page, api }) => {
   dialog = page.getByRole('dialog', { name: 'Add documents' })
   await dialog.getByPlaceholder('Search documents…').fill(draft) // a typed id is listed first
   await expect(dialog.getByTestId('document-picker-list').locator('[data-testid="document-picker-option"]').first()).toHaveAttribute('data-doc', draft)
+  await expect(dialog.getByTestId('document-picker-list')).not.toHaveAttribute('aria-busy', 'true') // the search for the id has its answer
   await page.keyboard.press('Enter')
   await expect(dialog.getByTestId('add-documents-submit')).toHaveText('Add 1 document')
   await dialog.getByPlaceholder('Search documents…').fill(tag)
