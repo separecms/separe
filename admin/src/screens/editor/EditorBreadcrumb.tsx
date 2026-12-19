@@ -96,9 +96,8 @@ export function EditorBreadcrumb({ crumbs, page, after, className }: { crumbs: E
   const before = trail.slice(0, -1)
   const sep = (show?: string) => <BreadcrumbSeparator className={cn('shrink-0 [&>svg]:size-3', show)} />
   const all = before.length <= 4
-  // One level up: the parent, or, while the parent's list is open beside the document, the level above that list.
-  const structure = useStructureCrumbs()
-  const up = parent && structure?.wide(parent.href) ? before.at(-1) : parent
+  // One level up: the list the document is in (it opens wide again), also while that list is open beside the document.
+  const up = parent
   return (
     <div className={cn('flex min-w-0 items-center gap-1.5', className)}>
       {up && <BackButton to={up} />}
