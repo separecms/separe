@@ -2,13 +2,14 @@
 // shared pieces take: the Query builder's fields and operators (screens/query/builder.ts, src/query/filter-ops.ts) for
 // the filter rows, and the schema field for the property cells (fields/properties). A field id is what a saved view
 // stores: a schema field path or a built-in (`status` or `_status`, `_updatedAt`, `_createdAt`).
-import { CalendarPlus, CircleDot, Clock, ListTree, type LucideIcon } from 'lucide-react'
+import { CalendarPlus, CircleDot, Clock, Globe, Languages, ListTree, type LucideIcon } from 'lucide-react'
 import type { BuilderContext, BuilderField, Filter as BuilderFilter, Op } from '@/screens/query/builder'
 import { fieldsOf, opsFor, sortable as builderSortable } from '@/screens/query/builder'
 import type { DocumentView, FieldDef, SchemaDef, TypeDef, ViewCondition } from '@/lib/types'
 import { fieldTitle, kindOf } from '@/lib/schema'
 import { opt } from '@/lib/fieldtypes'
 import { isPrivateField } from '@separecms/groups' // TES-858
+import { isDocI18n, isSiteScoped } from '@/lib/sites' // TES-863
 // TES-527: the light modules, not the barrel: the desk's list needs these without the property editors
 import { pageLayout, propertyKind } from '@/fields/properties/model'
 import { propertyIcon } from '@/fields/properties/icons'
@@ -33,6 +34,8 @@ export interface ViewField {
   column: boolean
   sortable: boolean
   groupable: boolean
+  /** TES-863: a built-in the rows carry in their `meta` too: the document's language, its sites. */
+  meta?: 'lang' | 'sites'
   /** TES-858: a private field (readers without content:private-fields never get its values). */
   private?: true
   /** Its cells can be edited in place. */
@@ -72,7 +75,7 @@ export function viewFields(t: TypeDef, schema: SchemaDef, ctx: BuilderContext): 
     if (f.type === 'user') {
       const many = opt(f, 'multiple') === true
       const builder: BuilderField = { path: f.name, label: fieldTitle(f), kind: many ? 'strings' : 'string', top: true }
-      out.push({ id: f.name, label: fieldTitle(f), icon: propertyIcon(f, pk), builder, ops: many ? ['in', 'defined', '!defined'] : ['==', '!=', 'defined', '!defined'], field: f, person: many ? 'many' : 'one',
+      out.push({ id: f.name, label: fieldTitle(f), icon: propertyIcon(f, pk), builder, ops: many ? ['in', '!in', 'defined', '!defined'] : ['==', '!=', 'defined', '!defined'], field: f, person: many ? 'many' : 'one',
         column: true, sortable: false, groupable: false, editable: f.readOnly !== true })
       continue
     }
@@ -104,6 +107,12 @@ export function viewFields(t: TypeDef, schema: SchemaDef, ctx: BuilderContext): 
   const parent = t.tree ? t.fields.find((f) => f.name === 'parent' && f.type === 'reference') : undefined
   const pb = parent && builders.get('parent')
   if (parent && pb) out.push({ id: 'parent', label: 'Parent page', icon: ListTree, builder: { ...pb, path: 'parent', label: 'Parent page' }, ops: opsFor(pb), field: parent, column: false, sortable: false, groupable: false, editable: false })
+  // TES-863: a document's language (types translated per document) and its sites (site-scoped types): columns Display
+  // shows or hides, filtered with the list's Language entry and the Sites entry.
+  if (isDocI18n(t)) out.push({ id: '_lang', label: 'Language', icon: Languages, meta: 'lang', builder: { path: '_lang', label: 'Language', kind: 'string', list: ctx.locales.map((l) => ({ value: l.id, title: l.title || l.id.toUpperCase() })), top: true, system: true },
+    ops: ['==', '!='], column: true, sortable: true, groupable: false, editable: false })
+  if (isSiteScoped(t)) out.push({ id: '_sites', label: 'Sites', icon: Globe, meta: 'sites', builder: { path: '_sites', label: 'Sites', kind: 'strings', top: true, system: true },
+    ops: ['in', '!in', 'defined', '!defined'], column: true, sortable: false, groupable: false, editable: false })
   const sid = statusId(t)
   out.push({ id: sid, label: 'Status', icon: CircleDot, builder: { path: sid, label: 'Status', kind: 'string', list: STATUS_LIST, top: true, system: true }, ops: ['==', '!='], status: true, column: true, sortable: false, groupable: false, editable: false })
   out.push({ id: '_updatedAt', label: 'Last edited', icon: Clock, builder: { path: '_updatedAt', label: 'Last edited', kind: 'datetime', top: true, system: true }, ops: withWithin(opsFor({ kind: 'datetime' }), 'datetime'), column: true, sortable: true, groupable: false, editable: false })

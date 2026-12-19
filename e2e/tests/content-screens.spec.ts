@@ -5,7 +5,8 @@
 // Document panels menu. TES-803: the pane's count sits in its toolbar, and the list's crumb (or ⌘K) opens the list
 // wide in place of the pane's Open full width. TES-803: the wide table has the pane's keys (J / K move, X
 // selects, Enter opens). TES-807: + New opens the editor with the new document; the table's new row names the type.
-// TES-822: the Classic look has the same screens (only the style differs). Desktop only.
+// TES-822: the Classic look has the same screens (only the style differs). TES-863: a first-level Filter entry per field
+// (chips in the URL), Language and Sites as columns, +N chips, and a chart group that opens the filtered list. Desktop only.
 import { test, expect, studio, PID } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
@@ -188,6 +189,95 @@ test.describe('Content', () => {
     await expect(page.getByTestId('content-list-chips')).toContainText('German')
     await expect(page.getByTestId('view-unsaved')).toBeVisible()
     await expect(page.getByTestId('list-display')).toHaveAccessibleName('Display (changed)')
+  })
+
+  test('TES-863: Filter has an entry per field: Categories and Tags as chips, in the URL, kept on reload, removed', async ({ page }) => {
+    await page.goto(studio(LIST))
+    const list = flex(page)
+    const count = list.getByTestId('list-count')
+    await expect(count).toHaveText(/^\d+ documents$/)
+    const all = await count.textContent()
+    const cells = (field: string) => list.locator(`[data-testid=view-cell][data-field="${field}"]`)
+
+    // Categories is any of News: a first-level entry under Fields, a value picker, a chip.
+    await list.getByTestId('add-filter').click()
+    await page.getByTestId('filter-dim-field-categories').click()
+    const picker = page.getByTestId('field-filter-picker')
+    await picker.getByTestId('field-filter-value').filter({ hasText: /^News$/ }).click()
+    await picker.getByTestId('field-filter-apply').click()
+    const chip = list.getByTestId('filter-chip-field-categories')
+    await expect(chip).toContainText(/Categories:\s*News/)
+    await expect(count).not.toHaveText(all!)
+    for (const t of await cells('categories').allTextContents()) expect(t).toContain('News')
+
+    // Tags is none of "agents": "!in" in the URL, a second chip.
+    await list.getByTestId('add-filter').click()
+    await page.getByTestId('filter-dim-field-tags').click()
+    await picker.getByTestId('field-filter-mode').getByText('Is none of').click()
+    await picker.getByTestId('field-filter-value').filter({ hasText: /^agents$/ }).click()
+    await picker.getByTestId('field-filter-apply').click()
+    await expect(list.getByTestId('filter-chip-field-tags')).toContainText(/Tags:\s*not agents/)
+    await expect(page).toHaveURL(/[?&]filter=[^&]*%22(!|%21)in%22/)
+    for (const t of await cells('tags').allTextContents()) expect(t).not.toContain('agents')
+
+    // The URL keeps them; Remove takes one away, then the other.
+    const narrowed = await count.textContent()
+    await page.reload()
+    await expect(count).toHaveText(narrowed!)
+    await expect(chip).toContainText(/Categories:\s*News/)
+    await list.getByTestId('filter-chip-field-tags').getByRole('button', { name: 'Remove filter Tags' }).click()
+    await expect(list.getByTestId('filter-chip-field-tags')).toHaveCount(0)
+    await chip.getByRole('button', { name: 'Remove filter Categories' }).click()
+    await expect(chip).toHaveCount(0)
+    await expect(count).toHaveText(all!)
+    await expect(page).not.toHaveURL(/[?&]filter=/)
+  })
+
+  test('TES-863: the title cell holds the title; Language and Sites are columns Display shows or hides; chips that do not fit show +N', async ({ page }) => {
+    await page.goto(studio(LIST))
+    const list = flex(page)
+    await expect(list.getByTestId('view-title-cell').first()).toBeVisible()
+    await expect(list.getByTestId('view-title-cell').getByTestId('row-sites')).toHaveCount(0)
+    await expect(list.getByTestId('view-title-cell').filter({ hasText: 'Hallo Welt' })).not.toContainText('DE')
+    await expect(list.locator('[data-testid=view-column][data-field="_lang"]')).toBeVisible()
+    await expect(list.locator('[data-testid=view-column][data-field="_sites"]')).toBeVisible()
+    await expect(list.getByTestId('cell-lang').first()).toBeVisible()
+    await expect(list.getByTestId('cell-sites').filter({ hasText: 'All sites' }).first()).toBeVisible()
+    // A list of chips wider than its column: the chips that fit, then +N with the rest in its label.
+    const more = list.locator('[data-testid=view-cell][data-field="tags"]').getByTestId('cell-more').first()
+    await expect(more).toHaveText(/^\+\d+$/)
+    await expect(more).toHaveAttribute('aria-label', /more: /)
+
+    await list.getByTestId('list-display').click()
+    const display = page.getByTestId('list-display-panel')
+    await display.getByRole('button', { name: 'Hide Language' }).click()
+    await display.getByRole('button', { name: 'Hide Sites' }).click()
+    await page.keyboard.press('Escape')
+    await expect(list.locator('[data-testid=view-column][data-field="_lang"]')).toHaveCount(0)
+    await expect(list.locator('[data-testid=view-column][data-field="_sites"]')).toHaveCount(0)
+    await list.getByTestId('list-display').click()
+    await display.getByRole('button', { name: 'Show Language' }).click()
+    await page.keyboard.press('Escape')
+    await expect(list.locator('[data-testid=view-column][data-field="_lang"]')).toBeVisible()
+  })
+
+  test('TES-863: a chart group opens the list filtered to it, in a table view, with a removable chip', async ({ page }) => {
+    await page.goto(studio(`${LIST}?view=posts-by-category`))
+    const chart = page.getByTestId('view-chart')
+    await expect(chart.getByTestId('view-chart-summary')).toContainText('Documents by Categories')
+    await expect(chart.getByTestId('view-chart-multi')).toBeVisible() // a post in two categories counts in both
+    const news = chart.locator('[data-testid=view-chart-row][data-value="news"]')
+    const n = Number((await news.locator('.tabular-nums').first().textContent())?.trim())
+    expect(n).toBeGreaterThan(0)
+    await news.getByTestId('view-chart-link').focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/[?&]view=all-posts\b/)
+    const list = flex(page)
+    await expect(list.getByTestId('filter-chip-field-categories')).toContainText(/Categories:\s*News/)
+    await expect(list.getByTestId('list-count')).toHaveText(`${n} documents`)
+    await list.getByTestId('filter-chip-field-categories').getByRole('button', { name: 'Remove filter Categories' }).click()
+    await expect(list.getByTestId('filter-chip-field-categories')).toHaveCount(0)
+    await expect(list.getByTestId('list-count')).not.toHaveText(`${n} documents`)
   })
 
   test('the editor header keeps a few controls; the Document panels menu opens History, Referenced by and Inspect', async ({ page }) => {

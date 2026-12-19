@@ -153,12 +153,12 @@ test('map: pins of the location field, the places as links, and the documents wi
   await noOverflow(page)
 })
 
-test('chart: the sum of a number field per kind, as bars and as a line, with the exact numbers in a table', async ({ page }) => {
+test('chart: the sum of a number field per kind, as bars and as a line, with the exact numbers in a ranked list', async ({ page }) => {
   await open(page, 'ev-chart')
   const chart = page.getByTestId('view-chart')
   await expect(chart.getByTestId('view-chart-summary')).toContainText('Sum of Price by Kind')
   const rows = chart.getByTestId('view-chart-row')
-  await expect(rows).toHaveText([/Talk\s*2\s*15/, /Party\s*1\s*20/, /No value\s*2\s*0/])
+  await expect(rows).toHaveText([/Talk\s*15\s*2 /, /Party\s*20\s*1 /, /No value\s*0\s*2 /]) // TES-863: the sum, then the document count
   await expect(chart.getByTestId('view-chart-canvas')).toBeVisible()
   if (!isPhone(page)) {
     await page.getByTestId('list-display').click() // TES-822: the layout's options are in Display

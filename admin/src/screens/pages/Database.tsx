@@ -189,7 +189,7 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane }: 
                   language: i18n ? { value: url.language ?? 'all', onChange: (v) => url.write({ language: v }) } : undefined,
                   visibility: perDocument ? { value: url.visibility ?? 'all', onChange: (v) => url.write({ visibility: v }) } : undefined,
                   date: dateOptions.length ? { value: dateFilter, options: dateOptions, onChange: setDate } : undefined,
-                  properties: { count: draft.filter.length, render: (open) => <FilterRows draft={draft} fields={fields} lang={p.defaultLocale} onChange={s.change} open={open} />, onClear: () => s.change({ filter: [] }) },
+                  advanced: { render: (open) => <FilterRows draft={draft} fields={fields} lang={p.defaultLocale} onChange={s.change} open={open} /> },
                 }}
                 sort={{ value: viewSort, sorts: sortChoices, own: viewDefaultSort, onChange: onSort }}
                 view={{ s, shown: b.shownIds.filter((c) => !(isBoard && c === draft.groupBy)) }}

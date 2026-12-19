@@ -132,7 +132,7 @@ export interface SchemaDef { types: TypeDef[] }
 // The `editor` option and the types of a note's own properties are defined once, in fields/properties/model.ts
 // (re-exported above): a note's own property (`extraProperties[]`) has a unique name ignoring case, at most 50 per note.
 /** The Query builder's operators (src/query/filter-ops.ts). */
-export type ViewOp = '==' | '!=' | '<' | '<=' | '>' | '>=' | 'match' | 'in' | 'defined' | '!defined' | 'true' | 'false' | 'within'
+export type ViewOp = '==' | '!=' | '<' | '<=' | '>' | '>=' | 'match' | 'in' | '!in' | 'defined' | '!defined' | 'true' | 'false' | 'within'
 /** TES-487: one condition, or an OR group of them. Values may be "@me", "@today", "@today-7d" and `within` periods. */
 export type ViewCondition = { field: string; op: ViewOp; value?: string | number | boolean | null }
 export type ViewFilterItem = ViewCondition | { any: ViewCondition[] }

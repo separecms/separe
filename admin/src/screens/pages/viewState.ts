@@ -6,7 +6,7 @@
 // TES-794: the open view's unsaved filters and sort live in the URL (`filter`, `sort`; the view definition's names,
 // lib/content-screens.ts), so a reload or a copied link shows the same view; the rest of an unsaved change (layout,
 // columns) stays in memory. A fixed view (a linked view in a page) leaves the URL alone.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -279,8 +279,19 @@ export function useViewState(typeDef: TypeDef, opts: ViewStateOptions = {}) {
     } catch (e) { toastError(e); throw e }
   }
 
+  // TES-863: the last view that is not a chart, per type in this tab: a chart's click opens the list in it.
+  const lastKey = `separe.views.last.${p.pid}.${p.ds}.${type}`
+  useEffect(() => { if (url && view && view.kind !== 'chart') { try { sessionStorage.setItem(lastKey, view.id) } catch { /* storage off */ } } }, [url, view?.id, view?.kind, lastKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** The view a chart's group opens in: the last one that is not a chart, else a table, else a list, else any other. */
+  const listView = (): DocumentView | undefined => {
+    let last: string | null = null
+    try { last = sessionStorage.getItem(lastKey) } catch { /* storage off */ }
+    const lists = views.filter((v) => v.kind !== 'chart')
+    return lists.find((v) => v.id === last) ?? lists.find((v) => v.kind === 'table') ?? lists.find((v) => v.kind === 'list') ?? lists[0]
+  }
+
   return {
-    createPage,
+    createPage, listView,
     typeDef, type, viewsQ, views, view, draft, dirty, drafts, select, change, reset, canSave, canKeep, fields, groupable, images,
     busy, renaming, setRenaming, save, saveForMe, exportCsv, addView, renameView, duplicateView, deleteView, setLayout,
     dates, calendarDates, geos, numbers, chartable, recordFields, unavailable, header, headerReady, canEditHeader, saveHeader, filterValues, // TES-522

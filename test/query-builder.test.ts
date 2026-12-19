@@ -82,7 +82,7 @@ test('operators depend on the field kind', () => {
   assert.deepEqual(op('views'), ['==', '!=', '<', '<=', '>', '>=', 'defined', '!defined'])
   assert.deepEqual(op('featured'), ['true', 'false', 'defined', '!defined'])
   assert.deepEqual(op('author'), ['==', '!=', 'defined', '!defined'])
-  assert.deepEqual(op('tags'), ['in', 'defined', '!defined'])
+  assert.deepEqual(op('tags'), ['in', '!in', 'defined', '!defined'])
   assert.deepEqual(op('mainImage'), ['defined', '!defined'])
 })
 

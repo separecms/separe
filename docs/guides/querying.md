@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-19
 ---
 
 # Querying cookbook
@@ -116,7 +116,7 @@ The operators depend on the field type:
 - **`number`, `date`, `datetime`**: =, ≠, less than / before, at most / on or before, more than / after, at least / on or after, is set, is not set. Written as `==`, `!=`, `<`, `<=`, `>` and `>=`. Dates and times are entered in your local time and written in UTC.
 - **`boolean`**: is true, is false, is set, is not set. Written as `featured == true`.
 - **`reference`**: is and is not (pick the document), is set, is not set. Written as `author._ref == $author`.
-- **Array of references or strings (tags)**: includes, is set, is not set. Written as `$categories in categories[]._ref` or `$tags in tags`.
+- **Array of references or strings (tags)**: includes, does not include, is set, is not set. Written as `$categories in categories[]._ref`, `!($tags in coalesce(tags, []))` and `count(coalesce(tags, [])) > 0`: a document without the list does not include the value, and an empty list is not set.
 - **Anything else** (images, objects, Portable Text): is set, is not set. Written as `defined(mainImage)`.
 
 For example, posts whose title contains "hello", newest first, five at most, with the author's name:

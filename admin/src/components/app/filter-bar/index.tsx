@@ -14,7 +14,7 @@
 // and where suggestions come from (facets of the current filters, with counts).
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { browserZone, dateRange, fullDate } from '@/lib/time'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { DateRange } from 'react-day-picker'
 import { Check, ChevronDown, ChevronsUpDown, Clock, Download, Filter, Globe2, Plus, X } from 'lucide-react'
@@ -27,7 +27,7 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Kbd } from '@/components/app/common'
 import { cn } from '@/lib/utils'
@@ -52,6 +52,10 @@ export interface FilterDimDef {
   noExclude?: boolean
   /** TES-824: its own editor instead of the value list (a date's DateChoice); `done` closes the menu. */
   editor?: (done: () => void) => ReactNode
+  /** TES-863: the Filter menu's heading over this dimension and the ones after it with the same group. */
+  group?: string
+  /** TES-863: a chip of a dimension with its own editor names the dimension before its value. */
+  labelled?: boolean
 }
 /** A number-range dimension: its unit, the presets (`{ value: '500..', label: '≥ 500 ms' }`) and how a value reads. */
 export interface RangeSpec { unit: string; presets: { value: string; label: string }[]; format: (v: string) => string }
@@ -91,6 +95,7 @@ export function FilterChip({ source, def, value, onChange, onOpenChange }: { sou
     if (value.not.length) parts.push(<span key="not">{value.in.length ? <span className="text-muted-foreground">, </span> : null}<span className="text-muted-foreground">is not </span><span className={cn('font-medium line-through decoration-muted-foreground/60', mono && 'font-mono')}>{list(value.not)}</span></span>)
   }
   if (def.editor) parts.splice(0, parts.length, <span key="v" className="font-medium">{value.in.map(label).join(', ')}</span>) // TES-824: its own words ("Published date · Last 7 days")
+  const named = !def.editor || def.labelled
   const text = def.range || def.editor ? `${def.label} ${[...value.in.map(label), ...value.not.map((v) => `not ${label(v)}`)].join(', ')}`
     : `${def.label} ${value.in.length ? `is ${value.in.join(', ')}` : ''}${value.in.length && value.not.length ? ', ' : ''}${value.not.length ? `is not ${value.not.join(', ')}` : ''}`
   return (
@@ -98,7 +103,7 @@ export function FilterChip({ source, def, value, onChange, onOpenChange }: { sou
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button type="button" className="flex h-full min-w-0 items-center gap-1 rounded-l-md pl-2 pr-1 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" aria-label={`Edit filter: ${text}`}>
-            {!def.editor && <span className="shrink-0 text-muted-foreground">{def.label}</span>}<span className="min-w-0 truncate">{parts}</span>
+            {named && <span className="shrink-0 text-muted-foreground">{def.label}{def.editor ? ':' : ''}</span>}<span className="min-w-0 truncate">{parts}</span>
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" collisionPadding={16} className="w-[min(22rem,calc(100vw-2rem))] p-0">
@@ -141,24 +146,41 @@ export function AddFilter({ source, value, onApply, count, shortcut = false, com
           : def ? <DimEditor source={source} def={def} value={value(def.id) ?? { in: [], not: [] }} onBack={() => setDimSel(null)} onApply={(v) => { onApply(def.id, v); setOpen(false) }} /> : (
           <Command>
             <CommandInput placeholder="Filter by…" />
-            <CommandList className="max-h-80">
+            <CommandList className="max-h-[min(24rem,var(--radix-popover-content-available-height,24rem))]">
               <CommandEmpty>No dimension matches.</CommandEmpty>
-              <CommandGroup>
-                {source.dims.map((d) => (
-                  <CommandItem key={d.id} value={`${d.label} ${d.id}`} onSelect={() => setDimSel(d.id)} className="items-start">
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-1.5">{d.label}{value(d.id) && <span className="size-1.5 rounded-full bg-primary" aria-label="active" />}</p>
-                      <p className="text-xs text-muted-foreground">{d.hint}</p>
-                    </div>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
+              {/* TES-863: dimensions in a row with the same group share a heading ("Fields"); groups are separated. */}
+              {dimGroups(source.dims).map((g, gi) => (
+                <Fragment key={gi}>
+                  {gi > 0 && <CommandSeparator />}
+                  <CommandGroup heading={g.heading}>
+                    {g.dims.map((d) => (
+                      <CommandItem key={d.id} value={`${d.label} ${d.id}`} onSelect={() => setDimSel(d.id)} className="items-start" data-testid={`filter-dim-${d.id}`}>
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-1.5">{d.label}{value(d.id) && <span className="size-1.5 rounded-full bg-primary" aria-label="active" />}</p>
+                          <p className="text-xs text-muted-foreground">{d.hint}</p>
+                        </div>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </Fragment>
+              ))}
             </CommandList>
           </Command>
         )}
       </PopoverContent>
     </Popover>
   )
+}
+
+/** Consecutive dimensions of one group, in order (a dimension without a group starts a group without a heading). */
+function dimGroups(dims: FilterDimDef[]): { heading?: string; dims: FilterDimDef[] }[] {
+  const out: { heading?: string; dims: FilterDimDef[] }[] = []
+  for (const d of dims) {
+    const last = out[out.length - 1]
+    if (last && last.heading === d.group) last.dims.push(d)
+    else out.push({ heading: d.group, dims: [d] })
+  }
+  return out
 }
 
 /** Pick values of one dimension: suggestions from the facets (with counts), any typed value, include or exclude. */

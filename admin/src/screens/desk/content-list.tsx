@@ -15,6 +15,9 @@ import { Switch } from '@/components/ui/switch'
 import { presetOf, sortPresets, type SortPreset } from '@/screens/pages/model'
 import { ViewSettingsBody, preloadViewToolbar } from '@/screens/pages/ViewToolbarLazy'
 import type { ViewState } from '@/screens/pages/viewState'
+import type { ViewFilter } from '@/screens/pages/model'
+import { advancedRows, entryDimId, fieldEntries, readEntry, writeEntry, type FilterItem } from '@/screens/pages/fieldFilters'
+import { FieldFilterPicker, entryChipText, useEntryLabels } from './FieldFilterPicker'
 import { describeDateFilter, formatDateFilter, type DateFieldOption, type DateFilter } from '@/lib/datefilter'
 import { useProject } from '@/lib/project'
 import { siteLocales } from '@/lib/sites'
@@ -38,8 +41,11 @@ export interface ContentListFilters {
   visibility?: { value: Visibility; onChange: (v: Visibility) => void }
   /** Set for lists that can be narrowed by a date. */
   date?: { value: DateFilter | null; options: DateFieldOption[]; onChange: (f: DateFilter | null) => void }
-  /** C14: the open view's property filters (the view's filter rows; they belong to the view, Save view keeps them). */
-  properties?: { count: number; render: (open: boolean) => ReactNode; /** Removes every row (the chip's ×). */ onClear?: () => void }
+  /**
+   * C14: the open view's filter rows (they belong to the view, Save view keeps them), edited in Advanced. TES-863: the
+   * rows a field's own entry stands for ("Categories is any of News") show as that entry's chip; Advanced counts the rest.
+   */
+  advanced?: { render: (open: boolean) => ReactNode }
 }
 
 /** Sort by: one of the list's sorts, in the list's Display. */
@@ -115,7 +121,7 @@ export interface ContentListToolbarProps {
 
 /** The one toolbar of a Content list, in the pane and wide. */
 export function ContentListToolbar({ compact = false, search, filters, sort, view, count, countShort, menu, clearAll, className }: ContentListToolbarProps) {
-  const { dims, active, setDim, valueLabel } = useContentListDims(filters)
+  const { dims, active, setDim, valueLabel } = useContentListDims(filters, view?.s.draft ? view : null)
   const api: ListViewApi = { q: search?.value ?? '', dims: active, setQ: (q) => search?.onChange(q), setDim, clearAll }
   const s = view?.s
   const d = s?.draft
@@ -141,10 +147,11 @@ export function ContentListToolbar({ compact = false, search, filters, sort, vie
 }
 
 /**
- * TES-824: a Content list's filters as the filter bar's dimensions: Language and Visibility take one value, Date and
- * the view's Properties have their own editors (the field and the shared DateChoice; the view's filter rows).
+ * TES-824: a Content list's filters as the filter bar's dimensions: Language and Visibility take one value, Date has its
+ * own editor (the field and the shared DateChoice). TES-863: then each field of the open view (its shown columns first)
+ * with its value picker, under "Fields", and Advanced (the view's filter rows: AND / OR groups and every operator) last.
  */
-function useContentListDims(f: ContentListFilters | null) {
+function useContentListDims(f: ContentListFilters | null, view: { s: ViewState; shown: string[] } | null) {
   const locales = useListLocales()
   const dims: ListDim[] = []
   const active: Partial<Record<string, DimFilter>> = {}
@@ -163,21 +170,39 @@ function useContentListDims(f: ContentListFilters | null) {
       editor: (done) => <DateFilterFields value={date.value} options={date.options} onChange={date.onChange} onDone={done} /> })
     if (date.value) active.date = one(formatDateFilter(date.value)!)
   }
-  const props = f?.properties
-  if (props) {
-    dims.push({ id: 'properties', label: 'Properties', hint: 'Filter rows of the open view (Save view keeps them)', editor: () => <div className="w-[min(34rem,calc(100vw-3rem))]" data-testid="doc-filter-properties">{props.render(true)}</div> })
-    if (props.count) active.properties = one(String(props.count))
+  // TES-863: the view's fields, read from and written to the view's own filter rows.
+  const adv = f?.advanced
+  const draft = adv && view ? view.s.draft : undefined
+  const filter = useMemo(() => (draft?.filter ?? []) as FilterItem[], [draft?.filter])
+  const entries = useMemo(() => (draft && view ? fieldEntries(view.s.fields, view.shown) : []), [draft, view?.s.fields, view?.shown.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const values = useMemo(() => new Map(entries.flatMap((e) => { const v = readEntry(filter, e).value; return v ? [[e.id, v] as const] : [] })), [entries, filter])
+  const labelOf = useEntryLabels(entries, values)
+  const setFilter = (next: FilterItem[]) => view?.s.change({ filter: next as ViewFilter[] })
+  for (const e of entries) {
+    const id = entryDimId(e.id)
+    const label = (v: string) => labelOf(e, v)
+    dims.push({ id, label: e.label, hint: e.hint, group: 'Fields', labelled: true,
+      editor: (done) => <FieldFilterPicker entry={e} type={view!.s.typeDef.name} value={values.get(e.id) ?? null} label={label} onApply={(v) => setFilter(writeEntry(filter, e, v))} onDone={done} /> })
+    const v = values.get(e.id)
+    if (v) active[id] = one(entryChipText(v, label))
+  }
+  const rest = adv ? advancedRows(filter, entries) : []
+  if (adv) {
+    dims.push({ id: 'properties', label: 'Advanced', hint: 'AND / OR groups and operators', editor: () => <div className="w-[min(34rem,calc(100vw-3rem))]" data-testid="doc-filter-properties">{adv.render(true)}</div> })
+    if (rest.length) active.properties = one(String(rest.length))
   }
   const setDim = (id: string, v: DimFilter | null) => {
     const x = v?.in[0]
     if (id === 'language') f?.language?.onChange(x ?? 'all')
     else if (id === 'visibility') f?.visibility?.onChange((x ?? 'all') as Visibility)
     else if (id === 'date' && !v) date?.onChange(null)
-    else if (id === 'properties' && !v) props?.onClear?.()
+    else if (id === 'properties' && !v) setFilter(filter.filter((_, i) => !rest.includes(i)))
+    else if (!v) { const e = entries.find((x) => entryDimId(x.id) === id); if (e) setFilter(writeEntry(filter, e, null)) }
   }
   const valueLabel = (dim: string, v: string) => dim === 'date' && date?.value ? describeDateFilter(date.value, date.options)
-    : dim === 'properties' ? `${v} property filter${v === '1' ? '' : 's'}`
+    : dim === 'properties' ? `${v} advanced filter${v === '1' ? '' : 's'}`
     : dim === 'language' ? locales.find((l) => l.id === v)?.title ?? v.toUpperCase()
-    : v === 'private' ? 'Private' : v === 'public' ? 'Public' : v
+    : dim === 'visibility' ? (v === 'private' ? 'Private' : 'Public')
+    : v
   return { dims, active, setDim, valueLabel }
 }

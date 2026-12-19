@@ -57,7 +57,7 @@ How each layout looks in the pane:
 - **Calendar**: the documents on the day of a date field. A compact month in the pane, with the chosen day's documents under it; the month or week grid when the list is wide. Drag a document to another day, or use **Move to…** on it.
 - **Timeline**: a bar per document from a start date to an end date, by week, month or quarter. Drag a bar or its ends to change the dates, or use the arrow keys on it.
 - **Map**: a pin per document at a location field, and the places as links under the map.
-- **Chart**: counts or sums per value of a field, as bars or a line, with the numbers in a table.
+- **Chart**: counts or sums per value of a field, as a ranked list of bars (or a line above the list). Click a group to open the list filtered to it ([Charts open the list](#charts-open-the-list)).
 - **Record**: a form of the view's fields that creates documents of the type, one at a time. It is not a website form.
 
 Moving dates saves the document's draft, like an edit in the editor. People who cannot edit the type see the dates without moving them, and a record view tells them they cannot create documents. More: [Notion-style pages › Layouts](../notion-style-pages/database-views.md#layouts).
@@ -80,7 +80,7 @@ In the other layouts, `J` and `K` open the next and the previous document.
 
 The demo's blog posts have five views: **All posts** (a table), **Covers** (a gallery of the post images), **Reading list** (a list with the author and the published date), **Calendar** (the posts on their publish date) and **By category** (a chart). The handbook has a **Review timeline**, and the field showcase a map of its venues (**Venues**).
 
-Each row shows:
+Each row of the pane shows:
 
 - a preview built from the type's `preview.select` (title, subtitle, image). Without `preview.select.media`, the image is the type's [featured image](../content-modeling/fields.md#featured-image), else its first image field;
 - status pills: *Draft*, *Changed* or *Published*;
@@ -88,10 +88,17 @@ Each row shows:
 - a release badge for documents in an open release or with a pending schedule;
 - for translated types, language badges.
 
+**In a table**, the title cell holds the title and at most two small signs: the status dot (its tooltip names the status) and one activity sign for an open release or schedule and the comment count. The rest are columns that **Display** shows or hides:
+
+- **Language**, for translated types: the document's language. Its tooltip names the source language, or the document it translates. A translated type's default table shows it.
+- **Sites**, for types published per site: **All sites** or the names of the sites. The default table shows it when the project has more than one site.
+
+The title gets the room the other columns leave. A column of chips (categories, tags, sites) shows the chips that fit, then **+N**; the tooltip of **+N** lists the rest. Drag a column's edge to resize it; the widths are kept for you.
+
 **The toolbar** is one row, in the pane and wide, from left to right:
 
 - **Search**: `/` puts the cursor in it.
-- **Filter**: the same Filter menu and chips as every other list. Pick **Language** (translated types), **Visibility** (types with per-document visibility), **Date** (a date of the type, then a range) or **Properties** (the view's property filters). Each active filter is a chip under the toolbar: click it to change it, or its × to remove it. `F` opens the menu.
+- **Filter**: the same Filter menu and chips as every other list. Pick **Language** (translated types), **Visibility** (types with per-document visibility), **Date** (a date of the type, then a range), a field of the view under **Fields** ([Filter by a field](#filter-by-a-field)) or **Advanced** (AND / OR groups and operators). Each active filter is a chip under the toolbar: click it to change it, or its × to remove it. `F` opens the menu.
 - **Display**: the sort, then the open view's layout and properties, and **Sub-pages** in a tree type's table.
 - **The count**, such as "21 documents". In the pane it is the number alone, such as "21".
 - **Copy link to this view** (the link icon).
@@ -123,9 +130,69 @@ Lists load **50 documents at a time** from the server, with the total in the too
 
 **Sort** (in **Display**) with the type's `orderings`, by title, or by last update. You can also sort by creation (**Recently created**). Types with [publishing dates](../drafts-and-publishing.md#publishing-dates) can sort newest first by the published or updated date. The view's own sort is the default. **Custom (this view)** is a sort of the view's own that is none of these, such as one saved with the view or set in the address. Sorting, filters and the site switcher run on the server too, so they apply to the whole list and its count.
 
-**Filter by a property** in **Filter › Properties**: **Add filter** adds a row (a field, an operator, a value), and **Add OR group** a group that holds when one of its rows does. They are the view's filters ([Me, today and OR groups](../notion-style-pages/database-views.md#me-today-and-or-groups)).
+#### Filter by a field
 
-**Filter by date** in **Filter**.
+**Filter** lists the fields of the open view under **Fields**: the view's columns first, then its other fields. Type in the menu to find one. Each has a short hint, such as *Documents it links to*.
+
+1. Pick a field, such as **Categories**.
+2. Pick **Is any of** or **Is none of**.
+3. Tick one or more values. Search finds them: the titles of the documents a reference links to, the tags people typed, a select's options, the sites, the people. **Not set** finds documents without a value.
+4. Click **Apply**, or press `Cmd+Enter` (`Ctrl+Enter`).
+
+The filter shows as a chip, such as *Categories: News, Guides* or *Tags: not agents*. Click it to change it, or its × to remove it. A yes / no field offers **Yes**, **No** and **Not set**.
+
+The fields offered:
+
+- references and lists of references, such as **Categories** and **Byline**;
+- lists of strings (tags);
+- fields with a list of options, such as a status;
+- yes / no fields;
+- **Sites**, for types published per site.
+
+The entries write the view's own filter rows, so they are in the address and **Save view** keeps them:
+
+- **Is any of** one value is one row (`categories` `in` `news`); several values are an OR group.
+- **Is none of** is one row per value with `!in`, which also matches documents with no value.
+- **Not set** is `!defined`. An empty list counts as not set.
+
+Agents save the same filters with the `upsert_view` MCP tool or `PUT /v1/projects/<project>/datasets/<dataset>/views/<id>`. A view of the posts in News or Guides, without the tag `agents`:
+
+```json
+{
+  "type": "post",
+  "name": "News and guides",
+  "kind": "table",
+  "filter": [
+    { "any": [
+      { "field": "categories", "op": "in", "value": "news" },
+      { "field": "categories", "op": "in", "value": "guides" }
+    ] },
+    { "field": "tags", "op": "!in", "value": "agents" }
+  ]
+}
+```
+
+The operators: [Notion-style pages › Database views](../notion-style-pages/database-views.md#database-views).
+
+**Advanced** in **Filter** has the full builder: **Add filter** adds a row (a field, an operator, a value), and **Add OR group** a group that holds when one of its rows does ([Me, today and OR groups](../notion-style-pages/database-views.md#me-today-and-or-groups)). Its chip counts the rows that no field entry shows, such as *2 advanced filters*.
+
+#### Charts open the list
+
+A chart view lists its groups from the largest down: the label, a bar, the number and its share of the documents. The header says what is counted, by which field, and the total. A field with several values per document, such as categories, counts a post in each of its categories, and the header says so.
+
+Click a group, or press `Enter` on it, to open the list filtered to it:
+
+- It opens in the view you came from before the chart, else the type's table or list view.
+- The filter is the field's entry, such as *Categories: News*, so it is a chip in the address that you can remove.
+- **No value** opens the documents without a value (**Not set**).
+- A month of a date opens the list with that month as its date range.
+- **Other** is not a link: it holds the smaller groups.
+
+The demo's **By category** view of the blog posts shows it.
+
+#### Filter by date
+
+In **Filter**:
 
 1. Pick a date of the type: its published and updated dates (`options.dates`), **Created** or **Last edited**.
 2. Pick one range: **Any time**, **Today**, **Last 7 days**, **Last 30 days**, **This year** or **Custom range…**. A custom range has a from and a to day, both included, and applies with **Apply range**. Either day may be left open. The media library's **Uploaded** filter offers the same choices.
