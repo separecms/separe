@@ -1,0 +1,7 @@
+Summary:
+- Demo: categories have a page (`/categories/<slug>`) with Content and SEO tabs, a description and SEO texts in English and German; the Next.js example renders the category page with its metadata and links to it from posts and cards.
+
+### Added
+- **Category pages in the demo.** The `category` type has a URL (`/categories/{slug}`), Content and SEO tabs like posts and pages, a localized `description` (the lead of the page, on both tabs, and the fallback of the meta description) and the SEO plugin's `seo` field. News, Guides and Podcast have a meta title, a meta description and a focus keyphrase in English and German, so they score in the SEO analysis and the site audit, are listed in both sitemaps and get a share card and a feed (`/categories/<slug>/feed.xml`).
+- **Next.js example: the category page.** `components/views/CategoryView.tsx` shows the category's title, description and the site's posts in it as the archive's cards; its `<head>` (title, description, canonical, hreflang, Open Graph, X) comes from the SEO plugin. The categories above a post's title and the category on the post cards link to it. `separe.routing.json`, the schema and the generated types follow the seed.
+- **Docs:** [SEO › Add SEO to a taxonomy or any other type](../docs/guides/seo.md#add-seo-to-a-taxonomy-or-any-other-type): a URL, the **SEO** field from the type builder's **Reusable groups** and an SEO tab.

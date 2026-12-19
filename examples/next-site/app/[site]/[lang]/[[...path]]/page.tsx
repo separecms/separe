@@ -1,11 +1,11 @@
-// One route for every CMS URL: the resolver maps the path to a document (a page, a post, a topic, an author), a type
+// One route for every CMS URL: the resolver maps the path to a document (a page, a post, a topic, a category, an author), a type
 // archive (/blog, /topics, /authors) or the language root (the front page, Settings › Languages & URLs). Old slugs, `/en/…` and the
 // managed redirects answer with a redirect; unknown paths with the 404 page (resolveRoute calls notFound() itself).
 import type { Metadata } from 'next'
 import { notFound, permanentRedirect } from 'next/navigation'
 import type { ResolvedRoute } from 'separe'
 import { stegaClean } from 'separe'
-import type { AuthorResult, PageResult, PostResult, TopicResult } from '@/lib/separe.types'
+import type { AuthorResult, CategoryPageResult, PageResult, PostResult, TopicResult } from '@/lib/separe.types'
 import { pageJsonLd, pageMetadata } from '@/lib/seo'
 import { feedAlternates } from '@/lib/feeds'
 import { routes } from '@/lib/separe'
@@ -18,6 +18,7 @@ import { PostView } from '@/components/views/PostView'
 import { BlogArchive, PAGE_SIZE, loadPosts } from '@/components/views/BlogArchive'
 import { TopicIndex, TopicView } from '@/components/views/TopicViews'
 import { AuthorIndex, AuthorView } from '@/components/views/AuthorViews'
+import { CategoryView } from '@/components/views/CategoryView'
 
 type Params = { site: string; lang: string; path?: string[] }
 type Props = { params: Promise<Params> }
@@ -55,6 +56,7 @@ function pageTag(route: Pick<ResolvedRoute, 'kind' | 'type'>): string {
   if (route.type === 'post') return route.kind === 'archive' ? 'blog.list' : 'blog.post'
   if (route.type === 'topic') return route.kind === 'archive' ? 'topics.list' : 'topics.topic'
   if (route.type === 'author') return route.kind === 'archive' ? 'authors.list' : 'authors.author'
+  if (route.type === 'category') return 'blog.category'
   return route.type ?? 'page'
 }
 
@@ -113,6 +115,7 @@ function View({ route, doc, page }: { route: ResolvedRoute; doc: unknown; page: 
     case 'post': return <PostView route={route} post={doc as NonNullable<PostResult>} />
     case 'topic': return <TopicView route={route} topic={doc as NonNullable<TopicResult>} />
     case 'author': return <AuthorView route={route} author={doc as NonNullable<AuthorResult>} />
+    case 'category': return <CategoryView route={route} category={doc as NonNullable<CategoryPageResult>} />
     default: notFound()
   }
 }

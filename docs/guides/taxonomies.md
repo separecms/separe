@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-19
 ---
 
 # Taxonomies and code lists
@@ -354,6 +354,8 @@ The Next.js example has an index page at `/topics` and an archive page at `/topi
 - The archive query using `separe::descendants` is in [`lib/queries.ts`](../../examples/next-site/lib/queries.ts).
 - Both are rendered per site and language.
 - Merged topics redirect to the topic they were merged into.
+
+A term page is a page with a URL, so SEO applies to it. The demo's `topic` type has an `seo` field, and each topic its own meta title and description. To add one to your taxonomy, see [Add SEO to a taxonomy or any other type](seo.md#add-seo-to-a-taxonomy-or-any-other-type).
 
 ## HTTP API
 

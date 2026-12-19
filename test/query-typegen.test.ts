@@ -125,7 +125,7 @@ test('golden: the Next.js example types match its queries and the demo schema (n
   const cwd = join(ROOT, 'examples/next-site')
   const found = scanFiles(['lib/**/*.ts'], { cwd, exclude: ['lib/separe.types.ts'] })
   assert.deepEqual(found.issues, [])
-  assert.deepEqual(found.queries.map((q) => q.name), ['SETTINGS', 'PAGE', 'TOP_PAGES', 'POST', 'POSTS', 'TOPIC', 'TOPICS', 'AUTHOR', 'AUTHORS', 'GUIDE_TREE', 'GUIDE_PAGE', 'EVENT', 'POLICY', 'POLICY_LINKS', 'WORK'])
+  assert.deepEqual(found.queries.map((q) => q.name), ['SETTINGS', 'PAGE', 'TOP_PAGES', 'POST', 'POSTS', 'CATEGORY_PAGE', 'TOPIC', 'TOPICS', 'AUTHOR', 'AUTHORS', 'GUIDE_TREE', 'GUIDE_PAGE', 'EVENT', 'POLICY', 'POLICY_LINKS', 'WORK'])
   const out = generateQueryTypes(DEMO_SCHEMA, LOCALES, found.queries.map((q) => ({ name: q.name, query: q.query, source: `${q.file}:${q.line}` })), { sites: SITES })
   assert.deepEqual(out.queries.filter((q) => q.error), [])
   golden('examples/next-site/lib/separe.types.ts', out.typescript)

@@ -37,6 +37,8 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       site: [['Readable type for long articles', '/blog/readable-type-for-long-articles']], studio: [['The post', 'content/post/type-for-long-articles']] },
     { title: 'Primary category', text: '"Connect an AI agent" is in News and Guides; Guides is starred as its primary category, shown above the title. It is on the Journal only.',
       site: [['Connect an AI agent', '/blog/connect-an-ai-agent', 'blog']], studio: [['The post', 'content/post/connect-an-agent']] },
+    { title: 'Category pages', text: 'News, Guides and Podcast each have a page with their description and posts. The categories above a post title and on the cards link to it. Each category has its own SEO tab: the page\'s title, description, canonical, hreflang and share card come from it, in English and German.',
+      site: [['Guides', '/categories/guides'], ['Neuigkeiten', '/de/categories/news']], studio: [['Guides', 'content/category/guides']] },
     { title: 'News, live blog and paywall', text: 'Two Journal posts from the day of Content Summit 2026: a members\' briefing marked as paywalled (NewsArticle; the members\' part is wrapped in .paywall), and a live blog (LiveBlogPosting) with its updates newest first. Both are in the Google News sitemap for two days after a reset.',
       site: [['Members\' briefing', '/blog/summit-members-briefing'], ['Live blog', '/blog/live-content-summit-2026'], ['news-sitemap.xml', '/news-sitemap.xml']], studio: [['The live blog', 'content/post/live-content-summit-2026']] },
     { title: 'AI disclosure', text: '"How we label AI-assisted writing" was written by the Demo agent and reviewed by Mira before it went live. The post shows the disclosure under the byline, with an AI tag.',
