@@ -256,10 +256,42 @@ export type MemberDef = Omit<FieldDef, 'name'> & {
 }
 
 /** 0.54: the `editor` option of a document type (Notion-style pages). */
-export interface EditorOption {
-  mode?: 'form' | 'document'
+/**
+ * A panel of the editor: a titled group of top-level fields that folds, in the sidebar (the default) or below the
+ * article or the form (docs/reference/schema/types.md#article-layout-and-panels).
+ */
+export interface EditorPanel {
+  /** A letter, then letters, digits, `_` or `-`; unique in the type. */
+  name: string
+  /** Default: from the name ("seoAndSharing" → "Seo and sharing"). */
   title?: string
+  /** Default `'sidebar'`. */
+  position?: 'sidebar' | 'below'
+  /** The tabs (groups) it shows on. Default: a sidebar panel on every tab, a panel below on its fields' tabs. */
+  group?: string | string[]
+  /** Top-level fields, in order; a field is in one panel at most. */
+  fields: string[]
+  /** Starts folded. Default false. */
+  collapsed?: boolean
+  description?: string
+}
+
+export interface EditorOption {
+  /**
+   * `'form'` (the default): the fields in a form. `'article'`: a writing canvas (the title as a large heading, the lead
+   * and the body in a reading column) with a sidebar. `'document'`: a Notion-style page.
+   */
+  mode?: 'form' | 'article' | 'document'
+  /** Article and document mode: the title field (a string field). */
+  title?: string
+  /** Article and document mode: the Portable Text field that is the text. */
   body?: string
+  /** Article mode: the standfirst under the title (a string or text field); `null` for none (the default). */
+  lead?: string | null
+  /** Article mode: the image at the top of the sidebar (an image field). Default: the featured image; `null` for none. */
+  image?: string | null
+  /** Article and form mode: panels of fields in the sidebar or below the article or the form. */
+  panels?: EditorPanel[]
   properties?: string[]
   icon?: boolean
   cover?: boolean
@@ -335,6 +367,8 @@ export interface TypeDef {
    * string field (default: the field named `title`), `body` a Portable Text field (default: the first), `properties`
    * the fields shown as properties, in order (default: every other field). `icon` and `cover` add built-in fields: an
    * emoji string and an image with hotspot (docs/guides/notion-style-pages.md). Every property is a field of the type. Not for singletons, taxonomies or form types.
+   * `mode: 'article'` is a writing canvas for long text: `title`, `lead` and `body` in a reading column, the `image` and
+   * the `panels` in a sidebar or below (docs/guides/studio/editor.md#article-layout-and-sidebar).
    */
   editor?: EditorOption
   /**
@@ -1031,19 +1065,51 @@ export interface AutomationStepContext<O = Record<string, unknown>> {
   readonly step: string
 }
 
+/**
+ * TES-857: form hints a field of a plugin step's withSchema may carry (docs/reference/plugin-api/routes-and-tools.md#forms-for-plugin-steps).
+ * Fields without them get the best form their schema allows.
+ */
+export interface AutomationFieldHints {
+  /** The label (default: the key in words, "webhookUrl" → "Webhook URL"). */
+  title?: string
+  /** Help under the field. */
+  description?: string
+  /**
+   * The control: `text` (one line), `textarea` (long text), `switch`, `document` (a document id: the trigger's, the loop's
+   * item, a picked one or a value), `type` / `types` (document types), `field` (a field of the type named by "x-type-from"),
+   * `locale` / `locales`, `timezone`, `dataset`, `member` / `members` (user ids), `channel` (a notification channel id),
+   * `datetime` (an ISO date and time), `duration` (an ISO 8601 duration), `keyValue` (name → value rows), `json`, `hidden`.
+   */
+  'x-ui'?: 'text' | 'textarea' | 'switch' | 'document' | 'type' | 'types' | 'field' | 'locale' | 'locales' | 'timezone' | 'dataset' | 'member' | 'members' | 'channel' | 'datetime' | 'duration' | 'keyValue' | 'json' | 'hidden'
+  /** Under "More options" (an optional field most automations leave as it is). */
+  'x-advanced'?: boolean
+  /** Words for `enum` values: { "low": "Low priority" }. */
+  'x-labels'?: Record<string, string>
+  /** Long text: a text area that keeps line breaks. */
+  'x-multiline'?: boolean
+  /** The sibling field that names the document type (for `x-ui: "field"`). */
+  'x-type-from'?: string
+}
+
 export interface AutomationStepDefinition<O = Record<string, unknown>, I = any, R = unknown> {
   /** `^[a-z][a-z0-9-]{0,47}$`; the step type is `plugin:<plugin>/<name>`. */
   name: string
   title: string
+  /** One sentence for people, shown in the step palette and the step dialog (default: the description's first sentence). At most 200 characters. */
+  summary?: string
   /** For agents: what it does, when to use it, what it returns. */
   description: string
   /** Palette group (default `plugin`). */
   group?: 'logic' | 'content' | 'ai' | 'people' | 'outbound' | 'plugin'
   /** `none` (pure), `content` or `external` (calls out; enabling may need approval). */
   sideEffect: 'none' | 'content' | 'external'
-  /** JSON Schema of `with` (type object). Mark fields that accept `{ "secret": "NAME" }` with `"x-secret": true`. */
+  /**
+   * JSON Schema of `with` (type object). Mark fields that accept `{ "secret": "NAME" }` with `"x-secret": true`.
+   * The Studio builds the step's form from it; each field may carry form hints (AutomationFieldHints): `title`,
+   * `description`, `"x-ui"`, `"x-advanced"`, `"x-labels"`, `"x-multiline"`.
+   */
   withSchema: Record<string, unknown>
-  /** JSON Schema of the output ($steps.<id>). */
+  /** JSON Schema of the output ($steps.<id>). Field `title`s label the output on a run's page. */
   outputSchema: Record<string, unknown>
   /** Permissions the run-as credential needs (e.g. `["content:read"]`). */
   needs?: Permission[]

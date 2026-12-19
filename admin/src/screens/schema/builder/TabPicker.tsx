@@ -6,7 +6,7 @@ import { PrivateIcon } from '@/components/app/Private'
 
 export interface TabOption { name: string; title: string; visibility?: 'public' | 'private' }
 
-export function TabPicker({ tabs, value, onChange, label, disabled }: { tabs: TabOption[]; value: string[]; onChange: (names: string[]) => void; label: string; disabled?: boolean }) {
+export function TabPicker({ tabs, value, onChange, label, disabled, hint }: { tabs: TabOption[]; value: string[]; onChange: (names: string[]) => void; label: string; disabled?: boolean; /** The line under the boxes (default: what it means for a field). */ hint?: string }) {
   const toggle = (name: string, on: boolean) => onChange(tabs.map((t) => t.name).filter((n) => (n === name ? on : value.includes(n))))
   return (
     <fieldset className="space-y-1.5" data-testid="tab-picker" aria-label={label} disabled={disabled}>
@@ -20,7 +20,7 @@ export function TabPicker({ tabs, value, onChange, label, disabled }: { tabs: Ta
           </div>
         )
       })}
-      <p className="text-xs text-muted-foreground">{value.length ? (value.length > 1 ? 'Shown on each of these tabs, with one value.' : 'Shown on this tab and on All fields.') : 'No tab: shown on All fields only.'}</p>
+      <p className="text-xs text-muted-foreground">{hint ?? (value.length ? (value.length > 1 ? 'Shown on each of these tabs, with one value.' : 'Shown on this tab and on All fields.') : 'No tab: shown on All fields only.')}</p>
     </fieldset>
   )
 }

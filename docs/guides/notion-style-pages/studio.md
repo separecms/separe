@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-19
 ---
 
 # Notion-style pages: the Studio tour
@@ -472,7 +472,7 @@ Each change saves the page's draft with an ordinary edit, 0.6 seconds after you 
 
 - The arrow keys move between cells. `J` and `K` move to the next and the previous row.
 - `Enter` opens the page from its title or a read-only cell, and edits any other cell. `F2` edits too.
-- `Space` [peeks](../studio.md#peek) at the row. On a checkbox cell it ticks the box.
+- `Space` on a checkbox cell ticks the box.
 - `X` selects or deselects the row. `⌘A` / `Ctrl+A` selects every row.
 - `Escape` closes the cell editor.
 

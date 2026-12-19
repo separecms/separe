@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-19
 ---
 
 # Studio: the editor
@@ -19,9 +19,36 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 
 The editor is generated from the schema. Every field type has an input, chosen by its type and options, as in Sanity.
 
+The header names where the document sits: the trail above its title shows every level when it fits, and the rest under **…**. The arrow left of it goes back to the list the document is in, which opens wide again. Its tooltip names the list.
+
 ### Notion-style pages
 
 A type with `editor: { mode: 'document' }` opens on a **Page** tab instead of the form: a cover, an emoji icon, a large title, the fields as property rows and the text below them. Empty properties hide behind **+ Add property**. **+ New property** adds a field to the type, so every page gets it (shown with `schema:write`; it saves on a schema edited in the Studio). The header, tabs and footer stay as described here. Read [The page editor](../notion-style-pages/studio.md#the-page-editor).
+
+### Article layout and sidebar
+
+A type with `editor: { mode: 'article' }` opens like an article in a writing tool. The demo's blog posts use it.
+
+- **The writing canvas**: the title as a large heading, the lead under it and the text in a reading column of about 70 characters a line. The text has the bar of [writing mode](#writing-mode): **Outline**, the word count and reading time, **Paste Markdown** and **Writing mode**. Enter in the title moves to the lead, and Enter in the lead moves to the text.
+- **The sidebar**, at the right: the document at a glance, then the sidebar panels.
+  - The summary: the status, the length, the last edit and who made it, the published date or the scheduled publish, the URL on the website, and the score of a plugin view such as **SEO analysis**, with **Open** to go to its tab.
+  - The image (the featured image by default), with its own input.
+  - The panels, each a heading that folds its fields.
+- **Below the article**: the panels placed there, folded or open, and **More fields** with the fields of the tab that are in no panel.
+
+The sidebar:
+
+- It opens by itself where the text and the sidebar both fit. Next to the document list on a smaller screen, it waits as a slim rail and the list stays.
+- **Show sidebar** on the rail opens it. The list folds to make room.
+- **Hide sidebar**, the button in its header, folds it to the rail. The text gets the room.
+- Drag its left edge to make it wider or narrower, or focus the edge and use the arrow keys. A double click resets the width.
+- The browser remembers whether you showed or hid it, its width, and which panels are open.
+- Where the list cannot fold (a small window), **Show sidebar** opens it over the text.
+- While a plugin panel or the comments are open, they take the right side and the sidebar waits as the rail.
+
+Tabs: the canvas is on the type's default tab. The other tabs show their fields as a form, with the panels that belong there. **All fields** is the plain form with every field. A jump to a field (the validation list, a comment, a link) opens its tab and its panel.
+
+`panels` works in the default form too: sidebar panels next to the form, and panels below it. Set the layout in **Schema › Edit fields › Settings › Editor layout**, or in code: [Article layout and panels](../../reference/schema/types.md#article-layout-and-panels).
 
 ### Comments in the editor
 
@@ -35,7 +62,7 @@ Below the fields the editor shows what belongs to the document: the [data integr
 
 ### Featured image
 
-A type with a [featured image](../content-modeling/fields.md#featured-image) shows it at the top of the form, above the other fields. With field groups it shows on **All fields** and on its own group's tab: the group of the image field, or the default group for the built-in `featuredImage`. It does not show on an **SEO** tab.
+A type with a [featured image](../content-modeling/fields.md#featured-image) shows it at the top of the form, above the other fields. With field groups it shows on **All fields** and on its own group's tab: the group of the image field, or the default group for the built-in `featuredImage`. It does not show on an **SEO** tab. In the [article layout](#article-layout-and-sidebar) it is in the sidebar, on every tab.
 
 - **Empty**: a drop zone. Drag an image onto it, or use **Upload** or **Choose from library**.
 - **Set**: a wide preview, cropped like a share card (1.91 : 1) around the focal point. Below it:
@@ -171,7 +198,7 @@ A type with a [featured image](../content-modeling/fields.md#featured-image) sho
 ### More editor features
 
 - **Groups**: the tab row starts with **All fields**, which shows every field, then one tab per group. A field without a group shows only on **All fields**. A type without groups has one **Editor** tab. Plugin views follow. The JSON and **How to get** are not tabs: they are [Inspect](#inspect), in the document menu.
-- **Localized fields**: they get a locale switcher that shows which translations are complete.
+- **Localized fields**: the header gets a language menu (the language you edit, with a dot that shows whether its translations are complete). It looks like the translations menu of a document per language.
   - It appears only when the type has a localized field somewhere, also inside objects and arrays.
   - A localized field has a language badge with a dot per language. A field without one holds one value for every language.
   - An object with per-language texts inside, such as the SEO fields, has the language badge too. Its dots show which languages have content. Its shared settings (noindex, sitemap) have no badge.
@@ -394,8 +421,9 @@ What each one does:
 
 The **Preview** menu opens the document's page on the website in draft mode. See [Visual editing](../visual-editing.md) and [Next.js: draft mode](../frameworks/nextjs.md#draft-mode).
 
-- **Presentation** shows the page side by side with the form, in the Presentation tool.
+- **Presentation** shows the page side by side with the form, in the Presentation tool. **Back to editor** in its toolbar returns to this editor.
 - One **Open on …** entry per site opens the page in a new tab.
+- **Raw data (JSON)** opens [Inspect](#inspect), the document as the API returns it (`⌘⌥I`).
 - On the page, click text to edit its field. The page refreshes as you type.
 - Private types, such as form submissions, have no preview, since the website never reads them.
 

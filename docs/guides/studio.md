@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-19
 ---
 
 # Studio
@@ -168,7 +168,7 @@ Pages added by other [plugins](../extending/plugins.md) sit in the section the p
 
 Tools of a [module](#modules) appear only while the module is on for the project.
 
-**Collapse the sidebar** to icons with the handle on its right edge. Names show on hover. The Studio remembers the choice in your browser. The command palette has it too: **Collapse the sidebar** or **Expand the sidebar**.
+**Collapse the sidebar** to icons with the button next to **Settings** at its bottom, or with the handle on its right edge. Names show on hover. The Studio remembers the choice in your browser. The command palette has it too: **Collapse the sidebar** or **Expand the sidebar**.
 
 #### More
 
@@ -300,11 +300,11 @@ Private types never appear before you type. These are form submissions and other
 
 A peek shows a document without leaving the list you are in. It works in:
 
-- the document list;
-- a database table, such as a list opened full width (`Space` only; the rows have no eye button);
 - Tasks (agent drafts and failed schedules);
 - a release's documents;
 - the Calendar.
+
+Content has no peek: a document opens in the editor beside its list.
 
 To open it:
 
@@ -716,7 +716,7 @@ A screen you may not open has no shortcut.
 | `K` | lists, database table, Submissions, an analytics request, Tasks › AI proposals | Previous item |
 | `X` | document list, database table, lists with a selection, Submissions | Select or unselect the item |
 | `F` | document list, the other lists, Submissions | Open the filter |
-| `Space` | document list, database table, Tasks, a release, Calendar | Peek at the focused document; again to close it |
+| `Space` | Tasks, a release, Calendar | Peek at the focused document; again to close it |
 | `Esc` | an open peek | Close the peek |
 | `U`, `Esc` | an analytics request | Back to the list |
 | `↑`, `↓`, `Home`, `End` | a focused list or table | Move between rows |
@@ -725,9 +725,9 @@ A screen you may not open has no shortcut.
 | `E` | Tasks › AI proposals | Edit the focused proposal or instruction before you approve it |
 | `1`–`9` | Submissions | Set the status of the open submission |
 
-In the document list `J` and `K` open the next and previous document. While you select documents they move the focus instead, and `X` selects the focused one. While a peek is open they move to the next or previous row and the peek follows it ([Peek](#peek)).
+In the document list `J` and `K` open the next and previous document. While you select documents they move the focus instead, and `X` selects the focused one.
 
-A database table, such as a list opened full width, has the same keys, but `J` and `K` move the focus between the rows, as `↑` and `↓` do. `↵` opens the focused document, `Space` peeks at it and `X` selects it. On a checkbox cell, `Space` ticks the box instead.
+A database table, such as a list opened full width, has the same keys, but `J` and `K` move the focus between the rows, as `↑` and `↓` do. `↵` opens the focused document and `X` selects it. On a checkbox cell, `Space` ticks the box.
 
 ### Command palette
 

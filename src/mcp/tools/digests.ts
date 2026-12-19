@@ -50,7 +50,7 @@ const SCHEDULE = {
 registerScopedTools((env): ScopedTool[] => [
   {
     name: 'list_digest_sources', ...common, title: 'List digest sources', annotations: ann('List digest sources', ANN.read), policyFor: policy(true),
-    description: 'The sections a digest can have: dashboard widgets with a digest view (id, title, description, settingsSchema, visibleToYou). A recipient sees a section only where they could see the widget. A project\'s answer also has targets (its notification channels and chat connections; set in the Studio only) and aiSummary (whether a summary can be written now).',
+    description: 'The sections a digest can have: dashboard widgets with a digest view (id, title, description, settingsSchema, visibleToYou). A recipient sees a section only where they could see the widget. It also has targets (the place\'s notification channels, a project\'s chat connections; set in the Studio only) and aiSummary (whether a summary can be written now).',
     inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp }),
     run: (a: any) => run(env, a, (base) => ({ method: 'GET', path: `${base}/digest-sources` })),
   },
@@ -64,12 +64,12 @@ registerScopedTools((env): ScopedTool[] => [
   },
   {
     name: 'upsert_digest', ...common, title: 'Create or change a digest', annotations: ann('Create or change a digest', ANN.update), policyFor: policy(false),
-    description: 'Create (no id) or change (id; absent fields kept) a digest. dryRun: true saves nothing and answers the preview and the next 3 runs: preview first. aiSummary { enabled } opens each copy with an AI summary (project digests; the project\'s AI budget pays). Channel targets and the audience role are set in the Studio only: leave them out. Limits: 20 digests, 12 sections, 500 recipients. Guide: guides/digests.',
+    description: 'Create (no id) or change (id; absent fields kept) a digest. dryRun: true saves nothing and answers the preview and the next 3 runs (upcoming: each in its time zone): preview first. aiSummary { enabled } opens each copy with an AI summary (a project\'s AI budget pays; an organization\'s or the server\'s digest uses the server\'s models, no budget). Channel targets and the audience role are set in the Studio only: leave them out. Limits: 20 digests, 12 sections, 500 recipients. Guide: guides/digests.',
     inputSchema: toolHelpers.obj({
       scope: scopeArg, organizationId: organizationIdProp, id: str('Digest to change'), name: str('Name (the email subject starts with it)'), description: str('One line shown in Account › Notifications'),
       dataset: str('Project digests: the dataset sections read (default the project\'s)'), sections: SECTIONS, recipients: RECIPIENTS, schedule: SCHEDULE,
       skipWhenEmpty: bool('Skip a recipient with nothing new (default true)'), enabled: bool('Off with false'), dryRun: bool('Preview only'),
-      aiSummary: { type: 'object', description: 'Project digests: { enabled: true } opens each copy with 2 to 4 sentences by the project\'s model (off by default; one call per distinct copy)', properties: { enabled: { type: 'boolean' } }, required: ['enabled'] },
+      aiSummary: { type: 'object', description: '{ enabled: true } opens each copy with 2 to 4 sentences by an AI model (off by default; one call per distinct copy): the project\'s model and budget, or the server\'s models above projects', properties: { enabled: { type: 'boolean' } }, required: ['enabled'] },
     }),
     run: (a: any) => run(env, a, (base) => (a.id
       ? { method: 'PATCH', path: `${base}/digests/${enc(a.id)}`, body: omit(a, [...LEVEL, 'id']) }

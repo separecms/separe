@@ -41,6 +41,8 @@ type Obj = Record<string, unknown>
 interface PluginStepDefinition {
   name: string
   title: string
+  /** TES-857: one sentence for people (the palette and the step dialog); the description is for agents. */
+  summary?: string
   description: string
   group?: StepTypeMeta['group']
   sideEffect: StepTypeMeta['sideEffect']
@@ -79,6 +81,7 @@ function checkStepDefinition(d: unknown): string | null {
   const n = d.name
   if (typeof d.title !== 'string' || !d.title.trim()) return `step ${n}: title is required`
   if (typeof d.description !== 'string' || d.description.trim().length < 10) return `step ${n}: description is required (tell agents what it does and returns)`
+  if (d.summary !== undefined && (typeof d.summary !== 'string' || !d.summary.trim() || d.summary.length > 200)) return `step ${n}: summary must be one sentence for people, at most 200 characters`
   if (d.group !== undefined && !GROUPS.includes(d.group as string)) return `step ${n}: group must be one of ${GROUPS.join(', ')}`
   if (!['none', 'content', 'external'].includes(d.sideEffect as string)) return `step ${n}: sideEffect must be none, content or external`
   if (!['run', 'simulate', 'skip'].includes(d.dryRun as string)) return `step ${n}: dryRun must be run, simulate or skip`
@@ -113,7 +116,7 @@ export function registerPluginSteps(host: PluginStepHost, plugin: { name: string
     mine.set(type, { plugin: plugin.name, pluginTitle: plugin.title ?? plugin.name, def: d, host })
     if (stepType(type)) continue // registered by another app in this process (tests): same plugin, same contract
     const meta = registerStepType({
-      type, group: 'plugin', title: d.title, description: `${d.description.trim()} (plugin: ${plugin.name})`, sideEffect: d.sideEffect,
+      type, group: 'plugin', title: d.title, ...(d.summary ? { summary: d.summary.trim() } : {}), description: `${d.description.trim()} (plugin: ${plugin.name})`, sideEffect: d.sideEffect,
       withSchema: d.withSchema, outputSchema: d.outputSchema, needs: [...(d.needs ?? [])], dryRun: d.dryRun,
     })
     Object.assign(meta, { group: d.group ?? 'plugin', plugin: { name: plugin.name, title: plugin.title ?? plugin.name } })

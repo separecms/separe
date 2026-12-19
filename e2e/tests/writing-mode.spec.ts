@@ -16,7 +16,7 @@ const noHorizontalScroll = (page: Page) => page.evaluate(() => document.document
 test('writing mode: shortcuts, slash menu, selection toolbar, counts, Escape, saved', async ({ page, api }) => {
   const id = await newPost(api)
   await openDoc(page, 'post', id)
-  await page.locator('[data-path="body"]').getByTestId('pt-expand').click()
+  await page.getByTestId('page-writing-mode').click() // a post is an article: the bar above its text opens writing mode
   await expect(layer(page)).toBeVisible()
   await expect(page).toHaveURL(/[?&]write=body(&|$)/)
   await expect(text(page)).toBeFocused()
@@ -153,7 +153,7 @@ test('writing mode: ⌘↵ opens it, reload keeps it, Back closes it; fields, pr
   await expect.poll(() => groq(api, `*[_id == "drafts.${id}"][0].title`, 'raw')).toBe('A new headline')
 
   // Opened from the form: browser Back closes it.
-  await page.locator('[data-path="body"]').getByTestId('pt-expand').click()
+  await page.getByTestId('page-writing-mode').click() // a post is an article: the bar above its text opens writing mode
   await expect(layer(page)).toBeVisible()
   await page.goBack()
   await expect(layer(page)).toBeHidden()

@@ -6,7 +6,7 @@
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { sentenceCase } from '@/lib/labels'
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import { KeyRound, Plus, SquareFunction, Type, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, KeyRound, Plus, SquareFunction, Type, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
@@ -232,6 +232,8 @@ function Literal({ id, name, path, schema, value, onChange, ctx, label, describe
   if (W) return <W id={id} path={path} name={name} schema={schema} value={value} onChange={onChange} ctx={ctx} label={label} describedBy={describedBy} invalid={invalid} required={required} />
   const t = typeOf(schema)
   const common = { id, 'aria-describedby': describedBy, 'aria-invalid': invalid || undefined, disabled: ctx.disabled }
+  // A literal example from the schema (a plugin's `examples`) is the placeholder when there is no default.
+  const example = Array.isArray(schema.examples) && (typeof schema.examples[0] === 'string' || typeof schema.examples[0] === 'number') ? String(schema.examples[0]) : undefined
   if (widget === 'duration' || schema.format === 'duration') return <DurationInput {...common} value={typeof value === 'string' ? value : ''} onChange={onChange} placeholder={typeof schema.default === 'string' ? schema.default : undefined} label={label} />
   if (schema.enum?.length) {
     const words = schema['x-labels'] ?? {}
@@ -251,7 +253,7 @@ function Literal({ id, name, path, schema, value, onChange, ctx, label, describe
   }
   if (t === 'number' || t === 'integer') {
     return <Input {...common} type="number" inputMode={t === 'integer' ? 'numeric' : 'decimal'} min={schema.minimum} max={schema.maximum} step={t === 'integer' ? 1 : 'any'} className="max-w-48"
-      placeholder={schema.default !== undefined ? String(schema.default) : undefined} value={typeof value === 'number' ? String(value) : ''}
+      placeholder={schema.default !== undefined ? String(schema.default) : example !== undefined ? `e.g. ${example}` : undefined} value={typeof value === 'number' ? String(value) : ''}
       onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))} />
   }
   if (widget === 'groq' || (schema['x-groq'] && !ctx.literalOnly)) {
@@ -271,14 +273,23 @@ function Literal({ id, name, path, schema, value, onChange, ctx, label, describe
     if (schema.format === 'date' && !widget) return <DateTimeInput {...common} aria-invalid={invalid || undefined} value={v} onChange={(x) => onChange(x || undefined)} />
     if (ctx.literalOnly || schema['x-literal']) {
       if (long) return <Textarea {...common} value={v} onChange={(e) => onChange(e.target.value || undefined)} rows={6} className="max-h-[60vh] resize-y" />
-      return <Input {...common} type={schema.format === 'email' ? 'email' : schema.format === 'uri' ? 'url' : 'text'} value={v} placeholder={schema.default !== undefined ? String(schema.default) : undefined} onChange={(e) => onChange(e.target.value || undefined)} />
+      return <Input {...common} type={schema.format === 'email' ? 'email' : schema.format === 'uri' ? 'url' : 'text'} value={v} placeholder={schema.default !== undefined ? String(schema.default) : example !== undefined ? `e.g. ${example}` : undefined} onChange={(e) => onChange(e.target.value || undefined)} />
     }
     return <ValueText id={id} label={label} value={v} onChange={onChange} multiline={long} rows={long ? 6 : undefined} describedBy={describedBy} invalid={invalid} disabled={ctx.disabled}
-      placeholder={schema.default !== undefined ? `Default: ${String(schema.default)}` : long ? 'Type, or insert values with {{' : undefined} />
+      placeholder={schema.default !== undefined ? `Default: ${String(schema.default)}` : example !== undefined ? `e.g. ${example}` : long ? 'Type, or insert values with {{' : schema.format === 'uri' ? 'https://…' : schema.format === 'email' ? 'name@example.com' : undefined} />
   }
   if (t === 'array' && schema.items?.enum?.length) return <ChoicesWidget id={id} path={path} name={name} schema={schema} value={value} onChange={onChange} ctx={ctx} label={label} />
   if (t === 'array' && (!schema.items || ['string', 'number', 'integer'].includes(typeOf(schema.items) ?? '') || (!typeOf(schema.items) && !schema.items.properties))) {
     return <TagsInput id={id} value={Array.isArray(value) ? value as (string | number)[] : []} onChange={(v) => onChange(v.length ? v : undefined)} numeric={!!schema.items && typeOf(schema.items) !== 'string'} disabled={ctx.disabled} label={label} />
+  }
+  // TES-857: a list of objects with described fields (a plugin's rows: name and value, label and URL) as a list of forms.
+  if (t === 'array' && schema.items?.properties && Object.keys(schema.items.properties).length && !ctx.literalOnly) {
+    return <ObjectList id={id} path={path} schema={schema} value={Array.isArray(value) ? value : []} onChange={(v) => onChange(v.length ? v : undefined)} ctx={ctx} label={label} />
+  }
+  // An open object of plain values (headers, labels, parameters) as name → value rows.
+  if (t === 'object' && !Object.keys(schema.properties ?? {}).length && typeof schema.additionalProperties === 'object' && ['string', 'number', 'integer', 'boolean'].includes(typeOf(schema.additionalProperties) ?? '')) {
+    const v = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+    return <MapFields schema={{ ...schema, description: undefined }} value={v} onChange={(x) => onChange(Object.keys(x).length ? x : undefined)} ctx={{ ...ctx, pathPrefix: path }} />
   }
   if (t === 'object' && schema.properties && Object.keys(schema.properties).length) {
     const v = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -312,6 +323,38 @@ export function JsonValue({ id, value, onChange, label, describedBy, disabled, m
           try { onChange(JSON.parse(t)); setError(null) } catch (e) { setError((e as Error).message) }
         }} />
       {error && <p className="text-xs text-destructive">Not valid JSON yet: {error}</p>}
+    </div>
+  )
+}
+
+/** TES-857: a list of objects as one small form each, with Add, Remove and Move up / down; values stay JSON-free. */
+function ObjectList({ id, path, schema, value, onChange, ctx, label }: { id: string; path: string; schema: JsonSchema; value: unknown[]; onChange: (v: unknown[]) => void; ctx: FormCtx; label: string }) {
+  const item = schema.items as JsonSchema
+  const max = typeof (schema as { maxItems?: unknown }).maxItems === 'number' ? (schema as { maxItems: number }).maxItems : Infinity
+  const set = (i: number, v: unknown) => onChange(value.map((x, j) => (j === i ? v : x)))
+  const move = (i: number, d: -1 | 1) => { const n = [...value]; [n[i], n[i + d]] = [n[i + d], n[i]]; onChange(n) }
+  const noun = item.title?.toLowerCase() || 'item'
+  return (
+    <div className="space-y-2" id={id} role="group" aria-label={label} data-testid="object-list">
+      {!value.length && <p className="text-sm text-muted-foreground">None yet.</p>}
+      <ol className="space-y-2">
+        {value.map((x, i) => (
+          <li key={i} className="space-y-3 rounded-lg border p-3" data-item={i}>
+            <div className="flex items-center gap-1">
+              <span className="flex-1 text-xs font-medium text-muted-foreground">{item.title ?? 'Item'} {i + 1}</span>
+              {!ctx.disabled && <>
+                <Button type="button" size="icon-sm" variant="ghost" className="size-6" disabled={i === 0} aria-label={`Move ${noun} ${i + 1} up`} onClick={() => move(i, -1)}><ArrowUp /></Button>
+                <Button type="button" size="icon-sm" variant="ghost" className="size-6" disabled={i === value.length - 1} aria-label={`Move ${noun} ${i + 1} down`} onClick={() => move(i, 1)}><ArrowDown /></Button>
+                <Button type="button" size="icon-sm" variant="ghost" className="size-6" aria-label={`Remove ${noun} ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))}><X /></Button>
+              </>}
+            </div>
+            {x && typeof x === 'object' && !Array.isArray(x) && !('expr' in x)
+              ? <SchemaFields schema={item} value={x as Record<string, unknown>} onChange={(v) => set(i, v)} ctx={{ ...ctx, pathPrefix: `${path}[${i}]`, idPrefix: ctx.idPrefix }} />
+              : <JsonValue id={`${id}-${i}`} value={x} onChange={(v) => set(i, v)} label={`${label} ${i + 1}`} disabled={ctx.disabled} />}
+          </li>
+        ))}
+      </ol>
+      {!ctx.disabled && value.length < max && <Button type="button" size="sm" variant="outline" onClick={() => onChange([...value, {}])} data-testid="object-list-add"><Plus />Add {noun}</Button>}
     </div>
   )
 }

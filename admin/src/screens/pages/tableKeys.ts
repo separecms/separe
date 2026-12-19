@@ -1,6 +1,6 @@
 // TES-803: the keyboard of a database table (TableView), as the document list's: arrows (and J / K, from the screen)
-// move the focus, Enter opens the document, Space peeks at it, X selects it. Space and X are the registry's shortcuts
-// (lib/shortcuts.ts): the peek host and the screen handle them, so this file leaves them alone (`none`), except on an
+// move the focus, Enter opens the document, X selects it (Content has no Peek). Space and X are the registry's shortcuts
+// (lib/shortcuts.ts): the screen handles them, so this file leaves them alone (`none`), except on an
 // editable checkbox cell, where Space ticks the box. Pure (no imports), so test/pages-database.test.ts runs it under Node.
 
 export type GridAction =

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Automations: triggers, steps and flow
@@ -25,6 +25,8 @@ The concepts, a first automation, agents and config as code are on [Automations]
 ## Triggers
 
 Every trigger takes `type`, an optional `dataset` (default: the project's default dataset), and an optional `filter`: [rules](#values-in-text-and-rules) or a GROQ condition on `$trigger`. In the Studio it is *Only start when…*.
+
+A `schedule` has no event to test: its `filter` can read only the time (`$trigger.at`, `$trigger.previousAt`). The Studio hides *Only start when…* for schedules. A filter that a schedule already has still applies, and the Studio shows it until it is removed. Validation warns about a rule on a field a schedule does not have (`unknown_trigger_field`).
 
 - **`content.changed`:** a matching document is created, updated, published, unpublished or deleted (`events`, default `["published"]`). `filter` may use `delta::changedAny(status)`, `before()` and `after()`. Use it to notify on publish, or react to status changes.
 - **`content.matches`:** a document **starts** matching `condition` (rules on its own fields, such as `{ "field": "stock", "op": "<", "value": 5 }`, or GROQ). It is edge-triggered: once, not on every save. With `onExit`, also when it stops. Use it for low stock, or "needs translation" flags.
@@ -252,7 +254,8 @@ Server plugins add step types named **`plugin:<plugin>/<step>`**.
 They work like built-in steps: a `with` schema, an output, side effects, needed permissions and a dry-run behaviour.
 
 - `list_automation_step_types` (`GET /v1/projects/:pid/automations/step-types`) lists them all, with `group` and `plugin: { name, title }`.
-- The Studio shows them in the step palette, under the plugin's title.
+- The Studio shows them in the step palette, under the plugin's title, with the step's `summary`.
+- Their dialog has a form built from the step's schema: labels, pickers and **More options** as the plugin describes them, and the best controls the schema allows where it does not ([Forms for plugin steps](../../reference/plugin-api/routes-and-tools.md#forms-for-plugin-steps)).
 
 What to know:
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-19
 ---
 
 # Visual editing
@@ -93,6 +93,8 @@ Outside the Studio, a click opens the field in a new Studio tab: the Presentatio
 ## The Presentation tool
 
 Open **Presentation** from the Studio's sidebar. Or open it from a document's **Preview** menu (**Presentation**, side by side), which starts on that document's page.
+
+Opened from a document, the toolbar starts with **Back to editor**, which returns to that document's editor. The document panel's **Open in the editor** does the same for the document open in the panel.
 
 Its parts:
 

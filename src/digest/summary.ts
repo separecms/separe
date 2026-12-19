@@ -6,12 +6,17 @@
 //     audience role.
 //   - Cost: one call per distinct copy. A run hashes each copy's sections; copies with the same hash share one summary,
 //     so a team with the same access costs one call. The run records its calls and their cost.
-//   - Governance, as the release summary's (src/ai/release-summary.ts): the AI module on, the project allowed to use the
-//     server's models, the built-in `digest` agent on (its own switch: assertAgentEnabled), the project's AI budget
-//     checked before each call against the call's estimate, every call in the AI log as feature `digest`.
+//   - Governance of a project digest, as the release summary's (src/ai/release-summary.ts): the AI module on, the
+//     project allowed to use the server's models, the built-in `digest` agent on (its own switch: assertAgentEnabled),
+//     the project's AI budget checked before each call against the call's estimate, every call in the AI log as feature
+//     `digest`.
+//   - An organization's or the server's digest (TES-819): organizations and the server have no AI settings, agents or
+//     budget of their own, so the summary follows the assistant outside projects (TES-781): the server's models
+//     (Server admin › AI), the AI module on at that level (an instance admin turns it off for an organization, an
+//     organization administrator for theirs), no budget; every call is in the AI log without a project (with the
+//     organization), as feature `digest`. It is off until an administrator of that level turns it on for the digest.
 //   - Over budget or on any error the copy goes out without a summary, with one plain line in its place.
 //   - Previews never call the model (the editor previews on every change): they show where the summary goes.
-//   - Organization digests have no summary: organizations have no AI settings of their own (./definition.ts refuses it).
 import { createHash } from 'node:crypto'
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
@@ -19,7 +24,7 @@ import { UNRESTRICTED } from '../auth/permissions.ts'
 import type { ApiToken } from '../store/types.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
-import { aiProvider, aiStatus, projectAiSettings, recordAiUsage } from '../ai/access.ts'
+import { aiProvider, aiStatus, projectAiSettings, recordAiUsage, serverAiProvider, serverAiRefusal } from '../ai/access.ts'
 import { assertAgentEnabled, builtinAgent } from '../ai/agents.ts'
 import { budgetState, budgetExceeded } from '../ai/budget.ts'
 import { estimateCost } from '../ai/estimate.ts'
@@ -28,6 +33,7 @@ import { digestSummaryPlatform } from '../ai/platform.ts'
 import { wrapData } from '../ai/assistant/prompt.ts'
 import { digestMarkdown, type DigestSectionView } from './blocks.ts'
 import type { StoredDigest } from './store.ts'
+import type { DigestOwner } from './definition.ts'
 
 /** What became of one copy's summary: the text, or the plain line that takes its place. */
 export interface SummaryResult {
@@ -50,7 +56,7 @@ const MAX_TEXT = 700
 export const NO_SUMMARY = {
   budget: (period: string) => `No summary this time: the project's AI budget for this ${period} is used up.`,
   agent: 'No summary this time: the Digest summaries agent is turned off in this project.',
-  unavailable: 'No summary this time: AI is not available in this project right now.',
+  unavailable: 'No summary this time: AI is not available here right now.',
   error: 'No summary this time: the AI model did not answer.',
 } as const
 /** The editor's preview, which never calls the model. */
@@ -74,15 +80,24 @@ export const sectionsHash = (views: DigestSectionView[]) => createHash('sha256')
 
 /** The caller of the summary's model calls: the digest itself (the AI log names it), with no permissions. */
 function digestAccess(d: Pick<StoredDigest, 'id' | 'projectId' | 'createdAt'> & { definition: { name: string } }): Access {
-  const token: ApiToken = { id: `digest_${d.id}`, projectId: d.projectId!, label: `Digest “${d.definition.name}”`, prefix: '', role: null, permissions: [], datasets: [], createdBy: null, createdAt: d.createdAt, lastUsedAt: null, credential: 'project' }
-  return { principal: { kind: 'token', token, via: 'digest' }, projectId: d.projectId!, perms: new Set(), datasets: [], types: UNRESTRICTED, author: token.id, agent: { kind: 'token', tokenId: token.id, label: token.label, via: 'digest' } }
+  const pid = d.projectId ?? ''
+  const token: ApiToken = { id: `digest_${d.id}`, projectId: pid, label: `Digest “${d.definition.name}”`, prefix: '', role: null, permissions: [], datasets: [], createdBy: null, createdAt: d.createdAt, lastUsedAt: null, credential: 'project' }
+  return { principal: { kind: 'token', token, via: 'digest' }, projectId: pid, perms: new Set(), datasets: [], types: UNRESTRICTED, author: token.id, agent: { kind: 'token', tokenId: token.id, label: token.label, via: 'digest' } }
 }
 
 /**
- * Can a project's digests have a summary now? For the editor: the AI module and the project's models, the budget, and
- * the Digest summaries agent's switch. Never throws.
+ * Can a place's digests have a summary now? For the editor: a project's AI module, models, budget and the Digest
+ * summaries agent's switch; an organization's or the server's AI module and the server's models. Never throws.
  */
-export function summaryStatus(app: App, projectId: string) {
+export function summaryStatus(app: App, o: Pick<DigestOwner, 'level' | 'projectId' | 'organizationId'>) {
+  if (o.level !== 'project' || !o.projectId) {
+    const err = serverAiRefusal(app, o.level === 'organization' ? o.organizationId : null)
+    const hint = err?.code === 'module_disabled'
+      ? (o.level === 'organization' ? 'The AI module is off for this organization: an instance admin or an administrator of the organization turns it on in its Modules & plugins' : 'An instance admin turns the AI module on in Server admin › Modules & plugins')
+      : err?.hint ?? null
+    return { available: !err, reason: err?.code ?? null, message: err?.message ?? null, hint, agentEnabled: true }
+  }
+  const projectId = o.projectId
   const st = aiStatus(app, digestAccess({ id: 'status', projectId, createdAt: new Date().toISOString(), definition: { name: 'status' } }), 'digest')
   let agentEnabled = false
   try { agentEnabled = builtinAgent(app, projectId, 'digest').enabled } catch { agentEnabled = false }
@@ -99,7 +114,7 @@ export class SummaryRun {
   constructor(app: App, d: StoredDigest) { this.app = app; this.d = d }
 
   /** Is a summary asked for this digest? */
-  get wanted(): boolean { return this.d.level === 'project' && !!this.d.projectId && this.d.definition.aiSummary?.enabled === true }
+  get wanted(): boolean { return this.d.definition.aiSummary?.enabled === true }
 
   /** The summary of a copy with these sections (null: none asked, or nothing to summarize). */
   async for(views: DigestSectionView[]): Promise<SummaryResult | null> {
@@ -112,30 +127,34 @@ export class SummaryRun {
 
   async #write(views: DigestSectionView[]): Promise<SummaryResult> {
     const { app, d } = this
-    const pid = d.projectId!
-    const project = app.admin.project(pid)
-    if (!project) return off(NO_SUMMARY.unavailable)
+    const project = d.level === 'project' && d.projectId ? app.admin.project(d.projectId) ?? null : null
+    if (d.level === 'project' && !project) return off(NO_SUMMARY.unavailable)
     const access = digestAccess(d)
     let dataset: string | null = null
-    try { dataset = app.dataset(project, d.definition.dataset ?? undefined).name } catch { dataset = null }
+    if (project) { try { dataset = app.dataset(project, d.definition.dataset ?? undefined).name } catch { dataset = null } }
     try {
-      // The gates first: the AI module, the project's permission to use the models, the budget, the agent's switch.
-      const provider = aiProvider(app, access, 'digest', { dataset, details: { digestId: d.id, digest: d.definition.name, sections: views.length } })
-      const agent = assertAgentEnabled(app, pid, 'digest')
-      const locale = project.settings.i18n.defaultLanguage
+      // The gates first: the AI module, the project's permission to use the models, the budget, the agent's switch
+      // (above projects: the AI module of that level and the server's models; serverAiProvider).
+      const logged = { dataset, details: { digestId: d.id, digest: d.definition.name, sections: views.length } }
+      const provider = project ? aiProvider(app, access, 'digest', logged) : serverAiProvider(app, d.level === 'organization' ? d.organizationId : null, access, 'digest', logged)
+      const agent = project ? assertAgentEnabled(app, project.id, 'digest') : null
+      const locale = project?.settings.i18n.defaultLanguage ?? 'en'
+      const place = project ? `the Separe CMS project "${project.name}"` : d.level === 'organization' ? `the organization "${app.identity.orgs.get(d.organizationId!)?.name ?? 'an organization'}" on a Separe CMS server` : 'a Separe CMS server (its health, backups, storage and updates)'
       const { system, logDetails } = singleShot(compile({ app, project, surface: 'action', dataset, agent,
-        platform: { text: digestSummaryPlatform({ projectName: project.name, digestName: d.definition.name, locale }) }, task: { locale } }))
+        platform: { text: digestSummaryPlatform({ place, digestName: d.definition.name, locale }) }, task: { locale } }))
       const facts = digestMarkdown({ heading: d.definition.name, sections: views }).slice(0, MAX_FACTS)
       const input = `Write the opening summary of this copy of the digest from its sections below.\n${wrapData(`digest:${d.id}`, facts)}`
-      // The budget against this call's estimate: a call that would go over it is not made.
-      const s = projectAiSettings(app, pid)
-      const st = budgetState(app, pid, s.budget)
-      const est = estimateCost(app, pid, { inputChars: system.length + input.length, outputTokens: EXPECTED_TOKENS, maxOutputTokens: MAX_TOKENS, basis: 'digest summary: the copy\'s sections, about 80 words back' })
-      const need = est.maxUsd ?? est.usd
-      if (st.limitUsd !== null && st.remainingUsd !== null && need !== null && need > st.remainingUsd) {
-        const err = budgetExceeded(pid, st)
-        recordAiUsage(app, { projectId: pid, access, feature: 'digest', dataset, status: 'budget', errorCode: err.code, errorMessage: `The digest summary is estimated at ${need.toFixed(4)} USD; ${st.remainingUsd.toFixed(4)} USD is left`, modelRequested: est.model, details: { digestId: d.id, estimatedCostUsd: need } })
-        return off(NO_SUMMARY.budget(st.period))
+      // A project's budget against this call's estimate: a call that would go over it is not made.
+      if (project) {
+        const pid = project.id
+        const st = budgetState(app, pid, projectAiSettings(app, pid).budget)
+        const est = estimateCost(app, pid, { inputChars: system.length + input.length, outputTokens: EXPECTED_TOKENS, maxOutputTokens: MAX_TOKENS, basis: 'digest summary: the copy\'s sections, about 80 words back' })
+        const need = est.maxUsd ?? est.usd
+        if (st.limitUsd !== null && st.remainingUsd !== null && need !== null && need > st.remainingUsd) {
+          const err = budgetExceeded(pid, st)
+          recordAiUsage(app, { projectId: pid, access, feature: 'digest', dataset, status: 'budget', errorCode: err.code, errorMessage: `The digest summary is estimated at ${need.toFixed(4)} USD; ${st.remainingUsd.toFixed(4)} USD is left`, modelRequested: est.model, details: { digestId: d.id, estimatedCostUsd: need } })
+          return off(NO_SUMMARY.budget(st.period))
+        }
       }
       const r = await provider.complete({
         system, logDetails, maxTokens: MAX_TOKENS, input,

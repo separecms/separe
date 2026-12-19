@@ -69,8 +69,18 @@ export function entryTitle(entry: string): string {
   // Changelogs of releases up to 0.96 led some entries with "**Breaking:**" and ended them with "(migration)": read past both.
   const text = entry.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim().replace(/^\*\*Breaking:?\*\*:?\s*/i, '').replace(/\s*\(migration\)(?=\.?$)/i, '')
   const bold = /^\*\*(.+?)\*\*:?\s*/.exec(text)
-  const line = (bold ? bold[1] : /^(.+?[.!?])(\s|$)/.exec(text)?.[1] ?? text).replace(/[.:]\s*$/, '').trim()
-  return line.length > 160 ? `${line.slice(0, 157).trimEnd()}…` : line
+  // The first sentence ends outside `code` spans (`{ name, visibility? }` is not a sentence end).
+  const line = plainEmphasis((bold ? bold[1] : /^((?:`[^`]*`|[^`])+?[.!?])(\s|$)/.exec(text)?.[1] ?? text).replace(/[.:]\s*$/, '').trim())
+  const cut = line.length > 160 ? line.slice(0, 157).trimEnd() : line
+  // A `code` span cut in half would show its opening backtick: drop it.
+  const even = (cut.match(/`/g)?.length ?? 0) % 2 ? cut.replace(/`(?=[^`]*$)/, '') : cut
+  return cut === line ? even : `${even}…`
+}
+
+/** TES-775: the highlights are plain text (the Studio and the CLI show `code` spans only): bold and italics lose their marks. */
+function plainEmphasis(text: string): string {
+  return text.split(/(`[^`]*`)/).map((part) => part.startsWith('`') && part.endsWith('`') && part.length > 1 ? part
+    : part.replace(/\*\*|__/g, '').replace(/(^|[^\w*])[*_](?=\S)([^*_]*?\S)[*_](?!\w)/g, '$1$2')).join('')
 }
 
 /** The highlights and counts of one or more versions' sections. */

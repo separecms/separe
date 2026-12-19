@@ -21,6 +21,7 @@ export function slugify(text, maxLength = 96) {
 const slugifyStep = defineStep({
   name: 'slugify',
   title: 'Slugify text',
+  summary: 'Turn a text, such as a title, into a URL slug.', // for people: the step palette and the step dialog
   description: 'Turns a text (usually a title) into a URL slug: lowercase ASCII letters and digits separated by hyphens, accents removed. Returns { slug }. Use it before content.patch to fill a slug field, e.g. with.text = { "expr": "$trigger.document.title" }.',
   group: 'logic',
   sideEffect: 'none',
@@ -28,12 +29,14 @@ const slugifyStep = defineStep({
   withSchema: {
     type: 'object', additionalProperties: false, required: ['text'],
     properties: {
-      text: { type: 'string', maxLength: 2000, description: 'The text to slugify.' },
-      maxLength: { type: 'integer', minimum: 1, maximum: 200, description: 'Longest slug (default from the plugin option maxLength, 96).' },
+      // Form hints for the Studio (docs/reference/plugin-api/routes-and-tools.md#forms-for-plugin-steps): a label, and
+      // "More options" for a field most automations leave alone.
+      text: { type: 'string', maxLength: 2000, title: 'Text', description: 'The text to slugify.' },
+      maxLength: { type: 'integer', minimum: 1, maximum: 200, title: 'Longest slug', description: 'Default from the plugin option maxLength, 96.', 'x-advanced': true },
     },
     examples: [{ text: { expr: '$trigger.document.title' } }],
   },
-  outputSchema: { type: 'object', properties: { slug: { type: 'string', description: 'The slug ("" when the text has no letters or digits).' } }, required: ['slug'] },
+  outputSchema: { type: 'object', properties: { slug: { type: 'string', title: 'Slug', description: 'The slug ("" when the text has no letters or digits).' } }, required: ['slug'] },
   run(ctx, input) {
     return { slug: slugify(input.text, input.maxLength ?? Number(ctx.options.maxLength ?? 96)) }
   },
@@ -42,6 +45,7 @@ const slugifyStep = defineStep({
 const chatPostStep = defineStep({
   name: 'chat-post',
   title: 'Post to a chat webhook',
+  summary: 'Post a message to Slack, Mattermost, Rocket.Chat or another Slack-compatible chat.',
   description: 'Posts a message to a Slack-compatible incoming webhook ({ text } JSON). Put the webhook URL in an automation secret and pass it as url: { "secret": "SLACK_WEBHOOK_URL" }. Returns { status, ok }. Dry runs skip it and return { ok: true, mocked: true }.',
   group: 'outbound',
   sideEffect: 'external',
@@ -50,13 +54,13 @@ const chatPostStep = defineStep({
   withSchema: {
     type: 'object', additionalProperties: false, required: ['url', 'text'],
     properties: {
-      url: { type: 'string', format: 'uri', description: 'The incoming webhook URL. Accepts a secret: { "secret": "NAME" }.', 'x-secret': true },
-      text: { type: 'string', minLength: 1, maxLength: 4000, description: 'Message text (Slack mrkdwn).' },
-      username: { type: 'string', maxLength: 80, description: 'Display name (default from the plugin option username).' },
+      url: { type: 'string', format: 'uri', title: 'Webhook URL', description: 'The incoming webhook URL. Accepts a secret: { "secret": "NAME" }.', 'x-secret': true },
+      text: { type: 'string', minLength: 1, maxLength: 4000, title: 'Message', description: 'Message text (Slack mrkdwn).', 'x-ui': 'textarea' },
+      username: { type: 'string', maxLength: 80, title: 'Sender name', description: 'Default from the plugin option username.', 'x-advanced': true },
     },
     examples: [{ url: { secret: 'SLACK_WEBHOOK_URL' }, text: { expr: '"Published: " + $trigger.document.title' } }],
   },
-  outputSchema: { type: 'object', properties: { ok: { type: 'boolean' }, status: { type: 'integer' } }, required: ['ok', 'status'] },
+  outputSchema: { type: 'object', properties: { ok: { type: 'boolean', title: 'Posted' }, status: { type: 'integer', title: 'HTTP status' } }, required: ['ok', 'status'] },
   async run(ctx, input) {
     const url = ctx.secret(input.url) // "[secret:NAME]" placeholder → the URL (only x-secret fields can be read)
     const username = input.username ?? ctx.options.username

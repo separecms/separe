@@ -24,6 +24,8 @@ import { fieldGroups, inGroup, isPrivateField } from './groups.ts' // TES-858, T
 export { fieldGroups, inGroup, isPrivateField }
 
 export { camelName, titleFromName }
+import { dropFromLayout, layoutProblems, renameInLayout } from './type-editor-layout.ts'
+export * from './type-editor-layout.ts' // the editor layout: the mode, the article canvas, the panels
 
 export type Json = Record<string, unknown>
 
@@ -430,7 +432,13 @@ export function replaceField(d: Draft, key: string, json: Json): Draft {
 }
 
 export function removeField(d: Draft, key: string): Draft {
-  return change(d, (next) => { const f = findField(next, key); if (f) f.list.splice(f.index, 1) })
+  return change(d, (next) => {
+    const f = findField(next, key)
+    if (!f) return
+    f.list.splice(f.index, 1)
+    // A top-level field leaves the editor's panels with it.
+    if (f.list === next.def.fields && isObj((next.def as Json).editor)) dropFromLayout((next.def as Json).editor as Json, String(f.node.name ?? ''))
+  })
 }
 
 /** Move a field inside its list. */
@@ -824,6 +832,7 @@ function optionIssues(d: Draft, ctx: BuilderContext, included: { name: string; f
   const traits = typeTraits(t)
   if (traits.tree) for (const n of ['parent', 'order']) if (own.has(n)) say('tree', `Pages that nest keep their place in a built-in field named "${n}"; rename your field`)
   if (traits.pages) for (const n of ['icon', 'cover'] as const) if (isObj(t.editor) && t.editor[n] === true && own.has(n)) say('editor', `The page ${n} is a built-in field named "${n}"; rename your field or turn the option off`)
+  for (const m of layoutProblems(t)) say('editor', `Editor layout: ${m}`)
   if (t.translationSync === true && t.i18n !== 'document') say('i18n', 'Keeping copied fields in sync needs one document per language')
   const seen = new Map<string, string>()
   for (const e of includesOf(t)) {
@@ -924,6 +933,7 @@ export function applyRename(d: Draft, from: string, to: string): Draft {
       if (t.editor.title === old) t.editor.title = to
       if (t.editor.body === old) t.editor.body = to
       if (Array.isArray(t.editor.properties)) t.editor.properties = t.editor.properties.map((x) => (x === old ? to : x))
+      renameInLayout(t.editor, old, to)
     }
   })
 }

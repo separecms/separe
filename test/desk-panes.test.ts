@@ -105,3 +105,20 @@ test('0.54: a focused column (a Notion-style pages home) collapses every older p
   // Without focus the same desk keeps it open.
   assert.deepEqual([...planPanes({ width: 2352, panes: two, doc: false }).collapsed], [])
 })
+
+test('TES-793: folded structure panes share one strip at the left edge, and none while one of them is open', () => {
+  const fold = new Set(['root', 'collections'])
+  const wide = [{ key: 'root', width: 264 }, { key: 'collections', width: 264 }, { key: 'posts', width: 400 }]
+  // A wide list: both structure panes fold; the strip shows the nearest one and takes its width.
+  const folded = planPanes({ width: 1200, panes: wide, doc: false, fold })
+  assert.deepEqual(folded.folded, ['root', 'collections'])
+  assert.equal(folded.foldStrip, 'collections')
+  assert.equal(folded.flex, 1200 - 400 - PANE_STRIP)
+  // The strip opens Content collections: no strip now (its Collapse folds it back), so a second click cannot swap it for Content.
+  const shown = planPanes({ width: 1200, panes: wide, doc: false, fold, expanded: 'collections' })
+  assert.deepEqual(shown.folded, ['root'])
+  assert.equal(shown.foldStrip, null)
+  assert.equal(shown.flex, 1200 - 400 - 264)
+  // Nothing folded: no strip.
+  assert.equal(planPanes({ width: 1200, panes: wide, doc: false }).foldStrip, null)
+})

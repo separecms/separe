@@ -6,6 +6,9 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+### Changed
+- **Forms in words.** Both steps describe their fields for the Studio's step dialog (labels, a text area for the message, the slug length and the sender name under *More options*) and have a one-line `summary` for the step palette; their results read *Slug*, *Posted* and *HTTP status* on a run's page.
+
 ## [1.3.0] - 2026-11-17
 
 ### Added

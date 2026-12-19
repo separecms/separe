@@ -1425,7 +1425,17 @@ resolve_target() {
     return 0
   fi
   if [[ -n "$VERSION" ]]; then TARGET_VERSION="$VERSION"; return 0; fi
-  if [[ $DRY_RUN == 1 ]]; then TARGET_VERSION="latest"; return 0; fi
+  if [[ $DRY_RUN == 1 ]]; then
+    TARGET_VERSION="latest"
+    # TES-775: an upgrade's dry run looks the latest release up (read-only), so at the version that runs already its plan
+    # skips the backup and the image tag as the real run does. Unreachable, it stays "the latest release" (and hedges).
+    if [[ $EXISTING == 1 ]]; then
+      local probe code target
+      probe="$(http_probe "$RELEASE_REPO/releases/latest")"; code="${probe%% *}"; target="${probe#* }"
+      if [[ "$code" == 30[12378] && "$target" =~ /releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then TARGET_VERSION="${BASH_REMATCH[1]}"; fi
+    fi
+    return 0
+  fi
   TARGET_VERSION="$LATEST_TAG" # looked up by check_public_source
   [[ "$TARGET_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Could not find the latest release at $RELEASE_REPO/releases." "Check the network, or pin one with --version vX.Y.Z."
 }
@@ -1692,6 +1702,7 @@ backup_existing() {
   local stamp file; stamp="$(date +%Y%m%d-%H%M%S)"
   file="$BACKUP_DIR/separe-data-${FROM_VERSION:-unknown}-$stamp.tar.gz"
   if [[ $DRY_RUN == 1 ]]; then
+    [[ "$TARGET_VERSION" == "latest" ]] && info "The latest release could not be looked up: if it is v$FROM_VERSION, which runs already, the real run skips this backup"
     would "make a server backup archive of the databases while separe runs (separe-server backup server create --upgrade)"
     would "if the running version cannot make that archive: stop separe and archive the data volume to $file"
     [[ ",$PROFILES," == *",storage,"* || ",$PROFILES," == *",postgres,"* ]] && would "dump Postgres to $BACKUP_DIR/separe-postgres-${FROM_VERSION:-unknown}-$stamp.sql.gz"
@@ -2186,7 +2197,7 @@ build_image() {
   step "Building the image"
   local upgrading=$UPGRADING
   if [[ $DRY_RUN == 1 ]]; then
-    [[ $upgrading == 1 ]] && would "tag the running image $PREVIOUS_IMAGE (for a rollback)"
+    if [[ $upgrading == 1 ]]; then would "tag the running image $PREVIOUS_IMAGE (for a rollback)$([[ "$TARGET_VERSION" == "latest" ]] && printf ', unless the latest release is the version that runs')"; fi
     would "run docker compose build --pull separe (the running version keeps serving meanwhile; stopped after ${BUILD_TIMEOUT_MINUTES} minutes)"
     step_done; return 0
   fi

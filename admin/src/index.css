@@ -412,6 +412,9 @@ html[data-connection] [data-slot="skeleton"] {
 .pt-article a { text-underline-offset: 3px; }
 .pt-title { font-size: 2.25rem; line-height: 1.15; font-weight: 750; letter-spacing: -0.025em; text-wrap: balance; }
 @media (min-width: 40rem) { .pt-title { font-size: 2.75rem; } }
+/* The article canvas's lead (standfirst): one quieter paragraph between the title and the text. */
+.pt-lead { font-size: 1.1875rem; line-height: 1.55; color: var(--muted-foreground); text-wrap: pretty; }
+@media (min-width: 40rem) { .pt-lead { font-size: 1.3125rem; } }
 
 /* TES-493: "See as another user". The bar (components/app/SeeAs.tsx) sits above every screen and sets --see-as-h to
    its height; full-height layouts make room for it. --app-h is the height the screens have. */

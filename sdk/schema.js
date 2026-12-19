@@ -75,7 +75,8 @@ export function defineType(type) {
   if (fi !== undefined && fi !== false && type.type !== 'document') fail(`defineType(${type.name}): "featuredImage" needs a document type`)
   // 0.54 (TES-443): Notion-style pages (the server checks the field names and the rest).
   if (type.editor !== undefined && (type.type !== 'document' || !isObj(type.editor))) fail(`defineType(${type.name}): "editor" needs a document type and an object, e.g. editor: { mode: 'document', icon: true, cover: true }`)
-  if (isObj(type.editor) && type.editor.mode !== undefined && type.editor.mode !== 'document' && type.editor.mode !== 'form') fail(`defineType(${type.name}): editor.mode must be 'document' or 'form'`)
+  if (isObj(type.editor) && type.editor.mode !== undefined && !['form', 'article', 'document'].includes(type.editor.mode)) fail(`defineType(${type.name}): editor.mode must be 'form', 'article' or 'document'`)
+  if (isObj(type.editor) && type.editor.panels !== undefined && !Array.isArray(type.editor.panels)) fail(`defineType(${type.name}): editor.panels must be a list of panels, e.g. [{ name: 'organize', fields: ['tags'] }]`)
   return { ...type, fields: type.fields ?? [] }
 }
 
@@ -108,6 +109,7 @@ function checkStep(step, where) {
   if (typeof n !== 'string' || !STEP_NAME.test(n)) fail(`${where}: step name ${JSON.stringify(n)} must match ${STEP_NAME}`)
   if (typeof step.title !== 'string' || !step.title) fail(`${where}: step ${n} needs a title`)
   if (typeof step.description !== 'string' || step.description.length < 10) fail(`${where}: step ${n} needs a description (agents read it)`)
+  if (step.summary !== undefined && (typeof step.summary !== 'string' || !step.summary.trim() || step.summary.length > 200)) fail(`${where}: step ${n}: summary must be one sentence for people, at most 200 characters`)
   if (!['none', 'content', 'external'].includes(step.sideEffect)) fail(`${where}: step ${n}: sideEffect must be "none", "content" or "external"`)
   if (!['run', 'simulate', 'skip'].includes(step.dryRun)) fail(`${where}: step ${n}: dryRun must be "run", "simulate" or "skip"`)
   if (step.sideEffect !== 'none' && step.dryRun === 'run') fail(`${where}: step ${n}: a step with side effects cannot use dryRun "run"`)

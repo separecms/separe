@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { FilePlus2, Loader2, TriangleAlert } from 'lucide-react'
+import { FilePlus2, Globe, Loader2, TriangleAlert } from 'lucide-react'
 import { useProject, type ProjectCtxValue } from '@/lib/project'
 import type { DocRow } from '@/lib/queries'
 import type { TypeDef } from '@/lib/types'
@@ -33,9 +33,17 @@ export function DocRowBadges({ row, typeDef }: { row: DocRow; typeDef: TypeDef }
   const showSites = isSiteScoped(typeDef) && !p.site && p.sites.length > 1 && row.sites
   return (
     <>
-      {showSites && row.sites!.length < p.sites.length && (
-        <span className="hidden max-w-24 truncate text-[10px] text-muted-foreground xl:inline" title={`Sites: ${row.sites!.join(', ')}`}>{row.sites!.join(', ') || 'no site'}</span>
-      )}
+      {showSites && row.sites!.length < p.sites.length && (() => {
+        // Only on some of the project's sites: their names (the ids are for code), so "Separe Journal", not "blog".
+        const names = row.sites!.map((id) => p.sites.find((x) => x.id === id)?.name ?? id)
+        const label = names.length ? names.join(', ') : 'No site'
+        return (
+          <span className="hidden max-w-28 items-center gap-1 truncate text-[10px] text-muted-foreground xl:inline-flex" data-testid="row-sites"
+            title={names.length ? `Only on ${label} (not on every site)` : 'On no site: no website shows it'}>
+            <Globe className="size-3 shrink-0" aria-hidden /><span className="truncate">{label}</span>
+          </span>
+        )
+      })()}
       {lang && <LangBadge lang={lang} title={row.translationOf ? `Translation of ${row.translationOf}` : 'Source language'} className={row.translationOf ? '' : 'border-foreground/30 text-foreground'} />}
       <ReleaseRowBadge id={row.id} />{/* TES-010: in an open release or scheduled */}
     </>

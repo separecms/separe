@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-19
 ---
 
 # Plugins
@@ -214,12 +214,12 @@ The deploy only compares: it never installs a plugin. With `--dry-run --exit-cod
 
 ## Built-in plugins
 
-Some first-party plugins ship with Separe and load **without a config entry**. SEO and GEO are enabled by default in every project, the way Sanity ships Structure and Vision inside the `sanity` package. They use only the public plugin API, so they are also the reference for writing one.
+Some first-party plugins ship with Separe and load **without a config entry**. SEO and GEO are enabled by default in every project, the way Sanity ships Structure and Vision inside the `sanity` package. They use only the public plugin API, so they are also the reference for writing one. Each first-party plugin has a page on [separe.dev/plugins](https://separe.dev/plugins/) with screenshots and its changelog.
 
-- **`seo`** ([SEO](../guides/seo.md)): meta fields, Yoast-style content analysis, search and social previews, SEO › Sitemap settings, robots.txt, JSON-LD presets, SEO audits for agents, and a Next.js helper.
-- **`geo`** ([AI visibility (GEO)](../guides/geo.md)): the website's `llms.txt` and Markdown pages, AI crawler robots rules (training vs search), FAQ, how-to and author JSON-LD, citation-readiness checks, and AI crawler hits.
-- **`og`** ([Share images](../guides/share-images.md)): generated share images (`og:image` cards) from templates, configured in code with the schema and in the Studio. **Off** in every project until a project admin turns it on (manifest `defaultEnabled: false`).
-- **`menus`** ([Menus](../guides/menus.md)): navigation menus as documents with nested items, named locations per site, a tree editor, notices for items whose page is gone, and a Next.js helper. **Off** in every project until a project admin turns it on.
+- **`seo`** ([SEO](../guides/seo.md)): meta fields, Yoast-style content analysis, search and social previews, SEO › Sitemap settings, robots.txt, JSON-LD presets, SEO audits for agents, and a Next.js helper. [On separe.dev](https://separe.dev/plugins/seo/).
+- **`geo`** ([AI visibility (GEO)](../guides/geo.md)): the website's `llms.txt` and Markdown pages, AI crawler robots rules (training vs search), FAQ, how-to and author JSON-LD, citation-readiness checks, and AI crawler hits. [On separe.dev](https://separe.dev/plugins/geo/).
+- **`og`** ([Share images](../guides/share-images.md)): generated share images (`og:image` cards) from templates, configured in code with the schema and in the Studio. **Off** in every project until a project admin turns it on (manifest `defaultEnabled: false`). [On separe.dev](https://separe.dev/plugins/og/).
+- **`menus`** ([Menus](../guides/menus.md)): navigation menus as documents with nested items, named locations per site, a tree editor, notices for items whose page is gone, and a Next.js helper. **Off** in every project until a project admin turns it on. [On separe.dev](https://separe.dev/plugins/menus/).
 
 How to control them:
 
@@ -240,8 +240,8 @@ The registry is `src/plugins/builtin.ts` (`BUILTIN_PLUGINS`). The code lives in 
 
 These ship in `plugins/` but are not built in. An instance admin [installs them from Server admin › Modules & plugins](#install-a-bundled-plugin-from-server-admin), or the server config lists them.
 
-- **`ai-assets`** ([AI Assets](ai-assets.md)): generate images into the media library, alt text in every locale, focal points, MCP tools, daily limits and costs.
-- **`seo-insights`** ([SEO insights](../guides/seo-insights.md)): Google Search Console data per page and site, opportunities with next steps, internal link suggestions, a Search insights page and MCP tools.
+- **`ai-assets`** ([AI Assets](ai-assets.md)): generate images into the media library, alt text in every locale, focal points, MCP tools, daily limits and costs. [On separe.dev](https://separe.dev/plugins/ai-assets/).
+- **`seo-insights`** ([SEO insights](../guides/seo-insights.md)): Google Search Console data per page and site, opportunities with next steps, internal link suggestions, a Search insights page and MCP tools. [On separe.dev](https://separe.dev/plugins/seo-insights/).
 
 They are also references for writing a plugin:
 

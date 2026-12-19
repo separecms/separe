@@ -196,6 +196,15 @@ export async function openDoc(page: Page, type: string, id: string) {
   await expect(page.getByTestId('editor-footer')).toBeVisible()
 }
 
+/**
+ * Opens the editor's All fields tab: the plain form with every field. Types in the article layout (the demo's blog posts)
+ * open on a writing canvas with the other fields in a sidebar; specs about the form itself use this tab.
+ */
+export async function allFields(page: Page) {
+  await page.getByRole('tab', { name: /^All fields/ }).click()
+  await expect(page.getByTestId('article-canvas')).toHaveCount(0)
+}
+
 /** Runs a GROQ-lite query as the admin (perspective `raw` sees drafts). */
 export async function groq(api: APIRequestContext, query: string, perspective: 'published' | 'raw' | 'drafts' = 'published', params: Record<string, unknown> = {}) {
   const qs = new URLSearchParams({ query, perspective })

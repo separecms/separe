@@ -50,7 +50,7 @@ export const SHORTCUTS = defs({
   'list.prev': { keys: ['k'], label: 'Previous item', area: 'Lists', where: 'lists, database table, Submissions, an analytics request, Tasks › AI proposals' },
   'list.select': { keys: ['x'], label: 'Select or unselect the item', area: 'Lists', where: 'document list, database table, lists with a selection, Submissions' },
   'list.filter': { keys: ['f'], label: 'Open the filter', area: 'Lists', where: 'document list, the other lists, Submissions' },
-  'list.peek': { keys: ['space'], label: 'Peek at the focused document; again to close it', area: 'Lists', where: 'document list, database table, Tasks, a release, Calendar' },
+  'list.peek': { keys: ['space'], label: 'Peek at the focused document; again to close it', area: 'Lists', where: 'Tasks, a release, Calendar' },
   'peek.close': { keys: ['escape'], label: 'Close the peek', area: 'Lists', where: 'an open peek' },
   'list.back': { keys: ['u', 'escape'], label: 'Back to the list', area: 'Lists', where: 'an analytics request' },
   'list.rows': { keys: ['arrowup', 'arrowdown', 'home', 'end'], label: 'Move between rows', area: 'Lists', where: 'a focused list or table', custom: true },

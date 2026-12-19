@@ -37,7 +37,8 @@ const INTENT_MS = 120
 
 /** Elements Space peeks from: the row itself, its link, or a control that stands for the row (`data-peek-key`). */
 function keyTarget(el: Element | null): PeekTarget | null {
-  if (!el || !el.closest('[data-peek-id]')) return null
+  // Content's lists and tables name their rows (for the preload) but have no Peek: the editor opens beside them.
+  if (!el || !el.closest('[data-peek-id]') || el.closest('[data-peek-off]')) return null
   return el.matches('[data-peek-id], a[href], [data-peek-key], [data-desk-item]') ? peekTargetOf(el) : null
 }
 
@@ -107,8 +108,12 @@ export function PeekHost() {
   useEffect(() => {
     if (!t) return
     const on = (e: FocusEvent) => {
+      // Only while a card is open: closing moves the focus back to the row before this listener is removed (the
+      // effect cleans up after the next render), and that focus must not open the card again.
+      const cur = peekStore.get()
+      if (!cur) return
       const f = keyTarget(e.target as Element)
-      if (f && f.id !== peekStore.get()?.id && p.canReadType(f.type)) openPeek(f)
+      if (f && f.id !== cur.id && p.canReadType(f.type)) openPeek(f)
     }
     document.addEventListener('focusin', on)
     return () => document.removeEventListener('focusin', on)

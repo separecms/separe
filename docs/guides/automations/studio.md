@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Automations in the Studio
@@ -33,7 +33,7 @@ Its **Runs** tab is the project-wide run history. **Secrets** holds the encrypte
 1. Click **New automation**.
 2. Type a **Name**. The id follows the name; **Change the id** sets another one. The id cannot change later.
 3. Under **What starts it**, pick a card: content (a document changes, starts to match rules, a release, a file), forms, time (a date in a document, a schedule) or other (the content model, a Run button, another app, an AI agent). Click **Create**.
-4. The builder opens on its **Steps** tab: the canvas. Click the trigger: its dialog shows the details, for example the document types and what happens to them, or the form. **Only start when…** takes rules, for example *Status is Published*.
+4. The builder opens on its **Steps** tab: the canvas. Click the trigger: its dialog shows the details, for example the document types and what happens to them, or the form. **Only start when…** takes rules, for example *Status is Published*. A schedule has no event to test, so its dialog leaves it out.
 5. Click **Add step**. The palette groups the steps by what they do: **Tell people**, **Work with content**, **Decide and wait**, **AI**, **Connect other apps** and **Advanced**. Type to search, for example *email* or *wait*.
 6. The new step opens in its dialog. Fill in its form, then click **Done**. [The step dialog](#the-step-dialog) explains the fields.
 7. Branch with **If / else**, **Choose a path by value**, **For each item** or **Run side by side**.
@@ -114,7 +114,11 @@ Switch the automation **On** in the header. Unsaved edits are saved first.
 
 The **Runs** tab, per automation and project-wide on the Automations page, lists runs with their status, what started them (*Blog post published*) and duration. Filter them by status or document.
 
-- Open one for its page (`/automations/<id>/runs/<run>`, titled by its start, such as *Run of Dec 14, 10:25 PM*): the status, version, start, end and duration, the run's id, the trigger and its input, what a waiting run waits for, and the steps with each step's input, output, error, attempts and timing. Open runs refresh every 1.5 seconds. Its back link returns to the list with its filters and page, which are in the list's address (`runs.status`, `runs.doc`, `runs.page`).
+- Open one for its page (`/automations/<id>/runs/<run>`, titled by its start, such as *Run of Dec 14, 10:25 PM*). Open runs refresh every 1.5 seconds. Its back link returns to the list with its filters and page, which are in the list's address (`runs.status`, `runs.doc`, `runs.page`). The page has three parts:
+  - **The header:** the status, *Dry run* for a test, the actions, and the run in one sentence: what started it, the document, when, how long and how many steps. A failed run's error sits under it and names the failed step; the name takes you to the step.
+  - **Steps:** the main column, a timeline. Each step shows its status, its time and a bar for when it ran within the run. A step opens in place to its input, output, error, attempts and timing. A failed step is red, open, and shows its error in its row.
+  - **Beside the steps:** the trigger and the details. The trigger shows the document once, **What changed** (each field before and after, for a content change), the input of a manual run and the rest of the trigger's data. The details are the version, the start, end and duration, and the run's id with a copy button.
+- Inputs, outputs and the trigger's data read as a list: each value under its label, documents as links with their titles, dates and links in words, secrets by their names, long text shortened (**Show all**) and nested values indented. **JSON** shows the raw value as a tree for developers, and the choice is remembered. The trigger's list leaves out what the page shows above it (the document, what changed, the input); its JSON has everything. On the run's page, the copy button copies the JSON.
 - A retry is a new run, and its page opens.
 - **Retry the run** from the start, from the failed step, or from any step after you fix the definition. The step where the run failed also has **Retry from here**, which asks first. A **Stop** or **Fail** step ends a run on purpose, so it has none: running it again would end the run again.
 - A step that was retried shows it: *Retry 3 of 4 at 10:42* while the next attempt waits, then *2 failed attempts*, with each attempt's error under **Attempts**.
@@ -150,7 +154,7 @@ The **Runs** tab, per automation and project-wide on the Automations page, lists
   - **Timeout** (default 7 days, at most 90), **On timeout** (reject, approve or fail), and **Allow agents** (an agent credential with `automations:run` may decide).
   - Branch on the decision with an **If / else** after it: the rule *Decision is approved*.
 - **For each item** has **Items at the same time** (1 to 10; 1 runs them one after another). Results keep the item order.
-- **Plugin steps** appear in the palette under their plugin's title, after the built-in groups. A plugin step whose plugin is turned off in the project shows "This step type is not registered" in its dialog. Turn the plugin on under **Settings › Modules & plugins**.
+- **Plugin steps** appear in the palette under their plugin's title, after the built-in groups. Their dialog has a form like the built-in steps: labels, pickers for documents, types, languages and dates, lists of small forms, and **More options**, from what the plugin describes and what its schema allows. A plugin step whose plugin is turned off in the project shows "This step type is not registered" in its dialog. Turn the plugin on under **Settings › Modules & plugins**.
 
 ### Tasks and approvals
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-19
 ---
 
 # Plugin API: routes, MCP tools and automation steps
@@ -137,6 +137,7 @@ import { definePlugin, defineStep } from 'separe/schema'
 const chatPost = defineStep({
   name: 'chat-post',                         // the type is plugin:automation-step-example/chat-post
   title: 'Post to a chat webhook',
+  summary: 'Post a message to Slack or another Slack-compatible chat.',                         // people read this
   description: 'Posts a message to a Slack-compatible incoming webhook. Returns { status, ok }.', // agents read this
   group: 'outbound',                         // palette group (default 'plugin')
   sideEffect: 'external',                    // none | content | external
@@ -145,12 +146,13 @@ const chatPost = defineStep({
   withSchema: {
     type: 'object', additionalProperties: false, required: ['url', 'text'],
     properties: {
-      url: { type: 'string', format: 'uri', 'x-secret': true }, // may hold { "secret": "NAME" }
-      text: { type: 'string', maxLength: 4000 },
+      url: { type: 'string', format: 'uri', title: 'Webhook URL', 'x-secret': true }, // may hold { "secret": "NAME" }
+      text: { type: 'string', maxLength: 4000, title: 'Message', 'x-ui': 'textarea' },
+      username: { type: 'string', maxLength: 80, title: 'Sender name', 'x-advanced': true },
     },
     examples: [{ url: { secret: 'SLACK_WEBHOOK_URL' }, text: { expr: '"Published: " + $trigger.document.title' } }],
   },
-  outputSchema: { type: 'object', properties: { ok: { type: 'boolean' }, status: { type: 'integer' } } },
+  outputSchema: { type: 'object', properties: { ok: { type: 'boolean', title: 'Posted' }, status: { type: 'integer', title: 'HTTP status' } } },
   async run(ctx, input) {
     const url = ctx.secret(input.url)        // input.url is "[secret:SLACK_WEBHOOK_URL]"
     const res = await ctx.fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: input.text }), signal: ctx.signal })
@@ -178,14 +180,17 @@ An automation uses it like any built-in step:
 ### The step definition
 
 - **`name`**: `^[a-z][a-z0-9-]{0,47}$`, unique within the plugin.
-- **`title`, `description`**: shown in the palette and to agents. Say what the step does, when to use it and what it returns.
+- **`title`**: the step's name in the palette and on the canvas, in plain words (*Post to a chat webhook*).
+- **`summary`**: one sentence for people, at most 200 characters. The palette and the step dialog show it. Without one, they show the first sentence of `description`.
+- **`description`**: for agents. Say what the step does, when to use it and what it returns.
 - **`group`**: palette group: `logic`, `content`, `ai`, `people`, `outbound` or `plugin` (default).
 - **`sideEffect`**: `none`, `content` or `external`. External steps make enabling the automation from an agent credential wait for a person, like `http.request`.
 - **`withSchema`**: JSON Schema (type `object`) of `with`.
   - Values may also be `{ "expr": … }`.
   - Mark fields that accept `{ "secret": "NAME" }` with `"x-secret": true`.
   - The resolved input is checked against it before `run`.
-- **`outputSchema`**: JSON Schema of the output (`$steps.<id>`), for validation of later expressions, the Studio and agents.
+  - The Studio builds the step's form from it. Describe each field for people: [Forms for plugin steps](#forms-for-plugin-steps).
+- **`outputSchema`**: JSON Schema of the output (`$steps.<id>`), for validation of later expressions, the Studio and agents. A field's `title` labels it on a run's page.
 - **`needs`**: permissions the automation's run-as credential needs, for example `["content:read"]`.
 - **`dryRun`**: what happens in a dry run. A step with side effects cannot use `run`.
   - `run`: no side effects, runs as usual.
@@ -193,6 +198,47 @@ An automation uses it like any built-in step:
   - `skip`: does not run. The output is `mockOutput` plus `mocked: true`.
 - **`mockOutput`**: the output of a skipped dry run: JSON, or a function of the input.
 - **`run(ctx, input)`**: the step. It returns the output (JSON, at most 256 KB). `input` is the resolved `with`, and secrets appear in it as `"[secret:NAME]"`.
+
+### Forms for plugin steps
+
+The Studio opens every step in a dialog with a form built from `withSchema`. Each field may carry form hints, the same ones the built-in steps use:
+
+- **`title`**: the label. Without one, the key in words: `webhookUrl` reads *Webhook URL*.
+- **`description`**: help under the field.
+- **`"x-ui"`**: the control. The value it stores is in brackets:
+  - `text`: one line of text, values can be inserted (a string);
+  - `textarea`: long text that keeps its line breaks (a string);
+  - `switch`: yes or no (a boolean);
+  - `document`: the document that started the run, the loop's item, a document picked from a list, or a value (a document id);
+  - `type`, `types`: document types of the project (a name, a list of names);
+  - `field`: a field of the type that the sibling named in `"x-type-from"` holds (a field name);
+  - `locale`, `locales`: languages of the project (a code, a list of codes);
+  - `timezone`: a time zone (an IANA name);
+  - `dataset`: a dataset of the project (a name);
+  - `member`, `members`: people of the project (a user id, a list of ids);
+  - `channel`: a notification channel (its id);
+  - `datetime`: a date and time, picked or from a value (ISO 8601);
+  - `duration`: a number and a unit (an ISO 8601 duration such as `P7D`);
+  - `keyValue`: name and value rows (an object);
+  - `json`: JSON, for anything else;
+  - `hidden`: not shown.
+- **`"x-advanced": true`**: the field sits under **More options**. Use it for optional fields most automations leave as they are.
+- **`"x-labels"`**: words for `enum` values, such as `{ "low": "Low priority" }`.
+- **`"x-multiline": true`**: long text, as `textarea`.
+- **`examples`** on `withSchema`: one complete example. Its plain values are the fields' placeholders.
+
+A field without hints still gets the best form its schema allows:
+
+- strings, numbers, yes or no, and `enum` choices get their usual controls;
+- a `oneOf` or `anyOf` list of `const` values, each with a `title`, is a choice in words;
+- `format: "date-time"` is a date picker;
+- keys say what some fields hold: `documentId` is a document, `documentTypes` document types, `language` or `locale` a language, `timezone` a time zone, and `message`, `text`, `body` or `prompt` long text;
+- an object with `properties` is a group of fields, and a list of such objects is a list of small forms with **Add**, **Remove** and move buttons;
+- an object of plain values (`additionalProperties` a string, number or boolean schema) is name and value rows;
+- `const` and `readOnly` fields are hidden;
+- with more than four fields and none marked `"x-advanced"`, optional fields that have a `default` sit under **More options**.
+
+Anything else is a JSON field. The [example plugin](../../../examples/plugins/automation-step-example/index.js) describes its fields this way.
 
 ### The step context (`ctx`)
 

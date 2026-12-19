@@ -19,7 +19,7 @@ npm install --save-dev separe              # definePlugin, PluginError, the type
 npm install --save-dev @separecms/server      # a server to test against (npx separe-server serve)
 ```
 
-`separe` gives `definePlugin` and `PluginError` from `separe/schema`, `defineStudioPlugin` from `separe/studio` for Studio extensions, and `defineStep` for automation steps. Third-party plugins also list `separe` as a peer dependency. Layout: `plugins/<name>/manifest.json`, `icon.svg`, `index.js`, `skills/<name>/SKILL.md`, `README.md`, tests.
+`separe` gives `definePlugin` and `PluginError` from `separe/schema`, `defineStudioPlugin` from `separe/studio` for Studio extensions, and `defineStep` for automation steps (give each step a `summary` for people and each `withSchema` field a `title`, and `x-ui` or `x-advanced` where it helps, so the Studio's form reads in words: [Forms for plugin steps](../../../docs/reference/plugin-api/routes-and-tools.md#forms-for-plugin-steps)). Third-party plugins also list `separe` as a peer dependency. Layout: `plugins/<name>/manifest.json`, `icon.svg`, `index.js`, `skills/<name>/SKILL.md`, `README.md`, tests.
 
 ## The manifest
 

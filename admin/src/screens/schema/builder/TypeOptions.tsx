@@ -14,6 +14,7 @@ import {
   type BuilderContext, type Draft, type Json,
 } from '@separecms/type-editor'
 import { TabPicker } from './TabPicker' // TES-859
+import { EditorLayoutSection } from './EditorLayoutSection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -54,7 +55,7 @@ export function optionSections(t: Json): { id: string; title: string }[] {
     { id: 'visibility', title: 'Who can read it' },
     traits.form && { id: 'submissions', title: 'Submissions' }, // TES-826
     plain && { id: 'featured', title: 'Featured image' },
-    plain && !traits.singleton && { id: 'pages', title: 'Page layout' },
+    plain && !traits.singleton && { id: 'pages', title: 'Editor layout' },
     !traits.form && { id: 'comments', title: 'Comments' }, // TES-521 (shown after Page layout)
     plain && !traits.singleton && { id: 'tree', title: 'Nesting' },
     plain && { id: 'translation', title: 'Translation' },
@@ -425,7 +426,9 @@ export function TypeOptions({ draft, ctx, readOnly, multiLocale, update, addOpti
       )}
 
       {has.has('pages') && (
-        <SettingsSection id="pages" title="Page layout" hint="A form of fields, or a page like in Notion: a large title, the fields as properties at the top and the text full width." state={traits.pages ? 'Pages' : 'Form'}>
+        !traits.pages ? <EditorLayoutSection draft={draft} ctx={ctx} readOnly={readOnly} update={update}
+          section={(state, children) => <SettingsSection id="pages" title="Editor layout" hint="How documents of this type are edited: a form of fields, or an article with a writing canvas and a sidebar. Panels group fields in the sidebar or below the text." state={state}>{children}</SettingsSection>} /> :
+        <SettingsSection id="pages" title="Editor layout" hint="A page like in Notion: a large title, the fields as properties at the top and the text full width." state="Page">
           {readOnly ? <Facts items={[['Edit as a page', yesNo(traits.pages)], traits.pages && ['Icon', yesNo(editor.icon === true)], traits.pages && ['Cover image', yesNo(editor.cover === true)], traits.pages && !!linked.body && ['Linked views in the text', yesNo(linked.on)],
             traits.pages && !!mentions.body && !mentions.own && ['Mention pages', yesNo(mentions.documents)], traits.pages && !!mentions.body && !mentions.own && ['Mention people', yesNo(mentions.people)],
             traits.pages && !!synced.body && ['Synced blocks', synced.on ? synced.to.map(typeTitle).join(', ') : 'No']]} /> : (

@@ -2,8 +2,8 @@
 // each property is a column that can be resized (per viewer), moved, hidden, sorted and filtered from its header.
 // Cells edit in place with the page editor's compact inputs (Cell.tsx). Keyboard (TES-803, tableKeys.ts, as the
 // document list's): arrows move between cells (J and K between rows, from the screen), Enter opens the page from its
-// title or a cell that does not edit in place and edits the others (F2 too), Space peeks at the row (a checkbox cell:
-// ticks it), X selects it, Escape closes the editor. Rows carry the peek attributes (lib/peek.ts). The table scrolls
+// title or a cell that does not edit in place and edits the others (F2 too), Space ticks a checkbox cell (Content has
+// no Peek), X selects the row, Escape closes the editor. Rows name their documents for the preload (lib/peek.ts). The table scrolls
 // inside its frame, so the page never scrolls sideways.
 // Sub-pages (`nested`, tree types): the rows are the page tree (the server nests and pages them, src/views/nest.ts); the
 // title cell indents per level with an expand arrow, ancestors shown only for a filter match are dimmed, and → / ← on a
@@ -138,7 +138,7 @@ export function TableView(props: TableProps) {
   const totalW = widthOf('__title') + columns.reduce((s, c) => s + widthOf(c.id), 0) + 48
   return (
     <div className="min-h-0 flex-1 overflow-auto overscroll-x-contain" data-testid="view-table-frame">
-      <table ref={tableRef} role={props.nested ? 'treegrid' : 'grid'} aria-label="Pages" aria-rowcount={rows.length + 1} aria-busy={props.busy || undefined} data-nested={props.nested || undefined}
+      <table ref={tableRef} data-peek-off="" role={props.nested ? 'treegrid' : 'grid'} aria-label="Pages" aria-rowcount={rows.length + 1} aria-busy={props.busy || undefined} data-nested={props.nested || undefined}
         className={cn('table-fixed border-separate border-spacing-0 text-sm transition-opacity', props.busy && 'opacity-70')} style={{ width: totalW, minWidth: '100%' }} data-testid="view-table">
         <colgroup>
           <col style={{ width: widthOf('__title') }} />

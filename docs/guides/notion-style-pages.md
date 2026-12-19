@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-19
 ---
 
 # Notion-style pages
@@ -212,7 +212,7 @@ On a schema edited live, **Create type** saves it and the pages open in Content.
 
 `editor` takes these keys. All are optional.
 
-- **`mode`**: `"document"` shows the page editor. `"form"`, the default, keeps the normal form. The built-in fields work in both modes.
+- **`mode`**: `"document"` shows the page editor. `"form"`, the default, keeps the normal form. The built-in fields work in both modes. `"article"` is a writing canvas with a sidebar, for long articles: [Article layout and panels](../reference/schema/types.md#article-layout-and-panels).
 - **`title`**: a top-level `string` field, shown as the large heading. Default: the field named `title`. Document mode needs one.
 - **`body`**: a top-level Portable Text field (an `array` with a `block` member), shown full width. Default: the first one. A type without one is a database of properties only.
 - **`properties`**: field names shown as properties, in this order. Default: every other visible top-level field. The title, the body, hidden fields and the built-in fields are never properties. Fields inside fieldsets and groups can be listed: properties are ordinary fields.

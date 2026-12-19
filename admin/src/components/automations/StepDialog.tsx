@@ -2,7 +2,7 @@
 // built from its schema's form hints: the everyday fields first, "More options" for the rest (what happens on failure,
 // retries, skipping it, its id, expressions). On the right: what the step does, the values it can use, and its result
 // in the last test. A validation issue focuses its field here.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, ArrowLeft, ChevronDown, CopyPlus, Eye, EyeOff, KeyRound, Loader2, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { ago, fullDate } from '@/lib/time'
@@ -14,7 +14,8 @@ import { Switch } from '@/components/ui/switch'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { JsonTree } from '@/components/app/JsonTree'
+import { ValueBox } from './ValueView'
+import { pluginFormSchema, stepSummary } from './form-hints'
 import { ActionError } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
@@ -136,6 +137,15 @@ function ValuesHelp({ groups }: { groups: { id: string; title: string; entries: 
 // ---------------------------------------------------------------- trigger
 
 const CATEGORY_OF = (m: TriggerTypeMeta) => m.category ?? 'other'
+/** A stored trigger filter that does something: rules, GROQ text or a fixed true/false (not an empty group). */
+const hasCondition = (c: unknown): boolean => {
+  if (c === undefined || c === null || c === '') return false
+  if (typeof c !== 'object' || Array.isArray(c)) return true
+  const o = c as Record<string, unknown>
+  for (const k of ['all', 'any']) if (Array.isArray(o[k])) return (o[k] as unknown[]).length > 0
+  if ('expr' in o) return String(o.expr ?? '').trim() !== ''
+  return Object.keys(o).length > 0
+}
 
 function TriggerEditor() {
   const b = useBuilder()
@@ -156,6 +166,13 @@ function TriggerEditor() {
   const ctx: FormCtx = { idPrefix: TRIGGER, pathPrefix: 'trigger', completions, issues: b.issues, secrets: b.secrets, onNewSecret: b.newSecret, disabled: !b.canWrite, expressions }
   const words = summarizeTrigger(t, meta?.title, p.schema)
   const filterSchema = schema.properties?.filter ?? { title: 'Only when', 'x-ui': 'condition' }
+  // TES-857: a schedule has no event to test, so "Only start when…" is hidden for it. A rule stored on one (by an agent,
+  // in JSON, or from before) still applies, so it stays visible, with what it can read, until it is removed; a rule
+  // being edited does not vanish under the cursor when its last row goes.
+  const scheduleRules = useRef(false)
+  if (t.type !== 'schedule') scheduleRules.current = false
+  else if (hasCondition(filter)) scheduleRules.current = true
+  const showFilter = t.type !== 'schedule' || scheduleRules.current
   return (
     <ValuesCtx.Provider value={groups}>
       <Shell icon={<Icon className="size-5" />} cls="bg-primary/10 text-primary"
@@ -177,11 +194,18 @@ function TriggerEditor() {
               {b.canWrite && <Button size="sm" variant="outline" onClick={() => setChoosing(true)} data-testid="change-trigger">Change</Button>}
             </div>
             <SchemaFields schema={schema} omit={['type', 'filter']} part="basic" value={rest} onChange={(v) => setTrigger({ type: t.type, ...(filter !== undefined ? { filter } : {}), ...v } as Trigger)} ctx={ctx} />
-            <section className="space-y-2" data-field="trigger.filter">
-              <div><Label htmlFor={fieldDomId(TRIGGER, 'trigger.filter')} className="text-sm font-medium">{filterSchema.title === 'Only when' ? 'Only start when…' : filterSchema.title}</Label><p className="text-xs text-muted-foreground">Rules on the event. Leave empty to run every time.</p></div>
-              <ConditionWidget id={fieldDomId(TRIGGER, 'trigger.filter')} path="trigger.filter" name="filter" schema={filterSchema as JsonSchema} value={filter} label="Only start when"
-                onChange={(v) => setTrigger({ ...(t as object), filter: v } as Trigger)} ctx={{ ...ctx, siblings: rest }} invalid={b.issues.some((i) => i.path.startsWith('trigger.filter') && i.level === 'error')} />
-            </section>
+            {showFilter && (
+              <section className="space-y-2" data-field="trigger.filter" data-testid="trigger-filter">
+                <div>
+                  <Label htmlFor={fieldDomId(TRIGGER, 'trigger.filter')} className="text-sm font-medium">{filterSchema.title === 'Only when' ? 'Only start when…' : filterSchema.title}</Label>
+                  <p className="text-xs text-muted-foreground">{t.type === 'schedule'
+                    ? 'A schedule has no event, so these rules can only read the time of the run. Remove them to run at every scheduled time.'
+                    : 'Rules on the event. Leave empty to run every time.'}</p>
+                </div>
+                <ConditionWidget id={fieldDomId(TRIGGER, 'trigger.filter')} path="trigger.filter" name="filter" schema={filterSchema as JsonSchema} value={filter} label="Only start when"
+                  onChange={(v) => setTrigger({ ...(t as object), filter: v } as Trigger)} ctx={{ ...ctx, siblings: rest }} invalid={b.issues.some((i) => i.path.startsWith('trigger.filter') && i.level === 'error')} />
+              </section>
+            )}
             {t.type === 'incoming' && <IncomingUrl />}
             {t.type === 'incoming' && (t as { signature?: { scheme?: string } }).signature?.scheme && <SigningSecret />}
             <MoreOptions open={more} onOpenChange={setMore}>
@@ -266,7 +290,7 @@ function StepEditor({ step }: { step: Step }) {
     ...(step.type === 'waitFor' ? eventCompletions(eventType, b.triggerTypes) : []),
   ], [b.def, step.id, step.type, eventType, b.stepTypes, b.triggerTypes])
   const fields = useMemo(() => customFields(step.type, b.triggerTypes), [step.type, b.triggerTypes])
-  const withSchema = meta ? withSchemaFor(step.type, meta.withSchema as JsonSchema) : null
+  const withSchema = useMemo(() => (meta ? withSchemaFor(step.type, meta.withSchema as JsonSchema) : null), [meta, step.type])
   const issues = (b.byNode.get(step.id) ?? []).map((i) => ({ ...i, path: i.path.replace(/^steps\[[^\]]+\]\.?|^steps\.[A-Za-z]\w*\.?/, '') }))
   const set = (patch: Partial<Step>) => b.edit((d) => updateStep(d, step.id, patch))
   const testStep = b.testRun?.steps.filter((s) => s.stepId === step.id) ?? []
@@ -282,16 +306,16 @@ function StepEditor({ step }: { step: Step }) {
             aria-label="Step name" id={fieldDomId(step.id, 'title')} data-testid="step-title"
             className="h-8 border-transparent px-1.5 text-lg font-semibold shadow-none hover:border-input focus-visible:border-ring dark:bg-transparent" />
         </>}
-        subtitle={<span className="px-1.5">{!meta ? 'Unknown step type' : step.title && step.title !== meta.title ? meta.title : meta.summary ?? ''}{step.disabled ? ' · skipped in runs' : ''}</span>}
+        subtitle={<span className="px-1.5">{!meta ? 'Unknown step type' : step.title && step.title !== meta.title ? meta.title : stepSummary(meta) ?? ''}{step.disabled ? ' · skipped in runs' : ''}</span>}
         issues={<NodeIssues node={step.id} />}
         aside={<>
           <section className="space-y-1.5">
             <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">What it does</h3>
-            <p>{meta?.summary ?? meta?.description ?? 'This step type is not registered.'}</p>
+            <p>{stepSummary(meta) ?? meta?.description ?? 'This step type is not registered.'}</p>
             {meta && meta.sideEffect !== 'none' && <p className="text-xs text-muted-foreground">{meta.sideEffect === 'external' ? 'It reaches people or other services. Tests skip it unless you tick it.' : 'It changes content. Tests simulate it unless you tick it.'}</p>}
           </section>
           <ValuesHelp groups={groups} />
-          {testStep.length > 0 && <LastTest steps={testStep} />}
+          {testStep.length > 0 && <LastTest steps={testStep} meta={meta} />}
         </>}
         footer={b.canWrite ? <>
           <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => { b.select(null); b.removeStep(step.id) }} data-testid="delete-step"><Trash2 />Delete</Button>
@@ -315,7 +339,7 @@ function StepEditor({ step }: { step: Step }) {
   )
 }
 
-function LastTest({ steps }: { steps: NonNullable<ReturnType<typeof useBuilder>['testRun']>['steps'] }) {
+function LastTest({ steps, meta }: { steps: NonNullable<ReturnType<typeof useBuilder>['testRun']>['steps']; meta?: { outputSchema?: unknown } }) {
   const last = steps[steps.length - 1]
   const out = last.output as { explain?: unknown } | undefined
   return (
@@ -325,7 +349,7 @@ function LastTest({ steps }: { steps: NonNullable<ReturnType<typeof useBuilder>[
       {last.error && <ActionError error={last.error} />}
       {last.dryRun && last.dryRun !== 'ran' && <p className="text-xs text-muted-foreground">{last.dryRun === 'skipped' ? 'Not sent: tests skip it. The result is an example.' : 'Simulated: nothing changed.'}</p>}
       {out?.explain ? <ConditionWhy explain={out.explain as never} /> : null}
-      {last.output !== undefined && <div className="max-h-64 overflow-auto rounded-md border bg-background py-1.5"><JsonTree value={last.output} openDepth={1} /></div>}
+      {last.output !== undefined && <ValueBox label="Result" value={last.output} schema={meta?.outputSchema} testId="step-last-output" />}
     </section>
   )
 }
@@ -435,8 +459,10 @@ function customFields(type: string, triggerTypes: TriggerTypeMeta[]): FormCtx['f
   if (type === 'ai.agent') return { 'with.agent': AgentField } // TES-551 (M2): a picker of the project's custom agents
   return undefined
 }
-/** forEach takes `concurrency`; offered even when the server's schema does not list it. */
+/** forEach takes `concurrency`; offered even when the server's schema does not list it. A plugin step's fields get the
+ *  form hints its schema allows where the plugin gave none (form-hints.ts). */
 function withSchemaFor(type: string, schema: JsonSchema): JsonSchema {
+  if (type.startsWith('plugin:')) return pluginFormSchema(schema)
   if (type !== 'forEach' || schema.properties?.concurrency) return schema
   return { ...schema, properties: { ...schema.properties, concurrency: { type: 'integer', minimum: 1, maximum: 10, default: 1, title: 'Items at the same time', description: 'Up to 10 at once; 1 runs them one after another.', 'x-literal': true, 'x-advanced': true } } }
 }

@@ -6,20 +6,21 @@
 // follows the title.
 // TES-793: a crumb whose structure pane is folded into the breadcrumb shows that pane instead of leaving the editor
 // (StructureCrumb; the desk's DeskStructureCtx says which crumbs fold). TES-803: the crumb of the list beside the
-// document opens that list wide.
-import { Fragment, type ComponentType, type ReactNode } from 'react'
+// document opens that list wide. A back button left of the block goes one level up; a wide trail shows every crumb.
+import { Fragment, useContext, type ComponentType, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Maximize2 } from 'lucide-react'
+import { ArrowLeft, Maximize2 } from 'lucide-react'
 import { Breadcrumb, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { useStructureCrumbs } from '@/components/structure/paneControls'
+import { DeskEditorCtx, useStructureCrumbs } from '@/components/structure/paneControls'
 
 export interface EditorCrumb { title: string; href: string; icon?: ComponentType<{ className?: string }> | null }
 
-// Visibility by trail width: below 20rem "… › parent", from 20rem "first › … › parent".
-const NARROW = '@xs:hidden', WIDE = 'hidden @xs:inline-flex'
+// Visibility by trail width: below 20rem "… › parent", from 20rem "first › … › parent", from 32rem every crumb (up to
+// four before the parent; a deeper trail keeps "first › … › parent").
+const NARROW = '@xs:hidden', WIDE = 'hidden @xs:inline-flex @lg:hidden', FULL = 'hidden @lg:inline-flex'
 
 /** TES-793: a crumb whose pane is folded: a button that shows the pane (and hides it again). */
 export function StructureCrumb({ title, href, icon: Icon, open, onToggle, className }: { title: string; href: string; icon?: ComponentType<{ className?: string }> | null; open: boolean; onToggle: () => void; className?: string }) {
@@ -94,16 +95,22 @@ export function EditorBreadcrumb({ crumbs, page, after, className }: { crumbs: E
   const parent = trail.at(-1)
   const before = trail.slice(0, -1)
   const sep = (show?: string) => <BreadcrumbSeparator className={cn('shrink-0 [&>svg]:size-3', show)} />
+  const all = before.length <= 4
+  // One level up: the list the document is in (it opens wide again), also while that list is open beside the document.
+  const up = parent
   return (
-    <div className={cn('flex min-w-0 flex-col justify-center', className)} data-testid="editor-title-block">
+    <div className={cn('flex min-w-0 items-center gap-1.5', className)}>
+      {up && <BackButton to={up} />}
+    <div className="flex min-w-0 flex-1 flex-col justify-center" data-testid="editor-title-block">
       {parent && (
         <div className="flex min-w-0 items-center gap-2">
         <Breadcrumb className="@container min-w-0 flex-1">
           <BreadcrumbList className="flex-nowrap gap-1 overflow-hidden text-xs leading-4 sm:gap-1.5">
             {before.length > 0 && <Fragment>
               <CrumbMenu items={before} className={NARROW} />{sep(NARROW)}
-              <CrumbLink c={before[0]} className={cn('shrink-[4]', WIDE)} />{sep(WIDE)}
-              {before.length > 1 && <><CrumbMenu items={before.slice(1)} className={WIDE} />{sep(WIDE)}</>}
+              <CrumbLink c={before[0]} className={cn('shrink-[4]', all ? WIDE : 'hidden @xs:inline-flex')} />{sep(all ? WIDE : 'hidden @xs:inline-flex')}
+              {before.length > 1 && <><CrumbMenu items={before.slice(1)} className={all ? WIDE : 'hidden @xs:inline-flex'} />{sep(all ? WIDE : 'hidden @xs:inline-flex')}</>}
+              {all && before.map((c) => <Fragment key={c.href}><CrumbLink c={c} className={cn('shrink-[4]', FULL)} />{sep(FULL)}</Fragment>)}
             </Fragment>}
             <CrumbLink c={parent} className="shrink" />
           </BreadcrumbList>
@@ -118,5 +125,21 @@ export function EditorBreadcrumb({ crumbs, page, after, className }: { crumbs: E
         {after && <div className="flex shrink-0 items-center gap-1" data-testid="editor-badges">{after}</div>}
       </div>
     </div>
+    </div>
+  )
+}
+
+/** One level up from the document (the parent's list, or the level above the list open beside it), as its tooltip says. From 1024 px: below that the header's own Back to list does it. */
+function BackButton({ to }: { to: EditorCrumb }) {
+  // The desk's own Back to (a list that does not fit beside the editor) is the one arrow then.
+  const desk = useContext(DeskEditorCtx)
+  if (desk?.lead || (desk?.previous && !desk.previous.show)) return null
+  return (
+    <Tooltip><TooltipTrigger asChild>
+      <Link to={to.href} aria-label={`Back to ${to.title}`} data-testid="editor-back"
+        className="hidden size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground lg:flex transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+        <ArrowLeft className="size-4" />
+      </Link>
+    </TooltipTrigger><TooltipContent>Back to {to.title}</TooltipContent></Tooltip>
   )
 }

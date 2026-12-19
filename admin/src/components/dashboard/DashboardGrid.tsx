@@ -26,12 +26,12 @@ export function DashboardGrid({ items, label, testId }: { items: DashboardItem[]
     else if (Array.isArray(last)) last[last[0].length > last[1].length ? 1 : 0].push(c)
     else rows.push([[c], []])
   })
-  const column = 'contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4 lg:[&:not(:has(>:not(:empty)))]:hidden'
+  const column = 'contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4 xl:gap-5 lg:[&:not(:has(>:not(:empty)))]:hidden'
   return (
-    <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-4" data-testid={testId}>
+    <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-4 xl:gap-5" data-testid={testId}>
       {rows.map((r) => Array.isArray(r)
         ? (
-          <div key={r[0][0].key} className="contents lg:grid lg:auto-cols-fr lg:grid-flow-col lg:items-stretch lg:gap-4" style={{ order: r[0][0].order }}>
+          <div key={r[0][0].key} className="contents lg:grid lg:auto-cols-fr lg:grid-flow-col lg:items-stretch lg:gap-4 xl:gap-5" style={{ order: r[0][0].order }}>
             <div className={column}>{r[0].map((c) => <WidgetCell key={c.key} c={c} />)}</div>
             <div className={column}>{r[1].map((c) => <WidgetCell key={c.key} c={c} />)}</div>
           </div>

@@ -187,7 +187,8 @@ export class Identity {
     }
     if (principal.kind === 'organization') {
       if (!organizationId || principal.token.organizationId !== organizationId) return none()
-      const token = orgTokenView(principal.token, projectId)
+      // TES-819: a digest's audience reads the project's public datasets only.
+      const token = orgTokenView(principal.token, projectId, principal.token.audience ? this.admin.datasets(projectId).filter((d) => d.visibility !== 'private').map((d) => d.name) : [])
       return { ...resolveAccess({ kind: 'token', token, via: principal.via ?? 'api' }, projectId, () => undefined, ai), organizationId, organizationRole: principal.token.role }
     }
     if (principal.kind === 'token' && principal.token.organizationId && principal.token.organizationId !== organizationId) return none()

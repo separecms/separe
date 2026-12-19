@@ -74,6 +74,7 @@ defineType({ name: 'page', type: 'document', fields: [defineField({ name: 'title
 | Content that exists once (settings, home page) | a document type with `singleton: true`; its id is the type name |
 | Nested pages (docs, a help center, a handbook) | a document type with `tree: { maxDepth }` ([Knowledge base](../../../docs/guides/knowledge-base.md)) |
 | Pages edited like Notion (cover, emoji icon, properties above the text; table, board, list, gallery, calendar, timeline, map, chart and record views) | `editor: { mode: 'document', properties: [...], icon: true, cover: true }` on the type, often with `tree` ([Notion-style pages](../../../docs/guides/notion-style-pages.md)) |
+| Long articles written in the Studio (a writing canvas, the other fields in a sidebar and below) | `editor: { mode: 'article', lead: 'excerpt', panels: [{ name, title, position, fields }] }` on the type ([Article layout and panels](../../../docs/reference/schema/types.md#article-layout-and-panels)) |
 | Internal records next to public content (a handbook, submissions) | `visibility: 'private'` on the type: the website and its tokens never read it; no SEO or share images ([Private types](../../../docs/guides/access-control/private-content.md#private-types)) |
 | Translated text | `localized: true` on the field, or `i18n: 'document'` on the type ([localization](localization.md)) |
 | A website form | `defineForm({ name, fields })` ([forms](forms.md)) |

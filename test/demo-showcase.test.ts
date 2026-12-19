@@ -97,6 +97,10 @@ test('content model: every field type, the page builder, taxonomies, page trees,
   // One public dataset; the handbook (Notion-style, 0.54) and the form submissions are private types in it.
   assert.equal(q('count(*[_type == "handbook"])'), HANDBOOK_PAGES.filter((p) => p.draft?.kind !== 'new').length)
   assert.deepEqual([schema.get('handbook')!.visibility, schema.get('handbook')!.editor?.mode], ['private', 'document'])
+  // The article layout: blog posts open on a writing canvas, with panels in the sidebar and below the article.
+  const postEditor = schema.get('post')!.editor as { mode?: string; lead?: string; panels?: { name: string; position: string }[] }
+  assert.deepEqual([postEditor.mode, postEditor.lead], ['article', 'excerpt'])
+  assert.deepEqual(postEditor.panels!.map((x) => `${x.name}:${x.position}`), ['post:sidebar', 'byline:sidebar', 'organize:sidebar', 'listen:below', 'readers:below', 'seo:below'])
   for (const t of DEMO_FORMS) assert.deepEqual([schema.get(t)!.visibility, schema.get(t)!.form?.enabled], ['private', true], t)
   assert.deepEqual(app.admin.datasets(pid).map((d) => d.name).sort(), ['production', 'staging'])
   assert.equal(q(`count(*[_type in ${JSON.stringify(DEMO_FORMS)}])`, 'raw'), DEMO_SUBMISSIONS.length, 'form submissions in Submissions')
@@ -617,8 +621,13 @@ test('TES-857: the no-code automations: rules, placeholders, Notify people, Post
   assert.equal(dry.length, 1, 'a test run of the schedule')
   const run = automations(app).getRun(ctx, dry[0].id)
   assert.equal(run.status, 'succeeded', JSON.stringify(run.error))
-  const found = run.steps.find((s) => s.stepId === 'find')!.output as { count: number }
+  const found = run.steps.find((s) => s.stepId === 'find')!.output as { count: number; documents: { _id: string; _type: string; title?: unknown }[] }
   assert.ok(found.count > 0, 'some posts have no meta description')
+  // TES-857: the run's page lists the posts it found as links with their titles (whole documents in the output), and
+  // the schedule has no "Only start when…" rules (the Studio hides them for schedules).
+  assert.ok(found.documents.every((d) => d._type === 'post' && typeof d._id === 'string' && d.title), 'whole documents, with titles')
+  assert.equal(scheduled.draft.trigger.type, 'schedule')
+  assert.equal((scheduled.draft.trigger as { filter?: unknown }).filter, undefined)
   if (moduleEnabled(app, 'forms', pid)) {
     const big = autos.find((a) => a.id === DEMO_BIG_QUOTES)!
     assert.ok(big.enabled)
