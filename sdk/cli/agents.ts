@@ -93,10 +93,10 @@ export async function agentsCli(argv: string[], deps: AgentsDeps = {}): Promise<
     }
     if (json) { print(JSON.stringify({ dryRun, scope, ...report }, null, 2)); return exitOf(report) }
     if (v.list && doMcp) {
-      const found = detectClients({ env, cwd })
+      const found = detectClients({ env, cwd, scope })
       print(`\nAgents found: ${found.length ? found.join(', ') : 'none'}${found.length ? '' : ' (name one with --client; all: every agent)'}`)
     }
-    if (report.mcp) printConfigure(report.mcp, print, report.project ?? undefined)
+    if (report.mcp) printConfigure(report.mcp, print, report.project ?? undefined, scope)
     if (report.skills && !v.list) {
       for (const r of report.skills) print(`${r.status === 'skipped' ? '✖' : r.status === 'planned' ? '→' : '✓'} skill ${r.name}${r.plugin ? ` (plugin ${r.plugin})` : ''}: ${r.status}${'reason' in r && r.reason ? ` (${r.reason})` : ''}`)
       if (!dryRun) print(`${plural(report.skills.filter((r) => r.status === 'installed' || r.status === 'updated').length, 'skill')} written to ${report.dir}${source ? ` from ${source.label}` : ''}`)
@@ -123,8 +123,14 @@ function knownServer(v: { url?: unknown }, env: Record<string, string | undefine
   return all.length === 1 ? all[0].url : null
 }
 
-function printConfigure(results: ConfigureResult[], print: (l: string) => void, project?: string) {
-  if (!results.length) { print('No coding agent found (Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI, OpenCode, Windsurf). Name one with --client, or --client all.'); return }
+function printConfigure(results: ConfigureResult[], print: (l: string) => void, project?: string, scope = 'user') {
+  if (!results.length) {
+    // TES-875: the project scope writes only for the agents this repository uses (their config here, or their program).
+    print(scope === 'project'
+      ? 'No coding agent found for this repository (no .mcp.json, .cursor, .vscode, .gemini or opencode.json here, and no claude, cursor, code, gemini or opencode program). Name one with --client, or --client all for every agent.'
+      : 'No coding agent found (Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI, OpenCode, Windsurf). Name one with --client, or --client all.')
+    return
+  }
   if (project) print(`Default project: ${project}. Tools act there unless the agent names another project.`)
   const mark = { added: '✓', updated: '✓', unchanged: '·', planned: '→', conflict: '✖', skipped: '!' } as const
   for (const r of results) print(`${mark[r.status]} ${r.label.padEnd(12)} ${r.status.padEnd(9)} ${r.target}${r.detail ? `\n    ${r.detail}` : ''}`)

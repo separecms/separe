@@ -405,7 +405,10 @@ test('instance tools need an instance admin personal token with admin permission
   // TES-712: its call_api does not reach the instance routes (an instance admin's token without admin permission).
   assert.equal((await tool(limited, 'call_api', { path: '/v1/instance/users' })).data.code, 'path_not_allowed')
   assert.ok(list.includes('list_projects'))
-  assert.equal((await tool(limited, 'create_project', { name: 'x' })).data.code, 'jsonrpc_-32602')
+  // TES-875: the tool exists, but not for this credential: tool_not_granted with the reason, not unknown_tool.
+  const refused = await tool(limited, 'create_project', { name: 'x' })
+  assert.equal(refused.data.code, 'tool_not_granted', JSON.stringify(refused.data))
+  assert.match(refused.data.message, /create_project exists, but not for a personal agent credential: creating projects needs/)
   // Project tokens never reach instance tools.
   assert.ok(!(await names(agentA)).includes('create_project'))
   const users = await ok(pat, 'call_api', { path: '/v1/instance/users' })

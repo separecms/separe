@@ -223,7 +223,9 @@ test('a connection limited to some projects reaches neither queue', async () => 
   assert.equal((await call('GET', `/v1/organizations/${acme}/approvals`, { token: t.secret })).status, 404, 'a project token is not part of the organization\'s routes')
   const unknown = await tool(t.secret, 'list_approvals')
   assert.equal(unknown.ok, false, 'nor of the MCP tools')
-  assert.match(JSON.stringify(unknown.raw), /Unknown tool|unknown_tool/i)
+  // TES-875: the tool exists, but not for a project token: tool_not_granted says so.
+  assert.match(JSON.stringify(unknown.raw), /tool_not_granted/)
+  assert.match(JSON.stringify(unknown.raw), /list_approvals exists, but not for a project token/)
 })
 
 test('approval_unavailable only when nobody could ever decide', async () => {

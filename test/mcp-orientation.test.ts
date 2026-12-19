@@ -107,7 +107,10 @@ test('agent quickstart (TES-344): /llms.txt points to it first, and it is public
   const llms = await (await http.request('http://cms.test/llms.txt')).text()
   const lines = llms.split('\n').filter(Boolean)
   assert.equal(lines[0], '# Separe')
-  assert.match(llms, /\(separe:\/\/docs\/getting-started\/quick-start\.md\): .+ \(updated \d{4}-\d{2}-\d{2}\)\n/, 'entries end with the page date')
+  // TES-875: http links to the public pages (a summary where an agent starts), no separe:// address that works only over MCP.
+  assert.match(llms, /\(http:\/\/cms\.test\/llms\/getting-started\/quick-start\.md\): .+\n/)
+  assert.ok(!/separe:\/\/docs\//.test(llms), 'no MCP-only docs address')
+  assert.ok(llms.length < 40_000, `the index stays slim (${llms.length})`)
   assert.match(lines[1], /^> AI coding agents: .*http:\/\/cms\.test\/llms\/ai-coding-agents\.md/)
   const res = await http.request('http://cms.test/llms/ai-coding-agents.md')
   assert.equal(res.status, 200)
@@ -115,6 +118,42 @@ test('agent quickstart (TES-344): /llms.txt points to it first, and it is public
   const md = await res.text()
   assert.match(md, /^# Quickstart: AI coding agents/)
   assert.ok(md.includes('npx separe login --url http://cms.test') && !md.includes('<url>'))
-  assert.match(md, /\]\(separe:\/\/docs\/getting-started\/connect-an-agent\.md\)/)
+  assert.match(md, /\]\(http:\/\/cms\.test\/llms\/getting-started\/connect-an-agent\.md\)/)
   assert.ok(!/\]\((?![a-z]+:|#)/.test(md), 'no relative links left')
 })
+
+test('TES-875: the docs are public at /llms/<path>.md (only docs/ files), with /llms-full.txt; anonymous and cacheable', async () => {
+  const get = (path: string) => http.request(`http://cms.test${path}`)
+  const page = await get('/llms/guides/studio.md')
+  assert.equal(page.status, 200)
+  assert.match(page.headers.get('content-type')!, /^text\/markdown/)
+  assert.match(page.headers.get('cache-control')!, /public/)
+  const md = await page.text()
+  assert.match(md, /^# /)
+  assert.ok(!md.startsWith('---'), 'no front matter')
+  assert.ok(!/\]\((?![a-z]+:|#)/.test(md), 'no relative link: docs/ pages are /llms/ addresses, the repository files its source')
+  assert.match(md, /\]\(http:\/\/cms\.test\/llms\/[a-z-]+\/[a-z0-9-]+\.md/)
+  // Images the pages show are served too.
+  const img = /\]\((http:\/\/cms\.test\/llms\/images\/[^)\s]+)\)/.exec((await (await get('/llms/reference/cli/login-and-agents.md')).text()))
+  assert.ok(img, 'a page with an image')
+  const pic = await http.request(img![1])
+  assert.equal(pic.status, 200)
+  assert.match(pic.headers.get('content-type')!, /^image\//)
+  // Only files inside docs/: no top-level files, no traversal (plain or encoded), no folders, no other file types.
+  for (const bad of ['/llms/../package.json', '/llms/%2e%2e/package.json', '/llms/..%2fpackage.json', '/llms/guides/..%2f..%2fpackage.json', '/llms/%2e%2e%2f%2e%2e%2fsrc%2fconfig.ts',
+    '/llms/../CHANGELOG.md', '/llms/..%2fCHANGELOG.md', '/llms/..%2finternal%2FTODO.md', '/llms/guides', '/llms/redirects.json', '/llms/guides/nope.md', '/llms/%00.md', '/llms/']) {
+    const r = await get(bad)
+    assert.notEqual(r.status, 200, bad)
+    const text = await r.text()
+    assert.ok(!/"version":|SEPARE_|TES-\d/.test(text), `${bad}: nothing outside docs/`)
+  }
+  // The full file: every page of the index, with the orientation first.
+  const full = await get('/llms-full.txt')
+  assert.equal(full.status, 200)
+  const all = await full.text()
+  assert.ok(all.startsWith('# Separe\n'))
+  assert.ok(all.includes('<!-- http://cms.test/llms/guides/studio.md -->'))
+  assert.ok(all.length > 500_000, 'the whole documentation')
+  assert.ok(!/separe:\/\/docs\//.test(all.slice(0, 5000)))
+})
+

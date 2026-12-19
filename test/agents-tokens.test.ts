@@ -167,8 +167,14 @@ test('TES-206 denial: scopes are validated, and a token for project A / dataset 
   const other = await rpc(secret, 'resources/read', { uri: `separe://${A}/doc/p-production?dataset=production` })
   assert.equal(other.error.code, -32603)
   assert.equal(other.error.data.code, 'forbidden')
-  // Personal tokens still never work outside /mcp.
-  assert.equal((await call('GET', `/v1/projects/${A}`, { token: secret })).status, 401)
+  // Personal tokens still never work outside /mcp. TES-875: a valid one hears why and what works, not "unknown or expired".
+  const outside = await call('GET', `/v1/projects/${A}`, { token: secret })
+  assert.equal(outside.status, 401)
+  assert.equal(outside.json.error.code, 'token_requires_mcp')
+  assert.equal(outside.json.error.details.mcpUrl, 'http://cms.test/mcp')
+  assert.match(outside.json.error.hint, /separe login --url http:\/\/cms\.test.*project token/)
+  // A made-up personal token is still invalid_token (the code says nothing about secrets nobody holds).
+  assert.equal((await call('GET', `/v1/projects/${A}`, { token: `tsu_${'x'.repeat(40)}` })).json.error.code, 'invalid_token')
 })
 
 test('TES-206: the CLI parses both dataset forms', () => {

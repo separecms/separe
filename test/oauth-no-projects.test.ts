@@ -94,5 +94,14 @@ test('an instance admin without projects connects an agent to the whole server, 
   const after = (await rpc('tools/list')).json.result.tools as { name: string }[]
   assert.ok(after.some((x) => x.name === 'get_schema'), 'the project tools are listed now')
   assert.ok(!before(tools).includes('get_schema'), 'they were not before')
+  // TES-875: with its one project the account connection keeps the tools that find and make others, and
+  // get_project_context counts them as loaded, as tools/list lists them.
+  for (const n of ['list_projects', 'list_organizations', 'create_project']) assert.ok(after.some((x) => x.name === n), n)
+  const ctx = JSON.parse((await rpc('tools/call', { name: 'get_project_context', arguments: {} })).json.result.content[0].text)
+  for (const n of ['list_projects', 'list_organizations', 'create_project']) assert.ok(ctx.tools.loaded.includes(n), n)
+  // A project token of that project has none of them to offer.
+  const pt = app.admin.createToken({ projectId: app.admin.listProjects()[0].id, label: 'site', permissions: ['admin'], createdBy: app.admin.listUsers()[0].id })
+  const projectList = (await call('POST', '/mcp', { token: pt.secret, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json.result.tools.map((x: { name: string }) => x.name)
+  for (const n of ['list_projects', 'list_organizations', 'create_project']) assert.ok(!projectList.includes(n), n)
 })
 const before = (r: { json: { result: { tools: { name: string }[] } } }) => r.json.result.tools.map((x) => x.name)

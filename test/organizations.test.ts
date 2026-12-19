@@ -490,9 +490,11 @@ test('MCP organizations tool set: get_organization, usage, create_organization; 
   const org = await tool(root, 'create_organization', { name: 'Gamma', quotas: { projects: 1 } })
   assert.ok(org.ok, JSON.stringify(org.raw))
   assert.deepEqual(org.data.organization.quotas, { projects: 1 })
-  // The tool set is listed with ?toolsets=organizations (TES-517: list_organizations is part of it, no longer core).
+  // The tool set is listed with ?toolsets=organizations (TES-517). TES-875: an account (a personal credential, an
+  // organization token) keeps list_projects, list_organizations and create_project in its default list; the rest of the set is not core.
   const core = (await call('POST', '/mcp', { token: root, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json.result.tools.map((t: any) => t.name)
-  assert.ok(!core.includes('list_organizations') && core.includes('whoami'))
+  for (const n of ['list_projects', 'list_organizations', 'create_project', 'whoami']) assert.ok(core.includes(n), n)
+  assert.ok(!core.includes('get_organization') && !core.includes('create_organization'))
   const orgSet = (await call('POST', '/mcp?toolsets=organizations', { token: root, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json.result.tools.map((t: any) => t.name)
   for (const n of ['list_organizations', 'get_organization', 'create_organization', 'create_project']) assert.ok(orgSet.includes(n), n)
   // Delete: only empty organizations.

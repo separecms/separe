@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-19
 ---
 
 # Ecosystem
@@ -179,7 +179,7 @@ What each one holds, and where to find it:
 - **`/llms.txt`**: per project, it adds the schema digest, a GROQ-lite cheat sheet and the write rules.
   - Where: `<server>/llms.txt` and `<server>/p/<projectId>/v1/llms.txt`.
 - **Documentation**: the same text as Help in the Studio.
-  - Where: MCP resources `separe://docs/<path>`, and this repository.
+  - Where: `<server>/llms/<path>.md` without signing in, every page in one file at `<server>/llms-full.txt`, MCP resources `separe://docs/<path>`, and this repository.
 
 Client skills link to the docs of their version on GitHub. Server skills link to `separe://docs/…`, which a connected agent reads over MCP.
 

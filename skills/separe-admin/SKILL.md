@@ -82,4 +82,4 @@ Content work (writing, publishing, releases) is `separe-content-ops`; languages,
 1. Apply the Global Rules to every call.
 2. Read the one reference that matches the request; read a second only when the task crosses areas (a new site touches project-settings and tokens-and-agents).
 3. Each reference names its tools, the dry run and confirmation for each change, and links the docs page for depth. When a reference and the server disagree, the server wins: check with `search_docs` and tell the user.
-4. Finish by telling the user what changed, what you left for them (secrets to store, Studio links for Studio-only changes, requests waiting in Tasks, host changes), and the next open item of `setup` from `get_project_context`.
+4. Finish by telling the user what changed, what you left for them (secrets to store, Studio links for Studio-only changes, requests waiting in Tasks, host changes), and the next open item of `setup` from `get_project_context`. A step with `person` is the user's: give them `person.url`.

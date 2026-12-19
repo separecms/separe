@@ -205,7 +205,22 @@ export function searchDocs(q: string, limit = 25) {
 }
 
 // ------------------------------------------------------------------ routes
-export function registerDocs(http: Http, _app: unknown, h: Helpers) {
+export function registerDocs(http: Http, app: { config: { publicUrl: string } }, h: Helpers) {
+  // TES-875: one page of docs/ (or an image it shows), public like /llms.txt: the docs hold no project data. Only files
+  // inside docs/ (publicDocFile); the firewall's limits for anonymous requests apply as on every public route.
+  http.get('/llms/*', (c) => {
+    let rel: string
+    try { rel = decodeURIComponent(c.req.path.slice('/llms/'.length)) } catch { rel = '' }
+    const r = publicDocFile(rel)
+    const missing = () => new SepareError(404, 'not_found', `No documentation page "${rel.slice(0, 200)}"`, { hint: `${app.config.publicUrl}/llms.txt lists every page (${app.config.publicUrl}/llms/<path>.md)` })
+    if (!r) throw missing()
+    const headers = { 'Content-Type': r.type, 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff', ...(r.type === 'image/svg+xml' ? { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" } : {}) }
+    if (extname(r.path) !== '.md') return new Response(readFileSync(r.file), { headers })
+    const md = publicDocPage(app.config.publicUrl, r.path)
+    if (md === null) throw missing()
+    return new Response(md, { headers })
+  })
+
   http.get('/v1/docs', (c) => {
     h.userOf(c)
     return c.json({ version: VERSION, sections: docsIndex() })
@@ -238,52 +253,126 @@ export function registerDocs(http: Http, _app: unknown, h: Helpers) {
   })
 }
 
+// ------------------------------------------------------------------ public docs for agents (llms.txt)
+// TES-875: the docs hold no project data and ship with every server (the image, the repository, the npm package), like
+// the skills of /v1/skills: agents read them before they sign in. /llms.txt is a slim index of http links,
+// /llms/<path>.md one page (links rewritten to /llms/… addresses), /llms-full.txt every page in one file.
+
+/** A page of docs/ as served at /llms/<path>: only files inside docs/ (never "..", top-level files or internal notes). */
+export function publicDocFile(rel: string): { file: string; path: string; type: string } | null {
+  if (typeof rel !== 'string' || !rel || rel.length > 300 || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(rel)) return null
+  if (rel.split('/').some((seg) => !seg || seg === '.' || seg === '..')) return null
+  const ext = extname(rel).toLowerCase()
+  const type = ext === '.md' ? 'text/markdown; charset=utf-8' : IMAGE_TYPES[ext]
+  if (!type) return null
+  const r = resolveDocPath(rel, [ext])
+  if (!r || r.path.startsWith('..') || !r.file.startsWith(DOCS + '/') || !existsSync(r.file) || !statSync(r.file).isFile()) return null
+  return { file: r.file, path: r.path, type }
+}
+
+/** The public address of a docs page or image (/llms/<path>). */
+export const llmsUrl = (publicUrl: string, path: string, anchor?: string) => `${publicUrl.replace(/\/$/, '')}/llms/${path}${anchor ? `#${anchor}` : ''}`
+
+/** A file of the repository outside docs/ (CHANGELOG.md, CONTRIBUTING.md, …) in the source of this version. */
+const repoUrl = (path: string, anchor?: string) => `https://github.com/separecms/separe/blob/v${VERSION}/${path}${anchor ? `#${anchor}` : ''}`
+
 /**
- * 0.17 (WS-E): the instance `/llms.txt`, a docs index like Sanity's: a short orientation, then every page of
- * docs/README.md as an MCP resource link with its one-line summary. Agents read the pages with resources/read
- * (`separe://docs/<path>`); people find them under Help. Each entry ends with the page's last-updated date. The skills
- * list is appended by the caller.
+ * Relative links of a page in docs/<dir> made absolute: `to(path, anchor)` for a target inside docs/; a link that leaves
+ * docs/ (the top-level project files) points at the repository's copy of this version when `outside` is set, and stays
+ * as written otherwise.
  */
-export function instanceLlmsTxt(publicUrl: string): string {
-  const lines: string[] = [
+function rewriteLinks(md: string, dir: string, to: (path: string, anchor?: string) => string, outside = false): string {
+  return md.replace(/\]\((?![a-z][a-z0-9+.-]*:|#)([^)\s]+)\)/gi, (m, target: string) => {
+    const [path, anchor] = target.split('#')
+    const abs = posix.normalize(posix.join(dir, path))
+    if (!abs.startsWith('..')) return `](${to(abs, anchor)})`
+    const top = posix.normalize(posix.join('docs', abs))
+    return outside && !top.startsWith('..') && !top.startsWith('internal/') ? `](${repoUrl(top, anchor)})` : m
+  })
+}
+
+/** One docs page as Markdown for /llms/<path>.md, with its links as /llms/… addresses; null when it is missing. */
+export function publicDocPage(publicUrl: string, rel: string): string | null {
+  const r = publicDocFile(rel)
+  if (!r || extname(r.path) !== '.md') return null
+  const md = readDocPage(r.file)?.body
+  return md === undefined ? null : rewriteLinks(md, posix.dirname(r.path), (path, anchor) => llmsUrl(publicUrl, path, anchor), true)
+}
+
+/** The pages of /llms.txt and /llms-full.txt: the docs index (docs/README.md) without the project's own section and the release notes. */
+function llmsSections(): DocSection[] {
+  return docsIndex().filter((s) => s.id !== 'project' && s.id !== 'more')
+}
+/** Sections whose pages /llms.txt lists with their summaries; the others list titles. */
+const LLMS_START = new Set(['getting-started', 'ai-agents'])
+
+/** The orientation lines that open /llms.txt and /llms-full.txt. */
+function llmsHeader(publicUrl: string): string[] {
+  const doc = (path: string) => llmsUrl(publicUrl, path)
+  return [
     '# Separe',
     '',
-    `> AI coding agents: to connect this server and set up a website, follow ${publicUrl}/llms/ai-coding-agents.md (the Quickstart for AI coding agents; over MCP: separe://docs/getting-started/ai-coding-agents.md).`,
+    `> AI coding agents: to connect this server and set up a website, follow ${publicUrl}/llms/ai-coding-agents.md (the Quickstart for AI coding agents).`,
     '',
     '> Self-hosted headless CMS that works like Sanity. The schema is code (separe.config.ts with defineType / defineField, deployed with `npx separe schema deploy`), content is queried with GROQ-lite, editors use the Studio, and agents use the MCP server.',
     '',
     `- MCP server: ${publicUrl}/mcp (Bearer token or OAuth; without a browser, a project token: separe-server tokens create --project <id> --role developer). Start with get_project_context; the core tools (tools/list lists the ones your role may call: get_schema, query, get_document, create_document and edit_document write drafts, publish …); call_api runs any HTTP route of the project; toolsets add more (${publicUrl}/mcp?toolsets=core,forms; get_project_context names every toolset); ?project=<id> makes a project the connection's default (a website repository: npx separe agents mcp --scope project).`,
     `- Project guide: ${publicUrl}/p/<projectId>/v1/llms.txt (needs a token or a session, like the other project routes: the project's schema digest, GROQ-lite cheat sheet and write rules; over MCP: separe://<projectId>/llms.txt).`,
-    '- Releases: separe://docs/releases/README.md (the detailed notes of every version, newest first, with the complete migration steps of breaking changes).',
-    '- Ecosystem: separe://docs/getting-started/ecosystem.md (repositories, packages, plugins, which agent uses MCP and server skills, which uses client skills in a website repository, versions).',
+    `- Releases: ${doc('releases/README.md')} (the detailed notes of every version, newest first, with the complete migration steps of breaking changes).`,
+    `- Ecosystem: ${doc('getting-started/ecosystem.md')} (repositories, packages, plugins, which agent uses MCP and server skills, which uses client skills in a website repository, versions).`,
     `- APIs: ${publicUrl}/v1 (projects, members, tokens, schema) and ${publicUrl}/p/<projectId>/v1/data/{query,mutate,actions}/<dataset>.`,
     '- Schema owner: new projects start "live" (the Studio and upsert_type edit the schema); the first `separe schema deploy` makes code the owner (no --takeover while nothing was modeled live). While code owns it, live schema tools (upsert_type, delete_type, add_field_member) answer 409 schema_managed_in_code; get_schema shows the owner.',
     '- Writes: agents write drafts; people publish (Tasks). Risky tools take dryRun; errors carry a hint.',
+    '- People only: tokens, members and invitations, secrets and AI governance are changed in the Studio; some changes wait for a person\'s approval. An agent tells the user and gives them the Studio link from the error or the setup checklist.',
+  ]
+}
+
+/**
+ * 0.17 (WS-E), TES-875: the instance `/llms.txt`, a slim docs index like Sanity's: the orientation, then every page of
+ * docs/README.md as an http link (/llms/<path>.md, public), with its one-line summary in the sections an agent starts
+ * with and the title elsewhere. The skills list is appended by the caller; /llms-full.txt has every page in full.
+ */
+export function instanceLlmsTxt(publicUrl: string): string {
+  const lines: string[] = [
+    ...llmsHeader(publicUrl),
     '',
     '## Docs',
     '',
-    'Read a page with MCP resources/read on its URI. Index: separe://docs/README.md.',
+    `Every page is Markdown at ${publicUrl}/llms/<path>.md, without signing in. The full index: ${llmsUrl(publicUrl, 'README.md')}. Over MCP: search_docs and read_docs.`,
   ]
-  for (const s of docsIndex()) {
-    if (s.id === 'project' || s.id === 'more') continue
+  for (const s of llmsSections()) {
     lines.push('', `### ${s.title}`, '')
     for (const p of s.pages) {
-      const updated = readDocPage(resolveDocPath(p.path)!.file)?.updated
-      lines.push(`- [${p.group ? `${p.group}: ` : ''}${p.title}](separe://docs/${p.path})${p.summary ? `: ${p.summary}` : ''}${updated ? ` (updated ${updated})` : ''}`)
+      const title = `${p.group ? `${p.group}: ` : ''}${p.title}`
+      lines.push(`- [${title}](${llmsUrl(publicUrl, p.path)})${LLMS_START.has(s.id) && p.summary ? `: ${p.summary}` : ''}`)
     }
   }
+  lines.push('', '## Optional', '', `- [Every page in one file](${publicUrl}/llms-full.txt): the full text of the pages above, for tools that load the whole documentation at once.`)
   return lines.join('\n') + '\n'
+}
+
+let fullCache: { key: string; text: string } | null = null
+/** TES-875: /llms-full.txt: the orientation, then every page of the index in full, with /llms/… links. Built once per change of the files. */
+export function instanceLlmsFull(publicUrl: string): string {
+  const pages = llmsSections().flatMap((s) => s.pages).filter((p, i, all) => all.findIndex((x) => x.path === p.path) === i)
+  const files = pages.map((p) => resolveDocPath(p.path)).filter((r): r is NonNullable<typeof r> => !!r)
+  const key = `${publicUrl}|${files.map((f) => (existsSync(f.file) ? statSync(f.file).mtimeMs : 0)).join(',')}`
+  if (fullCache?.key === key) return fullCache.text
+  const parts = [llmsHeader(publicUrl).join('\n')]
+  for (const f of files) {
+    const md = publicDocPage(publicUrl, f.path)
+    if (md === null) continue
+    parts.push(`<!-- ${llmsUrl(publicUrl, f.path)} -->\n\n${md.trim()}`)
+  }
+  fullCache = { key, text: parts.join('\n\n---\n\n') + '\n' }
+  return fullCache.text
 }
 
 /**
  * TES-344: docs/getting-started/ai-coding-agents.md as served at /llms/ai-coding-agents.md: `<url>` is this server,
- * and relative links become separe://docs/… (readable over MCP or with read_docs once connected).
+ * and relative links become /llms/… addresses (TES-875: public, like the page itself).
  */
 export function agentQuickstart(publicUrl: string): string {
   const md = readDocPage(join(DOCS, 'getting-started', 'ai-coding-agents.md'))?.body ?? '# Quickstart: AI coding agents\n'
-  return md.replaceAll('<url>', publicUrl).replace(/\]\((?![a-z][a-z0-9+.-]*:|#)([^)\s]+)\)/gi, (_m, target: string) => {
-    const [path, anchor] = target.split('#')
-    const abs = posix.normalize(posix.join('getting-started', path))
-    return abs.startsWith('..') ? `](${target})` : `](separe://docs/${abs}${anchor ? `#${anchor}` : ''})`
-  })
+  return rewriteLinks(md.replaceAll('<url>', publicUrl), 'getting-started', (path, anchor) => llmsUrl(publicUrl, path, anchor), true)
 }

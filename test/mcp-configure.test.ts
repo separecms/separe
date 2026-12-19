@@ -152,3 +152,28 @@ test('agents mcp: a repository gets its project as the default (--scope project,
   assert.equal(JSON.parse(out).url, URL_)
   assert.equal(await agentsCli(['mcp', '--url', 'https://cms.example.com', '--project', 'bad id!', '--client', 'cursor'], { env, print: () => {}, cwd }), 1)
 })
+
+test('TES-875: --scope project writes only for the agents this repository uses; --client all writes every one', async () => {
+  const { h, env } = home('project-detect')
+  // Config folders left in the home (Cursor, Gemini, OpenCode, VS Code) do not count for the repository.
+  for (const d of ['.cursor', '.gemini', join('.config', 'opencode'), join('.config', 'Code', 'User'), '.codex']) mkdirSync(join(h, d), { recursive: true })
+  const cwd = join(root, 'project-detect-site')
+  mkdirSync(cwd, { recursive: true })
+  const linux = { env, cwd, platform: 'linux' as const }
+  assert.deepEqual(detectClients({ ...linux, scope: 'project' }), ['codex'], 'only Codex (no project config: reported as skipped)')
+  assert.deepEqual(configureMcp({ mcpUrl: URL_, ...linux, scope: 'project', dryRun: true }).map((r) => [r.client, r.status]), [['codex', 'skipped']])
+  // The repository's own config, or the program on PATH, makes it count.
+  mkdirSync(join(cwd, '.vscode'))
+  mkdirSync(join(h, 'bin'), { recursive: true })
+  writeFileSync(join(h, 'bin', 'claude'), '#!/bin/sh\n', { mode: 0o755 })
+  assert.deepEqual(detectClients({ ...linux, scope: 'project' }), ['claude-code', 'vscode', 'codex'])
+  const plan = configureMcp({ mcpUrl: URL_, ...linux, scope: 'project', dryRun: true })
+  assert.deepEqual(plan.map((r) => [r.client, r.status]), [['claude-code', 'planned'], ['vscode', 'planned'], ['codex', 'skipped']])
+  assert.ok(!existsSync(join(cwd, '.cursor')) && !existsSync(join(cwd, 'opencode.json')), 'nothing for the agents the repository does not use')
+  // The user scope keeps detecting by the home's config folders.
+  assert.deepEqual(detectClients({ ...linux }), ['claude-code', 'cursor', 'vscode', 'codex', 'gemini', 'opencode'])
+  // --client all writes for every agent with a project config.
+  let out = ''
+  assert.equal(await agentsCli(['mcp', '--url', 'https://cms.example.com', '--scope', 'project', '--client', 'all', '--dry-run', '--json'], { env, cwd, print: (l) => { out += l + '\n' } }), 0)
+  assert.deepEqual(JSON.parse(out).mcp.filter((r: { status: string }) => r.status === 'planned').map((r: { client: string }) => r.client), ['claude-code', 'cursor', 'vscode', 'gemini', 'opencode'])
+})

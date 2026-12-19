@@ -38,7 +38,7 @@ import { runActions, ACTION_TYPES } from '../../releases/actions.ts' // 0.17: Sa
 import { decide, describePolicy, changesPublished } from '../policy.ts'
 import { registerToolProvider, toolHelpers, ANN, globalProviders, type Tool } from '../registry.ts'
 import { projectPurposes } from '../../dashboards/purposes.ts' // TES-817
-import { availableToolsets, coreToolsFor, inToolsets, listingFacts, projectDigest, projectTools, unknownToolsets, validToolsets } from '../toolsets.ts'
+import { availableToolsets, coreToolsFor, globalListed, inToolsets, listingFacts, projectDigest, projectTools, unknownToolsets, validToolsets } from '../toolsets.ts'
 
 const ds = toolHelpers.dataset
 const dry = toolHelpers.dryRun
@@ -367,8 +367,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
         // TES-747: the tools without a project (whoami, search_docs, read_docs …) that tools/list lists for this
         // connection count as loaded too, as server.ts listTools picks them.
         if (cred) for (const gp of globalProviders) for (const g of gp({ app, credential: cred })) {
-          if (g.scoped || (g.module && !moduleEnabled(app, g.module as never)) || !inToolsets(toolsets, g, core)) continue
-          if (g.name === 'list_projects' && cred.projects().length === 1 && !toolsets.has('all')) continue
+          if (g.scoped || (g.module && !moduleEnabled(app, g.module as never)) || !globalListed(cred, g, toolsets, cred.projects().length)) continue
           if (decide(cred.policy, listingFacts(g)).ok && !loaded.includes(g.name)) loaded.push(g.name)
         }
         const available = availableToolsets(addable).map((g) => (a.tools === true ? g : { name: g.name, title: g.title, count: g.tools.length }))
@@ -409,12 +408,14 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
             hint: apiLimit?.surface === 'assistant' ? 'Load a toolset with load_tools to use its tools. call_api reads the HTTP routes and writes in the groups of your loaded toolsets (describe_api lists them).'
               : apiLimit ? 'Your tools are the toolsets of your agent; a project admin adds toolsets (Settings › AI › Agents). call_api reads the HTTP routes and writes in the groups of your toolsets (describe_api lists them).'
               : 'Run a tool of an available toolset with call_tool { name, arguments } (tools: true lists them; call_tool { name, describe: true } gives one\'s inputSchema), or add the toolset to the MCP URL (…/mcp?toolsets=core,<name>) to list its tools. call_api reaches the HTTP routes (describe_api lists them).' },
-          ...(setup ? { setup: a.setup === true ? setup : { done: setup.done, total: setup.total, complete: setup.complete, open: setup.items.filter((i) => !i.done).map((i) => i.id), next: setup.next ? { id: setup.next.id, title: setup.next.title, tools: setup.next.tools, docs: setup.next.docs } : null } } : {}),
+          ...(setup ? { setup: a.setup === true ? setup : { done: setup.done, total: setup.total, complete: setup.complete, open: setup.items.filter((i) => !i.done).map((i) => i.id), next: setup.next ? { id: setup.next.id, title: setup.next.title, tools: setup.next.tools, docs: setup.next.docs, ...(setup.next.person ? { person: setup.next.person } : {}) } : null } } : {}),
           pendingApprovals: svc.credentials.pendingCount(project.id),
           hints: [
             ...(project.archivedAt ? ['This project is archived: it is read-only until an admin unarchives it (set_project_archived { archived: false }).'] : []), // WS-G (TES-209)
             'Destructive tools need confirm: true; run them with dryRun: true first when they support it.',
             ...(approval.length ? ['Tools in requireApproval return status "approval_required": a person decides in the Studio under Tasks; check with list_tasks.'] : []),
+            // TES-875: setup steps an agent cannot take (agent boundaries).
+            ...(setup && setup.items.some((i) => !i.done && i.person) ? ['A setup step with "person" is a person\'s (studio: agents cannot do it; approval: your call waits for a person): tell the user what to do and give them its url, instead of trying.'] : []),
           ],
         }
       },

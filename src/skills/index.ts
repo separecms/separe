@@ -53,15 +53,20 @@ export function skillDir(name: string, sources: PluginSkillSource[] = []): strin
   return SKILLS_DIR // getSkill throws the 404 with the list of core skills
 }
 
-/** The "Skills" section of /llms.txt: server skills (read them over MCP), then client skills (install them in a repo). */
-export function skillsLlms(baseUrl: string): string {
+/**
+ * The "Skills" section of /llms.txt: server skills (read them over MCP), then client skills (install them in a repo).
+ * TES-875: `compact` lists each skill with the first sentence of its description and its URL (the slim /llms.txt);
+ * `ecosystem` is the address of the Ecosystem page (default: its MCP resource).
+ */
+export function skillsLlms(baseUrl: string, o: { compact?: boolean; ecosystem?: string } = {}): string {
   const skills = listSkills()
   if (!skills.length) return ''
-  const line = (s: SkillMeta) => `- ${s.name}: ${s.description}`
+  const first = (d: string) => /^(.+?[.!?])(\s|$)/.exec(d)?.[1] ?? d
+  const line = (s: SkillMeta) => (o.compact ? `- [${s.name}](${baseUrl}/v1/skills/${s.name}): ${first(s.description)}` : `- ${s.name}: ${s.description}`)
   const server = skills.filter((s) => s.audience === 'server')
   const client = skills.filter((s) => s.audience === 'client')
   return `## Skills
-Step-by-step procedures for common Separe tasks. Read one before you start that kind of task: MCP resources/read separe://skill/<name>, or GET ${baseUrl}/v1/skills/<name> (Markdown). Which agent uses what: separe://docs/getting-started/ecosystem.md.
+Step-by-step procedures for common Separe tasks. Read one before you start that kind of task: MCP resources/read separe://skill/<name>, or GET ${baseUrl}/v1/skills/<name> (Markdown). Which agent uses what: ${o.ecosystem ?? 'separe://docs/getting-started/ecosystem.md'}.
 
 ### Server skills (agents connected over MCP)
 ${server.map(line).join('\n')}

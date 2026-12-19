@@ -356,13 +356,18 @@ test('distribution: /llms.txt (instance and project) and describe_api list the s
   const proj = await (await http.request(`http://cms.test/p/${pid}/v1/llms.txt`, { headers: { authorization: `Bearer ${seeded.readToken}` } })).text()
   for (const text of [inst, proj]) {
     assert.match(text, /## Skills/)
-    for (const n of EXPECTED) assert.ok(text.includes(`- ${n}: `), n)
+    // TES-875: the instance /llms.txt is slim: each skill as a link to its Markdown with the first sentence.
+    const entry = (n: string) => (text === inst ? `- [${n}](http://cms.test/v1/skills/${n}): ` : `- ${n}: `)
+    for (const n of EXPECTED) assert.ok(text.includes(entry(n)), n)
     const serverAt = text.indexOf('### Server skills'), clientAt = text.indexOf('### Client skills')
     assert.ok(serverAt > 0 && clientAt > serverAt)
-    for (const n of CLIENT) assert.ok(text.indexOf(`- ${n}: `) > clientAt, `${n} is listed under client skills`)
+    for (const n of CLIENT) assert.ok(text.indexOf(entry(n)) > clientAt, `${n} is listed under client skills`)
     assert.match(text, /npx skills add separecms\/separe-skills/)
   }
-  assert.match(inst, /Ecosystem: separe:\/\/docs\/getting-started\/ecosystem\.md/)
+  assert.match(inst, /Ecosystem: http:\/\/cms\.test\/llms\/getting-started\/ecosystem\.md/)
+  // /llms-full.txt has the skills with their whole descriptions.
+  const full = await (await http.request('http://cms.test/llms-full.txt')).text()
+  for (const n of EXPECTED) assert.ok(full.includes(`- ${n}: `), n)
   assert.ok(!inst.includes('internal/ARCHITECTURE.md'))
 })
 

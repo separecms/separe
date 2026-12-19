@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-19
 ---
 
 # CLI: login and coding agents
@@ -105,7 +105,7 @@ The server is `--url`, else `SEPARE_URL` (also from `.env.local` and `.env`), el
 
 Flags:
 
-- **`--client <ids>`**: the agents to configure: `claude-code`, `cursor`, `vscode`, `codex`, `gemini`, `opencode`, `windsurf`, or `all`. Default: the agents that look installed (their config folder exists, or their CLI is on `PATH`).
+- **`--client <ids>`**: the agents to configure: `claude-code`, `cursor`, `vscode`, `codex`, `gemini`, `opencode`, `windsurf`, or `all`. Default: the agents that look installed. For the user scope, their config folder exists in your home or their CLI is on `PATH`. For the project scope, the repository already has their project file or folder (`.mcp.json` or `.claude`, `.cursor`, `.vscode`, `.gemini`, `opencode.json`), or their program is on `PATH` (`claude`, `cursor`, `code`, `gemini`, `opencode`; on macOS also the Cursor or VS Code app). `all` writes every agent's file.
 - **`--scope user|project`**: `user` (default, your editor settings) or `project` (files in the current folder, to commit for the team).
 - **`--project <id>`**: the connection's default project, `<server>/mcp?project=<id>`. With `--scope project` it defaults to `projectId` of `separe.config.*` ([A repository's default project](../../getting-started/connect-an-agent.md#2-a-repositorys-default-project)).
 - **`--dir <path>`**: where the skills go. Default `.claude/skills`; Cursor, Codex and others read any folder their agent is pointed at.

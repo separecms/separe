@@ -177,7 +177,10 @@ test('get_instance_status: an ops token reads its parts and is told which parts 
   const one = await tool(ops, 'get_instance_status', { part: 'storage' })
   assert.equal(one.ok, false)
   assert.match(one.data.hint, /instance admin/)
-  assert.equal((await tool(admin, 'get_instance_status')).unknown, true, 'a project token has no instance tools')
+  // TES-875: a project token has no instance tools; the tool exists, so it hears why (tool_not_granted), not unknown_tool.
+  const noInstance = await tool(admin, 'get_instance_status')
+  assert.equal(noInstance.data.code, 'tool_not_granted', JSON.stringify(noInstance.data))
+  assert.match(noInstance.data.message, /instance tools need/)
 })
 
 test('one author resolver: members, project tokens, personal agent credentials, the server; never a raw credential id', async () => {
@@ -209,7 +212,9 @@ test('get_organization is the one organization read: quotas and usage, the home 
   assert.match(home.data.activity.hint, /list_activity/)
   for (const gone of ['get_organization_overview', 'get_organization_usage']) assert.equal((await tool(orgAdmin, gone)).unknown, true, gone)
   assert.equal((await h.call('GET', `/v1/organizations/${oid}/usage`)).status, 404, 'the usage route is gone: GET /v1/organizations/:oid has it')
-  assert.equal((await tool(admin, 'get_organization')).unknown, true, 'a project token has no organization tools')
+  const noOrg = await tool(admin, 'get_organization')
+  assert.equal(noOrg.data.code, 'tool_not_granted', 'a project token has no organization tools (TES-875: and hears why)')
+  assert.match(noOrg.data.message, /organization tools need/)
 })
 
 test('forbidden hints: instance rights are not a project admin\'s to grant', () => {

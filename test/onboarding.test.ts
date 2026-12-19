@@ -661,6 +661,22 @@ describe('instance doctor route, MCP tools, setup and the checklist', () => {
     const gs = await rpc(tok.json.secret, 'tools/call', { name: 'get_project_context', arguments: { setup: true } })
     const status = JSON.parse(gs.result.content[0].text).setup
     assert.equal(status.items.find((i: { id: string }) => i.id === 'content_model').done, true)
+    // TES-875: the steps the agent boundaries keep from agents are marked as a person's, with the Studio screen to open,
+    // and the agent's tools for them name nothing an agent cannot use.
+    type Item = { id: string; tools: string[]; person?: { steps: { what: string; tier: string }[]; url: string } }
+    const item = (id: string) => status.items.find((i: Item) => i.id === id) as Item
+    assert.deepEqual(item('website').person!.steps.map((s) => s.tier), ['studio', 'approval'], 'the read token is the Studio\'s, the origin waits for approval')
+    assert.match(item('website').person!.url, new RegExp(`/admin/p/${pid}/[^/]+/settings/websites$`))
+    assert.deepEqual(item('website').tools, ['update_settings'])
+    assert.deepEqual(item('team').tools, [])
+    assert.equal(item('team').person!.steps[0].tier, 'studio')
+    assert.match(item('team').person!.url, /\/settings\/members$/)
+    assert.ok(!item('email').tools.includes('update_settings') && item('email').person!.steps[0].tier === 'studio', 'the email transport is the Studio\'s')
+    assert.equal(item('agent').person!.steps[0].tier, 'studio')
+    assert.equal(item('content_model').person, undefined, 'agent work has no person part')
+    assert.equal(item('first_publish').person, undefined)
+    const summary = JSON.parse((await rpc(tok.json.secret, 'tools/call', { name: 'get_project_context', arguments: {} })).result.content[0].text)
+    assert.ok(summary.hints.some((h: string) => /give them its url/.test(h)), 'the hint says what to do with a person\'s step')
   })
 
   test('the Getting started checklist follows the real state and is dismissed per user', async () => {

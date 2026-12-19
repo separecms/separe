@@ -327,6 +327,14 @@ test('call_tool: describe, wrong arguments, unknown tools and the denial paths (
   assert.equal(typeof d.data.annotations.destructiveHint, 'boolean')
   assert.equal((await tool(tok, 'call_tool', { name: 'no_such_tool', describe: true })).data.code, 'unknown_tool')
   assert.equal((await viaCallTool(tok, 'no_such_tool')).data.code, 'unknown_tool')
+  // TES-875: a tool that exists, but not for a project token (create_project): tool_not_granted with the reason, run or described.
+  for (const r of [await viaCallTool(tok, 'create_project', { name: 'Sneaky' }), await tool(tok, 'call_tool', { name: 'create_project', describe: true })]) {
+    assert.equal(r.data.code, 'tool_not_granted', JSON.stringify(r.data))
+    assert.match(r.data.message, /not for a project token: creating projects needs an organization token/)
+    assert.equal(r.data.details.credential, 'token')
+    assert.match(r.data.hint, /Account › Connections/)
+  }
+  assert.ok(!app.admin.listProjects().some((p) => p.name === 'Sneaky'))
   assert.equal((await tool(tok, 'call_tool', { name: 'call_tool', arguments: {} })).data.code, 'invalid_arguments')
   assert.equal((await tool(tok, 'call_tool', { name: 'query', arguments: [] })).data.code, 'invalid_arguments')
   const flat = await tool(tok, 'call_tool', { name: 'query', query: 'count(*)' })

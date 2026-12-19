@@ -4,7 +4,7 @@ import { nameUpdate } from '../../identity/names.ts'
 import { allowWhilePaused } from '../read-only.ts' // TES-460
 import type { Context } from 'hono'
 import { skillsLlms } from '../../skills/index.ts' // TES-270
-import { instanceLlmsTxt, agentQuickstart } from './docs.ts'
+import { instanceLlmsTxt, instanceLlmsFull, agentQuickstart } from './docs.ts'
 import { getCookie, deleteCookie, setCookie } from 'hono/cookie'
 import type { App } from '../context.ts'
 import { SepareError, badRequest, unauthorized } from '../../lib/errors.ts'
@@ -120,8 +120,12 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'no-store')
     return c.json({ ok: true, database: app.database, version: VERSION, maintenance: m ? { reason: m.reason, since: m.since, message: m.message } : null })
   })
-  // 0.17 (WS-E): a docs index like Sanity's llms.txt (src/server/routes/docs.ts), then the agent skills.
-  http.get('/llms.txt', (c) => c.text(`${instanceLlmsTxt(app.config.publicUrl)}\n${skillsLlms(app.config.publicUrl)}`))
+  // 0.17 (WS-E): a docs index like Sanity's llms.txt (src/server/routes/docs.ts), then the agent skills. TES-875: slim
+  // (http links to the public pages, /llms/<path>.md in routes/docs.ts), and /llms-full.txt with every page in full.
+  const ecosystem = `${app.config.publicUrl}/llms/getting-started/ecosystem.md`
+  const text = (body: string) => new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=300' } })
+  http.get('/llms.txt', () => text(`${instanceLlmsTxt(app.config.publicUrl)}\n${skillsLlms(app.config.publicUrl, { compact: true, ecosystem })}`))
+  http.get('/llms-full.txt', () => text(`${instanceLlmsFull(app.config.publicUrl)}\n${skillsLlms(app.config.publicUrl, { ecosystem })}`))
   // TES-344: the quickstart written for AI coding agents, public like /llms.txt (it is in every image and on GitHub),
   // so an agent can follow it before it has signed in or connected MCP.
   http.get('/llms/ai-coding-agents.md', (c) => new Response(agentQuickstart(app.config.publicUrl), { headers: { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }))

@@ -158,6 +158,18 @@ const selfAuthenticating = (method: string, path: string) => SELF_AUTHENTICATING
 const PRESENCE_PATH = /^\/p\/[^/]+\/[^/]+\/data\/presence\//
 
 /**
+ * TES-875: 401 token_requires_mcp: a valid personal agent token (tsu_…) or an OAuth token issued for the MCP server,
+ * sent to the HTTP API. Both act only on /mcp; the hint names what works on the HTTP API.
+ */
+export function tokenRequiresMcp(publicUrl: string, personal: boolean): SepareError {
+  const base = publicUrl.replace(/\/$/, '')
+  return new SepareError(401, 'token_requires_mcp', `${personal ? 'Personal agent tokens (tsu_…)' : 'OAuth tokens issued for the MCP server'} work only on the MCP endpoint ${base}/mcp, not on the HTTP API`, {
+    details: { mcpUrl: `${base}/mcp` },
+    hint: `Use it over MCP (${base}/mcp; call_api there runs any HTTP route as this credential). For the HTTP API, sign in with \`npx separe login --url ${base}\` (an OAuth login for the API), or send a project token (tsk_…; Settings › API › Tokens)`,
+  })
+}
+
+/**
  * TES-344: the principal of an OAuth access token for the HTTP API on a non-MCP route. One-project grants are their
  * project token; grants over several projects become the user's view of the project in the path (none elsewhere).
  * A grant with an agent policy is refused: approvals exist only on MCP, and the API must not bypass them.
@@ -572,6 +584,9 @@ export function createHttpApp(app: App) {
         // WS-O3 (O3-02): an instance-scope credential of a user who is no longer an instance admin is refused outright.
         if (principal.kind === 'personal' && orphanedInstanceScope(principal.credential, principal.user)) throw new SepareError(401, 'invalid_token', 'This agent credential is no longer valid: its user is not an instance admin any more', { hint: ORPHANED_SCOPE_HINT })
       }
+      // TES-875: a valid personal agent token (tsu_…) or an OAuth token issued for MCP, on the HTTP API: say why it is
+      // refused here and what works, rather than "unknown or expired".
+      else if ((secret.startsWith('tsu_') || secret.startsWith('tso_')) && agents(app).resolveMcpSecret(secret)) throw tokenRequiresMcp(app.config.publicUrl, secret.startsWith('tsu_'))
       if (principal.kind === 'anonymous') throw new SepareError(401, 'invalid_token', 'Unknown or expired API token', { hint: 'The token is mistyped, expired or revoked. Settings › API › Tokens lists the project tokens and makes new ones (or separe-server tokens create --project <id>); MCP clients can connect with OAuth instead' })
     } else {
       // TES-214: the session cookie only counts for requests from the Studio's own origin.

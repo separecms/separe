@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Projects
@@ -174,19 +174,24 @@ The response:
 
 ```text
 { projectId,
-  items: [{ id, title, description, done, detail, href, docs, adminOnly, tools }],
+  items: [{ id, title, description, done, detail, href, docs, adminOnly, tools, person? }],
   done, total, complete, dismissed, dismissedAt, next, health? }
 ```
 
 - **`next`** is the first open item the caller can do, or `null`.
-- **`tools`** are the MCP tools that do the item:
+- **`tools`** are the MCP tools an agent uses for the item:
   - `content_model`: `get_schema`, `upsert_type`;
   - `first_publish`: `create_document`, `publish`;
-  - `website`: `update_settings`, `call_api`;
-  - `team`: `call_api`;
-  - `email`: `get_settings`, `update_settings`, `send_test_email`;
+  - `website`: `update_settings` (the preview URL);
+  - `team`: none;
+  - `email`: `get_settings`, `send_test_email`;
   - `backups`: `create_snapshot`, `call_api`;
-  - `agent`: none, because a person connects the agent.
+  - `agent`: none.
+- **`person`** lists the parts of the item that are a person's by the [agent boundaries](../reference/permissions.md#agent-boundaries), and `person.url` is the Studio screen to open. Each step has a `tier`: `studio` means no agent can do it, `approval` means an agent's call waits for a person in Tasks. An agent tells the user these steps and gives them the link.
+  - `website`: the read token (`studio`) and the CORS origin (`approval`);
+  - `team`: inviting people (`studio`);
+  - `email`: the transport and its credentials (`studio`);
+  - `agent`: connecting the agent (`studio`).
 - **The `email` item** also has `email`, the [delivery status](../self-hosting/email.md#delivery-status).
 - **`health`** (admins only) is described under [Projects home](#projects-home).
 

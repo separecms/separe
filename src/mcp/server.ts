@@ -35,7 +35,7 @@ export { registerToolProvider, toolHelpers } from './registry.ts'
 import type { McpCredential } from './credential.ts'
 import { credentialFromRef, fromToken, mcpCredential } from './credential.ts'
 import { decide, describePolicy } from './policy.ts'
-import { CORE, coreToolsFor, inToolsets, moduleOf, offModuleOf, parseToolsets, projectDigest, projectTools as tools, normalizeTool, policyTool, listingFacts, AGENT_CORE_EXTRA } from './toolsets.ts' // TES-644
+import { CORE, coreToolsFor, globalListed, inToolsets, moduleOf, offModuleOf, parseToolsets, projectDigest, projectTools as tools, normalizeTool, policyTool, listingFacts, AGENT_CORE_EXTRA } from './toolsets.ts' // TES-644
 export { CORE_TOOLS, CORE_LIST_BUDGET, CORE_TOOL_MAX, AGENT_CORE_EXTRA, PAGE_CORE_TOOLS, coreToolsFor, moduleOf, parseToolsets, inToolsets } from './toolsets.ts'
 import { projectApi } from '../setup/project-hosts.ts' // TES-417
 import { agents } from '../agent/index.ts'
@@ -285,12 +285,6 @@ function allowedTools(app: App, project: Project, access: Access, cred: McpCrede
   return out
 }
 
-/**
- * Listed for a credential without projects, whatever its toolsets: how an agent gets its first project, and (TES-694)
- * how it follows a call that waits for a person's approval outside projects.
- */
-const STARTER_TOOLS = new Set(['create_project', 'list_organizations', 'list_approvals'])
-
 function listTools(app: App, cred: McpCredential, toolsets: Set<string>): Listed[] {
   const projects = cred.projects()
   const multi = projects.length > 1
@@ -327,8 +321,8 @@ function listTools(app: App, cred: McpCredential, toolsets: Set<string>): Listed
     if (g.scoped && (projects.length || !(cred.instancePrincipal() || cred.organizationPrincipal()))) continue
     // Without a project the default listing would hold nothing to start with: the tools that make the first project
     // are listed in every toolset (a client can only call what tools/list shows).
-    const starter = !projects.length && STARTER_TOOLS.has(g.name)
-    if ((!starter && !inToolsets(toolsets, g)) || (g.name === 'list_projects' && projects.length === 1 && !toolsets.has('all'))) continue
+    // TES-875: an account keeps list_projects, list_organizations and create_project with a project (globalListed).
+    if (!globalListed(cred, g, toolsets, projects.length)) continue
     const d = decide(cred.policy, policyTool(g))
     if (!d.ok) continue
     out.push({ name: g.name, title: g.title, description: d.approval ? `${g.description}${APPROVAL_NOTE}` : g.description, inputSchema: g.inputSchema, annotations: g.annotations })
@@ -358,9 +352,15 @@ async function runTool(app: App, cred: McpCredential, name: string, rawArgs: unk
   const args: Record<string, any> = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? { ...rawArgs } : {}
   if (name === CALL_TOOL) return runByName(app, cred, args, opts) // TES-708
   const r = resolveTool(app, cred, name, args, opts.global, opts.toolsets)
-  if ('outcome' in r) return r.outcome
+  if ('outcome' in r) return withheldOr(app, cred, name, r.outcome)
   if ('global' in r) return execute(app, cred, null, null, r.global, args, opts)
   return execute(app, cred, r.project, r.access, r.tool, args, opts)
+}
+
+/** TES-875: an unknown tool that exists outside projects, but not for this credential, answers why (withheldGlobal). */
+function withheldOr(app: App, cred: McpCredential, name: string, outcome: ToolOutcome): ToolOutcome {
+  const held = outcome.unknownTool ? withheldGlobal(app, cred, name) : null
+  return held ? { error: held } : outcome
 }
 
 /**
@@ -463,17 +463,19 @@ function scopeStepUp(app: App, cred: McpCredential, name: string, rawArgs: unkno
   let eligible = false
   const details = (r.error?.details ?? {}) as { required?: unknown; permission?: unknown }
   const required = r.error?.code === 'forbidden' ? details.required : r.error?.code === 'tool_not_granted' ? details.permission : undefined
+  // A tool outside projects the grant does not offer: unknown, or (TES-875, withheldGlobal) tool_not_granted with the credential's kind.
+  const offGrant = !!r.unknownTool || (r.error?.code === 'tool_not_granted' && (r.error.details as { credential?: unknown } | undefined)?.credential !== undefined)
   if (typeof required === 'string' && OAUTH_SCOPES.includes(required as Permission)) {
     needed = required as Permission
     const projects = cred.projects()
     const pid = typeof targetArgs.project === 'string' && targetArgs.project ? targetArgs.project : cred.defaultProjectId() ?? (projects.length === 1 ? projects[0].id : null)
     eligible = !!pid && projects.some((p) => p.id === pid) && !!app.identity.userAccess(pid, user)?.perms.has(needed)
-  } else if (cred.kind === 'personal' && (required === 'instance:admin' || required === 'organization administrator' || required === 'organization:developer' || r.unknownTool)) {
+  } else if (cred.kind === 'personal' && (required === 'instance:admin' || required === 'organization administrator' || required === 'organization:developer' || offGrant)) {
     // Tools outside projects (create_project, organization and instance tools) need admin in the grant; without it they
     // are refused, or not offered at all (unknown_tool).
     let global: GlobalTool | undefined
-    if (r.unknownTool) for (const p of globalProviders) { global ??= p({ app, credential: cred, catalog: true }).find((t) => t.name === tool && t.perm === 'admin') }
-    if (r.unknownTool && !global) return null
+    if (offGrant) for (const p of globalProviders) { global ??= p({ app, credential: cred, catalog: true }).find((t) => t.name === tool && t.perm === 'admin') }
+    if (offGrant && !global) return null
     needed = 'admin'
     eligible = required === 'instance:admin' || global?.toolset === 'instance' ? !!user.isInstanceAdmin
       : required === 'organization administrator' ? orgRole(['administrator']) : orgRole(['administrator', 'developer'])
@@ -487,6 +489,36 @@ function scopeStepUp(app: App, cred: McpCredential, name: string, rawArgs: unkno
     message: `${tool} needs the ${needed} scope, which you did not grant to ${cred.client ?? 'this app'} when you connected it`,
     hint: `Authorize again and tick "${label}" (${needed}) on the consent screen: MCP clients that follow WWW-Authenticate (error="insufficient_scope") open it themselves. Otherwise reconnect: in Claude Code run /mcp, choose this server and authenticate again${needed === 'admin' ? '. Admin is never preselected; choose Custom and tick it' : ''}.`,
   }
+}
+
+/**
+ * TES-875: a tool without a project (create_project, the instance and organization tools) that exists on this server,
+ * but not for this credential: 403 tool_not_granted with the reason and what works, where unknown_tool would send the
+ * caller to check the spelling. Tools of a module that is off stay unknown (globalOn). Only on the error path.
+ */
+function withheldGlobal(app: App, cred: McpCredential, name: string): ToolOutcome['error'] | null {
+  let t: GlobalTool | undefined
+  for (const p of globalProviders) {
+    t = p({ app, credential: cred, catalog: true }).find((x) => x.name === name)
+    if (t) break
+  }
+  if (!t || t.scoped) return null
+  normalizeTool(t)
+  if (!globalOn(app, t)) return null
+  const kind = { token: 'a project token', organization: 'an organization token', instance: 'an instance token', personal: 'a personal agent credential', local: 'this caller' }[cred.kind]
+  const why = name === 'create_project'
+    ? 'creating projects needs an organization token, or a personal agent token or account connection (with admin permission) of an organization administrator or developer'
+    : t.toolset === 'instance'
+      ? 'instance tools need a personal agent token or account connection of an instance admin (admin permission, no organization scope)'
+      : t.toolset === 'organizations'
+        ? 'organization tools need an organization token, or a personal agent token or account connection of a member of the organization'
+        : 'it acts outside projects, for a person\'s own agent credential (a personal agent token or an account connection)'
+  return {
+    code: 'tool_not_granted',
+    message: `${name} exists, but not for ${kind}: ${why}`,
+    details: { tool: name, toolset: t.toolset, credential: cred.kind },
+    hint: `Tell the user that ${name} needs another credential. A person creates one in the Studio (Account › Connections for a personal agent token, Organization settings › Tokens for an organization token), or connects with \`npx separe agents mcp\`; get_project_context { tools: true } lists the tools this credential may call`,
+  } as ToolOutcome['error']
 }
 
 /** TES-708: the core tool that runs another tool by name (src/mcp/tools/core.ts declares it for tools/list). */
@@ -516,7 +548,7 @@ async function runByName(app: App, cred: McpCredential, args: Record<string, any
   const notFound = { error: { code: 'unknown_tool', message: `Unknown tool ${name}`, details: { tool: name }, hint: 'get_project_context { tools: true } names every tool you may call; check the spelling' } }
   if (args.describe === true) {
     const r = resolveTool(app, cred, name, targetArgs)
-    if ('outcome' in r) return r.outcome.unknownTool ? notFound : r.outcome
+    if ('outcome' in r) { const o = withheldOr(app, cred, name, r.outcome); return o.unknownTool ? notFound : o }
     const t = 'global' in r ? r.global : r.tool
     if (!('global' in r) && !mayUse(r.access, t)) return { error: forbidden(t.perm ?? 'content:read').toJSON().error as ToolOutcome['error'] }
     const approval = decide(cred.policy, listingFacts(t)).approval || toolBoundary(t.name).tier === 'approval'
