@@ -17,8 +17,8 @@
 //      whose own send time came since the last scheduled run (recipientZone, ./definition.ts).
 //   6. A pause (./pause.ts) holds every digest of a project, an organization or the server at once.
 //   7. TES-819 (4): an optional AI summary opens each copy, one model call per distinct copy (./summary.ts).
-//   8. TES-819 (5): a project digest also goes to notification channels and chat spaces, rendered as its audience role
-//      (./targets.ts); each target is a delivery of the run.
+//   8. TES-819 (5): a digest also goes to notification channels of its place (and a project digest to chat spaces),
+//      rendered as its audience role (./targets.ts); each target is a delivery of the run.
 // The personal daily digest (./personal.ts) is core and never depends on this module.
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
@@ -190,7 +190,7 @@ export class Digests {
     return {
       id: d.id, level: d.level, projectId: d.projectId, organizationId: d.organizationId, name: def.name, description: def.description, enabled: def.enabled,
       dataset: def.dataset, sections: def.sections, recipients: def.recipients, schedule: def.schedule, scheduleLabel: scheduleLabel(def.schedule), skipWhenEmpty: def.skipWhenEmpty,
-      aiSummary: { enabled: def.aiSummary?.enabled === true }, targets: targetViews(this.app, d.projectId, def), audienceRole: audienceOf(def), // TES-819 (4, 5)
+      aiSummary: { enabled: def.aiSummary?.enabled === true }, targets: targetViews(this.app, d, def), audienceRole: d.level === 'instance' ? null : audienceOf(def), // TES-819 (4, 5)
       nextRunAt: def.enabled ? d.nextRunAt : null, revision: d.revision, createdAt: d.createdAt, updatedAt: d.updatedAt, paused: !!this.paused(d),
       lastRun: last ? { id: last.id, kind: last.kind, startedAt: last.startedAt, finishedAt: last.finishedAt, recipients: last.recipients, sent: last.sent, skipped: last.skipped, failed: last.failed, aiCalls: last.aiCalls, aiUsd: last.aiUsd } : null,
     }
@@ -203,7 +203,7 @@ export class Digests {
       throw new SepareError(409, 'digest_limit_reached', `A ${o.level} has at most ${DIGEST_LIMITS.perOwner} digests`, { details: { limit: DIGEST_LIMITS.perOwner }, hint: 'Delete a digest you no longer send, or add sections to an existing one' })
     }
     const def = checkDefinition(body, prev?.definition ?? null, this.#checkContext(o, caller.place))
-    if (o.projectId) checkTargets(this.app, o.projectId, def, prev?.definition ?? null) // TES-819 (5)
+    checkTargets(this.app, o, def, prev?.definition ?? null) // TES-819 (5)
     const now = Date.now()
     const draft: StoredDigest = { id: prev?.id ?? 'new', ...o, definition: def, revision: (prev?.revision ?? 0) + 1, nextRunAt: null, createdBy: prev?.createdBy ?? null, createdAt: prev?.createdAt ?? nowIso(), updatedAt: nowIso() }
     const next = def.enabled ? this.nextRunAt(draft, now) : null
@@ -211,7 +211,8 @@ export class Digests {
     draft.nextRunAt = nextAt
     if (dryRun) {
       const preview = await this.preview(draft, caller, {}).catch(() => null)
-      return { dryRun: true, digest: { ...this.view(draft), id: prev?.id ?? null }, nextRuns: def.enabled ? nextRuns(def.schedule, now, 3) : [], preview }
+      const upcoming = def.enabled ? this.upcoming(draft, now) : []
+      return { dryRun: true, digest: { ...this.view(draft), id: prev?.id ?? null }, nextRuns: upcoming.map((x) => x.at), upcoming, preview }
     }
     let saved: StoredDigest
     if (prev) { this.store.update(prev.id, def, nextAt); saved = this.store.get(prev.id)! } else saved = this.store.get(this.store.insert(o, def, nextAt, caller.user?.id ?? null))!
@@ -219,7 +220,8 @@ export class Digests {
     this.app.activity.record({ action: prev ? 'digest.updated' : 'digest.created', projectId: o.projectId ?? undefined, organizationId: o.organizationId ?? undefined, actor: caller.principal,
       target: { type: 'digest', id: saved.id, label: def.name }, details: { name: def.name, sections: def.sections.map((s) => s.source), mode: def.recipients.mode, schedule: scheduleLabel(def.schedule), ...(fields ? { fields } : {}),
         ...(targetsOf(def).length ? { targets: targetsOf(def).map(targetKey), audienceRole: audienceOf(def) } : {}), ...(def.aiSummary?.enabled ? { aiSummary: true } : {}) } })
-    return { digest: this.view(saved), nextRuns: def.enabled ? nextRuns(def.schedule, now, 3) : [] }
+    const upcoming = def.enabled ? this.upcoming(saved, now) : []
+    return { digest: this.view(saved), nextRuns: upcoming.map((x) => x.at), upcoming }
   }
 
   remove(o: DigestOwner, id: string, principal: Principal) {
@@ -248,7 +250,7 @@ export class Digests {
   /** A definition from a body that is not saved (the editor's live preview). */
   draft(o: DigestOwner, body: unknown, place: DashboardPlace): StoredDigest {
     const def = checkDefinition(body, null, this.#checkContext(o, place))
-    if (o.projectId) checkTargets(this.app, o.projectId, def, null) // TES-819 (5)
+    checkTargets(this.app, o, def, null) // TES-819 (5)
     return { id: 'preview', ...o, definition: def, revision: 0, nextRunAt: null, createdBy: null, createdAt: nowIso(), updatedAt: nowIso() }
   }
 
@@ -342,12 +344,38 @@ export class Digests {
   /** The next run after `after`: the digest's own next time, or a recipient's own one in their zone, whichever comes first. */
   nextRunAt(d: StoredDigest, after: number): number | null {
     const s = d.definition.schedule
-    const zones = new Set([s.timeZone])
-    if (this.#followsZones(d)) for (const r of this.recipients(d)) zones.add(this.zoneFor(d, r.user))
     let best: number | null = null
-    for (const z of zones) { const t = nextRun(this.#in(s, z), after); if (t !== null && (best === null || t < best)) best = t }
+    for (const z of this.#zones(d).keys()) { const t = nextRun(this.#in(s, z), after); if (t !== null && (best === null || t < best)) best = t }
     return best
   }
+  /**
+   * The zones the digest runs in, each with the people it mails then (those who can get it now): each recipient's own
+   * zone when the schedule follows them, and the digest's own zone for the people without one and for the channels.
+   * The digest's own zone is left out when nobody follows it (everyone set a zone of their own, and no channel): a run
+   * at that hour would mail nobody at their own time.
+   */
+  #zones(d: StoredDigest): Map<string, number> {
+    const s = d.definition.schedule
+    const out = new Map<string, number>()
+    const recipients = this.recipients(d)
+    if (this.#followsZones(d)) for (const r of recipients) { const z = this.zoneFor(d, r.user); out.set(z, (out.get(z) ?? 0) + (r.state === 'ok' ? 1 : 0)) }
+    else out.set(s.timeZone, recipients.filter((r) => r.state === 'ok').length)
+    if (!out.size || targetsOf(d.definition).length) out.set(s.timeZone, out.get(s.timeZone) ?? 0)
+    return out
+  }
+  /**
+   * TES-819: the next `n` runs after `after`, each in the zone whose send time it is, as the editor lists them
+   * ("Mon 22 Dec, 08:00 Europe/Bratislava"): the digest's own zone (people without a zone of their own, and the
+   * channels), and each recipient's own zone when the schedule follows them. `recipients` counts who gets that run.
+   */
+  upcoming(d: StoredDigest, after: number, n = 3): { at: string; timeZone: string; local: string; recipients: number; channels: number }[] {
+    const s = d.definition.schedule
+    const channels = targetsOf(d.definition).length
+    const all = [...this.#zones(d)].flatMap(([z, count]) => nextRuns(this.#in(s, z), after, n).map((at) => ({ at, timeZone: z, recipients: count, channels: z === s.timeZone ? channels : 0 })))
+    all.sort((a, b) => a.at.localeCompare(b.at) || a.timeZone.localeCompare(b.timeZone))
+    return all.slice(0, n).map((x) => ({ ...x, local: localTime(x.at, x.timeZone) }))
+  }
+
   /**
    * At a scheduled run: is `at` this person's own send time? The digest runs at every recipient zone's time (nextRunAt
    * is the earliest of them), so each person is mailed at their own time and once per slot; someone whose zone changed
@@ -410,20 +438,20 @@ export class Digests {
   /** TES-819 (5): a target's message (the audience role's rendering, in the digest's own time zone). */
   targetMessage(d: StoredDigest, r: Rendered, period: DigestPeriod, summary: Pick<SummaryResult, 'text' | 'line'> | null) {
     return targetMessage({ name: d.definition.name, place: this.placeName(d), period: this.periodText(period, this.zoneFor(d, null)), url: this.placeUrl(d, d.definition.dataset),
-      summary: summary?.text ?? summary?.line ?? null, views: r.views })
+      summary: summary?.text ?? summary?.line ?? null, views: r.views, screen: d.level === 'project' ? 'Settings › Digests' : d.level === 'organization' ? 'Organization settings › Digests' : 'Server admin › Digests' })
   }
 
   /** TES-819 (5): what the targets get: the audience role's rendering, its Markdown and the message the channels get. */
   async audiencePreview(d: StoredDigest, at: number) {
     const targets = targetsOf(d.definition)
-    if (d.level !== 'project' || !targets.length) return null
+    if (!targets.length) return null
     const role = audienceOf(d.definition)
     const place = audiencePlace(this.app, d, role)
-    if (!place) return { role, available: false, sections: [], markdown: '', empty: true }
+    if (!place) return { role: d.level === 'instance' ? null : role, available: false, sections: [], markdown: '', empty: true }
     const period = this.periodFor(d, null, at)
     const r = await this.render(d, place, period, { forTarget: true })
     const msg = this.targetMessage(d, r, period, d.definition.aiSummary?.enabled ? { text: null, line: PREVIEW_SUMMARY } : null)
-    return { role, available: true, sections: r.sections, markdown: msg.markdown ?? '', empty: !r.worth, wouldSend: r.worth || !d.definition.skipWhenEmpty }
+    return { role: d.level === 'instance' ? null : role, available: true, sections: r.sections, markdown: msg.markdown ?? '', empty: !r.worth, wouldSend: r.worth || !d.definition.skipWhenEmpty }
   }
 
   /**
@@ -451,7 +479,7 @@ export class Digests {
     const period = this.periodFor(d, who, at)
     const r = await this.render(d, place, period)
     // TES-819 (4): a preview never calls the model; it shows where the summary goes.
-    const summary = d.definition.aiSummary?.enabled && d.level === 'project' ? { text: null, line: PREVIEW_SUMMARY } : null
+    const summary = d.definition.aiSummary?.enabled ? { text: null, line: PREVIEW_SUMMARY } : null
     const { msg, markdown, timeZone } = this.message(d, r, period, who?.email && isEmail(who.email) ? who.email : 'recipient@example.com', who, false, summary)
     const pause = this.paused(d)
     const audience = await this.audiencePreview(d, at)
@@ -516,7 +544,7 @@ export class Digests {
       }
       // TES-819 (5): the targets, rendered as the audience role.
       const targets: { key: string; name: string | null; outcome: 'would_send' | DeliveryStatus }[] = []
-      for (const t of targetsDue ? targetViews(this.app, d.projectId, d.definition) : []) {
+      for (const t of targetsDue ? targetViews(this.app, d, d.definition) : []) {
         const place = t.name === null ? null : audiencePlace(this.app, d)
         const rendered = place ? await this.render(d, place, this.periodFor(d, null, at, t.key), { forTarget: true }) : null
         targets.push({ key: t.key, name: t.name, outcome: !rendered ? 'unreachable' : rendered.worth || !d.definition.skipWhenEmpty ? 'would_send' : 'skipped_empty' })
@@ -527,7 +555,7 @@ export class Digests {
     const by = o.principal?.kind === 'user' ? o.principal.user.id : null
     const run = this.store.startRun(d.id, cutoff, o.kind, by)
     if (!run) return null
-    const targets = d.level === 'project' && targetsDue ? targetsOf(d.definition) : []
+    const targets = targetsDue ? targetsOf(d.definition) : []
     const counts = { recipients: recipients.length + targets.length, sent: 0, skipped: 0, failed: 0 }
     const summaries = new SummaryRun(this.app, d) // TES-819 (4): one model call per distinct copy in this run
     for (const r of recipients) {
@@ -557,11 +585,11 @@ export class Digests {
       const row = (status: DeliveryStatus, extra: Partial<DigestDelivery> = {}) => this.store.addDelivery({ runId: run.id, digestId: d.id, userId: key, target: key, periodFrom: period.from, periodTo: period.to, status, emailMessageId: null, error: null, ...extra })
       try {
         const place = audiencePlace(this.app, d)
-        if (!place) { counts.skipped++; row('unreachable', { error: 'The digest\'s dataset is private or gone: a channel gets no copy' }); continue }
+        if (!place) { counts.skipped++; row('unreachable', { error: d.level === 'project' ? 'The digest\'s dataset is private or gone: a channel gets no copy' : d.level === 'organization' ? 'The organization is gone: a channel gets no copy' : 'The server has no active instance admin to render the copy as' }); continue }
         const rendered = await this.render(d, place, period, { forTarget: true })
         if (!rendered.worth && d.definition.skipWhenEmpty) { counts.skipped++; row('skipped_empty'); continue }
         const summary = await summaries.for(rendered.views)
-        const res = await deliverToTarget(this.app, d.projectId!, t, this.targetMessage(d, rendered, period, summary))
+        const res = await deliverToTarget(this.app, d, t, this.targetMessage(d, rendered, period, summary))
         if (res.ok) { counts.sent++; row('sent', { emailMessageId: res.ref, summary: summary?.outcome ?? null }) } else { counts.failed++; row('failed', { error: res.error, summary: summary?.outcome ?? null }) }
       } catch (e) {
         counts.failed++
@@ -582,9 +610,9 @@ export class Digests {
     const people = new Map<string, { name: string | null; email: string } | null>()
     const who = (id: string) => { if (!people.has(id)) { const u = this.app.admin.userById(id); people.set(id, u ? { name: u.name ?? null, email: u.email } : null) } return people.get(id) }
     // TES-819 (5): a target's delivery names its channel or chat space (null name: it was deleted since).
-    const names = new Map(targetViews(this.app, d.projectId, d.definition).map((t) => [t.key, t]))
+    const names = new Map(targetViews(this.app, d, d.definition).map((t) => [t.key, t]))
     const targetOf = (key: string) => {
-      if (!names.has(key)) { const t = targetFromKey(key); const v = t ? targetViews(this.app, d.projectId, { targets: [t] })[0] : undefined; if (v) names.set(key, v) }
+      if (!names.has(key)) { const t = targetFromKey(key); const v = t ? targetViews(this.app, d, { targets: [t] })[0] : undefined; if (v) names.set(key, v) }
       const v = names.get(key)
       return { key, kind: v?.kind ?? (key.startsWith('chat:') ? 'chat' : 'channel'), name: v?.name ?? null, detail: v?.detail ?? null }
     }
@@ -656,6 +684,11 @@ export class Digests {
     }
     return { changed, digest: d }
   }
+}
+
+/** "Mon 22 Dec, 08:00": a run's time on the clock of its zone (the editor adds the zone's name). */
+function localTime(at: string, tz: string): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at))
 }
 
 /** The items the sections list (the subject's "12 updates"); 0 when they only have counts, rows or text. */

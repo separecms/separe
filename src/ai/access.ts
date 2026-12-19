@@ -35,6 +35,8 @@ export interface AiCallOptions {
   automationRunId?: string | null
   /** Small facts for the log row (action name, documents); never prompt text. */
   details?: Record<string, unknown> | null
+  /** TES-819: a call without a project (serverAiProvider): the organization it is made for, or null for the server's own. */
+  organizationId?: string | null
 }
 
 /** The project's AI settings, normalized (defaults applied). */
@@ -154,13 +156,38 @@ export function aiProvider(app: App, access: Access, feature: AiFeature, opts: A
   return new GovernedProvider(app, base!, access, logFeature(access, feature), opts)
 }
 
+/**
+ * TES-819: the model of a call the server makes above projects, for an organization (`organizationId`) or for itself
+ * (null): an organization's or the server's digest summary. The server's default chain (Server admin › AI), with the AI
+ * module on at that level. Above projects there is no budget and no project permission to use the server's models (as
+ * for the assistant outside projects, TES-781): the server's money, spent where an organization administrator or an
+ * instance admin turned it on. Every call is in the AI log without a project (with its organization). Throws
+ * module_disabled or llm_not_configured.
+ */
+export function serverAiProvider(app: App, organizationId: string | null, access: Access, feature: AiFeature, opts: AiCallOptions = {}): LlmProvider {
+  const err = serverAiRefusal(app, organizationId)
+  if (err) throw err
+  return new GovernedProvider(app, serverChain(app, feature)!, { ...access, projectId: '' }, logFeature(access, feature), { ...opts, organizationId })
+}
+/** Why serverAiProvider would refuse now (null: it would not). Never throws. */
+export function serverAiRefusal(app: App, organizationId: string | null): SepareError | null {
+  if (!moduleEnabled(app, 'ai', undefined, organizationId)) return moduleDisabled('ai')
+  if (!serverChain(app)) return new SepareError(409, 'llm_not_configured', 'This server has no LLM configured', { hint: LLM_HINT })
+  return null
+}
+function serverChain(app: App, feature?: AiFeature): LlmProvider | null {
+  const svc = agents(app)
+  if (svc.hasOverride) return svc.provider
+  try { return providerForPurpose(app, feature ? FEATURE_PURPOSE[feature] : null) } catch { return null }
+}
+
 function logRefusal(app: App, access: Access, feature: AiFeature, opts: AiCallOptions, err: SepareError) {
   recordAiUsage(app, { ...callMeta(access, logFeature(access, feature), opts), status: err.code === 'ai_budget_exceeded' ? 'budget' : 'refused', errorCode: err.code, errorMessage: err.message })
 }
 
 function callMeta(access: Access, feature: AiFeature, opts: AiCallOptions): Omit<AiCallRecord, 'status'> {
   return {
-    projectId: access.projectId, access, feature: feature === 'plugin' && opts.plugin ? `plugin:${opts.plugin}` : feature, plugin: opts.plugin ?? null,
+    projectId: access.projectId || null, organizationId: opts.organizationId ?? null, access, feature: feature === 'plugin' && opts.plugin ? `plugin:${opts.plugin}` : feature, plugin: opts.plugin ?? null,
     dataset: opts.dataset ?? null, conversationId: opts.conversationId ?? null, messageId: opts.messageId ?? null,
     automationRunId: opts.automationRunId ?? access.agent?.runId ?? null, details: opts.details ?? null,
   }
@@ -213,11 +240,15 @@ export class GovernedProvider implements LlmProvider {
   /** A1's streaming chat, when the provider offers it (logged by the caller). */
   get chat(): ((req: ChatRequest) => AsyncIterable<ChatEvent>) | undefined { const c = this.inner.chat; return typeof c === 'function' ? c.bind(this.inner) : undefined }
 
+  /** The project's budget refusal, or null (a call without a project has no budget: serverAiProvider). */
+  #overBudget(): SepareError | null {
+    return this.access.projectId ? overBudget(this.app, this.access.projectId, projectAiSettings(this.app, this.access.projectId).budget) : null
+  }
+
   async complete(req: LlmRequest) {
-    const s = projectAiSettings(this.app, this.access.projectId)
     const meta = callMeta(this.access, this.feature, this.opts)
     if (req.logDetails) meta.details = { ...(meta.details ?? {}), ...req.logDetails } // TES-551: what the compiler noted
-    const err = overBudget(this.app, this.access.projectId, s.budget)
+    const err = this.#overBudget()
     if (err) {
       this.lastCallId = recordAiUsage(this.app, { ...meta, status: 'budget', errorCode: err.code, errorMessage: err.message, modelRequested: this.inner.model })
       throw err
@@ -257,9 +288,8 @@ export class GovernedProvider implements LlmProvider {
    */
   async transcribe(req: TranscribeRequest): Promise<TranscribeResult> {
     if (!this.inner.canTranscribe || typeof this.inner.transcribe !== 'function') throw transcriptionUnavailable([{ provider: this.inner.name, model: this.inner.model }])
-    const s = projectAiSettings(this.app, this.access.projectId)
     const meta = callMeta(this.access, this.feature, this.opts)
-    const err = overBudget(this.app, this.access.projectId, s.budget)
+    const err = this.#overBudget()
     if (err) {
       this.lastCallId = recordAiUsage(this.app, { ...meta, status: 'budget', errorCode: err.code, errorMessage: err.message, modelRequested: this.inner.model })
       throw err

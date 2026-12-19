@@ -4,8 +4,8 @@
 //   /v1/organizations/:oid          organization administrators (a credential limited to some projects reads only)
 //   /v1/instance                    instance admins (the server's own digests: health, backups, storage, updates)
 //
-//   GET    …/digest-sources                    the sections a digest can have (dashboard widgets with a digest adapter);
-//                                              a project's also: targets (channels, chat spaces, audience roles), aiSummary
+//   GET    …/digest-sources                    the sections a digest can have (dashboard widgets with a digest adapter),
+//                                              targets (the place's channels, a project's chat spaces, audience roles), aiSummary
 //   GET    …/digests                           { digests, canManage, pause: { own, effective } }
 //   PUT    …/digests/pause                     { paused, until? }: pause or resume every digest of the place at once
 //   POST   …/digests                           create { name, sections, recipients, schedule, … } (?dryRun: the preview and the next runs)
@@ -78,12 +78,11 @@ export function registerDigests(http: Http, app: App, h: Helpers) {
 
   const routes = (prefix: string, level: DigestOwner['level']) => {
     const p = (path: string) => `${prefix}${path}`
-    // TES-819: a project's answer also lists what a digest can go to besides people (channels, chat spaces, the audience
-    // roles) and whether it can have an AI summary now.
+    // TES-819: the answer also lists what a digest can go to besides people (the place's channels, a project's chat
+    // spaces, the audience roles) and whether it can have an AI summary now.
     http.get(p('/digest-sources'), (c) => {
       const t = target(c, level, false)
-      const pid = t.owner.projectId
-      return c.json({ level, sources: svc().sources(level, t.place), ...(pid ? { targets: targetChoices(app, pid), aiSummary: summaryStatus(app, pid) } : {}) })
+      return c.json({ level, sources: svc().sources(level, t.place), targets: targetChoices(app, t.owner), aiSummary: summaryStatus(app, t.owner) })
     })
     http.get(p('/digests'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, pause: svc().pauseState(t.owner), digests: svc().list(t.owner) }) })
     // Before /digests/:id: "pause" is not an id.

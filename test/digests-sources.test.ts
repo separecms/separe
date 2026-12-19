@@ -193,6 +193,16 @@ test('time zones: a person\'s own zone moves their copy to the hour in their zon
   const tokyoFirst = hourIn('Asia/Tokyo', next) === '08'
   assert.ok(tokyoFirst || hourIn('Europe/Bratislava', next) === '08', d.digest.nextRunAt)
   assert.ok(next - Date.now() <= 16 * 3600e3 + 60e3, `the earlier of the two hours: ${d.digest.nextRunAt}`)
+  // The editor's "Next runs": each run at 08:00 on the clock of the zone it is for, with who gets it then.
+  assert.equal(d.upcoming.length, 3)
+  assert.deepEqual(new Set(d.upcoming.map((x: { timeZone: string }) => x.timeZone)), new Set(['Asia/Tokyo', 'Europe/Bratislava']))
+  for (const x of d.upcoming) {
+    assert.match(x.local, /^\w{3} \d{1,2} \w{3}, 08:00$/, JSON.stringify(x))
+    assert.equal(hourIn(x.timeZone, Date.parse(x.at)), '08')
+    assert.equal(x.recipients, 1, 'the viewer in Tokyo, the editor in Bratislava')
+  }
+  assert.equal(d.upcoming[0].at, d.digest.nextRunAt)
+  assert.deepEqual(d.nextRuns, d.upcoming.map((x: { at: string }) => x.at))
   const asViewer = await ok(call('POST', `${V}/digests/${weeklyId}/preview`, { body: { as: viewer.user.id } }))
   assert.equal(asViewer.period.timeZone, 'Asia/Tokyo')
   assert.match(asViewer.period.text, /\(Asia\/Tokyo\)$/)
@@ -213,9 +223,17 @@ test('time zones: a person\'s own zone moves their copy to the hour in their zon
   assert.equal(sentTo(first).length, 1, `${first} is not mailed again at the hour in ${secondZone}`)
   // recipientZones: false sends everyone at the digest's hour.
   const off = await ok(call('PATCH', `${V}/digests/${weeklyId}`, { body: { schedule: { recipientZones: false } } }))
+  assert.deepEqual(off.upcoming.map((x: { timeZone: string; recipients: number }) => [x.timeZone, x.recipients]), [['Europe/Bratislava', 2], ['Europe/Bratislava', 2], ['Europe/Bratislava', 2]])
   assert.equal(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Bratislava', hour: '2-digit', hourCycle: 'h23' }).format(new Date(off.digest.nextRunAt)), '08')
   assert.equal((await ok(call('POST', `${V}/digests/${weeklyId}/preview`, { body: { as: viewer.user.id } }))).period.timeZone, 'Europe/Bratislava')
   assert.equal((await call('PATCH', `${V}/digests/${weeklyId}`, { body: { schedule: { recipientZones: 'yes' } } })).status, 400)
+  // Everyone in a zone of their own and no channel: the digest's own zone has no run (it would mail nobody at their time).
+  await ok(call('PATCH', '/v1/auth/notifications', { ...editor, body: { timeZone: 'America/New_York' } }))
+  const own = await ok(call('PATCH', `${V}/digests/${weeklyId}`, { body: { schedule: { recipientZones: true } } }))
+  assert.deepEqual(new Set(own.upcoming.map((x: { timeZone: string }) => x.timeZone)), new Set(['Asia/Tokyo', 'America/New_York']), JSON.stringify(own.upcoming))
+  assert.notEqual(hourIn('Europe/Bratislava', Date.parse(own.digest.nextRunAt)), '08')
+  await ok(call('PATCH', '/v1/auth/notifications', { ...editor, body: { timeZone: null } }))
+  await ok(call('PATCH', `${V}/digests/${weeklyId}`, { body: { schedule: { recipientZones: false } } }))
 })
 
 // ------------------------------------------------------------------------------------------------ instance
