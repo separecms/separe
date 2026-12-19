@@ -6,7 +6,7 @@
 // instance's connections), data retention (the values of Settings › Data retention) and the shared saved views of each
 // dataset (personal views stay their owner's). The AI log retention is in `retention`, not in `ai`.
 // TES-551: `ai.instructions`, the project's own instructions (levels project, dataset and agent), matched by level,
-// dataset or agent and slug; and `ai.agents`, the built-in agents' name and switch.
+// dataset or agent and slug; and `ai.agents`, the built-in agents' name and switch (TES-819: digest while its module is on).
 // TES-847: `notifications`, the project's notification channels and rules, matched by name; a channel's secrets only as
 // environment references (src/notifications/settings-file.ts).
 //
@@ -33,14 +33,14 @@ import { checkTimeZone } from './project.ts'
 import { updateI18n } from '../server/routes/routes.ts'
 import { checkEvents, checkHookFields, checkHookQuery, checkHookUrl } from '../server/routes/projects.ts'
 import { checkDebounce } from '../webhooks/presets.ts'
-import { moduleEnabled, moduleEnabledWith } from '../modules.ts' // TES-531
+import { moduleEnabled, moduleEnabledWith, type ModuleName } from '../modules.ts' // TES-531
 import { FORM_SETTING_KEYS, formSettings } from '../forms/settings.ts'
 import { updateForm } from '../forms/create.ts'
 import { INSTANCE_AI_FIELDS, PROJECT_AI_FIELDS, applyAiPatch } from '../ai/settings.ts'
 import { projectAiSettings } from '../ai/access.ts'
 import { bodyOfEntry, checkEntry, entryKey, portableInstructions, rowOfEntry, scopeOfEntry, type InstructionEntry } from '../ai/instructions/code.ts' // TES-551
 import { saveInstruction } from '../ai/instructions/service.ts'
-import { BUILTIN_AGENTS, builtinAgent, updateAgent } from '../ai/agents.ts'
+import { BUILTIN_AGENTS, MODULE_AGENTS, builtinAgent, updateAgent, type BuiltinAgent } from '../ai/agents.ts'
 import { ViewService } from '../views/service.ts'
 import { datasetScope } from '../views/store.ts'
 import { VIEW_LIMITS } from '../views/types.ts'
@@ -204,6 +204,9 @@ function exportableForms(app: App, projectId: string, o: { anyModule?: boolean }
   return out
 }
 
+/** The built-in agents the file carries: the core ones, and a module's (MODULE_AGENTS) while the module is on. */
+const fileAgents = (app: App, projectId: string): BuiltinAgent[] => [...BUILTIN_AGENTS, ...(Object.entries(MODULE_AGENTS) as [keyof typeof MODULE_AGENTS, ModuleName][]).filter(([, m]) => moduleEnabled(app, m, projectId)).map(([slug]) => slug)]
+
 /** TES-531: the AI settings without the log retention and the server's model detection, custom roles by name; null while AI is off. */
 function exportableAi(app: App, projectId: string, o: { anyModule?: boolean } = {}): Obj | null {
   if (!o.anyModule && !moduleEnabled(app, 'ai', projectId)) return null
@@ -213,7 +216,8 @@ function exportableAi(app: App, projectId: string, o: { anyModule?: boolean } = 
   out.roles = (Array.isArray(s.roles) ? s.roles as string[] : []).map((r) => (r.startsWith('rol_') ? app.identity.store.role(projectId, r)?.name ?? r : r))
   if (Array.isArray(out.models)) out.models = out.models.map((m) => (isObj(m) ? Object.fromEntries(Object.entries(m).filter(([k]) => k !== 'visionDetected')) : m))
   // TES-551: the built-in agents' name and switch, and the project's own instructions.
-  out.agents = Object.fromEntries(BUILTIN_AGENTS.map((slug) => { const a = builtinAgent(app, projectId, slug); return [slug, { name: a.name, enabled: a.enabled }] }))
+  // TES-819: a module's built-in agent (digest) while its module is on, as Settings › AI › Agents lists it.
+  out.agents = Object.fromEntries(fileAgents(app, projectId).map((slug) => { const a = builtinAgent(app, projectId, slug); return [slug, { name: a.name, enabled: a.enabled }] }))
   out.instructions = portableInstructions(app, projectId)
   return withoutSecrets(out)
 }
@@ -517,7 +521,7 @@ export async function planSettingsFile(app: App, projectId: string, file: unknow
 }
 
 /** A module's state now and once the file's settings.modules are saved. */
-type ModName = 'ai' | 'forms' | 'analytics' | 'notifications'
+type ModName = 'ai' | 'forms' | 'analytics' | 'notifications' | 'digests'
 interface Mods { now(m: ModName): boolean; after(m: ModName): boolean }
 
 type PlanOut = Pick<SettingsPlan, 'changes' | 'problems' | 'steps'>
@@ -640,10 +644,14 @@ function planInstructions(app: App, projectId: string, file: unknown, base: stri
 /** TES-551: the built-in agents' name and switch (PUT …/ai/agents/<slug>). */
 function planAgents(app: App, projectId: string, file: unknown, base: string, principal: Principal | undefined, mods: Mods, out: PlanOut) {
   if (file === undefined || file === null) return
-  if (!isObj(file)) { out.problems.push({ path: 'ai.agents', code: 'invalid', message: 'ai.agents must be { "assistant": { name?, enabled? }, "actions": { … } }' }); return }
+  if (!isObj(file)) { out.problems.push({ path: 'ai.agents', code: 'invalid', message: 'ai.agents must be { "assistant": { name?, enabled? }, "actions": { … }, "digest": { … } }' }); return }
+  const known = [...BUILTIN_AGENTS, ...Object.keys(MODULE_AGENTS)]
   for (const [slug, v] of Object.entries(file)) {
     const at = `ai.agents.${slug}`
-    if (!(BUILTIN_AGENTS as readonly string[]).includes(slug)) { out.problems.push({ path: at, code: 'unknown_key', message: `${slug} is not a built-in agent`, hint: `Agents in the file: ${BUILTIN_AGENTS.join(', ')}` }); continue }
+    if (!known.includes(slug)) { out.problems.push({ path: at, code: 'unknown_key', message: `${slug} is not a built-in agent`, hint: `Agents in the file: ${known.join(', ')} (digest with the digests module)` }); continue }
+    // TES-819: a module's agent (digest) needs its module on in the project after the push.
+    const module = (MODULE_AGENTS as Record<string, ModName>)[slug]
+    if (module && !mods.after(module)) { out.problems.push({ path: at, ...moduleOff(module, at, mods) }); continue }
     if (!isObj(v)) { out.problems.push({ path: at, code: 'invalid', message: `${at} must be { name?, enabled? }` }); continue }
     const extra = Object.keys(v).find((k) => k !== 'name' && k !== 'enabled')
     if (extra) { out.problems.push({ path: `${at}.${extra}`, code: 'unknown_key', message: `${extra} is not an agent setting of the file`, hint: 'The file carries name and enabled' }); continue }

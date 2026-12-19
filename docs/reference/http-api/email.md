@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # HTTP API: email
@@ -310,10 +310,10 @@ The [digests module](../../guides/digests.md) (`digests`): digests a project adm
 
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
-| GET | `…/digest-sources` | S, T | `admin` | The sections a digest can have: `{ sources: [{ id, title, description, category, settingsSchema, repeatable, visibleToYou }] }`. A project's answer also has `targets` and `aiSummary` (below). |
+| GET | `…/digest-sources` | S, T | `admin` | The sections a digest can have: `{ sources: [{ id, title, description, category, settingsSchema, repeatable, visibleToYou }], targets, aiSummary }` (below). |
 | GET | `…/digests` | S, T | `admin` | `{ canManage, pause: { own, effective }, digests }`, each with `scheduleLabel`, `nextRunAt`, `lastRun` and `paused`. |
 | PUT | `…/digests/pause` | S, T | `admin` | `{ paused, until? }`: pause or resume every digest of the place → `{ changed, pause: { own, effective } }`. |
-| POST | `…/digests` | S, T | `admin` | Create a digest → `201 { digest, nextRuns }`. `dryRun` saves nothing and answers `{ dryRun, digest, nextRuns, preview }`. |
+| POST | `…/digests` | S, T | `admin` | Create a digest → `201 { digest, nextRuns, upcoming }`. `dryRun` saves nothing and answers `{ dryRun, digest, nextRuns, upcoming, preview }`. |
 | POST | `…/digests/preview` | S, T | `admin` | `{ definition, as? }`: preview a definition that is not saved. |
 | GET | `…/digests/:id` | S, T | `admin` | `{ digest }`. |
 | PATCH | `…/digests/:id` | S, T | `admin` | Change it; absent fields keep their value. `dryRun` as on create. |
@@ -348,11 +348,12 @@ The [digests module](../../guides/digests.md) (`digests`): digests a project adm
   - `schedule.preset`: `daily`, `weekly` (`weekday` 0 Sunday to 6 Saturday), `monthly` (`monthDay` 1 to 28) or `custom` (`cron`, at most four runs a day). `timeZone` defaults to the project's (UTC for an organization and the server).
   - `schedule.recipientZones` (default `true`): a daily, weekly or monthly digest goes out at `hour` in each recipient's own time zone (Account › Notifications), else in `timeZone`. A custom schedule always runs in `timeZone`. `nextRunAt` is the earliest send time of any zone.
   - `dataset`: project digests only; the project's default when left out.
-  - `aiSummary`: project digests only; `{ "enabled": true }` opens each copy with an AI summary ([AI summary](../../guides/digests.md#ai-summary)).
-  - `targets`: project digests only, up to 10: notification channels of the project (`channel`, the notifications module) and spaces of its chat connections (`chat` with `space`, the chat module). A digest of a private dataset has none. Targets get theirs at the digest's own time zone.
-  - `audienceRole`: the role the targets' copy is rendered as: `viewer` (default), `contributor`, `editor` or `developer`; never private types or form submissions.
+  - `aiSummary`: `{ "enabled": true }` opens each copy with an AI summary ([AI summary](../../guides/digests.md#ai-summary)). A project's is paid from its AI budget; an organization's and the server's use the server's models, with no budget.
+  - `targets`: up to 10. Notification channels of the digest's own place (`channel`, the notifications module): the project's, the organization's or the server's. A project digest can also go to spaces of the project's chat connections (`chat` with `space`, the chat module). A digest of a private dataset has none. Targets get theirs at the digest's own time zone.
+  - `audienceRole`: the role the targets' copy is rendered as: `viewer` (default), `contributor`, `editor` or `developer`; never private types or form submissions. An organization digest's copy is rendered as that role in each project's public datasets. A server digest has none (`null`): its sections are the server's, and its channels get the copy an instance admin sees.
   - Adding, changing or removing `targets` or `audienceRole`, and deleting a digest that has targets, are Studio only: agents and tokens get `403 studio_only` ([agent boundaries](../permissions.md#agent-boundaries)). A write that sends them back unchanged runs.
-- **The catalogue of a project** (`GET …/digest-sources`): `targets: { notifications, chat, audienceRoles, channels: [{ id, name, kind, format, target, state }], chatConnections: [{ id, name, platform, state }] }`; `aiSummary: { available, reason, message, hint }` (whether a summary can be written now).
+- **The catalogue** (`GET …/digest-sources`): `targets: { notifications, chat, audienceRoles, channels: [{ id, name, kind, format, target, state }], chatConnections: [{ id, name, platform, state }] }` (the place's own channels; chat connections and `chat` for a project only, `audienceRoles` empty for the server); `aiSummary: { available, reason, message, hint }` (whether a summary can be written now).
+- **The next runs** (`upcoming` of a create, a change and a dry run): `[{ at, timeZone, local, recipients, channels }]`, the next three, soonest first. `at` is the UTC time, `local` the same moment on the clock of `timeZone` (for example `Mon 21 Dec, 08:00`), `recipients` how many people get theirs then and `channels` how many targets. With recipient zones each zone has its own runs; the digest's own zone has runs only when someone or a channel follows it. `nextRuns` lists the same `at` values.
 - **A digest** as the API answers it also has `aiSummary`, `audienceRole` and `targets: [{ key, kind: "channel" | "chat", channel?, chat?, space?, name, detail, state }]` (`name` is null and `state` is `missing` when the channel or connection was deleted).
 - **The pause** (`PUT …/digests/pause`): `{ "paused": true }` until resumed, `{ "paused": true, "until": "2026-12-31T08:00:00Z" }` until then (at most a year ahead), `{ "paused": false }` to resume. A pause reaches down: the server's holds every digest, an organization's its own and its projects', a project's its own. `own` is this place's pause, `effective` the one in force (possibly a level above), each `{ level, id, until, by, at }` or `null`. While paused, scheduled runs are skipped and a send answers `409 digests_paused`; a dry run and a test still work. Recorded as `digest.paused` and `digest.resumed`.
 - **Preview** (`preview` of a dry run, and the preview routes): `{ subject, html, text, markdown, period: { from, to, timeZone, text }, as, paused?, sections: [{ key, source, title, outcome }], empty, wouldSend, recipients: [{ id, name, email, state }] }`. `outcome` is `shown`, `empty`, `hidden` (the person could not see the widget), `unavailable` or `error`. `state` is `ok`, `opted_out` or `unreachable`. `period.timeZone` is the zone this copy follows (the person's own or the digest's) and `period.text` the period as the email says it. With targets it also has `audience: { role, available, sections, markdown, empty, wouldSend }`: the copy the channels get. A preview never calls the AI model: with the summary on, a placeholder stands where it goes.

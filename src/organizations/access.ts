@@ -4,12 +4,20 @@
 import type { App } from '../server/context.ts'
 import type { Principal } from '../auth/permissions.ts'
 import type { ApiToken, User } from '../store/types.ts'
-import { tokenRolePermissions, inOrganizationScope, organizationReadOnlyIn, projectLimitIn, reachesProject } from '../auth/permissions.ts'
+import { TOKEN_TYPES, tokenRolePermissions, inOrganizationScope, organizationReadOnlyIn, projectLimitIn, reachesProject } from '../auth/permissions.ts'
 import { SepareError, unauthorized } from '../lib/errors.ts'
 import type { Organization, OrganizationRole, OrganizationToken } from './store.ts'
 
-/** The per-project view of an organization token: admin (administrator) or developer in every project of its organization. */
-export function orgTokenView(t: OrganizationToken, projectId: string): ApiToken {
+/**
+ * The per-project view of an organization token: admin (administrator) or developer in every project of its organization.
+ * TES-819: a digest's audience (`t.audience`, never a stored token) is that role, read only, in `publicDatasets` (the
+ * project's datasets that are not private; none when the caller does not say) and without private types.
+ */
+export function orgTokenView(t: OrganizationToken, projectId: string, publicDatasets: string[] = []): ApiToken {
+  if (t.audience) {
+    return { id: t.id, projectId, label: t.label, prefix: t.prefix, role: t.audience, permissions: tokenRolePermissions(t.audience), datasets: publicDatasets, types: { read: TOKEN_TYPES.read, write: [] },
+      createdBy: t.createdBy, createdAt: t.createdAt, lastUsedAt: t.lastUsedAt, credential: 'organization', organizationId: t.organizationId, agentPolicy: null }
+  }
   const role = t.role === 'administrator' ? 'admin' as const : 'developer' as const
   return {
     id: t.id, projectId, label: t.label, prefix: t.prefix, role, permissions: tokenRolePermissions(role), datasets: null,

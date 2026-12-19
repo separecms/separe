@@ -426,6 +426,37 @@ test('TES-531: the new sections are checked first: secrets, unknown keys and for
   assert.equal((await pull(src.pid)).json.forms, undefined, 'no forms section while the module is off')
 })
 
+test('TES-819: the digest agent (Digest summaries) travels in ai.agents while the digests module is on', async () => {
+  const src = await project('Digest agent source')
+  const dst = await project('Digest agent target')
+  assert.equal((await pull(src.pid)).json.ai.agents.digest, undefined, 'not in the file while the module is off')
+  assert.equal((await h.call('PATCH', '/v1/instance/modules', { body: { modules: { digests: true } } })).status, 200)
+  try {
+    assert.equal((await h.call('PUT', `/v1/projects/${src.pid}/ai/agents/digest`, { body: { name: 'Weekly summaries', enabled: false } })).status, 200)
+    const file = (await pull(src.pid)).json
+    assert.deepEqual(Object.keys(file.ai.agents).sort(), ['actions', 'assistant', 'digest'])
+    assert.deepEqual(file.ai.agents.digest, { name: 'Weekly summaries', enabled: false })
+    const dry = await push(file, '?dryRun=true', dst.pid)
+    assert.equal(dry.status, 200, dry.text)
+    const paths = dry.json.changes.map((c: any) => `${c.action} ${c.path}`)
+    for (const want of ['set ai.agents.digest.name', 'set ai.agents.digest.enabled']) assert.ok(paths.includes(want), `${want} in ${JSON.stringify(paths)}`)
+    assert.equal((await push(file, '', dst.pid)).status, 200)
+    assert.deepEqual([builtinAgent(h.app, dst.pid, 'digest').name, builtinAgent(h.app, dst.pid, 'digest').enabled], ['Weekly summaries', false])
+    assert.deepEqual((await push(file, '?dryRun=true', dst.pid)).json.changes, [], 'pushed again: nothing to change')
+    // The module off in the target: refused, with the way to turn it on in the file.
+    assert.equal((await h.call('PATCH', `/v1/projects/${dst.pid}/modules`, { body: { modules: { digests: false } } })).status, 200)
+    const off = await push({ format: 'separe-project-settings', version: 1, ai: { agents: { digest: { enabled: true } } } }, '?dryRun=true', dst.pid)
+    assert.equal(off.json.error.details.problems[0].path, 'ai.agents.digest', off.text)
+    assert.equal(off.json.error.details.problems[0].code, 'module_disabled')
+    assert.match(off.json.error.details.problems[0].hint, /"modules": \{ "digests": true/)
+    const unknown = await push({ format: 'separe-project-settings', version: 1, ai: { agents: { helper: { enabled: true } } } }, '?dryRun=true', src.pid)
+    assert.equal(unknown.json.error.details.problems[0].code, 'unknown_key')
+    assert.match(unknown.json.error.details.problems[0].hint, /digest/)
+  } finally {
+    await h.call('PATCH', '/v1/instance/modules', { body: { modules: { digests: false } } })
+  }
+})
+
 test('TES-531 review: a push plans against the modules the file leaves on (on with its section works, off with changes is refused)', async () => {
   const src = await project('Modules source')
   const dst = await project('Modules target')

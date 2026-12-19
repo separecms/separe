@@ -219,13 +219,102 @@ test('cleanSummary: plain text only, bounded', () => {
   assert.ok(cleanSummary('word '.repeat(400)).length <= 700)
 })
 
-test('an organization digest has no AI summary and no targets (organizations have no AI settings of their own)', async () => {
+// ------------------------------------------------------------------------------------------- organization and server digests
+
+const orgBody = { name: 'Org digest', sections: [{ source: 'activity' }, { source: 'usage' }, { source: 'text', settings: { text: 'Hello' } }], recipients: { mode: 'assigned', roles: ['administrator'] },
+  schedule: { preset: 'weekly', hour: 8, weekday: 1, timeZone: 'Europe/Bratislava' }, skipWhenEmpty: false }
+const callsAbove = () => stmt(app.admin.db, 'SELECT feature, status, project_id AS pid, organization_id AS oid FROM ai_calls WHERE project_id IS NULL ORDER BY ts').all() as { feature: string; status: string; pid: string | null; oid: string | null }[]
+
+test('an organization digest: an AI summary from the server\'s models (no project budget) and the organization\'s notification channels', async () => {
   const oid = app.admin.project(pid)!.organizationId as string
-  const r = await call('POST', `/v1/organizations/${oid}/digests`, { body: { ...base, sections: [{ source: 'text', settings: { text: 'Hi' } }], recipients: { mode: 'assigned', roles: ['administrator'] }, aiSummary: { enabled: true } } })
-  assert.equal(r.status, 400, r.text)
-  assert.match(r.json.error.message, /no AI summary/)
-  const t = await call('POST', `/v1/organizations/${oid}/digests`, { body: { ...base, sections: [{ source: 'text', settings: { text: 'Hi' } }], recipients: { mode: 'assigned', roles: ['administrator'] }, targets: [{ channel: channelId }] } })
-  assert.equal(t.status, 400, t.text)
+  const O = `/v1/organizations/${oid}`
+  const orgChannel = (await ok(call('POST', `${O}/notification-channels`, { body: { name: 'Org webhook', kind: 'webhook', format: 'json', url: `${hookBase}/org` } }))).channel.id
+  const sources = await ok(call('GET', `${O}/digest-sources`))
+  assert.equal(sources.aiSummary.available, true, JSON.stringify(sources.aiSummary))
+  assert.deepEqual(sources.targets.channels.map((c: any) => c.id), [orgChannel], 'the organization\'s own channels, not its projects\'')
+  assert.deepEqual(sources.targets.chatConnections, [])
+  // A project's channel or a chat space is not the organization's.
+  assert.equal((await call('POST', `${O}/digests`, { body: { ...orgBody, targets: [{ channel: channelId }] } })).status, 400)
+  const chatTarget = await call('POST', `${O}/digests`, { body: { ...orgBody, targets: [{ chat: connId, space: 'spaces/AAQATeam' }] } })
+  assert.equal(chatTarget.status, 400)
+  assert.ok(chatTarget.json.error.hint)
+  const d = (await ok(call('POST', `${O}/digests`, { body: { ...orgBody, aiSummary: { enabled: true }, targets: [{ channel: orgChannel }], audienceRole: 'editor' } }), 201)).digest
+  assert.deepEqual([d.aiSummary.enabled, d.targets[0].name, d.audienceRole], [true, 'Org webhook', 'editor'])
+  // The channels' copy: the audience in the organization's projects, without administrator data.
+  const p = await ok(call('POST', `${O}/digests/${d.id}/preview`, { body: {} }))
+  assert.equal(p.audience.role, 'editor')
+  assert.equal(p.audience.sections.find((s: any) => s.source === 'usage').outcome, 'hidden', 'usage is the administrators\'')
+  assert.equal(p.sections.find((s: any) => s.source === 'usage').outcome, 'shown', 'the administrators\' own copy has it')
+  assert.doesNotMatch(p.audience.markdown, /Secret board memo/)
+  hooks.length = 0
+  const before = model.completes.length
+  const r = await ok(call('POST', `${O}/digests/${d.id}/send`, { body: {} }))
+  assert.equal(r.run.sent, 2, JSON.stringify(r.deliveries))
+  assert.equal(model.completes.length - before, 2, 'one summary for the administrator\'s copy, one for the channel\'s')
+  assert.match(model.completes.at(-1)!.system, /organization "/)
+  const org = hooks.find((x) => x.url === '/org')!
+  assert.ok(org, 'the organization\'s channel got it')
+  assert.match(org.json.markdown, /Two posts changed this week/, 'with the summary')
+  assert.doesNotMatch(org.body, /Secret board memo/)
+  assert.ok(digestMail().at(-1)!.text!.includes('Two posts changed this week'))
+  const logged = callsAbove().filter((c) => c.feature === 'digest')
+  assert.equal(logged.length, 2, JSON.stringify(logged))
+  assert.ok(logged.every((c) => c.status === 'ok' && c.oid === oid), 'in the AI log without a project, with the organization')
+  // The AI module off for the organization: the digest goes out with the plain line, and the editor says why.
+  await ok(call('PATCH', `${O}/modules`, { body: { modules: { ai: false } } }))
+  try {
+    assert.equal((await ok(call('GET', `${O}/digest-sources`))).aiSummary.available, false)
+    const calls = model.completes.length
+    const off = await digests(app).send(digests(app).store.get(d.id)!, { kind: 'manual', at: Date.now() + 1000 })
+    assert.equal(model.completes.length, calls)
+    assert.ok((off!.deliveries ?? []).every((x) => x.summary === NO_SUMMARY.unavailable), JSON.stringify(off!.deliveries))
+  } finally { await ok(call('PATCH', `${O}/modules`, { body: { modules: { ai: null } } })) }
+  // Changing the targets is Studio only here too; the rest of the digest stays agent work.
+  const owner = app.admin.userByEmail('owner@sec.test')!
+  const tagged = { kind: 'user' as const, user: owner, agent: { kind: 'token' as const, via: 'mcp', label: 'OAuth client' } }
+  await assert.rejects(callApi(app, tagged as never, { method: 'PATCH', path: `${O}/digests/${d.id}`, body: { targets: [] } }), (e: any) => e.code === 'studio_only')
+  await assert.rejects(callApi(app, tagged as never, { method: 'DELETE', path: `${O}/digests/${d.id}` }), (e: any) => e.code === 'studio_only')
+  assert.equal(((await callApi(app, tagged as never, { method: 'PATCH', path: `${O}/digests/${d.id}`, body: { aiSummary: { enabled: false } } })) as any).digest.aiSummary.enabled, false)
+})
+
+test('an organization digest\'s audience: the role in each project\'s public datasets, no private types, nothing of another organization', () => {
+  const oid = app.admin.project(pid)!.organizationId as string
+  const token = { id: 'digest_x', organizationId: oid, label: 'Digest', role: 'developer' as const, audience: 'viewer' as const, prefix: '', createdBy: null, createdAt: new Date().toISOString(), expiresAt: null, lastUsedAt: null, agentPolicy: null, rateLimit: null }
+  app.admin.createDataset(pid, 'board', 'private')
+  const a = app.identity.access({ kind: 'organization', token }, pid)
+  assert.deepEqual(a.datasets, ['production'], 'public datasets only')
+  assert.ok(!a.perms.has('admin') && !a.perms.has('content:write'), [...a.perms].join(','))
+  assert.ok(a.perms.has('content:read'))
+  assert.notEqual(a.types.read, null, 'no private types')
+  assert.equal(app.identity.access({ kind: 'organization', token: { ...token, organizationId: 'org_other' } }, pid).perms.size, 0)
+})
+
+test('a server digest: an AI summary from the server\'s models and the server\'s notification channels; no audience role', async () => {
+  const I = '/v1/instance'
+  const serverChannel = (await ok(call('POST', `${I}/notification-channels`, { body: { name: 'Ops webhook', kind: 'webhook', format: 'json', url: `${hookBase}/ops` } }))).channel.id
+  const sources = await ok(call('GET', `${I}/digest-sources`))
+  assert.ok(sources.targets.channels.some((c: any) => c.id === serverChannel))
+  assert.deepEqual(sources.targets.audienceRoles, [])
+  assert.equal(sources.aiSummary.available, true)
+  const body = { name: 'Server week', sections: [{ source: 'storage' }, { source: 'updates' }], recipients: { mode: 'assigned', roles: ['admin'] }, schedule: { preset: 'weekly', hour: 7, weekday: 1 }, skipWhenEmpty: false }
+  assert.equal((await call('POST', `${I}/digests`, { body: { ...body, targets: [{ channel: serverChannel }], audienceRole: 'editor' } })).status, 400, 'no audience role')
+  assert.equal((await call('POST', `${I}/digests`, { body: { ...body, targets: [{ channel: channelId }] } })).status, 400, 'a project\'s channel is not the server\'s')
+  const d = (await ok(call('POST', `${I}/digests`, { body: { ...body, aiSummary: { enabled: true }, targets: [{ channel: serverChannel }] } }), 201)).digest
+  assert.equal(d.audienceRole, null)
+  const p = await ok(call('POST', `${I}/digests/${d.id}/preview`, { body: {} }))
+  assert.equal(p.audience.available, true)
+  assert.equal(p.audience.sections.find((s: any) => s.source === 'storage').outcome, 'shown', 'the channels get the server\'s sections')
+  hooks.length = 0
+  const before = callsAbove().length
+  const r = await ok(call('POST', `${I}/digests/${d.id}/send`, { body: {} }))
+  assert.equal(r.deliveries.filter((x: any) => x.status === 'sent').length, 2, JSON.stringify(r.deliveries))
+  assert.ok(hooks.some((x) => x.url === '/ops'), 'the server\'s channel got it')
+  assert.ok(r.deliveries.every((x: any) => x.summary === 'written'), JSON.stringify(r.deliveries))
+  const logged = callsAbove().slice(before)
+  assert.ok(logged.length >= 1 && logged.every((c) => c.feature === 'digest' && c.oid === null), JSON.stringify(logged))
+  const owner = app.admin.userByEmail('owner@sec.test')!
+  const tagged = { kind: 'user' as const, user: owner, agent: { kind: 'token' as const, via: 'mcp', label: 'OAuth client' } }
+  await assert.rejects(callApi(app, tagged as never, { method: 'PATCH', path: `${I}/digests/${d.id}`, body: { targets: [] } }), (e: any) => e.code === 'studio_only')
 })
 
 // ------------------------------------------------------------------------------------------- channel targets

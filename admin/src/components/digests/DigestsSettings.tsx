@@ -4,9 +4,10 @@
 // the person editing gets it, the next runs, a preview as any recipient, a test to yourself and the history of runs.
 // The page pauses every digest of its place at once (PUT …/digests/pause); a pause of a level above shows as a note.
 // Agents use the digest tools (list_digests, upsert_digest with dryRun as the preview, send_digest, …) on the same routes.
-// TES-819: a project digest can open with an AI summary and go to notification channels and chat spaces besides people
-// (Targets, rendered as an audience role, with a preview of the Markdown the channels get). Targets are set here only:
-// agents are refused (403 studio_only).
+// TES-819: a digest can open with an AI summary and go to notification channels besides people (a project's also to
+// chat spaces): Targets, rendered as an audience role (none for the server's), with a preview of the Markdown the
+// channels get. Targets are set here only: agents are refused (403 studio_only). An organization's or the server's
+// summary uses the server's models, with no budget. The next runs show in the zone each goes out in.
 import { useAuth } from '@/lib/auth'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
@@ -61,7 +62,7 @@ interface Digest {
 interface DigestPause { level: DigestLevel; id: string | null; until: string | null; by: string | null; at: string }
 interface PauseState { own: DigestPause | null; effective: DigestPause | null }
 interface Source { id: string; title: string; description: string; category: string; settingsSchema: JsonSchema | null; repeatable: boolean; visibleToYou: boolean }
-/** What a project's digest can go to besides people, and whether it can have an AI summary now (GET …/digest-sources). */
+/** What a digest can go to besides people, and whether it can have an AI summary now (GET …/digest-sources). */
 interface Catalog {
   targets?: { notifications: boolean; chat: boolean; audienceRoles: AudienceRole[]; channels: { id: string; name: string; kind: string; format: string | null; target: string | null; state: string }[]; chatConnections: { id: string; name: string; platform: string; state: string }[] }
   aiSummary?: { available: boolean; reason: string | null; message: string | null; hint: string | null }
@@ -241,7 +242,7 @@ function DigestSheet({ base, level, digest, sources, canManage, project, members
   const [targets, setTargets] = useState<Target[]>((digest?.targets ?? []).map(targetOf))
   const [audienceRole, setAudienceRole] = useState<AudienceRole>(digest?.audienceRole ?? 'viewer')
   // The same request as the sections' catalogue (one fetch): the channels, chat connections and the AI summary's state.
-  const catalog = useQuery({ queryKey: ['digests', base, 'sources'], queryFn: () => api<{ sources: Source[] } & Catalog>(`${base}/digest-sources`), staleTime: 300_000, select: (r): Catalog => ({ targets: r.targets, aiSummary: r.aiSummary }), enabled: level === 'project' })
+  const catalog = useQuery({ queryKey: ['digests', base, 'sources'], queryFn: () => api<{ sources: Source[] } & Catalog>(`${base}/digest-sources`), staleTime: 300_000, select: (r): Catalog => ({ targets: r.targets, aiSummary: r.aiSummary }) })
   const [busy, setBusy] = useState<'save' | 'test' | 'send' | null>(null)
   const [error, setError] = useState<unknown>(null)
   const body = useMemo(() => ({
@@ -250,7 +251,7 @@ function DigestSheet({ base, level, digest, sources, canManage, project, members
     recipients: recipients.mode === 'subscribe' ? { mode: 'subscribe', roles: recipients.roles } : recipients,
     schedule: { preset: schedule.preset, hour: schedule.hour, weekday: schedule.weekday, monthDay: schedule.monthDay, quietWeekdays: schedule.quietWeekdays, recipientZones: schedule.recipientZones !== false,
       ...(schedule.timeZone ? { timeZone: schedule.timeZone } : {}), ...(schedule.preset === 'custom' ? { cron: schedule.cron } : {}) },
-    ...(level === 'project' ? { aiSummary: { enabled: aiSummary }, targets, audienceRole } : {}),
+    aiSummary: { enabled: aiSummary }, targets, ...(level === 'instance' ? {} : { audienceRole }),
   }), [name, about, enabled, skipEmpty, sections, recipients, schedule, level, aiSummary, targets, audienceRole])
   const live = useLivePreview(base, digest?.id ?? null, body)
   const save = async () => {
@@ -312,28 +313,25 @@ function DigestSheet({ base, level, digest, sources, canManage, project, members
                   source={level === 'organization' ? { roles: ORG_ROLES, people: members?.map((m) => ({ id: m.id, name: m.name, email: m.email })) }
                     : level === 'instance' ? { roles: INSTANCE_ROLES, people: members?.map((m) => ({ id: m.id, name: m.name, email: m.email })) } : undefined} />
               </Block>
-              {level === 'project' && (
-                <Block title="Channels" description="Besides people, the digest can go to the project's notification channels and chat spaces. They get it as the role you choose sees it, without private types and form submissions.">
-                  <TargetsEditor catalog={catalog} value={targets} onChange={setTargets} role={audienceRole} onRole={setAudienceRole} known={digest?.targets ?? []} />
-                </Block>
-              )}
+              <Block title="Channels" description={CHANNELS_ABOUT[level]}>
+                <TargetsEditor level={level} catalog={catalog} value={targets} onChange={setTargets} role={audienceRole} onRole={setAudienceRole} known={digest?.targets ?? []} />
+              </Block>
               <Block title="Schedule"><ScheduleEditor value={schedule} onChange={setSchedule} level={level} /></Block>
               <div className="flex items-start gap-3 rounded-md border p-3">
                 <Switch id="digest-skip" checked={skipEmpty} onCheckedChange={setSkipEmpty} />
                 <div className="space-y-0.5"><Label htmlFor="digest-skip">Skip when there is nothing new</Label><p className="text-xs text-muted-foreground">A recipient whose sections are all empty gets no email. A note alone does not count as news.</p></div>
               </div>
-              {level === 'project' && (
+              {/* The AI summary: a project's model and budget, or above projects the server's models (no budget). */}
                 <div className="flex items-start gap-3 rounded-md border p-3" data-testid="digest-ai-summary">
                   <Switch id="digest-ai" checked={aiSummary} onCheckedChange={setAiSummary} />
                   <div className="space-y-0.5">
                     <Label htmlFor="digest-ai" className="gap-1.5"><Sparkles className="size-3.5 text-muted-foreground" aria-hidden />Open with an AI summary</Label>
-                    <p className="text-xs text-muted-foreground">2 to 4 sentences on the period, written from each copy's own sections. One model call per distinct copy, paid from the project's AI budget. Over the budget or on an error, the digest goes out with one plain line instead.</p>
+                    <p className="text-xs text-muted-foreground">{SUMMARY_ABOUT[level]}</p>
                     {aiSummary && catalog.data?.aiSummary && !catalog.data.aiSummary.available && (
-                      <p className="text-xs text-warning" role="status">Not available now: {catalog.data.aiSummary.message}{catalog.data.aiSummary.hint ? ` ${catalog.data.aiSummary.hint}` : ''}</p>
+                      <p className="text-xs text-warning" role="status">Not available now: {sentence(catalog.data.aiSummary.message)}{catalog.data.aiSummary.hint ? ` ${sentence(catalog.data.aiSummary.hint)}` : ''}</p>
                     )}
                   </div>
                 </div>
-              )}
               {error != null && <ActionError error={error} title="The digest was not saved" />}
             </form>
             <LivePane live={live} base={base} digest={digest} />
@@ -418,8 +416,27 @@ function SectionsEditor({ sources, value, onChange, project }: { sources: Return
 }
 
 // ----------------------------------------------------------------------------------------------------------- targets
-function TargetsEditor({ catalog, value, onChange, role, onRole, known }: {
-  catalog: ReturnType<typeof useQuery<Catalog>>; value: Target[]; onChange: (v: Target[]) => void; role: AudienceRole; onRole: (r: AudienceRole) => void; known: TargetView[]
+/** A server message as a sentence: its own full stop when it has none. */
+const sentence = (t: string | null) => (t ? (/[.!?)]$/.test(t) ? t : `${t}.`) : '')
+
+const CHANNELS_ABOUT: Record<DigestLevel, string> = {
+  project: 'Besides people, the digest can go to the project\'s notification channels and chat spaces. They get it as the role you choose sees it, without private types and form submissions.',
+  organization: 'Besides people, the digest can go to the organization\'s notification channels. They get it as the role you choose sees it in each project, in public datasets only.',
+  instance: 'Besides people, the digest can go to the server\'s notification channels. They get the copy an instance admin gets.',
+}
+const SUMMARY_ABOUT: Record<DigestLevel, string> = {
+  project: '2 to 4 sentences on the period, written from each copy\'s own sections. One model call per distinct copy, paid from the project\'s AI budget. Over the budget or on an error, the digest goes out with one plain line instead.',
+  organization: '2 to 4 sentences on the period, written from each copy\'s own sections by the server\'s AI models. One model call per distinct copy; no project\'s budget pays it. On an error, the digest goes out with one plain line instead.',
+  instance: '2 to 4 sentences on the period, written from each copy\'s own sections by the server\'s AI models. One model call per distinct copy. On an error, the digest goes out with one plain line instead.',
+}
+const NO_CHANNELS: Record<DigestLevel, { off: string; none: string }> = {
+  project: { off: 'Turn on Notifications to channels or Chat channels for this project to send the digest to a team chat or a webhook.', none: 'This project has no notification channel or chat connection yet. Add one in Settings › Notifications or Settings › AI › Chat channels.' },
+  organization: { off: 'Turn on Notifications to channels for this organization to send the digest to a team chat or a webhook.', none: 'This organization has no notification channel yet. Add one in Organization settings › Notifications.' },
+  instance: { off: 'Turn on Notifications to channels in Server admin › Modules to send the digest to a team chat or a webhook.', none: 'The server has no notification channel yet. Add one in Server admin › Notifications.' },
+}
+
+function TargetsEditor({ level, catalog, value, onChange, role, onRole, known }: {
+  level: DigestLevel; catalog: ReturnType<typeof useQuery<Catalog>>; value: Target[]; onChange: (v: Target[]) => void; role: AudienceRole; onRole: (r: AudienceRole) => void; known: TargetView[]
 }) {
   if (catalog.isLoading) return <Skeleton className="h-16 w-full" />
   if (catalog.error) return <ErrorState error={catalog.error} onRetry={() => catalog.refetch()} size="compact" />
@@ -433,7 +450,7 @@ function TargetsEditor({ catalog, value, onChange, role, onRole, known }: {
   const addable = c.channels.filter((x) => !usedChannels.has(x.id))
   const setAt = (i: number, t: Target) => onChange(value.map((x, j) => (j === i ? t : x)))
   if (!c.notifications && !c.chat && !value.length) {
-    return <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">Turn on Notifications to channels or Chat channels for this project to send the digest to a team chat or a webhook.</p>
+    return <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">{NO_CHANNELS[level].off}</p>
   }
   return (
     <div className="space-y-3" data-testid="digest-targets">
@@ -483,9 +500,9 @@ function TargetsEditor({ catalog, value, onChange, role, onRole, known }: {
         </Select>
       )}
       {!addable.length && !c.chatConnections.length && !value.length && (
-        <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">This project has no notification channel or chat connection yet. Add one in Settings › Notifications or Settings › AI › Chat channels.</p>
+        <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">{NO_CHANNELS[level].none}</p>
       )}
-      {value.length > 0 && (
+      {value.length > 0 && c.audienceRoles.length > 0 && (
         <div className="grid gap-1.5 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-3">
           <Label htmlFor="digest-audience">Channels see it as</Label>
           <Select value={role} onValueChange={(v) => onRole(v as AudienceRole)}>
@@ -581,7 +598,9 @@ function ScheduleEditor({ value: s, onChange, level }: { value: Schedule; onChan
 }
 
 // ---------------------------------------------------------------------------------------------------- the live preview
-interface Live { data: { preview: PreviewOut | null; nextRuns: string[] } | null; error: unknown; loading: boolean }
+/** A next run: when (UTC), the zone it goes out in with its clock time there, and who gets theirs then. */
+interface Upcoming { at: string; timeZone: string; local: string; recipients: number; channels: number }
+interface Live { data: { preview: PreviewOut | null; nextRuns: string[]; upcoming?: Upcoming[] } | null; error: unknown; loading: boolean }
 
 /** The upsert's dry run, a moment after the last change: the email as the person editing gets it, and the next runs. */
 function useLivePreview(base: string, id: string | null, body: Record<string, unknown>): Live {
@@ -592,13 +611,37 @@ function useLivePreview(base: string, id: string | null, body: Record<string, un
     const mine = ++seq.current
     setState((s) => ({ ...s, loading: true }))
     const t = setTimeout(() => {
-      api<{ preview: PreviewOut | null; nextRuns: string[] }>(id ? `${base}/digests/${id}` : `${base}/digests`, { method: id ? 'PATCH' : 'POST', body: { ...JSON.parse(key), dryRun: true } })
+      api<NonNullable<Live['data']>>(id ? `${base}/digests/${id}` : `${base}/digests`, { method: id ? 'PATCH' : 'POST', body: { ...JSON.parse(key), dryRun: true } })
         .then((r) => { if (mine === seq.current) setState({ data: r, error: null, loading: false }) })
         .catch((e) => { if (mine === seq.current) setState((s) => ({ data: s.data, error: e, loading: false })) })
     }, 500)
     return () => clearTimeout(t)
   }, [base, id, key])
   return state
+}
+
+/**
+ * The next three runs, each on the clock of the zone it goes out in (the recipient's own or the digest's), with the
+ * zone named; when several zones take part, how many people get theirs then. Your own time is in the title.
+ */
+function NextRuns({ runs }: { runs: Upcoming[] }) {
+  const zones = new Set(runs.map((r) => r.timeZone)).size
+  return (
+    <div className="space-y-1"><h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Next runs</h4>
+      <ul className="space-y-0.5 text-sm" data-testid="digest-next-runs">
+        {runs.map((r) => {
+          const who = [r.recipients ? `${r.recipients} ${r.recipients === 1 ? 'person' : 'people'}` : '', r.channels ? `${r.channels} ${r.channels === 1 ? 'channel' : 'channels'}` : ''].filter(Boolean).join(', ')
+          return (
+            <li key={`${r.at}-${r.timeZone}`} className="flex flex-wrap items-baseline gap-x-2" title={`Your time: ${fullDate(r.at)}`}>
+              <span className="tabular-nums">{r.local}</span>
+              <span className="text-muted-foreground">{r.timeZone.replace(/_/g, ' ')}</span>
+              {zones > 1 && who && <span className="text-xs text-muted-foreground">· {who}</span>}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
 }
 
 function LivePane({ live, base, digest }: { live: Live; base: string; digest: Digest | null }) {
@@ -641,10 +684,7 @@ function LivePane({ live, base, digest }: { live: Live; base: string; digest: Di
         </>
       )}
       {mine?.audience && !as && <AudiencePreview audience={mine.audience} />}
-      {(live.data?.nextRuns.length ?? 0) > 0 && (
-        <div className="space-y-1"><h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Next runs</h4>
-          <ul className="text-sm" data-testid="digest-next-runs">{live.data!.nextRuns.map((t) => <li key={t}>{fullDate(t)}</li>)}</ul></div>
-      )}
+      {(live.data?.upcoming?.length ?? 0) > 0 && <NextRuns runs={live.data!.upcoming!} />}
       {recipients.length > 0 && (
         <div className="space-y-1"><h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Recipients now ({recipients.length})</h4>
           <ul className="space-y-0.5 text-sm">{recipients.slice(0, 50).map((r) => <li key={r.id} className={cn('flex justify-between gap-2', r.state !== 'ok' && 'text-muted-foreground')}><span className="truncate">{r.name || r.email}</span>{r.state !== 'ok' && <span className="shrink-0 text-xs">{r.state === 'opted_out' ? 'Unsubscribed' : 'No address'}</span>}</li>)}</ul></div>
