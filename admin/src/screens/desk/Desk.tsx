@@ -36,7 +36,7 @@ import { PANE_STRIP, planPanes } from './paneLayout'
 import { useScreenActions } from '@/lib/actions'
 import { usePinAction } from '@/lib/pins' // TES-779
 import { pinTarget } from '@/lib/nav-rules'
-import { PANE_WIDTH_LIMITS, PaneFrame, usePaneWidths } from '@/components/structure/PaneFrame' // TES-701: shared with Media's pane
+import { PANE_WIDTH_LIMITS, PaneFrame, PaneStrip, usePaneWidths } from '@/components/structure/PaneFrame' // TES-701: shared with Media's pane
 import { deskPlan, keepListParams } from '@/lib/content-screens' // TES-793
 import { ContentRecent } from './ContentRecent'
 import { StatePanel } from '@/components/app/StateScreen' // TES-808
@@ -380,6 +380,15 @@ function PaneColumns({ columns, settled, fold, wideHref }: { columns: Column[]; 
   return (
     <div ref={measure} data-testid="desk" data-desk-mode="columns" className="flex h-full min-w-0 overflow-hidden">
       <ScreenTitle>Content</ScreenTitle>{/* WS-D 0.12: one h1 per screen; the panes have their own headings */}
+      {/* TES-793: the folded structure keeps one strip at the left edge: it shows the nearest folded pane. */}
+      {(() => {
+        const near = [...fixed].reverse().find((c) => plan.folded.includes(c.key))
+        return near && (
+          <div className="relative h-full shrink-0 border-r" style={{ width: PANE_STRIP }} data-testid="desk-fold-strip">
+            <PaneStrip title={near.title} icon={structureIcon(near.icon, FolderIcon)} onExpand={() => expand(near.key)} />
+          </div>
+        )
+      })()}
       {hidden.length > 0 && <MorePanes columns={hidden} onExpand={expand} />}
       {fixed.map((c) => {
         if (plan.hidden.includes(c.key)) return <div key={c.key} hidden data-desk-pane={c.key}>{c.node}</div>
