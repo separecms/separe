@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Permissions reference
@@ -156,6 +156,7 @@ Automation approval tasks need no `automations:*` permission. An assignee, an ow
 - A project must keep at least one owner.
 - The same rules hold for bulk changes (`PATCH …/members`, `409 last_owner`), which are all-or-nothing per project ([Bulk changes](../guides/access-control/members.md#bulk-changes)).
 - Deleting a project needs `admin` (owners, admins, administrators of its organization and instance admins), a person signed in (agents and tokens get `403 studio_only`) and `?confirm=<projectId>`.
+- Who sees which members, emails and account details, and whom one may mention: [Access control: who sees whom](../guides/access-control.md#who-sees-whom).
 
 ### Custom roles
 

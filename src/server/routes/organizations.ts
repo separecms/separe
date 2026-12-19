@@ -308,15 +308,20 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     const tf = c.req.query('twoFactor')?.trim()
     if (tf && tf !== 'on' && tf !== 'off') throw badRequest(`Unknown twoFactor filter "${tf}"`, { allowed: ['on', 'off'] }, 'twoFactor=on or twoFactor=off')
     if (tf && !admin) throw new SepareError(403, 'forbidden', 'Only organization administrators see who has two-factor authentication', { hint: 'Leave twoFactor out' })
+    // TES-861: the rule of a project's members list (src/identity/member-view.ts): the account's status for administrators
+    // only, the email for administrators and people signed in to the Studio (an agent acting for a member gets none).
+    const emails = admin || !caller.agent
     const members = all.filter((m) => shown(m.userId) && (!tf || m.twoFactor === (tf === 'on')))
-      .map((m) => ({ userId: m.userId, email: m.email, name: m.name, role: m.role, status: m.status, joinedAt: m.joinedAt, ...(admin ? { twoFactor: m.twoFactor, ...twoFactorDue(app, m) } : {}) }))
+      .map((m) => ({ userId: m.userId, ...(emails ? { email: m.email } : {}), name: m.name, role: m.role, joinedAt: m.joinedAt, ...(admin ? { status: m.status, twoFactor: m.twoFactor, ...twoFactorDue(app, m) } : {}) }))
     const out = { invitations: everyone ? id.store.organizationInvitations(oid, 'pending').map(inviteOut) : [], visibility: everyone ? 'all' : mine ? 'limited-projects' : 'shared-projects' }
     // TES-364: `q` (name or email), page / pageSize / sort (name, email, role, joined) / order.
     const q = c.req.query()
     const pg = readPaging(q, { sorts: ['name', 'email', 'role', 'joined'] as const, defaultSort: 'name', defaultOrder: 'asc', defaultPageSize: MAX_PAGE_SIZE })
     const text = q.q?.trim().toLowerCase()
-    const { rows, ...info } = pageArray(text ? members.filter((m) => m.email.toLowerCase().includes(text) || (m.name ?? '').toLowerCase().includes(text)) : members, pg,
-      { name: (m) => m.name || m.email, email: (m) => m.email, role: (m) => m.role, joined: (m) => m.joinedAt })
+    // Search and sort use only what the caller sees (no finding an address by searching for it).
+    const mail = (m: (typeof members)[number]) => ('email' in m ? m.email ?? '' : '')
+    const { rows, ...info } = pageArray(text ? members.filter((m) => mail(m).toLowerCase().includes(text) || (m.name ?? '').toLowerCase().includes(text)) : members, pg,
+      { name: (m) => m.name || mail(m), email: mail, role: (m) => m.role, joined: (m) => m.joinedAt })
     return c.json({ members: rows, ...out, ...info })
   })
 

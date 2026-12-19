@@ -11,6 +11,8 @@ import { DEMO_WEBHOOK_SECRET, AI_WRITTEN_POST } from '../src/cli/seed/showcase.t
 import { DEMO_TEMPLATE_AUTOMATION, DEMO_FALLBACK_AUTOMATION, DEMO_WAITING_AUTOMATION } from '../src/cli/seed/automations-history.ts' // TES-774, TES-845
 import { DEMO_TEAM, DEMO_LOGINS, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, CLIENT_EDITOR_ROLE, TEAM_POSTS } from '../src/cli/seed/people.ts'
 import { can } from '../src/auth/permissions.ts'
+import { agents as agentService } from '../src/agent/index.ts'
+import { DEMO_CROSS_ORG, DEMO_OAUTH_GRANT, DEMO_PERSONAL_TOKENS } from '../src/cli/seed/connections.ts' // TES-861
 import type { Permission } from '../src/store/types.ts'
 import { HANDBOOK_PAGES } from '../src/cli/seed/handbook-pages.ts'
 import { mentionsOf, syncedBlocksOf, type Json } from '../src/schema/type-editor.ts' // 0.93
@@ -138,7 +140,8 @@ test('people: two to four per built-in role and the Translator, two invitations,
   const roleOf = (m: { role: string; roleId: string | null; roleName: string | null }) => (m.roleId ? m.roleId === translator.id ? 'translator' : m.roleName ?? m.roleId : m.role)
   const count: Record<string, number> = {}
   for (const m of members) count[roleOf(m)] = (count[roleOf(m)] ?? 0) + 1
-  assert.deepEqual(count, { owner: 2, admin: 2, developer: 2, editor: 3, contributor: 3, viewer: 2, translator: 2, 'Client editor': 1 })
+  // TES-861: Freya of Acme is the fourth contributor (a person in both organizations).
+  assert.deepEqual(count, { owner: 2, admin: 2, developer: 2, editor: 3, contributor: 4, viewer: 2, translator: 2, 'Client editor': 1 })
   const pending = app.identity.store.invitations(pid, 'pending')
   assert.deepEqual(pending.map((i) => [i.email, i.roleId === translator.id ? 'translator' : i.role]).sort(), DEMO_INVITES.map((i) => [i.email, i.role]).sort())
   for (const i of DEMO_INVITES) assert.equal(app.admin.userByEmail(i.email), undefined, `${i.email} has not joined yet`)
@@ -237,9 +240,12 @@ test('people: every login signs in with the demo password and gets what its role
     assert.equal(res.status, 200, p.email)
     const cookie = res.headers.get('set-cookie')!.split(';')[0]
     const me = await (await http.request('http://localhost:4400/v1/auth/me', { headers: { cookie } })).json() as { projects: { id: string; role: string }[]; organizations: { slug: string; role: string | null }[] }
-    assert.deepEqual(me.projects.map((x) => x.id), [seeded.organizations.acme!.projectId], p.email)
-    assert.deepEqual(me.organizations.map((o) => [o.slug, o.role]), [['acme', p.orgRole]], p.email)
-    assert.equal(me.projects[0].role, p.orgRole === 'administrator' ? 'admin' : p.projectRole, p.email)
+    // TES-861: Freya is in both organizations, a contributor in the Demo site too.
+    const both = p.email === DEMO_CROSS_ORG.email
+    assert.deepEqual(me.projects.map((x) => x.id).sort(), (both ? [seeded.organizations.acme!.projectId, pid] : [seeded.organizations.acme!.projectId]).sort(), p.email)
+    assert.deepEqual(me.organizations.map((o) => [o.slug, o.role]).sort(), (both ? [['acme', p.orgRole], ['demo', 'member']] : [['acme', p.orgRole]]).sort(), p.email)
+    assert.equal(me.projects.find((x) => x.id === seeded.organizations.acme!.projectId)!.role, p.orgRole === 'administrator' ? 'admin' : p.projectRole, p.email)
+    if (both) assert.equal(me.projects.find((x) => x.id === pid)!.role, DEMO_CROSS_ORG.demoRole)
   }
 })
 
@@ -1862,4 +1868,15 @@ test('TES-858, TES-859: client projects: a public case study and a private Inter
   assert.equal(site.result.length, DEMO_PROJECTS.length)
   assert.ok(site.result.every((p) => p.title && p.budget === null && p.internalNotes === null), JSON.stringify(site.result))
   assert.ok(JSON.stringify(DEMO_STRUCTURE).includes('"type":"project"'), 'Content lists the client projects')
+})
+
+test('TES-861: agents act for demo people: personal tokens of Mira, Leo and Priya, an OAuth grant of Freya', () => {
+  const c = seeded.connections!
+  assert.deepEqual(Object.keys(c.tokens).sort(), DEMO_PERSONAL_TOKENS.map((t) => t.key).sort())
+  for (const t of DEMO_PERSONAL_TOKENS) {
+    const cred = agentService(app).credentials.personalBySecret(c.tokens[t.key])
+    assert.equal(cred?.userId, app.admin.userByEmail(t.email)!.id, t.email)
+  }
+  assert.equal(c.oauth?.key, DEMO_OAUTH_GRANT.key)
+  assert.ok(c.oauth?.accessToken, 'Freya\'s OAuth access token')
 })

@@ -35,7 +35,7 @@ In the **Who** column, "superadmin" is an instance admin, and "member" means any
 | GET | `/v1/organizations/:oid` | member | `{ organization, role, superadmin, usage, modules }`. `usage` is the organization's [usage](#usage-and-quotas); `modules` is every optional module with `enabled` and `source`. |
 | PATCH | `/v1/organizations/:oid` | developer (`name`); administrator (`settings`); superadmin (`slug`, `quotas`, `suspended`) | `{ name?, slug?, settings?, quotas?, suspended? }` → `{ organization }`. |
 | DELETE | `/v1/organizations/:oid` | superadmin (a person) | `204`. Only an organization without projects: `409 organization_not_empty` (`details.projects`). |
-| GET | `/v1/organizations/:oid/members` | member | `{ members: [{ userId, email, name, role, status, joinedAt }], invitations, visibility }`. |
+| GET | `/v1/organizations/:oid/members` | member | `{ members: [{ userId, email, name, role, joinedAt }], invitations, visibility }`; `status` for administrators. |
 | POST | `/v1/organizations/:oid/members` | administrator | `{ email, role? }` (default `member`), or `{ emails, role?, projectIds?, projectRole?, dryRun? }` for [several people](projects.md#bulk-invitations). |
 | PATCH | `/v1/organizations/:oid/members` | administrator | `{ userIds, projectIds, role \| remove, dryRun? }`: one role in some or all projects ([Bulk member changes](projects.md#bulk-member-changes)). |
 | PATCH | `/v1/organizations/:oid/members/:userId` | administrator | `{ role }` → `{ member }`. |
@@ -137,8 +137,8 @@ The answers, the rules, the errors and `GET /v1/brand/:file` are those of a [pro
 ### Members and invitations
 
 - **GET `/v1/organizations/:oid/members`**:
-  - Administrators get everyone, the pending invitations and `visibility: "all"`. Each member has `twoFactor`, and `twoFactorRequired: { state, deadline }` when a [two-factor policy](accounts.md#two-factor-policies) requires it of them. `?twoFactor=on` or `off` filters (administrators only).
-  - Developers and members get the people they share a project with, no invitations and `visibility: "shared-projects"`.
+  - Administrators get everyone, the pending invitations and `visibility: "all"`. Each member has `status`, `twoFactor`, and `twoFactorRequired: { state, deadline }` when a [two-factor policy](accounts.md#two-factor-policies) requires it of them. `?twoFactor=on` or `off` filters (administrators only).
+  - Developers and members get the people they share a project with, no invitations and `visibility: "shared-projects"`. They get no `status`, and an agent acting for them gets no `email` either (as in a [project's member list](../../guides/access-control.md#who-sees-whom)).
   - A connection limited to some projects gets the members of those projects, no invitations and `visibility: "limited-projects"`.
 - **POST `/v1/organizations/:oid/members`**:
   - Someone the organization already knows joins at once: someone with an organization role or a membership in one of its projects, or any existing account when the superadmin asks. The answer is `201 { member, invitation: null }`.
