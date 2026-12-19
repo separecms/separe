@@ -229,8 +229,10 @@ test.describe('Content', () => {
     await expect(list.getByTestId('filter-chip-field-tags')).toHaveCount(0)
     await chip.getByRole('button', { name: 'Remove filter Categories' }).click()
     await expect(chip).toHaveCount(0)
-    await expect(count).toHaveText(all!)
     await expect(page).not.toHaveURL(/[?&]filter=/)
+    // The whole list again (other specs may add posts meanwhile, so at least as many as at the start).
+    const n = (t: string | null) => Number(t?.match(/\d+/)?.[0] ?? NaN)
+    await expect.poll(async () => n(await count.textContent())).toBeGreaterThanOrEqual(n(all))
   })
 
   test('TES-863: the title cell holds the title; Language and Sites are columns Display shows or hides; chips that do not fit show +N', async ({ page }) => {
