@@ -807,6 +807,24 @@ test('without --source, a repository that is not public (yet) stops the run befo
       assert.doesNotMatch(r.stderr, /not public/)
     }
 
+    // TES-775: an upgrade's dry run looks the latest release up (read-only), so at the version that runs already it plans
+    // what the real run does: no backup and no image tag.
+    const existing = join(tmp, 'dry-upgrade')
+    mkdirSync(existing, { recursive: true })
+    writeFileSync(join(existing, '.env'), 'SEPARE_DOMAIN=cms.example.com\nCOMPOSE_PROFILES=tls\n')
+    writeFileSync(join(existing, 'package.json'), '{\n  "name": "separe",\n  "version": "9.9.9"\n}\n')
+    r = await run('--dry-run', '--skip-dns-check', '--dir', existing)
+    assert.equal(r.code, 0, r.stdout + r.stderr)
+    assert.match(r.stdout, /no backup needed/)
+    assert.doesNotMatch(r.stdout, /tag the running image|backup archive of the databases/)
+    // A newer release: the backup and the image tag are planned.
+    routes['/separecms/separe/releases/latest'] = [302, `${repo}/releases/tag/v10.0.0`]
+    r = await run('--dry-run', '--skip-dns-check', '--dir', existing)
+    assert.equal(r.code, 0, r.stdout + r.stderr)
+    assert.match(r.stdout, /backup archive of the databases/)
+    assert.match(r.stdout, /tag the running image/)
+    assert.doesNotMatch(r.stdout, /could not be looked up/)
+
     // --source and --dry-run never ask GitHub.
     routes['/separecms/separe'] = [404]
     r = await run('--dry-run', '--skip-dns-check', '--domain', 'cms.example.com', '--dir', join(tmp, 'not-public-dry'))

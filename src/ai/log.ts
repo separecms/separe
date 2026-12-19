@@ -24,6 +24,8 @@ export const AI_CALL_STATUSES: AiCallStatus[] = ['ok', 'error', 'refused', 'budg
 export interface AiCallRecord {
   /** TES-781: null for a call of the instance-scope assistant (no project; Server admin › AI shows it as the server's). */
   projectId: string | null
+  /** TES-819: the organization of a call without a project (an organization digest's summary); else the project's. */
+  organizationId?: string | null
   /** The caller; the principal columns are taken from it (or from `principal`). */
   access?: Access | null
   /** The principal, when there is no Access (a string: an id of a system actor, e.g. "automation:<id>"). */
@@ -163,7 +165,7 @@ export function recordAiUsage(app: App, e: AiCallRecord): string {
     const cost = e.status === 'ok' || e.status === 'error' ? costOfUsage(u) : null
     const fallback = e.fallback ?? (!!e.modelAnswered && !!e.modelRequested && e.modelAnswered !== e.modelRequested && !e.modelAnswered.startsWith(e.modelRequested))
     const requestId = e.requestId === undefined ? currentRequest().meta?.().requestId ?? null : e.requestId
-    const organizationId = e.projectId ? app.admin.project(e.projectId)?.organizationId ?? null : null
+    const organizationId = e.projectId ? app.admin.project(e.projectId)?.organizationId ?? null : e.organizationId ?? null
     stmt(db(app), `INSERT INTO ai_calls (id, ts, project_id, organization_id, dataset, principal_kind, principal_id, principal_label, user_id, feature, plugin,
       conversation_id, message_id, automation_run_id, provider, connection_id, model_requested, model_answered, fallback, tokens_in, tokens_out, tokens_cached,
       cost_usd, latency_ms, status, error_code, error_message, request_id, details, agent_id, run_id, step_seq) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(

@@ -97,6 +97,12 @@ describe('versions', () => {
     const ss = summarizeNotes([short])
     assert.deepEqual(ss.highlights, ['Audio field', 'the SEO options `types` become `appliesTo`; private types never get SEO'])
     assert.equal(entryTitle('**Breaking:** demo reseed needed (migration).'), 'demo reseed needed')
+    // TES-775: highlights are plain text: bold and italics inside an entry lose their marks, `code` keeps them, a
+    // sentence end inside `code` is not one, and a cut never leaves half a code span.
+    assert.equal(entryTitle('New steps: **Notify people** and *Find documents* (`a_b_c`, `**x**`). More.'), 'New steps: Notify people and Find documents (`a_b_c`, `**x**`)')
+    assert.equal(entryTitle('`POST /v1/x { name, visibility? }` creates a dataset. More.'), '`POST /v1/x { name, visibility? }` creates a dataset')
+    const long = entryTitle(`${'word '.repeat(30)}**bold ends late** and \`code that is cut in half by the limit\` here`)
+    assert.ok(long.endsWith('…') && !long.includes('*') && (long.match(/`/g)?.length ?? 0) % 2 === 0, long)
     // Garbage never throws.
     assert.deepEqual(parseChangelog(''), [])
     assert.deepEqual(summarizeNotes([parseNotesBody('<html>nope</html>')]).highlights, [])

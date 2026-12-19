@@ -58,6 +58,19 @@ for (const width of [1280, 1440]) {
   })
 }
 
+test('editor header: a wide trail shows every crumb, and Back goes one level above the list beside the document', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(studio('/content/post/type-for-long-articles'))
+  const block = page.getByTestId('editor-title-block')
+  await expect(block.getByTestId('structure-crumb').filter({ hasText: 'Content collections' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Show \d+ more levels?$/ })).toBeHidden()
+  const back = page.getByTestId('editor-back')
+  await expect(back).toHaveAccessibleName('Back to Content collections')
+  await back.click()
+  await expect(page).toHaveURL(/\/content\/collections$/)
+  await expect(page.getByRole('navigation', { name: 'Content collections' })).toBeVisible()
+})
+
 test('desk: narrowing the documents list keeps the folded structure folded; the search box keeps its room (TES-350)', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(studio('/content/post/type-for-long-articles'))

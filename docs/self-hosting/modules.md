@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Modules
@@ -7,6 +7,8 @@ updated: 2026-12-17
 Turn parts of Separe on and off for the instance, an organization or a project.
 
 Modules ship with the server and follow its version. Nothing is installed: you switch them on or off. Each release lists the modules and the changes to each in `docs/releases/modules.json` ([Module and plugin indexes](../reference/module-and-plugin-indexes.md)). The core that every website needs has no switch: content, schema, media, releases, webhooks, users and agents, [email](email.md) with every provider, [visual editing](../guides/visual-editing.md) and [server backups](server-backups.md).
+
+**Every module on the website:** [separe.dev/modules](https://separe.dev/modules/) describes each one for the public, with screenshots and its changes per release.
 
 **Modules or plugins?** Plugins are extensions with their own versions, settings and changelogs, such as SEO, Share images, GEO (AI visibility), SEO insights and AI Assets. You install and switch them in **Server admin › Modules & plugins**. Read [Plugins](../extending/plugins.md#2-turn-it-on-for-the-instance).
 
@@ -26,6 +28,8 @@ Modules ship with the server and follow its version. Nothing is installed: you s
 **AI**, **Forms and submissions**, **Discussions** and **Type locks** are on until an admin turns them off. Every other module is off until an instance admin turns it on.
 
 ### AI (`ai`), on by default
+
+On the website: [separe.dev/modules/ai](https://separe.dev/modules/ai/) (what it does, with screenshots).
 
 What it adds:
 
@@ -53,6 +57,8 @@ Nothing calls a language model while AI is off. Existing AI logs, conversations,
 
 ### AI agents (`agents`)
 
+On the website: [separe.dev/modules/agents](https://separe.dev/modules/agents/) (what it does, with screenshots).
+
 Custom AI agents that work in the background ([Custom AI agents](../guides/custom-agents.md)). Off by default.
 
 It needs the AI module. While AI is off, agents are off too, whatever their own switch says: their routes answer `404 module_disabled` with `details.requires: "ai"`, and the module lists show `missing: "ai"`.
@@ -75,6 +81,8 @@ These keep working, because they are part of the AI module: the Studio assistant
 
 ### Forms and submissions (`forms`), on by default
 
+On the website: [separe.dev/modules/forms](https://separe.dev/modules/forms/) (what it does, with screenshots).
+
 What it adds:
 
 - the public intake endpoint, `POST /p/:projectId/v1/forms/:dataset/:type`;
@@ -94,11 +102,15 @@ The website's form gets `404 module_disabled`, so it accepts no new submissions 
 
 ### Automations (`automations`)
 
+On the website: [separe.dev/modules/automations](https://separe.dev/modules/automations/) (what it does, with screenshots).
+
 Visual automation flows with triggers, steps, approvals, runs and failure alerts. See [Automations](../guides/automations.md).
 
 When off: webhooks, scheduled publishing and releases keep working. Automations are kept but do not run. What happens to runs, schedules and timers meanwhile: [Automations › While the module is off](../guides/automations/runs-and-security.md#while-the-module-is-off).
 
 ### Notifications (`notifications`)
+
+On the website: [separe.dev/modules/notifications](https://separe.dev/modules/notifications/) (what it does, with screenshots).
 
 Rules that send chosen activity of the server, an organization or a project to channels outside Separe: Google Chat, Slack, Microsoft Teams, Discord, signed JSON to any URL, email addresses, and SMS through Twilio, Vonage or an HTTP gateway. See [Notifications to channels](../guides/notification-channels.md).
 
@@ -106,11 +118,15 @@ When off: a person's own notifications (the bell, **Account › Notifications** 
 
 ### Digests (`digests`)
 
+On the website: [separe.dev/modules/digests](https://separe.dev/modules/digests/) (what it does, with screenshots).
+
 Digests a project admin, an organization administrator or an instance admin defines: one email on a schedule with what happened (recent edits, tasks, submissions, activity, project health, AI runs and spend, automation runs, email delivery, plugin sections; for the server its health, backups, disk and updates), for the people and roles they choose or for members who subscribe. Each recipient's copy is rendered with their own access, at the hour in their own time zone. Every digest of a place can be paused at once. See [Digests](../guides/digests.md).
 
 When off: a person's own daily digest (**Account › Notifications**) keeps working; it is not part of this module. No defined digest is sent, the Digests pages and tools are hidden, and the routes `…/digests` and `…/digest-sources` (of a project, an organization and `/v1/instance`) answer `404 module_disabled`. Definitions, subscriptions and the history are kept; runs that came due meanwhile are skipped.
 
 ### Firewall (`firewall`)
+
+On the website: [separe.dev/modules/firewall](https://separe.dev/modules/firewall/) (what it does, with screenshots).
 
 Request rules, bot and AI-crawler lists, rate limits, bans, the test console and the website helper. See [Firewall](firewall.md).
 
@@ -118,17 +134,23 @@ When off: requests are served without these rules. Sign-in protection and per-to
 
 ### Translation workflow (`translation`)
 
+On the website: [separe.dev/modules/translation](https://separe.dev/modules/translation/) (what it does, with screenshots).
+
 Translation jobs (with the server's AI or an agent), review and the glossary. See [Localization](../guides/localization.md).
 
 When off: localized fields, translating by hand, with AI or with an agent, and the UI dictionary keep working.
 
 ### Analytics (`analytics`)
 
+On the website: [separe.dev/modules/analytics](https://separe.dev/modules/analytics/) (what it does, with screenshots).
+
 The request log, traffic and performance rollups, query and agent analytics, and alerts. See [Analytics](analytics.md).
 
 When off: the API serves as before. Requests are not logged or charted; organization quotas still count them.
 
 ### User profiles (`profiles`)
+
+On the website: [separe.dev/modules/profiles](https://separe.dev/modules/profiles/) (what it does, with screenshots).
 
 A profile for every Studio user, custom profile fields from the schema, and public profiles with author archives for websites. See [User profiles and author pages](../guides/profiles.md). It adds:
 
@@ -145,6 +167,8 @@ The account part follows the instance switch. An organization or a project that 
 
 ### Publishing calendar (`calendar`)
 
+On the website: [separe.dev/modules/calendar](https://separe.dev/modules/calendar/) (what it does, with screenshots).
+
 A calendar of content by day. See [Publishing calendar](../guides/calendar.md). It adds:
 
 - **Calendar** in the Content section of the sidebar: scheduled publishes and unpublishes, releases, drafts with a planned date and published content, as a month, a week or a list;
@@ -160,6 +184,8 @@ A person can list and revoke their own feeds over the API while the module is of
 
 ### Preview links (`preview_links`)
 
+On the website: [separe.dev/modules/preview-links](https://separe.dev/modules/preview-links/) (what it does, with screenshots).
+
 Links that show a draft or a content release to someone without an account, on a read-only page of the server. See [Preview links](../guides/preview-links.md). It adds:
 
 - **Share preview…** in the menu of a document and of a release: a link with a label, an expiry and a QR code;
@@ -174,6 +200,8 @@ It is off by default because it adds a public address that shows unpublished con
 When off: content, drafts and releases work as before. **Share preview**, the links screen and the link tools are hidden, and the routes answer `404 module_disabled`. Every link stops opening: its page is the one of a link that does not exist. Links and settings are kept, and the valid ones open again when the module is on. Ended links are still deleted after their retention.
 
 ### Comments (`comments`)
+
+On the website: [separe.dev/modules/comments](https://separe.dev/modules/comments/) (what it does, with screenshots).
 
 Private comment threads on documents. See [Comments](../guides/comments.md). Every document type except forms takes part, unless its schema says `options.comments: false` ([Type options](../reference/schema/types.md#type-options)). The module adds:
 
@@ -192,6 +220,8 @@ The email kinds are `comments.mention`, `comments.reply` and `content.mention` (
 The module has no settings of its own: files on comments have fixed limits within the storage quota, and reactions are always on ([Comments: Limits](../guides/comments.md#limits)).
 
 ### Discussions (`discussions`)
+
+On the website: [separe.dev/modules/discussions](https://separe.dev/modules/discussions/) (what it does, with screenshots).
 
 A forum for each project's team, on by default. See [Discussions](../guides/discussions.md). It does not need the Comments module: posts use the same engine, but the two switches are independent. The module adds:
 
@@ -213,6 +243,8 @@ Everyone with `discussions:write` starts discussions; the files of posts follow 
 
 ### Notes (`notes`)
 
+On the website: [separe.dev/modules/notes](https://separe.dev/modules/notes/) (what it does, with screenshots).
+
 Project notes for the team. See [Notes](../guides/notes.md). The module adds:
 
 - the **Notes** screen (under **Work**): notebooks, notes as cards grouped by date, **Write a note** (also in `⌘K`);
@@ -229,6 +261,8 @@ A new note is personal unless it says otherwise, and a reminder for a day alone 
 
 ### Feeds (`feeds`)
 
+On the website: [separe.dev/modules/feeds](https://separe.dev/modules/feeds/) (what it does, with screenshots).
+
 RSS 2.0, Atom 1.0 and JSON Feed 1.1 feeds of the website. See [Feeds](../guides/feeds.md). It adds:
 
 - **Settings › Feeds**: which types have a feed (opt-in), each feed's items, full text and title, the site-wide feed, a feed per taxonomy term and per author, the formats, where the website serves them, per-site overrides, the WebSub hub and every feed's URL;
@@ -239,6 +273,8 @@ RSS 2.0, Atom 1.0 and JSON Feed 1.1 feeds of the website. See [Feeds](../guides/
 When off: content, URLs, the sitemap and `options.feed` in the schema stay as they are. The feed routes answer `404 module_disabled`, **Settings › Feeds** and the settings section are hidden, and no WebSub ping is sent. The feed settings are kept.
 
 ### Type locks (`type_locks`), on by default
+
+On the website: [separe.dev/modules/type-locks](https://separe.dev/modules/type-locks/) (what it does, with screenshots).
 
 Lock a document type so its documents are read-only for everyone, admins and agents included. See [Locked types](../guides/content-modeling/deploying.md#locked-types). It adds:
 
@@ -252,6 +288,8 @@ It is on by default, because a module that is off would leave a schema's `option
 When off: nothing is locked, so every write passes. The Studio shows no padlock, notice or lock control, the routes answer `404 module_disabled` and the tool is hidden. `options.locked` stays valid in the schema; a deploy and `get_schema` warn that it has no effect. The Studio's locks are kept and come back when it is on again. Turning it off answers with the warning `type_locks_off`, which lists the types it unlocks.
 
 ### Magic link (`magic_link`)
+
+On the website: [separe.dev/modules/magic-link](https://separe.dev/modules/magic-link/) (what it does, with screenshots).
 
 Sign in with a link sent by email. See [Sign-in methods](../guides/sign-in-methods.md). The module adds:
 
@@ -280,6 +318,8 @@ When off: people sign in with their password, and links sent earlier stop workin
 
 ### Reachability probe (`reach_probe`)
 
+On the website: [separe.dev/modules/reach-probe](https://separe.dev/modules/reach-probe/) (what it does, with screenshots).
+
 This server answers `POST /v1/reach-probe` for other Separe servers. Their [Check from outside](site-address.md#check-from-outside) asks it to fetch `http://<their host>/.well-known/separe-check/<token>` over IPv4 and IPv6. It answers only the status, whether the token matched, an error code and the time. The rules and limits are in [Security: Reachability probe](security.md#reachability-probe).
 
 Turn it on only on a server that should be someone's probe: it then answers anyone who asks, with no credentials. Point the other server's probe URL at `https://<this server>/v1/reach-probe` (**Server admin › Site address › Check from outside › Change**). This server's own Check from outside does not need the module.
@@ -299,6 +339,8 @@ When off: `POST /v1/reach-probe` answers `404 module_disabled`.
 
 ### Client details (`client_details`)
 
+On the website: [separe.dev/modules/client-details](https://separe.dev/modules/client-details/) (what it does, with screenshots).
+
 More about the client behind an event. See [Client details](../guides/client-details.md). It records:
 
 - the browser, operating system and device type;
@@ -317,6 +359,8 @@ When off: Separe records what it records without the module. Submissions keep th
 
 ### Knowledge bases (`knowledge`)
 
+On the website: [separe.dev/modules/knowledge](https://separe.dev/modules/knowledge/) (what it does, with screenshots).
+
 Compiled knowledge for agents: one clean entry per topic, an outline agents read first, and exact answers by words and GROQ. See [Knowledge bases](../guides/knowledge.md). It adds:
 
 - the **Knowledge** screen (under **Work**): the outline of each base as a tree, the badge **Source changed**, **New entry**, the **Build** card (preview, start, cancel, the report), and the bases (name, purpose, dataset, sources) for admins;
@@ -331,6 +375,8 @@ It is off by default because it adds a type to the schema and text to agent prom
 When off: passages, file text and search keep working. The entry type leaves the schema (its documents are kept), the Knowledge screen, routes (`404 module_disabled`), tools and knowledge issues in Tasks are hidden, and no outline goes into a prompt. The knowledge base settings, builds and issues are kept.
 
 ### Chat channels (`chat`)
+
+On the website: [separe.dev/modules/chat](https://separe.dev/modules/chat/) (what it does, with screenshots).
 
 Talk to the project from a team chat (Google Chat): the AI assistant in a direct message, and decisions with buttons. See [Chat channels](../guides/chat-channels.md). Off by default.
 

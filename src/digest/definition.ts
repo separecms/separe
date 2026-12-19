@@ -44,9 +44,9 @@ export interface DigestDefinition {
   schedule: DigestSchedule
   skipWhenEmpty: boolean
   enabled: boolean
-  /** TES-819 (5): notification channels and chat spaces that get the digest besides people (project digests; ./targets.ts). Absent in older definitions. */
+  /** TES-819 (5): notification channels (every level) and chat spaces (project digests) that get the digest besides people (./targets.ts). Absent in older definitions. */
   targets?: DigestTarget[]
-  /** TES-819 (5): the role a target's copy is rendered as (./audience.ts). */
+  /** TES-819 (5): the role a target's copy is rendered as (./audience.ts; project and organization digests). */
   audienceRole?: AudienceRole
   /** TES-819 (4): an AI summary opens each copy (./summary.ts); off by default. */
   aiSummary?: { enabled: boolean }
@@ -98,7 +98,7 @@ export function checkDefinition(body: unknown, prev: DigestDefinition | null, c:
     return body[k] as boolean
   }
   const targets = body.targets !== undefined ? checkTargetShape(body.targets, c) : targetsOf(prev)
-  const audienceRole = body.audienceRole !== undefined && body.audienceRole !== null ? checkAudience(body.audienceRole) : audienceOf(prev)
+  const audienceRole = body.audienceRole !== undefined && body.audienceRole !== null ? checkAudience(body.audienceRole, c) : audienceOf(prev)
   const aiSummary = body.aiSummary !== undefined ? checkAiSummary(body.aiSummary, c) : { enabled: prev?.aiSummary?.enabled === true }
   return { name, description, dataset, sections, recipients, schedule, skipWhenEmpty: bool('skipWhenEmpty', true), enabled: bool('enabled', true), targets, audienceRole, aiSummary }
 }
@@ -108,7 +108,6 @@ function checkTargetShape(v: unknown, c: CheckContext): DigestTarget[] {
   const hint = '[{ "channel": "<notification channel id>" }, { "chat": "<chat connection id>", "space": "spaces/<id>" }]: list_digest_sources lists them under targets'
   if (v === null) return []
   if (!Array.isArray(v)) throw badRequest('targets must be a list', { field: 'targets' }, hint)
-  if (v.length && c.level !== 'project') throw badRequest('Only a project digest goes to channels', { field: 'targets' }, c.level === 'organization' ? 'An organization digest goes to people; add the channel to a digest of one of its projects' : 'A server digest goes to instance admins by email; add the channel to a project digest')
   if (v.length > MAX_TARGETS) throw new SepareError(400, 'digest_limit_reached', `A digest goes to at most ${MAX_TARGETS} channels`, { details: { limit: MAX_TARGETS }, hint: 'Send to fewer channels, or split the digest' })
   const seen = new Set<string>()
   const out: DigestTarget[] = []
@@ -119,6 +118,8 @@ function checkTargetShape(v: unknown, c: CheckContext): DigestTarget[] {
     let target: DigestTarget
     if (typeof t.channel === 'string' && t.channel && keys.every((k) => k === 'channel')) target = { channel: t.channel.slice(0, 64) }
     else if (typeof t.chat === 'string' && t.chat && keys.every((k) => k === 'chat' || k === 'space')) {
+      // Chat connections belong to a project: an organization's or the server's digest goes to their notification channels.
+      if (c.level !== 'project') throw badRequest(`${path}: chat spaces are a project's (its chat connections)`, { field: path }, `An ${c.level === 'organization' ? 'organization' : 'server'} digest goes to the ${c.level === 'organization' ? 'organization' : 'server'}'s notification channels: { "channel": "<id>" }`)
       const space = typeof t.space === 'string' ? t.space.trim() : ''
       if (!space) throw badRequest(`${path}.space: a chat target names the space the app posts in`, { field: `${path}.space` }, 'Google Chat: spaces/<id> (open the space; its URL ends with /space/<id>). Add the app to the space first')
       target = { chat: t.chat.slice(0, 64), space: space.slice(0, 128) }
@@ -129,16 +130,20 @@ function checkTargetShape(v: unknown, c: CheckContext): DigestTarget[] {
   return out
 }
 
-function checkAudience(v: unknown): AudienceRole {
+function checkAudience(v: unknown, c: CheckContext): AudienceRole {
+  // A server digest's channels get what the instance admins get (the server's health, backups, storage, updates).
+  if (c.level === 'instance' && v !== audienceOf(null)) throw badRequest('A server digest has no audience role', { field: 'audienceRole' }, 'Its channels get the server\'s sections as the instance admins see them (no content of any project): leave audienceRole out')
   if (!(AUDIENCE_ROLES as readonly unknown[]).includes(v)) throw badRequest(`audienceRole must be one of ${AUDIENCE_ROLES.join(', ')}`, { field: 'audienceRole' }, 'A channel\'s copy is rendered as this role, without private types, private datasets or form submissions (viewer is the safest)')
   return v as AudienceRole
 }
 
-// TES-819 (4): the AI summary. Organizations have no AI settings of their own, so their digests have no summary.
+// TES-819 (4): the AI summary, at every level. A project's digest uses the project's models and budget; an
+// organization's and the server's use the server's models (./summary.ts).
 function checkAiSummary(v: unknown, c: CheckContext): { enabled: boolean } {
   if (v === null) return { enabled: false }
-  if (!isObj(v) || typeof v.enabled !== 'boolean' || Object.keys(v).some((k) => k !== 'enabled')) throw badRequest('aiSummary must be { "enabled": true | false }', { field: 'aiSummary' }, 'An AI summary of 2 to 4 sentences opens each copy (the project\'s AI budget pays for it)')
-  if (v.enabled && c.level !== 'project') throw badRequest(`${c.level === 'organization' ? 'An organization' : 'A server'} digest has no AI summary`, { field: 'aiSummary' }, c.level === 'organization' ? 'Organizations have no AI settings of their own; turn the summary on in a digest of one of its projects' : 'The AI settings are a project\'s; turn the summary on in a project digest')
+  if (!isObj(v) || typeof v.enabled !== 'boolean' || Object.keys(v).some((k) => k !== 'enabled')) {
+    throw badRequest('aiSummary must be { "enabled": true | false }', { field: 'aiSummary' }, `An AI summary of 2 to 4 sentences opens each copy (${c.level === 'project' ? 'the project\'s AI budget pays for it' : 'written by the server\'s models'})`)
+  }
   return { enabled: v.enabled }
 }
 
