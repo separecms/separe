@@ -3,7 +3,7 @@
 // test/pages-database.test.ts runs this file under plain Node; the shapes below are the parts of lib/types.ts read.
 import { slugify } from '../../lib/slug.ts'
 
-type Op = '==' | '!=' | '<' | '<=' | '>' | '>=' | 'match' | 'in' | 'defined' | '!defined' | 'true' | 'false' | 'within'
+type Op = '==' | '!=' | '<' | '<=' | '>' | '>=' | 'match' | 'in' | '!in' | 'defined' | '!defined' | 'true' | 'false' | 'within'
 /** One condition. TES-487: values may be "@me" (people), "@today", "@today-7d" (dates) and `within` periods. */
 export interface ViewCondition { field: string; op: Op; value?: string | number | boolean | null }
 /** TES-487: an OR group: at least one of its conditions holds. */

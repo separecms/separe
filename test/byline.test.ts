@@ -155,7 +155,7 @@ test('Studio: the list line and its GROQ-lite expression match the server; roles
 
 test('filters: a byline "includes" a person in any role (the Query page and saved views)', async () => {
   const { filterCondition, filterOpsFor } = await import('../src/query/filter-ops.ts')
-  assert.deepEqual(filterOpsFor({ kind: 'byline' }), ['in', 'defined', '!defined'])
+  assert.deepEqual(filterOpsFor({ kind: 'byline' }), ['in', '!in', 'defined', '!defined'])
   assert.equal(filterCondition('byline', 'credits', 'credits', 'in', '$who'), '$who in credits[].person._ref')
   const { write, content, ctx } = setup(SCHEMA)
   const a = write('author', { name: 'Ada' }).id

@@ -140,7 +140,7 @@ async function sidebar(page: Page, mobile: boolean): Promise<Locator> {
 const titles = (page: Page) => page.getByTestId('view-title-cell').locator('a').first()
 const rowTitles = (page: Page) => page.getByTestId('view-title-cell').evaluateAll((els) => els.map((e) => e.querySelector('a')?.textContent ?? ''))
 /**
- * TES-822: the list's one toolbar. The view's own filter rows are the Properties dimension of Filter (its chip edits
+ * TES-822: the list's one toolbar. The view's own filter rows are the Advanced dimension of Filter (its chip edits
  * them once there is one); columns, layout and grouping are in Display.
  */
 async function openPropertyFilters(page: Page) {
@@ -148,7 +148,7 @@ async function openPropertyFilters(page: Page) {
   if (await chip.count()) await chip.getByRole('button', { name: /^Edit filter/ }).click()
   else {
     await page.getByTestId('add-filter').click()
-    await page.getByRole('option', { name: /^Properties/ }).click()
+    await page.getByRole('option', { name: /^Advanced/ }).click()
   }
   await expect(page.getByTestId('doc-filter-properties')).toBeVisible()
 }

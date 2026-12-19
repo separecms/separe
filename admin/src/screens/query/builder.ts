@@ -170,6 +170,7 @@ export function opLabel(op: Op, kind: Kind): string {
     case '>=': return dates ? 'on or after' : 'at least'
     case 'match': return 'contains'
     case 'in': return 'includes'
+    case '!in': return 'does not include'
     case 'defined': return 'is set'
     case '!defined': return 'is not set'
     case 'true': return 'is true'
@@ -296,7 +297,7 @@ export function defaultExpand(types: string[], ctx: BuilderContext): string[] {
 
 // ---------------------------------------------------------------- URL state
 
-const OPS = new Set<Op>(['==', '!=', '<', '<=', '>', '>=', 'match', 'in', 'defined', '!defined', 'true', 'false'])
+const OPS = new Set<Op>(['==', '!=', '<', '<=', '>', '>=', 'match', 'in', '!in', 'defined', '!defined', 'true', 'false'])
 const isStr = (v: unknown): v is string => typeof v === 'string'
 
 /** Compact JSON for the `builder` URL parameter. */

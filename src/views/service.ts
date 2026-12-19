@@ -25,6 +25,7 @@ import { isObj } from '../lib/json.ts'
 import { inverseFilter } from '../schema/inverse.ts' // TES-482
 import { isComputedType } from '../schema/computed.ts' // TES-482 (N2)
 import { editorOptions } from '../editor/expand.ts'
+import { isDocI18n, isSiteScoped } from '../schema/i18n.ts' // TES-863: the Language and Sites columns
 import { SavedViewStore, datasetScope, type StoredView as SavedRow } from './store.ts'
 import { nestRows } from './nest.ts'
 import { treeOptions } from '../tree/expand.ts'
@@ -72,7 +73,7 @@ const opsOf = (r: Pick<Resolved, 'kind' | 'list'>): readonly ViewOp[] => {
   switch (r.kind) {
     case 'status': return ['==', '!=']
     case 'person': return ['==', '!=', 'defined', '!defined']
-    case 'persons': return ['in', 'defined', '!defined']
+    case 'persons': return ['in', '!in', 'defined', '!defined']
     case 'inverse': return ['in', 'defined', '!defined'] // TES-482
     case 'date': case 'datetime': return [...filterOpsFor({ kind: r.kind }), 'within']
     default: return filterOpsFor({ kind: r.kind, list: r.list?.length ? r.list : undefined })
@@ -207,7 +208,7 @@ export class ViewService {
 
   /** Resolve a view field against the type, or an error message. */
   resolve(schema: SchemaIndex, t: TypeDef, field: unknown): Resolved | string {
-    if (typeof field !== 'string' || !field) return 'A field is a schema field path or a built-in (_updatedAt, _createdAt, _id, status)'
+    if (typeof field !== 'string' || !field) return 'A field is a schema field path or a built-in (_updatedAt, _createdAt, _id, status; _lang for types translated per document, _sites for site-scoped types)'
     const own = (t.fields ?? []).find((f) => f.name === field.split('.')[0])
     // TES-482 (N2): a rollup or a formula: its expression, compiled once per schema version, filtered and sorted like a
     // stored value of its `returns` (a list from show_original: has a value or not).
@@ -226,6 +227,9 @@ export class ViewService {
     if ((field === 'status' && !own) || field === '_status') return { field, kind: 'status', expr: null }
     if (field === '_updatedAt' || field === '_createdAt') return { field, kind: 'datetime', expr: field }
     if (field === '_id') return { field, kind: 'string', expr: '_id' }
+    // TES-863: a document's language (types translated per document) and its sites (site-scoped types), as columns.
+    if (field === '_lang' && isDocI18n(t)) return { field, kind: 'string', expr: '_lang' }
+    if (field === '_sites' && isSiteScoped(t)) return { field, kind: 'strings', expr: '_sites', path: '_sites' }
     const parts = field.split('.')
     if (parts.some((p) => !IDENT.test(p))) return `"${field}" is not a field path (names joined with dots, e.g. seo.title)`
     let fields: (FieldDef | MemberDef)[] | undefined = t.fields
@@ -558,16 +562,19 @@ export class ViewService {
 
   fieldsHint(t: TypeDef): string {
     const own = (t.fields ?? []).filter((f) => f.hidden !== true).map((f) => f.name)
-    return [...own, '_updatedAt', '_createdAt', (t.fields ?? []).some((f) => f.name === 'status') ? '_status' : 'status'].join(', ')
+    return [...own, '_updatedAt', '_createdAt', (t.fields ?? []).some((f) => f.name === 'status') ? '_status' : 'status', ...(isDocI18n(t) ? ['_lang'] : []), ...(isSiteScoped(t) ? ['_sites'] : [])].join(', ')
   }
 
   // ------------------------------------------------------------------------------------------------ views
 
   /** Default views of a type: "Table" and, when the type has a groupable property, "Board". Not stored. */
-  defaults(t: TypeDef): DocumentView[] {
+  defaults(t: TypeDef, ctx?: Ctx): DocumentView[] {
     const columns = this.defaultColumns(t)
     const base = { type: t.name, sort: [{ field: '_updatedAt', dir: 'desc' as const }], filter: [], createdBy: null, updatedAt: null, default: true as const }
-    const out: DocumentView[] = [{ ...base, id: `default.${t.name}.table`, name: 'Table', kind: 'table', columns, position: 0 }]
+    // TES-863: the table also shows the language of a type translated per document, and the sites of a site-scoped type
+    // in a project with more than one site.
+    const extra = [...(isDocI18n(t) ? ['_lang'] : []), ...(isSiteScoped(t) && (ctx?.project.settings.sites?.length ?? 0) > 1 ? ['_sites'] : [])]
+    const out: DocumentView[] = [{ ...base, id: `default.${t.name}.table`, name: 'Table', kind: 'table', columns: [...columns, ...extra], position: 0 }]
     const props = editorOptions(t)?.properties ?? columns
     const groupable = this.groupableFields(t)
     const groupBy = props.find((p) => groupable.includes(p) && (t.fields ?? []).find((f) => f.name === p)?.type === 'string') ?? props.find((p) => groupable.includes(p))
@@ -615,7 +622,7 @@ export class ViewService {
     if (type) {
       const t = this.type(ctx, type)
       const saved = this.store.list<ViewConfig>('documents', datasetScope(ctx.ds.id), this.owner(ctx), t.name).map(stored).map((v) => this.toView(v))
-      return { views: saved.some((v) => !v.personal) ? saved : [...this.defaults(t), ...saved], header: this.headers.read(ctx, t.name).header }
+      return { views: saved.some((v) => !v.personal) ? saved : [...this.defaults(t, ctx), ...saved], header: this.headers.read(ctx, t.name).header }
     }
     const readable = new Set(this.schema(ctx).documentTypes().filter((t) => this.app.content.canReadType(ctx, t.name) && can(ctx.access, 'content:read', ctx.ds.name, t.name)).map((t) => t.name))
     return { views: this.store.list<ViewConfig>('documents', datasetScope(ctx.ds.id), this.owner(ctx)).map(stored).filter((v) => readable.has(v.type)).map((v) => this.toView(v)) }
@@ -650,7 +657,7 @@ export class ViewService {
     const d = DEFAULT_ID.exec(id)
     if (d) {
       const t = this.type(ctx, d[1])
-      const v = this.defaults(t).find((x) => x.id === id)
+      const v = this.defaults(t, ctx).find((x) => x.id === id)
       if (!v) throw new SepareError(404, 'view_not_found', `View ${id} not found`, { hint: `${t.name} has no groupable property, so it has no default board. Views: GET /v1/views/documents?scope=project:${ctx.project.id}&type=${t.name}` })
       return v
     }
@@ -1097,6 +1104,7 @@ export class ViewService {
 function condition(r: Resolved, f: ViewCondition, param: (v: unknown) => string): string {
   // TES-487: people compare their user id ({ _type: "userRef", id }).
   if (r.kind === 'person' && !NO_VALUE_OPS.includes(f.op)) return `${r.expr}.id ${f.op} ${param(f.value)}`
+  if (r.kind === 'persons' && f.op === '!in') return `!(${param(f.value)} in coalesce(${r.expr}[].id, []))` // TES-863
   if (r.kind === 'persons' && !NO_VALUE_OPS.includes(f.op)) return `${param(f.value)} in ${r.expr}[].id`
   if (r.kind === 'person' || r.kind === 'persons') return filterCondition('other', r.expr!, r.expr!, f.op as FilterOp)
   // TES-482: inverse relations are computed: has any / has none / is linked from the document `value`.

@@ -20,7 +20,7 @@ export function viewFilterValue(f: ViewField | undefined, op: Op, value: string,
   if (!f) return undefined
   if (op === 'within') return <PeriodInput value={value} onChange={onChange} label={label} />
   if (f.person) return <PersonInput value={value} onChange={onChange} label={label} />
-  if ((f.builder.kind === 'reference' || f.builder.kind === 'references' || f.builder.kind === 'byline') && (op === '==' || op === '!=' || op === 'in')) return <ReferenceInput types={f.builder.refTypes ?? []} value={value} onChange={onChange} label={label} />
+  if ((f.builder.kind === 'reference' || f.builder.kind === 'references' || f.builder.kind === 'byline') && (op === '==' || op === '!=' || op === 'in' || op === '!in')) return <ReferenceInput types={f.builder.refTypes ?? []} value={value} onChange={onChange} label={label} />
   if ((f.builder.kind === 'date' || f.builder.kind === 'datetime') && ['==', '!=', '<', '<=', '>', '>='].includes(op)) return <DayInput kind={f.builder.kind} value={value} onChange={onChange} label={label} />
   return undefined
 }

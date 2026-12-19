@@ -253,7 +253,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
     language: i18n ? { value: langFilter, onChange: setLangFilter } : undefined,
     visibility: perDocument ? { value: visFilter, onChange: setVisFilter } : undefined,
     date: datable ? { value: dateFilter, options: dateOptions, onChange: setDateFilter } : undefined,
-    properties: viewsMode && s.draft ? { count: viewFilters, render: (open: boolean) => <FilterRows draft={s.draft!} fields={s.fields} lang={p.defaultLocale} onChange={s.change} open={open} />, onClear: () => s.change({ filter: [] }) } : undefined,
+    advanced: viewsMode && s.draft ? { render: (open: boolean) => <FilterRows draft={s.draft!} fields={s.fields} lang={p.defaultLocale} onChange={s.change} open={open} /> } : undefined,
   }
 
   return (

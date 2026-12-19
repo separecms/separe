@@ -30,6 +30,10 @@ export interface ListDim {
   mono?: boolean
   /** TES-824: its own editor in the Filter menu (a date: components/app/filter-bar/DateChoice); `done` closes the menu. */
   editor?: (done: () => void) => unknown
+  /** TES-863: a heading the Filter menu shows above this dimension and the ones after it with the same group ("Fields"). */
+  group?: string
+  /** TES-863: a chip of a dimension with its own editor names the dimension before its value ("Categories News, Guides"). */
+  labelled?: boolean
 }
 
 export interface ListViewSpec {

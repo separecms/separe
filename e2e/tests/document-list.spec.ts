@@ -90,9 +90,9 @@ test('authors: switch the layout in View settings, keep it as a personal gallery
   // The default table: a plain list until there is a second view (a parallel run may hold a personal view of the same account).
   await expect(page.getByTestId('doc-list').locator('[data-desk-item]').filter({ hasText: 'Ada Lovelace' })).toBeVisible()
 
-  // Filter holds the view's property filters too.
+  // Filter holds the view's own filter rows too (Advanced).
   await desk.getByTestId('add-filter').click()
-  await page.getByRole('option', { name: /^Properties/ }).click()
+  await page.getByRole('option', { name: /^Advanced/ }).click()
   const panel = page.getByTestId('doc-filter-properties')
   await expect(panel).toBeVisible()
   await panel.getByTestId('view-filter-add').click()

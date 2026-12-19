@@ -32,13 +32,33 @@ import { peekAttrs } from '@/lib/peek' // TES-803
 import { unitOf } from '@/lib/schema' // TES-807
 import { gridKey } from './tableKeys' // TES-803
 import { PageStatus } from './PageStatus'
-import { DocRowBadges } from '@/components/sites/DeskExtras'
-import type { DocRow } from '@/lib/queries'
-import { CommentCount } from '@/components/comments/CommentCount' // TES-840
+import { RowActivity } from './RowActivity' // TES-863: releases and open comments as one mark
+import { useQuery } from '@tanstack/react-query'
+import { titleSelectExpr } from '@/lib/preview'
 import { Snippet } from '@/components/app/Snippet' // TES-840
 import { contextSnippet } from '@/lib/search'
 
-const TITLE_W = 340, SEARCH_TITLE_W = 440, COL_W = 180, MIN_W = 80, MAX_W = 640, NEST_INDENT = 16
+const TITLE_MIN = 280, SEARCH_TITLE_MIN = 440, COL_W = 180, MIN_W = 80, MAX_W = 640, NEST_INDENT = 16
+
+/**
+ * TES-863: a column's width until someone resizes it: short values (a language, a checkbox, a date) narrow, lists of
+ * chips (tags, categories, people, sites) a fixed width that shows a few chips and "+N". The title takes what is left.
+ */
+export function defaultWidth(c: ViewField): number {
+  if (c.meta === 'lang') return 112
+  if (c.meta === 'sites') return 152
+  if (c.status) return 120
+  if (c.id === '_updatedAt' || c.id === '_createdAt') return 136
+  const t = c.field?.type
+  if (t === 'boolean') return 104
+  if (t === 'date' || t === 'datetime') return 148
+  if (t === 'number') return 112
+  if (t === 'image') return 96
+  const k = c.builder.kind
+  if (k === 'byline' || c.person === 'many') return 168 // "Mira Novak and 1 other": a line of text, not chips
+  if (k === 'references' || k === 'strings' || t === 'inverse') return 192
+  return COL_W
+}
 
 export interface TableProps {
   typeDef: TypeDef
@@ -72,11 +92,21 @@ export interface TableProps {
   selection?: { picked: Set<string>; toggle: (id: string, range?: boolean) => void; selectAll: () => void; clear: () => void }
 }
 
-/** A row's badges (language, sites, translation source) from the rows request's `meta` (listWhere.ts asks for them). */
-const rowBadges = (r: ViewRow): DocRow => {
-  const m = r.meta ?? {}
-  const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
-  return { id: r._id, lang: str(m.lang), sites: Array.isArray(m.sites) ? m.sites.filter((x): x is string => typeof x === 'string') : undefined, translationOf: str(m.translationOf) } as DocRow
+const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
+
+/** TES-863: the titles of the documents the rows translate (the Language column's tooltip), in one query. */
+function useSourceTitles(typeDef: TypeDef, rows: ViewRow[], on: boolean) {
+  const p = useProject()
+  const ids = [...new Set(rows.map((r) => str(r.meta?.translationOf)).filter((x): x is string => !!x))].sort()
+  return useQuery({
+    queryKey: ['docs', p.pid, p.ds, typeDef.name, 'source-titles', ids.join(',')], enabled: on && ids.length > 0, staleTime: 60_000,
+    queryFn: async () => {
+      const found = await p.papi.query<{ _id: string; title?: unknown }[]>(p.ds, `*[_id in $ids]{_id, "title": ${titleSelectExpr([typeDef])}}`, { ids: ids.flatMap((id) => [id, `drafts.${id}`]), lang: p.defaultLocale }, 'raw', 'studio.table')
+      const out = new Map<string, string>()
+      for (const d of found) { const id = d._id.replace(/^drafts\./, ''); if (typeof d.title === 'string' && (!out.has(id) || d._id.startsWith('drafts.'))) out.set(id, d.title) }
+      return out
+    },
+  }).data
 }
 
 export function TableView(props: TableProps) {
@@ -90,13 +120,22 @@ export function TableView(props: TableProps) {
   // While a search is on, the title cell also holds the words that matched: it is wider (unless resized), and every row is
   // one height, with or without a snippet.
   const searching = rows.some((r) => !!r.highlights?.length)
-  const widthOf = (id: string) => widths[id] ?? (id === '__title' ? (searching ? SEARCH_TITLE_W : TITLE_W) : COL_W)
+  const widthOf = (id: string) => widths[id] ?? defaultWidth(columns.find((c) => c.id === id) ?? ({ id, builder: { kind: 'other' } } as ViewField))
+  // TES-863: the title takes the room the other columns leave (at least TITLE_MIN), unless someone resized it.
+  const titleFixed = widths.__title !== undefined
+  const titleMin = titleFixed ? widths.__title : searching ? SEARCH_TITLE_MIN : TITLE_MIN
+  const sources = useSourceTitles(typeDef, rows, columns.some((c) => c.meta === 'lang'))
 
   // Values changed here, shown until the rows are read again.
   const [local, setLocal] = useState<Record<string, unknown>>({})
   const rowsStamp = useMemo(() => rows.map((r) => `${r._id}@${r._updatedAt ?? ''}`).join(','), [rows])
   useEffect(() => setLocal({}), [rowsStamp])
-  const valueOf = (r: ViewRow, c: ViewField) => { const k = `${r._id}:${c.id}`; return k in local ? local[k] : r.values[c.id] ?? r.values[Object.keys(r.values).find((x) => x.toLowerCase() === c.id.toLowerCase()) ?? c.id] }
+  const valueOf = (r: ViewRow, c: ViewField) => {
+    // TES-863: the language and the sites also arrive in the row's `meta` (the list asks for them for the badges).
+    if (c.meta === 'lang') { const src = str(r.meta?.translationOf); return { lang: str(r.values._lang) ?? str(r.meta?.lang), ...(src ? { source: sources?.get(src) ?? null } : {}) } }
+    if (c.meta === 'sites') return r.values._sites ?? r.meta?.sites
+    const k = `${r._id}:${c.id}`; return k in local ? local[k] : r.values[c.id] ?? r.values[Object.keys(r.values).find((x) => x.toLowerCase() === c.id.toLowerCase()) ?? c.id]
+  }
 
   const [active, setActive] = useState<{ r: number; c: number }>({ r: 0, c: 0 })
   const [editing, setEditing] = useState<string | null>(null)
@@ -135,15 +174,15 @@ export function TableView(props: TableProps) {
 
   const sel = props.selection
   const pickedHere = sel ? rows.filter((r) => sel.picked.has(r._id)).length : 0
-  const totalW = widthOf('__title') + columns.reduce((s, c) => s + widthOf(c.id), 0) + 48
+  const totalW = titleMin + columns.reduce((s, c) => s + widthOf(c.id), 0) + (titleFixed ? 48 : 0)
   return (
     <div className="min-h-0 flex-1 overflow-auto overscroll-x-contain" data-testid="view-table-frame">
       <table ref={tableRef} data-peek-off="" role={props.nested ? 'treegrid' : 'grid'} aria-label="Pages" aria-rowcount={rows.length + 1} aria-busy={props.busy || undefined} data-nested={props.nested || undefined}
         className={cn('table-fixed border-separate border-spacing-0 text-sm transition-opacity', props.busy && 'opacity-70')} style={{ width: totalW, minWidth: '100%' }} data-testid="view-table">
         <colgroup>
-          <col style={{ width: widthOf('__title') }} />
+          <col style={titleFixed ? { width: widths.__title } : undefined} />
           {columns.map((c) => <col key={c.id} style={{ width: widthOf(c.id) }} />)}
-          <col />
+          {titleFixed && <col />}
         </colgroup>
         <thead className="sticky top-0 z-20 bg-background">
           <tr>
@@ -153,7 +192,7 @@ export function TableView(props: TableProps) {
                   checked={rows.length > 0 && pickedHere === rows.length ? true : pickedHere ? 'indeterminate' : false} onCheckedChange={(v) => (v === true ? sel.selectAll() : sel.clear())} />}
                 <FileText className="size-3.5" />Title
               </div>
-              <Resizer label="Title" value={widthOf('__title')} onChange={(w) => setWidth('__title', w)} />
+              <Resizer label="Title" value={titleMin} onChange={(w) => setWidth('__title', w)} />
             </th>
             {columns.map((c, i) => (
               <th key={c.id} scope="col" className="relative h-9 border-b border-l bg-background p-0 text-left font-normal text-muted-foreground" data-testid="view-column" data-field={c.id}>
@@ -173,10 +212,10 @@ export function TableView(props: TableProps) {
                     <DropdownMenuItem onSelect={() => props.onHide(c.id)}><EyeOff />Hide</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>}
-                <Resizer label={c.label} value={widthOf(c.id)} onChange={(w) => setWidth(c.id, w)} />
+                <Resizer label={c.label} value={widthOf(c.id)} onChange={(w) => setWidth(c.id, w)} last={!titleFixed && i === columns.length - 1} />
               </th>
             ))}
-            <th className="h-9 border-b" aria-hidden />
+            {titleFixed && <th className="h-9 border-b" aria-hidden />}
           </tr>
         </thead>
         <tbody>
@@ -184,7 +223,7 @@ export function TableView(props: TableProps) {
             <tr key={`s${i}`} aria-hidden>
               <td className="sticky left-0 border-b bg-background px-2 py-2"><Skeleton className="h-4" style={{ width: `${50 + ((i * 23) % 40)}%` }} /></td>
               {columns.map((c) => <td key={c.id} className="border-b border-l px-2"><Skeleton className="h-4 w-2/3" /></td>)}
-              <td className="border-b" />
+              {titleFixed && <td className="border-b" />}
             </tr>
           ))}
           {rows.map((r, ri) => { const isPicked = !!sel?.picked.has(r._id); const snippet = contextSnippet(r.highlights, r.title); return (
@@ -209,11 +248,11 @@ export function TableView(props: TableProps) {
                     <Link to={props.hrefFor(r._id)} tabIndex={-1} className={cn('truncate font-medium underline-offset-2 hover:underline', r.context && 'font-normal')}>{r.title || <span className="font-normal text-muted-foreground italic">Untitled</span>}</Link>
                     {snippet && <Snippet snippet={snippet} className="block text-xs text-muted-foreground" />}
                   </span>
-                  <PageStatus status={r.status} />{/* TES-820: the draft dot and the language, as in the list */}
+                  {/* TES-863: the title, its status dot and one activity mark; the language and the sites are columns */}
+                  <PageStatus status={r.status} />
                   <AccessMark mark={marks.get(r._id)} testid="view" />
-                  <DocRowBadges row={rowBadges(r)} typeDef={typeDef} />
                   <ListPresence id={r._id} />{/* TES-592: who is in it (the dataset's one subscription; the row follows its document) */}
-                  <CommentCount id={r._id} />{/* TES-840: open comment threads (ViewBody provides the counts, as for the list) */}
+                  <RowActivity id={r._id} />{/* releases and open comment threads (ViewBody provides the counts) */}
                   <Button variant="outline" size="xs" asChild className="h-6 shrink-0 px-1.5 text-xs opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden">
                     <Link to={props.hrefFor(r._id)} tabIndex={-1} aria-label={`Open ${r.title || 'page'}`}><Maximize2 className="size-3" />Open</Link>
                   </Button>
@@ -250,14 +289,14 @@ export function TableView(props: TableProps) {
                   </td>
                 )
               })}
-              <td className={cn('border-b group-hover/row:bg-muted/50', isPicked && 'bg-accent/60')} />
+              {titleFixed && <td className={cn('border-b group-hover/row:bg-muted/50', isPicked && 'bg-accent/60')} />}
             </tr>
           ) })}
           {/* No rows: the message first, then the new row under it. */}
           {!props.loading && rows.length === 0 && (
-            <tr><td colSpan={columns.length + 2} className="border-b p-0">{props.empty ?? <p className="sticky left-0 w-fit px-4 py-6 text-sm text-muted-foreground" data-testid="view-empty">No {unitOf(typeDef)}s match this view.</p>}</td></tr>
+            <tr><td colSpan={columns.length + (titleFixed ? 2 : 1)} className="border-b p-0">{props.empty ?? <p className="sticky left-0 w-fit px-4 py-6 text-sm text-muted-foreground" data-testid="view-empty">No {unitOf(typeDef)}s match this view.</p>}</td></tr>
           )}
-          {props.onCreate && <NewRow colSpan={columns.length + 2} unit={unitOf(typeDef)} onCreate={props.onCreate} />}
+          {props.onCreate && <NewRow colSpan={columns.length + (titleFixed ? 2 : 1)} unit={unitOf(typeDef)} onCreate={props.onCreate} />}
         </tbody>
       </table>
       {props.hasMore && (
@@ -299,21 +338,23 @@ function NewRow({ colSpan, unit, onCreate }: { colSpan: number; unit: string; on
 }
 
 /** Drag (or ←/→ when focused) to resize a column; widths are kept per viewer and view. */
-function Resizer({ label, value, onChange }: { label: string; value: number; onChange: (w: number) => void }) {
+function Resizer({ label, value, onChange, last }: { label: string; value: number; onChange: (w: number) => void; last?: boolean }) {
   const clamp = (v: number) => Math.round(Math.min(MAX_W, Math.max(MIN_W, v)))
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault(); e.stopPropagation()
     const start = e.clientX
     const el = e.currentTarget
+    // TES-863: from the width the column has (the title's may be wider than its minimum).
+    const from = el.parentElement?.getBoundingClientRect().width ?? value
     el.setPointerCapture(e.pointerId)
-    const move = (ev: PointerEvent) => onChange(clamp(value + ev.clientX - start))
+    const move = (ev: PointerEvent) => onChange(clamp(from + ev.clientX - start))
     const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up) }
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up)
   }
   return (
     <div role="separator" aria-orientation="vertical" aria-label={`Resize ${label}`} aria-valuenow={value} aria-valuemin={MIN_W} aria-valuemax={MAX_W} tabIndex={0} data-testid="column-resizer"
       onPointerDown={onPointerDown} onClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); onChange(clamp(value + (e.key === 'ArrowLeft' ? -16 : 16))) } }}
-      className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-1 after:right-[3px] after:w-0.5 after:rounded after:transition-colors hover:after:bg-ring focus-visible:after:bg-ring" />
+      onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); onChange(clamp((e.currentTarget.parentElement?.getBoundingClientRect().width ?? value) + (e.key === 'ArrowLeft' ? -16 : 16))) } }}
+      className={cn('absolute inset-y-0 z-10 w-2', last ? 'right-0' : '-right-1', 'cursor-col-resize touch-none outline-none after:absolute after:inset-y-1 after:right-[3px] after:w-0.5 after:rounded after:transition-colors hover:after:bg-ring focus-visible:after:bg-ring')} />
   )
 }

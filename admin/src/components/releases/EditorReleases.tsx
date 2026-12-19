@@ -232,18 +232,25 @@ export function DocumentScheduleDialog({ id, open, onOpenChange, hasDraft, publi
 }
 
 /** Small badge for document list rows: in an open release, or scheduled. */
-export function ReleaseRowBadge({ id }: { id: string }) {
+/** TES-863: a document's releases and schedules in one line (null: none), for a row's badge or activity mark. */
+export function useReleaseRowInfo(id: string): { label: string; scheduled: boolean; count: number } | null {
   const p = useProject()
   const { data } = useMembership(p.pid, p.ds) // one request per list: rows share the cached result
   const rels = data?.documents[id] ?? []
   const sch = data?.schedules[id] ?? []
   if (!rels.length && !sch.length) return null
   const label = [...rels.map((r) => `${r.title}${r.action === 'unpublish' ? ' (unpublishes)' : ''}${r.state === 'scheduled' ? ` · ${formatInZone(r.publishAt)}` : ''}`), ...sch.map((s) => `${s.action === 'publish' ? 'Publishes' : 'Unpublishes'} ${formatInZone(s.runAt)}`)].join(' · ')
-  const scheduled = rels.some((r) => r.state === 'scheduled') || sch.length > 0
+  return { label, scheduled: rels.some((r) => r.state === 'scheduled') || sch.length > 0, count: rels.length }
+}
+
+export function ReleaseRowBadge({ id }: { id: string }) {
+  const info = useReleaseRowInfo(id)
+  if (!info) return null
+  const { label, scheduled, count } = info
   return (
     <Tooltip><TooltipTrigger asChild>
       <span className="inline-flex h-5 shrink-0 items-center gap-0.5 rounded border border-violet-500/30 bg-violet-500/10 px-1 text-[10px] font-medium text-violet-800 dark:text-violet-200" aria-label={`In releases: ${label}`} data-testid="release-row-badge">
-        {scheduled ? <CalendarClock className="size-3" /> : <Layers2 className="size-3" />}{rels.length > 1 ? rels.length : ''}
+        {scheduled ? <CalendarClock className="size-3" /> : <Layers2 className="size-3" />}{count > 1 ? count : ''}
       </span>
     </TooltipTrigger><TooltipContent className="max-w-72">{label}</TooltipContent></Tooltip>
   )

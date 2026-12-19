@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-19
 ---
 
 # Notion-style pages: database views
@@ -62,7 +62,7 @@ The parts:
 A field is one of:
 
 - a schema field path: `state`, `seo.title`, `slug` (its `current` value);
-- a built-in: `_updatedAt`, `_createdAt`, `_id`, or `status` for the publication status (`draft`, `changed` or `published`). When the type has its own `status` field, the publication status is `_status`.
+- a built-in: `_updatedAt`, `_createdAt`, `_id`, or `status` for the publication status (`draft`, `changed` or `published`). When the type has its own `status` field, the publication status is `_status`. Translated types add `_lang` (the language) and site-scoped types `_sites` (the sites).
 
 Filter operators are the [Query tool's](../querying.md#build-a-query-without-writing-groq) and work the same way:
 
@@ -70,9 +70,10 @@ Filter operators are the [Query tool's](../querying.md#build-a-query-without-wri
 - Numbers and dates: `==`, `!=`, `<`, `<=`, `>`, `>=`, `defined`, `!defined`.
 - Booleans: `true`, `false`, `defined`, `!defined`.
 - A reference: `==`, `!=` (compares the id), `defined`, `!defined`. The value can be `"@page"`, the page a linked view sits in ([This page](#this-page-and-the-blocks-own-filters)).
-- A list of strings or of references: `in` (contains the value), `defined`, `!defined`.
+- A list of strings or of references: `in` (contains the value), `!in` (does not contain it; a page without the list matches too), `defined`, `!defined`. An empty list is not defined.
 - Other fields: `defined`, `!defined`.
-- People (`user` fields): `==`, `!=` (one person), `in` (a list of people), `defined`, `!defined`.
+- People (`user` fields): `==`, `!=` (one person), `in` and `!in` (a list of people), `defined`, `!defined`.
+- The language and the sites, built-ins of translated and site-scoped types: `_lang` with `==` and `!=` (a language id, such as `de`); `_sites` with `in` and `!in` (a site id), `defined`, `!defined`. Both can be columns too.
 - The publication status: `==`, `!=`.
 
 ### Layouts
@@ -212,7 +213,7 @@ How the groups are counted:
 - A select's values come in the list's order, months in time order with empty months between them, and the other groups largest first.
 - At most 50 groups; the rest are folded into **Other**.
 
-The numbers cover every page the view's filters and the search match, not only one page of rows. A table under the chart has the exact numbers. A reference to a document you may not read is labelled with its id.
+The numbers cover every page the view's filters and the search match, not only one page of rows. The Studio lists the groups with a bar, the number and the share, and a click on a group opens the list filtered to it ([Charts open the list](../studio/lists-and-views.md#charts-open-the-list)). A reference to a document you may not read is labelled with its id.
 
 #### Record
 
@@ -456,7 +457,7 @@ The rows route and `query_view` resolve these values for the reader. The view's 
 
 A type without shared views gets two views that are not stored:
 
-- **Table** (`default.<type>.table`): the properties, newest first.
+- **Table** (`default.<type>.table`): the properties, newest first. A translated type adds the language (`_lang`), and a site-scoped type the sites (`_sites`) when the project has more than one site.
 - **Board** (`default.<type>.board`), when the type has a groupable property: grouped by the first one.
 
 Once a type has a shared view, only the saved views are listed. The default views can still be read by id. Your personal views come after the shared ones.
