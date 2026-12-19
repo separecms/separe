@@ -143,11 +143,15 @@ export interface Country extends DocumentBase {
   flag?: string
 }
 
+/** The section a post belongs to (News, Guides, Podcast). Every category has a page that lists its posts (/categories/{slug}). */
 export interface Category extends DocumentBase {
   _type: "category"
   title: Localized<string>
   slug: Slug
   color?: string
+  /** The lead of the category page, one or two sentences. */
+  description?: Localized<string>
+  seo?: Seo
 }
 
 /** A news or blog article. Friendly, concise tone; 400-1200 words. */
