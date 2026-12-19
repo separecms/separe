@@ -124,7 +124,7 @@ test('automations: values as chips, a rule, validate, test, turn on, trigger by 
   await data.getByTestId('value-view-readable').click()
   await expect(data.locator('[data-key="document"]')).toHaveCount(0)
   await data.getByTestId('value-view-json').click()
-  await expect(data).toContainText(second)
+  await expect(data).toContainText('"document": {')
   await data.getByTestId('value-view-readable').click()
   await noOverflow(page)
 

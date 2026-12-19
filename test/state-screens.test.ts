@@ -171,6 +171,7 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'components/app/CommandPaletteDialog.tsx': [1, 'a one-line note in the palette’s result list'],
   'components/app/DocumentPeek.tsx': [1, 'the one-line note of the small hover peek; the large one shows ErrorState'],
   'components/automations/Canvas.tsx': [1, 'a step badge on the canvas'],
+  'components/automations/RunViews.tsx': [3, 'a failed step in a run’s timeline (a status): its mark, its row and its error in one line; its ActionError is in the step'],
   'components/automations/StepDialog.tsx': [1, 'a row of the issues list that opens its step'],
   'components/dataops/BackupTargets.tsx': [2, 'a warning about the chosen target, before anything runs'],
   'components/digests/DigestsSettings.tsx': [1, 'the live preview’s validation of the edit in progress, beside the last valid preview'],
