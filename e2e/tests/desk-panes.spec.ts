@@ -70,14 +70,20 @@ test.describe('desktop', () => {
     await expect(page.getByTestId('desk-list').getByRole('textbox', { name: 'Search documents' })).toBeVisible()
   })
 
-  test('1714 px: the structure is folded, the list next to the editor stays, no strips', async ({ page }) => {
+  test('1714 px: the structure is folded into one strip, the list next to the editor stays', async ({ page }) => {
     await page.setViewportSize({ width: 1714, height: 1000 })
     await page.goto(studio(DOC))
     const d = await desk(page)
     expect(d.scrolls).toBe(false)
     expect(d.editorWidth).toBeGreaterThanOrEqual(EDITOR_TARGET)
     await expect(folded(page)).toHaveCount(2)
-    await expect(page.getByRole('button', { name: /^Expand / })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Expand / })).toHaveCount(1) // the folded structure's one strip
+    // The strip opens the nearest folded pane and goes away; the pane's Collapse folds it back and the strip returns.
+    await page.getByTestId('desk-fold-strip').getByRole('button', { name: 'Expand Content collections' }).click()
+    await expect(page.getByRole('navigation', { name: 'Content collections' })).toBeVisible()
+    await expect(page.getByTestId('desk-fold-strip')).toHaveCount(0)
+    await collapseButton(page, 'Content collections').click()
+    await expect(page.getByTestId('desk-fold-strip')).toBeVisible()
     await expect(collapseButton(page, 'Blog posts')).toBeVisible()
   })
 

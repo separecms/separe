@@ -33,7 +33,9 @@ test.describe('Content', () => {
     await expect(flex(page).getByTestId('list-count')).toHaveText(/^\d+ documents$/)
     await expect(page.getByTestId('desk-list')).toHaveCount(0)
     await expect(page.locator('[data-desk-pane][data-folded]')).toHaveCount(2)
-    await expect(page.getByRole('button', { name: /^Expand / })).toHaveCount(0) // no rails while everything fits
+    // One strip at the left edge is the way back to the folded structure; no other rails while everything fits.
+    await expect(page.getByRole('button', { name: /^Expand / })).toHaveCount(1)
+    await expect(page.getByTestId('desk-fold-strip').getByRole('button', { name: 'Expand Content collections' })).toBeVisible()
 
     // The breadcrumb opens the folded structure beside the list, and closes it again.
     const crumb = page.getByTestId('structure-crumb').filter({ hasText: 'Content collections' })
