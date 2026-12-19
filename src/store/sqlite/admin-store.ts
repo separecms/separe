@@ -415,6 +415,11 @@ export class AdminStore {
   setTokenTypes(projectId: string, id: string, types: TypeScope): boolean {
     return Number(this.#run('UPDATE api_tokens SET types = ? WHERE project_id = ? AND id = ?', typesJson(types), projectId, id).changes) > 0
   }
+  /** TES-865: set a token's permissions (stored as a built-in role when the list equals one, as on create). */
+  setTokenPermissions(projectId: string, id: string, permissions: Permission[]): boolean {
+    const role = roleForPermissions(permissions)
+    return Number(this.#run('UPDATE api_tokens SET permissions = ?, role = ? WHERE project_id = ? AND id = ?', JSON.stringify(role ? tokenRolePermissions(role) : permissions), role || null, projectId, id).changes) > 0
+  }
   deleteToken(projectId: string, id: string) { this.#run('DELETE FROM api_tokens WHERE project_id = ? AND id = ?', projectId, id) }
 
   // ---------- CORS ----------

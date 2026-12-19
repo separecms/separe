@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-19
 ---
 
 # Automations: testing, runs and security
@@ -333,6 +333,8 @@ Separe checks every minute, and again before each run. It pauses an automation w
 
 - is no longer a member of the project, or their account is disabled (`run_as_owner_removed`);
 - lost a permission the steps need, for example after a change from admin to viewer (`run_as_owner_demoted`).
+
+The same check gives a credential Separe created a permission the steps need that it lacks, when the person who enabled the automation holds it: `content:private-fields` for a credential of an older release with a form trigger. It records `automation.enabled` with `runAsAdded` in the activity log.
 
 A paused automation:
 

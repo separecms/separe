@@ -57,8 +57,9 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest()
 const HOOK_SEEN_DAYS = 90
 const metaMap = () => new Map(stepTypes.map((t) => [t.type, t]))
 const TASK_STATUSES: AutomationTask['status'][] = ['open', 'approved', 'rejected', 'expired', 'cancelled']
-/** waitFor steps listening to this automation's incoming hook: the hook URL resumes them. */
+/** TES-865: triggers and waitFor events that read form submissions (content:private-fields). */
 const SUBMISSION_EVENTS = new Set(['form.submitted', 'submission.status', 'submission.assigned'])
+/** waitFor steps listening to this automation's incoming hook: the hook URL resumes them. */
 const incomingWaits = (def: AutomationDefinition | null | undefined) => (def?.steps ?? []).some((s) => s?.type === 'waitFor' && !s.disabled && (s.with?.event as { type?: string } | undefined)?.type === 'incoming')
 /** An agent credential (API token, MCP), not a person in a session. */
 const isAgent = (a: Access) => a.principal.kind !== 'user' || !!a.principal.agent
@@ -214,6 +215,27 @@ export class AutomationServiceImpl implements AutomationService {
     return { code: 'automation_paused', message: `The automation was paused: ${problem.message}`, hint: 'A project admin enables it again, which binds its run-as credential to that admin' }
   }
 
+  /**
+   * TES-865 (upgrade): reading form submissions needs content:private-fields. A run-as credential the server made before
+   * that (enabled with a form trigger, a wait for one or submission.update) gets the permission here, when the person who
+   * enabled the automation holds it in the trigger's dataset, as enabling it again would give. Recorded as
+   * automation.enabled with `runAsAdded`. Returns whether it changed the credential.
+   */
+  #topUpRunAs(project: Project, row: AutomationRow): boolean {
+    if (!row.enabled || !row.runAs || !row.runAsOwned || row.activeVersion === null) return false
+    const token = this.app.admin.tokens(project.id).find((t) => t.id === row.runAs)
+    if (!token || token.permissions.includes('content:private-fields')) return false
+    const def = this.engine.definition(project.id, row.id, row.activeVersion, row.createdAt)
+    if (!def || !this.#needs(def, project).includes('content:private-fields')) return false
+    const uid = row.enabledBy ?? token.createdBy
+    const user = uid ? this.app.admin.userById(uid) : undefined
+    const access = user && user.status !== 'disabled' ? this.app.identity.userAccess(project.id, user) : null
+    if (!access || !can(access, 'content:private-fields', def.trigger?.dataset ?? project.settings.defaultDataset)) return false
+    if (!this.app.admin.setTokenPermissions(project.id, token.id, [...token.permissions, 'content:private-fields'])) return false
+    this.#audit(null, project, 'automation.enabled', row.id, { title: row.title, runAsAdded: ['content:private-fields'], userId: uid })
+    return true
+  }
+
   #lastSweep = 0
   /** Every minute (worker time pass): pause automations whose run-as owner lost access, before their next run. */
   #sweepRunAs(now: number) {
@@ -222,7 +244,10 @@ export class AutomationServiceImpl implements AutomationService {
     for (const row of this.store.enabledWithRunAs()) {
       let project: Project
       try { project = this.app.project(row.projectId) } catch { continue }
-      try { const problem = this.#runAsProblem(project, row); if (problem) this.#pause(project, row, problem) } catch (e) { console.error(`[separe] automation run-as check ${row.projectId}/${row.id}:`, (e as Error).message) }
+      try {
+        this.#topUpRunAs(project, row)
+        const problem = this.#runAsProblem(project, row); if (problem) this.#pause(project, row, problem)
+      } catch (e) { console.error(`[separe] automation run-as check ${row.projectId}/${row.id}:`, (e as Error).message) }
     }
   }
 
@@ -232,6 +257,7 @@ export class AutomationServiceImpl implements AutomationService {
     for (const row of this.store.enabledWithRunAs()) {
       if (projectId && row.projectId !== projectId) continue
       const project = this.app.project(row.projectId)
+      this.#topUpRunAs(project, row)
       const problem = this.#runAsProblem(project, row)
       if (problem) { this.#pause(project, row, problem); out.push(row.id) }
     }

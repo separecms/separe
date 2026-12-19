@@ -49,7 +49,7 @@ A `schedule` has no event to test: its `filter` can read only the time (`$trigge
 
 `$trigger` holds the event: `document`, `before`, `after`, `submission`, `release`, `asset`, `input`, `actor`, `at` and so on, depending on the type. The [reference](../../reference/automations.md#triggers) lists the fields of each.
 
-The three form triggers, a `waitFor` on one of them and the `submission.update` step read submissions, so the automation needs `content:private-fields` ([Form submissions](../../reference/permissions.md#form-submissions)). Validation adds it, and the credential made on enable has it.
+The three form triggers, a `waitFor` on one of them and the `submission.update` step read submissions, so the automation needs `content:private-fields` ([Form submissions](../../reference/permissions.md#form-submissions)). Validation adds it, and the credential made on enable has it. A credential made before the permission existed gets it in the run-as check, which runs every minute, when the person who enabled the automation holds it.
 
 Writes made by an automation are tagged with it. By default, an automation ignores its own writes (`ignoreOwnWrites`), so "on update, patch the document" does not loop.
 

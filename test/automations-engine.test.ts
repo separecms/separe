@@ -1033,3 +1033,22 @@ test('TES-450: the run-as owner removed or demoted pauses the automation; admins
   assert.equal(lr.error?.code, 'automation_paused')
   assert.equal(svc.get(actx(ownerA), late.id).paused?.code, 'run_as_owner_removed')
 })
+
+test('TES-865 (upgrade): a run-as credential made before submissions needed content:private-fields gets it from its enabler', async () => {
+  const form = install({ trigger: { type: 'form.submitted', form: 'lead' }, steps: [{ id: 's', type: 'set', with: { a: 1 } }] })
+  const tokenId = (svc.get(actx(ownerA), form.id) as { runAs?: string | null }).runAs!
+  const tok = () => app.admin.tokens(project.id).find((t) => t.id === tokenId)!
+  assert.ok(tok().permissions.includes('content:private-fields'), 'enabling gives it')
+  // A credential of an older release: the same without the permission.
+  app.admin.setTokenPermissions(project.id, tokenId, tok().permissions.filter((p) => p !== 'content:private-fields'))
+  assert.ok(!tok().permissions.includes('content:private-fields'))
+  assert.deepEqual(svc.checkRunAs(project.id), [])
+  assert.ok(tok().permissions.includes('content:private-fields'), 'the run-as pass gives it back, bounded by the enabler')
+  assert.equal(svc.get(actx(ownerA), form.id).enabled, true)
+  // An automation that reads no submissions is left alone.
+  const plain = install({ trigger: { type: 'manual' }, steps: [{ id: 's', type: 'set', with: { a: 1 } }] })
+  const plainTok = (svc.get(actx(ownerA), plain.id) as { runAs?: string | null }).runAs!
+  const before = app.admin.tokens(project.id).find((t) => t.id === plainTok)!.permissions
+  svc.checkRunAs(project.id)
+  assert.deepEqual(app.admin.tokens(project.id).find((t) => t.id === plainTok)!.permissions, before)
+})
