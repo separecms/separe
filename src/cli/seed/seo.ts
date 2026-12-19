@@ -1,11 +1,11 @@
 // The Demo site's SEO texts, so the SEO plugin's site audit on a fresh demo shows a believable,
 // strong result: meta titles of a good width, meta descriptions of 120–156 characters and a focus keyphrase per page,
-// post and topic, in English and (where the content is translated) German. A few pages keep honest suggestions on
+// post, topic and category, in English and (where the content is translated) German. A few pages keep honest suggestions on
 // purpose: three topics have no SEO texts yet, the front pages use the site's title template, and some slugs do not
 // contain their keyphrase. The longer copy the analysis reads lives with the pages (./demo-pages.ts) and posts.
 
 type Text = Record<string, string>
-/** The `seo` value of a field-level type (pages, topics): every text per language. */
+/** The `seo` value of a field-level type (pages, topics, categories): every text per language. */
 export interface PageSeo { metaTitle?: Text; metaDescription: Text; focusKeyphrase: Text; jsonLd?: Record<string, unknown>[] }
 
 /**
@@ -133,6 +133,28 @@ export const TOPIC_SEO: Record<string, { description: string; seo?: PageSeo }> =
     seo: seo(L('Editorial workflow: drafts, reviews and releases'), L('Our editorial workflow: drafts that save themselves, reviews by a second person, releases that ship together and schedules for the next morning.'), L('editorial workflow')) },
   localization: { description: 'Websites in several languages, with translators in the Studio.',
     seo: seo(L('Localization: websites in several languages'), L('Localization for websites: field-level and document-level translations, fallbacks, a shared glossary and translators who work in the Studio.'), L('localization')) },
+}
+
+/**
+ * The categories' descriptions (the lead of the category page, /categories/{slug}) and SEO texts, by category id, in
+ * English and German. Every category page lists the posts of its category, so each has its own title and description.
+ */
+export const CATEGORY_SEO: Record<string, { description: Text; seo: PageSeo }> = {
+  news: { description: L('Studio news, event reports and what changed on our websites.', 'Neuigkeiten aus dem Studio, Berichte von Veranstaltungen und Änderungen an unseren Websites.'),
+    seo: seo(L('News from the studio: Content Summit and updates', 'Neuigkeiten aus dem Studio: Content Summit und mehr'),
+      L('News from the studio behind the Separe Demo: Content Summit in Bratislava, what our content audits found and what changed on our websites.',
+        'Neuigkeiten aus dem Studio hinter der Separe Demo: der Content Summit in Bratislava, unsere Content-Audits und Änderungen an den Websites.'),
+      L('news', 'Neuigkeiten')) },
+  guides: { description: L('Step-by-step guides for editors and developers, with examples to copy.', 'Schritt-für-Schritt-Anleitungen für Redaktion und Entwicklung, mit Beispielen zum Übernehmen.'),
+    seo: seo(L('Guides for editors: agents, type, video and reviews', 'Anleitungen für Redaktionen: Agenten, Schrift, Video'),
+      L('Step-by-step guides from our editors and developers: connect an AI agent, set readable type, add video to a fast site and review every post.',
+        'Anleitungen unserer Redaktion und Entwickler: einen KI-Agenten verbinden, lesbare Schrift setzen, Video einbinden und jeden Beitrag prüfen.'),
+      L('guides', 'Anleitungen')) },
+  podcast: { description: L('Separe Sessions: short episodes about structured content and the people who make websites.', 'Separe Sessions: kurze Folgen über strukturierte Inhalte und die Menschen, die Websites machen.'),
+    seo: seo(L('Separe Sessions: the podcast on structured content', 'Separe Sessions: der Podcast über strukturierte Inhalte'),
+      L('Separe Sessions is our podcast on structured content: short episodes on content models, AI agents and the people who keep websites up to date.',
+        'Separe Sessions ist unser Podcast über strukturierte Inhalte: kurze Folgen über Content-Modelle, KI-Agenten und die Menschen hinter Websites.'),
+      L('podcast', 'Podcast')) },
 }
 
 /** The posts' SEO texts (one language per post), by document id. */

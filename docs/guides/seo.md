@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-19
 ---
 
 # SEO
@@ -151,6 +151,20 @@ The list is decided in this order:
 4. **The default**: on for types with a URL, meaning a permalink pattern for the project or one of its sites in **Settings › Languages & URLs**. Off for the rest, such as the site settings singleton or authors without pages.
 
 The default follows the routing because a type with a URL is what search engines find. A type without a URL has no page to rank.
+
+### Add SEO to a taxonomy or any other type
+
+A term page, such as a category or a topic page, ranks like any other page, so give it SEO the way posts and pages have it. In the Studio:
+
+1. Give the type a URL: in **Settings › Languages & URLs**, add a permalink pattern such as `/categories/{slug}`. SEO now applies to the type by default.
+2. Open the type in **Schema** and click **Open in builder**.
+3. Add a field and pick **SEO** under **Reusable groups**. That is the plugin's `seo` type.
+4. Optional: put it on its own tab. In the **Settings** tab, add the tabs **Content** and **SEO** under **Tabs**, then move the `seo` field to **SEO**.
+5. Save. The type's editor gets the SEO fields and the **SEO analysis** tab.
+
+A schema managed in code adds the field in its code: `defineField({ name: 'seo', type: 'seo', group: 'seo' })` (see [Quick start](#quick-start)). A type without a URL can still get SEO: switch it on in the **Content types** list below.
+
+In the demo, topics and categories have SEO: the categories on their own **SEO** tab, with a description field that is the lead of the category page and the fallback for its meta description.
 
 ### Change the list in the Studio
 

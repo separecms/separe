@@ -82,7 +82,7 @@ import { PAGE_SECTIONS, SECTION_PREVIEWS } from './seed/page-sections.ts'
 import { demoPageSections } from './seed/demo-pages.ts'
 import { DEMO_AUTHORS, MEDIA_POSTS, mediaPosts } from './seed/media-posts.ts'
 import { DEMO_NEWS_OPTIONS, NEWS_POSTS, newsPosts } from './seed/news.ts' // TES-558: a NewsArticle and a LiveBlogPosting
-import { AUTHOR_SEO, PAGE_SEO, POST_SEO, TOPIC_SEO } from './seed/seo.ts' // SEO texts for the site audit
+import { AUTHOR_SEO, CATEGORY_SEO, PAGE_SEO, POST_SEO, TOPIC_SEO } from './seed/seo.ts' // SEO texts for the site audit
 import { agents } from '../agent/index.ts' // TES-694: the demo's call waiting in the organization's Approvals
 
 // ------------------------------------------------------------------------------------------------ L2 field showcase
@@ -291,10 +291,17 @@ export const DEMO_SCHEMA: SchemaDefinition = {
     },
     {
       name: 'category', type: 'document', title: 'Category', icon: 'tag',
+      description: 'The section a post belongs to (News, Guides, Podcast). Every category has a page that lists its posts (/categories/{slug}).',
+      // A category page is a page with a URL, so it has Content and SEO tabs like posts and pages (texts: ./seed/seo.ts).
+      groups: [{ name: 'content', title: 'Content', default: true }, { name: 'seo', title: 'SEO' }],
       fields: [
-        { name: 'title', type: 'string', localized: true, validation: { required: true } },
-        { name: 'slug', type: 'slug', options: { source: 'title' }, validation: { required: true } },
-        { name: 'color', type: 'color' },
+        { name: 'title', type: 'string', localized: true, group: 'content', validation: { required: true } },
+        { name: 'slug', type: 'slug', options: { source: 'title' }, group: 'content', validation: { required: true } },
+        { name: 'color', type: 'color', group: 'content' },
+        // On the Content and SEO tabs (one value), like a post's excerpt: the SEO plugin falls back to it for the meta description.
+        { name: 'description', type: 'text', localized: true, group: ['content', 'seo'], options: { rows: 2 }, validation: { max: 300 },
+          description: 'The lead of the category page, one or two sentences.' },
+        { name: 'seo', type: 'seo', title: 'SEO', group: 'seo', options: { search: false } },
       ],
     },
     {
@@ -523,6 +530,7 @@ const DEMO_I18N = {
     post: { pattern: '/blog/{slug}', archive: true, sitemap: { changefreq: 'weekly', priority: 0.7 } },
     page: { pattern: '/{path}', parentField: 'parent' },
     topic: { pattern: '/topics/{slug}', archive: true },
+    category: { pattern: '/categories/{slug}' }, // a category page: its description, SEO texts and posts
     author: { pattern: '/authors/{slug}', archive: true }, // TES-483: author pages (the profile and the author's posts)
     // TES-790: the Next.js example's app routes for the event (the field showcase) and the policies, so Preview and
     // Presentation open their pages and the sitemap lists them.
@@ -1043,9 +1051,9 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     { actionType: 'create', type: 'author', id: 'ada-lovelace', attributes: { name: 'Ada Lovelace', role: 'Editor', avatar: img(avatar), country: 'GB', bio: { en: 'Writes about engines and ideas.' }, seo: AUTHOR_SEO['ada-lovelace'] } },
     // The team as authors (the Team page's grid), each with a drawn portrait.
     ...DEMO_AUTHORS.map((a) => ({ actionType: 'create' as const, type: 'author', id: a.id, attributes: { name: a.name, role: a.role, avatar: pic(`face-${a.face}`), country: a.country, bio: a.bio, ...(AUTHOR_SEO[a.id] ? { seo: AUTHOR_SEO[a.id] } : {}) } })),
-    { actionType: 'create', type: 'category', id: 'news', attributes: { title: { en: 'News', de: 'Neuigkeiten' }, color: '#4f46e5' } },
-    { actionType: 'create', type: 'category', id: 'guides', attributes: { title: { en: 'Guides', de: 'Anleitungen' }, color: '#16a34a' } },
-    { actionType: 'create', type: 'category', id: 'podcast', attributes: { title: { en: 'Podcast', de: 'Podcast' }, color: '#db2777' } },
+    { actionType: 'create', type: 'category', id: 'news', attributes: { title: { en: 'News', de: 'Neuigkeiten' }, color: '#4f46e5', ...CATEGORY_SEO.news } },
+    { actionType: 'create', type: 'category', id: 'guides', attributes: { title: { en: 'Guides', de: 'Anleitungen' }, color: '#16a34a', ...CATEGORY_SEO.guides } },
+    { actionType: 'create', type: 'category', id: 'podcast', attributes: { title: { en: 'Podcast', de: 'Podcast' }, color: '#db2777', ...CATEGORY_SEO.podcast } },
     { actionType: 'create', type: 'post', id: 'hello-world', attributes: {
       title: 'Hello world', publishedAt: '2026-11-01T09:00:00Z', author: 'ada-lovelace', categories: ['news'], topics: ['nextjs', 'content-strategy', 'seo'], tags: ['intro', 'separe'], // 0.44 (TES-424): primaryCategory filled with the only category
       mainImage: pic('notebook', { alt: 'A blank notebook and a cup of coffee' }), _sites: ['main', 'blog'],

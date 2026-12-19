@@ -34,7 +34,7 @@ import { organizationBrand, projectBrand } from '../src/branding/brand.ts' // TE
 import { mediaLibrary, parseListQuery } from '../src/media/library.ts'
 import { assetFolders } from '../src/media/folders.ts' // TES-546
 import { createHttpApp } from '../src/server/http.ts'
-import { TOPIC_SEO } from '../src/cli/seed/seo.ts'
+import { CATEGORY_SEO, TOPIC_SEO } from '../src/cli/seed/seo.ts'
 import { calendar } from '../src/calendar/service.ts'
 import { comments } from '../src/comments/service.ts'
 import { commentsEnabled } from '../src/schema/dates.ts'
@@ -895,6 +895,48 @@ test('the SEO audit of a fresh demo is strong and honest, in English and German'
   assert.deepEqual([...untitled].sort(), [...pending, 'home'].sort())
   assert.ok(main.results.some((r) => r.score < 70), 'a few pages still need work')
   assert.ok(!main.issues.some((i) => i.code === 'duplicate_title' || i.code === 'duplicate_description' || i.code === 'missing_alt_text'))
+})
+
+test('categories have a page with SEO: Content and SEO tabs, texts per language, meta tags and the sitemap', async () => {
+  const http = createHttpApp(app)
+  const type = app.schemas.get(pid).get('category')!
+  assert.deepEqual(type.groups?.map((g) => g.name), ['content', 'seo'])
+  const field = (name: string) => type.fields.find((f) => f.name === name)
+  assert.deepEqual([field('seo')?.type, field('seo')?.group, field('description')?.group], ['seo', 'seo', ['content', 'seo']])
+  // Every category has a description and SEO texts in English and German, of a width search results show whole.
+  const docs = q('*[_type == "category"] | order(_id asc){ _id, "slug": slug.current, description, seo }') as any[]
+  assert.deepEqual(docs.map((d) => d._id), Object.keys(CATEGORY_SEO).sort())
+  for (const d of docs) {
+    assert.deepEqual(d.description, CATEGORY_SEO[d._id].description, d._id)
+    for (const lang of ['en', 'de']) {
+      assert.ok(d.seo.metaTitle[lang].length <= 60, `${d._id}/${lang}: ${d.seo.metaTitle[lang]}`)
+      const n = d.seo.metaDescription[lang].length
+      assert.ok(n >= 120 && n <= 160, `${d._id}/${lang}: ${n} characters`)
+      assert.ok(d.seo.metaDescription[lang].toLowerCase().includes(d.seo.focusKeyphrase[lang].toLowerCase()), `${d._id}/${lang}: the keyphrase is in the description`)
+    }
+  }
+  // The category page (/categories/{slug}) gets its title, description, canonical and hreflang from the SEO plugin.
+  const meta = async (path: string) => {
+    const res = await http.request(`http://localhost:4400/plugins/seo/${pid}/meta?path=${path}&site=main`)
+    assert.equal(res.status, 200, path)
+    return await res.json() as any
+  }
+  const guides = await meta('/categories/guides')
+  assert.equal(guides.title, CATEGORY_SEO.guides.seo.metaTitle!.en)
+  assert.equal(guides.description, CATEGORY_SEO.guides.seo.metaDescription.en)
+  assert.equal(guides.canonical, 'http://localhost:3000/categories/guides')
+  assert.equal(guides.alternates?.languages?.['de-DE'], 'http://localhost:3000/de/categories/guides')
+  const de = await meta('/de/categories/guides')
+  assert.equal(de.title, CATEGORY_SEO.guides.seo.metaTitle!.de)
+  // SEO applies to categories (they have a URL): the audit scores them, and both sitemaps list their pages.
+  const res = await http.request(`http://localhost:4400/plugins/seo/${pid}/audit?site=blog`, { headers: { authorization: `Bearer ${seeded.agentToken}` } })
+  const audit = await res.json() as { results: { id: string; score: number }[] }
+  for (const id of Object.keys(CATEGORY_SEO)) assert.ok(audit.results.some((r) => r.id === id), `${id} is in the audit`)
+  for (const site of ['main', 'blog']) {
+    const sitemap = (await (await http.request(`http://localhost:4400/p/${pid}/v1/routes/production/sitemap?site=${site}`)).json()) as { url: string }[]
+    assert.deepEqual(sitemap.filter((e) => e.url.includes('/categories/')).map((e) => e.url.replace(/^https?:\/\/[^/]+/, '')).sort(),
+      ['/categories/guides', '/categories/news', '/categories/podcast', '/de/categories/guides', '/de/categories/news', '/de/categories/podcast'], site)
+  }
 })
 
 test('TES-558: a paywalled NewsArticle, a live blog and a ProductGroup; the Journal has a Google News sitemap', async () => {
