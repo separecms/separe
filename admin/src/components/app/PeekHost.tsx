@@ -107,8 +107,12 @@ export function PeekHost() {
   useEffect(() => {
     if (!t) return
     const on = (e: FocusEvent) => {
+      // Only while a card is open: closing moves the focus back to the row before this listener is removed (the
+      // effect cleans up after the next render), and that focus must not open the card again.
+      const cur = peekStore.get()
+      if (!cur) return
       const f = keyTarget(e.target as Element)
-      if (f && f.id !== peekStore.get()?.id && p.canReadType(f.type)) openPeek(f)
+      if (f && f.id !== cur.id && p.canReadType(f.type)) openPeek(f)
     }
     document.addEventListener('focusin', on)
     return () => document.removeEventListener('focusin', on)

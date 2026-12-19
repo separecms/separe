@@ -6,3 +6,4 @@ Summary:
 
 ### Changed
 - The editor's **Preview** menu has **Raw data (JSON)**, which opens Inspect (also in the document menu and on `⌘⌥I`).
+- **Peek** closes with its **X** again: moving the focus back to the row opened the card a second time.
