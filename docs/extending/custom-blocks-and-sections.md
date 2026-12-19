@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-19
 ---
 
 # Custom blocks and sections
@@ -252,7 +252,7 @@ The tool `add_field_member` takes the same arguments:
 
 ### In code
 
-When the site's repository owns the schema (owner `code`, the default for sites with a `separe.config.ts`), add the member there and deploy:
+When the site's repository owns the schema (owner `code`, from its first `separe schema deploy`), add the member there and deploy:
 
 ```ts
 defineField({ name: 'sections', type: 'array', of: [

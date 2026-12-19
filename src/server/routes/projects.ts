@@ -535,7 +535,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     return c.json({ version: s.version, owner: app.schemas.owner(a.projectId), schema: s.def, resolved: s.expanded, translateModes,
       structureProblems: app.schemas.staleStructure(a.projectId) })
   })
-  // 0.17: one schema owner per project ("code" by default). Reading it needs content:read; changing it is an admin takeover.
+  // 0.17: one schema owner per project (new projects "live", the first deploy from code makes it "code"; src/schema/owner.ts). Reading it needs content:read; changing it is an admin takeover.
   http.get('/v1/projects/:pid/schema/owner', (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'content:read')
     return c.json({ owner: app.schemas.owner(a.projectId) })

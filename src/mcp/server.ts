@@ -436,7 +436,8 @@ function withheldTool(app: App, project: Project, access: Access, name: string):
 
 /** TES-873: an OAuth connection to ask for more scopes (an MCP step-up, RFC 6750 §3.1). */
 interface StepUp { needed: Permission; scope: Permission[]; message: string; hint: string }
-const SCOPE_LABEL: Partial<Record<Permission, string>> = { 'content:write': 'Write drafts', 'content:publish': 'Publish', 'assets:write': 'Upload assets', 'schema:write': 'Change the schema', admin: 'Manage the project' }
+/** The consent screen's labels (admin/src/components/agent/AccessChooser.tsx PERMISSIONS). */
+const SCOPE_LABEL: Partial<Record<Permission, string>> = { 'content:write': 'Create and edit drafts', 'content:publish': 'Publish, unpublish and delete documents', 'assets:write': 'Upload and edit images and files', 'schema:write': 'Change the content model', admin: 'Manage the project' }
 
 /**
  * TES-873: a tools/call an OAuth connection may not make because its grant lacks a scope that the person who approved it

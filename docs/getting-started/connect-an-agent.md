@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-19
 ---
 
 # Connect an agent
@@ -129,7 +129,9 @@ Under **What it can do**, choose one of these:
 - **Drafts and publishing**: also publishes, unpublishes and deletes documents. It says **Makes changes live**.
 - **Custom**: one checkbox per permission, for schema changes or managing the project (`admin`). Each permission says what it allows first, with its scope code (such as `content:publish`) after it. The ones that change what is live or how the project runs say so, such as **Makes changes live** on publishing.
 
-The screen offers only the permissions the app asked for, and the agent never gets more than your role allows in a project. Publishing, schema changes and admin are never chosen for you.
+The screen offers only the permissions the app asked for, and the agent never gets more than your role allows in a project. MCP clients ask for every permission, because the server names them all when the client first connects. Publishing, schema changes and admin are never chosen for you.
+
+**When the agent needs more later.** Say the agent was given drafts and now has to change the schema or create a project. The server answers its call with `403 insufficient_scope` and names the permission. Clients that support it open the consent screen again; tick the permission under **Custom**. In Claude Code, run `/mcp`, choose the server and authenticate again. The permission is granted only when you tick it.
 
 When the same app asks again, the screen starts with the choice you allowed it last time (**Read only**, **Drafts, reviewed by a person** or **Drafts and publishing**). This browser remembers it per app; nothing is granted until you choose **Allow access**. After **Custom**, the screen starts with the recommended choice again.
 
@@ -137,7 +139,7 @@ When the same app asks again, the screen starts with the choice you allowed it l
 
 Everything an agent writes as a draft waits in **Tasks › Agent drafts**. A person publishes or discards it there.
 
-To make an agent with publishing or admin rights ask first, give it an **agent policy** ([Agent policies](../guides/ai-agents.md#agent-policies)). Admin grants ask before member, token and instance changes by default.
+To make an agent with publishing or admin rights ask first, give it an **agent policy** ([Agent policies](../guides/ai-agents.md#agent-policies)). With `admin` ticked, **Ask me before admin changes** (off unless you tick it) makes admin, organization and server changes wait for an administrator's approval.
 
 Write the project's house rules (tone, language, what never to do) as [instructions](../guides/ai-instructions.md). Every MCP client receives them when it connects, and so does every AI in Separe.
 
@@ -258,13 +260,13 @@ Links inside server skills point to documentation pages, which agents read as `s
 - **Resources**: `separe://schema`, `separe://llms.txt`, recent documents as `separe://doc/<id>`, the skills and the docs.
 - **The schema in context**: tool descriptions carry a digest of the content model, including your field descriptions.
 
-A project's schema is owned by code by default. An agent working in the site's repository edits `separe.config.ts` and deploys it:
+**Who edits the schema.** A new project starts `live`: an agent models it with `upsert_type`, and people in the Studio. An agent working in the site's repository writes `separe.config.ts` instead and deploys it:
 
 ```bash
 npx separe schema deploy
 ```
 
-Live schema tools such as `upsert_type` answer `409 schema_managed_in_code` until an admin hands the schema to `live` ([Content modeling](../guides/content-modeling/deploying.md#owner-code-or-live)).
+The first deploy makes code the owner, without `--takeover` while nothing was modeled live. From then on, live schema tools such as `upsert_type` answer `409 schema_managed_in_code`. `get_schema` shows the owner ([Content modeling](../guides/content-modeling/deploying.md#owner-code-or-live)).
 
 Every tool, resource, prompt and toolset is listed in the [MCP tools reference](../reference/mcp-tools.md).
 

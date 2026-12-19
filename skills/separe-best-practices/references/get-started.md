@@ -2,7 +2,7 @@
 
 Set up a website, app or plugin repository against a Separe server: install the package, connect the CLI, check the connection, deploy a first schema and run a first query.
 
-**Jump to:** [What you need](#what-you-need) · [Install](#install) · [Connect the CLI](#connect-the-cli) · [Check the connection](#check-the-connection) · [The config file](#the-config-file) · [First deploy and query](#first-deploy-and-query) · [Content from the repository](#content-from-the-repository) · [Agent skills](#agent-skills) · [Common mistakes](#common-mistakes)
+**Jump to:** [What you need](#what-you-need) · [A new project](#a-new-project) · [Install](#install) · [Connect the CLI](#connect-the-cli) · [Check the connection](#check-the-connection) · [The config file](#the-config-file) · [First deploy and query](#first-deploy-and-query) · [Content from the repository](#content-from-the-repository) · [Agent skills](#agent-skills) · [Common mistakes](#common-mistakes)
 
 ## What you need
 
@@ -24,6 +24,29 @@ npx separe-server demo website --project <id>
 ```
 
 Run it where the server is installed: it creates the website's tokens as the instance admin. Tokens are Studio only for every token and agent, so over HTTP (`--url` with `--token`) it stops with `studio_only` before it downloads anything. On another machine, ask the user to create the read, browser and forms tokens in the Studio (**Settings › API › Tokens**) and write `.env.local` by hand. `--no-install` writes the files only. Errors: `example_not_demo` (not the demo project), `example_needs_admin`, `studio_only` ([`separe demo website`](../../../docs/reference/cli/server.md#demo-website)).
+
+## A new project
+
+The person wants a project that does not exist yet. Ask before you create one, then use the first way that fits:
+
+1. **The person creates it** in the Studio (**New project**) and gives you the id. Simplest; nothing to set up.
+2. **No server yet**, on this machine: run `npm create separe -- --yes --admin-email <their email> --project "My site" --template blog` next to the website (not inside it). It makes the folder `separe-site` and prints the admin's password once (hand it over, never store it) and the project id. Start the server with `npm start` in that folder, then create a deploy token there: `npx separe-server tokens create --project <id> --role developer`.
+3. **An organization token** (`tsg_…`, role developer), which an organization administrator creates in the Studio (**Organization settings › Tokens**). With it in `SEPARE_TOKEN`:
+
+   ```bash
+   npx separe api GET /v1/organizations
+   npx separe api POST /v1/projects --data '{"name":"My site","organizationId":"<org id>"}'
+   ```
+
+   The same token deploys the schema and writes content in the new project.
+
+A stored login (`npx separe login`) never carries the admin scope, so it cannot create projects. Then:
+
+- put the id into `separe.config.ts` (`projectId`) and `.env.local` (`SEPARE_PROJECT_ID`);
+- deploy the schema ([First deploy and query](#first-deploy-and-query)). A new project's schema is `live` until this first deploy, which makes the code its owner without `--takeover` ([schema](schema.md#owner-code-or-live));
+- run `npx separe agents mcp --scope project` again, so the repository's agent connection defaults to the new project. Agents load it in their next session; Claude Code needs a restart (`claude --continue` keeps the conversation).
+
+Guide: [Quickstart: AI coding agents › No project yet](../../../docs/getting-started/ai-coding-agents.md#no-project-yet).
 
 ## Install
 

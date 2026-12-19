@@ -257,7 +257,7 @@ export function instanceLlmsTxt(publicUrl: string): string {
     '- Releases: separe://docs/releases/README.md (the detailed notes of every version, newest first, with the complete migration steps of breaking changes).',
     '- Ecosystem: separe://docs/getting-started/ecosystem.md (repositories, packages, plugins, which agent uses MCP and server skills, which uses client skills in a website repository, versions).',
     `- APIs: ${publicUrl}/v1 (projects, members, tokens, schema) and ${publicUrl}/p/<projectId>/v1/data/{query,mutate,actions}/<dataset>.`,
-    '- Schema owner: code by default. Live schema tools (upsert_type, delete_type, add_field_member) answer 409 schema_managed_in_code until an admin hands the schema to "live" (set_schema_owner).',
+    '- Schema owner: new projects start "live" (the Studio and upsert_type edit the schema); the first `separe schema deploy` makes code the owner (no --takeover while nothing was modeled live). While code owns it, live schema tools (upsert_type, delete_type, add_field_member) answer 409 schema_managed_in_code; get_schema shows the owner.',
     '- Writes: agents write drafts; people publish (Tasks). Risky tools take dryRun; errors carry a hint.',
     '',
     '## Docs',

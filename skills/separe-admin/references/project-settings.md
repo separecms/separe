@@ -124,7 +124,7 @@ A persona sets how the Studio assistant answers (Separe, the default; Short; Det
 
 ## New project or site
 
-1. `create_project` ([organizations](organizations.md)). The project starts empty; there are no predefined website types. Tell the user what you will create first, or work in an existing project.
+1. `create_project` ([organizations](organizations.md)). The project starts empty; there are no predefined website types. Tell the user what you will create first, or work in an existing project. An OAuth connection needs **All my projects** and the `admin` scope for it: without `admin` the call answers `403 insufficient_scope`, and the person ticks **Manage the project** when the consent screen opens again (Claude Code: `/mcp`, authenticate again). Schema changes need `schema:write` the same way.
 2. Languages, URLs and permalinks: section `i18n` (`dryRun: true` first; server skill `separe-i18n`). Sites: section `sites`.
 3. House rules: an instruction (above), proposed with `propose_instruction` or added by a person.
 4. Schema: model what the website needs, one type per kind of page or entry. A new project starts **live** (edited in the Studio or with `upsert_type`). With the site repository at hand, a coding agent writes `defineType` code in `separe.config.ts` and runs `npx separe schema diff` and `npx separe schema deploy` (client skills `separe-content-modeling` and `separe-best-practices`); the first deploy makes the code the owner, without `--takeover` while nothing was modeled live. Without a repository, and after the user agrees: [live-schema-and-forms](live-schema-and-forms.md).

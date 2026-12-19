@@ -86,7 +86,7 @@ Remote MCP clients such as claude.ai connectors and Claude Desktop connect with 
   - or `{ organizations: "*" }` for all of your projects in every organization, now and later (instance admins: the instance scope);
   - or `{ organizations: [{ id, projects?, permissions? }] }`: one part per organization, with its projects (default all of yours there) and a permission cap there;
   - or `{ projects: [ids] }`: several projects, one part per organization of them (`"*"` is the same as `organizations: "*"`);
-  - `permissions`, `datasets?`, and `requireApproval?` (admin grants, default true);
+  - `permissions`, `datasets?`, and `requireApproval?` (admin grants: `true` holds admin, organization and server changes for approval; default `false`);
   - `projectDatasets?`, `{ "<projectId>": ["production"] }`, which limits datasets per project, also in a grant over several or all projects.
 
   Rules:
