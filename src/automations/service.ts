@@ -58,6 +58,7 @@ const HOOK_SEEN_DAYS = 90
 const metaMap = () => new Map(stepTypes.map((t) => [t.type, t]))
 const TASK_STATUSES: AutomationTask['status'][] = ['open', 'approved', 'rejected', 'expired', 'cancelled']
 /** waitFor steps listening to this automation's incoming hook: the hook URL resumes them. */
+const SUBMISSION_EVENTS = new Set(['form.submitted', 'submission.status', 'submission.assigned'])
 const incomingWaits = (def: AutomationDefinition | null | undefined) => (def?.steps ?? []).some((s) => s?.type === 'waitFor' && !s.disabled && (s.with?.event as { type?: string } | undefined)?.type === 'incoming')
 /** An agent credential (API token, MCP), not a person in a session. */
 const isAgent = (a: Access) => a.principal.kind !== 'user' || !!a.principal.agent
@@ -329,8 +330,11 @@ export class AutomationServiceImpl implements AutomationService {
   #needs(def: AutomationDefinition, project?: Project): Permission[] {
     const meta = metaMap()
     const out = new Set<Permission>(['content:read'])
+    // TES-865: form submissions are read with content:private-fields (a form trigger, a wait for one, submission.update).
+    if (SUBMISSION_EVENTS.has(def?.trigger?.type as string)) out.add('content:private-fields')
     for (const s of Array.isArray(def?.steps) ? def.steps : []) {
       if (!s || s.disabled) continue
+      if (s.type === 'submission.update' || (s.type === 'waitFor' && SUBMISSION_EVENTS.has((s.with?.event as { type?: string } | undefined)?.type as string))) out.add('content:private-fields')
       for (const n of meta.get(s.type)?.needs ?? []) out.add(n as Permission)
       if ((s.type === 'content.create' || s.type === 'content.patch') && s.with?.publish !== undefined && s.with.publish !== false) out.add('content:publish')
       // TES-589: alt text for an image without its own alt field lands on the asset (media metadata).

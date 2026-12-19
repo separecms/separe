@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Plugin API: the plugin context, jobs and widgets
@@ -383,7 +383,7 @@ export default definePlugin({
   includePrivate: true,
   jobs: {
     push: {
-      permission: 'content:read',
+      permission: 'content:private-fields', // reads the submission
       retries: 5,
       backoffMs: [60_000, 600_000, 3_600_000], // then every hour (the last delay repeats)
       async run({ ctx, payload, attempt }) {
@@ -410,7 +410,7 @@ export default definePlugin({
 The handlers in `jobs` (a function is short for `{ run }`):
 
 - **`run({ ctx, signal, payload, attempt, job })`**: the work. `ctx` is the plugin context of the job's project and dataset. `signal` is an `AbortSignal`, aborted when the run is over its `timeoutMs`: pass it to `ctx.fetch` or stop at the next step. `attempt` is 1 on the first try. `job` is `{ id, name, key, recurring, runs, createdAt }`.
-- **`permission`**: checked when the job is scheduled and again before every run, in the job's dataset.
+- **`permission`**: checked when the job is scheduled and again before every run, in the job's dataset. A job that reads form submissions declares `content:private-fields` (it reads content too).
 - **`retries`**: tries after the first failed one, 0 to 10. Default 3.
 - **`backoffMs`**: the delay before each retry, 1 s to a day. The last delay repeats. Default 30 s, 5 min, 30 min.
 - **`timeoutMs`**: one run's time budget, 1 s to 15 min. Default 5 min. Over it, `signal` is aborted and the run counts as failed with `plugin_job_timeout` once the handler returns. The job is not run again until then: a handler that ignores the signal holds its job.

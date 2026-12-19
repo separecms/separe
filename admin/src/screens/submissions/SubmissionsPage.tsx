@@ -72,7 +72,12 @@ function SubmissionsBody({ onCreate }: { onCreate: () => void }) {
   const title = <ScreenTitle>Submissions</ScreenTitle>
   // TES-472: forms exist but this role reads none of them (a translator scoped to posts): say so, not "no forms yet".
   const forms = formTypes(p.schema)
-  if (forms.length && !forms.some((t) => p.canReadType(t.name))) return <RoleOff title="Submissions">Form submissions are private to the team members whose role may read them. Ask a project owner or admin for a role that reads {forms.length === 1 ? `the form ${forms[0].title ?? forms[0].name}` : 'the website’s forms'}.</RoleOff>
+  // TES-865: submissions are visitors' personal data: a role without content:private-fields (a viewer) reads none.
+  if (forms.length && !forms.some((t) => p.canReadType(t.name))) {
+    return <RoleOff title="Submissions">{p.can('content:private-fields')
+      ? <>Form submissions are private to the team members whose role may read them. Ask a project owner or admin for a role that reads {forms.length === 1 ? `the form ${forms[0].title ?? forms[0].name}` : 'the website’s forms'}.</>
+      : <>Form submissions hold your visitors’ personal data, so viewers do not read them. Ask a project owner or admin for a role that reads personal data (contributor, editor or above, or a custom role with Private fields).</>}</RoleOff>
+  }
   if (summaries.error) return <>{title}<ErrorState className="m-6" error={summaries.error} onRetry={() => summaries.refetch()} /></>
   if (summaries.isLoading) return <>{title}<div className="space-y-2 p-6" aria-busy="true">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10 w-72" />)}</div></>
   if (!summaries.data?.length) return <>{title}<NoForms onCreate={onCreate} /></>

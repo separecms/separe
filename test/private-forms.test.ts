@@ -410,7 +410,7 @@ test('leak: write-only (content:create) tokens cannot read back anything, not ev
 
 test('leak: content:read agents see private data over MCP (positive control) with private markers', async () => {
   // WS-S (TES-217 R-01): tokens read private types only when granted (named in types.read).
-  const t = await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'password1234', label: 'agent', permissions: ['content:read'], types: { read: ['*', 'lead'] } } })
+  const t = await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'password1234', label: 'agent', permissions: ['content:read', 'content:private-fields'], types: { read: ['*', 'lead'] } } }) // TES-865: submissions need content:private-fields
   const tok = t.json.secret
   const list = await call('POST', '/mcp?toolsets=all', { token: tok, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })
   const names = list.json.result.tools.map((x: any) => x.name)
@@ -880,7 +880,7 @@ test('TES-799: submissions filter by period and the form\'s own fields with face
   assert.equal((await call('GET', `/p/${pid}/v1/forms/production/submissions?q=tes799&to=2020-01-01`)).json.total, 0)
   assert.equal((await call('GET', `/p/${pid}/v1/forms/production/submissions?q=tes799&pageSize=1`)).json.submissions.length, 1)
   // MCP: list_submissions with fields and facets, and without type across the forms.
-  const reader = (await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'password1234', label: 'tes799 reader', permissions: ['content:read'], types: { read: ['*', 'lead', 'plainLead'] } } })).json.secret
+  const reader = (await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'password1234', label: 'tes799 reader', permissions: ['content:read', 'content:private-fields'], types: { read: ['*', 'lead', 'plainLead'] } } })).json.secret
   const rpc = async (args: Record<string, unknown>) => (await call('POST', '/mcp?toolsets=all', { token: reader, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_submissions', arguments: args } } })).json.result
   const one = await rpc({ type: 'lead', q: 'tes799', fields: { name: ['Tes799 Bo'] }, facets: true })
   assert.equal(one.isError, false, one.content[0].text)
@@ -966,8 +966,8 @@ test('roles (WS-B): a read scope without `lead` hides leads everywhere, even in 
   const project = app.project(pid)
   const ds = app.dataset(project, 'production')
   const owner = app.admin.listUsers()[0]
-  const scoped = (readTypes: string[]) => ({ project, ds, access: { principal: { kind: 'user' as const, user: owner }, projectId: pid,
-    perms: new Set<any>(['content:read', 'content:write', 'content:publish']), datasets: null, author: owner.id, types: { read: readTypes, write: readTypes } } })
+  const scoped = (readTypes: string[], more: string[] = []) => ({ project, ds, access: { principal: { kind: 'user' as const, user: owner }, projectId: pid,
+    perms: new Set<any>(['content:read', 'content:write', 'content:publish', ...more]), datasets: null, author: owner.id, types: { read: readTypes, write: readTypes } } })
   const blog = scoped(['post', 'author'])
   const leadId2 = (await submit('lead', contact({ email: 'scope@x.test' }))).json.id
   for (const perspective of ['published', 'drafts', 'raw'] as const) {
@@ -985,8 +985,12 @@ test('roles (WS-B): a read scope without `lead` hides leads everywhere, even in 
   const sub = await call('POST', `/p/${pid}/v1/forms/production/lead`, { anon: true, raw: withFile, headers: { 'x-forwarded-for': nextIp() } })
   const assetRef = (app.store.load(ds).get(sub.json.id)!.attachment as any).asset._ref
   assert.equal(app.content.viewFor(blog, 'raw').byId(assetRef), undefined)
+  // TES-865: a scope that names `lead` still needs content:private-fields for its submissions.
+  const noPii = scoped(['lead'])
+  assert.equal(app.content.query(noPii, 'count(*[_type == "lead"])', {}, 'raw').result, 0)
+  assert.throws(() => submissionType(app, noPii, 'lead'), (e: any) => e.code === 'form_submissions_forbidden' && /content:private-fields/.test(e.hint))
   // A scope that includes `lead` sees them (positive control).
-  const sales = scoped(['lead'])
+  const sales = scoped(['lead'], ['content:private-fields'])
   assert.ok(app.content.query(sales, 'count(*[_type == "lead"])', {}, 'published').result as number >= 1)
   assert.ok(app.content.viewFor(sales, 'raw').byId(assetRef))
   assert.ok(listSubmissions(app, sales, 'lead', {}).total >= 1)

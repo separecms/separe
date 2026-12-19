@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-19
 ---
 
 # HTTP API: forms and submissions
@@ -51,7 +51,7 @@ These routes belong to the `forms` [module](../../self-hosting/modules.md#forms-
 - **GET `/p/:projectId/v1/forms/:dataset/submissions`**: the Studio's **All forms** and **Assigned to me** views. It searches every form type whose private type your credential may read; the others are left out without an error.
   - Filters: `q`, `status`, `from`, `to` and the work queue filters below. `sort`: `received` (the default), `status` or `followUp`; `pageSize` up to 200.
   - The answer is `{ submissions, total, forms, page, pageSize, pages, sort, order }`. Each submission keeps its `_type`; `forms` counts the matches per form type.
-- **GET `/p/:projectId/v1/forms/:dataset/:type/submissions`**: filters are `?status=&form=&q=`, plus the period, the field filters and the work queue filters below. A token whose type scope does not name the type gets `403 private_type_not_granted`.
+- **GET `/p/:projectId/v1/forms/:dataset/:type/submissions`**: filters are `?status=&form=&q=`, plus the period, the field filters and the work queue filters below. A token whose type scope does not name the type gets `403 private_type_not_granted`; a caller without `content:private-fields` (a viewer) gets `403 form_submissions_forbidden`.
   - `from` and `to`: when it was received, as ISO 8601 dates or times (both ends included; a date alone in `to` includes that whole day, UTC). A value that is not a date, or `from` after `to`, answers `400 bad_request` with a hint.
   - `field.<name>=<value>,<value>`: the form's own text and select fields (a submission matches when the field holds one of the values exactly; a multi-select matches when one of its values does). A field the form does not have, or one of another kind, answers `400 bad_request`; `details.fields` lists the fields you can filter by.
   - `facets=1` adds `facets: { <field>: [{ value, count }] }`: the values of each filter field under the other filters, the 50 most common.
@@ -124,8 +124,9 @@ Guide: [Let an agent set up your form](../../guides/forms.md#let-an-agent-set-up
   - `settings` are the form's operational settings: `notify`, `origins`, `retentionDays`, `captcha`, `statuses`, `rateLimit`, `successRedirect` and `errorRedirect`. They are project settings, never in the schema.
   - `form` is the schema's part of the form (`enabled`, `honeypot`, uploads, `requireToken`). No key is in both.
   - `owner` is the schema owner. While it is `"code"`, the fields change in code.
-  - Who reads it: callers with `schema:write`, who can change the form anyway, and callers who read the form's submissions (`content:read` and the type's private grant).
+  - Who reads it: callers with `schema:write`, who can change the form anyway, and callers who read the form's submissions (`content:read`, `content:private-fields` and the type's private grant).
   - A credential with `content:read` but without the grant gets `403 private_type_not_granted`. The `hint` names the fix: add the type to its type scope.
+  - A credential with `content:read` but without `content:private-fields` gets `403 form_submissions_forbidden`. The `hint` names who has it.
   - Without `content:read` the answer is `403 forbidden`. A type that is not a form is `404 form_not_found`.
 - **PATCH `/v1/projects/:projectId/forms/:type`**: changes settings and fields. Also takes `dryRun?`, `force?` and `dataset?`.
   - Settings: `{ notify?, notifyIncludeData?, notifyWebhook?, origins?, retentionDays?, statuses?, captcha?, rateLimit?, successRedirect?, errorRedirect? }`. `null` removes one. Invalid values are `400 invalid_form_settings` with paths.

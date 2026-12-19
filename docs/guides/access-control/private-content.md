@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Access control: private types, datasets, documents and fields
@@ -41,6 +41,8 @@ Private is about **reads**. Signed-in users whose role has `content:read` work w
 
 `{ "read": null }` reads everything. The same holds for personal agent tokens and OAuth connections. Tokens with `admin` read everything. See [Tokens and private data](#tokens-and-private-data).
 
+**Form submissions also need `content:private-fields`.** They hold visitors' personal data, so a viewer, a viewer token or a custom role without that permission reads none, even with the form in its type scope ([Permissions: Form submissions](../../reference/permissions.md#form-submissions)). Such a caller gets `403 form_submissions_forbidden` from the form and its submissions. Other private types, such as a handbook, need `content:read` only.
+
 A token without the grant gets `403 private_type_not_granted` from the form's submissions, with the fix in the `hint`. It reads the schema, so naming the type tells it nothing new. Anonymous callers and write-only tokens still get `404`. A token with `schema:write` (the `developer` role) reads a form's definition and settings (`GET /v1/projects/:pid/forms/:type`, MCP `get_form`) without the grant, because it can change them. Its submissions still need the grant.
 
 **Private types never get SEO or share images.** They have no URL, no sitemap entry and no search or share metadata. Their editor has no **SEO analysis** or **Share image** tab. The SEO and Share images settings list them switched off with the lock, and nothing turns them on: not the settings, not an agent, not `options.seo` or `options.og` in the schema (the deploy refuses it). See [Which types get SEO](../seo.md#which-types-get-seo) and [Which types get cards](../share-images.md#which-types-get-cards).
@@ -56,7 +58,7 @@ The [demo project](../../getting-started/demo.md#private-types-in-the-demo) keep
 Its tokens show the grants:
 
 - **Next.js read token** and **Live preview (browser)**: `content:read` with the default `types.read` `["*"]`. They read the posts and pages, never a private document.
-- **Form export**: `content:read` on `production`, `types.read` `["*"]` plus the seven form types. It reads and exports the submissions, not the handbook.
+- **Form export**: `content:read` and `content:private-fields` on `production`, `types.read` `["*"]` plus the seven form types. It reads and exports the submissions, not the handbook.
 - **Demo agent**: `types.read` `["*"]` plus the seven form types, `handbook`, `task`, `post` and `guide`. It follows the handbook, triages the Submissions screen and reads the private post *Internal roadmap* and the guide's private section.
 
 The same query with and without the grant:
@@ -443,7 +445,8 @@ How it works: every read goes through one in-memory view of the dataset. Princip
 
 Who reads private types:
 
-- **Signed-in user (Studio)**: as the role allows. Built-in roles read all. Custom roles read their read scope.
+- **Signed-in user (Studio)**: as the role allows. Built-in roles read all, except that a viewer reads no form submissions. Custom roles read their read scope.
+- **Form submissions**: every reader also needs `content:private-fields` (contributor and up; a custom role or token that grants it). See [Form submissions](../../reference/permissions.md#form-submissions).
 - **API token with `content:read`**: only the types its `types.read` names, including the private documents of types with per-document visibility. The default (`["*"]`) names none.
 - **API token with `admin`**: all.
 - **Personal agent token, OAuth connection**: only when its own type scope names them, and never more than the user's role (both scopes apply). Personal tokens use **Read private data** (`types.read: null`). For OAuth connections, edit the backing token under **Settings › API › Connections**.
@@ -454,6 +457,6 @@ To grant private reads:
 - **When you create a token:** **Settings › API › Tokens › Advanced › Document types** (tick the type), or `"types": { "read": ["*", "lead"] }` in `POST /v1/projects/:id/tokens`.
 - **Later:** **Settings › API › Connections › Agent permissions**, or `PATCH /v1/projects/:id/tokens/:tokenId` with `types` in a Studio session.
 
-Only document types of the schema can be named, and you can only grant what you can read yourself. Give the grant to tokens that process submissions, such as a triage agent or a CRM sync. Never give it to a website's read token. Tokens that work with Submissions or `list_submissions` need the form type in `types.read`. Admin tokens do not.
+Only document types of the schema can be named, and you can only grant what you can read yourself. Give the grant to tokens that process submissions, such as a triage agent or a CRM sync. Never give it to a website's read token. Tokens that work with Submissions or `list_submissions` need the form type in `types.read` and the permission `content:private-fields`. Admin tokens do not.
 
 **Roles.** Custom roles with a read list (**Settings › Members › Roles**) apply to private types everywhere, including published reads of a public dataset. A "Blog editor" role that cannot read `lead` sees no leads in queries, Submissions, signed URLs or MCP. Private files follow the documents that use them.

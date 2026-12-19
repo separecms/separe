@@ -70,7 +70,7 @@ export interface Person {
     memberAccounts: boolean
     /** The organizations whose member list the person opens, and how much of it. */
     orgMembers: Partial<Record<OrgKey, 'all' | 'shared-projects'>>
-    /** Form submissions of the Demo site (private types: the form types must be readable). */
+    /** Form submissions of the Demo site (private types: the form types must be readable, and TES-865 content:private-fields). */
     submissions: boolean
     /** The values of private fields (the Internal tab of a client project). */
     privateFields: boolean
@@ -116,8 +116,9 @@ export const PEOPLE: readonly Person[] = [
     sees: { ...member, orgMembers: { demo: 'shared-projects' } }, mentions: 'readers', nav: without(NAV_ALL, 'automations', 'analytics', 'activity', 'email', 'schema'), serverAdmin: false },
   { key: 'ines', email: 'ines@example.com', name: 'Inês Costa', is: 'Viewer: reads, changes nothing', account: 'active',
     organizations: {}, projects: { demo: { role: 'viewer' } },
-    // TES-865 (the owner's decision, 2026-12-19): viewers and contributors see the members' names, not their emails.
-    sees: { ...member, privateFields: false, orgMembers: { demo: 'shared-projects' } }, mentions: null, nav: without(NAV_ALL, 'automations', 'analytics', 'activity', 'email', 'schema'), serverAdmin: false },
+    // TES-865 (the owner's decision, 2026-12-19): viewers and contributors see the members' names, not their emails, and a
+    // viewer reads no form submissions (visitors' personal data: no content:private-fields).
+    sees: { ...member, submissions: false, privateFields: false, orgMembers: { demo: 'shared-projects' } }, mentions: null, nav: without(NAV_ALL, 'submissions', 'automations', 'analytics', 'activity', 'email', 'schema'), serverAdmin: false },
   { key: 'lena', email: 'lena@example.com', name: 'Lena Brandt', is: 'The custom project role Translator: German drafts in production', account: 'active',
     organizations: {}, projects: { demo: { role: 'viewer', custom: 'Translator', datasets: ['production'], readTypes: ['post', 'page', 'guide', 'author', 'category', 'topic', 'country'] } },
     sees: { ...member, submissions: false, privateFields: false, handbook: false, orgMembers: { demo: 'shared-projects' } }, mentions: 'readers',

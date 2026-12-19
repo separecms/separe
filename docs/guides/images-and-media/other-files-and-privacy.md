@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Media library: other files and privacy
@@ -41,7 +41,7 @@ Other files needs the permission `files:manage`.
 - A [custom role](../access-control/members.md#custom-roles), project or organization, can grant it. Tokens can have it too.
 - Editors, developers and everyone else never see the switch, and the routes answer `403`.
 
-Inside a dataset, each source adds its own rule. A file is listed only when you may read where it is used: the comment's document, the submission's form type. A token without the grant for private content sees no form uploads.
+Inside a dataset, each source adds its own rule. A file is listed only when you may read where it is used: the comment's document, the submission's form type. A token without the grant for private content sees no form uploads, and neither does a role or token without `content:private-fields` ([Form submissions](../../reference/permissions.md#form-submissions)).
 
 **Used in**, the uploader and the **Person** filter show only what you may read. A form upload that a memo you may read also uses shows the memo, but not the submission, its sender or its email address.
 

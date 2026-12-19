@@ -114,6 +114,8 @@ test('what each person reads: private types, private fields, submissions and oth
     assert.equal((await q(p.key, '*[_type == "project"][0].budget != null')).json.result, p.sees.privateFields, `${p.key}: private fields`)
     const subs = await call('GET', `/p/${pids.demo}/v1/forms/production/submissions?pageSize=1`, as(p.key))
     assert.equal(subs.status === 200 && (subs.json.total ?? subs.json.submissions?.length ?? 0) > 0, p.sees.submissions, `${p.key}: form submissions ${JSON.stringify(subs.json).slice(0, 120)}`)
+    // TES-865: GROQ answers the same (a reader without content:private-fields counts no submission).
+    assert.equal((await q(p.key, 'count(*[_type == "contact"]) > 0')).json.result, p.sees.submissions, `${p.key}: form submissions over GROQ`)
     const datasets = p.projects.demo!.datasets
     const staging = await q(p.key, 'count(*)', 'staging')
     if (!datasets || datasets.includes('staging')) allowed(staging, `${p.key}: the staging dataset`)

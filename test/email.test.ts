@@ -584,7 +584,7 @@ test('permissions: viewer, editor, anonymous, tokens without email:*, another pr
   assert.deepEqual((await call('GET', `${E}/messages/${form.id}`)).json.message.to, ['sales@x.test'], 'owners see the address')
   const contentReader = await h.token(['email:read', 'content:read'])
   assert.equal((await call('GET', `${E}/messages/${form.id}`, { token: contentReader })).json.body, null, 'content:read without the private-type grant')
-  const granted = await h.token(['email:read', 'content:read'], { types: { read: ['*', 'lead'] } })
+  const granted = await h.token(['email:read', 'content:read', 'content:private-fields'], { types: { read: ['*', 'lead'] } }) // TES-865
   assert.match((await call('GET', `${E}/messages/${form.id}`, { token: granted })).json.body.text, /Jane/)
   assert.match((await call('GET', `${E}/messages/${form.id}`)).json.body.text, /Jane/, 'owners read it')
   const manager = await h.token(['email:read', 'email:manage'])

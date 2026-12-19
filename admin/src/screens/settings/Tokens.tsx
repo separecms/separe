@@ -39,7 +39,7 @@ export const PERMISSIONS: [string, string][] = [
   ['content:read', 'Read any perspective, history, the schema and validation issues. The content, asset and schema permissions include it; analytics, email, automations and the other module permissions do not'], // TES-816
   ['content:write', 'Write drafts (create, edit, discard, restore)'],
   ['content:publish', 'Publish, unpublish and delete documents'],
-  ['content:private-fields', 'Read and write private fields (internal notes, budgets): never give it to a website token'], // TES-858
+  ['content:private-fields', 'Read and write private fields (internal notes, budgets) and form submissions: never give it to a website token'], // TES-858, TES-865
   ['assets:write', 'Upload and edit assets'],
   ['schema:write', 'Change the schema'],
   ['analytics:read', 'Read analytics: traffic, latency, queries, request log'], // WS-N

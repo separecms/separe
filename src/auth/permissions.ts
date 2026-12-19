@@ -62,6 +62,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // 0.17 (WS-C): Sanity's contributor: drafts and assets, never publish (agents draft, humans publish).
   // TES-585: project members take part in the project's discussions; viewers read them.
   // TES-858: the people who edit content read and write its private fields; viewers (and read tokens, the websites') do not.
+  // TES-865: the same permission reads form submissions (visitors' personal data; src/content/visibility.ts scopeReadsIn).
   contributor: ['content:read', 'content:write', 'assets:write', 'discussions:read', 'discussions:write', 'content:private-fields'],
   viewer: ['content:read', 'discussions:read'],
 }

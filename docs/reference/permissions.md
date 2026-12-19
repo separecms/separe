@@ -34,7 +34,7 @@ Separe turns the principal into a set of permission strings for the project, opt
 | `content:write` | Write drafts | `content:read` |
 | `content:publish` | Publish, unpublish and delete | `content:read` |
 | `content:create` | Write-only: create private documents | – |
-| `content:private-fields` | Read and write [private fields](schema/fields.md#private-fields) | – |
+| `content:private-fields` | Read and write [private fields](schema/fields.md#private-fields) and form submissions | – |
 | `assets:write` | Upload, edit and delete assets | `content:read` |
 | `schema:write` | Change the schema | `content:read` |
 | `analytics:read` | Read analytics | – |
@@ -59,7 +59,7 @@ Separe turns the principal into a set of permission strings for the project, opt
 - **`content:write`**: mutations on `drafts.*` ids, and the actions `create`, `edit`, `discard` and `restore`.
 - **`content:publish`**: the actions `publish`, `unpublish`, `delete` and `separe.action.document.visibility` ([private documents](../guides/access-control/private-content.md#private-documents)), and mutations on published ids (no `drafts.` prefix). In the Studio it also shows the members' emails ([Who sees whom](../guides/access-control.md#a-projects-members)).
 - **`content:create`**: create new documents of the private types in the token's `types.write`, such as form submissions, with server-generated ids. It reads nothing, not even `content:read`. For [form tokens](../guides/access-control/private-content.md#tokens-and-private-data).
-- **`content:private-fields`**: read and write the [private fields](schema/fields.md#private-fields) of the documents the credential reads (fields, tabs and fieldsets with `visibility: "private"`). See [Private fields](#private-fields).
+- **`content:private-fields`**: read and write personal data: the [private fields](schema/fields.md#private-fields) of the documents the credential reads (fields, tabs and fieldsets with `visibility: "private"`), and the submissions of [forms](../guides/forms.md). See [Private fields](#private-fields) and [Form submissions](#form-submissions).
 - **`assets:write`**: upload, import and delete assets. Edit asset metadata (`title`, `altText`, `description`, `tags`, credit and license, `hotspot`, `crop`, `folder`).
 - **`schema:write`**: replace the schema, and upsert and delete types.
 - **`analytics:read`**: read the project's [analytics](../self-hosting/analytics.md): overview, timeseries, routes, queries, request log, agent usage and analytics settings.
@@ -122,6 +122,17 @@ Without it:
 - Reads leave the fields out on every path: documents, queries (filters, ordering, `->`, `...`), drafts, releases, search, history, exports, webhooks and live events.
 - Writes keep the stored values of fields left out. A write that changes or removes a private value is refused with `403 private_field_forbidden`; `details.fields` names them. A new document may set them.
 
+### Form submissions
+
+The submissions of a [form](../guides/forms.md) hold visitors' personal data. Reading them needs `content:private-fields` as well as `content:read`, and the type in the [type scope](#type-scope) for tokens and custom roles with one. Other [private types](../guides/access-control/private-content.md#private-types), such as a handbook, need `content:read` only.
+
+- **Who reads them:** owner, admin, developer, editor and contributor. A viewer does not.
+- **Tokens and custom roles:** add `content:private-fields` to the permission list. A viewer token whose type scope names the form still reads none.
+- **Every read path** leaves them out without it: queries (`*`, by id, `->`, `references()`, `count()`, sub-queries), documents, history, search, the activity log, the Trash, exports, backlinks, dataset counts, releases, MCP tools and AI runs. The Studio shows no **Submissions** screen.
+- **Refusal:** a caller with `content:read` that asks for a form or its submissions gets `403 form_submissions_forbidden`. `details.required` is `content:private-fields`, and the `hint` says who has it. A caller without `content:read` gets `404`, as before.
+- **Writes:** a new document of a form type from such a writer is refused with the same code. A submission it cannot read does not exist for it (`404`).
+- **Intake:** visitors' submissions through the form endpoint and write-only form tokens (`content:create`) are unchanged.
+
 ## Built-in roles
 
 Users get permissions through their role in a project, and API tokens through theirs ([API tokens](#api-tokens)). A user has exactly one role per project.
@@ -141,7 +152,7 @@ The columns are the permissions `content:read`, `content:write`, `content:publis
 - **`ai:use`** is not part of any role. By default, owners and admins may use AI once the project may use the server's models ([Server AI](../guides/ai/projects.md#who-may-use-ai-aiuse)).
 - **developer** holds everything except `admin`, `content:create`, `dictionary:register`, `activity:read` and `files:manage`. It may still register dictionary keys, because `content:publish` implies `dictionary:register`.
 - **contributor** is the usual role for agent tokens: agents draft, people publish.
-- **`content:private-fields`** belongs to owner, admin, developer, editor and contributor. Viewers do not read private fields. See [Private fields](#private-fields).
+- **`content:private-fields`** belongs to owner, admin, developer, editor and contributor. Viewers do not read private fields or form submissions. See [Private fields](#private-fields) and [Form submissions](#form-submissions).
 - **The discussion permissions** grant nothing while the [discussions](../guides/discussions.md) module is off.
 - **`preview:share`** belongs to owner, admin, developer and editor. Contributors and viewers do not share previews. It grants nothing while the [preview links](../guides/preview-links.md) module is off.
 - **viewer**: like everyone who reads a type, it can keep [personal database views](../guides/notion-style-pages/database-views.md#database-views) and export them as CSV.

@@ -159,7 +159,7 @@ registerToolProvider((tc): Tool[] => {
       description: 'One form as the website sees it: its fields with their rules (the same shape create_form and update_form take), its settings ' +
         '(notify, origins, retention, statuses…), the schema owner ("code": change the fields in defineForm and deploy; "live": update_form), ' +
         'the endpoint and embed snippets {html, fetch, server, next}. No submissions (list_submissions reads those). ' +
-        'Readable with schema:write, or with content:read when your type scope names the form\'s private type (else 403 private_type_not_granted; the hint names the fix).',
+        'Readable with schema:write, or with content:read and content:private-fields when your type scope names the form\'s private type (else 403 with the fix).',
       props: { type: str('Form type name'), dataset: toolHelpers.dataset }, required: ['type'],
       call: (a) => ({ method: 'GET', path: `/v1/projects/${pid}/forms/${enc(a.type)}`, query: { dataset: a.dataset } }),
     }),

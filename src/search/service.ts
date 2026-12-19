@@ -28,9 +28,9 @@ import { tx, runQueued } from '../store/sqlite/db.ts'
 import { SepareError, badRequest } from '../lib/errors.ts'
 import { isObj, stableStringify, type Obj } from '../lib/json.ts'
 import { readPaging, pageInfo, type PageInfo } from '../lib/paging.ts'
-import { canReadPrivate, isPrivateDoc, privacyOf } from '../content/visibility.ts'
+import { canReadPrivate, isPrivateDoc, privacyOf, scopeReadsIn } from '../content/visibility.ts'
 import { isTemplate } from '../content/templates.ts' // TES-482 (N1)
-import { scopeReads, isSystemType } from '../auth/permissions.ts'
+import { isSystemType } from '../auth/permissions.ts'
 import { documentTitle } from '../schema/title.ts'
 import { queryBudget } from '../query/index.ts'
 import type { SchemaIndex } from '../schema/builtins.ts'
@@ -753,7 +753,10 @@ export class SearchService {
     if (this.app.content.readsEveryType(ctx)) return { kind: 'all', ...ex }
     const names = indexedTypes(this.app.schemas.get(ctx.project.id)).map((t) => t.name)
     const publishedPublic = perspective === 'published' && ctx.ds.visibility === 'public'
-    return { kind: 'scoped', anyContent: publishedPublic ? null : names.filter((t) => scopeReads(ctx.access, t, false)), privateContent: names.filter((t) => scopeReads(ctx.access, t, true)), ...ex }
+    // TES-865: form types only for readers of submissions (scopeReadsIn).
+    const priv = privacyOf(this.app.schemas.get(ctx.project.id))
+    const reads = (t: string, privateContent: boolean) => scopeReadsIn(ctx.access, priv, t, privateContent, ctx.ds.name)
+    return { kind: 'scoped', anyContent: publishedPublic ? null : names.filter((t) => reads(t, false)), privateContent: names.filter((t) => reads(t, true)), ...ex }
   }
 
   /**

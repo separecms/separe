@@ -23,8 +23,8 @@ let slowGate: (() => void) | null = null
 const crm = definePlugin({
   name: 'crm', version: '1.0.0', includePrivate: true,
   jobs: {
-    // The documented example: a lead is pushed to a CRM after a form submission (reads it; needs no more).
-    push: { permission: 'content:read', run: ({ ctx, payload }: any) => { const lead = ctx.content.getDocument(payload.id); pushed.push({ id: payload.id, email: lead?.email }) } },
+    // The documented example: a lead is pushed to a CRM after a form submission (reads it; TES-865: submissions are read with content:private-fields).
+    push: { permission: 'content:private-fields', run: ({ ctx, payload }: any) => { const lead = ctx.content.getDocument(payload.id); pushed.push({ id: payload.id, email: lead?.email }) } },
     // No declared permission: it writes with whatever the scheduling context could do, and no more.
     sneaky: async ({ ctx, payload }: any) => { await ctx.content.mutate([{ createOrReplace: { _id: `drafts.${payload.id}`, _type: 'note', title: 'written by a job' } }]) },
     long: { retries: 2, backoffMs: [1000], timeoutMs: 1000, run: async ({ signal }: any) => {

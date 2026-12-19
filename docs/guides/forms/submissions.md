@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-19
 ---
 
 # Forms: Submissions
@@ -20,6 +20,8 @@ Defining forms, submitting them and spam protection are on [Forms and private da
 Form submissions have one place in the Studio: **Submissions**.
 
 The generated Structure leaves form types out. A custom [Structure](../structure.md#a-submissions-folder-3-levels) can add a folder of submissions with ordinary items that filter on `_submission.status`.
+
+**Who sees it.** Submissions hold visitors' personal data, so the screen is for roles with `content:private-fields`: owner, admin, developer, editor and contributor. A viewer has no **Submissions** in the sidebar, and its badge and dashboard card count nothing ([Permissions: Form submissions](../../reference/permissions.md#form-submissions)).
 
 **In the sidebar.** **Submissions** appears once the schema has a form type. Its badge counts new submissions over all forms: those in the first status of each form. The same number is `unread` in `GET /p/:projectId/v1/forms/:dataset`. The dashboard's **Submissions** card shows the same number, and the three forms with the most new submissions.
 

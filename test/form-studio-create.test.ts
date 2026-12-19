@@ -77,7 +77,7 @@ test('meta-validation: form.studioCreate is a boolean; defineForm takes it; the 
 })
 
 test('denied: an editor (and an agent with write access) cannot create a document of a form type', async () => {
-  const editor = await token('editor', ['content:read', 'content:write', 'content:publish'], { read: ['*', 'lead', 'booking'], write: null })
+  const editor = await token('editor', ['content:read', 'content:write', 'content:publish', 'content:private-fields'], { read: ['*', 'lead', 'booking'], write: null })
   for (const type of ['lead', 'booking']) {
     const r = await create(editor, { _type: type, email: 'x@fsc.test' })
     assert.equal(r.status, 403, JSON.stringify(r.json))
@@ -89,6 +89,12 @@ test('denied: an editor (and an agent with write access) cannot create a documen
   assert.equal(m.status, 403, JSON.stringify(m.json))
   // A public type stays as it was.
   assert.equal((await create(editor, { _type: 'post', title: 'Hi' })).status, 200)
+  // TES-865: without content:private-fields a writer may not touch submissions at all (they are personal data).
+  const noPii = await token('editor without personal data', ['content:read', 'content:write', 'content:publish'], { read: ['*', 'lead', 'booking'], write: null })
+  const d = await create(noPii, { _type: 'lead', email: 'x@fsc.test' })
+  assert.equal(d.status, 403, JSON.stringify(d.json))
+  assert.equal(d.json.error?.code, 'form_submissions_forbidden', JSON.stringify(d.json))
+  assert.match(d.json.error.hint, /content:private-fields/)
 })
 
 test('allowed: the public intake, a write-only token and project admins; editors still edit an existing submission', async () => {
@@ -110,7 +116,7 @@ test('allowed: the public intake, a write-only token and project admins; editors
   const admin = await token('admin', ['admin'])
   assert.equal((await create(admin, { _type: 'lead', email: 'import@fsc.test' })).status, 200)
   // Editors edit a submission that exists (its draft is not a new document).
-  const editor = await token('editor 2', ['content:read', 'content:write', 'content:publish'], { read: ['*', 'lead'], write: null })
+  const editor = await token('editor 2', ['content:read', 'content:write', 'content:publish', 'content:private-fields'], { read: ['*', 'lead'], write: null })
   const ed = await call('POST', `/p/${pid}/v1/data/actions/production`, { token: editor, body: { actions: [
     { actionType: 'sanity.action.document.edit', publishedId: sub.json.id, patch: { set: { note: 'Called back' } } },
     { actionType: 'sanity.action.document.publish', publishedId: sub.json.id },

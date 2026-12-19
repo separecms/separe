@@ -15,7 +15,7 @@ import { ASSET_TYPES, type SchemaIndex } from '../schema/builtins.ts'
 import { SepareError, documentNotFound, forbidden, unauthorized } from '../lib/errors.ts'
 import { eachRef, stableStringify, type Obj } from '../lib/json.ts'
 import { scopeReads, limitsTypes, limitsReads, isSystemType, namedTypes, typesKey, isWriteOnly, type Access } from '../auth/permissions.ts'
-import { publicView, canReadPrivate, canReadTypeIn, privacyOf, isPrivateDoc, isPrivateAsset, hasDocumentVisibility, ownVisibility, visibilityOf, withoutTemplates, type Privacy } from './visibility.ts' // WS-I; TES-455; TES-477
+import { publicView, canReadPrivate, canReadTypeIn, scopeReadsIn, hidesForms, readsSubmissions, privacyOf, isPrivateDoc, isPrivateAsset, hasDocumentVisibility, ownVisibility, visibilityOf, withoutTemplates, type Privacy } from './visibility.ts' // WS-I; TES-455; TES-477
 import { isTemplate } from './templates.ts' // TES-482 (N1)
 import { privateFieldFreeView, readsPrivateFields, redactFor } from './private-fields.ts' // TES-858
 import { NOTE_TYPE, NOTE_TYPES, isNoteDoc, isNoteType } from '../notes/model.ts' // TES-586
@@ -410,11 +410,16 @@ export class ContentViews {
     return out
   }
 
-  /** C15: readsEverything without restricted documents (TES-556): the type scope alone hides nothing. */
-  readsEveryType(ctx: Pick<Ctx, 'access' | 'project'>): boolean {
+  /**
+   * C15: readsEverything without restricted documents (TES-556): the type scope alone hides nothing. TES-865: nor the
+   * form rule (form types without content:private-fields; without `ds`, the permission anywhere in the project counts).
+   */
+  readsEveryType(ctx: Pick<Ctx, 'access' | 'project'> & { ds?: Dataset }): boolean {
     if (limitsTypes(ctx.access)) return false
+    const priv = privacyOf(this.schemas.get(ctx.project.id))
+    if (hidesForms(ctx.access, priv, ctx.ds?.name)) return false
     if (!limitsReads(ctx.access)) return true
-    for (const t of privacyOf(this.schemas.get(ctx.project.id)).any) if (!scopeReads(ctx.access, t, true)) return false
+    for (const t of priv.any) if (!scopeReads(ctx.access, t, true)) return false
     return true
   }
 
@@ -434,11 +439,11 @@ export class ContentViews {
     return limitsTypes(ctx.access) && !(perspective === 'published' && ctx.ds.visibility === 'public')
   }
 
-  /** The type scope applied to one document (rule 2 of canRead, without the published-public exception). */
+  /** The type scope applied to one document (rule 2 of canRead, without the published-public exception; TES-865: form types). */
   #inScope(ctx: Ctx, doc: Doc | undefined, priv: Privacy): boolean {
     if (!doc) return false
     if (ASSET_TYPES.has(doc._type)) return true
-    return scopeReads(ctx.access, doc._type, isPrivateDoc(doc, priv))
+    return scopeReadsIn(ctx.access, priv, doc._type, isPrivateDoc(doc, priv), ctx.ds.name)
   }
 
   /** TES-482 (N1): may the principal see templates (of `type`)? Only who may write content: never a read token. */
@@ -532,7 +537,8 @@ export class ContentViews {
       return w
     }
     const c = this.#cache(ctx.ds)
-    const key = `${this.#perspectiveKey(ctx.ds, perspective)}|${typesKey(ctx.access)}|${this.schemas.get(ctx.project.id).version}|${ctx.ds.visibility}${withTemplates ? '|templates' : ''}`
+    // TES-865: and whether the reader reads form submissions (a scope alone does not say it).
+    const key = `${this.#perspectiveKey(ctx.ds, perspective)}|${typesKey(ctx.access)}|${readsSubmissions(ctx.access, ctx.ds.name) ? 'forms' : 'no-forms'}|${this.schemas.get(ctx.project.id).version}|${ctx.ds.visibility}${withTemplates ? '|templates' : ''}`
     c.scoped ??= new Map()
     const hit = c.scoped.get(key)
     if (hit) return hit
@@ -813,8 +819,8 @@ export class ContentViews {
 
   #cacheKey(ctx: Ctx, view: DatasetView, query: string, params: Obj, usesIdentity: boolean): string {
     const stamp = settingsStamp(ctx.project.settings)
-    // The type scope (C15); the view id already separates public / full / scoped.
-    const scope = typesKey(ctx.access)
+    // The type scope (C15) and, TES-865, whether it reads form submissions; the view id already separates public / full / scoped.
+    const scope = `${typesKey(ctx.access)}${readsSubmissions(ctx.access, ctx.ds.name) ? '' : '|no-forms'}`
     // TES-483: public profiles read with `->` on user references change without a dataset write.
     const profiles = this.profiles?.stamp(ctx.project) ?? ''
     let key = `${viewId(view)}\u0001${scope}\u0001${this.schemas.get(ctx.project.id).version}\u0001${stamp}\u0001${profiles}\u0001${query}\u0001${stableStringify(params)}`

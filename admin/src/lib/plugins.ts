@@ -184,7 +184,7 @@ export const PERMISSION_TEXT: Record<string, string> = {
   'content:read': 'Read content, including drafts',
   'content:write': 'Create and change drafts',
   'content:create': 'Create new documents',
-  'content:private-fields': 'Read and write private fields', // TES-858
+  'content:private-fields': 'Read and write private fields and form submissions', // TES-858, TES-865
   'content:publish': 'Publish, unpublish and delete documents',
   'assets:write': 'Upload and change media',
   'schema:write': 'Change the content model',

@@ -185,7 +185,9 @@ export function runAsOf(app: App, access: Access | null, o: { hook?: boolean; pe
     if (access.perms.size) return { kind: 'system', scope: scopeOf(access) }
     // The anonymous intake of a website form: an onPublish hook of its write may schedule, with the job's declared
     // permission in its dataset and nothing else (no permission declared: no rights at all).
-    if (o.hook) return { kind: 'intake', scope: { perms: o.permission ? [...expand([o.permission as never])].sort() : [], datasets: o.dataset ? [o.dataset] : [], types: [] } }
+    // TES-865: form submissions are read with content:private-fields; a job that declares it reads them (and content).
+    const declared = o.permission ? [o.permission, ...(o.permission === 'content:private-fields' ? ['content:read'] : [])] : []
+    if (o.hook) return { kind: 'intake', scope: { perms: [...expand(declared as never)].sort(), datasets: o.dataset ? [o.dataset] : [], types: [] } }
     throw anonymous()
   }
   if (p.kind === 'user') {

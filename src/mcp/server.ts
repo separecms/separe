@@ -6,10 +6,11 @@ import { loggingLimits } from '../activity/limits.ts' // TES-485
 import { createHash } from 'node:crypto'
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
-import { can, expand, instancePermissions, readsAnything, UNRESTRICTED } from '../auth/permissions.ts'
+import { can, expand, instancePermissions, readsAnything, scopeReads, UNRESTRICTED } from '../auth/permissions.ts'
 import { SepareError, forbidden, clientError, isSqliteBusy } from '../lib/errors.ts'
 import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
 import { assertWritable } from '../content/archive.ts' // WS-O3 (O3-09)
+import { hidesForms, privacyOf } from '../content/visibility.ts' // TES-865
 import type { Permission, Project } from '../store/types.ts'
 import './tools/index.ts'
 import { planListen, acknowledgement, completion, type ListenPlan } from './subscriptions.ts' // TES-728
@@ -423,7 +424,11 @@ function withheldTool(app: App, project: Project, access: Access, name: string):
   const t = tools(app, project, full, undefined, new Set(['core'])).find((x) => x.name === name)
   if (!t) return null
   const toolset = toolsetOf(t).name
-  const perm = t.perm && !can(access, t.perm as never) ? t.perm : null
+  // TES-865: the forms tools work on submissions, which need content:private-fields as well: named when the type scope
+  // already names a form (else the scope is what to change first).
+  const privacy = privacyOf(app.schemas.get(project.id))
+  const pii = t.group === 'forms' && hidesForms(access, privacy) && [...privacy.forms].some((f) => scopeReads(access, f, true))
+  const perm = t.perm && !can(access, t.perm as never) ? t.perm : pii ? 'content:private-fields' : null
   return {
     code: 'tool_not_granted',
     message: perm ? `${name} needs the ${perm} permission, which this credential does not have` : `${name} works on document types this credential may not read`,

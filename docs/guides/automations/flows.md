@@ -49,6 +49,8 @@ A `schedule` has no event to test: its `filter` can read only the time (`$trigge
 
 `$trigger` holds the event: `document`, `before`, `after`, `submission`, `release`, `asset`, `input`, `actor`, `at` and so on, depending on the type. The [reference](../../reference/automations.md#triggers) lists the fields of each.
 
+The three form triggers, a `waitFor` on one of them and the `submission.update` step read submissions, so the automation needs `content:private-fields` ([Form submissions](../../reference/permissions.md#form-submissions)). Validation adds it, and the credential made on enable has it.
+
 Writes made by an automation are tagged with it. By default, an automation ignores its own writes (`ignoreOwnWrites`), so "on update, patch the document" does not loop.
 
 ## Signed incoming hooks
@@ -237,7 +239,7 @@ The output has `glossary: { checked, passed, issues }`.
 - **`assignee`**: a member's user id or email address; `null` unassigns. The member must be able to read the form (`422 invalid_assignee`). The new assignee gets the assignment email.
 - **`followUp`**: a date (`2026-12-01`), a duration from today in the project's time zone (`"P2D"`), or `null`.
 - **`note`**: an internal note, never sent to the submitter. A retried step adds it once. Submissions shows the automation as the note's author (`automation: { id, title }` on the note).
-- **Permissions.** The run-as credential needs `content:publish` and write access to the form type, like a person in Submissions.
+- **Permissions.** The run-as credential needs `content:publish`, `content:private-fields` and write access to the form type, like a person in Submissions.
 - **Dry runs** check the status, the assignee, the date and the note, and write nothing.
 - **Output**: `{ id, form, updated, status, assignee, followUp, note, transactionId }`.
 

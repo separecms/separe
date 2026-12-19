@@ -173,7 +173,7 @@ test('MCP: AI and form tools are listed only while their module is on', async ()
 // and how to get it); a name that is no tool stays unknown_tool, and so does a granted-elsewhere tool of a module that is off.
 test('MCP: a read token calling a form tool gets tool_not_granted, not unknown_tool; off modules stay hidden', async () => {
   await call('PUT', `/v1/projects/${pid}/schema`, { body: SCHEMA })
-  const mk = async (types?: unknown) => (await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'reader', role: 'viewer', ...(types ? { types } : {}) } })).json.secret as string
+  const mk = async (types?: unknown, permissions?: string[]) => (await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'reader', ...(permissions ? { permissions } : { role: 'viewer' }), ...(types ? { types } : {}) } })).json.secret as string
   const reader = await mk()
   const rpc = (tok: string, name: string) => call('POST', '/mcp', { token: tok, body: { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: {} } } })
   const errorOf = (r: Awaited<ReturnType<typeof rpc>>) => r.json.error?.data ?? r.json.result?.structuredContent?.error
@@ -186,8 +186,12 @@ test('MCP: a read token calling a form tool gets tool_not_granted, not unknown_t
   assert.doesNotMatch(e.hint, /spelling/)
   // A name that is no tool at all: unknown_tool, as before.
   assert.equal(errorOf(await rpc(reader, 'list_submisions'))?.code, 'unknown_tool')
-  // Granted: the token that names the private type runs it.
-  const granted = await rpc(await mk({ read: ['*', 'lead'] }), 'list_submissions')
+  // TES-865: naming the type is not enough for a viewer token: submissions need content:private-fields, and the error says so.
+  const named = errorOf(await rpc(await mk({ read: ['*', 'lead'] }), 'list_submissions'))
+  assert.equal(named?.code, 'tool_not_granted')
+  assert.equal(named.details.permission, 'content:private-fields')
+  // Granted: the token that names the private type and reads personal data runs it.
+  const granted = await rpc(await mk({ read: ['*', 'lead'] }, ['content:read', 'content:private-fields']), 'list_submissions')
   assert.ok(!granted.json.error && !granted.json.result?.isError, granted.text)
   // The forms module off: the tool is not revealed to the reader.
   await setModules(ALL_BUT('forms'))

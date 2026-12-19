@@ -24,7 +24,7 @@ import { isObj, clone, deeperThan, stableStringify, type Obj } from '../lib/json
 import { termResolver } from '../taxonomy/resolve.ts'
 import { isNoteType, NOTE_TYPE } from '../notes/model.ts' // TES-586
 import { can, scopeWrites, canCreateOnly, isWriteOnly, reportedTypes, assertCan } from '../auth/permissions.ts'
-import { privacyOf, isPrivateDoc, isPrivateType, defaultSubmission, hasDocumentVisibility, ownVisibility, inheritedVisibility } from './visibility.ts' // WS-I; TES-455; TES-477
+import { privacyOf, isPrivateDoc, isPrivateType, defaultSubmission, hasDocumentVisibility, ownVisibility, inheritedVisibility, readsSubmissions, formSubmissionsForbidden } from './visibility.ts' // WS-I; TES-455; TES-477; TES-865
 import { staleInheritedBelow } from '../tree/visibility.ts' // TES-477, TES-509
 import { parentOf, termIndex } from '../taxonomy/hierarchy.ts'
 import { isPerSite, siteOfPerSiteId, normalizeSystemFields } from '../schema/i18n.ts' // WS-C
@@ -168,6 +168,8 @@ function begin(svc: ContentService, ctx: Ctx, opts: WriteInternals): WriteRun {
     const lifecycle = ['publish', 'unpublish', 'delete'].includes(opts.kinds.get(id) ?? '')
     const perm = isDraftId(id) && !(lifecycle && can(access, 'content:publish', ds.name)) ? 'content:write' : 'content:publish'
     if (can(access, perm, ds.name)) {
+      // TES-865: submissions only for writers who may read them (content:private-fields); the intake (content:create) below is unchanged.
+      if (type && !readsSubmissions(access, ds.name) && privacyOf(schema).forms.has(type)) throw formSubmissionsForbidden(type, true)
       if (type && !scopeWrites(access, type)) {
         // One type scope for tokens (WS-D allow-list) and custom roles (WS-B `types`).
         if (access.customRole) throw new SepareError(403, 'type_not_allowed', `Your role "${access.customRole.name}" cannot write "${type}" documents`, { details: { type, types: reportedTypes(access) }, hint: 'Ask a project admin to extend the role under Settings › Members › Roles' })

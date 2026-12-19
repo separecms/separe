@@ -53,7 +53,7 @@ test('no cache status for a token that cannot read every private type (Server-Ti
   assert.equal(plain.headers.get('server-timing'), null, 'a default read token learns nothing about private writes')
   const one = await h.call('POST', `${P}/data/query/production`, { token: await h.token(['content:read'], { types: { read: ['*', 'leadA'] } }), body })
   assert.equal(one.headers.get('server-timing'), null, 'one private type granted is not every private type')
-  const all = await h.call('POST', `${P}/data/query/production`, { token: await h.token(['content:read'], { types: { read: null } }), body })
+  const all = await h.call('POST', `${P}/data/query/production`, { token: await h.token(['content:read', 'content:private-fields'], { types: { read: null } }), body }) // TES-865: every type includes form submissions
   assert.match(all.headers.get('server-timing') ?? '', /desc="(MISS|HIT|BYPASS)"/)
 })
 

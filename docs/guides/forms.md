@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-19
 ---
 
 # Forms and private data
@@ -583,7 +583,8 @@ npx separe schema pull --out schema.ts
 ### Where submissions are stored, and who can see them
 
 - Each submission is a document in this project, in the dataset the form posts to. Your website can add new ones but never read them back.
-- Project members whose role can read content see them in Submissions. API tokens and agents see them only when they may read private data ([Tokens and private data](access-control/private-content.md#tokens-and-private-data)).
+- Submissions are visitors' personal data. Project members with the permission `content:private-fields` see them in Submissions: owners, admins, developers, editors and contributors. Viewers do not ([Permissions: Form submissions](../reference/permissions.md#form-submissions)).
+- API tokens and agents see them only when they hold `content:private-fields` and their type scope names the form ([Tokens and private data](access-control/private-content.md#tokens-and-private-data)).
 - The rest of the dataset stays public for the website.
 
 A private form is not a **private dataset**. In a private form, only these records are private (a *private type*). In a private dataset, nothing is readable without a token. Private datasets are meant for a staging copy or an intranet, not for forms.
@@ -610,7 +611,7 @@ Every form made this way gets a spam trap (a hidden `website` input that bots fi
 
 Underneath, a form is a **private type** that accepts submissions. `defineForm` writes one.
 
-- A **private type** (`visibility: 'private'`) is invisible to anyone without `content:read`. The website, anonymous API calls and CDN caches never see its documents, their ids, their files or their schema.
+- A **private type** (`visibility: 'private'`) is invisible to anyone without `content:read`. The website, anonymous API calls and CDN caches never see its documents, their ids, their files or their schema. A form's submissions also need `content:private-fields`, so viewers do not read them either.
 - A **form** (`form: { enabled: true }`) on a private type opens `POST /p/<project>/v1/forms/<dataset>/<type>` for submissions. The endpoint has validation, spam protection, file uploads, notifications and retention.
 - Submissions land in **Submissions** in the Studio, one list per form, with statuses you define.
 
@@ -840,6 +841,10 @@ POST  /v1/projects/:pid/forms                # create a form on a live schema (s
 Reserved input fields: `_page`, `_formTitle`, `_site`, `_lang`, `_captcha`, `_screen` (`"<width>x<height>"`, else `422 invalid_screen`), plus the provider token fields and the honeypot.
 
 ### Error codes
+
+When reading a form or its submissions:
+
+- `403`: `form_submissions_forbidden` (`content:read` without `content:private-fields`), `private_type_not_granted` (a type scope that does not name the form).
 
 When creating or changing a form:
 

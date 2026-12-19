@@ -91,7 +91,7 @@ It prints five new tokens of the Demo site:
 - **Next.js read token:** `content:read`, for draft mode on the website. It reads no private type.
 - **Live preview (browser):** `content:read`, for draft-mode live preview in the browser (`SEPARE_BROWSER_TOKEN`). It reads no private type.
 - **Website forms (write-only):** creates form submissions and reads nothing (`SEPARE_FORMS_TOKEN`).
-- **Form export:** `content:read` on `production`, and it may read the seven form types. It never reads the handbook. [Export the submissions with it](#export-the-submissions-with-the-form-export-token).
+- **Form export:** `content:read` and `content:private-fields` on `production`, and it may read the seven form types (submissions are personal data, so it needs both). It never reads the handbook. [Export the submissions with it](#export-the-submissions-with-the-form-export-token).
 
 The demo also allows the CORS origin `http://localhost:3000`, where the Next.js example runs.
 
@@ -219,6 +219,7 @@ Switch datasets with the dataset switcher in the Studio's top bar (*organization
 Who reads them:
 
 - **The team** reads them in the Studio, like any document. A lock badge marks the types. The custom role *Translator* has a read scope without them, so Lena does not see them.
+- **The form submissions** are visitors' personal data: they also need `content:private-fields`. The viewer Inês has no **Submissions** screen and counts no submission, while she reads the handbook.
 - **Anonymous readers, the websites and their read tokens** never see them: not in queries, counts, references or `GET /data/doc`.
 - **Tokens** read a private type only when granted it. The Demo agent may read the handbook, its backlog, the submissions and private posts. The Form export token may read the submissions.
 

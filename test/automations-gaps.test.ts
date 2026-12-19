@@ -174,8 +174,8 @@ test('submission.update denials: the run-as credential needs content:publish and
   const r = await svc.dryRun(actx(scoped), { id: 'deny-2', title: 'D', trigger: { type: 'manual' }, steps: step } as never, {})
   assert.ok(['not_found', 'type_not_allowed'].includes(r.error?.code ?? ''), JSON.stringify(r.error))
   assert.equal((doc(s.id)!._submission as any).status, 'new')
-  // Reads but may not write the type.
-  const readOnly = tokenAccess(['content:read', 'content:write', 'content:publish', 'automations:read', 'automations:write'], { read: null, write: ['listing'] })
+  // Reads (TES-865: submissions need content:private-fields) but may not write the type.
+  const readOnly = tokenAccess(['content:read', 'content:private-fields', 'content:write', 'content:publish', 'automations:read', 'automations:write'], { read: null, write: ['listing'] })
   const r2 = await svc.dryRun(actx(readOnly), { id: 'deny-3', title: 'D', trigger: { type: 'manual' }, steps: step } as never, {})
   assert.equal(r2.error?.code, 'type_not_allowed', JSON.stringify(r2.error))
 })

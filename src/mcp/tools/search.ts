@@ -5,7 +5,7 @@ import { registerToolProvider, registerGlobalToolProvider, toolHelpers, ANN, typ
 import { knowledgeSources, searchDocsSections, searchKnowledge, MAX_KNOWLEDGE_HITS, NOT_FOUND_NOTE } from '../../ai/knowledge.ts'
 import { projectAiSettings } from '../../ai/access.ts'
 import { limitsReads, scopeReads, type Access } from '../../auth/permissions.ts'
-import { privateTypes } from '../../content/visibility.ts'
+import { privateTypes, privacyOf, readsSubmissions } from '../../content/visibility.ts'
 import { SepareError } from '../../lib/errors.ts'
 import type { Ctx } from '../../content/types.ts'
 import type { App } from '../../server/context.ts'
@@ -63,8 +63,11 @@ export function ungrantedHint(app: App, project: Project, access: Access, only?:
   if (!limitsReads(access)) return {}
   const schema = app.schemas.get(project.id)
   const names = [...privateTypes(schema)].filter((t) => !app.content.canReadType({ access, project }, t, 'private') && (!only?.length || only.includes(t)) && scopeReads(access, t))
+  // TES-865: form types need the permission content:private-fields, whatever the type scope says.
+  const forms = readsSubmissions(access) ? [] : names.filter((t) => privacyOf(schema).forms.has(t))
   return names.length ? { hint: `${names.join(', ')} ${names.length === 1 ? 'is a private type' : 'are private types'} this credential may not read, so ${names.length === 1 ? 'its' : 'their'} pages never show. ` +
-    'Ask a project admin to grant it: project tokens under Settings › API › Tokens (types.read), OAuth connections under Settings › API › Connections, personal agent tokens under Account › Connections (Read private data).' } : {}
+    'Ask a project admin to grant it: project tokens under Settings › API › Tokens (types.read), OAuth connections under Settings › API › Connections, personal agent tokens under Account › Connections (Read private data).' +
+    (forms.length ? ` ${forms.join(', ')} ${forms.length === 1 ? 'is a form' : 'are forms'}: submissions also need the permission content:private-fields (a role other than viewer, or a custom role or token that grants it).` : '') } : {}
 }
 
 registerToolProvider((tc): Tool[] => {

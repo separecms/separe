@@ -2,9 +2,9 @@
 import type { App } from '../server/context.ts'
 import type { Ctx } from '../content/service.ts'
 import { SepareError, badRequest } from '../lib/errors.ts'
-import { formStatuses, formFields, canReadPrivate } from '../content/visibility.ts'
+import { formStatuses, formFields, canReadPrivate, privacyOf, readsSubmissions, formSubmissionsForbidden } from '../content/visibility.ts'
 import { commitPrivate } from './retention.ts'
-import { can, scopeWrites, personOf, type Access } from '../auth/permissions.ts'
+import { can, scopeReads, scopeWrites, personOf, type Access } from '../auth/permissions.ts'
 import { formSnippets } from './snippets.ts'
 import { nowIso } from '../lib/ids.ts'
 import { localToday } from '../views/relative.ts'
@@ -30,15 +30,28 @@ export function privateTypeNotGranted(access: Access, type: string): SepareError
   return new SepareError(403, 'private_type_not_granted', `"${type}" is a private type and this credential may not read its documents`, { details: { type }, hint })
 }
 
+/**
+ * The 403 for a caller with content:read that may not read a private type's documents: (TES-697) private_type_not_granted
+ * when its type scope does not name the type, else (TES-865) form_submissions_forbidden for a form type when it lacks
+ * content:private-fields.
+ */
+export function typeReadRefusal(app: App, access: Access, projectId: string, dataset: string, type: string, write = false): SepareError {
+  if (scopeReads(access, type, true) && privacyOf(app.schemas.get(projectId)).forms.has(type) && !readsSubmissions(access, dataset)) return formSubmissionsForbidden(type, write)
+  return privateTypeNotGranted(access, type)
+}
+
 const formTypeNotFound = (name: string) => new SepareError(404, 'not_found', `Private type ${name} not found`, { hint: 'list_submissions without type (GET /p/<project>/v1/forms/<dataset>) lists the forms you may read' })
 const submissionNotFound = (type: string, message = 'Submission not found') => new SepareError(404, 'not_found', message, { hint: `Check the id and the dataset: list_submissions { type: "${type}" } lists the submissions (erased ones and those past retentionDays are gone)` })
 
-/** A private type the principal may read (C15 canReadType: an unreadable type is "not found", or 403 for a schema reader, TES-697). */
+/**
+ * A private type the principal may read (C15 canReadType: an unreadable type is "not found", or 403 for a schema reader,
+ * TES-697; TES-865: a form type needs content:private-fields too).
+ */
 export function submissionType(app: App, ctx: Ctx, name: string, write = false) {
   const t = app.schemas.get(ctx.project.id).get(name)
   if (!t || t.type !== 'document' || t.visibility !== 'private') throw formTypeNotFound(name)
   if (!app.content.canReadType(ctx, t.name, 'private')) {
-    if (canReadPrivate(ctx.access, ctx.ds.name)) throw privateTypeNotGranted(ctx.access, t.name)
+    if (canReadPrivate(ctx.access, ctx.ds.name)) throw typeReadRefusal(app, ctx.access, ctx.project.id, ctx.ds.name, t.name, write)
     throw formTypeNotFound(name)
   }
   if (write && !scopeWrites(ctx.access, t.name)) throw new SepareError(403, 'type_not_allowed', `You may not change "${t.name}" documents`, { details: { type: t.name }, hint: `This credential's type scope does not let it write "${t.name}": ask a project admin to add the type to types.write of the token or role` })

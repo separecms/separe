@@ -22,7 +22,7 @@ A custom `permissions` list instead of a role is for special tokens only, for ex
 
 API tokens of every kind are [Studio only](../../../docs/reference/permissions.md#agent-boundaries): agents never create, change or revoke one. `list_tokens` reads them. When the user needs a token:
 
-1. Tell them the shape to pick: `label`, `role`, `datasets`, `types: { read, write }` (the type scope; `read` defaults to `["*"]`, every type without private content; name the [private types](../../../docs/guides/access-control/private-content.md#private-types) it may read, such as form submissions or an internal handbook, and types whose [private documents](../../../docs/guides/access-control/private-content.md#private-documents) it may read; none by default, never for a website's token), the rate limit and the policy.
+1. Tell them the shape to pick: `label`, `role`, `datasets`, `types: { read, write }` (the type scope; `read` defaults to `["*"]`, every type without private content; name the [private types](../../../docs/guides/access-control/private-content.md#private-types) it may read, such as form submissions (they also need the permission `content:private-fields`) or an internal handbook, and types whose [private documents](../../../docs/guides/access-control/private-content.md#private-documents) it may read; none by default, never for a website's token), the rate limit and the policy.
 2. Give them the Studio link: Settings › API › Tokens (`details.url` of a `403 studio_only` answer, from `call_api` `POST /v1/projects/<project>/tokens`).
 3. The person copies the secret into the place it belongs (an env var such as `SEPARE_READ_TOKEN`, a CI secret). Never ask for it in chat.
 

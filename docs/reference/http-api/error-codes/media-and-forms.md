@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-19
 ---
 
 # Error codes: media, files and forms
@@ -24,6 +24,7 @@ Errors of the public form endpoint (`POST /p/:projectId/v1/forms/:dataset/:type`
 | 404 | `form_not_found` | The type does not exist, is not private, or has no enabled `form`. Check the type name and `form.enabled`. |
 | 422 | `invalid_screen` | `_screen` is not `"<width>x<height>"` with whole numbers from 1 to 16384 (for example `"1440x900"`). |
 | 403 | `private_type_not_granted` | Reading a form or its submissions with `content:read` when the credential's type scope does not name the private type (`details.type`). |
+| 403 | `form_submissions_forbidden` | Reading a form or its submissions, or writing a submission, with `content:read` but without `content:private-fields` (`details.type`, `details.required`). Submissions are visitors' personal data. |
 | 401 | `token_required` | The form has `requireToken: true` and the request has no token. |
 | 403 | `submission_create_denied` | A new document of a form type through the data API, an action or MCP, by someone who is not a project admin. Submissions arrive through the form endpoint (MCP: `send_test_submission` sends a test); a project admin can add one by hand ([Add a submission by hand](../../../guides/forms/submissions.md#add-a-submission-by-hand)). |
 | 403 | `origin_not_allowed` | The browser `Origin` may not post the form: it is not in the form's `origins`, or, when the form has none, not in the project's CORS origins. `details.allowedBy` names the list that applies. Add the site's origin there. |
@@ -49,6 +50,7 @@ Errors of the public form endpoint (`POST /p/:projectId/v1/forms/:dataset/:type`
 
 - **`invalid_screen`**: Checked whether the client details module is on or not. Send a valid size or leave `_screen` out; the SDK's `screen` option builds it.
 - **`private_type_not_granted`**: Add it: `{ "types": { "read": ["*", "<type>"] } }` (**Settings › API › Tokens › Advanced › Document types**, or `PATCH /v1/projects/:pid/tokens/:id`); for a person, the role's type scope. Callers without `content:read` get `404`.
+- **`form_submissions_forbidden`**: Ask a project admin for a role that holds `content:private-fields` (contributor, editor, developer, admin or owner), or add it to the custom role or token ([Permissions: Form submissions](../../permissions.md#form-submissions)). A viewer never reads submissions. Callers without `content:read` get `404`.
 - **`token_required`**: Submit from your server (for example a Next.js server action) with a token that has `content:create` for the type.
 - **`captcha_failed`**: Send the widget's token in the provider's field (`cf-turnstile-response`, `h-captcha-response`, `g-recaptcha-response`) or as `_captcha`.
 - **`invalid_signature`**: Query the asset again (readers get signed URLs) or request one from the `private-url` route.
