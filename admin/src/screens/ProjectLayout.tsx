@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronsUpDown, Database, FolderKanban, Menu, Search, Settings } from 'lucide-react'
+import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronsUpDown, Database, FolderKanban, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings } from 'lucide-react'
 import { projectApi } from '@/lib/api'
 import { ProjectCtx, useProject, type ProjectCtxValue } from '@/lib/project'
 import { qk } from '@/lib/queries'
@@ -253,7 +253,7 @@ type PluginEntry = NavEntry & { plugin: string; name: string; section?: unknown 
  * (lib/nav-sections.ts), which More groups them by. Icons only when collapsed. Help is on the right of the top bar's
  * account menu, `?` and ⌘K.
  */
-function ProjectNav({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
+function ProjectNav({ collapsed = false, onNavigate, onToggle }: { collapsed?: boolean; onNavigate?: () => void; /** The desktop sidebar's collapse button (not in the sheet) */ onToggle?: () => void }) {
   const p = useProject()
   const { pid, ds, can, to, papi } = p
   const leadCount = useNewLeadCount(papi, pid, ds, can('content:read')) // WS-C (0.12): new form submissions
@@ -300,18 +300,34 @@ function ProjectNav({ collapsed = false, onNavigate }: { collapsed?: boolean; on
     <nav aria-label="Project" className="flex min-h-0 flex-1 flex-col">
       {/* The tools scroll; Settings stays in view below them. */}
       <ProjectNavTools collapsed={collapsed} dashboard={dashboard} tools={tools} renderItem={item} onNavigate={onNavigate} />
-      <div className={cn('border-t py-2', collapsed ? 'flex justify-center px-2' : 'px-2.5')}>
-        {list([
-          { key: 'settings', href: `${base}/settings`, label: 'Settings', icon: Settings, active: section === 'settings', badge: 0 },
-        ])}
+      <div className={cn('border-t py-2', collapsed ? 'flex flex-col items-center gap-0.5 px-2' : 'flex items-center gap-1 px-2.5')}>
+        <div className={collapsed ? undefined : 'min-w-0 flex-1'}>
+          {list([
+            { key: 'settings', href: `${base}/settings`, label: 'Settings', icon: Settings, active: section === 'settings', badge: 0 },
+          ])}
+        </div>
+        {onToggle && <SidebarToggle collapsed={collapsed} onToggle={onToggle} />}
       </div>
     </nav>
   )
 }
 
+/** The sidebar's collapse button, beside Settings (as a Content pane's in its header); icons only when collapsed. */
+function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
+  return (
+    <Tooltip><TooltipTrigger asChild>
+      <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" onClick={onToggle} aria-label={label} aria-expanded={!collapsed} data-testid="sidebar-toggle">
+        {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+      </Button>
+    </TooltipTrigger><TooltipContent side="right">{label}</TooltipContent></Tooltip>
+  )
+}
+
 /**
  * Desktop sidebar (lg and up); collapses to icons and remembers it (lib/sidebar.ts, shared with ⌘K). Phones and tablets
- * use the sheet in the top bar. TES-779: a handle on the sidebar's edge collapses and expands it.
+ * use the sheet in the top bar. TES-779: a handle on the sidebar's edge collapses and expands it; the button beside
+ * Settings does the same, visibly (as a Content pane's collapse button).
  */
 function Sidebar() {
   const collapsed = sidebarCollapsedStore.use()
@@ -319,9 +335,10 @@ function Sidebar() {
   return (
     <aside className={cn('relative hidden shrink-0 flex-col border-r bg-muted/20 transition-[width] duration-150 lg:flex', collapsed ? 'w-12' : 'w-56')} data-collapsed={collapsed || undefined} data-app-sidebar="">
       <SidebarBrand collapsed={collapsed} />
-      <ProjectNav collapsed={collapsed} />
+      <ProjectNav collapsed={collapsed} onToggle={toggleSidebar} />
       <Tooltip><TooltipTrigger asChild>
-        <button type="button" onClick={toggleSidebar} aria-label={label} aria-expanded={!collapsed} data-testid="sidebar-edge"
+        {/* For the pointer only: the button beside Settings is the one for the keyboard and screen readers. */}
+        <button type="button" onClick={toggleSidebar} aria-hidden tabIndex={-1} data-testid="sidebar-edge"
           className="group/edge absolute inset-y-0 -right-1.5 z-10 flex w-3 cursor-pointer items-center justify-center outline-none">
           <span className="h-10 w-1 rounded-full bg-transparent transition-colors group-hover/edge:bg-[var(--line-2,var(--border))] group-focus-visible/edge:bg-ring" />
         </button>
