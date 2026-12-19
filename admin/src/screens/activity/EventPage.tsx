@@ -18,7 +18,6 @@ import { fmtClock, fmtDateTime, fmtFull, displayTz, setDisplayTz } from '@/lib/a
 import { useOptionalProject } from '@/lib/project'
 import { changedFields, changeText, eventChanges, eventSentence, fieldLabel, searchWithout, sentenceText } from '@/lib/detail-pages'
 import { saveBlob } from '@/lib/download'
-import { ago } from '@/lib/time'
 import { ApiError } from '@/lib/api'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -27,10 +26,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CopyButton, ErrorState, SectionCard } from '@/components/app/common'
 import { JsonTree } from '@/components/app/JsonTree'
-import { BackLink, DetailHeader, DetailMissing, DetailSkeleton } from '@/components/app/detail-page'
+import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, TechnicalIds, FactCard, FactCardRow } from '@/components/app/detail-page'
 import { cn } from '@/lib/utils'
 import { ActorAvatar, actorName, behalfName, channelName, DocumentList, OutcomeBadge, targetPath } from './parts'
 import { useActivityFilters, useActivitySource } from './source'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { clientDevice } from '@/components/client-details/ClientSummary' // TES-700
 
 /** The event's address on this Activity page, keeping the list's search (filters, page). */
@@ -105,7 +105,7 @@ function EventBody({ e, back }: { e: ActivityEvent; back: ReactNode }) {
           {e.count > 1 && <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">{e.count} saves</Badge>}
           {e.archived && <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-normal">Archived</Badge>}
         </>}
-        subtitle={<span data-testid="event-when"><time dateTime={e.ts}>{ago(e.ts)}</time> · <span className="tabular-nums">{fmtFull(e.ts)}</span> <span className="whitespace-nowrap">({displayTz()})</span></span>}
+        subtitle={<span data-testid="event-when"><TimeAgo date={e.ts} /> · <span className="tabular-nums">{fmtFull(e.ts)}</span> <span className="whitespace-nowrap">({displayTz()})</span></span>}
         actions={<>
           <CopyButton text={share} label="Copy link" size="sm" />
           <CopyButton text={json} label="Copy JSON" size="sm" />
@@ -125,7 +125,7 @@ function EventBody({ e, back }: { e: ActivityEvent; back: ReactNode }) {
         <HowCard e={e} />
         <OriginCard e={e} />
       </div>
-      <TechnicalIds e={e} />
+      <EventIds e={e} />
       {!e.archived && <Related e={e} />}
       <JsonPanel json={json} value={e.raw ?? e} onSave={save} />
     </div>
@@ -303,23 +303,6 @@ const Value = ({ v, cls }: { v: unknown; cls: string }) => {
 }
 
 // ------------------------------------------------------------------------------------------------ facts
-/** A card of facts: a heading, then one row per fact (label left, value right; stacked on phones). */
-function FactCard({ title, children, testId }: { title: string; children: ReactNode; testId?: string }) {
-  return (
-    <section className="min-w-0 rounded-xl border bg-card" aria-labelledby={`${testId}-h`} data-testid={testId}>
-      <h2 id={`${testId}-h`} className="border-b px-4 py-3 text-sm font-semibold sm:px-5">{title}</h2>
-      <dl className="divide-y">{children}</dl>
-    </section>
-  )
-}
-function Fact({ label, children, testId, hint }: { label: string; children: ReactNode; testId?: string; hint?: ReactNode }) {
-  return (
-    <div className="grid min-w-0 gap-x-4 gap-y-0.5 px-4 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:px-5" data-testid={testId}>
-      <dt className="text-xs text-muted-foreground sm:pt-0.5">{label}</dt>
-      <dd className="min-w-0 text-sm [overflow-wrap:anywhere]">{children}{hint && <span className="block text-xs text-muted-foreground">{hint}</span>}</dd>
-    </div>
-  )
-}
 
 const ACTOR_KIND: Record<string, string> = { user: 'Person', token: 'API token', agent: 'Agent', system: 'The server itself', anonymous: 'Not signed in' }
 const CREDENTIAL: Record<string, string> = {
@@ -339,37 +322,37 @@ function WhoCard({ e }: { e: ActivityEvent }) {
   const agentish = e.actor.kind === 'agent' || e.actor.kind === 'token'
   return (
     <FactCard title="Who" testId="event-who">
-      <Fact label={e.actor.kind === 'user' ? 'Person' : e.via === 'automation' ? 'Automation' : e.actor.kind === 'agent' ? 'Agent' : 'Actor'}>
+      <FactCardRow label={e.actor.kind === 'user' ? 'Person' : e.via === 'automation' ? 'Automation' : e.actor.kind === 'agent' ? 'Agent' : 'Actor'}>
         <span className="flex min-w-0 items-center gap-2">
           <ActorAvatar e={e} size="sm" />
           <span className="min-w-0"><span className="block font-medium">{actorName(e)}</span>
             <span className="block text-xs text-muted-foreground">{ACTOR_KIND[e.actor.kind] ?? e.actor.kind}{e.actor.email && ` · ${e.actor.email}`}</span></span>
         </span>
-      </Fact>
+      </FactCardRow>
       {person && (
-        <Fact label="Acting for" testId="fact-behalf" hint={person.removed ? 'This account no longer exists; the name is the one the event recorded.' : 'The person whose connection the agent used: it acts with their access, narrowed by the connection.'}>
+        <FactCardRow label="Acting for" testId="fact-behalf" hint={person.removed ? 'This account no longer exists; the name is the one the event recorded.' : 'The person whose connection the agent used: it acts with their access, narrowed by the connection.'}>
           {personHref ? <Link to={personHref} className="font-medium underline-offset-4 hover:underline">{person.name ?? 'A former member'}</Link> : <span className="font-medium">{person.name ?? 'A former member'}</span>}
           {person.email && <span className="text-muted-foreground"> · {person.email}</span>}
           {person.removed && <Badge variant="secondary" className="ml-1.5 h-5 px-1.5 text-[11px] font-normal">removed</Badge>}
-        </Fact>
+        </FactCardRow>
       )}
       {agentish && !person && e.via !== 'automation' && (
-        <Fact label="Acting for" testId="fact-behalf">
+        <FactCardRow label="Acting for" testId="fact-behalf">
           <span className="text-muted-foreground">No person: {tokenKind ?? "a token"}</span>
-        </Fact>
+        </FactCardRow>
       )}
       {agentish && e.via !== 'automation' && (cred || e.actor.label) && (
-        <Fact label="Credential" testId="fact-credential" hint={cred?.exists === false ? 'Revoked or deleted since.' : undefined}>
+        <FactCardRow label="Credential" testId="fact-credential" hint={cred?.exists === false ? 'Revoked or deleted since.' : undefined}>
           {e.actor.label ?? '–'}{cred && <span className="text-muted-foreground"> · {CREDENTIAL[cred.type] ?? cred.type}</span>}
-        </Fact>
+        </FactCardRow>
       )}
       {e.actor.createdBy && (
-        <Fact label="Token created by" testId="fact-token-of">
+        <FactCardRow label="Token created by" testId="fact-token-of">
           <span data-testid="event-token-owner">{e.actor.createdBy.name || e.actor.createdBy.email || e.actor.createdBy.id}{e.actor.createdBy.email && e.actor.createdBy.name ? <span className="text-muted-foreground"> · {e.actor.createdBy.email}</span> : null}</span>
-        </Fact>
+        </FactCardRow>
       )}
-      {e.actor.as && <Fact label="Seeing as" hint="An administrator used the Studio as this person.">{e.actor.as.label ?? e.actor.as.id}</Fact>}
-      {automation?.run && <Fact label="Automation run"><span className="font-mono text-xs">{automation.run}</span></Fact>}
+      {e.actor.as && <FactCardRow label="Seeing as" hint="An administrator used the Studio as this person.">{e.actor.as.label ?? e.actor.as.id}</FactCardRow>}
+      {automation?.run && <FactCardRow label="Automation run"><span className="font-mono text-xs">{automation.run}</span></FactCardRow>}
     </FactCard>
   )
 }
@@ -382,15 +365,15 @@ function WhereCard({ e, doc, isDoc }: { e: ActivityEvent; doc: string | null; is
   const targetKind = [e.target?.type, e.docType && e.docType !== e.target?.type ? e.docType : null].filter(Boolean).join(' · ')
   return (
     <FactCard title="Where" testId="event-where">
-      <Fact label="Project">{project ?? <span className="text-muted-foreground">{e.organizationId ? 'The organization' : 'The server'}</span>}</Fact>
-      {e.organizationName && src.scope === 'instance' && <Fact label="Organization">{e.organizationName}</Fact>}
-      {e.dataset && <Fact label="Dataset"><span className="font-mono text-xs">{e.dataset}</span></Fact>}
+      <FactCardRow label="Project">{project ?? <span className="text-muted-foreground">{e.organizationId ? 'The organization' : 'The server'}</span>}</FactCardRow>
+      {e.organizationName && src.scope === 'instance' && <FactCardRow label="Organization">{e.organizationName}</FactCardRow>}
+      {e.dataset && <FactCardRow label="Dataset"><span className="font-mono text-xs">{e.dataset}</span></FactCardRow>}
       {(e.target?.id || e.target?.label) && e.target?.type !== 'tool' && (
-        <Fact label="Target" testId="fact-target" hint={targetKind || undefined}>
+        <FactCardRow label="Target" testId="fact-target" hint={targetKind || undefined}>
           {doc ? <Link to={doc} className="font-medium underline-offset-4 hover:underline" data-testid="event-target-link">{e.target!.label ?? e.target!.id}</Link> : <span className="font-medium">{e.target!.label ?? e.target!.id}</span>}
-        </Fact>
+        </FactCardRow>
       )}
-      {e.revision && <Fact label="Revision">{isDoc && doc ? <Link to={`${doc}?history=${encodeURIComponent(e.revision)}`} className="font-mono text-xs underline-offset-4 hover:underline">{e.revision}</Link> : <span className="font-mono text-xs">{e.revision}</span>}</Fact>}
+      {e.revision && <FactCardRow label="Revision">{isDoc && doc ? <Link to={`${doc}?history=${encodeURIComponent(e.revision)}`} className="font-mono text-xs underline-offset-4 hover:underline">{e.revision}</Link> : <span className="font-mono text-xs">{e.revision}</span>}</FactCardRow>}
     </FactCard>
   )
 }
@@ -400,10 +383,10 @@ function HowCard({ e }: { e: ActivityEvent }) {
   const via = String(e.via)
   return (
     <FactCard title="How" testId="event-how">
-      <Fact label="Channel" testId="fact-channel" hint={VIA_HINT[via]}>{channelName(e)}</Fact>
-      {e.client && <Fact label="Client" testId="fact-client">{e.client}</Fact>}
-      <Fact label="Event type" testId="fact-action"><code className="font-mono text-xs">{e.action}</code></Fact>
-      <Fact label="Area">{CATEGORY_LABEL[e.category] ?? e.category}</Fact>
+      <FactCardRow label="Channel" testId="fact-channel" hint={VIA_HINT[via]}>{channelName(e)}</FactCardRow>
+      {e.client && <FactCardRow label="Client" testId="fact-client">{e.client}</FactCardRow>}
+      <FactCardRow label="Event type" testId="fact-action"><code className="font-mono text-xs">{e.action}</code></FactCardRow>
+      <FactCardRow label="Area">{CATEGORY_LABEL[e.category] ?? e.category}</FactCardRow>
     </FactCard>
   )
 }
@@ -421,33 +404,21 @@ function OriginCard({ e }: { e: ActivityEvent }) {
   if (!e.ip && !country && !device && !e.userAgent) return null // the server's own jobs come from nowhere
   return (
     <FactCard title="Origin" testId="event-origin">
-      <Fact label="IP address" hint={e.ip ? 'As stored: the project\'s privacy setting decides whether it is shortened or hashed.' : undefined}>{e.ip ? <span className="font-mono text-xs">{e.ip}</span> : <span className="text-muted-foreground">Not recorded</span>}</Fact>
-      {country && <Fact label="Country" testId="fact-country">{country}</Fact>}
-      {device && <Fact label="Device" testId="fact-device">{device}</Fact>}
-      {!studio && e.userAgent && <Fact label="Software"><span className="font-mono text-xs" title={e.userAgent}>{e.userAgent.length > 120 ? `${e.userAgent.slice(0, 120)}…` : e.userAgent}</span></Fact>}
+      <FactCardRow label="IP address" hint={e.ip ? 'As stored: the project\'s privacy setting decides whether it is shortened or hashed.' : undefined}>{e.ip ? <span className="font-mono text-xs">{e.ip}</span> : <span className="text-muted-foreground">Not recorded</span>}</FactCardRow>
+      {country && <FactCardRow label="Country" testId="fact-country">{country}</FactCardRow>}
+      {device && <FactCardRow label="Device" testId="fact-device">{device}</FactCardRow>}
+      {!studio && e.userAgent && <FactCardRow label="Software"><span className="font-mono text-xs" title={e.userAgent}>{e.userAgent.length > 120 ? `${e.userAgent.slice(0, 120)}…` : e.userAgent}</span></FactCardRow>}
     </FactCard>
   )
 }
 
 /** Every id of the event in full, each with Copy. */
-function TechnicalIds({ e }: { e: ActivityEvent }) {
+function EventIds({ e }: { e: ActivityEvent }) {
   const ids: [string, string | null | undefined, string][] = [
     ['Event', e.id, 'event-id'], ['Actor', e.actor.id, 'event-actor-id'], ['Person', e.actor.onBehalfOf?.id, 'event-person-id'], ['Request', e.requestId, 'event-request-id'],
     ['Target', e.target?.id, 'event-target-id'], ['Revision', e.revision, 'event-revision'], ['Project', e.projectId, 'event-project-id'],
   ]
-  return (
-    <SectionCard title="Technical ids" bodyClassName="p-0 sm:p-0">
-      <dl className="divide-y" data-testid="event-ids">
-        {ids.filter(([, v]) => !!v).map(([label, v, testId]) => (
-          <div key={label} className="flex min-w-0 items-center gap-3 px-4 py-2 sm:px-5" data-testid={testId}>
-            <dt className="w-20 shrink-0 text-xs text-muted-foreground">{label} id</dt>
-            <dd className="min-w-0 flex-1 font-mono text-xs break-all">{v}</dd>
-            <CopyButton text={v!} label={`Copy ${label.toLowerCase()} id`} size="icon-sm" variant="ghost" className="size-7 shrink-0 text-muted-foreground" />
-          </div>
-        ))}
-      </dl>
-    </SectionCard>
-  )
+  return <TechnicalIds ids={ids} testId="event-ids" />
 }
 
 // ------------------------------------------------------------------------------------------------ related

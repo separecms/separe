@@ -19,6 +19,7 @@ import {
   type BuilderContext, type BuilderField, type BuilderState, type Filter, type Op, type Shown,
 } from './builder'
 import { isoToLocal, localToIso } from '@/fields/primitives'
+import { LocaleLabel } from '@/components/i18n/LocalePicker'
 
 const ANY = '*' // Select values cannot be empty
 
@@ -61,7 +62,7 @@ export function QueryBuilder({ state, onChange, ctx }: { state: BuilderState; on
             <Label htmlFor="qb-lang" className="text-xs text-muted-foreground">Language</Label>
             <Select value={state.lang || ctx.defaultLocale} onValueChange={(lang) => set({ lang })}>
               <SelectTrigger id="qb-lang" size="sm" className="w-full min-w-0"><SelectValue>{ctx.locales.find((l) => l.id === (state.lang || ctx.defaultLocale))?.title || state.lang || ctx.defaultLocale}</SelectValue></SelectTrigger>
-              <SelectContent>{ctx.locales.map((l) => <SelectItem key={l.id} value={l.id}>{l.title || l.id} <span className="font-mono text-xs text-muted-foreground">{l.id}</span></SelectItem>)}</SelectContent>
+              <SelectContent>{ctx.locales.map((l) => <SelectItem key={l.id} value={l.id}><LocaleLabel locale={l} /></SelectItem>)}</SelectContent>
             </Select>
           </div>
         )}

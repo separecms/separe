@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { ErrorState, SectionCard } from '@/components/app/common'
+import { LocaleLabel } from '@/components/i18n/LocalePicker'
 
 
 function useTrApi() {
@@ -30,7 +31,7 @@ function LocalePicker({ value, onChange, exclude, single }: { value: string[]; o
   if (single) return (
     <Select value={value[0] ?? ''} onValueChange={(v) => onChange([v])}>
       <SelectTrigger className="w-full" aria-label="Target language"><SelectValue placeholder="Choose a language" /></SelectTrigger>
-      <SelectContent>{locales.map((l) => <SelectItem key={l.id} value={l.id}>{l.title} <span className="font-mono text-xs text-muted-foreground uppercase">{l.id}</span></SelectItem>)}</SelectContent>
+      <SelectContent>{locales.map((l) => <SelectItem key={l.id} value={l.id}><LocaleLabel locale={l} /></SelectItem>)}</SelectContent>
     </Select>
   )
   return (
@@ -40,7 +41,7 @@ function LocalePicker({ value, onChange, exclude, single }: { value: string[]; o
         return (
           <label key={l.id} className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm transition-colors', on ? 'border-primary/50 bg-primary/5' : 'hover:bg-accent')}>
             <Checkbox checked={on} onCheckedChange={(c) => onChange(c ? [...value, l.id] : value.filter((x) => x !== l.id))} />
-            {l.title} <span className="font-mono text-xs text-muted-foreground uppercase">{l.id}</span>
+            <LocaleLabel locale={l} />
           </label>
         )
       })}

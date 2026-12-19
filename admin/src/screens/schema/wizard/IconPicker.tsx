@@ -1,12 +1,11 @@
 // Schema builder: a searchable icon picker (the Content Structure's curated lucide icons, kebab-case names).
 import { useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { STRUCTURE_ICON_NAMES, structureIcon } from '@/components/structure/icons'
 import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/app/common'
+import { SearchField } from '@/components/app/SearchField'
 
 export function IconPicker({ value, onChange, id }: { value?: string; onChange: (icon: string) => void; id?: string }) {
   const [open, setOpen] = useState(false)
@@ -21,9 +20,8 @@ export function IconPicker({ value, onChange, id }: { value?: string; onChange: 
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[min(22rem,calc(100vw-2rem))] p-0" align="start">
-        <div className="relative border-b p-2">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search icons" aria-label="Search icons" className="h-8 pl-8" />
+        <div className="border-b p-2">
+          <SearchField autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search icons" aria-label="Search icons" inputClassName="h-8" />
         </div>
         <div role="group" aria-label="Icons" className="grid max-h-64 grid-cols-8 gap-1 overflow-y-auto p-2" data-testid="icon-grid">
           {names.map((n) => {

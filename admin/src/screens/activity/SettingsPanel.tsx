@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ErrorState } from '@/components/app/common'
+import { ErrorState, SectionCard } from '@/components/app/common'
 import { KeptFor } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -84,10 +84,8 @@ export function ActivitySettingsPanel({ api, scopeKey, canEdit, scopeName, backu
     <form className={cn('max-w-3xl space-y-4', className)} onSubmit={(e) => { e.preventDefault(); save() }} data-testid="activity-settings">
       {!editable && <p className="flex items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground"><Lock className="size-4" />Only admins of this {scopeName} can change these settings.</p>}
       <fieldset disabled={!editable || busy} className="space-y-4">
-        <section className="rounded-xl border bg-card p-4" data-testid="activity-categories">
-          <h2 className="flex items-center gap-2 text-sm font-semibold"><ListChecks className="size-4 text-muted-foreground" />What is recorded</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">The areas this {scopeName}'s log records. Security and access are always recorded{instanceLimits.requiredCategories.length > 2 ? ', and so is what this server requires' : ''}. Turning an area off does not delete its earlier events.</p>
-          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+        <SectionCard title={<span className="flex items-center gap-2"><ListChecks className="size-4 text-muted-foreground" />What is recorded</span>} description={<>The areas this {scopeName}'s log records. Security and access are always recorded{instanceLimits.requiredCategories.length > 2 ? ', and so is what this server requires' : ''}. Turning an area off does not delete its earlier events.</>} data-testid="activity-categories">
+          <ul className="grid gap-2 sm:grid-cols-2">
             {ALL_CATEGORIES.map((c) => {
               const locked = required.has(c)
               const on = locked || s.categories.includes(c)
@@ -116,12 +114,10 @@ export function ActivitySettingsPanel({ api, scopeKey, canEdit, scopeName, backu
               <Switch id="act-agent-reads" checked={!!s.agentReads && instanceLimits.agentReads} disabled={!instanceLimits.agentReads || !s.categories.includes('agents')} onCheckedChange={(v) => setS({ ...s, agentReads: v })} aria-describedby="act-agent-reads-hint" data-testid="activity-agent-reads" />
             </div>
           )}
-        </section>
-        <section className="rounded-xl border bg-card p-4">
-          <h2 className="flex items-center gap-2 text-sm font-semibold"><Timer className="size-4 text-muted-foreground" />Retention</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">How long events stay in the database, searchable and filterable here and over MCP. Default {defaults.retentionDays} days.</p>
-          {retentionPath ? <KeptFor className="mt-4" label="Events are kept for" kept={`${s.retentionDays} days`} to={retentionPath} /> : (
-          <div className="mt-4 flex flex-wrap items-end gap-3">
+        </SectionCard>
+        <SectionCard title={<span className="flex items-center gap-2"><Timer className="size-4 text-muted-foreground" />Retention</span>} description={<>How long events stay in the database, searchable and filterable here and over MCP. Default {defaults.retentionDays} days.</>}>
+          {retentionPath ? <KeptFor label="Events are kept for" kept={`${s.retentionDays} days`} to={retentionPath} /> : (
+          <div className="flex flex-wrap items-end gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor="act-retention">Keep events for</Label>
               <div className="flex items-center gap-2">
@@ -136,10 +132,9 @@ export function ActivitySettingsPanel({ api, scopeKey, canEdit, scopeName, backu
           </div>
           )}
           <p id="act-retention-hint" className="mt-2 text-xs text-muted-foreground">From {minD} to {maxD} days{maxD < 3650 ? ' (the most this server allows)' : ''}. A daily job {s.archiveEnabled ? 'moves older events into the archive' : 'deletes older events'} and frees their space in the database.</p>
-        </section>
-        <section className="rounded-xl border bg-card p-4">
-          <h2 className="flex items-center gap-2 text-sm font-semibold"><Archive className="size-4 text-muted-foreground" />Archive</h2>
-          <div className="mt-3 flex items-start justify-between gap-4 rounded-lg border p-3">
+        </SectionCard>
+        <SectionCard title={<span className="flex items-center gap-2"><Archive className="size-4 text-muted-foreground" />Archive</span>}>
+          <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
             <div className="grid gap-0.5">
               <Label htmlFor="act-archive">Keep an archive</Label>
               <p id="act-archive-hint" className="text-xs text-muted-foreground">
@@ -172,7 +167,7 @@ export function ActivitySettingsPanel({ api, scopeKey, canEdit, scopeName, backu
                 </p>
             </div>
           </div>}
-        </section>
+        </SectionCard>
         {/* TES-823: one home for IP addresses, the client details policy of this level. */}
         <IpPolicyNote mode={q.data.ip} to={clientDetailsPath ?? '/instance/client-details'} what={`This ${scopeName}'s activity entries`} />
         <section className="rounded-xl border bg-card p-4 text-xs text-muted-foreground">

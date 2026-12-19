@@ -6,7 +6,7 @@
 // each step opening in place to its input, output, timing and error) and a side column with the trigger (the document
 // once, what changed, the input, the rest of its data with JSON a click away) and the technical details.
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
-import { ArrowLeft, ArrowRight, FlaskConical, Loader2, SearchX } from 'lucide-react'
+import { ArrowRight, FlaskConical, Loader2, SearchX } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { useProject } from '@/lib/project'
 import { fullDate, shortDate } from '@/lib/time'
@@ -15,9 +15,8 @@ import { TONE_TEXT } from '@/lib/tone'
 import { autoKeys, durationLabel, isActive, runDuration, runTriggerWords, useAutomation, useRun, useStepTypes, useTriggerTypes, type Run } from '@/lib/automations'
 import { useQueryClient } from '@tanstack/react-query'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ActionError, CopyButton, EmptyState, ErrorState, Page, SectionCard } from '@/components/app/common'
+import { ActionError, CopyButton, Page, SectionCard } from '@/components/app/common'
 import { DocumentValue, ShownValue, ValueBox } from '@/components/automations/ValueView'
 import { changedFields, describeValue, labelOf } from '@/components/automations/value-rows'
 import { ConditionWhy, RunActions, RunStatusBadge, StepTimeline, WaitingNotice, retryFromStep, runHref, runWhy } from '@/components/automations/RunViews'
@@ -25,6 +24,7 @@ import { triggerIcon } from '@/components/automations/meta'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ContinueInChatButton } from '@/components/assistant/ContinueInChat' // TES-770
 import { AutomationAiRuns } from '@/components/ai/runs/AutomationAiRuns' // TES-772: its AI runs as the run timeline
+import { BackLink, DetailMissing } from '@/components/app/detail-page'
 
 /** Where the back link goes: the project's run history when the run was opened from it (?view=runs), else the automation's Runs tab. */
 function useBack(automationId: string, title?: string) {
@@ -34,13 +34,9 @@ function useBack(automationId: string, title?: string) {
   return all ? { to: `${p.to('automations')}${search}`, label: 'All runs' } : { to: `${p.to('automations', automationId, 'runs')}${search}`, label: title ? `${title} · Runs` : 'Runs' }
 }
 
-function BackLink({ automationId, title }: { automationId: string; title?: string }) {
+function BackToRuns({ automationId, title }: { automationId: string; title?: string }) {
   const back = useBack(automationId, title)
-  return (
-    <Link to={back.to} className="inline-flex max-w-full items-center gap-1 rounded-sm text-sm text-muted-foreground outline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" data-testid="run-back">
-      <ArrowLeft className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{back.label}</span>
-    </Link>
-  )
+  return <BackLink to={back.to} testId="run-back">{back.label}</BackLink>
 }
 
 export function RunPage({ automationId, runId }: { automationId: string; runId: string }) {
@@ -52,13 +48,11 @@ export function RunPage({ automationId, runId }: { automationId: string; runId: 
   if (q.error) {
     const missing = q.error instanceof ApiError && q.error.status === 404
     return (
-      <Page className="max-w-[96rem]" data-testid="run-page" data-state={missing ? 'not-found' : 'error'}>
-        <BackLink automationId={automationId} title={title} />
-        {missing ? (
-          <EmptyState variant="card" icon={SearchX} title="Run not found" action={<Button variant="outline" asChild><Link to={p.to('automations', automationId, 'runs')}>Back to the runs</Link></Button>}>
-            No run has this ID. Runs are deleted after the automation's retention period, or with the automation.
-          </EmptyState>
-        ) : <><h1 className="text-xl font-semibold tracking-tight">Run</h1><ErrorState error={q.error} onRetry={() => q.refetch()} /></>}
+      <Page className="max-w-[96rem]">
+        <DetailMissing back={<BackToRuns automationId={automationId} title={title} />} testId="run-page" missing={missing} icon={SearchX} title="Run not found"
+          backTo={p.to('automations', automationId, 'runs')} backLabel="Back to the runs" heading="Run" error={q.error} onRetry={() => q.refetch()}>
+          No run has this ID. Runs are deleted after the automation's retention period, or with the automation.
+        </DetailMissing>
       </Page>
     )
   }
@@ -162,7 +156,7 @@ function RunBody({ run, title }: { run: Run; title?: string }) {
   return (
     <Page className="max-w-[96rem]" data-testid="run-page" data-state="ready" data-run={run.id} data-status={run.status}>
       <header className="space-y-3">
-        <BackLink automationId={run.automationId} title={title} />
+        <BackToRuns automationId={run.automationId} title={title} />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1 space-y-1.5">
             <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xl font-semibold tracking-tight">

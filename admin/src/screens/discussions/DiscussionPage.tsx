@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CheckCircle2, CircleOff, History, Lock, MessagesSquare, Pencil, Pin, Trash2 } from 'lucide-react'
+import { CheckCircle2, CircleOff, History, Lock, MessagesSquare, Pencil, Pin, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ago } from '@/lib/time'
@@ -14,7 +14,6 @@ import { toastError } from '@/lib/toast'
 import { undoable } from '@/lib/undo'
 import { discussionKeys, discussionsApi, invalidateDiscussions, useDiscussion, useDiscussionCategories, type DiscussionView, type PostView } from '@/lib/discussions'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -32,6 +31,8 @@ import { CategoryBadge, DiscussionApi, StateIcons } from './parts'
 import { FollowersSection } from '@/components/app/FollowersSection' // TES-824
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
+import { BackLink } from '@/components/app/detail-page'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 const NONE = '__none'
 
@@ -45,7 +46,7 @@ export function DiscussionPage() {
     const missing = q.error instanceof ApiError && q.error.status === 404
     return (
       <Page className="max-w-4xl">
-        <BackLink to={back} />
+        <BackToDiscussions to={back} />
         {missing
           ? <EmptyState variant="card" icon={MessagesSquare} title="This discussion is not here" data-testid="discussion-missing" action={<Button asChild variant="outline"><Link to={back}>All discussions</Link></Button>}>It was moved to the Trash or deleted.</EmptyState>
           : <ErrorState error={q.error} onRetry={() => q.refetch()} />}
@@ -55,7 +56,7 @@ export function DiscussionPage() {
   if (!q.data) {
     return (
       <Page className="max-w-6xl" aria-busy="true" aria-label="Loading the discussion">
-        <BackLink to={back} />
+        <BackToDiscussions to={back} />
         <Skeleton className="h-8 w-2/3" />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]"><div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-lg" />)}</div><Skeleton className="h-48 rounded-lg" /></div>
       </Page>
@@ -64,9 +65,7 @@ export function DiscussionPage() {
   return <DiscussionApi pid={p.pid} ds={p.ds}><Thread d={q.data} /></DiscussionApi>
 }
 
-const BackLink = ({ to }: { to: string }) => (
-  <Button variant="ghost" size="sm" asChild className="-ml-2 text-muted-foreground"><Link to={to}><ArrowLeft />Discussions</Link></Button>
-)
+const BackToDiscussions = ({ to }: { to: string }) => <BackLink to={to} testId="discussion-back">Discussions</BackLink>
 
 function Thread({ d }: { d: DiscussionView }) {
   const p = useProject()
@@ -103,7 +102,7 @@ function Thread({ d }: { d: DiscussionView }) {
   }
   return (
     <Page className="max-w-6xl" data-testid="discussion-page" data-discussion={d.id}>
-      <BackLink to={p.to('discussions')} />
+      <BackToDiscussions to={p.to('discussions')} />
       <Title d={d} onChanged={refresh} />
       {d.answered && (
         <button type="button" onClick={() => flash(listRef.current, d.answered!.postId)} data-testid="discussion-answered-link"
@@ -123,7 +122,7 @@ function Thread({ d }: { d: DiscussionView }) {
                   <CommentItem comment={r} onChanged={refresh}
                     label={<>
                       <a href={`#post-${r.id}`} className="text-xs font-medium text-muted-foreground tabular-nums hover:underline" data-testid="discussion-reply-number" onClick={(e) => { e.preventDefault(); flash(listRef.current, r.id) }}>#{r.number}</a>
-                      {r.answer && <Badge variant="outline" className="h-5 gap-1 border-emerald-500/40 bg-emerald-500/10 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300" data-testid="discussion-answer-badge"><CheckCircle2 className="size-3" />Answer</Badge>}
+                      {r.answer && <ToneBadge tone="ok" className="h-5 gap-1 px-1.5 text-[10px]" data-testid="discussion-answer-badge"><CheckCircle2 className="size-3" />Answer</ToneBadge>}
                     </>}
                     actions={d.can.answer && !r.trashed ? (r.answer
                       ? <DropdownMenuItem onSelect={() => void setAnswer(null)} data-testid="discussion-unmark-answer"><CircleOff />Unmark answer</DropdownMenuItem>

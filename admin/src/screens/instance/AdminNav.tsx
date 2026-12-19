@@ -5,14 +5,14 @@
 // components/app/SidebarLayout.tsx (Organization settings uses the same); this file maps the registry onto them.
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { Search, ShieldCheck } from 'lucide-react'
-import { Input } from '@/components/ui/input'
+import { ShieldCheck } from 'lucide-react'
 import { matchesWords } from '@/lib/nav-rules' // TES-779
 import { useUpdateBadge } from '@/lib/updates' // TES-355
 import { orgHomePath, useCurrentOrg } from '@/lib/organizations'
 import { SERVER_ADMIN_HINT, SERVER_ADMIN_LABEL } from '@/components/app/ServerNav'
 import { CollapsibleSidebar, SidebarCrumb, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
 import { adminDestinations, adminHref, adminItemOwns, adminOrgItemOpen, useAdminLocation, useAdminNav } from './nav'
+import { SearchField } from '@/components/app/SearchField'
 
 const COLLAPSED_KEY = 'adminNav.collapsed'
 
@@ -84,9 +84,8 @@ function AdminNavSearch() {
   const hits = q.trim() ? adminDestinations(items).filter((d) => matchesWords(`${d.label} ${d.hint ?? ''} ${d.trail.replace(/^Server admin( › )?/, '')} ${d.keywords.replace(/^admin instance (server )?/, '')}`, q)) : []
   return (
     <>
-      <div className="relative mx-2.5 mt-2 mb-1" role="search">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a page" aria-label="Find a Server admin page" className="h-8 pl-8 text-sm" data-testid="admin-nav-search"
+      <div role="search" className="mx-2.5 mt-2 mb-1">
+        <SearchField type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a page" aria-label="Find a Server admin page" inputClassName="h-8 text-sm" data-testid="admin-nav-search"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && hits[0]) { navigate(hits[0].to); setQ('') }
             if (e.key === 'Escape' && q) { e.preventDefault(); setQ('') }

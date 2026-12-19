@@ -7,7 +7,7 @@
 import { Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, BookOpen, CornerDownRight, ExternalLink, Info, MonitorSmartphone, PowerOff, Puzzle, Server, Users, X, type LucideIcon } from 'lucide-react'
+import { ArrowRight, BookOpen, CornerDownRight, ExternalLink, Info, MonitorSmartphone, PowerOff, Puzzle, Server, Users, X, type LucideIcon } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { guideLink, saveSettingsPage, settingsPageKey, useSettingsPage, type SettingsPageSummary, type SettingsPageView, type SettingsPlugin, type SettingsScope } from '@/lib/plugin-settings'
 import { useStoredState } from '@/lib/hooks'
@@ -23,6 +23,7 @@ import { PluginBoundary } from './PluginBoundary'
 import { pluginIcon, usePluginTools } from './PluginsProvider'
 import { toolPath } from './Slots'
 import { usePluginsContext } from './context'
+import { BackLink } from '@/components/app/detail-page'
 
 export interface SettingsScreenProps {
   scope: SettingsScope
@@ -110,7 +111,7 @@ function Header({ scope, plugin, current, aboutHref, listHref, actions }: Settin
   const single = plugin.pages.length === 1
   return (
     <header className="space-y-4 border-b pb-6">
-      <Link to={listHref} className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50" data-testid="settings-back"><ArrowLeft className="size-3.5" aria-hidden />Modules & plugins</Link>
+      <BackLink to={listHref} testId="settings-back">Modules & plugins</BackLink>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex min-w-0 items-start gap-3">
         <PluginIconBox icon={plugin.icon} iconUrl={plugin.iconUrl} />

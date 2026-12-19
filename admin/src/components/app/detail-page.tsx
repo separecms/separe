@@ -4,22 +4,14 @@
 // as cards, and the loading, not-found and error states. Pure helpers: lib/detail-pages.ts.
 import type { ReactNode } from 'react'
 import { Link, type To } from 'react-router'
-import { ArrowLeft, type LucideIcon } from 'lucide-react'
+import { type LucideIcon } from 'lucide-react'
 import { ago } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CopyButton, EmptyState, ErrorState } from '@/components/app/common'
+import { CopyButton, EmptyState, ErrorState, SectionCard } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 
-/** The back link to the list ("Activity", "Email log"), keeping the list's search in `to`. */
-export function BackLink({ to, children, testId = 'detail-back' }: { to: To; children: ReactNode; testId?: string }) {
-  return (
-    <Link to={to} data-testid={testId}
-      className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground outline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-      <ArrowLeft className="size-3.5" aria-hidden />{children}
-    </Link>
-  )
-}
+export { BackLink } from './layout'
 
 /** Back link, then the leading avatar or icon, the <h1> with its badges, a line under it, and the actions (wrapping under it on phones). */
 export function DetailHeader({ back, leading, icon: Icon, title, badges, subtitle, actions }: {
@@ -133,6 +125,47 @@ export function IdRow({ label, value, testId }: { label: string; value: string; 
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="min-w-0 truncate font-mono text-xs" title={value}>{value}</dd>
       <CopyButton text={value} label={`Copy ${label.toLowerCase()}`} size="icon-sm" variant="ghost" className="size-7 text-muted-foreground" />
+    </div>
+  )
+}
+
+/**
+ * The "Technical ids" card at the foot of a detail page (an activity event, a backup): one row per id with Copy, for
+ * agents, the API and the CLI. Rows without a value are left out; the third item of a row is its test id.
+ */
+export function TechnicalIds({ ids, description, testId }: { ids: [label: string, value: string | null | undefined, testId: string][]; description?: ReactNode; testId?: string }) {
+  return (
+    <SectionCard title="Technical ids" description={description} bodyClassName="p-0 sm:p-0">
+      <dl className="divide-y" data-testid={testId}>
+        {ids.filter(([, v]) => !!v).map(([label, v, rowTestId]) => (
+          <div key={label} className="flex min-w-0 items-center gap-3 px-4 py-2 sm:px-5" data-testid={rowTestId}>
+            <dt className="w-20 shrink-0 text-xs text-muted-foreground">{label} id</dt>
+            <dd className="min-w-0 flex-1 font-mono text-xs break-all">{v}</dd>
+            <CopyButton text={v!} label={`Copy ${label.toLowerCase()} id`} size="icon-sm" variant="ghost" className="size-7 shrink-0 text-muted-foreground" />
+          </div>
+        ))}
+      </dl>
+    </SectionCard>
+  )
+}
+
+/**
+ * A card of facts in a page's main column (a backup, an activity event): a heading, then one row per fact, the label
+ * left and the value right (stacked on phones). FactCardRow's `hint` is a quiet line under the value.
+ */
+export function FactCard({ title, children, testId }: { title: string; children: ReactNode; testId?: string }) {
+  return (
+    <section className="min-w-0 rounded-xl border bg-card" aria-labelledby={testId ? `${testId}-h` : undefined} data-testid={testId}>
+      <h2 id={testId ? `${testId}-h` : undefined} className="border-b px-4 py-3 text-sm font-semibold sm:px-5">{title}</h2>
+      <dl className="divide-y">{children}</dl>
+    </section>
+  )
+}
+export function FactCardRow({ label, children, hint, testId }: { label: string; children: ReactNode; hint?: ReactNode; testId?: string }) {
+  return (
+    <div className="grid min-w-0 gap-x-4 gap-y-0.5 px-4 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:px-5" data-testid={testId}>
+      <dt className="text-xs text-muted-foreground sm:pt-0.5">{label}</dt>
+      <dd className="min-w-0 text-sm [overflow-wrap:anywhere]">{children}{hint && <span className="block text-xs text-muted-foreground">{hint}</span>}</dd>
     </div>
   )
 }

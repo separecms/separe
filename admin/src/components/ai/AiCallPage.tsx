@@ -24,6 +24,7 @@ import { AiStatusBadge } from './parts'
 import { formatBytes } from '@/lib/format'
 import { useProjects } from '@/lib/queries'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 /**
  * Where AI › Calls of a scope lives (Server admin › AI › Calls or a project's Settings › AI › Calls): its list is
@@ -61,7 +62,7 @@ function CallBody({ d, back, scope, paths }: { d: AiCallDetail; back: ReactNode;
       <DetailHeader back={back}
         icon={Bot}
         title={<>{featureLabel(c.feature)} <span className="font-normal text-muted-foreground">by</span> {callWho(c)}</>}
-        badges={<><AiStatusBadge status={c.status} />{c.fallback && <Badge variant="outline" className="border-amber-500/40 font-normal text-amber-700 dark:text-amber-400">Fallback answered</Badge>}</>}
+        badges={<><AiStatusBadge status={c.status} />{c.fallback && <ToneBadge tone="warn" className="font-normal">Fallback answered</ToneBadge>}</>}
         subtitle={<>{model ? <span className="font-mono text-xs">{model}</span> : 'No model'} · <TimeAgo date={c.ts} title={`${fmtFull(c.ts)} (${displayTz()})`} /></>}
         actions={<>
           {c.conversationId && <Button size="sm" variant="outline" asChild><Link to={`${paths.calls}/${encodeURIComponent(c.conversationId)}`} data-testid="ai-call-conversation"><MessagesSquare />Open the conversation</Link></Button>}

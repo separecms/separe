@@ -8,7 +8,7 @@
 import { fieldTitle } from '@/lib/schema'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Loader2, LocateFixed, MapPin, Plus, Search, Trash2, X } from 'lucide-react'
+import { Loader2, LocateFixed, MapPin, Plus, Trash2, X } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { opt } from '@/lib/fieldtypes'
 import { useOptionalProject } from '@/lib/project'
@@ -24,6 +24,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import type { WidgetProps } from './context'
 import { useDebounced } from '@/lib/hooks'
+import { SearchField } from '@/components/app/SearchField'
 
 const GeopointMap = lazy(() => import('./GeopointMap'))
 
@@ -321,11 +322,11 @@ function AddressSearch({ onPick, bounds }: { onPick: (r: GeocodeResult) => void;
   const showList = open && dq.length >= 3
   return (
     <div ref={box} className="relative">
-      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input role="combobox" aria-expanded={showList} aria-controls={`${uid}-list`} aria-activedescendant={showList && list[active] ? `${uid}-${active}` : undefined} aria-autocomplete="list"
-        aria-label="Search for an address" placeholder="Search for an address or place…" className="pl-8" value={q}
-        onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={onKey} />
-      {res.isFetching && <Loader2 className="absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+      <SearchField role="combobox" aria-expanded={showList} aria-controls={`${uid}-list`} aria-activedescendant={showList && list[active] ? `${uid}-${active}` : undefined} aria-autocomplete="list"
+        aria-label="Search for an address" placeholder="Search for an address or place…" value={q}
+        onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={onKey}>
+        {res.isFetching && <Loader2 className="absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+      </SearchField>
       {showList && (
         <div id={`${uid}-list`} role="listbox" aria-label="Address results" className="absolute inset-x-0 top-full z-[1100] mt-1 max-h-72 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
           {res.isLoading ? <div className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Searching…</div>

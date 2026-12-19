@@ -16,6 +16,7 @@ import { useBuilder } from './context'
 import { addBranch, branchesOf, duplicateStep, hasBranchList, moveStep, moveToSequence, outline, placesOf, removeBranch, toggleDisabled, TRIGGER, type Tree } from './graph'
 import { groupOf, stepIcon, triggerIcon } from './meta'
 import { StepStatusIcon } from './RunViews'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 export function StepsView() {
   const b = useBuilder()
@@ -77,7 +78,7 @@ function IssueBadge({ issues }: { issues: { level: string }[] }) {
   const errors = issues.filter((i) => i.level === 'error').length
   return errors
     ? <Badge variant="outline" className="shrink-0 gap-1 border-destructive/40 text-destructive"><AlertCircle className="size-3" />{errors}<span className="sr-only"> problem{errors === 1 ? '' : 's'}</span></Badge>
-    : <Badge variant="outline" className="shrink-0 gap-1 border-amber-500/40 text-amber-700 dark:text-amber-400"><TriangleAlert className="size-3" />{issues.length}<span className="sr-only"> warning{issues.length === 1 ? '' : 's'}</span></Badge>
+    : <ToneBadge tone="warn" className="shrink-0 gap-1"><TriangleAlert className="size-3" />{issues.length}<span className="sr-only"> warning{issues.length === 1 ? '' : 's'}</span></ToneBadge>
 }
 
 function Seq({ items, depth }: { items: Tree[]; depth: number }) {

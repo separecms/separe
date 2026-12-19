@@ -2,9 +2,8 @@
 // editor while the schema is edited live) and the equivalent builder code. The item selected in the preview is
 // highlighted and scrolled into view; every item node can be shown in the preview.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ChevronUp, Crosshair, Download, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ChevronUp, Crosshair, Download, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CopyButton } from '@/components/app/common'
@@ -13,6 +12,7 @@ import { cn } from '@/lib/utils'
 import type { Structure } from '@/components/structure/api'
 import { ancestorPaths, childPath, isItemPath } from './model'
 import { saveBlob } from '@/lib/download'
+import { SearchField } from '@/components/app/SearchField'
 
 export type JsonView = 'tree' | 'code' | 'builder'
 
@@ -100,17 +100,15 @@ export function JsonPanel({ value, text, builder, view, onView, highlightPath, o
         </ToggleGroup>
         {view === 'tree' && (
           <>
-            <div className="relative order-last w-full sm:order-none sm:w-56">
-              <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input value={query} onChange={(e) => { setQuery(e.target.value); setHit(0) }} onKeyDown={onSearchKey} placeholder="Search the JSON" aria-label="Search the JSON"
-                className="h-7 pr-16 pl-7 text-xs" data-testid="structure-json-search" />
+            <SearchField value={query} onChange={(e) => { setQuery(e.target.value); setHit(0) }} onKeyDown={onSearchKey} placeholder="Search the JSON" aria-label="Search the JSON"
+                inputClassName="h-7 pr-16 text-xs" data-testid="structure-json-search" className="order-last w-full sm:order-none sm:w-56">
               {q && (
                 <span className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center">
                   <span className="px-1 text-[11px] text-muted-foreground tabular-nums" aria-live="polite">{matches.length ? `${Math.min(hit, matches.length - 1) + 1}/${matches.length}` : '0'}</span>
                   <button type="button" aria-label="Clear search" className="rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={() => setQuery('')}><X className="size-3.5" /></button>
                 </span>
               )}
-            </div>
+            </SearchField>
             {q && (
               <span className="flex items-center">
                 <Button variant="ghost" size="icon-sm" aria-label="Previous match" disabled={!matches.length} onClick={() => step(-1)}><ChevronUp /></Button>

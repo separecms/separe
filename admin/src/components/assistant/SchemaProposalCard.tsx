@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { useState } from 'react'
 import { plural } from '@/lib/format'
 import { timeOnly } from '@/lib/time'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 const STATUS: Record<Proposal['status'], string> = { pending: '', applied: 'Applied to the schema', discarded: 'Dismissed', expired: 'Expired' }
 const statusText = (p: Proposal) => (p.status === 'discarded' && p.sentToTasks ? 'Sent to Tasks for approval' : STATUS[p.status])
@@ -52,11 +53,11 @@ function ImpactBadges({ card }: { card: SchemaCard }) {
   return (
     <div className="flex flex-wrap gap-1.5" aria-label="Impact" data-testid="schema-proposal-impact">
       {card.documents !== null && <Badge variant="secondary">{plural(card.documents, 'document')} affected</Badge>}
-      {card.problems.length === 0 ? <Badge variant="outline" className="border-emerald-500/40 text-emerald-700 dark:text-emerald-400"><Check aria-hidden />Check passed</Badge>
+      {card.problems.length === 0 ? <ToneBadge tone="ok"><Check aria-hidden />Check passed</ToneBadge>
         : <Badge variant="outline" className="border-destructive/40 text-destructive"><X aria-hidden />Check failed</Badge>}
       {card.destructive && <Badge variant="outline" className="border-destructive/40 text-destructive" data-testid="schema-proposal-destructive">Destructive</Badge>}
-      {card.breaking && !card.destructive && <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">Breaking</Badge>}
-      {failing > 0 && <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">{failing} would not validate</Badge>}
+      {card.breaking && !card.destructive && <ToneBadge tone="warn">Breaking</ToneBadge>}
+      {failing > 0 && <ToneBadge tone="warn">{failing} would not validate</ToneBadge>}
       {dropped > 0 && <Badge variant="outline" className="border-destructive/40 text-destructive">{plural(dropped, 'value')} {dropped === 1 ? 'leaves' : 'leave'} the schema</Badge>}
     </div>
   )

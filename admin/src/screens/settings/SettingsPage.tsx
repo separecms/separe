@@ -3,8 +3,6 @@
 // else in the navigation: no entry per plugin, no Maps (in Media), no Activity (a tab of the Activity page), and Email
 // is delivery only (the log is Insights › Email log).
 import { Suspense, useState } from 'react'
-import { Search } from 'lucide-react'
-import { Input } from '@/components/ui/input'
 import { modKey } from '@/components/app/common'
 import { searchSettings, type SettingsHit } from '@/lib/nav-rules' // TES-779
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
@@ -21,6 +19,7 @@ import type { ProjectCtxValue } from '@/lib/project'
 import type { ModuleName } from '@/lib/types'
 import { PAGE_WIDTH } from '@/components/app/layout'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SearchField } from '@/components/app/SearchField'
 import * as pluginSettings from '@/lib/plugin-settings' // 2026-11-17 (a hook, not a screen: no lazy import)
 
 // Each section is its own chunk, loaded when it is opened (Settings used to download all of them with the first one).
@@ -209,14 +208,11 @@ function SettingsSearch({ sections, query, setQuery, navClass }: { sections: Set
   const to = (h: SettingsHit) => p.to('settings', h.id, h.tab && h.tab.id !== sections.find((s) => s.id === h.id)?.tabs?.[0]?.id ? h.tab.id : undefined)
   return (
     <div className="mb-3 flex flex-col gap-0.5" role="search">
-      <div className="relative mb-1">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" className="h-8 pl-8 text-sm" data-testid="settings-search"
+      <SearchField type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" inputClassName="h-8 text-sm" data-testid="settings-search"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && hits[0]) { navigate(to(hits[0])); setQuery('') }
             if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') }
-          }} />
-      </div>
+          }} className="mb-1" />
       {query.trim() && (hits.length
         ? <ul aria-label="Matching settings" className="flex flex-col gap-0.5" data-testid="settings-search-results">
             {hits.map((h) => (

@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils'
 import { Builder } from './Builder'
 import { RunPage } from './RunPage'
 import { toastError } from '@/lib/toast'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 type View = 'automations' | 'runs' | 'secrets'
 
@@ -127,9 +128,9 @@ function AutomationRow({ a, canWrite, busy, onToggle }: { a: Automation; canWrit
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <Link to={p.to('automations', a.id)} className="truncate font-medium outline-none after:absolute after:inset-0 after:rounded-xl after:content-['']">{a.title}</Link>
-          {a.hasChanges && <Badge variant="outline" title="The saved draft differs from the active version; enable it to make the changes live" className="h-5 gap-1 border-sky-500/30 px-1.5 text-[10px] font-normal text-sky-700 dark:text-sky-300"><GitCompareArrows className="size-3" />Draft changes</Badge>}
-          {pending && <Badge variant="outline" className="h-5 gap-1 border-amber-500/40 px-1.5 text-[10px] font-normal text-amber-700 dark:text-amber-400"><ShieldAlert className="size-3" />Approval pending</Badge>}
-          {a.paused && <Badge variant="outline" title={a.paused.message} className="h-5 gap-1 border-amber-500/40 px-1.5 text-[10px] font-normal text-amber-700 dark:text-amber-400" data-testid="paused-badge"><PauseCircle className="size-3" />Paused</Badge>}
+          {a.hasChanges && <ToneBadge tone="info" title="The saved draft differs from the active version; enable it to make the changes live" className="h-5 gap-1 px-1.5 text-[10px] font-normal"><GitCompareArrows className="size-3" />Draft changes</ToneBadge>}
+          {pending && <ToneBadge tone="warn" className="h-5 gap-1 px-1.5 text-[10px] font-normal"><ShieldAlert className="size-3" />Approval pending</ToneBadge>}
+          {a.paused && <ToneBadge tone="warn" title={a.paused.message} className="h-5 gap-1 px-1.5 text-[10px] font-normal" data-testid="paused-badge"><PauseCircle className="size-3" />Paused</ToneBadge>}
           {a.alert?.state === 'open' && !a.paused && <Badge variant="outline" className="h-5 gap-1 border-destructive/40 px-1.5 text-[10px] font-normal text-destructive" data-testid="alert-badge"><BellRing className="size-3" />Failing</Badge>}
           {a.alert?.state === 'acknowledged' && <Badge variant="outline" title="Acknowledged; resolves with the next successful run" className="h-5 gap-1 px-1.5 text-[10px] font-normal text-muted-foreground"><BellOff className="size-3" />Acknowledged</Badge>}
         </div>

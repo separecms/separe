@@ -20,6 +20,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ActionError, CodeBlock, EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
+import { ToneBadge } from '@/components/app/ToneBadge'
 import { ApiError } from '@/lib/api'
 import { ago } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -142,8 +143,8 @@ function Header({ intro, helpTo, badge, level = 1 }: { intro: React.ReactNode; h
 }
 
 function StatusBadge({ mode }: { mode: Mode }) {
-  if (mode === 'enforce') return <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">Enforcing</Badge>
-  if (mode === 'monitor') return <Badge variant="outline" className="border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300">Monitoring</Badge>
+  if (mode === 'enforce') return <ToneBadge tone="ok">Enforcing</ToneBadge>
+  if (mode === 'monitor') return <ToneBadge tone="info">Monitoring</ToneBadge>
   return <Badge variant="outline" className="text-muted-foreground">Off</Badge>
 }
 

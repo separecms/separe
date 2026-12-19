@@ -8,7 +8,7 @@
 import { lockedNow, typeLocksKey, type TypeLockView } from '@/lib/type-locks' // TES-684
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpRight, Loader2, Puzzle, Settings2 } from 'lucide-react'
+import { AlertTriangle, ArrowRight, ArrowUpRight, Loader2, Puzzle, Settings2 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
@@ -35,6 +35,7 @@ import { HealthCard, NetworkCard, PermissionsCard, PluginIconBox, ReadmeCard, Wh
 import type { ServerPlugin } from '@/components/plugins/types'
 import type { ModuleName } from '@/lib/types'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
+import { BackLink } from '@/components/app/detail-page'
 
 /** The plugin's project settings pages (they show while it is on in the project). */
 const projectPages = (plugin: ServerPlugin) => (plugin.settings ?? []).filter((x) => x.scope === 'project')
@@ -204,7 +205,7 @@ function PluginPage({ plugin, studioError }: { plugin: ServerPlugin; studioError
   return (
     <div className="space-y-6" data-testid="project-plugin-page" data-plugin={plugin.name}>
       <header className="space-y-4 border-b pb-6">
-        <Link to={`${p.to('settings', 'plugins')}?tab=plugins`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />Modules & plugins</Link>
+        <BackLink to={`${p.to('settings', 'plugins')}?tab=plugins`} testId="plugin-back">Modules & plugins</BackLink>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <div className="flex min-w-0 flex-1 items-start gap-3 sm:gap-4">
           <PluginIconBox icon={plugin.icon} iconUrl={plugin.iconUrl} size="lg" muted={!plugin.enabled || instanceOff} />

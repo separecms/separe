@@ -4,7 +4,7 @@
 // list of a period or live (Server-Sent Events). Studio only (TES-856: agents neither read nor change it).
 import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Ban, LogIn, Play, Radio, ShieldAlert, Trash2 } from 'lucide-react'
+import { Ban, LogIn, Radio, ShieldAlert, Trash2 } from 'lucide-react'
 import { Navigate, useNavigate } from 'react-router'
 import { useInstanceModuleOn } from '@/lib/modules'
 import { useUrlFilters } from '@/lib/url-filters'
@@ -14,8 +14,6 @@ import { Switch } from '@/components/ui/switch'
 import { EmptyState, PageHeader } from '@/components/app/layout'
 import { Kbd } from '@/components/app/common'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { fmtCount } from '@/lib/analytics-filters'
-import { cn } from '@/lib/utils'
 import { adminHref, useAdminSub } from '@/screens/instance/nav'
 import { useTableState } from '@/components/app/data-table'
 import { SecurityUiProvider, useSecurityUi, type SecurityUi } from './parts'
@@ -26,6 +24,7 @@ import { ClientSheet } from './ClientSheet'
 import { useBlockDialog } from './BlockDialog'
 import { BansSheet, useBans } from './BansSheet'
 import { SecuritySettingsButton } from './SettingsPopover'
+import { LiveLight, ResumeButton } from '@/components/app/LiveControls'
 
 /** The frame both pages share: the context, the client sheet and the Block dialog. */
 function SecurityFrame({ screen, children }: { screen: SecurityScreen; children: ReactNode }) {
@@ -85,7 +84,7 @@ function LiveList({ screen, live }: { screen: SecurityScreen; live: Live }) {
       <div className="flex min-h-8 flex-wrap items-center gap-2">
         {live.paused && <>
           <span className="text-xs text-muted-foreground" role="status">{live.autoPaused ? 'Held while you read; move away to go on.' : 'Paused.'}</span>
-          <Button size="sm" onClick={live.resume} data-testid="security-live-resume"><Play />Resume{live.waiting > 0 && <span className="rounded-full bg-primary-foreground/20 px-1.5 text-[11px] tabular-nums">{fmtCount(live.waiting)} new</span>}</Button>
+          <ResumeButton waiting={live.waiting} onResume={live.resume} testId="security-live-resume" />
         </>}
         <span className="text-xs text-muted-foreground sm:ml-auto">{live.rows.length.toLocaleString('en')} shown · newest first · at most 500</span>
         <Button size="sm" variant="ghost" onClick={live.clear} disabled={!live.rows.length}><Trash2 />Clear</Button>
@@ -107,16 +106,12 @@ const useFiltersOnly = () => useSecurityUi().filters
  * (Live, checking every 5 s, connecting, held while you read); the status light is a real status, not decoration.
  */
 function LiveSwitch({ on, onChange, live }: { on: boolean; onChange: (v: boolean) => void; live: Live }) {
-  const ok = live.mode === 'live' || live.mode === 'polling'
   const label = !on ? 'Live' : live.paused ? 'Live: held' : live.mode === 'live' ? 'Live' : live.mode === 'polling' ? 'Live (every 5 s)' : live.mode === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'
   return (
     <label className="flex h-8 items-center gap-2 rounded-md border px-2.5 text-sm" title={on ? 'Showing events as they happen; turn off for the period\'s list' : 'Show events as they happen; the period does not apply'}>
       <Switch checked={on} onCheckedChange={onChange} aria-label="Live" data-testid="security-live-toggle" />
       {on && (
-        <span className="relative flex size-2" aria-hidden data-testid="live-status" data-mode={live.paused ? 'paused' : live.mode}>
-          {!live.paused && ok && <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-60 motion-reduce:hidden" />}
-          <span className={cn('relative inline-flex size-2 rounded-full', live.paused ? 'bg-muted-foreground' : ok ? 'bg-emerald-500' : 'bg-amber-500')} />
-        </span>
+        <LiveLight mode={live.mode} paused={live.paused} aria-hidden data-testid="live-status" data-mode={live.paused ? 'paused' : live.mode} />
       )}
       <span role="status" aria-live="polite">{label}</span>
     </label>

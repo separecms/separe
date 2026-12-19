@@ -4,14 +4,13 @@
 // preview sits under the list.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router'
-import { Copy, LayoutTemplate, Loader2, Pencil, Plus, Search, Star, StarOff, Trash2 } from 'lucide-react'
+import { Copy, LayoutTemplate, Loader2, Pencil, Plus, Star, StarOff, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import type { TypeDef } from '@/lib/types'
 import { PLACEHOLDER_LABELS, useTemplates, type TemplateSummary } from '@/lib/templates'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
@@ -20,6 +19,7 @@ import { cn } from '@/lib/utils'
 import { TemplateIcon, TemplatePreview } from './preview'
 import { useTemplateActions } from './NewButton'
 import { unitOf } from '@/lib/schema'
+import { SearchField } from '@/components/app/SearchField'
 
 /** TES-482: the open view, whose New may use its own template (a change of the view, saved like its other settings). */
 export interface ViewTemplateControl { name: string; template: string | null; set: (template: string | null) => void }
@@ -116,9 +116,8 @@ export function TemplatesDialog({ typeDef, open, onOpenChange, select, onUse, on
             <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] overflow-x-hidden overflow-y-auto sm:grid-cols-[15rem_minmax(0,1fr)] sm:overflow-hidden" data-testid="templates-body">
               <div className="flex min-h-0 min-w-0 flex-col border-b sm:border-r sm:border-b-0">
                 {all.length > 6 && (
-                  <div className="relative border-b p-2">
-                    <Search className="pointer-events-none absolute top-1/2 left-4 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                    <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a template…" aria-label="Find a template" className="h-8 pl-8" />
+                  <div className="border-b p-2">
+                    <SearchField value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a template…" aria-label="Find a template" inputClassName="h-8" />
                   </div>
                 )}
                 <div ref={listRef} role="listbox" tabIndex={0} aria-label={`${typeTitle} templates`} aria-activedescendant={current ? `tpl-${current.id}` : undefined} onKeyDown={onKey}

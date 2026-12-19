@@ -25,6 +25,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { EmptyState, ErrorState, NoMatches, Page, PageHeader } from '@/components/app/common'
 import { SearchInput } from '@/components/app/filter-bar'
 import { createDocument } from '@/screens/desk/actions'
+import { ToneBadge } from '@/components/app/ToneBadge'
 import { BuildPanel } from './BuildPanel' // TES-763 (M3)
 
 const enc = encodeURIComponent
@@ -155,9 +156,9 @@ function OutlineRow({ entry: e, href, indent }: { entry: OutlineItem; href: stri
         {e.stale && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Badge variant="outline" tabIndex={0} className="border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300" data-testid="knowledge-stale">
+              <ToneBadge tone="warn" tabIndex={0} data-testid="knowledge-stale">
                 <AlertTriangle aria-hidden />Source changed
-              </Badge>
+              </ToneBadge>
             </TooltipTrigger>
             <TooltipContent className="max-w-xs">A source this entry cites changed after it was written, or is gone. Check the entry against its sources and update it.</TooltipContent>
           </Tooltip>

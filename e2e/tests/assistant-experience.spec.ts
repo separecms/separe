@@ -221,7 +221,7 @@ test('assistant experience: suggestions, step cards, numbered citations, Remembe
     await panel.getByTestId('assistant-search').fill('zzz-nothing')
     await expect(panel.getByTestId('assistant-search-empty')).toBeVisible()
     await shot(page, `3-search-empty-${w}`)
-    await panel.getByRole('button', { name: 'Clear the search' }).click()
+    await panel.getByTestId('no-matches-clear').click() // the shared No matches state
     await expect(panel.getByTestId('assistant-search')).toBeFocused()
     await panel.getByTestId('assistant-search').blur()
     await page.keyboard.press('/')

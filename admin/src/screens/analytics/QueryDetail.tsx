@@ -7,7 +7,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { AlertOctagon, AlertTriangle, ArrowLeft, CheckCircle2, Info, Play, ScrollText, SearchX, type LucideIcon } from 'lucide-react'
+import { AlertOctagon, AlertTriangle, CheckCircle2, Info, Play, ScrollText, SearchX, type LucideIcon } from 'lucide-react'
 import { useOptionalProject } from '@/lib/project'
 import { ago } from '@/lib/time'
 import { ApiError } from '@/lib/api'
@@ -22,6 +22,7 @@ import { C, Kpi, Panel, RankedBars, StatusCode, useFilters, useTabLink, type Tre
 import { TimeChart, msAxis } from './charts'
 import { GroqBlock } from './groq'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { BackLink } from '@/components/app/detail-page'
 
 export function QueryDetailPage({ fingerprint }: { fingerprint: string }) {
   const src = useAnalyticsSource()
@@ -36,7 +37,7 @@ export function QueryDetailPage({ fingerprint }: { fingerprint: string }) {
     qs.set('sel', `${d.data?.query.project ?? ''}:${fingerprint}`)
     return { pathname: src.path('queries'), search: `?${qs}` }
   })()
-  const backLink = <Button variant="ghost" size="sm" className="-ml-2" asChild><Link to={back}><ArrowLeft />All queries</Link></Button>
+  const backLink = <BackLink to={back} testId="query-back">All queries</BackLink>
   if (d.error) {
     const missing = d.error instanceof ApiError && d.error.status === 404
     return (

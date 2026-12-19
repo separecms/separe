@@ -35,6 +35,7 @@ import { BackLink, DetailMissing, DetailSkeleton } from '@/components/app/detail
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { SearchField } from '@/components/app/SearchField'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 type Filter = 'all' | 'new' | 'missing' | 'issues'
 const FILTERS: Filter[] = ['all', 'new', 'missing', 'issues']
@@ -150,7 +151,7 @@ export function DictionaryPage() {
 
 function NewBadge({ entry }: { entry: DictionaryEntry }) {
   if (entry.status !== 'new') return null
-  return <Badge variant="outline" className="h-4 shrink-0 border-sky-500/40 px-1 text-[10px] font-normal text-sky-700 dark:text-sky-300" title={SOURCE_LABEL[entry.source ?? ''] ?? 'New'}>new</Badge>
+  return <ToneBadge tone="info" className="h-4 shrink-0 px-1 text-[10px] font-normal" title={SOURCE_LABEL[entry.source ?? ''] ?? 'New'}>new</ToneBadge>
 }
 
 function Cell({ m }: { m: Message | undefined }) {

@@ -2,10 +2,10 @@
 // manifest): Server admin › Modules & plugins and Settings › Modules & plugins (project admins) show them with the code, message and hint.
 // TES-809: in the shared state design: a quiet card, red only on the icon, the code muted, and Details with Copy per plugin.
 import { Puzzle } from 'lucide-react'
-import { ago } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import type { PluginLoadError } from '@/lib/plugins'
 import { ErrorDetails, StateIcon } from '@/components/app/StateScreen'
+import { TimeAgo } from '@/components/app/TimeAgo'
 
 /** 0.21: absolute file paths are not shown (the server log has them). */
 const isPath = (s: string) => /^(\/|[A-Za-z]:\\|file:)/.test(s)
@@ -31,7 +31,7 @@ export function LoadErrors({ errors, className }: { errors: PluginLoadError[]; c
               <span className="font-medium">{e.name ?? (isPath(e.source) ? e.source.split(/[\\/]/).slice(-2).join('/') : e.source)}</span>
               {e.name && e.name !== e.source && !isPath(e.source) && <span className="font-mono text-xs break-all text-muted-foreground">{e.source}</span>}
               <code className="font-mono text-xs text-muted-foreground">{e.code}</code>
-              {e.at && <time dateTime={e.at} className="text-xs text-muted-foreground">{ago(e.at)}</time>}
+              {e.at && <TimeAgo date={e.at} className="text-xs text-muted-foreground" />}
             </div>
             <p className="font-mono text-xs break-words">{shortPaths(e.message)}</p>
             {e.hint && <p className="text-muted-foreground">{shortPaths(e.hint)}</p>}

@@ -382,6 +382,17 @@ To see a project's modules, read the project. Its `modules` list has `enabled` a
 GET /v1/projects/:projectId
 ```
 
+### The same controls everywhere
+
+A control that does the same job looks and works the same on every screen:
+
+- **The way back**: a detail page (a run, a job, a backup, a plugin) has **← and the screen above** over its title. It keeps the list's search and filters.
+- **Copy**: a copy button turns into a check and says **Copied**; one without text names what it copies when you point at it.
+- **Search**: every search box has the magnifier at its start. In the main list of a screen, <kbd>/</kbd> jumps to it.
+- **Languages**: a language is its code, then its name (**DE** Deutsch), in every language list and menu. The editor and the page tree share one language picker.
+- **Times**: a relative time (*5 minutes ago*) shows the full date and time when you point at it.
+- **States**: a state has one colour everywhere: green for done or live, amber for something to look at, red for a failure, blue for in progress, violet for waiting on someone.
+
 ### When something goes wrong
 
 Every error and state screen has the same layout: a small icon, a title, one sentence that says what happened and what to do, and the next step as a button. Red is only the icon of something that broke.

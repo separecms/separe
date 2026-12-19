@@ -36,6 +36,8 @@ import { propertyIcon } from './properties/icons'
 import { PropertyRow } from './properties/PropertyRow'
 import { PropertyValue } from './properties/PropertyValue'
 import { QUIET } from './properties/compact'
+import { ToneBadge } from '@/components/app/ToneBadge'
+import { LocaleLabel } from '@/components/i18n/LocalePicker'
 
 const OWN_SUFFIX: Record<string, string[]> = { slug: ['.current'], image: ['.asset', '.hotspot', '.crop'], file: ['.asset'], reference: ['._ref'], geopoint: ['.lat', '.lng'], link: ['.href', '.reference', '.kind', '.text', '.anchor'], embed: ['.url'], user: ['.id'] }
 
@@ -211,7 +213,7 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
           </TooltipTrigger><TooltipContent className="max-w-64">Texts per language, settings shared · content in {perLocale.length ? perLocale.join(', ').toUpperCase() : 'no language yet'}</TooltipContent></Tooltip>
         )}
         {/* TES-825: only localized fields are marked (the language badge); a field without one has one value for every language. */}
-        {field.deprecated && <Badge variant="outline" className="h-5 border-amber-500/40 px-1.5 text-[10px] text-amber-600">deprecated</Badge>}
+        {field.deprecated && <ToneBadge tone="warn" className="h-5 px-1.5 text-[10px]">deprecated</ToneBadge>}
         {readOnly && !f.readOnly && !syncLinked && kind !== 'inverse' && kind !== 'rollup' && kind !== 'formula' && <Tooltip><TooltipTrigger asChild><Lock className="size-3 text-muted-foreground" aria-label="read-only" /></TooltipTrigger><TooltipContent>{lockedIf ? 'Read-only because of another field' : 'Read-only'}</TooltipContent></Tooltip>}
         {!readOnly && <AgentFieldButton field={field} path={path} kind={kind} locale={localized ? f.locale : undefined} />}
         {top && !tableCell && <FieldCommentButton path={path} title={fieldTitle(field)} />}{/* TES-521 */}
@@ -288,7 +290,7 @@ function CopyFromLocale({ current, locales, onPick, label }: { current: string; 
       </Tooltip>
       <DropdownMenuContent align="start" className="w-52">
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Copy into {current.toUpperCase()} from</DropdownMenuLabel>
-        {locales.map((l) => <DropdownMenuItem key={l.id} onSelect={() => onPick(l.id)}><span className="w-7 font-mono text-xs uppercase">{l.id}</span>{l.title ?? l.id}</DropdownMenuItem>)}
+        {locales.map((l) => <DropdownMenuItem key={l.id} onSelect={() => onPick(l.id)}><LocaleLabel locale={l} /></DropdownMenuItem>)}
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -20,15 +20,16 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ToneBadge } from '@/components/app/ToneBadge'
-import { CopyButton, EmptyState, ErrorState, SectionCard } from '@/components/app/common'
+import { EmptyState, ErrorState, SectionCard } from '@/components/app/common'
 import { DataTable, type Column } from '@/components/app/data-table'
-import { BackLink, DetailHeader, DetailMissing, DetailSkeleton } from '@/components/app/detail-page'
+import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, TechnicalIds, FactCard, FactCardRow } from '@/components/app/detail-page'
 import { KindBadge, kindIcon, useDataops, useSnapshotActions } from '@/components/dataops/Snapshots'
 import { ActorAvatar, actorName, EventTime, OutcomeBadge, ViaBadge } from '@/screens/activity/parts'
 import { activityBase } from '@/screens/activity/source'
 import { ReadOnlyNotice } from '@/screens/settings/shared'
 import { snapshotHref, snapshotWhen } from './BackupsSettings'
 import { cn } from '@/lib/utils'
+import { TimeAgo } from '@/components/app/TimeAgo'
 
 export function SnapshotPage({ id }: { id: string }) {
   const p = useProject()
@@ -78,7 +79,7 @@ function SnapshotBody({ s, back, list }: { s: SnapshotDetail; back: ReactNode; l
           {s.encrypted && <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal"><Lock className="size-3" aria-hidden />Encrypted</Badge>}
           {s.missingAssets.length > 0 && <ToneBadge tone="warn" className="h-5 gap-1 px-1.5 text-[11px] font-normal"><FileWarning className="size-3" aria-hidden />{plural(s.missingAssets.length, 'file')} missing</ToneBadge>}
         </>}
-        subtitle={<span data-testid="snapshot-page-when"><time dateTime={s.createdAt}>{ago(s.createdAt)}</time> · <span className="tabular-nums">{fullDate(s.createdAt)}</span>{who && <> · by <span className="text-foreground" data-testid="snapshot-page-by">{who}</span></>}</span>}
+        subtitle={<span data-testid="snapshot-page-when"><TimeAgo date={s.createdAt} /> · <span className="tabular-nums">{fullDate(s.createdAt)}</span>{who && <> · by <span className="text-foreground" data-testid="snapshot-page-by">{who}</span></>}</span>}
         actions={<>
           <Button variant="outline" size="sm" onClick={() => actions.compare(ref)}><FileDiff />Compare…</Button>
           <Button size="sm" onClick={() => actions.restore(ref)}><RotateCcw />Restore…</Button>
@@ -140,37 +141,28 @@ function SnapshotBody({ s, back, list }: { s: SnapshotDetail; back: ReactNode; l
 
       <div className="grid items-start gap-6 md:grid-cols-2" data-testid="snapshot-facts">
         <FactCard title="Snapshot" testId="snapshot-facts-main">
-          <Fact label="Taken"><time dateTime={s.createdAt}>{fullDate(s.createdAt)}</time><span className="block text-xs text-muted-foreground">{ago(s.createdAt)}</span></Fact>
-          <Fact label="Made by" testId="snapshot-fact-by">{who ?? <span className="text-muted-foreground">Not recorded</span>}{s.createdBy?.kind === 'system' && <span className="block text-xs text-muted-foreground">Taken on its own, as part of another operation</span>}</Fact>
-          <Fact label="Kind"><span className="inline-flex flex-wrap items-center gap-2"><KindBadge kind={s.kind} /><span className="text-xs text-muted-foreground">{SNAPSHOT_KINDS[s.kind]?.hint}</span></span></Fact>
-          <Fact label="Label">{s.label || <span className="text-muted-foreground">None</span>}</Fact>
-          {s.schedule && <Fact label="Schedule">{s.schedule.name ?? s.schedule.id}{!s.schedule.exists && <span className="block text-xs text-muted-foreground">The schedule has been deleted.</span>}</Fact>}
-          <Fact label="Target">{s.target}{s.encrypted && <span className="block text-xs text-muted-foreground">Encrypted on the target with the server's key</span>}</Fact>
-          <Fact label="Schema">Version {s.schema.version} · {plural(s.schema.types.length, 'type')}</Fact>
+          <FactCardRow label="Taken"><time dateTime={s.createdAt}>{fullDate(s.createdAt)}</time><TimeAgo date={s.createdAt} className="block text-xs text-muted-foreground" /></FactCardRow>
+          <FactCardRow label="Made by" testId="snapshot-fact-by">{who ?? <span className="text-muted-foreground">Not recorded</span>}{s.createdBy?.kind === 'system' && <span className="block text-xs text-muted-foreground">Taken on its own, as part of another operation</span>}</FactCardRow>
+          <FactCardRow label="Kind"><span className="inline-flex flex-wrap items-center gap-2"><KindBadge kind={s.kind} /><span className="text-xs text-muted-foreground">{SNAPSHOT_KINDS[s.kind]?.hint}</span></span></FactCardRow>
+          <FactCardRow label="Label">{s.label || <span className="text-muted-foreground">None</span>}</FactCardRow>
+          {s.schedule && <FactCardRow label="Schedule">{s.schedule.name ?? s.schedule.id}{!s.schedule.exists && <span className="block text-xs text-muted-foreground">The schedule has been deleted.</span>}</FactCardRow>}
+          <FactCardRow label="Target">{s.target}{s.encrypted && <span className="block text-xs text-muted-foreground">Encrypted on the target with the server's key</span>}</FactCardRow>
+          <FactCardRow label="Schema">Version {s.schema.version} · {plural(s.schema.types.length, 'type')}</FactCardRow>
         </FactCard>
         <FactCard title="Size" testId="snapshot-facts-size">
-          <Fact label="Full size" hint={SIZE_HELP.full}>{formatBytes(s.sizes.total)}</Fact>
-          <Fact label="Added" hint={SIZE_HELP.added}>{s.sizes.added === null ? 'Unknown: the snapshot was found by a rescan of its target' : formatBytes(s.sizes.added)}</Fact>
-          <Fact label="Data" hint="Its documents, comments and discussions as stored">{formatBytes(s.sizes.data)}</Fact>
-          <Fact label="Files" hint="Every file it uses">{formatBytes(s.sizes.files)} in {fileWords(s.assets.length)}</Fact>
-          <Fact label="Uncompressed" hint="Its documents before compression">{s.sizes.documents === null ? <span className="text-muted-foreground">Not recorded</span> : formatBytes(s.sizes.documents)}</Fact>
-          <Fact label="Compression">{s.compression === 'none' ? 'None' : s.compression === 'zstd' ? 'Zstandard' : 'gzip'}</Fact>
+          <FactCardRow label="Full size" hint={SIZE_HELP.full}>{formatBytes(s.sizes.total)}</FactCardRow>
+          <FactCardRow label="Added" hint={SIZE_HELP.added}>{s.sizes.added === null ? 'Unknown: the snapshot was found by a rescan of its target' : formatBytes(s.sizes.added)}</FactCardRow>
+          <FactCardRow label="Data" hint="Its documents, comments and discussions as stored">{formatBytes(s.sizes.data)}</FactCardRow>
+          <FactCardRow label="Files" hint="Every file it uses">{formatBytes(s.sizes.files)} in {fileWords(s.assets.length)}</FactCardRow>
+          <FactCardRow label="Uncompressed" hint="Its documents before compression">{s.sizes.documents === null ? <span className="text-muted-foreground">Not recorded</span> : formatBytes(s.sizes.documents)}</FactCardRow>
+          <FactCardRow label="Compression">{s.compression === 'none' ? 'None' : s.compression === 'zstd' ? 'Zstandard' : 'gzip'}</FactCardRow>
         </FactCard>
       </div>
 
       <SnapshotActivity id={s.id} targets={targets.data?.targets ?? []} />
 
-      <SectionCard title="Technical ids" description="For agents (get_snapshot), the HTTP API and the CLI (separe backup show)." bodyClassName="p-0 sm:p-0">
-        <dl className="divide-y" data-testid="snapshot-ids">
-          {([['Snapshot', s.id, 'snapshot-id'], ['Target', s.targetId, 'snapshot-target-id'], ['Schedule', s.schedule?.id, 'snapshot-schedule-id']] as const).filter(([, v]) => !!v).map(([label, v, testId]) => (
-            <div key={label} className="flex min-w-0 items-center gap-3 px-4 py-2 sm:px-5" data-testid={testId}>
-              <dt className="w-20 shrink-0 text-xs text-muted-foreground">{label} id</dt>
-              <dd className="min-w-0 flex-1 font-mono text-xs break-all">{v}</dd>
-              <CopyButton text={v!} label={`Copy ${label.toLowerCase()} id`} size="icon-sm" variant="ghost" className="size-7 shrink-0 text-muted-foreground" />
-            </div>
-          ))}
-        </dl>
-      </SectionCard>
+      <TechnicalIds testId="snapshot-ids" description="For agents (get_snapshot), the HTTP API and the CLI (separe backup show)."
+        ids={[['Snapshot', s.id, 'snapshot-id'], ['Target', s.targetId, 'snapshot-target-id'], ['Schedule', s.schedule?.id, 'snapshot-schedule-id']]} />
       {actions.dialogs}
     </div>
   )
@@ -186,22 +178,6 @@ function Stat({ label, value, sub, title, testId }: { label: string; value: Reac
   )
 }
 
-function FactCard({ title, children, testId }: { title: string; children: ReactNode; testId: string }) {
-  return (
-    <section className="min-w-0 rounded-xl border bg-card" aria-labelledby={`${testId}-h`} data-testid={testId}>
-      <h2 id={`${testId}-h`} className="border-b px-4 py-3 text-sm font-semibold sm:px-5">{title}</h2>
-      <dl className="divide-y">{children}</dl>
-    </section>
-  )
-}
-function Fact({ label, children, hint, testId }: { label: string; children: ReactNode; hint?: ReactNode; testId?: string }) {
-  return (
-    <div className="grid min-w-0 gap-x-4 gap-y-0.5 px-4 py-2.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:px-5" data-testid={testId}>
-      <dt className="text-xs text-muted-foreground sm:pt-0.5">{label}</dt>
-      <dd className="min-w-0 text-sm [overflow-wrap:anywhere]">{children}{hint && <span className="block text-xs text-muted-foreground">{hint}</span>}</dd>
-    </div>
-  )
-}
 
 /** The snapshot's events (GET …/activity?targetType=snapshot&target=<id>): for readers of the activity log. */
 function SnapshotActivity({ id, targets }: { id: string; targets: { id: string; name: string }[] }) {

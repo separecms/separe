@@ -8,10 +8,10 @@ import { Bot, CircleDollarSign, MailWarning, MessageSquareReply, Target, Workflo
 import { useProject } from '@/lib/project'
 import { PERIOD_LABEL, useWidgetData } from '@/lib/dashboards'
 import { docPath } from '@/lib/links'
-import { ago, fullDate } from '@/lib/time'
 import { Badge } from '@/components/ui/badge'
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
 import { StatGrid, StatTile } from '@/components/dashboard/stats'
+import { TimeAgo } from '@/components/app/TimeAgo'
 
 function useProjectWidget<T>(widget: string) {
   const p = useProject()
@@ -23,7 +23,7 @@ const Row = ({ to, title, sub, badge, at }: { to: string; title: string; sub?: s
   <li><Link to={to} className={widgetRowLinkClass}>
     <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{title}</span>{sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}</span>
     {badge}
-    {at && <span className="shrink-0 text-xs text-muted-foreground" title={fullDate(at)}>{ago(at)}</span>}
+    {at && <TimeAgo date={at} className="shrink-0 text-xs text-muted-foreground" />}
   </Link></li>
 )
 

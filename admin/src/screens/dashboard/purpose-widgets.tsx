@@ -13,6 +13,7 @@ import { ago, formatDate, fullDate } from '@/lib/time'
 import { Badge } from '@/components/ui/badge'
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
 import { StatGrid, StatTile } from '@/components/dashboard/stats'
+import { TimeAgo } from '@/components/app/TimeAgo'
 
 function useProjectWidget<T>(widget: string) {
   const p = useProject()
@@ -92,7 +93,7 @@ export function CommentsForYouWidget() {
                 <span className="block truncate text-sm"><span className="font-medium">{n.author ?? 'Someone'}</span> {REASON[n.reason] ?? n.reason}{n.document || n.discussion ? <> in <span className="font-medium">{n.document?.title ?? n.discussion?.title}</span></> : null}</span>
                 {n.excerpt && <span className="block truncate text-xs text-muted-foreground">{n.excerpt}</span>}
               </span>
-              <span className="shrink-0 text-xs text-muted-foreground" title={fullDate(n.createdAt)}>{ago(n.createdAt)}</span>
+              <TimeAgo date={n.createdAt} className="shrink-0 text-xs text-muted-foreground" />
             </Link>
           </li>
         ))}
@@ -189,7 +190,7 @@ export function AgentActivityWidget() {
                 <li key={r.id}><Link to={p.to('settings', 'ai', 'runs', r.id)} className={widgetRowLinkClass}>
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{r.agent ?? 'Agent'}</span><span className="block truncate text-xs text-muted-foreground">{r.task ?? ''}</span></span>
                   <Badge variant={r.status === 'failed' || r.status === 'timed_out' ? 'destructive' : r.status === 'waiting' ? 'outline' : 'secondary'} className="font-normal">{RUN[r.status] ?? r.status}</Badge>
-                  <span className="shrink-0 text-xs text-muted-foreground" title={fullDate(r.createdAt)}>{ago(r.createdAt)}</span>
+                  <TimeAgo date={r.createdAt} className="shrink-0 text-xs text-muted-foreground" />
                 </Link></li>
               ))}
             </ul>

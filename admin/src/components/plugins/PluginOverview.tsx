@@ -10,10 +10,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { SectionCard } from '@/components/app/layout'
 import { cn } from '@/lib/utils'
-import { ago } from '@/lib/time'
 import { listOf, PERMISSION_TEXT, STUDIO_SLOT_TEXT, type CatalogEntry, type PluginChangelog, type PluginChangelogEntry } from '@/lib/plugins'
 import { pluginIcon } from './PluginsProvider'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 const DocMarkdown = lazy(() => import('@/screens/help/Markdown').then((m) => ({ default: m.DocMarkdown })))
@@ -308,7 +308,7 @@ export function HealthCard({ loadError, warnings, health }: { loadError?: { mess
               <li key={i} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2">
                 <span className="font-mono text-xs text-muted-foreground">{e.where}</span>
                 <span className="min-w-0 flex-1 break-words">{e.message}{e.count && e.count > 1 ? <span className="text-muted-foreground"> ×{e.count}</span> : null}</span>
-                <time dateTime={e.at} className="text-xs text-muted-foreground">{ago(e.at)}</time>
+                <TimeAgo date={e.at} className="text-xs text-muted-foreground" />
               </li>
             ))}
           </ul>

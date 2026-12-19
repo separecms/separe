@@ -4,7 +4,7 @@
 // Pane screens (desk, editor, submissions, presentation) keep their own layout but still render one <h1>.
 // PageHeader and EmptyState are also exported from ./common, where they lived before; their old props keep working.
 import { createContext, useContext, type HTMLAttributes, type ReactNode, type Ref } from 'react'
-import { Link } from 'react-router'
+import { Link, type To } from 'react-router'
 import { ArrowLeft, SearchX, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -24,6 +24,19 @@ export function Page({ className, outerClassName, children, ...rest }: HTMLAttri
   )
 }
 
+/**
+ * The one way back to the screen above (a list, Modules & plugins, Projects): "← Label" over the page's title. `to`
+ * keeps the list's search; `state` is the router state to restore (the Trash's tab). Long labels truncate.
+ */
+export function BackLink({ to, state, children, testId = 'detail-back', className }: { to: To; state?: unknown; children: ReactNode; testId?: string; className?: string }) {
+  return (
+    <Link to={to} state={state} data-testid={testId}
+      className={cn('inline-flex max-w-full items-center gap-1 rounded-sm text-sm text-muted-foreground outline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring', className)}>
+      <ArrowLeft className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{children}</span>
+    </Link>
+  )
+}
+
 /** 2026-11-22: the heading level of PageHeaders without their own `level`: 2 inside a page with its own <h1>. */
 export const HeadingLevel = createContext<1 | 2>(1)
 
@@ -33,7 +46,7 @@ export const HeadingLevel = createContext<1 | 2>(1)
  */
 export function PageHeader({ title, description, actions, className, back, badge, icon: Icon, bordered, level: own }: {
   title: ReactNode; description?: ReactNode; actions?: ReactNode; className?: string
-  /** a back link before the title, for detail pages */ back?: { to: string; label: string }
+  /** the way back to the screen above, over the title (BackLink) */ back?: { to: string; label: string; testId?: string }
   /** status next to the title, inside the heading */ badge?: ReactNode
   icon?: LucideIcon
   /** a rule under the header (settings pages) */ bordered?: boolean
@@ -42,11 +55,10 @@ export function PageHeader({ title, description, actions, className, back, badge
   const inherited = useContext(HeadingLevel)
   const level = own ?? inherited
   const H = level === 2 ? 'h2' : 'h1'
-  return (
-    <header className={cn('flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between', bordered && 'border-b pb-6', className)}>
+  const header = (
+    <header className={cn('flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between', bordered && 'border-b pb-6', !back && className)}>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex min-w-0 items-center gap-2">
-          {back && <Button variant="ghost" size="icon-sm" asChild className="-ml-1.5 shrink-0"><Link to={back.to} aria-label={back.label} title={back.label}><ArrowLeft /></Link></Button>}
           {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden data-page-header-icon="" />}
           <H className={cn('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-semibold tracking-tight [overflow-wrap:anywhere]', level === 2 ? 'text-lg' : 'text-xl')}>{title}{badge}</H>
         </div>
@@ -55,6 +67,8 @@ export function PageHeader({ title, description, actions, className, back, badge
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
     </header>
   )
+  // The way back sits above the title, as on every detail page (BackLink).
+  return back ? <div className={cn('space-y-3', className)}><BackLink to={back.to} testId={back.testId}>{back.label}</BackLink>{header}</div> : header
 }
 
 /**

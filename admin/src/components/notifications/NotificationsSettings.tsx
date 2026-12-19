@@ -8,7 +8,7 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BellRing, Loader2, Mail, MessageSquareText, MessagesSquare, MoreHorizontal, Pencil, Play, Plus, Power, RefreshCw, Search, Send, Smartphone, Trash2, Webhook, X } from 'lucide-react'
+import { BellRing, Loader2, Mail, MessageSquareText, MessagesSquare, MoreHorizontal, Pencil, Play, Plus, Power, RefreshCw, Send, Smartphone, Trash2, Webhook, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { chatConnectionsApi } from '@/lib/chat'
@@ -39,6 +39,7 @@ import { LogList } from '@/components/app/LogList'
 import { StatusChip, type StatusInfo } from '@/components/app/ToneBadge'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { confirmDialog } from '@/components/app/confirm'
+import { SearchField } from '@/components/app/SearchField'
 
 // ----------------------------------------------------------------------------------------------------- the API's shapes
 export type NotificationLevel = 'instance' | 'organization' | 'project'
@@ -373,7 +374,7 @@ function ActionPicker({ catalog, loading, error, value, onChange }: { catalog?: 
         </div>
       )}
       <div className="flex gap-2">
-        <div className="relative flex-1"><Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" aria-hidden /><Input className="pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search activity" aria-label="Search activity" /></div>
+        <SearchField className="flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search activity" aria-label="Search activity" />
         <Input className="w-44 font-mono text-xs" value={pattern} onChange={(e) => setPattern(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} placeholder="forms.*" aria-label="Add a pattern" />
         <Button type="button" variant="outline" onClick={add} disabled={!pattern.trim()}>Add</Button>
       </div>

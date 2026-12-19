@@ -10,15 +10,14 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState, ErrorState, CopyButton } from '@/components/app/common'
 import { LogList } from '@/components/app/LogList'
 import { pageRows, useTableState, type Column } from '@/components/app/data-table'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
-import { ago, fullDate } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { ACTION_LABEL, actionTone, duration, type Ban, type FirewallApi, type FwEvent } from './api'
+import { TimeAgo } from '@/components/app/TimeAgo'
 
 const FILTERS = [{ id: 'all', label: 'All' }, { id: 'block', label: 'Blocks' }, { id: 'rate_limit', label: 'Rate limits' }, { id: 'log', label: 'Logged' }, { id: 'ban', label: 'Bans' }]
 
@@ -52,7 +51,7 @@ export function ActivityView({ fw, canWrite }: { fw: FirewallApi; canWrite: bool
         </p>
       </div>
     ) },
-    { id: 'at', header: 'When', width: '6rem', align: 'right', className: 'align-top', cell: (e) => <Tooltip><TooltipTrigger asChild><time dateTime={e.at} className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">{ago(e.at)}</time></TooltipTrigger><TooltipContent>{fullDate(e.at)}</TooltipContent></Tooltip> },
+    { id: 'at', header: 'When', width: '6rem', align: 'right', className: 'align-top', cell: (e) => <TimeAgo date={e.at} className="text-xs whitespace-nowrap text-muted-foreground tabular-nums" /> },
     ...(canWrite ? [{ id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', className: 'align-top', cell: (e) => e.ip && e.action !== 'ban' && (
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${e.ip}`}><MoreHorizontal /></Button></DropdownMenuTrigger>

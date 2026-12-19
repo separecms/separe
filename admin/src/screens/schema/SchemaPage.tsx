@@ -16,7 +16,6 @@ import { ApiError } from '@/lib/api'
 import { clone } from '@/lib/schema'
 import type { SchemaDef, SchemaSaveResult } from '@/lib/types'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -37,6 +36,7 @@ import { useOwnerChange } from './owner'
 import { toastError } from '@/lib/toast'
 import { integrityApi, integrityKeys, kindsText, type IntegritySummary } from '@/lib/integrity'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
+import { ToneBadge } from '@/components/app/ToneBadge'
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
 // The wizard (and the schema builder it bundles) loads when it is opened.
@@ -356,7 +356,7 @@ function LiveEditor() {
         </ActionError>
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {dirty && <Badge variant="outline" className="mr-auto border-amber-500/40 bg-amber-500/10 font-medium text-amber-700 dark:text-amber-400">Unsaved changes</Badge>}
+        {dirty && <ToneBadge tone="warn" className="mr-auto">Unsaved changes</ToneBadge>}
         <Button variant="outline" disabled={!dirty} onClick={reset}><RotateCcw />Reset</Button>
         <Button disabled={!dirty || !!busy} onClick={startReview}>{busy === 'review' ? <Loader2 className="animate-spin" /> : <Save />}Review & save</Button>
       </div>

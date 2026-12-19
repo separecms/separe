@@ -23,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CopyButton, EmptyState, ErrorState, SecretOnce } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
+import { LocaleLabel } from '@/components/i18n/LocalePicker'
 
 /** Pick a day (and a time, unless the entry is a whole day) for an entry. Submits a day or a local "YYYY-MM-DDTHH:mm". */
 export function MoveDialog({ entry, timezone, onOpenChange, onMove }: { entry: CalendarEntry | null; timezone: string; onOpenChange: (open: boolean) => void; onMove: (entry: CalendarEntry, to: string) => Promise<boolean> }) {
@@ -114,7 +115,7 @@ export function PlanDialog({ date, planning, timezone, onOpenChange, onPlanned }
                   <Label htmlFor="calendar-plan-lang">Language</Label>
                   <Select value={lang || p.defaultLocale} onValueChange={setLang}>
                     <SelectTrigger id="calendar-plan-lang" className="w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent>{p.locales.map((l) => <SelectItem key={l.id} value={l.id}>{l.title ?? l.id}</SelectItem>)}</SelectContent>
+                    <SelectContent>{p.locales.map((l) => <SelectItem key={l.id} value={l.id}><LocaleLabel locale={l} /></SelectItem>)}</SelectContent>
                   </Select>
                 </div>
               )}

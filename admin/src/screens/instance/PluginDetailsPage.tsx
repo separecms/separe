@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Building2, Download, ExternalLink, Info, Loader2, Lock, MapPin, Server, Settings2, Sparkles, Trash2, Users } from 'lucide-react'
+import { ArrowRight, Building2, Download, ExternalLink, Info, Loader2, Lock, MapPin, Server, Settings2, Sparkles, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
 import { PERMISSION_TEXT, instancePluginApi, pluginCatalogKey, pluginDetailsKey, usePluginDetails, type PluginDetails } from '@/lib/plugins'
@@ -26,6 +26,7 @@ import { confirmTurnOff, pluginOffSummary } from '@/components/modules/ModulesPl
 import { fullDate } from '@/lib/time'
 import { siteCatalogUrl } from '@/lib/site-links' // TES-753
 import { toastError } from '@/lib/toast'
+import { BackLink } from '@/components/app/detail-page'
 
 
 export function PluginDetailsPage({ name }: { name: string }) {
@@ -110,7 +111,7 @@ function Details({ d }: { d: PluginDetails }) {
   return (
     <div className="space-y-6" data-testid="plugin-details-page" data-plugin={p.name}>
       <header className="space-y-4">
-        <Link to="/instance/modules?tab=plugins" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" aria-hidden />Modules & plugins</Link>
+        <BackLink to="/instance/modules?tab=plugins" testId="plugin-back">Modules & plugins</BackLink>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <div className="flex min-w-0 flex-1 items-start gap-3 sm:gap-4">
           <PluginIconBox icon={p.icon} iconUrl={p.iconUrl} size="lg" muted={status !== 'installed'} />

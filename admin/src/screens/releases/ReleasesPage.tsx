@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Archive, ArchiveRestore, ArrowLeft, CalendarClock, CalendarX2, Check, ChevronDown, ChevronRight, CircleAlert, CircleOff,
+  AlertCircle, Archive, ArchiveRestore, CalendarClock, CalendarX2, Check, ChevronDown, ChevronRight, CircleAlert, CircleOff,
   Copy, FilePen, FilePlus2, Layers2, Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, SquareTerminal, Trash2, Upload, Share2,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -38,6 +38,7 @@ import { PeekButton } from '@/components/app/PeekHost'
 import { ReleaseSummarySection } from '@/components/releases/ReleaseSummary' // TES-770
 import { StatePanel } from '@/components/app/StateScreen' // TES-808
 import { AddDocumentsDialog } from '@/components/releases/AddDocumentsDialog' // TES-827
+import { BackLink } from '@/components/app/detail-page'
 
 type Tab = 'open' | 'published' | 'archived'
 const TAB_STATES: Record<Tab, ReleaseState[]> = { open: ['active', 'scheduled'], published: ['published'], archived: ['archived'] }
@@ -206,7 +207,7 @@ function ReleaseDetail({ id }: { id: string }) {
 
   return (
     <Page>
-        <Button variant="ghost" size="sm" asChild className="-ml-2 text-muted-foreground"><Link to={p.to('releases')}><ArrowLeft />Releases</Link></Button>
+        <BackLink to={p.to('releases')} testId="release-back">Releases</BackLink>
         <PageHeader
           title={<span className="flex flex-wrap items-center gap-2"><span className="break-words">{r.title}</span><StateBadge release={r} /></span>}
           description={<>
@@ -297,7 +298,7 @@ function ReleaseDetail({ id }: { id: string }) {
                         <span className="block truncate text-sm font-medium">{d.title || <span className="text-muted-foreground italic">Untitled</span>}</span>
                         <span className="block truncate text-xs text-muted-foreground">{typeLabel(p.schema, d.type)} · edited {ago(d.updatedAt)}</span>{/* TES-820: the type's title, no document id */}
                       </span>
-                      {d.outdated && open_ && <Tooltip><TooltipTrigger asChild><Badge variant="outline" className="hidden border-amber-500/40 text-amber-700 sm:inline-flex dark:text-amber-400">Outdated</Badge></TooltipTrigger><TooltipContent className="max-w-64">The published document changed after this version was made. Publishing overwrites it.</TooltipContent></Tooltip>}
+                      {d.outdated && open_ && <Tooltip><TooltipTrigger asChild><ToneBadge tone="warn" className="hidden sm:inline-flex">Outdated</ToneBadge></TooltipTrigger><TooltipContent className="max-w-64">The published document changed after this version was made. Publishing overwrites it.</TooltipContent></Tooltip>}
                       <ChangeBadge status={d.status} />
                       {rep && (rep.valid ? <Check className="size-4 shrink-0 text-emerald-600" aria-label="Valid" /> : <span className="flex shrink-0 items-center gap-1 text-xs text-destructive"><AlertCircle className="size-4" aria-hidden />{rep.errors.length}<span className="sr-only"> errors</span></span>)}
                     </button>
