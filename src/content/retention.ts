@@ -6,7 +6,8 @@
 //    same settings and clock finds nothing to delete.
 //  - Grouping: consecutive edits by the same author within a window form one group (Studio history, ?group=1).
 import type { App } from '../server/context.ts'
-import { activeFreeze, assertDatasetWritable } from './freeze.ts' // TES-536
+import { activeFreeze } from './freeze.ts' // TES-536
+import { assertContentWritable } from './gate.ts' // TES-878: the one write gate
 import type { Access } from '../auth/permissions.ts'
 import type { Dataset, Project, ProjectSettings, RevisionMeta } from '../store/types.ts'
 import { SepareError } from '../lib/errors.ts'
@@ -156,7 +157,7 @@ export async function runRevisionRetention(app: App, projectId: string, opts: Re
   if (opts.datasets?.length) {
     const unknown = opts.datasets.filter((n) => !all.some((d) => d.name === n))
     if (unknown.length) throw new SepareError(404, 'not_found', `Unknown dataset(s): ${unknown.join(', ')}`, { hint: `Datasets: ${all.map((d) => d.name).join(', ')}` })
-    for (const n of opts.datasets) assertDatasetWritable(app.admin, projectId, n) // TES-536: a frozen dataset named is refused
+    for (const n of opts.datasets) assertContentWritable(app.admin, projectId, n, { datasetOnly: true }) // TES-536: a frozen dataset named is refused (history retention runs in read-only projects)
   }
   // TES-536: a run over every dataset skips the frozen ones (the next run prunes them).
   for (const ds of all.filter((d) => (!opts.datasets?.length || opts.datasets.includes(d.name)) && !activeFreeze(app.admin.dataset(projectId, d.name)))) {

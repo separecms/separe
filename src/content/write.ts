@@ -17,8 +17,7 @@ import { zonelessDates, zonelessWarnings } from './zoneless-dates.ts' // TES-750
 import { SepareError, forbidden, documentNotFound } from '../lib/errors.ts'
 import { newTxId, nowIso } from '../lib/ids.ts'
 import type { CommitEvent } from './outbox.ts' // TES-147
-import { assertWritable } from './archive.ts' // WS-G (TES-209)
-import { assertDatasetWritable } from './freeze.ts' // TES-536
+import { assertContentWritable } from './gate.ts' // TES-878: the one write gate
 import { assertTypesUnlocked } from './type-lock.ts' // TES-684
 import { assertNotEmbargoed } from './embargo.ts' // TES-559
 import { isObj, clone, deeperThan, stableStringify, type Obj } from '../lib/json.ts'
@@ -135,8 +134,7 @@ export function write(svc: ContentService, ctx: Ctx, mutations: (Mutation | Copy
 /** Load the dataset and set up the working state: the overlay, the result log, the permission check. */
 function begin(svc: ContentService, ctx: Ctx, opts: WriteInternals): WriteRun {
   const { ds, project, access } = ctx
-  assertWritable(svc.admin, project.id) // WS-G (TES-209): archived projects are read-only (dry runs say so too)
-  assertDatasetWritable(svc.admin, project.id, ds.name) // TES-536: a frozen dataset is read-only (dry runs say so too)
+  assertContentWritable(svc.admin, project.id, ds.name) // WS-G (TES-209), TES-536: archived projects and frozen datasets are read-only (dry runs say so too)
   const raw = svc.store.load(ds)
   const schema = svc.schemas.get(project.id)
   // TES-450: a transactionId is the `_rev` of every document it writes. An object reached the database driver (500),
@@ -224,7 +222,7 @@ function checkSharing(svc: ContentService, w: WriteRun) {
  * TES-684: every document the write creates, changes or deletes must not be of a locked type, as it was or as the write
  * leaves it. Right after the mutations, before plugins' beforeWrite and validation, and in dry runs too, so the caller
  * learns about the lock first. Translations that follow and pages that inherit visibility are of the same type; the
- * store commit checks the whole write again (src/server/context.ts).
+ * store commit checks the whole write again (src/content/gate.ts).
  */
 function checkTypeLocks(svc: ContentService, w: WriteRun) {
   const types = new Set<string>()
@@ -690,7 +688,7 @@ function inheritVisibility(svc: ContentService, w: WriteRun) {
  * TES-559: no published version this write stores may hold an embargo time in the future (options.embargo, 409
  * embargoed). After the write's own changes (translations that follow, pages that inherit visibility, normalized
  * values), before validation, and in dry runs too: a dry run of a release or a schedule is checked as of its publish
- * time (opts.embargoAt). The store commit checks again (src/server/context.ts).
+ * time (opts.embargoAt). The store commit checks again (src/content/gate.ts).
  */
 function checkEmbargo(w: WriteRun) {
   const at = w.opts.dryRun && w.opts.embargoAt ? Date.parse(w.opts.embargoAt) : Date.now()

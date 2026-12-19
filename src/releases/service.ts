@@ -25,8 +25,8 @@ import { privacyOf, isPrivateDoc } from '../content/visibility.ts'
 import { ReleaseStore, type DocumentSchedule, type Release, type ReleaseError, type ReleaseState, type ReleaseSummary, type ReleaseType, type ReleaseVersion } from './store.ts'
 import { RELEASE_ID } from './perspective.ts'
 import { diffDocuments } from './diff.ts'
-import { assertWritable } from '../content/archive.ts' // WS-G: archived projects are read-only
-import { activeFreeze, assertDatasetWritable } from '../content/freeze.ts' // TES-536
+import { activeFreeze } from '../content/freeze.ts' // TES-536
+import { assertContentWritable } from '../content/gate.ts' // WS-G, TES-878: archived projects and frozen datasets are read-only
 import { assertTypesUnlocked } from '../content/type-lock.ts' // TES-684
 import { publishEmbargo, embargoed, type Embargo } from '../content/embargo.ts' // TES-559
 import { registerRevisionPins } from '../content/retention.ts' // WS-R: retention never prunes revisions releases need
@@ -192,8 +192,7 @@ class ReleaseService {
     if (ctx.access.principal.kind === 'anonymous' && !ctx.access.perms.size) throw new SepareError(401, 'unauthorized', 'Authentication required')
     assertCan(ctx.access, perm, ctx.ds.name)
     if (perm !== 'content:read') {
-      assertWritable(this.app.admin, ctx.project.id) // WS-G: 409 project_archived (dry runs too)
-      assertDatasetWritable(this.app.admin, ctx.project.id, ctx.ds.name) // TES-536: releases, versions and schedules too
+      assertContentWritable(this.app.admin, ctx.project.id, ctx.ds.name) // WS-G, TES-536: releases, versions and schedules too (dry runs too)
     }
   }
 

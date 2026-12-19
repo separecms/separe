@@ -164,6 +164,8 @@ Notes on the pipeline:
 - **Outbox rows are written in the same transaction** on SQLite and Postgres. This covers webhook deliveries and the automation trigger events. A delivery or a run never exists without its content change, and the other way round.
 - **On Postgres, a commit's writes go out in one batch.** Log-like writes (audit, activity, last-used stamps) are write-behind, so the request does not wait for them.
 - **`dryRun`** runs every step except the commit.
+- **One write gate** (`src/content/gate.ts`). Every write asks it first, dry runs too: an archived project, a suspended organization or a frozen dataset refuses it. Every commit passes it again as the store's guard, with type locks and embargoes, so imports, uploads and jobs cannot skip it.
+- **Hook lists, not wrappers.** Modules attach to ordered, named lists: the store's commit guards, before-commit hooks and the hooks after loads, purges and dropped datasets (`src/store/hooks.ts`); the schema service's guards and save hooks; the deletion hooks of accounts, projects, datasets and organizations. The file of each list says in which order they run.
 
 ## Read path
 

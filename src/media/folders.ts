@@ -9,8 +9,7 @@ import { SepareError } from '../lib/errors.ts'
 import { newId, nowIso } from '../lib/ids.ts'
 import type { Doc } from '../query/index.ts'
 import { stmt, tx } from '../store/sqlite/db.ts'
-import { assertWritable } from '../content/archive.ts'
-import { assertDatasetWritable } from '../content/freeze.ts'
+import { assertContentWritable } from '../content/gate.ts' // TES-878
 import { mediaLibrary } from './library.ts'
 import { systemCommit } from '../content/commit.ts'
 import { assetEventGroup } from '../webhooks/assets.ts' // TES-544: a move or a folder delete is one webhook delivery
@@ -228,8 +227,7 @@ class AssetFolders {
 
   #guard(ctx: Ctx) {
     this.#lib.needWrite(ctx)
-    assertWritable(this.app.admin, ctx.project.id)
-    assertDatasetWritable(this.app.admin, ctx.project.id, ctx.ds.name)
+    assertContentWritable(this.app.admin, ctx.project.id, ctx.ds.name)
   }
   #activity(ctx: Ctx, action: ActivityAction, folder: { id: string; path: string }, details: Record<string, unknown> = {}) {
     this.app.activity.record({ action, projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access.principal, target: { type: 'asset_folder', id: folder.id, label: folder.path }, details })

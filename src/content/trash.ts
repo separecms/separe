@@ -14,7 +14,8 @@
 // (expireTrash).
 import { assertNotAiDestroy } from '../ai/runtime/scope.ts' // TES-551 (security review)
 import { readFileSync, mkdirSync, renameSync } from 'node:fs'
-import { activeFreeze, assertDatasetWritable } from './freeze.ts' // TES-536
+import { activeFreeze } from './freeze.ts' // TES-536
+import { assertContentWritable } from './gate.ts' // TES-878: the one write gate
 import { assertTypesUnlocked } from './type-lock.ts' // TES-684
 import { dirname, extname } from 'node:path'
 import type { App } from '../server/context.ts'
@@ -285,7 +286,7 @@ const asError = (e: unknown): RestoreResult['error'] => (e instanceof SepareErro
 
 /** Restore one item; throws on failure (restoreFromTrash collects the errors of a bulk call). */
 export function restoreOne(app: App, ctx: Ctx, id: string, opts: { as?: 'auto' | 'draft'; dryRun?: boolean } = {}): RestoreResult {
-  assertDatasetWritable(app.admin, ctx.project.id, ctx.ds.name) // TES-536: before any file moves (dry runs say so too)
+  assertContentWritable(app.admin, ctx.project.id, ctx.ds.name, { datasetOnly: true }) // TES-536: before any file moves (dry runs say so too)
   const row = rowFor(app, ctx, id)
   const raw = app.store.load(ctx.ds)
   if (raw.has(row.id) || raw.has(`drafts.${row.id}`)) {
@@ -497,7 +498,7 @@ export function removeNoteForGood(app: App, ctx: Ctx, id: string): void {
 export function purgeFromTrash(app: App, ctx: Ctx, ids: string[], opts: { dryRun?: boolean } = {}) {
   assertNotAiDestroy('delete documents for good', { ids: ids.slice(0, 20) }) // TES-551 (security review): outside the content write pipeline, so the floor is checked here
   assertCan(ctx.access, 'admin', ctx.ds.name)
-  assertDatasetWritable(app.admin, ctx.project.id, ctx.ds.name) // TES-536 (dry runs say so too)
+  assertContentWritable(app.admin, ctx.project.id, ctx.ds.name, { datasetOnly: true }) // TES-536 (dry runs say so too)
   const results: RestoreResult[] = []
   for (const id of [...new Set(ids.map((x) => baseOf(String(x))))]) {
     try {

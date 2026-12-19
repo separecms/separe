@@ -14,8 +14,7 @@ import { SepareError, unauthorized } from '../lib/errors.ts'
 import { isObj, type Obj } from '../lib/json.ts'
 import { can, assertCan } from '../auth/permissions.ts'
 import { DOC_ID } from '../lib/names.ts'
-import { assertWritable } from './archive.ts'
-import { assertDatasetWritable } from './freeze.ts' // TES-536
+import { assertContentWritable } from './gate.ts' // TES-878: the one write gate
 import { documentTitle } from '../schema/title.ts'
 import { releases } from '../releases/service.ts'
 import { aiStatus } from '../ai/access.ts'
@@ -105,8 +104,7 @@ export async function runBulk(app: App, ctx: Ctx, input: BulkInput): Promise<Bul
   // The whole request needs the action's permission in the dataset, and reading (the answer reports each document).
   assertCan(ctx.access, 'content:read', ctx.ds.name)
   assertCan(ctx.access, PERM[action], ctx.ds.name)
-  assertWritable(app.admin, ctx.project.id) // archived projects are read-only (dry runs say so too)
-  assertDatasetWritable(app.admin, ctx.project.id, ctx.ds.name) // TES-536: frozen datasets too
+  assertContentWritable(app.admin, ctx.project.id, ctx.ds.name) // archived projects and (TES-536) frozen datasets are read-only (dry runs say so too)
   const params = isObj(input.params) ? input.params : {}
   if (input.params !== undefined && input.params !== null && !isObj(input.params)) throw new SepareError(400, 'bad_request', 'params must be an object')
 

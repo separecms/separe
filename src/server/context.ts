@@ -45,10 +45,7 @@ import { uploadLimit, ingestSettings } from '../media/settings.ts' // QQ
 import { applySiteAddress } from '../setup/site-address.ts' // TES-396
 import { applyBaseDomain } from '../setup/project-hosts.ts' // TES-417
 import { releases } from '../releases/service.ts' // TES-010
-import { assertWritable } from '../content/archive.ts' // WS-G (TES-209)
-import { assertDatasetWritable } from '../content/freeze.ts' // TES-536
-import { assertTypesUnlocked, projectTypeLocks } from '../content/type-lock.ts' // TES-684
-import { assertNotEmbargoed, embargoField } from '../content/embargo.ts' // TES-559
+import { assertContentWritable, installWriteGate } from '../content/gate.ts' // TES-878
 import { trashAssetFiles } from '../content/trash.ts' // 0.40 (TES-387)
 import { repairChain } from '../media/versions.ts' // TES-545
 import { openMainDatabase, openBlobStorage } from '../store/backends.ts' // P (TES-013)
@@ -130,32 +127,7 @@ export class App {
     this.privateBlobs = this.blobs // keys live under private/<pid>/…, which no public route resolves
     this.cacheDir = join(config.dataDir, 'cache', 'images')
     this.schemas = new SchemaService(this.admin)
-    // WS-G (TES-209): backstop for every commit (imports, form intake, uploads, jobs): archived projects are read-only.
-    // 0.20 (WS-V, R-10): the retention job's erasures (deletes only) are the one exception: private submissions must
-    // not outlive their retention period because the project is archived or its organization suspended.
-    // TES-536: a frozen dataset refuses every commit but its freezing operation's (and the same retention erasures).
-    // TES-684: a locked document type refuses every commit that touches one of its documents (as it was or as the write
-    // leaves it), except a restore of a snapshot or a backup (w.typeLocks) and the same retention erasures.
-    this.store.hooks.guards.add('write-gate', (ds, w) => {
-      if (!(w.erasure === 'retention' && !w.upserts.length)) {
-        assertWritable(this.admin, ds.projectId); assertDatasetWritable(this.admin, ds.projectId, ds.name)
-        if (w.typeLocks !== 'restore' && projectTypeLocks(this, ds.projectId).size) {
-          const raw = w.previous ? undefined : this.store.load(ds)
-          const was = (id: string) => (w.previous ? w.previous.get(id) : raw!.get(id))?._type
-          assertTypesUnlocked(this, ds.projectId, [...w.upserts.flatMap((d) => [d._type, was(d._id)]), ...w.deletes.map(was)])
-        }
-        // TES-559: no commit stores a published version that is still embargoed (the write pipeline checked it already;
-        // this catches promotions and system writes). A restore brings the data back as it was (w.embargo).
-        const published = w.embargo === 'restore' ? [] : w.upserts.filter((d) => !d._id.startsWith('drafts.'))
-        if (published.length) {
-          const schema = this.schemas.get(ds.projectId)
-          if (published.some((d) => embargoField(schema.get(d._type)))) {
-            const raw = w.previous ? undefined : this.store.load(ds)
-            assertNotEmbargoed((t) => schema.get(t), published, (id) => (w.previous ? w.previous.get(id) : raw!.get(id)))
-          }
-        }
-      }
-    })
+    installWriteGate(this) // WS-G (TES-209), TES-536, TES-684, TES-559, TES-878: the backstop of every commit (src/content/gate.ts)
     this.content = new ContentService(this.store, this.admin, this.schemas)
     this.content.typeLocksOn = this.typeLocksOn // TES-684
     this.schemas.typeLocksOn = this.typeLocksOn
@@ -279,8 +251,7 @@ export class App {
   /** TES-546: `folder` (a folder id the caller resolved, src/media/folders.ts) goes into the new asset's own commit. */
   async uploadAsset(ctx: Ctx, bytes: Uint8Array, opts: { kind: 'image' | 'file'; filename?: string; title?: string; altText?: string; private?: boolean; folder?: string | null }) {
     assertCan(ctx.access, 'assets:write', ctx.ds.name)
-    assertWritable(this.admin, ctx.project.id) // WS-O3 (O3-15): before the blob is stored, not at the commit
-    assertDatasetWritable(this.admin, ctx.project.id, ctx.ds.name) // TES-536
+    assertContentWritable(this.admin, ctx.project.id, ctx.ds.name) // WS-O3 (O3-15), TES-536: before the blob is stored, not at the commit
     // 0.18 (WS-O1): the organization's storage quota. 0.20 (WS-V, R-06): reserved before anything is written, so
     // parallel uploads cannot pass it together; the reservation ends once the asset is committed or the upload fails.
     const reservation = reserveStorage(this, ctx.project.organizationId, bytes.byteLength)
@@ -347,7 +318,7 @@ export class App {
    * callers (uploadAsset, the forms endpoint) authorize first.
    */
   async preparePrivateAsset(ctx: Ctx, bytes: Uint8Array, opts: { kind: 'image' | 'file'; filename?: string; title?: string; altText?: string; maxBytes?: number }) {
-    assertDatasetWritable(this.admin, ctx.project.id, ctx.ds.name) // TES-536: before the file is stored
+    assertContentWritable(this.admin, ctx.project.id, ctx.ds.name, { datasetOnly: true }) // TES-536: before the file is stored
     const own = this.ingestOptions(ctx, opts.kind)
     const r = await ingest(bytes, { ...opts, ...own, maxBytes: opts.maxBytes ?? own.maxBytes, limitHint: opts.maxBytes ? undefined : own.limitHint })
     const { file, ...rest } = r.doc
@@ -361,8 +332,7 @@ export class App {
 
   async importAsset(ctx: Ctx, url: string, opts: { filename?: string; title?: string; altText?: string; kind?: 'image' | 'file'; folder?: string | null; private?: boolean }) {
     assertCan(ctx.access, 'assets:write', ctx.ds.name)
-    assertWritable(this.admin, ctx.project.id) // WS-O3 (O3-15): before fetching the URL
-    assertDatasetWritable(this.admin, ctx.project.id, ctx.ds.name) // TES-536
+    assertContentWritable(this.admin, ctx.project.id, ctx.ds.name) // WS-O3 (O3-15), TES-536: before fetching the URL
     const { bytes, filename } = await fetchUrl(url, this.config.maxFileBytes, allowPrivateNetwork())
     const name = opts.filename ?? filename
     let kind = opts.kind
@@ -390,7 +360,7 @@ export class App {
 
   deleteAsset(ctx: Ctx, id: string, force = false) {
     assertCan(ctx.access, 'assets:write', ctx.ds.name)
-    assertDatasetWritable(this.admin, ctx.project.id, ctx.ds.name) // TES-536
+    assertContentWritable(this.admin, ctx.project.id, ctx.ds.name, { datasetOnly: true }) // TES-536
     const raw = this.store.load(ctx.ds)
     const doc = raw.get(id)
     // TES-450: a private file (a form upload, a private page's image) is unknown to callers who may not read it.

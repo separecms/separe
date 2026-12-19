@@ -26,8 +26,7 @@ import { expand, UNRESTRICTED } from '../auth/permissions.ts'
 import { privacyOf, isPrivateDoc } from './visibility.ts' // WS-I; TES-455
 import { staleInheritedIn } from '../tree/visibility.ts' // TES-477
 import { commitWithOutbox, type CommitEvent } from './outbox.ts' // TES-147
-import { assertWritable } from './archive.ts' // WS-G (TES-209)
-import { assertDatasetWritable } from './freeze.ts' // TES-536
+import { assertContentWritable } from './gate.ts' // TES-878: the one write gate
 import { trashEntries } from './trash-entries.ts' // 0.40 (TES-387)
 import { isNoteDoc } from '../notes/model.ts' // TES-586
 import { ContentValidation } from './validation.ts'
@@ -171,8 +170,7 @@ interface SystemWrite { upserts?: Doc[]; deletes?: string[]; kind?: string; /** 
  * have no published-document events: asset documents never fire webhooks.
  */
 export function systemCommit(svc: ContentCommits, ctx: Ctx, w: SystemWrite): string {
-  assertWritable(svc.admin, ctx.project.id) // WS-G (TES-209)
-  assertDatasetWritable(svc.admin, ctx.project.id, ctx.ds.name) // TES-536
+  assertContentWritable(svc.admin, ctx.project.id, ctx.ds.name) // WS-G (TES-209), TES-536
   const txId = newTxId()
   const now = nowIso()
   const raw = svc.store.load(ctx.ds)
