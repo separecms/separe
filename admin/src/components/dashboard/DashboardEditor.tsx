@@ -8,8 +8,8 @@
 //   Tabs (./editor/TabBar.tsx, TES-817 K2): each a dashboard of its own, for everyone or some roles ("Shown to").
 //   Add widget (./editor/WidgetPicker.tsx): the catalogue, searchable, by category, with who sees each widget.
 //   Drag and drop: one context over every section of the open tab, so a widget moves within a section and between
-//   sections; while one is dragged every tile is its compact card and the dragged one's place is outlined ("Drops
-//   here"). The keyboard drags too (Space, the arrow keys, Space), and each tile's menu has Move up, Move down and
+//   sections; while one is dragged by the pointer every tile is its compact card, and the dragged one is outlined
+//   where it lands. The keyboard drags too (Space, the arrow keys, Space), and each tile's menu has Move up, Move down and
 //   Move to section.
 //   Undo and Redo (⌘Z, ⇧⌘Z) step through every change of this session; Remove says so in a toast with Undo.
 //   The bar (./editor/Toolbar.tsx) says when there are unsaved changes; leaving asks first; ⌘S saves.
@@ -88,6 +88,7 @@ function Editor({ on, initial, custom, saveable, catalog, onDone, startTab, tool
   const [saveAs, setSaveAs] = useState(false)
   const [problem, setProblem] = useState<{ key: string | null; error: ApiError } | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
+  const [compact, setCompact] = useState(false)
   const dragFrom = useRef<DefinitionTab[] | null>(null)
   const lastMerge = useRef<{ key: string; at: number } | null>(null)
   const byId = useMemo(() => new Map(catalog.map((w) => [w.id, w])), [catalog])
@@ -209,8 +210,14 @@ function Editor({ on, initial, custom, saveable, catalog, onDone, startTab, tool
     d[i].sections = fn(d[i].sections)
     return { ...h, present: d }
   })
-  // Every tile turns compact while dragging, so the focus moves to the dragged tile's new handle (the keyboard drag goes on).
-  const onDragStart = (e: DragStartEvent) => { dragFrom.current = tabs; setDragging(String(e.active.id)); focusTile(String(e.active.id)) }
+  // A compact tile has a new handle: the focus moves to it.
+  const onDragStart = (e: DragStartEvent) => {
+    dragFrom.current = tabs
+    // A pointer drag shrinks every tile to its title; a keyboard drag keeps the layout, so the arrow keys move between the tiles as they look.
+    setCompact(!(e.activatorEvent instanceof KeyboardEvent))
+    setDragging(String(e.active.id))
+    focusTile(String(e.active.id))
+  }
   const onDragOver = ({ active: a, over }: DragOverEvent) => {
     if (!over) return
     const id = String(a.id), overId = String(over.id)
@@ -284,8 +291,8 @@ function Editor({ on, initial, custom, saveable, catalog, onDone, startTab, tool
                 const def = byId.get(w.widget)
                 const missing = !!def && Object.keys(missingSettings(def.settingsSchema as JsonSchema | null, w.settings ?? {})).length > 0
                 return (
-                  <WidgetTile key={w.key} item={w} def={def} section={s.key} sections={named.filter((x) => x.key !== s.key)} compact={!!dragging}
-                    preview={dragging || missing ? null : preview(w, s.key)} about={summary(w, viewName)} missing={missing} error={problem?.key === w.key}
+                  <WidgetTile key={w.key} item={w} def={def} section={s.key} sections={named.filter((x) => x.key !== s.key)} compact={!!dragging && compact}
+                    preview={(dragging && compact) || missing ? null : preview(w, s.key)} about={summary(w, viewName)} missing={missing} error={problem?.key === w.key}
                     canUp={!(si === 0 && i === 0)} canDown={!(si === sections.length - 1 && i === s.widgets.length - 1)}
                     onWidth={(width) => setWidget(w.key, { width })}
                     onSettings={() => setEditing({ key: w.key })}

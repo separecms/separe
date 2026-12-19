@@ -85,36 +85,30 @@ export function WidgetTile({ item, def, section, sections, preview, compact, abo
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} data-edit-key={item.key} data-widget={item.widget} data-width={item.width}
       className={cn('@container min-w-0 list-none', widthClass(item.width), isDragging && 'relative z-10')}>
-      {isDragging ? (
-        // Where the widget lands: the dragged tile's place, outlined; its handle stays (the keyboard drags it, aria-pressed).
-        <div className="flex h-full min-h-24 flex-col overflow-hidden rounded-xl border-2 border-dashed border-primary/60 bg-primary/5 [&_[data-tile-title]]:opacity-60">
-          <TileHeader icon={null} handle={handle} controls={null} title={title} />
-          <p className="flex flex-1 items-center justify-center px-4 py-2 text-xs font-medium text-primary" aria-hidden>Drops here</p>
-        </div>
-      ) : (
-        <div className={cn('flex h-full min-w-0 flex-col rounded-xl', error && 'ring-2 ring-destructive ring-offset-2 ring-offset-background')}>
-          <WidgetEditContext.Provider value={live ? edit : null}>
-            {/* One tree whether or not the card claims the chrome, so the widget is never mounted twice. */}
-            <div className={cn('flex min-w-0 flex-1 flex-col', !claimed && 'overflow-hidden rounded-xl border bg-card shadow-xs', !claimed && (!def || missing) && 'border-destructive/50')}>
-              {!claimed && <TileHeader icon={def ? <WidgetIcon icon={widgetIcon(def.id)} className="@max-[20rem]:hidden" /> : null} handle={handle} controls={controls} title={title} />}
-              {!def ? <p className="px-4 py-3 text-sm text-destructive sm:px-5">This widget is not available any more. Remove it.</p>
-                : missing ? (
-                  <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm sm:px-5">
-                    <span className="text-destructive">It needs its settings.</span>
-                    <Button variant="link" size="sm" className="h-auto p-0" onClick={on.onSettings}>Set it up</Button>
-                  </div>
-                )
-                : compact ? <p className="truncate px-4 py-2.5 text-xs text-muted-foreground sm:px-5">{about ?? widthLabel(item.width)}</p>
-                : null}
-              {live && (
-                <div inert={!claimed} aria-hidden={!claimed || undefined} data-testid="dashboard-editor-preview"
-                  className={claimed ? 'flex min-w-0 flex-1 flex-col [&>*]:flex-1' : 'peer pointer-events-none max-h-80 overflow-hidden p-4 select-none empty:hidden sm:px-5'}>{preview}</div>
-              )}
-              {live && !claimed && <p className="hidden items-center gap-2 px-4 py-3 text-sm text-muted-foreground peer-empty:flex sm:px-5"><EyeOff className="size-4 shrink-0" aria-hidden />Hidden while it has nothing to show.</p>}
-            </div>
-          </WidgetEditContext.Provider>
-        </div>
-      )}
+      {/* Dragged: the tile stays where it lands, faded and outlined, with its handle (the keyboard drags it, aria-pressed). */}
+      <div className={cn('flex h-full min-w-0 flex-col rounded-xl', error && 'ring-2 ring-destructive ring-offset-2 ring-offset-background',
+        isDragging && 'opacity-60 outline-2 outline-offset-2 outline-primary/70 outline-dashed')}>
+        <WidgetEditContext.Provider value={live ? edit : null}>
+          {/* One tree whether or not the card claims the chrome, so the widget is never mounted twice. */}
+          <div className={cn('flex min-w-0 flex-1 flex-col', !claimed && 'overflow-hidden rounded-xl border bg-card shadow-xs', !claimed && (!def || missing) && 'border-destructive/50')}>
+            {!claimed && <TileHeader icon={def ? <WidgetIcon icon={widgetIcon(def.id)} className="@max-[20rem]:hidden" /> : null} handle={handle} controls={controls} title={title} />}
+            {!def ? <p className="px-4 py-3 text-sm text-destructive sm:px-5">This widget is not available any more. Remove it.</p>
+              : missing ? (
+                <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm sm:px-5">
+                  <span className="text-destructive">It needs its settings.</span>
+                  <Button variant="link" size="sm" className="h-auto p-0" onClick={on.onSettings}>Set it up</Button>
+                </div>
+              )
+              : compact ? <p className="truncate px-4 py-2.5 text-xs text-muted-foreground sm:px-5">{about ?? widthLabel(item.width)}</p>
+              : null}
+            {live && (
+              <div inert={!claimed} aria-hidden={!claimed || undefined} data-testid="dashboard-editor-preview"
+                className={claimed ? 'flex min-w-0 flex-1 flex-col [&>*]:flex-1' : 'peer pointer-events-none max-h-80 overflow-hidden p-4 select-none empty:hidden sm:px-5'}>{preview}</div>
+            )}
+            {live && !claimed && <p className="hidden items-center gap-2 px-4 py-3 text-sm text-muted-foreground peer-empty:flex sm:px-5"><EyeOff className="size-4 shrink-0" aria-hidden />Hidden while it has nothing to show.</p>}
+          </div>
+        </WidgetEditContext.Provider>
+      </div>
     </li>
   )
 }
