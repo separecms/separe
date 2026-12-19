@@ -129,7 +129,7 @@ test('D3: a caller who may not read the submission learns nothing of it (usedIn,
   assert.deepEqual([f.usedIn.map((u: any) => u.label), f.uploadedBy], [['Hiring memo'], null])
   assert.equal((await call('GET', `${F}?person=secret.applicant@example.com`, { token: memoOnly })).json.total, 0)
   // A reader of applications sees both.
-  const both = await h.token(['content:read', 'files:manage'], { types: { read: ['memo', 'application'], write: [] } })
+  const both = await h.token(['content:read', 'content:private-fields', 'files:manage'], { types: { read: ['memo', 'application'], write: [] } }) // TES-865
   const g = (await call('GET', `${F}?person=secret.applicant@example.com`, { token: both })).json
   assert.equal(g.total, 1)
   assert.ok(g.files[0].usedIn.some((u: any) => u.kind === 'submission' && u.id === s))

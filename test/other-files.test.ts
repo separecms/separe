@@ -73,7 +73,7 @@ test('setup: two comment files (one never sent), a form upload, a private docume
   await call('PATCH', '/v1/instance/plugins', { body: { plugins: { vault: true } } })
   await call('PATCH', `${V}/plugins`, { body: { plugins: { vault: true } } })
   editor = await h.member('edith@files.test', 'editor')
-  const role = await call('POST', `${V}/roles`, { body: { name: 'File keeper', permissions: ['content:read', 'files:manage', 'assets:write'], types: { read: null, write: null } } })
+  const role = await call('POST', `${V}/roles`, { body: { name: 'File keeper', permissions: ['content:read', 'content:private-fields', 'files:manage', 'assets:write'], types: { read: null, write: null } } })
   assert.equal(role.status, 201, role.text)
   manager = await h.member('mira@files.test', role.json.role.id)
   editorToken = await h.token(['content:read', 'content:write', 'assets:write'])
@@ -190,7 +190,7 @@ test('custom roles grant it: a project role, an organization role, and a dataset
   assert.equal(r.status, 200, r.text)
   assert.ok(r.json.total >= 5)
   const oid = app.admin.project(pid)!.organizationId
-  const orl = await call('POST', `/v1/organizations/${oid}/roles`, { body: { name: 'Org file keeper', permissions: ['content:read', 'files:manage'], types: { read: null, write: null } } })
+  const orl = await call('POST', `/v1/organizations/${oid}/roles`, { body: { name: 'Org file keeper', permissions: ['content:read', 'content:private-fields', 'files:manage'], types: { read: null, write: null } } })
   assert.equal(orl.status, 201, orl.text)
   orgManager = await h.member('olga@files.test', orl.json.role.id)
   assert.equal((await call('GET', F, as(orgManager))).status, 200)
@@ -280,7 +280,7 @@ test('copy to the library: private by default (says so), or a library asset in a
   assert.ok(existsSync(app.blobs.path(attachmentBlobKey(pid, commentAttachments(app).row(shotId)!.file))), 'the original stays')
   assert.equal(events('file.copied_to_library').length, 2)
   // A role with files:manage but no assets:write.
-  const r = await call('POST', `${V}/roles`, { body: { name: 'Files only', permissions: ['content:read', 'files:manage'], types: { read: null, write: null } } })
+  const r = await call('POST', `${V}/roles`, { body: { name: 'Files only', permissions: ['content:read', 'content:private-fields', 'files:manage'], types: { read: null, write: null } } })
   const keeper = await h.member('kay@files.test', r.json.role.id)
   const no = await call('POST', `${F}/copy-to-library`, { ...as(keeper), body: { id } })
   assert.deepEqual([no.status, no.json.error.details.required], [403, 'assets:write'])

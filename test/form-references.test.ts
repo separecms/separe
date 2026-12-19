@@ -229,7 +229,7 @@ test('exports, typegen, test submissions and pasted HTML handle references', asy
   const ts = generateTypes(app.schemas.get(pid).def as never, ['en'])
   assert.match(ts, /export interface ViewingRequestSubmission \{[\s\S]*?listing: string \| \{ _ref: string \}[\s\S]*?related\?: Array<string \| \{ _ref: string \}>/)
   assert.match(ts, /export interface ViewingRequest extends DocumentBase \{[^}]*listing: Reference<"listing">\n  related\?: Array<\(Reference<"post" \| "event"> & \{ _type: "reference"; _key: string \}\)>/)
-  const writer = token(['content:read', 'content:write', 'content:publish'], { read: ['*', 'viewingRequest'], write: ['viewingRequest'] })
+  const writer = token(['content:read', 'content:private-fields', 'content:write', 'content:publish'], { read: ['*', 'viewingRequest'], write: ['viewingRequest'] }) // TES-865
   const sent = await http.request(`http://cms.test/p/${pid}/v1/forms/production/viewingRequest/test`, { method: 'POST', headers: { authorization: `Bearer ${writer}`, 'content-type': 'application/json' }, body: '{}' })
   const body = await sent.json() as any
   assert.equal(sent.status, 201, JSON.stringify(body))

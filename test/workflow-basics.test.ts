@@ -426,8 +426,8 @@ test('submissions: assign, follow up and note submissions; "Assigned to me"; ema
 })
 
 test('submissions: permissions for triage and notes', async () => {
-  // content:read reads, but triage and notes need content:publish (like the status).
-  const reader = await h.token(['content:read'], { types: { read: ['*', 'lead'] } })
+  // content:read with content:private-fields reads (TES-865), but triage and notes need content:publish (like the status).
+  const reader = await h.token(['content:read', 'content:private-fields'], { types: { read: ['*', 'lead'] } })
   assert.equal((await call('GET', `${F}/submissions?assignee=any`, { token: reader })).status, 200)
   assert.equal((await call('PATCH', `${F}/submissions`, { token: reader, body: { ids: [subs[0]], followUp: today } })).status, 403)
   assert.equal((await call('POST', `${F}/submissions/${subs[0]}/notes`, { token: reader, body: { text: 'x' } })).status, 403)
@@ -437,7 +437,7 @@ test('submissions: permissions for triage and notes', async () => {
   assert.equal((await call('POST', `${F}/submissions/${subs[0]}/notes`, { token: publisher, body: { text: 'x' } })).json.error.code, 'private_type_not_granted')
   assert.equal((await call('GET', `${F}/submissions?assignee=me`, { anonymous: true })).status >= 401, true)
   // A project token is nobody: "me" cannot be assigned.
-  const granted = await h.token(['content:read', 'content:write', 'content:publish'], { types: { read: ['*', 'lead'] } })
+  const granted = await h.token(['content:read', 'content:private-fields', 'content:write', 'content:publish'], { types: { read: ['*', 'lead'] } })
   assert.equal((await call('PATCH', `${F}/submissions`, { token: granted, body: { ids: [subs[0]], assignee: 'me' } })).json.error.code, 'invalid_assignee')
   // MCP: triage with assignee and follow-up, add a note.
   const t = await mcp(granted, 'update_submission_status', { type: 'lead', ids: [subs[0]], assignee: editor.user.id, followUp: addDays(today, 1) })

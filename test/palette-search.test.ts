@@ -33,7 +33,7 @@ const search = (auth: Auth) => h.call('POST', `${P}/data/query/production`, { ..
 const typesOf = (r: { json: any }) => [...new Set((r.json.result as { _type: string }[]).map((d) => d._type))].sort()
 
 async function roleMember(email: string, read: string[]) {
-  const role = await h.call('POST', `/v1/projects/${h.pid}/roles`, { body: { name: `Readers ${email}`, permissions: ['content:read', 'content:write'], types: { read, write: ['page'] } } })
+  const role = await h.call('POST', `/v1/projects/${h.pid}/roles`, { body: { name: `Readers ${email}`, permissions: ['content:read', 'content:private-fields', 'content:write'], types: { read, write: ['page'] } } })
   assert.equal(role.status, 201, role.text)
   return h.member(email, role.json.role.id)
 }
@@ -43,8 +43,9 @@ test('palette search: admins and members with content:read find private submissi
   assert.equal(owner.status, 200, owner.text)
   assert.deepEqual(typesOf(owner), ['contact', 'note', 'page'])
   assert.ok(owner.json.result.some((d: any) => d.title === 'Jana draft page'), 'drafts are searched (perspective "drafts")')
+  // TES-865: a viewer finds the private note, not the form's submissions (they need content:private-fields).
   const viewer = await h.member('palette-viewer@sec.test', 'viewer')
-  assert.deepEqual(typesOf(await search({ cookie: viewer.cookie, csrf: viewer.csrf })), ['contact', 'note', 'page'])
+  assert.deepEqual(typesOf(await search({ cookie: viewer.cookie, csrf: viewer.csrf })), ['note', 'page'])
 })
 
 test('palette search: a custom role without the private types in its read scope gets no private documents (denial)', async () => {
@@ -66,7 +67,7 @@ test('palette search: tokens read private types only when granted; anonymous and
   assert.equal(r.status, 200, r.text)
   assert.deepEqual(typesOf(r), ['page'])
   assert.doesNotMatch(r.text, /Novak|internal note/)
-  const granted = await h.token(['content:read'], { types: { read: ['*', 'contact'] } })
+  const granted = await h.token(['content:read', 'content:private-fields'], { types: { read: ['*', 'contact'] } })
   assert.deepEqual(typesOf(await search({ token: granted })), ['contact', 'page'])
   const anon = await search({ anonymous: true })
   assert.equal(anon.status, 401)

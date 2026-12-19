@@ -76,7 +76,7 @@ test('TES-697: a developer token reads the form definition; its submissions answ
   assert.equal((await tool(dev, 'get_form', { type: 'lead' })).error, false)
   assert.doesNotMatch(JSON.stringify((await mcp(dev, 'tools/call', { name: 'list_submissions', arguments: { type: 'lead' } })).json), /jane@example/)
   // With the grant: 200.
-  const granted = await h.token(['content:read', 'schema:write'], { types: { read: ['*', 'lead'] } })
+  const granted = await h.token(['content:read', 'content:private-fields', 'schema:write'], { types: { read: ['*', 'lead'] } }) // TES-865: submissions need content:private-fields
   assert.equal((await h.call('GET', `${P}/forms/production/lead/submissions`, { token: granted })).status, 200)
   assert.match((await tool(granted, 'list_submissions', { type: 'lead' })).text, /jane@example/)
   // Anonymous and write-only callers learn nothing new: the same answers as before.
@@ -92,7 +92,7 @@ test('TES-697: a developer token reads the form definition; its submissions answ
 })
 
 test('types.read grants exactly the named private types (read: null = all)', async () => {
-  const leads = await h.token(['content:read'], { types: { read: ['*', 'lead'] } })
+  const leads = await h.token(['content:read', 'content:private-fields'], { types: { read: ['*', 'lead'] } }) // TES-865: a form type also needs content:private-fields
   const q = await h.call('POST', `${P}/data/query/production`, { token: leads, body: { query: '{"leads": count(*[_type == "lead"]), "notes": count(*[_type == "note"])}' } })
   assert.deepEqual(q.json.result, { leads: 1, notes: 0 })
   assert.equal((await h.call('GET', `${P}/forms/production/lead/submissions`, { token: leads })).status, 200)
@@ -101,7 +101,7 @@ test('types.read grants exactly the named private types (read: null = all)', asy
   const leadTools = (await mcp(leads, 'tools/list')).json.result.tools as { name: string; description: string }[]
   assert.match(leadTools.find((t) => t.name === 'list_submissions')!.description, /lead: /, 'a granted form type is named')
   assert.match((await tool(leads, 'list_submissions', { type: 'lead' })).text, /jane@example/)
-  const all = await h.token(['content:read'], { types: { read: null } })
+  const all = await h.token(['content:read', 'content:private-fields'], { types: { read: null } })
   assert.deepEqual((await h.call('POST', `${P}/data/query/production`, { token: all, body: { query: '{"leads": count(*[_type == "lead"]), "notes": count(*[_type == "note"])}' } })).json.result, { leads: 1, notes: 1 })
   // Grants are validated: only types of the schema, in the { read, write } shape.
   assert.equal((await h.call('POST', `/v1/projects/${h.pid}/tokens`, { body: { currentPassword: 'owner-password-1', permissions: ['content:read'], types: { read: ['*', 'nope'] } } })).status, 400)
@@ -110,7 +110,7 @@ test('types.read grants exactly the named private types (read: null = all)', asy
 })
 
 test('grants can be changed later in the Studio (not by agents); revoking takes effect at once', async () => {
-  const created = await h.call('POST', `/v1/projects/${h.pid}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'later', permissions: ['content:read'] } })
+  const created = await h.call('POST', `/v1/projects/${h.pid}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'later', permissions: ['content:read', 'content:private-fields'] } })
   const { secret, token } = created.json
   const count = async () => (await h.call('POST', `${P}/data/query/production`, { token: secret, body: { query: 'count(*[_type == "lead"])' } })).json.result
   assert.equal(await count(), 0)
@@ -137,8 +137,9 @@ test('grants can be changed later in the Studio (not by agents); revoking takes 
 test('admin tokens and session users keep their access', async () => {
   const admin = await h.token(['admin'])
   assert.equal((await h.call('POST', `${P}/data/query/production`, { token: admin, body: { query: 'count(*[_type in ["lead", "note"]])' } })).json.result, 2)
+  // TES-865: a viewer reads the private note but not the form's submissions (they need content:private-fields).
   const viewer = await h.member('viewer@sec.test', 'viewer')
-  assert.equal((await h.call('POST', `${P}/data/query/production`, { cookie: viewer.cookie, csrf: viewer.csrf, body: { query: 'count(*[_type in ["lead", "note"]])' } })).json.result, 2)
+  assert.equal((await h.call('POST', `${P}/data/query/production`, { cookie: viewer.cookie, csrf: viewer.csrf, body: { query: 'count(*[_type in ["lead", "note"]])' } })).json.result, 1)
 })
 
 test('user-level agent tokens read private types only when granted', async () => {
@@ -146,6 +147,6 @@ test('user-level agent tokens read private types only when granted', async () =>
   const pat = await h.call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'my agent', projects: [h.pid], permissions: ['content:read', 'content:write'] } })
   assert.equal(pat.status, 201, pat.text)
   assert.doesNotMatch((await tool(pat.json.secret, 'query', { query: '*[_type == "lead"]', project: h.pid })).text, /jane@example/)
-  const granted = await h.call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'inbox agent', projects: [h.pid], permissions: ['content:read'], types: { read: ['*', 'lead'] } } })
+  const granted = await h.call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'inbox agent', projects: [h.pid], permissions: ['content:read', 'content:private-fields'], types: { read: ['*', 'lead'] } } })
   assert.match((await tool(granted.json.secret, 'query', { query: '*[_type == "lead"]{email}', project: h.pid })).text, /jane@example/)
 })

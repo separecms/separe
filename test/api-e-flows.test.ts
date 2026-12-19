@@ -25,7 +25,7 @@ const intake = `/p/${pid}/v1/forms/production/callback`
 const submitted = await h.call('POST', intake, { anonymous: true, body: { name: 'Ada', email: 'ada@example.com', consent: true } })
 assert.equal(submitted.status, 201, submitted.text)
 const subId: string = submitted.json.id
-const triage = ['content:read', 'content:write', 'content:publish']
+const triage = ['content:read', 'content:private-fields', 'content:write', 'content:publish'] // TES-865: submissions need content:private-fields
 
 test('the public intake: refusals carry a hint (unknown form, missing consent)', async () => {
   const unknown = await h.call('POST', `/p/${pid}/v1/forms/production/nope`, { anonymous: true, body: {} })
