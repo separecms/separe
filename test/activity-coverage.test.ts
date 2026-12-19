@@ -126,7 +126,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/(archive|unarchive)$/, "'project.archived'"], [/^PATCH \/v1\/projects\/:pid\/tokens\/:id$/, "'token.policy_changed'"],
   [/^PATCH \/v1\/projects\/:pid\/datasets\/:name$/, "'dataset.updated'"],
   [/^(POST|DELETE) \/v1\/projects\/:pid\/datasets\/:name\/operation-freeze(\/:id)?$/, "'dataset.updated'"], // TES-531
-  [/^(POST \/v1\/projects\/:pid\/schema\/deploy|PUT \/v1\/projects\/:pid\/schema|PUT \/v1\/projects\/:pid\/schema\/types\/:name|POST \/v1\/projects\/:pid\/schema\/types\/:name\/members|DELETE \/v1\/projects\/:pid\/schema\/types\/:name)$/, "'schema.saved'"],
+  [/^(POST \/v1\/projects\/:pid\/schema\/deploy|(PUT|PATCH) \/v1\/projects\/:pid\/schema|PUT \/v1\/projects\/:pid\/schema\/types\/:name|POST \/v1\/projects\/:pid\/schema\/types\/:name\/members|DELETE \/v1\/projects\/:pid\/schema\/types\/:name)$/, "'schema.saved'"],
   [/^POST \/p\/:pid\/:ver\/data\/(doc|mutate|actions|upsert|csv|bulk)\/:dataset$/, CONTENT], // TES-488, TES-489: upsert and CSV import write through actions; TES-533: bulk actions, a content event per document
   [/^POST \/p\/:pid\/:ver\/data\/integrity\/:dataset\/clean$/, "'data_integrity.cleaned'"], // TES-514: plus a content event per document
   [/^(POST|PATCH|PUT|DELETE) \/p\/:pid\/:ver\/assets\/(images|files|import|:dataset)(\/.*)?$/, CONTENT],
