@@ -84,7 +84,7 @@ function MemberEmailsCard() {
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
   return (
-    <SectionCard title="Member emails" id="member-emails" description="Admins, editors and other roles that may publish always see the members' emails. Viewers and contributors see names only. Agents never get emails.">
+    <SectionCard title="Member emails" id="member-emails" description="Admins, editors and other roles that may publish always see the members' emails. Viewers and contributors see names only. Agents get them only with the admin role.">
       <div className="flex items-center justify-between gap-4">
         <Label htmlFor="member-emails-switch" className="font-normal">Show emails to every member</Label>
         <Switch id="member-emails-switch" checked={on} onCheckedChange={set} disabled={busy} data-testid="member-emails-switch" />
