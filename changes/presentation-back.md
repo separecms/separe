@@ -9,3 +9,4 @@ Summary:
 ### Changed
 - The editor's **Preview** menu has **Raw data (JSON)**, which opens Inspect (also in the document menu and on `⌘⌥I`).
 - **Content has no Peek.** The document list and the database table lost the eye button and `Space` peeks: the editor opens beside the list, and the button covered the row's language badge and status. Peek stays in Tasks, a release and the Calendar.
+- A Content row on only some of the project's sites names them ("Separe Journal", with a globe and a tooltip), not by their ids ("blog").
