@@ -86,8 +86,11 @@ export function WidgetTile({ item, def, section, sections, preview, compact, abo
     <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} data-edit-key={item.key} data-widget={item.widget} data-width={item.width}
       className={cn('@container min-w-0 list-none', widthClass(item.width), isDragging && 'relative z-10')}>
       {isDragging ? (
-        // Where the widget lands: the dragged tile's place, outlined.
-        <div className="flex h-full min-h-16 items-center justify-center rounded-xl border-2 border-dashed border-primary/60 bg-primary/5 text-xs font-medium text-primary" aria-hidden>Drops here</div>
+        // Where the widget lands: the dragged tile's place, outlined; its handle stays (the keyboard drags it, aria-pressed).
+        <div className="flex h-full min-h-24 flex-col overflow-hidden rounded-xl border-2 border-dashed border-primary/60 bg-primary/5 [&_[data-tile-title]]:opacity-60">
+          <TileHeader icon={null} handle={handle} controls={null} title={title} />
+          <p className="flex flex-1 items-center justify-center px-4 py-2 text-xs font-medium text-primary" aria-hidden>Drops here</p>
+        </div>
       ) : (
         <div className={cn('flex h-full min-w-0 flex-col rounded-xl', error && 'ring-2 ring-destructive ring-offset-2 ring-offset-background')}>
           <WidgetEditContext.Provider value={live ? edit : null}>
@@ -122,7 +125,7 @@ function TileHeader({ icon, handle, controls, title }: { icon: ReactNode; handle
     <div className="flex min-h-12 min-w-0 items-center gap-2.5 border-b px-4 py-2 sm:px-5">
       {handle}
       {icon}
-      <p className="min-w-0 flex-1 truncate text-sm font-semibold" title={title} data-testid="dashboard-editor-tile-title">{title}</p>
+      <p className="min-w-0 flex-1 truncate text-sm font-semibold" title={title} data-tile-title="" data-testid="dashboard-editor-tile-title">{title}</p>
       {controls}
     </div>
   )

@@ -25,7 +25,7 @@ export function ChangeBadge({ change, up = 'good', className }: { change: number
     </span>
   )
 }
-const CHANGE_TONE = { ok: cn('bg-emerald-500/10', TONE_TEXT.ok), bad: cn('bg-destructive/10', TONE_TEXT.bad), muted: cn('bg-muted', TONE_TEXT.muted) } as const
+const CHANGE_TONE = { ok: cn('bg-emerald-500/10', TONE_TEXT.ok), bad: cn('bg-red-500/10', TONE_TEXT.bad), muted: cn('bg-muted', TONE_TEXT.muted) } as const
 
 /** A line of values, scaled to its own range; decorative unless given a label. */
 export function Sparkline({ values, label, className }: { values: number[]; label?: string; className?: string }) {

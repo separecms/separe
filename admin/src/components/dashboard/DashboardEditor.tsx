@@ -209,7 +209,8 @@ function Editor({ on, initial, custom, saveable, catalog, onDone, startTab, tool
     d[i].sections = fn(d[i].sections)
     return { ...h, present: d }
   })
-  const onDragStart = (e: DragStartEvent) => { dragFrom.current = tabs; setDragging(String(e.active.id)) }
+  // Every tile turns compact while dragging, so the focus moves to the dragged tile's new handle (the keyboard drag goes on).
+  const onDragStart = (e: DragStartEvent) => { dragFrom.current = tabs; setDragging(String(e.active.id)); focusTile(String(e.active.id)) }
   const onDragOver = ({ active: a, over }: DragOverEvent) => {
     if (!over) return
     const id = String(a.id), overId = String(over.id)
