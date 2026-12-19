@@ -217,7 +217,7 @@ test.describe('Content', () => {
     await picker.getByTestId('field-filter-value').filter({ hasText: /^agents$/ }).click()
     await picker.getByTestId('field-filter-apply').click()
     await expect(list.getByTestId('filter-chip-field-tags')).toContainText(/Tags:\s*not agents/)
-    await expect(page).toHaveURL(/[?&]filter=[^&]*%22!in%22/)
+    await expect(page).toHaveURL(/[?&]filter=[^&]*%22(!|%21)in%22/)
     for (const t of await cells('tags').allTextContents()) expect(t).not.toContain('agents')
 
     // The URL keeps them; Remove takes one away, then the other.
