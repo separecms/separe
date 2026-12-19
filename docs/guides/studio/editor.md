@@ -396,8 +396,9 @@ What each one does:
 
 The **Preview** menu opens the document's page on the website in draft mode. See [Visual editing](../visual-editing.md) and [Next.js: draft mode](../frameworks/nextjs.md#draft-mode).
 
-- **Presentation** shows the page side by side with the form, in the Presentation tool.
+- **Presentation** shows the page side by side with the form, in the Presentation tool. **Back to editor** in its toolbar returns to this editor.
 - One **Open on …** entry per site opens the page in a new tab.
+- **Raw data (JSON)** opens [Inspect](#inspect), the document as the API returns it (`⌘⌥I`).
 - On the page, click text to edit its field. The page refreshes as you type.
 - Private types, such as form submissions, have no preview, since the website never reads them.
 

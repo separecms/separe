@@ -10,6 +10,7 @@ import { titleSelectExpr, display } from '@/lib/preview'
 import { fieldLabel, type PageDoc } from '@/lib/presentation'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/app/common'
 
@@ -32,7 +33,7 @@ export function DocumentPanel({ open, focusRequest, pageDocs, connected, onOpen,
           <Button variant="ghost" size="sm" onClick={onClose} className="text-muted-foreground"><ChevronLeft />On this page{pageDocs.length ? ` (${pageDocs.length})` : ''}</Button>
           {focusRequest && <span className="ml-1 min-w-0 truncate rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary" title={focusRequest.path}>{fieldLabel(focusRequest.path)}</span>}
           <div className="ml-auto flex items-center">
-            {t && <Button variant="ghost" size="icon-sm" asChild><Link to={p.to('content', t.name, open.id)} aria-label="Open in Content" title="Open in Content"><ArrowUpRight /></Link></Button>}
+            {t && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" asChild><Link to={p.to('content', t.name, open.id)} aria-label="Open in the editor"><ArrowUpRight /></Link></Button></TooltipTrigger><TooltipContent>Open in the editor (leaves Presentation)</TooltipContent></Tooltip>}
             <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close document" title="Close"><X /></Button>
           </div>
         </div>

@@ -9,7 +9,7 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ExternalLink, Globe, Laptop, Loader2, MonitorPlay, MousePointerClick, RotateCw, Smartphone, Tablet } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Globe, Laptop, Loader2, MonitorPlay, MousePointerClick, RotateCw, Smartphone, Tablet } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { api, ApiError } from '@/lib/api'
@@ -286,6 +286,12 @@ function Presentation({ cfg, sp, setSp }: { cfg: PreviewConfig; sp: URLSearchPar
       <section aria-label="Website preview" className="flex h-[78svh] min-w-0 shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1 lg:shrink">
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-2 border-b bg-background px-3 py-2">
+          {/* The way back: the editor of the document Presentation was opened for (from the editor's Preview menu). */}
+          {openId && openType && (
+            <Button variant="outline" size="sm" asChild>
+              <Link to={p.to('content', openType, openId)} data-testid="presentation-back"><ArrowLeft />Back to editor</Link>
+            </Button>
+          )}
           {cfg.targets.length > 1 && (
             <Select value={target.site} onValueChange={setSite}>
               <SelectTrigger size="sm" className="w-auto min-w-28" aria-label="Site"><Globe className="size-3.5" /><SelectValue /></SelectTrigger>

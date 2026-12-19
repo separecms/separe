@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Eye, Globe, Languages, Loader2, MonitorPlay, Plus } from 'lucide-react'
+import { Braces, ChevronDown, Eye, Globe, Languages, Loader2, MonitorPlay, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import type { TypeDef } from '@/lib/types'
@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { isPrivateDocument, isPrivateType } from '@/lib/forms' // WS-I; TES-455
 import { translatePage } from '@/components/tree/translate' // TES-412
@@ -188,7 +188,7 @@ function TranslationsMenu({ typeDef, id, doc, canWrite }: Props) {
  * Preview on the document's sites. TES-009: "Presentation" opens the site next to the editor; "Open on …" opens the
  * page in a new tab in draft mode by posting a short-lived token to the site's draft-mode route (never a secret in a URL).
  */
-export function PreviewButton({ typeDef, id, doc, locale }: { typeDef: TypeDef; id: string; doc: Record<string, any>; locale: string }) {
+export function PreviewButton({ typeDef, id, doc, locale, onInspect }: { typeDef: TypeDef; id: string; doc: Record<string, any>; locale: string; /** Opens Inspect (the raw JSON), also in the document menu and on ⌘⌥I. */ onInspect?: () => void }) {
   const p = useProject()
   const [menuOpen, setMenuOpen] = useState(false)
   const lang = String(doc._lang ?? locale)
@@ -238,6 +238,10 @@ export function PreviewButton({ typeDef, id, doc, locale }: { typeDef: TypeDef; 
             <Globe />{t.site ? t.label : 'Website'}{!t.pageUrl && <span className="ml-auto text-xs text-muted-foreground">no page</span>}
           </DropdownMenuItem>
         ))}
+        {onInspect && <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={onInspect} data-testid="preview-inspect"><Braces />Raw data (JSON)<DropdownMenuShortcut>⌘⌥I</DropdownMenuShortcut></DropdownMenuItem>
+        </>}
       </DropdownMenuContent>
     </DropdownMenu>
   )

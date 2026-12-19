@@ -1036,7 +1036,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           <DocumentInfoButton id={id} info={info} typeDef={typeDef} doc={doc} />{/* 0.29: in the footer, so the header stays on one line */}
           <ScheduleChip id={id} canPublish={canPublish} />
           <div className="flex-1" />
-          <PreviewButton typeDef={typeDef} id={id} doc={doc} locale={effLocale} />
+          <PreviewButton typeDef={typeDef} id={id} doc={doc} locale={effLocale} onInspect={() => setViewOpen(JSON_VIEW)} />
           {!versionMode && dates.published && <PublishDateControl field={dates.published} value={doc?.[dates.published.name]} disabled={!canWrite || !!busy} onChange={(v) => onField(dates.published!.name, v)} />}
           <div className="ml-auto flex items-center">{/* stays at the right edge when a narrow footer wraps it to a second row */}
             <AssistantDockButton />
