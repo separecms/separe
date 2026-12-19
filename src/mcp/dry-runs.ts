@@ -184,6 +184,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PUT /v1/projects/:pid/i18n/dictionary',
   'PUT /v1/projects/:pid/plugins/:name/settings/:page',
   'PUT /v1/projects/:pid/schema',
+  'PATCH /v1/projects/:pid/schema', // TES-876
   'PUT /v1/projects/:pid/schema/owner',
   'PUT /v1/projects/:pid/schema/types/:name',
   'PUT /v1/projects/:pid/settings-file',

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Validation codes
@@ -378,8 +378,10 @@ The problems met most when creating a type:
 - **`unknown_field_type`**: no field type or object type has that name. For a near miss such as `strng` the hint names the closest type (`Did you mean "string"?`), and it points to `get_schema { format: "field-types" }`. For a document type it gives the reference to use instead.
 - **`invalid_singleton`**: `singleton` is not `true`, `false` or `"perSite"`.
 - **`reference_missing_to`**: a reference has no `to`. The hint lists the document types.
-- **`unknown_reference_target`**: `to` names a type that is not a document type of the schema. The hint names the closest one, or lists them.
+- **`unknown_reference_target`**: `to` names a type that is not a document type of the schema. The hint names the closest one, or lists them. It also says to create the type in the same call (`upsert_type { types }`, `PATCH …/schema`) or first: types saved together resolve their references in any order.
 - **`array_missing_of`**: an array has no `of`. The hint shows the usual members.
+- **`invalid_rule`**: a `validation` entry is not an object, such as a Sanity rule function (`Rule => Rule.required()`) sent as text. The hint shows the rule objects to write instead: `{ "required": true }`, `{ "min": 1, "max": 80 }`, `{ "regex": "…" }` or `{ "expr": "…" }`.
+- **`unknown_rule`**: a rule has a key that is not a rule. The hint lists the rule keys.
 - **`byline_missing_to`**: a [byline](schema/field-types.md#byline) has no `to`. The hint lists the document types.
 - **`byline_roles_invalid`**: an entry of a byline's `options.roles` is not a camelCase value or `{ title, value }`, repeats a role or repeats a built-in one.
 - **`byline_not_field`**: a byline is an array member; it is a field of its own.

@@ -81,7 +81,7 @@ defineType({ name: 'page', type: 'document', fields: [defineField({ name: 'title
 
 ## Validation
 
-Rules are objects, one or a list, not Sanity's `(rule) => rule.required()` builder. A list lets each rule have its own `level` and `message`.
+Rules are objects, one or a list, not Sanity's `(rule) => rule.required()` builder. A list lets each rule have its own `level` and `message`. The server answers a rule that is not an object with `422 invalid_schema` and the code `invalid_rule`.
 
 Incorrect (refused when the config loads):
 

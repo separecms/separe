@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-19
 ---
 
 # Build types in the Studio
@@ -286,6 +286,7 @@ Everything the builder does is an API call an agent can make:
 ```
 
 - Save a type: `upsert_type` (dry run first). Pass `ifVersion`, the schema version you read. When someone changed the type since, the call answers `409 schema_type_changed` and replaces nothing.
+- Save several types that point at each other: `upsert_type` with `types` instead of `definition`. They are checked together, so the order does not matter, and they save all or none.
 - Rename a field: `rename_field`. `source` is a name or a path (`seo.title`, `steps[].title`); `type` may be a reusable group.
 - Include a reusable group: `include` on the type.
 - Add a type to a custom Content structure: `update_structure`.

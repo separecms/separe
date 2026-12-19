@@ -21,10 +21,16 @@ To move the project into a repository later, the coding agent runs `npx separe s
    { "name": "post", "type": "document", "fields": [{ "name": "title", "type": "string", "validation": { "required": true } }] }
    ```
 
-2. `upsert_type` with `definition` and `dryRun: true`. Show the user `changes`, `impact`, `forceRequired`, `warnings` and `dataIntegrity` (the stored documents the change leaves with data the schema no longer describes, per kind), then run it without `dryRun`.
+2. `upsert_type` with `definition` (one type) or `types` (several) and `dryRun: true`. Show the user `changes`, `impact`, `forceRequired`, `warnings` and `dataIntegrity` (the stored documents the change leaves with data the schema no longer describes, per kind), then run it without `dryRun`.
 3. A change that makes existing documents fail is refused with `schema_breaking_change` unless `force: true`; force only after the user agreed and knows which documents fail.
 4. `validate_documents` (no arguments) to confirm nothing unexpected broke.
 5. When `dataIntegrity.added.issues` was above 0: nothing was removed. `check_data_integrity` with the `type` lists the documents; clean up only what the user no longer needs (`clean_up_document_data`, `dryRun: true` first; [Data integrity](../../../docs/guides/data-integrity.md)).
+
+## Set up several types at once
+
+A new model (a blog: `post`, `author`, `category`) is one call, not one per type: `upsert_type` with `types: [...]` and `dryRun: true`, then without `dryRun`. The types are checked together with the rest of the schema, so a `post` that references an `author` in the same call is valid in any order; one invalid type rejects the whole call and nothing is saved. Types the call does not list are kept.
+
+A `422 invalid_schema` lists each problem with `path`, `code` and `hint`; fix those paths and resend the whole list. `unknown_reference_target`: create the type it names in the same call. `invalid_rule`: write `validation` as an object (`{ "required": true }`, `{ "min": 1, "max": 80 }`), never as a Sanity rule function.
 
 Type options agents often need, in the same definition:
 
@@ -34,7 +40,7 @@ Type options agents often need, in the same definition:
 
 A person who would rather click can build a new type in the Studio: **Schema › Add document type** ([Studio: Add a document type](../../../docs/guides/studio.md#add-a-document-type)). It sends the same JSON as `upsert_type`, with the same dry run first. On a schema managed in code it only shows the code to paste, so suggest it when the user wants to see the type before it lands in their repository.
 
-Many types at once: `call_api` `PUT /v1/projects/<project>/schema { schema: { types } }` with `dryRun: true`, then `confirm: true`. Rename a field: `rename_field` with `dryRun: true`, then `confirm: true` (it takes a snapshot first; never rename by add + delete, the values would be orphaned). Delete a type: `delete_type`, `dryRun: true`, then `confirm: true`. Earlier versions: `get_schema { format: "versions" }`.
+The whole schema, removing the types it does not list: `call_api` `PUT /v1/projects/<project>/schema { schema: { types } }` with `dryRun: true`, then `confirm: true`. Rename a field: `rename_field` with `dryRun: true`, then `confirm: true` (it takes a snapshot first; never rename by add + delete, the values would be orphaned). Delete a type: `delete_type`, `dryRun: true`, then `confirm: true`. Earlier versions: `get_schema { format: "versions" }`.
 
 `rename_field` reaches nested fields: `source` is a name or a path (`seo.title` for a field of a group, `steps[].title` for a field of each list item, `sections[hero].title` when a list has several item types), and `to` is the new name. With `type` set to a reusable group (an object type) the values move in every type that uses or includes it; the dry run lists the places in `sites`. Renaming a custom profile field moves the values on every profile (`profiles` in the result); snapshots do not cover profiles.
 

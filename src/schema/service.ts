@@ -277,10 +277,28 @@ export class SchemaService {
   }
 
   upsertType(projectId: string, type: TypeDef, opts: SchemaSaveOptions) {
-    this.#assertNotPluginType(projectId, type?.name)
+    return this.upsertTypes(projectId, [type], opts)
+  }
+
+  /**
+   * TES-876: create or replace several types in one save. They are checked together with the rest of the schema, so
+   * references among them resolve in any order (a post that points at an author created in the same call), and the
+   * call saves all of them or none (one invalid type rejects the whole call). Types not listed are kept.
+   */
+  upsertTypes(projectId: string, list: TypeDef[], opts: SchemaSaveOptions) {
+    if (!Array.isArray(list) || !list.length || list.some((t) => !t || typeof t !== 'object' || Array.isArray(t))) {
+      throw new SepareError(400, 'bad_request', 'Send one or more type definitions as objects', { hint: 'types: [{ "name": "author", "type": "document", "fields": [...] }, { "name": "post", ... }] (get_schema { format: "guide" })' })
+    }
+    const seen = new Set<string>()
+    for (const t of list) {
+      if (typeof t.name === 'string' && seen.has(t.name)) throw new SepareError(400, 'bad_request', `Type "${t.name}" is listed twice`, { hint: 'Send each type once; merge its fields into one definition' })
+      seen.add(t.name)
+      this.#assertNotPluginType(projectId, t.name)
+      if (opts.ifVersion !== undefined) this.#assertTypeUnchanged(projectId, t.name, opts.ifVersion)
+    }
+    const byName = new Map(list.map((t) => [t.name, t]))
     const cur = this.get(projectId).def
-    if (opts.ifVersion !== undefined) this.#assertTypeUnchanged(projectId, type?.name, opts.ifVersion)
-    const types = cur.types.some((t) => t.name === type.name) ? cur.types.map((t) => (t.name === type.name ? type : t)) : [...cur.types, type]
+    const types = [...cur.types.map((t) => byName.get(t.name) ?? t), ...list.filter((t) => !cur.types.some((c) => c.name === t.name))]
     return this.save(projectId, { types }, opts)
   }
 

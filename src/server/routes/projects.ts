@@ -584,6 +584,17 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     if (!def) throw badRequest('Body must be { schema: { types: [...] } } or { types: [...] }')
     return c.json(app.schemas.save(a.projectId, def, { author: a.author, dryRun: bool(c.req.query('dryRun')) || b.dryRun, force: bool(c.req.query('force')) || b.force }))
   })
+  // TES-876: create or replace several types in one save (the rest of the schema is kept): references among them resolve
+  // in any order, and one invalid type rejects the whole call. MCP upsert_type { types }.
+  http.patch('/v1/projects/:pid/schema', async (c) => {
+    const a = access(c, c.req.param('pid')); need(a, 'schema:write')
+    const b = await body(c)
+    if (!Array.isArray(b.types)) throw badRequest('Body must be { types: [...], dryRun?, force?, ifVersion? }', undefined, '{ "types": [{ "name": "author", "type": "document", "fields": [{ "name": "name", "type": "string" }] }], "dryRun": true }')
+    const ifv = b.ifVersion ?? c.req.query('ifVersion')
+    if (ifv !== undefined && ifv !== null && !/^\d+$/.test(String(ifv))) throw badRequest('ifVersion must be a schema version (a whole number)', undefined, '{ "types": [...], "ifVersion": 12 }')
+    return c.json(app.schemas.upsertTypes(a.projectId, b.types, { author: a.author, dryRun: bool(c.req.query('dryRun')) || b.dryRun === true, force: bool(c.req.query('force')) || b.force === true,
+      ...(ifv !== undefined && ifv !== null ? { ifVersion: Number(ifv) } : {}) }))
+  })
   // TES-514: data integrity of the whole project, counts only (per dataset, type and kind): the Schema screen's badges
   // and its Data check overview. It counts every stored document, also of types a scoped role cannot read, so it
   // needs schema:write; the documents themselves are listed by GET /p/:pid/v1/data/integrity/:dataset (content:read).
