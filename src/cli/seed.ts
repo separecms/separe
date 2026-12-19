@@ -307,6 +307,20 @@ export const DEMO_SCHEMA: SchemaDefinition = {
       groups: [{ name: 'content', title: 'Content', default: true }, { name: 'seo', title: 'SEO' }],
       featuredImage: 'mainImage', // 0.43 (TES-413): the post's presentation image (lists, references, the SEO share image)
       preview: { select: { title: "separe::locale(title, 'en')", subtitle: 'author', media: 'mainImage' } }, // TES-569: "Mira Novak and 1 other"
+      // The article layout: the title, the excerpt as the lead and the text in a writing canvas; the rest in panels in
+      // the sidebar (what a writer needs while writing) and below the article (docs/guides/studio/editor.md).
+      editor: {
+        mode: 'article', title: 'title', lead: 'excerpt', body: 'body', image: 'mainImage',
+        panels: [
+          { name: 'post', title: 'Post', fields: ['slug', 'plannedFor', 'updatedAt', 'isAccessibleForFree'] },
+          { name: 'byline', title: 'Byline', fields: ['author'] },
+          { name: 'organize', title: 'Categories and tags', fields: ['categories', 'topics', 'tags'] },
+          { name: 'listen', title: 'Audio and live coverage', position: 'below', fields: ['audio', 'liveUpdates'], collapsed: true },
+          { name: 'readers', title: 'Notes for readers', position: 'below', fields: ['corrections'] }, // the built-in corrections log
+          // On the Content tab, below the article; the SEO tab keeps the field in its form.
+          { name: 'seo', title: 'SEO and sharing', position: 'below', group: 'content', fields: ['seo'], collapsed: true },
+        ],
+      },
       orderings: [{ name: 'newest', title: 'Newest', by: [{ field: 'publishedAt', direction: 'desc' }] }],
       options: {
         corrections: true, // TES-567: a corrections and updates log (the built-in field `corrections`); the Studio asks "What changed?" on a republish

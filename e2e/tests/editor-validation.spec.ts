@@ -1,13 +1,14 @@
 // 2026-11-17 (owner, TES-468): a new, blank document does not show "Required" on every field. Required errors appear
 // for the fields the person edits, and all of them once they try to publish (or open Validation). The server validates
 // as before. TES-472: the Validation panel names fields by their titles, with the path as a second line.
-import { test, expect, createDoc, openDoc, openDocumentMenu, PID, seeded } from '../support/fixtures.ts'
+import { test, expect, createDoc, openDoc, openDocumentMenu, PID, seeded, allFields } from '../support/fixtures.ts'
 
 const validation = (page: import('@playwright/test').Page) => page.getByRole('button', { name: /^Validation: / })
 
 test('editor: a blank post shows no Required errors until publishing is tried; the panel names the fields', async ({ page, api }) => {
   const id = await createDoc(api, 'post', {})
   await openDoc(page, 'post', id)
+  await allFields(page) // the plain form (the post is an article)
   const form = page.getByRole('main')
   // No issues: Validation is an item of the Document panels menu, not a header button (TES-792, TES-822).
   await expect(page.getByTestId('editor-footer')).toBeVisible()
@@ -31,6 +32,7 @@ test('editor: a blank post shows no Required errors until publishing is tried; t
 test('editor: an edited field of a blank post shows its own error; opening Validation shows the rest', async ({ page, api }) => {
   const id = await createDoc(api, 'post', {})
   await openDoc(page, 'post', id)
+  await allFields(page) // the plain form (the post is an article)
   const form = page.getByRole('main')
   const title = page.getByLabel('Title', { exact: true })
   await title.fill('Draft title')
@@ -58,6 +60,8 @@ test('editor: required markers match what blocks publishing; Publish does not fl
   await new Promise((r) => setTimeout(r, 5))
   await api.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [{ actionType: 'sanity.action.document.edit', publishedId: id, patch: { set: { excerpt: 'Edited after creation' } } }] } })
   await openDoc(page, 'post', id)
+  // The post is an article (a canvas and a sidebar): All fields is its plain form, every field with its marker.
+  await allFields(page)
   const form = page.locator('[data-editor-form]')
   const marker = (path: string) => form.locator(`[data-path="${path}"]`).first().locator('[aria-label="required"]').first()
   await expect(marker('author')).toBeVisible()
@@ -91,6 +95,7 @@ test('editor: clicking a validation issue scrolls only the form; the header stay
   await new Promise((r) => setTimeout(r, 5))
   await api.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [{ actionType: 'sanity.action.document.edit', publishedId: id, patch: { set: { excerpt: 'Edited after creation' } } }] } })
   await openDoc(page, 'post', id)
+  await allFields(page) // the plain form (the post is an article)
   await validation(page).click()
   await page.getByTestId('validation-issue').filter({ hasText: 'Byline' }).click()
   const form = page.locator('[data-editor-form]')

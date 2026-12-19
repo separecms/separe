@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Schema: type definition
@@ -83,7 +83,7 @@ Keys of document types:
   - With `i18n: "document"`, each language has its own tree: `parent` points at a page in the same language (`tree_parent_language`), and `parent` and `order` have the translate mode `ignore`. See [Translatable page trees](../../guides/knowledge-base.md#translatable-page-trees).
 - **`include`**: reusable groups whose fields are spread into the type. See [Include](#include).
 - **`featuredImage`**: the document's presentation image. See [Featured image](#featured-image).
-- **`editor`**: `{ mode?, title?, body?, properties?, icon?, cover?, mentions? }`. Notion-style pages. See [Document mode](#document-mode).
+- **`editor`**: `{ mode?, title?, body?, lead?, image?, panels?, properties?, icon?, cover?, mentions? }`. How the Studio edits the documents: a form (the default), an article with a writing canvas and a sidebar ([Article layout and panels](#article-layout-and-panels)) or a Notion-style page ([Document mode](#document-mode)).
 - **`options`**: publishing options and plugin options. See [Type options](#type-options).
 - **`form`** (private types): makes the private type a public form. Write it with [`defineForm`](checks-and-changes.md#forms-in-code-defineform).
   - Shape: `{ enabled, fields?, honeypot?, maxFileMb?, accept?, maxFiles?, publishOnSubmit?, requireToken?, studioCreate? }`.
@@ -311,7 +311,7 @@ The three forms:
 
 What it does:
 
-- **Studio**: the editor shows the image at the top of the form. Lists, reference chips and the ⌘K palette show it as the document's media, unless `preview.select.media` names something else.
+- **Studio**: the editor shows the image at the top of the form, or in the sidebar of the [article layout](#article-layout-and-panels). Lists, reference chips and the ⌘K palette show it as the document's media, unless `preview.select.media` names something else.
 - **SEO**: the SEO plugin uses it as the share image after `seo.ogImage` and a [generated share card](../../guides/share-images.md), and before the name heuristics. See [The share image](../../guides/seo.md#the-share-image).
 - **Agents**: `get_schema` marks the type `[featured image: <field>]`, and the MCP instructions and `llms.txt` explain it.
 - **Data**: the value is an ordinary image value. Query it like any field:
@@ -384,7 +384,7 @@ defineType({
 
 The keys:
 
-- **`mode`**: `"document"` (the page editor) or `"form"` (the default form).
+- **`mode`**: `"document"` (the page editor), `"article"` (the writing canvas, [Article layout and panels](#article-layout-and-panels)) or `"form"` (the default form).
 - **`title`**: a top-level `string` field. Default: the field named `title`. Required in document mode.
 - **`body`**: a top-level Portable Text field (`array` with a `block` member). Default: the first one, or none.
 - **`properties`**: top-level field names shown as properties, in order. Default: every other visible field. Not the title, the body, a hidden field or a built-in field.
@@ -399,10 +399,10 @@ The keys:
 Meta-validation (`invalid_schema`, paths under `types[i].editor`):
 
 - Document types only, and not with `singleton`, `taxonomy` or `form`.
-- Unknown keys, a `mode` other than `form` or `document`, and non-boolean flags are refused.
+- Unknown keys, a `mode` other than `form`, `article` or `document`, and non-boolean flags are refused.
 - `title`, `body` and `properties` must name top-level fields of the right kind. Each property is listed once.
 - With a flag on, an own field of the same name (`icon`, `cover`) is refused.
-- `mentions` needs `mode: "document"` and a body, and the body's `block` member may not declare a `mention` member of its own.
+- `mentions` needs `mode: "document"` or `"article"` and a body, and the body's `block` member may not declare a `mention` member of its own.
 - `properties` may list the [inverse fields](field-types.md#inverse) other types show on this type.
 
 The built-in fields come after the type's own fields (and after a tree's `parent` and `order`). With `i18n: "document"` they have the translate mode `copy`; otherwise `ignore`.
@@ -421,6 +421,71 @@ In the [resolved schema](#the-resolved-schema), `editor` has every key with its 
 Every property is a field of the type ([Properties](../../guides/notion-style-pages.md#properties)).
 
 `get_schema` marks the type `[document-mode]`. Schema changes: `editor_enabled`, `editor_disabled` and `editor_changed`, never breaking. The built-in fields show as `field_added` and `field_removed`.
+
+### Article layout and panels
+
+`editor.mode: "article"` edits a document like an article in a writing tool. The title is a large heading, the lead sits under it, and the text fills a reading column. The other fields go into panels: titled groups of fields that fold, in a sidebar or below the article. `panels` works in the default form too. The guide is [Article layout and sidebar](../../guides/studio/editor.md#article-layout-and-sidebar).
+
+```ts
+defineType({
+  name: 'post', type: 'document', featuredImage: 'mainImage',
+  groups: [{ name: 'content', title: 'Content', default: true }, { name: 'seo', title: 'SEO' }],
+  editor: {
+    mode: 'article', title: 'title', lead: 'excerpt', body: 'body', image: 'mainImage',
+    panels: [
+      { name: 'post', title: 'Post', fields: ['slug', 'plannedFor', 'updatedAt'] },
+      { name: 'organize', title: 'Categories and tags', fields: ['categories', 'tags'] },
+      { name: 'seo', title: 'SEO and sharing', position: 'below', group: 'content', fields: ['seo'], collapsed: true },
+    ],
+  },
+  fields: [/* title, slug, excerpt, body, mainImage, categories, tags, seo … */],
+})
+```
+
+The keys of the article layout:
+
+- **`title`**: a top-level `string` field: the large heading. Default: the field named `title`. Required in article mode.
+- **`body`**: a top-level Portable Text field: the text. Default: the first one. Required in article mode.
+- **`lead`**: a top-level `string` or `text` field shown under the title. Default: none. `null` means none.
+- **`image`**: a top-level `image` field shown at the top of the sidebar. Default: the [featured image](#featured-image). `null` means none.
+- **`mentions`**: as in [Document mode](#document-mode). People are mentioned only with `{ "people": true }`.
+
+A panel is `{ name, title?, position?, group?, fields, collapsed?, description? }`:
+
+- **`name`**: a letter, then letters, digits, `_` or `-`. Unique in the type.
+- **`title`**: the heading. Default: from the name (`seoAndSharing` becomes "Seo and sharing").
+- **`position`**: `"sidebar"` (the default) or `"below"`: after the article's text, or after the form.
+- **`fields`**: top-level field names, in order. At least one.
+- **`group`**: one tab name or a list. The panel shows on those tabs only.
+- **`collapsed`**: `true` starts the panel folded. Each person's own choice is kept in their browser.
+- **`description`**: a line under the heading.
+
+Where a field shows:
+
+- A field is in one place: the canvas, one panel, or the form of its tab. The title, the lead, the body and the image cannot also be in a panel.
+- The canvas is on the type's default tab: the group with `default: true`, else the first. A type without groups gets a **Write** tab.
+- Without `group`, a sidebar panel shows on every tab, and a panel below shows on the tabs of its fields (every tab when they have none).
+- On a tab where its panel does not show, a field is in that tab's form.
+- Fields of the canvas tab that are in no panel are listed under **More fields**, below the article.
+- **All fields** is the plain form with every field.
+
+Meta-validation (`invalid_schema`, paths under `types[i].editor`, each with a `hint`):
+
+- `lead` and `image` need article mode. `panels` is refused in document mode.
+- `title`, `body`, `lead` and `image` must name visible top-level fields of the right type.
+- At most 20 panels. Panel names follow the rule above and are unique. `position`, `collapsed`, `title` and `description` have their types. Unknown panel keys are refused.
+- `group` names tabs of the type.
+- Each field of a panel is a visible top-level field (an [inverse field](field-types.md#inverse) counts), listed in one panel only and not in the canvas. Example path: `types[0].editor.panels[1].fields[0]`.
+
+In the [resolved schema](#the-resolved-schema), article mode has every key with its default:
+
+```json
+{ "mode": "article", "title": "title", "body": "body", "lead": "excerpt", "image": "mainImage",
+  "mentions": false, "people": false,
+  "panels": [{ "name": "post", "title": "Post", "position": "sidebar", "fields": ["slug", "plannedFor", "updatedAt"], "collapsed": false }] }
+```
+
+The resolved option also carries the document mode's keys (`properties`, `icon`, `cover`, `noteProperties`), which do nothing in article mode. A form with panels resolves with `"mode": "form"` and its `panels`. The layout changes the Studio only: the content, the API, typegen and the website stay the same. Schema changes show `editor_enabled`, `editor_changed` and `editor_disabled`, never breaking. The schema digest of `get_schema` lists the layout of each type that has one.
 
 ## Editor layout: width, fieldsets, tabs
 

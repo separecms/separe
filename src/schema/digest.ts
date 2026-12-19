@@ -293,6 +293,12 @@ function editorRules(types: TypeDef[]): string[] {
     const desc = pages.slice(0, 8).map(([t, r]) => `${t.name} (title=${r!.title ?? '–'}, body=${r!.body ?? '–'}, properties: ${r!.properties.join(', ') || '–'}${(['icon', 'cover'] as const).filter((k) => r![k]).map((k) => `, ${k}`).join('')})`).join('; ')
     out.push(`[document-mode] types are Notion-style pages: the Studio shows the icon (an emoji string), the cover (an image), the title field as a large heading, the listed fields as properties and the body full width. Write them like any document. ${desc}. Saved table and board views of a type: list_views / query_view (rows with the view's columns, filters, sort and groups), upsert_view, delete_view.`)
   }
+  // The article layout and panels change only where the Studio shows fields; documents are written as always.
+  const laid = types.map((t) => [t, editorOptions(t)] as const).filter(([, r]) => r && (r.mode === 'article' || r.panels?.length))
+  if (laid.length) {
+    const desc = laid.slice(0, 8).map(([t, r]) => `${t.name} (${r!.mode}${r!.mode === 'article' ? `: title=${r!.title ?? '–'}, lead=${r!.lead ?? '–'}, body=${r!.body ?? '–'}, image=${r!.image ?? '–'}` : ''}; panels: ${(r!.panels ?? []).map((p) => `${p.name} [${p.position}] ${p.fields.join('/')}`).join(', ') || '–'})`).join('; ')
+    out.push(`Editor layout: in the Studio, "article" types show the title, lead and body as a writing canvas and the other fields in panels (sidebar or below); "form" types with panels group fields the same way. Write them like any document; editor.panels in upsert_type changes the layout. ${desc}.`)
+  }
   return out
 }
 

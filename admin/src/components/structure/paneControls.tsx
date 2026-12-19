@@ -62,11 +62,14 @@ export function DeskBackButton() {
   )
 }
 
-/** A plugin side panel docked next to the form (xl and up) asks the desk for room while it is open. */
+/**
+ * A plugin side panel docked next to the form (xl and up), or the editor's sidebar, asks the desk for room while it is
+ * open. Only a panel that asks sets it (0 sets nothing), so a closed panel does not take the room another one asked for.
+ */
 export function useDeskEditorExtra(px: number) {
   const setExtra = useContext(DeskEditorCtx)?.setExtra
   useEffect(() => {
-    if (!setExtra) return
+    if (!setExtra || !px) return
     setExtra(px)
     return () => setExtra(0)
   }, [setExtra, px])

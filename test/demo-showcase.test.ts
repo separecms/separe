@@ -97,6 +97,10 @@ test('content model: every field type, the page builder, taxonomies, page trees,
   // One public dataset; the handbook (Notion-style, 0.54) and the form submissions are private types in it.
   assert.equal(q('count(*[_type == "handbook"])'), HANDBOOK_PAGES.filter((p) => p.draft?.kind !== 'new').length)
   assert.deepEqual([schema.get('handbook')!.visibility, schema.get('handbook')!.editor?.mode], ['private', 'document'])
+  // The article layout: blog posts open on a writing canvas, with panels in the sidebar and below the article.
+  const postEditor = schema.get('post')!.editor as { mode?: string; lead?: string; panels?: { name: string; position: string }[] }
+  assert.deepEqual([postEditor.mode, postEditor.lead], ['article', 'excerpt'])
+  assert.deepEqual(postEditor.panels!.map((x) => `${x.name}:${x.position}`), ['post:sidebar', 'byline:sidebar', 'organize:sidebar', 'listen:below', 'readers:below', 'seo:below'])
   for (const t of DEMO_FORMS) assert.deepEqual([schema.get(t)!.visibility, schema.get(t)!.form?.enabled], ['private', true], t)
   assert.deepEqual(app.admin.datasets(pid).map((d) => d.name).sort(), ['production', 'staging'])
   assert.equal(q(`count(*[_type in ${JSON.stringify(DEMO_FORMS)}])`, 'raw'), DEMO_SUBMISSIONS.length, 'form submissions in Submissions')

@@ -58,12 +58,12 @@ test('meta: the option must be an object on a document type that is not a single
 })
 
 test('meta: unknown keys, a wrong mode and non-boolean flags are refused with their paths', () => {
-  assert.deepEqual(issues(note({ mode: 'document', layout: 'wide' })), ['types[0].editor.layout: Unknown editor option "layout" (mode, title, body, properties, icon, cover, mentions)'])
+  assert.deepEqual(issues(note({ mode: 'document', layout: 'wide' })), ['types[0].editor.layout: Unknown editor option "layout" (mode, title, body, properties, icon, cover, mentions, lead, image, panels)'])
   // TES-650: a page has no properties of its own (every property is a field), and the note type's own flag is not a schema key.
   assert.deepEqual(paths(note({ mode: 'document', extraProperties: true })), ['types[0].editor.extraProperties'])
   assert.deepEqual(paths(note({ mode: 'document', noteProperties: true })), ['types[0].editor.noteProperties'])
   assert.deepEqual(paths(note({ mode: 'page' })), ['types[0].editor.mode'])
-  assert.match(issues(note({ mode: 'page' }))[0], /mode must be "document" \(Notion-style page\) or "form"/)
+  assert.match(issues(note({ mode: 'page' }))[0], /mode must be "form" \(the default editor\), "article" \(a writing canvas with a sidebar\) or "document" \(Notion-style page\)/)
   assert.deepEqual(paths(note({ icon: 'yes', cover: 1 })).sort(), ['types[0].editor.cover', 'types[0].editor.icon'])
 })
 
@@ -276,7 +276,7 @@ test('SDK: defineType accepts the option and rejects wrong shapes', () => {
   assert.equal(defineType({ name: 'note', type: 'document', editor: { mode: 'document', icon: true }, fields: [] }).editor?.mode, 'document')
   assert.throws(() => defineType({ name: 'x', type: 'object', editor: { mode: 'document' } } as never), /"editor" needs a document type and an object/)
   assert.throws(() => defineType({ name: 'x', type: 'document', editor: true } as never), /"editor" needs a document type and an object/)
-  assert.throws(() => defineType({ name: 'x', type: 'document', editor: { mode: 'page' } } as never), /editor\.mode must be 'document' or 'form'/)
+  assert.throws(() => defineType({ name: 'x', type: 'document', editor: { mode: 'page' } } as never), /editor\.mode must be 'form', 'article' or 'document'/)
 })
 
 // ------------------------------------------------------------------------------------------------ HTTP and MCP

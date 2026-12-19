@@ -1,7 +1,7 @@
 // OO (media reliability): the media library follows changes made elsewhere without a reload (live events), the asset
 // details keep unsaved edits when the asset changes elsewhere, and an image field shows the alt text it inherits
 // from the media library (empty field) until the editor overrides it.
-import { test, expect, uid, groq, studio, createDoc, openDoc, PID } from '../support/fixtures.ts'
+import { test, expect, uid, groq, studio, createDoc, openDoc, PID, allFields } from '../support/fixtures.ts'
 import type { APIRequestContext } from '@playwright/test'
 import { png } from '../support/png.ts'
 
@@ -51,6 +51,7 @@ test('image field: an empty alt shows the media library\'s alt text, follows its
   // A German post: the English-only library alt text applies (fallback to the default locale).
   const id = await createDoc(api, 'post', { title: uid('Alt inheritance '), _lang: 'de', mainImage: { _type: 'image', asset: { _type: 'reference', _ref: asset._id } } })
   await openDoc(page, 'post', id)
+  await allFields(page) // the post's image is in its sidebar; All fields has it in the form
   const field = page.locator('[data-path="mainImage.alt"]').first()
   const inherited = field.getByTestId('inherited-alt')
   await expect(inherited).toContainText('From the media library')
@@ -84,6 +85,7 @@ for (const width of [1280, 375]) {
     const asset = await upload(api, name, 90, 60)
     const id = await createDoc(api, 'post', { title: uid('Details '), _lang: 'en', mainImage: { _type: 'image', asset: { _type: 'reference', _ref: asset._id } } })
     await openDoc(page, 'post', id)
+    await allFields(page) // the post's image is in its sidebar; All fields has it in the form
     const field = page.locator('[data-path="mainImage.alt"]').first()
     await expect(field.locator('input')).toBeVisible() // no library alt yet: a plain input
     await page.getByTestId('image-details').click()

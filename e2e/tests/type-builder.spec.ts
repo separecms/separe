@@ -662,7 +662,7 @@ test('type options in plain words: lists, sorting, dates, visibility, featured i
 
     // TES-686: pages and nesting are the type's kind: a Notion-style page (icon, cover, pages nest), set in Kind.
     s = await fold(panel, 'pages')
-    await expect(s.getByTestId('pages-by-kind')).toContainText('No: a form of fields')
+    await expect(s.getByTestId('editor-mode').getByRole('radio', { name: /^Form/ })).toBeChecked() // the Editor layout: Form or Article
     s = await fold(panel, 'kind')
     await s.getByText('Notion-style page', { exact: true }).click()
     s = await fold(panel, 'pages')
@@ -1122,7 +1122,7 @@ test('layout: the field panel opens and closes from the keyboard; Settings has a
   // Settings: every section on one page, with sentence-case headings and an index on wide screens.
   await b.getByRole('tab', { name: 'Settings' }).click()
   const type = page.getByTestId('type-settings')
-  const sections = ['Kind', 'About', 'Tabs', 'Fieldsets', 'In lists', 'Sorting', 'Publishing', 'Who can read it', 'Featured image', 'Page layout', 'Comments', 'Nesting', 'Translation', 'Shared fields']
+  const sections = ['Kind', 'About', 'Tabs', 'Fieldsets', 'In lists', 'Sorting', 'Publishing', 'Who can read it', 'Featured image', 'Editor layout', 'Comments', 'Nesting', 'Translation', 'Shared fields']
   expect(await type.getByRole('heading', { level: 3 }).allTextContents()).toEqual(sections)
   await expect(type.getByTestId('type-option-publishing-state')).toHaveText('Publish date · Update date · Planned date')
   const index = page.getByTestId('type-settings-index')

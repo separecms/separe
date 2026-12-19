@@ -9,17 +9,20 @@
 // read one shape. TES-650: pages have no properties of their own: every property is a field of the type. Only the
 // built-in note type (src/notes/model.ts) keeps a list of its own (`noteProperties: true` → the field
 // `extraProperties`, src/editor/properties.ts); a project's schema cannot set that flag (meta-validation refuses it). Pages stay ordinary documents: drafts, publish, history, references, GROQ and exports work unchanged.
+// The article layout (`mode: "article"`: a writing canvas with `lead` and `image`) and the panels (`panels`, in the
+// sidebar or below the article or the form) resolve in ./layout.ts.
 // Meta-validation: src/editor/meta.ts. Docs: docs/guides/notion-style-pages.md, docs/reference/schema/types.md#document-mode.
 import type { FieldDef, MemberDef, TypeDef } from '../schema/types.ts'
 import { isObj } from '../lib/json.ts'
+import { defaultArticleImage, resolvePanels, type ResolvedPanel, type EditorPanel } from './layout.ts'
 
 /** Field names the option can add; the type's own fields may not reuse a name whose flag is on. */
 export const EDITOR_FIELD_NAMES = ['icon', 'cover'] as const
 /** The keys of the `editor` option in a project's schema. */
-export const EDITOR_KEYS = ['mode', 'title', 'body', 'properties', 'icon', 'cover', 'mentions'] as const
+export const EDITOR_KEYS = ['mode', 'title', 'body', 'properties', 'icon', 'cover', 'mentions', 'lead', 'image', 'panels'] as const
 /** The field of the note type's own properties (`noteProperties: true`). */
 export const NOTE_PROPERTIES_FIELD = 'extraProperties'
-export const EDITOR_MODES = ['form', 'document'] as const
+export const EDITOR_MODES = ['form', 'document', 'article'] as const
 export type EditorMode = (typeof EDITOR_MODES)[number]
 
 /** The kinds of a note's own property (`extraProperties[].kind`). */
@@ -51,6 +54,12 @@ export interface EditorOption {
    * people only.
    */
   mentions?: boolean | { to?: { type: string }[]; people?: boolean }
+  /** Article mode: the standfirst under the title (a string or text field); null: none. */
+  lead?: string | null
+  /** Article mode: the image at the top of the sidebar (an image field); default: the featured image; null: none. */
+  image?: string | null
+  /** Article and form modes: titled groups of fields in the sidebar or below the main column, in order (./layout.ts). */
+  panels?: EditorPanel[]
 }
 
 /** The option with its defaults resolved (the expanded schema carries this shape). */
@@ -70,6 +79,12 @@ export interface ResolvedEditor {
   mentions: boolean
   /** TES-482 (N3): the body takes mentions of people (on by default in document mode). */
   people: boolean
+  /** Article mode: the lead field, or null. */
+  lead?: string | null
+  /** Article mode: the image field, or null. */
+  image?: string | null
+  /** Article mode always, form mode when written: the panels with their defaults. */
+  panels?: ResolvedPanel[]
 }
 
 /** A document type with the `editor` option (taxonomies and singletons are refused by meta-validation and ignored here). */
@@ -103,14 +118,22 @@ export function editorOptions(t: TypeDef | undefined): ResolvedEditor | null {
   const properties = Array.isArray(o.properties)
     ? o.properties.filter((p): p is string => typeof p === 'string')
     : fields.filter((f) => !skip.has(f.name) && f.hidden !== true && !NO_VALUE.has(f.type)).map((f) => f.name)
-  const mode = o.mode === 'document' ? 'document' : 'form'
+  const mode: EditorMode = o.mode === 'document' || o.mode === 'article' ? o.mode : 'form'
   const m = o.mentions
   const mentions = m === true || (isObj(m) && Array.isArray(m.to) && m.to.length > 0)
   // TES-482 (N3): people are mentionable in a page body unless mentions are off or the object says people: false.
   // The expanded option carries `people` itself (expanding twice keeps it).
   const resolved = (o as { people?: unknown }).people
-  const people = mode === 'document' && !!body && (typeof resolved === 'boolean' ? resolved : m === undefined || m === true || (isObj(m) && m.people !== false))
-  return { mode, title, body, properties, ...flags, mentions, people }
+  // An article's body takes people only when asked ({ people: true }).
+  const people = !!body && (typeof resolved === 'boolean' ? resolved
+    : mode === 'document' ? m === undefined || m === true || (isObj(m) && m.people !== false)
+      : mode === 'article' && isObj(m) && m.people === true)
+  // The article layout: the lead and the image (default: the featured image); the panels with the article, or as written.
+  const field = (v: unknown) => (typeof v === 'string' && v ? v : null)
+  const article = mode === 'article'
+    ? { lead: field(o.lead), image: o.image === null ? null : field(o.image) ?? defaultArticleImage(t), panels: resolvePanels(o.panels) }
+    : o.panels !== undefined ? { panels: resolvePanels(o.panels) } : {}
+  return { mode, title, body, properties, ...flags, mentions, people, ...article }
 }
 
 /** The definition of a note's own property (`extraProperties[]`). */
