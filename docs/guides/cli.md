@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-19
 ---
 
 # The command line
@@ -252,7 +252,7 @@ npx separe agents mcp --dry-run                  # what it would add to Claude C
 npx separe agents skills                         # only the client skills, into .claude/skills
 ```
 
-`separe agents` writes only the server's MCP URL. Each agent then signs in with OAuth on its own. `--scope project` writes the project files to commit for the team: `.mcp.json`, `.cursor/mcp.json` and `.vscode/mcp.json`.
+`separe agents` writes only the server's MCP URL. Each agent then signs in with OAuth on its own. `--scope project` writes the project files to commit for the team, such as `.mcp.json`, `.cursor/mcp.json` and `.vscode/mcp.json`, for the agents the repository uses (their file is already there, or their program is installed). `--client all` writes the file of every agent.
 
 ![separe agents mcp --dry-run: for Claude Code the command it would run, for Cursor and VS Code the file and the entry it would add, and "Dry run: nothing was written"](../images/cli-mcp-configure.webp)
 

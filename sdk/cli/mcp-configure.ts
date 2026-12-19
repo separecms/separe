@@ -13,7 +13,10 @@
 //   OpenCode      user: ~/.config/opencode/opencode.json · project: opencode.json { mcp: { name: { type: remote, url } } }
 //   Windsurf      user: ~/.codeium/windsurf/mcp_config.json                       { mcpServers: { name: { serverUrl } } }
 //
-// Rules: a client is configured only when it is installed (its config folder exists, or --client names it); other
+// Rules: a client is configured only when it is installed (its config folder exists, or --client names it; --client all
+// names every one). TES-875: with --scope project, which writes into the repository, a client counts as installed only
+// when the repository already has its project config, or its program is on PATH (macOS: or its app is installed); a
+// config folder left in the home is not enough. Other
 // servers in a file are never touched; an entry of the same name with another URL is a conflict (left alone unless
 // --force); files that are not plain JSON (comments) are skipped with the line to add by hand; --dry-run writes nothing.
 // This module stays free of server code (the separe package ships it).
@@ -99,16 +102,38 @@ function onPath(cmd: string, x: Ctx): boolean {
   return (x.env.PATH ?? '').split(delimiter).filter(Boolean).some((d) => exts.some((e) => existsSync(join(d, cmd + e))))
 }
 
-/** Clients that look installed on this machine. */
-export function detectClients(opts: { env?: Record<string, string | undefined>; cwd?: string } = {}): McpClientId[] {
+/** Clients that look installed on this machine (for --scope project: used in this repository, see usedHere). */
+export function detectClients(opts: { env?: Record<string, string | undefined>; cwd?: string; scope?: McpScope; platform?: NodeJS.Platform } = {}): McpClientId[] {
   const x = ctxOf(opts)
-  return MCP_CLIENTS.filter((id) => installed(id, x))
+  return MCP_CLIENTS.filter((id) => (opts.scope === 'project' ? usedHere(id, x) : installed(id, x)))
 }
 
 function installed(id: McpClientId, x: Ctx): boolean {
   if (id === 'claude-code') return onPath('claude', x) || existsSync(claudeJson(x)) || existsSync(join(x.home, '.claude'))
   if (id === 'codex') return existsSync(codexHome(x)) || onPath('codex', x)
   return existsSync(JSON_CLIENTS[id].home(x))
+}
+
+/** TES-875: the program and the macOS app of each client with a project config. */
+const PROGRAMS: Partial<Record<McpClientId, { bin: string; app?: string }>> = {
+  'claude-code': { bin: 'claude' }, cursor: { bin: 'cursor', app: 'Cursor.app' }, vscode: { bin: 'code', app: 'Visual Studio Code.app' },
+  gemini: { bin: 'gemini' }, opencode: { bin: 'opencode' },
+}
+/** The repository files that show a client is used here (its project config, or its folder). */
+const PROJECT_MARKS: Partial<Record<McpClientId, string[]>> = {
+  'claude-code': ['.mcp.json', '.claude'], cursor: ['.cursor'], vscode: ['.vscode'], gemini: ['.gemini'], opencode: ['opencode.json', '.opencode'],
+}
+/**
+ * TES-875: is the client used in this repository (--scope project)? Its project config or folder is in the repository,
+ * or its program is on PATH, or (macOS) its app is installed. Clients without a project config (Codex CLI, Windsurf)
+ * count as for the user scope, so the result says to use --scope user.
+ */
+function usedHere(id: McpClientId, x: Ctx): boolean {
+  const prog = PROGRAMS[id]
+  if (!prog) return installed(id, x)
+  if ((PROJECT_MARKS[id] ?? []).some((f) => existsSync(join(x.cwd, f)))) return true
+  if (onPath(prog.bin, x)) return true
+  return x.platform === 'darwin' && !!prog.app && [join('/Applications', prog.app), join(x.home, 'Applications', prog.app)].some((a) => existsSync(a))
 }
 
 function ctxOf(opts: { env?: Record<string, string | undefined>; cwd?: string; platform?: NodeJS.Platform }): Ctx {
@@ -204,7 +229,7 @@ export function configureMcp(opts: ConfigureOptions): ConfigureResult[] {
   const x = ctxOf(opts)
   const o = { ...opts, name: opts.name ?? 'separe', scope: opts.scope ?? 'user' }
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(o.name)) throw Object.assign(new Error(`Invalid server name "${o.name}"`), { hint: 'Use letters, digits, - and _ (default: separe)' })
-  const chosen = opts.clients?.length ? opts.clients : MCP_CLIENTS.filter((id) => installed(id, x))
+  const chosen = opts.clients?.length ? opts.clients : MCP_CLIENTS.filter((id) => (o.scope === 'project' ? usedHere(id, x) : installed(id, x)))
   const out: ConfigureResult[] = []
   for (const id of chosen) {
     const label = LABELS[id]

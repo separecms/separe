@@ -150,7 +150,7 @@ export const HELP_PAGES: Record<string, HelpPage> = {
       ['separe agents --list', 'what it would install: the skills and the agents found'],
     ],
     options: [
-      ['--client <ids>', 'the agents to configure, or all (default: the ones installed)'],
+      ['--client <ids>', 'the agents to configure, or all (default: the ones installed; with --scope project, the ones this repository uses or whose program is installed)'],
       ['--scope <where>', 'user (default) or project: the repository\'s files (.mcp.json, .cursor/mcp.json, .vscode/mcp.json, …), with its projectId as the default project'],
       ['--project <id>', 'the connection\'s default project (<server>/mcp?project=<id>)'],
       ['--dir <path>', 'where the skills go (default .claude/skills; Cursor, Codex and others: any folder their agent reads)'],
