@@ -219,7 +219,10 @@ test('demo: references, arrays of references and strings, contains words, images
   const s = (filters: BuilderState['filters'], over: Partial<BuilderState> = {}): BuilderState => ({ ...defaultState('post', demo), order: [{ field: 'publishedAt', dir: 'asc' }], filters, pick: [{ field: '_id' }], ...over })
   const ids = (st: BuilderState) => run(st).map((d: any) => d._id)
   assert.deepEqual(ids(s([{ field: 'author', op: 'in', value: 'ada-lovelace' }])), ['hello-world', 'hello-world--de', 'type-for-long-articles', 'connect-an-agent', 'internal-roadmap', 'how-we-label-ai-writing']) // TES-560: the agent's reviewed post; TES-431: the seed's German translation; TES-455: the private post (a member reads it)
-  assert.deepEqual(ids(s([{ field: 'categories', op: 'in', value: 'guides' }])), ['type-for-long-articles', 'connect-an-agent', 'video-on-a-fast-website', 'how-we-review-posts', 'plain-words-for-experts', 'how-we-label-ai-writing']) // TES-492: the team's guides
+  // A category filter matches the category itself: the guides for developers and editors are in its subcategories.
+  assert.deepEqual(ids(s([{ field: 'categories', op: 'in', value: 'development' }])), ['type-for-long-articles', 'connect-an-agent', 'video-on-a-fast-website'])
+  assert.deepEqual(ids(s([{ field: 'categories', op: 'in', value: 'writing' }])), ['how-we-review-posts', 'plain-words-for-experts']) // TES-492: the team's guides
+  assert.deepEqual(ids(s([{ field: 'categories', op: 'in', value: 'guides' }])), ['how-we-label-ai-writing'])
   assert.deepEqual(ids(s([{ field: 'tags', op: 'in', value: 'mcp' }])), ['connect-an-agent'])
   assert.deepEqual(ids(s([{ field: 'title', op: 'match', value: 'readable type' }])), ['type-for-long-articles'])
   assert.deepEqual(ids(s([{ field: 'seo', op: '!defined', value: '' }])), ['internal-roadmap']) // every public post has SEO texts

@@ -137,7 +137,8 @@ export const TOPIC_SEO: Record<string, { description: string; seo?: PageSeo }> =
 
 /**
  * The categories' descriptions (the lead of the category page, /categories/{slug}) and SEO texts, by category id, in
- * English and German. Every category page lists the posts of its category, so each has its own title and description.
+ * English and German: the top-level categories, then the subcategories (seed.ts DEMO_SUBCATEGORIES). Every category page
+ * lists the posts of its category (a parent's also those of its subcategories), so each has its own title and description.
  */
 export const CATEGORY_SEO: Record<string, { description: Text; seo: PageSeo }> = {
   news: { description: L('Studio news, event reports and what changed on our websites.', 'Neuigkeiten aus dem Studio, Berichte von Veranstaltungen und Änderungen an unseren Websites.'),
@@ -155,6 +156,21 @@ export const CATEGORY_SEO: Record<string, { description: Text; seo: PageSeo }> =
       L('Separe Sessions is our podcast on structured content: short episodes on content models, AI agents and the people who keep websites up to date.',
         'Separe Sessions ist unser Podcast über strukturierte Inhalte: kurze Folgen über Content-Modelle, KI-Agenten und die Menschen hinter Websites.'),
       L('podcast', 'Podcast')) },
+  events: { description: L('Reports from the events we run and visit, starting with Content Summit 2026 in Bratislava.', 'Berichte von Veranstaltungen, die wir ausrichten oder besuchen, zuerst vom Content Summit 2026 in Bratislava.'),
+    seo: seo(L('Events: Content Summit 2026 and our meetups', 'Veranstaltungen: Content Summit 2026 und Treffen'),
+      L('Event reports from the Separe Journal: Content Summit 2026 in Bratislava, live from the main hall, the venue in pictures and what editors asked.',
+        'Berichte von unseren Veranstaltungen: der Content Summit 2026 in Bratislava live aus dem Saal, der Veranstaltungsort in Bildern und Fragen der Redaktionen.'),
+      L('event reports', 'Veranstaltungen')) },
+  writing: { description: L('Guides for editors: reviews, plain words, alt texts and the habits that make a text easy to read.', 'Anleitungen für die Redaktion: Korrekturlesen, klare Sprache, Alt-Texte und Gewohnheiten für gut lesbare Texte.'),
+    seo: seo(L('Writing guides for editors: reviews and plain words', 'Schreibanleitungen: Korrektur und klare Sprache'),
+      L('Writing guides from our editors: how we review every post, plain words for expert readers and an alt text checklist that makes every image useful.',
+        'Schreibanleitungen unserer Redaktion: wie wir jeden Beitrag prüfen, klare Sprache für Fachleute und eine Checkliste für Alt-Texte zu jedem Bild.'),
+      L('writing guides', 'Schreibanleitungen')) },
+  development: { description: L('Guides for developers: readable type in CSS, video on a fast site and an AI agent over MCP.', 'Anleitungen für die Entwicklung: lesbare Schrift mit CSS, Video auf einer schnellen Website und ein KI-Agent über MCP.'),
+    seo: seo(L('Development guides: CSS, video and AI agents', 'Anleitungen für Entwickler: CSS, Video und KI-Agenten'),
+      L('Development guides with code to copy: readable type for long articles in CSS, video that keeps a website fast and an AI agent connected over MCP.',
+        'Anleitungen für Entwickler mit Code zum Übernehmen: lesbare Schrift für lange Artikel, Video auf schnellen Websites und ein KI-Agent über MCP.'),
+      L('development guides', 'Anleitungen für Entwickler')) },
 }
 
 /** The posts' SEO texts (one language per post), by document id. */

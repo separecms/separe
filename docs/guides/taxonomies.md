@@ -50,7 +50,12 @@ export const country = defineType({
 
 ### A hierarchical taxonomy
 
-The demo project's `topic` taxonomy is one: 19 terms in three levels, such as **Technology › Web development › Next.js** and **Content strategy › Search and SEO › Structured data**. Open **Content › Content collections › Topics** to see the tree manager.
+The demo project has two:
+
+- **Topics** (`topic`): 19 terms in three levels, such as **Technology › Web development › Next.js** and **Content strategy › Search and SEO › Structured data**.
+- **Categories** (`category`): two levels, **News › Events**, **Guides › Writing** and **Guides › Development**, and **Podcast**. Each category has a page on the website and **Content** and **SEO** tabs (see [Terms with tabs](#terms-with-tabs)).
+
+Open **Content › Content collections › Topics** or **Categories** to see the tree manager.
 
 ```ts
 import { defineField, defineType } from 'separe/schema'
@@ -90,6 +95,25 @@ Every term has these fields. You do not declare them, and extra fields cannot re
 - **`description`** (text): Optional. Localized like `title`.
 - **`parent`** (reference): Hierarchical taxonomies only. Points at another term of the same taxonomy. Cycles are rejected.
 - **`order`** (number): Position among siblings. The Studio sets it when you drag terms.
+
+### Terms with tabs
+
+A taxonomy can have tabs (`groups`), like any document type. The built-in term fields go on its default tab: the group with `default: true`, else the first group. Put the extra fields on the tabs you want.
+
+The demo's categories have a page on the website, so they have **Content** and **SEO** tabs like posts. The title, slug, description and parent are on **Content**:
+
+```ts
+defineType({
+  name: 'category',
+  type: 'document',
+  taxonomy: { hierarchical: true, maxDepth: 2 },
+  groups: [{ name: 'content', title: 'Content', default: true }, { name: 'seo', title: 'SEO' }],
+  fields: [
+    defineField({ name: 'color', type: 'color', group: 'content' }),
+    defineField({ name: 'seo', type: 'seo', group: 'seo' }),
+  ],
+})
+```
 
 <a id="connect-it-to-content-terms-fields"></a>
 
@@ -348,7 +372,7 @@ Posts can be site-scoped and translated per document (`siteScoped: true`, `i18n:
 
 Term titles stay field-localized, so `separe::locale(title, $lang)` works for them whatever the post model is.
 
-The Next.js example has an index page at `/topics` and an archive page at `/topics/<slug>`. In a language you add with a translated base, the archive is at a path such as `/de/themen/<slug>`.
+The Next.js example has an index page at `/topics` and an archive page at `/topics/<slug>`. In a language you add with a translated base, the archive is at a path such as `/de/themen/<slug>`. Its category pages work the same way: `/categories/guides` lists the posts in Guides, Writing and Development and links the two subcategories, and `/categories/writing` shows the breadcrumbs *Categories › Guides › Writing*. A subcategory keeps the short URL `/categories/<slug>`, because slugs are unique within a taxonomy and the URL stays the same when you move the term.
 
 - Both pages are served by the generic route [`app/[site]/[lang]/[[...path]]`](../../examples/next-site/app/%5Bsite%5D/%5Blang%5D/%5B%5B...path%5D%5D) through the route resolver (see [URLs and routing](urls-and-routing.md)).
 - The archive query using `separe::descendants` is in [`lib/queries.ts`](../../examples/next-site/lib/queries.ts).

@@ -29,9 +29,9 @@ test('custom role restricted to "category" sees only categories', async ({ api, 
   await expect(page.getByRole('heading', { name: 'Demo site', level: 1 })).toBeVisible()
   await expect(page.getByRole('main').getByRole('link', { name: /^Hello world/ })).toHaveCount(0)
 
-  // The category list works and allows creating.
+  // The categories (a taxonomy: the tree manager) show and allow creating.
   await page.goto(studio('/content/collections/category'))
-  await expect(page.getByRole('link', { name: /^News/ })).toBeVisible()
+  await expect(page.getByRole('tree', { name: 'Category terms' }).getByRole('treeitem', { name: /^News/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'New', exact: true })).toBeVisible()
   // The post list is empty for this member, and the API agrees.
   await page.goto(studio('/content/collections/post'))

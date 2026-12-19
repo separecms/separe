@@ -164,7 +164,7 @@ A term page, such as a category or a topic page, ranks like any other page, so g
 
 A schema managed in code adds the field in its code: `defineField({ name: 'seo', type: 'seo', group: 'seo' })` (see [Quick start](#quick-start)). A type without a URL can still get SEO: switch it on in the **Content types** list below.
 
-In the demo, topics and categories have SEO: the categories on their own **SEO** tab, with a description field that is the lead of the category page and the fallback for its meta description.
+In the demo, topics and categories have SEO: the categories on their own **SEO** tab. A category's built-in description is the lead of the category page and the fallback for its meta description.
 
 ### Change the list in the Studio
 

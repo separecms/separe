@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DEMO_ADMIN, DEMO_SITEMAP_OVERRIDE, DEMO_FEEDS, BLOCKS_KIT, CONNECT_AGENT_CTA } from '../src/cli/seed.ts'
+import { DEMO_ADMIN, DEMO_SUBCATEGORIES, DEMO_SITEMAP_OVERRIDE, DEMO_FEEDS, BLOCKS_KIT, CONNECT_AGENT_CTA } from '../src/cli/seed.ts'
 import { DEMO_WEBHOOK_SECRET, AI_WRITTEN_POST } from '../src/cli/seed/showcase.ts'
 import { DEMO_TEMPLATE_AUTOMATION, DEMO_FALLBACK_AUTOMATION, DEMO_WAITING_AUTOMATION } from '../src/cli/seed/automations-history.ts' // TES-774, TES-845
 import { DEMO_TEAM, DEMO_LOGINS, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, CLIENT_EDITOR_ROLE, TEAM_POSTS } from '../src/cli/seed/people.ts'
@@ -911,7 +911,8 @@ test('categories have a page with SEO: Content and SEO tabs, texts per language,
   const type = app.schemas.get(pid).get('category')!
   assert.deepEqual(type.groups?.map((g) => g.name), ['content', 'seo'])
   const field = (name: string) => type.fields.find((f) => f.name === name)
-  assert.deepEqual([field('seo')?.type, field('seo')?.group, field('description')?.group], ['seo', 'seo', ['content', 'seo']])
+  // A taxonomy with tabs: the built-in term fields are on the default tab, Content.
+  assert.deepEqual([field('seo')?.type, field('seo')?.group, field('title')?.group, field('description')?.group, field('parent')?.group], ['seo', 'seo', 'content', 'content', 'content'])
   // Every category has a description and SEO texts in English and German, of a width search results show whole.
   const docs = q('*[_type == "category"] | order(_id asc){ _id, "slug": slug.current, description, seo }') as any[]
   assert.deepEqual(docs.map((d) => d._id), Object.keys(CATEGORY_SEO).sort())
@@ -944,8 +945,32 @@ test('categories have a page with SEO: Content and SEO tabs, texts per language,
   for (const site of ['main', 'blog']) {
     const sitemap = (await (await http.request(`http://localhost:4400/p/${pid}/v1/routes/production/sitemap?site=${site}`)).json()) as { url: string }[]
     assert.deepEqual(sitemap.filter((e) => e.url.includes('/categories/')).map((e) => e.url.replace(/^https?:\/\/[^/]+/, '')).sort(),
-      ['/categories/guides', '/categories/news', '/categories/podcast', '/de/categories/guides', '/de/categories/news', '/de/categories/podcast'], site)
+      ['development', 'events', 'guides', 'news', 'podcast', 'writing'].flatMap((slug) => [`/categories/${slug}`, `/de/categories/${slug}`]).sort(), site)
   }
+  // A subcategory has its own page at /categories/{slug}, like a topic, with its own SEO texts.
+  const writing = await meta('/categories/writing')
+  assert.equal(writing.title, CATEGORY_SEO.writing.seo.metaTitle!.en)
+  assert.equal(writing.canonical, 'http://localhost:3000/categories/writing')
+})
+
+test('categories are a hierarchical taxonomy: News › Events, Guides › Writing and Development; a parent\'s page lists its subcategories\' posts', () => {
+  const type = app.schemas.get(pid).get('category')!
+  assert.deepEqual(type.taxonomy, { hierarchical: true, maxDepth: 2 })
+  const tree = q('*[_type == "category"] | order(order asc){ _id, "parent": parent._ref, "path": separe::path(_id, "en") }') as { _id: string; parent?: string; path: string }[]
+  assert.deepEqual(tree.filter((c) => !c.parent).map((c) => c._id), ['news', 'guides', 'podcast'])
+  assert.deepEqual(Object.fromEntries(tree.filter((c) => c.parent).map((c) => [c._id, c.path])),
+    { events: 'News / Events', writing: 'Guides / Writing', development: 'Guides / Development' })
+  for (const [id, , parent] of DEMO_SUBCATEGORIES) assert.equal(tree.find((c) => c._id === id)?.parent, parent, id)
+  // Posts pick the most specific category; the primary category is one of them.
+  const inCategory = (id: string) => (q(`*[_type == "post" && !defined(_translationOf) && count(categories[@._ref in separe::descendants("${id}")]) > 0]._id`) as string[]).sort()
+  assert.deepEqual(inCategory('events'), ['live-content-summit-2026', 'summit-members-briefing', 'summit-venue-photo-story'])
+  assert.deepEqual(inCategory('writing'), ['how-we-review-posts', 'plain-words-for-experts']) // and the agent's draft alt-text-checklist
+  assert.deepEqual(inCategory('development'), ['connect-an-agent', 'type-for-long-articles', 'video-on-a-fast-website'])
+  for (const id of [...inCategory('events'), ...inCategory('writing'), ...inCategory('development')]) assert.ok(inCategory(id.includes('summit') ? 'news' : 'guides').includes(id), `${id} is on its parent's page`)
+  const agent = q('*[_id == "connect-an-agent"][0]{ "c": categories[]._ref, "p": primaryCategory._ref }') as { c: string[]; p: string }
+  assert.deepEqual(agent, { c: ['news', 'development'], p: 'development' })
+  const posts = q('*[_type == "post" && defined(primaryCategory)]{ _id, "ok": primaryCategory._ref in categories[]._ref }') as { _id: string; ok: boolean }[]
+  assert.ok(posts.length > 5 && posts.every((p) => p.ok), JSON.stringify(posts.filter((p) => !p.ok)))
 })
 
 test('TES-558: a paywalled NewsArticle, a live blog and a ProductGroup; the Journal has a Google News sitemap', async () => {

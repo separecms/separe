@@ -106,8 +106,8 @@ test('defineStructure: the builder compiles to the same JSON as the seed structu
     S.listItem().id('collections').title('Content collections').icon('library').child(S.list().items([
       S.documentTypeList('post').title('Blog posts').icon('pen-line').defaultOrdering([{ field: 'publishedAt', direction: 'desc' }]),
       S.documentTypeListItem('author').title('Authors').icon('user'),
-      S.listItem().title('Categories').icon('tag').schemaType('category'),
       S.divider().title('Taxonomies'),
+      S.listItem().title('Categories').icon('tag').schemaType('category'),
       S.documentTypeList('topic').title('Topics').icon('tags'),
       S.documentTypeList('country').title('Countries').icon('globe'),
       S.divider(),

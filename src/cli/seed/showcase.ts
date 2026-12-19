@@ -143,7 +143,7 @@ export async function seedShowcase(app: App, { ctx, owner, agentToken, assets, i
   agents(app) // its commit listener records token-written drafts as proposals (the server creates it on start; the seed runs before)
   const agent: Ctx = { ...ctx, access: resolveAccess({ kind: 'token', token: agentToken, via: 'mcp' }, pid, () => undefined) }
   app.content.actions(agent, [{ actionType: 'create', type: 'post', id: 'alt-text-checklist', attributes: {
-    _lang: 'en', title: 'An alt text checklist for editors', publishedAt: at(7, 8), author: 'ada-lovelace', categories: ['guides'], topics: ['accessibility'], _sites: ['blog'],
+    _lang: 'en', title: 'An alt text checklist for editors', publishedAt: at(7, 8), author: 'ada-lovelace', categories: ['writing'], topics: ['accessibility'], _sites: ['blog'],
     excerpt: 'Five checks that make every image on the site useful to people who cannot see it.',
     body: '## Five checks\n\n- Say what the image shows and why it is there.\n- Keep it under 125 characters.\n- Skip "image of".\n- Describe decorative images by their mood.\n- Never put text that matters inside an image.' } }])
   // TES-560: AI disclosure. Blog posts go live only after a person reviewed what an AI agent wrote (ai.requireHumanReview

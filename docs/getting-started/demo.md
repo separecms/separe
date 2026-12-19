@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # The demo project
@@ -350,7 +350,7 @@ Each type shows one part of the content model.
 - **`post`** (Blog post): one document per language (`i18n: 'document'`), published per site, with translation sync, publishing dates, `mainImage` as the featured image and `ai: { requireHumanReview: true }`. Ten published English posts (three of them media posts, two by the team, one by the Demo agent that Mira reviewed, and the private *Internal roadmap*) and one German translation, plus drafts: an unpublished change to *Connect an AI agent*, one scheduled, three with a planned date, one by the Demo agent, Sofía's sent back from review, two German drafts, and a new post in a release. Categories have a [primary item](../reference/schema/field-types.md#primary-item) (`primaryCategory`).
 - **`author`** (Author): Ada Lovelace and the team (Mira Novak, Amara Mensah, Kenji Watanabe, Leo Park, Sofía Herrera, Sam Okafor, Lena Brandt, Anna Schmid, Grace Hopper), each with a drawn portrait. Single-document schedules are off for this type. `profile` (a `user` field) links an author to their account, and authors have URLs (`/authors/{slug}`) with SEO texts.
 - **`teamProfile`** (Team profile): the object type with `profile: true`. Its fields are the custom profile fields: tagline (localized, public), what the person writes about (public), working hours (team) and emergency contact (private). The phone number is part of the account, not of this type.
-- **`category`** (Category): News, Guides and Podcast.
+- **`category`** (Category): a hierarchical taxonomy of two levels (`taxonomy: { hierarchical: true, maxDepth: 2 }`): News › Events, Guides › Writing and Guides › Development, and Podcast. Each has a page (`/categories/{slug}`), **Content** and **SEO** tabs, a description and SEO texts in English and German. [Taxonomies](../guides/taxonomies.md).
 - **`topic`** (Topic): a hierarchical taxonomy, 19 terms in three levels, such as Technology › Web development › Next.js, each with a description and (all but three) SEO texts in its `seo` field. [Taxonomies](../guides/taxonomies.md).
 - **`country`** (Country): a flat code list of 8 countries with ISO codes (`SK`, `CZ`, …) and flags.
 - **`fieldShowcase`** (Field showcase): every field type in one document, *Content Summit 2026*.
@@ -375,7 +375,7 @@ The desk's navigation is deployed with the schema ([Structure](../guides/structu
 
 1. **Site settings**
 2. **Pages**
-3. **Content collections**: Blog posts, Authors, Categories, then the taxonomies Topics and Countries, then Field showcase
+3. **Content collections**: Blog posts, Authors, then the taxonomies Categories, Topics and Countries, then Field showcase
 4. **Editorial handbook** (private)
 5. **User guide**
 6. **Policies** (locked)

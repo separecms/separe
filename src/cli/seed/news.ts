@@ -22,7 +22,7 @@ export function newsPosts(m: { img: (key: string, extra?: Record<string, unknown
     { id: 'summit-members-briefing', attributes: {
       title: 'Members\' briefing: what editors asked at the summit', slug: 'summit-members-briefing', publishedAt: hoursAgo(6, now),
       author: [{ person: 'mira-novak', role: 'author' }, { person: 'kenji-watanabe', role: 'author' }],
-      categories: ['news'], topics: ['editorial-workflow', 'agents'], tags: ['content summit', 'briefing'], _sites: ['main', 'blog'],
+      categories: ['events'], topics: ['editorial-workflow', 'agents'], tags: ['content summit', 'briefing'], _sites: ['main', 'blog'],
       mainImage: m.img('workshop', { alt: 'A workshop table from above: three laptops, sticky notes and coffee cups' }),
       excerpt: 'The questions editors brought to the summit workshops, and the answers we gave. The full briefing is for Journal members.',
       // TES-558: the story is for members. The first two sections are free; the website wraps the rest in .paywall.
@@ -48,7 +48,7 @@ export function newsPosts(m: { img: (key: string, extra?: Record<string, unknown
     { id: 'live-content-summit-2026', attributes: {
       title: 'Live: Content Summit 2026 in Bratislava', slug: 'live-content-summit-2026', publishedAt: hoursAgo(5, now),
       author: [{ person: 'leo-park', role: 'author' }, { person: 'sam-okafor', role: 'photos' }],
-      categories: ['news'], topics: ['editorial-workflow'], tags: ['content summit', 'live'], _sites: ['main', 'blog'],
+      categories: ['events'], topics: ['editorial-workflow'], tags: ['content summit', 'live'], _sites: ['main', 'blog'],
       mainImage: m.img('hall', { alt: 'The main hall from the back: a lit screen above the stage and rows of seats' }),
       excerpt: 'Follow Content Summit 2026 as it happens: the talks, the workshops and what people asked, updated through the day.',
       isAccessibleForFree: true,

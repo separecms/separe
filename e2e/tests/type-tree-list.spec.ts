@@ -17,7 +17,7 @@ test('SEO › Content types: grouped like Content, with summaries; private group
   const list = page.getByTestId('seo-applies-to')
   await expect(list.locator('li[data-type="post"]')).toBeVisible()
   expect(await outline(list)).toEqual([
-    'siteSettings', 'page', '[Content collections]', 'post', 'author', 'category', '§Taxonomies', 'topic', 'country', 'fieldShowcase',
+    'siteSettings', 'page', '[Content collections]', 'post', 'author', '§Taxonomies', 'category', 'topic', 'country', 'fieldShowcase',
     'handbook', 'backlogItem', 'guide', 'policy', 'pressRelease', 'project', '[Other types]', // TES-826: the forms are not in Content
   ])
   // Structure titles and icons, the type title and name as secondary text.
@@ -74,8 +74,8 @@ test('SEO › Sitemap and Share images: the same grouping', async ({ page }) => 
   // The project's list (the "Per website" list below has one more per site, with that site's own values).
   const sitemap = page.locator('[data-testid="seo-sitemap-field"][data-scope="project"]').getByTestId('seo-sitemap-types')
   await expect(sitemap.getByTestId('seo-sitemap-post')).toBeVisible()
-  // Only the types SEO applies to with a URL: Pages at the top, posts, authors, categories and topics in their folders, then the event and the policies.
-  expect(await outline(sitemap)).toEqual(['page', '[Content collections]', 'post', 'author', 'category', '§Taxonomies', 'topic', 'fieldShowcase', 'policy'])
+  // Only the types SEO applies to with a URL: Pages at the top, posts and authors, categories and topics under Taxonomies, then the event and the policies.
+  expect(await outline(sitemap)).toEqual(['page', '[Content collections]', 'post', 'author', '§Taxonomies', 'category', 'topic', 'fieldShowcase', 'policy'])
   await expect(sitemap.locator('[data-group="g:collections"]').getByTestId('type-tree-summary').first()).toHaveText('5 of 5 listed')
   await noOverflow(page)
 
@@ -83,7 +83,7 @@ test('SEO › Sitemap and Share images: the same grouping', async ({ page }) => 
   const og = page.getByTestId('og-types')
   await expect(og.getByTestId('og-type-post')).toBeVisible()
   expect(await outline(og)).toEqual([
-    'siteSettings', 'page', '[Content collections]', 'post', 'author', 'category', '§Taxonomies', 'topic', 'country', 'fieldShowcase',
+    'siteSettings', 'page', '[Content collections]', 'post', 'author', '§Taxonomies', 'category', 'topic', 'country', 'fieldShowcase',
     'handbook', 'backlogItem', 'guide', 'policy', 'pressRelease', 'project', '[Other types]', // TES-826: the forms are not in Content
   ])
   await expect(og.locator('[data-group="g:collections"]').getByTestId('type-tree-summary').first()).toHaveText(/\d of 6 get cards/)

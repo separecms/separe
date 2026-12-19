@@ -526,7 +526,7 @@ The resolved option also carries the document mode's keys (`properties`, `icon`,
 
 `schema` and `resolved` differ only where Separe adds something:
 
-- a document type with `taxonomy` gets its built-in term fields (`title`, `slug`, `code`, `description`, `parent`, `order`). References to it carry `"taxonomy": true`, plus `leafOnly` / `allowCreate` from their options;
+- a document type with `taxonomy` gets its built-in term fields (`title`, `slug`, `code`, `description`, `parent`, `order`), on its default group when it has `groups`. References to it carry `"taxonomy": true`, plus `leafOnly` / `allowCreate` from their options;
 - a document type with `tree` gets its built-in `parent` (a reference to the same type). When orderable, it also gets a hidden `order` field after its own fields, and a `Manual order` ordering when it declares none;
 - a document type with `featuredImage: true` gets the built-in `featuredImage` image field after its own fields. In `resolved`, `featuredImage` is always `{ "field": "<name>" }`, and `required` and `title` sit on the field itself;
 - a document type with `editor` gets the built-in `icon` and `cover` fields it asks for, after its own fields. In `resolved`, `editor` has every key with its default resolved ([Document mode](#document-mode));

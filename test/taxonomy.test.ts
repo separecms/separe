@@ -107,6 +107,7 @@ test('schema keeps the stored taxonomy and serves the expanded one', async () =>
   assert.deepEqual(topic.taxonomy, { hierarchical: true, maxDepth: 3 })
   assert.deepEqual(topic.fields.map((f: any) => f.name), ['title', 'slug', 'code', 'description', 'parent', 'order', 'mergedInto', 'color'])
   assert.equal(topic.fields[0].localized, true, 'titles are localized with several locales')
+  assert.ok(topic.fields.every((f: any) => f.group === undefined), 'without groups the built-in fields have no group')
   const country = r.json.resolved.types.find((t: any) => t.name === 'country')
   assert.ok(!country.fields.some((f: any) => f.name === 'parent'), 'flat taxonomies have no parent')
   const post = r.json.resolved.types.find((t: any) => t.name === 'post')
@@ -121,6 +122,17 @@ test('schema keeps the stored taxonomy and serves the expanded one', async () =>
   const ts = await call('GET', `/v1/projects/${pid}/schema/typescript`)
   assert.match(ts.json, /export interface Topic extends DocumentBase \{\n  _type: "topic"\n  title: Localized<string>/)
   assert.match(ts.json, /topics\?: Array<\(Reference<"topic"> & \{ _type: "reference"; _key: string \}\)>/)
+})
+
+test('a taxonomy with tabs: the built-in term fields are on the default tab (else the first), its own fields where they say', () => {
+  const tax = (groups: object[]) => expandSchema({ types: [{ name: 'category', type: 'document', taxonomy: { hierarchical: true }, groups,
+    fields: [{ name: 'seo', type: 'string', group: 'seo' }] }] } as any).types[0]
+  const builtIn = ['title', 'slug', 'code', 'description', 'parent'] // order and mergedInto are hidden
+  const withDefault = tax([{ name: 'seo', title: 'SEO' }, { name: 'content', title: 'Content', default: true }])
+  assert.deepEqual(withDefault.fields.filter((f) => builtIn.includes(f.name)).map((f) => f.group), builtIn.map(() => 'content'))
+  assert.equal(withDefault.fields.find((f) => f.name === 'seo')!.group, 'seo')
+  const first = tax([{ name: 'main', title: 'Main' }, { name: 'seo', title: 'SEO' }])
+  assert.equal(first.fields.find((f) => f.name === 'description')!.group, 'main')
 })
 
 test('terms: create a tree, write refs as slugs/codes, dedupe, leafOnly', async () => {

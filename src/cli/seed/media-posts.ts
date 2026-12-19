@@ -45,7 +45,7 @@ export function mediaPosts(m: { img: (key: string, extra?: Record<string, unknow
       title: 'Scouting the summit venue: a photo story', slug: 'scouting-the-summit-venue', publishedAt: '2026-11-10T09:00:00Z',
       // TES-569: the co-authored post: two authors and a photos credit.
       author: [{ person: 'mira-novak', role: 'author' }, { person: 'lena-brandt', role: 'author' }, { person: 'sam-okafor', role: 'photos' }],
-      categories: ['news'], topics: ['editorial-workflow', 'branding'], tags: ['content summit', 'bratislava', 'photos'], _sites: ['main', 'blog'],
+      categories: ['events'], topics: ['editorial-workflow', 'branding'], tags: ['content summit', 'bratislava', 'photos'], _sites: ['main', 'blog'],
       mainImage: m.img('hall', { alt: 'The main hall from the back: a lit screen above the stage and rows of seats', hotspot: { x: 0.5, y: 0.35, width: 0.7, height: 0.6 } }),
       excerpt: 'Three weeks before Content Summit 2026 we walked the venue, the Old Town around it and the trip after it. Here is what we saw.',
       body: [
@@ -77,7 +77,7 @@ export function mediaPosts(m: { img: (key: string, extra?: Record<string, unknow
     } },
     { id: 'video-on-a-fast-website', attributes: {
       title: 'Video on a fast website', publishedAt: '2026-11-08T09:00:00Z',
-      author: 'sam-okafor', categories: ['guides'], topics: ['web-development', 'accessibility'], tags: ['video', 'performance'], _sites: ['main', 'blog'],
+      author: 'sam-okafor', categories: ['development'], topics: ['web-development', 'accessibility'], tags: ['video', 'performance'], _sites: ['main', 'blog'],
       mainImage: m.img('flower', { alt: 'A pink flower in close-up on a green background, the poster of the sample clip' }),
       excerpt: 'Posters, preload and captions: how to add video without slowing the page down.',
       body: [
