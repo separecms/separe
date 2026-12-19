@@ -14,7 +14,6 @@ import { toastError } from '@/lib/toast'
 import { undoable } from '@/lib/undo'
 import { discussionKeys, discussionsApi, invalidateDiscussions, useDiscussion, useDiscussionCategories, type DiscussionView, type PostView } from '@/lib/discussions'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -33,6 +32,7 @@ import { FollowersSection } from '@/components/app/FollowersSection' // TES-824
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 import { BackLink } from '@/components/app/detail-page'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 const NONE = '__none'
 
@@ -122,7 +122,7 @@ function Thread({ d }: { d: DiscussionView }) {
                   <CommentItem comment={r} onChanged={refresh}
                     label={<>
                       <a href={`#post-${r.id}`} className="text-xs font-medium text-muted-foreground tabular-nums hover:underline" data-testid="discussion-reply-number" onClick={(e) => { e.preventDefault(); flash(listRef.current, r.id) }}>#{r.number}</a>
-                      {r.answer && <Badge variant="outline" className="h-5 gap-1 border-emerald-500/40 bg-emerald-500/10 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300" data-testid="discussion-answer-badge"><CheckCircle2 className="size-3" />Answer</Badge>}
+                      {r.answer && <ToneBadge tone="ok" className="h-5 gap-1 px-1.5 text-[10px]" data-testid="discussion-answer-badge"><CheckCircle2 className="size-3" />Answer</ToneBadge>}
                     </>}
                     actions={d.can.answer && !r.trashed ? (r.answer
                       ? <DropdownMenuItem onSelect={() => void setAnswer(null)} data-testid="discussion-unmark-answer"><CircleOff />Unmark answer</DropdownMenuItem>

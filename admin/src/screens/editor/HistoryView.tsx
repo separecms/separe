@@ -32,6 +32,7 @@ import { cn } from '@/lib/utils'
 import { DocumentActivity } from '@/screens/activity/DocumentActivity'
 import { isPortableText } from '@separecms/pt-diff'
 import { PtDiffView } from './PtDiffView'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 /** The editor's ?history parameter. */
 export const HISTORY_PARAM = 'history'
@@ -184,7 +185,7 @@ function RevisionRow({ r, group, compact, current, selected, who, onSelect }: { 
         {compact && current && <Badge variant="secondary" className="ml-auto shrink-0">Current</Badge>}
       </div>
       {!compact && <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground"><span className="min-w-0 truncate">{who(r)}</span>
-        {r.agent && <Badge variant="outline" className="shrink-0 gap-1 border-violet-500/30 text-violet-700 dark:text-violet-400"><Bot className="size-3" />{agentLabel(r.agent)}</Badge>}
+        {r.agent && <ToneBadge tone="violet" className="shrink-0 gap-1"><Bot className="size-3" />{agentLabel(r.agent)}</ToneBadge>}
         {current && <Badge variant="secondary" className="ml-auto shrink-0">Current</Badge>}</div>}
     </button>
   )
@@ -264,7 +265,7 @@ function Compare({ id, typeDef, rev, meta, currentRev, current, canWrite, who, o
                 <div className={cn('flex min-h-9 items-center justify-between gap-2 px-3 py-1 text-xs font-medium', d.changed ? 'bg-amber-500/10' : 'bg-muted/40')}>
                   <span className="min-w-0 truncate">{name}</span>
                   <span className="flex shrink-0 items-center gap-1">
-                    {d.changed && <Badge variant="outline" className="border-amber-500/40 text-[10px] text-amber-700 dark:text-amber-400">changed</Badge>}
+                    {d.changed && <ToneBadge tone="warn" className="text-[10px]">changed</ToneBadge>}
                     {d.changed && canWrite && (
                       <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" disabled={restoring !== null} onClick={() => restoreField(d.key, name)} data-testid="history-restore-field">
                         {restoring === d.key ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}Restore field

@@ -13,7 +13,6 @@ import { toastError } from '@/lib/toast'
 import { useAuth } from '@/lib/auth'
 import { instanceModulesKey, useInstanceModules } from '@/lib/modules'
 import { confirmTurnOff } from '@/components/modules/ModulesPlugins'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
@@ -22,6 +21,7 @@ import { CopyButton, ErrorState } from '@/components/app/common'
 import { PageHeader, SectionCard } from '@/components/app/layout'
 import { useStepUp, type StepUpProof } from '@/components/identity/StepUp'
 import { cn } from '@/lib/utils'
+import { ToneBadge } from '@/components/app/ToneBadge'
 import { TwoFactorPolicyCard } from '@/components/identity/TwoFactorPolicyCard' // TES-835
 
 type MethodId = 'password' | 'magic_link'
@@ -97,7 +97,7 @@ export function SignInMethodsPanel() {
                       <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"><Icon className="size-4" aria-hidden /></div>
                       <div className="min-w-0 flex-1">
                         <label htmlFor={`sign-in-${m.id}`} className="flex flex-wrap items-center gap-2 text-sm font-medium">{m.title}
-                          {m.enabled && m.problem && <Badge variant="outline" className="border-amber-500/40 font-normal text-amber-700 dark:text-amber-400">Cannot be used</Badge>}
+                          {m.enabled && m.problem && <ToneBadge tone="warn" className="font-normal">Cannot be used</ToneBadge>}
                         </label>
                         <p className="mt-0.5 text-sm text-muted-foreground">{m.description}</p>
                         {m.problem && (

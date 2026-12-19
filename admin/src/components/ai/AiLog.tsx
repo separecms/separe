@@ -19,6 +19,7 @@ import { LogList } from '@/components/app/LogList' // TES-517 (B14): the shared 
 import { cn } from '@/lib/utils'
 import { AiStatusBadge } from './parts'
 import { activeAiFilters, AiFilterBar, CALL_DIMS, useAiFilters, useAiLabels } from './filters'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 /** Who made a call: a person, a token, an automation or a plugin. */
 export const whoKind: Record<string, string> = { user: 'Person', token: 'API token', automation: 'Automation', plugin: 'Plugin', system: 'System', organization: 'Organization token' }
@@ -35,7 +36,7 @@ function ModelCell({ c }: { c: AiCall }) {
       {ans && req && ans !== req && !ans.startsWith(req)
         ? <span className="flex min-w-0 flex-wrap items-center gap-x-1"><span className="truncate text-muted-foreground" title="Requested">{req}</span><ArrowRight className="size-3 shrink-0 text-muted-foreground" aria-label="answered by" /><span className="truncate" title="Answered">{ans}</span></span>
         : <span className="block truncate" title={ans ?? req ?? ''}>{ans ?? req}</span>}
-      {c.fallback && <Badge variant="outline" className="mt-0.5 h-4 border-amber-500/40 px-1 font-sans text-[10px] font-normal text-amber-700 dark:text-amber-400">fallback</Badge>}
+      {c.fallback && <ToneBadge tone="warn" className="mt-0.5 h-4 px-1 font-sans text-[10px] font-normal">fallback</ToneBadge>}
     </div>
   )
 }

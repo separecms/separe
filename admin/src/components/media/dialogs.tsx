@@ -14,9 +14,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { EmptyState } from '@/components/app/common'
+import { EmptyState, StatusBadge } from '@/components/app/common'
 import { mediaApi, useInvalidateMedia, type LibraryAsset, type ReplaceResult, type UsageDoc } from './api'
 import { assetName } from './shared'
 import { ensureThumbnail } from './thumbs'
@@ -37,10 +36,7 @@ export function UsageList({ docs, compact, onNavigate }: { docs: UsageDoc[]; com
             <RouterLink to={p.to('content', d.type, d.id)} onClick={onNavigate} className="flex items-center gap-3 px-3 py-2 text-sm outline-none hover:bg-accent focus-visible:bg-accent">
               <TIcon className="size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1"><span className="block truncate font-medium">{d.title || d.id}</span><span className="block truncate text-xs text-muted-foreground">{d.typeTitle}</span></span>
-              <span className="flex shrink-0 gap-1">
-                {d.published && <Badge variant="secondary" className="text-[10px]">Published</Badge>}
-                {d.draft && <Badge variant="outline" className="text-[10px]">Draft</Badge>}
-              </span>
+              <StatusBadge status={d.published && d.draft ? 'changed' : d.published ? 'published' : 'draft'} />
             </RouterLink>
           </li>
         )

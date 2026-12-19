@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react'
 import { describeError } from '@/lib/api'
 import { fetchSettingsPreview, type SettingsPreviewSpec, type SettingsScope } from '@/lib/plugin-settings'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Badge } from '@/components/ui/badge'
+import { ToneBadge } from '@/components/app/ToneBadge'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 const SECRET_FREE = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(values).filter(([k]) => k !== 'sites'))
@@ -45,7 +45,7 @@ export function SettingsPreviewPanel({ scope, plugin, page, spec, values, pid, d
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="settings-preview-title" className="text-sm font-semibold">{spec.title ?? 'Preview'}</h2>
         <div className="flex items-center gap-2">
-          {dirty && <Badge variant="outline" className="h-5 border-amber-500/40 px-1.5 text-[11px] font-normal text-amber-700 dark:text-amber-400">Unsaved changes shown</Badge>}
+          {dirty && <ToneBadge tone="warn" className="h-5 px-1.5 text-[11px] font-normal">Unsaved changes shown</ToneBadge>}
           {busy && src && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Updating the preview" />}
         </div>
       </div>

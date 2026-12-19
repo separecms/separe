@@ -24,6 +24,7 @@ import { ActionError, EmptyState, ErrorState } from '@/components/app/common'
 import { FormBuilderSheet, FormEmbed } from '@/components/forms/FormBuilder'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 /** A private document type with form options: it belongs in the Forms section. */
 export const isFormTypeDef = (t: TypeDef) => t.type === 'document' && t.visibility === 'private' && !!t.form
@@ -94,7 +95,7 @@ function FormCardOn({ type }: { type: TypeDef }) {
           <p className="text-xs text-muted-foreground">Form <code className="font-mono">{type.name}</code> · private: submissions are only readable by your team</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {type.form?.enabled === false && <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">Closed</Badge>}
+          {type.form?.enabled === false && <ToneBadge tone="warn">Closed</ToneBadge>}
         </div>
       </div>
 

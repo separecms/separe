@@ -24,6 +24,7 @@ import { LogList } from '@/components/app/LogList'
 import { cn } from '@/lib/utils'
 import { RunStatusBadge } from './parts'
 import { useProjectMembers } from '@/lib/queries'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 /**
  * TES-779: the runs list's view in the URL (the list header): the search (run id, task, error), the agent, the status
@@ -97,7 +98,7 @@ export function RunsView({ listPath }: { listPath: string }) {
           {r.dryRun && <Badge variant="outline" className="h-4 px-1 text-[10px] font-normal">Dry run</Badge>}
           {r.status === 'waiting' && r.waiting?.kind !== 'paused' && (r.waiting?.kind === 'child_run'
             ? <Badge variant="outline" className="h-4 gap-0.5 px-1 text-[10px] font-normal" data-testid="run-waiting-child"><Workflow className="size-2.5" aria-hidden />Waits for an agent</Badge>
-            : <Badge variant="outline" className="h-4 gap-0.5 border-amber-500/40 px-1 text-[10px] font-normal text-amber-700 dark:text-amber-400" data-testid="run-waiting-badge"><Hand className="size-2.5" aria-hidden />Needs a person</Badge>)}
+            : <ToneBadge tone="warn" className="h-4 gap-0.5 px-1 text-[10px] font-normal" data-testid="run-waiting-badge"><Hand className="size-2.5" aria-hidden />Needs a person</ToneBadge>)}
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
           <span>{RUN_TRIGGER_LABEL[r.trigger] ?? r.trigger}{r.background ? '' : ' · assistant'}</span>

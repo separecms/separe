@@ -6,13 +6,13 @@ import { useProject } from '@/lib/project'
 import type { CorsOrigin } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { EmptyState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { ReadOnlyNotice, SettingsHeader } from './shared'
 import { toastError } from '@/lib/toast'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 const ORIGIN_RE = /^https?:\/\/[^/\s]+$/
 
@@ -54,7 +54,7 @@ export function CorsSettings() {
           empty={<EmptyState icon={Globe} title="No origins">Add your website's origin to call the API from the browser.</EmptyState>}
           columns={[
             { id: 'origin', header: 'Origin', className: 'font-mono text-sm [overflow-wrap:anywhere]', cell: (o) => o.origin },
-            { id: 'credentials', header: 'Credentials', cell: (o) => (o.allowCredentials ? <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">Allowed</Badge> : <span className="text-sm text-muted-foreground">No</span>) },
+            { id: 'credentials', header: 'Credentials', cell: (o) => (o.allowCredentials ? <ToneBadge tone="warn">Allowed</ToneBadge> : <span className="text-sm text-muted-foreground">No</span>) },
             { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (o) => <Button variant="ghost" size="icon-sm" aria-label={`Remove ${o.origin}`} onClick={() => remove(o)}><Trash2 /></Button> },
           ] satisfies Column<CorsOrigin>[]} />
       )}

@@ -27,6 +27,7 @@ import { ReadOnlyNotice, SettingsHeader } from './shared'
 import { toastError } from '@/lib/toast'
 import { optimistic } from '@/lib/optimistic' // TES-787
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 const EVENTS = ['published', 'unpublished', 'deleted', 'submitted'] // WS-I: submitted = new form submission
 /** TES-010: release lifecycle events (the server's RELEASE_EVENTS). */
@@ -137,7 +138,7 @@ function HookCard({ hook, onChanged }: { hook: Webhook; onChanged: () => void })
           <div className="flex flex-wrap gap-1">{hook.events.map((e) => <Badge key={e} variant="outline" className="font-normal" title={e}>{eventLabel(e)}</Badge>)}
             {hook.filter && <Badge variant="outline" className="block max-w-full truncate font-mono text-[11px] font-normal" title={hook.filter}>filter: {hook.filter}</Badge>}
             {hook.projection && <Badge variant="outline" className="font-mono text-[11px] font-normal">projection</Badge>}
-            {hook.includePrivate && <Badge variant="outline" className="border-violet-500/30 font-normal text-violet-700 dark:text-violet-300">private data</Badge>}
+            {hook.includePrivate && <ToneBadge tone="violet" className="font-normal">private data</ToneBadge>}
             {headerCount > 0 && <Badge variant="outline" className="font-normal">{headerCount === 1 ? '1 header' : `${headerCount} headers`}</Badge>}
             {hook.debounceSeconds > 0 && <Badge variant="outline" className="font-normal" title="Changes within this time go out as one delivery">waits {hook.debounceSeconds} s</Badge>}</div>
           {autoDisabled && <p className="text-sm text-destructive">Turned off after {AUTO_DISABLE_FAILURES} failed attempts in a row. Fix the receiver, check it with Send test, then switch the webhook on: queued deliveries go out again.</p>}

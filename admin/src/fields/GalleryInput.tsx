@@ -21,7 +21,6 @@ import { isPrivateDocument, sized, useRefUrl } from '@/lib/forms'
 import { newKey } from '@/lib/pt'
 import type { FieldDef, MemberDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -31,6 +30,7 @@ import { useForm, type WidgetProps } from './context'
 import { FieldList } from './Field'
 import { libraryAlt, maxSizeOf, precheck, useAltLang, useLibraryImages, withLibraryAlt } from './assets'
 import { focusSummary, focusThumb, imageFocus, ImageFocusDialog, withoutFocus, type CropT, type Hotspot, type ImageFocus } from './focal'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 export interface GalleryItem { _type: string; _key: string; asset?: { _type: 'reference'; _ref: string }; alt?: string; caption?: string; hotspot?: Hotspot; crop?: CropT; [k: string]: unknown }
 export interface GalleryValue { _type?: string; _key?: string; images?: GalleryItem[]; display?: 'grid' | 'carousel'; [k: string]: unknown }
@@ -185,7 +185,7 @@ function ImageGridEditor({ items, onItems, itemType, fields, max, min, accept, m
       onDrop={(e) => { if (readOnly || !e.dataTransfer.files.length) return; e.preventDefault(); e.stopPropagation(); setOver(false); uploadMany([...e.dataTransfer.files]) }}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted-foreground" aria-live="polite" data-testid="gallery-count">{items.length}{max !== Infinity ? ` / ${max}` : ''} image{items.length === 1 ? '' : 's'}{min > items.length ? ` · at least ${min}` : ''}</span>
-        {missingAlt > 0 && <Badge variant="outline" className="h-5 gap-1 border-amber-500/40 px-1.5 text-[10px] text-amber-600 dark:text-amber-400"><TriangleAlert className="size-3" />{missingAlt} without alt text</Badge>}
+        {missingAlt > 0 && <ToneBadge tone="warn" className="h-5 gap-1 px-1.5 text-[10px]"><TriangleAlert className="size-3" />{missingAlt} without alt text</ToneBadge>}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
           {extra}
           {items.length > 0 && (

@@ -52,6 +52,7 @@ import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import { BackLink } from '@/components/app/detail-page'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 // The canvas and @xyflow/react are their own lazy chunk: phones (steps view) never load them.
 const Canvas = lazy(() => import('@/components/automations/Canvas'))
@@ -253,7 +254,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <h1 className="truncate text-base font-semibold sm:text-lg">{draft.title || automation.title}</h1>
-              {dirty && <Badge variant="outline" className="border-amber-500/40 font-normal text-amber-700 dark:text-amber-400" data-testid="unsaved">Unsaved changes</Badge>}
+              {dirty && <ToneBadge tone="warn" data-testid="unsaved">Unsaved changes</ToneBadge>}
             </div>
             <p className="truncate text-xs text-muted-foreground" data-testid="builder-summary">{summarizeTrigger(draft.trigger, triggerTypes.find((t) => t.type === draft.trigger.type)?.title, p.schema)}{automation.enabled && automation.nextFireAt ? <> · next run {ago(automation.nextFireAt)}</> : null}</p>
           </div>

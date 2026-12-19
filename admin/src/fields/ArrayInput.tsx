@@ -37,6 +37,7 @@ import { EmptyState } from '@/components/app/common'
 import { PluginBoundary } from '@/components/plugins/PluginBoundary'
 import { pluginIcon, usePluginArrayItemPreview } from '@/components/plugins/PluginsProvider'
 import type { ArrayItemPreview } from '@/components/plugins/types'
+import { ToneBadge } from '@/components/app/ToneBadge'
 
 export function ArrayInput(props: WidgetProps) {
   const f = useForm()
@@ -476,7 +477,7 @@ export function ArrayItemCard({ sortId, item, index, count, member, path, readOn
             {summary && <span className={cn('truncate text-sm text-muted-foreground', hidden && 'opacity-60')}>{summary}</span>}
             <VisibilityBadge item={item} className={cn(errors === 0 && warnings === 0 || open ? 'ml-auto' : '')} />
             {!open && errors > 0 && <Badge variant="destructive" className="ml-auto h-5 px-1.5 text-[10px]">{errors} error{errors > 1 ? 's' : ''}</Badge>}
-            {!open && !errors && warnings > 0 && <Badge variant="outline" className="ml-auto h-5 border-amber-500/40 px-1.5 text-[10px] text-amber-600">{warnings} warning{warnings > 1 ? 's' : ''}</Badge>}
+            {!open && !errors && warnings > 0 && <ToneBadge tone="warn" className="ml-auto h-5 px-1.5 text-[10px]">{warnings} warning{warnings > 1 ? 's' : ''}</ToneBadge>}
           </button>
         )}
         {threads.length > 0 && <CommentMarker threads={threads} />}
