@@ -107,7 +107,8 @@ test('login: tokens issued for /mcp stay MCP-only, and the API resource never ca
   const tok = await (await http.request(`${URL_}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: 'http://127.0.0.1:9/cb', client_id: reg.client_id, code_verifier: verifier }).toString() })).json() as { access_token: string }
   const denied = await api(tok.access_token, `/v1/projects/${pid}/schema`)
   assert.equal(denied.status, 401)
-  assert.equal(((await denied.json()) as any).error.code, 'invalid_token')
+  // TES-875: a valid token in the wrong place says where it works (token_requires_mcp), not "unknown or expired".
+  assert.equal(((await denied.json()) as any).error.code, 'token_requires_mcp')
   // admin for the API resource is refused at the authorization endpoint (back to the client with invalid_scope).
   const bad = await http.request(`${URL_}/oauth/authorize?${q({ scope: 'content:read admin', resource: `${URL_}/v1` })}`)
   assert.equal(new URL(bad.headers.get('location')!).searchParams.get('error'), 'invalid_scope')
