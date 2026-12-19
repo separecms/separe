@@ -10,7 +10,7 @@ import { can, expand, instancePermissions, readsAnything, UNRESTRICTED } from '.
 import { SepareError, forbidden, clientError, isSqliteBusy } from '../lib/errors.ts'
 import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
 import { assertWritable } from '../content/archive.ts' // WS-O3 (O3-09)
-import type { Project } from '../store/types.ts'
+import type { Permission, Project } from '../store/types.ts'
 import './tools/index.ts'
 import { planListen, acknowledgement, completion, type ListenPlan } from './subscriptions.ts' // TES-728
 import { listResources, resourceTemplates, readResource, listPrompts, getPrompt, actionPrompts, splitResourceUri, type ResourceScope } from './resources.ts'
@@ -39,6 +39,7 @@ import { CORE, coreToolsFor, inToolsets, moduleOf, offModuleOf, parseToolsets, p
 export { CORE_TOOLS, CORE_LIST_BUDGET, CORE_TOOL_MAX, AGENT_CORE_EXTRA, PAGE_CORE_TOOLS, coreToolsFor, moduleOf, parseToolsets, inToolsets } from './toolsets.ts'
 import { projectApi } from '../setup/project-hosts.ts' // TES-417
 import { agents } from '../agent/index.ts'
+import { OAUTH_SCOPES } from '../agent/oauth.ts' // TES-873
 import type { ApprovalRequest } from '../agent/credentials.ts'
 import { approvalDeciders, approvalHome, approvalsUrl, homeLabel } from '../agent/approvals.ts' // TES-694
 import { notifyAgentCallWaiting } from '../email/notices.ts' // TES-694
@@ -48,7 +49,7 @@ import { runInCallScope, callScope, type CallScope } from '../activity/scope.ts'
 import { recordCallWrites } from '../activity/content.ts'
 import { currentRequest } from '../identity/request.ts'
 import { countApiRequest, apiRequestsThisMonth } from '../organizations/usage.ts' // 0.18 (WS-O1)
-import { quotaExceeded } from '../organizations/access.ts' // 0.18 (WS-O1)
+import { organizationsOf, quotaExceeded } from '../organizations/access.ts' // 0.18 (WS-O1); TES-873
 
 /**
  * TES-551: the project's compiled instructions for MCP clients (surface mcp, at most 12,000 characters; the rest is in
@@ -431,6 +432,61 @@ function withheldTool(app: App, project: Project, access: Access, name: string):
       ? `It is a tool of the "${toolset}" toolset. A project admin can give the token or its role ${perm} (Settings › API › Tokens, or Settings › Roles); get_project_context { tools: true } lists the tools you may call`
       : `It is a tool of the "${toolset}" toolset. Its types are outside this credential's type scope; private types (form submissions are private) need naming in the scope: types.read ["*", "<type>"]. A project admin can create a token that grants them (Settings › API › Tokens); get_project_context { tools: true } lists the tools you may call`,
   } as ToolOutcome['error']
+}
+
+/** TES-873: an OAuth connection to ask for more scopes (an MCP step-up, RFC 6750 §3.1). */
+interface StepUp { needed: Permission; scope: Permission[]; message: string; hint: string }
+/** The consent screen's labels (admin/src/components/agent/AccessChooser.tsx PERMISSIONS). */
+const SCOPE_LABEL: Partial<Record<Permission, string>> = { 'content:write': 'Create and edit drafts', 'content:publish': 'Publish, unpublish and delete documents', 'assets:write': 'Upload and edit images and files', 'schema:write': 'Change the content model', admin: 'Manage the project' }
+
+/**
+ * TES-873: a tools/call an OAuth connection may not make because its grant lacks a scope that the person who approved it
+ * holds (their role in the project, or their organization or instance role for a tool outside projects): the scopes to
+ * authorize again with, so the client can step up (MCP authorization spec, "Scope Challenge Handling"). null for every
+ * other refusal: other credentials, a person who lacks the permission themselves (consent could not grant it), a
+ * one-project grant and a tool outside projects (only a grant over the person's projects acts there). Only on the error
+ * path. The step-up grants nothing by itself: the consent screen checks the role again and the person ticks the scope.
+ */
+function scopeStepUp(app: App, cred: McpCredential, name: string, rawArgs: unknown, r: ToolOutcome): StepUp | null {
+  if (!cred.user || (cred.kind !== 'token' && cred.kind !== 'personal')) return null
+  const granted = agents(app).oauth.mcpGrantScopes(cred.ref)
+  if (!granted) return null
+  const has = expand(granted)
+  const args: Record<string, unknown> = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs as Record<string, unknown> : {}
+  // call_tool { name, arguments, project }: the tool it ran.
+  const inner = name === 'call_tool' && typeof args.name === 'string'
+  const tool = inner ? args.name as string : name
+  const targetArgs = inner ? { ...(args.arguments && typeof args.arguments === 'object' ? args.arguments as Record<string, unknown> : {}), ...(args.project !== undefined ? { project: args.project } : {}) } : args
+  const user = cred.user
+  const orgRole = (roles: string[]) => user.isInstanceAdmin || organizationsOf(app, { kind: 'user', user }).some((o) => !!o.role && roles.includes(o.role) && !o.organization.suspendedAt)
+  let needed: Permission | null = null
+  let eligible = false
+  const details = (r.error?.details ?? {}) as { required?: unknown; permission?: unknown }
+  const required = r.error?.code === 'forbidden' ? details.required : r.error?.code === 'tool_not_granted' ? details.permission : undefined
+  if (typeof required === 'string' && OAUTH_SCOPES.includes(required as Permission)) {
+    needed = required as Permission
+    const projects = cred.projects()
+    const pid = typeof targetArgs.project === 'string' && targetArgs.project ? targetArgs.project : cred.defaultProjectId() ?? (projects.length === 1 ? projects[0].id : null)
+    eligible = !!pid && projects.some((p) => p.id === pid) && !!app.identity.userAccess(pid, user)?.perms.has(needed)
+  } else if (cred.kind === 'personal' && (required === 'instance:admin' || required === 'organization administrator' || required === 'organization:developer' || r.unknownTool)) {
+    // Tools outside projects (create_project, organization and instance tools) need admin in the grant; without it they
+    // are refused, or not offered at all (unknown_tool).
+    let global: GlobalTool | undefined
+    if (r.unknownTool) for (const p of globalProviders) { global ??= p({ app, credential: cred, catalog: true }).find((t) => t.name === tool && t.perm === 'admin') }
+    if (r.unknownTool && !global) return null
+    needed = 'admin'
+    eligible = required === 'instance:admin' || global?.toolset === 'instance' ? !!user.isInstanceAdmin
+      : required === 'organization administrator' ? orgRole(['administrator']) : orgRole(['administrator', 'developer'])
+  }
+  if (!needed || !eligible || has.has(needed)) return null
+  // The scopes the grant holds and the one it needs: a client that replaces its scope with the challenge's keeps the rest.
+  const scope = OAUTH_SCOPES.filter((p) => p === needed || granted.includes(p))
+  const label = SCOPE_LABEL[needed] ?? needed
+  return {
+    needed, scope,
+    message: `${tool} needs the ${needed} scope, which you did not grant to ${cred.client ?? 'this app'} when you connected it`,
+    hint: `Authorize again and tick "${label}" (${needed}) on the consent screen: MCP clients that follow WWW-Authenticate (error="insufficient_scope") open it themselves. Otherwise reconnect: in Claude Code run /mcp, choose this server and authenticate again${needed === 'admin' ? '. Admin is never preselected; choose Custom and tick it' : ''}.`,
+  }
 }
 
 /** TES-708: the core tool that runs another tool by name (src/mcp/tools/core.ts declares it for tools/list). */
@@ -908,8 +964,8 @@ function describeServer(app: App, cred: McpCredential, toolsets: Set<string>): {
 /** The request headers of the Streamable HTTP transport (absent when an embedder calls handleMcp directly). */
 export interface McpHttp { header(name: string): string | undefined }
 /** One answer of the MCP endpoint: a JSON body, an SSE body (2026-07-28 subscriptions/listen) or 202 without one. */
-export interface McpResponse { status: number; json?: unknown; sse?: unknown[]; /** TES-728: an open subscription; the transport streams it (listenResponse). */ listen?: ListenPlan }
-type One = { body: unknown; status?: number; sse?: unknown[]; listen?: ListenPlan } | undefined
+export interface McpResponse { status: number; json?: unknown; sse?: unknown[]; /** TES-728: an open subscription; the transport streams it (listenResponse). */ listen?: ListenPlan; /** TES-873: response headers (the step-up WWW-Authenticate of a 403). */ headers?: Record<string, string> }
+type One = { body: unknown; status?: number; sse?: unknown[]; listen?: ListenPlan; headers?: Record<string, string> } | undefined
 
 // TES-728: the three lists of a credential, built once for the list methods and for the signatures a
 // subscriptions/listen stream compares (src/mcp/subscriptions.ts).
@@ -951,7 +1007,7 @@ export async function handleMcp(app: App, credOrAccess: McpCredential | Access, 
   const res = await handleOne(app, cred, body, toolsets, opts.http)
   if (res === undefined) return { status: 202 }
   if (res.listen) return { status: 200, listen: res.listen }
-  return res.sse ? { status: 200, sse: res.sse } : { status: res.status ?? 200, json: res.body }
+  return res.sse ? { status: 200, sse: res.sse } : { status: res.status ?? 200, json: res.body, ...(res.headers ? { headers: res.headers } : {}) }
 }
 
 const rpcError = (id: unknown, code: number, message: string, data?: unknown) => ({ jsonrpc: '2.0', id, error: { code, message, ...(data !== undefined ? { data } : {}) } })
@@ -1031,6 +1087,12 @@ async function handleOne(app: App, cred: McpCredential, req: any, toolsets: Set<
       const asTask = era.modern ? declaresTasks(era) && TASK_TOOLS.has(String(name ?? '')) : req.params?.task !== undefined && req.params?.task !== null
       if (!era.modern && asTask && !TASK_TOOLS.has(String(name ?? ''))) return fail(-32602, `${String(name)} does not run as a task`, { code: 'task_unsupported', hint: `Call it without "task"; tools with execution.taskSupport in tools/list (${[...TASK_TOOLS].join(', ')}) run as tasks` })
       const r = await runTool(app, cred, String(name ?? ''), req.params?.arguments ?? {}, { toolsets })
+      // TES-873: an OAuth connection without a scope its person holds: 403 with the step-up challenge, not a tool error.
+      const up = r.unknownTool || r.error ? scopeStepUp(app, cred, String(name ?? ''), req.params?.arguments, r) : null
+      if (up) {
+        return { body: rpcError(id, refusalCode(era.modern, 'forbidden'), up.message, { code: 'insufficient_scope', details: { tool: String(name ?? ''), required: [up.needed], scope: up.scope }, hint: up.hint }),
+          status: 403, headers: { 'WWW-Authenticate': agents(app).oauth.insufficientScopeChallenge(up.scope, up.message) } }
+      }
       if (asTask && !r.unknownTool && !r.error) {
         const runId = (r.result as { run?: { id?: unknown } } | undefined)?.run?.id
         const run = typeof runId === 'string' ? new RunStore(app.admin.db).get(runId) : null

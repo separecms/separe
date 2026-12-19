@@ -135,7 +135,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
         '"json-schema" (JSON Schema 2020-12 of the stored documents, optionally one type), "typescript" (declarations for website code), ' +
         '"field-types" (each field type: value shape, options; with type: one), "guide" (how to write a type definition; read it before upsert_type) or "versions" (saved versions with their changes). version: one saved version. ' +
         'Types marked [document-mode] are Notion-style pages; with type and format "full" their editor shows the resolved title, body and properties. ' +
-        'Schema owner "code" (the default): the schema lives in the site\'s separe.config.ts (change it there, `separe schema deploy`); schema-writing tools answer 409 schema_managed_in_code. "live": edit it with upsert_type.',
+        'Schema owner: new projects "live" (edit with upsert_type); the first `separe schema deploy` makes it "code" (change separe.config.ts and deploy; schema-writing tools answer 409 schema_managed_in_code).',
       inputSchema: obj({ type: { type: 'string', description: 'A content type (or a field type with format "field-types")' }, format: { type: 'string', enum: ['compact', 'full', 'json-schema', 'typescript', 'field-types', 'guide', 'versions'] }, version: { type: 'integer', description: 'A saved schema version number' } }),
       run: async (a) => {
         if (a.version !== undefined) return callApi(app, access.principal, { method: 'GET', path: `/v1/projects/${project.id}/schema/versions/${encodeURIComponent(String(a.version))}` })

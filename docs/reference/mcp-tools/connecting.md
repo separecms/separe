@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # MCP: connecting and protocol
@@ -97,6 +97,7 @@ Each request is served by its own revision. A request with `io.modelcontextproto
 Rules for every revision:
 
 - Without credentials, or with an unknown, expired or revoked token, requests get HTTP `401` with a `WWW-Authenticate` header that points OAuth-capable clients at the authorization metadata. The body holds a JSON-RPC error: `-32001` in the handshake revisions, `-31001` in protocol `2026-07-28`. Its `data` is `{ code: "unauthorized" | "invalid_token", hint }`: the hint says how to get a token.
+- An OAuth connection that calls a tool its grant has no scope for, while the person who connected it holds that permission, gets HTTP `403` with `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"`. The client authorizes again with that scope (step-up). The JSON-RPC error is `-32003` in the handshake revisions and `-31003` in protocol `2026-07-28`; its `data` is `{ code: "insufficient_scope", details, hint }` ([HTTP API › MCP](../http-api/meta-and-mcp.md)).
 - Tokens, the agent policy, approvals, rate limits, the activity log and analytics apply to every request the same way, whatever its revision.
 - `tools/list` lists the tools of the loaded [toolsets](../mcp-tools.md#toolsets) that the credential may call. Every tool has a `title` and MCP `annotations` ([Annotations](../mcp-tools.md#annotations)).
 - `tools/call` (`{ name, arguments }`) runs any tool the credential and its policy allow, listed or not.

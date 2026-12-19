@@ -669,7 +669,7 @@ function nextSteps(cfg: InitConfig, r: RunResult): string[] {
   if (r.setup) steps.push(`Open ${r.studioUrl} and finish setup with the token in .env (SEPARE_SETUP_TOKEN)`)
   else steps.push(`Open ${r.studioUrl}${r.admin ? ` and sign in as ${r.admin.email}` : ''}`)
   if (cfg.where === 'server' && cfg.publicUrl.startsWith('https://') && !has(cfg, 'caddy') && !has(cfg, 'nginx') && !has(cfg, 'docker')) steps.push('Put a TLS reverse proxy in front: https://separe.dev/docs/self-hosting/deployment (separe init --with caddy writes a Caddyfile)')
-  // 0.17 (WS-E): the schema is code by default; the Quick start walks through it. TES-360: the starter schema file.
+  // 0.17 (WS-E): the schema is modeled in code (the first deploy makes code the owner); the Quick start walks through it. TES-360: the starter schema file.
   const file = r.schema?.file && !r.schema.skipped ? relative(process.cwd(), r.schema.file) || 'separe.config.ts' : null
   if (!file) steps.push('Model the content in your site: defineType in separe.config.ts, then npx separe schema deploy (https://separe.dev/docs/getting-started/quick-start)')
   else if (r.project) steps.push(`Model the content in ${file} (starter schema "${cfg.template}", deployed to ${r.project.name}); deploy changes with npx separe login, then npx separe schema deploy (https://separe.dev/docs/getting-started/quick-start)`)

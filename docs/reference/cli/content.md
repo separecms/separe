@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # CLI: code and content
@@ -211,11 +211,11 @@ To convert an ACF (WordPress) field group export to types, use [`separe migratio
 
 The commands follow the [target order](../cli.md#target-order). Without a server, `separe-server` works on this machine's data directory as the instance admin; pass `--project <id>` when it holds several projects ([Content modeling: targets and flags](../../guides/content-modeling/deploying.md#targets-and-flags)).
 
-The schema has one owner per project, `code` by default:
+The schema has one owner per project. New projects start `live`; the first `deploy` makes code the owner:
 
 - **`code`**: `deploy` writes it, and the live write paths (Studio, MCP, HTTP) answer `409 schema_managed_in_code`.
-- **`live`**: admins and agents edit it in the Studio and over MCP (`PUT /v1/projects/:projectId/schema/owner`, the MCP tool `set_schema_owner`). `schema diff` shows it. A deploy stops until you pass `--takeover`, which makes the schema managed in code again.
-- A new project's first deploy takes the schema over without `--takeover`.
+- **`live`**: admins and agents edit it in the Studio and over MCP. `schema diff` shows it. A deploy stops with `409 schema_managed_live` until you pass `--takeover`, which makes the schema managed in code again. An admin hands a code schema to `live` with `PUT /v1/projects/:projectId/schema/owner` or the MCP tool `set_schema_owner`.
+- A new project's first deploy takes the schema over without `--takeover`, while nothing was modeled live.
 
 The project dashboard has its own owner the same way (`PUT /v1/dashboards/project/:projectId/owner`). Form settings (notifications, origins, retention) are not part of the code, and a deploy never changes them.
 

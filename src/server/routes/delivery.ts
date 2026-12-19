@@ -115,7 +115,7 @@ export function registerDelivery(http: Http, app: App, h: Helpers) {
       }
       return listenResponse(app, res.listen, { current, key, slot, signal: c.req.raw.signal })
     }
-    return c.json(res.json as object, res.status as 200)
+    return c.json(res.json as object, res.status as 200, res.headers)
   })
   allowWhilePaused(http, 'POST', '/mcp') // TES-460: answers while saving is paused
   // Stateless in every revision: no session (an Mcp-Session-Id header is ignored, none is minted), no GET stream.

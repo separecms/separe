@@ -47,7 +47,7 @@ Related client skills: `separe-content-modeling` (how to shape the model) and `s
 
 ### Setup and schema
 
-- [get-started](references/get-started.md) - install the package, connect the CLI (env, `separe login`), `doctor`, the first deploy and query, content from the repository (`documents create`, `media upload`), agent skills
+- [get-started](references/get-started.md) - a new project (create it, then deploy), install the package, connect the CLI (env, `separe login`), `doctor`, the first deploy and query, content from the repository (`documents create`, `media upload`), agent skills
 - [schema](references/schema.md) - `defineType` and `defineField`, field types, validation rules, diff and deploy, owner, renames, CI
 - [structure](references/structure.md) - the Studio's navigation with `defineStructure`, singletons, porting Sanity's Structure Builder
 - [dashboard](references/dashboard.md) - the project dashboard in code with `defineDashboard`, deployed with the schema, managed in code, pulling an arranged one
