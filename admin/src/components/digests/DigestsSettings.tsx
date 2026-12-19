@@ -328,7 +328,7 @@ function DigestSheet({ base, level, digest, sources, canManage, project, members
                     <Label htmlFor="digest-ai" className="gap-1.5"><Sparkles className="size-3.5 text-muted-foreground" aria-hidden />Open with an AI summary</Label>
                     <p className="text-xs text-muted-foreground">{SUMMARY_ABOUT[level]}</p>
                     {aiSummary && catalog.data?.aiSummary && !catalog.data.aiSummary.available && (
-                      <p className="text-xs text-warning" role="status">Not available now: {catalog.data.aiSummary.message}{catalog.data.aiSummary.hint ? ` ${catalog.data.aiSummary.hint}` : ''}</p>
+                      <p className="text-xs text-warning" role="status">Not available now: {sentence(catalog.data.aiSummary.message)}{catalog.data.aiSummary.hint ? ` ${sentence(catalog.data.aiSummary.hint)}` : ''}</p>
                     )}
                   </div>
                 </div>
@@ -416,6 +416,9 @@ function SectionsEditor({ sources, value, onChange, project }: { sources: Return
 }
 
 // ----------------------------------------------------------------------------------------------------------- targets
+/** A server message as a sentence: its own full stop when it has none. */
+const sentence = (t: string | null) => (t ? (/[.!?)]$/.test(t) ? t : `${t}.`) : '')
+
 const CHANNELS_ABOUT: Record<DigestLevel, string> = {
   project: 'Besides people, the digest can go to the project\'s notification channels and chat spaces. They get it as the role you choose sees it, without private types and form submissions.',
   organization: 'Besides people, the digest can go to the organization\'s notification channels. They get it as the role you choose sees it in each project, in public datasets only.',
