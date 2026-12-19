@@ -158,5 +158,8 @@ export const visibleSettings = (p: ProjectCtxValue): SettingsSection[] => SETTIN
   .map((t) => (t.tabs ? { ...t, tabs: t.tabs.filter((x) => tabAllowed(p, x)) } : t))
   .filter((t) => !t.tabs || t.tabs.length > 0)
 
-/** Path segments of the first-level project sections (the `:ds` slot of a URL that left out the dataset). */
-export const PROJECT_SECTIONS = new Set(['content', 'media', 'releases', 'calendar', 'submissions', 'presentation', 'translations', 'tasks', 'inbox', 'discussions', 'trash', 'activity', 'email', 'schema', 'query', 'automations', 'analytics', 'dashboard', 'settings', 'help', 'plugins', 'notes'])
+/**
+ * Path segments of the first-level project sections (the `:ds` slot of a URL that left out the dataset): every tool of
+ * the sidebar, plus Settings, Help and plugin tools. TES-870: read from PROJECT_NAV, so a new tool cannot be left out.
+ */
+export const PROJECT_SECTIONS: ReadonlySet<string> = new Set([DASHBOARD_NAV.id, ...PROJECT_NAV.map((t) => t.id), 'settings', 'help', 'plugins'])

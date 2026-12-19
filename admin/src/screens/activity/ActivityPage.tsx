@@ -6,7 +6,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Archive, Gauge, History, Lock } from 'lucide-react'
+import { Archive, Gauge, History } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useProject } from '@/lib/project'
 import { activityApi } from '@/lib/activity'
@@ -14,7 +14,7 @@ import { setDisplayTz } from '@/lib/analytics-filters'
 import { orgApi, orgKeys } from '@/lib/organizations'
 import { isActivityTab } from '@/lib/detail-pages'
 import { PageTabs, SETTINGS_TAB, type PageTab } from '@/components/app/PageTabs' // TES-824
-import { EmptyState, Page, PageHeader } from '@/components/app/common'
+import { Page, PageHeader } from '@/components/app/common'
 import { useOrg } from '@/screens/organizations/context'
 import { ArchivePanel } from './ArchivePanel'
 import { EventsView } from './EventsView'
@@ -65,7 +65,7 @@ function ActivityView({ tab: tabParam, description, headerless }: { tab?: string
 }
 
 // ------------------------------------------------------------------------------------------------ project
-/** Developer tools › Activity (/p/<pid>/<ds>/activity/<tab>). Needs activity:read (admins have it). */
+/** Developer tools › Activity (/p/<pid>/<ds>/activity/<tab>). Needs activity:read (admins have it): the route's RequireTool says so (TES-870). */
 export function ProjectActivityPage() {
   const p = useProject()
   const { tab } = useParams()
@@ -73,9 +73,6 @@ export function ProjectActivityPage() {
     pid: p.pid, ds: p.ds, datasets: p.datasets.map((d) => d.name), to: p.to as (...s: string[]) => string,
     canManage: p.can('admin'), analytics: p.moduleOn('analytics') && p.can('analytics:read'), suspended: p.suspended,
   })
-  if (!p.can('activity:read')) return (
-    <Page><EmptyState icon={Lock} title="Your role cannot open Activity" variant="card">Project owners and admins can. Ask one of them for a role with the Activity permission (<code className="font-mono text-xs">activity:read</code>). You can still see a document's activity in its History.</EmptyState></Page>
-  )
   if (tab && !isActivityTab(tab)) return <Page><ActivitySourceProvider value={source}><EventPage key={tab} id={tab} /></ActivitySourceProvider></Page>
   return (
     <Page className="max-w-[96rem]">

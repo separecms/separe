@@ -204,13 +204,13 @@ export function App() {
                   <Route path=":ds/settings/:section/:sub/:item" element={page(<SettingsPage />)} />{/* settings/data/datasets/<name> */}
                   <Route path=":ds/analytics/:tab?/:item?" element={page(<RequireModule module="analytics"><RequireTool id="analytics"><ProjectAnalyticsPage /></RequireTool></RequireModule>)} />{/* 0.32 (TES-362): a request id or a query fingerprint */}
                   <Route path=":ds/plugins/:plugin/:tool" element={page(<PluginToolPage />)} />
-                  <Route path=":ds/translations/:tab?/:type?" element={page(<TranslationsTool />)} />{/* TES-641: status, jobs, review, glossary, dictionary */}
-                  <Route path=":ds/activity/:tab?" element={page(<ProjectActivityPage />)} />{/* 0.34 (TES-365) */}
+                  <Route path=":ds/translations/:tab?/:type?" element={page(<RequireTool id="translations"><TranslationsTool /></RequireTool>)} />{/* TES-641: status, jobs, review, glossary, dictionary */}
+                  <Route path=":ds/activity/:tab?" element={page(<RequireTool id="activity" note="You can still see a document's activity in its History."><ProjectActivityPage /></RequireTool>)} />{/* 0.34 (TES-365) */}
                   <Route path=":ds/email/:tab?/:item?" element={page(<RequireTool id="email"><ProjectEmailLogPage /></RequireTool>)} />{/* TES-517: the email log and suppressions (were Settings › Email) */}
                   <Route path=":ds/automations/:id?/:tab?" element={page(<RequireModule module="automations"><RequireTool id="automations"><AutomationsPage /></RequireTool></RequireModule>)} />{/* TES-281 */}
                   <Route path=":ds/automations/:id/runs/:runId" element={page(<RequireModule module="automations"><RequireTool id="automations"><AutomationsPage /></RequireTool></RequireModule>)} />{/* 2026-11-16: a run's page */}
-                  <Route path=":ds/tasks/:taskId?" element={page(<TasksPage />)} />
-                  <Route path=":ds/inbox" element={page(<InboxPage />)} />
+                  <Route path=":ds/tasks/:taskId?" element={page(<RequireTool id="tasks"><TasksPage /></RequireTool>)} />
+                  <Route path=":ds/inbox" element={page(<RequireTool id="inbox"><InboxPage /></RequireTool>)} />
                   <Route path=":ds/trash" element={page(<RequireTool id="trash"><TrashPage /></RequireTool>)} />{/* 0.40 (TES-387): deleted documents and media */}
                   <Route path=":ds/trash/:id" element={page(<RequireTool id="trash"><TrashDetailPage /></RequireTool>)} />{/* 0.17 (WS-C): agent drafts, tool calls, automation approvals */}
                   <Route path=":ds/query" element={page(<RequireTool id="query"><QueryPlaygroundPage /></RequireTool>)} />

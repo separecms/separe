@@ -84,6 +84,11 @@ test('a scoped role reaching hidden screens by URL sees "Your role cannot open"'
   await page.goto(studio('/submissions'))
   await expect(page.getByText('Your role cannot open Submissions')).toBeVisible()
   await expect(page.getByText('Collect form submissions')).toHaveCount(0)
+  // TES-870: Activity uses the same state (its route's guard), with where else to look.
+  await page.goto(studio('/activity'))
+  await expect(page.getByText('Your role cannot open Activity')).toBeVisible()
+  await expect(page.getByTestId('role-off')).toContainText('activity:read')
+  await expect(page.getByTestId('role-off')).toContainText('in its History')
   await ctx.close()
 })
 
