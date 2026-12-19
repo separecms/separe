@@ -8,17 +8,12 @@ import { assistantDockStore, assistantLabel, assistantStore, openAssistant, useA
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { CountBadge as CornerCount } from '@/components/app/CountBadge'
 
-/** The number of unread replies, on the corner of the button it belongs to (which carries the count in its label). It
- *  pulses once when the number changes (keyed by it), not with reduced motion. Nothing at zero. */
+/** The number of unread replies, on the corner of the button it belongs to (the shared CountBadge in the brand
+ *  colour, at most "9+"). It pulses once when the number changes, not with reduced motion. */
 export function CountBadge({ count, className }: { count: number; className?: string }) {
-  if (count <= 0) return null
-  return (
-    <span key={count} data-count-badge aria-hidden data-testid="assistant-unread"
-      className={cn('pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] leading-none font-semibold text-brand-foreground tabular-nums ring-2 ring-background', className)}>
-      {count > 9 ? '9+' : count}
-    </span>
-  )
+  return <CornerCount count={count} max={9} testId="assistant-unread" className={cn('bg-brand text-brand-foreground', className)} />
 }
 
 /** The icon of a minimized assistant: a spinner while it answers. */

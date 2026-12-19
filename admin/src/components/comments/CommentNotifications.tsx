@@ -28,6 +28,7 @@ import { ErrorState } from '@/components/app/common'
 import { EmptyState } from '@/components/app/layout'
 import { cn } from '@/lib/utils'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { CountBadge } from '@/components/app/CountBadge'
 
 /** The Studio path of a notification's document: a note opens on the Notes screen (TES-586), anything else in Content. */
 const docPath = (pid: string, d: { dataset: string; type: string; id: string }) => d.type === NOTE_TYPE
@@ -69,7 +70,7 @@ export function CommentNotifications() {
       <PopoverTrigger asChild>
         <Button variant="ghost" size="icon-sm" className="relative" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} data-testid="comment-notifications">
           <Bell />
-          {unread > 0 && <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground tabular-nums" data-testid="comment-notifications-count">{unread > 99 ? '99+' : unread}</span>}
+          <CountBadge count={unread} testId="comment-notifications-count" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[min(24rem,calc(100vw-1rem))] p-0" data-testid="comment-notifications-panel">

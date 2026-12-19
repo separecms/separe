@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDeskEditorExtra } from '@/components/structure/paneControls'
 import { CommentsPanel } from './CommentsPanel'
+import { CountBadge } from '@/components/app/CountBadge'
 
 export const COMMENTS_PARAM = 'comments'
 export const COMMENT_PARAM = 'comment'
@@ -72,7 +73,7 @@ export function CommentsButton({ count, open, onToggle }: { count: number; open:
       <TooltipTrigger asChild>
         {/* One icon's width with or without threads (the header stays on one row in a narrow desk column); the count is a badge. */}
         <Button variant={open ? 'secondary' : 'ghost'} size="icon-sm" className="relative" aria-label={label} aria-pressed={open} onClick={onToggle} data-testid="open-comments">
-          <MessageSquare />{count > 0 && <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground tabular-nums" data-testid="open-comments-count">{count > 99 ? '99+' : count}</span>}
+          <MessageSquare /><CountBadge count={count} testId="open-comments-count" />
         </Button>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
