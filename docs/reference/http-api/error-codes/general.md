@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Error codes: general, content and delivery
@@ -70,7 +70,8 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 404 | `invalid_unsubscribe_link` | A one-click unsubscribe link that is incomplete, changed or names an unknown kind ([Emails reference](../../emails.md#one-click-unsubscribe)). |
 | 400 | `mt_not_configured` | Translation job with the AI provider (`llm`) while it is not ready: no LLM in Server admin › AI, the project not allowed to use the server's models, or the caller may not use AI. |
 | 401 | `unauthorized` | No credentials where they are needed. A valid credential that is not enough (a project token on an instance route) gets `403 forbidden`. |
-| 401 | `invalid_token` | Unknown or expired bearer token (also `tsu_`/`tso_` secrets outside `/mcp`, and expired or revoked instance tokens). |
+| 401 | `invalid_token` | Unknown or expired bearer token (also expired or revoked instance tokens). |
+| 401 | `token_requires_mcp` | A valid personal agent token (`tsu_…`) or an OAuth token issued for the MCP server, sent to the HTTP API. Use it on `/mcp` (`details.mcpUrl`; `call_api` there reaches the HTTP routes), sign in with `npx separe login --url <server>` for the HTTP API, or send a project token. |
 | 400 | `expiry_required` | Creating an instance token without `expiresInDays` (1 to 365). |
 | 400 | `unknown_scope` | Creating an instance token with a scope that is not `read` or `ops` (`details.allowed`). |
 | 403 | `ip_not_allowed` | An instance token used from an address outside its IP allowlist. Add the address (a new token), or call from an allowed address. |

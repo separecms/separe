@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-19
 ---
 
 # HTTP API reference
@@ -217,6 +217,8 @@ The MCP list tools that map onto these routes take the same arguments ([MCP tool
 - **O** (Organization token): `Authorization: Bearer tsg_...`. Valid in one [organization](http-api/organizations.md#organizations): on its routes, and on the project routes of its projects, where it acts as a project token of its role (`admin` or `developer`).
 - **I** (Instance token): `Authorization: Bearer tsi_...`. Created by an instance admin, scope `read` or `ops`. Valid on the whole instance ([Instance tokens](http-api/projects.md#instance-tokens)). Scope `read` acts as a read token (`content:read`) on the project routes of every project in its reach. Scope `ops` reads the instance operations routes marked **I** in the route tables and nothing else. Expired and revoked tokens get `401 invalid_token`; a request from outside the token's IP allowlist gets `403 ip_not_allowed`.
 - **A** (Anonymous): No credentials. Allowed only for published reads of public datasets, asset downloads and meta routes.
+
+Personal agent tokens (`tsu_…`) and OAuth tokens issued for the MCP server work only on `/mcp`; the HTTP API answers them with `401 token_requires_mcp`. For the HTTP API, sign in with `npx separe login` or use a project token.
 
 The **Auth** column of the route tables shows which credentials a route accepts; the **Permission** column what the principal needs. See [Permissions](permissions.md) for the full model.
 

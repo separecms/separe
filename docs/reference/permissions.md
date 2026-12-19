@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Permissions reference
@@ -274,7 +274,7 @@ OAuth connections and personal agent tokens do not read private types (form subm
 
 Besides project tokens there are **user-level agent credentials**:
 
-- **Personal agent tokens** (`tsu_…`), created by a person under **Account › Connections**. They reach all of the person's organizations or the chosen organizations and projects, and are accepted only on `/mcp`.
+- **Personal agent tokens** (`tsu_…`), created by a person under **Account › Connections**. They reach all of the person's organizations or the chosen organizations and projects, and are accepted only on `/mcp`. On the HTTP API they get `401 token_requires_mcp`, whose hint names what works there (`npx separe login` or a project token).
 - **OAuth grants** that cover several or all of a person's projects. They are also accepted on the project routes of the HTTP API when issued for the `/v1` resource.
 
 Both act as their user:
