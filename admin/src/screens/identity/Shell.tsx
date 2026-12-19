@@ -114,7 +114,7 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav }
             </main>
           </div>
         )
-        : <main id="main" tabIndex={-1} className={cn('mx-auto space-y-8 px-4 py-8 outline-none sm:py-10', wide ? 'max-w-[110rem]' : PAGE_WIDTH)}>{children}</main>}
+        : <main id="main" tabIndex={-1} className={cn('mx-auto space-y-8 px-4 py-8 outline-none sm:px-6 sm:py-10 lg:px-8', wide ? 'max-w-[110rem]' : PAGE_WIDTH)}>{children}</main>}
       <CommandPalette />
       <AssistantHost />
     </div>

@@ -23,6 +23,8 @@ export type Shown =
   | { kind: 'secret'; name: string }
   /** A document: a whole one (`fields`), or an id or reference whose title the view looks up (`fields` absent). */
   | { kind: 'document'; id: string; type?: string; title?: string; fields?: Row[]; restricted?: boolean }
+  /** Who did something (a trigger's `actor`): a person's id, shown by name (the view looks it up), or an agent or token label. */
+  | { kind: 'person'; id: string; label?: string; agent?: string }
   /** A list of short values (shown side by side). */
   | { kind: 'list'; items: Shown[]; more: number }
   /** An object: its rows, indented. */
@@ -85,7 +87,15 @@ const isReference = (v: Record<string, unknown>) => typeof v._ref === 'string' &
 /** A string field the schema names a document id. */
 const docIdField = (key: string | undefined, schema?: ValueSchema) =>
   schema?.['x-ui'] === 'document' || (!!key && DOC_ID_KEYS.has(key)) || /^document id\b/i.test(schema?.description ?? '') || /^document id$/i.test(schema?.title ?? '')
-const isShort = (s: Shown) => s.kind === 'empty' || s.kind === 'bool' || s.kind === 'number' || s.kind === 'date' || s.kind === 'secret' || (s.kind === 'text' && !s.long) || s.kind === 'document' && !s.fields
+/** An actor (`{ id: "usr_…", kind?, label?, agent? }`) as a person: shown by name, not as rows of ids. */
+function personOf(v: Record<string, unknown>): Shown | null {
+  const id = typeof v.id === 'string' ? v.id : ''
+  if (!/^usr_[A-Za-z0-9]+$/.test(id) || !Object.keys(v).every((k) => ['id', 'kind', 'label', 'agent', 'automation'].includes(k))) return null
+  if (v.kind !== undefined && v.kind !== 'user') return null
+  return { kind: 'person', id, ...(typeof v.label === 'string' && v.label ? { label: v.label } : {}), ...(typeof v.agent === 'string' && v.agent ? { agent: v.agent } : {}) }
+}
+
+const isShort = (s: Shown) => s.kind === 'person' || s.kind === 'empty' || s.kind === 'bool' || s.kind === 'number' || s.kind === 'date' || s.kind === 'secret' || (s.kind === 'text' && !s.long) || s.kind === 'document' && !s.fields
 
 /** What a value is, for the view. `key` is its key in the parent object (it can say "a document id"). */
 export function describeValue(value: unknown, schema?: ValueSchema, key?: string, depth = 0): Shown {
@@ -113,6 +123,8 @@ export function describeValue(value: unknown, schema?: ValueSchema, key?: string
     return shown.every(isShort) ? { kind: 'list', items: shown, more } : { kind: 'items', items: shown, more }
   }
   if (isObj(value)) {
+    const person = personOf(value)
+    if (person) return person
     if (isReference(value)) return { kind: 'document', id: String(value._ref).replace(/^drafts\./, '') }
     if (isDocument(value)) {
       const id = String(value._id).replace(/^drafts\./, '')

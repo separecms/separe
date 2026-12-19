@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # HTTP API: organizations and dashboards
@@ -355,6 +355,8 @@ The widgets a caller could place on this dashboard, each with its `width`, `repe
 ```text
 GET /v1/dashboards/:scope/:id/catalog
 ```
+
+Each widget also has `roles`: the built-in roles that would see it (`owner`, `admin`, `developer`, `editor`, `contributor` and `viewer` on a project; `administrator`, `developer` and `member` on an organization), worked out from the permissions and modules it needs. An empty list means only custom roles with the permission it needs; the instance dashboard answers `null`.
 
 ### The project dashboard's definition
 

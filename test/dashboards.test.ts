@@ -85,6 +85,11 @@ test('a project dashboard: the built-in widgets in order, then the plugins\' one
   for (const id of ['view', 'query', 'text', 'quick-links']) assert.ok(!ids(r).includes(id), id)
   const catalog = await call('GET', `${P}/catalog`)
   for (const id of ['view', 'query', 'text', 'quick-links']) assert.ok(catalog.json.widgets.some((w: any) => w.id === id && w.inDefault === false), id)
+  // Who each widget is for: the built-in roles that see it here (the Studio's picker shows them).
+  const roles = (id: string) => catalog.json.widgets.find((w: any) => w.id === id).roles
+  assert.deepEqual(roles('activity'), ['owner', 'admin'])
+  assert.deepEqual(roles('recently-edited'), ['owner', 'admin', 'developer', 'editor', 'contributor', 'viewer'])
+  assert.deepEqual(roles('health'), ['owner', 'admin'])
 })
 
 test('role-aware: an editor and a viewer see only the widgets their permissions allow', async () => {

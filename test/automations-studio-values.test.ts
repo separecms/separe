@@ -167,3 +167,11 @@ test('a run page: what a content change changed, and where a step sits in the ru
   assert.equal(spanOf({ durationMs: 5 }, start, 100), null, 'no start, no bar')
   assert.equal(spanOf({ startedAt: '2026-12-19T09:00:00.000Z' }, start, 0), null, 'a run of no length')
 })
+
+test('values: who did it is a person by name, not rows of ids; other objects with an id stay rows', () => {
+  assert.deepEqual(describeValue({ id: 'usr_kh413vrr198vc8' }), { kind: 'person', id: 'usr_kh413vrr198vc8' })
+  assert.deepEqual(describeValue({ id: 'usr_abc', kind: 'user', agent: 'Claude' }), { kind: 'person', id: 'usr_abc', agent: 'Claude' })
+  assert.deepEqual(describeValue({ id: 'usr_abc', label: 'Ada Lovelace' }), { kind: 'person', id: 'usr_abc', label: 'Ada Lovelace' })
+  assert.equal(describeValue({ id: 'tok_1', kind: 'token' }).kind, 'group')
+  assert.equal(describeValue({ id: 'usr_abc', email: 'a@b.c' }).kind, 'group')
+})

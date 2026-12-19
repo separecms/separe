@@ -18,6 +18,8 @@ export const WIDTHS: { width: number; label: string; short: string }[] = [
   { width: 3, label: 'A quarter', short: '¼' }, { width: 4, label: 'A third', short: '⅓' }, { width: 6, label: 'Half', short: '½' },
   { width: 8, label: 'Two thirds', short: '⅔' }, { width: 9, label: 'Three quarters', short: '¾' }, { width: 12, label: 'Full width', short: 'Full' },
 ]
+/** A width in words: the named one, else its columns. */
+export const widthLabel = (width: number) => WIDTHS.find((w) => w.width === width)?.label ?? `${width} of ${GRID_COLUMNS} columns`
 
 /** A widget as the catalogue describes it. */
 export interface CatalogWidget {
@@ -35,6 +37,8 @@ export interface CatalogWidget {
   settingsSchema: Record<string, unknown> | null
   data: boolean
   studio: { entry: string; version: string } | null
+  /** The catalogue only: the built-in roles that see it here (project or organization roles; null on the instance). */
+  roles?: string[] | null
 }
 
 /** A placed widget as the dashboard returns it. */
