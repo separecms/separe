@@ -1031,19 +1031,51 @@ export interface AutomationStepContext<O = Record<string, unknown>> {
   readonly step: string
 }
 
+/**
+ * TES-857: form hints a field of a plugin step's withSchema may carry (docs/reference/plugin-api/routes-and-tools.md#forms-for-plugin-steps).
+ * Fields without them get the best form their schema allows.
+ */
+export interface AutomationFieldHints {
+  /** The label (default: the key in words, "webhookUrl" → "Webhook URL"). */
+  title?: string
+  /** Help under the field. */
+  description?: string
+  /**
+   * The control: `text` (one line), `textarea` (long text), `switch`, `document` (a document id: the trigger's, the loop's
+   * item, a picked one or a value), `type` / `types` (document types), `field` (a field of the type named by "x-type-from"),
+   * `locale` / `locales`, `timezone`, `dataset`, `member` / `members` (user ids), `channel` (a notification channel id),
+   * `datetime` (an ISO date and time), `duration` (an ISO 8601 duration), `keyValue` (name → value rows), `json`, `hidden`.
+   */
+  'x-ui'?: 'text' | 'textarea' | 'switch' | 'document' | 'type' | 'types' | 'field' | 'locale' | 'locales' | 'timezone' | 'dataset' | 'member' | 'members' | 'channel' | 'datetime' | 'duration' | 'keyValue' | 'json' | 'hidden'
+  /** Under "More options" (an optional field most automations leave as it is). */
+  'x-advanced'?: boolean
+  /** Words for `enum` values: { "low": "Low priority" }. */
+  'x-labels'?: Record<string, string>
+  /** Long text: a text area that keeps line breaks. */
+  'x-multiline'?: boolean
+  /** The sibling field that names the document type (for `x-ui: "field"`). */
+  'x-type-from'?: string
+}
+
 export interface AutomationStepDefinition<O = Record<string, unknown>, I = any, R = unknown> {
   /** `^[a-z][a-z0-9-]{0,47}$`; the step type is `plugin:<plugin>/<name>`. */
   name: string
   title: string
+  /** One sentence for people, shown in the step palette and the step dialog (default: the description's first sentence). At most 200 characters. */
+  summary?: string
   /** For agents: what it does, when to use it, what it returns. */
   description: string
   /** Palette group (default `plugin`). */
   group?: 'logic' | 'content' | 'ai' | 'people' | 'outbound' | 'plugin'
   /** `none` (pure), `content` or `external` (calls out; enabling may need approval). */
   sideEffect: 'none' | 'content' | 'external'
-  /** JSON Schema of `with` (type object). Mark fields that accept `{ "secret": "NAME" }` with `"x-secret": true`. */
+  /**
+   * JSON Schema of `with` (type object). Mark fields that accept `{ "secret": "NAME" }` with `"x-secret": true`.
+   * The Studio builds the step's form from it; each field may carry form hints (AutomationFieldHints): `title`,
+   * `description`, `"x-ui"`, `"x-advanced"`, `"x-labels"`, `"x-multiline"`.
+   */
   withSchema: Record<string, unknown>
-  /** JSON Schema of the output ($steps.<id>). */
+  /** JSON Schema of the output ($steps.<id>). Field `title`s label the output on a run's page. */
   outputSchema: Record<string, unknown>
   /** Permissions the run-as credential needs (e.g. `["content:read"]`). */
   needs?: Permission[]

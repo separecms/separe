@@ -229,6 +229,7 @@ export const dashboardWidgets = [{
 export const automationSteps = [{
   name: 'sync',
   title: 'Refresh search data',
+  summary: 'Fetch the latest clicks, impressions and queries from Google Search Console now.',
   description: 'Fetches the latest Google Search Console data for SEO insights. Use it in an automation with a schedule trigger to refresh at a fixed time (the plugin also refreshes once a day by itself, as a background job). Returns { syncedAt, sites, error }.',
   group: 'outbound',
   sideEffect: 'external',
@@ -236,7 +237,17 @@ export const automationSteps = [{
   mockOutput: () => ({ syncedAt: null, sites: [], error: null }),
   needs: ['content:read'],
   withSchema: { type: 'object', properties: {}, additionalProperties: false },
-  outputSchema: { type: 'object', properties: { syncedAt: { type: ['string', 'null'] }, sites: { type: 'array' }, error: { type: ['object', 'null'] } } },
+  outputSchema: {
+    type: 'object',
+    properties: {
+      syncedAt: { type: ['string', 'null'], format: 'date-time', title: 'Refreshed at', description: 'When the data was fetched (null when nothing was fetched).' },
+      sites: {
+        type: 'array', title: 'Sites', description: 'Each site with its Search Console property and the pages fetched.',
+        items: { type: 'object', properties: { site: { type: 'string', title: 'Site' }, properties: { type: 'array', title: 'Search Console properties' }, pages: { title: 'Pages' }, error: { type: ['object', 'null'], title: 'Problem' } } },
+      },
+      error: { type: ['object', 'null'], title: 'Problem', description: 'Why the refresh failed, when it did.' },
+    },
+  },
   async run(sctx) {
     if (typeof sctx.context !== 'function') throw fail(501, 'seo_insights_core_unavailable', 'This server does not give plugin steps a content context', { hint: 'Run Separe 0.20 or later' })
     const s = await sync(sctx.context(), { reason: 'automation' })

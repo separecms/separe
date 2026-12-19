@@ -112,6 +112,20 @@ test('automations: values as chips, a rule, validate, test, turn on, trigger by 
   const run = page.getByTestId('run-page')
   await expect(run.getByTestId('run-timeline')).toBeVisible()
   await expect(run.locator('[data-step="tell"]')).toHaveAttribute('data-status', 'succeeded', { timeout: 30_000 })
+  // TES-857: the run in one sentence, the steps as a timeline with a bar each, the document once beside them (not
+  // again in the trigger's data, whose JSON still has everything).
+  await expect(run.getByTestId('run-summary')).toContainText('Author published')
+  await expect(run.getByTestId('run-summary')).toContainText('1 step')
+  await expect(run.getByTestId('run-timeline')).toHaveAttribute('data-layout', 'rail')
+  if (!isPhone(page)) await expect(run.locator('[data-step="tell"]').getByTestId('step-bar')).toBeVisible()
+  await expect(run.getByTestId('run-document')).toContainText(second)
+  await expect(run.getByTestId('run-changes')).toBeVisible()
+  const data = run.getByTestId('run-trigger-data')
+  await data.getByTestId('value-view-readable').click()
+  await expect(data.locator('[data-key="document"]')).toHaveCount(0)
+  await data.getByTestId('value-view-json').click()
+  await expect(data).toContainText(second)
+  await data.getByTestId('value-view-readable').click()
   await noOverflow(page)
 
   await api.delete(`/v1/projects/${PID}/automations/${id}`)
@@ -278,6 +292,14 @@ test('automations: from a template, what changed and restore, retry from a step'
   await page.goto(studio(`/automations/${failing}/runs/${runId}`))
   const step = page.locator('[data-step="boom"]')
   await expect(step).toHaveAttribute('data-status', 'failed')
+  // TES-857: a failed run says so at the top, names the step (a link that takes the focus to it), and the failed step
+  // is open with its error in its row.
+  await expect(page.getByTestId('run-page')).toHaveAttribute('data-status', 'failed')
+  await expect(page.getByTestId('run-error')).toBeVisible()
+  await expect(step.getByTestId('step-error-line')).toBeVisible()
+  await page.getByTestId('run-error-step').click()
+  await expect(step.getByRole('button').first()).toBeFocused()
+  await expect(step.getByRole('button').first()).toHaveAttribute('aria-expanded', 'true')
   await step.getByTestId('retry-from-step').click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Retry from here' }).click()
   await expect(page).not.toHaveURL(new RegExp(runId))

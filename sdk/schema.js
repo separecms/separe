@@ -108,6 +108,7 @@ function checkStep(step, where) {
   if (typeof n !== 'string' || !STEP_NAME.test(n)) fail(`${where}: step name ${JSON.stringify(n)} must match ${STEP_NAME}`)
   if (typeof step.title !== 'string' || !step.title) fail(`${where}: step ${n} needs a title`)
   if (typeof step.description !== 'string' || step.description.length < 10) fail(`${where}: step ${n} needs a description (agents read it)`)
+  if (step.summary !== undefined && (typeof step.summary !== 'string' || !step.summary.trim() || step.summary.length > 200)) fail(`${where}: step ${n}: summary must be one sentence for people, at most 200 characters`)
   if (!['none', 'content', 'external'].includes(step.sideEffect)) fail(`${where}: step ${n}: sideEffect must be "none", "content" or "external"`)
   if (!['run', 'simulate', 'skip'].includes(step.dryRun)) fail(`${where}: step ${n}: dryRun must be "run", "simulate" or "skip"`)
   if (step.sideEffect !== 'none' && step.dryRun === 'run') fail(`${where}: step ${n}: a step with side effects cannot use dryRun "run"`)
