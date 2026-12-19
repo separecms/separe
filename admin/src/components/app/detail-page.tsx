@@ -148,3 +148,24 @@ export function TechnicalIds({ ids, description, testId }: { ids: [label: string
     </SectionCard>
   )
 }
+
+/**
+ * A card of facts in a page's main column (a backup, an activity event): a heading, then one row per fact, the label
+ * left and the value right (stacked on phones). FactCardRow's `hint` is a quiet line under the value.
+ */
+export function FactCard({ title, children, testId }: { title: string; children: ReactNode; testId?: string }) {
+  return (
+    <section className="min-w-0 rounded-xl border bg-card" aria-labelledby={testId ? `${testId}-h` : undefined} data-testid={testId}>
+      <h2 id={testId ? `${testId}-h` : undefined} className="border-b px-4 py-3 text-sm font-semibold sm:px-5">{title}</h2>
+      <dl className="divide-y">{children}</dl>
+    </section>
+  )
+}
+export function FactCardRow({ label, children, hint, testId }: { label: string; children: ReactNode; hint?: ReactNode; testId?: string }) {
+  return (
+    <div className="grid min-w-0 gap-x-4 gap-y-0.5 px-4 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:px-5" data-testid={testId}>
+      <dt className="text-xs text-muted-foreground sm:pt-0.5">{label}</dt>
+      <dd className="min-w-0 text-sm [overflow-wrap:anywhere]">{children}{hint && <span className="block text-xs text-muted-foreground">{hint}</span>}</dd>
+    </div>
+  )
+}
