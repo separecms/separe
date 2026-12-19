@@ -13,7 +13,7 @@ const ALLOWED = ['name', 'dataset']
 
 /** What to do after create_project, with the MCP tool for each step (create_project's hint, get_project_context). */
 export const NEXT_STEPS = [
-  'Model the content the website needs. A new project is edited live: upsert_type per document type (get_schema { format: "field-types" } lists the field types). With a website repository, write defineType code in its separe.config.ts and run separe schema deploy instead; the first deploy makes the schema managed in code',
+  'Model the content the website needs. A new project is edited live: upsert_type { types: [...] } sets up all document types in one call, references among them in any order (get_schema { format: "field-types" } lists the field types). With a website repository, write defineType code in its separe.config.ts and run separe schema deploy instead; the first deploy makes the schema managed in code',
   'Add the website\'s forms with the fields its form elements have: defineForm in separe.config.ts and deploy (create_form on a live schema); notifications and origins with update_form',
   'Set the draft preview URL and languages: update_settings { section: "project", value: { settings: { preview } } } and { section: "i18n" }',
   'Allow the website\'s origin and add datasets: call_api POST /v1/projects/<project>/cors (waits for a person\'s approval), POST …/datasets (describe_api lists the routes); a person invites the team in the Studio',

@@ -108,7 +108,7 @@ What the two commands do:
 - **`separe agents mcp`** adds `<url>/mcp` to the coding agents installed on this machine: Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI, OpenCode and Windsurf. It writes only the URL. Each agent asks the user to sign in with OAuth the first time it uses the server. One connection reaches every project the user chooses, in all their organizations.
   - The consent screen offers every permission. Read and drafts are preselected. Schema changes (`schema:write`) and project management (`admin`) are ticks under **Custom**: ask the user to tick `schema:write` when you will change the schema over MCP.
   - A call that needs a permission the connection lacks answers `403 insufficient_scope`. The client opens the consent screen again, or the user authenticates again (Claude Code: `/mcp`).
-  - Add `--scope project` to write the repository's files instead: `.mcp.json`, `.cursor/mcp.json` and `.vscode/mcp.json`. With a `separe.config.*` that names `projectId`, the URL gets `?project=<id>`: the repository's default project.
+  - Add `--scope project` to write the repository's files instead, only for the coding agents this repository uses (their file or folder is here, or their program is installed): `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`. `--client all` writes every agent's file. With a `separe.config.*` that names `projectId`, the URL gets `?project=<id>`: the repository's default project.
   - Add `--project <id>` to name the default project yourself.
   - Add `--dry-run` to see the change first.
 
@@ -258,6 +258,8 @@ No server yet, and the user wants one on this machine. This needs no browser and
 Every project has one schema owner, shown by `get_schema` and `separe schema diff`.
 
 - **New projects start `live`.** The Studio and `upsert_type` edit the schema.
+- **On a live schema, create the whole model in one call:** `upsert_type { types: [...], dryRun: true }`, then the same call without `dryRun`. The types are checked together, so references among them may come in any order.
+- **A personal agent token works only over MCP.** On the HTTP API it answers `401 token_requires_mcp`; for scripts, sign in with `npx separe login` or use a project token.
 - **The first `separe schema deploy` makes code the owner**, without `--takeover` while nothing was modeled live. From then on the schema changes in `separe.config.ts`, and live schema tools answer `409 schema_managed_in_code`.
 - A deploy to a project that was modeled live stops with `409 schema_managed_live`. Pull the live schema into code first (`npx separe schema pull --out schema.ts`), and deploy with `--takeover` only after the user agrees.
 
