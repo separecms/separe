@@ -4,19 +4,19 @@
 // Nothing is removed: every tool is in More and in ⌘K.
 import { useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { ArrowDown, ArrowUp, FileText, Folder, MoreHorizontal, Pin as PinIcon, PinOff, Search, Table2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, FileText, Folder, MoreHorizontal, Pin as PinIcon, PinOff, Table2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { NAV_SECTIONS, type NavSectionId } from '@/lib/nav-sections'
 import { PIN_LIMIT, pinPath, pinTarget, pinnedTool, roleDefaults, type Pin } from '@/lib/nav-rules'
 import { pinOf, usePinActions, usePins } from '@/lib/pins'
 import { matchScore } from '@/lib/palette'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { modKey } from '@/components/app/common'
 import { cn } from '@/lib/utils'
+import { SearchField } from '@/components/app/SearchField'
 
 /** A sidebar entry as ProjectLayout builds it: a built-in tool (with its section) or a plugin's tool. */
 export interface NavToolEntry {
@@ -152,10 +152,7 @@ function MoreTools({ collapsed, tools, pins, unavailable, onPin, onUnpin, pinTar
         ? <Tooltip><TooltipTrigger asChild><PopoverTrigger asChild>{trigger}</PopoverTrigger></TooltipTrigger><TooltipContent side="right">More tools</TooltipContent></Tooltip>
         : <PopoverTrigger asChild>{trigger}</PopoverTrigger>}
       <PopoverContent side="right" align="end" sideOffset={8} className="w-72 p-1.5" aria-label="More tools" data-testid="nav-more-popover" onKeyDown={onKeys}>
-        <div className="relative mb-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a tool" aria-label="Find a tool" className="h-8 pl-8 text-sm" data-testid="nav-more-search" />
-        </div>
+        <SearchField autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a tool" aria-label="Find a tool" inputClassName="h-8 text-sm" data-testid="nav-more-search" className="mb-1" />
         <div ref={listRef} className="max-h-[min(28rem,calc(100svh-8rem))] overflow-y-auto">
           {groups.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">No tool matches “{q.trim()}”.</p>}
           {groups.map(({ s, items }) => (

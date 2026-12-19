@@ -6,7 +6,7 @@ import { fullDate } from '@/lib/time'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { Ban, Ellipsis, ExternalLink, ListFilter, LogOut, ShieldCheck, UserRound } from 'lucide-react'
+import { Ban, ExternalLink, MoreHorizontal, ListFilter, LogOut, ShieldCheck, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, describeError } from '@/lib/api'
 import type { ApiQuery } from '@/lib/analytics-filters'
@@ -152,7 +152,7 @@ export function RowActions({ e }: { e: SecurityEvent }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="icon-sm" variant="ghost" aria-label={`Actions for ${e.label} ${e.ip ?? ''}`} data-testid="event-actions" onClick={(ev) => ev.stopPropagation()}><Ellipsis /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label={`Actions for ${e.label} ${e.ip ?? ''}`} data-testid="event-actions" onClick={(ev) => ev.stopPropagation()}><MoreHorizontal /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56" onClick={(ev) => ev.stopPropagation()}>
         {e.ip && ui.firewallOn && <DropdownMenuItem onSelect={() => ui.openBlock(e.ip!, e.network)} data-testid="action-block"><Ban />Block…</DropdownMenuItem>}

@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ActionError, EmptyState, ErrorState } from '@/components/app/common'
 import { PreviewLinkList, revokeLinks } from '@/components/preview-links/PreviewLinks'
 import { KeptFor, SettingRow, SettingsHeader } from './shared'
+import { SearchField } from '@/components/app/SearchField'
 
 const SORTS: { id: string; label: string; sort: PreviewLinkSort; order: 'asc' | 'desc' }[] = [
   { id: 'newest', label: 'Newest first', sort: 'createdAt', order: 'desc' },
@@ -69,10 +70,7 @@ function AllLinks() {
   return (
     <div className="space-y-4" data-testid="preview-links-all">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search by label, document or person" aria-label="Search preview links" className="pl-8" data-testid="preview-links-search" />
-        </div>
+        <SearchField type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search by label, document or person" aria-label="Search preview links" data-testid="preview-links-search" className="min-w-0 flex-1" />
         <div className="flex gap-2">
           <Select value={status} onValueChange={(v) => setStatus(v as typeof status)}>
             <SelectTrigger className="min-w-0 flex-1 sm:w-44 sm:flex-none" aria-label="Status" data-testid="preview-links-status"><SelectValue /></SelectTrigger>

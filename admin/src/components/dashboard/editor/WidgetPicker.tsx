@@ -2,17 +2,17 @@
 // what each one shows and who sees it (the built-in roles the server names). A widget placed already that is not
 // repeatable is marked and cannot be picked twice. Opened from the toolbar, it asks which section the widget goes to.
 import { useMemo, useState } from 'react'
-import { Check, Search, Users } from 'lucide-react'
+import { Check, Users } from 'lucide-react'
 import type { CatalogWidget } from '@/lib/dashboards'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { WidgetIcon } from '../WidgetCard'
 import { widgetIcon } from '../registry'
 import { CATEGORY, CATEGORY_ORDER, SAVED_VIEW_ABOUT, audienceText, widgetTitle } from './model'
+import { SearchField } from '@/components/app/SearchField'
 
 type Filter = 'all' | (typeof CATEGORY_ORDER)[number] | 'plugins'
 
@@ -56,10 +56,7 @@ export function WidgetPicker({ open, onOpenChange, catalog, placed, org, section
           </nav>
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex flex-wrap items-center gap-3 border-b px-5 py-3">
-              <div className="relative min-w-48 flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search widgets" aria-label="Search widgets" className="pl-8" autoFocus />
-              </div>
+              <SearchField value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search widgets" aria-label="Search widgets" autoFocus className="min-w-48 flex-1" />
               {sections.length > 1 && (
                 <div className="flex items-center gap-2">
                   <Label htmlFor="catalog-section" className="shrink-0 text-xs font-normal text-muted-foreground">Add to</Label>

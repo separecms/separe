@@ -2,7 +2,7 @@
 // arrow-key navigation, inline variant chips and a second step for variants and presets.
 // Focus stays in the search field (like a command palette); the grid follows with aria-activedescendant.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowLeft, Layers, Search, Sparkles, SquareDashed } from 'lucide-react'
+import { ArrowLeft, Layers, Sparkles, SquareDashed } from 'lucide-react'
 import type { MemberDef, MemberPreset, MemberVariant, SchemaDef } from '@/lib/types'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
@@ -11,6 +11,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
 import { PreviewThumb } from './Schematic'
 import { categoriesOf, pickerEntries, previewSrc, variantTitle, type PickChoice, type PickerEntry } from './model'
+import { SearchField } from '@/components/app/SearchField'
 
 export interface SectionPickerProps {
   open: boolean
@@ -122,13 +123,10 @@ function PickerBody({ onOpenChange, members, schema, pid, ds, title = 'Add secti
         <DialogDescription className="sr-only">
           {detail ? `Choose a variant or preset for ${detail.title}.` : 'Choose a section type. Use the arrow keys to move and Enter to choose.'}
         </DialogDescription>
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)} type="text" autoComplete="off" spellCheck={false}
-            placeholder={detail ? `Filter ${detail.title.toLowerCase()} variants and presets…` : 'Search sections, variants and presets…'}
-            role="combobox" aria-expanded="true" aria-controls={`${uid}-list`} aria-activedescendant={activeOption ? `${uid}-o${active}` : undefined}
-            className="h-10 w-full rounded-lg border bg-transparent pr-3 pl-9 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30" />
-        </div>
+        <SearchField ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)} type="text" autoComplete="off" spellCheck={false}
+          placeholder={detail ? `Filter ${detail.title.toLowerCase()} variants and presets…` : 'Search sections, variants and presets…'}
+          role="combobox" aria-expanded="true" aria-controls={`${uid}-list`} aria-activedescendant={activeOption ? `${uid}-o${active}` : undefined}
+          inputClassName="h-10 rounded-lg text-sm" />
         {!detail && categories.length > 1 && (
           <div role="tablist" aria-label="Categories" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5">
             {[ALL, ...categories].map((c) => {

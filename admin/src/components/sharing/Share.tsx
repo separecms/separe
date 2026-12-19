@@ -8,7 +8,7 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { Loader2, LockKeyhole, Search, UserLock, UserPlus, Users, X } from 'lucide-react'
+import { Loader2, LockKeyhole, UserLock, UserPlus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -16,13 +16,13 @@ import { useProject } from '@/lib/project'
 import { cn } from '@/lib/utils'
 import { ACCESS_LEVELS, GENERAL_ACCESS, GENERAL_HINT, GENERAL_LABEL, LEVEL_HINT, LEVEL_LABEL, editorsPhrase, sharingApi, type AccessChange, type AccessLevel, type DocumentAccess, type GeneralAccess, type ListedDocument } from '@/lib/sharing'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
+import { SearchField } from '@/components/app/SearchField'
 
 export const RESTRICTED_HINT = 'Restricted: only the people it is shared with and project admins can open it'
 
@@ -140,10 +140,7 @@ function AddPeople({ id, busy, onAdd, initial = 'view' }: { id: string; busy: bo
   return (
     <div className="space-y-2 border-t pt-3" data-testid="share-add">
       <div className="flex items-center gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Add people by name or email" aria-label="Find people to add" className="h-8 pl-7 text-sm" data-testid="share-search" />
-        </div>
+        <SearchField value={q} onChange={(e) => setQ(e.target.value)} placeholder="Add people by name or email" aria-label="Find people to add" inputClassName="h-8 text-sm" data-testid="share-search" className="min-w-0 flex-1" />
         <LevelSelect value={level} onChange={setLevel} label="Level for people you add" />
       </div>
       {people.isLoading ? <div className="space-y-1.5"><Skeleton className="h-7 w-full" /><Skeleton className="h-7 w-2/3" /></div>
