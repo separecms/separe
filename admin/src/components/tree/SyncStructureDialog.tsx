@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { treeApi } from './api'
 import { toastError } from '@/lib/toast'
 import { ActionError } from '@/components/app/common'
+import { LocaleLabel } from '@/components/i18n/LocalePicker'
 
 export function SyncStructureDialog({ open, onOpenChange, type, tapi, lang, onDone }: {
   open: boolean; onOpenChange: (o: boolean) => void; type: string; tapi: ReturnType<typeof treeApi>
@@ -67,7 +68,7 @@ export function SyncStructureDialog({ open, onOpenChange, type, tapi, lang, onDo
             <Label htmlFor="sync-from">Copy from</Label>
             <Select value={from} onValueChange={setFrom}>
               <SelectTrigger id="sync-from" className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>{p.locales.map((l) => <SelectItem key={l.id} value={l.id}><span className="w-7 font-mono text-xs font-semibold uppercase">{l.id}</span>{l.title}</SelectItem>)}</SelectContent>
+              <SelectContent>{p.locales.map((l) => <SelectItem key={l.id} value={l.id}><LocaleLabel locale={l} /></SelectItem>)}</SelectContent>
             </Select>
             <span className="text-sm font-medium">Onto</span>
             <div className="flex flex-wrap gap-x-4 gap-y-2" role="group" aria-label="Target languages">

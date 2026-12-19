@@ -25,7 +25,6 @@ import type { Doc, DocInfo, TypeDef, ValidationIssue } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DeskBackButton } from '@/components/structure/paneControls' // TES-415
@@ -102,6 +101,8 @@ import { WritingMode } from '@/fields/pt/WritingMode' // 0.28 W1
 import { DocumentInfoButton, PublishDateControl, canSchedule, publishDatesOf, publishedInstant } from './PublishDates' // 0.29
 import { WRITE_PARAM, WritingModeCtx, ptFieldAt, setAtPath, type WritingModeApi } from '@/fields/pt/WritingModeContext'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { LocalePicker, type LocaleState } from '@/components/i18n/LocalePicker'
+import { TONE_DOT } from '@/lib/tone'
 import { CommentsCtx } from '@/lib/comments' // TES-521
 import { CommentsButton, EditorCommentsPanel, useEditorComments } from '@/components/comments/EditorComments' // TES-521
 import { LockBadge, RestrictedBadge, ShareButton, useDocumentAccess, useLockActions } from '@/components/sharing/Share' // TES-556, TES-852
@@ -1197,39 +1198,15 @@ function SaveIndicator({ state, savedAt, updatedAt, compact }: { state: string; 
   )
 }
 
-/** The editing language of a document with localized fields: one menu, styled as the translations menu of a document
- * per language (EditorControls), with each language's state. */
+/** The editing language of a document with localized fields: the shared LocalePicker, with each language's state. */
 function LocaleSwitcher({ value, onChange, info }: { value: string; onChange: (l: string) => void; info: DocInfo }) {
   const p = useProject()
-  const level = (loc: string) => {
+  const state = (loc: string): LocaleState => {
     const all = [...info.validation.errors, ...info.validation.warnings].filter((i) => i.path.split('.').includes(loc))
-    return all.some((i) => i.level === 'error') ? 'error' : all.length ? 'warning' : 'ok'
+    const lv = all.some((i) => i.level === 'error') ? 'error' : all.length ? 'warning' : 'ok'
+    return lv === 'ok' ? { dot: TONE_DOT.ok, label: 'complete' } : lv === 'warning' ? { dot: TONE_DOT.warn, label: 'missing translations' } : { dot: TONE_DOT.bad, label: 'has errors' }
   }
-  const dot = (lv: string) => cn('size-1.5 shrink-0 rounded-full', lv === 'ok' ? 'bg-emerald-500' : lv === 'warning' ? 'bg-amber-500' : 'bg-destructive')
-  const status = (lv: string) => (lv === 'ok' ? 'complete' : lv === 'warning' ? 'missing translations' : 'has errors')
-  const cur = p.locales.find((l) => l.id === value)
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger size="sm" className="h-8 w-auto gap-1.5 px-2 font-medium" aria-label="Editing locale" title={`Editing ${cur?.title ?? value}`}>
-        <Languages className="size-4" />
-        <span className="font-mono text-xs font-semibold uppercase">{value}</span>
-        <span className={dot(level(value))} />
-      </SelectTrigger>
-      <SelectContent position="popper" align="end">
-        {p.locales.map((l) => {
-          const lv = level(l.id)
-          return (
-            <SelectItem key={l.id} value={l.id} aria-label={`${l.title}, ${status(lv)}`}>
-              <span className={dot(lv)} />
-              <span className="w-6 font-mono text-xs font-semibold uppercase">{l.id}</span>
-              <span>{l.title}</span>
-              {l.id === p.defaultLocale && <span className="text-xs text-muted-foreground">default</span>}
-            </SelectItem>
-          )
-        })}
-      </SelectContent>
-    </Select>
-  )
+  return <LocalePicker value={value} onChange={onChange} label="Editing locale" title={`Editing ${p.locales.find((l) => l.id === value)?.title ?? value}`} state={state} />
 }
 
 function IssuesPopover({ type, open, onOpenChange, errors, warnings, translation, onJump }: { type: string; open: boolean; onOpenChange: (o: boolean) => void; errors: ValidationIssue[]; warnings: ValidationIssue[]; translation: ValidationIssue[]; onJump: (path: string) => void }) {

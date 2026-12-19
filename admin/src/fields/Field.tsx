@@ -37,6 +37,7 @@ import { PropertyRow } from './properties/PropertyRow'
 import { PropertyValue } from './properties/PropertyValue'
 import { QUIET } from './properties/compact'
 import { ToneBadge } from '@/components/app/ToneBadge'
+import { LocaleLabel } from '@/components/i18n/LocalePicker'
 
 const OWN_SUFFIX: Record<string, string[]> = { slug: ['.current'], image: ['.asset', '.hotspot', '.crop'], file: ['.asset'], reference: ['._ref'], geopoint: ['.lat', '.lng'], link: ['.href', '.reference', '.kind', '.text', '.anchor'], embed: ['.url'], user: ['.id'] }
 
@@ -289,7 +290,7 @@ function CopyFromLocale({ current, locales, onPick, label }: { current: string; 
       </Tooltip>
       <DropdownMenuContent align="start" className="w-52">
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Copy into {current.toUpperCase()} from</DropdownMenuLabel>
-        {locales.map((l) => <DropdownMenuItem key={l.id} onSelect={() => onPick(l.id)}><span className="w-7 font-mono text-xs uppercase">{l.id}</span>{l.title ?? l.id}</DropdownMenuItem>)}
+        {locales.map((l) => <DropdownMenuItem key={l.id} onSelect={() => onPick(l.id)}><LocaleLabel locale={l} /></DropdownMenuItem>)}
       </DropdownMenuContent>
     </DropdownMenu>
   )

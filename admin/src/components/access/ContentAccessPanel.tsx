@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { CodeBlock, CopyButton } from '@/components/app/common'
 import { cn } from '@/lib/utils'
+import { LocaleLabel } from '@/components/i18n/LocalePicker'
 
 /** The built-in "How to get" tab's key in the editor's tab row (plugin views are `<plugin>.<name>`, so they cannot clash). */
 export const ACCESS_VIEW = 'access'
@@ -167,7 +168,7 @@ function LanguagePicker({ value, onChange }: { value: string; onChange: (v: stri
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger size="sm" className="w-auto min-w-32" aria-label="Language" data-testid="access-lang"><SelectValue /></SelectTrigger>
-      <SelectContent>{p.locales.map((l) => <SelectItem key={l.id} value={l.id}>{l.title || l.id}</SelectItem>)}</SelectContent>
+      <SelectContent>{p.locales.map((l) => <SelectItem key={l.id} value={l.id}><LocaleLabel locale={l} /></SelectItem>)}</SelectContent>
     </Select>
   )
 }

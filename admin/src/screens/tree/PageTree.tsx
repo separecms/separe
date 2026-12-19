@@ -21,7 +21,6 @@ import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PaneCollapseButton } from '@/components/structure/paneControls' // TES-415
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -50,6 +49,7 @@ import { useRestrictedIds, type ListedDocument } from '@/lib/sharing' // TES-556
 import { AccessMark } from '@/components/sharing/Share'
 import { toastError } from '@/lib/toast'
 import { SearchField } from '@/components/app/SearchField'
+import { LocalePicker } from '@/components/i18n/LocalePicker'
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
 
 
@@ -290,14 +290,7 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
           {isPrivate(typeDef) && <PrivateIcon />}
         </div>
         {i18n && p.locales.length > 1 && (
-          <Select value={lang} onValueChange={setLang}>
-            <SelectTrigger size="sm" className="h-8 w-auto gap-1.5 px-2 font-mono text-xs uppercase" aria-label="Language of the page tree" data-testid="page-tree-lang">
-              <Languages className="size-3.5" /><SelectValue>{lang}</SelectValue>
-            </SelectTrigger>
-            <SelectContent align="end">
-              {p.locales.map((l) => <SelectItem key={l.id} value={l.id}><span className="w-7 font-mono text-xs font-semibold uppercase">{l.id}</span><span className="text-muted-foreground">{l.title}</span></SelectItem>)}
-            </SelectContent>
-          </Select>
+          <LocalePicker value={lang ?? p.defaultLocale} onChange={setLang} label="Language of the page tree" testId="page-tree-lang" />
         )}
         {canWrite && !notion && <NewButton typeDef={typeDef} onBlank={() => startAdd(null)} onCreated={createdFromTemplate} hrefFor={pane.hrefFor} busy={busy === '__add__'} testId="page-tree-new" />}
         <DropdownMenu>
