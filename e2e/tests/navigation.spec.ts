@@ -216,17 +216,28 @@ test.describe('sidebar', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   })
 
-  test('the collapsed sidebar keeps the same tools as icons; the edge handle collapses and expands it', async ({ page }) => {
+  test('the collapsed sidebar keeps the same tools as icons; the button beside Settings and the edge handle collapse and expand it', async ({ page }) => {
     test.skip(isPhone(page), 'the sidebar collapses on desktop only')
     await page.goto(studio('/content'))
     const nav = page.getByRole('navigation', { name: 'Project' }).first()
+    const sidebar = page.locator('[data-app-sidebar]')
     const tools = async () => rowsOf(nav)
     const open = await tools()
-    await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+    // The visible button beside Settings, with the keyboard.
+    await page.getByRole('button', { name: 'Collapse sidebar' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
     await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
     expect(await tools()).toEqual(open)
     await expect(nav.locator('[data-nav="content"]')).toHaveAttribute('href', /\/content$/)
+    await page.reload()
+    await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
     await page.getByRole('button', { name: 'Expand sidebar' }).click()
+    await expect(sidebar).not.toHaveAttribute('data-collapsed')
+    // The edge handle, with the pointer.
+    await page.getByTestId('sidebar-edge').click()
+    await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
+    await page.getByTestId('sidebar-edge').click()
     await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible()
   })
 

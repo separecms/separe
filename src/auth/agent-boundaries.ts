@@ -37,7 +37,7 @@ const AREAS = {
   'ai-telemetry': { label: 'AI trace export', instance: 'ai' },
   'chat-connections': { label: 'Chat channels', project: 'settings/ai/chat' },
   'notification-channels': { label: 'Notification channels', project: 'settings/notifications', organization: 'settings/notifications', instance: 'notifications' },
-  'digest-targets': { label: 'A digest\'s channel targets and audience role', project: 'settings/digests' },
+  'digest-targets': { label: 'A digest\'s channel targets and audience role', project: 'settings/digests', organization: 'settings/digests', instance: 'digests' },
   'backup-targets': { label: 'Backup targets', project: 'settings/data/backups', instance: 'backups' },
   'social-embeds': { label: 'Social embeds token', project: 'settings/media', instance: 'site' },
   'plugin-secrets': { label: 'Secret plugin settings', project: 'settings/plugins', instance: 'plugins' },
@@ -120,9 +120,11 @@ function pluginSettingsBoundary(app: App | undefined, plugin: string | undefined
  * that has targets removes them, so it is the Studio's too. Without the app (no stored digest to compare), naming
  * targets or the role at all counts as a change.
  */
-function digestBoundary(app: App | undefined, pid: string, id: string | null, body: unknown, deleting = false): Boundary {
+function digestBoundary(app: App | undefined, place: { pid?: string; oid?: string }, id: string | null, body: unknown, deleting = false): Boundary {
   const stored = id && app ? new DigestStore(app.admin.db).get(id) : null
-  const prev = stored && stored.projectId === pid ? stored : null // another project's digest is the route's 404
+  // Another place's digest is the route's 404: a project's (pid), an organization's (oid) or the server's (neither).
+  const mine = (d: NonNullable<typeof stored>) => (place.pid ? d.level === 'project' && d.projectId === place.pid : place.oid ? d.level === 'organization' && d.organizationId === place.oid : d.level === 'instance')
+  const prev = stored && mine(stored) ? stored : null
   if (deleting) return targetsOf(prev?.definition).length ? studio('digest-targets') : AGENT
   if (id && !app) return has(body, 'targets', 'audienceRole') ? studio('digest-targets') : AGENT
   return changesTargets(prev?.definition ?? null, body) ? studio('digest-targets') : AGENT
@@ -187,6 +189,10 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${I}/backups/**`, A],
   [W, `${I}/embed/settings`, studio('social-embeds')],
   // the other instance settings
+  // a digest's channel targets (TES-819), as a project digest's below
+  ['POST', `${I}/digests`, ({ body, app }) => digestBoundary(app, {}, null, body)],
+  ['PATCH', `${I}/digests/:id`, ({ body, params, app }) => digestBoundary(app, {}, params.id, body)],
+  ['DELETE', `${I}/digests/:id`, ({ params, app }) => digestBoundary(app, {}, params.id, undefined, true)],
   ...each(A, I, 'activity/**', 'client-details', 'database/**', 'digests/**', 'file-moves/**', 'geocode', 'logging', 'search-engines', 'setup', 'site-address/**'),
   // ---- organizations
   [W, '/v1/organizations', A], // create_organization
@@ -202,6 +208,9 @@ export const ROUTE_RULES: RouteRule[] = [
   ['PUT', `${O}/ai/agents/pause`, ({ body }) => pauseBoundary(body)],
   [W, `${O}/approvals/:id/decide`, A],
   [W, `${O}/modules`, approval('modules')], [W, `${O}/plugins`, approval('modules')],
+  ['POST', `${O}/digests`, ({ body, params, app }) => digestBoundary(app, { oid: params.oid }, null, body)],
+  ['PATCH', `${O}/digests/:id`, ({ body, params, app }) => digestBoundary(app, { oid: params.oid }, params.id, body)],
+  ['DELETE', `${O}/digests/:id`, ({ params, app }) => digestBoundary(app, { oid: params.oid }, params.id, undefined, true)],
   ...each(A, O, 'projects', 'activity/**', 'client-details', 'digests/**', 'notification-rules/**', 'notification-deliveries/**'),
   // ---- projects: identity, access, transfers and deletion
   ['PATCH', P, ({ body }) => projectBoundary(body)],
@@ -244,9 +253,9 @@ export const ROUTE_RULES: RouteRule[] = [
   ['POST', `${P}/firewall/report`, A], ['GET', `${P}/firewall/snapshot`, A],
   ['*', `${P}/firewall/**`, studio('firewall')],
   // a digest's channel targets (TES-819); the rest of a digest is agent work below
-  ['POST', `${P}/digests`, ({ body, params, app }) => digestBoundary(app, params.pid, null, body)],
-  ['PATCH', `${P}/digests/:id`, ({ body, params, app }) => digestBoundary(app, params.pid, params.id, body)],
-  ['DELETE', `${P}/digests/:id`, ({ params, app }) => digestBoundary(app, params.pid, params.id, undefined, true)],
+  ['POST', `${P}/digests`, ({ body, params, app }) => digestBoundary(app, { pid: params.pid }, null, body)],
+  ['PATCH', `${P}/digests/:id`, ({ body, params, app }) => digestBoundary(app, { pid: params.pid }, params.id, body)],
+  ['DELETE', `${P}/digests/:id`, ({ params, app }) => digestBoundary(app, { pid: params.pid }, params.id, undefined, true)],
   // ---- everything else of a project is agent work: content, schema, data, settings, automations, email, media, …
   // Content, schema, data, settings, automations, email, media, collaboration and AI work: agents (role and policy).
   ...each(A, P, 'activity/**', 'analytics/**', 'archive', 'automation-alerts/**', 'automation-runs/**', 'automation-secrets/**', 'automations/**', 'backup/schedules/**',

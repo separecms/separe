@@ -68,6 +68,11 @@ export interface OrganizationToken {
   agentPolicy: AgentPolicy | null
   /** TES-532: requests per minute (REST and MCP); null = unlimited. Like project and instance tokens. */
   rateLimit: number | null
+  /**
+   * TES-819: never stored. An organization digest's channel copy is rendered as this read-only audience: in every
+   * project of the organization, this role (below admin) in its public datasets, without private types (orgTokenView).
+   */
+  audience?: 'viewer' | 'contributor' | 'editor' | 'developer'
 }
 
 export const DEFAULT_ORGANIZATION_ID = 'org_default'

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-19
 ---
 
 # Studio
@@ -168,7 +168,7 @@ Pages added by other [plugins](../extending/plugins.md) sit in the section the p
 
 Tools of a [module](#modules) appear only while the module is on for the project.
 
-**Collapse the sidebar** to icons with the handle on its right edge. Names show on hover. The Studio remembers the choice in your browser. The command palette has it too: **Collapse the sidebar** or **Expand the sidebar**.
+**Collapse the sidebar** to icons with the button next to **Settings** at its bottom, or with the handle on its right edge. Names show on hover. The Studio remembers the choice in your browser. The command palette has it too: **Collapse the sidebar** or **Expand the sidebar**.
 
 #### More
 

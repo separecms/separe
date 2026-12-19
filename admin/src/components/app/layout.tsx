@@ -115,15 +115,16 @@ export function NoMatches({ query, filtered, onClear, children, size, variant, c
  * A card with a title row (title, description, actions) and a body; replaces the per-screen Section/Card/Panel copies.
  * Without children it renders the title row only.
  */
-export function SectionCard({ title, description, actions, children, footer, className, bodyClassName, id, headingLevel = 2 }: {
+export function SectionCard({ title, description, actions, children, footer, className, bodyClassName, id, headingLevel = 2, 'data-testid': testId }: {
   title: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; footer?: ReactNode
   className?: string; bodyClassName?: string; id?: string
+  /** On the <section>, for tests */ 'data-testid'?: string
   /** 3 when the card sits under a section that already has an <h2> */ headingLevel?: 2 | 3
 }) {
   const titleId = id ? `${id}-title` : undefined
   const H = headingLevel === 3 ? 'h3' : 'h2'
   return (
-    <section id={id} aria-labelledby={titleId} className={cn('min-w-0 rounded-xl border bg-card', className)}>
+    <section id={id} aria-labelledby={titleId} data-testid={testId} className={cn('min-w-0 rounded-xl border bg-card', className)}>
       <div className={cn('flex flex-wrap items-start justify-between gap-3 px-4 py-3 sm:px-5 sm:py-4', children !== undefined && children !== null && children !== false && 'border-b')}>
         <div className="min-w-0 flex-1 space-y-0.5"><H id={titleId} className="text-sm font-semibold [overflow-wrap:anywhere]" data-section-card-title="">{title}</H>{description && <div className="text-sm text-muted-foreground">{description}</div>}</div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
