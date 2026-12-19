@@ -28,13 +28,15 @@ const credentialStores = new WeakMap<App, CredentialStore>()
 const agentsCredentials = (app: App) => { let s = credentialStores.get(app); if (!s) credentialStores.set(app, (s = new CredentialStore(app.admin.db))); return s }
 
 type Row = Record<string, any>
+/** A quoted-string parameter of WWW-Authenticate without quotes or backslashes (RFC 6750 §3). */
+const quoteFree = (s: string) => s.replace(/["\\]/g, '')
 
 /**
  * Scopes are Separe permission names. WS-O: `admin` (project management over MCP) is grantable too, but only when the
  * user ticks it on the consent screen (it is never a default), and admin grants require approval for member, token and
  * instance tools unless the user opts out (see approve()).
  */
-const OAUTH_SCOPES: Permission[] = ['content:read', 'content:write', 'content:publish', 'assets:write', 'schema:write', 'admin']
+export const OAUTH_SCOPES: Permission[] = ['content:read', 'content:write', 'content:publish', 'assets:write', 'schema:write', 'admin']
 /** WS-O: the policy an admin-scoped OAuth grant gets when the person ticks "Ask me before admin changes" on the consent screen
  * (opt-in, like Sanity and Notion: by default an agent does what the person's role allows). TES-856: the "Ask before admin
  * changes" preset itself (project, organization and server changes; reads run). */
@@ -172,12 +174,36 @@ export class OAuthServer {
    */
   get apiResource() { return `${this.app.config.publicUrl}/v1` }
 
-  /** WWW-Authenticate challenge for 401s from /mcp (MCP authorization spec, RFC 9728 §5.1). */
+  /**
+   * WWW-Authenticate challenge for 401s from /mcp (MCP authorization spec, RFC 9728 §5.1). TES-873: the scope names every
+   * scope a person can grant. MCP clients authorize with exactly this scope, and the consent screen offers only what was
+   * asked for, so a narrower challenge left schema changes and project management impossible to grant. The consent
+   * screen still preselects read and drafts only (requestInfo().defaults); schema:write, publishing and admin are ticks.
+   */
   challenge(error?: { code: string; description: string }) {
-    // Only OAuth scopes: clients (the MCP SDK) register and authorize with this scope, and anything else is refused.
-    let h = `Bearer resource_metadata="${this.resourceMetadataUrl}", scope="${AGENT_DEFAULT_PERMISSIONS.filter((p) => OAUTH_SCOPES.includes(p)).join(' ')}"`
-    if (error) h += `, error="${error.code}", error_description="${error.description.replace(/["\\]/g, '')}"`
+    let h = `Bearer resource_metadata="${this.resourceMetadataUrl}", scope="${OAUTH_SCOPES.join(' ')}"`
+    if (error) h += `, error="${error.code}", error_description="${quoteFree(error.description)}"`
     return h
+  }
+
+  /**
+   * TES-873: the RFC 6750 §3.1 challenge of a 403 from /mcp when an OAuth connection lacks a scope its person could grant
+   * (MCP authorization spec, "Scope Challenge Handling"): the client re-authorizes with `scope` (step-up).
+   */
+  insufficientScopeChallenge(scope: readonly string[], description: string) {
+    return `Bearer error="insufficient_scope", scope="${scope.join(' ')}", resource_metadata="${this.resourceMetadataUrl}", error_description="${quoteFree(description)}"`
+  }
+
+  /**
+   * TES-873: the scopes an MCP credential holds as an OAuth grant for the MCP resource (what the person ticked, before the
+   * role's limits), or null when it is not one (API tokens, personal agent tokens, grants for the HTTP API resource).
+   */
+  mcpGrantScopes(ref: { kind: 'token' | 'personal'; id: string }): Permission[] | null {
+    const col = ref.kind === 'token' ? 'api_token_id' : 'personal_token_id'
+    const r = this.db.prepare(`SELECT g.resource, COALESCE(t.permissions, pt.permissions) AS permissions FROM oauth_grants g
+      LEFT JOIN api_tokens t ON t.id = g.api_token_id LEFT JOIN personal_tokens pt ON pt.id = g.personal_token_id WHERE g.${col} = ?`).get(ref.id) as Row | undefined
+    if (!r || (r.resource ?? this.resource) !== this.resource) return null
+    return (JSON.parse(r.permissions ?? '[]') as Permission[]).filter((p) => OAUTH_SCOPES.includes(p))
   }
 
   protectedResourceMetadata() {

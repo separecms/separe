@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-19
 ---
 
 # HTTP API: meta, docs and MCP
@@ -100,7 +100,7 @@ Remote MCP clients such as claude.ai connectors and Claude Desktop connect with 
     - `registeredAt` is when the client was registered (ISO 8601). The consent screen shows it next to the unverified notice, such as *Registered itself 3 minutes ago*: an app that registered long before you started connecting deserves a second look.
   - Only a signed-in person's session reads it: without one, or with an API token, the answer is `401 unauthorized`.
   - Projects of organizations without personal agent access are left out.
-  - `defaults` is what the consent screen preselects: the requested scopes within read and drafts (`content:read`, `content:write`, `assets:write`).
+  - `requested` is the scope the client asked for (all of them when it named none). `defaults` is what the consent screen preselects: the requested scopes within read and drafts (`content:read`, `content:write`, `assets:write`). Publishing, `schema:write` and `admin` are ticked by the person.
   - An expired or unknown request is `404 invalid_request`.
 
 ## Self-description for agents
@@ -139,6 +139,12 @@ Step-by-step procedures for agents in the [Agent Skills](https://agentskills.io)
   - `?project=<id>`, or the `X-MCP-Project` header, gives the connection a default project: project tools act there when a call names no `project`, and the server instructions and `get_project_context` describe it. Other projects stay reachable with `project`. A project the credential cannot act in answers HTTP `403` with a JSON-RPC error whose `data` is `{ code: "project_not_allowed" | "personal_agent_access_disabled" | "agent_access_revoked", hint, details }`.
   - A one-project OAuth grant whose organization turned off personal agent access answers HTTP `403` (`data.code: personal_agent_access_disabled`).
   - Without credentials, or with a token that is unknown, expired or revoked: HTTP `401`, with a `WWW-Authenticate` header that points at the OAuth metadata, and a JSON-RPC error whose `data` is `{ code: "unauthorized" | "invalid_token", hint }`.
+    - The header's `scope` names every scope a person can grant (`content:read content:write content:publish assets:write schema:write admin`). MCP clients authorize with it, so the consent screen offers each one; it preselects read and drafts only.
+  - An OAuth connection whose grant lacks a scope that its person holds answers a `tools/call` with HTTP `403` (the MCP step-up). Examples: `upsert_type` without `schema:write`, `create_project` without `admin`.
+    - The `WWW-Authenticate` header is `Bearer error="insufficient_scope", scope="…", resource_metadata="…"`. `scope` is what the grant holds plus what the call needs.
+    - The JSON-RPC error's `data` is `{ code: "insufficient_scope", details: { tool, required, scope }, hint }`.
+    - The client authorizes again with that scope and the person ticks the new scope on the consent screen. Nothing is granted without that tick.
+    - A person whose own role lacks the permission, and API tokens, get the usual tool error (`forbidden` or `tool_not_granted`) instead.
 
 Call a tool:
 
