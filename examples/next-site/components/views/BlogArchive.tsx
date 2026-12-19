@@ -70,7 +70,10 @@ export function PostCard({ post: p, tag, lang, c }: { post: Card; tag: string; l
         )}
       </div>
       <p className="post-card__meta">
-        {p.category?.title && <span className="cat" style={{ '--pill': p.category.color ?? undefined } as React.CSSProperties}>{p.category.title}</span>}
+        {/* The primary category, a link to its page (above the card's own link, like the topic pills). */}
+        {p.category?.title && (p.category.href
+          ? <Link href={p.category.href} className="cat" style={{ '--pill': p.category.color ?? undefined } as React.CSSProperties}>{p.category.title}</Link>
+          : <span className="cat" style={{ '--pill': p.category.color ?? undefined } as React.CSSProperties}>{p.category.title}</span>)}
         <time dateTime={p.publishedAt}>{formatDate(p.publishedAt, tag)}</time>
         {media && <span className="media-tag"><Icon name={media.icon} />{media.label}</span>}
       </p>

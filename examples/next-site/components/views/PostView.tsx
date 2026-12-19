@@ -1,6 +1,7 @@
-// A blog post: the primary category (the starred one of `categories`), the publishing dates, the main image with the
-// editor's crop and a blur placeholder, the audio version (a podcast episode with its chapters), the body with every
-// article block, the byline (every author, then the photos and editing credits), the topics and related posts.
+// A blog post: its categories (the primary one, starred in `categories`, first; each links to its page), the
+// publishing dates, the main image with the editor's crop and a blur placeholder, the audio version (a podcast episode
+// with its chapters), the body with every article block, the byline (every author, then the photos and editing
+// credits), the topics and related posts.
 import Link from 'next/link'
 import type { ResolvedRoute } from 'separe'
 import { createDataAttribute, stegaClean } from 'separe'
@@ -36,6 +37,8 @@ function People({ people, and }: { people: Person[]; and: string }) {
 
 export async function PostView({ route, post }: { route: ResolvedRoute; post: NonNullable<PostResult> }) {
   const c = await getCopy(route.lang)
+  const categories = [post.category, ...(post.categories ?? []).filter((x) => x?._id !== post.category?._id)]
+    .filter((x): x is NonNullable<typeof x> & { title: string } => !!x?.title)
   // Images carry no text for stega: data-separe tells the visual-editing overlay which field to open.
   const field = createDataAttribute({ projectId, dataset, studioUrl, id: post._id, type: 'post' })
   const updated = post.updatedAt && post.updatedAt.slice(0, 10) !== post.publishedAt.slice(0, 10)
@@ -53,7 +56,14 @@ export async function PostView({ route, post }: { route: ResolvedRoute; post: No
     <article className="post" lang={post._lang}>
       <header className="post-head">
         <div className="wrap wrap--narrow">
-          {post.category?.title && <p className="eyebrow" style={{ color: post.category.color ?? undefined }}>{post.category.title}</p>}
+          {/* The categories, the primary one first, each a link to its category page (/categories/{slug}). */}
+          {categories.length > 0 && (
+            <p className="eyebrow eyebrow--split post-cats">
+              {categories.map((cat) => (
+                <span key={cat._id} style={{ color: cat.color ?? undefined }}>{cat.href ? <Link href={cat.href}>{cat.title}</Link> : cat.title}</span>
+              ))}
+            </p>
+          )}
           <h1 className="h1">{post.title}</h1>
           {post.excerpt && <p className="lead">{post.excerpt}</p>}
           <div className="post-meta">

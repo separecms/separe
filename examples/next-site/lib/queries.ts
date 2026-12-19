@@ -86,7 +86,8 @@ const GUIDE_RICH_TEXT = `markDefs[]{..., _type == "link" && kind == "internal" =
 // ---------------------------------------------------------------- posts (document-level translations)
 // A subtopic takes its top-level topic's colour (only the four top-level topics have one in the demo).
 const TOPIC_PILLS = `"topics": topics[]->{ _id, "title": separe::locale(title, $lang), "href": separe::url(_id, $lang, $site), "color": coalesce(color, parent->color, parent->parent->color) }`
-const CATEGORY = `{ _id, "title": separe::locale(title, $lang), color }`
+// A category links to its page (/categories/{slug}), like a topic.
+const CATEGORY = `{ _id, "title": separe::locale(title, $lang), color, "href": separe::url(_id, $lang, $site) }`
 
 // $id is the translation in the page language, or the source when the post is not translated (a fallback page).
 export const POST = defineQuery(`*[_id == $id && _type == "post"][0]{
@@ -119,15 +120,28 @@ export const POST = defineQuery(`*[_id == $id && _type == "post"][0]{
 // The archive (/blog, /de/blog), one page at a time: one entry per post on this site, in $lang when translated, else
 // in its source language. $start and $end slice the list (end exclusive).
 const ARCHIVE = `*[_type == "post" && $site in _sites && !defined(_translationOf)]`
-export const POSTS = defineQuery(`{
-  "total": count(${ARCHIVE}),
-  "posts": (${ARCHIVE} | order(publishedAt desc))[$start...$end]{ "doc": separe::translation(_id, $lang) }.doc{
+// A post as a card (components/views/BlogArchive.tsx PostCard), in the archive and on a category page.
+const POST_CARD = `{
     _id, _lang, title, publishedAt, excerpt, "href": separe::url(_id, $lang, $site),
     "mainImage": mainImage{..., "alt": separe::imageAlt(@, ^._lang), "lqip": asset->metadata.lqip},
     "authors": author[role == "author"].person->name, "category": primaryCategory->${CATEGORY}, ${TOPIC_PILLS},
     // Media tags on the cards: an audio version, a video or a gallery in the body.
     "listen": defined(audio), "video": count(body[_type == "video"]) > 0, "photos": count(body[_type == "gallery"]) > 0
-  }
+  }`
+export const POSTS = defineQuery(`{
+  "total": count(${ARCHIVE}),
+  "posts": (${ARCHIVE} | order(publishedAt desc))[$start...$end]{ "doc": separe::translation(_id, $lang) }.doc${POST_CARD}
+}`)
+
+// ---------------------------------------------------------------- categories (a category page per category)
+// Categories have their own permalink (/categories/{slug}): the page shows the description and the posts of this site in
+// the category (any of their categories, not only the primary one), as the archive's cards. The SEO plugin gives the
+// page its title, description, canonical and hreflang from the category's SEO tab.
+const POSTS_IN_CATEGORY = `*[_type == "post" && $site in _sites && !defined(_translationOf) && references(^._id) && ^._id in categories[]._ref]`
+
+export const CATEGORY_PAGE = defineQuery(`*[_id == $id && _type == "category"][0]{
+  _id, "title": separe::locale(title, $lang), "description": separe::locale(description, $lang), color,
+  "posts": (${POSTS_IN_CATEGORY} | order(publishedAt desc)){ "doc": separe::translation(_id, $lang) }.doc${POST_CARD}
 }`)
 
 // ---------------------------------------------------------------- topics (a hierarchical taxonomy)
@@ -177,7 +191,7 @@ export const AUTHORS = defineQuery(`*[_type == "author"] | order(name asc){
 }`)
 
 /** The document query per routed type, for resolveRoute(). */
-export const ROUTE_QUERIES = { page: PAGE, post: POST, topic: TOPIC, author: AUTHOR }
+export const ROUTE_QUERIES = { page: PAGE, post: POST, topic: TOPIC, author: AUTHOR, category: CATEGORY_PAGE }
 
 // ---------------------------------------------------------------- the user guide (a translatable page tree)
 // Guide pages are translated per document: each language has its own tree (the German one leaves out Publishing).

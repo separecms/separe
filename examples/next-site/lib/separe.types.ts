@@ -70,7 +70,7 @@ export interface SiteSettings extends DocumentBase {
     network: "instagram" | "linkedin" | "x" | "youtube" | "github"
     url: string
   } & { _type: "socialLink"; _key: string })>
-  seo?: unknown
+  seo?: SeoSite
 }
 
 /** People who write posts. */
@@ -143,11 +143,15 @@ export interface Country extends DocumentBase {
   flag?: string
 }
 
+/** The section a post belongs to (News, Guides, Podcast). Every category has a page that lists its posts (/categories/{slug}). */
 export interface Category extends DocumentBase {
   _type: "category"
   title: Localized<string>
   slug: Slug
   color?: string
+  /** The lead of the category page, one or two sentences. */
+  description?: Localized<string>
+  seo?: Seo
 }
 
 /** A news or blog article. Friendly, concise tone; 400-1200 words. */
@@ -205,10 +209,44 @@ export interface Post extends DocumentBase {
   } & { _type: "divider"; _key: string; _hidden?: boolean; _visibleFrom?: string; _visibleUntil?: string }) | (KitCallToAction & { _type: "kitCallToAction"; _key: string; _hidden?: boolean; _visibleFrom?: string; _visibleUntil?: string })>
   seo?: {
     _type?: "seo"
+    /** Shown as the search result title, exactly as written. Aim for 50–60 characters (about 580 px). Empty: the document title through the title template (on the homepage: the site name and tagline). */
     metaTitle?: string
+    /** The snippet under the title. Aim for 120–156 characters. Empty: the excerpt or the first paragraph (on the homepage: the site description). */
     metaDescription?: string
-    ogImage?: SepareImage
+    /** The search phrase this page should rank for. The SEO panel checks where it appears. */
+    focusKeyphrase?: string
+    /** Other phrasings that count as the keyphrase. */
+    synonyms?: Array<string>
+    /** Only when this page duplicates another one: the absolute URL of the original, per language. The page then leaves the sitemap. */
+    canonical?: string
+    /** Adds robots noindex and removes the page from the sitemap. */
     noIndex?: boolean
+    noFollow?: boolean
+    /** The page stays indexable but is not listed in sitemap.xml. */
+    excludeFromSitemap?: boolean
+    robots?: {
+      noArchive?: boolean
+      noImageIndex?: boolean
+      maxSnippet?: number
+      maxImagePreview?: "none" | "standard" | "large"
+    }
+    /** Empty: the meta title. */
+    ogTitle?: string
+    /** Empty: the meta description. */
+    ogDescription?: string
+    /** 1200 × 630 px for Facebook, LinkedIn and X. Empty: the main image, then the share image in the site settings. */
+    ogImage?: SepareImage & {
+      /** Describe the image for people who cannot see it. Empty: the media library's alt text. */
+      alt?: string
+    }
+    twitterCard?: "summary_large_image" | "summary"
+    /** Empty: the social image. */
+    twitterImage?: SepareImage & {
+      /** Describe the image for people who cannot see it. Empty: the media library's alt text. */
+      alt?: string
+    }
+    /** schema.org markup. Most values come from the document; the preset says which type to emit. */
+    jsonLd?: Array<(SeoJsonLd & { _type: "seoJsonLd"; _key: string })>
   }
   /** Notes for readers about what changed after publishing, newest first. Write what was wrong or what is new, in a sentence or two. */
   corrections?: Array<({
@@ -535,14 +573,6 @@ export interface Cta {
   href?: string
 }
 
-export interface Seo {
-  _type?: "seo"
-  metaTitle?: Localized<string>
-  metaDescription?: Localized<string>
-  ogImage?: SepareImage
-  noIndex?: boolean
-}
-
 /** A named object type, reused wherever SEO fields are needed (in code, spread a shared fields array instead). */
 export interface ShowcaseSeo {
   _type?: "showcaseSeo"
@@ -840,6 +870,231 @@ export interface Project extends DocumentBase {
   internalNotes?: string
 }
 
+/** Search and social metadata. Empty fields fall back to the document (title, excerpt, main image) and the site defaults in the site settings; the placeholders show what the page gets. The texts are per language; the indexing and sitemap settings are shared. */
+export interface Seo {
+  _type?: "seo"
+  /** Shown as the search result title, exactly as written. Aim for 50–60 characters (about 580 px). Empty: the document title through the title template (on the homepage: the site name and tagline). */
+  metaTitle?: Localized<string>
+  /** The snippet under the title. Aim for 120–156 characters. Empty: the excerpt or the first paragraph (on the homepage: the site description). */
+  metaDescription?: Localized<string>
+  /** The search phrase this page should rank for. The SEO panel checks where it appears. */
+  focusKeyphrase?: Localized<string>
+  /** Other phrasings that count as the keyphrase. */
+  synonyms?: Localized<Array<string>>
+  /** Only when this page duplicates another one: the absolute URL of the original, per language. The page then leaves the sitemap. */
+  canonical?: Localized<string>
+  /** Adds robots noindex and removes the page from the sitemap. */
+  noIndex?: boolean
+  noFollow?: boolean
+  /** The page stays indexable but is not listed in sitemap.xml. */
+  excludeFromSitemap?: boolean
+  robots?: {
+    noArchive?: boolean
+    noImageIndex?: boolean
+    maxSnippet?: number
+    maxImagePreview?: "none" | "standard" | "large"
+  }
+  /** Empty: the meta title. */
+  ogTitle?: Localized<string>
+  /** Empty: the meta description. */
+  ogDescription?: Localized<string>
+  /** 1200 × 630 px for Facebook, LinkedIn and X. Empty: the main image, then the share image in the site settings. */
+  ogImage?: SepareImage & {
+    /** Describe the image for people who cannot see it. Empty: the media library's alt text. */
+    alt?: Localized<string>
+  }
+  twitterCard?: "summary_large_image" | "summary"
+  /** Empty: the social image. */
+  twitterImage?: SepareImage & {
+    /** Describe the image for people who cannot see it. Empty: the media library's alt text. */
+    alt?: Localized<string>
+  }
+  /** schema.org markup. Most values come from the document; the preset says which type to emit. */
+  jsonLd?: Array<(SeoJsonLd & { _type: "seoJsonLd"; _key: string })>
+}
+
+export interface SeoJsonLd {
+  _type?: "seoJsonLd"
+  /** The schema.org type to emit; the fields below change with it. JobPosting, RealEstateListing, RealEstateAgent, NewsArticle, LiveBlogPosting and ProductGroup read the document's own fields (see the SEO guide). NewsArticle and LiveBlogPosting replace the AI visibility plugin's Article on this page. Article, FAQ and how-to markup come from the AI visibility plugin (geoFaq, geoHowTo, geoEntity); WebSite and Organization come with the homepage from the site settings. */
+  preset: "WebPage" | "Product" | "ProductGroup" | "LocalBusiness" | "Event" | "BreadcrumbList" | "NewsArticle" | "LiveBlogPosting" | "JobPosting" | "RealEstateListing" | "RealEstateAgent" | "Custom"
+  /** Empty: the document title. */
+  name?: string
+  /** Empty: the meta description. */
+  description?: string
+  sku?: string
+  /** ProductGroup: empty: the document's brand. */
+  brand?: string
+  /** RealEstateListing: empty: the document's price (none while its priceOnRequest is on). */
+  price?: number
+  /** Empty: the document's currency (salaryCurrency for a job). ProductGroup: the currency of variants without their own. */
+  priceCurrency?: string
+  /** The parent SKU that groups the variants. Required by Google. Empty: the document's productGroupID. */
+  productGroupID?: string
+  /** Empty: every property a variant sets (color, size, material, pattern, suggestedGender). */
+  variesBy?: Array<"color" | "size" | "material" | "pattern" | "suggestedGender">
+  /** Empty: the document's variants field. Each variant needs its own SKU or GTIN. */
+  variants?: Array<({
+    /** e.g. Organic cotton T-shirt, navy, M */
+    name?: string
+    /** Unique per variant (or set the GTIN). */
+    sku?: string
+    /** The barcode number (8, 12, 13 or 14 digits). */
+    gtin?: string
+    color?: string
+    size?: string
+    material?: string
+    pattern?: string
+    price?: number
+    /** Empty: the group's currency. */
+    priceCurrency?: string
+    availability?: "InStock" | "OutOfStock" | "PreOrder" | "Discontinued" | "LimitedAvailability" | "SoldOut"
+    /** The page that preselects this variant, if the website has one. */
+    url?: string
+  } & { _type: "seoProductVariant"; _key: string })>
+  /** From your reviews provider, e.g. 4.6. Empty: the document's aggregateRating. Google needs a rating count or a review count with it. */
+  ratingValue?: number
+  ratingCount?: number
+  reviewCount?: number
+  /** Empty: 5 (Google's default scale is 1 to 5). */
+  bestRating?: number
+  /** When the live coverage begins. Empty: the document's coverageStartTime. */
+  coverageStartTime?: string
+  /** When the live coverage ends. Empty: the document's coverageEndTime; leave empty while it runs. */
+  coverageEndTime?: string
+  /** The document's array of live updates (each with headline, text and time). Empty: liveUpdates. */
+  updatesField?: string
+  /** RealEstateListing: empty: from the document's status (available, reserved, under offer, sold, let). */
+  availability?: "InStock" | "OutOfStock" | "PreOrder" | "Discontinued" | "LimitedAvailability" | "SoldOut"
+  startDate?: string
+  endDate?: string
+  location?: string
+  /** Empty: the site URL (RealEstateAgent: the page URL). */
+  url?: string
+  /** RealEstateAgent: empty: the document's telephone or phone. */
+  telephone?: string
+  /** Empty: the document's email. */
+  email?: string
+  /** Empty: the document's address (a text, or an object with street, city, postalCode and country). */
+  address?: string
+  /** Empty: the document's city or locality. */
+  locality?: string
+  postalCode?: string
+  /** A two-letter ISO code. For a remote job: the country applicants must live in. Empty: the document's country. */
+  country?: string
+  /** A city or region, e.g. Bratislava. */
+  areaServed?: string
+  priceRange?: string
+  /** Empty: the document's datePosted, else publishedAt. */
+  datePosted?: string
+  /** The last day to apply. Empty: the document's validThrough. The SEO audit reports expired postings. */
+  validThrough?: string
+  /** Empty: the document's employmentType. */
+  employmentType?: Array<"FULL_TIME" | "PART_TIME" | "CONTRACTOR" | "TEMPORARY" | "INTERN" | "VOLUNTEER" | "PER_DIEM" | "OTHER">
+  /** Empty: the document's hiringOrganization, else the site identity (name and logo) from the site settings. */
+  organization?: string
+  /** Emits jobLocationType TELECOMMUTE instead of the job location; set the country applicants must live in. Empty: the document's remote. */
+  remote?: boolean
+  /** Empty: the document's salaryMin. */
+  salaryMin?: number
+  /** Empty: the document's salaryMax. */
+  salaryMax?: number
+  /** Empty: the document's salaryUnit. */
+  salaryUnit?: "HOUR" | "DAY" | "WEEK" | "MONTH" | "YEAR"
+  /** On when people apply on your site, not on another job board. */
+  directApply?: boolean
+  /** Your own id of the posting or listing. Empty: the document's externalId or reference. */
+  identifier?: string
+  /** Empty: the document's offer. */
+  offerType?: "sale" | "rent"
+  /** The schema.org type of the property. Empty: from the document's propertyType (apartment, house, land, commercial). */
+  propertyType?: "Apartment" | "House" | "SingleFamilyResidence" | "Room" | "Accommodation" | "Place"
+  /** Empty: the document's areaM2. */
+  floorSize?: number
+  /** Empty: the document's rooms. */
+  numberOfRooms?: number
+  /** Empty: the document's bedrooms. */
+  numberOfBedrooms?: number
+  /** Empty: the document's bathrooms. */
+  numberOfBathrooms?: number
+  /** A schema.org object or array, for the Custom preset. */
+  json?: string
+}
+
+/** Defaults for every page of the site: brand, title template, homepage description, share image. A page's own SEO fields win; the homepage title is the front page's meta title, else the site name and tagline. */
+export interface SeoSite {
+  _type?: "seoSite"
+  /** The brand Google shows next to results, in titles and in the WebSite and Organization markup. Empty: the settings document's own site name. */
+  siteName?: Localized<string>
+  /** An abbreviation or other name people use (WebSite alternateName). */
+  alternateName?: Localized<string>
+  /** The homepage title is "site name – tagline" unless the front page has its own meta title. Empty: the settings document's own tagline. */
+  tagline?: Localized<string>
+  kind?: "organization" | "person"
+  /** Square, at least 112 × 112 px, readable on white (Organization logo). For a person: a photo. */
+  logo?: SepareImage
+  /** Social and other profiles of the organization or person (LinkedIn, Wikipedia, GitHub…). */
+  sameAs?: Array<string>
+  /** Builds the titles nobody wrote by hand: {title}, {sep}, {siteName}, {tagline}. Empty: "{title} {sep} {siteName}". A page's meta title is used as is. */
+  titleTemplate?: string
+  separator?: "–" | "|" | "·" | "-" | ":"
+  /** What the site offers, in 120–156 characters. The homepage's meta description (unless the front page has one) and the social description of pages without one; ordinary pages never repeat it. */
+  description?: Localized<string>
+  robots?: {
+    /** large (the default) lets Google show big images in Discover. */
+    maxImagePreview?: "none" | "standard" | "large"
+    maxSnippet?: number
+  }
+  /** 1200 × 630 px for pages without their own image (Facebook, LinkedIn, X). */
+  image?: SepareImage
+  /** e.g. @acme (twitter:site). */
+  xHandle?: string
+  legalName?: string
+  email?: string
+  telephone?: string
+  /** The person who founded the organization (Organization founder). Not used when the site represents a person. */
+  founder?: {
+    name?: string
+    /** A page about the founder, e.g. their profile or about page. */
+    url?: string
+  }
+  /** Title template, archive title and share image per document type. */
+  types?: Array<(SeoSiteType & { _type: "seoSiteType"; _key: string })>
+  /** Title, description, share image and indexing of pages the app renders without a document (/contact, /search). The first entry for a route wins. */
+  pages?: Array<(SeoSitePage & { _type: "seoSitePage"; _key: string })>
+}
+
+export interface SeoSiteType {
+  _type?: "seoSiteType"
+  /** The type name, e.g. post. Only types with a permalink have pages. */
+  type: string
+  /** For this type's pages, e.g. "{title} {sep} Blog {sep} {siteName}". Empty: the site template. */
+  titleTemplate?: string
+  /** The list page (e.g. /blog) through the site template. Empty: the type's title. */
+  archiveTitle?: Localized<string>
+  archiveDescription?: Localized<string>
+  /** Pages of this type without their own image. 1200 × 630 px. */
+  image?: SepareImage
+  /** Empty: article for post, article, news and blog types, else website. */
+  ogType?: "website" | "article"
+  /** For tag or thank-you pages. A page's own setting wins. */
+  noIndex?: boolean
+  noIndexArchive?: boolean
+}
+
+export interface SeoSitePage {
+  _type?: "seoSitePage"
+  /** An app route from Settings › Languages & URLs › App routes (pathnames), e.g. /contact, or a path the app serves, e.g. /search. Without the language prefix. */
+  route: string
+  /** Shown as the search result title, exactly as written. Empty: the route name through the title template ("Contact – Acme"). */
+  title?: Localized<string>
+  /** Aim for 120–156 characters. Empty: the site description. */
+  description?: Localized<string>
+  /** 1200 × 630 px. Empty: the site share image. */
+  image?: SepareImage
+  /** Adds robots noindex and removes the page from the sitemap (a thank-you or search results page). */
+  noIndex?: boolean
+}
+
 /** A heading, a short text and one button, in a coloured panel. */
 export interface KitCallToAction {
   _type?: "kitCallToAction"
@@ -872,7 +1127,79 @@ export interface KitPricingTable {
   } & { _type: "kitPlan"; _key: string })>
 }
 
-export type AllDocuments = SiteSettings | Author | Topic | Country | Category | Post | Page | Contact | Consultation | MetrologyOrder | Newsletter | JobApplication | EventRegistration | QuoteRequest | FieldShowcase | Handbook | BacklogItem | Snippet | Guide | Policy | PressRelease | Project
+/** Questions and answers shown on the page and emitted as FAQPage JSON-LD for answer engines. */
+export interface GeoFaq {
+  _type?: "geoFaq"
+  /** Default: "Frequently asked questions" */
+  title?: string
+  items?: Array<({
+    /** Phrase it the way people ask it */
+    question: string
+    /** Answer first, in one or two sentences, then details */
+    answer?: Array<PortableTextBlock>
+  } & { _type: "geoFaqItem"; _key: string })>
+}
+
+/** Step-by-step instructions shown on the page and emitted as HowTo JSON-LD. */
+export interface GeoHowTo {
+  _type?: "geoHowTo"
+  /** e.g. "How to repot a cactus" */
+  name?: string
+  description?: string
+  /** ISO 8601 duration, e.g. PT30M */
+  totalTime?: string
+  steps?: Array<({
+    name?: string
+    text?: string
+    image?: SepareImage
+  } & { _type: "geoHowToStep"; _key: string })>
+}
+
+/** Who an author or publisher is, for Person / Organization JSON-LD. Add it to your author type as `entity`. */
+export interface GeoEntity {
+  _type?: "geoEntity"
+  kind?: "person" | "organization"
+  name?: string
+  jobTitle?: string
+  url?: string
+  /** LinkedIn, ORCID, Wikipedia, GitHub… (the strongest identity signal) */
+  sameAs?: Array<string>
+  knowsAbout?: Array<string>
+  image?: SepareImage
+}
+
+/** Per-page GEO settings. Add it to a page type as `{ name: 'geo', type: 'geoSettings' }` to see the switch in the editor; AI visibility › llms.txt sets the same value without it. */
+export interface GeoSettings {
+  _type?: "geoSettings"
+  /** The page stays out of llms.txt and llms-full.txt. It keeps its Markdown version and stays in search engines (use SEO noindex for that). */
+  exclude?: boolean
+}
+
+/** A navigation menu of the website. The website shows it where its locations say (the header, the footer). */
+export interface Menu extends DocumentBase {
+  _type: "menu"
+  /** Sites this document appears on */
+  _sites: SiteId[]
+  /** For editors, such as Main menu or Footer links. */
+  title: string
+  /** Where the website shows this menu. A menu for fewer sites wins over one for every site. */
+  locations?: Array<string>
+  /** Drag an item to the right to put it below the one above it. */
+  items?: Array<(MenuItem & { _type: "menuItem"; _key: string })>
+}
+
+/** One entry of a menu: a label, a link and the items below it. */
+export interface MenuItem {
+  _type?: "menuItem"
+  /** The text of the item. Leave it empty to use the title of the linked page. */
+  label?: Localized<string>
+  /** A page of this site, a URL, an email address, a phone number, an anchor or a file. Leave it empty for a heading that only opens its sub-items. */
+  link?: SepareLink
+  /** Items shown below this one, such as a dropdown. */
+  children?: Array<(MenuItem & { _type: "menuItem"; _key: string })>
+}
+
+export type AllDocuments = SiteSettings | Author | Topic | Country | Category | Post | Page | Contact | Consultation | MetrologyOrder | Newsletter | JobApplication | EventRegistration | QuoteRequest | FieldShowcase | Handbook | BacklogItem | Snippet | Guide | Policy | PressRelease | Project | Menu
 export type DocumentType = AllDocuments['_type']
 
 /** A public profile (the profiles module): what `->` on a user field and `client.profiles` return. */
@@ -1933,7 +2260,21 @@ export type PageResult = {
     embedTitle: null
     currency: string | null
   }> | null
-  product: null
+  product: {
+    priceCurrency: string | null
+    ratingValue: number | null
+    ratingCount: number | null
+    bestRating: number | null
+    variants: Array<{
+      _key: string
+      name: string | null
+      sku: string | null
+      size: string | null
+      color: string | null
+      price: number | null
+      availability: ("InStock" | "OutOfStock" | "PreOrder" | "Discontinued" | "LimitedAvailability" | "SoldOut") | null
+    }> | null
+  } | null
 } | null
 
 /** lib/queries.ts:67 TOP_PAGES */
@@ -1943,7 +2284,7 @@ export type TopPagesResult = Array<{
   href: string | null
 }>
 
-/** lib/queries.ts:92 POST */
+/** lib/queries.ts:93 POST */
 export type PostResult = {
   _id: string
   _lang: Locale
@@ -1995,11 +2336,13 @@ export type PostResult = {
     _id: string
     title: string | null
     color: string | null
+    href: string | null
   } | null
   categories: Array<{
     _id: string
     title: string | null
     color: string | null
+    href: string | null
   } | null> | null
   topics: Array<{
     _id: string
@@ -2014,7 +2357,7 @@ export type PostResult = {
   }>
 } | null
 
-/** lib/queries.ts:122 POSTS */
+/** lib/queries.ts:131 POSTS */
 export type PostsResult = {
   total: number
   posts: Array<{
@@ -2037,6 +2380,7 @@ export type PostsResult = {
       _id: string
       title: string | null
       color: string | null
+      href: string | null
     } | null
     topics: Array<{
       _id: string
@@ -2050,7 +2394,47 @@ export type PostsResult = {
   } | null>
 }
 
-/** lib/queries.ts:138 TOPIC */
+/** lib/queries.ts:142 CATEGORY_PAGE */
+export type CategoryPageResult = {
+  _id: string
+  title: string | null
+  description: string | null
+  color: string | null
+  posts: Array<{
+    _id: string
+    _lang: Locale
+    title: string
+    publishedAt: string
+    excerpt: string | null
+    href: string | null
+    mainImage: {
+      _type?: "image"
+      asset: Reference<"separe.imageAsset">
+      crop?: ImageCrop
+      hotspot?: ImageHotspot
+      alt: string | null
+      lqip: string | null
+    } | null
+    authors: Array<string | null>
+    category: {
+      _id: string
+      title: string | null
+      color: string | null
+      href: string | null
+    } | null
+    topics: Array<{
+      _id: string
+      title: string | null
+      href: string | null
+      color: string | null
+    } | null> | null
+    listen: boolean
+    video: boolean | null
+    photos: boolean | null
+  } | null>
+} | null
+
+/** lib/queries.ts:152 TOPIC */
 export type TopicResult = {
   _id: string
   title: string | null
@@ -2083,7 +2467,7 @@ export type TopicResult = {
   } | null>
 } | null
 
-/** lib/queries.ts:149 TOPICS */
+/** lib/queries.ts:163 TOPICS */
 export type TopicsResult = Array<{
   _id: string
   title: string | null
@@ -2093,7 +2477,7 @@ export type TopicsResult = Array<{
   count: number
 }>
 
-/** lib/queries.ts:162 AUTHOR */
+/** lib/queries.ts:176 AUTHOR */
 export type AuthorResult = {
   _id: string
   name: string
@@ -2139,7 +2523,7 @@ export type AuthorResult = {
   } | null>
 } | null
 
-/** lib/queries.ts:173 AUTHORS */
+/** lib/queries.ts:187 AUTHORS */
 export type AuthorsResult = Array<{
   _id: string
   name: string
@@ -2155,7 +2539,7 @@ export type AuthorsResult = Array<{
   count: number
 }>
 
-/** lib/queries.ts:185 GUIDE_TREE */
+/** lib/queries.ts:199 GUIDE_TREE */
 export type GuideTreeResult = Array<{
   _id: string
   title: string
@@ -2163,7 +2547,7 @@ export type GuideTreeResult = Array<{
   parent: string | null
 }>
 
-/** lib/queries.ts:191 GUIDE_PAGE */
+/** lib/queries.ts:205 GUIDE_PAGE */
 export type GuidePageResult = {
   _id: string
   title: string
@@ -2175,7 +2559,7 @@ export type GuidePageResult = {
   }>
 } | null
 
-/** lib/queries.ts:206 EVENT */
+/** lib/queries.ts:220 EVENT */
 export type EventResult = {
   _id: string
   title: string
@@ -2322,7 +2706,7 @@ export type EventResult = {
   }> | null
 } | null
 
-/** lib/queries.ts:230 POLICY */
+/** lib/queries.ts:244 POLICY */
 export type PolicyResult = {
   _id: string
   title: string
@@ -2332,14 +2716,14 @@ export type PolicyResult = {
   body: Array<PortableTextBlock> | null
 } | null
 
-/** lib/queries.ts:231 POLICY_LINKS */
+/** lib/queries.ts:245 POLICY_LINKS */
 export type PolicyLinksResult = Array<{
   _id: string
   title: string
   slug: string
 }>
 
-/** lib/queries.ts:235 WORK */
+/** lib/queries.ts:249 WORK */
 export type WorkResult = Array<{
   _id: string
   title: string
@@ -2355,8 +2739,9 @@ declare module "separe" {
     "*[_type == \"siteSettings\" && $site in _sites][0]{\n  \"siteName\": separe::locale(siteName, $lang),\n  \"tagline\": separe::locale(tagline, $lang),\n  logo, contactEmail,\n  \"social\": social[]{ _key, network, url }\n}": SettingsResult
     "*[_id == $id && _type == \"page\"][0]{\n  _id, \"title\": separe::locale(title, $lang),\n  \"featuredImage\": featuredImage{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions},\n  \"breadcrumbs\": separe::ancestors(_id){ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site) },\n  \"children\": *[_type == \"page\" && parent._ref == ^._id && $site in _sites] | order(order asc){ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site) },\n  \"sections\": separe::visible(sections)[]{\n    _type, _key, variant, display, reverse,\n    \"eyebrow\": separe::locale(eyebrow, $lang), \"heading\": separe::locale(heading, $lang), \"subheading\": separe::locale(subheading, $lang), \"intro\": separe::locale(intro, $lang), \"text\": separe::locale(text, $lang), \"points\": separe::locale(points, $lang), \"hours\": separe::locale(hours, $lang), \"note\": separe::locale(note, $lang),\n    // The media-and-text image's points (a lookbook): each with its label and a link, from the point's own URL or the\n    // URL of the page or post it references. The position is relative to the whole image; imagePoints() places it.\n    \"image\": image{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions,\n      \"points\": points[]{ _key, x, y, \"label\": coalesce(separe::locale(label, $lang), separe::locale(ref->title, $lang)), \"href\": coalesce(href, separe::url(ref, $lang, $site)) } },\n    \"cta\": cta{ \"label\": separe::locale(label, $lang), href }, \"primary\": primary{ \"label\": separe::locale(label, $lang), href }, \"secondary\": secondary{ \"label\": separe::locale(label, $lang), href },\n    \"items\": items[]{ _key, \"title\": separe::locale(title, $lang), \"text\": separe::locale(text, $lang), icon, value, \"label\": separe::locale(label, $lang), \"question\": separe::locale(question, $lang), \"answer\": separe::locale(answer, $lang), name, \"role\": separe::locale(role, $lang), \"avatar\": avatar{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions} },\n    \"plans\": plans[]{ _key, \"name\": separe::locale(name, $lang), price, \"unit\": separe::locale(unit, $lang), \"text\": separe::locale(text, $lang), \"features\": separe::locale(features, $lang), featured, \"cta\": cta{ \"label\": separe::locale(label, $lang), href } },\n    \"logos\": logos[]{ _key, name, url, \"image\": image{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions} },\n    \"people\": people[]->{ _id, name, role, \"avatar\": avatar{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions}, \"bio\": separe::locale(bio, $lang), \"country\": country->{ \"title\": separe::locale(title, $lang), flag } },\n    \"content\": separe::locale(content, $lang),\n    \"images\": images[]{..., \"alt\": separe::imageAlt(@, $lang), \"lqip\": asset->metadata.lqip, \"dimensions\": asset->metadata.dimensions},\n    \"download\": download.asset->{ _id, url, originalFilename, size },\n    // The video section's upload; the hero's and media-and-text's clip (a video field) and the audio section's episode.\n    \"video\": file.asset->{ url, mimeType }, url, caption, clip, episode, address, venue,\n    // The embed section (the built-in embed type): its URL is url above.\n    provider, \"embedTitle\": title,\n    // The Blocks kit pricing table, a plugin's section type (examples/plugins/blocks-kit): the plugin's component reads\n    // its own fields, so it gets them as stored (plain strings, no languages).\n    _type == \"kitPricingTable\" => { currency, plans }\n  },\n  // A product page (Field notebook): its variants and rating are kept once, in the ProductGroup item of the SEO plugin's\n  // structured data (SEO › Structured data). The page shows the same values that search engines read.\n  \"product\": seo.jsonLd[preset == \"ProductGroup\"][0]{ priceCurrency, ratingValue, ratingCount, bestRating,\n    variants[]{ _key, name, sku, size, color, price, availability } }\n}": PageResult
     "*[_type == \"page\" && $site in _sites && !defined(parent)] | order(order asc){\n  _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site)\n}": TopPagesResult
-    "*[_id == $id && _type == \"post\"][0]{\n  _id, _lang, title, excerpt, publishedAt, updatedAt, tags,\n  // AI provenance (an AI agent wrote or changed the post): separe/ai-disclosure turns it into the line under the post.\n  _ai,\n  \"mainImage\": mainImage{..., \"alt\": separe::imageAlt(@, $contentLang), \"lqip\": asset->metadata.lqip},\n  \"body\": body[]{...,\n    _type == \"block\" => { markDefs[]{..., _type == \"link\" && kind == \"internal\" => {\n      \"href\": separe::url(reference._ref, $lang, $site), \"guideSlug\": select(reference->_type == \"guide\" => reference->slug.current) }},\n    children[]{..., _type == \"mention\" => {\n      \"title\": coalesce(separe::locale(@->title, $lang), @->name), \"href\": separe::url(_ref, $lang, $site), \"guideSlug\": select(@->_type == \"guide\" => @->slug.current) }} },\n    _type == \"inlineImage\" => { \"alt\": separe::imageAlt(@, $contentLang), \"dimensions\": asset->metadata.dimensions },\n    _type == \"gallery\" => { \"images\": images[]{..., \"alt\": separe::imageAlt(@, $contentLang)} },\n    // An attachment: the file's URL, name, kind and size for its download link.\n    _type == \"file\" => { \"asset\": asset->{ _id, url, originalFilename, mimeType, size } }\n  },\n  // The audio field (a post read aloud): resolveAudio() builds the file's URL from the asset reference.\n  audio,\n  // A members-only story (false: the post wraps its paywalled part in .paywall) and a live blog's updates, newest first.\n  isAccessibleForFree,\n  \"liveUpdates\": liveUpdates[]{ _key, time, headline, text } | order(time desc),\n  // The corrections and updates log (options.corrections), newest first: listed under the article.\n  \"corrections\": corrections[]{ _key, date, kind, text } | order(date desc),\n  // The byline: authors first (the first is the lead author), then photos and editing credits, each with a role.\n  \"byline\": author[]{ role, \"person\": person->{ _id, name, role, avatar, \"bio\": separe::locale(bio, $lang), \"country\": country->{ \"title\": separe::locale(title, $lang), flag }, \"href\": separe::url(_id, $lang, $site) } },\n  \"category\": primaryCategory->{ _id, \"title\": separe::locale(title, $lang), color },\n  \"categories\": categories[]->{ _id, \"title\": separe::locale(title, $lang), color },\n  \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n  \"related\": *[_type == \"post\" && $site in _sites && _lang == ^._lang && _id != ^._id && count(categories[@._ref in ^.^.categories[]._ref]) > 0] | order(publishedAt desc)[0...3]{ _id, title, \"href\": separe::url(_id, $lang, $site) }\n}": PostResult
-    "{\n  \"total\": count(*[_type == \"post\" && $site in _sites && !defined(_translationOf)]),\n  \"posts\": (*[_type == \"post\" && $site in _sites && !defined(_translationOf)] | order(publishedAt desc))[$start...$end]{ \"doc\": separe::translation(_id, $lang) }.doc{\n    _id, _lang, title, publishedAt, excerpt, \"href\": separe::url(_id, $lang, $site),\n    \"mainImage\": mainImage{..., \"alt\": separe::imageAlt(@, ^._lang), \"lqip\": asset->metadata.lqip},\n    \"authors\": author[role == \"author\"].person->name, \"category\": primaryCategory->{ _id, \"title\": separe::locale(title, $lang), color }, \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n    // Media tags on the cards: an audio version, a video or a gallery in the body.\n    \"listen\": defined(audio), \"video\": count(body[_type == \"video\"]) > 0, \"photos\": count(body[_type == \"gallery\"]) > 0\n  }\n}": PostsResult
+    "*[_id == $id && _type == \"post\"][0]{\n  _id, _lang, title, excerpt, publishedAt, updatedAt, tags,\n  // AI provenance (an AI agent wrote or changed the post): separe/ai-disclosure turns it into the line under the post.\n  _ai,\n  \"mainImage\": mainImage{..., \"alt\": separe::imageAlt(@, $contentLang), \"lqip\": asset->metadata.lqip},\n  \"body\": body[]{...,\n    _type == \"block\" => { markDefs[]{..., _type == \"link\" && kind == \"internal\" => {\n      \"href\": separe::url(reference._ref, $lang, $site), \"guideSlug\": select(reference->_type == \"guide\" => reference->slug.current) }},\n    children[]{..., _type == \"mention\" => {\n      \"title\": coalesce(separe::locale(@->title, $lang), @->name), \"href\": separe::url(_ref, $lang, $site), \"guideSlug\": select(@->_type == \"guide\" => @->slug.current) }} },\n    _type == \"inlineImage\" => { \"alt\": separe::imageAlt(@, $contentLang), \"dimensions\": asset->metadata.dimensions },\n    _type == \"gallery\" => { \"images\": images[]{..., \"alt\": separe::imageAlt(@, $contentLang)} },\n    // An attachment: the file's URL, name, kind and size for its download link.\n    _type == \"file\" => { \"asset\": asset->{ _id, url, originalFilename, mimeType, size } }\n  },\n  // The audio field (a post read aloud): resolveAudio() builds the file's URL from the asset reference.\n  audio,\n  // A members-only story (false: the post wraps its paywalled part in .paywall) and a live blog's updates, newest first.\n  isAccessibleForFree,\n  \"liveUpdates\": liveUpdates[]{ _key, time, headline, text } | order(time desc),\n  // The corrections and updates log (options.corrections), newest first: listed under the article.\n  \"corrections\": corrections[]{ _key, date, kind, text } | order(date desc),\n  // The byline: authors first (the first is the lead author), then photos and editing credits, each with a role.\n  \"byline\": author[]{ role, \"person\": person->{ _id, name, role, avatar, \"bio\": separe::locale(bio, $lang), \"country\": country->{ \"title\": separe::locale(title, $lang), flag }, \"href\": separe::url(_id, $lang, $site) } },\n  \"category\": primaryCategory->{ _id, \"title\": separe::locale(title, $lang), color, \"href\": separe::url(_id, $lang, $site) },\n  \"categories\": categories[]->{ _id, \"title\": separe::locale(title, $lang), color, \"href\": separe::url(_id, $lang, $site) },\n  \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n  \"related\": *[_type == \"post\" && $site in _sites && _lang == ^._lang && _id != ^._id && count(categories[@._ref in ^.^.categories[]._ref]) > 0] | order(publishedAt desc)[0...3]{ _id, title, \"href\": separe::url(_id, $lang, $site) }\n}": PostResult
+    "{\n  \"total\": count(*[_type == \"post\" && $site in _sites && !defined(_translationOf)]),\n  \"posts\": (*[_type == \"post\" && $site in _sites && !defined(_translationOf)] | order(publishedAt desc))[$start...$end]{ \"doc\": separe::translation(_id, $lang) }.doc{\n    _id, _lang, title, publishedAt, excerpt, \"href\": separe::url(_id, $lang, $site),\n    \"mainImage\": mainImage{..., \"alt\": separe::imageAlt(@, ^._lang), \"lqip\": asset->metadata.lqip},\n    \"authors\": author[role == \"author\"].person->name, \"category\": primaryCategory->{ _id, \"title\": separe::locale(title, $lang), color, \"href\": separe::url(_id, $lang, $site) }, \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n    // Media tags on the cards: an audio version, a video or a gallery in the body.\n    \"listen\": defined(audio), \"video\": count(body[_type == \"video\"]) > 0, \"photos\": count(body[_type == \"gallery\"]) > 0\n  }\n}": PostsResult
+    "*[_id == $id && _type == \"category\"][0]{\n  _id, \"title\": separe::locale(title, $lang), \"description\": separe::locale(description, $lang), color,\n  \"posts\": (*[_type == \"post\" && $site in _sites && !defined(_translationOf) && references(^._id) && ^._id in categories[]._ref] | order(publishedAt desc)){ \"doc\": separe::translation(_id, $lang) }.doc{\n    _id, _lang, title, publishedAt, excerpt, \"href\": separe::url(_id, $lang, $site),\n    \"mainImage\": mainImage{..., \"alt\": separe::imageAlt(@, ^._lang), \"lqip\": asset->metadata.lqip},\n    \"authors\": author[role == \"author\"].person->name, \"category\": primaryCategory->{ _id, \"title\": separe::locale(title, $lang), color, \"href\": separe::url(_id, $lang, $site) }, \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n    // Media tags on the cards: an audio version, a video or a gallery in the body.\n    \"listen\": defined(audio), \"video\": count(body[_type == \"video\"]) > 0, \"photos\": count(body[_type == \"gallery\"]) > 0\n  }\n}": CategoryPageResult
     "*[_id == $id && _type == \"topic\"][0]{\n  _id, \"title\": separe::locale(title, $lang), \"description\": separe::locale(description, $lang), color,\n  \"breadcrumbs\": separe::ancestors(_id){ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site) },\n  \"children\": (*[_type == \"topic\" && parent._ref == ^._id && !defined(mergedInto)] | order(order asc)){\n    _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"count\": count(*[_type == \"post\" && $site in _sites && !defined(_translationOf) && count(topics[@._ref in separe::descendants(^.^._id)]) > 0])\n  },\n  \"posts\": (*[_type == \"post\" && $site in _sites && !defined(_translationOf) && count(topics[@._ref in separe::descendants(^.^._id)]) > 0] | order(publishedAt desc)){ \"doc\": separe::translation(_id, $lang) }.doc{\n    _id, _lang, title, publishedAt, excerpt, \"href\": separe::url(_id, $lang, $site), \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) }\n  }\n}": TopicResult
     "*[_type == \"topic\" && !defined(mergedInto)] | order(order asc){\n  _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"parent\": parent._ref, color,\n  \"count\": count(*[_type == \"post\" && $site in _sites && !defined(_translationOf) && count(topics[@._ref in separe::descendants(^.^._id)]) > 0])\n}": TopicsResult
     "*[_id == $id && _type == \"author\"][0]{\n  _id, name, role, avatar, \"bio\": separe::locale(bio, $lang),\n  \"country\": country->{ \"title\": separe::locale(title, $lang), flag },\n  \"profile\": profile->{ name, title, bio, pronouns, avatar, links, \"tagline\": separe::locale(fields.tagline, $lang), \"expertise\": fields.expertise },\n  \"posts\": (*[_type == \"post\" && $site in _sites && !defined(_translationOf) && references(^._id) && ^._id in author[role == \"author\"].person._ref] | order(publishedAt desc)){ \"doc\": separe::translation(_id, $lang) }.doc{\n    _id, _lang, title, publishedAt, excerpt, \"href\": separe::url(_id, $lang, $site), \"topics\": topics[]->{ _id, \"title\": separe::locale(title, $lang), \"href\": separe::url(_id, $lang, $site), \"color\": coalesce(color, parent->color, parent->parent->color) },\n    // The other authors of a co-authored post (\"with Lena Brandt\").\n    \"authors\": author[role == \"author\"].person->{ _id, name }\n  }\n}": AuthorResult
