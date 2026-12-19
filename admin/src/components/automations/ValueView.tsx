@@ -8,6 +8,7 @@ import { Link } from 'react-router'
 import { ChevronRight, ExternalLink, FileText, KeyRound, Lock } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useStoredState } from '@/lib/hooks'
+import { useProjectMembers } from '@/lib/queries'
 import { fullDate } from '@/lib/time'
 import { typeLabel } from '@/lib/schema'
 import { titleSelectExpr } from '@/lib/preview'
@@ -73,6 +74,19 @@ function Rows({ rows, label, nested }: { rows: Row[]; label?: string; nested?: b
   )
 }
 
+/** A person by name (the project's members), with the agent that acted for them; the id as its tooltip. */
+function PersonValue({ s }: { s: Extract<Shown, { kind: 'person' }> }) {
+  const p = useProject()
+  const members = useProjectMembers(p.pid, !s.label)
+  const name = s.label ?? members.data?.find((m) => m.id === s.id)?.name ?? null
+  return (
+    <span title={s.id}>
+      {name ?? <span className="font-mono text-xs [overflow-wrap:anywhere]">{s.id}</span>}
+      {s.agent && <span className="text-muted-foreground"> through {s.agent}</span>}
+    </span>
+  )
+}
+
 /** One value in words, without a label (a value-rows `Shown`). */
 export function ShownValue({ s }: { s: Shown }): ReactNode {
   switch (s.kind) {
@@ -84,6 +98,7 @@ export function ShownValue({ s }: { s: Shown }): ReactNode {
     case 'secret': return <Badge variant="outline" className="gap-1 font-normal" title="A stored secret; its value is never shown"><KeyRound className="size-3" aria-hidden />Secret <span className="font-mono">{s.name}</span></Badge>
     case 'text': return s.long ? <LongText text={s.value} /> : <span className="whitespace-pre-wrap" title={s.raw}>{s.value}</span>
     case 'document': return <DocumentValue s={s} />
+    case 'person': return <PersonValue s={s} />
     case 'list': return (
       <span className="flex flex-wrap items-center gap-1">
         {s.items.map((x, i) => x.kind === 'document' ? <DocumentValue key={i} s={x} /> : <Badge key={i} variant="secondary" className="max-w-full font-normal [overflow-wrap:anywhere] whitespace-normal"><ShownValue s={x} /></Badge>)}
