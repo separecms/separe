@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-19
 ---
 
 # Dashboards
@@ -47,21 +47,28 @@ A desktop has a grid of 12 columns, and each widget takes its width. A tablet sh
 
 A project admin chooses **Edit dashboard** in the dashboard's header. Other members see no edit control. Everyone in the project sees the result, each with the widgets their role allows. There are no personal layouts.
 
-In edit mode, each widget is a tile. You can:
+In edit mode the dashboard looks as it will after you save: every widget draws live, with a slim edit bar in its title row. A bar at the top stays in view while you scroll: it says when there are unsaved changes and holds **Undo**, **Redo**, **Add widget**, **Templates**, **Cancel** and **Save**. Every control has a tooltip that says what it does.
 
-- **Add a widget**: **Add widget** under a section opens the catalogue. It lists the widgets you could place, grouped into Content, Marketing and Technical, plugin widgets included. A widget that needs settings, such as a saved view or a text, opens them at once.
-A tile is its drag handle, its heading, its width and one **⋯** menu.
+You can:
 
+- **Add a widget**: **Add widget** in the top bar, or the empty **Add widget** tile at the end of a section. The catalogue opens:
+  - search it by name, or filter it by Content, Marketing, Technical or the widgets of plugins;
+  - each widget says what it shows and who sees it, such as "Seen by owners and admins";
+  - a widget that can be placed only once is marked **On the dashboard**;
+  - from the top bar, **Add to** picks the section.
+
+  A widget that needs settings, such as a saved view or a text, opens them at once.
 - **Move a widget**:
-  - drag its handle;
+  - drag its handle (the dotted grip left of the title), within a section or into another one; while you drag, every widget shrinks to its title and a dashed outline shows where it lands;
   - focus the handle, press Space, use the arrow keys, and press Space again;
-  - or choose **Move up** and **Move down** in the tile's menu. Past the first or last widget of a section, a widget moves into the section before or after.
-- **Set its width** in the tile's menu: a quarter, a third, half, two thirds, three quarters or the full row. A Saved view widget of a board, calendar or timeline takes at least two thirds.
-- **Change its heading and settings**: **Heading and settings** in the tile's menu opens a form made from the settings the widget takes. A heading left empty shows the widget's own title.
-- **Remove it**: in the tile's menu.
-- **Add, title, move and remove sections**: **Add section** at the bottom; the section's menu moves or removes it.
+  - or use the widget's **⋯** menu: **Move up**, **Move down** and **Move to section**. Past the first or last widget of a section, a widget moves into the section before or after.
+- **Set its width** with the width control in its title row (a small bar and a fraction, such as ½): a quarter, a third, half, two thirds, three quarters or the full row. A Saved view widget of a board, calendar or timeline takes at least two thirds.
+- **Change its title and settings**: the settings button next to the width opens a form made from the settings the widget takes. A title left empty shows the widget's own title.
+- **Remove it**: in its **⋯** menu. A message confirms it with **Undo**.
+- **Name a section**: the **Section title** field above each group of widgets is its heading on the dashboard, such as "Today". Leave it empty for a group without a heading.
+- **Add, move and remove sections**: **Add section** at the bottom; the section's **⋯** menu moves or removes it.
 
-**Save** stores the dashboard. **Cancel** asks before it drops your changes. **Reset to default** in the toolbar's menu brings back the built-in dashboard for everyone.
+**Undo** and **Redo** (⌘Z and ⇧⌘Z, Ctrl on Windows and Linux) step through every change since you started editing. **Save** (⌘S) stores the dashboard for everyone. **Cancel** asks before it drops your changes, and so does leaving the page. **Reset to default** in the top bar's **⋯** menu brings back the built-in dashboard for everyone.
 
 The server checks every save:
 
@@ -88,7 +95,7 @@ To add one, choose **Edit dashboard**, then **Add tab**. A dialog asks for its n
 
 Owners and admins see every tab. Others see the tabs for everyone and the tabs of their role, each with the widgets their role allows. A member with no tab of their own sees the dashboard nobody arranged.
 
-The tab's **⋯** menu renames it, changes who sees it, moves it and removes it. **Shown to** at the right of the tabs names the roles of the open tab. With several tabs every tab needs a name.
+The tab's **⋯** menu renames it, changes who sees it, moves it and removes it. **Shown to** at the right of the tabs names the roles of the open tab; choose it to change them. With several tabs every tab needs a name.
 
 The open tab is part of the address (`?tab=site-health`), so a link opens it. A dashboard with one tab for everyone shows no tab bar and is stored as plain sections, as before tabs existed. There are still no personal layouts.
 

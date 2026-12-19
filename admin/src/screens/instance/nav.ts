@@ -83,7 +83,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   ] },
   { id: 'monitoring', label: 'Monitoring', items: [
     { id: 'activity', label: 'Activity', icon: History, hint: 'Everything that happened on this server', keywords: 'audit log events', wide: true }, // 0.34 (TES-365)
-    { id: 'health', label: 'Health', icon: HeartPulse, hint: 'Configuration, storage, email, disk and backup checks', keywords: 'status diagnostics doctor' },
+    { id: 'health', label: 'Health', icon: HeartPulse, hint: 'Configuration, storage, email, disk and backup checks', keywords: 'status diagnostics doctor', wide: true }, // the instance dashboard: the screen's width
     // 2026-11-16: database statistics. TES-460: maintenance. TES-642: sizes by table on the overview, no table browser.
     // TES-825: the stored files (TES-587, Storage before) are its third page.
     { id: 'database', label: 'Database & storage', icon: Database, hint: 'Engine, files, sizes by area and by table, maintenance, and the stored files of every project', keywords: 'sqlite postgres tables size storage rows indexes vacuum optimize files disk s3 bucket quota usage attachments uploads orphans', subs: [
