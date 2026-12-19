@@ -47,7 +47,7 @@ test('release notes: docs/releases/README.md is in the index, the per-version pa
   assert.ok(notes.some((p) => p.path === 'releases/0.54.0.md' && p.title === 'Separe 0.54.0'))
   assert.ok(searchDocs('get_instance_database', 50).some((r) => r.path === 'releases/0.54.0.md'), 'search finds the detailed notes')
   assert.equal(isReleaseNotes('releases/README.md'), false)
-  assert.match(instanceLlmsTxt('http://cms.test'), /separe:\/\/docs\/releases\/README\.md/)
+  assert.match(instanceLlmsTxt('http://cms.test'), /http:\/\/cms\.test\/llms\/releases\/README\.md/)
 })
 
 test('front matter: the updated date is split off the page; withDocUpdated sets or replaces it', () => {
