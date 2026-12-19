@@ -2,7 +2,7 @@
 // options.primary. "Add" opens the picker as a pending row (cancelling removes it, nothing is stored and nothing fails
 // validation), documents already in the list are shown as added and cannot be picked twice, the star moves the
 // primary category, and removing the primary row moves it to the first remaining one. Desktop and 375 px.
-import { test, expect, uid, groq, createDoc, openDoc } from '../support/fixtures.ts'
+import { test, expect, uid, groq, createDoc, openDoc, allFields } from '../support/fixtures.ts'
 import type { Locator, Page } from '@playwright/test'
 
 const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
@@ -14,6 +14,7 @@ test('reference arrays: pick, no duplicate offered, cancel the new row, mark pri
   const id = await createDoc(api, 'post', { title, slug: { current: title.toLowerCase().replace(/\s+/g, '-') }, author: { _type: 'reference', _ref: 'ada-lovelace' },
     categories: [{ _type: 'reference', _ref: 'news', _key: 'n1' }], _sites: ['main'] })
   await openDoc(page, 'post', id)
+  await allFields(page) // the plain form (the post is an article: its other fields are in a sidebar)
   const field = page.locator('[data-path="categories"]').first()
   await field.scrollIntoViewIfNeeded()
   await expect(row(field, 0)).toContainText('News')

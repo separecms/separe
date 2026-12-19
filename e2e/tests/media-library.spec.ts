@@ -3,7 +3,7 @@
 // the preview (paused under reduced motion), the Details line, the edit refusal and the URLs note, also at 375 px.
 import type { APIRequestContext, Page } from '@playwright/test'
 import sharp from 'sharp'
-import { test, expect, uid, groq, studio, createDoc, openDoc, PID } from '../support/fixtures.ts'
+import { test, expect, uid, groq, studio, createDoc, openDoc, PID, allFields } from '../support/fixtures.ts'
 
 const svg = (tag: string, color = '#6366f1') =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" width="120" height="80" onload="alert(1)"><script>alert(2)</script><rect id="r-${tag}" width="120" height="80" rx="12" fill="${color}"/></svg>`
@@ -106,6 +106,7 @@ test('media: the quick look of an image field saves its details and opens the fu
   const asset = await uploadSvg(api, name)
   const id = await createDoc(api, 'post', { title: uid('Quick look '), _lang: 'en', mainImage: { _type: 'image', asset: { _type: 'reference', _ref: asset._id } } })
   await openDoc(page, 'post', id)
+  await allFields(page) // the plain form (the post is an article: its other fields are in a sidebar)
   await page.getByTestId('image-details').click()
   const dialog = page.getByRole('dialog', { name: 'File details' })
   await expect(dialog.getByTestId('asset-detail-title')).toHaveText(name)

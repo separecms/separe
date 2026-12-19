@@ -6,26 +6,24 @@
 // (the built-in note type only), "+ Add property" (an empty property of the type) and "+ New property" (a field for
 // every page, with schema:write; TES-650), then the body: the writing-mode Portable Text editor (slash menu,
 // selection toolbar) with its outline, word count, Paste Markdown (TES-724) and a button into writing mode.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, ListTree, Maximize2, Plus } from 'lucide-react'
-import { fieldTitle, kindOf, localeMap } from '@/lib/schema'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronRight, Plus } from 'lucide-react'
+import { fieldTitle, kindOf } from '@/lib/schema'
 import { newKey } from '@/lib/pt'
 import type { ExtraProperty, ExtraPropertyKind, FieldDef, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Command, CommandGroup, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { modKey } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { useProject } from '@/lib/project'
 import { useForm, issuesUnder } from '@/fields/context'
 import { FieldGrid, IssueList, Reveal } from '@/fields/Field'
-import { PasteMarkdownButton, PortableTextInput } from '@/fields/PortableTextInput'
-import { Outline, type Heading } from '@/fields/pt/WritingMode'
-import { useWritingMode, setAtPath } from '@/fields/pt/WritingModeContext'
-import { blockText, textStats } from '@/fields/pt/format'
+import { PortableTextInput } from '@/fields/PortableTextInput'
+import { Outline } from '@/fields/pt/WritingMode'
 import { EXTRA_ICON, EXTRA_KINDS, EXTRA_MAX, ExtraProperties, Picker, isEmptyValue, nextExtraName, pageLayout, propertyIcon, propertyKind } from '@/fields/properties'
 import { AddCoverButton, AddIconButton, HOVER_REVEAL, PageCover, PageIcon, type CoverValue } from './PageHeader'
 import { NewPropertyDialog } from './NewPropertyDialog'
+import { BodyBar, PageTitle, useBodyText, useTextField, useWidth } from './PageText'
 import { FieldPresence } from '@/components/realtime/Presence' // TES-434: who is in the title and the body
 
 /** The built-in fields when the schema carries them (the server adds them); the contract's shapes otherwise. */
@@ -49,18 +47,10 @@ export function DocumentPage({ typeDef, doc, onField, canWrite, noNewProperties 
   const coverField = typeDef.fields.find((x) => x.name === 'cover' && x.type === 'image') ?? COVER_FIELD
   const extraField = typeDef.fields.find((x) => x.name === 'extraProperties')
   const extraType = extraField?.of?.[0]?.name // the array member's name, when the schema names it
-  const sync = (name: string) => !!f.sync?.fields.includes(name) && !f.sync.unlinked.includes(name)
 
   // ---------------------------------------------------------------- title
   const titleField = layout.title
-  const titleLocalized = !!titleField?.localized && !f.oneLanguage
-  const titleValue = titleField ? String((titleLocalized ? localeMap(doc[titleField.name], f.defaultLocale)[f.locale] : doc[titleField.name]) ?? '') : ''
-  const setTitle = (v: string) => {
-    if (!titleField) return
-    if (!titleLocalized) return onField(titleField.name, v || undefined)
-    const r = setAtPath(doc, `${titleField.name}.${f.locale}`, v || undefined, f.defaultLocale)
-    onField(r.name, r.value)
-  }
+  const titleText = useTextField(titleField, doc, onField)
   const titleIssues = titleField ? issuesUnder(f.issueMap, titleField.name) : []
 
   // ---------------------------------------------------------------- properties: hidden while empty
@@ -98,19 +88,8 @@ export function DocumentPage({ typeDef, doc, onField, canWrite, noNewProperties 
 
   // ---------------------------------------------------------------- body
   const body = layout.body
-  const bodyLocalized = !!body?.localized && !f.oneLanguage
-  const bodyPath = body ? (bodyLocalized ? `${body.name}.${f.locale}` : body.name) : ''
-  const bodyValue = body ? (bodyLocalized ? localeMap(doc[body.name], f.defaultLocale)[f.locale] : doc[body.name]) : undefined
-  const setBody = (v: unknown) => {
-    if (!body) return
-    if (!bodyLocalized) return onField(body.name, v)
-    const r = setAtPath(doc, bodyPath, v, f.defaultLocale)
-    onField(r.name, r.value)
-  }
-  const bodyReadOnly = readOnly || !!body?.readOnly || (!!body && sync(body.name))
-  const wm = useWritingMode()
-  const headings = useMemo<Heading[]>(() => (Array.isArray(bodyValue) ? bodyValue : []).flatMap((b: any) => (b?._type === 'block' && /^h[1-6]$/.test(b.style ?? '') ? [{ key: String(b._key), level: Number(b.style.slice(1)), text: blockText(b) }] : [])), [bodyValue])
-  const stats = useMemo(() => textStats(bodyValue), [bodyValue])
+  const text = useBodyText(body, doc, onField)
+  const { headings } = text
   const rootRef = useRef<HTMLDivElement>(null)
   const wide = useWidth(rootRef) >= 1100
   const [outlineOpen, setOutlineOpen] = useState(false)
@@ -143,7 +122,7 @@ export function DocumentPage({ typeDef, doc, onField, canWrite, noNewProperties 
             {titleField && (
               <div data-path={titleField.name} className="scroll-mt-24 pt-1">
                 <div className="flex items-start gap-2">
-                  <PageTitle value={titleValue} onChange={setTitle} readOnly={readOnly || !!titleField.readOnly || sync(titleField.name)} label={fieldTitle(titleField)} onEnter={focusBody} invalid={titleIssues.some((i) => i.level === 'error')} />
+                  <PageTitle value={titleText.value} onChange={titleText.set} readOnly={titleText.readOnly} label={fieldTitle(titleField)} onEnter={focusBody} invalid={titleIssues.some((i) => i.level === 'error')} />
                   <span className="mt-2 flex min-h-6 max-w-[45%] shrink-0 items-center empty:hidden sm:mt-3" data-testid="page-title-presence"><FieldPresence field={titleField.name} /></span>
                 </div>
                 <IssueList issues={titleIssues} className="pb-2" />
@@ -181,14 +160,8 @@ export function DocumentPage({ typeDef, doc, onField, canWrite, noNewProperties 
           {/* body */}
           {body && (
             <section aria-label={fieldTitle(body)} className="mt-4 border-t pt-2" data-path={body.name}>
-              <div className="@container/pagebar flex h-8 items-center gap-1 text-xs text-muted-foreground" data-testid="page-body-bar">
-                <Button type="button" variant="ghost" size="xs" className={cn('text-muted-foreground', outlineOpen && 'bg-accent text-foreground')} aria-pressed={outlineOpen} onClick={() => setOutlineOpen(!outlineOpen)} data-testid="page-outline-toggle"><ListTree />Outline</Button>
-                <span className="flex min-w-0 items-center empty:hidden" data-testid="page-body-presence"><FieldPresence field={body.name} /></span>
-                <span className="ml-auto min-w-0 truncate tabular-nums" data-testid="page-words">{stats.words.toLocaleString()} {stats.words === 1 ? 'word' : 'words'}{stats.minutes ? ` · ${stats.minutes} min read` : ''}</span>
-                {!bodyReadOnly && <PasteMarkdownButton field={body} value={bodyValue} onChange={setBody} />}{/* TES-724 */}
-                {wm?.canOpen(bodyPath) && <Button type="button" variant="ghost" size="xs" className="text-muted-foreground" onClick={() => wm.open(bodyPath)} title={`Writing mode (${modKey}↵)`} data-testid="page-writing-mode"><Maximize2 /><span className="@max-[34rem]/pagebar:sr-only">Writing mode</span></Button>}
-              </div>
-              <PortableTextInput field={body} value={bodyValue} onChange={setBody} path={bodyPath} id={'page-' + bodyPath} readOnly={bodyReadOnly} variant="page" />
+              <BodyBar body={body} text={text} outlineOpen={outlineOpen} onOutline={() => setOutlineOpen(!outlineOpen)} />
+              <PortableTextInput field={body} value={text.value} onChange={text.set} path={text.path} id={'page-' + text.path} readOnly={text.readOnly} variant="page" />
             </section>
           )}
         </div>
@@ -209,33 +182,6 @@ export function DocumentPage({ typeDef, doc, onField, canWrite, noNewProperties 
       )}
       {canNew && <NewPropertyDialog open={newOpen} onOpenChange={setNewOpen} typeDef={typeDef} onCreated={(name) => setPendingNew(name)} />}
     </div>
-  )
-}
-
-/** The element's width, kept up to date (the page lays out the outline beside the text when there is room). */
-function useWidth(ref: React.RefObject<HTMLElement | null>) {
-  const [w, setW] = useState(0)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    setW(el.clientWidth)
-    const ro = new ResizeObserver(() => setW(el.clientWidth))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [ref])
-  return w
-}
-
-function PageTitle({ value, onChange, readOnly, label, onEnter, invalid }: { value: string; onChange: (v: string) => void; readOnly: boolean; label: string; onEnter: () => void; invalid: boolean }) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const fit = () => { const el = ref.current; if (el) { el.style.height = '0px'; el.style.height = `${el.scrollHeight}px` } }
-  useLayoutEffect(fit, [value])
-  useEffect(() => { window.addEventListener('resize', fit); return () => window.removeEventListener('resize', fit) }, [])
-  return (
-    <textarea ref={ref} rows={1} value={value} readOnly={readOnly} aria-label={label} placeholder="Untitled" spellCheck data-testid="page-title" aria-invalid={invalid || undefined}
-      onChange={(e) => onChange(e.target.value.replace(/[\r\n]+/g, ' '))}
-      onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter() } }}
-      className="pt-title block w-full min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-1 outline-none placeholder:text-muted-foreground/40" />
   )
 }
 

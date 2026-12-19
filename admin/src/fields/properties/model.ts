@@ -5,7 +5,8 @@
 
 /** 0.54 (TES-443): the `editor` type option (plan 0.54 § 1). */
 export interface EditorOption {
-  mode?: 'form' | 'document'
+  /** 'article': a writing canvas (title, lead, body) with panels in a sidebar or below (src/editor/layout.ts). */
+  mode?: 'form' | 'document' | 'article'
   /** A string field; default: the field named title. */
   title?: string | null
   /** A Portable Text field; default: the first one. */
@@ -19,6 +20,12 @@ export interface EditorOption {
   noteProperties?: boolean
   /** TES-482: mentions and internal links in the body (the resolved schema carries them on the body's block member). */
   mentions?: boolean | { to?: { type: string }[] }
+  /** Article mode: the standfirst under the title (a string or text field). */
+  lead?: string | null
+  /** Article mode: the image at the top of the sidebar's summary. */
+  image?: string | null
+  /** Titled groups of fields in the sidebar or below the article or the form. */
+  panels?: { name: string; title?: string; position?: 'sidebar' | 'below'; group?: string | string[]; fields: string[]; collapsed?: boolean; description?: string }[]
 }
 /** 0.54 (TES-449): a note's own property (`extraProperties[]`). */
 /** TES-482: `relation` holds weak references ([{ _key, _type: "reference", _ref, _weak: true }]); `to` lists the allowed types (empty: any). */

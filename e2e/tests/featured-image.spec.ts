@@ -68,16 +68,19 @@ test('featured image: set it at the top of the editor, see it in the palette and
   await expect.poll(() => groq(api, `*[_id == "drafts.${id}"][0].featuredImage.asset`, 'raw')).toBeNull()
 })
 
-test('featured image: a post\'s mainImage is its featured image, shown above the fields of its own tab', async ({ page }) => {
+test('featured image: a post\'s mainImage is its featured image; the article layout keeps it in the sidebar on every tab', async ({ page }) => {
   await openDoc(page, 'post', 'hello-world')
-  const section = page.getByTestId('featured-image-section')
-  await expect(section.getByTestId('featured-image')).toBeVisible()
-  await expect(section).toContainText('Main image')
-  // Not repeated among the fields; it belongs to the Content tab (0.44, TES-422), not to SEO.
+  // The post is an article (editor.mode "article"): the image sits in the sidebar's summary, once, on every tab.
+  await page.getByTestId('editor-sidebar-toggle').click() // next to the list the sidebar waits as a rail: Show
+  const summary = page.getByTestId('editor-summary-image')
+  await expect(summary.locator('[data-path="mainImage"]')).toBeVisible()
   await expect(page.locator('[data-path="mainImage"]')).toHaveCount(1)
   await page.getByRole('tab', { name: 'SEO', exact: true }).first().click()
-  await expect(section).toHaveCount(0)
-  await page.getByRole('tab', { name: 'Content', exact: true }).click()
-  await expect(section.getByTestId('featured-image')).toBeVisible()
+  await expect(summary.locator('[data-path="mainImage"]')).toBeVisible()
+  await expect(page.locator('[data-path="mainImage"]')).toHaveCount(1)
+  // All fields is the plain form: the featured image at the top, not repeated in the sidebar.
+  await page.getByRole('tab', { name: 'All fields', exact: true }).click()
+  await expect(page.getByTestId('featured-image-section')).toContainText('Main image')
+  await expect(page.locator('[data-path="mainImage"]')).toHaveCount(1)
   await noOverflow(page)
 })

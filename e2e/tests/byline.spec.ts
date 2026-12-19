@@ -2,7 +2,7 @@
 // reorder with the keyboard, make both authors; the draft stores the credits in order, and the posts list shows the
 // lead author "and 1 other". Desktop and the 375 px mobile project, without horizontal scroll.
 import type { Page } from '@playwright/test'
-import { test, expect, uid, groq, createDoc, openDoc, studio, keyboardReorder } from '../support/fixtures.ts'
+import { test, expect, uid, groq, createDoc, openDoc, studio, keyboardReorder, allFields } from '../support/fixtures.ts'
 
 async function noHorizontalScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
@@ -18,6 +18,7 @@ test('byline: add two people with roles, reorder with the keyboard, the list sho
   const credits = () => groq(api, `*[_id == "drafts.${id}"][0].author[]{ role, "id": person._ref }`, 'raw')
 
   await openDoc(page, 'post', id)
+  await allFields(page) // the plain form (the post is an article: its other fields are in a sidebar)
   const field = page.locator('[data-path="author"]')
   await expect(field.getByTestId('byline-input')).toContainText('No one is credited yet')
 

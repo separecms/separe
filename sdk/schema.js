@@ -75,7 +75,8 @@ export function defineType(type) {
   if (fi !== undefined && fi !== false && type.type !== 'document') fail(`defineType(${type.name}): "featuredImage" needs a document type`)
   // 0.54 (TES-443): Notion-style pages (the server checks the field names and the rest).
   if (type.editor !== undefined && (type.type !== 'document' || !isObj(type.editor))) fail(`defineType(${type.name}): "editor" needs a document type and an object, e.g. editor: { mode: 'document', icon: true, cover: true }`)
-  if (isObj(type.editor) && type.editor.mode !== undefined && type.editor.mode !== 'document' && type.editor.mode !== 'form') fail(`defineType(${type.name}): editor.mode must be 'document' or 'form'`)
+  if (isObj(type.editor) && type.editor.mode !== undefined && !['form', 'article', 'document'].includes(type.editor.mode)) fail(`defineType(${type.name}): editor.mode must be 'form', 'article' or 'document'`)
+  if (isObj(type.editor) && type.editor.panels !== undefined && !Array.isArray(type.editor.panels)) fail(`defineType(${type.name}): editor.panels must be a list of panels, e.g. [{ name: 'organize', fields: ['tags'] }]`)
   return { ...type, fields: type.fields ?? [] }
 }
 

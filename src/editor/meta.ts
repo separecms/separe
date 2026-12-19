@@ -3,26 +3,27 @@ import type { FieldDef, TypeDef } from '../schema/types.ts'
 import type { MetaIssue } from '../schema/fields/index.ts'
 import { isObj } from '../lib/json.ts'
 import { EDITOR_FIELD_NAMES, EDITOR_KEYS, EDITOR_MODES, editorOptions, isPortableText } from './expand.ts'
+import { checkLayout } from './meta-layout.ts'
 
-const SHAPE = 'editor must be an object: { "mode": "document", "title"?: "<string field>", "body"?: "<Portable Text field>", "properties"?: ["<field>", …], "icon"?: true, "cover"?: true, "mentions"?: true | false | { "to"?: [{ "type": "<document type>" }], "people"?: false } }'
+const SHAPE = 'editor must be an object: { "mode": "form" | "article" | "document", "title"?: "<string field>", "body"?: "<Portable Text field>", "lead"?: "<string or text field>", "image"?: "<image field>", "panels"?: [{ "name", "title"?, "position"?: "sidebar" | "below", "group"?, "fields": ["<field>", …], "collapsed"? }], "properties"?: ["<field>", …], "icon"?: true, "cover"?: true, "mentions"?: true | false | { "to"?: [{ "type": "<document type>" }], "people"?: false } }'
 
 /**
  * Checks the `editor` option and that the type's own fields do not reuse the built-in names it adds. `inverse`: the
  * computed relations other types show on this one (TES-482; properties may list them), `documentTypes` the schema's.
  */
-export function checkEditorType(t: TypeDef, path: string, inverse: ReadonlySet<string> = new Set(), documentTypes?: Set<string>): MetaIssue[] {
+export function checkEditorType(t: TypeDef, path: string, inverse: ReadonlySet<string> = new Set(), documentTypes?: Set<string>, extra: ReadonlySet<string> = new Set()): MetaIssue[] {
   const o = t.editor as unknown
   const p = `${path}.editor`
   if (!isObj(o)) return [{ path: p, message: SHAPE }]
   const issues: MetaIssue[] = []
   if (t.type !== 'document') return [{ path: p, message: 'Only document types can use the editor option' }]
   if (t.taxonomy !== undefined) issues.push({ path: p, message: 'A taxonomy has its own term editor; remove the editor option' })
-  if (t.singleton) issues.push({ path: p, message: 'A Notion-style type holds many pages and cannot be a singleton; remove singleton or the editor option' })
+  if (t.singleton) issues.push({ path: p, message: isObj(o) && o.mode === 'document' ? 'A Notion-style type holds many pages and cannot be a singleton; remove singleton or the editor option' : 'A singleton keeps the standard form; remove singleton or the editor option' })
   if (isObj(t.form) && (t.form as { enabled?: unknown }).enabled !== false) issues.push({ path: p, message: 'Form submission types cannot use the editor option; remove form or the editor option' })
   for (const k of Object.keys(o)) {
-    if (!(EDITOR_KEYS as readonly string[]).includes(k)) issues.push({ path: `${p}.${k}`, message: `Unknown editor option "${k}" (${EDITOR_KEYS.join(', ')})` })
+    if (!(EDITOR_KEYS as readonly string[]).includes(k)) issues.push({ path: `${p}.${k}`, message: `Unknown editor option "${k}" (${EDITOR_KEYS.join(', ')})`, hint: 'docs/reference/schema/types.md#article-layout-and-panels lists the keys of the editor option' })
   }
-  if (o.mode !== undefined && !(EDITOR_MODES as readonly unknown[]).includes(o.mode)) issues.push({ path: `${p}.mode`, message: 'mode must be "document" (Notion-style page) or "form" (the default editor)' })
+  if (o.mode !== undefined && !(EDITOR_MODES as readonly unknown[]).includes(o.mode)) issues.push({ path: `${p}.mode`, message: 'mode must be "form" (the default editor), "article" (a writing canvas with a sidebar) or "document" (Notion-style page)' })
   for (const k of EDITOR_FIELD_NAMES) if (o[k] !== undefined && typeof o[k] !== 'boolean') issues.push({ path: `${p}.${k}`, message: `${k} must be true or false` })
   const fields = (Array.isArray(t.fields) ? t.fields : []).filter((f): f is FieldDef => isObj(f) && typeof f.name === 'string')
   const byName = new Map(fields.map((f) => [f.name, f]))
@@ -34,8 +35,8 @@ export function checkEditorType(t: TypeDef, path: string, inverse: ReadonlySet<s
     if (typeof o.title !== 'string' || !o.title) issues.push({ path: `${p}.title`, message: 'title must name a top-level string field' })
     else if (!f) issues.push({ path: `${p}.title`, message: `title names "${o.title}", which is not a top-level field of this type${strings.length ? `. String fields: ${strings.join(', ')}` : ''}` })
     else if (f.type !== 'string') issues.push({ path: `${p}.title`, message: `title must be a string field; "${o.title}" is a ${f.type} field${strings.length ? `. String fields: ${strings.join(', ')}` : ''}` })
-  } else if (o.mode === 'document' && !(byName.get('title')?.type === 'string')) {
-    issues.push({ path: `${p}.title`, message: `A document-mode type needs a title: add a string field named "title" or name one with editor.title${strings.length ? ` (string fields: ${strings.join(', ')})` : ''}` })
+  } else if ((o.mode === 'document' || o.mode === 'article') && !(byName.get('title')?.type === 'string')) {
+    issues.push({ path: `${p}.title`, message: `A ${o.mode === 'article' ? 'type in article mode' : 'document-mode type'} needs a title: add a string field named "title" or name one with editor.title${strings.length ? ` (string fields: ${strings.join(', ')})` : ''}` })
   }
   if (o.body !== undefined) {
     const f = typeof o.body === 'string' ? byName.get(o.body) : undefined
@@ -44,6 +45,7 @@ export function checkEditorType(t: TypeDef, path: string, inverse: ReadonlySet<s
     else if (!f) issues.push({ path: `${p}.body`, message: `body names "${o.body}", which is not a top-level field of this type${hint}` })
     else if (!isPortableText(f)) issues.push({ path: `${p}.body`, message: `body must be a Portable Text field (an array with a block member); "${o.body}" is a ${f.type} field${hint}` })
   }
+  issues.push(...checkLayout(o, p, t, editorOptions(t), new Set([...extra, ...inverse])))
   if (o.properties !== undefined) {
     if (!Array.isArray(o.properties)) issues.push({ path: `${p}.properties`, message: 'properties must be an array of field names, e.g. ["status", "owner"]' })
     else {
@@ -84,7 +86,7 @@ export function checkEditorType(t: TypeDef, path: string, inverse: ReadonlySet<s
   if (o.mentions !== undefined && o.mentions !== false) {
     const r = editorOptions(t)
     const body = r?.body ? byName.get(r.body) : undefined
-    if (o.mode !== 'document') issues.push({ path: `${p}.mentions`, message: 'mentions needs mode: "document" (in a form-mode type, add { "type": "mention", "to": [...] } to the block member\'s "of" yourself)' })
+    if (o.mode !== 'document' && o.mode !== 'article') issues.push({ path: `${p}.mentions`, message: 'mentions needs mode: "document" or "article" (in a form-mode type, add { "type": "mention", "to": [...] } to the block member\'s "of" yourself)' })
     else if (!body || !isPortableText(body)) issues.push({ path: `${p}.mentions`, message: 'mentions needs a body: a Portable Text field (an array with a block member)' })
     else {
       const block = (body.of ?? []).find((m) => m?.type === 'block')

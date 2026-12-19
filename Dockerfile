@@ -20,7 +20,8 @@ COPY admin/ ./
 # @separecms/type-editor → src/schema/type-editor.ts (TES-480: the type builder's model; it imports builder.ts),
 # @separecms/pt-diff → src/content/pt-diff.ts (TES-482 N4: the history's rich-text diff; no imports),
 # @separecms/automation-diff → src/automations/definition/diff.ts (TES-774: what changed between automation versions; it imports src/lib/json.ts),
-# @separecms/automation-values → src/automations/definition/values.ts (TES-857: placeholders and condition rules of the no-code editor; no imports).
+# @separecms/automation-values → src/automations/definition/values.ts (TES-857: placeholders and condition rules of the no-code editor; no imports),
+# @separecms/editor-layout → src/editor/layout.ts (the article layout and the editor's panels; it imports type-options.ts and groups.ts).
 # Keep this list in sync with those aliases; scripts/check-docker-context.mjs fails CI when it drifts.
 COPY src/i18n /app/src/i18n
 COPY src/schema/fields/shared /app/src/schema/fields/shared
@@ -41,6 +42,10 @@ COPY src/schema/types.ts /app/src/schema/types.ts
 COPY src/forms/types.ts /app/src/forms/types.ts
 COPY src/editor/expand.ts /app/src/editor/expand.ts
 COPY src/schema/type-editor.ts /app/src/schema/type-editor.ts
+# The editor layout (the alias @separecms/editor-layout; the type builder's model imports it and its checks).
+COPY src/schema/type-editor-layout.ts /app/src/schema/type-editor-layout.ts
+COPY src/editor/layout.ts /app/src/editor/layout.ts
+COPY src/editor/meta-layout.ts /app/src/editor/meta-layout.ts
 # TES-858, TES-859: a field's tabs and its privacy (the alias @separecms/groups; type-editor.ts and diff-type.ts import it).
 COPY src/schema/groups.ts /app/src/schema/groups.ts
 # TES-758: the type builder counts its changes with the save review's comparison.

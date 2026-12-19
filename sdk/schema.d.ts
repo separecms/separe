@@ -256,10 +256,42 @@ export type MemberDef = Omit<FieldDef, 'name'> & {
 }
 
 /** 0.54: the `editor` option of a document type (Notion-style pages). */
-export interface EditorOption {
-  mode?: 'form' | 'document'
+/**
+ * A panel of the editor: a titled group of top-level fields that folds, in the sidebar (the default) or below the
+ * article or the form (docs/reference/schema/types.md#article-layout-and-panels).
+ */
+export interface EditorPanel {
+  /** A letter, then letters, digits, `_` or `-`; unique in the type. */
+  name: string
+  /** Default: from the name ("seoAndSharing" → "Seo and sharing"). */
   title?: string
+  /** Default `'sidebar'`. */
+  position?: 'sidebar' | 'below'
+  /** The tabs (groups) it shows on. Default: a sidebar panel on every tab, a panel below on its fields' tabs. */
+  group?: string | string[]
+  /** Top-level fields, in order; a field is in one panel at most. */
+  fields: string[]
+  /** Starts folded. Default false. */
+  collapsed?: boolean
+  description?: string
+}
+
+export interface EditorOption {
+  /**
+   * `'form'` (the default): the fields in a form. `'article'`: a writing canvas (the title as a large heading, the lead
+   * and the body in a reading column) with a sidebar. `'document'`: a Notion-style page.
+   */
+  mode?: 'form' | 'article' | 'document'
+  /** Article and document mode: the title field (a string field). */
+  title?: string
+  /** Article and document mode: the Portable Text field that is the text. */
   body?: string
+  /** Article mode: the standfirst under the title (a string or text field); `null` for none (the default). */
+  lead?: string | null
+  /** Article mode: the image at the top of the sidebar (an image field). Default: the featured image; `null` for none. */
+  image?: string | null
+  /** Article and form mode: panels of fields in the sidebar or below the article or the form. */
+  panels?: EditorPanel[]
   properties?: string[]
   icon?: boolean
   cover?: boolean
@@ -335,6 +367,8 @@ export interface TypeDef {
    * string field (default: the field named `title`), `body` a Portable Text field (default: the first), `properties`
    * the fields shown as properties, in order (default: every other field). `icon` and `cover` add built-in fields: an
    * emoji string and an image with hotspot (docs/guides/notion-style-pages.md). Every property is a field of the type. Not for singletons, taxonomies or form types.
+   * `mode: 'article'` is a writing canvas for long text: `title`, `lead` and `body` in a reading column, the `image` and
+   * the `panels` in a sidebar or below (docs/guides/studio/editor.md#article-layout-and-sidebar).
    */
   editor?: EditorOption
   /**

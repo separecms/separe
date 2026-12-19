@@ -220,6 +220,19 @@ export const post = defineType({
   // The post's featured image: lists and references show it, and the SEO plugin uses it as the share image.
   featuredImage: 'mainImage',
   preview: { select: { title: "separe::locale(title, 'en')", subtitle: 'author', media: 'mainImage' } },
+  // The Studio's article layout: a writing canvas with the other fields in a sidebar and below. Editing only; the
+  // website reads the same fields.
+  editor: {
+    mode: 'article', title: 'title', lead: 'excerpt', body: 'body', image: 'mainImage',
+    panels: [
+      { name: 'post', title: 'Post', fields: ['slug', 'plannedFor', 'updatedAt', 'isAccessibleForFree'] },
+      { name: 'byline', title: 'Byline', fields: ['author'] },
+      { name: 'organize', title: 'Categories and tags', fields: ['categories', 'topics', 'tags'] },
+      { name: 'listen', title: 'Audio and live coverage', position: 'below', fields: ['audio', 'liveUpdates'], collapsed: true },
+      { name: 'readers', title: 'Notes for readers', position: 'below', fields: ['corrections'] },
+      { name: 'seo', title: 'SEO and sharing', position: 'below', group: 'content', fields: ['seo'], collapsed: true },
+    ],
+  },
   orderings: [{ name: 'newest', title: 'Newest', by: [{ field: 'publishedAt', direction: 'desc' }] }],
   options: {
     // A corrections and updates log (the built-in field `corrections`): the post page lists it under the article.

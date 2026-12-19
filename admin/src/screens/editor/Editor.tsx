@@ -59,6 +59,11 @@ import { DataIntegrityPanel, useDocumentIntegrity } from './DataIntegrity' // TE
 import { FeaturedImage } from './FeaturedImage' // 0.43 (TES-413)
 import { useWhatChanged, correctionsFieldOf, correctionsOf } from '@/components/corrections/Corrections' // TES-567
 import { DocumentPage } from './DocumentPage' // 0.54 (TES-443)
+import { ArticleCanvas } from './ArticleCanvas' // the article layout (src/editor/layout.ts)
+import { EditorSidebar } from './EditorSidebar'
+import { FieldPanel } from './FieldPanel'
+import { SummaryPanel } from './SummaryPanel'
+import { WRITE_TAB, layoutTabs } from './layoutTabs'
 import { isDocumentMode } from '@/fields/properties/model'
 import { JSON_VIEW, JsonView } from './JsonView' // 0.44 (TES-420)
 import { ACCESS_VIEW, DocumentAccessView } from '@/components/access/ContentAccessPanel' // TES-484
@@ -204,7 +209,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   }, [typeDef, footerDate])
   // 0.54 (TES-443): a Notion-style type opens on its page (the "all" tab, titled Page); its groups stay tabs.
   const pageMode = isDocumentMode(typeDef)
-  const [group, setGroup] = useState(() => (pageMode ? 'all' : groups.find((g) => g.default)?.name ?? (groups.length ? groups[0].name : 'all')))
+  // The article layout and the panels (`editor.mode: "article"`, `editor.panels`): what each tab shows (layoutTabs.ts).
+  const lt = useMemo(() => layoutTabs(typeDef, groups), [typeDef, groups])
+  const [group, setGroup] = useState(() => (pageMode ? 'all' : lt.mainTab ?? groups.find((g) => g.default)?.name ?? (groups.length ? groups[0].name : 'all')))
   const [focus, setFocus] = useState<FormContextValue['focus']>(null)
   const [issuesOpen, setIssuesOpen] = useState(false)
   // 2026-11-16: History is a full-width view of the editor, in the URL: ?history=revisions, ?history=<rev> (that revision
@@ -230,9 +237,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   // menu at every width (TES-792).
   const [column, setColumn] = useState<HTMLDivElement | null>(null)
   const [narrowColumn, setNarrowColumn] = useState(false)
+  const [columnWidth, setColumnWidth] = useState(0) // the article layout: a docked sidebar only when the text keeps its room
   useEffect(() => {
     if (!column) return
-    const ro = new ResizeObserver(([e]) => setNarrowColumn(e.contentRect.width < 560))
+    const ro = new ResizeObserver(([e]) => { setNarrowColumn(e.contentRect.width < 560); setColumnWidth(Math.round(e.contentRect.width)) })
     ro.observe(column)
     return () => ro.disconnect()
   }, [column])
@@ -661,6 +669,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     if (footerDate && segs[0] === footerDate) { document.querySelector<HTMLElement>('[data-testid="publish-date"]')?.click(); return }
     const top = typeDef.fields.find((f) => f.name === segs[0])
     if (pageMode) setGroup('all') // every field is on the page (properties, or "more fields")
+    else if (lt.on) { if (top && !lt.shows(group, top.name)) setGroup([lt.mainTab!, ...groups.map((g) => g.name)].find((t) => lt.shows(t, top.name)) ?? 'all') }
     else if (groups.length && group !== 'all' && !inGroup(top, group)) setGroup(fieldGroups(top).find((g) => groups.some((x) => x.name === g)) ?? 'all')
     const loc = segs.find((s) => typeof s === 'string' && p.locales.some((l) => l.id === s)) as string | undefined
     if (loc && loc !== effLocale) setLocale(loc)
@@ -870,9 +879,21 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const featured = featuredImageField(typeDef) // 0.43 (TES-413): shown above the fields
   // 0.44 (TES-422): on "All fields" and on its own group (a built-in featured image: the default group), not on SEO.
   const featuredGroup = fieldGroups(featured)[0] ?? groups.find((g) => g.default)?.name ?? groups[0]?.name
-  const showFeatured = !!featured && featured.hidden !== true && (!groups.length || group === 'all' || group === featuredGroup)
-  const visibleFields = typeDef.fields.filter((f) => f.hidden !== true && f !== featured && f.name !== footerDate && (group === 'all' || inGroup(f, group)))
-  const groupErrorCount = (g: string) => errors.filter((i) => { const top = typeDef.fields.find((f) => f.name === pathSegments(i.path)[0]); return g === 'all' || inGroup(top, g) }).length // TES-859: on every tab the field shows on
+  // The article layout: the image is the sidebar's (its summary), not the form's.
+  const showFeatured = !!featured && featured.hidden !== true && (!groups.length || group === 'all' || group === featuredGroup) && !(group !== 'all' && lt.layout.image === featured)
+  const visibleFields = lt.formFields(group, typeDef.fields.filter((f) => f.hidden !== true && f !== featured && f.name !== footerDate && (group === 'all' || lt.on || inGroup(f, group))))
+  const groupErrorCount = (g: string) => errors.filter((i) => { const name = pathSegments(i.path)[0]; const top = typeDef.fields.find((f) => f.name === name); return g === 'all' || (lt.on ? !!top && lt.shows(g, top.name) : inGroup(top, g)) }).length // TES-859: on every tab the field shows on
+  // The article layout: the canvas on its tab, the panels of the tab below it (or below the form) and in the sidebar.
+  const canvasOpen = !!lt.canvasTab && group === lt.canvasTab
+  const tabPanels = lt.panelsOn(group).map((x) => ({ ...x, fields: x.fields.filter((f) => f.name !== footerDate) })).filter((x) => x.fields.length > 0) // the publish date is the footer's
+  const belowPanels = tabPanels.filter((x) => x.position === 'below')
+  const sidebarPanels = tabPanels.filter((x) => x.position === 'sidebar')
+  // The fields in the sidebar on this tab (a jump to one shows it): its panels', and the image except on All fields.
+  const sidebarFields = new Set([...sidebarPanels.flatMap((x) => x.fields.map((f) => f.name)), ...(group !== 'all' && lt.layout.image ? [lt.layout.image.name] : [])])
+  const formBusy = !writing && !view && !builtinOpen
+  const sidebarOn = lt.on && (lt.layout.sidebar || sidebarPanels.length > 0) && formBusy && !pageMode
+  const panelNode = (x: (typeof tabPanels)[number]) => <FieldPanel key={x.name} typeDef={typeDef} panel={x} doc={doc} onField={onField} />
+  const scoreViews = views.filter((v) => typeof v.useBadge === 'function')
   const updatedAt = info.draft?._updatedAt ?? info.published?._updatedAt
   /** A menu's close hands the focus to the panel picked in it (afterMenu): the panel keeps it, not the menu's button. */
   const closeAndOpen = (e: Event) => { const open = afterMenu.current; if (open) { afterMenu.current = null; e.preventDefault(); open() } }
@@ -976,7 +997,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
               if (v.startsWith(VIEW_TAB)) setViewOpen(v.slice(VIEW_TAB.length)); else { setViewOpen(null); setGroup(v) }
             }}>
               <TabsList variant="line" className="border-b-0 pt-1.5">
-                {(groups.length ? [{ name: 'all', title: pageMode ? 'Page' : 'All fields' }, ...groups] : [{ name: group, title: pageMode ? 'Page' : 'Editor' }]).map((g) => (
+                {(groups.length ? [{ name: 'all', title: pageMode ? 'Page' : 'All fields' }, ...groups]
+                  : lt.on ? [{ name: 'all', title: 'All fields' }, { name: WRITE_TAB, title: lt.canvasTab ? 'Write' : 'Editor' }] : [{ name: group, title: pageMode ? 'Page' : 'Editor' }]).map((g) => (
                   <TabsTrigger key={g.name} value={g.name} className="gap-1.5">{g.title}{'visibility' in g && g.visibility === 'private' && <PrivateIcon kind="field" inline />}{groupErrorCount(g.name) > 0 && <span className="flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] text-white">{groupErrorCount(g.name)}</span>}</TabsTrigger>
                 ))}
                 {views.length > 0 && <span aria-hidden className="my-2.5 w-px shrink-0 self-stretch bg-border" />}
@@ -1006,11 +1028,18 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           {jsonOpen && !writing && <JsonView id={baseId(id)} typeDef={typeDef} info={infoQ.data ?? info} release={versionMode ? persp : null} releases={docRelQ.data?.releases ?? []} flush={autosave.flush} />}
           {view && !builtinOpen && !writing && <PluginDocumentView view={view} id={id} typeDef={typeDef} document={doc} locale={effLocale} />}
           {!writing && !view && !builtinOpen && pageMode && group === 'all' && <DocumentPage typeDef={typeDef} doc={doc} onField={onField} canWrite={canWrite && !versionLocked} />}
-          {!writing && !view && !builtinOpen && !(pageMode && group === 'all') && <form className={cn('mx-auto w-full max-w-3xl space-y-8 px-4 pt-6 sm:px-8', typeDef.tree ? 'pb-10' : 'pb-24')} onSubmit={(e) => e.preventDefault()} autoComplete="off">
+          {formBusy && canvasOpen && <ArticleCanvas title={lt.layout.title} lead={lt.layout.lead} body={lt.layout.body} doc={doc} onField={onField}
+            below={<>
+              {belowPanels.map(panelNode)}
+              {visibleFields.length > 0 && <FieldPanel typeDef={typeDef} panel={{ name: 'moreFields', title: 'More fields', position: 'below', collapsed: false, fields: visibleFields }} doc={doc} onField={onField} testId="editor-panel-more" />}
+              <DataIntegrityPanel typeDef={typeDef} doc={doc} integrity={integrity} readOnly={formCtx.readOnly} onField={onField} onJump={jumpTo} />
+            </>} />}
+          {!writing && !view && !builtinOpen && !(pageMode && group === 'all') && !canvasOpen && <form className={cn('mx-auto w-full max-w-3xl space-y-8 px-4 pt-6 sm:px-8', typeDef.tree ? 'pb-10' : 'pb-24')} onSubmit={(e) => e.preventDefault()} autoComplete="off">
             {typeDef.description && <p className="text-sm text-muted-foreground">{typeDef.description}</p>}
             {showFeatured && <FeaturedImage field={featured!} doc={doc} onField={onField} />}
-            {visibleFields.length === 0 ? (showFeatured ? null : <EmptyState title="No fields in this group" />)
+            {visibleFields.length === 0 ? (showFeatured || belowPanels.length ? null : <EmptyState title="No fields in this group" />)
               : <FieldGrid fields={visibleFields} value={doc} path="" top fieldsets={typeDef.fieldsets} onFieldChange={onField} />}
+            {belowPanels.length > 0 && <div className="space-y-3" data-testid="form-below">{belowPanels.map(panelNode)}</div>}
             <DataIntegrityPanel typeDef={typeDef} doc={doc} integrity={integrity} readOnly={formCtx.readOnly} onField={onField} onJump={jumpTo} />
           </form>}
           {!writing && !view && !builtinOpen && pageMode && group === 'all' && <DataIntegrityPanel className="mx-auto w-full max-w-[61rem] px-4 pb-10 sm:px-10" typeDef={typeDef} doc={doc} integrity={integrity} readOnly={formCtx.readOnly} onField={onField} onJump={jumpTo} />}
@@ -1020,6 +1049,14 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           {/* TES-482, TES-643: a Notion-style page ends with the pages that link to it; other types have the header's Referenced by */}
           {!writing && !view && !builtinOpen && pageMode && group === 'all' && <Backlinks id={baseId(id)} title={title} afterChildren={!!typeDef.tree} />}
         </div>
+        {sidebarOn && (
+          <EditorSidebar title={typeDef.title ?? typeDef.name} columnWidth={columnWidth} other={!!pluginPanel || comments.open}
+            fields={sidebarFields} formProps={{ 'data-read-only': readOnlyView || undefined, onFocusCapture: onFormFocus, onBlurCapture: onFormBlur }} className={cn(readOnlyView && READ_ONLY_FORM)}>
+            <SummaryPanel typeDef={typeDef} id={id} doc={doc} info={info} image={group === 'all' ? null : lt.layout.image} body={lt.layout.body} onField={onField} locale={effLocale}
+              scheduledAt={scheduleChip?.runAt ?? null} views={scoreViews} onOpenView={(k) => setViewOpen(k)} />
+            {sidebarPanels.map(panelNode)}
+          </EditorSidebar>
+        )}
         <PluginPanelAside open={pluginPanel} onClose={() => setPluginPanel(null)} id={id} typeDef={typeDef} document={doc} locale={effLocale} />
         <EditorCommentsPanel state={comments} typeDef={typeDef} onJumpField={jumpTo} doc={doc} />
         </div>

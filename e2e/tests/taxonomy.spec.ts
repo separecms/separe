@@ -1,5 +1,5 @@
 // Taxonomy: add a child term in the tree manager, then tag a post with it through the terms field.
-import { test, expect, uid, groq, createDoc, openDoc, studio } from '../support/fixtures.ts'
+import { test, expect, uid, groq, createDoc, openDoc, studio, allFields } from '../support/fixtures.ts'
 
 test('taxonomy: add a nested term in the tree, then pick it in a terms field', async ({ page, api }) => {
   const term = uid('Colour theory ')
@@ -21,6 +21,7 @@ test('taxonomy: add a nested term in the tree, then pick it in a terms field', a
   // Terms field on a post: pick the new term; the chip shows its path.
   const postId = await createDoc(api, 'post', { title: uid('Tagged '), publishedAt: '2026-11-02T09:00:00Z', _lang: 'en' })
   await openDoc(page, 'post', postId)
+  await allFields(page) // the plain form (the post is an article: its other fields are in a sidebar)
   await page.getByRole('combobox', { name: 'Topics', exact: true }).click()
   await page.getByPlaceholder(/Search or create/).fill(term)
   await page.getByRole('option', { name: new RegExp(term) }).first().click()

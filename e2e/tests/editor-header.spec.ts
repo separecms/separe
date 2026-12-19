@@ -3,7 +3,7 @@
 // 375 px. Date-time fields show one locale-aware format, with UTC only in a tooltip. TES-350: the title's room.
 // TES-792, TES-822: the other panels (History, Referenced by, the plugin panels such as SEO insights) are items of the
 // header's Document panels menu.
-import { test, expect, studio, createDoc, uid, editorControl } from '../support/fixtures.ts'
+import { test, expect, studio, createDoc, uid, editorControl, allFields } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
 const DOC = '/content/collections/post/hello-world'
@@ -152,6 +152,7 @@ test.describe('date-time fields', () => {
     const title = uid('Dates ')
     const id = await createDoc(api, 'post', { title, author: 'ada-lovelace', _lang: 'en', updatedAt: '2026-11-01T09:00:00Z' })
     await page.goto(studio(`/content/collections/post/${id}`))
+    await allFields(page) // the plain form (the post is an article)
     const field = page.locator('[data-path="updatedAt"]')
     // TES-821: the Studio's date and time inputs, in the browser's format (en-GB: day first, 24-hour clock).
     await expect(field.locator('input').first()).toHaveValue('1 Nov 2026')

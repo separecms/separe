@@ -175,7 +175,7 @@ function checkType(t: TypeDef, path: string, ctx: Ctx) {
   }
   if (t.taxonomy !== undefined) ctx.issues.push(...checkTaxonomyType(t, path)) // WS-H
   if (t.tree !== undefined) ctx.issues.push(...checkTreeType(t, path)) // 0.37 (K1): page trees
-  if (t.editor !== undefined) ctx.issues.push(...checkEditorType(t, path, ctx.inverses?.get(t.name), ctx.documentTypes)) // 0.54 (TES-443): Notion-style pages
+  if (t.editor !== undefined) ctx.issues.push(...checkEditorType(t, path, ctx.inverses?.get(t.name), ctx.documentTypes, extraFieldNames(t, ctx))) // 0.54 (TES-443): Notion-style pages; the article layout and its panels
   if (t.taxonomy === undefined && t.tree === undefined && t.singleton && t.type !== 'document') ctx.issues.push({ path: `${path}.singleton`, message: 'Only document types can be singletons' })
   ctx.issues.push(...checkI18nTypeDef(t, path)) // WS-C: siteScoped, singleton "perSite", i18n
   ctx.issues.push(...checkFeaturedImage(t, path)) // 0.43 (TES-413)
@@ -198,6 +198,19 @@ function checkType(t: TypeDef, path: string, ctx: Ctx) {
     if (isObj(r) && 'plugin' in r) checkPluginRule(r, `${path}.validation[${i}]`, ctx)
     else checkExpr((r as { expr?: unknown }).expr, `${path}.validation[${i}].expr`, ctx)
   })
+}
+
+/** The top-level fields a type gets besides its own: built-in ones (tree, editor, featured image, corrections) and those of included groups. */
+function extraFieldNames(t: TypeDef, ctx: Ctx): Set<string> {
+  const out = new Set<string>()
+  if (isTreeDef(t)) for (const n of TREE_FIELD_NAMES) out.add(n)
+  if (isObj(t.editor)) for (const n of EDITOR_FIELD_NAMES) if ((t.editor as Record<string, unknown>)[n] === true) out.add(n)
+  const featured = featuredImageOption(t)
+  if (featured?.builtIn) out.add(featured.field)
+  const corrections = correctionsOption(t)
+  if (corrections) out.add(corrections.field)
+  for (const e of includeEntries(t as never)) for (const f of ctx.typeDefs.get(e.type)?.fields ?? []) if (isObj(f) && typeof f.name === 'string') out.add(f.name)
+  return out
 }
 
 /**
