@@ -1,6 +1,7 @@
 // Project schemas: versioned in the database.
 import { assertWritable } from '../content/archive.ts' // WS-G (TES-209)
 import type { AdminStore } from '../store/sqlite/admin-store.ts'
+import { HookList } from '../lib/hooks.ts' // TES-878
 import type { SchemaDefinition, TypeDef } from './types.ts'
 import { SchemaIndex } from './builtins.ts'
 import { checkSchema, normalizeSchema, type TypeOptionCheck } from './meta.ts'
@@ -76,14 +77,20 @@ export class SchemaService {
   typeLocksOn?: (projectId: string) => boolean
   /** TES-514: data the candidate schema no longer describes, per kind (set by the content service). */
   integrityOf?: (projectId: string, next: SchemaIndex, types: Set<string>) => IntegrityImpact
-  /** TES-556: throws when the schema would take a restricted document out of what may be restricted (src/sharing/service.ts). */
-  guardSchema?: (projectId: string, next: SchemaIndex) => void
   /** 0.17: number of stored documents per removed field path ("post.subtitle") that still hold a value (set by the content service). */
   removedFieldData?: (projectId: string, paths: string[]) => Record<string, number>
-  /** Called after a schema change is saved (triggers re-validation). */
-  onChange?: (projectId: string) => void
-  /** Called after a real save (never a dry run or a save without changes) with its result: the activity log records schema.saved. */
-  onSaved?: (projectId: string, result: SchemaSaveResult, opts: { author: string; force?: boolean }) => void
+  /** TES-878: the hooks of schema saves, each list in the order added. */
+  readonly hooks = {
+    /**
+     * Before a save that changes types (dry runs too): a throw refuses it. TES-556: a schema that would take a restricted
+     * document out of what may be restricted (src/sharing/service.ts).
+     */
+    guards: new HookList<(projectId: string, next: SchemaIndex) => void>(),
+    /** After a real save (never a dry run or a save without changes): re-validation, the automations' schema triggers. */
+    changed: new HookList<(projectId: string) => void>(),
+    /** After the `changed` hooks, with the save's result: the activity log records schema.saved. */
+    saved: new HookList<(projectId: string, result: SchemaSaveResult, opts: { author: string; force?: boolean }) => void>(),
+  }
   // WS-A plugins: types contributed by enabled plugins are merged into reads and stripped on save.
   /** Plugin types for a project (each marked with `plugin: <name>`). */
   pluginTypes?: (projectId: string) => TypeDef[]
@@ -221,7 +228,7 @@ export class SchemaService {
     const result: SchemaSaveResult = { version: current.version, saved: false, changes, breaking, impact, forceRequired, warnings: notes, owner, ...(dataIntegrity ? { dataIntegrity } : {}),
       ...(via === 'code' && firstCodeDeploy(this.admin, projectId) ? { firstDeploy: true } : {}) }
     const takeover = via === 'code' && owner === 'live'
-    if (changes.length) this.guardSchema?.(projectId, next)
+    if (changes.length) this.hooks.guards.run(projectId, next)
     if (opts.dryRun) return result
     if (changes.length === 0) { if (takeover) result.owner = this.#setOwner(projectId, 'code'); return result }
     if (forceRequired && !opts.force) {
@@ -235,8 +242,8 @@ export class SchemaService {
     result.version = this.admin.saveSchema(projectId, stored, changes, opts.author)
     result.saved = true
     if (takeover) result.owner = this.#setOwner(projectId, 'code')
-    this.onChange?.(projectId)
-    this.onSaved?.(projectId, result, opts)
+    this.hooks.changed.run(projectId)
+    this.hooks.saved.run(projectId, result, opts)
     return result
   }
 

@@ -18,6 +18,7 @@ import { SepareError } from '../../lib/errors.ts'
 import { documentChangeFeed, type DocumentChangeFeed, type ForeignChanges } from '../document-changes.ts'
 import { likeEscape, LIKE_ESCAPE } from '../like.ts'
 import { baseOf } from '../../lib/names.ts'
+import { StoreHooks } from '../hooks.ts' // TES-878
 
 const COALESCE_MS = 60_000
 /** TES-290: rows per page of the Postgres mirror load (a few MB per round trip at typical document sizes). */
@@ -68,6 +69,8 @@ const IN_CHUNK = 200
 
 export class SqliteContentStore implements ContentStore {
   db: DatabaseSync
+  /** TES-878: the guards and hooks of commits, loads, history purges and dropped datasets (../hooks.ts). */
+  readonly hooks = new StoreHooks()
   #cache = new Map<string, Map<string, Doc>>()
   #gen = new Map<string, number>()
   #applied = new Map<string, { from: number; to: number }>()
@@ -141,6 +144,12 @@ export class SqliteContentStore implements ContentStore {
   }
 
   load(ds: Dataset): Map<string, Doc> {
+    const m = this.#load(ds)
+    this.hooks.afterLoad.run(ds, m)
+    return m
+  }
+
+  #load(ds: Dataset): Map<string, Doc> {
     this.#sync()
     let m = this.#cache.get(ds.id)
     if (!m) {
@@ -176,6 +185,10 @@ export class SqliteContentStore implements ContentStore {
   }
 
   commit(ds: Dataset, w: PreparedWrite): void {
+    this.hooks.commit(ds, w, () => this.#commit(ds, w))
+  }
+
+  #commit(ds: Dataset, w: PreparedWrite): void {
     const now = nowIso()
     const expected = this.#expected(ds, w)
     let undo: (() => void) | null = null
@@ -375,6 +388,11 @@ export class SqliteContentStore implements ContentStore {
    * lists on their keys.
    */
   purgeHistory(ds: Dataset, ids: string[]) {
+    this.#purgeHistory(ds, ids)
+    this.hooks.afterPurge.run(ds, ids)
+  }
+
+  #purgeHistory(ds: Dataset, ids: string[]) {
     const unique = [...new Set(ids)]
     if (!unique.length) return
     const inList = (n: number) => Array.from({ length: n }, () => '?').join(',')
@@ -583,6 +601,11 @@ export class SqliteContentStore implements ContentStore {
   }
 
   dropDataset(ds: Dataset) {
+    this.#dropDataset(ds)
+    this.hooks.afterDrop.run(ds)
+  }
+
+  #dropDataset(ds: Dataset) {
     tx(this.db, () => { // TES-469: both or neither
       this.db.prepare('DELETE FROM revisions WHERE dataset_id = ?').run(ds.id)
       this.db.prepare('DELETE FROM trash WHERE dataset_id = ?').run(ds.id) // 0.40 (TES-387)

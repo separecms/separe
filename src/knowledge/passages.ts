@@ -348,6 +348,5 @@ export function passages(app: App): PassageService {
 export function installPassages(app: App) {
   const svc = passages(app)
   app.content.listen({ name: 'passages', drafts: true, quiet: true, inTransaction: false, run: (ctx, w) => svc.onCommit(ctx, w) })
-  const drop = app.store.dropDataset.bind(app.store)
-  app.store.dropDataset = (ds) => { drop(ds); try { svc.forget(ds) } catch (e) { console.error('[separe] passages cleanup failed', e) } }
+  app.store.hooks.afterDrop.add('passages', (ds) => { try { svc.forget(ds) } catch (e) { console.error('[separe] passages cleanup failed', e) } })
 }

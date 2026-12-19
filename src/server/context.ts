@@ -131,13 +131,12 @@ export class App {
     this.cacheDir = join(config.dataDir, 'cache', 'images')
     this.schemas = new SchemaService(this.admin)
     // WS-G (TES-209): backstop for every commit (imports, form intake, uploads, jobs): archived projects are read-only.
-    const commit = this.store.commit.bind(this.store)
     // 0.20 (WS-V, R-10): the retention job's erasures (deletes only) are the one exception: private submissions must
     // not outlive their retention period because the project is archived or its organization suspended.
     // TES-536: a frozen dataset refuses every commit but its freezing operation's (and the same retention erasures).
     // TES-684: a locked document type refuses every commit that touches one of its documents (as it was or as the write
     // leaves it), except a restore of a snapshot or a backup (w.typeLocks) and the same retention erasures.
-    this.store.commit = (ds, w) => {
+    this.store.hooks.guards.add('write-gate', (ds, w) => {
       if (!(w.erasure === 'retention' && !w.upserts.length)) {
         assertWritable(this.admin, ds.projectId); assertDatasetWritable(this.admin, ds.projectId, ds.name)
         if (w.typeLocks !== 'restore' && projectTypeLocks(this, ds.projectId).size) {
@@ -156,8 +155,7 @@ export class App {
           }
         }
       }
-      commit(ds, w)
-    }
+    })
     this.content = new ContentService(this.store, this.admin, this.schemas)
     this.content.typeLocksOn = this.typeLocksOn // TES-684
     this.schemas.typeLocksOn = this.typeLocksOn

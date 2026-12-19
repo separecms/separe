@@ -498,7 +498,7 @@ test('a read-only project: the repair is tried once a minute, not on every read 
   h.app.store.commit(ds, { transactionId: 'legacy-ro', author: 'test', upserts: [old], deletes: [], validation: new Map(), mutations: [], kinds: new Map(), schemaVersion: 0 })
   h.app.admin.setArchived(h.pid, true)
   let attempts = 0
-  const commit = h.app.store.commit
+  const commit = h.app.store.commit.bind(h.app.store)
   h.app.store.commit = (d, w) => { if ((w.mutations[0] as { system?: string } | undefined)?.system === 'visibility') attempts++; return commit(d, w) }
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   try {

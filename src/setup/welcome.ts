@@ -54,8 +54,7 @@ export function installWelcome(app: App) {
   // Compare-and-set: of several processes starting at once, the first one's time stays. A database that refuses writes
   // at start (a read-only check) leaves it for the next start.
   try { if (app.admin.settings.get(WELCOME_SINCE_KEY) === undefined) app.admin.settings.compareAndSet(WELCOME_SINCE_KEY, null, JSON.stringify(new Date().toISOString())) } catch { /* next start */ }
-  const deleteUser = app.admin.deleteUser.bind(app.admin)
-  app.admin.deleteUser = (id) => { try { app.admin.settings.delete(key(id)) } catch { /* the account goes anyway */ } deleteUser(id) }
+  app.admin.deletion.user.add('welcome', (id) => { try { app.admin.settings.delete(key(id)) } catch { /* the account goes anyway */ } })
 }
 
 /** The person's state. With no row, the welcome is due for an account created since the server has had it. */

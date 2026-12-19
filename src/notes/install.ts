@@ -11,6 +11,5 @@ export function installNotes(app: App) {
   installNotesAccess(app)
   installNotesNotify(app)
   // GDPR: a deleted account takes its personal notes (src/notes/erase.ts) before the account row goes.
-  const deleteUser = app.admin.deleteUser.bind(app.admin)
-  app.admin.deleteUser = (id) => { try { eraseAccountNotes(app, id) } catch (e) { console.error('[separe] erasing personal notes failed:', (e as Error).message) } deleteUser(id) }
+  app.admin.deletion.user.add('notes', (id) => { try { eraseAccountNotes(app, id) } catch (e) { console.error('[separe] erasing personal notes failed:', (e as Error).message) } })
 }
