@@ -3,7 +3,7 @@
 // one menu. The e2e spec content-screens.spec.ts checks the same in a browser.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CONTENT_LIST_PARAMS, deskPlan, editorPanels, formatSort, keepListParams, parseFilter, parseSort, readContentList, writeContentList, type DeskPlanInput } from '../admin/src/lib/content-screens.ts'
+import { CONTENT_LIST_PARAMS, deletedVersions, deskPlan, editorPanels, formatSort, keepListParams, parseFilter, parseSort, readContentList, writeContentList, type DeskPlanInput } from '../admin/src/lib/content-screens.ts'
 import { planPanes, PANE_STRIP } from '../admin/src/screens/desk/paneLayout.ts'
 
 const desk = (x: Partial<DeskPlanInput>): DeskPlanInput => ({ wide: true, atRoot: false, viewsList: false, docList: false, docOpen: false, ...x })
@@ -95,4 +95,11 @@ test('the editor header: the panels go into one menu; release and validation com
   const busy = editorPanels({ inRelease: true, issues: 3, sites: false })
   assert.deepEqual(busy.header, ['release', 'validation'])
   assert.deepEqual(busy.menu, ['history', 'references', 'plugins', 'inspect'])
+})
+
+test('TES-872: the delete dialog names only the versions the document has', () => {
+  assert.equal(deletedVersions('draft'), 'The draft is deleted (it was never published).')
+  assert.equal(deletedVersions('changed'), 'Both the draft and the published version are deleted.')
+  assert.equal(deletedVersions('published'), 'The published version is deleted.')
+  assert.equal(deletedVersions(undefined), 'Both the draft and the published version are deleted.')
 })

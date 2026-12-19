@@ -32,7 +32,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { EmptyState, ErrorState, StatusBadge, copy } from '@/components/app/common'
 import { ShortcutKeys } from '@/components/app/ShortcutKeys' // TES-786
 import { ActionItems } from '@/components/app/ActionItems' // TES-785
-import { editorPanels, type PanelId } from '@/lib/content-screens'
+import { deletedVersions, editorPanels, type PanelId } from '@/lib/content-screens'
 import { useScreenActions, type ScreenAction } from '@/lib/actions' // TES-785
 import { usePinAction } from '@/lib/pins' // TES-779
 import { pinTarget } from '@/lib/nav-rules'
@@ -577,7 +577,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const remove = () => run('delete', async () => {
     // 0.37 (K1): a page with child pages moves them up one level in the same transaction.
     if (trail.node && trail.node.children > 0) {
-      if (!(await deletePage(p, typeDef.name, { id, title: docTitle(typeDef, doc, effLocale) || id, children: trail.node.children }, () => autosave.cancel()))) return
+      if (!(await deletePage(p, typeDef.name, { id, title: docTitle(typeDef, doc, effLocale) || id, children: trail.node.children, status: infoQ.data?.status }, () => autosave.cancel()))) return
       toast.success(`Page deleted · ${trail.node.children} page${trail.node.children === 1 ? '' : 's'} moved up`); invalidateLists()
       await invalidatePageTree(qc, p.pid, p.ds, typeDef.name)
       qc.removeQueries({ queryKey: qk.info(p.pid, p.ds, id) })
@@ -587,7 +587,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     const refs = refCount
     const title = docTitle(typeDef, doc, effLocale) || id
     // 0.40 (TES-387): deleted documents go to the Trash; the toast offers Undo.
-    if (!(await confirmDialog({ title: `Delete “${title}”?`, description: <>Both the draft and the published version are deleted. You can restore it from the Trash.{refs > 0 && <> <strong>{refs} document{refs === 1 ? '' : 's'} reference it.</strong></>}</>, confirmLabel: 'Delete document', destructive: true }))) return
+    if (!(await confirmDialog({ title: `Delete “${title}”?`, description: <>{deletedVersions(infoQ.data?.status)} You can restore it from the Trash.{refs > 0 && <> <strong>{refs} document{refs === 1 ? '' : 's'} reference it.</strong></>}</>, confirmLabel: 'Delete document', destructive: true }))) return
     await autosave.cancel()
     await p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.delete', publishedId: id }])
     movedToTrash({ pid: p.pid, ds: p.ds, id, title, qc, onRestored: () => { invalidateLists(); navigate(nav.docHref(id)) } })

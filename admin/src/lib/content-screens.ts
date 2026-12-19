@@ -155,3 +155,14 @@ export function editorPanels(i: EditorPanelsInput): EditorPanels {
   const all: PanelId[] = ['history', 'references', 'validation', 'release', 'plugins', ...(i.sites ? ['sites' as const] : []), 'inspect']
   return { header, menu: all.filter((x) => !header.includes(x)) }
 }
+
+// ------------------------------------------------------------------------------------------------ deleting (TES-872)
+/**
+ * What deleting a document removes, for its confirm dialog: the versions it has, by its status. A draft that was never
+ * published has no published version to delete; unknown (undefined) says both.
+ */
+export function deletedVersions(status: 'draft' | 'changed' | 'published' | undefined): string {
+  if (status === 'draft') return 'The draft is deleted (it was never published).'
+  if (status === 'published') return 'The published version is deleted.'
+  return 'Both the draft and the published version are deleted.'
+}

@@ -13,6 +13,8 @@ import { useProject } from '@/lib/project'
 import { useDebounced } from '@/lib/hooks'
 import { useDocPages, type ListSpec } from '@/lib/doclist'
 import type { TypeDef } from '@/lib/types'
+import { deletedVersions } from '@/lib/content-screens'
+import type { DocStatus } from '@/lib/links'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -95,8 +97,8 @@ export function FlatPages({ typeDef, selected, pane, title, Icon, top, after, ba
     setBusy(id)
     try { const n = await duplicatePage(p, id); toast.success('Duplicated as a new draft'); await refresh(); navigate(pane.hrefFor(n)) } catch (e) { fail(e) } finally { setBusy(null) }
   }
-  const remove = async (id: string, t: string) => {
-    if (!(await confirmDialog({ title: `Delete “${t || 'Untitled'}”?`, destructive: true, confirmLabel: 'Delete page', description: 'Both the draft and the published version are deleted. You can restore it from the Trash.' }))) return
+  const remove = async (id: string, t: string, status?: DocStatus) => {
+    if (!(await confirmDialog({ title: `Delete “${t || 'Untitled'}”?`, destructive: true, confirmLabel: 'Delete page', description: `${deletedVersions(status)} You can restore it from the Trash.` }))) return
     setBusy(id)
     try {
       await p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.delete', publishedId: id }])
@@ -120,7 +122,7 @@ export function FlatPages({ typeDef, selected, pane, title, Icon, top, after, ba
     else if (e.key === 'Home') { e.preventDefault(); all[0]?.focus() }
     else if (e.key === 'End') { e.preventDefault(); all[all.length - 1]?.focus() }
     else if (r && e.key === 'F2' && canWrite && titled) { e.preventDefault(); startRename(r.id, r.title) }
-    else if (r && (e.key === 'Delete' || e.key === 'Backspace') && canPublish) { e.preventDefault(); remove(r.id, r.title) }
+    else if (r && (e.key === 'Delete' || e.key === 'Backspace') && canPublish) { e.preventDefault(); remove(r.id, r.title, r.status) }
   }
 
   return (
@@ -170,7 +172,7 @@ export function FlatPages({ typeDef, selected, pane, title, Icon, top, after, ba
                 : null}
               actions={(r) => <>
                 {busy === r.id && <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />}
-                {canWrite && <RowMenu title={r.title} titled={titled} canPublish={canPublish} onOpen={() => navigate(pane.hrefFor(r.id))} onRename={() => startRename(r.id, r.title)} onDuplicate={() => duplicate(r.id)} onDelete={() => remove(r.id, r.title)} />}
+                {canWrite && <RowMenu title={r.title} titled={titled} canPublish={canPublish} onOpen={() => navigate(pane.hrefFor(r.id))} onRename={() => startRename(r.id, r.title)} onDuplicate={() => duplicate(r.id)} onDelete={() => remove(r.id, r.title, r.status)} />}
               </>}
               footer={<LoadMore loaded={rows.length} total={q.data?.pages[0]?.total} hasMore={!!q.hasNextPage} loading={q.isFetchingNextPage} error={q.isFetchNextPageError ? q.error : null} onLoad={() => q.fetchNextPage()} />} />
           )}
