@@ -82,9 +82,12 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   expect(await tileKeys(page, 'blog')).toEqual(['stats', 'posts', 'covers', 'by-category', 'reading', 'latest', 'calendar'])
 
   // A new section with a title.
+  await expect(page.getByTestId('dashboard-editor-status')).toHaveText('No changes yet')
   await page.getByTestId('dashboard-editor-add-section').click()
   const title = editor(page).getByTestId('dashboard-editor-section-title').last()
   await expect(title).toBeFocused()
+  await expect(editor(page).getByRole('textbox', { name: 'Section title' }).last()).toBeFocused() // a labelled field, not a bare input
+  await expect(page.getByTestId('dashboard-editor-status')).toHaveText('Unsaved changes')
   await page.keyboard.type('From the e2e test')
   const added = editor(page).locator('[data-edit-section]').last()
   const sectionKey = (await added.getAttribute('data-edit-section'))!
@@ -97,6 +100,8 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   await expect(catalog.getByTestId('dashboard-catalog-recently-edited')).toBeEnabled() // TES-817: repeatable (everyone's edits and yours)
   await expect(catalog.getByTestId('dashboard-catalog-quick-links')).toBeEnabled() // TES-801: off by default, added from here
   await expect(catalog.getByTestId('dashboard-catalog-seo.score')).toContainText('Plugin')
+  await expect(catalog.getByTestId('dashboard-catalog-recently-edited')).toContainText('Seen by everyone in the project') // who sees each widget
+  await expect(catalog.getByTestId('dashboard-catalog-activity')).toContainText('Seen by owners and admins')
   await catalog.getByRole('textbox', { name: 'Search widgets' }).fill('note')
   await catalog.getByTestId('dashboard-catalog-text').click()
   const settings = page.getByTestId('dashboard-widget-settings')
@@ -121,9 +126,10 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   await expect(tiles(page, sectionKey)).toHaveCount(2)
   const [textKey, queryKey] = await tileKeys(page, sectionKey)
 
-  // The text full width (TES-825: the width is in the tile's ⋯ menu), so the two tiles are one above the other.
+  // The text full width (the width control in the tile's title row), so the two tiles are one above the other.
   const textTile = editor(page).locator(`[data-edit-key="${textKey}"]`)
-  await textTile.getByTestId('dashboard-editor-tile-menu').click()
+  await expect(textTile.getByTestId('dashboard-editor-width')).toHaveAccessibleName('Width of Release checklist: Half')
+  await textTile.getByTestId('dashboard-editor-width').click()
   await page.getByRole('menuitemradio', { name: 'Full width' }).click()
   await expect(textTile).toHaveAttribute('data-width', '12')
   await expect(page.getByRole('menu')).toHaveCount(0) // the menu has faded out before the next one opens
@@ -138,9 +144,13 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   await keyboardReorder(page, queryTile.getByRole('button', { name: /^Drag All the posts/ }), ['ArrowDown'])
   await expect.poll(() => tileKeys(page, sectionKey)).toEqual([textKey, queryKey])
 
-  // The Reading list removed.
+  // The Reading list removed; the toast's Undo brings it back, the bar's Redo removes it again.
   await editor(page).locator('[data-edit-key="reading"]').getByTestId('dashboard-editor-tile-menu').click()
   await page.getByRole('menuitem', { name: 'Remove' }).click()
+  await expect(editor(page).locator('[data-edit-key="reading"]')).toHaveCount(0)
+  await page.locator('[data-sonner-toast]').filter({ hasText: 'Removed Reading list' }).getByRole('button', { name: 'Undo' }).click()
+  await expect(editor(page).locator('[data-edit-key="reading"]')).toHaveCount(1)
+  await page.getByTestId('dashboard-editor-redo').click()
   await expect(editor(page).locator('[data-edit-key="reading"]')).toHaveCount(0)
   expect(await overflowX(page)).toBeLessThanOrEqual(0)
 

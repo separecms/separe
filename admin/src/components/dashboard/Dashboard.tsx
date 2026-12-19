@@ -7,7 +7,8 @@ import { useDashboard, type DashboardScope } from '@/lib/dashboards'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { DashboardGrid } from './DashboardGrid'
-import { DashboardSections } from './Sections'
+import { DashboardSections, GRID_CLASS } from './Sections'
+import { cn } from '@/lib/utils'
 import { widgetNode } from './render'
 import type { DashboardContexts, DashboardItem } from './types'
 
@@ -46,9 +47,15 @@ export function DashboardBody<S extends DashboardScope>({ scope, id, enabled = t
 }
 
 export function GridSkeleton() {
+  const card = (cls: string, rows: number) => (
+    <div className={cn('overflow-hidden rounded-xl border bg-card', cls)}>
+      <div className="flex items-center gap-2.5 border-b px-5 py-3"><Skeleton className="size-7 rounded-md" /><Skeleton className="h-4 w-32" /></div>
+      <div className="space-y-2.5 p-5">{Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-9 rounded-md" />)}</div>
+    </div>
+  )
   return (
-    <div className="grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading the dashboard">
-      <Skeleton className="h-40 rounded-xl lg:col-span-2" /><Skeleton className="h-48 rounded-xl" /><Skeleton className="h-48 rounded-xl" />
+    <div className={GRID_CLASS} aria-busy="true" aria-label="Loading the dashboard">
+      {card('md:col-span-12', 1)}{card('md:col-span-6', 3)}{card('md:col-span-6', 3)}
     </div>
   )
 }

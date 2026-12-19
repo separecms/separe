@@ -2,6 +2,10 @@
 // (src/dashboards/widgets/*.ts: title, category, size, settings, visibility, data) and sends the widgets a person sees;
 // this table says which component draws an id. To add a built-in widget: define it on the server, then register its
 // component here under the same id.
+import {
+  AlertTriangle, AtSign, BarChart3, BookOpen, Bot, CalendarClock, CircleDollarSign, Clock, Database, DatabaseBackup, FolderKanban, Gauge, Globe, HeartPulse, History,
+  Inbox, LayoutList, Link2, ListChecks, MailWarning, MessageSquareReply, Puzzle, Rocket, Send, StickyNote, Table2, Target, Workflow, type LucideIcon,
+} from 'lucide-react'
 import type { DashboardScope, WidgetComponent } from './types'
 import { ActivityWidget, ApiWidget, GettingStartedWidget, SubmissionsWidget, PublishBlockersWidget, RecentlyEditedWidget, TasksWidget, WebhookDeliveriesWidget } from '@/screens/dashboard/project-widgets'
 import { QuickLinksWidget } from '@/screens/dashboard/quick-links'
@@ -59,3 +63,17 @@ export const widgetComponents: { [S in DashboardScope]: Record<string, WidgetCom
     text: TextWidget,
   },
 }
+
+/**
+ * The icon of each built-in widget, for the editor's tiles and its widget picker (the cards draw their own). A plugin's
+ * widget, or one missing here, gets the puzzle piece.
+ */
+const ICONS: Record<string, LucideIcon> = {
+  'getting-started': Rocket, 'publish-blockers': AlertTriangle, 'recently-edited': Clock, 'quick-links': Link2, tasks: ListChecks,
+  submissions: Inbox, api: BarChart3, activity: History, health: HeartPulse, backups: DatabaseBackup, 'webhook-deliveries': Send,
+  'content-stats': LayoutList, upcoming: CalendarClock, 'comments-for-you': AtSign, 'site-status': Globe, knowledge: BookOpen,
+  'agent-activity': Bot, 'ai-runs': Bot, 'ai-goals': Target, 'automation-runs': Workflow, 'comments-awaiting': MessageSquareReply,
+  'ai-spend': CircleDollarSign, 'email-delivery': MailWarning, view: Database, query: Table2, text: StickyNote,
+  projects: FolderKanban, attention: ListChecks, usage: Gauge,
+}
+export const widgetIcon = (id: string): LucideIcon => ICONS[id] ?? Puzzle

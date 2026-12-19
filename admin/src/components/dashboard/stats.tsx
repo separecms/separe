@@ -3,6 +3,7 @@
 // before with a tone that knows whether up is good, bad or neither, an optional sparkline), a row of tiles, a
 // sparkline and a bar list. Plain SVG and CSS: no chart library, so they stay in the dashboard's chunk.
 import type { ReactNode } from 'react'
+import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
 import { Link } from 'react-router'
 import { cn } from '@/lib/utils'
 import { TONE_TEXT } from '@/lib/tone'
@@ -11,14 +12,20 @@ import { Skeleton } from '@/components/ui/skeleton'
 /** Is a rise good (more clicks), bad (more errors) or neither (more requests)? */
 export type Trend = 'good' | 'bad' | 'neutral'
 
-/** A change as a fraction (0.12 is +12 %); under half a percent reads as no change. */
+/** A change as a fraction (0.12 is +12 %), as a small pill with its direction; under half a percent reads as no change. */
 export function ChangeBadge({ change, up = 'good', className }: { change: number | null | undefined; up?: Trend; className?: string }) {
   if (change == null || !Number.isFinite(change) || Math.abs(change) < 0.005) return null
   const rising = change > 0
-  const tone = TONE_TEXT[up === 'neutral' ? 'muted' : rising === (up === 'good') ? 'ok' : 'bad']
+  const tone = up === 'neutral' ? 'muted' : rising === (up === 'good') ? 'ok' : 'bad'
   const pct = Math.round(change * 1000) / 10
-  return <span className={cn('text-xs font-normal tabular-nums', tone, className)} data-change={rising ? 'up' : 'down'}>{rising ? '+' : ''}{pct}%</span>
+  const Arrow = rising ? ArrowUpRight : ArrowDownRight
+  return (
+    <span className={cn('inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-xs font-medium tabular-nums', CHANGE_TONE[tone], className)} data-change={rising ? 'up' : 'down'}>
+      <Arrow className="size-3" aria-hidden />{rising ? '+' : ''}{pct}%
+    </span>
+  )
 }
+const CHANGE_TONE = { ok: cn('bg-emerald-500/10', TONE_TEXT.ok), bad: cn('bg-red-500/10', TONE_TEXT.bad), muted: cn('bg-muted', TONE_TEXT.muted) } as const
 
 /** A line of values, scaled to its own range; decorative unless given a label. */
 export function Sparkline({ values, label, className }: { values: number[]; label?: string; className?: string }) {
@@ -46,18 +53,18 @@ export function StatTile({ label, value, change, up = 'good', hint, series, to, 
 }) {
   const body = (
     <>
-      <dt className="truncate text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-lg font-semibold tabular-nums">
-        {value === undefined ? <Skeleton className="h-6 w-14" /> : value}
+      <dt className="truncate text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="text-2xl leading-8 font-semibold tracking-tight tabular-nums">{value === undefined ? <Skeleton className="h-7 w-16" /> : value}</div>
         <ChangeBadge change={change} up={up} />
       </dd>
-      {hint && <dd className="truncate text-xs text-muted-foreground">{hint}</dd>}
-      {series && series.length > 1 && <dd className="mt-1"><Sparkline values={series} /></dd>}
+      {hint && <dd className="mt-0.5 truncate text-xs text-muted-foreground">{hint}</dd>}
+      {series && series.length > 1 && <dd className="mt-2"><Sparkline values={series} className="h-8" /></dd>}
     </>
   )
-  const cls = cn('block min-w-0 px-4 py-3 sm:px-5', className)
+  const cls = cn('block min-w-0 px-4 py-4 sm:px-5', className)
   return to
-    ? <div className="min-w-0" data-testid={testId}><Link to={to} className={cn(cls, 'h-full hover:bg-accent/60 focus-visible:bg-accent focus-visible:outline-none')}><dl>{body}</dl></Link></div>
+    ? <div className="min-w-0" data-testid={testId}><Link to={to} className={cn(cls, 'h-full transition-colors hover:bg-accent/50 focus-visible:bg-accent focus-visible:outline-none')}><dl>{body}</dl></Link></div>
     : <dl className={cls} data-testid={testId}>{body}</dl>
 }
 

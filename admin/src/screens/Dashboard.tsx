@@ -21,7 +21,8 @@ import { withCode } from '@/components/app/code-text'
 import { toastError } from '@/lib/toast'
 import { PageHeader } from '@/components/app/common'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { ArrangedDashboard, useArrangedDashboard } from '@/components/dashboard/ArrangedDashboard'
+import { ArrangedDashboard, DASHBOARD_PAGE, useArrangedDashboard } from '@/components/dashboard/ArrangedDashboard'
+import { cn } from '@/lib/utils'
 import { GettingStartedRestore } from '@/components/onboarding/GettingStarted'
 import { BrandLogo } from '@/components/branding/BrandImages' // TES-830
 
@@ -30,10 +31,10 @@ export function Dashboard() {
   const a = useArrangedDashboard({ target: { scope: 'project', id: p.pid, dataset: p.ds }, ctx: { project: p } })
   const managed = a.q.data?.dashboard.owner === 'code' && (p.can('admin') || p.can('schema:write'))
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="h-full overflow-y-auto" data-dashboard-page="">
+      <div className={cn(DASHBOARD_PAGE, 'space-y-6')}>
         {/* TES-830: the project's logo (its organization's without one; the dark logo in dark mode) above the title. */}
-        {(p.brand?.effective.logo || p.brand?.effective.logoDark) && <div data-testid="dashboard-logo"><BrandLogo brand={p.brand.effective} alt={`${p.brand.effective.name ?? p.project.name} logo`} className="h-10 max-w-72" /></div>}
+        {(p.brand?.effective.logo || p.brand?.effective.logoDark) && <div data-testid="dashboard-logo"><BrandLogo brand={p.brand.effective} alt={`${p.brand.effective.name ?? p.project.name} logo`} className="h-9 max-w-64" /></div>}
         <PageHeader title={p.project.name} description={<>{p.datasets.length > 1 ? <>Dataset <span className="font-medium text-foreground">{p.ds}</span> · </> : null}{p.locales.map((l) => l.title || l.id.toUpperCase()).join(', ')}</>}
           actions={<>{managed && <ManagedInCode onTemplates={() => a.setGallery(true)} />}{!a.editing && <GettingStartedRestore />}{a.editButton}</>} />
         <ArrangedDashboard a={a} label="Dashboard widgets" testId="dashboard-grid" galleryToo={managed && p.can('admin')} />

@@ -41,7 +41,7 @@ export function OrgHomePage() {
   if (!orgs.isLoading && !orgs.supported) return <Navigate to="/projects" replace />
   const notFound = q.error instanceof ApiError && (q.error.status === 404 || q.error.code === 'organization_not_found')
   return (
-    <InstanceShell orgId={summary?.id}>
+    <InstanceShell orgId={summary?.id} wide>
       {notFound ? (
         <EmptyState icon={Building2} variant="card" title="Organization not found"
           action={<Button variant="outline" asChild>{single.single ? <Link to="/projects">Back to projects</Link> : <Link to={ALL_ORGANIZATIONS_PATH}>All organizations</Link>}</Button>}>It does not exist, or you are not a member of it.</EmptyState>
@@ -116,7 +116,7 @@ function OrgHome({ o, serverToo }: { o: OrgOverview; serverToo: boolean }) {
           <div className="min-w-0"><p className="font-medium">{SUSPENDED_TEXT.title}</p><p className="text-muted-foreground">{SUSPENDED_TEXT.description}</p></div>
         </div>
       )}
-      <ArrangedDashboard a={a} label="Organization dashboard" testId="org-dashboard" />
+      <ArrangedDashboard a={a} label="Organization dashboard" testId="org-dashboard" toolbarTop="top-15" />
     </>
   )
 }

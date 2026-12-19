@@ -14,6 +14,9 @@ import type { EditorTarget } from './DashboardEditor'
 
 const DashboardEditor = lazy(() => import('./DashboardEditor'))
 
+/** The column of a dashboard page: the screen's width up to a wide limit, so a large monitor still reads as one page. */
+export const DASHBOARD_PAGE = 'mx-auto w-full max-w-[110rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-8'
+
 /** The state of an arranged dashboard: its data, the tab, editing and the gallery, and the Edit dashboard button. */
 export function useArrangedDashboard(on: EditorTarget) {
   const [params, setParams] = useSearchParams()
@@ -36,10 +39,12 @@ export function useArrangedDashboard(on: EditorTarget) {
 export type ArrangedDashboardState = ReturnType<typeof useArrangedDashboard>
 
 /** The tabs and widgets of an arranged dashboard, or its editor; the gallery for those who may arrange it. */
-export function ArrangedDashboard({ a, label, testId, galleryToo = false }: {
+export function ArrangedDashboard({ a, label, testId, galleryToo = false, toolbarTop }: {
   a: ArrangedDashboardState; label: string; testId: string
   /** The gallery for a person who cannot edit here (a project admin of a dashboard managed in code: Copy as code). */
   galleryToo?: boolean
+  /** The editor bar's sticky offset (below a sticky top bar of the page). */
+  toolbarTop?: string
 }) {
   const { on, q, tab, editing, setEditing, gallery, setGallery, editable, editButton } = a
   const empty = editable && (
@@ -55,13 +60,13 @@ export function ArrangedDashboard({ a, label, testId, galleryToo = false }: {
   return (
     <>
       {editing
-        ? <Suspense fallback={<GridSkeleton />}><DashboardEditor {...on} tab={q.data?.tab} onDone={() => setEditing(false)} /></Suspense>
+        ? <Suspense fallback={<GridSkeleton />}><DashboardEditor {...on} tab={q.data?.tab} toolbarTop={toolbarTop} onDone={() => setEditing(false)} /></Suspense>
         : (q.data?.tabs.length ?? 0) > 1 ? (
           <Tabs value={q.data!.tab} onValueChange={a.showTab}>
-            <TabsList aria-label="Dashboards" data-testid="dashboard-tabs">
+            <TabsList aria-label="Dashboards" className="w-full justify-start border-b" data-testid="dashboard-tabs">
               {q.data!.tabs.map((t) => <TabsTrigger key={t.key} value={t.key} data-testid={`dashboard-tab-${t.key}`}>{t.title ?? 'Dashboard'}</TabsTrigger>)}
             </TabsList>
-            <TabsContent value={q.data!.tab} className="mt-4">{body(`${current?.title ?? 'Dashboard'} widgets`)}</TabsContent>
+            <TabsContent value={q.data!.tab} className="mt-6">{body(`${current?.title ?? 'Dashboard'} widgets`)}</TabsContent>
           </Tabs>
         )
         : body(label)}

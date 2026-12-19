@@ -12,7 +12,7 @@
 // update_settings section "dashboard". Docs: docs/guides/dashboards.md.
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
-import { can } from '../auth/permissions.ts'
+import { ROLE_PERMISSIONS, can, expand } from '../auth/permissions.ts'
 import type { Dataset, Permission, Project } from '../store/types.ts'
 import { callerProjectIds, orgCaller, type OrgCaller } from '../organizations/access.ts'
 import { ORGANIZATION_ROLES } from '../organizations/store.ts'
@@ -513,10 +513,27 @@ export class Dashboards {
     }
   }
 
-  /** The widgets a dashboard can hold here, for this viewer (the edit mode's catalogue): the visible ones, in order. */
+  /**
+   * The widgets a dashboard can hold here, for this viewer (the edit mode's catalogue): the visible ones, in order.
+   * Each one says which built-in roles see it here (`roles`: the project's roles, the organization's; null on the
+   * instance dashboard), so the person arranging it knows who it is for; custom roles follow their permissions.
+   */
   catalog(place: DashboardPlace) {
     const ctx = this.context(place)
-    return { dashboard: { scope: place.scope, id: place.id }, widgets: this.widgets(place, ctx).map(describeDef) }
+    return { dashboard: { scope: place.scope, id: place.id }, widgets: this.widgets(place, ctx).map((d) => ({ ...describeDef(d), roles: this.#roles(d, ctx) })) }
+  }
+
+  /** The built-in roles of the scope a widget is visible to, asked with each role's permissions (modules and plugins as here). */
+  #roles(def: DashboardWidgetDef, ctx: WidgetContext): string[] | null {
+    if (ctx.scope === 'instance') return null
+    const roles: readonly string[] = ctx.scope === 'project' ? BUILTIN_ROLES : ORGANIZATION_ROLES
+    return roles.filter((role) => {
+      const perms = ctx.scope === 'project' ? expand(ROLE_PERMISSIONS[role as keyof typeof ROLE_PERMISSIONS]) : null
+      // An organization's administrators reach every project; its other members read the projects they belong to.
+      const orgCan = (perm: string) => role === 'administrator' || perm === 'content:read'
+      const access: WidgetAccess = { ...ctx.access, role, superadmin: false, person: ctx.access.person ?? 'someone', can: (perm) => (perms ? perms.has(perm as Permission) : orgCan(perm)) }
+      return this.#visible(def, { ...ctx, access })
+    })
   }
 
   /** The stored definition, or the default one an admin starts from (GET …/definition; project admins). */
