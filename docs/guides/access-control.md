@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Access control
@@ -14,6 +14,7 @@ The exact permission strings are in the [permissions reference](../reference/per
 - [Concepts](#concepts)
 - [Built-in roles](#built-in-roles)
 - [Organization roles](#organization-roles)
+- [Who sees whom](#who-sees-whom)
 - [Archiving a project](#archiving-a-project)
 - [Audit log](#audit-log)
 - [Security notes](#security-notes)
@@ -107,6 +108,46 @@ To leave an organization, open its settings and choose **Leave organization…**
 Instance admins create, suspend and delete organizations and set quotas in **Server admin › Organizations**.
 
 Agents do the same over MCP, with `list_organizations` and the `organizations` toolset. Scripts use `/v1/organizations` ([HTTP API](../reference/http-api/organizations.md#organizations)).
+
+## Who sees whom
+
+What a person learns about the other people of a project and an organization depends on the role. The demo has a person for each case ([Logins and tokens](../getting-started/demo.md#logins-and-tokens)), and `test/role-matrix.ts` is the tested table behind this section.
+
+### A project's members
+
+**Settings › Members**, a member's page, the member export and `GET /v1/projects/<project>/members` follow one rule:
+
+- **Who may list the members**: every member who may read content (`content:read`), viewers and custom roles included. Tokens and agents need `admin`; an agent acting for an editor gets `403 forbidden`.
+- **Names, roles, profiles and the date they joined**: everyone who may list the members.
+- **Emails**: every person signed in to the Studio, viewers included. An agent gets them only with `admin`.
+- **Account details** (status, last sign-in, two-factor, instance admin): project admins, owners and instance admins only. A disabled account is listed for everyone, with its status for admins.
+- **Invitations**: project admins only.
+
+### An organization's members
+
+**Organization settings › Members** and `GET /v1/organizations/<organization>/members`:
+
+- **Administrators** (and instance admins) see every member, the invitations and each account's status.
+- **Everyone else** sees the people they share a project with (`visibility: shared-projects`), without account status and without invitations.
+- **Agents** acting for someone who is not an administrator get no emails, and a search by an address finds nobody.
+
+An organization administrator without a project role administers every project of the organization, but members see them in the organization's list only when they share a project.
+
+### Mentions and assignees
+
+The **@** picker in a document's text (`list_mentionable_people` for agents):
+
+- **Who may mention**: people who may edit the document (`content:write` in the dataset and on its type). A viewer gets `403 forbidden`.
+- **Whom**: the project's members who may read the document, and the organization's administrators. A disabled account, a member whose role does not reach the document's type and people of other organizations are not offered.
+- **Emails**: shown to people in the Studio. Agents get names only.
+
+Other pickers of people, such as a form submission's assignee, offer the project's members with the rule of [a project's members](#a-projects-members). Assigning a submission needs `content:publish`.
+
+### Other people's content
+
+- **Private types** (form submissions, a handbook): every member whose role reaches the type. A custom role with readable types, such as the demo's Translator, does not see them.
+- **Private fields**: roles with `content:private-fields`. A viewer reads the document without them.
+- **Datasets**: a custom role limited to datasets gets `403` in the others.
 
 ## Archiving a project
 

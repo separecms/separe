@@ -77,10 +77,11 @@ Login is by email. Every demo login uses the password `demo`.
   - `marek@example.com`, Marek Kowalski: a contributor whose account is **disabled**. He is still a member, but he cannot sign in.
   - Two invitations nobody has accepted: `new.writer@example.com` (contributor) and `jakob@example.com` (Translator).
 - **Acme Agency:**
-  - **Administrators:** `acme@example.com` (Acme Admin) and `daniel@example.com` (Daniel Okonkwo).
+  - **Administrators:** `acme@example.com` (Acme Admin) and `daniel@example.com` (Daniel Okonkwo). Daniel has no project role: he is admin of the Acme website through the organization.
   - **Developers:** `lucas@example.com` (Lucas Silva) and `mei@example.com` (Mei Chen), developers of the Acme website too.
   - **Members:** `freya@example.com` (Freya Nilsson), an editor of the Acme website, and `mateo@example.com` (Mateo Rossi), a contributor.
-  - Acme's people never see the Demo organization, and the Demo site's team never sees Acme.
+  - **In both organizations:** Freya is also a contributor in the Demo site. Everyone else sees only their own organization.
+- **Agents acting for people:** Mira, Leo and Priya each connected *Claude Code* with a personal access token, and Freya connected *Claude* with OAuth (**Account › Connections**). Each agent may do what its person may, within the [agent boundaries](../reference/permissions.md#agent-boundaries).
 
 `separe demo` prints every login. Sign in as a team member to see what their role allows. Or stay signed in as the admin and use **Server admin › Users › (a user) › See as this user** ([See as another user](../guides/access-control/members.md#see-as-another-user)).
 

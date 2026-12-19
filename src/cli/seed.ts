@@ -84,6 +84,7 @@ import { DEMO_AUTHORS, MEDIA_POSTS, mediaPosts } from './seed/media-posts.ts'
 import { DEMO_NEWS_OPTIONS, NEWS_POSTS, newsPosts } from './seed/news.ts' // TES-558: a NewsArticle and a LiveBlogPosting
 import { AUTHOR_SEO, CATEGORY_SEO, PAGE_SEO, POST_SEO, TOPIC_SEO } from './seed/seo.ts' // SEO texts for the site audit
 import { agents } from '../agent/index.ts' // TES-694: the demo's call waiting in the organization's Approvals
+import { DEMO_CROSS_ORG, DEMO_OAUTH_GRANT, DEMO_PERSONAL_TOKENS, seedConnections } from './seed/connections.ts' // TES-861
 
 // ------------------------------------------------------------------------------------------------ L2 field showcase
 // TES-188: one document type that uses every field type (0.17: Sanity's types plus the value types), its layout features (tabs, fieldsets, widths) and
@@ -1363,6 +1364,11 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     acmeRows.push(['Organizations:', `Demo organization (this project) and Acme Agency ("${site.name}", ${site.id}); ${acmeAdmin.email} / ${acmePassword} administers Acme only`],
       ['Acme people:', DEMO_ACME_PEOPLE.map((p) => `${p.email} (${p.orgRole})`).join(', ')])
   }
+  // TES-861: a person in both organizations (Freya), and agents acting for people: personal agent tokens of Mira, Leo
+  // and Priya, Freya's OAuth grant (src/cli/seed/connections.ts). The role matrix tests use them; the secrets are not printed.
+  const connections = demoOrg && showcase && acmeInfo ? await seedConnections(app, { demoProjectId: project.id, demoOrganizationId: demoOrg.id }) : null
+  if (connections) acmeRows.push(['Both organizations:', `${DEMO_CROSS_ORG.email} edits the Acme website and writes drafts (${DEMO_CROSS_ORG.demoRole}) in the Demo site`],
+    ['Connections:', `agent tokens of ${DEMO_PERSONAL_TOKENS.map((t) => `${t.email} (${t.label})`).join(', ')}; ${DEMO_OAUTH_GRANT.email} connected ${DEMO_OAUTH_GRANT.client} with OAuth (Account › Connections)`])
 
   // TES-814: the summary in sections (Sign in, Demo content, Website, Tokens); the CLI adds the image sizes and prints
   // it after the images are made (src/cli.ts), the seed prints it itself otherwise.
@@ -1411,6 +1417,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     /** The instance admin's login, when this run created it (an existing admin keeps their password: null). */
     admin: password ? { email: owner.email, password } : null,
     organizations: { demo: demoOrg ? { id: demoOrg.id } : null, acme: acmeInfo },
+    /** TES-861: the secrets of the agents acting for demo people (never printed). */
+    connections,
     /** TES-431: what seedShowcase added. */
     showcase,
     /** TES-814: the summary the CLI prints, in sections. */

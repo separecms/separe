@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Access control: custom roles, members and invitations
 
 Define your own roles in a project or an organization, change members' roles one by one or in bulk, export the members, invite people, and see the Studio as another user.
 
-The concepts, the built-in roles and organization roles are on [Access control](../access-control.md).
+The concepts, the built-in roles and organization roles are on [Access control](../access-control.md). Who sees which members, emails and account details: [Who sees whom](../access-control.md#who-sees-whom).
 
 **On this page**
 
@@ -361,7 +361,7 @@ See [Members](../../reference/http-api/projects.md#members).
 - With a role, profile or two-factor filter on, only the members that match it.
 - Tick people first and the bar above the table has its own **Export** for the selected ones.
 
-Each member has the id, the display name and its parts (first name, middle name, last name, nickname, the display choice), email, role, status, the date they joined, the last sign-in and two-factor. With the profiles module on, the profile follows: the name on the profile, title, pronouns, bio, links, the phone number, whether it is public, the slug, and the custom fields.
+Each member has the id, the display name and its parts (first name, middle name, last name, nickname, the display choice), the email, the role and the date they joined. A project admin's export adds the account's status, the last sign-in and two-factor. An agent's export has emails only with `admin`. With the profiles module on, the profile follows: the name on the profile, title, pronouns, bio, links, the phone number, whether it is public, the slug, and the custom fields.
 
 The export shows what you may see, and never more:
 
