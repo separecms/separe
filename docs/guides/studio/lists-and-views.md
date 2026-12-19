@@ -98,7 +98,7 @@ The title gets the room the other columns leave. A column of chips (categories, 
 **The toolbar** is one row, in the pane and wide, from left to right:
 
 - **Search**: `/` puts the cursor in it.
-- **Filter**: the same Filter menu and chips as every other list. Pick **Language** (translated types), **Visibility** (types with per-document visibility), **Date** (a date of the type, then a range), a field of the view under **Fields** ([Filter by a field](#filter-by-a-field)) or **Advanced** (AND / OR groups and operators). Each active filter is a chip under the toolbar: click it to change it, or its × to remove it. `F` opens the menu.
+- **Filter**: the same Filter menu and chips as every other list. Pick **Language** (translated types), **Visibility** (types with per-document visibility), **Date** (a date of the type, then a range), a field of the view under **Fields** ([Filter by a field](#filter-by-a-field)) or **Advanced** (AND / OR groups and operators). Each active filter is a chip under the toolbar: click it to change it, or its × to remove it. **Clear all** removes every chip at once, field filters and Advanced included; the search stays. `F` opens the menu.
 - **Display**: the sort, then the open view's layout and properties, and **Sub-pages** in a tree type's table.
 - **The count**, such as "21 documents". In the pane it is the number alone, such as "21".
 - **Copy link to this view** (the link icon).
