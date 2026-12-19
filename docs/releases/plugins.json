@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "plugins",
-  "version": "0.205.0",
-  "date": "2026-12-18",
+  "version": "0.206.0",
+  "date": "2026-12-19",
   "plugins": [
     {
       "name": "ai-assets",
@@ -1628,7 +1628,7 @@
       "name": "seo-insights",
       "title": "SEO insights",
       "description": "Search performance from Google Search Console next to every document: clicks, impressions, CTR, position, top queries and trends, with opportunities and next steps. Prominent words and internal link suggestions, also without Google.",
-      "version": "2.18.0",
+      "version": "2.19.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik0zIDE3YTkgOSAwIDAgMSAxOCAwIi8+CiAgPHBhdGggZD0ibTEyIDE3IDQtNSIvPgogIDxwYXRoIGQ9Ik0xMiA4djEuNSIvPgogIDxwYXRoIGQ9Ik02IDExbDEgMSIvPgogIDxwYXRoIGQ9Ik0xOCAxMWwtMSAxIi8+CiAgPHBhdGggZD0iTTMgMjFoMTgiLz4KPC9zdmc+",
       "category": "seo",
@@ -1833,6 +1833,11 @@
       "source": "plugins/seo-insights",
       "readme": true,
       "changelog": [
+        {
+          "version": "2.19.0",
+          "date": "2026-12-19",
+          "markdown": "### Changed\n- **Refresh search data** reads in words in automations: a one-line summary in the step palette and the step dialog, and its result on a run's page as *Refreshed at*, *Sites* and *Problem* instead of raw keys."
+        },
         {
           "version": "2.18.0",
           "date": "2026-12-18",

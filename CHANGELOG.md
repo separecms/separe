@@ -4,6 +4,42 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.206.0] - 2026-12-19
+
+### Added
+- Article layout: `editor.mode: "article"` edits long articles on a writing canvas (the title as a large heading, the lead and the text in a reading column) with a sidebar: the document at a glance, the image and panels of fields. The demo's blog posts use it.
+- Panels: `editor.panels` groups fields in titled panels that fold, in the sidebar or below the article or the form, on every tab or on the tabs they name. The type builder's **Editor layout** sets the mode, the canvas's fields and the panels.
+- A run's page is laid out anew: the run in one sentence, the steps as a timeline with a bar per step, the trigger beside them with what changed, and every input and output as a readable list (documents as links, **JSON** a click away).
+- Plugin steps get proper forms: labels, pickers and **More options** from the hints a plugin gives, or from what its schema allows; plugin steps can have a one-line `summary` for people.
+- *Only start when…* is hidden for schedules; a filter a schedule already has still applies and stays visible.
+- Demo: categories have a page (`/categories/<slug>`) with Content and SEO tabs, a description and SEO texts in English and German; the Next.js example renders the category page with its metadata and links to it from posts and cards.
+- Content lists filter by any field of the view from the first Filter menu: Categories, Byline, Tags, a status, yes / no and the sites, "is any of" or "is none of", as chips in the address that Save view keeps.
+- Tables show the language and the sites as columns, keep the title cell to the title, and fit chip columns with "+N".
+- A chart view lists its groups with a bar, the count and the share; a click opens the list filtered to that group.
+- Dashboards redesigned: the project, organization and instance dashboards use the screen's width, every widget is one card with an icon, a title, a short status and its link, and stat tiles show larger figures with their change.
+- Edit dashboard shows the dashboard as it will look: each widget draws live with a slim edit bar (drag handle, width, settings, ⋯), sections have a labelled **Section title**, and a sticky bar holds **Undo**, **Redo**, **Add widget**, **Templates**, **Cancel** and **Save** with the unsaved-changes state.
+- **Add widget** opens a searchable catalogue by category that says what each widget shows and who sees it; drag and drop moves widgets between sections and shows where they land.
+- Organization and server digests can open with an AI summary and go to notification channels, as project digests do. Their summary uses the server's models, with no budget.
+- The digest editor's next runs show in the zone each run goes out in, for example *Mon 21 Dec, 08:00 Europe/Bratislava*.
+- The settings file carries the **Digest summaries** agent (`ai.agents.digest`) while the digests module is on.
+
+### Changed
+- The editor's header has a back arrow to the document's list, and its trail shows every level when it fits.
+- The project sidebar has a visible collapse button next to Settings, like a Content pane's; the handle on its edge still works.
+- Folded Content panes keep a strip at the left edge, and the editing language is one menu, like the translations menu.
+- Studio: controls that do the same job are one implementation: the way back over a page's title, copy buttons, search boxes, the language picker and language lists, relative times, status colours, count badges and detail-page cards.
+
+### Fixed
+- Presentation has a **Back to editor** button, and the editor's **Preview** menu opens the raw JSON (Inspect).
+- Content has no Peek: the editor opens beside the list. Peek stays in Tasks, releases and the Calendar, and its **X** closes it again.
+- Release highlights in Server admin › Updates, the Update dialog and `separe-server upgrade` read as plain text: no stray `**` or `*` around bold and italic words, and no half `code` span at a cut.
+- The dry run of `sudo separe-server upgrade` looks the latest release up, so at the version that runs already it plans no backup and no image tag, as the real run does.
+
+### Plugins
+- **SEO insights** (`seo-insights`) 2.18.0 → 2.19.0 ([changelog](https://github.com/separecms/separe/blob/v0.206.0/plugins/seo-insights/CHANGELOG.md))
+
+[Detailed notes for 0.206.0](docs/releases/0.206.0.md)
+
 ## [0.205.0] - 2026-12-18
 
 ### Breaking
