@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { ErrorState } from '@/components/app/common'
+import { ErrorState, SectionCard } from '@/components/app/common'
 import { toastError } from '@/lib/toast'
 import { CATEGORY_HINT } from './SettingsPanel'
 import { UnsavedChangesGuard } from '@/lib/unsaved-guard'
@@ -50,13 +50,9 @@ export function LoggingLimitsPanel() {
     <form className="max-w-3xl space-y-4" onSubmit={(e) => { e.preventDefault(); if (!invalid) save(s) }} data-testid="logging-limits">
       <p className="text-sm text-muted-foreground">The most any project or organization may log. Their own settings stay below these limits; a stored setting above a limit you lower is read as the limit at once. The defaults limit nothing, and every project starts with privacy-friendly settings.</p>
       <fieldset disabled={busy} className="space-y-4">
-        <section className="rounded-xl border bg-card p-4">
-          <h2 className="flex items-center gap-2 text-sm font-semibold"><Fingerprint className="size-4 text-muted-foreground" />IP addresses</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground" data-testid="limit-ip-policy">Set once for every log in <Link to="/instance/client-details" className="underline underline-offset-4 hover:text-foreground">Client details</Link>: the server's choice there is the most any organization or project keeps.</p>
-        </section>
-        <section className="rounded-xl border bg-card p-4">
-          <h2 className="flex items-center gap-2 text-sm font-semibold"><ListChecks className="size-4 text-muted-foreground" />Activity log</h2>
-          <div className="mt-3 grid gap-1.5">
+        <SectionCard title={<span className="flex items-center gap-2"><Fingerprint className="size-4 text-muted-foreground" />IP addresses</span>} description={<span data-testid="limit-ip-policy">Set once for every log in <Link to="/instance/client-details" className="underline underline-offset-4 hover:text-foreground">Client details</Link>: the server's choice there is the most any organization or project keeps.</span>} />
+        <SectionCard title={<span className="flex items-center gap-2"><ListChecks className="size-4 text-muted-foreground" />Activity log</span>}>
+          <div className="grid gap-1.5">
             <Label htmlFor="lim-act-days">Keep events for at most</Label>
             <div className="flex items-center gap-2">
               <Input id="lim-act-days" type="number" inputMode="numeric" min={7} max={3650} className="w-28 tabular-nums" value={Number.isFinite(a.maxRetentionDays) ? a.maxRetentionDays : ''}
@@ -81,10 +77,9 @@ export function LoggingLimitsPanel() {
             <ToggleRow id="lim-agent-reads" label="Projects may record agents' reads" hint="Lets a project turn on mcp.read events (every MCP read tool call)." checked={a.agentReads} onChange={(v) => setA({ agentReads: v })} />
             <ToggleRow id="lim-exports" label="The activity log may be exported" hint="Exports and archive downloads of project and organization logs. Off: they answer 403 activity_export_disabled; this server's own log still exports." checked={a.exports} onChange={(v) => setA({ exports: v })} />
           </div>
-        </section>
-        <section className="rounded-xl border bg-card p-4">
-          <h2 className="flex items-center gap-2 text-sm font-semibold"><Activity className="size-4 text-muted-foreground" />Analytics request log</h2>
-          <div className="mt-3 grid gap-1.5">
+        </SectionCard>
+        <SectionCard title={<span className="flex items-center gap-2"><Activity className="size-4 text-muted-foreground" />Analytics request log</span>}>
+          <div className="grid gap-1.5">
             <Label htmlFor="lim-an-days">Keep requests for at most</Label>
             <div className="flex items-center gap-2">
               <Input id="lim-an-days" type="number" inputMode="numeric" min={1} max={90} className="w-28 tabular-nums" value={Number.isFinite(n.maxRetentionDays) ? n.maxRetentionDays : ''}
@@ -94,7 +89,7 @@ export function LoggingLimitsPanel() {
             <p className="text-xs text-muted-foreground">Rollups (counts and latency, no personal data) keep their own fixed retention.</p>
           </div>
           <div className="mt-3"><ToggleRow id="lim-params" label="Projects may store GROQ parameter values" hint="Parameter values can hold personal data (an email in a query). Off: only parameter names." checked={n.logParams} onChange={(v) => setN({ logParams: v })} /></div>
-        </section>
+        </SectionCard>
       </fieldset>
       <div className="flex flex-wrap items-center justify-end gap-2">
         {invalid && <p className="mr-auto text-xs text-destructive" role="alert">{invalid}</p>}
