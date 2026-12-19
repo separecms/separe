@@ -12,6 +12,7 @@ import { useProjectMembers } from '@/lib/queries'
 import { titleSelectExpr } from '@/lib/preview'
 import { findDocuments } from '@/components/app/DocumentPicker'
 import { Button } from '@/components/ui/button'
+import { ErrorState } from '@/components/app/StateScreen'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { cn } from '@/lib/utils'
@@ -144,10 +145,7 @@ export function FieldFilterPicker({ entry: e, type, value, label, onApply, onDon
           {src.loading ? (
             <div className="flex items-center gap-2 px-3 py-6 text-sm text-muted-foreground" role="status" data-testid="field-filter-loading"><Loader2 className="size-4 animate-spin" />Loading {noun}…</div>
           ) : src.error ? (
-            <div className="space-y-2 px-3 py-4 text-sm" role="alert" data-testid="field-filter-error">
-              <p className="text-muted-foreground">The {noun} could not be loaded.</p>
-              <Button size="sm" variant="outline" onClick={src.retry}>Try again</Button>
-            </div>
+            <div data-testid="field-filter-error"><ErrorState size="compact" className="px-3 py-4" error={src.error} title={`The ${noun} could not be loaded`} onRetry={src.retry} /></div>
           ) : (
             <>
               <CommandEmpty>{text.trim() ? 'Nothing matches.' : `No ${noun} to pick yet.`}</CommandEmpty>
