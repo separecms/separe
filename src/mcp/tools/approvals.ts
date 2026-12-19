@@ -3,7 +3,7 @@
 // follows it here. An agent sees only its own requests (people decide in the Studio: Server admin › Approvals,
 // Organization settings › Approvals) and may withdraw a pending one. Listed for credentials that act at an organization
 // or at the instance (organization tokens, personal agent tokens, OAuth connections); list_approvals is also listed
-// on the default URL for a credential without projects (src/mcp/server.ts STARTER_TOOLS). Policy group "reviews", like
+// on the default URL for a credential without projects (src/mcp/toolsets.ts STARTER_TOOLS). Policy group "reviews", like
 // list_tasks and decide_task.
 import { registerGlobalToolProvider, toolHelpers, ANN, type GlobalTool } from '../registry.ts'
 import { str } from './_api.ts'

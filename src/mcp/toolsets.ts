@@ -94,6 +94,27 @@ export function parseToolsets(v: string | null | undefined): Set<string> {
 export const inToolsets = (toolsets: ReadonlySet<string>, t: { name: string; toolset: string }, core: Set<string> = CORE) =>
   toolsets.has('all') || (toolsets.has('core') && core.has(t.name)) || toolsets.has(t.toolset)
 
+/**
+ * Listed for a credential without projects, whatever its toolsets: how an agent gets its first project, and (TES-694)
+ * how it follows a call that waits for a person's approval outside projects.
+ */
+export const STARTER_TOOLS = new Set(['create_project', 'list_organizations', 'list_approvals'])
+/**
+ * TES-875: the tools of an account (a personal agent credential or an organization token): where it can act and how it
+ * makes a project. They stay in the default list with a project too (one project, or a default one), because the
+ * credential can still find and create others; a project token has none of them to offer (list_projects shows its one
+ * project and is left out).
+ */
+export const ACCOUNT_TOOLS = new Set(['list_projects', 'list_organizations', 'create_project'])
+export const actsAsAccount = (cred: McpCredential): boolean => cred.kind === 'personal' || cred.kind === 'organization'
+/** Is a tool without a project in the connection's list (tools/list and get_project_context agree)? */
+export function globalListed(cred: McpCredential, g: { name: string; toolset: string }, toolsets: ReadonlySet<string>, projectCount: number): boolean {
+  if (!projectCount && STARTER_TOOLS.has(g.name)) return true
+  if (actsAsAccount(cred) && ACCOUNT_TOOLS.has(g.name) && toolsets.has('core')) return true
+  if (!inToolsets(toolsets, g)) return false
+  return !(g.name === 'list_projects' && projectCount === 1 && !toolsets.has('all'))
+}
+
 /** The plugins with MCP tools on this server: their names are toolsets too. */
 export const pluginToolsets = (app: App): string[] => [...app.plugins.plugins.values()].filter((p) => !!p.def.mcpTools).map((p) => p.name).sort()
 /** Every name a toolset list may hold on this server: core, all, the toolsets and the plugins with tools. */

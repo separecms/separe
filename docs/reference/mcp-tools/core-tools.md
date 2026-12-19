@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # MCP: core tools
@@ -15,7 +15,7 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 
 ## Core tools
 
-The core set has 27 tools. A one-project credential lists 26, because `list_projects` is hidden there.
+The core set has 27 tools. A project token lists 26, because `list_projects` is hidden there. A personal agent token, an account connection or an organization token lists `list_projects` in every case, and with it `list_organizations` and `create_project` (when it may create projects).
 
 **Its size has a budget.** Most clients send the listed tools with every model call. So the core list (the JSON of `tools/list`) stays under 45,400 characters on any content model, and one core tool under 3,500. That is why the release tools, `get_asset`, `update_assets` and `decide_task` are in toolsets of their own (`releases`, `media`, `reviews`). The Studio assistant and custom agents keep the release and asset tools in their own core sets.
 
@@ -89,11 +89,11 @@ These tools are not in the core set. Call them by name, or load their toolset:
   - `toolsets`: `loaded` and `available`, each toolset you can add with its `name`, `title` and `count` of tools; `tools: true` gives each its `tools` (the names). Any of them is callable by name. A name that is not a toolset never gets here: the MCP URL refuses it (`unknown_toolset`);
   - `modules`: `{ on, off }` for this project, and `media` (the effective media settings);
   - `purposes`: what the project looks like it is for (`primary`: `website`, `workspace`, `knowledge`, `leads` or `general`, and each purpose with its `score` and `signals`), computed from its facts each time ([Templates](../http-api/organizations.md#templates));
-  - `setup`: the setup progress (`done`, `total`, `complete`, `open` item ids, `next` with its tools and guide). `setup: true` returns the whole checklist (content model, first publish, website connected, …), `setup: false` none;
+  - `setup`: the setup progress (`done`, `total`, `complete`, `open` item ids, `next` with its tools and guide). `setup: true` returns the whole checklist (content model, first publish, website connected, …), `setup: false` none. A step with `person` is a person's by the [agent boundaries](../permissions.md#agent-boundaries): each of `person.steps` has `tier` `studio` (no agent can do it) or `approval` (an agent's call waits for a person), and `person.url` is the Studio screen. Tell the user and give them the link instead of trying;
   - the number of pending approval requests.
   - A credential that reaches no project has no project tools: calling one answers `unknown_tool` with a hint to `create_project` first. After `create_project` the project tools answer by name at once, even when the client keeps the instructions and tool list it got before.
 - **`describe_api`** `{ filter?, route? }`: the HTTP routes for `call_api`: the policy groups with their counts, the routes that match `filter`, or one `route` with its request body and docs section ([describe_api](call-api.md#describe_api)). The agent guide (`llms.txt`) is `call_api GET /p/<project>/v1/llms.txt`.
-- **`list_projects`** `{ archived? }` (`exclude` default, `include`, `only`): multi-project credentials only.
+- **`list_projects`** `{ archived? }` (`exclude` default, `include`, `only`): credentials that may reach several projects (accounts, organization tokens, project tokens of several projects).
   - The projects the credential can act in, with role, permissions, `organization` (`{ id, name, slug, suspended? }`) and the datasets it may use in each.
   - `canCreateProjects`: true when the credential can create projects in an organization.
   - Archived projects are hidden unless asked for. `archivedHidden` counts them.
@@ -278,7 +278,8 @@ The call is the same as calling the tool directly:
 Errors of its own (`isError` results):
 
 - `invalid_arguments`: `name` is missing, `arguments` is not an object, `call_tool` names itself, or the tool's arguments were passed beside `arguments` instead of inside it.
-- `unknown_tool`: no tool of that name is yours.
+- `unknown_tool`: no tool of that name exists for you.
+- `tool_not_granted`: the tool exists, but this credential may not use it. The message says why, such as `create_project` with a project token ([Error codes](../http-api/error-codes/ai-and-mcp.md)).
 
 The Studio assistant and custom agents never get `call_tool`: they load toolsets instead.
 

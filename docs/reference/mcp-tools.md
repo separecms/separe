@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # MCP tools reference
@@ -111,6 +111,7 @@ Other rules:
 
 - **Modules.** The tools of AI, forms, automations, the translation workflow, analytics, user profiles, the publishing calendar, preview links, comments, discussions, notes, notifications and digests are offered only while their module is on for the project ([Modules](../self-hosting/modules.md)).
 - **One project.** A credential for one project gets no `project` argument. A credential for several projects gets a required `project` on every project tool, and `list_projects` joins the core set.
+- **Accounts.** A personal agent token, an account connection and an organization token always list `list_projects`, `list_organizations` and `create_project` (when they may create projects), also with one project or a default project: they can still find and create others. A project token lists none of them.
 - **Permissions first.** A tool the credential's permissions do not allow is never listed and fails when called (`403 forbidden`).
 - **Agent boundaries.** Some changes are Studio only: they have no write tool, and `call_api` answers `403 studio_only` with the Studio link in `details.url`. Others always wait for a person in Tasks, whatever the agent policy ([Agent boundaries](permissions.md#agent-boundaries)).
 

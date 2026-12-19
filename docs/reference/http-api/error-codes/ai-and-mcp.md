@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Error codes: agents, AI and MCP
@@ -137,7 +137,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 403 | `approval_required` | An agent's call of a route that always waits for a person (modules, plugins, webhooks, CORS, promoting, settings files, copying to another server) reached the route without being held: from an AI run or tool that was not approved, a non-JSON request, or a credential without an MCP form. `details.url` is the Studio screen. |
 | – | `credential_gone` | An approved call could not run because the agent credential was deleted or its user lost access; the approval is marked failed. Reconnect the agent. |
 | – | `unknown_tool` | An approved call names a tool that no longer exists (a plugin was disabled, a provider removed); the approval is marked failed. |
-| 403 | `tool_not_granted` | An MCP call names a project tool that exists, but the credential may not use it: its permission or its type scope does not grant it. A read token calling `list_submissions` gets it, because form submissions are private types. `details` has `tool`, `toolset` and, when a permission is missing, `permission`; the hint says what to grant. Tools of a module or plugin that is off stay `unknown_tool`. |
+| 403 | `tool_not_granted` | An MCP call names a project tool that exists, but the credential may not use it: its permission or its type scope does not grant it. A read token calling `list_submissions` gets it, because form submissions are private types. `details` has `tool`, `toolset` and, when a permission is missing, `permission`; the hint says what to grant. A tool outside projects that exists but needs another credential gets it too, with the reason in the message (`create_project` with a project token: it needs an organization token or an organization administrator's or developer's personal credential; the instance and organization tools); `details.credential` names the kind of credential. This holds for direct calls and for `call_tool`. Tools of a module or plugin that is off stay `unknown_tool`. |
 | 400 | `invalid_path` | `call_api` with a path that is not absolute, has a query string or `#`, `..`, `//` or encoded slashes. Pass query parameters in `query`. |
 | 403 | `path_not_allowed` | `call_api`: a path outside the routes the credential reaches (its projects, their organizations, and the instance for an instance admin's agent credential). For backup targets, see [General](general.md#general-content-and-delivery). |
 | 403 | `project_not_allowed` | A tool call (or the path of a `call_api` call) names a project the credential cannot act in. Call `list_projects`. |
