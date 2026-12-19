@@ -62,10 +62,10 @@ You need:
 
 2. Load the new MCP server. Most agents load MCP servers when they start, so the connection works in the **next** session:
    - **Claude Code** cannot add a server to a running session. Tell the user, in these words: *"Quit Claude Code and start it again in this folder with `claude --continue` (it keeps our conversation). Approve the `separe` server if it asks. Then type `/mcp`, pick **separe**, choose **Authenticate** and approve in the browser."*
-   - Until then, keep working with the CLI: `separe login` already signed you in, so steps 3 and 4 and `separe documents create` in step 5 work now.
+   - Until then, keep working with the CLI: `separe login` already signed you in. `npx separe whoami` shows the projects, and [3. Install the skills](#3-install-the-skills), [4. Build the schema](#4-build-the-schema-in-code-and-deploy-it) and the CLI part of [5. Create sample content](#5-create-sample-content) work now.
 3. Call the `whoami` tool. It shows the account, how it signed in and the permissions per project.
 4. Call `get_project_context`. It shows the project, its languages, the project's instructions for agents and what is left to set up. Follow the instructions.
-5. Write the project id from `whoami` into `.env.local` as `SEPARE_PROJECT_ID`, and the server address as `SEPARE_URL`, so the CLI and the website find them.
+5. Write the project id from `whoami` (or `npx separe whoami`) into `.env.local` as `SEPARE_PROJECT_ID`, and the server address as `SEPARE_URL`, so the CLI and the website find them.
 6. Once `separe.config.ts` names the project (`projectId`), run the project-scope command again to make it the repository's default project, then reload MCP:
 
    ```bash
