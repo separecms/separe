@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-19
 ---
 
 # Studio: the editor
@@ -18,6 +18,8 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 ## Editor
 
 The editor is generated from the schema. Every field type has an input, chosen by its type and options, as in Sanity.
+
+The header names where the document sits: the trail above its title shows every level when it fits, and the rest under **…**. The arrow left of it goes one level up, to the list, or to the level above the list when the list is open beside the document. Its tooltip names where it goes.
 
 ### Notion-style pages
 
