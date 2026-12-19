@@ -8,7 +8,7 @@ import { useCallback, useMemo, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import type { TypeDef } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { readContentList, writeContentList, type ContentListUrl, type SortTerm } from '@/lib/content-screens'
+import { readContentList, writeContentList, type ContentListUrl, type ListFilterTerm, type SortTerm } from '@/lib/content-screens'
 import { ListHeader, type ListDim, type ListViewApi, type DimFilter } from '@/components/app/list-header'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -88,8 +88,12 @@ export function useContentListUrl() {
   const [params, setParams] = useSearchParams()
   const v: ContentListUrl = useMemo(() => readContentList(params), [params])
   const write = useCallback((patch: Parameters<typeof writeContentList>[1]) => setParams((cur) => writeContentList(cur, patch), { replace: true }), [setParams])
-  /** Every filter of the list's Filter button off at once (the language, the visibility and the date). */
-  const clearFilters = useCallback(() => write({ language: null, visibility: null, date: null }), [write])
+  /**
+   * Every filter of the list's Filter button off at once: the language, the visibility, the date and (TES-869) the open
+   * view's filter rows (the field chips and Advanced), `filter` in the URL form the view gives. One write: two writes of
+   * the URL in one event would each start from the same URL and the second would undo the first.
+   */
+  const clearFilters = useCallback((filter?: ListFilterTerm[] | null) => write({ language: null, visibility: null, date: null, ...(filter !== undefined ? { filter } : {}) }), [write])
   return { ...v, params, write, clearFilters }
 }
 
@@ -114,15 +118,17 @@ export interface ContentListToolbarProps {
   countShort?: string
   /** The items of ⋯ (Copy link is added). */
   menu: ReactNode
-  /** Removes every filter of the list (not the view or the sort). */
-  clearAll: () => void
+  /** Removes every filter of the list (not the view or the sort); `filter`: the open view's filter rows in the URL's form, when it has any. */
+  clearAll: (filter?: ListFilterTerm[] | null) => void
   className?: string
 }
 
 /** The one toolbar of a Content list, in the pane and wide. */
 export function ContentListToolbar({ compact = false, search, filters, sort, view, count, countShort, menu, clearAll, className }: ContentListToolbarProps) {
   const { dims, active, setDim, valueLabel } = useContentListDims(filters, view?.s.draft ? view : null)
-  const api: ListViewApi = { q: search?.value ?? '', dims: active, setQ: (q) => search?.onChange(q), setDim, clearAll }
+  // TES-869: Clear all takes the view's filter rows (the field chips and Advanced) away too.
+  const viewRows = view?.s.draft?.filter.length ? view.s : null
+  const api: ListViewApi = { q: search?.value ?? '', dims: active, setQ: (q) => search?.onChange(q), setDim, clearAll: () => clearAll(viewRows ? viewRows.filterParam([]) : undefined) }
   const s = view?.s
   const d = s?.draft
   return (

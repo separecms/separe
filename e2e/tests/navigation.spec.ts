@@ -153,6 +153,14 @@ test.describe('landing', () => {
     await page.goto(`/admin/p/${PID}`)
     await expect(page).toHaveURL(new RegExp(`/admin/p/${PID}/production/dashboard$`))
   })
+
+  // TES-870: a link without the dataset opens that tool in the default dataset, Knowledge and Notes too (not the Dashboard).
+  test('a tool\'s link without a dataset opens the tool in the default dataset', async ({ page }) => {
+    for (const tool of ['knowledge', 'notes', 'inbox', 'activity', 'settings/general']) {
+      await page.goto(`/admin/p/${PID}/${tool}`)
+      await expect(page).toHaveURL(new RegExp(`/admin/p/${PID}/production/${tool}$`))
+    }
+  })
 })
 
 test.describe('sidebar', () => {

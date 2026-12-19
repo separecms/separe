@@ -72,15 +72,17 @@ export function useViewState(typeDef: TypeDef, opts: ViewStateOptions = {}) {
   const changedHere = !!view && (!!drafts[view.id] || !!urlFilter || !!urlSort)
   const draft = view ? (changedHere ? { ...(drafts[view.id] ?? baseOf(view)), ...fromUrl } : baseOf(view)) : undefined
   const dirty = !!view && changedHere && !sameDef(draft!, baseOf(view))
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
+  /** The URL's `filter` for these filter rows of the open view: none when they are the view's own. */
+  const filterParam = (next: ViewFilter[] | undefined): ViewFilter[] | null => (view && same(next, baseOf(view).filter) ? null : next ?? [])
   const change = (next: Partial<ViewDef>) => {
     if (!view) return
     if (url && ('filter' in next || 'sort' in next)) {
       const base = baseOf(view)
-      const same = (a: unknown, b: unknown) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
       // No sort reads "last edited first": written as that, so it still differs from a view with its own sort.
       const sort = next.sort && !next.sort.length ? [{ field: '_updatedAt', dir: 'desc' as const }] : next.sort
       setParams((cur) => writeContentList(cur, {
-        ...('filter' in next ? { filter: same(next.filter, base.filter) ? null : next.filter ?? [] } : {}),
+        ...('filter' in next ? { filter: filterParam(next.filter) } : {}),
         ...('sort' in next ? { sort: same(next.sort, base.sort) ? null : sort ?? null } : {}),
       }), { replace: true })
       const { filter: _f, sort: _s, ...rest } = next
@@ -292,7 +294,7 @@ export function useViewState(typeDef: TypeDef, opts: ViewStateOptions = {}) {
 
   return {
     createPage, listView,
-    typeDef, type, viewsQ, views, view, draft, dirty, drafts, select, change, reset, canSave, canKeep, fields, groupable, images,
+    typeDef, type, viewsQ, views, view, draft, dirty, drafts, select, change, filterParam, reset, canSave, canKeep, fields, groupable, images,
     busy, renaming, setRenaming, save, saveForMe, exportCsv, addView, renameView, duplicateView, deleteView, setLayout,
     dates, calendarDates, geos, numbers, chartable, recordFields, unavailable, header, headerReady, canEditHeader, saveHeader, filterValues, // TES-522
   }

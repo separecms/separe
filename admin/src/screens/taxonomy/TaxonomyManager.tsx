@@ -12,6 +12,7 @@ import { storage } from '@/lib/hooks'
 import { slugify } from '@/lib/slug'
 import { typeIcon } from '@/lib/icons'
 import type { TypeDef } from '@/lib/types'
+import { deletedVersions } from '@/lib/content-screens'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -140,7 +141,7 @@ export function TaxonomyManager({ typeDef, selected, title, backHref }: { typeDe
       setMerge({ source: t, reason: `“${termLabel(t, locale)}” can't simply be deleted: ${parts.join(' and ')}. Merge it into another term to keep everything tagged.` })
       return
     }
-    if (!(await confirmDialog({ title: `Delete “${termLabel(t, locale)}”?`, description: 'No documents use this term. Both the draft and the published version are deleted.', confirmLabel: 'Delete term', destructive: true }))) return
+    if (!(await confirmDialog({ title: `Delete “${termLabel(t, locale)}”?`, description: `No documents use this term. ${deletedVersions(t.status)}`, confirmLabel: 'Delete term', destructive: true }))) return
     setBusy(t.id)
     try {
       await p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.delete', publishedId: t.id }])

@@ -235,6 +235,28 @@ test.describe('Content', () => {
     await expect.poll(async () => n(await count.textContent())).toBeGreaterThanOrEqual(n(all))
   })
 
+  test('TES-869: Clear all removes a field chip (Status: Draft) together with the language', async ({ page }) => {
+    await page.goto(studio(`${LIST}?language=en`))
+    const list = flex(page)
+    const count = list.getByTestId('list-count')
+    await expect(list.getByTestId('filter-chip-language')).toBeVisible()
+    await expect(count).toHaveText(/^\d+ documents?$/)
+    await list.getByTestId('add-filter').click()
+    await page.getByTestId(/^filter-dim-field-_?status$/).click()
+    const picker = page.getByTestId('field-filter-picker')
+    await picker.getByTestId('field-filter-value').filter({ hasText: /^Draft$/ }).click()
+    await picker.getByTestId('field-filter-apply').click()
+    const chip = list.getByTestId(/^filter-chip-field-_?status$/)
+    await expect(chip).toContainText(/Status:\s*Draft/)
+    await expect(page).toHaveURL(/[?&]filter=/)
+    // One click takes every filter away: the field chip, the language, the URL's parameters and the button itself.
+    await list.getByTestId('list-clear-filters').click()
+    await expect(chip).toHaveCount(0)
+    await expect(list.getByTestId('filter-chip-language')).toHaveCount(0)
+    await expect(list.getByTestId('list-clear-filters')).toHaveCount(0)
+    await expect(page).not.toHaveURL(/[?&](filter|language)=/)
+  })
+
   test('TES-863: the title cell holds the title; Language and Sites are columns Display shows or hides; chips that do not fit show +N', async ({ page }) => {
     await page.goto(studio(LIST))
     const list = flex(page)
