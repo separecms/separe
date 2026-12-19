@@ -380,9 +380,9 @@ function PaneColumns({ columns, settled, fold, wideHref }: { columns: Column[]; 
   return (
     <div ref={measure} data-testid="desk" data-desk-mode="columns" className="flex h-full min-w-0 overflow-hidden">
       <ScreenTitle>Content</ScreenTitle>{/* WS-D 0.12: one h1 per screen; the panes have their own headings */}
-      {/* TES-793: the folded structure keeps one strip at the left edge: it shows the nearest folded pane. */}
+      {/* TES-793: the folded structure keeps one strip at the left edge: it shows the nearest folded pane (none while one is open). */}
       {(() => {
-        const near = [...fixed].reverse().find((c) => plan.folded.includes(c.key))
+        const near = plan.foldStrip ? fixed.find((c) => c.key === plan.foldStrip) : undefined
         return near && (
           <div className="relative h-full shrink-0 border-r" style={{ width: PANE_STRIP }} data-testid="desk-fold-strip">
             <PaneStrip title={near.title} icon={structureIcon(near.icon, FolderIcon)} onExpand={() => expand(near.key)} />
