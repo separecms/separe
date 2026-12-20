@@ -4,7 +4,7 @@
 // with a mention picked from the @ list, a thread on a field and on a block, the anchor jumping to its block, resolve
 // and reopen, edit and Trash with restore (TES-649: from the one Trash screen), the count in the header and in the document list, the reviewer's bell
 // (open at the comment, marked read), a type without comments, and the module off for the
-// project, and the comment kinds in Account › Notifications. TES-538: an admin deletes a trashed comment forever from
+// project, and the comment kinds in Account › Notifications. TES-879: mentions and replies are the Inbox's Updates. TES-538: an admin deletes a trashed comment forever from
 // Trash › Comments (a dialog confirms; a viewer has no such button), a deleted account's comments show "Former member",
 // and the open threads on calendar entries and timeline rows. No horizontal scroll anywhere.
 import { test, expect, uid, adminApi, seeded, type APIRequestContext } from '../support/fixtures.ts'
@@ -201,22 +201,26 @@ test('a block of a Notion-style page: comment from the block menu, the anchor sh
   await expect(page).toHaveURL(/[?&]block=k2/)
 })
 
-test('the reviewer: the bell lists the mention, opens the document at the comment and marks it read; Account › Notifications', async ({ browser }) => {
+test('the reviewer: the bell counts the waiting thread, the Inbox lists the mention, opens the document at the comment and marks it read; Account › Notifications', async ({ browser }) => {
   const id = await create('article', { title: 'Pricing page' })
   const r = await api.post(`/p/${PID}/v1/comments/${DS}`, { data: { documentId: id, body: `Please review the table, <@${reviewer.id}>.` } })
   expect(r.status(), await r.text()).toBe(201)
   const commentId = (await r.json()).comment.id
   const page = await signIn(browser, reviewer.email)
   await page.goto(`/admin/p/${PID}/${DS}/content/memo`)
-  const bell = page.getByTestId('comment-notifications')
-  await expect(page.getByTestId('comment-notifications-count')).toHaveText(/^[1-9]/)
-  await bell.click()
-  const item = page.getByTestId('comment-notification').filter({ hasText: 'Pricing page' })
+  // TES-879: the bell carries Needs you (the mention's thread waits for the reviewer's answer) and opens the Inbox.
+  await expect(page.getByTestId('inbox-button-count')).toHaveText(/^[1-9]/)
+  await page.getByTestId('inbox-button').click()
+  await expect(page).toHaveURL(/\/inbox$/)
+  await expect(page.getByTestId('inbox-list-needs').getByTestId('inbox-item').filter({ hasText: 'Pricing page' })).toHaveAttribute('data-kind', 'thread.mention')
+  // The mention itself is an update, unread; it counts once (its thread).
+  await page.getByTestId('inbox-tab-updates').click()
+  const item = page.getByTestId('inbox-list-updates').getByTestId('inbox-item').filter({ hasText: 'Pricing page' })
   await expect(item).toHaveAttribute('data-read', 'false')
   await expect(item).toContainText('mentioned you on')
   await noSideScroll(page)
   await shot(page, 'comments-bell')
-  await item.click()
+  await item.getByTestId('inbox-item-link').click()
   await expect(page).toHaveURL(new RegExp(`comment=${commentId}`))
   // TES-623: every comment opens in the side panel.
   const discussion = panel(page)
@@ -229,7 +233,9 @@ test('the reviewer: the bell lists the mention, opens the document at the commen
   await thread.getByTestId('comment-reply-composer').getByTestId('comment-input').fill('Done, two typos fixed.')
   await thread.getByTestId('comment-reply-composer').getByTestId('comment-submit').click()
   await expect(thread).toContainText('Done, two typos fixed.')
-  await expect.poll(async () => (await page.request.get(`/v1/projects/${PID}/comments/notifications?unread=true`).then((x) => x.json())).notifications.some((n: { comment: { id: string } }) => n.comment.id === commentId)).toBe(false)
+  // Opened: the mention is read; answered: the thread no longer waits (Needs you).
+  await expect.poll(async () => (await page.request.get(`/v1/projects/${PID}/inbox?tab=updates&unread=true`).then((x) => x.json())).items.some((i: { notification?: { comment?: { id: string } } }) => i.notification?.comment?.id === commentId)).toBe(false)
+  await expect.poll(async () => (await page.request.get(`/v1/projects/${PID}/inbox`).then((x) => x.json())).items.some((i: { source: string; path: string }) => i.source === 'thread' && i.path.includes(`/${id}?`))).toBe(false)
 
   // Account › Notifications lists the two comment kinds (TES-530's page switches them).
   await page.goto('/admin/account/notifications')
@@ -250,11 +256,11 @@ test('no comments: a type that opts out (options.comments: false), and the modul
     await open(page, 'article', article)
     await expect(page.getByTestId('open-comments')).toHaveCount(0)
     await expect(page.getByTestId('field-comment')).toHaveCount(0)
-    // TES-482 (N3): the bell stays (page mentions notify without comments) and lists no comment item.
-    await page.getByTestId('comment-notifications').click()
-    await expect(page.getByTestId('comment-notifications-panel')).toBeVisible()
-    await expect(page.getByTestId('comment-notification').and(page.locator('[data-reason=mention], [data-reason=reply]'))).toHaveCount(0)
-    await page.keyboard.press('Escape')
+    // TES-482 (N3), TES-879: the bell stays (page mentions notify without comments); the Inbox lists no comment item.
+    await page.getByTestId('inbox-button').click()
+    await page.getByTestId('inbox-tab-updates').click()
+    await expect(page.getByTestId('inbox-updates')).toBeVisible()
+    await expect(page.locator('[data-testid="inbox-item"][data-kind^="comments."]')).toHaveCount(0)
     await open(page, 'article', article, '?comments')
     await expect(panel(page)).toHaveCount(0)
   } finally {

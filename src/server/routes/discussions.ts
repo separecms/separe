@@ -24,7 +24,7 @@
 //   POST   /v1/projects/:pid/discussions/:id/follow           { following?: true | false }
 //   POST   /v1/projects/:pid/discussions/:id/read             mark it read for you
 //   GET    /v1/projects/:pid/discussions/:id/history          its activity (who started, replied, edited, moderated)
-// Notifications of posts are in the person's notification list (/v1/projects/:pid/comments/notifications, core).
+// Notifications of posts are in the person's Inbox (TES-879: GET /v1/projects/:pid/inbox?tab=updates, core).
 import { Hono, type Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError, badRequest, unauthorized } from '../../lib/errors.ts'

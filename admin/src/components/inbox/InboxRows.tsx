@@ -2,7 +2,8 @@
 // is about, how long it has waited or when it expires, and the approvals it still needs. The row opens the item (its task
 // view, the document, the run) and marks an update read; its own buttons (on hover and focus) snooze it, mark it done,
 // or (TES-853) mark an update read or unread again, whatever its kind (a mention, a reply, a note notice, a review request).
-// Unread updates are bold. An expiry is quiet until its last day (warn), then bad once it has passed.
+// Unread updates are bold. TES-879: a direct ask in Needs you (a review request, an agent question, a mention) is a
+// notification too: opening it marks it read, and it leaves Needs you. An expiry is quiet until its last day (warn), then bad once it has passed.
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -21,7 +22,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 
 const ICON: Record<string, typeof Bell> = {
-  task: ListChecks, thread: MessageSquareReply, 'review.waiting': ListChecks, 'review.requested': Eye, 'review.reminder': Clock,
+  task: ListChecks, thread: MessageSquareReply, 'review.requested': Eye,
   'agents.escalated': Bot, 'agents.goals': Bot, 'agents.run': Bot, 'automations.failed': TriangleAlert, 'automations.message': Workflow, 'views.matched': Eye,
 }
 export const itemKindLabel = (it: InboxItem): string =>
@@ -39,7 +40,8 @@ export function InboxRows({ items, view, testId }: { items: InboxItem[]; view: I
 function InboxRow({ it, view }: { it: InboxItem; view: InboxView }) {
   const p = useProject()
   const qc = useQueryClient()
-  const unread = it.tab === 'updates' && !it.readAt
+  const notice = it.source === 'notification' // an update, or an ask in Needs you (TES-879)
+  const unread = notice && !it.readAt
   const Icon = ICON[it.source === 'notification' ? it.kind : it.source] ?? Bell
   const approval = it.task?.approval
   const change = async (c: Parameters<ReturnType<typeof inboxApi>['state']>[1]) => {
@@ -47,7 +49,7 @@ function InboxRow({ it, view }: { it: InboxItem; view: InboxView }) {
   }
   const open = () => { if (unread) void inboxApi(p.pid).state([it.id], { read: true }).then(() => refreshInbox(qc, p.pid), () => undefined) }
   return (
-    <li className="group flex items-start gap-3 px-3 py-2.5 hover:bg-accent/40" data-testid="inbox-item" data-id={it.id} data-kind={it.kind} data-read={it.tab === 'updates' ? String(!!it.readAt) : undefined}>
+    <li className="group flex items-start gap-3 px-3 py-2.5 hover:bg-accent/40" data-testid="inbox-item" data-id={it.id} data-kind={it.kind} data-read={notice ? String(!!it.readAt) : undefined}>
       <Icon className={cn('mt-0.5 size-4 shrink-0', it.kind === 'automations.failed' ? 'text-destructive' : unread || it.tab === 'needs' ? 'text-primary' : 'text-muted-foreground')} aria-hidden />
       <Link to={itemHref(p.pid, it)} onClick={open} className="min-w-0 flex-1 space-y-0.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50" data-testid="inbox-item-link">
         <span className={cn('block truncate text-sm', unread || it.tab === 'needs' ? 'font-semibold' : 'text-foreground/90')}>{it.title}{unread && <span className="sr-only"> (unread)</span>}</span>
@@ -66,10 +68,10 @@ function InboxRow({ it, view }: { it: InboxItem; view: InboxView }) {
         {view === 'snoozed'
           ? <IconButton label="Wake now" onClick={() => void change({ snoozeUntil: null })} testId="inbox-wake"><RotateCcw /></IconButton>
           : view === 'open' && <SnoozeMenu onPick={(at) => void change({ snoozeUntil: at })} />}
-        {it.tab === 'updates' && (unread
+        {notice && (unread
           ? <IconButton label="Mark read" onClick={() => void change({ read: true })} testId="inbox-read"><MailOpen /></IconButton>
           : <IconButton label="Mark unread" onClick={() => void change({ read: false })} testId="inbox-unread"><Mail /></IconButton>)}
-        {it.tab === 'updates' && (view === 'done'
+        {notice && (view === 'done'
           ? <IconButton label="Move back to the Inbox" onClick={() => void change({ done: false })} testId="inbox-undone"><Undo2 /></IconButton>
           : <IconButton label="Done" onClick={() => void change({ done: true })} testId="inbox-done"><Check /></IconButton>)}
       </div>

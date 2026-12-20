@@ -24,6 +24,7 @@ import { StatusChip, ToneBadge, type StatusInfo } from '@/components/app/ToneBad
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ErrorState } from '@/components/app/common'
 import { runPath } from '@/components/ai/runs/RunTimeline'
+import { tasksTo } from '@/lib/inbox' // TES-879: All tasks is a tab of the Inbox
 
 const STATUS: Record<Build['status'], StatusInfo> = {
   running: { label: 'Running', tone: 'info' }, succeeded: { label: 'Done', tone: 'ok' }, failed: { label: 'Failed', tone: 'bad' }, cancelled: { label: 'Cancelled', tone: 'muted' },
@@ -53,7 +54,7 @@ export function BuildPanel({ base }: { base: KnowledgeBase }) {
       void qc.invalidateQueries({ queryKey: knowledgeKeys.outline(p.pid, base.id) })
       void qc.invalidateQueries({ queryKey: taskKeys.all(p.pid) })
       const n = latest.report?.topics.filter((t) => t.written).length ?? 0
-      if (latest.status === 'succeeded') toast.success(`The build wrote ${plural(n, 'entry', 'entries')} into a release`, { description: latest.report?.issues.length ? `${plural(latest.report.issues.length, 'issue')} wait in Tasks.` : undefined })
+      if (latest.status === 'succeeded') toast.success(`The build wrote ${plural(n, 'entry', 'entries')} into a release`, { description: latest.report?.issues.length ? `${plural(latest.report.issues.length, 'issue')} wait in All tasks.` : undefined })
       else if (latest.status === 'failed') toast.error('The build failed', { description: latest.error?.message })
     }
     was.current = key
@@ -116,7 +117,7 @@ function LatestBuild({ build: b, older }: { build: Build; older: number }) {
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         {b.releaseId && <Link to={p.to('releases', b.releaseId)} className="font-medium underline-offset-4 hover:underline" data-testid="knowledge-build-release">Review the release{r?.release?.title ? `: ${r.release.title}` : ''}</Link>}
-        {r && r.issues.length > 0 && <Link to={`${p.to('tasks')}?tab=review`} className="underline-offset-4 hover:underline" data-testid="knowledge-build-issues">{plural(r.issues.length, 'issue')} in Tasks</Link>}
+        {r && r.issues.length > 0 && <Link to={tasksTo(p.to, 'review')} className="underline-offset-4 hover:underline" data-testid="knowledge-build-issues">{plural(r.issues.length, 'issue')} in All tasks</Link>}
         {b.runId && p.moduleOn('ai') && <Link to={runPath(p.to, b.runId)} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" data-testid="knowledge-build-run">The AI run</Link>}
       </div>
       {written.length > 0 && <TopicList topics={written} label="What it wrote" />}

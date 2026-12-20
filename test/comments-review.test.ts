@@ -13,13 +13,13 @@ import { replaceDataset } from '../src/dataops/core.ts'
 import { runRevisionRetention } from '../src/content/retention.ts'
 import { parseCall } from '../src/mcp/api.ts'
 import { activityEvents } from './activity-helpers.ts'
+import { updatesOf } from './inbox-helpers.ts' // TES-879: a person's notices are the Inbox's Updates
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
 const P = `/p/${h.pid}/v1`
 const V = `/v1/projects/${h.pid}`
 const C = `${P}/comments/production`
-const N = `${V}/comments/notifications`
 type Member = Awaited<ReturnType<typeof h.member>>
 const as = (m: Member) => ({ cookie: m.cookie, csrf: m.csrf })
 const mutate = async (mutations: unknown[], o: Record<string, unknown> = {}) => {
@@ -165,7 +165,7 @@ test('caps: at most a few emails from one author to one person; a write limit pe
   const before = mails().filter((m) => m.to.includes(other.user.email)).length
   for (let i = 0; i < EMAIL_PER_SENDER + 3; i++) await add(editor, { documentId: 's1', body: `<@${other.user.id}> ping ${i}` })
   assert.equal(mails().filter((m) => m.to.includes(other.user.email)).length - before, EMAIL_PER_SENDER, 'new threads too')
-  assert.ok((await h.call('GET', N, as(other))).json.unread >= EMAIL_PER_SENDER + 3, 'in-app they all show')
+  assert.ok((await updatesOf(h.call, h.pid, as(other))).json.unread >= EMAIL_PER_SENDER + 3, 'in-app they all show')
   // The write limit: a token writes until it is reached, then gets 429.
   const tok = await h.token(['content:read', 'content:write'])
   let status = 0
@@ -190,14 +190,17 @@ test('paging across documents keeps total; unread counts every notification', as
     const r = await h.call('GET', `${C}?${old}`, as(editor))
     assert.deepEqual([r.status, r.json.error.code], [400, 'bad_request'], old)
   }
-  // 600 unread notifications for one person: unread counts them all, the list shows the newest 100 at most.
+  // 600 unread notifications for one person: the Inbox counts them all (TES-879: no cap at 100), the list shows a page.
   const c = await add(editor, { documentId: 's1', body: 'many' })
+  const counted = async () => (await h.call('GET', `${V}/inbox/counts`, as(scoped))).json.updates as number
+  const before = await counted()
   const insert = h.app.admin.db.prepare("INSERT INTO comments (id, project_id, dataset_id, document_id, document_type, document_created_at, thread_id, body, mentions, author_kind, author_id, created_at) SELECT ?, project_id, dataset_id, document_id, document_type, document_created_at, ?, body, mentions, author_kind, author_id, '2020-01-01T00:00:00.000Z' FROM comments WHERE id = ?")
   const note = h.app.admin.db.prepare('INSERT INTO comment_notifications (id, user_id, project_id, comment_id, reason, created_at) VALUES (?,?,?,?,?,?)')
   for (let i = 0; i < 600; i++) { insert.run(`cmt_bulk${i}`, `cmt_bulk${i}`, c.comment.id); note.run(`cnt_bulk${i}`, scoped.user.id, h.pid, `cmt_bulk${i}`, 'mention', new Date().toISOString()) }
-  const mine = await h.call('GET', N, as(scoped))
-  assert.equal(mine.json.unread, 600)
-  assert.equal(mine.json.notifications.length, 50, 'the default page')
+  assert.equal(await counted(), before + 600)
+  const mine = await updatesOf(h.call, h.pid, as(scoped))
+  assert.equal(mine.json.notifications.length, 200, 'a page of the newest')
+  assert.ok(mine.json.notifications.every((x: any) => x.reason === 'mention' && x.comment.id.startsWith('cmt_bulk')))
 })
 
 test('edits re-check only new mentions; see-as cannot mark notifications read; activity keeps no private titles; quotes over 500 characters are 400', async () => {
@@ -215,9 +218,9 @@ test('edits re-check only new mentions; see-as cannot mark notifications read; a
   const start = await h.call('POST', '/v1/see-as', { body: { userId: other.user.id, projectId: h.pid, allowChanges: true } })
   assert.equal(start.status, 201, start.text)
   try {
-    assert.equal((await h.call('GET', N)).status, 200)
-    const r = await h.call('POST', `${N}/read`, { body: { all: true } })
-    assert.deepEqual([r.status, r.json.error?.code], [403, 'comments_see_as'])
+    assert.equal((await updatesOf(h.call, h.pid)).status, 200)
+    const r = await h.call('POST', `${V}/inbox/state`, { body: { ids: ['cnt_x'], read: true } })
+    assert.deepEqual([r.status, r.json.error?.code], [403, 'see_as_read_only'])
   } finally { await h.call('DELETE', '/v1/see-as') }
   // A comment on a private document: the activity event names its type, never its title.
   await mutate([{ create: { _id: 'drafts.m2', _type: 'memo', title: 'Secret memo title' } }])
@@ -253,7 +256,7 @@ test('a disabled or removed member: mentions refused, notifications and emails d
   const dora = await h.member('dora@rev.test', 'editor')
   const t = await add(dora, { documentId: 'd1', body: 'Dora starts a thread' })
   await add(editor, { documentId: 'd1', body: `<@${dora.user.id}> hello` })
-  assert.ok((await h.call('GET', N, as(dora))).json.notifications.length >= 1)
+  assert.ok((await updatesOf(h.call, h.pid, as(dora))).json.notifications.length >= 1)
   h.app.admin.updateUser(dora.user.id, { status: 'disabled' })
   assert.equal((await h.call('POST', C, { ...as(editor), body: { documentId: 'd1', body: `<@${dora.user.id}> again` } })).json.error.code, 'mention_not_allowed')
   const before = mails().filter((m) => m.to.includes(dora.user.email)).length
@@ -262,7 +265,7 @@ test('a disabled or removed member: mentions refused, notifications and emails d
   h.app.admin.updateUser(dora.user.id, { status: 'active' })
   assert.equal((await h.call('DELETE', `${V}/members/${dora.user.id}`)).status < 300, true)
   assert.equal((await h.call('POST', C, { ...as(editor), body: { documentId: 'd1', body: `<@${dora.user.id}> gone` } })).json.error.code, 'mention_not_allowed')
-  const n = await h.call('GET', N, as(dora))
+  const n = await updatesOf(h.call, h.pid, as(dora))
   assert.ok(n.status >= 400 || n.json.notifications.length === 0, 'a removed member has no notifications')
 })
 

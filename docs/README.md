@@ -98,7 +98,7 @@ The same pages are in three more places:
 |---|---|
 | [Real estate websites](guides/real-estate.md) | Listings, developments with units and rollups, agents and offices, districts as map areas, energy certificates; automations for expiry, price history and viewing requests. |
 | [Commerce content](guides/commerce-content.md) | What the shop, a PIM and the CMS each own, product content keyed by the shop handle, markets, filter landing pages, GPSR safety fields, live price and stock. |
-| [AI product enrichment](guides/ai-product-enrichment.md) | Stories, SEO texts, alt text and translations for many products: instructions, the glossary, a saved action, an automation with a cost estimate and an approval, review in Tasks, translation jobs. |
+| [AI product enrichment](guides/ai-product-enrichment.md) | Stories, SEO texts, alt text and translations for many products: instructions, the glossary, a saved action, an automation with a cost estimate and an approval, review in All tasks, translation jobs. |
 | [Careers and job postings](guides/careers.md) | A `jobPosting` type, the application form, `JobPosting` JSON-LD from the SEO plugin's preset, closed postings offline, an hourly import from an ATS job board. |
 | [Content review dates](guides/content-review.md) | Owners and review dates on pages, views of what is due (`@today`, `@me`), GROQ for overdue pages, a task for the owner on the review day. |
 | [AI disclosure and human review](guides/ai-disclosure.md) | The `_ai` stamp on AI-written documents, `ai.requireHumanReview` on every publish path, the Studio's AI badge, `separe/ai-disclosure` and `digitalSourceType` (EU AI Act Article 50(4)). |

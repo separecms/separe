@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # AI product enrichment
@@ -11,7 +11,7 @@ Write product stories, SEO titles and descriptions, alt text and translations fo
 3. [Fill the alt text](#3-fill-the-alt-text) on the images.
 4. [Build the automation](#4-build-the-automation) that drafts stories and SEO texts.
 5. [Estimate the cost](#5-estimate-the-cost) with a dry run, then confirm the run.
-6. [Review in Tasks](#6-review-in-tasks).
+6. [Review in All tasks](#6-review-in-all-tasks).
 7. [Translate the approved products](#7-translate-the-approved-products).
 
 The model is the `product` type of [Commerce content](commerce-content.md#product-content): a localized `title` and `story`, `images` with `alt`, and the SEO plugin's `seo` field. The same recipe works for any type: listings, recipes, courses.
@@ -168,7 +168,7 @@ How it works:
 
 - **`manual`** puts a button on a selection of products in Content, and on the automation's page. Agents start it with `run_automation`.
 - **`pick`** takes the selected products, or, from the automation page, up to 100 published products without a story. Pick another slice by running it again.
-- **`confirm`** is an [approval](automations/flows.md#approvals-waiting-for-a-person): a task in Tasks that names the number of products and the estimated cost. Nothing is spent until an admin approves.
+- **`confirm`** is an [approval](automations/flows.md#approvals-waiting-for-a-person): a task in All tasks that names the number of products and the estimated cost. Nothing is spent until an admin approves.
 - **`story`** runs the saved action, with the instructions it names and the project's own.
 - **`seo`** writes `seo.metaTitle` and `seo.metaDescription` ([Actions](ai-agents.md#actions)).
 - **`alt`** writes the first image's `alt` in the draft. An image field without an `alt` field gets the text on the asset instead, which needs `assets:write` (enable the automation as someone who may edit media).
@@ -215,9 +215,9 @@ Two limits protect you on top of that:
 
 Translation jobs estimate before they run too: a dry run counts segments and characters, and the cost from the translation model's price ([Jobs](localization.md#jobs)).
 
-## 6. Review in Tasks
+## 6. Review in All tasks
 
-The automation writes with its run-as credential, a token. Drafts written by a token are **agent drafts**, so each product waits in **Tasks › Agent drafts** ([Tasks](ai-agents.md#tasks)):
+The automation writes with its run-as credential, a token. Drafts written by a token are **agent drafts**, so each product waits in **All tasks › Agent drafts** ([Tasks](ai-agents.md#tasks)):
 
 - Each task lists the fields that differ from the published version.
 - **Approve** publishes the draft. **Reject** discards it.
@@ -249,7 +249,7 @@ The answer:
 ```
 
 1. Read the estimate, then send it again without `dryRun`.
-2. Review the results in **Translations › Review**, or in Tasks. Glossary issues are listed on each item.
+2. Review the results in **Translations › Review**, or in All tasks. Glossary issues are listed on each item.
 3. **Accept** publishes the translation.
 
 Agents use `start_translation_job`. An agent can also be the translator, with the provider `agent` ([Agents as translators](localization.md#agents-as-translators)).

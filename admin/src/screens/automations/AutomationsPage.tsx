@@ -29,6 +29,7 @@ import { Builder } from './Builder'
 import { RunPage } from './RunPage'
 import { toastError } from '@/lib/toast'
 import { ToneBadge } from '@/components/app/ToneBadge'
+import { tasksTo } from '@/lib/inbox' // TES-879: All tasks is a tab of the Inbox
 
 type View = 'automations' | 'runs' | 'secrets'
 
@@ -80,7 +81,7 @@ function AutomationList() {
         <PageHeader title="Automations"
           description="When something happens to content, run steps: patch and publish documents, ask AI, send email, call webhooks. Every automation is JSON that agents can read, test and edit too."
           actions={<>
-            {tasks > 0 && <Button variant="outline" size="sm" asChild><Link to={p.to('tasks')} data-testid="tasks-link"><ListChecks />Tasks<Badge className="h-4 px-1 text-[10px] tabular-nums">{tasks}</Badge></Link></Button>}
+            {tasks > 0 && <Button variant="outline" size="sm" asChild><Link to={tasksTo(p.to, 'automations')} data-testid="tasks-link"><ListChecks />Tasks<Badge className="h-4 px-1 text-[10px] tabular-nums">{tasks}</Badge></Link></Button>}
             <Button variant="ghost" size="sm" asChild><Link to={`${p.to('help')}/${docSlug('guides/studio.md')}#automations`}><BookOpen />Guide</Link></Button>
             {canWrite && <Button variant="outline" onClick={() => setTemplates(true)} data-testid="automation-templates-button"><LayoutTemplate />From a template</Button>}
             {canWrite && <Button onClick={() => setCreating(true)} data-testid="new-automation-button"><Plus />New automation</Button>}

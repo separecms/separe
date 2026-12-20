@@ -3,7 +3,7 @@
 // document, ask the assistant to add a Status field to Projects; the mock reads the type (get_schema) and calls
 // propose_schema_change; the card shows the diff, the impact and the server's check; Apply saves it, and the type
 // builder (Open in the type builder) shows the new field. An editor (no schema:write) gets the read-only card, sends it to
-// Tasks, and an admin applies it in Tasks › AI agents. E2E_SHOTS_DIR saves screenshots of the card.
+// All tasks, and an admin applies it in All tasks › AI proposals (TES-879: a tab of the Inbox). E2E_SHOTS_DIR saves screenshots of the card.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { existsSync, readFileSync } from 'node:fs'
@@ -201,7 +201,7 @@ test('a schema managed in code: the card shows the defineType code and the deplo
   }
 })
 
-test('an editor without schema:write sends the change to Tasks; an admin applies it in Tasks › AI agents; the type builder shows the field', async ({ browser }, info) => {
+test('an editor without schema:write sends the change for approval; an admin applies it in All tasks › AI proposals; the type builder shows the field', async ({ browser }, info) => {
   const mobile = info.project.name === 'mobile'
   const viewport = mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 }
   const edCtx = await browser.newContext({ baseURL: url, viewport, isMobile: mobile, hasTouch: mobile, storageState: { cookies: [], origins: [] } })
@@ -228,16 +228,16 @@ test('an editor without schema:write sends the change to Tasks; an admin applies
     await expect(card.getByTestId('proposal-apply')).toHaveCount(0)
     if (mobile) await noOverflow(ed)
     if (SHOTS) await card.screenshot({ path: join(SHOTS, `readonly-${info.project.name}.png`) })
-    await card.getByRole('button', { name: 'Send to Tasks for approval' }).click()
+    await card.getByRole('button', { name: 'Send for approval' }).click()
     await expect(card).toHaveAttribute('data-status', 'discarded')
-    await expect(card.getByRole('status')).toContainText('Sent to Tasks for approval')
-    await expect(card.getByRole('link', { name: 'Open Tasks' })).toBeVisible()
+    await expect(card.getByRole('status')).toContainText('Sent for approval')
+    await expect(card.getByRole('link', { name: 'Open All tasks' })).toBeVisible()
     if (mobile) await noOverflow(ed)
 
-    // The admin: Tasks › AI agents shows the change with its impact; Apply saves it.
+    // The admin: All tasks › AI proposals shows the change with its impact; Apply saves it.
     ;({ context: admin } = await signedIn(browser, viewport, mobile))
     const page = await admin.newPage()
-    await page.goto(`/admin/p/${PID}/production/tasks?tab=agents`)
+    await page.goto(`/admin/p/${PID}/production/inbox?tab=tasks&view=review`)
     await expect(page.getByTestId('agent-run-tasks')).toBeVisible()
     const task = page.getByTestId('ai-proposal-task').filter({ hasText: 'Projects › Priority' })
     await expect(task).toHaveAttribute('data-status', 'open')

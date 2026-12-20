@@ -21,6 +21,7 @@ import { resolveAccess } from '../src/auth/permissions.ts'
 import type { Ctx } from '../src/content/service.ts'
 import { releases } from '../src/releases/service.ts'
 import { listTasks } from '../src/agent/tasks.ts'
+import { inboxList, ASK_KINDS } from '../src/inbox/service.ts' // TES-879
 import { listApprovalsOutside } from '../src/agent/approvals.ts' // TES-694
 import { automations } from '../src/automations/service.ts'
 import { DEMO_BIG_QUOTES, DEMO_THANK_SIGNUPS, DEMO_MISSING_DESCRIPTIONS } from '../src/cli/seed/automation-recipes.ts' // TES-857
@@ -78,6 +79,8 @@ const owner = app.admin.userByEmail(DEMO_ADMIN.email)!
 const project = app.project(pid)
 const ctx: Ctx = { project, ds: app.dataset(project), access: resolveAccess({ kind: 'user', user: owner }, pid, () => 'owner') }
 const q = (query: string, perspective: 'raw' | 'published' = 'published') => app.content.query(ctx, query, {}, perspective).result as any
+/** TES-879: a person's Updates (the Inbox), as their notices. */
+const updatesOf = (access: Ctx['access']) => inboxList(app, access, { tab: 'updates', limit: 200 }).items.flatMap((i) => (i.notification ? [i.notification] : []))
 
 test('one project in the Demo organization, and Acme Agency to show the organization switcher', () => {
   const names = app.admin.listProjects().map((p) => p.name).sort()
@@ -331,8 +334,8 @@ test('TES-521: comments are on for every type but the site settings; the Onboard
   assert.ok(onBody.anchor?.block, 'anchored to a block of the body')
   assert.equal(onBody.comments.length, 2)
   const editor = app.admin.userByEmail(DEMO_TEAM.find((p) => p.role === 'editor')!.email)!
-  const mine = comments(app).notifications(app.identity.userAccess(pid, editor)!, project)
-  assert.ok(mine.notifications.some((n) => n.reason === 'mention' && n.document?.id === 'handbook-onboarding'), JSON.stringify(mine).slice(0, 300))
+  const mine = updatesOf(app.identity.userAccess(pid, editor)!) // TES-879: the Inbox's Updates
+  assert.ok(mine.some((n) => n.reason === 'mention' && n.document?.id === 'handbook-onboarding'), JSON.stringify(mine).slice(0, 300))
   assert.equal(app.email.store.listMessages({ projectId: pid, source: ['notification'], limit: 200 }).filter((m) => String(m.tag ?? '').startsWith('comments.')).length, 0, 'the seed sends no comment email')
 })
 
@@ -537,15 +540,15 @@ test('TES-585: project discussions: three categories, a pinned announcement, an 
   assert.equal(app.email.store.listMessages({ projectId: pid, source: ['notification'], limit: 200 }).filter((m) => String(m.tag ?? '').startsWith('discussions.')).length, 0, 'the seed sends no discussion email')
 })
 
-test('TES-482 (N3): the Buddy system draft mentions the editor and the developer; both find it under the bell, no email', () => {
+test('TES-482 (N3): the Buddy system draft mentions the editor and the developer; both find it in their Inbox, no email', () => {
   const raw = app.store.load(app.dataset(project))
   const body = (raw.get('drafts.handbook-buddy-system') as unknown as { body: { children: { _type: string; user?: string }[] }[] }).body
   const people = [DEMO_TEAM.find((p) => p.role === 'editor')!, DEMO_TEAM.find((p) => p.role === 'developer')!].map((p) => app.admin.userByEmail(p.email)!)
   const mentioned = body.flatMap((b) => b.children).filter((c) => c._type === 'mention' && c.user).map((c) => c.user)
   assert.deepEqual(mentioned, people.map((u) => u.id), 'stored as user ids, in the order of the text')
   for (const u of people) {
-    const mine = comments(app).notifications(app.identity.userAccess(pid, u)!, project)
-    const n = mine.notifications.find((x) => x.reason === 'text_mention' && x.document?.id === 'handbook-buddy-system')
+    const mine = updatesOf(app.identity.userAccess(pid, u)!)
+    const n = mine.find((x) => x.reason === 'text_mention' && x.document?.id === 'handbook-buddy-system')
     assert.ok(n, `${u.email}: ${JSON.stringify(mine).slice(0, 300)}`)
     assert.ok(n.mention?.excerpt.includes('@'), 'the excerpt shows the block with names')
     // 0.93: the text is kept from the time of the mention (ids only, names when listed).
@@ -1384,11 +1387,11 @@ test('TES-771: the review inbox has a finished run of the SEO reviewer with prop
 })
 
 test('TES-771: the Inbox: updates of every kind (one read, one snoozed), a followed saved view and an approval rule', async () => {
-  const { inboxList } = await import('../src/inbox/service.ts')
   const { subscriptionsOf } = await import('../src/inbox/jobs.ts')
   const up = inboxList(app, ctx.access, { tab: 'updates', limit: 200 })
   const kinds = new Set(up.items.filter((x) => x.source === 'notification').map((x) => x.kind))
-  for (const k of ['review.requested', 'review.reminder', 'agents.escalated', 'agents.goals', 'automations.failed']) assert.ok(kinds.has(k), k)
+  for (const k of ['review.requested', 'agents.escalated', 'agents.goals', 'automations.failed']) assert.ok(kinds.has(k), k)
+  for (const k of ['review.waiting', 'review.reminder']) assert.ok(!kinds.has(k), `TES-879: ${k} notifies by email and chat, its task waits in Needs you`)
   assert.ok(up.items.some((x) => x.kind === 'agents.goals' && x.readAt), 'one is read')
   const failed = up.items.filter((x) => x.kind === 'automations.failed')
   assert.ok(failed.some((x) => x.summary === 'Step: Fail the run'), `the failed step by its title: ${failed.map((x) => x.summary).join(' | ')}`)
@@ -1400,19 +1403,20 @@ test('TES-771: the Inbox: updates of every kind (one read, one snoozed), a follo
   assert.deepEqual(rules[0]?.actions, ['publish'])
 })
 
-test('the Inbox numbers agree on the demo: Needs you, the sidebar badge, the bell and My work count the same items', async () => {
-  const { inboxCounts, inboxList, myWork } = await import('../src/inbox/service.ts')
+test('TES-879: one count on the demo: Needs you is its list (tasks, threads and direct asks), Updates have no number', async () => {
+  const { inboxCounts, myWork } = await import('../src/inbox/service.ts')
   const counts = inboxCounts(app, ctx.access)
   const needs = inboxList(app, ctx.access, { tab: 'needs', limit: 200 })
   const updates = inboxList(app, ctx.access, { tab: 'updates', limit: 200 })
   assert.ok(counts.needs > 0, 'something needs the demo admin')
-  assert.equal(counts.needs, needs.total, 'Needs you: the badge is the tab\'s list')
-  assert.equal(counts.needs, counts.tasks + counts.threads)
+  assert.equal(counts.needs, needs.total, 'Needs you: the count is the list')
+  assert.equal(counts.needs, counts.tasks + counts.threads + counts.asks)
   assert.equal(counts.tasks, needs.items.filter((x) => x.source === 'task').length)
+  assert.ok(counts.asks >= 2, 'the demo has a review request and an agent question waiting for the admin')
+  for (const k of ['review.requested', 'agents.escalated']) assert.ok(needs.items.some((x) => x.kind === k && !x.readAt), k)
   assert.equal(myWork(app, ctx.access, app.project(pid)).waiting, counts.needs, 'My work says the same number')
-  assert.equal(counts.updates, updates.items.filter((x) => !x.readAt).length, 'the bell: the unread rows of Updates')
-  assert.equal(counts.updates, updates.counts.unread)
-  assert.ok(updates.total > counts.updates, 'Updates lists read rows too, so its list says "N unread" beside the item count')
+  assert.equal(counts.updates, updates.items.filter((x) => !x.readAt && !ASK_KINDS.has(x.kind)).length, 'unread news: no ask, no number, the bell\'s dot')
+  assert.ok(updates.total > counts.updates, 'Updates lists read rows too')
 })
 
 test('TES-551 (M6): two workflow recipes (agents off, a draft automation) and a finished delegation tree', async () => {

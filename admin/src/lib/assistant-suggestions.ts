@@ -35,7 +35,7 @@ const PROJECT: Rule[] = [
     c.can('schema:write') ? 'Add an SEO description field to posts' : 'Which types reference each other?',
   ] },
   { match: is('query'), ideas: () => ['Explain this query', 'Write a query for the newest posts', 'Why does this query return nothing?'] },
-  { match: is('tasks'), ideas: () => ['What waits for me?', 'Which tasks are overdue?', 'Summarize the open tasks'] },
+  { match: is('inbox'), ideas: () => ['What waits for me?', 'Which tasks are overdue?', 'Summarize the open tasks'] }, // TES-879: All tasks is in the Inbox
   { match: is('releases', 'release'), ideas: (_l, c) => ['What is in the next release?', 'Which releases are scheduled?', c.can('content:write') && 'Which drafts are not in a release yet?'] },
   { match: is('trash'), ideas: () => ['What was deleted this week?', 'Who deleted these documents?'] },
   { match: is('submissions'), ideas: () => ['Summarize the newest submissions', 'How many submissions came in this week?'] },

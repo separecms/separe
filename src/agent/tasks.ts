@@ -773,7 +773,7 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
     checkIssueDecision(access, knowledgeIssueOf(app, access, id, p.ref, taskNotFound), d)
     return { task, outcome: d.decision === 'approve' ? gateOutcome(app, access, task, d, outcome) : outcome }
   } else if (p.kind === 'ai_instruction') {
-    if (d.decision === 'approve' && !isPerson(access)) throw new SepareError(403, 'ai_proposal_needs_person', 'Only a person accepts a proposed instruction: an agent or a token cannot', { hint: 'Accept it in the Studio (Tasks › Needs you); an agent may reject it' })
+    if (d.decision === 'approve' && !isPerson(access)) throw new SepareError(403, 'ai_proposal_needs_person', 'Only a person accepts a proposed instruction: an agent or a token cannot', { hint: 'Accept it in the Studio (Inbox › All tasks › AI proposals); an agent may reject it' })
     if (d.fields !== undefined || d.learn !== undefined) throw badRequest('fields and learn are for AI proposals', undefined, 'Edit a proposed instruction with values: { "title": "…", "body": "…" }')
     return { task, outcome: d.decision === 'approve' ? gateOutcome(app, access, task, d, outcome) : outcome }
   } else if (d.fields !== undefined || d.values !== undefined || (d.learn !== undefined && d.learn !== false)) {

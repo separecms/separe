@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # AI visibility (GEO)
@@ -576,7 +576,7 @@ For a site that wants to be cited but not used for training:
 
 robots.txt asks the polite crawlers to stay out of training. The firewall stops the ones that ignore it. Search crawlers keep indexing.
 
-Agents set the options with `update_plugin_settings`, with a dry run first. The real call waits for a person in Tasks. The firewall preset is Studio only: the agent gives the user the link to **Settings › Firewall** ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
+Agents set the options with `update_plugin_settings`, with a dry run first. The real call waits for a person in All tasks. The firewall preset is Studio only: the agent gives the user the link to **Settings › Firewall** ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 ```json
 {

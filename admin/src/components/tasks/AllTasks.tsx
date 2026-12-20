@@ -1,7 +1,7 @@
-// TES-779: Tasks › All, every open task in one list with the list header: search, Filter (kind, who asked, document
+// TES-779: All tasks (TES-879: the Inbox's tasks tab) › All, every open task in one list with the list header: search, Filter (kind, who asked, document
 // type, how long it has waited), Display (sort, density, Refresh), the count and Copy link to this view. The URL uses
 // the route's own names (GET …/tasks?q=&kind=&type=&requestedBy=&olderThanDays=&sort=&order=), the same as list_tasks.
-// A row opens the tab of its kind, where the task is decided with its preview. TES-796: select tasks (X, or the
+// A row opens the view of its kind, where the task is decided with its preview. TES-796: select tasks (X, or the
 // checkboxes) and Approve or Reject them together (components/tasks/BulkDecide). TES-797: Display groups the rows and
 // picks the columns (`group`, `props` in the URL).
 import { useMemo, useState } from 'react'
@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ListChecks } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { tasksApi, taskKeys, type Task, type TaskKind } from '@/lib/tasks'
+import { taskTo, tasksTo, type TasksView } from '@/lib/inbox'
 import { EmptyState, NoMatches } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
 import { ListHeader, useListDensity, useListDisplay, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header'
@@ -23,8 +24,8 @@ export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   ai_instruction: 'Proposed instruction',
   knowledge_issue: 'Knowledge conflict or gap', // TES-763 (M3)
 }
-/** The tab of Tasks that decides a task of this kind. */
-export const TASK_KIND_TAB: Record<TaskKind, string> = {
+/** The view of All tasks that decides a task of this kind (as the server's src/inbox/paths.ts). */
+export const TASK_KIND_TAB: Record<TaskKind, TasksView> = {
   draft_review: 'drafts', tool_call: 'requests', ai_call: 'review', ai_proposal: 'review', automation_step: 'automations', schedule_failed: 'schedules', ai_instruction: 'review', knowledge_issue: 'review', // TES-771, TES-849: AI proposals
 }
 const AGES = [{ value: '1', label: 'A day or longer' }, { value: '7', label: 'A week or longer' }, { value: '30', label: 'A month or longer' }]
@@ -75,7 +76,7 @@ export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | un
   const whoLabel = (id: string) => open?.find((x) => x.requestedBy?.id === id)?.requestedBy?.label ?? id
   const filtered = !!(v.q || v.count)
   // An automation step has its own address (highlighted in its view); the others open the view of their kind.
-  const tabHref = (task: Task) => (task.kind === 'automation_step' ? p.to('tasks', task.id) : `${p.to('tasks')}?tab=${TASK_KIND_TAB[task.kind]}`)
+  const tabHref = (task: Task) => (task.kind === 'automation_step' ? taskTo(p.to, task.id) : tasksTo(p.to, TASK_KIND_TAB[task.kind]))
 
   const columns: Column<Task>[] = [
     { id: 'title', header: 'Task', primary: true, className: 'max-w-0', sortable: true, firstOrder: 'asc', cell: (task) => (

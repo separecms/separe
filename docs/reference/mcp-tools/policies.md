@@ -165,12 +165,12 @@ A call to a tool in `requireApproval` does not run. It returns this, not as an e
     "id": "apr_…", "scope": "project", "tool": "call_api",
     "project": "…", "summary": "…", "expiresAt": "…"
   },
-  "message": "Not run yet: call_api needs a person's approval. It waits in the Studio under Tasks.",
+  "message": "Not run yet: call_api needs a person's approval. It waits in the Studio under All tasks.",
   "hint": "Tell the user what you asked for; check the decision later with list_tasks. Do not retry the same call."
 }
 ```
 
-The request is the task `call:<approval.id>` in the Tasks queue. A person approves or rejects it in **Tasks › Requests**, or with this request:
+The request is the task `call:<approval.id>` in the Tasks queue. A person approves or rejects it in **All tasks › Requests**, or with this request:
 
 ```http
 POST /v1/projects/:projectId/tasks/decide
@@ -192,8 +192,8 @@ Content-Type: application/json
 - drafts agents wrote that wait for review (`draft_review`, id `review:<dataset>:<documentId>`);
 - automation approval steps (`automation_step`, id `step:<taskId>`);
 - single-document schedules that failed (`schedule_failed`, id `schedule:<scheduleId>`);
-- custom agents' held calls and proposals (`ai_call`, `ai_proposal`) and proposed instructions (`ai_instruction`, id `aiinstr:<instructionId>`): what waits in the Studio's **Tasks › AI proposals** ([AI proposals](../../guides/ai-agents.md#ai-proposals));
-- conflicts and gaps of knowledge builds (`knowledge_issue`, id `kissue:<issueId>`), also in **Tasks › AI proposals** ([Conflicts and gaps](../../guides/knowledge.md#conflicts-and-gaps)). Only a person resolves them: an agent reads them and tells the user.
+- custom agents' held calls and proposals (`ai_call`, `ai_proposal`) and proposed instructions (`ai_instruction`, id `aiinstr:<instructionId>`): what waits in the Studio's **All tasks › AI proposals** ([AI proposals](../../guides/ai-agents.md#ai-proposals));
+- conflicts and gaps of knowledge builds (`knowledge_issue`, id `kissue:<issueId>`), also in **All tasks › AI proposals** ([Conflicts and gaps](../../guides/knowledge.md#conflicts-and-gaps)). Only a person resolves them: an agent reads them and tells the user.
 
 `decide_task` decides an automation step only when the step sets `allowAgents` (`403 approval_needs_person` otherwise). A decided task answers `409 task_closed`.
 
@@ -303,7 +303,7 @@ Every capability of the HTTP API and the Studio, and how an agent reaches it. "�
 - **Knowledge base** (search, page tree, read a page with breadcrumb, children and backlinks, list what links to a page, move pages, sync a translatable tree's structure): `search_documents { knowledge: true }`, `get_page_tree`, `get_document` (`format: "text"`), `get_backlinks`, `move_page`, `sync_page_structure`.
 - **Notion-style pages** (database views of a type: list, save with a dry run, delete, read rows, personal views, "@me" and relative dates): `list_views`, `upsert_view`, `delete_view` (`kind: "documents"`, the default), `query_view`. Pages and their properties: the content tools; `get_document { format: "text" }` reads a page with its icon, cover and properties.
 - **Publishing calendar** (the entries of a range with filters and empty days, moving an entry with a dry run, planning a draft): `list_calendar`, `reschedule_calendar_entry`, `create_document` with the type's planning date field. iCal feeds: – (a person makes and revokes them in the Studio's Subscribe dialog).
-- **Comments** (the `comments` module: threads on a document, a field or a block, mentions, resolve, notifications): `list_comments`, `add_comment`, `edit_comment`, `resolve_comment`, `react_to_comment`, `delete_comment`, `list_comment_notifications`; the trashed ones with the Trash tools and `kind: "comments"`. Email switches: `call_api` on `PATCH /v1/auth/notifications` with `comments.mention`, `comments.reply` and `content.mention`. Mentions of people in page text: `list_mentionable_people`.
+- **Comments** (the `comments` module: threads on a document, a field or a block, mentions, resolve): `list_comments`, `add_comment`, `edit_comment`, `resolve_comment`, `react_to_comment`, `delete_comment`; notifications in the Inbox (core): `list_inbox`, `update_inbox`; the trashed ones with the Trash tools and `kind: "comments"`. Email switches: `call_api` on `PATCH /v1/auth/notifications` with `comments.mention`, `comments.reply` and `content.mention`. Mentions of people in page text: `list_mentionable_people`.
 - **Discussions** (the `discussions` module, toolset `collaboration`: a forum per project, categories, pin, lock, the answer, follow, Waiting for me): `list_discussions`, `get_discussion`, `start_discussion`, `reply_to_discussion`, `update_discussion`. Following, trashing, categories and reactions: `call_api` on `/v1/projects/<project>/discussions/…`; restoring: `restore_deleted_document { kind: "discussions" }`. Email switches: `call_api` on `PATCH /v1/auth/notifications` with `discussions.reply` and `discussions.mention`.
 - **Notes** (the `notes` module, toolset `collaboration`: personal and shared notes, notebooks, linked documents, subscribers, reminders): `list_notes`, `get_note`, `write_note`, `update_note`, `delete_note`, `set_note_reminder`. Notebooks and following: `call_api` on `/p/<project>/v1/notes/<dataset>/…`. A note's discussion: `list_comments`, `add_comment` with the note's id. Email switches: `call_api` on `PATCH /v1/auth/notifications` with `notes.updated` and `notes.reminder`.
 - **User profiles** (the `profiles` module: read profiles as the caller may see them, the author archive, change your own or a member's with a dry run): `list_profiles`, `get_profile`, `update_profile`. In GROQ, `->` on a `user` field returns the public profile.

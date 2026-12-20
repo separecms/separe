@@ -31,7 +31,7 @@ import './email.ts' // WS-N: email settings, log, test emails, suppressions, dom
 import './notifications.ts' // the notifications module: channels, rules and deliveries (module notifications)
 import './digests.ts' // TES-819: digests administrators define (module digests)
 import './tasks.ts' // 0.17 (WS-C): list_tasks, decide_task (the Tasks queue)
-import './inbox.ts' // TES-771: list_inbox
+import './inbox.ts' // TES-771: list_inbox; TES-879: update_inbox
 import './organizations.ts' // 0.18 (WS-O1): list_organizations and the organizations tool set
 import './orientation.ts' // TES-344: whoami, search_docs, read_docs
 import './activity.ts' // 0.34 (TES-365): list_activity, get_activity_event
@@ -51,7 +51,7 @@ import './profiles.ts' // TES-483: list_profiles, get_profile, update_profile (m
 import './calendar.ts' // TES-501: list_calendar, reschedule_calendar_entry
 import './preview-links.ts' // TES-561: create_preview_link, list_preview_links, update_preview_link, revoke_preview_links
 import './discussions.ts' // TES-585: list_discussions, get_discussion, start_discussion, reply_to_discussion, update_discussion (module discussions)
-import './comments.ts' // TES-521: list_comments, add_comment, edit_comment, resolve_comment, delete_comment, list_comment_notifications (module comments)
+import './comments.ts' // TES-521: list_comments, add_comment, edit_comment, resolve_comment, delete_comment (module comments)
 import './integrity.ts' // TES-514: check_data_integrity, clean_up_document_data
 import './bulk.ts' // TES-533: run_bulk_action
 import './search.ts' // TES-432: search_documents, refresh_search_index

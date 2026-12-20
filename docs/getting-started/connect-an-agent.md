@@ -154,7 +154,7 @@ When an app you have not connected yet asks again (a new registration), the scre
 
 **Where** shows the projects and datasets in one line, for example *All my projects · Every dataset my role can use*. Choose **Change** to pick organizations and projects, or to limit the datasets per project.
 
-Everything an agent writes as a draft waits in **Tasks › Agent drafts**. A person publishes or discards it there.
+Everything an agent writes as a draft waits in **All tasks › Agent drafts**. A person publishes or discards it there.
 
 To make an agent with publishing or admin rights ask first, give it an **agent policy** ([Agent policies](../guides/ai-agents.md#agent-policies)). With `admin` ticked, **Ask me before admin changes** (off unless you tick it) makes admin, organization and server changes wait for an administrator's approval.
 

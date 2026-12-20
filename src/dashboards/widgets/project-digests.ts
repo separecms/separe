@@ -18,16 +18,17 @@ const docPath = (type: string, id: string) => `content/${enc(type)}/${enc(id)}`
 
 export const PROJECT_DIGESTS: Record<string, ProjectDigest> = {
   tasks: async (ctx, s, _p, data) => {
+    // TES-879: Needs you, as the Inbox lists it.
     const d = await data(s)
-    if (!d.waiting) return nothing()
+    if (!d.needs) return nothing()
     return {
       empty: false,
       blocks: [
-        { kind: 'counts', counts: [{ label: 'Waiting for you', value: d.waiting }] },
-        { kind: 'list', items: (d.tasks as Record<string, any>[]).map((t) => ({ label: t.count > 1 ? plural(t.count, 'task') : undefined, text: String(t.title || t.summary || 'A task'), url: studioLink(ctx, `tasks/${enc(t.id)}`) })),
-          more: Math.max(0, d.waiting - d.tasks.length) },
+        { kind: 'counts', counts: [{ label: 'Needs you', value: d.needs }] },
+        { kind: 'list', items: (d.items as Record<string, any>[]).map((it) => ({ text: String(it.title || it.summary || 'An item'), url: studioLink(ctx, String(it.path)) })),
+          more: Math.max(0, d.needs - d.items.length) },
       ],
-      link: { label: 'Open Tasks', url: studioLink(ctx, 'tasks') },
+      link: { label: 'Open the Inbox', url: studioLink(ctx, 'inbox') },
     }
   },
   'recently-edited': async (ctx, s, p, data) => {

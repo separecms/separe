@@ -113,7 +113,7 @@ These tools are always offered with `content:read`. See [Publishing calendar](..
 
 ## Comments
 
-These tools are offered while the comments module is on, except `list_comment_notifications`: it is always offered and lists page mentions while the module is off. Comments are private notes on documents of every type except forms and types with `options.comments: false` (`get_schema` marks those `[no comments]`); they are never part of the content or GROQ. See [Comments](../../guides/comments.md#agents).
+These tools are offered while the comments module is on. A person's comment notifications are in the [Inbox](#inbox) (`list_inbox`, core), which holds page mentions while the module is off. Comments are private notes on documents of every type except forms and types with `options.comments: false` (`get_schema` marks those `[no comments]`); they are never part of the content or GROQ. See [Comments](../../guides/comments.md#agents).
 
 **Comment access**: a person's credential (a personal agent token, an OAuth grant) with `content:read` in the dataset, or a project token with `content:write`; and read access to the document. A website's read token gets `403 comments_forbidden`.
 
@@ -135,7 +135,6 @@ These tools are offered while the comments module is on, except `list_comment_no
 - **`resolve_comment`** (group `content.write`, idempotent) `{ id, resolved?, dataset? }`: resolve the thread (default) or reopen it.
 - **`react_to_comment`** (group `content.write`, not destructive) `{ id, emoji, action?, dataset? }`: add (`action: "add"`, the default) or remove (`"remove"`) your emoji reaction. People only (`403 comments_people_only` for a project token); each emoji once per person; at most 20 different emoji per comment (`422 too_many_reactions`); `422 invalid_reaction` for anything but one emoji. Nobody is notified.
 - **`delete_comment`** (group `content.write`, not destructive: it can be restored) `{ id, dataset? }`: move to the Trash. Your own, or any as a project admin. `restore_deleted_document { kind: "comments", id }` brings it back (the author or an admin). Deleting it for good is Studio only (Trash › Comments).
-- **`list_comment_notifications`** (group `content.read`; read-only unless `markRead`) `{ unread?, page?, pageSize?, markRead? }`: your person's mentions and replies, newest first (one page of the newest 100: `page`, `pageSize` default 50, `total`, `pages`), and mentions in page text ([Mentions of people](content.md#mentions-of-people): `reason: "text_mention"`, `comment: null`, `mention`). `markRead` takes notification ids or `["all"]`. Project tokens have none (`403 comments_people_only`).
 
 ## Discussions
 
@@ -171,7 +170,7 @@ These tools are offered while the discussions module is on, in the toolset `coll
 Related:
 
 - **Categories and uploads** have no tool: use `call_api` ([HTTP: Discussions](../http-api/collaboration.md#discussions)). A post `DELETE`, a discussion `PATCH` and the category routes count as `admin.discussions`, like pinning, locking and trashing with `update_discussion`.
-- **Notifications** of discussions are in `list_comment_notifications`, with `discussion` instead of `document`.
+- **Notifications** of discussions are in the [Inbox](#inbox) (`list_inbox`, kinds `discussions.mention` and `discussions.reply`), with `notification.discussion` instead of `notification.document`.
 - **The Trash**: restore a discussion or a reply with `restore_deleted_document { kind: "discussions", id }`. Deleting it for good is Studio only (Trash › Discussions).
 
 ## Notes
@@ -205,10 +204,12 @@ Related:
 
 ## Inbox
 
-The person's Inbox in the project ([Inbox](../../guides/inbox.md)): Needs you, Updates and My work. `list_inbox` is core (no module) and in the `collaboration` toolset. It needs a person's credential (a personal agent token, an OAuth grant); a project token gets `403 inbox_people_only`.
+The person's Inbox in the project ([Inbox](../../guides/inbox.md)): Needs you, Updates and My work, with every notification of the person (comment, discussion and page mentions and replies, note notices, the Inbox's own kinds). `list_inbox` and `update_inbox` are core (no module) and in the `collaboration` toolset. They need a person's credential (a personal agent token, an OAuth grant); a project token gets `403 inbox_people_only`.
 
-- **`list_inbox`** (group `reviews`, `content:read`, read-only) `{ tab?, snoozed?, done?, unread?, page?, pageSize?, counts? }`: one tab, a page of up to 200 items (default 50). `tab`: `needs` (the default: tasks the person may decide and threads waiting for their answer), `updates` (notifications; `readAt: null` is unread) or `mine` (My work). `snoozed: true` lists the snoozed items, `done: true` the done updates. `counts: true` returns only `{ needs, tasks, threads, updates, snoozed }`. Items carry `path`, the Studio path inside `dataset`.
-- **The other Inbox actions** are routes, reached with `call_api` ([HTTP API: the Inbox](../http-api/collaboration.md#inbox)): `POST …/inbox/state` snoozes, finishes or reads items (`400 invalid_snooze`); `POST …/inbox/review-requests` asks members to review a document; `PUT …/inbox/subscriptions` follows a saved view. The email choice per kind is `PATCH /v1/auth/notifications { delivery }` ([Emails](../emails.md#opt-out-and-digest)).
+- **`list_inbox`** (group `reviews`, `content:read`, read-only) `{ tab?, snoozed?, done?, unread?, page?, pageSize?, counts? }`: one tab, a page of up to 200 items (default 50). `tab`: `needs` (the default: tasks the person may decide, threads waiting for their answer, and unread direct asks: review requests, agents' questions, page and discussion mentions), `updates` (notifications; `readAt: null` is unread) or `mine` (My work). `snoozed: true` lists the snoozed items, `done: true` the done updates. `counts: true` returns only `{ needs, tasks, threads, asks, updates, snoozed }`: `needs` is the Studio's one number ([The count](../http-api/collaboration.md#the-count)). Items carry `path`, the Studio path inside `dataset`, and `notification` for a notice (`reason`, `comment`, `document`, `discussion`, `mention`, `note`, `inbox`).
+- **`update_inbox`** (group `reviews`, `content:read`, not destructive, idempotent) `{ ids, read?, done?, snoozeUntil? }`: marks up to 200 items of the person read or unread, done or back, or snoozed until an ISO time (`null` wakes them; `400 invalid_snooze`). Reading a direct ask takes it out of Needs you. Ids of someone else's items change nothing. Returns `{ changed, ids }`.
+- **`get_project_context`** answers `inbox: { needs, unreadUpdates }` for a person (`null` for a project token).
+- **The other Inbox actions** are routes, reached with `call_api` ([HTTP API: the Inbox](../http-api/collaboration.md#inbox)): `POST …/inbox/review-requests` asks members to review a document; `PUT …/inbox/subscriptions` follows a saved view. The email choice per kind is `PATCH /v1/auth/notifications { delivery }` ([Emails](../emails.md#opt-out-and-digest)).
 
 The approval rules are a settings section: `update_settings { section: "approvals", value: { rules, remindAfterHours }, dryRun? }` ([Settings](settings.md#sections)). A task they cover carries `approval: { need, by, mayApprove, … }` in `list_tasks`, and `decide_task` records an approval until the count is reached (`409 already_approved`, `403 approval_rule_forbids`).
 

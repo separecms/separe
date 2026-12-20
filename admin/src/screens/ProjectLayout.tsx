@@ -28,7 +28,7 @@ import { EntityMark, useBrandFavicon } from '@/components/branding/BrandImages' 
 import { HomeLogo } from '@/components/app/HomeLogo'
 import { UserMenu } from '@/components/app/UserMenu'
 import { ServerSheetGroup, SheetGroup } from '@/components/app/ServerNav' // 2026-11-22
-import { CommentNotifications } from '@/components/comments/CommentNotifications' // TES-521
+import { InboxButton } from '@/components/inbox/InboxButton' // TES-879: the bell opens the Inbox; the only Needs you badge
 import { TOOL_HELP, docSlug } from '@/lib/docs'
 import { ConnectionBar, FullPageLoading, ProjectLoadError, RouteBoundary } from '@/components/app/StateScreen' // TES-808, TES-809
 import { cn } from '@/lib/utils'
@@ -41,7 +41,7 @@ import { SiteSwitcher } from '@/components/sites/SiteSwitcher'
 import { useLiveUpdates } from '@/lib/live' // TES-008
 import { useLinksLive } from '@/lib/links' // TES-482
 import { needsCspReload, needsDocumentLoad, reloadForCsp } from '@/lib/csp' // TES-287, TES-311
-import { useInboxCounts, useInboxStream } from '@/lib/inbox' // TES-771: the Inbox badge (Needs you); TES-843: its live stream
+import { useInboxCounts, useInboxStream } from '@/lib/inbox' // TES-771: Needs you; TES-843: its live stream
 import { useNewLeadCount } from '@/lib/forms' // WS-C 0.12: the Submissions badge
 import { useUnreadDiscussions } from '@/lib/discussions' // TES-585: the Discussions badge
 import { DASHBOARD_NAV, PROJECT_NAV, PROJECT_SECTIONS, navShown } from '@/lib/nav' // shared with the ⌘K palette
@@ -236,11 +236,11 @@ function useHelpHref() {
   return { href: `/p/${pid}/${ds}/help${section === 'help' ? '' : '/' + docSlug(TOOL_HELP[section] ?? 'README.md')}`.replace(/\/$/, ''), active: section === 'help' }
 }
 
-/** How many things need this person: the Inbox's Needs you count (one rule on the server, src/inbox/service.ts openNeeds). */
+/** How many things need this person: the Inbox's Needs you count (one rule on the server, src/inbox/service.ts inboxCounts). */
 function useWaiting() {
   const { pid } = useProject()
   // Every signed-in member may be an assignee: TES-843: the live Inbox stream keeps the count (and the Inbox, the bell
-  // and Tasks) current; while it is down the count polls (60 s and on focus).
+  // and All tasks) current; while it is down the count polls (60 s and on focus).
   useInboxStream(pid)
   return useInboxCounts(pid).data?.needs ?? 0
 }
@@ -267,7 +267,7 @@ function ProjectNav({ collapsed = false, onNavigate, onToggle }: { collapsed?: b
   const state = { waiting }
   const base = `/p/${pid}/${ds}`
   const unreadDiscussions = useUnreadDiscussions() // TES-585
-  const badges: Record<string, number> = { inbox: waiting, submissions: leadCount, discussions: unreadDiscussions }
+  const badges: Record<string, number> = { submissions: leadCount, discussions: unreadDiscussions } // TES-879: the Inbox's count is on the bell only
   const core: CoreEntry[] = PROJECT_NAV.filter((t) => navShown(p, state, t))
     .map((t) => ({ key: t.id, href: `${base}/${t.id}`, label: t.label, icon: t.icon, active: section === t.id, badge: badges[t.id] ?? 0, section: t.section }))
   // TES-517 (C1): a tool that is a tab of another tool has no entry; its parent's entry is active on every tab.
@@ -434,7 +434,7 @@ function Topbar() {
         <Button variant="ghost" size="icon-sm" className="min-[1440px]:hidden" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-testid="topbar-search" data-tour="search"><Search /></Button>
       </TooltipTrigger><TooltipContent>Search or jump to… <ShortcutKeys id="palette" /></TooltipContent></Tooltip>
       <AssistantButton />{/* 2026-11-24: the assistant one click away on every project screen */}
-      <CommentNotifications />{/* TES-521: mentions and replies (the comments module) */}
+      <InboxButton />{/* TES-879: the Inbox, with the Needs you count (TES-521: it was the notifications popover) */}
       {/* TES-779, TES-822: the theme, Help and Server admin are in the account menu (Help also with ? and in ⌘K). */}
       <TwoFactorNotice />{/* TES-835: a policy asks for two-factor authentication (the days left, the prompt) */}
       <span className="shrink-0"><UserMenu compact /></span>

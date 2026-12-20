@@ -16,6 +16,7 @@ import { setInstanceModules, onlyModules } from '../src/modules.ts'
 import { EMAIL_PER_SENDER } from '../src/comments/email-limits.ts'
 import { releases } from '../src/releases/service.ts'
 import { blocksToMarkdown, blockToInlineMarkdown } from '../src/content/markdown.ts'
+import { updatesOf } from './inbox-helpers.ts' // TES-879: a person's notices are the Inbox's Updates
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
@@ -54,7 +55,7 @@ test('1: the excerpt and the author follow the profile rules: no emails, "Former
   // Written by a member (so the author is a person), mentioning the editor, someone who left and a stranger.
   const writer = await h.member('wanda@review.test', 'editor')
   await mutate([{ create: { _id: 'drafts.r1', _type: 'page', title: 'Names', body: [block('b1', person(editor.user.id), span(' '), person(leaver.user.id), span(' '), person(stranger.user.id))] } }], as(writer))
-  const item = (await h.call('GET', `${V}/comments/notifications`, as(editor))).json.notifications.find((x: any) => x.reason === 'text_mention' && x.document.id === 'r1')
+  const item = (await updatesOf(h.call, h.pid, as(editor))).json.notifications.find((x: any) => x.reason === 'text_mention' && x.document.id === 'r1')
   assert.ok(item)
   assert.doesNotMatch(item.mention.excerpt, anyEmail, item.mention.excerpt)
   assert.equal((item.mention.excerpt.match(/@Former member/g) ?? []).length, 2, item.mention.excerpt)
@@ -64,7 +65,7 @@ test('1: the excerpt and the author follow the profile rules: no emails, "Former
 test('10 (0.93): the text kept from the time of the mention shows only while the person may read the page', async () => {
   const reader = await h.member('rita@review.test', 'editor')
   await mutate([{ create: { _id: 'drafts.r10', _type: 'page', title: 'Secret plan', body: [block('b1', span('The launch code is 1234, ask '), person(reader.user.id))] } }], { headers: { authorization: `Bearer ${writeToken}` } })
-  const list = async () => (await h.call('GET', `${V}/comments/notifications`, as(reader))).json.notifications.filter((x: any) => x.reason === 'text_mention' && x.document.id === 'r10')
+  const list = async () => (await updatesOf(h.call, h.pid, as(reader))).json.notifications.filter((x: any) => x.reason === 'text_mention' && x.document.id === 'r10')
   assert.equal((await list())[0]?.mention.excerpt, 'The launch code is 1234, ask @Member')
   // The page is rewritten: the notification keeps what was written then.
   await mutate([{ patch: { id: 'drafts.r10', set: { body: [block('b1', span('Nothing to see, '), person(reader.user.id))] } } }])
@@ -73,7 +74,7 @@ test('10 (0.93): the text kept from the time of the mention shows only while the
   const role = await h.call('POST', `${V}/roles`, { body: { name: 'No pages', permissions: ['content:read', 'content:write'], types: { read: ['other'], write: ['other'] } } })
   assert.equal(role.status, 201, role.text)
   assert.equal((await h.call('PATCH', `${V}/members/${reader.user.id}`, { body: { role: role.json.role.id } })).status, 200)
-  const bell = await h.call('GET', `${V}/comments/notifications`, as(reader))
+  const bell = await updatesOf(h.call, h.pid, as(reader))
   assert.equal(bell.status, 200, bell.text)
   assert.doesNotMatch(bell.text, /launch code/)
   assert.equal((await list()).length, 0)
@@ -170,8 +171,8 @@ test('5: anonymous readers never get a stored user id, whatever the schema says 
 test('the notifications routes are core, so they refuse people outside the project themselves', async () => {
   const p3 = await h.call('POST', '/v1/projects', { body: { name: 'Third' } })
   const outsider = await h.member('outsider@third.test', 'editor', p3.json.project?.id ?? p3.json.id)
-  const list = await h.call('GET', `${V}/comments/notifications`, as(outsider))
+  const list = await updatesOf(h.call, h.pid, as(outsider))
   assert.ok(list.status === 403 || list.status === 404, list.text)
-  const read = await h.call('POST', `${V}/comments/notifications/read`, { ...as(outsider), body: { all: true } })
+  const read = await h.call('POST', `${V}/inbox/state`, { ...as(outsider), body: { ids: ['mnt_x'], read: true } })
   assert.ok(read.status === 403 || read.status === 404, read.text)
 })

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Notes
@@ -68,7 +68,7 @@ Pictures you add to a note are private files. Only people who may read the note 
 
 The top of a note works like a [Notion-style page](notion-style-pages/studio.md#the-page-editor). Point at the title to see **Add icon** and **Add cover** (they always show on a phone).
 
-- **Add icon** picks an emoji. It shows before the title on the note, on its card, in a document's **Notes** list, in the bell and in the `⌘K` palette. Click the icon to change or remove it.
+- **Add icon** picks an emoji. It shows before the title on the note, on its card, in a document's **Notes** list, in the Inbox and in the `⌘K` palette. Click the icon to change or remove it.
 - **Add cover** uploads an image or picks one from the media library. Drop an image on the cover to replace it. **Reposition** picks the part that stays in view; **Remove** takes it off.
 - **Add property** adds a property of this note: text, number, checkbox, date, URL, select, multi-select, person or relation (documents you may read). Click a property's name to rename it, change its kind or delete it.
 
@@ -171,7 +171,7 @@ Subscribers hear about a note:
 
 Nobody hears about their own changes. People a comment already notifies (mentions, replies) get no second notification.
 
-Notifications show under the bell in the Studio. Emails follow **Account › Notifications**:
+Notifications show in the Inbox's **Updates** in the Studio. Emails follow **Account › Notifications**:
 
 - `notes.updated` (**Note changes**): changes and comments. It can go in the daily digest.
 - `notes.reminder` (**Note reminders**): reminders, never held for the digest.

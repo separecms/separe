@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState, StatusBadge } from '@/components/app/common'
 import { TaskRowLink } from '@/components/tasks/TaskRowLink'
+import { itemHref } from '@/components/inbox/InboxRows' // TES-879
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
 import { Sparkline, StatGrid, StatTile } from '@/components/dashboard/stats'
 import { ActorAvatar, actorName, OutcomeBadge, ViaBadge } from '@/screens/activity/parts'
@@ -297,25 +298,26 @@ function DeliveryStatus({ d }: { d: Delivery }) {
   return <Badge variant="outline" className="font-normal" title={d.lastError ?? undefined}>{waiting ? `${d.attempts ? 'retry' : 'sends'} ${inTime(d.nextAttemptAt!)}` : 'sending'}</Badge>
 }
 
-/** TES-824: one row per document (the server groups its tasks, src/agent/task-rows.ts). */
-interface TaskRow { id: string; kind: string; kinds: string[]; count: number; title: string; summary: string; createdAt: string; requestedBy: string | null }
+/** TES-879: one item of the person's Needs you (the Inbox's list): a task, a thread waiting for them, or a direct ask. */
+interface NeedsRow { id: string; source: 'task' | 'thread' | 'notification'; kind: string; title: string; summary: string; createdAt: string; expiresAt: string | null; path: string; dataset: string; requestedBy: string | null }
 
-/** Open tasks the person may decide, one row per document as on the organization's home. Nothing while none waits. */
+/** TES-879: the person's Needs you, the Inbox's one count and its newest items. Nothing while nothing needs them. */
 export function TasksWidget() {
   const p = useProject()
-  const q = useWidgetData<{ open: number; waiting: number; complete: boolean; tasks: TaskRow[] }>('project', p.pid, 'tasks', { dataset: p.ds, refetchInterval: 60_000 })
+  const q = useWidgetData<{ needs: number; items: NeedsRow[] }>('project', p.pid, 'tasks', { dataset: p.ds, refetchInterval: 60_000 })
   const arranged = useArranged()
-  if (arranged && (q.isLoading || q.error || !q.data?.waiting)) {
-    return <WidgetCard id="dashboard-tasks" title="Tasks for you" icon={ListChecks} link={{ to: p.to('tasks'), label: 'Open tasks' }}
-      loading={q.isLoading && 2} error={q.error} onRetry={() => { void q.refetch() }} empty="All clear: no task waits for your decision." />
+  const link = { to: p.to('inbox'), label: 'Open Inbox' }
+  if (arranged && (q.isLoading || q.error || !q.data?.needs)) {
+    return <WidgetCard id="dashboard-tasks" title="Needs you" icon={ListChecks} link={link}
+      loading={q.isLoading && 2} error={q.error} onRetry={() => { void q.refetch() }} empty="All clear: nothing needs you." />
   }
-  if (q.isLoading || q.error || !q.data?.waiting) return null
-  const n = q.data.waiting
+  if (q.isLoading || q.error || !q.data?.needs) return null
+  const n = q.data.needs
   return (
-    <WidgetCard id="dashboard-tasks" title="Tasks for you" icon={ListChecks} flush hint={<span className="tabular-nums">{q.data.complete ? '' : 'At least '}{n.toLocaleString('en')} {n === 1 ? 'task' : 'tasks'} to decide</span>} link={{ to: p.to('tasks'), label: 'Open tasks' }}>
+    <WidgetCard id="dashboard-tasks" title="Needs you" icon={ListChecks} flush hint={<span className="tabular-nums" data-testid="dashboard-needs-count">{n.toLocaleString('en')} {n === 1 ? 'item' : 'items'}</span>} link={link}>
       <ul className="divide-y" data-testid="dashboard-tasks">
-        {q.data.tasks.map((t) => (
-          <li key={t.id}><TaskRowLink task={t} to={p.to('tasks', t.id)} context={t.requestedBy} /></li>
+        {q.data.items.map((t) => (
+          <li key={t.id}><TaskRowLink task={t} to={itemHref(p.pid, t)} context={t.requestedBy} /></li>
         ))}
       </ul>
     </WidgetCard>

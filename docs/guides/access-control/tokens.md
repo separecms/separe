@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Access control: tokens and CORS
@@ -70,7 +70,7 @@ Three kinds of credential reach more than one project. For the whole server with
 
 Each organization keeps control of its part: its administrators revoke a connection there, or turn off personal agent access (`403 personal_agent_access_disabled`). A part limited to some projects also limits the organization's data: its reads show those projects only, and organization-wide settings and changes answer `403 limited_to_projects` ([Organizations](../organizations.md#a-connection-limited-to-some-projects)). An instance admin's account connection to all projects keeps the instance scope: every project and the instance tools.
 
-An organization token waits for approval only when a person gives it an agent policy. Then its MCP calls wait in Tasks, and it writes over MCP only ([Require approval on organization tokens](../organizations.md#require-approval-on-organization-tokens)). See [Organizations: organization tokens](../organizations.md#organization-tokens).
+An organization token waits for approval only when a person gives it an agent policy. Then its MCP calls wait in All tasks, and it writes over MCP only ([Require approval on organization tokens](../organizations.md#require-approval-on-organization-tokens)). See [Organizations: organization tokens](../organizations.md#organization-tokens).
 
 ## Instance tokens
 

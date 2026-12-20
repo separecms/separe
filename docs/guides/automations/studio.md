@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Automations in the Studio
@@ -22,7 +22,7 @@ The list shows each automation's:
 - *Approval pending*: enabling waits for an admin;
 - *Failing*: a [failure alert](#alerts-in-the-studio) is open.
 
-Its **Runs** tab is the project-wide run history. **Secrets** holds the encrypted values that steps use. **Tasks**, in the header, appears when approval tasks wait for you.
+Its **Runs** tab is the project-wide run history. **Secrets** holds the encrypted values that steps use. **Tasks**, in the header, appears when approval tasks wait for you and opens them in the Inbox's **All tasks**.
 
 **New automation** asks for a name and what starts it. **From a template** starts from a ready one. New automations are saved off. To have an agent build one from a description, see [Examples to start from](../automations.md#examples-to-start-from).
 
@@ -160,7 +160,7 @@ The **Runs** tab, per automation and project-wide on the Automations page, lists
 
 An **Approval** step creates a task, and the run waits. An assignee needs no `automations:*` permission.
 
-**Tasks** (under **More** in the sidebar) lists them on its **Automations** tab, next to agent drafts and agent requests. The tab is shown while the automations module is on. The ones you may decide are also in your [Inbox](../inbox.md) under **Needs you**; **Inbox** in the sidebar shows that count. It refreshes every minute, and when the window regains focus.
+The Inbox's **All tasks** lists them in its **Automations** view, next to agent drafts and agent requests. The view is shown while the automations module is on. The ones you may decide are also in your [Inbox](../inbox.md) under **Needs you**, and the bell shows that count. **Show** picks:
 
 - **For me:** open tasks you may decide, because you are an assignee, an owner or an admin.
 - **All open** (with `automations:read`): every open task.
@@ -179,7 +179,7 @@ Deciding a task that someone else decided first says so (`409 task_closed`).
 Other places:
 
 - **A task link** (`…/tasks/<taskId>`, also behind **Open task** in a waiting run) highlights that task, even when it is closed or not yours.
-- **The document editor** shows a card under its header for each open task about that document that you may decide, with **Approve**, **Reject** and **Open in Tasks**. It asks the server for just that document's tasks (`GET …/tasks?kind=automation_step&mine=1&documentId=<id>`). `list_tasks` takes `documentId` too.
+- **The document editor** shows a card under its header for each open task about that document that you may decide, with **Approve**, **Reject** and **Open in All tasks**. It asks the server for just that document's tasks (`GET …/tasks?kind=automation_step&mine=1&documentId=<id>`). `list_tasks` takes `documentId` too.
 - **Run history.** A waiting run says what it waits for: *Waiting for approval: <title>* with **Open task**, *Waiting for <event> until <time>*, or the delay's end. Runs waiting for an approval have a shield next to their status in the list.
 
 ### Alerts in the Studio

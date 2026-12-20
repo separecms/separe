@@ -12,6 +12,7 @@ import { securityHarness } from './security-helpers.ts'
 import { onlyModules, setInstanceModules } from '../src/modules.ts'
 import { activityEvents } from './activity-helpers.ts'
 import { NOTE_TYPE, NOTEBOOK_TYPE, isIcon } from '../src/notes/model.ts'
+import { updatesOf } from './inbox-helpers.ts' // TES-879: a person's notices are the Inbox's Updates
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
@@ -115,7 +116,7 @@ test('history and notices: an icon, cover or property change is a version, a not
   const before = h.app.store.history(ds(), id, 50).length
   assert.equal((await h.call('PATCH', `${N}/${id}`, { ...as(editor), body: { icon: '📌', properties: [{ name: 'Owner', kind: 'text', value: 'Edith' }] } })).status, 200)
   assert.ok(h.app.store.history(ds(), id, 50).length > before, 'a revision')
-  const bell = await h.call('GET', `/v1/projects/${h.pid}/comments/notifications`, as(other))
+  const bell = await updatesOf(h.call, h.pid, as(other))
   const notice = (bell.json.notifications as { reason: string; document?: { id: string; icon?: string } }[]).find((x) => x.reason === 'note' && x.document?.id === id)
   assert.ok(notice, JSON.stringify(bell.json).slice(0, 400))
   assert.equal(notice!.document!.icon, '📌', 'the bell shows the icon')

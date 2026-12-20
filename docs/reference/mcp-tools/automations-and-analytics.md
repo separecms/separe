@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-20
 ---
 
 # MCP: automations, analytics and email
@@ -60,7 +60,7 @@ Groups: `automations.read`, `automations.write`, `automations.manage` and `autom
   - `dryRun: true` saves nothing and validates: `valid`, `issues` (path, code, message, hint, level), `needs`, `sideEffects` and the saved automation's current `draftVersion`.
 - **`set_automation_enabled`**: turns an automation on or off.
   - `enabled: true` activates the draft, or a `version`. It needs every permission the steps use and every secret they reference.
-  - An agent credential enabling external or destructive steps gets `approval.state: "pending"`. The request in Tasks names `set_automation_enabled` with `{ id, enabled, version }` and runs when a person approves. Do not retry.
+  - An agent credential enabling external or destructive steps gets `approval.state: "pending"`. The request in All tasks names `set_automation_enabled` with `{ id, enabled, version }` and runs when a person approves. Do not retry.
   - `enabled: false` stops new runs. Runs in progress finish. The definition and the history are kept.
 - **`run_automation`**: a real run of an enabled automation (`mcp` and `manual` triggers).
   - `dryRun: true` tests the same run on the saved draft instead, without side effects, as `test_automation` with `id` does. It needs `automations:write`, and the automation need not be enabled.

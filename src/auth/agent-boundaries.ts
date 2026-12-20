@@ -406,9 +406,9 @@ export const AGENT_TOOLS: ReadonlySet<string> = new Set([
   'get_translation_status', 'get_translation_work', 'submit_translations', 'start_translation_job', 'list_translation_jobs', 'list_translation_reviews', 'review_translation',
   'copy_locale_values', 'set_translation_sync', 'get_dictionary', 'set_dictionary_entries', 'register_dictionary_keys',
   // collaboration and Tasks
-  'list_comments', 'add_comment', 'edit_comment', 'delete_comment', 'react_to_comment', 'resolve_comment', 'list_comment_notifications', 'list_mentionable_people', 'list_notes',
+  'list_comments', 'add_comment', 'edit_comment', 'delete_comment', 'react_to_comment', 'resolve_comment', 'list_mentionable_people', 'list_notes',
   'get_note', 'write_note', 'update_note', 'delete_note', 'set_note_reminder', 'list_discussions', 'get_discussion', 'start_discussion', 'reply_to_discussion', 'update_discussion',
-  'get_document_access', 'share_document', 'unshare_document', 'list_tasks', 'decide_task', 'list_inbox', 'list_approvals', 'decide_approval',
+  'get_document_access', 'share_document', 'unshare_document', 'list_tasks', 'decide_task', 'list_inbox', 'update_inbox', 'list_approvals', 'decide_approval',
   // forms
   'get_form', 'list_submissions', 'add_submission_note', 'update_submission_status', 'send_test_submission',
   // automations and notification rules

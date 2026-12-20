@@ -19,7 +19,7 @@ const CASES: [string, string, unknown, number, string][] = [
   ['GET', '/v1/instance/ai/calls/aic_nope', undefined, 404, 'not_found'],
   ['POST', `/v1/projects/${pid}/ai/actions`, {}, 400, 'bad_request'],
   ['POST', `/v1/projects/${pid}/ai/evals/cases/from-run`, {}, 400, 'bad_request'],
-  ['POST', `/v1/projects/${pid}/comments/notifications/read`, {}, 400, 'bad_request'],
+  ['POST', `/v1/projects/${pid}/inbox/state`, {}, 400, 'bad_request'], // TES-879: the Inbox's one write
   ['DELETE', `/v1/projects/${pid}/firewall/bans`, undefined, 400, 'bad_request'],
   ['DELETE', '/v1/instance/firewall/bans', undefined, 400, 'bad_request'],
   ['GET', `/p/${pid}/v1/calendar-feed/nope`, undefined, 404, 'not_found'],

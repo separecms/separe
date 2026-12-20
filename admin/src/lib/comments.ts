@@ -1,7 +1,7 @@
 // TES-521: comments in the Studio (server: src/comments/service.ts, src/server/routes/comments.ts): types, the API
 // client, query keys and hooks. Comments exist when the `comments` module is on for the project and the document's
-// type has `options.comments: true` (commentsOn). The panel is components/comments/CommentsPanel.tsx, the
-// notifications popover components/comments/CommentNotifications.tsx.
+// type has `options.comments: true` (commentsOn). The panel is components/comments/CommentsPanel.tsx. A person's
+// notifications are the Inbox's Updates (lib/inbox.ts, TES-879).
 //
 // For lists and cards: useCommentCounts(typeDef, ids) answers { [documentId]: { open, resolved, comments } } for the
 // documents on screen (one request per page of ids); ViewBody provides it as CommentCountsCtx to every layout, and
@@ -10,6 +10,7 @@ import { createContext, useContext } from 'react'
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, ApiError, getCsrf, studioHeaders } from './api'
 import { countsInChunks } from './comment-counts'
+import { inboxKeys } from './inbox' // TES-879
 import { teamTrashApi } from './trash'
 import { useOptionalProject } from './project'
 import type { TypeDef } from './types'
@@ -43,6 +44,7 @@ export interface Thread {
 export interface WaitingDocument { id: string; type: string; title: string; studioUrl: string; threads: number; oldestAt: string }
 export interface Person { id: string; name: string; email?: string }
 export interface CommentCounts { open: number; resolved: number; comments: number }
+/** A notice in the Inbox's Updates (src/inbox/sources.ts UpdateNotice). */
 export interface CommentNotification {
   /** TES-482 (N3): text_mention is a mention in the text of a page (comment null, mention set). */
   id: string; reason: 'mention' | 'reply' | 'text_mention' | 'note' | 'inbox'; createdAt: string; readAt: string | null
@@ -57,26 +59,6 @@ export interface CommentNotification {
   /** TES-771, reason inbox: an Inbox notification (lib/inbox.ts): its kind, line, Studio path and the task it is about. */
   inbox?: { kind: string; title: string; text?: string; path: string; taskId?: string; actor: { kind: string; id: string; label: string } | null }
 }
-/** TES-824: the thread a notification belongs to: a discussion, a note (its changes, comments and reminders), a comment thread, or the page a mention is in. */
-export function notificationThread(n: CommentNotification): string {
-  if (n.discussion) return `discussion:${n.discussion.id}`
-  if (n.inbox) return `inbox:${n.id}` // TES-771: each Inbox notification stands alone
-  if (n.reason === 'note') return `note:${n.document?.dataset ?? ''}:${n.document?.id ?? n.id}` // a note's changes, comments and reminders
-  if (n.comment) return `comment:${n.comment.threadId}`
-  return `page:${n.document?.dataset ?? ''}:${n.document?.id ?? n.id}`
-}
-
-/** TES-824: notifications grouped per thread, newest thread first; each group's items stay newest first. */
-export function groupNotifications(list: CommentNotification[]): { key: string; items: CommentNotification[] }[] {
-  const groups = new Map<string, CommentNotification[]>()
-  for (const n of list) {
-    const k = notificationThread(n)
-    const g = groups.get(k)
-    if (g) g.push(n); else groups.set(k, [n])
-  }
-  return [...groups].map(([key, items]) => ({ key, items }))
-}
-
 export type CommentStatus = 'open' | 'resolved'
 
 const enc = encodeURIComponent
@@ -102,17 +84,12 @@ export function commentsApi(pid: string, ds: string) {
     restore: (id: string) => teamTrashApi(pid, ds).restore('comments', id),
   }
 }
-export const notificationsApi = (pid: string) => ({
-  list: () => api<{ notifications: CommentNotification[]; unread: number }>(`/v1/projects/${enc(pid)}/comments/notifications`, { query: { limit: 50 } }),
-  read: (body: { ids: string[] } | { all: true }) => api<{ read: number }>(`/v1/projects/${enc(pid)}/comments/notifications/read`, { method: 'POST', body }),
-})
 
 export const commentKeys = {
   all: (pid: string) => ['comments', pid] as const,
   doc: (pid: string, ds: string, id: string) => ['comments', pid, ds, 'doc', id] as const,
   counts: (pid: string, ds: string) => ['comments', pid, ds, 'counts'] as const,
   people: (pid: string, ds: string, id: string) => ['comments', pid, ds, 'people', id] as const,
-  notifications: (pid: string) => ['comment-notifications', pid] as const,
 }
 
 /** feat/comment-attachments: the limits the server enforces (src/comments/attachments.ts ATTACHMENT_LIMITS). */
@@ -185,9 +162,9 @@ export function anchorState(doc: Record<string, unknown> | null | undefined, a: 
   const text = (block.children ?? []).map((c) => (typeof c.text === 'string' ? c.text : '')).join('').replace(/\s+/g, ' ')
   return text.includes(a.text.replace(/\s+/g, ' ').replace(/…$/, '')) ? 'ok' : 'text-changed'
 }
-/** After any comment write: the document's threads, the counts and the notifications. */
+/** After any comment write: the document's threads, the counts and the Inbox (a thread may stop waiting for you). */
 export const invalidateComments = (qc: QueryClient, pid: string) => Promise.all([
-  qc.invalidateQueries({ queryKey: commentKeys.all(pid) }), qc.invalidateQueries({ queryKey: commentKeys.notifications(pid) }),
+  qc.invalidateQueries({ queryKey: commentKeys.all(pid) }), qc.invalidateQueries({ queryKey: inboxKeys.all(pid) }),
 ])
 
 /**

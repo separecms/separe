@@ -35,6 +35,7 @@ import { TimeAgo } from '@/components/app/TimeAgo'
 import { DocumentPicker } from '@/components/app/DocumentPicker'
 import { ToneBadge, TONE_TEXT } from '@/components/app/ToneBadge'
 import { confirmDialog } from '@/components/app/confirm'
+import { taskTo } from '@/lib/inbox' // TES-879: All tasks is a tab of the Inbox
 
 
 export function RunStatusBadge({ status, className }: { status: RunStatus; className?: string }) {
@@ -353,7 +354,7 @@ export function WaitingNotice({ pid, run, automation }: { pid: string; run: Run;
         </p>
         {w.event && <WaitMisses misses={w.event.misses} />}
       </div>
-      {w.kind === 'approval' && w.taskId && <Button size="xs" variant="outline" className="bg-background" asChild><Link to={p.to('tasks', w.taskId)} data-testid="open-task">Open task</Link></Button>}
+      {w.kind === 'approval' && w.taskId && <Button size="xs" variant="outline" className="bg-background" asChild><Link to={taskTo(p.to, w.taskId)} data-testid="open-task">Open task</Link></Button>}
     </div>
   )
 }

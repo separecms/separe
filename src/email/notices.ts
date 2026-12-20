@@ -37,6 +37,7 @@ import { holdForDigest, runDigests, type DigestItem } from '../digest/personal.t
 import { nextDigestTime } from '../digest/schedule.ts'
 import type { ApprovalRequest } from '../agent/credentials.ts'
 import { callDeciders } from '../agent/tasks.ts' // TES-719
+import { taskAddress, tasksView } from '../inbox/paths.ts' // TES-879
 
 const DAY = 864e5
 
@@ -170,7 +171,7 @@ export function approvers(app: App, projectId: string, assignees: { roles?: stri
  * email:read); the body has it only for people who may read the run's document.
  */
 export function notifyApproval(app: App, project: Project, ds: Dataset, t: { id: string; automationId: string; title: string; documentId?: string | null; dueAt?: string | null; assignees: { roles?: string[]; users?: string[] } }, automation: string): void {
-  const url = projectUrl(app, project.id, ds.name, `tasks/${encodeURIComponent(t.id)}`)
+  const url = projectUrl(app, project.id, ds.name, taskAddress(t.id))
   const brand = app.email.brand(project.id)
   void (async () => {
     await Promise.resolve() // after the step's own writes
@@ -217,7 +218,7 @@ function notifyProjectCallWaiting(app: App, r: ApprovalRequest, projectId: strin
   const project = app.admin.project(projectId)
   if (!project) return
   const dataset = typeof r.args.dataset === 'string' && app.admin.dataset(projectId, r.args.dataset) ? r.args.dataset : project.settings.defaultDataset
-  const url = `${projectUrl(app, projectId, dataset, 'tasks')}?tab=requests`
+  const url = projectUrl(app, projectId, dataset, tasksView('requests'))
   void (async () => {
     await Promise.resolve() // after the request is stored
     const brand = app.email.brand(projectId)
@@ -549,7 +550,7 @@ async function approvalReminders(app: App, now: number, _measure: Measure): Prom
     if (!ds) continue
     let assignees: { roles?: string[]; users?: string[] } = {}
     try { assignees = JSON.parse(t.assignees) } catch { /* nobody named: the owners and admins */ }
-    const url = projectUrl(app, project.id, ds.name, `tasks/${encodeURIComponent(t.id)}`)
+    const url = projectUrl(app, project.id, ds.name, taskAddress(t.id))
     const brand = app.email.brand(project.id)
     const automation = String(t.automation ?? t.automation_id)
     const results: Outcome[] = []

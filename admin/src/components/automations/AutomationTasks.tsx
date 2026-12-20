@@ -24,8 +24,9 @@ export function AutomationTasks({ view: forced }: { view?: 'mine' | 'all' | 'clo
   const taskId = params0.taskId?.startsWith('step:') ? params0.taskId.slice(5) : params0.taskId
   const [params, setParams] = useSearchParams()
   const reader = p.can('automations:read')
-  const view: View = forced ?? (params.get('view') === 'closed' ? 'closed' : params.get('view') === 'all' && reader ? 'all' : 'mine')
-  const setView = (v: View) => setParams((cur) => { const n = new URLSearchParams(cur); n.set('tab', 'automations'); if (v === 'mine') n.delete('view'); else n.set('view', v); return n }, { replace: true })
+  // TES-879: in the Inbox's All tasks (?tab=tasks&view=automations); `show` picks For me, All open or Closed.
+  const view: View = forced ?? (params.get('show') === 'closed' ? 'closed' : params.get('show') === 'all' && reader ? 'all' : 'mine')
+  const setView = (v: View) => setParams((cur) => { const n = new URLSearchParams(cur); n.set('tab', 'tasks'); n.set('view', 'automations'); if (v === 'mine') n.delete('show'); else n.set('show', v); return n }, { replace: true })
 
   const mineQ = useTasks(p.pid, { status: ['open'], mine: true, limit: 100 })
   const filter: TaskFilter = view === 'all' ? { status: ['open'], limit: 100 } : view === 'closed' ? { status: CLOSED, mine: !reader, limit: 50 } : { status: ['open'], mine: true, limit: 100 }
@@ -59,7 +60,7 @@ export function AutomationTasks({ view: forced }: { view?: 'mine' | 'all' | 'clo
   return (
     <div className="space-y-4" data-testid="automation-tasks">
       {!forced && (
-        // TES-796: the list header of the Tasks tabs, the Show filter first.
+        // TES-796: the list header of the views of All tasks, the Show filter first.
         <TaskTabHeader id="tasks-automations" view={search} noun="task" count={list.isLoading ? undefined : tasks.length} placeholder="Search task, automation…"
           refresh={{ onRefresh: () => { void list.refetch() }, fetching: list.isFetching }}
           intro="Approval steps of automations: a run waits here until someone decides."

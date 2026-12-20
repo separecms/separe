@@ -601,7 +601,7 @@ export class KnowledgeBuilder {
       if (open) report.release = { id: open, title: svc.store.release(ctx.ds.id, open)?.title ?? open, reused: true }
       else {
         const r = svc.create(ctx, { title: `Knowledge build: ${base.name}`.slice(0, 200), releaseType: 'undecided',
-          description: `Entries written by a knowledge build of "${base.name}" (${build.id}). Review them, then publish the release. Conflicts and gaps between the sources wait in Tasks.` })
+          description: `Entries written by a knowledge build of "${base.name}" (${build.id}). Review them, then publish the release. Conflicts and gaps between the sources wait in the Inbox › All tasks.` })
         report.release = { id: String(r.id), title: String(r.title), reused: false }
       }
       this.store.setRelease(build.id, report.release.id)

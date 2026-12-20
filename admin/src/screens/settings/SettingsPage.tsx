@@ -80,7 +80,7 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   'members/members': (_sub, item) => (item ? <MemberPage key={item} uid={item} from="members" /> : <MembersSettings />), // settings/members/members/<user id>
   'members/invitations': () => <InvitationsSettings />, // TES-825
   'members/roles': () => <RolesSettings />, // WS-C owns the screen
-  'members/approvals': () => <ApprovalRulesSettings />, // TES-771: who must approve what in Tasks
+  'members/approvals': () => <ApprovalRulesSettings />, // TES-771: who must approve what in All tasks
   'members/profiles': (_sub, item) => (item ? <MemberPage key={item} uid={item} from="profiles" /> : <ProfilesSettings />), // TES-483: settings/members/profiles/<user id>
   'api/tokens': () => <TokensSettings />, // WS-C owns the screen
   'api/connections': () => <ConnectionsSettings />, // TES-628

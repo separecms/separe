@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { setInstanceModules, onlyModules } from '../src/modules.ts'
 import { FORMER_MEMBER } from '../src/comments/service.ts'
+import { updatesOf } from './inbox-helpers.ts' // TES-879: a person's notices are the Inbox's Updates
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
@@ -74,7 +75,7 @@ test('a deleted account: its comments stay as "Former member", without email or 
   assert.equal(mails().length, before, 'nobody to email: the only other author is gone')
   // Notifications of others show the former member's comment by that name.
   await add(editor, { documentId: 'a1', body: 'Edith keeps going' })
-  const n = (await h.call('GET', `${V}/comments/notifications`, as(editor))).json.notifications as any[]
+  const n = (await updatesOf(h.call, h.pid, as(editor))).json.notifications as any[]
   assert.ok(n.every((x) => x.comment.author.name !== 'lea@people.test'))
 
   // The thread can be trashed by an admin, and its replies still answer as before.

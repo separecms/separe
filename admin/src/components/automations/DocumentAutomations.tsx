@@ -9,6 +9,7 @@ import { documentAutomations, useAutomations, useTasks, type Automation, type Au
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import { taskTo } from '@/lib/inbox' // TES-879: All tasks is a tab of the Inbox
 
 const RunAutomationDialog = lazy(() => import('./RunAutomationDialog'))
 const DecideDialog = lazy(() => import('./TaskViews').then((m) => ({ default: m.DecideDialog })))
@@ -77,7 +78,7 @@ export function DocumentTasks({ documentId, documentTitle }: { documentId: strin
                 <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                   {title(t) && <span className="inline-flex items-center gap-1"><Workflow className="size-3" />{title(t)}</span>}
                   {t.dueAt && <span className={cn('inline-flex items-center gap-1', overdue && 'text-destructive')} title={fullDate(t.dueAt)}><Clock className="size-3" />{overdue ? 'was due' : 'due'} {ago(t.dueAt)}</span>}
-                  <Link className="underline-offset-2 hover:text-foreground hover:underline" to={p.to('tasks', t.id)}>Open in Tasks</Link>
+                  <Link className="underline-offset-2 hover:text-foreground hover:underline" to={taskTo(p.to, t.id)}>Open in All tasks</Link>
                 </p>
               </div>
               <div className="flex gap-2 max-sm:w-full max-sm:justify-end">

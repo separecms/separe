@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Emails reference
@@ -398,13 +398,13 @@ Source `system`, logged in Server admin › Email. Sent through the server's tra
 
 - **Trigger:** an agent's call waits for approval because its connection's policy holds it: in a project's Tasks ([Approvals](../guides/ai-agents.md#approvals)), or outside projects at an organization or the server ([Approvals outside projects](../guides/approvals.md#approvals-outside-projects)).
 - **Recipients:**
-  - A project's call: the project's active members and its organization's administrators who may decide it in Tasks (they read the call's dataset and type and have the permission the tool needs); the active instance admins when none of them may.
+  - A project's call: the project's active members and its organization's administrators who may decide it in All tasks (they read the call's dataset and type and have the permission the tool needs); the active instance admins when none of them may.
   - An organization's call: its active administrators, or the instance admins when it has none.
   - A server call: the active instance admins.
   - The agent's own person is one of them when they may decide it.
 - **Level and transport:** the project's transport and brand for a project's call, the organization's transport for an organization's call, else the server's.
 - **Template:** `agentCallWaitingEmail`, tag `tasks.approval.agent`. Subject: `Approval waiting: <tool> · <project>` (or `· <organization>`, `· Server admin`).
-- **Link:** the project's Tasks › Requests, Organization settings › Approvals, or Server admin › Approvals.
+- **Link:** the project's All tasks › Requests, Organization settings › Approvals, or Server admin › Approvals.
 - **Private data:** the agent's name, the tool's title and the deadline. Never the call's arguments.
 - **Opt-out:** `tasks.approval`.
 - **Deduplication:** once per request and person.
@@ -574,7 +574,7 @@ Sent through the project's transport (its own, else its organization's, else the
 - **Trigger:** the hourly check finds an approval that is still open and times out within a day. Only approvals that wait two days or more in all: a shorter one got its first email recently.
 - **Recipients:** as for [Approval waiting](#approval-waiting), checked again right before each email: once the approval is decided, nobody else is reminded.
 - **Template:** `approvalReminderEmail`, tag `tasks.approval.reminder`. Subject: `Approval due tomorrow: <automation> · <project>`, never the task title.
-- **Link:** the task in Tasks, in the run's dataset.
+- **Link:** the task in All tasks, in the run's dataset.
 - **Private data:** as for Approval waiting: the task title only for recipients who may read the run's document.
 - **Opt-out:** `tasks.approval`. Never held for the digest (it could arrive after the deadline).
 - **Deduplication:** once per task (`automation_tasks.reminded_at`, claimed by one server process).
@@ -615,7 +615,7 @@ Sent through the project's transport (its own, else its organization's, else the
 - **Trigger:** a scheduled publish or unpublish of one document fails, or a scheduled release fails to publish.
 - **Recipients:** the person who scheduled the document or the release, while they are a member who reads the dataset. A schedule made by a token sends nothing.
 - **Template:** `publishFailedEmail`, tag `publishing.failed`. Subject: `Scheduled publish failed: <document or release> · <project>`.
-- **Link:** Tasks › Failed schedules, or the release.
+- **Link:** All tasks › Failed schedules, or the release.
 - **Private data:** the document's title and the error only when the recipient may read the document; otherwise "a document" and no error.
 - **Opt-out:** `publishing.failed`.
 - **Deduplication:** once per schedule and time.
@@ -687,7 +687,7 @@ Sent through the project's transport (its own, else its organization's, else the
 
 These stay in the Studio on purpose (see [Mail or in-app only](#mail-or-in-app-only)):
 
-- agent drafts and agent tool calls waiting in Tasks: the people who connect agents watch Tasks, and a busy agent would flood the inbox;
+- agent drafts and agent tool calls waiting in All tasks: the people who connect agents watch All tasks, and a busy agent would flood the inbox;
 - single webhook delivery failures: the delivery log retries and shows each attempt (a webhook that fails for 24 hours emails the project's admins: [Webhook failing](#webhook-failing));
 - firewall bans and module or plugin errors: the activity log and Health show them;
 - translation jobs and releases that published: routine, visible in the Studio;

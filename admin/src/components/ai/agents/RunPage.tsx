@@ -58,6 +58,7 @@ import { useMemberNames } from './RunsView'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
 import { ApprovalBadge } from '@/components/agent/ApprovalQueue'
+import { tasksTo } from '@/lib/inbox' // TES-879: All tasks is a tab of the Inbox
 
 export function RunPage({ id, listPath }: { id: string; listPath: string }) {
   const p = useProject()
@@ -101,7 +102,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
   }
   const takeOver = async () => {
     if (!(await confirmDialog({ title: 'Take over this run?', confirmLabel: 'Take over',
-      description: 'The run ends, and you go on by hand. The drafts it wrote stay as drafts, its proposals stay in Tasks, and the page lists the steps it had not done yet. The calls it held for approval end with it.' }))) return
+      description: 'The run ends, and you go on by hand. The drafts it wrote stay as drafts, its proposals stay in All tasks, and the page lists the steps it had not done yet. The calls it held for approval end with it.' }))) return
     try { await aiRunsApi(p.pid).takeOver(r.id); toast.success('The run is yours now', { description: 'Its drafts and next steps are on this page.' }); refresh() } catch (e) { toastError(e) }
   }
 
@@ -202,7 +203,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
                 ? <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><p className="mr-auto text-sm text-muted-foreground">The answer is in the conversation{ownRun ? '' : ' of the person who asked'}.</p>
                     {ownRun && <Button variant="outline" size="sm" onClick={() => openAssistant({ conversationId: r.threadId })} data-testid="run-open-chat"><MessageSquare />Open the conversation</Button>}</div>
                 : <p className="text-sm text-muted-foreground">No answer.</p>}
-            {(r.result?.proposals?.length ?? 0) > 0 && <p className="mt-3 text-xs text-muted-foreground">{r.result!.proposals!.length} proposal{r.result!.proposals!.length === 1 ? '' : 's'} wait{r.result!.proposals!.length === 1 ? 's' : ''} in <Link className="underline underline-offset-4" to={`${p.to('tasks')}?tab=agents`}>Tasks</Link>.</p>}
+            {(r.result?.proposals?.length ?? 0) > 0 && <p className="mt-3 text-xs text-muted-foreground">{r.result!.proposals!.length} proposal{r.result!.proposals!.length === 1 ? '' : 's'} wait{r.result!.proposals!.length === 1 ? 's' : ''} in <Link className="underline underline-offset-4" to={tasksTo(p.to, 'review')}>All tasks</Link>.</p>}
           </SectionCard>
 
           <SectionCard title="Timeline" description={<>Every model call and tool call in order, with its time and cost{children.length ? ', and the runs it delegated to' : ''}.{active ? ' It grows while the run works.' : ''}</>}
@@ -228,7 +229,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
           )}
 
           {r.background && (
-            <SectionCard title={<>Calls held for a person <span className="font-normal text-muted-foreground tabular-nums">{d.approvals?.length ?? 0}</span></>} description="Calls its autonomy or the fixed floor held. Each is decided once, in Tasks, for exactly these arguments." bodyClassName="px-0 py-0 sm:px-0">
+            <SectionCard title={<>Calls held for a person <span className="font-normal text-muted-foreground tabular-nums">{d.approvals?.length ?? 0}</span></>} description="Calls its autonomy or the fixed floor held. Each is decided once, in All tasks, for exactly these arguments." bodyClassName="px-0 py-0 sm:px-0">
               {!d.approvals?.length ? <EmptyState size="compact" title="None: nothing had to wait" /> : (
                 <ul className="divide-y" data-testid="run-approvals">{d.approvals.map((a) => <ApprovalRow key={a.id} a={a} members={members} />)}</ul>
               )}
@@ -289,7 +290,7 @@ function ApprovalRow({ a, members }: { a: RunApprovalRow; members?: Map<string, 
         {a.decidedBy && <p className="text-xs text-muted-foreground">{a.status === 'rejected' ? 'Rejected' : 'Decided'} by {starterLabel(a.decidedBy, members)}{a.decidedAt && <> <TimeAgo date={a.decidedAt} /></>}{a.comment && <>: “{a.comment}”</>}</p>}
         {a.status === 'pending' && <p className="text-xs text-muted-foreground">Expires <TimeAgo date={a.expiresAt} /></p>}
       </div>
-      {a.status === 'pending' && <Button size="sm" variant="outline" asChild><Link to={`${p.to('tasks')}?tab=agents`}>Decide in Tasks</Link></Button>}
+      {a.status === 'pending' && <Button size="sm" variant="outline" asChild><Link to={tasksTo(p.to, 'review')}>Decide in All tasks</Link></Button>}
     </li>
   )
 }
@@ -321,11 +322,11 @@ function HandoverCard({ h }: { h: RunHandover }) {
               )
             })}
           </HandoverPart>
-          <HandoverPart title="Proposals in Tasks" empty="None" count={h.proposals.length} testId="run-handover-proposals">
+          <HandoverPart title="Proposals in All tasks" empty="None" count={h.proposals.length} testId="run-handover-proposals">
             {h.proposals.map((x) => (
               <li key={x.id} className="flex min-w-0 items-center gap-1.5 text-xs">
                 <Hand className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                <Link to={`${p.to('tasks')}?tab=review`} className="min-w-0 truncate underline-offset-4 hover:underline" title={x.summary}>{x.summary || x.documentId}</Link>
+                <Link to={tasksTo(p.to, 'review')} className="min-w-0 truncate underline-offset-4 hover:underline" title={x.summary}>{x.summary || x.documentId}</Link>
               </li>
             ))}
           </HandoverPart>

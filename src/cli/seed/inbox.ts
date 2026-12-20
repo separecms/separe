@@ -1,7 +1,7 @@
 // TES-771: the Demo site's Inbox (docs/getting-started/demo/what-the-demo-shows.md, checked by
-// test/demo-showcase.test.ts). demo@example.com opens Inbox with updates of every kind: a review request from the editor,
-// a reminder, an agent's question, a standing goal's report, a failed automation run and a saved view's new match; one
-// of them is read, one is snoozed until tomorrow. They follow the saved view "Reading list". An approval rule asks two
+// test/demo-showcase.test.ts). demo@example.com opens Inbox with updates of every kind: a review request from the editor
+// and an agent's question (TES-879: both direct asks, so they wait in Needs you too until opened), a standing goal's
+// report, a failed automation run and a saved view's new match; one of them is read, one is snoozed until tomorrow. They follow the saved view "Reading list". An approval rule asks two
 // people to approve publishing policies. No email goes out from the seed (email: false).
 import type { App } from '../../server/context.ts'
 import type { User } from '../../store/types.ts'
@@ -27,8 +27,6 @@ export function seedInbox(app: App, { projectId, dataset, owner, people, policyT
       subject: { title: '“Notify Slack on publish” failed: the hook answered 500', text: 'Step send (http_500)', path: 'automations' } },
     { kind: 'views.matched', key: 'demo:view-match', at: hours(26), snooze: true,
       subject: { title: '“Hello world” entered the view Reading list', path: 'content/post/hello-world', documentId: 'hello-world', type: 'post', viewId: 'reading-list' } },
-    { kind: 'review.reminder', key: 'demo:reminder', at: hours(30),
-      subject: { title: 'Still waits for your decision: the drafts AI agents wrote', text: 'Waiting for more than a day.', path: 'tasks?tab=drafts' } },
   ]
   for (const n of notices) {
     const [row] = notify(app, [owner], { ...n, projectId, dataset, email: false })

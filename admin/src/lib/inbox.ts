@@ -1,16 +1,19 @@
 // TES-771: the one Inbox (GET/POST /v1/projects/:pid/inbox…): what waits for the person's decision (Needs you), what
-// happened that concerns them (Updates: the bell's notifications), and My work; snooze, done and read per item; review
-// requests; saved view subscriptions; the approval rules (GET/PUT /v1/projects/:pid/approval-rules).
+// happened that concerns them (Updates), and My work; snooze, done and read per item; review requests; saved view
+// subscriptions; the approval rules (GET/PUT /v1/projects/:pid/approval-rules).
 // TES-843: one live stream per project (GET …/inbox/events, useInboxStream in the project layout) keeps the counts,
-// the lists, the bell and the Tasks badge current without polling; they poll only while the stream is down.
+// the lists, the bell and All tasks current without polling; they poll only while the stream is down.
+// TES-879: one count, Needs you (counts.needs): the bell's only badge. Tasks is the Inbox's All tasks tab (tasksTo).
 import { useEffect, useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { useEventStream } from './live-stream'
-import { commentKeys, type CommentNotification } from './comments'
+import type { CommentNotification } from './comments'
 import type { Task } from './tasks'
 
 export type InboxTab = 'needs' | 'updates' | 'mine'
+/** The Inbox page's tabs: the server's three and All tasks (TES-879). */
+export type InboxPageTab = InboxTab | 'tasks'
 export interface InboxItem {
   id: string
   tab: 'needs' | 'updates'
@@ -22,7 +25,7 @@ export interface InboxItem {
   readAt?: string | null
   snoozedUntil?: string | null
   expiresAt?: string | null
-  /** A Studio path inside the project and dataset (tasks?tab=…, content/<type>/<id>, …). */
+  /** A Studio path inside the project and dataset (inbox?tab=tasks&view=…, content/<type>/<id>, …). */
   path: string
   dataset: string
   task?: Task
@@ -31,7 +34,12 @@ export interface InboxItem {
 export interface InboxList { tab: InboxTab; items: InboxItem[]; total: number; counts: { open: number; unread: number; snoozed: number } }
 export interface MyItem { id: string; title: string; summary?: string; at: string; path: string; dataset: string; status?: string }
 export interface MyWork { waiting: number; drafts: MyItem[]; scheduled: MyItem[]; runs: MyItem[]; asked: MyItem[] }
-export interface InboxCounts { needs: number; tasks: number; threads: number; updates: number; snoozed: number }
+/**
+ * TES-879: `needs` is the one count (tasks + threads + asks: the Needs you list, snoozed and done left out); `asks` the
+ * unread review requests, agent questions and mentions in it; `updates` the unread updates that are not asks (no
+ * number anywhere: the bell's dot when nothing needs you).
+ */
+export interface InboxCounts { needs: number; tasks: number; threads: number; asks: number; updates: number; snoozed: number }
 export type InboxView = 'open' | 'snoozed' | 'done'
 
 export const RULE_ACTIONS = ['publish', 'schema', 'content', 'call', 'instruction', 'automation', 'knowledge'] as const
@@ -110,41 +118,29 @@ export function useInboxStream(pid: string, enabled = true) {
   return mode
 }
 
-/** The lists, the bell and the Tasks badge read again (not the counts: the stream brought them). */
+/** The lists and All tasks read again (not the counts: the stream brought them). */
 function refreshLists(qc: QueryClient, pid: string) {
   void qc.invalidateQueries({ queryKey: inboxKeys.all(pid), predicate: (q) => q.queryKey[2] !== 'counts' && q.queryKey[2] !== 'rules' && q.queryKey[2] !== 'subscriptions' })
-  void qc.invalidateQueries({ queryKey: commentKeys.notifications(pid) })
   void qc.invalidateQueries({ queryKey: ['tasks', pid] })
 }
 
 /**
- * The Inbox's numbers (one function on the server, src/inbox/service.ts inboxCounts): `needs` is Needs you (the tab, the
- * sidebar's Inbox badge, the bell's Needs you row, My work); `updates` the unread Updates (the bell's badge). Live from
- * the stream; every 60 s and on focus while it is down.
+ * The Inbox's numbers (one function on the server, src/inbox/service.ts inboxCounts): `needs` is Needs you, the one
+ * count (the bell's badge, the Needs you tab, the dashboard's Needs you); `updates` only lights the bell's dot. Live
+ * from the stream; every 60 s and on focus while it is down.
  */
 export const useInboxCounts = (pid: string, enabled = true) => {
   const poll = usePoll(pid, 60_000)
   return useQuery({ queryKey: inboxKeys.counts(pid), queryFn: () => inboxApi(pid).counts(), enabled, refetchInterval: poll, refetchOnWindowFocus: poll !== false, retry: false })
 }
 
-/**
- * The bell: the Inbox's open Updates (snoozed and done ones left out), as notifications, and their unread count. The
- * same query as the Inbox page's Updates tab, so the bell, its badge and the tab never disagree.
- */
-export const useBellNotifications = (pid: string) => {
-  const poll = usePoll(pid, 60_000)
-  return useQuery({
-    queryKey: inboxKeys.list(pid, 'updates', 'open'), queryFn: () => inboxApi(pid).list('updates'), refetchInterval: poll, refetchOnWindowFocus: poll !== false, retry: false,
-    select: (r) => ({ notifications: r.items.flatMap((i) => (i.notification ? [i.notification] : [])), unread: r.counts.unread }),
-  })
-}
-
-/** After a change: the Inbox, its counts, the bell and the Tasks badge read again. */
+/** After a change: the Inbox, its counts and All tasks read again. */
 export function refreshInbox(qc: QueryClient, pid: string) {
   void qc.invalidateQueries({ queryKey: inboxKeys.all(pid) })
-  void qc.invalidateQueries({ queryKey: commentKeys.notifications(pid) })
   void qc.invalidateQueries({ queryKey: ['tasks', pid] })
 }
+
+export { taskTo, tasksRedirect, tasksTo, type TasksView } from './inbox-paths' // TES-879
 
 /** Snooze choices: later today (3 hours), tomorrow at 9, next Monday at 9, in a week. */
 export function snoozeChoices(now = new Date()): { id: string; label: string; at: Date }[] {
@@ -161,7 +157,7 @@ export function snoozeChoices(now = new Date()): { id: string; label: string; at
 
 /** What a notification kind is, in a few words (Updates' filter and the row's label). */
 export const KIND_LABEL: Record<string, string> = {
-  'review.waiting': 'Needs your decision', 'review.requested': 'Review request', 'review.reminder': 'Reminder',
+  'review.requested': 'Review request',
   'agents.escalated': 'Agent question', 'agents.goals': 'Agent goal report', 'agents.run': 'Agent action',
   'automations.failed': 'Failed automation', 'automations.message': 'Automation', 'views.matched': 'Saved view', // TES-857: a Notify people step
 }

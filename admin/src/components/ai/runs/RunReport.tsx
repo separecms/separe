@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { runPath } from './RunTimeline'
+import { tasksTo } from '@/lib/inbox' // TES-879: All tasks is a tab of the Inbox
 
 // The tones of lib/tone.ts: the icon in the tone's text colour, the card in its border and a light fill.
 export const OUTCOME: Record<ReportOutcome, { title: string; icon: LucideIcon; cls: string; box: string }> = {
@@ -69,7 +70,7 @@ export function RunReportCard({ d, ...controls }: { d: RunDetail } & RunControls
   const takenOver = r.status === 'cancelled' && r.error?.code === 'ai_run_taken_over'
   const o = paused ? { title: 'Paused', icon: CirclePause, cls: TONE_TEXT.muted, box: '' }
     : takenOver ? { title: 'Taken over', icon: HandHelping, cls: TONE_TEXT.muted, box: '' } : OUTCOME[report.outcome] ?? OUTCOME.nothing
-  const tasks = `${p.to('tasks')}?tab=review` // where a proposal or a held call is decided (Tasks › AI proposals)
+  const tasks = tasksTo(p.to, 'review') // where a proposal or a held call is decided (All tasks › AI proposals)
   const scrollTo = (seq: string) => {
     const el = document.getElementById(`run-step-${r.id}-${seq}`)
     if (!el) return

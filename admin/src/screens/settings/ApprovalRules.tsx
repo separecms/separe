@@ -65,7 +65,7 @@ export function ApprovalRulesSettings() {
 
   return (
     <div className="space-y-6" data-testid="approval-rules">
-      <SettingsHeader title="Approval rules" description="Who must approve what in Tasks, and how many people. Agents and tokens never count as approvers. Whether an agent's call waits for a person at all is the agent's autonomy (Settings › AI › Agents)." />
+      <SettingsHeader title="Approval rules" description="Who must approve what in All tasks, and how many people. Agents and tokens never count as approvers. Whether an agent's call waits for a person at all is the agent's autonomy (Settings › AI › Agents)." />
       <ReadOnlyNotice hidden="Changing the rules needs the admin role." />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : !cur ? <div className="space-y-3" aria-busy="true" aria-label="Loading the rules">{[0, 1].map((i) => <Skeleton key={i} className="h-40" />)}</div>

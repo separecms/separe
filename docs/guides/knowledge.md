@@ -58,7 +58,7 @@ What you see:
 - **Alt text** has the badge **Source changed**: it cites an older revision of its handbook page.
 - Open an entry: it is a page of the normal editor, with its critical facts, citations and when it was built.
 - **Build** shows the demo's first build, made with a stand-in model at no cost: 27 entries written into the release *Knowledge build: Editorial knowledge*, 5 unchanged, and 1 issue.
-- **Tasks › AI proposals** has the issue: the handbook says alt text is at most 125 characters on one page and at most 150 on another. Pick the value to keep and press **Resolve**.
+- **All tasks › AI proposals** has the issue: the handbook says alt text is at most 125 characters on one page and at most 150 on another. Pick the value to keep and press **Resolve**.
 
 ## Turn knowledge bases on
 
@@ -175,7 +175,7 @@ In the Studio:
 3. Turn on **Rewrite every built entry** for a full build.
 4. Press **Start the build**. The card follows it and shows the report when it ends.
 
-The report has links to the release, the issues in **Tasks** and the AI run. **Cancel** stops a running build before its next model call.
+The report has links to the release, the issues in **All tasks** and the AI run. **Cancel** stops a running build before its next model call.
 
 An agent calls `start_knowledge_build`. `dryRun: true` is the preview:
 
@@ -215,7 +215,7 @@ A build that stops keeps what it wrote, and the report says why in `stopped`. St
 
 ## Conflicts and gaps
 
-While writing a topic, the model reports what the sources do not agree on and what they do not answer. Each becomes a task for people in **Tasks › AI proposals**, grouped by base:
+While writing a topic, the model reports what the sources do not agree on and what they do not answer. Each becomes a task for people in **All tasks › AI proposals**, grouped by base:
 
 - **Conflict**: the sources state different values for one fact, such as *125 characters* in one page and *150 characters* in another. The task links each value to its source.
 - **Gap**: a question about the topic the sources do not answer.

@@ -311,7 +311,7 @@ function HookDialog({ hook, open, onOpenChange, onSaved }: { hook?: Webhook; ope
             <p className="text-xs text-muted-foreground">Uploads, metadata edits, replaced files and deletes in the media library. The filter applies to each file.</p></fieldset>
           {(p.moduleOn('agents') || AI_RUN_EVENTS.some((e) => f.events.includes(e))) && (
             <fieldset className="space-y-2" data-testid="wh-ai-run-events"><legend className="text-sm font-medium">AI agent events <span className="font-normal text-muted-foreground">(optional)</span></legend><div className="flex flex-wrap gap-x-4 gap-y-2">{AI_RUN_EVENTS.map(eventBox)}</div>
-              <p className="text-xs text-muted-foreground">A background run of a custom agent finished, failed, or waits for a person in Tasks.</p></fieldset>
+              <p className="text-xs text-muted-foreground">A background run of a custom agent finished, failed, or waits for a person in All tasks.</p></fieldset>
           )}
           <div className="space-y-2">
             <Label htmlFor="wh-debounce">Wait for more changes <span className="font-normal text-muted-foreground">(seconds)</span></Label>

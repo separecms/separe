@@ -155,7 +155,7 @@ export interface ReplayOptions {
 export const REPLAY_MODE_LABEL: Record<ReplayMode, string> = { dry_run: 'Dry run', proposals: 'Proposals', live: 'Live' }
 export const REPLAY_MODE_HINT: Record<ReplayMode, string> = {
   dry_run: 'Changes are only checked. Nothing is written.',
-  proposals: 'Every change waits in Tasks as a proposal.',
+  proposals: 'Every change waits in All tasks as a proposal.',
   live: 'It works as the run did: it writes what its autonomy allows.',
 }
 /** TES-772: how a run ended for a person, and one plain line of what it did. */
@@ -445,7 +445,7 @@ export type GoalMode = 'dry_run' | 'propose' | 'act'
 export const GOAL_MODE_LABEL: Record<GoalMode, string> = { dry_run: 'Report only', propose: 'Propose fixes', act: 'Fix' }
 export const GOAL_MODE_HINT: Record<GoalMode, string> = {
   dry_run: 'A check writes a report. You start the fixes.',
-  propose: 'After each automatic check it starts the fixes as proposals that wait in Tasks.',
+  propose: 'After each automatic check it starts the fixes as proposals that wait in All tasks.',
   act: 'After each automatic check it fixes the documents at the agent’s own autonomy and trust.',
 }
 export interface GoalSchedule { cron?: string; everyMinutes?: number; timezone?: string }
