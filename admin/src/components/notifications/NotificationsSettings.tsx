@@ -6,7 +6,8 @@
 // what went out. Agents use the notification tools (list_notification_rules, upsert_notification_rule with dryRun as the
 // preview, …) on the same routes.
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BellRing, Loader2, Mail, MessageSquareText, MessagesSquare, MoreHorizontal, Pencil, Play, Plus, Power, RefreshCw, Send, Smartphone, Trash2, Webhook, X } from 'lucide-react'
 import { toast } from 'sonner'

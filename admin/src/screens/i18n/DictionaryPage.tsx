@@ -7,7 +7,8 @@
 // like the other detail pages: the address can be shared, and the back link keeps the list's search and filter (both
 // live in the list's query string: ?q=…&filter=new).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BookA, Braces, CheckCheck, Loader2, Plus, SearchX, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'

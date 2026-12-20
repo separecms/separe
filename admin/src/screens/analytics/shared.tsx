@@ -2,7 +2,8 @@
 // 0.32 (TES-362): one filter state for every tab (period, time zone, comparison, dimension filters with exclusion,
 // search), click-to-filter values, source badges and the "approximate" note.
 import { createContext, useCallback, useContext, useEffect, useMemo, type MouseEvent, type ReactNode } from 'react'
-import { useLocation, useSearchParams, type To } from 'react-router'
+import { useLocation, type To } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
 import type { ChartConfig } from '@/components/ui/chart'
 import { Skeleton } from '@/components/ui/skeleton'

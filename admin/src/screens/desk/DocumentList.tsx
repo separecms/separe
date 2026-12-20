@@ -17,7 +17,8 @@
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
 import { templatesFor } from '@/lib/templates'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarRange, Code2, Eye, FileSpreadsheet, Filter as FilterIcon, Languages, ListChecks, Loader2, Lock, Plus, FileArchive } from 'lucide-react'
 import { useProject } from '@/lib/project'

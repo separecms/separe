@@ -1,7 +1,8 @@
 // /new: create a project from its name (instance admins). 0.14: one screen, no wizard; the project starts empty and
 // its dashboard guides the rest. Beside the form: how to let an agent create it (components/project-setup/NewProjectForm.tsx).
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { FolderPlus } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'

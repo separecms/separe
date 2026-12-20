@@ -7,7 +7,8 @@
 // its cases run as a turn of the person who starts the eval.
 // API: …/ai/evals/cases[/:id], …/cases/from-run, …/evals/run, …/evals/runs[/:id][/cancel] (lib/ai-memory.ts).
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, ChevronRight, FlaskConical, Gavel, History, Loader2, Play, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'

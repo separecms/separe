@@ -8,7 +8,8 @@
 // time) draws the shared chart component above the same list. A field with several values per document (categories,
 // tags) counts a document in each of its groups, and the header says so.
 import { useMemo } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { Line, LineChart, CartesianGrid, XAxis, YAxis, LabelList } from 'recharts'
 import { ChartColumn } from 'lucide-react'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'

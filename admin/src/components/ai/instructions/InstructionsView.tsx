@@ -8,7 +8,8 @@
 // accepts or rejects them in the sheet (`?status=pending` opens that filter); Unused lists the project's own
 // instructions nobody used for 180 days (or never since 0.93); each row says when it was last used and when it expires.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
 import { BookText, Database, Eye, Inbox, Plus } from 'lucide-react'
 import { toast } from 'sonner'

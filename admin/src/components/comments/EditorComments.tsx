@@ -6,7 +6,7 @@
 // field's quoted texts (highlights); `open(threadId)` opens the panel at a thread. TES-623: the panel is the one place of
 // a document's comments; a link to any comment (?comment=…) opens it there.
 import { useCallback, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
 import { MessageSquare } from 'lucide-react'
 import { useProject } from '@/lib/project'
@@ -122,8 +122,7 @@ function OpenCommentsPanel({ state, typeDef, onJumpField, doc }: PanelProps) {
 
 /** useBlockHighlight (and array items) scroll to ?block=<key> and flash it; set it again to show the same block twice. */
 function showBlock(setSp: ReturnType<typeof useSearchParams>[1], key: string) {
-  // From the address bar, not the hook's last render: two updates in a row must not undo each other.
-  const now = () => new URLSearchParams(window.location.search)
-  setSp(() => { const n = now(); n.delete('block'); return n }, { replace: true })
-  setTimeout(() => setSp(() => { const n = now(); n.set('block', key); return n }, { replace: true }), 30)
+  // The updaters get the URL now (lib/search-params.ts): two updates in a row do not undo each other.
+  setSp((n) => { n.delete('block'); return n }, { replace: true })
+  setTimeout(() => setSp((n) => { n.set('block', key); return n }, { replace: true }), 30)
 }

@@ -6,7 +6,8 @@
 // document (the assistant) and, for admins, a member to preview as, or a custom agent (agent runs). The choices live
 // in the URL.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, FileText, Layers, Loader2, RefreshCw, Search, TriangleAlert, Wrench, X } from 'lucide-react'
 import { useProject } from '@/lib/project'

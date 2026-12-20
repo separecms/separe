@@ -20,7 +20,8 @@
 // column says Allow replaces that connection. A step-up (it asks for scopes the connection lacks) opens on Custom with
 // what it has and what it needs ticked, the new requests marked "Newly requested". First connections are unchanged.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useLocation, useSearchParams } from 'react-router'
+import { useLocation } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
 import { Check, CornerDownLeft, ExternalLink, Globe, Link2, Loader2, LogOut, ShieldAlert, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react'
 import { oauthApi, type ConsentInfo } from '@/lib/agent'

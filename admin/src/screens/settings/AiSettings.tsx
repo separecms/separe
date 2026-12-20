@@ -15,7 +15,8 @@
 //    The former settings/ai/activity[/<id>] redirects (SettingsPage).
 // API: GET/PATCH /v1/projects/:pid/ai, …/ai/test, …/ai/usage, …/ai/calls[/facets|/:id], …/ai/runs[/:id]; A1: /p/:pid/v1/ai/assistant/prompt and conversations.
 import { lazy, Suspense, useMemo, useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router'
+import { Link, useLocation } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { CircleAlert, CircleCheck, Lock, SearchX, ServerCog } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'

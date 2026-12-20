@@ -2,7 +2,8 @@
 // Three panes on desktop (like the desk), one at a time on mobile. Keyboard: j/k move, x select, 1–9 set status, / search.
 // submissions/<form>/settings is the form's settings page (2026-11-16, it was a sheet).
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@/lib/queries'
 import { toast } from 'sonner'

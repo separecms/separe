@@ -6,7 +6,8 @@
 // (wizard/NewTypeWizard.tsx: saves on a live schema, ends with code to paste on a schema managed in code).
 // The type builder (?edit=1) takes the whole screen below the app bar with its own compact header.
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, CircleAlert, Code2, Component, DatabaseZap, Layers, ListTree, Loader2, Lock, Pencil, Plus, RotateCcw, Save, Sparkles, Tags, Undo2, Unlock } from 'lucide-react'
 import { toast } from 'sonner'

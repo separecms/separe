@@ -442,7 +442,7 @@ export function useProject(): ProjectContext
 /** react-router's Link and useNavigate, bound to the Studio router (use paths from `useProject().to(...)`). */
 export const Link: ComponentType<{ to: string; className?: string; children?: ReactNode; [k: string]: unknown }>
 export function useNavigate(): (to: string) => void
-/** 0.32: react-router's useSearchParams (keep a filter or an open detail in the URL, so it can be shared). */
+/** 0.32: the URL's query parameters (keep a filter or an open detail in the URL, so it can be shared). An updater gets the URL as it is at the call, so two updates in one event both count. */
 export function useSearchParams(): [URLSearchParams, (next: URLSearchParams | ((prev: URLSearchParams) => URLSearchParams), opts?: { replace?: boolean }) => void]
 /** The document being edited (in field inputs, panels and actions), or null elsewhere. */
 export function useDocument(): { document: Record<string, any>; typeDef: TypeDef; locale: string; locales: { id: string; title: string }[]; defaultLocale: string; readOnly: boolean } | null

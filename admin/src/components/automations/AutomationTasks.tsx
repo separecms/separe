@@ -2,7 +2,8 @@
 // the ones the signed-in person may decide (assignees, owners, admins), all open tasks for people with automations:read,
 // and closed ones. Approve or reject with a comment and the task's form; the waiting run continues.
 import { useEffect, useMemo } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { ListChecks } from 'lucide-react'
 import { TaskTabHeader, matchesSearch, useTaskTabView } from '@/components/tasks/TaskTabHeader'
 import { useProject } from '@/lib/project'

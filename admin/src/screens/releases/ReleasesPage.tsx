@@ -2,7 +2,8 @@
 // against the published version and their validation, and the lifecycle actions (publish, schedule, archive, revert).
 import { typeLabel } from '@/lib/schema'
 import { useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle, Archive, ArchiveRestore, CalendarClock, CalendarX2, Check, ChevronDown, ChevronRight, CircleAlert, CircleOff,
