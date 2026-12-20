@@ -47,11 +47,9 @@ export const higherOf = (a: AccessLevel, b: AccessLevel): AccessLevel => (ACCESS
 
 /**
  * One restricted or locked document's list: the people (user id → level) and the general access of everyone else. The
- * document id is the base id. TES-850: `derived` (the source's dataset name): not a stored list but one a document holds
- * because of what it is made from (a knowledge entry compiled from a restricted source, src/sharing/service.ts): it
- * limits who reads the document like the source's list, and is never copied, carried or shown as the document's own.
+ * document id is the base id.
  */
-export interface AccessList { id: string; general: GeneralAccess; people: ReadonlyMap<string, AccessLevel>; derived?: string }
+export interface AccessList { id: string; general: GeneralAccess; people: ReadonlyMap<string, AccessLevel> }
 
 /** TES-852: do these lists hide the document from people who are not on them (a restricted list among them)? */
 export const hidesReads = (lists: readonly AccessList[]): boolean => lists.some((l) => l.general === 'none')
@@ -142,8 +140,8 @@ export function listsOf(base: string, get: (id: string) => Doc | undefined, rows
   return out
 }
 
-/** A stable key of a set of lists (the write pipeline compares a document's lists before and after a write). Derived lists (TES-850) are left out: they follow the document's own content. */
-export const listsKey = (lists: readonly AccessList[]): string => lists.filter((l) => !l.derived).map((l) => l.id).sort().join(',')
+/** A stable key of a set of lists (the write pipeline compares a document's lists before and after a write). */
+export const listsKey = (lists: readonly AccessList[]): string => lists.map((l) => l.id).sort().join(',')
 
 /**
  * TES-850: the caller's level across several principals (an agent run reads no more restricted documents than whoever
@@ -158,27 +156,6 @@ export function levelOfAll(lists: readonly AccessList[], principals: readonly { 
     level = lowerOf(level, l)
   }
   return level
-}
-
-/**
- * TES-850: the sources an entry cites (knowledge entries: `citations` and `builtFrom`), as dataset name and base id.
- * `dataset` is the entry's own dataset, used where a source names none.
- */
-export function citedSources(doc: Doc, dataset: string): { dataset: string; id: string }[] {
-  const out = new Map<string, { dataset: string; id: string }>()
-  for (const field of ['citations', 'builtFrom']) {
-    const v = (doc as Record<string, unknown>)[field]
-    if (!Array.isArray(v)) continue
-    for (const x of v) {
-      if (!x || typeof x !== 'object') continue
-      const o = x as { document?: unknown; dataset?: unknown }
-      if (typeof o.document !== 'string' || !o.document) continue
-      const ds = typeof o.dataset === 'string' && o.dataset ? o.dataset : dataset
-      const id = baseOf(o.document)
-      out.set(`${ds}\u0000${id}`, { dataset: ds, id })
-    }
-  }
-  return [...out.values()]
 }
 
 /**

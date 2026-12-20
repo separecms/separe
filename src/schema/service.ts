@@ -100,10 +100,6 @@ export class SchemaService {
   pluginValidators?: () => Set<string>
   /** 0.44 (TES-414): plugin checks of their key in a type's `options` (definePlugin typeOptions). */
   pluginTypeOptions?: () => Map<string, TypeOptionCheck>
-  /** TES-763: document types of optional modules that are on in the project (src/knowledge/model.ts), merged into reads, never stored. */
-  moduleTypes?: (projectId: string) => TypeDef[]
-  /** Cache key of the module types of a project; changes whenever they change. */
-  moduleGeneration?: (projectId: string) => string
   #cacheGen = new Map<string, string>()
   #formKey = new Map<string, string>()
 
@@ -113,7 +109,7 @@ export class SchemaService {
 
   get(projectId: string): SchemaIndex {
     const hit = this.#cache.get(projectId)
-    const gen = `${this.pluginGeneration?.(projectId) ?? ''}|${this.moduleGeneration?.(projectId) ?? ''}`
+    const gen = this.pluginGeneration?.(projectId) ?? ''
     // WS-H: taxonomy term titles are localized when the project has several locales, so that is part of the key.
     const settings = this.admin.project(projectId)?.settings
     const multiLocale = (settings?.i18n.languages?.length ?? 1) > 1
@@ -123,7 +119,7 @@ export class SchemaService {
     const formKey = stableStringify(formSettings)
     if (hit && hit.version === this.admin.latestSchemaVersion(projectId) && this.#cacheGen.get(projectId) === gen && hit.multiLocale === multiLocale && this.#formKey.get(projectId) === formKey) return hit
     const cur = this.admin.schema(projectId)
-    const idx = new SchemaIndex(this.#withPluginTypes(projectId, cur.definition), cur.version, { multiLocale, formSettings, moduleTypes: this.moduleTypes?.(projectId) })
+    const idx = new SchemaIndex(this.#withPluginTypes(projectId, cur.definition), cur.version, { multiLocale, formSettings })
     this.#cache.set(projectId, idx)
     this.#cacheGen.set(projectId, gen)
     this.#formKey.set(projectId, formKey)
@@ -150,8 +146,8 @@ export class SchemaService {
   preview(projectId: string, def: SchemaDefinition): SchemaIndex {
     const current = this.get(projectId)
     const owned = this.pluginTypeNames(projectId)
-    const merged = this.#withPluginTypes(projectId, { ...def, types: def.types.filter((t) => !(t && (t.plugin || t.module || owned.has(t.name)))) })
-    return new SchemaIndex(normalizeSchema(merged), current.version + 1, { multiLocale: current.multiLocale, formSettings: current.formSettings, moduleTypes: current.moduleTypes })
+    const merged = this.#withPluginTypes(projectId, { ...def, types: def.types.filter((t) => !(t && (t.plugin || owned.has(t.name)))) })
+    return new SchemaIndex(normalizeSchema(merged), current.version + 1, { multiLocale: current.multiLocale, formSettings: current.formSettings })
   }
 
   save(projectId: string, def: SchemaDefinition, opts: SchemaSaveOptions): SchemaSaveResult {
@@ -164,8 +160,6 @@ export class SchemaService {
     const codeOwnedPreview = opts.dryRun && via === 'live' && schemaOwner(this.admin, projectId) === 'code'
     // WS-A: plugin types are never stored; strip them (marked or by name) and merge the current ones back for checks.
     let stored = def
-    // TES-763: module types are never stored either (a client that sends back the resolved schema sends them too).
-    if (def && Array.isArray(def.types) && def.types.some((t) => t?.module)) def = stored = { ...def, types: def.types.filter((t) => !t?.module) }
     if (def && Array.isArray(def.types) && (this.pluginTypes || def.types.some((t) => t?.plugin))) {
       const owned = this.pluginTypeNames(projectId)
       stored = { ...def, types: def.types.filter((t) => !(t && (t.plugin || owned.has(t.name)))) }
@@ -180,7 +174,7 @@ export class SchemaService {
     const current = this.get(projectId)
     const changes = diffSchemas(current.def, def)
     const breaking = changes.some((c) => c.breaking)
-    const next = new SchemaIndex(def, current.version + 1, { multiLocale: current.multiLocale, formSettings: current.formSettings, moduleTypes: current.moduleTypes })
+    const next = new SchemaIndex(def, current.version + 1, { multiLocale: current.multiLocale, formSettings: current.formSettings })
     const affected = new Set(changes.map((c) => c.path.split('.')[0].split('[')[0]))
     // Object type changes can affect any document type that embeds them.
     if ([...affected].some((t) => next.get(t)?.type === 'object' || current.get(t)?.type === 'object')) for (const t of next.documentTypes()) affected.add(t.name)

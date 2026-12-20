@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Agent policies, AI actions and Tasks
@@ -399,7 +399,7 @@ The tabs per kind:
   - **Cancel schedule** (reject) cancels it.
   - To run it again, fix the document and move the schedule in the [calendar](calendar.md), or schedule it again from the document. The task closes when the schedule is pending again or cancelled.
 
-- **AI proposals** (kinds `ai_proposal`, `ai_call`, `tool_call`, `ai_instruction` and `knowledge_issue`): what AI agents wait for you to decide, in one list ([AI proposals](#ai-proposals)).
+- **AI proposals** (kinds `ai_proposal`, `ai_call`, `tool_call` and `ai_instruction`): what AI agents wait for you to decide, in one list ([AI proposals](#ai-proposals)).
 
 ### AI proposals
 
@@ -409,7 +409,6 @@ The tabs per kind:
 - **Held calls** (`ai_call`): a call of a custom agent's run that waits for a person: the fixed floor, such as a delete, or the agent's **Ask a person first** list.
 - **Requests** (`tool_call`): an MCP agent's call its policy holds ([Approvals](#approvals)). They are in **Requests** too.
 - **Instructions and memory** (`ai_instruction`): an instruction an agent proposed for the project, a dataset or an agent ([Proposed instructions](ai-instructions.md#proposed-instructions)), and your own preferences an AI proposed to remember.
-- **Knowledge conflicts and gaps** (`knowledge_issue`): sources of a knowledge base that disagree, or a question they do not answer, found by a build. Pick the value to keep and press **Resolve**; it becomes an instruction the next build follows ([Conflicts and gaps](knowledge.md#conflicts-and-gaps)). They are grouped by knowledge base.
 
 Items are grouped by the run they come from, with the agent, the run's task and a link to the run. Items without a run are grouped by document, then by kind.
 
@@ -523,7 +522,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
 
 ### The task shape
 
-Task ids name their kind: `review:<dataset>:<documentId>`, `call:<approvalId>`, `step:<automationTaskId>`, `schedule:<id>`, for custom agents `aicall:<id>` and `aiprop:<id>`, for proposed instructions `aiinstr:<id>`, and for the conflicts and gaps of [knowledge builds](knowledge.md#conflicts-and-gaps) `kissue:<id>`.
+Task ids name their kind: `review:<dataset>:<documentId>`, `call:<approvalId>`, `step:<automationTaskId>`, `schedule:<id>`, for custom agents `aicall:<id>` and `aiprop:<id>`, and for proposed instructions `aiinstr:<id>`.
 
 Every task has:
 

@@ -68,7 +68,7 @@ import { reserveStorage } from '../organizations/usage.ts' // 0.18 (WS-O1); 0.20
 import { installComments } from '../comments/service.ts' // TES-521
 import { installDiscussions } from '../discussions/service.ts' // TES-585
 import { installSearch } from '../search/service.ts' // TES-432
-import { installKnowledge } from '../knowledge/install.ts' // TES-763
+import { installPassages } from '../knowledge/passages.ts' // TES-763
 
 export class App {
   config: Config
@@ -193,7 +193,7 @@ export class App {
     installInbox(this) // TES-771: the Inbox's notifications join the bell; mapped activity entries notify people
     installChat() // TES-833: new Inbox rows a person wants in chat go to their direct message with the app
     installSearch(this) // TES-432: the search index follows every commit
-    installKnowledge(this) // TES-763: passages of documents and the text of files follow every commit; the knowledge module's entry type
+    installPassages(this) // TES-763: passages of documents and the text of files follow every commit
     installRunWrites(this) // TES-551 (M2): the documents an AI agent run writes (revert_ai_run)
     installAiGoals(this) // TES-773: a published document or a new asset marks the standing goals that listen for it
     this.plugins = new PluginRuntime(this) // WS-A: after content/schemas so it can attach its hooks

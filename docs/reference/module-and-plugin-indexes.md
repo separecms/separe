@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-20
 ---
 
 # Module and plugin indexes
@@ -39,27 +39,27 @@ Links inside Markdown text are relative to the repository root, as in `CHANGELOG
   "kind": "modules",
   "version": "0.204.0",
   "date": "2026-12-17",
-  "categories": [{ "id": "ai", "title": "AI", "description": "Language models, the assistant and custom agents" }],
+  "categories": [{ "id": "collaboration", "title": "Collaboration", "description": "Talking about content and the project with the team" }],
   "modules": [
     {
-      "name": "knowledge",
-      "title": "Knowledge bases",
-      "summary": "Compiled knowledge: one clean entry per topic, with an outline agents read first",
+      "name": "notes",
+      "title": "Notes",
+      "summary": "Private team notes in notebooks, linked to documents",
       "description": "…",
       "whenOff": "…",
       "offSummary": "…",
-      "category": "ai",
+      "category": "collaboration",
       "requires": [],
       "defaultOn": false,
       "instanceOnly": false,
       "manage": null,
-      "docs": { "page": "guides/knowledge", "path": "docs/guides/knowledge.md", "url": "https://separe.dev/docs/guides/knowledge" },
+      "docs": { "page": "guides/notes", "path": "docs/guides/notes.md", "url": "https://separe.dev/docs/guides/notes" },
       "changelog": [
         {
           "version": "0.204.0",
           "date": "2026-12-17",
           "notes": "docs/releases/0.204.0.md",
-          "entries": [{ "kind": "Added", "text": "Knowledge bases build themselves: …" }]
+          "entries": [{ "kind": "Added", "text": "Note reminders: …" }]
         }
       ]
     }
@@ -135,10 +135,10 @@ A module ships with the server and has no version of its own. Its changelog is t
 A changelog fragment in `changes/` names its modules on a line of its own, before or after the `Summary:` block:
 
 ```markdown
-Module: knowledge
+Module: notes
 
 Summary:
-- Added: **Knowledge builds.** One entry per topic from the sources.
+- Added: **Note reminders.** A note reminds its followers on a date.
 
 ### Added
 - …

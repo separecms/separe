@@ -35,7 +35,6 @@ import { projectPurposes } from './purposes.ts'
 import { PROJECT_TEMPLATES, appendSections, buildRecommended, buildTemplate, templateById, type TemplateFacts } from './templates.ts'
 import { SavedViewStore, datasetScope } from '../views/store.ts'
 import { assertRoom, checkTemplateText, notSavedHere, savedTemplateId, savedTemplatesOf, unknownSaved, SAVED_TEMPLATE_LIMIT, type SavedDashboardTemplate } from './saved-templates.ts'
-import { readKnowledgeSettings } from '../knowledge/bases.ts'
 
 /** The dashboard a request is about and who asks (resolved by the route with its access helpers). */
 export interface DashboardPlace {
@@ -264,8 +263,8 @@ export class Dashboards {
 
   /**
    * TES-817: what templates read about a project, as the viewer sees it: its purposes, which widgets can be placed here
-   * with which settings (known, visible to this viewer, the settings fit), the shared saved views, the slug, form and
-   * knowledge source types, and the default list.
+   * with which settings (known, visible to this viewer, the settings fit), the shared saved views, the slug and
+   * form types, and the default list.
    */
   facts(place: DashboardPlace, ctx: WidgetContext = this.context(place)): TemplateFacts {
     const project = place.project!
@@ -279,8 +278,6 @@ export class Dashboards {
       views = new SavedViewStore(this.app.admin.db).list<{ groupBy?: string | null; chart?: { by?: string } }>('documents', datasetScope(ds.id), null)
         .filter((v) => !!v.type && readable(v.type)).map((v) => ({ id: v.id, name: v.name, type: v.type!, kind: v.layout ?? 'table', groupBy: v.config?.groupBy ?? v.config?.chart?.by ?? null }))
     } catch { views = [] }
-    const sources = readKnowledgeSettings((project.settings as { knowledge?: unknown }).knowledge).bases.flatMap((b) => b.sources.flatMap((x) => [...(x.filter ?? '').matchAll(/_type\s*(?:==\s*"([^"]+)"|in\s*\[([^\]]*)\])/g)]
-      .flatMap((m) => m[1] ? [m[1]] : (m[2] ?? '').split(',').map((v) => v.trim().replace(/^"|"$/g, '')))))
     const types = schema.documentTypes()
     return {
       purposes: projectPurposes(this.app, project, ds),
@@ -298,7 +295,6 @@ export class Dashboards {
       views,
       slugTypes: types.filter((t) => (t.fields ?? []).some((f) => f.type === 'slug') && readable(t.name)).map((t) => t.name),
       formTypes: types.filter((t) => (t as { form?: { enabled?: boolean } }).form?.enabled && readable(t.name)).map((t) => t.name),
-      knowledgeSourceTypes: [...new Set(sources)].filter((t) => types.some((x) => x.name === t) && readable(t)),
       defaultWidgets: this.#defaultSections('project', project)[0].widgets.map((w) => ({ widget: w.widget, width: w.width })),
     }
   }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Dashboards
@@ -105,7 +105,6 @@ A template is a whole dashboard built for one purpose. Separe works out what the
 
 - **Website**: websites, public types with a slug, the SEO plugins, feeds or analytics, webhooks.
 - **Workspace**: pages, a private dataset, notes, the calendar, board or timeline views, page or database templates.
-- **Knowledge**: knowledge bases.
 - **Leads**: forms.
 
 A purpose applies from two signals. Nothing is stored: the purposes follow the project as it changes. A project with none of them is general and keeps the built-in dashboard.
@@ -123,7 +122,6 @@ Each template is built from the project, so it never places a widget that would 
 
 - **Website**: Today (tasks, your recent edits, coming up, publish blockers, setup), Content (Content at a glance and a number per shared view of a type with a slug), Website (the website, API traffic, the SEO, search and AI visibility widgets, webhook deliveries) and Team (activity, health, backups).
 - **Workspace**: Today (tasks, the pages you edited, comments for you, coming up), Work (the first shared board, timeline or calendar view, recent edits, a note) and Team.
-- **Knowledge**: the knowledge bases, the AI agents' runs, tasks and the source documents.
 - **Leads**: submissions, tasks, a chart of the first form view and webhook deliveries.
 - **Default**: the built-in dashboard.
 
@@ -296,7 +294,6 @@ More widgets for the templates, which a project admin can also place:
 - **Coming up** (the calendar module): scheduled publishes, releases and planned dates of the next 7 days.
 - **Comments for you** (the comments module): your unread mentions and replies.
 - **Website**: the websites, the last publish and, for project admins, the last deploy hook delivery.
-- **Knowledge bases** (the knowledge module): each base with its entries and the stale ones.
 - **AI agents** (the agents module): the background runs of the period (done, failed, waiting for you), the last three and, for project admins, the AI spend against the budget.
 
 **Quick links**, **Saved view** and **Text** are not on the built-in dashboard either; a project admin places them ([Quick links](#quick-links), [Saved view and Text](#saved-view-and-text)). A dashboard a project admin arranged keeps its own widgets and order.
@@ -305,7 +302,7 @@ The Demo site's dashboard is arranged in three sections:
 
 - **Today**: tasks, recently edited, a team note, submissions, coming up and comments for you, then Getting started and the publish blockers.
 - **Blog**: Content at a glance for posts, authors and categories, Saved view widgets on the posts' saved views as numbers, a chart per category, a list and a table, and the publishing calendar in its own layout.
-- **Site health**: the technical widgets, the website, the AI agents, the plugin widgets and the knowledge bases.
+- **Site health**: the technical widgets, the website, the AI agents and the plugin widgets.
 
 ### Organization dashboard
 

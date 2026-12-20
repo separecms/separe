@@ -40,8 +40,6 @@ export interface ProjectWidgetSettings {
   'comments-for-you': { /** 3–15, default 5. */ limit?: number }
   /** The websites, the last publish and the last deploy hook delivery. */
   'site-status': Record<string, never>
-  /** The knowledge bases with their entries and stale entries (the knowledge module). */
-  knowledge: Record<string, never>
   /** The agents' background runs and the AI spend against the budget (the agents module). */
   'agent-activity': { /** Default 7d. */ period?: DashboardPeriod }
   /** A shared saved view in its own layout. */

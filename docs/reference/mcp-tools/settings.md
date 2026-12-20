@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # MCP: settings
@@ -102,11 +102,10 @@ Scope `project`:
 | `feeds` | yes | – | yes | `settings` | agent |
 | `clientDetails` | yes | – | yes | `settings` | agent |
 | `previewLinks` | yes | – | yes | `settings` | agent |
-| `knowledge` | yes | – | yes | `settings` | agent |
 | `twoFactor` | yes | – | yes | `settings` | Studio |
 | `brand` | yes | – | yes | `settings` | Studio |
 
-`translation`, `analytics`, `ai`, `ai.personas`, `feeds`, `clientDetails`, `previewLinks` and `knowledge` exist while their module is on (`ai.personas` in every scope). The `get_settings` description lists the sections of every scope from the same table in the code. The firewall is Studio only, in both scopes.
+`translation`, `analytics`, `ai`, `ai.personas`, `feeds`, `clientDetails` and `previewLinks` exist while their module is on (`ai.personas` in every scope). The `get_settings` description lists the sections of every scope from the same table in the code. The firewall is Studio only, in both scopes.
 
 Scope `organization`:
 

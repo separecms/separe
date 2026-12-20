@@ -1,15 +1,14 @@
-// TES-850: the follow-ups of the review of restricted documents (TES-556) and locks (TES-852). Knowledge entries cited
-// from restricted documents are read only by readers of every restricted source; the hidden-id filters of search,
-// activity and the Trash take any number of ids (one JSON parameter, not one per id); comment reactions and resolving
-// take the comment level; a release that holds documents the caller may not open is refused as a whole (403
-// release_hidden_documents with the count) and its counts leave them out; agent runs are capped at their starter's
-// access; run logs do not name hidden documents; a restricted page is never saved as a template; a tree copied as a whole
-// inherits from its copied root; routes answer a hidden id as they answer a missing one. Snapshots: sharing-snapshots.
+// TES-850: the follow-ups of the review of restricted documents (TES-556) and locks (TES-852). The hidden-id filters
+// of search, activity and the Trash take any number of ids (one JSON parameter, not one per id); comment reactions
+// and resolving take the comment level; a release that holds documents the caller may not open is refused as a whole
+// (403 release_hidden_documents with the count) and its counts leave them out; agent runs are capped at their
+// starter's access; run logs do not name hidden documents; a restricted page is never saved as a template; a tree
+// copied as a whole inherits from its copied root; routes answer a hidden id as they answer a missing one. Snapshots:
+// sharing-snapshots.
 import './all-modules.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
-import { ENTRY_TYPE } from '../src/knowledge/model.ts'
 import { redactorFor, RESTRICTED_TEXT } from '../src/automations/redact.ts'
 import { tx, stmt } from '../src/store/sqlite/db.ts'
 import type { Ctx } from '../src/content/types.ts'
@@ -29,11 +28,6 @@ const create = (type: string, id: string, attributes: Record<string, unknown>, p
   ...(publish ? [{ actionType: 'sanity.action.document.publish', publishedId: id }] : []),
 ]
 const share = (id: string, body: Record<string, unknown>, auth: Auth = {}) => h.call('PATCH', `${P}/access/production/${id}`, { ...auth, body })
-const query = async (q: string, auth: Auth, perspective = 'drafts') => {
-  const r = await h.call('POST', `${P}/data/query/production`, { ...auth, body: { query: q, perspective } })
-  assert.equal(r.status, 200, r.text)
-  return r.json.result
-}
 const project = () => h.app.project(h.pid)
 const ds = () => h.app.dataset(project(), 'production')
 const accessOf = (userId: string): Access => h.app.identity.access({ kind: 'user', user: h.app.admin.userById(userId)! }, h.pid)
@@ -60,43 +54,6 @@ test('setup: pages, a restricted page with a child, a locked page; members', asy
   assert.equal(w.status, 200, w.text)
   assert.equal((await share('secret', { restricted: true, add: [{ user: carolId, level: 'view' }] }, alice)).status, 200)
   assert.equal((await share('policy', { generalAccess: 'view' }, alice)).status, 200)
-})
-
-// ------------------------------------------------------------------------------------------------ 1. knowledge entries
-
-test('knowledge: an entry cites a restricted page: only readers of the page read it; a lock changes nothing; citing needs read access', async () => {
-  const kb = await h.call('PUT', `${M}/knowledge`, { body: { bases: [{ name: 'Handbook', dataset: 'production', sources: [{ dataset: 'production', filter: '_type == "doc"' }] }] } })
-  assert.equal(kb.status, 200, kb.text)
-  const entry = (id: string, cites: string[]) => ({ createOrReplace: { _id: id, _type: ENTRY_TYPE, title: id, slug: slug(id), summary: `About ${id}`,
-    citations: cites.map((d, i) => ({ _key: `c${i}`, _type: 'knowledgeCitation', document: d })) } })
-  const w = await mut([entry('kb-secret', ['secret']), entry('kb-kid', ['open', 'secret-kid']), entry('kb-policy', ['policy']), entry('kb-open', ['open'])])
-  assert.equal(w.status, 200, w.text)
-  const entries = async (who: Auth) => (await query(`*[_type == "${ENTRY_TYPE}"]._id`, who)).sort()
-  assert.deepEqual(await entries(bob), ['kb-open', 'kb-policy'], 'Bob reads no entry built from the restricted pages (also one below them)')
-  assert.deepEqual(await entries(carol), ['kb-kid', 'kb-open', 'kb-policy', 'kb-secret'])
-  assert.deepEqual(await entries(alice), ['kb-kid', 'kb-open', 'kb-policy', 'kb-secret'])
-  // The entry type is private: no entry for anonymous readers of the public dataset.
-  assert.deepEqual(await query(`*[_type == "${ENTRY_TYPE}"]._id`, { anonymous: true }, 'published'), [])
-  // The knowledge routes and the search follow.
-  const outline = await h.call('GET', `${M}/knowledge/handbook/outline`, bob)
-  assert.equal(outline.status, 200, outline.text)
-  assert.equal(JSON.stringify(outline.json).includes('kb-secret'), false, outline.text)
-  assert.equal((await h.call('GET', `${M}/knowledge/handbook/entries/kb-secret`, bob)).status, 404)
-  assert.equal((await h.call('GET', `${M}/knowledge/handbook/entries/kb-secret`, carol)).status, 200)
-  // Bob cannot cite what he cannot read (as if it did not exist), in a new entry or an edit.
-  const no = await mut([entry('kb-bob', ['secret'])], bob)
-  assert.equal(no.status, 404, no.text)
-  assert.equal(no.json.error.code, 'not_found')
-  const edit = await mut([{ patch: { id: 'kb-open', insert: { after: 'citations[-1]', items: [{ _key: 'x', _type: 'knowledgeCitation', document: 'secret' }] } } }], bob)
-  assert.equal(edit.status, 404, edit.text)
-  // Carol (view on the page) may cite it; the entry is then read by the page's readers only.
-  assert.equal((await mut([entry('kb-carol', ['secret'])], carol)).status, 200)
-  assert.equal((await entries(bob)).includes('kb-carol'), false)
-  // Opening the page opens its entries.
-  assert.equal((await share('secret', { restricted: false }, alice)).status, 200)
-  assert.deepEqual(await entries(bob), ['kb-carol', 'kb-kid', 'kb-open', 'kb-policy', 'kb-secret'])
-  assert.equal((await share('secret', { restricted: true, add: [{ user: carolId, level: 'view' }] }, alice)).status, 200)
-  assert.deepEqual(await entries(bob), ['kb-open', 'kb-policy'])
 })
 
 // --------------------------------------------------------------------------------- 3. any number of hidden ids (SQL)

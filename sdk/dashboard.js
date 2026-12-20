@@ -24,7 +24,7 @@ export const DASHBOARD_LIMITS = Object.freeze({ tabs: 8, roles: 20, sections: 12
 export const PROJECT_WIDGETS = Object.freeze({
   'getting-started': 12, 'publish-blockers': 12, 'recently-edited': 6, 'quick-links': 6, tasks: 6, submissions: 6,
   api: 6, activity: 6, health: 6, backups: 6, 'webhook-deliveries': 6, 'content-stats': 12, upcoming: 6, 'comments-for-you': 6,
-  'site-status': 6, knowledge: 12, 'agent-activity': 6, view: 12, query: 6, text: 6,
+  'site-status': 6, 'agent-activity': 6, view: 12, query: 6, text: 6,
 })
 
 const KEY = /^[A-Za-z0-9][A-Za-z0-9-]{0,39}$/

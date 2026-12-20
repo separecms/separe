@@ -5,7 +5,7 @@
 // project has forms the person may read, a preview or several languages. A tool of an optional
 // module (src/modules.ts) appears only while the module is on. Everything the person may open stays in ⌘K.
 // 2026-11-16 (owner): the tools sit in sections (lib/nav-sections.ts): Content, Work, Insights, Developer.
-import { BarChart3, Bell, BookMarked, BrickWallShield, CalendarDays, Database, FileStack, History, Image, Inbox, KeyRound, Languages, Layers, Layers2, LayoutDashboard,
+import { BarChart3, Bell, BrickWallShield, CalendarDays, Database, FileStack, History, Image, Inbox, KeyRound, Languages, Layers, Layers2, LayoutDashboard,
   ListChecks, Mail, MailSearch, MessagesSquare, MonitorPlay, NotebookPen, MonitorSmartphone, PanelsTopLeft, Puzzle, Rss, Settings2, Sparkles, SquareTerminal, Timer, Trash2, Users, Workflow, type LucideIcon, Fingerprint, Link2, BellRing, Newspaper } from 'lucide-react'
 import type { ProjectCtxValue } from './project'
 import type { ModuleName } from './types'
@@ -49,8 +49,6 @@ export const PROJECT_NAV: NavItem[] = [
   { id: 'submissions', label: 'Submissions', icon: Inbox, section: 'work', perm: 'content:read', module: 'forms', when: (p) => formTypes(p.schema).some((t) => p.canReadType(t.name)), hint: 'Submissions from your website\'s forms, private to your team' },
   // TES-586: project notes (the notes module): the team's notes next to the content, personal or shared.
   { id: 'notes', label: 'Notes', icon: NotebookPen, section: 'work', perm: 'content:read', module: 'notes', hint: 'Team notes in notebooks: personal or shared, linked to documents, with subscribers, reminders and a discussion' },
-  // TES-763: knowledge bases (the knowledge module): the outline of each base, entries whose sources changed, the bases.
-  { id: 'knowledge', label: 'Knowledge', icon: BookMarked, section: 'work', perm: 'content:read', module: 'knowledge', hint: 'Knowledge bases: one entry per topic, the outline agents read first, entries whose sources changed' },
   // TES-771: the person's one Inbox (Needs you, Updates, My work), the starting point: in every role's sidebar with the
   // Needs you count; the bell in the top bar opens it too. Tasks is the project's full list (More, ⌘K, the Inbox's header).
   { id: 'inbox', label: 'Inbox', icon: Bell, section: 'work', hint: 'What needs your decision, your notifications and your work in flight' },

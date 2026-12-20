@@ -66,7 +66,7 @@ const baseOf = (id: string) => (id.startsWith('drafts.') ? id.slice(7) : id)
 const revOf = (d: Doc) => String(d._rev ?? '')
 const fileRev = (d: Doc) => String(d.sha1hash ?? d._rev ?? '')
 /** The revision a passage of this source is cut from: a document's _rev, a file's content hash. */
-export const currentRev = (d: Doc) => (d._type === FILE_TYPE ? fileRev(d) : revOf(d))
+const currentRev = (d: Doc) => (d._type === FILE_TYPE ? fileRev(d) : revOf(d))
 const isFile = (d: Doc | null | undefined): boolean => !!d && d._type === FILE_TYPE
 
 const INSERT = 'INSERT INTO search_passages (dataset_id, source_id, seq, rev, passage_key, lang, path, heading, page, char_start, char_end, text, folded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'

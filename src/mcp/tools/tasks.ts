@@ -12,7 +12,7 @@ registerToolProvider((tc): Tool[] => {
   return [
     {
       name: 'list_tasks', toolset: 'collaboration', untrustedOutput: true, title: 'Tasks', group: 'reviews', perm: 'content:read', annotations: { title: 'Tasks', ...ANN.read },
-      description: 'The Tasks queue (kind): agent drafts, your tool calls, automation approvals, failed schedules, AI agents\' held calls and proposals, proposed instructions, knowledge conflicts and gaps. ' +
+      description: 'The Tasks queue (kind): agent drafts, your tool calls, automation approvals, failed schedules, AI agents\' held calls and proposals, proposed instructions. ' +
         'Each: id, kind, status, title, document, canDecide. ' +
         'An "approval_required" answer names a task id to check here.',
       inputSchema: toolHelpers.obj({ status: str('open (default), closed or all', { enum: ['open', 'closed', 'all'] }), kind: strs('Kinds', { enum: [...TASK_KINDS] }),
@@ -33,8 +33,7 @@ registerToolProvider((tc): Tool[] => {
         'Approving a draft review publishes it and needs content:publish; rejecting discards it. Rejecting (or cancelling) a failed schedule cancels the schedule (content:publish); to run it again, move it with reschedule_calendar_entry or make a new one with schedule_document. ' +
         'Other agents\' tool calls and applying AI work need a person (403 human_required): tell the user to decide them in the Studio under Tasks. ' +
         'ids (up to 100) decides several with the same decision, each on its own: { results: [{ id, ok, task | error }] }. dryRun: true decides nothing and says per task what would happen (outcome) or why it would fail. ' +
-        'aiprop: fields applies some fields, values edited ones; a rejection\'s comment reaches the agent, learn: true offers it as an instruction. aiinstr: approve accepts (values edits it), reject deletes. ' +
-        'kissue: approve with input { value } or { keep: <index> } (a gap: { note }); reject dismisses.',
+        'aiprop: fields applies some fields, values edited ones; a rejection\'s comment reaches the agent, learn: true offers it as an instruction. aiinstr: approve accepts (values edits it), reject deletes.',
       inputSchema: toolHelpers.obj({ id: str('Task id from list_tasks'), ids: strs('Several task ids (instead of id), up to 100'), decision: str('approve, reject or cancel', { enum: ['approve', 'reject', 'cancel'] }),
         comment: str('Why (shown with the task)'), input: { type: 'object', description: 'Answers to the automation step\'s form' }, dryRun: bool('Check only: what each decision would do'),
         fields: strs('aiprop: paths to apply'), values: { type: 'object', description: 'Edited values by path (aiinstr: title, body)' },

@@ -3,7 +3,7 @@
 // this table says which component draws an id. To add a built-in widget: define it on the server, then register its
 // component here under the same id.
 import {
-  AlertTriangle, AtSign, BarChart3, BookOpen, Bot, CalendarClock, CircleDollarSign, Clock, Database, DatabaseBackup, FolderKanban, Gauge, Globe, HeartPulse, History,
+  AlertTriangle, AtSign, BarChart3, Bot, CalendarClock, CircleDollarSign, Clock, Database, DatabaseBackup, FolderKanban, Gauge, Globe, HeartPulse, History,
   Inbox, LayoutList, Link2, ListChecks, MailWarning, MessageSquareReply, Puzzle, Rocket, Send, StickyNote, Table2, Target, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { DashboardScope, WidgetComponent } from './types'
@@ -11,7 +11,7 @@ import { ActivityWidget, ApiWidget, GettingStartedWidget, SubmissionsWidget, Pub
 import { QuickLinksWidget } from '@/screens/dashboard/quick-links'
 import { QueryWidget, TextWidget, ViewWidget } from '@/screens/dashboard/data-widgets'
 import { BackupsWidget, HealthWidget } from '@/screens/dashboard/admin-widgets'
-import { AgentActivityWidget, CommentsForYouWidget, ContentStatsWidget, KnowledgeWidget, SiteStatusWidget, UpcomingWidget } from '@/screens/dashboard/purpose-widgets'
+import { AgentActivityWidget, CommentsForYouWidget, ContentStatsWidget, SiteStatusWidget, UpcomingWidget } from '@/screens/dashboard/purpose-widgets'
 import { AiGoalsWidget, AiRunsWidget, AiSpendWidget, AutomationRunsWidget, CommentsAwaitingWidget, EmailDeliveryWidget } from '@/screens/dashboard/ops-widgets'
 import { OrgActivityWidget, OrgAttentionWidget, OrgProjectsWidget, OrgUsageWidget } from '@/screens/organizations/home-widgets'
 import { InstanceBackupsWidget, InstanceHealthWidget, InstanceServerSetupWidget, StorageWidget, UpdatesWidget } from '@/screens/instance/dashboard-widgets'
@@ -48,7 +48,6 @@ export const widgetComponents: { [S in DashboardScope]: Record<string, WidgetCom
     upcoming: UpcomingWidget,
     'comments-for-you': CommentsForYouWidget,
     'site-status': SiteStatusWidget,
-    knowledge: KnowledgeWidget,
     'agent-activity': AgentActivityWidget,
     // TES-819: the second batch, made for digests first (screens/dashboard/ops-widgets.tsx).
     'ai-runs': AiRunsWidget,
@@ -71,7 +70,7 @@ export const widgetComponents: { [S in DashboardScope]: Record<string, WidgetCom
 const ICONS: Record<string, LucideIcon> = {
   'getting-started': Rocket, 'publish-blockers': AlertTriangle, 'recently-edited': Clock, 'quick-links': Link2, tasks: ListChecks,
   submissions: Inbox, api: BarChart3, activity: History, health: HeartPulse, backups: DatabaseBackup, 'webhook-deliveries': Send,
-  'content-stats': LayoutList, upcoming: CalendarClock, 'comments-for-you': AtSign, 'site-status': Globe, knowledge: BookOpen,
+  'content-stats': LayoutList, upcoming: CalendarClock, 'comments-for-you': AtSign, 'site-status': Globe,
   'agent-activity': Bot, 'ai-runs': Bot, 'ai-goals': Target, 'automation-runs': Workflow, 'comments-awaiting': MessageSquareReply,
   'ai-spend': CircleDollarSign, 'email-delivery': MailWarning, view: Database, query: Table2, text: StickyNote,
   projects: FolderKanban, attention: ListChecks, usage: Gauge,

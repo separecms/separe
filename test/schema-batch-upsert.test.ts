@@ -21,7 +21,7 @@ const mcp = async (token: string, name: string, args: Record<string, unknown> = 
   return { isError: !!r.json.result?.isError, data, text }
 }
 const err = (data: any) => data?.error ?? data
-const typeNames = () => h.app.schemas.get(pid).def.types.filter((t) => !t.plugin && !t.module).map((t) => t.name).sort()
+const typeNames = () => h.app.schemas.get(pid).def.types.filter((t) => !t.plugin).map((t) => t.name).sort()
 
 // The post comes first and points at the author and the category that follow it.
 const POST = { name: 'post', type: 'document', fields: [
@@ -123,7 +123,7 @@ test('PATCH /v1/projects/:pid/schema does the same over HTTP; schema:write is ne
 test('a schema managed in code refuses the write (409 schema_managed_in_code); a dry run previews it', async () => {
   const writer = await h.token(['schema:write', 'content:read'])
   // A deploy from code with takeover makes the code the owner.
-  const current = h.app.schemas.get(pid).def.types.filter((t) => !t.plugin && !t.module)
+  const current = h.app.schemas.get(pid).def.types.filter((t) => !t.plugin)
   assert.equal((await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema: { types: current }, takeover: true } })).status, 200)
   assert.equal(h.app.schemas.owner(pid), 'code')
   const types = [{ name: 'speaker', type: 'document', fields: [{ name: 'talk', type: 'reference', to: [{ type: 'talk' }] }] }, { name: 'talk', type: 'document', fields: [{ name: 'title', type: 'string' }] }]

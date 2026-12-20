@@ -4,8 +4,6 @@
 //   ai_call         a call an agent's run holds ("Ask a person first", the fixed floor): Approve (with a comment) or Reject
 //   tool_call       an MCP agent's call its policy holds (the card of Tasks › Requests)
 //   ai_instruction  an instruction or a personal preference (memory) an agent proposed: Accept (with edits) or Reject
-//   knowledge_issue a conflict or a gap between the sources a knowledge build found (TES-763 M3): pick the value to keep
-//                   (or answer the gap) and Resolve, saved as an instruction the next build follows; or Dismiss
 // Items are grouped by the run they come from (else the document, else their kind). Keyboard triage: J and K move the
 // focus, A approves, R rejects, E edits, X selects; the selection is approved or rejected together (BulkDecide, with its
 // dry run first). A rejection takes a reason the agent reads, and offers it as a proposed instruction for the agent.
@@ -13,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, BookMarked, BookOpenCheck, Check, Clock, FileDiff, FilePlus2, Hand, ListTree, Loader2, Pencil, Shapes, X } from 'lucide-react'
+import { Bot, BookOpenCheck, Check, Clock, FileDiff, FilePlus2, Hand, ListTree, Loader2, Pencil, Shapes, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { tasksApi, taskKeys, type DecideExtra, type Task } from '@/lib/tasks'
@@ -32,7 +30,6 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { FieldChangeList, editableChange, sameAsProposed, type DiffRefs } from '@/components/app/FieldDiff'
 import { ShortcutKeys } from '@/components/app/ShortcutKeys'
@@ -46,7 +43,7 @@ import { BulkDecideButtons } from './BulkDecide'
 import { matchesSearch, useTaskTabView } from './TaskTabHeader'
 
 /** The kinds the inbox shows. */
-export const REVIEW_KINDS = ['ai_proposal', 'ai_call', 'tool_call', 'ai_instruction', 'knowledge_issue'] as const
+export const REVIEW_KINDS = ['ai_proposal', 'ai_call', 'tool_call', 'ai_instruction'] as const
 
 type RunRef = { id: string; status: string; task?: string } | null
 type AgentRef = { id: string; slug: string; name: string } | null
@@ -62,13 +59,6 @@ interface ProposalDetails {
 interface InstructionDetails {
   instructionId: string; level: string; memory: boolean; levelLabel: string; dataset: string | null; agent: AgentRef
   slug: string; title: string; body: string; activation: string; reason: string | null; via: string | null; runId: string | null; expiresAt: string | null
-}
-/** TES-763 (M3): a source as the issue names it (title and type: null when it is gone or outside the caller's access). */
-interface IssueSource { dataset: string; document: string; passage?: string; title: string | null; type: string | null }
-interface IssueDetails {
-  issueId: string; issueKind: 'conflict' | 'gap'; base: string; baseName: string; dataset: string; topic: string; buildId: string | null
-  fact: string | null; values: (IssueSource & { value: string })[]; question: string | null; sources: IssueSource[]
-  resolution: { value?: string; note?: string; reason?: string; instructionId?: string } | null
 }
 const det = <T,>(t: Task) => t.details as unknown as T
 
@@ -92,7 +82,6 @@ function groupKey(t: Task): Omit<Group, 'items'> {
     const agent = agentOf(t)?.name ?? t.requestedBy?.label ?? 'An agent'
     return { key: `run:${run.id}`, label: `Run of ${agent}`, sub: run.task, runId: run.id }
   }
-  if (t.kind === 'knowledge_issue') { const d = det<IssueDetails>(t); return { key: `knowledge:${d.base}`, label: `Knowledge build of ${d.baseName}`, sub: 'Sources that disagree, and questions they do not answer' } }
   if (t.document) return { key: `doc:${t.document.dataset}:${t.document.id}`, label: t.document.title || t.document.id }
   if (t.kind === 'ai_instruction') return { key: 'instructions', label: 'Instructions and memory' }
   if (t.kind === 'ai_proposal') return { key: 'schema', label: 'Schema changes' }
@@ -182,12 +171,6 @@ export function ReviewInbox() {
       void decide(t, 'approve', Object.keys(values).length ? { values } : {})
       return
     }
-    if (t.kind === 'knowledge_issue') {
-      const d = det<IssueDetails>(t), value = textOf(draftOf(t.id).values.value, '').trim(), note = textOf(draftOf(t.id).values.note, '').trim()
-      if (d.issueKind === 'conflict' && !value) { toast.error('Pick the value to keep, or dismiss the conflict'); return }
-      void decide(t, 'approve', d.issueKind === 'conflict' ? { input: { value, ...(note ? { note } : {}) } } : note ? { input: { note } } : {})
-      return
-    }
     const v = det<ProposalDetails>(t).view ?? {}
     if (v.kind === 'schema') { void decide(t, 'approve', v.schema?.forceRequired ? { input: { force: true } } : {}); return }
     const sel = proposalSelection(t, draftOf(t.id))
@@ -218,7 +201,6 @@ export function ReviewInbox() {
     const common = { t, busy, focused: t.id === focused, onFocus: () => setFocused(t.id), selected: selected.has(t.id), onSelect: (on: boolean) => toggle(t.id, on), onApprove: () => approve(t), onReject: () => reject(t) }
     if (t.kind === 'ai_proposal') return <ProposalItem {...common} draft={draftOf(t.id)} onDraft={(f) => patchDraft(t.id, f)} />
     if (t.kind === 'ai_instruction') return <InstructionItem {...common} draft={draftOf(t.id)} onDraft={(f) => patchDraft(t.id, f)} />
-    if (t.kind === 'knowledge_issue') return <KnowledgeIssueItem {...common} draft={draftOf(t.id)} onDraft={(f) => patchDraft(t.id, f)} />
     if (t.kind === 'ai_call') return <CallItem {...common} />
     return <RequestItem {...common} />
   }
@@ -226,7 +208,7 @@ export function ReviewInbox() {
   return (
     <>
       <ApprovalQueue testId="agent-run-tasks" filter={filter} waiting="open" onFilter={(f) => { setFilter(f); setSelected(new Set()) }}
-        intro="What AI agents wait for you to decide: changes they propose, calls they may not make alone, and instructions they want remembered, and sources a knowledge build found in disagreement. Nothing here happens until a person decides."
+        intro="What AI agents wait for you to decide: changes they propose, calls they may not make alone, and instructions they want remembered. Nothing here happens until a person decides."
         error={q.error} onRetry={() => q.refetch()} loading={q.isLoading} count={shown.length}
         header={{ id: 'tasks-review', view, noun: 'item', total: q.data?.tasks.length ?? 0, onRefresh: () => { void q.refetch() }, fetching: q.isFetching, placeholder: 'Search agent, document, run, tool…',
           selection: { count: chosen.length, total: decidable.length, onSelectAll: () => setSelected(new Set(decidable.map((t) => t.id))), onClear: () => setSelected(new Set()), testId: 'review-selection',
@@ -262,7 +244,6 @@ const DONE: Record<Task['kind'], { approve: string; reject: string }> = {
   ai_call: { approve: 'Approved: the run goes on', reject: 'Rejected: the run goes on without it' },
   tool_call: { approve: 'Approved: the call ran', reject: 'Request rejected' },
   ai_instruction: { approve: 'Instruction accepted', reject: 'Proposed instruction rejected' },
-  knowledge_issue: { approve: 'Resolved: the next knowledge build follows it', reject: 'Dismissed: later builds do not raise it again' },
   draft_review: { approve: 'Published', reject: 'Discarded' }, automation_step: { approve: 'Approved', reject: 'Rejected' }, schedule_failed: { approve: '', reject: 'Schedule cancelled' },
 }
 
@@ -487,73 +468,6 @@ function InstructionItem({ draft, onDraft, ...props }: ItemProps & { draft: Draf
   )
 }
 
-/** TES-763 (M3): a knowledge build's conflict (pick the value to keep, or write another) or gap (answer it, optional). */
-function KnowledgeIssueItem({ draft, onDraft, ...props }: ItemProps & { draft: Draft; onDraft: (f: (d: Draft) => Draft) => void }) {
-  const p = useProject()
-  const { t, busy } = props
-  const d = det<IssueDetails>(t)
-  const open = t.status === 'open' && t.canDecide
-  const conflict = d.issueKind === 'conflict'
-  const value = textOf(draft.values.value, '')
-  const other = draft.values.other === true
-  const set = (k: 'value' | 'note', v: string) => onDraft((x) => ({ ...x, values: { ...x.values, [k]: v } }))
-  const source = (s: IssueSource) => s.type && s.title ? <Link to={docPath(p.to, s.type, s.document)} className="underline-offset-4 hover:underline">{s.title}</Link> : <span className="font-mono">{s.document}</span>
-  const id = `kissue-${d.issueId}`
-  return (
-    <Item {...props}>
-      <ApprovalCard icon={BookMarked} data-testid="knowledge-issue-task" data-id={t.id} data-status={t.status} data-kind={d.issueKind} aria-label={t.title}
-        header={<>
-          <span className="min-w-0 truncate text-sm font-medium">{t.title}</span>
-          <Badge variant="secondary" className="h-5 text-[11px] font-normal">{conflict ? 'Conflict' : 'Gap'}</Badge>
-          {t.status !== 'open' && <ApprovalBadge status={t.status} />}
-        </>}
-        actions={<Buttons {...props} approve="Resolve" reject="Dismiss" testIds={{ approve: 'knowledge-issue-resolve', reject: 'knowledge-issue-dismiss' }} />}>
-        <Meta>
-          <span>In <span className="font-mono">{d.topic}</span></span>
-          {t.document && <Link to={docPath(p.to, t.document.type, t.document.id)} className="underline-offset-4 hover:underline">{t.document.title}</Link>}
-          <TimeAgo date={t.createdAt} />
-          <Link to={`${p.to('knowledge')}?base=${encodeURIComponent(d.base)}`} className="underline-offset-4 hover:underline" data-testid="knowledge-issue-builds">The builds</Link>
-        </Meta>
-        {conflict ? (
-          open ? (
-            <RadioGroup value={other ? '__other' : value} aria-label="The value to keep" className="gap-2 pt-1" data-testid="knowledge-issue-values"
-              onValueChange={(v) => onDraft((x) => ({ ...x, values: { ...x.values, other: v === '__other', value: v === '__other' ? '' : v } }))}>
-              {d.values.map((v, i) => (
-                <div key={i} className="flex items-start gap-2">
-                  <RadioGroupItem id={`${id}-v${i}`} value={v.value} className="mt-0.5" disabled={!!busy} data-testid="knowledge-issue-value" />
-                  <Label htmlFor={`${id}-v${i}`} className="block font-normal leading-snug"><span className="font-medium">{v.value}</span> <span className="text-xs text-muted-foreground">in {source(v)}</span></Label>
-                </div>
-              ))}
-              <div className="flex items-center gap-2">
-                <RadioGroupItem id={`${id}-other`} value="__other" disabled={!!busy} aria-label="Another value" />
-                <Input value={other ? value : ''} onChange={(e) => onDraft((x) => ({ ...x, values: { ...x.values, other: true, value: e.target.value } }))} placeholder="Another value"
-                  disabled={!!busy} maxLength={300} className="h-8 max-w-xs text-sm" aria-label="Another value" data-testid="knowledge-issue-other" />
-              </div>
-            </RadioGroup>
-          ) : (
-            <ul className="space-y-0.5 text-sm">{d.values.map((v, i) => <li key={i}><span className="font-medium">{v.value}</span> <span className="text-xs text-muted-foreground">in {source(v)}</span></li>)}</ul>
-          )
-        ) : <p className="text-sm text-foreground/80 [overflow-wrap:anywhere]">{d.question}</p>}
-        {open && (
-          <div className="grid gap-1 pt-1">
-            <Label htmlFor={`${id}-note`} className="text-xs">{conflict ? 'Note for the writer' : 'Answer'} <span className="font-normal text-muted-foreground">(optional)</span></Label>
-            <Textarea id={`${id}-note`} rows={2} maxLength={2000} value={textOf(draft.values.note, '')} onChange={(e) => set('note', e.target.value)} disabled={!!busy} className="text-sm"
-              placeholder={conflict ? 'Why this value, e.g. the style guide wins' : 'What the entry should say'} data-testid="knowledge-issue-note" />
-            <p className="text-xs text-muted-foreground">{conflict ? 'Resolving saves the value as an instruction of the dataset: the next build writes it.' : 'An answer is saved as an instruction the next build follows.'}</p>
-          </div>
-        )}
-        {t.status !== 'open' && d.resolution && (
-          <div className="space-y-0.5 text-xs text-muted-foreground" data-testid="review-decision">
-            {d.resolution.value && <p>Kept: “{d.resolution.value}”</p>}
-            {d.resolution.note && <p>Note: “{d.resolution.note}”</p>}
-            {d.resolution.reason && <p>{t.status === 'expired' ? 'Out of date: ' : 'Reason: '}“{d.resolution.reason}”</p>}
-          </div>
-        )}
-      </ApprovalCard>
-    </Item>
-  )
-}
-
 // ------------------------------------------------------------------------------------------------ the decide dialog
 
 /**
@@ -579,7 +493,6 @@ function DecideDialog({ ask, busy, onClose, onDecide }: { ask: Ask | null; busy:
     : t.kind === 'ai_call' ? `${agent?.name ?? 'The agent'} is told the call was rejected, with your reason, and goes on without it.`
     : t.kind === 'ai_proposal' ? 'Nothing is written. The agent\'s run keeps your reason.'
     : t.kind === 'ai_instruction' ? 'The proposed instruction is deleted. The activity log keeps your reason.'
-    : t.kind === 'knowledge_issue' ? 'The issue is dismissed: the sources may differ, and later builds do not raise it again. The entry is not changed.'
     : 'The call is refused. The agent sees your reason with the request.'
   return (
     <Dialog open={!!ask} onOpenChange={(o) => { if (!o && !busy) close() }}>

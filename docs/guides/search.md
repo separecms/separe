@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Search
@@ -232,7 +232,7 @@ Each hit has up to three `highlights`: the field (`path`, the top-level field na
 
 ## Passages
 
-`passages: true` adds each hit's `passage`: the piece of its text that matched best, about 1,200 characters, with its key, field, heading trail and the document's revision. Cite a hit by its id, `passage.rev` and `passage.key` ([Knowledge bases: passages and citations](knowledge.md#passages-and-citations)).
+`passages: true` adds each hit's `passage`: the piece of its text that matched best, about 1,200 characters, with its key, field, heading trail and the document's revision. Cite a hit by its id, `passage.rev` and `passage.key` ([Passages and file text](passages.md#cite-a-passage)).
 
 ```bash
 curl "$SEPARE/p/$PROJECT/v1/search/production?q=alt+text&passages=true"

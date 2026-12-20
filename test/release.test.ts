@@ -285,11 +285,11 @@ test('the README release badge follows the release, and the README never names t
 })
 
 test('TES-753: a fragment names its modules with "Module:"; the tag leaves the summary and the body alone', () => {
-  const frag = '## Knowledge\n\nModule: knowledge, `ai`\n\nSummary:\n- Added: **Builds.** One entry per topic ([notes](#added)).\n\n### Added\n- Builds.\n'
+  const frag = '## Notes\n\nModule: notes, `ai`\n\nSummary:\n- Added: **Reminders.** One per note ([notes](#added)).\n\n### Added\n- Reminders.\n'
   const t = parseModuleTag(frag)
-  assert.deepEqual([t.found, t.names, t.unknown], [true, ['knowledge', 'ai'], []])
-  assert.deepEqual(parseSummary(frag).entries, [{ kind: 'Added', text: '**Builds.** One entry per topic ([notes](#added)).' }])
-  assert.deepEqual(parseFragment(frag, 'k.md'), { sections: { Added: ['- Builds.'] }, warnings: [] }, 'no "text before the first ### section" warning')
+  assert.deepEqual([t.found, t.names, t.unknown], [true, ['notes', 'ai'], []])
+  assert.deepEqual(parseSummary(frag).entries, [{ kind: 'Added', text: '**Reminders.** One per note ([notes](#added)).' }])
+  assert.deepEqual(parseFragment(frag, 'k.md'), { sections: { Added: ['- Reminders.'] }, warnings: [] }, 'no "text before the first ### section" warning')
   // After the summary, bold, plural: the same tag. A line under a ### section is body text, not a tag.
   assert.deepEqual(parseModuleTag('Summary:\n- x.\n\n**Modules:** forms\n\n### Fixed\n- x.\n').names, ['forms'])
   assert.equal(parseModuleTag('Summary:\n- x.\n\n### Fixed\n- x.\nModule: forms\n').found, false)
@@ -300,8 +300,8 @@ test('TES-753: a fragment names its modules with "Module:"; the tag leaves the s
   ]), ['a.md: "seo" is not a module', 'b.md: "Module:" names no module'])
   // The entries per module: the summary bullets, #anchors pointing into the release's notes.
   assert.deepEqual(moduleEntries([{ name: 'k.md', text: frag }, { name: 'c.md', text: 'Summary: x.\n\n### Fixed\n- x.\n' }], '1.2.0'), {
-    knowledge: [{ kind: 'Added', text: '**Builds.** One entry per topic ([notes](docs/releases/1.2.0.md#added)).' }],
-    ai: [{ kind: 'Added', text: '**Builds.** One entry per topic ([notes](docs/releases/1.2.0.md#added)).' }],
+    notes: [{ kind: 'Added', text: '**Reminders.** One per note ([notes](docs/releases/1.2.0.md#added)).' }],
+    ai: [{ kind: 'Added', text: '**Reminders.** One per note ([notes](docs/releases/1.2.0.md#added)).' }],
   })
 })
 

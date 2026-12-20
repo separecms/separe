@@ -6,7 +6,6 @@ import type { Task } from './tasks.ts'
 const TASK_NEED: Record<Task['kind'], string> = {
   draft_review: 'Agent draft to approve', tool_call: 'Agent call to approve', automation_step: 'Approval step',
   schedule_failed: 'Failed schedule', ai_call: 'AI agent call to approve', ai_proposal: 'AI proposal to review', ai_instruction: 'Proposed instruction to review',
-  knowledge_issue: 'Knowledge conflict or gap to resolve', // TES-763 (M3)
 }
 export interface OverviewTaskRow { id: string; kind: Task['kind']; kinds: Task['kind'][]; count: number; title: string; summary: string; createdAt: string; document?: Task['document'] }
 

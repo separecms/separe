@@ -46,7 +46,7 @@ const EXACT: Record<string, AreaId> = {
 const PREFIXES: [string, AreaId][] = [
   ['translation_', 'content'], ['search_', 'content'], // TES-432: the search index
   ['personal_token', 'identity'], ['oauth_', 'identity'], ['organization', 'identity'],
-  ['ai_', 'ai'], ['agent_', 'ai'], ['knowledge_', 'ai'], // TES-763: knowledge builds and issues
+  ['ai_', 'ai'], ['agent_', 'ai'],
   ['automation', 'automations'],
   ['email_', 'email'],
   ['webhook', 'webhooks'],

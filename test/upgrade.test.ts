@@ -37,6 +37,9 @@ const REWRITES: Record<string, string[]> = {
   '020_fixed_dashboards.sql': ['dashboard_layouts'], // TES-640: dashboards are fixed, the layouts table is gone
   // TES-856: the old "Ask me before admin changes" of the demo's Ops assistant connection becomes the preset as it is now
   '096_removed_agent_tools.sql': ['personal_tokens'],
+  // TES-763: the knowledge build is removed: its tables go, entries get their type in the schema (and a list where
+  // restricted documents exist), the knowledge settings, switches, widgets and open issue tasks go
+  '101_knowledge_build_removed.sql': ['knowledge_builds', 'knowledge_issues', 'schema_versions', 'projects', 'organizations', 'meta', 'restricted_documents', 'inbox_state', 'task_approvals'],
 }
 
 const ROOT = join(import.meta.dirname, '..')

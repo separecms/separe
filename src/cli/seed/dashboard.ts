@@ -9,7 +9,7 @@
 //               publishing calendar in its own layout (View)
 //   Site health the API, the activity, health, backups and webhook deliveries (each for whom its permissions allow),
 //               the website, the AI agents' runs (TES-817), then the built-in plugins' widgets (SEO score, search
-//               insights, AI visibility) where they run, and the knowledge bases (TES-817)
+//               insights, AI visibility) where they run
 // Every viewer sees only the widgets their role allows: an editor sees the Overview tab without the technical widgets.
 // TES-725 (0.135): the dashboard is defined in code, as the demo's schema and Structure are: examples/next-site's
 // separe.config.ts deploys the same definition (separe.dashboard.ts, test/demo-showcase.test.ts compares them), and
@@ -66,7 +66,6 @@ export const DEMO_DASHBOARD: TabbedDashboard = defineDashboard({
         widget('seo.score', { key: 'seo', width: 6 }),
         widget('seo-insights.search', { key: 'search', width: 6 }),
         widget('geo.ai-visibility', { key: 'ai-visibility', width: 6 }),
-        widget('knowledge', { key: 'knowledge', width: 6 }),
       ], { key: 'site' }),
     ], { key: 'site-health', roles: ['developer'] }),
   ],

@@ -20,7 +20,7 @@
 //     released version keeps its manifest version), and the Separe section gets a
 //     "### Plugins" list (`<plugin> <old> → <new>`). scripts/check-plugin-versions.mjs is the gate that asks for them.
 //
-//     TES-753: a fragment in changes/ may name the modules it is about (`Module: forms, knowledge`, names from MODULES
+//     TES-753: a fragment in changes/ may name the modules it is about (`Module: forms, notes`, names from MODULES
 //     in src/modules.ts; an unknown name stops the release). Their summary bullets become the module's entry for this
 //     release in docs/releases/modules.json, and the release rewrites both indexes, docs/releases/modules.json and
 //     docs/releases/plugins.json (scripts/modules-index.mjs; docs/reference/module-and-plugin-indexes.md).
@@ -191,7 +191,7 @@ function summaryLine(e, version) {
 
 // ---------------------------------------------------------------- TES-753: the modules a fragment is about
 
-/** "Module: forms, knowledge" (or "Modules:", bold or not) on a line of its own before the first ### section. */
+/** "Module: forms, notes" (or "Modules:", bold or not) on a line of its own before the first ### section. */
 const MODULE_TAG = /^\*{0,2}Modules?\s*:\*{0,2}\s*(.*)$/i
 
 /**

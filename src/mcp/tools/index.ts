@@ -55,7 +55,7 @@ import './comments.ts' // TES-521: list_comments, add_comment, edit_comment, res
 import './integrity.ts' // TES-514: check_data_integrity, clean_up_document_data
 import './bulk.ts' // TES-533: run_bulk_action
 import './search.ts' // TES-432: search_documents, refresh_search_index
-import './knowledge-base.ts' // TES-763: get_passages; get_knowledge_outline, get_knowledge_entry, search_knowledge_base (module knowledge)
+import './passages.ts' // TES-763: get_passages
 import './dashboards.ts' // TES-518, TES-640: get_dashboard, get_widget_data
 import './transcripts.ts' // TES-457: transcribe_asset
 import './members.ts' // feat/org-roles: list_members, list_roles

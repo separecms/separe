@@ -51,10 +51,6 @@ import { DEMO_DIGESTS } from '../src/cli/seed/digests.ts'
 import { chat } from '../src/chat/service.ts' // TES-833
 import { DEMO_CHAT_ACCOUNT } from '../src/cli/seed/chat.ts'
 import { secretKeyMaterial } from '../src/lib/secrets.ts'
-import { knowledgeBase } from '../src/knowledge/bases.ts' // TES-763
-import { knowledgeEntry, knowledgeOutline } from '../src/knowledge/service.ts'
-import { DEMO_KNOWLEDGE_BASE } from '../src/cli/seed/knowledge.ts'
-import { knowledgeBuilder, type BuildReport } from '../src/knowledge/build.ts' // TES-763 (M3)
 import { search } from '../src/search/service.ts' // TES-432
 import { moduleEnabled } from '../src/modules.ts'
 import { scanIntegrity } from '../src/content/integrity.ts'
@@ -474,44 +470,6 @@ test('TES-561: preview links: a draft post and the open release are shared, one 
   // Both open for someone without an account: the resolver finds a readable target behind each (the page is test/preview-links.test.ts).
   const row = (id: string) => app.admin.db.prepare('SELECT * FROM preview_links WHERE id = ?').get(id) as never
   for (const l of [release, post]) assert.ok(svc.linkAccess(row(l.id), project, ctx.ds), `${l.label}: its creator still reads the dataset`)
-})
-
-test('TES-763: the knowledge base "Editorial knowledge" over the handbook: an outline of hand-written entries, citations, a changed source', () => {
-  assert.equal(moduleEnabled(app, 'knowledge', pid), true, 'the seed turns the module on')
-  const base = knowledgeBase(app, pid, DEMO_KNOWLEDGE_BASE)
-  assert.deepEqual(base.sources, [{ dataset: 'production', filter: '_type == "handbook"' }])
-  const o = knowledgeOutline(app, ctx.access, base)
-  assert.deepEqual(o.entries.map((e) => e.path), ['writing', 'writing/voice', 'writing/numbers', 'images', 'images/alt-text', 'publishing'])
-  assert.deepEqual(o.entries.filter((e) => e.stale).map((e) => e.path), ['images/alt-text'], 'one entry cites an older revision of its page')
-  const numbers = knowledgeEntry(app, ctx.access, base, 'writing/numbers')
-  assert.equal(numbers.freshness.state, 'fresh')
-  assert.ok(numbers.critical.length >= 3)
-  assert.match(numbers.citations[0].passage ?? '', /^body#/, 'citations name the handbook passage')
-  assert.equal(numbers.citations[0].title, 'Numbers, dates and units')
-})
-
-test('TES-763 (M3): a knowledge build on the stand-in model: the uncovered handbook pages and the changed "Alt text" in a release, the 125 against 150 characters conflict in Tasks', () => {
-  const builds = knowledgeBuilder(app).list(pid, DEMO_KNOWLEDGE_BASE)
-  assert.equal(builds.length, 1)
-  const b = builds[0]
-  assert.equal(b.status, 'succeeded', JSON.stringify(b.error))
-  const rep = b.report as BuildReport
-  assert.equal(rep.model, 'separe-stand-in')
-  assert.equal(rep.costUsd, 0)
-  assert.ok(rep.topics.some((t) => t.path === 'images/alt-text' && t.reason === 'changed'), 'Alt text was built from an older revision of its page')
-  assert.ok(rep.topics.some((t) => t.path === 'images/video-and-embeds' && t.reason === 'new'), 'a page no entry covered, below the topic of its parent page')
-  assert.ok(rep.topics.length >= 20, String(rep.topics.length))
-  assert.equal(rep.unchanged, 5)
-  // The entries wait in a release for review; the published outline is unchanged.
-  const rel = releases(app).store.release(app.dataset(project).id, b.releaseId!)
-  assert.equal(rel?.state, 'active')
-  assert.equal(rel?.title, 'Knowledge build: Editorial knowledge')
-  assert.equal(releases(app).store.versions(app.dataset(project).id, b.releaseId!).length, rep.topics.length)
-  const issues = listTasks(app, ctx.access, { kind: ['knowledge_issue'] }).tasks
-  assert.equal(issues.length, 1)
-  assert.equal(issues[0].details.topic, 'images/alt-text')
-  assert.deepEqual((issues[0].details.values as { value: string }[]).map((v) => v.value).sort(), ['125 characters', '150 characters'])
-  assert.equal(issues[0].canDecide, true)
 })
 
 test('TES-585: project discussions: three categories, a pinned announcement, an answered question, a locked thread, files, reactions, unread and waiting for the admin', () => {
@@ -1173,7 +1131,7 @@ test('TES-725: the project dashboard is arranged: Overview (Today, Blog) and Sit
   assert.deepEqual(v.sections.map((s) => s.title), ['Today', 'Blog', null])
   const blog = v.sections[1].widgets.map((w) => `${w.id}:${w.width}`)
   assert.deepEqual(blog, ['content-stats:12', 'query:3', 'query:3', 'query:6', 'query:6', 'query:6', 'view:12'])
-  for (const id of ['getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility', 'content-stats', 'upcoming', 'comments-for-you', 'site-status', 'agent-activity', 'knowledge']) assert.ok(v.widgets.some((w) => w.id === id), id)
+  for (const id of ['getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility', 'content-stats', 'upcoming', 'comments-for-you', 'site-status', 'agent-activity']) assert.ok(v.widgets.some((w) => w.id === id), id)
   // TES-801: Today is editor first, and Quick links are off (the edit mode adds them).
   assert.deepEqual(v.sections[0].widgets.map((w) => w.id), ['tasks', 'recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'getting-started', 'publish-blockers'])
   assert.ok(!v.widgets.some((w) => w.id === 'quick-links'))
@@ -1191,7 +1149,7 @@ test('TES-725: the project dashboard is arranged: Overview (Today, Blog) and Sit
   const calendar = await svc.data(place, 'view', item('calendar').settings) as { data: { view: { kind: string } } }
   assert.equal(calendar.data.view.kind, 'calendar')
   assert.match((await svc.data(place, 'text', item('note').settings) as { data: { text: string } }).data.text, /This week/)
-  // TES-817: the purpose widgets read the demo: posts, authors and categories at a glance, the knowledge bases.
+  // TES-817: the purpose widgets read the demo: posts, authors and categories at a glance.
   const stats = await svc.data(place, 'content-stats', item('stats').settings) as { data: { types: { type: string; total: number; created: number; series: number[]; change: number | null }[] } }
   assert.deepEqual(stats.data.types.map((t) => t.type), ['post', 'author', 'category'])
   assert.ok(stats.data.types[0].total >= 5)
@@ -1200,8 +1158,6 @@ test('TES-725: the project dashboard is arranged: Overview (Today, Blog) and Sit
   const [postStats, authorStats] = stats.data.types
   assert.ok(postStats.series.filter((n) => n > 0).length >= 4, `posts over the period: ${postStats.series}`)
   assert.ok(authorStats.created < authorStats.total && authorStats.change! > 0, 'some authors are older than the period: a change against it')
-  const kb = await svc.data(place, 'knowledge', {}) as { data: { bases: unknown[] } }
-  assert.ok(kb.data.bases.length >= 1, 'the demo has a knowledge base')
   // TES-817: the demo project's purpose is a website (sites, public posts with a slug, the SEO plugins, webhooks).
   assert.equal(svc.templates(place).purposes.primary, 'website')
   // The demo server runs without the example plugins: their widget is not there.

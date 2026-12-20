@@ -20,9 +20,9 @@ const T = `${P}/templates`
 const editor = await h.member('editor@tpl.test', 'editor')
 const as = (s: { cookie: string; csrf: string }) => ({ cookie: s.cookie, csrf: s.csrf })
 
-const none: PurposeFacts = { sites: false, publicSlugType: false, plugins: [], modules: [], webhooks: 0, pages: false, privateDataset: false, viewLayouts: [], templates: false, knowledgeBases: 0, formTypes: 0 }
+const none: PurposeFacts = { sites: false, publicSlugType: false, plugins: [], modules: [], webhooks: 0, pages: false, privateDataset: false, viewLayouts: [], templates: false, formTypes: 0 }
 
-test('purposes: computed from the facts; 2 points apply; knowledge and leads on their own signal; ties in order', () => {
+test('purposes: computed from the facts; 2 points apply; leads on its own signal; ties in order', () => {
   assert.deepEqual(scorePurposes(none), { primary: 'general', purposes: [] })
   assert.equal(scorePurposes({ ...none, publicSlugType: true }).primary, 'general', 'one point is not a purpose')
   const web = scorePurposes({ ...none, sites: true, publicSlugType: true, plugins: ['seo'], modules: ['analytics'], webhooks: 2 })
@@ -32,18 +32,16 @@ test('purposes: computed from the facts; 2 points apply; knowledge and leads on 
   // TES-849: page and database templates are a workspace signal (the design's fourth); with pages they make one.
   assert.deepEqual(scorePurposes({ ...none, pages: true, templates: true }).purposes, [{ id: 'workspace', score: 2, signals: ['pages', 'templates'] }])
   assert.equal(scorePurposes({ ...none, templates: true }).primary, 'general', 'templates alone are one signal')
-  assert.equal(scorePurposes({ ...none, modules: ['knowledge'], knowledgeBases: 1 }).primary, 'knowledge')
-  assert.equal(scorePurposes({ ...none, modules: ['knowledge'], knowledgeBases: 0 }).primary, 'general', 'the module alone is not a knowledge base')
   assert.equal(scorePurposes({ ...none, modules: ['forms'], formTypes: 1 }).primary, 'leads')
   const tie = scorePurposes({ ...none, publicSlugType: true, sites: true, modules: ['forms'], formTypes: 1 })
-  assert.deepEqual(tie.purposes.map((p) => p.id), ['website', 'leads'], 'a tie goes knowledge, workspace, website, leads')
+  assert.deepEqual(tie.purposes.map((p) => p.id), ['website', 'leads'], 'a tie goes workspace, website, leads')
 })
 
 test('the recommended template keeps the built-in dashboard\'s plugin widgets it does not place, in a Plugins section', () => {
   const f: TemplateFacts = {
     purposes: { primary: 'leads', purposes: [{ id: 'leads', score: 2, signals: ['forms'] }] },
     problem: (w) => (w === 'off.widget' ? 'its plugin is off' : null), repeatable: () => false, title: (w) => w,
-    views: [], slugTypes: [], formTypes: ['contact'], knowledgeSourceTypes: [],
+    views: [], slugTypes: [], formTypes: ['contact'],
     defaultWidgets: [{ widget: 'tasks', width: 6 }, { widget: 'reading-time.longest-reads', width: 6 }, { widget: 'off.widget', width: 6 }],
   }
   const r = buildRecommended(f)
@@ -67,7 +65,7 @@ test('the gallery: the purposes, each template built for the project, the sugges
   assert.equal(r.status, 200, r.text)
   assert.equal(r.json.purposes.primary, 'website')
   assert.deepEqual(r.json.purposes.purposes.map((p: any) => p.id), ['website', 'leads'])
-  assert.deepEqual(r.json.templates.map((t: any) => t.id), ['website', 'workspace', 'knowledge', 'leads', 'default'])
+  assert.deepEqual(r.json.templates.map((t: any) => t.id), ['website', 'workspace', 'leads', 'default'])
   const byId = Object.fromEntries(r.json.templates.map((t: any) => [t.id, t]))
   assert.equal(byId.website.recommended, true)
   assert.deepEqual(byId.website.includes, ['leads'], 'leads stacks its sections below the website')
@@ -152,7 +150,7 @@ test('the six new widgets: their data for an admin; site-status and agent-activi
   const post = stats.json.data.types.find((t: any) => t.type === 'post')
   assert.ok(post && post.total >= 1 && post.series.length === 12, JSON.stringify(stats.json.data))
   assert.ok(!stats.json.data.types.some((t: any) => t.type === 'contact'), 'form types are not content')
-  for (const w of ['upcoming', 'comments-for-you', 'site-status', 'knowledge', 'agent-activity']) {
+  for (const w of ['upcoming', 'comments-for-you', 'site-status', 'agent-activity']) {
     const r = await data(w)
     assert.equal(r.status, 200, `${w}: ${r.text}`)
   }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # HTTP API: error codes
@@ -17,7 +17,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Error codes: general, content and delivery](error-codes/general.md): settings, datasets, tokens, documents, publishing, validation, queries, the schema and delivery.
 - [Error codes: accounts, organizations and sessions](error-codes/accounts.md): accounts, invitations, two-factor authentication, organizations, sessions and seeing the Studio as another user.
 - [Error codes: agents, AI and MCP](error-codes/ai-and-mcp.md): agents, AI actions, the assistant, MCP and OAuth for MCP clients.
-- [Error codes: taxonomies, the calendar, corrections, feeds, templates, preview links and knowledge](error-codes/content-features.md): taxonomies, the publishing calendar, corrections, feeds, templates, preview links, knowledge bases and passages.
+- [Error codes: taxonomies, the calendar, corrections, feeds, templates, preview links, document access and passages](error-codes/content-features.md): taxonomies, the publishing calendar, corrections, feeds, templates, preview links, document access and passages.
 - [Error codes: comments, discussions, notes and the Inbox](error-codes/collaboration.md): comments, discussions, notes, the Inbox and approval rules.
 - [Error codes: media, files and forms](error-codes/media-and-forms.md): forms and private files, transcripts, the media library and other files.
 - [Error codes: operations](error-codes/operations.md): backups, snapshots and data operations, server backups, the updater, the activity log, notifications to channels, the security log and blocking, database statistics, the site address and email.
@@ -53,7 +53,7 @@ Every error a Separe server returns, by area. The `code` is stable: match on it,
 - [Templates](error-codes/content-features.md#template-error-codes): 
 - [Preview links](error-codes/content-features.md#preview-link-error-codes): `invalid_preview_link`, `preview_link_not_found`, `preview_link_revoked`, `too_many_preview_links`, `preview_releases_disabled`, `invalid_preview_link_settings`
 - [Document access](error-codes/content-features.md#document-access-error-codes): `invalid_access_level`, `invalid_general_access`, `sharing_forbidden`, `sharing_needs_person`, `document_view_only`, `document_locked`, `restricted_section`, `release_hidden_documents`, `user_not_found`, `not_restricted`, `sharing_last_full`, `restricted_document_public`, `restricted_document_template`, `restricted_documents_in_type`, `sharing_not_available`, `not_a_member`
-- [Knowledge bases and passages](error-codes/content-features.md#knowledge-error-codes): `invalid_knowledge_settings`, `knowledge_base_not_found`, `knowledge_entry_not_found`, `passage_not_found`
+- [Passages](error-codes/content-features.md#passage-error-codes): `passage_not_found`
 - [Comments](error-codes/collaboration.md#comment-error-codes): 
 - [Discussions](error-codes/collaboration.md#discussion-error-codes): 
 - [Notes](error-codes/collaboration.md#note-error-codes): 

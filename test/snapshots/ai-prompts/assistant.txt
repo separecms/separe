@@ -434,7 +434,7 @@ Document types:
  },
  {
   "name": "get_settings",
-  "description": "Settings by section. scope \"project\" (default): project, sites, cors, i18n, redirects, history, retention, approvals, map, dashboard, modules, plugins, activity, email, embeds, backups, clientDetails, twoFactor, brand, and while their module is on translation, analytics, ai, ai.personas, previewLinks, knowledge, feeds. scope \"organization\": email, activity, modules, clientDetails, plugins, twoFactor, brand, dashboard, and while their module is on ai.personas. scope \"instance\" (instance admins): email, sessions, signin, logging, backups, modules, plugins, clientDetails, geocode, embeds, security, searchEngines, twoFactor, and while their module is on ai.personas, ai. No section: every section you may read (larger ones as keys only: read those by section). about: true returns the manual (keys, value shape, rules): read it before writing. No secrets.",
+  "description": "Settings by section. scope \"project\" (default): project, sites, cors, i18n, redirects, history, retention, approvals, map, dashboard, modules, plugins, activity, email, embeds, backups, clientDetails, twoFactor, brand, and while their module is on translation, analytics, ai, ai.personas, previewLinks, feeds. scope \"organization\": email, activity, modules, clientDetails, plugins, twoFactor, brand, dashboard, and while their module is on ai.personas. scope \"instance\" (instance admins): email, sessions, signin, logging, backups, modules, plugins, clientDetails, geocode, embeds, security, searchEngines, twoFactor, and while their module is on ai.personas, ai. No section: every section you may read (larger ones as keys only: read those by section). about: true returns the manual (keys, value shape, rules): read it before writing. No secrets.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -472,7 +472,6 @@ Document types:
       "backups",
       "clientDetails",
       "previewLinks",
-      "knowledge",
       "feeds",
       "twoFactor",
       "brand",
@@ -683,7 +682,7 @@ Document types:
  },
  {
   "name": "list_tasks",
-  "description": "The Tasks queue (kind): agent drafts, your tool calls, automation approvals, failed schedules, AI agents' held calls and proposals, proposed instructions, knowledge conflicts and gaps. Each: id, kind, status, title, document, canDecide. An \"approval_required\" answer names a task id to check here.",
+  "description": "The Tasks queue (kind): agent drafts, your tool calls, automation approvals, failed schedules, AI agents' held calls and proposals, proposed instructions. Each: id, kind, status, title, document, canDecide. An \"approval_required\" answer names a task id to check here.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -707,8 +706,7 @@ Document types:
        "schedule_failed",
        "ai_call",
        "ai_proposal",
-       "ai_instruction",
-       "knowledge_issue"
+       "ai_instruction"
       ]
      },
      "description": "Kinds"
@@ -1606,7 +1604,6 @@ Document types:
       "backups",
       "clientDetails",
       "previewLinks",
-      "knowledge",
       "feeds",
       "twoFactor",
       "brand",

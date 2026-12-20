@@ -1,13 +1,12 @@
 // TES-817: the project widgets the purpose templates place (src/dashboards/templates.ts): Content at a glance, Coming
-// up, Comments for you, Website, Knowledge bases and AI agents. Each one draws what its server data provider returns
+// up, Comments for you, Website and AI agents. Each one draws what its server data provider returns
 // (useWidgetData: the same an agent reads with get_widget_data) in the shared WidgetCard, with loading, error and empty
 // states; the server shows each one only where its module and the viewer's permissions allow
 // (src/dashboards/widgets/project.ts). ../../components/dashboard/registry.tsx maps the ids to them.
 import { Link } from 'react-router'
-import { AtSign, Bot, BookOpen, CalendarClock, Globe, LayoutList } from 'lucide-react'
+import { AtSign, Bot, CalendarClock, Globe, LayoutList } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { PERIOD_LABEL, useWidgetData } from '@/lib/dashboards'
-import { TONE_TEXT } from '@/lib/tone'
 import { docPath } from '@/lib/links'
 import { ago, formatDate, fullDate } from '@/lib/time'
 import { Badge } from '@/components/ui/badge'
@@ -137,29 +136,6 @@ export function SiteStatusWidget() {
           </dl>
           {admin && <p className="text-xs text-muted-foreground">Preview {d.preview ? 'is set up' : 'is not set up yet'}.</p>}
         </div>
-      )}
-    </WidgetCard>
-  )
-}
-
-interface KnowledgeData { total: number; bases: { id: string; name: string; dataset: string; entries: number | null; stale: number | null }[] }
-
-/** Each knowledge base with its entries and the stale ones. */
-export function KnowledgeWidget() {
-  const p = useProject()
-  const q = useProjectWidget<KnowledgeData>('knowledge')
-  const d = q.data
-  return (
-    <WidgetCard id="dashboard-knowledge" title="Knowledge bases" icon={BookOpen} flush link={{ to: p.to('knowledge'), label: 'Open knowledge' }}
-      loading={q.isLoading && 2} error={q.error} onRetry={() => q.refetch()}
-      empty={d && !d.bases.length && (p.can('admin') ? 'No knowledge base yet. Set one up in Knowledge › Settings: agents then read its entries.' : 'No knowledge base yet.')}>
-      {d && !!d.bases.length && (
-        <StatGrid columns={d.bases.length >= 4 ? 4 : d.bases.length === 1 ? 1 : d.bases.length === 2 ? 2 : 3}>
-          {d.bases.map((b) => (
-            <StatTile key={b.id} testId="dashboard-knowledge-base" to={p.to('knowledge')} label={b.name} value={b.entries === null ? '—' : b.entries.toLocaleString('en')}
-              hint={b.entries === null ? 'You cannot read its dataset' : b.stale ? <span className={TONE_TEXT.warn}>{b.stale} stale: a source changed or is gone</span> : `entries · all current`} />
-          ))}
-        </StatGrid>
       )}
     </WidgetCard>
   )

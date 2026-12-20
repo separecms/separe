@@ -41,8 +41,6 @@ const MINE_SCAN = 5
 /** Content at a glance: at most this many type tiles, each with a series of this many buckets over the period. */
 const STAT_TYPES = 6
 const SERIES = 12
-/** The knowledge widget reads at most this many bases. */
-const KNOWLEDGE_BASES = 5
 const PERIOD_MS: Record<string, number> = { '24h': 86_400_000, '7d': 7 * 86_400_000, '30d': 30 * 86_400_000, '90d': 90 * 86_400_000 }
 
 // TES-725: the generic data widgets read a saved view of the dataset the dashboard shows, as the viewer.
@@ -320,20 +318,6 @@ const WIDGETS: DashboardWidgetDef[] = [
         preview: !!st.preview?.url || (st.sites ?? []).some((x) => !!x.previewUrl),
         lastPublish, lastDelivery: delivery,
       }
-    },
-  },
-  {
-    id: 'knowledge', scope: 'project', title: 'Knowledge bases', category: 'editorial', width: 12, inDefault: false,
-    description: 'Each knowledge base (at most 5) with its entries and the entries whose sources changed or are gone (stale), so agents read what is current.',
-    visible: (a) => a.moduleOn('knowledge') && a.can('content:read'),
-    data: async (ctx) => {
-      const r = await ctx.call<{ bases?: Record<string, any>[] }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/knowledge` })
-      const bases = await Promise.all((r.bases ?? []).slice(0, KNOWLEDGE_BASES).map(async (b) => {
-        if (b.entries === null) return { id: b.id, name: b.name, dataset: b.dataset, entries: null, stale: null }
-        const o = await ctx.call<{ total?: number; stale?: number; entries?: Record<string, any>[] }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/knowledge/${enc(b.id)}/outline`, query: { limit: '200' } }).catch(() => null)
-        return { id: b.id, name: b.name, dataset: b.dataset, entries: o?.total ?? b.entries ?? 0, stale: o ? (o.entries ?? []).filter((e) => e.stale).length : null }
-      }))
-      return { bases, total: (r.bases ?? []).length }
     },
   },
   {

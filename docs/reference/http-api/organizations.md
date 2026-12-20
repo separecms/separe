@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # HTTP API: organizations and dashboards
@@ -466,7 +466,7 @@ GET  /v1/dashboards/project/:projectId/templates/:template/code
 ```
 
 - **`purposes`**: computed from the project's facts each time, never stored. A purpose applies from 2 points; `primary` is the highest (ties: knowledge, workspace, website, leads), or `general` when none applies.
-- **`templates`**: `website`, `workspace`, `knowledge`, `leads` and `default`. Each `definition` is built for this project: its views, types, modules and plugins. A widget whose module, plugin, permission or saved view is missing is in `skipped` with the reason, never placed.
+- **`templates`**: `website`, `workspace`, `leads` and `default`. Each `definition` is built for this project: its views, types, modules and plugins. A widget whose module, plugin, permission or saved view is missing is in `skipped` with the reason, never placed.
 - **`recommended`**: the primary purpose's template. `includes` names the other purposes whose sections it stacks below, without placing a widget twice. A project nobody arranged shows this template as its dashboard.
 - **`applicable`**: it places at least one widget here.
 - **`saved`**: a template the organization saved (below), built for this project like the others; `savedAt` and `savedBy` say when and by whom.

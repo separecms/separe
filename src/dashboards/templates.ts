@@ -32,8 +32,6 @@ export interface TemplateFacts {
   slugTypes: string[]
   /** Form types (private types with form.enabled). */
   formTypes: string[]
-  /** The document types the knowledge bases are built from (from `_type == "…"` source filters). */
-  knowledgeSourceTypes: string[]
   /** The default list (the widgets on the default dashboard, in order, at their widths). */
   defaultWidgets: { widget: string; width: number }[]
 }
@@ -89,7 +87,6 @@ export class TemplateBuilder {
 const PLUGIN_WIDGET_TITLES: Record<string, string> = { 'seo.score': 'SEO score', 'seo-insights.search': 'Search insights', 'geo.ai-visibility': 'AI visibility' }
 
 const REASONS: Record<string, string> = {
-  knowledge: 'the Knowledge module is off, or the project has no knowledge base',
   'agent-activity': 'the Agents module is off',
   'comments-for-you': 'the Comments module is off',
   upcoming: 'the Calendar module is off',
@@ -129,15 +126,6 @@ export const PROJECT_TEMPLATES: DashboardTemplate[] = [
         w('text', 6, { key: 'note', title: 'About this space', settings: { text: 'What this space is for, who works here and where to start. A project admin edits this note in Edit dashboard.' } }),
       ])
       b.section('team', 'Team', [w('activity', 12)])
-    },
-  },
-  {
-    id: 'knowledge', scope: 'project', title: 'Knowledge base', purposes: ['knowledge'],
-    description: 'For knowledge bases agents read: the bases with stale and missing sources, the agents\' runs, and the source documents.',
-    build(f, b) {
-      b.section('knowledge', 'Knowledge', [w('knowledge', 12), w('agent-activity', 6, { key: 'agents' }), w('tasks', 6)])
-      const types = f.knowledgeSourceTypes.slice(0, 50)
-      b.section('sources', 'Sources', [w('recently-edited', 6, { key: 'sources', title: 'Source documents', ...(types.length ? { settings: { types } } : {}) }), w('activity', 6)])
     },
   },
   {

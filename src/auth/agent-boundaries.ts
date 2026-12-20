@@ -262,7 +262,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ...each(A, P, 'activity/**', 'analytics/**', 'archive', 'automation-alerts/**', 'automation-runs/**', 'automation-secrets/**', 'automations/**', 'backup/schedules/**',
     'backup/store/**', 'cache/**', 'calendar/**', 'client-details', 'comments/**', 'datasets', 'datasets/:name', 'datasets/:name/copy', 'datasets/:name/operation-freeze/**',
     'datasets/:name/views/**', 'datasets/:name/templates/**', 'datasets/:name/types/**', 'digests/**', 'discussions/**', 'email/**', 'embed/resolve', 'embeds/**', 'export',
-    'feeds', 'files/zip', 'files/copy-to-library', 'files/orphans/scan', 'forms/**', 'i18n/**', 'inbox/**', 'knowledge/**', 'media/**', 'migrate/**',
+    'feeds', 'files/zip', 'files/copy-to-library', 'files/orphans/scan', 'forms/**', 'i18n/**', 'inbox/**', 'media/**', 'migrate/**',
     'notification-rules/**', 'notification-deliveries/**', 'onboarding', 'plugins/:name/jobs/**', 'plugins/:name/settings/:page/preview', 'preview-links/**', 'profiles/**',
     'redirect-settings', 'redirects/**', 'retention', 'routes/**', 'schema/**', 'search/**', 'sites', 'snapshots', 'snapshots/rescan', 'snapshots/:id/copy', 'structure/**',
     'tasks/**', 'translation/**', 'type-locks/**',
@@ -374,10 +374,9 @@ export const AGENT_TOOLS: ReadonlySet<string> = new Set([
   'wait_for_changes', 'resolve_route', 'check_preview', 'decode_stega', 'geocode_address', 'create_document', 'edit_document', 'discard_draft', 'mutate', 'restore_revision',
   'run_document_actions', 'publish', 'unpublish', 'delete_document', 'add_correction', 'resolve_embed', 'update_redirects', 'list_redirects', 'get_profile', 'list_profiles',
   'update_profile', 'list_calendar', 'reschedule_calendar_entry', 'create_preview_link', 'update_preview_link', 'list_preview_links', 'revoke_preview_links',
-  // pages, views, templates, terms, knowledge
+  // pages, views, templates, terms, passages
   'get_page_tree', 'move_page', 'sync_page_structure', 'get_backlinks', 'get_passages', 'list_synced_block_usages', 'add_synced_block', 'unsync_block', 'list_terms', 'upsert_terms',
-  'merge_terms', 'list_views', 'query_view', 'upsert_view', 'delete_view', 'export_csv', 'list_templates', 'create_template', 'get_knowledge_outline', 'get_knowledge_entry',
-  'search_knowledge_base', 'start_knowledge_build', 'get_knowledge_build',
+  'merge_terms', 'list_views', 'query_view', 'upsert_view', 'delete_view', 'export_csv', 'list_templates', 'create_template',
   // data
   'export_dataset', 'get_dataset', 'check_data_integrity', 'clean_up_document_data', 'list_deleted_documents', 'restore_deleted_document', 'upsert_documents', 'run_bulk_action',
   'import_archive', 'import_notion', 'copy_dataset', 'update_dataset', 'create_snapshot', 'list_snapshots', 'get_snapshot',

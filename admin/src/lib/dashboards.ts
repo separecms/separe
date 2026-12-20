@@ -96,7 +96,7 @@ export function ownTabKey(tab: DefinitionTab, others: Iterable<string> = []): st
 }
 
 /** TES-817: a project's purposes (computed from its facts, never stored). */
-export type DashboardPurpose = 'website' | 'workspace' | 'knowledge' | 'leads'
+export type DashboardPurpose = 'website' | 'workspace' | 'leads'
 export interface ProjectPurposes { primary: DashboardPurpose | 'general'; purposes: { id: DashboardPurpose; score: number; signals: string[] }[] }
 /** A widget a template leaves out, and why. */
 export interface SkippedWidget { widget: string; title: string; reason: string }

@@ -172,7 +172,7 @@ export interface SharingRule {
    * more people than its source, not even for a moment.
    */
   copy(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, copies: { to: string; from: Doc; /** TES-850: the copy as written (a page copied with the page above it inherits from that copy) */ doc?: Doc }[]): void
-  /** TES-850: does this document hide reads from people not on its list (restricted, own, inherited or derived)? */
+  /** TES-850: does this document hide reads from people not on its list (restricted, own or inherited)? */
   hidesReads(ctx: Pick<Ctx, 'ds'>, doc: Doc): boolean
   allows(ctx: Pick<Ctx, 'access' | 'ds' | 'project'>, doc: Doc, need?: 'view' | 'comment' | 'edit' | 'full'): boolean
   /**

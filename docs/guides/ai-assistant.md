@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # AI assistant
@@ -762,7 +762,7 @@ What to know:
 
 - `name` (1 to 60 characters) is how the assistant introduces itself and what the panel shows (**Ask <name>**). `description` is up to 500 characters.
 - `enabled: false` turns the assistant off for everyone but instance admins ([Turn it off](#turn-it-off)).
-- The `actions` agent has the same switch. While it is off, AI actions, saved AI actions, the bulk action `runAction`, the automation step `ai.saved_action` and [knowledge builds](knowledge.md#build-the-entries) answer `403 ai_agent_disabled`, before any model call; a running build stops before its next call.
+- The `actions` agent has the same switch. While it is off, AI actions, saved AI actions, the bulk action `runAction`, and the automation step `ai.saved_action` answer `403 ai_agent_disabled`, before any model call.
 - The built-in agents are `assistant`, `actions` and, while the digests module is on, `digest` (it writes the [AI summary of digests](digests.md#ai-summary); turned off, digests go out with a plain line instead). They change only `name`, `description` and `enabled`. Other fields (tools, autonomy, models, budget) answer `422 ai_agent_setting_unavailable`. Custom agents come with the [agents module](../self-hosting/modules.md#ai-agents-agents).
 - This route lists the agents, with their tools, autonomy, limits and version:
 

@@ -5,7 +5,6 @@
 // limit, the history and its summary, proposals and citations. Each model call is recorded in the AI log
 // (recordAiUsage) with its request and response bodies; each turn is one activity event (ai.assistant_message, no
 // message text). The turn is streamed to the caller as AssistantEvents (the route sends them as SSE).
-import { promptKnowledge } from '../../knowledge/service.ts' // TES-763
 import { runApprovedBy, isPerson } from '../provenance.ts' // TES-560
 import { randomUUID } from 'node:crypto'
 import type { App } from '../../server/context.ts'
@@ -441,7 +440,7 @@ export class AssistantService {
     const doc = documentId ? openDocument(this.app, ctx, documentId) : null
     const own = surfaceTools(this.app, ctx.project, ctx.access, 'assistant').filter((t) => can(ctx.access, (t.perm ?? 'content:read') as never, ctx.ds.name))
     const base = { app: this.app, project: ctx.project, surface: 'assistant' as const, dataset: ctx.ds.name, agent, catalog: true,
-      model: { text: `Content model (compact):\n${schemaSummary(this.app, ctx)}`, version: String(this.app.schemas.get(ctx.project.id).version ?? '') }, knowledge: promptKnowledge(this.app, ctx), // TES-763
+      model: { text: `Content model (compact):\n${schemaSummary(this.app, ctx)}`, version: String(this.app.schemas.get(ctx.project.id).version ?? '') },
       task: { type: doc?.type ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, location: location ?? null, document: doc, run: run ?? null, now, user: promptUser(ctx.access), persona } // TES-551 (M4): the person's preferences; TES-777: the persona
     // The catalog decides whether read_instruction is offered, and the platform rules mention it.
     const probe = compile({ ...base, platform: { text: '' } })

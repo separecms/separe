@@ -44,7 +44,7 @@ export function TasksPage() {
   // A link to an automation task (/tasks/:taskId, ?view=) opens the Automations view; else All.
   const fallback: Tab = taskId || params.get('view') ? 'automations' : 'all'
   const tab: Tab = (requested === 'automations' && !automationsOn) ? 'all' : requested ?? (fallback === 'automations' && !automationsOn ? 'all' : fallback)
-  const kinds: TaskKind[] = ['draft_review', 'tool_call', ...(agentsOn ? ['ai_call', 'ai_proposal'] as const : []), ...(aiOn || count('ai_instruction') > 0 ? ['ai_instruction'] as const : []), ...(p.moduleOn('knowledge') || count('knowledge_issue') > 0 ? ['knowledge_issue'] as const : []), ...(automationsOn ? ['automation_step'] as const : []), 'schedule_failed']
+  const kinds: TaskKind[] = ['draft_review', 'tool_call', ...(agentsOn ? ['ai_call', 'ai_proposal'] as const : []), ...(aiOn || count('ai_instruction') > 0 ? ['ai_instruction'] as const : []), ...(automationsOn ? ['automation_step'] as const : []), 'schedule_failed']
   return (
     <Page data-testid="tasks-page" outerClassName="[scrollbar-gutter:stable]">
       <PageHeader title="Tasks"

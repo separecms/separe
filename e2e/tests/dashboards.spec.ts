@@ -103,7 +103,7 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   await page.keyboard.press('ArrowRight')
   await expect(page.getByTestId('dashboard-tab-site-health')).toHaveAttribute('aria-selected', 'true')
   await expect(page).toHaveURL(/[?&]tab=site-health/)
-  await expect.poll(async () => (await widgets(page)).filter((id) => !SOMETIMES.has(id))).toEqual(['api', 'activity', 'health', 'backups', 'webhook-deliveries', 'site-status', 'agent-activity', 'seo.score', 'seo-insights.search', 'geo.ai-visibility', 'knowledge'])
+  await expect.poll(async () => (await widgets(page)).filter((id) => !SOMETIMES.has(id))).toEqual(['api', 'activity', 'health', 'backups', 'webhook-deliveries', 'site-status', 'agent-activity', 'seo.score', 'seo-insights.search', 'geo.ai-visibility'])
   await expect(page.getByTestId('dashboard-analytics').getByText('p95 latency')).toBeVisible()
   await expect(page.getByTestId('dashboard-activity').getByRole('link', { name: 'Open activity' })).toHaveAttribute('href', /\/production\/activity$/)
   const health = page.getByTestId('dashboard-health')
@@ -113,10 +113,9 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   await expect(page.getByTestId('seo-score')).toContainText(/average of \d+ pages?/)
   await expect(page.getByTestId('ai-visibility')).toContainText('Citation readiness')
   // TES-817: the purpose widgets: Content at a glance (a stat tile per type), Coming up, Comments for you, the
-  // website, the agents' runs and the knowledge bases. On an arranged dashboard the publish blockers keep their card.
+  // website and the agents' runs. On an arranged dashboard the publish blockers keep their card.
   await expect(page.getByTestId('dashboard-site-status-body')).toContainText('Last publish')
   await expect(page.getByTestId('dashboard-agent-activity-body')).toContainText('Waiting for you')
-  await expect(page.getByTestId('dashboard-knowledge-base').first()).toContainText(/\d+/)
   await page.getByTestId('dashboard-tab-overview').click()
   await expect(page).not.toHaveURL(/[?&]tab=/)
   const stats = page.getByTestId('dashboard-content-stats')

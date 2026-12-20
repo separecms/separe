@@ -67,7 +67,7 @@ function stateOf(app: App, userId: string, projectId: string): Map<string, State
   return new Map((stmt(app.admin.db, 'SELECT item_id, snoozed_until, done_at FROM inbox_state WHERE user_id = ? AND project_id = ?').all(userId, projectId) as unknown as StateRow[]).map((r) => [r.item_id, r]))
 }
 
-const KIND_TAB: Record<string, string> = { draft_review: 'drafts', tool_call: 'requests', ai_call: 'review', ai_proposal: 'review', ai_instruction: 'review', knowledge_issue: 'review', automation_step: 'automations', schedule_failed: 'schedules' }
+const KIND_TAB: Record<string, string> = { draft_review: 'drafts', tool_call: 'requests', ai_call: 'review', ai_proposal: 'review', ai_instruction: 'review', automation_step: 'automations', schedule_failed: 'schedules' }
 /** Where a task is decided: its view of Tasks (an automation step has its own address). */
 export const taskPath = (t: Pick<Task, 'id' | 'kind'>) => (t.kind === 'automation_step' ? `tasks/${encodeURIComponent(t.id)}` : `tasks?tab=${KIND_TAB[t.kind] ?? 'all'}`)
 const expiresOf = (t: Task): string | null => { const d = t.details as { expiresAt?: unknown; dueAt?: unknown }; return typeof d.expiresAt === 'string' ? d.expiresAt : typeof d.dueAt === 'string' ? d.dueAt : null }

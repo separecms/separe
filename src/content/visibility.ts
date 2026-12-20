@@ -42,8 +42,7 @@ export function privacyOf(schema: SchemaIndex): Privacy {
     const perDocument = new Map<string, Visibility>()
     const inheriting = new Set<string>()
     const forms = new Set<string>()
-    // TES-850: and the types of modules that are on (the knowledge module's private entry type), never in `def`.
-    for (const t of [...schema.def.types, ...(schema.moduleTypes ?? [])]) {
+    for (const t of schema.def.types) {
       if (t.type === 'document' && t.perDocumentVisibility === true) {
         perDocument.set(t.name, t.visibility === 'private' ? 'private' : 'public')
         if (inheritsVisibility(t)) inheriting.add(t.name)

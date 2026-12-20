@@ -63,7 +63,6 @@ const DiscussionsPage = lazy(() => import('@/screens/discussions/DiscussionsPage
 const DiscussionPage = lazy(() => import('@/screens/discussions/DiscussionPage').then((m) => ({ default: m.DiscussionPage }))) // TES-585
 const CalendarPage = lazy(() => import('@/screens/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage }))) // TES-501
 const NotesPage = lazy(() => import('@/screens/notes/NotesPage').then((m) => ({ default: m.NotesPage }))) // TES-586
-const KnowledgePage = lazy(() => import('@/screens/knowledge/KnowledgePage').then((m) => ({ default: m.KnowledgePage }))) // TES-763
 const NotePage = lazy(() => import('@/screens/notes/NotePage').then((m) => ({ default: m.NotePage }))) // TES-586
 const PresentationPage = lazy(() => import('@/screens/presentation/PresentationPage').then((m) => ({ default: m.PresentationPage }))) // TES-009
 const AutomationsPage = lazy(() => import('@/screens/automations/AutomationsPage').then((m) => ({ default: m.AutomationsPage }))) // TES-281
@@ -194,7 +193,6 @@ export function App() {
                   <Route path=":ds/calendar" element={page(<RequireModule module="calendar"><RequireTool id="calendar"><CalendarPage /></RequireTool></RequireModule>)} />{/* TES-501: optional module */}
                   <Route path=":ds/notes" element={page(<RequireModule module="notes"><RequireTool id="notes"><NotesPage /></RequireTool></RequireModule>)} />{/* TES-586: optional module */}
                   <Route path=":ds/notes/:noteId" element={page(<RequireModule module="notes"><RequireTool id="notes"><NotePage /></RequireTool></RequireModule>)} />
-                  <Route path=":ds/knowledge" element={page(<RequireModule module="knowledge"><RequireTool id="knowledge"><KnowledgePage /></RequireTool></RequireModule>)} />{/* TES-763: optional module */}
                   <Route path=":ds/discussions" element={page(<RequireModule module="discussions"><RequireTool id="discussions"><DiscussionsPage /></RequireTool></RequireModule>)} />{/* TES-585: optional module */}
                   <Route path=":ds/discussions/:id" element={page(<RequireModule module="discussions"><RequireTool id="discussions"><DiscussionPage /></RequireTool></RequireModule>)} />
                   <Route path=":ds/presentation" element={page(<RequireTool id="presentation"><PresentationPage /></RequireTool>)} />{/* TES-009 */}

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # What the demo shows
@@ -70,14 +70,6 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
     - The page *Templates* explains how to use them. **Templates…** in the menu edits them; a template opens with a **Template** bar.
     - **Automations** has *Weekly editorial notes*, off: every Monday at 08:30 (Europe/Bratislava) it would make meeting notes under *Meeting notes* (`content.from_template`).
   - **Drafts:** *Buddy system* and *Writing for translation* are new pages that are not published yet. *Technical SEO checks* and *Publishing schedule* have unpublished changes by Sam and Mira.
-- **Knowledge base:** *Editorial knowledge*, built from the handbook (`_type == "handbook"`), in **Knowledge** under **Work** ([Knowledge bases](../../guides/knowledge.md#try-it-in-the-demo)):
-  - six hand-written entries in a tree: *Writing* with *Voice and tone* and *Numbers, dates and units*, *Images* with *Alt text*, and *Publishing*;
-  - core and peripheral entries, each with a summary, critical facts and citations of the handbook passages it states;
-  - *Alt text* cites an older revision of its handbook page, so it shows **Source changed**.
-  - **Build**: the demo's first [build](../../guides/knowledge.md#build-the-entries), made with a stand-in model at no cost. It rewrote *Alt text* (its source changed), wrote 26 new topics from the rest of the handbook and left 5 entries unchanged, all in the release *Knowledge build: Editorial knowledge* for review.
-  - **Tasks › AI proposals** has one conflict it found: *Alt text* says at most 125 characters, *Images and media* at most 150. Resolving it saves an instruction the next build follows ([Conflicts and gaps](../../guides/knowledge.md#conflicts-and-gaps)).
-
-  Agents read its outline with `get_knowledge_outline` and the build with `get_knowledge_build`, and the assistant gets the outline in its prompt.
 - **Connected pages:** mentions, links to documents, backlinks and two-way relations ([Connected pages](../../guides/notion-style-pages/connected-pages.md#connected-pages)):
   - **Mentions:** *Onboarding* mentions the page *Meeting notes* and the author *Mira Novak*. The post *Connect an AI agent* mentions the post *Hello world* and the author *Sam Okafor*, and the website links both.
   - **Links to documents:** the pages of the handbook link each other with links to documents, none of them a URL. The guide's *Getting started* links *Your account*, *Your first page* and one block: the heading *Two-factor authentication*.
@@ -128,7 +120,7 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
 - **The dashboard:** the project dashboard is defined in code, like the schema: the Next.js example's `separe.dashboard.ts` deploys it with `separe schema deploy` ([Define the dashboard in code](../../guides/dashboards.md#define-the-dashboard-in-code)). It has two tabs ([Tabs for roles](../../guides/dashboards.md#tabs-for-roles)): **Overview** for everyone, with two sections, and **Site health** for developers (owners and admins see both):
   - **Today**, editor first: **Tasks for you**, **Recently edited**, a team note (a **Text** widget), **Submissions**, **Coming up** from the calendar and **Comments for you**.
   - **Blog**: **Content at a glance** for posts, authors and categories (a tile each, with the change and a curve: the seed spreads the blog over the last weeks), then **Query** widgets on the posts' saved views: how many posts and how many have a cover, posts per category as a chart, the reading list and the latest posts as a table. The publishing calendar is a **View** widget.
-  - **Site health** (the tab): the API card, **Recent activity**, **Project health**, **Backups**, the deploy hook's **Webhook deliveries**, **Website** (the demo's sites and the last publish), **AI agents** (the background runs), then **SEO score**, **Search insights** and **AI visibility** from the plugins, and **Knowledge bases**.
+  - **Site health** (the tab): the API card, **Recent activity**, **Project health**, **Backups**, the deploy hook's **Webhook deliveries**, **Website** (the demo's sites and the last publish), **AI agents** (the background runs), then **SEO score**, **Search insights** and **AI visibility** from the plugins.
 
   The Studio shows it read-only, with a **Managed in code** notice. **Edit in the Studio** on the notice hands it to live editing, and then **Edit dashboard** rearranges it ([Arrange the project dashboard](../../guides/dashboards.md#arrange-the-project-dashboard)); `separe schema deploy --takeover` in the Next.js example hands it back. Sign in as an editor and the Site health tab, the technical widgets and the notice are gone; as Sam (a developer) both tabs show. The demo project looks like a website: in the notice, **Start from a template** opens the gallery with **Website** suggested, and **Copy as code** puts a template on the clipboard ([Start from a template](../../guides/dashboards.md#start-from-a-template)). **All organizations** shows the instance dashboard to the superadmin: server health, backups, disk and storage, and updates ([Dashboards](../../guides/dashboards.md)).
 

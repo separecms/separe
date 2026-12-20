@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-20
 ---
 
-# Error codes: taxonomies, the calendar, corrections, feeds, templates, preview links, document access and knowledge
+# Error codes: taxonomies, the calendar, corrections, feeds, templates, preview links, document access and passages
 
-The error codes of taxonomies, the publishing calendar, corrections, feeds, templates, preview links, document access, knowledge bases and passages.
+The error codes of taxonomies, the publishing calendar, corrections, feeds, templates, preview links, document access and passages.
 
 Every code, with the page it is on, is listed on [Error codes](../error-codes.md). Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../../http-api.md) page.
 
@@ -17,7 +17,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 - [Template error codes](#template-error-codes)
 - [Preview link error codes](#preview-link-error-codes)
 - [Document access error codes](#document-access-error-codes)
-- [Knowledge error codes](#knowledge-error-codes)
+- [Passage error codes](#passage-error-codes)
 
 ## Taxonomy error codes
 
@@ -122,21 +122,8 @@ The public page answers with HTML, not with these codes ([GET `/preview/:token`]
 - **`422 sharing_not_available`**: the document cannot be restricted (its type is always public), or it cannot have a list at all (a file, a note, a template or a form submission). A document of an always-public type can be locked.
 - **`422 not_a_member`**: the person is not a member who reads the dataset and the document's type.
 
-## Knowledge error codes
+## Passage error codes
 
-[Passages and file text](../querying.md#passages-and-file-text) and [Knowledge bases](../querying.md#knowledge-bases) list the routes.
+[Passages and file text](../querying.md#passages-and-file-text) lists the routes.
 
-- **`400 invalid_knowledge_settings`**: knowledge settings that do not describe bases. `details.field` names the field, such as `bases[0].dataset`.
-  - An unknown key, a base without a name, a name over 80 characters, an id that is not lower case letters, digits and dashes, or a purpose over 1,000.
-  - An unknown dataset, or two bases with one dataset or one id.
-  - A source filter that is not a GROQ condition, or one over 1,000 characters.
-  - More than 10 bases, or more than 20 sources in one.
-- **`404 knowledge_base_not_found`**: no base with this id, or none for the dataset. `GET /v1/projects/:projectId/knowledge` lists them.
-- **`404 knowledge_entry_not_found`**: no entry with this id or path in the base, or one the caller may not read. The outline lists the paths.
 - **`404 passage_not_found`**: the document or file has no passage with this key, usually because its text changed since the citation. Read its passages again without `key`.
-- **`404 knowledge_build_not_found`**: no build with this id in the base. `GET …/knowledge/:base/builds` lists them (MCP `get_knowledge_build` without `build`: the newest).
-- **`409 knowledge_build_running`**: a build of the base is running; `details.build` names it. Wait for it to end, or cancel it.
-- **`409 knowledge_build_finished`**: cancelling a build that has ended. Only a running build can be cancelled.
-- **`409 knowledge_base_invalid`**: the base's dataset is gone. Point the base at a dataset of the project (`PUT …/knowledge`).
-- **`knowledge_build_interrupted`**: not an answer but a build's `error`: the server stopped while the build ran. Start the build again; it continues with what changed.
-- **`400 knowledge_issue_value_required`**: approving a conflict (`kissue:<id>`) without the value to keep. `details.values` lists them; send `input: { "keep": <index> }` or `input: { "value": "…" }`, or reject the task to dismiss it.

@@ -149,12 +149,6 @@ export const PROJECT_DIGESTS: Record<string, ProjectDigest> = {
         url: n.document?.type && n.document?.id ? studioLink(ctx, docPath(n.document.type, n.document.id)) : null })), more: Math.max(0, (d.unread ?? 0) - list.length) }],
     }
   },
-  knowledge: async (ctx, s, _p, data) => {
-    const d = await data(s)
-    const stale = (d.bases as Record<string, any>[]).filter((b) => b.stale > 0)
-    if (!stale.length) return nothing()
-    return { empty: false, blocks: [{ kind: 'rows', rows: stale.map((b) => ({ label: String(b.name), value: `${plural(b.stale, 'entry', 'entries')} whose sources changed` })) }], link: { label: 'Open Knowledge', url: studioLink(ctx, 'knowledge') } }
-  },
   'agent-activity': async (ctx, s, p, data) => {
     const d = await data({ ...s, period: nearestPeriod(p.ms) })
     if (!d.total) return nothing()

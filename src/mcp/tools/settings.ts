@@ -122,7 +122,7 @@ const PROJECT: Record<string, Section> = {
       '422 invalid_retention names the allowed range; 409 retention_unavailable for a log whose module is off. Fixed and per-item values (webhook deliveries, automation runs, forms) are listed with where they are set' },
   // TES-771: approval rules (who must approve what, how many people) and the Needs you reminders.
   approvals: { read: '/approval-rules', replace: '/approval-rules', dryRun: true, group: 'settings', out: (r) => ({ ...(r.approvals as Obj), ...(r.affected ? { affected: r.affected } : {}) }),
-    about: 'approval rules of the project\'s tasks (enforced on every approval: the Studio, HTTP and decide_task): { rules: [{ id (lower case, dashes), title?, kinds? (draft_review, tool_call, automation_step, ai_call, ai_proposal, ai_instruction, knowledge_issue), actions? (publish, schema, content, call, instruction, automation, knowledge), ' +
+    about: 'approval rules of the project\'s tasks (enforced on every approval: the Studio, HTTP and decide_task): { rules: [{ id (lower case, dashes), title?, kinds? (draft_review, tool_call, automation_step, ai_call, ai_proposal, ai_instruction), actions? (publish, schema, content, call, instruction, automation), ' +
       'types? (document types), datasets?, risk? (low, medium, high), approvers? { roles?: [role names or custom role names/ids], users?: [user ids or emails] }, count? (1–5 different people, default 1) }], remindAfterHours? (0 = no reminders, default 24) }. ' +
       'A rule covers a task when every list it sets matches; covered tasks need count approvals (the highest count of the rules that cover it) from people every rule with approvers names. Agents and tokens never count as approvers. ' +
       'Example: two approvers for schema changes and publishing: { rules: [{ id: "two-for-publish", actions: ["publish", "schema"], count: 2 }] }. Whether an agent\'s call is held at all is the agent\'s autonomy (not a rule here). ' +
@@ -200,14 +200,6 @@ const PROJECT: Record<string, Section> = {
       'releases: true | false (default true; false: only single documents are shared, and links of releases stop opening), retentionDays (default 30; days an expired or revoked link stays in the lists before it is deleted; read only here: set it in section retention, key previewLinks) }; ' +
       'keys left out keep their value, null takes the default again; defaultExpiryDays cannot exceed maxExpiryDays (400 invalid_preview_link_settings). dryRun: true returns the settings after the change without saving. ' +
       'Reading returns settings (stored), effective, defaults, ranges, limits and canCopy (whether this server can show a link again). The links themselves: create_preview_link, list_preview_links, update_preview_link, revoke_preview_links' },
-  // TES-763 (M2): the knowledge bases (the knowledge module).
-  knowledge: { read: '/knowledge', module: 'knowledge', dryRun: true, group: 'settings',
-    // The one key is the list of bases, so merging and replacing are the same PUT.
-    set: (c, value, _mode, extra) => callApi(c.env.app, c.as(), { method: 'PUT', path: `${c.base}/knowledge`, body: { ...value, ...extra } }),
-    about: 'the knowledge bases of the knowledge module (TES-763): compiled knowledge agents read through an outline first. Value: { bases: [{ id? (lower case, dashes; from the name when left out), name, purpose (what the entries are for and who reads them), ' +
-      'dataset (the target dataset where its entries, documents of type knowledgeEntry, live; one base per dataset), sources: [{ dataset, filter? (a GROQ filter, e.g. _type == "handbook") }] (what the entries are built from; empty: the target dataset) }] }; ' +
-      'the list replaces the stored one (400 invalid_knowledge_settings names the field). dryRun: true returns the bases after the change without saving. Reading returns bases (each with entries: how many you may read), entryType, limits and datasets. ' +
-      'The entries themselves are documents (create_document { type: "knowledgeEntry" } with parent for the tree); read them with get_knowledge_outline, get_knowledge_entry and search_knowledge' },
   // 0.99 (TES-557): Settings › Feeds (the feeds module).
   feeds: { read: '/feeds', merge: '/feeds', module: 'feeds', dryRun: true, group: 'settings',
     about: 'RSS, Atom and JSON feeds of the website: { types: { <type>: { enabled, limit (1–100, default 20), fullContent (the full text as HTML), title, description } }, formats: [rss, atom, json], limit, fullContent, title, description (the site-wide feed), siteFeed (default true), terms (a feed per taxonomy term), authors (a feed per author), ' +

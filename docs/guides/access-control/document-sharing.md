@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 ---
 
 # Access control: sharing and locking a document
@@ -96,7 +96,6 @@ In a page tree, the pages below a restricted page are restricted to the same peo
 - **Every version:** the list belongs to the document, not to a version. Drafts, published versions, versions in releases, revisions and Trash items all follow it, and restoring an old revision does not change it.
 - **Copies:** a duplicate, a translation or a page made from it is restricted to the same people. When a page tree is copied as a whole (pages made from a template), the pages below the copied root follow it, as the pages below the source followed theirs; a page with a stricter list of its own keeps it.
 - **Templates:** a restricted page, or a page with restricted pages below it, is never saved as a template, because a template is for everyone who creates documents of the type. Saving one answers `409 restricted_document_template`. Open the page first, or save the template without its pages (`children: false`). A locked page can be saved as a template; the template is not locked.
-- **Knowledge entries** written from restricted documents are read only by the people who may open every restricted document they cite (`citations` and `builtFrom`, in any dataset of the project). Everyone else gets nothing, as for the documents themselves. The people on those lists may also edit the entry. Opening the cited document opens its entries. Citing a restricted document you may not open answers `404 not_found`. Locked documents change nothing for their entries.
 - **Comments:** people on the list with **Can view** read the discussion. Commenting, replying, reacting and resolving a thread need **Can comment**.
 - **Releases:** a release counts only the documents you may open. Publishing, scheduling, archiving or reverting a release that holds documents you may not open is refused with `403 release_hidden_documents`. The error gives how many documents, never which. Its validation report says the same. Someone who may open every document of the release, or a project admin, publishes it.
 - **Agents:** an agent's run never reads or changes more restricted or locked documents than the person who started it, whatever the agent's role. Run logs of automations show a restricted document's title as `[restricted document]` to people who may not open it, and the runs it started without its id.

@@ -14,7 +14,7 @@ The project dashboard, each organization dashboard and the instance dashboard (S
 Pick by the question:
 
 - **Project, editorial:** `tasks` (tasks the person may decide), `recently-edited` (newest edits; `types`, `limit`, `by: "me"` for the documents the person edited last), `getting-started`, `publish-blockers`, `submissions` (new form submissions): the built-in dashboard in this order. `quick-links` (returns its links) is placed by a project admin; it is not on the built-in dashboard.
-- **Project, purpose widgets** (the templates place them; not on the built-in dashboard): `content-stats` (per type: documents, published, drafts, created in `period` with the change and 12 points), `upcoming` (scheduled publishes, releases and planned dates of the next 7 days; calendar module), `comments-for-you` (the person's unread mentions and replies; comments module), `site-status` (the websites, the last publish, the last deploy hook delivery for admins), `knowledge` (each knowledge base with entries and stale ones), `agent-activity` (background runs of `period`: done, failed, waiting, the last 3; the AI spend for admins).
+- **Project, purpose widgets** (the templates place them; not on the built-in dashboard): `content-stats` (per type: documents, published, drafts, created in `period` with the change and 12 points), `upcoming` (scheduled publishes, releases and planned dates of the next 7 days; calendar module), `comments-for-you` (the person's unread mentions and replies; comments module), `site-status` (the websites, the last publish, the last deploy hook delivery for admins), `agent-activity` (background runs of `period`: done, failed, waiting, the last 3; the AI spend for admins).
 - **Project, generic** (placed by a project admin, any number of times):
   - `view { view }`: a shared saved view's rows in its layout.
   - `query { view, display, limit, by }`: a saved view as a number (`total`), a list, a table, or a chart counted per value of a field.
@@ -37,7 +37,7 @@ First check `dashboard.owner` in `get_dashboard`. While it is `code`, the site's
 - Prefer changing the code: `call_api GET /v1/dashboards/project/<id>/definition/code` (needs `schema:write`) returns the definition as a `separe.dashboard.ts` module for the developer or their coding agent.
 - Hand it to live editing only when the user asks: `update_settings { section: "dashboard", value: { owner: "live" }, dryRun: true }`, then without `dryRun` (project admins; `PUT …/owner`). The definition stays. Tell the user that the next deploy from code stops with `dashboard_managed_live` until it runs with `--takeover`.
 
-Start from a template when the user wants a dashboard "for" something (a website, a workspace, a knowledge base, leads) or asks for a better one:
+Start from a template when the user wants a dashboard "for" something (a website, a workspace, leads) or asks for a better one:
 
 1. `list_dashboard_templates`: the project's `purposes` (computed from its facts, never stored) and each template built for it, with `recommended`, its sections and what it `skipped` and why. Tell the user which one is suggested and what it leaves out.
 2. `apply_dashboard_template { template, mode: "replace" | "append", tab?, dryRun: true }` (`tab`: the tab it changes on a dashboard with tabs, the first by default; a new key adds a tab): show the user the `changes` ("adds 6 widgets, removes 3"), then run it without `dryRun` once they agree. `append` adds the template's sections below, without widgets already placed.

@@ -3,15 +3,14 @@
 // "project type" and no picker: the schema, the modules, the plugins and the settings are the facts, and the purpose
 // follows them as the project grows (TES-591's use cases add types, views and modules, so they move it by themselves).
 //
-// Each purpose is scored from signals that cost nothing to read; every signal adds 1 point (knowledge and leads have
-// one signal worth 2). A purpose applies at 2 points or more; the primary one has the highest score (ties: knowledge,
-// workspace, website, leads). None reaching 2 (an empty new project): `general`, today's default dashboard.
+// Each purpose is scored from signals that cost nothing to read; every signal adds 1 point (leads has one signal worth
+// 2). A purpose applies at 2 points or more; the primary one has the highest score (ties: workspace, website, leads).
+// None reaching 2 (an empty new project): `general`, today's default dashboard.
 //
 //   website    sites or a preview URL · a public type with a slug · the seo or geo plugin · the feeds or analytics
 //              module · webhooks (deploy hooks are webhooks)
 //   workspace  pages (a type in document mode) · a private default dataset · the notes or calendar module, or a shared
 //              board or timeline view · page or database templates (TES-849: template documents of the default dataset)
-//   knowledge  the knowledge module with at least one knowledge base (2)
 //   leads      the forms module with a form type (2)
 //
 // The facts are the project's, not the viewer's: two people of one project see the same purpose.
@@ -19,11 +18,10 @@ import type { App } from '../server/context.ts'
 import type { Dataset, Project } from '../store/types.ts'
 import { editorOptions } from '../editor/expand.ts'
 import { moduleEnabled } from '../modules.ts'
-import { readKnowledgeSettings } from '../knowledge/bases.ts'
 import { SavedViewStore, datasetScope } from '../views/store.ts'
 import { isTemplate } from '../content/templates.ts'
 
-export const PURPOSES = ['knowledge', 'workspace', 'website', 'leads'] as const
+export const PURPOSES = ['workspace', 'website', 'leads'] as const
 export type Purpose = (typeof PURPOSES)[number]
 export type PrimaryPurpose = Purpose | 'general'
 /** A purpose applies from this many points. */
@@ -50,7 +48,6 @@ export interface PurposeFacts {
   viewLayouts: string[]
   /** TES-849: the default dataset holds a page or database template (a `_template` document). */
   templates: boolean
-  knowledgeBases: number
   formTypes: number
 }
 
@@ -66,13 +63,12 @@ export function purposeFacts(app: App, project: Project, dataset?: Dataset): Pur
     sites: (s.sites ?? []).length > 0 || !!s.preview?.url,
     publicSlugType: ds.visibility === 'public' && types.some((t) => t.visibility !== 'private' && (t.fields ?? []).some((f) => f.type === 'slug')),
     plugins: ['seo', 'geo', 'seo-insights'].filter((n) => { try { return app.plugins.isEnabled(project, n) } catch { return false } }),
-    modules: ['feeds', 'analytics', 'notes', 'calendar', 'knowledge', 'forms', 'agents', 'comments'].filter(on),
+    modules: ['feeds', 'analytics', 'notes', 'calendar', 'forms', 'agents', 'comments'].filter(on),
     webhooks: app.admin.hooks(project.id).length,
     pages: types.some((t) => editorOptions(t)?.mode === 'document'),
     privateDataset: ds.visibility === 'private',
     viewLayouts: layouts,
     templates: hasTemplate(app, ds),
-    knowledgeBases: on('knowledge') ? readKnowledgeSettings((s as { knowledge?: unknown }).knowledge).bases.length : 0,
     formTypes: types.filter((t) => t.visibility === 'private' && (t as { form?: { enabled?: boolean } }).form?.enabled).length,
   }
 }
@@ -89,8 +85,8 @@ const PLUGIN_NAMES: Record<string, string> = { seo: 'SEO', geo: 'AI visibility' 
 
 export function scorePurposes(f: PurposeFacts): ProjectPurposes {
   const has = (m: string) => f.modules.includes(m)
-  const signals: Record<Purpose, string[]> = { knowledge: [], workspace: [], website: [], leads: [] }
-  const points: Record<Purpose, number> = { knowledge: 0, workspace: 0, website: 0, leads: 0 }
+  const signals: Record<Purpose, string[]> = { workspace: [], website: [], leads: [] }
+  const points: Record<Purpose, number> = { workspace: 0, website: 0, leads: 0 }
   const add = (p: Purpose, signal: string, n = 1) => { signals[p].push(signal); points[p] += n }
   if (f.sites) add('website', 'sites')
   if (f.publicSlugType) add('website', 'public pages with a slug')
@@ -105,7 +101,6 @@ export function scorePurposes(f: PurposeFacts): ProjectPurposes {
   const boards = f.viewLayouts.filter((l) => l === 'board' || l === 'timeline')
   if (work.length || boards.length) add('workspace', work.length ? work.join(' and ') : `${boards[0]} views`)
   if (f.templates) add('workspace', 'templates')
-  if (has('knowledge') && f.knowledgeBases > 0) add('knowledge', 'knowledge bases', 2)
   if (has('forms') && f.formTypes > 0) add('leads', 'forms', 2)
   const applied = PURPOSES.filter((p) => points[p] >= PURPOSE_THRESHOLD)
     .map((id) => ({ id, score: points[id], signals: signals[id] }))

@@ -21,7 +21,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { ErrorState } from '@/components/app/common'
 import { copy } from '@/components/app/StateScreen'
 
-const PURPOSE: Record<string, string> = { website: 'a website', workspace: 'a workspace', knowledge: 'a knowledge base', leads: 'forms and leads', general: 'nothing in particular yet' }
+const PURPOSE: Record<string, string> = { website: 'a website', workspace: 'a workspace', leads: 'forms and leads', general: 'nothing in particular yet' }
 /** Tile widths of the miniature (Tailwind needs the class names written out). */
 const SPAN: Record<number, string> = { 3: 'col-span-3', 4: 'col-span-4', 5: 'col-span-5', 6: 'col-span-6', 7: 'col-span-7', 8: 'col-span-8', 9: 'col-span-9', 10: 'col-span-10', 11: 'col-span-11', 12: 'col-span-12' }
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`

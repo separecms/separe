@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Digests
@@ -62,7 +62,7 @@ Project sections:
 - **Submissions**: new form submissions per form (counts only, never what people typed).
 - **Recent activity**: activity log entries in the period, optionally only some actions (`document.*`, `ai.*`). A recipient who may not read the activity log (no `activity:read`, such as an editor) gets the content changes they may read instead: only their datasets, types and documents, with names but no email or IP addresses, each linked to its document.
 - **Project health**, **Backups**, **Webhook deliveries**: problems only (a failing backup, failed deliveries).
-- **API traffic**, **Content at a glance**, **Coming up**, **Comments for you**, **Knowledge bases**, **AI agents**, **View**, **Query**: what the widget shows, for the period.
+- **API traffic**, **Content at a glance**, **Coming up**, **Comments for you**, **AI agents**, **View**, **Query**: what the widget shows, for the period.
 - **AI runs**: runs started in the period (the assistant's and the agents'): done, failed and waiting for a person, the failed and waiting ones with their report line. A project admin gets every run, anyone else their own.
 - **Agent goals**: standing goals of the custom agents whose check in the period found documents to fix, or whose check failed (project admins, the agents module on).
 - **Automation runs**: runs that failed or timed out in the period, and automations paused because their owner lost a permission (`automations:read`).

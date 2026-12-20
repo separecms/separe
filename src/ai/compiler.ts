@@ -9,7 +9,6 @@
 //     inherited  always-on instructions: instance → organization → project → dataset                     stable
 //     catalog    on-request instructions: slug, title and description (bodies via read_instruction)      stable
 //     model      the content model summary (the assistant)                                               stable
-//     knowledge  the outline of the dataset's knowledge base (TES-763; the knowledge module), capped      stable
 //     persona    how the assistant answers: the picked persona's guidance (TES-777; none for Separe)     stable
 //     user       the person's own preferences (M4; only on the surfaces a person drives)                  session
 //   context (the newest user message, not the system prompt, so a new document does not break the cache)
@@ -36,10 +35,10 @@ import { runContextText, type RunContext } from './assistant/run-text.ts' // TES
 import { personaText, type Persona } from './personas.ts'
 import { noteUse, userPreferences } from './memory.ts' // TES-551 (M4): the user segment, lastUsedAt
 
-export type SegmentId = 'platform' | 'locked' | 'agent' | 'inherited' | 'catalog' | 'model' | 'knowledge' | 'persona' | 'user'
+export type SegmentId = 'platform' | 'locked' | 'agent' | 'inherited' | 'catalog' | 'model' | 'persona' | 'user'
 export type ContextId = 'auto' | 'location' | 'document' | 'run' | 'now'
 export interface PromptSource {
-  level: 'platform' | 'plugin' | InstructionLevel | 'schema' | 'location' | 'document' | 'run' | 'clock' | 'persona' | 'knowledge'
+  level: 'platform' | 'plugin' | InstructionLevel | 'schema' | 'location' | 'document' | 'run' | 'clock' | 'persona'
   id?: string | null; slug?: string; title?: string; version?: number | string | null; locked?: boolean
 }
 export interface PromptSegment { id: SegmentId; title: string; text: string; cache: 'stable' | 'session'; chars: number; tokensEst: number; sources: PromptSource[] }
@@ -79,8 +78,6 @@ export interface CompileInput {
   platform: { text: string; source?: PromptSource }
   /** The content model summary and its version (the assistant). */
   model?: { text: string; version: string } | null
-  /** TES-763: the outline of the knowledge base of the dataset (src/knowledge/service.ts promptOutline), already capped. */
-  knowledge?: { text: string; base: string } | null
   /** The task: the open document's type, the field an action writes, the locale. */
   task?: ResolveTask
   /** Instruction slugs the task names ({{instruction:<slug>}} in saved actions): part of the context. */
@@ -178,8 +175,6 @@ export function compile(i: CompileInput): CompiledPrompt {
     if (task.length) context.push(measure({ id: 'auto', title: 'For this task', text: block(TASK_HEADING, task), sources: task.map(sourceOf) }))
   }
   if (i.model) segments.push(measure({ id: 'model', title: 'Content model', text: i.model.text, cache: 'stable', sources: [{ level: 'schema', id: i.project?.id ?? null, version: i.model.version }] }))
-  if (i.knowledge?.text) segments.push(measure({ id: 'knowledge', title: 'Knowledge outline', cache: 'stable', sources: [{ level: 'knowledge', id: i.knowledge.base }],
-    text: `${i.knowledge.text}\nRead the outline first for questions it covers: open entries with get_knowledge_entry (by path), search them with search_knowledge_base, and answer from their critical facts with the entry cited. An entry marked [stale] cites a source that changed since: check the source before you rely on it.` }))
   const persona = i.persona ? personaText(i.persona) : ''
   if (persona) segments.push(measure({ id: 'persona', title: `Persona: ${i.persona!.name}`, text: persona, cache: 'stable', sources: [{ level: 'persona', id: i.persona!.id, title: i.persona!.name }] }))
   // TES-551 (M4): the person's preferences, last and session-cached (another person's prompt shares everything before it).

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # MCP: organizations and the instance
@@ -120,7 +120,7 @@ Starting dashboards, for project admins:
 
 | Tool | Annotations | Arguments | What |
 |---|---|---|---|
-| `list_dashboard_templates` | read-only | `scope?`, `dataset?` | The project's purposes (computed from its sites, types, modules, plugins, webhooks, views and knowledge bases; never stored) and each template built for it: its sections, the widgets it leaves out and why, and the suggested one (`GET …/templates`). The organization's saved templates follow with `saved: true`. `scope: "organization"` lists the organization dashboard's: `default` and its saved ones. |
+| `list_dashboard_templates` | read-only | `scope?`, `dataset?` | The project's purposes (computed from its sites, types, modules, plugins, webhooks and views; never stored) and each template built for it: its sections, the widgets it leaves out and why, and the suggested one (`GET …/templates`). The organization's saved templates follow with `saved: true`. `scope: "organization"` lists the organization dashboard's: `default` and its saved ones. |
 | `apply_dashboard_template` | destructive, idempotent | `template`, `scope?`, `mode?`, `tab?`, `dryRun?`, `dataset?` | Makes a template the dashboard (`mode: "replace"`, the default) or adds its sections below (`"append"`); on a dashboard with tabs, of the tab `tab` (the first by default; a new key adds a tab). Run it with `dryRun: true` first and show the user `changes` (`POST …/templates/<template>/apply`). Group `settings`, like `update_settings`. |
 
 On a dashboard managed in code, `apply_dashboard_template` answers `409 dashboard_managed_in_code`; `call_api GET /v1/dashboards/project/<project>/templates/<template>/code` returns the template as code instead. `get_project_context` names the project's `purposes` too. The routes and errors: [HTTP API › Templates](../http-api/organizations.md#templates). An administrator of the organization saves a dashboard as a template with `call_api POST /v1/dashboards/project/<project>/templates { title, description?, tab?, dryRun? }` and deletes one with `DELETE …/templates/<id>` ([Templates of the organization](../http-api/organizations.md#templates-of-the-organization)).
