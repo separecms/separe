@@ -17,7 +17,7 @@ registerToolProvider((tc): Tool[] => [
     description: `One action on up to ${MAX_BULK} documents, each written on its own (not all or nothing, unlike publish with several ids): publish, unpublish, trash (to the Trash; needs confirm: true), addToRelease, setField or runAction. ` +
       'Call it with dryRun: true first: { total, ok, skipped, reasons, results: [{ id, type, title, status: ok | skipped, code, message, hint }] } says per document what changes and what is skipped and why; then run it on the ids marked ok. ' +
       'params: publish { correction?: { kind, text } } (a note for readers on types with a corrections log); addToRelease { releaseId } or { release: { title } } (creates it); setField { field, value, locale? } (a top-level scalar or reference field; null clears it; a localized field in locale, default the project default); ' +
-      `runAction { actionId, input?, locale? } (a saved AI action, list_ai_actions; at most ${MAX_BULK_AI} documents a run, one model call each; the drafts wait in Tasks).`,
+      `runAction { actionId, input?, locale? } (a saved AI action, list_ai_actions; at most ${MAX_BULK_AI} documents a run, one model call each; the drafts wait in the Inbox).`,
     props: {
       dataset: str('Dataset name (default: the project default dataset)'),
       ids: strs(`Document ids (published ids; drafts. prefixes are accepted), 1 to ${MAX_BULK}`, {}),

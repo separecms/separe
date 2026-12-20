@@ -135,7 +135,7 @@ Every replace and image edit keeps the earlier file (unless `deleteOld` removed 
 
 ## Webhooks for media changes
 
-A project admin can subscribe a webhook to `asset.created`, `asset.updated`, `asset.replaced` and `asset.deleted` (`call_api` `POST /v1/projects/<project>/hooks` with `events`; webhooks always wait for a person's approval in Tasks), for example to purge a CDN when a file is replaced. One bulk call or replace is one delivery listing the files; the webhook's filter applies to each file ([Media events](../../docs/guides/webhooks.md#media-events)).
+A project admin can subscribe a webhook to `asset.created`, `asset.updated`, `asset.replaced` and `asset.deleted` (`call_api` `POST /v1/projects/<project>/hooks` with `events`; webhooks always wait for a person's approval in the Inbox), for example to purge a CDN when a file is replaced. One bulk call or replace is one delivery listing the files; the webhook's filter applies to each file ([Media events](../../docs/guides/webhooks.md#media-events)).
 
 ## Embeds and maps
 

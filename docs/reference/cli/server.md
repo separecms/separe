@@ -359,7 +359,7 @@ Use it on a server people can reach, to have the demo content for tests beside y
 - The Demo site and the use-case projects are created in a **new organization** with that name, owned by the instance's first admin. An organization with the same slug stops the command before anything is created (`409 conflict`). Its `Next:` line names `--refresh`.
 - **Nothing outside that organization changes.** The demo turns on no instance modules, writes no instance instruction, and creates no second organization (Acme Agency) and no connection of the admin's own.
 - **Accounts that exist are never changed.** The demo people (`mira@example.com` and the others) are created only when no account has their email, with a random password: they cannot sign in. People you add to the organization or the project later stay as they are.
-- **The demo is quiet.** It writes content the way people do, which would notify them. While it runs, no email is handed to a real provider (the email log shows each one as `suppressed`), and the accounts that existed before get no notifications of the demo project, under the bell or in a digest. Later emails to the demo people are never sent either: their addresses are in `example.com` ([Suppressions](../../self-hosting/email.md#suppressions)).
+- **The demo is quiet.** It writes content the way people do, which would notify them. While it runs, no email is handed to a real provider (the email log shows each one as `suppressed`), and the accounts that existed before get no notifications of the demo project, in the Inbox or in a digest. Later emails to the demo people are never sent either: their addresses are in `example.com` ([Suppressions](../../self-hosting/email.md#suppressions)).
 - **No token is printed.** Create the tokens you need in **Settings › API › Tokens**.
 - **Modules:** the demo fills only the areas whose module is on. Turn on the modules you want to see (**Server admin › Modules**, or [`separe instance on`](#instance)) first; an area whose module is off (notes, comments, discussions, automations) is left out.
 
@@ -557,7 +557,7 @@ npx separe-server instance on magic_link
 npx separe-server instance off magic_link
 ```
 
-- **`on <name> [<name> …]`**: turns modules or sign-in methods on for the whole server. A name that is neither (`calendar`, `type_locks`, `preview_links`, `reach_probe`, `client_details`) answers `not_a_module` with where it is set ([Not modules](../../self-hosting/modules.md#not-modules)). An organization or a project can still turn a module off for itself.
+- **`on <name> [<name> …]`**: turns modules or sign-in methods on for the whole server. A name that is neither (`calendar`, `type_locks`, `preview_links`, `reach_probe`, `client_details`, `knowledge`) answers `not_a_module` with where it is set ([Not modules](../../self-hosting/modules.md#not-modules)). An organization or a project can still turn a module off for itself.
 - **`off <name> [<name> …]`**: turns them off for the whole server.
 - **`--json`**: the resulting state, as `instance --json` prints it without the address.
 
@@ -806,7 +806,7 @@ npx separe cors remove https://www.example.com          # or the id that list pr
 
 The target follows the [target order](../cli.md#target-order). Where the server is installed and no server is named, it works on this machine's data as the instance admin. Over HTTP the same is `GET`, `POST` and `DELETE /v1/projects/:projectId/cors` ([HTTP API](../http-api.md)).
 
-Over HTTP with a token, `add` and `remove` always wait for a person: the server answers `202` with `{ status: "approval_required", approval: { id, … } }`, and the change waits in the project's Tasks ([Agent boundaries](../permissions.md#agent-boundaries)).
+Over HTTP with a token, `add` and `remove` always wait for a person: the server answers `202` with `{ status: "approval_required", approval: { id, … } }`, and the change waits in the project's Inbox ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 ## firewall
 

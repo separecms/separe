@@ -76,7 +76,7 @@ When nothing needs you and you have unread updates, the bell shows a dot instead
 - **Automations**: approval steps of automations (with the automations module on). **Show** picks **For me**, **All open** or **Closed**.
 - **Failed schedules**: scheduled publishes that failed.
 
-`G` `T` opens All tasks. An automation task has its own address, `inbox/tasks/<task id>`, which opens it highlighted in **Automations**. Addresses of the former Tasks screen, `/tasks?tab=<view>` and `/tasks/<task id>`, open the matching view.
+`G` `T` opens All tasks. An automation task has its own address, `inbox/tasks/<task id>`, which opens it highlighted in **Automations**. The addresses `/tasks?tab=<view>` and `/tasks/<task id>` open the matching view too.
 
 ## Snooze, done and read
 

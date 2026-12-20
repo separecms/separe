@@ -43,7 +43,7 @@ const TERMINAL = new Set<TaskStatus>(['completed', 'failed', 'cancelled'])
 /** A run as an MCP task. */
 export function taskOf(r: Run): McpTask {
   const status = STATUS[r.status]
-  const message = r.status === 'waiting' && r.waiting ? `Waits for a person: the call is in Tasks (aicall:${r.waiting.id})`
+  const message = r.status === 'waiting' && r.waiting ? `Waits for a person: the call is in the Inbox (aicall:${r.waiting.id})`
     : r.status === 'queued' ? 'Queued' : r.status === 'running' ? `Working (${r.steps} steps so far)` : r.error ? `${r.error.code}: ${r.error.message}` : undefined
   return { taskId: r.id, status, ...(message ? { statusMessage: message } : {}), createdAt: r.createdAt, lastUpdatedAt: r.updatedAt, ttl: null, pollInterval: TASKS.pollIntervalMs }
 }

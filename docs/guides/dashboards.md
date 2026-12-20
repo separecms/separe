@@ -37,7 +37,7 @@ What decides whether a widget shows:
 - **Permissions**: Recent activity needs `activity:read`. API traffic needs `analytics:read`. Project health, Backups and Webhook deliveries need a project admin. Every widget of the instance dashboard, and the server's Getting started, is the superadmin's.
 - **Modules**: Submissions needs the forms module, API traffic the analytics module.
 - **Plugins**: a plugin's widget shows only where the plugin is on.
-- **What there is to say**: Getting started shows until the setup is done. The publish blockers show while some documents cannot be published. Tasks for you shows while something waits for you. Webhook deliveries shows when the project has webhooks. On an arranged dashboard these widgets keep their place and say that all is clear, so the layout does not jump.
+- **What there is to say**: Getting started shows until the setup is done. The publish blockers show while some documents cannot be published. Needs you shows while something waits for you. Webhook deliveries shows when the project has webhooks. On an arranged dashboard these widgets keep their place and say that all is clear, so the layout does not jump.
 
 So an editor sees the editorial widgets, and a project admin also sees the technical ones. On an arranged dashboard, an editor sees the same sections without the widgets their role does not allow. A widget never shows more than you could read yourself.
 
@@ -271,7 +271,7 @@ Each list is in the order the dashboard shows the widgets.
 
 The built-in project dashboard puts what an editor needs first. In its order:
 
-- **Tasks for you**: open tasks you may decide: agent drafts to review, approvals, failed schedules. One row per document, as on the organization's home: tasks about the same document share a row that says what each needs.
+- **Needs you**: what waits for you, as the Inbox's **Needs you** lists it, with the same count as the bell: tasks you may decide (agent drafts to review, approvals, failed schedules), comment threads waiting for your answer, and review requests, agents' questions and mentions until you open them ([The count](inbox.md#the-count)).
 - **Recently edited**: the newest edits, one row per document, with its status. Its setting **Edited by** set to *me* lists only the documents you edited last.
 - **Getting started**: the setup checklist and the next step. It hides itself when everything is done.
 - **Documents that cannot be published**: documents with a required field left empty or a value that no longer fits the schema.

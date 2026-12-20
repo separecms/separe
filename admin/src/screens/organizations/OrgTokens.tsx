@@ -121,7 +121,7 @@ function NewOrgTokenDialog({ open, onOpenChange, onCreated }: { open: boolean; o
             </fieldset>
             <RateLimitField state={rate} idPrefix="org-tok-rate" />
             <div className="space-y-3 border-t pt-5" data-testid="org-token-approval">
-              <div><div className="text-sm font-medium">Require approval</div><p className="text-sm text-muted-foreground">These MCP tool calls wait in the project's Tasks until a person approves them. You can change this later.</p></div>
+              <div><div className="text-sm font-medium">Require approval</div><p className="text-sm text-muted-foreground">These MCP tool calls wait in the project's Inbox (All tasks) until a person approves them. You can change this later.</p></div>
               <PolicyEditor value={policy} onChange={setPolicy} idPrefix="org-tok-pol" />
             </div>
             <DialogFooter><Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button><Button disabled={busy || !rate.valid} data-testid="org-create-token">{busy && <Loader2 className="animate-spin" />}Create token</Button></DialogFooter>
@@ -185,7 +185,7 @@ function OrgTokenPolicyDialog({ token, onClose, onSaved }: { token: OrgToken; on
     <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
         <form className="space-y-6" onSubmit={save}>
-          <DialogHeader><DialogTitle>Limits and approval for “{token.label}”</DialogTitle><DialogDescription>The rate limit applies to REST and MCP requests. The approval list says which MCP tool calls wait in the Tasks of the project they act in until a person approves them. What the token may do at all is its role.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>Limits and approval for “{token.label}”</DialogTitle><DialogDescription>The rate limit applies to REST and MCP requests. The approval list says which MCP tool calls wait in the Inbox (All tasks) of the project they act in until a person approves them. What the token may do at all is its role.</DialogDescription></DialogHeader>
           <RateLimitField state={rate} idPrefix={`org-rate-${token.id}`} />
           <div className="space-y-3 border-t pt-5">
             <div className="text-sm font-medium">Require approval</div>

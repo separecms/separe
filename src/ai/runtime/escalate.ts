@@ -61,7 +61,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
     name: ESCALATE_TOOL, toolset: 'ai', title: 'Ask a person', group: 'escalation', module: 'agents', perm: 'content:read', surfaces: ['agent_run'],
     annotations: { title: 'Ask a person', ...ANN.read },
     description: 'Ask a person a question and wait for the answer, when you cannot decide safely on your own (the task is unclear, two sources disagree, a change could hurt). ' +
-      `The run waits until someone answers in Tasks (their answer comes back as this tool's result) or declines. At most ${ESCALATIONS_PER_RUN} questions per run; ask one clear question with what you found. ` +
+      `The run waits until someone answers in the Inbox (their answer comes back as this tool's result) or declines. At most ${ESCALATIONS_PER_RUN} questions per run; ask one clear question with what you found. ` +
       'to: starter (the person who started the run; default), admins or editors.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['question'], properties: {
       question: { type: 'string', maxLength: 2000, description: 'The question, with what the person needs to answer it' },

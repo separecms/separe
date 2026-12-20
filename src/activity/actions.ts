@@ -182,7 +182,7 @@ const SUMMARIES = {
   }, (_d, l) => the('AI instruction', l, 'an')),
   'ai.proposal_applied': (d, _l, t) => `Applied an AI schema proposal${t.id ? ` to ${t.id}` : ''}${fields(d.types)}`,
   'ai.proposal_discarded': () => 'Discarded an AI proposal',
-  'ai.proposal_sent_to_tasks': (_d, l) => `Sent an AI schema proposal to Tasks${l ? `: ${l}` : ''}`,
+  'ai.proposal_sent_to_tasks': (_d, l) => `Sent an AI schema proposal to the Inbox${l ? `: ${l}` : ''}`,
   'ai.run_started': (d, l) => `Started ${l && l !== 'AI run' ? `the AI agent ${quote(l)}` : 'an AI agent run'}${d.dryRun ? ' (dry run)' : ''}`,
   'ai.run_finished': (d) => `An AI agent run ended${str(d.status) ? ` (${String(d.status).replace(/_/g, ' ')})` : ''}`,
   'ai.run_cancelled': () => 'Cancelled an AI agent run',

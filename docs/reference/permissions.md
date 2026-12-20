@@ -155,7 +155,7 @@ The columns are the permissions `content:read`, `content:write`, `content:publis
 - **contributor** is the usual role for agent tokens: agents draft, people publish.
 - **`content:private-fields`** belongs to owner, admin, developer, editor and contributor. Viewers do not read private fields or form submissions. See [Private fields](#private-fields) and [Form submissions](#form-submissions).
 - **The discussion permissions** grant nothing while the [discussions](../guides/discussions.md) module is off.
-- **`preview:share`** belongs to owner, admin, developer and editor. Contributors and viewers do not share previews. It grants nothing while the [preview links](../guides/preview-links.md) module is off.
+- **`preview:share`** belongs to owner, admin, developer and editor. Contributors and viewers do not share previews. The project's **Who can share** decides whether it is enough to make links ([Preview links](#preview-links)).
 - **viewer**: like everyone who reads a type, it can keep [personal database views](../guides/notion-style-pages/database-views.md#database-views) and export them as CSV.
 
 ### Approval tasks
@@ -638,7 +638,7 @@ Changing release versions also needs the document type in the type scope.
 | Install a workflow recipe | `admin` (and `automations:write` for a recipe with an automation) |
 | Organization agent templates | write: organization administrators; read: members of the organization; copy into a project: `admin` |
 | Cancel or revert a run | its starter, or `admin` (revert also needs `content:write`) |
-| Decide a held call of a run (Tasks) | a person in the Studio who could make the call |
+| Decide a held call of a run (Inbox › All tasks) | a person in the Studio who could make the call |
 | Pause the agents of a project, an organization, the server | `admin`; organization administrators; instance admins |
 | Server and organization instructions | instance admins; organization administrators (members of the organization read them) |
 | Change roles, knowledge and private media of the project's AI, and the built-in agents | `admin` |
@@ -735,7 +735,7 @@ Other rules:
 
 ### Preview links
 
-[Preview links](../guides/preview-links.md) show a draft or a release to someone without an account. While the module is off, the management routes answer `404 module_disabled` and no link opens.
+[Preview links](../guides/preview-links.md) show a draft or a release to someone without an account. They are core; the project setting **Who can share** decides who makes them.
 
 - **Make a link:** `preview:share` in the dataset, and read access to the document or the release. A document of a private type cannot be shared.
 - **List, change and revoke links:** `preview:share` in the link's dataset, and read access to what it shows. A credential limited to some types manages only the links of documents of those types. Release links need read access to the release.

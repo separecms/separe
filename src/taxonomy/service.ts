@@ -300,7 +300,7 @@ class TaxonomyService {
     const tag = writeTag(ctx.access)
     const blocked = isAiTag(tag) && !approvalFor(tag) ? rewritten.filter((r) => !isDraftId(r.id) && requiresHumanReview(schema.get(raw.get(r.id)?._type ?? ''))).map((r) => r.id) : []
     const reviewHint = `The merge rewrites published ${[...new Set(blocked.map((id) => raw.get(id)!._type))].join(', ')} documents, which are published only after a person's review. ` +
-      'A person runs it in the Studio (the term\'s menu › Merge into…), or approves this call: with an agent policy that asks before publishing (requireApproval: ["content.publish"]) the call waits in Tasks and runs when a person approves it'
+      'A person runs it in the Studio (the term\'s menu › Merge into…), or approves this call: with an agent policy that asks before publishing (requireApproval: ["content.publish"]) the call waits in the Inbox and runs when a person approves it'
     if (blocked.length && !input.dryRun) throw new SepareError(409, 'human_review_required', `${blocked.length} published document(s) the merge rewrites are published only after a person's review`, { details: { rule: 'ai.requireHumanReview', documents: blocked }, hint: reviewHint })
     // A dry run the pipeline would refuse is the plan alone: the documents it changes, not their validation.
     const result: WriteResult = blocked.length

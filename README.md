@@ -180,7 +180,7 @@ Building a website: client skills. Editing content or administering: connect ove
 - A **Schema** screen that shows every type in words, and **Add document type**, a step-by-step builder that writes the same `defineType` code ([Schema](docs/guides/studio.md#schema))
 - **Writing mode** for long articles: Portable Text full screen (`⌘↵`) with article typography, a `/` menu, Markdown shortcuts, an outline, word count and a preview; blocks look like what they are while you edit, and plugins can preview their own blocks ([writing mode](docs/guides/studio/editor.md#writing-mode), [custom blocks](docs/guides/content-modeling/rich-text.md#custom-blocks))
 - **Visual editing**: the live site beside the editor, with click-to-edit ([visual editing](docs/guides/visual-editing.md))
-- Query playground with a visual query builder, Tasks, Submissions for form submissions, a Trash, and the full documentation under **Help**
+- Query playground with a visual query builder, an Inbox with every task, Submissions for form submissions, a Trash, and the full documentation under **Help**
 
 **Delivery**
 - GROQ-lite with projections, `->` dereferences, ordering, slicing, `match`, `references()` and helper functions ([GROQ-lite](docs/reference/groq-lite.md))

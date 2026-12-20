@@ -127,7 +127,7 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
 
 - **The Structure:** the Content navigation of the demo is code too: the Next.js example's `separe.structure.ts` deploys it with the schema.
 - **The dashboard:** the project dashboard is defined in code, like the schema: the Next.js example's `separe.dashboard.ts` deploys it with `separe schema deploy` ([Define the dashboard in code](../../guides/dashboards.md#define-the-dashboard-in-code)). It has two tabs ([Tabs for roles](../../guides/dashboards.md#tabs-for-roles)): **Overview** for everyone, with two sections, and **Site health** for developers (owners and admins see both):
-  - **Today**, editor first: **Tasks for you**, **Recently edited**, a team note (a **Text** widget), **Submissions**, **Coming up** from the calendar and **Comments for you**.
+  - **Today**, editor first: **Needs you**, **Recently edited**, a team note (a **Text** widget), **Submissions**, **Coming up** from the calendar and **Comments for you**.
   - **Blog**: **Content at a glance** for posts, authors and categories (a tile each, with the change and a curve: the seed spreads the blog over the last weeks), then **Query** widgets on the posts' saved views: how many posts and how many have a cover, posts per category as a chart, the reading list and the latest posts as a table. The publishing calendar is a **View** widget.
   - **Site health** (the tab): the API card, **Recent activity**, **Project health**, **Backups**, the deploy hook's **Webhook deliveries**, **Website** (the demo's sites and the last publish), **AI agents** (the background runs), then **SEO score**, **Search insights** and **AI visibility** from the plugins.
 
@@ -222,7 +222,7 @@ Both websites have German under `/de`. What is not translated yet shows in Engli
   - Both author pages and both per-author feeds (`/authors/mira-novak/feed.xml`, `/authors/lena-brandt/feed.xml`) list it; Sam's does not, and his profile archive labels the post `photos`.
   - Its Article JSON-LD names both authors and Sam as a contributor, and its Markdown page (`/blog/scouting-the-summit-venue.md`) has the byline under the summary.
 - **Activity:** a demo history of editors, an agent, an automation, a plugin and denied attempts ([Activity](../../guides/activity.md)). The owner's own agent connection, *Claude Code* (a personal access token), worked this morning: its rows read "for Demo Admin · MCP". A publish folds its tool call under it ("1 more from this request"); a `call_api` failed with the message and **What to do**; a token it was not allowed to create shows the password argument as *redacted*; a dry run changed nothing. The server's own archive job is there too. **Filter + › Who** lists the people first: Demo Admin with "… by agents for them", then the agents and tokens.
-- **Client details:** the module is on in the demo ([Client details](../../guides/client-details.md)). Open an event of an editor or the agent in **Activity**: it shows the **Device** and **Country** (the owner on Chrome on macOS in Slovakia, the agent as a script in Germany). **Settings › API › Tokens** shows the client of the last use of *Website forms (write-only)* under **Last used**. **Settings › Client details** and **Server admin › Client details** hold the settings (truncated IP addresses, 90 days).
+- **Client details:** both areas (forms and security) are on in the demo ([Client details](../../guides/client-details.md)). Open an event of an editor or the agent in **Activity**: it shows the **Device** and **Country** (the owner on Chrome on macOS in Slovakia, the agent as a script in Germany). **Settings › API › Tokens** shows the client of the last use of *Website forms (write-only)* under **Last used**. **Settings › Client details** and **Server admin › Client details** hold the settings (truncated IP addresses, 90 days).
 
 ## Agents and AI
 
@@ -231,7 +231,7 @@ Both websites have German under `/de`. What is not translated yet shows in Engli
   - the Demo agent's draft *An alt text checklist for editors*, waiting for review;
   - an editor's approval of the same draft, asked for by the automation *Ask an editor to review*.
 
-  Under **Automations › Closed**, Kenji's answer to Sofía's review request: rejected, with a comment.
+  In the **Automations** view, **Show › Closed** has Kenji's answer to Sofía's review request: rejected, with a comment.
 - **Inbox** ([Inbox](../../guides/inbox.md)): the bell in the top bar, or **Inbox** in the sidebar. The bell's number is **Needs you**, the same as the tab and the dashboard's **Needs you** widget ([The count](../../guides/inbox.md#the-count)). **Updates** has one notification of each kind for you: Mira asks you to review *Hello world*, the SEO reviewer asks which of two posts should change its meta title, its goal report (read) and a failed run of an automation. Mira's request and the reviewer's question also wait in **Needs you** until you open them. **Show › Snoozed** has a saved view match, back tomorrow morning: you follow the view *Reading list* (its menu in **Content › Post** says **Unfollow view**). **Needs you** lists the tasks you may decide, and **My work** your drafts, schedules and runs. The Inbox is live: open it in two tabs and mark an update read in one.
 - **Approval rules:** **Settings › Members › Approval rules** has *Two people approve publishing policies*: a policy published from **All tasks** needs two people. **Check which open tasks they cover** is the dry run ([Approval rules](../../guides/inbox.md#approval-rules)).
 - **Approvals outside projects:** **Organization settings › Approvals** of the Demo organization has one call waiting: the owner's connection *Ops assistant* (it asks before admin changes) wants to create the project *Spring campaign*. **Approve** creates it, **Reject** drops it. **Server admin › Approvals** starts empty ([Approvals outside projects](../../guides/approvals.md#approvals-outside-projects)).
@@ -366,7 +366,7 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
 - **Analytics:** synthetic traffic over six months, the last 31 days in detail ([Analytics](../../self-hosting/analytics.md)).
   - **Requests › Slow** lists real slow requests: image uploads and the export script's query.
   - Scanners probing for `.env`, `.git/config` and `*.php` are tagged as scanner traffic and hidden by default. **Studio and scanners hidden › Show scanners** brings them back.
-- **Sign-ins:** **Server admin › Security › Sign-ins** has a week of the security log ([Sign-ins and Live traffic](../../self-hosting/security.md#sign-ins-and-live-traffic)).
+- **Sign-ins:** **Server admin › Live traffic › Sign-ins** has a week of the security log ([Sign-ins and Live traffic](../../self-hosting/security.md#sign-ins-and-live-traffic)).
   - The owner signs in every morning from the office, and once from a new laptop in another country with Remember me (flagged *New device* and *New country*).
   - Mira signs in with an authenticator code, fails it once, and opens an expired sign-in link.
   - `203.0.113.66` sprays passwords: six addresses that have no account (`admin@example.com`, `root@example.com`, …), then Sam's account until it locks. It tops **Addresses**; click it to filter, or open its row and **Look up the client**.
@@ -377,7 +377,7 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - **Settings › Members** with **Two-factor: off** shows both with **2FA: … days left** in the **Status** column. The policy is the **Two-factor** tab next to **Roles**.
   - **Account › Connections** as one of them: **New agent token** waits for the setup, with **Set up now** in place.
   - **Activity** has the policy change. Everyone else, the owner included, signs in as always.
-- **Live traffic:** **Server admin › Security › Live traffic** (the firewall module) shows the same week with **Live** off ([Live traffic](../../self-hosting/firewall.md#live-traffic)).
+- **Live traffic:** **Server admin › Live traffic** (its **Traffic** tab is the firewall module) shows the same week with **Live** off ([Live traffic](../../self-hosting/firewall.md#live-traffic)).
   - A scanner probes `/.env`, `/.git/config` and other secret paths.
   - An AI training crawler is blocked, sign-in posts are rate limited, and a monitor rule records an HTTP tool on sign-in.
   - **Bans** lists `203.0.113.66`, banned on the whole server for a week.

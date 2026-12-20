@@ -68,7 +68,7 @@ Adapt:
 
 ## Approve before publishing
 
-A **Publish request** button on posts: an admin approves or rejects it in Tasks, and an approved post is published. Nobody deciding within three days counts as rejected.
+A **Publish request** button on posts: an admin approves or rejects it in the Inbox, and an approved post is published. Nobody deciding within three days counts as rejected.
 
 Adapt:
 

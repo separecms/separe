@@ -8,7 +8,7 @@ Claude Code · Laptop asked to run “Publish” in Demo site. Its connection as
 
 Decide by 2026-12-10 10:00 UTC. After that the request expires and the agent has to ask again.
 
-Open Tasks: https://cms.example.com/admin/p/p1/production/tasks?tab=requests
+Open the Inbox: https://cms.example.com/admin/p/p1/production/tasks?tab=requests
 
 --
 You receive this because you may decide this request in Demo site.

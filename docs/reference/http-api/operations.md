@@ -89,7 +89,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
   `source` is `default` or `instance`, and `stored` is the map the server saved. See [Modules](../../self-hosting/modules.md). MCP: `get_instance_status { part: "modules" }`.
 - **PATCH `/v1/instance/modules`**: modules left out keep their state. The defaults are `ai`, `forms` and `discussions` on, the others off.
   - `400 bad_request` for unknown names or a value other than `true`, `false` or `null`. Nothing is changed.
-  - `400 not_a_module` for `calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe` and `client_details`: `details.names`, and a `hint` to where each is set ([Not modules](../../self-hosting/modules.md#not-modules)). Nothing is changed.
+  - `400 not_a_module` for `calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe`, `client_details` and `knowledge`: `details.names`, and a `hint` to where each is set ([Not modules](../../self-hosting/modules.md#not-modules)). Nothing is changed.
   - On the host: `separe-server instance on|off` ([CLI](../cli/server.md#instance)). MCP: `update_settings { scope: "instance", section: "modules" }`, which waits for a person's approval.
 - **GET `/v1/instance/doctor`**: no secrets. MCP: `get_instance_status { part: "health" }` (with `offline=1`).
 
@@ -1018,7 +1018,7 @@ Blocked requests get `403 firewall_blocked` (`details.ruleId`), banned ones `403
 
 ## Security log
 
-The events behind **Server admin › Security › Sign-ins** and **Live traffic** ([Sign-ins and live traffic](../../self-hosting/security.md#sign-ins-and-live-traffic)). Every route needs an instance admin session; other callers get `401` or `403`. The traffic, block and ban routes belong to the firewall module (`404 module_disabled` while it is off).
+The events behind **Server admin › Live traffic** (its **Sign-ins** and **Traffic** tabs) ([Sign-ins and live traffic](../../self-hosting/security.md#sign-ins-and-live-traffic)). Every route needs an instance admin session; other callers get `401` or `403`. The traffic, block and ban routes belong to the firewall module (`404 module_disabled` while it is off).
 
 | Method | Path | Description |
 |---|---|---|

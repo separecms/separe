@@ -286,7 +286,7 @@ function validateSuggestions(app: App, projectId: string, v: unknown): Suggestio
     if (!isObj(r) || Object.keys(r).some((k) => !['type', 'field', 'mode', 'agent'].includes(k))) throw invalid(at, 'must be { type, field, mode, agent? }', `For example ${SUGGESTION_EXAMPLE}`)
     if (typeof r.type !== 'string' || (r.type !== '*' && !types.has(r.type))) throw invalid(`${at}.type`, `must be a document type or "*"`, `Types: ${[...types].join(', ')}`)
     if (typeof r.field !== 'string' || (r.field !== '*' && !/^[A-Za-z_][\w]*(\.[A-Za-z_][\w]*)*$/.test(r.field)) || r.field.length > 200) throw invalid(`${at}.field`, 'must be a field path such as seo.description, or "*"')
-    if (!(SUGGESTION_MODES as readonly unknown[]).includes(r.mode)) throw invalid(`${at}.mode`, `must be one of ${SUGGESTION_MODES.join(', ')}`, 'show: a proposal in Tasks; hide: dropped; apply: written into the draft at once (revertible from the run)')
+    if (!(SUGGESTION_MODES as readonly unknown[]).includes(r.mode)) throw invalid(`${at}.mode`, `must be one of ${SUGGESTION_MODES.join(', ')}`, 'show: a proposal in the Inbox; hide: dropped; apply: written into the draft at once (revertible from the run)')
     // TES-844: the rules cover custom agents only: "*" (every custom agent) or one custom agent's slug.
     const agent = r.agent === undefined || r.agent === null || r.agent === '' ? '*' : r.agent
     if (typeof agent !== 'string' || (agent !== '*' && !(agents ??= customAgentSlugs(app, projectId)).includes(agent))) {

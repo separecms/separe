@@ -160,7 +160,7 @@ Paths start with `/v1/projects/:projectId`. Agents use `get_settings` and `updat
 
 A project's setup as one file, for review and for another project ([Project settings as code](../../guides/settings-as-code.md)).
 
-An agent's or a token's `PUT` always waits for a person's approval in the project's Tasks (`202` with the held request; MCP `import_project_settings`). A dry run runs at once.
+An agent's or a token's `PUT` always waits for a person's approval in the project's Inbox (`202` with the held request; MCP `import_project_settings`). A dry run runs at once.
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
@@ -456,7 +456,7 @@ What each scope reaches:
 
 Browsers on other origins may call the project API only from listed origins. See [Security](../../guides/access-control/tokens.md#cors).
 
-An agent's or a token's change of the origins always waits for a person's approval: over HTTP it answers `202` with the held request, which waits in the project's Tasks.
+An agent's or a token's change of the origins always waits for a person's approval: over HTTP it answers `202` with the held request, which waits in the project's Inbox.
 
 | Method | Path | Permission | Description |
 |---|---|---|---|

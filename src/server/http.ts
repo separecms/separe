@@ -281,7 +281,7 @@ async function boundaryGuard(app: App, c: Context<Env>, p: Principal, internal: 
   const where = studioUrl(app, b.area!, routeIds(path, rule.params))
   const refuse = (why: string) => new SepareError(403, 'approval_required', `${areaOf(b.area!).label}: an agent's change waits for a person's approval, ${why}`, {
     details: { area: b.area, url: where },
-    hint: `Make the call over MCP (its tool, or call_api), where it waits for a person in Tasks or Approvals, or ask a person to make it in the Studio: ${where}`,
+    hint: `Make the call over MCP (its tool, or call_api), where it waits for a person in the project's Inbox or in Approvals, or ask a person to make it in the Studio: ${where}`,
   })
   // In-process: a tool's dry run reaches a route that declares one (promote_dataset, import_project_settings, …);
   // any other call that reached the route without being held is refused (its tool decides the tier first).

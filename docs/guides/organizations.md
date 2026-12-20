@@ -333,7 +333,7 @@ The home is a dashboard in one order of importance. Every number is shown once.
 - **Header**: the organization's name and your role (*Superadmin access* where the instance admin is not a member). Under the name: the number of members, and the pending invitations for administrators. The member count opens the Members page for people who manage the organization.
 - **Actions**: **New project** (developers and administrators) is the main one. **Invite people** (administrators) opens the invitation dialog on the Members page (`/admin/organizations/<id>/settings/members?invite=1`). **Organization settings** opens the settings. On a server with one organization, the instance admin also gets **Server needs attention (n)** while the server's quick checks warn or fail or its Getting started has open steps; it opens Server admin › Health, where the server's checklist, backups, disk and updates are.
 - **Projects**: the organization's projects, one per row, with each project's setup progress and health ([The project list](studio.md#the-project-list)). The heading shows how many there are, and how many need attention when some do. **Show archived** appears when some are archived.
-- **Needs your attention**: one list of what waits for you. New form submissions per project come first, then the tasks you can decide. A document with several open tasks (an agent's draft and an approval step, say) is one row that names what each needs. Each row opens the project's Submissions or Tasks.
+- **Needs your attention**: one list of what waits for you. New form submissions per project come first, then the tasks you can decide. A document with several open tasks (an agent's draft and an approval step, say) is one row that names what each needs. Each row opens the project's Submissions or the task in its Inbox.
 - **Usage** (administrators of the organization): projects, API requests this month and storage, against the quotas where they exist. **Usage details** opens the organization's **Usage**.
 - **Recent activity**: the newest events. Administrators see the whole organization; others see the projects whose Activity they may read. The card is hidden for people who may read no activity.
 
@@ -416,7 +416,7 @@ The sections:
   - An organization only turns things off. Items the server keeps off are greyed and stay off.
   - A project admin can still turn a module off for one project.
   - Who: administrators.
-- **Client details**: how every log of the organization keeps IP addresses, and, while the [client details](client-details.md) module is on for the organization, what its projects record about the client and how long client details are kept, within the server's limits. While the module is off, the page shows only **IP address**.
+- **Client details**: how every log of the organization keeps IP addresses, which of the [areas](client-details.md) the server records (forms, security) its projects record too, and how long client details are kept, within the server's limits.
   - Who: administrators.
 - **Notifications**: while the [notifications](notification-channels.md) module is on for the organization. Rules that send chosen activity of the organization and its projects to a team chat, email addresses or phones.
   - Who: administrators.

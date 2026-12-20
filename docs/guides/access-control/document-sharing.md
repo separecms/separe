@@ -158,7 +158,7 @@ Paths that read the database directly leave out the caller's hidden documents th
 - search, with its totals, facets, typo corrections and query cache;
 - the Trash;
 - the activity log, its live stream and the organization overview;
-- notification channels, email digests, Tasks and run logs;
+- notification channels, email digests, tasks and run logs;
 - file usage, preview links and knowledge base sources.
 
 The query cache keys each reader's view by the set of documents it may not read.

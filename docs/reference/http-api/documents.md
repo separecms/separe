@@ -1030,9 +1030,8 @@ Response:
 
 - A feed belongs to a person. A token, an OAuth grant or an agent gets `403 calendar_feed_people_only`.
 - `POST` takes `{ dataset?, name?, filter? }`. The answer's `url` holds the secret. It is shown once: Separe stores a hash.
-- A feed is `{ id, projectId, projectName, dataset, name, prefix, filter, createdAt, lastUsedAt, active }`. `prefix` is the start of the secret. `active` is `false` while the module is off for the project.
+- A feed is `{ id, projectId, projectName, dataset, name, prefix, filter, createdAt, lastUsedAt, active }`. `prefix` is the start of the secret. `active` is `false` when the feed's project no longer exists.
 - The Studio lists and revokes a person's feeds in the calendar's **Subscribe** dialog.
-- `GET /v1/calendar/feeds` and `DELETE /v1/calendar/feeds/:id` answer while the module is off too.
 - At most 10 feeds per person and project (`409 too_many_calendar_feeds`).
 
 **GET `/p/:projectId/v1/calendar-feed/:secret.ics`**

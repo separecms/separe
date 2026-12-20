@@ -158,7 +158,7 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
       description: 'Its address and framework: allow its origin (CORS), set the preview URL and give it a read token. An agent sets the preview URL (update_settings); a person creates the read token, and allowing the origin waits for a person\'s approval.',
       person: personPart(app, project, 'settings/websites', [
         { what: 'Create a read token for the website (Settings › API › Tokens)', method: 'POST', path: '/v1/projects/:pid/tokens' },
-        { what: 'Allow the website\'s origin (CORS): an agent\'s request waits for a person\'s approval in Tasks', method: 'POST', path: '/v1/projects/:pid/cors' },
+        { what: 'Allow the website\'s origin (CORS): an agent\'s request waits for a person\'s approval in the Inbox', method: 'POST', path: '/v1/projects/:pid/cors' },
       ]),
       done: cors.length > 0 || !!previewUrl || !!readTokenUsed,
       detail: [cors.length ? `${cors.length} CORS origin${cors.length === 1 ? '' : 's'}` : '', previewUrl ? 'preview URL set' : '', readTokenUsed ? `read token ${label(readTokenUsed)} in use` : ''].filter(Boolean).join(', ') || 'No CORS origin, preview URL or read token traffic yet',

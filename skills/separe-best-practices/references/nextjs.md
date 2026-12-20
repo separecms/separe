@@ -205,7 +205,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
 `<SepareLive />` (from `defineLive`) refreshes open pages on published changes, and on draft edits in draft mode: it waits 150 ms for a burst, calls the `revalidateSepareTags` server action with the event's tags, then `router.refresh()`.
 
-- The browser connects to Separe directly: the site's origin must be a CORS origin (`npx separe cors add https://www.example.com` with an admin token, which waits for a person's approval in the project's Tasks, or **Settings › API › CORS origins** in the Studio).
+- The browser connects to Separe directly: the site's origin must be a CORS origin (`npx separe cors add https://www.example.com` with an admin token, which waits for a person's approval in the project's Inbox, or **Settings › API › CORS origins** in the Studio).
 - `browserToken` is a second viewer token with `content:read` only; without it, draft mode refreshes on published changes only.
 - The server action is public. With `SEPARE_PREVIEW_SECRET` (or `SEPARE_LIVE_SECRET`) set on the site, it only expires tags of signed live events ([Verified revalidation](../../../docs/guides/live-content.md#verified-revalidation)).
 - Keep the webhook: it revalidates pages nobody has open.

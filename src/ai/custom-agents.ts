@@ -276,10 +276,10 @@ export function validate(app: App, access: Access, b: Record<string, unknown>, p
     models = b.models === null ? null : validateProjectModels(app, b.models, null)
   }
   const autonomy = (has('autonomy') ? b.autonomy : prev?.autonomy ?? 'approve') as Autonomy
-  if (!(AUTONOMY_LEVELS as readonly string[]).includes(autonomy)) throw bad('autonomy', `must be one of ${AUTONOMY_LEVELS.join(', ')}`, 'suggest: proposals only; approve: drafts, and its requireApproval list waits in Tasks; auto: acts within its limits (the fixed floor still waits)')
+  if (!(AUTONOMY_LEVELS as readonly string[]).includes(autonomy)) throw bad('autonomy', `must be one of ${AUTONOMY_LEVELS.join(', ')}`, 'suggest: proposals only; approve: drafts, and its requireApproval list waits in the Inbox; auto: acts within its limits (the fixed floor still waits)')
   if (autonomy === 'auto' && role !== 'editor') {
     throw new SepareError(422, 'ai_autonomy_not_allowed', 'autonomy "auto" needs an agent whose role may publish (editor)', { details: { role },
-      hint: 'Keep "approve" (the default: publishing waits in Tasks), or give the agent the editor role first' })
+      hint: 'Keep "approve" (the default: publishing waits in the Inbox), or give the agent the editor role first' })
   }
   const requireApproval = has('requireApproval') ? normalizePolicy({ requireApproval: b.requireApproval }).requireApproval : prev?.requireApproval ?? DEFAULT_REQUIRE_APPROVAL
   let budget: AiBudget | null = prev ? prev.budget as AiBudget | null : DEFAULT_AGENT_BUDGET

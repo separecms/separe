@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Firewall and bot protection
@@ -284,7 +284,7 @@ To block a client you found in the logs, use **Block…** in [Live traffic](#liv
 
 ## Live traffic
 
-**Server admin › Security › Live traffic** shows what the firewall sees as it happens. An instance admin opens it; it is part of this module and hidden while the module is off.
+**Server admin › Live traffic › Traffic** shows what the firewall sees as it happens. An instance admin opens it. The tab is part of this module; while the module is off, the page keeps only its **Sign-ins** tab.
 
 It lists the security traffic of the [security log](security.md#sign-ins-and-live-traffic):
 
