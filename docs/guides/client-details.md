@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-20
 ---
 
 # Client details
 
 Record more about the browser or app behind an event: its browser, operating system, device type and country, a shortened or hashed IP address, and the screen size a website sends with a form. Use it to spot spam patterns in submissions, to see where a sign-in or a token's use came from, and to answer "was this me?".
 
-Client details is an optional [module](../self-hosting/modules.md#client-details-client_details). It is off until an instance admin turns it on. While it is off, Separe records exactly what it records without it, and the settings keep one choice: [the IP address](#the-ip-address), which every log follows.
+Client details have two areas, forms and security. Each is off until an instance admin turns it on. While both are off, Separe records exactly what it records without them, and [the IP address](#the-ip-address) choice still decides how every log keeps addresses.
 
 **On this page**
 
@@ -23,35 +23,25 @@ Client details is an optional [module](../self-hosting/modules.md#client-details
 
 ## Turn it on
 
-1. An instance admin opens **Server admin › Modules & plugins** and turns on **Client details**.
-2. Open **Server admin › Client details** to choose the areas, the IP mode and the retention.
+1. An instance admin opens **Server admin › Client details**.
+2. Turn on **Form submissions**, **Security**, or both, under **What is recorded**. Choose the IP mode and the retention, and press **Save**.
 3. Optional: give the server a [country database](../self-hosting/deployment.md#country-database), or trust a proxy that sends a geo header. Without either, no country is recorded.
 
-From the command line:
+Over HTTP, with an instance admin's credential:
 
 ```bash
-npx separe-server instance on client_details
+curl -X PATCH "$SEPARE/v1/instance/client-details" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{ "forms": true, "security": true }'
 ```
 
-An agent with an instance admin's credential:
+An agent asks with `update_settings` (`scope: "instance"`, section `clientDetails`, `value: { "forms": true }`). Turning an area on waits for a person's approval; turning one off does not ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
-```json
-{
-  "tool": "update_settings",
-  "arguments": {
-    "scope": "instance",
-    "section": "modules",
-    "value": { "client_details": true },
-    "confirm": true
-  }
-}
-```
-
-An organization administrator can turn it off for the organization's projects, and a project admin for one project, as with every module.
+An organization administrator can turn an area off for the organization's projects, and a project admin for one project. Neither can turn on an area the server keeps off.
 
 ## What is recorded
 
-Two areas, each with its own switch.
+Two areas, each with its own switch, `forms` and `security`.
 
 **Forms** (Submissions), for each submission a visitor sends:
 
@@ -68,7 +58,7 @@ Test submissions from the Studio, MCP or the API are skipped: they come from you
 - **Sessions:** the country of each sign-in session, shown in Account › Sessions and an admin's view of a person's sessions.
 - **Token use:** the client of the last use of each project token (OAuth connections to one project included), personal agent token and multi-project OAuth connection: device, country and the IP address. It is updated at most once a minute per token, sooner when the client changes.
 
-What is never recorded by this module:
+What is never recorded:
 
 - the full IP address,
 - the raw user agent (sessions and the activity log keep theirs as before),
@@ -95,7 +85,7 @@ Three modes. The full address is not one of them.
 
 The activity and analytics settings show the mode in effect as *Follows Client details* with a link here.
 
-The IP address setting works whether the module is on or not. While the module is off at a level, its Client details page shows only **IP address**, with a line and a link to turn the module on. Nothing else about the client is recorded until you do.
+The IP address setting works whether an area is on or not.
 
 ## The country
 
@@ -134,7 +124,7 @@ A plain HTML form adds a hidden input and fills it with a line of script:
 <script>document.getElementById('screen').value = screen.width + 'x' + screen.height</script>
 ```
 
-The value is checked whether the module is on or not: two whole numbers from 1 to 16384 joined by `x`. Anything else is refused with `422 invalid_screen`. While the module or its forms area is off, a valid `_screen` is accepted and discarded.
+The value is always checked: two whole numbers from 1 to 16384 joined by `x`. Anything else is refused with `422 invalid_screen`. While the forms area is off, a valid `_screen` is accepted and discarded.
 
 ## Where you see it
 
@@ -147,23 +137,21 @@ The value is checked whether the module is on or not: two whole numbers from 1 t
 
 The same settings exist for the server, an organization and a project:
 
-- **Server:** Server admin › Client details. The server's IP mode and retention are the most any organization or project may choose.
+- **Server:** Server admin › Client details. The server's areas, IP mode and retention are the most any organization or project may choose.
 - **Organization:** Organization settings › Client details (administrators).
 - **Project:** Settings › Client details (project admins). Its days are set on **Settings › Data retention**, which this page links to.
 
 The settings:
 
-- **`forms`**, **`security`** (`true` or `false`, default `true`): an area is recorded where no level turns it off.
+- **`forms`**, **`security`** (`true` or `false`): an area is recorded where the server turns it on (default off) and neither the organization nor the project turns it off. Below the server only `false` is stored; `true` for an area the server keeps off is refused (`400 invalid_client_details`, `details.field` and `details.max: false`).
 - **`ip`** (`"truncated"`, `"hashed"` or `"none"`, default `"truncated"`): the project's choice, else the organization's, else the server's. A level that asks for more than the server allows is refused (`400 invalid_client_details`, `details.max`).
 - **`retentionDays`** (1 to 3650, default 90): the project's, else the organization's, else the server's. The server's value is the longest any level keeps. A project's value changes only on [Data retention](../reference/http-api/documents.md#data-retention): `PATCH /v1/projects/:projectId/retention { "clientDetails": 30 }`.
 
 Sessions, personal tokens and multi-project OAuth connections belong to an account, not to a project, so they follow the server's settings.
 
-While the module is off at a level, only `ip` can change there. The pages and routes stay, and the other settings keep their stored values for when the module is turned on.
-
 ## Retention, export and erasure
 
-- **Retention:** a daily job deletes client details older than the retention in effect, also after you shorten it (a change applies at once). The records themselves (the submission, the event, the session, the token) stay. The job runs while the module is off too.
+- **Retention:** a daily job deletes client details older than the retention in effect, also after you shorten it (a change applies at once). The records themselves (the submission, the event, the session, the token) stay. The job runs while the areas are off too.
 - **Export:** the Submissions export has `client.browser`, `client.os`, `client.device`, `client.country`, `client.ip` and `client.screen` columns (CSV) or `_client` (JSON) when a submission has them. The activity export has `browser`, `os`, `device` and `country` columns.
 - **Erasure:** deleting a submission (in Submissions or by its form's retention) deletes its client details. Deleting an account deletes the details of its sessions, its personal tokens and its activity. Deleting a project or an organization deletes theirs. Revoked tokens and ended sessions lose theirs at the next daily run.
 - **Where they live:** the table `client_details` of the server's database, never inside the document, its history, webhooks, GROQ or the public API. Server backups include it.
@@ -194,17 +182,16 @@ PATCH /v1/projects/:projectId/client-details
 ```
 
 - **Who:** an instance admin, an organization administrator, a project admin (`admin`). Anyone else gets `403 forbidden`.
-- **While the module is off** there: `GET` answers as usual, with `module.enabled: false`. `PATCH` accepts `ip` (and `dryRun`). Any other key answers `404 module_disabled`, with `details.allowed: ["ip"]` and a hint to turn the module on; nothing is saved.
 - **PATCH body:** `{ forms?, security?, ip?, retentionDays?, dryRun? }`. A project's `retentionDays` is read only here: another value than the one in effect is `400 bad_request` with a hint to `PATCH …/retention`. Keys left out keep their value, `null` takes the level above again. `dryRun: true` returns the settings in effect after the change and saves nothing. Each change is recorded as `client_details.settings_updated`.
 
 The answer:
 
 ```text
-{ level, settings, effective, cap: { ip, retentionDays }, defaults, canManage,
-  geoip: { database, trustedProxy }, module: { enabled, source } }
+{ level, settings, effective, cap: { forms, security, ip, retentionDays }, defaults, canManage,
+  geoip: { database, trustedProxy } }
 ```
 
-`module.source` is the level whose switch decided: `default`, `instance`, `organization` or `project`.
+`cap` is the server's choice: an area it keeps off is off at every level.
 
 Use the stricter IP mode in one project, and a shorter retention, with `SEPARE` (the server's address), `PROJECT` and `TOKEN` set:
 
@@ -220,7 +207,7 @@ curl -X PATCH "$SEPARE/v1/projects/$PROJECT/retention" \
   -d '{ "clientDetails": 30 }'
 ```
 
-With MCP, `get_settings` and `update_settings`, section `clientDetails`, scope `project`, `organization` or `instance`. The section exists while the module is off too, for `ip` only:
+With MCP, `get_settings` and `update_settings`, section `clientDetails`, scope `project`, `organization` or `instance`. A change that records more (an area `true`, or `null` to follow the level above again) waits for a person's approval:
 
 ```json
 {

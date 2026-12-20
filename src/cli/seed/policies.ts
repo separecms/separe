@@ -1,6 +1,5 @@
 // TES-684: the demo's locked document type. Policies (privacy policy, terms of use, cookie policy) are published legal
-// texts: once a version is out, nobody edits it, so the type is locked in the schema (options.locked: true, the
-// type_locks module). The Studio shows the padlock and the read-only notice, and an admin can unlock it for a while to
+// texts: once a version is out, nobody edits it, so the type is locked in the schema (options.locked: true). The Studio shows the padlock and the read-only notice, and an admin can unlock it for a while to
 // publish a new version. Mirrored by examples/next-site/separe.schema.ts (type `policy`) and shown on the website
 // under /legal/<slug>.
 //

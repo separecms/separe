@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Studio: lists and views
@@ -316,7 +316,7 @@ The **Document panels** menu, in this order:
 
 - **Panels**: **History**, **Referenced by**, **Validation** (*No issues*, or the count), **Release** (the release or *Draft*), the plugin panels such as **SEO insights** (with their own count, where the plugin gives one), and **Website and sites** (the sites that show the document).
 - **Inspect**: the JSON and **How to get** (`⌘⌥I`).
-- **Document**: **Pin to the sidebar**, Duplicate, Save as template…, Share preview…, Export…, the type's automations and plugin actions.
+- **Document**: **Pin to the sidebar**, Duplicate, Save as template…, Share…, Export…, the type's automations and plugin actions.
 - The document's visibility, then **Delete**.
 
 The **⋯** next to **Publish** keeps only the publishing actions: Unpublish, Schedule…, Discard changes and Minor change. The command palette (`⌘K`) lists every item of both menus.

@@ -287,9 +287,9 @@ export function MagicLinkPage() {
   }
   if (challenge) return <TwoFactorStep challenge={challenge} onDone={async (r) => { await finish(r); go() }} onCancel={() => navigate('/login', { replace: true })} onExpired={(e) => { setChallenge(null); setError(e) }} />
   const code = error instanceof ApiError ? error.code : null
-  if (!ticket || code === 'magic_link_invalid' || code === 'module_disabled') return (
-    <LinkInvalid what="sign-in link" lifetime="15 minutes" reason={code === 'module_disabled' ? 'Sign-in links are off on this server.' : undefined} footer={backToLogin} testId="magic-link-invalid">
-      <Button asChild size="lg" className="w-full"><Link to={code === 'module_disabled' ? '/login' : '/login?link=1'}>{code === 'module_disabled' ? 'Sign in' : 'Ask for a new link'}</Link></Button>
+  if (!ticket || code === 'magic_link_invalid' || code === 'magic_link_disabled') return (
+    <LinkInvalid what="sign-in link" lifetime="15 minutes" reason={code === 'magic_link_disabled' ? 'Sign-in links are off on this server.' : undefined} footer={backToLogin} testId="magic-link-invalid">
+      <Button asChild size="lg" className="w-full"><Link to={code === 'magic_link_disabled' ? '/login' : '/login?link=1'}>{code === 'magic_link_disabled' ? 'Sign in' : 'Ask for a new link'}</Link></Button>
     </LinkInvalid>
   )
   if (code === 'magic_link_other_browser') return (

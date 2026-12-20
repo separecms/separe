@@ -55,7 +55,7 @@ export interface ActivityEvent {
   documents: ActivityDoc[]
   ip: string | null
   userAgent: string | null
-  /** TES-700: browser, system, device and country (the client details module; readers of the log) */
+  /** TES-700: browser, system, device and country (client details; readers of the log) */
   clientDetails?: import('@/components/client-details/ClientSummary').ClientDetails
   details: Record<string, unknown> | null
   /** Read from an archived month (no detail route). */
@@ -169,7 +169,7 @@ export function normalize(raw: Record<string, unknown>): ActivityEvent {
     changes: arr(raw.changes ?? raw.fields).map(String),
     documents,
     ip: str(raw.ip), userAgent: str(raw.userAgent ?? raw.user_agent),
-    // TES-700: the client details module's browser, system, device and country (0.121: they were dropped here).
+    // TES-700: client details' browser, system, device and country (0.121: they were dropped here).
     ...(obj(raw.clientDetails) ? { clientDetails: { browser: str(obj(raw.clientDetails)!.browser), os: str(obj(raw.clientDetails)!.os), device: str(obj(raw.clientDetails)!.device), country: str(obj(raw.clientDetails)!.country), at: str(obj(raw.clientDetails)!.at) ?? "" } } : {}),
     details: det,
     archived: raw.archived === true || undefined,

@@ -935,7 +935,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
   // (DB-IP Lite and GeoLite2 change monthly; the operator replaces the file, Separe never downloads it).
   if (want('geoip')) {
     const path = table.raw('SEPARE_GEOIP_DB', env)
-    if (!path) add('geoip', 'ok', 'Not set: countries come only from a trusted proxy\'s geo header (email details and the client details module); firewall country rules on the CMS layer are unavailable', { hint: 'Optional: a free country database such as DB-IP Lite (docs/self-hosting/deployment.md#country-database)' })
+    if (!path) add('geoip', 'ok', 'Not set: countries come only from a trusted proxy\'s geo header (email details and client details); firewall country rules on the CMS layer are unavailable', { hint: 'Optional: a free country database such as DB-IP Lite (docs/self-hosting/deployment.md#country-database)' })
     else {
       try {
         const reader = new MmdbReader(readFileSync(path))

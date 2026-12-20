@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-20
 ---
 
 # Site address
@@ -204,7 +204,7 @@ To change it:
 2. Enter another probe URL and choose **Save**, or choose **Turn off** or **Use the default**. The URL must be `https`: a plain `http` probe would carry the host and the token in the clear (it is accepted only with `SEPARE_ALLOW_PRIVATE_NETWORK=1`, for a local probe in development).
 3. Confirm it's you, as for the address itself.
 
-Any Separe server can be a probe. On that server, turn on **Be a probe for other servers** at the bottom of **Check from outside** (the Reachability probe module, off by default; turning it off asks first). Then use its address with `/v1/reach-probe`, such as `https://cms.example.org/v1/reach-probe`. On the command line it is `separe-server instance on reach_probe`. See [Modules: Reachability probe](modules.md#reachability-probe-reach_probe).
+Any Separe server can be a probe ([Be a probe for other servers](#be-a-probe-for-other-servers)). Use its address with `/v1/reach-probe`, such as `https://cms.example.org/v1/reach-probe`.
 
 Agents use two MCP tools:
 
@@ -212,6 +212,29 @@ Agents use two MCP tools:
 - `call_api` `PUT /v1/instance/site-address/reach-probe` sets the probe with `confirm: true`. `"default"` restores the default, and `""` or `"off"` turns Check from outside off.
 
 Over HTTP, the same is `POST /v1/instance/site-address/check-outside` and `PUT /v1/instance/site-address/reach-probe`. See [HTTP API: Site address](../reference/http-api/operations.md#site-address).
+
+### Be a probe for other servers
+
+This server can answer `POST /v1/reach-probe` for other Separe servers, so they can run their Check from outside through it. It is off by default.
+
+Turn it on only on a server that should be someone's probe: it then answers anyone who asks, with no credentials. This server's own Check from outside does not need it. The rules and limits are in [Security: Reachability probe](security.md#reachability-probe).
+
+1. Open **Server admin › Site address**.
+2. At the bottom of **Check from outside**, turn on **Be a probe for other servers**. Turning it off asks first.
+
+Over HTTP, an instance admin sends:
+
+```bash
+curl -X PUT "$SEPARE_URL/v1/instance/site-address/serve-probe" \
+  -H "Authorization: Bearer $ADMIN_SESSION_OR_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{ "enabled": true }'
+```
+
+- The answer is `{ changed, serveProbe: { enabled, updatedAt, updatedBy }, siteAddress }`. `GET /v1/instance/site-address` returns `serveProbe` too.
+- An agent asks with `call_api` on the same route. The change waits for a person's approval in **Server admin › Approvals** ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
+- Each change is recorded as `instance.serve_probe_changed`.
+- While it is off, `POST /v1/reach-probe` answers `404 probe_not_served`.
 
 ## Behind a proxy that redirects to HTTPS
 
@@ -278,5 +301,5 @@ Each is sent once per episode and host ([Certificate expires soon](../reference/
 - **CLI:** [`separe-server instance address`](../reference/cli/server.md#instance).
 - **MCP:** [`get_instance_status` and `call_api`](../reference/mcp-tools/instance.md#site-address-and-setup).
 - **HTTP:** [Site address](../reference/http-api/operations.md#site-address), and the probe route [`POST /v1/reach-probe`](../reference/http-api/operations.md#reachability-probe).
-- **Errors:** `invalid_site_address`, `site_address_locked`, `site_address_unreachable`, `site_address_certificate_failed`, `reauth_required`, and for Check from outside `invalid_reach_probe`, `reach_probe_off`, `reach_probe_local`, `reach_probe_rate_limited`, `reach_probe_unavailable`, `reach_probe_refused` in [HTTP API: Site address error codes](../reference/http-api/error-codes/operations.md#site-address-error-codes).
+- **Errors:** `invalid_site_address`, `site_address_locked`, `site_address_unreachable`, `site_address_certificate_failed`, `reauth_required`, `probe_not_served`, and for Check from outside `invalid_reach_probe`, `reach_probe_off`, `reach_probe_local`, `reach_probe_rate_limited`, `reach_probe_unavailable`, `reach_probe_refused` in [HTTP API: Site address error codes](../reference/http-api/error-codes/operations.md#site-address-error-codes).
 - **Variables:** `SEPARE_PUBLIC_URL`, `SEPARE_SERVER_IPS`, `SEPARE_IP_CERTIFICATE`, `SEPARE_ACME_CA` in [Configuration](../reference/configuration.md).

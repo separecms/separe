@@ -77,7 +77,8 @@ import { PrivateBadge, PrivateIcon, isPrivate } from '@/components/app/Private' 
 import { canAddInStudio, documentVisibility, hasDocumentVisibility, inheritsVisibility, isFormType } from '@/lib/forms' // TES-455, TES-477; TES-826
 import { SubmissionBar } from '@/components/forms/SubmissionBar' // WS-I
 import { SaveAsTemplateDialog, TemplateBanner } from '@/components/templates/SaveAsTemplate' // TES-482 (N1): templates
-import { SharePreviewDialog } from '@/components/preview-links/PreviewLinks' // TES-561: preview links
+import { ShareDialog, type ShareTab } from '@/components/sharing/ShareDialog' // TES-888: one Share dialog (people, preview link)
+import { usePreviewSharing } from '@/lib/preview-links'
 import { templatesFor } from '@/lib/templates'
 import { AgentAssistProvider, AgentDocMenu } from '@/components/agent/AgentAssist' // WS-D ✨ assist
 import { DocumentAiActions } from '@/components/agent/DocumentAiActions' // TES-785
@@ -142,8 +143,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const versionLocked = versionMode && (relEntry!.release.state !== 'active' || relEntry!.action === 'unpublish')
   const [scheduleOpen, setScheduleOpen] = useState(false)
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false) // TES-482
-  const [sharePreviewOpen, setSharePreviewOpen] = useState(false) // TES-561
-  const [shareOpen, setShareOpen] = useState(false) // TES-556
+  const [shareOpen, setShareOpen] = useState(false) // TES-556, TES-888: the Share dialog
+  const [shareTab, setShareTab] = useState<ShareTab>('people')
   // TES-556, TES-852: who may open and change the document (restricted, locked): its badges, the read-only state and Lock/Unlock.
   const accessQ = useDocumentAccess(baseId(id), !isFormType(typeDef))
   const access = accessQ.data
@@ -788,8 +789,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   // what is not disabled first. The header's panels are items of the Document panels menu (TES-792). Each keeps the
   // permission check and confirm dialog it had.
   const isTemplateDoc = doc?._template === true // TES-482
-  // TES-561: a preview link shows the draft to someone without an account (the preview_links module). Not for a version
-  // in a release (the release is shared from its own page), a template, or a private type (records, never shared).
+  // TES-561: a preview link shows the draft to someone without an account. Not for a version in a release (the release
+  // is shared from its own page), a template, or a private type (records, never shared). TES-888: the project's Who can
+  // share decides who makes one; both parts are one Share dialog.
   // TES-556: share with chosen people: documents of a type that can be private (private, or per-document visibility).
   // TES-852: any other document can be locked; its Share button shows once it is (to manage who edits).
   const lockable = !versionMode && !isTemplateDoc && !formDoc && !!access && !access.unavailable
@@ -797,7 +799,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const lockActions: ScreenAction[] = !lockable || !access || access.restricted ? []
     : access.locked ? (access.own && access.canManage ? [{ id: 'document.unlock', testId: 'menu-unlock', afterMenu: true, run: () => void locks.unlock() }] : [])
     : access.canLock ? [{ id: 'document.lock', testId: 'menu-lock', afterMenu: true, run: () => void locks.lock() }] : []
-  const canSharePreview = !versionMode && !isTemplateDoc && p.moduleOn('preview_links') && p.can('preview:share') && !(typeDef.visibility === 'private' && typeDef.perDocumentVisibility !== true)
+  const previewable = !versionMode && !isTemplateDoc && p.can('preview:share') && !(typeDef.visibility === 'private' && typeDef.perDocumentVisibility !== true)
+  const previewSharing = usePreviewSharing(previewable)
+  const canSharePreview = previewable && previewSharing.data?.canShare !== false && !!(info?.draft || info?.published)
+  const openShare = () => { setShareTab(canShare && (restricted || lockedDoc || !canSharePreview) ? 'people' : 'preview'); setShareOpen(true) }
   const menuTitle = doc ? docTitle(typeDef, doc, effLocale) : ''
   const docLink = `${window.location.origin}/admin${p.to('content', typeDef.name, baseId(id))}`
   const issueCount = errors.length + warnings.length
@@ -836,9 +841,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     ...(pinAction ? [pinAction] : []),
     ...(!versionMode && !typeDef.singleton && canAddInStudio(typeDef, p.can) ? [{ id: 'document.duplicate', disabled: !canWrite, run: duplicate } satisfies ScreenAction] : []),
     ...(!versionMode && !isTemplateDoc && templatesFor(p, typeDef) ? [{ id: 'document.saveTemplate', disabled: !canWrite, testId: 'save-as-template', afterMenu: true, run: () => setSaveTemplateOpen(true) } satisfies ScreenAction] : []),
-    ...(canShare ? [{ id: 'document.share', testId: 'menu-share', afterMenu: true, run: () => setShareOpen(true) } satisfies ScreenAction] : []),
+    ...(canShare || canSharePreview ? [{ id: 'document.share', testId: 'menu-share', afterMenu: true, run: openShare } satisfies ScreenAction] : []),
     ...lockActions,
-    ...(canSharePreview ? [{ id: 'document.sharePreview', disabled: !info?.draft && !info?.published, testId: 'share-preview', afterMenu: true, run: () => setSharePreviewOpen(true) } satisfies ScreenAction] : []),
     { id: 'document.export', testId: 'export-archive', run: async () => { await autosave.flush(); openItemsExport([id], { label: menuTitle ? `“${menuTitle}”` : 'this document', documents: true }) } },
     { id: 'document.copyLink', paletteOnly: true, run: () => void copy(docLink, 'Link copied') },
     { id: 'document.copyId', paletteOnly: true, run: () => void copy(baseId(id), 'Document ID copied') },
@@ -956,7 +960,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
               <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} parts="sites" sites={{ open: sitesOpen, onOpenChange: setSitesOpen }} />
             </span>
             <PresenceAvatars others={presenceQ.others} label={fieldLabel} compact={phone} />{/* TES-434 */}
-            {canShare && <ShareButton id={baseId(id)} typeTitle={typeDef.title ?? typeDef.name} open={shareOpen} onOpenChange={setShareOpen} />}{/* TES-556 */}
+            {(canShare || canSharePreview) && <ShareButton id={baseId(id)} people={canShare} open={shareOpen} onOpenChange={(o) => (o ? openShare() : setShareOpen(false))} />}{/* TES-556, TES-888 */}
             {comments.on && <CommentsButton count={comments.openCount} open={comments.open} onToggle={() => comments.setOpen(!comments.open)} />}
             <DropdownMenu>
               <Tooltip><TooltipTrigger asChild><DropdownMenuTrigger asChild>
@@ -1103,7 +1107,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           </div>
         </footer>
       </div>)}
-      {canSharePreview && <SharePreviewDialog target={{ kind: 'document', id: baseId(id), title, type: typeDef.name }} open={sharePreviewOpen} onOpenChange={setSharePreviewOpen} before={autosave.flush} />}
+      <ShareDialog open={shareOpen} onOpenChange={setShareOpen} tab={shareTab} onTabChange={setShareTab}
+        people={canShare ? { id: baseId(id), typeTitle: typeDef.title ?? typeDef.name } : null}
+        preview={canSharePreview ? { target: { kind: 'document', id: baseId(id), title, type: typeDef.name }, before: autosave.flush } : null} />
       {templatesFor(p, typeDef) && <SaveAsTemplateDialog typeDef={typeDef} id={baseId(id)} title={title} open={saveTemplateOpen} onOpenChange={setSaveTemplateOpen} hrefFor={(tid) => nav.docHref(tid, typeDef.name)} flush={autosave.flush} />}
       <DocumentScheduleDialog id={id} open={scheduleOpen} onOpenChange={setScheduleOpen} hasDraft={!!infoQ.data?.draft} published={!!infoQ.data?.published} flush={autosave.flush} initial={scheduleInitial}
         correctionsLog={!!logField} onScheduled={() => void reload()} />

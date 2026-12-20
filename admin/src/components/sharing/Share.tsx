@@ -1,5 +1,6 @@
-// TES-556: share a document with chosen people (like a private page in Notion). The editor's Share button opens a
-// popover: who may open the document and at which level, a people picker, and lifting the restriction. The Restricted
+// TES-556: share a document with chosen people (like a private page in Notion). The editor's Share button opens the
+// Share dialog (TES-888: components/sharing/ShareDialog.tsx), whose People part says who may open the document and at
+// which level, with a people picker and lifting the restriction. The Restricted
 // badge marks such documents in the editor header and in the lists. Agents: get_document_access, share_document,
 // unshare_document (src/mcp/tools/sharing.ts). The server decides everything again (src/sharing/service.ts).
 // TES-852: General access (Restricted / Can view / Can comment) for everyone not on the list; Can view and Can comment
@@ -8,7 +9,7 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { Loader2, LockKeyhole, UserLock, UserPlus, Users, X } from 'lucide-react'
+import { Loader2, LockKeyhole, Share2, UserLock, UserPlus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -16,7 +17,6 @@ import { useProject } from '@/lib/project'
 import { cn } from '@/lib/utils'
 import { ACCESS_LEVELS, GENERAL_ACCESS, GENERAL_HINT, GENERAL_LABEL, LEVEL_HINT, LEVEL_LABEL, editorsPhrase, sharingApi, type AccessChange, type AccessLevel, type DocumentAccess, type GeneralAccess, type ListedDocument } from '@/lib/sharing'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -256,7 +256,7 @@ export function useDocumentAccess(id: string, enabled = true) {
 }
 
 /**
- * TES-852: Lock editing and Unlock (the editor's document menu, the palette, the Share popover). Lock gives the document
+ * TES-852: Lock editing and Unlock (the editor's document menu, the palette, the Share dialog). Lock gives the document
  * a list with general access Can view (the person who locks it gets full); Unlock asks the server first who edits it
  * again (a dry run) and says so in the confirmation.
  */
@@ -292,12 +292,15 @@ export function useLockActions(id: string, typeTitle: string) {
   return { lock, unlock, busy }
 }
 
-/** The editor's Share button and its popover. */
-export function ShareButton({ id, typeTitle, open, onOpenChange }: { id: string; typeTitle: string; open: boolean; onOpenChange: (o: boolean) => void }) {
+/**
+ * The People part of the Share dialog (components/sharing/ShareDialog.tsx): who can open and change the document, and at
+ * which level. `active` while it is shown.
+ */
+export function SharePeople({ id, typeTitle, active = true }: { id: string; typeTitle: string; active?: boolean }) {
   const p = useProject()
   const qc = useQueryClient()
   const s = sharingApi(p.pid, p.ds)
-  const q = useDocumentAccess(id)
+  const q = useDocumentAccess(id, active)
   const [busy, setBusy] = useState(false)
   const change = async (c: AccessChange, done?: string) => {
     setBusy(true)
@@ -309,30 +312,33 @@ export function ShareButton({ id, typeTitle, open, onOpenChange }: { id: string;
     } catch (err) { const d = describeError(err); toast.error(d.title, { description: d.description }) }
     finally { setBusy(false) }
   }
-  const restricted = !!q.data?.restricted
-  const locked = !!q.data?.locked
+  return (
+    <div data-testid="share-people">
+      {q.isLoading ? <div className="space-y-2"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-3/4" /></div>
+        : q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
+        : q.data ? <Body id={id} typeTitle={typeTitle} info={q.data} busy={busy} change={change} /> : null}
+    </div>
+  )
+}
+
+/**
+ * TES-888: the editor's Share button, the one entry point for sharing a document: it opens the Share dialog. With the
+ * People part (`people`) its icon says whether the document is restricted or locked.
+ */
+export function ShareButton({ id, people, open, onOpenChange }: { id: string; people: boolean; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const q = useDocumentAccess(id, people)
+  const restricted = people && !!q.data?.restricted
+  const locked = people && !!q.data?.locked
   const label = restricted ? 'Share: restricted to chosen people' : locked ? 'Share: locked, only chosen people edit' : 'Share'
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <Button variant={open ? 'secondary' : 'ghost'} size="icon-sm" aria-label={label} data-testid="share-button" data-restricted={restricted ? 'true' : 'false'} data-locked={locked ? 'true' : 'false'}>
-              {restricted ? <UserLock /> : locked ? <LockKeyhole /> : <Users />}
-            </Button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
-      <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)] space-y-3" data-testid="share-popover">
-        <div>
-          <h2 className="text-sm font-semibold">Share</h2>
-          <p className="text-xs text-muted-foreground">Who can open and change this document in the Studio and through the API</p>
-        </div>
-        {q.isLoading ? <div className="space-y-2"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-3/4" /></div>
-          : q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
-          : q.data ? <Body id={id} typeTitle={typeTitle} info={q.data} busy={busy} change={change} /> : null}
-      </PopoverContent>
-    </Popover>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant={open ? 'secondary' : 'ghost'} size="icon-sm" aria-label={label} aria-haspopup="dialog" onClick={() => onOpenChange(true)}
+          data-testid="share-button" data-restricted={restricted ? 'true' : 'false'} data-locked={locked ? 'true' : 'false'}>
+          {restricted ? <UserLock /> : locked ? <LockKeyhole /> : people ? <Users /> : <Share2 />}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   )
 }

@@ -1,6 +1,6 @@
 // TES-522: the calendar layout of a view: its documents on the day of the view's date field, by month or week. The grid,
-// the entry chips and cards and the Move dialog are the calendar module's own (screens/calendar/views.tsx, dialogs.tsx);
-// the data is the view's rows (no calendar route), so the layout works while the calendar module is off. Dragging an
+// the entry chips and cards and the Move dialog are the Calendar screen's own (screens/calendar/views.tsx, dialogs.tsx);
+// the data is the view's rows (no calendar route). Dragging an
 // entry to another day, or Move to… on its card, sets the date field as a draft edit (a datetime keeps its time of day);
 // "+" on a day creates a document on it. Phones and narrow panes get the compact month (a day's entries under the grid).
 import { useMemo, useState } from 'react'

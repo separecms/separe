@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # MCP: forms and collaboration
@@ -69,7 +69,7 @@ See [Let an agent set up your form](../../guides/forms.md#let-an-agent-set-up-yo
   - Without `type` but with `q`, `from`, `to`, `assignee`, `due` or `status`: one search across every form you may read. Each submission has its `_type`, and `forms` counts the matches per form.
   - `from` and `to` (ISO 8601): when it was received. A bad value answers `400 bad_request` with a hint.
   - With `type`, `fields` filters by the form's own text and select fields (`{ "topics": ["Events"] }`; one of the values matches), and `facets: true` counts the values of each such field.
-  - With `type`: the newest submissions. Hashed IPs and user agents are left out. With the [client details module](../../guides/client-details.md), each has `_client` (browser, system, device, country, screen size), never the IP address.
+  - With `type`: the newest submissions. Hashed IPs and user agents are left out. With the forms area of [client details](../../guides/client-details.md) on, each has `_client` (browser, system, device, country, screen size), never the IP address.
   - `assignee`: `"me"`, `"none"`, `"any"` or a user id. `due: true`: open submissions whose follow-up date is today or earlier.
   - Private data: the token's `types.read` must name the type.
 - **`update_submission_status`** `{ type, ids, status?, assignee?, followUp?, dryRun?, dataset? }`: triage. Send at least one of the three.
@@ -93,7 +93,7 @@ Two changes have no tool. Use `call_api`:
 
 ## Publishing calendar
 
-These tools are offered while the calendar module is on. See [Publishing calendar](../../guides/calendar.md#agents).
+These tools are always offered with `content:read`. See [Publishing calendar](../../guides/calendar.md#agents).
 
 - **`list_calendar`** (group `content.read`, `content:read`, read-only) `{ from?, to?, within?, tz?, types?, sites?, langs?, authors?, statuses?, kinds?, releases?, view?, page?, pageSize?, dataset? }`
   - Returns `{ range, entries, days, emptyDays, planning, page, pageSize, total, pages }` ([HTTP](../http-api/documents.md#publishing-calendar)). `entries` is one page (`pageSize`: default 50, at most 5,000). `days` counts the entries per day for the whole range.

@@ -120,7 +120,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     ] },
     { id: 'tokens', label: 'Tokens', icon: KeyRound, hint: 'Instance tokens: service credentials that read every project or the server\'s operations', keywords: 'instance token tsi service credential api key monitoring read ops' }, // TES-475
     { id: 'approvals', label: 'Approvals', icon: Hand, hint: 'Agent calls on the whole server that wait for an instance admin', keywords: 'approve agent request held call ask before admin changes mcp policy' }, // TES-694
-    { id: 'client-details', label: 'Client details', icon: Fingerprint, hint: 'Browser, system, device, country and a shortened or hashed IP of submissions, activity, sessions and token use', keywords: 'privacy gdpr ip address country geoip device browser user agent screen retention' }, // TES-700; TES-838: shown while the module is off too (the IP policy)
+    { id: 'client-details', label: 'Client details', icon: Fingerprint, hint: 'Browser, system, device, country and a shortened or hashed IP of submissions, activity, sessions and token use', keywords: 'privacy gdpr ip address country geoip device browser user agent screen retention' }, // TES-700; TES-888: the areas (forms, security) are its switches
   ] },
   { id: 'services', label: 'Services', items: [
     { id: 'notifications', label: 'Notifications', icon: BellRing, hint: 'Send chosen activity of the whole server to a team chat, email addresses or phones', keywords: 'google chat slack teams discord webhook sms twilio vonage alerts channels rules', module: 'notifications' },
@@ -162,7 +162,7 @@ export const adminOrgItemOpen = (i: AdminNavItem, section: string | undefined, s
 export function organizationGroup(name: string, moduleOn: (m: string) => boolean): AdminNavGroup {
   return { id: 'organization', label: 'Organization', items: visibleOrgSections(orgAccess(null, true), moduleOn).map((s) => ({
     id: `organization-${s.id}` as AdminOrgItemId, label: s.label, icon: s.icon, hint: `${s.hint} (${name})`, keywords: `organization ${name} ${s.id}`, to: adminOrgPath(s.id), orgSection: s.id,
-    wide: s.id === 'activity', ...(s.module ? { module: s.module } : {}), // TES-823: Client details while its module is on
+    wide: s.id === 'activity', ...(s.module ? { module: s.module } : {}), // TES-823: the notifications and digests sections while their modules are on
   })) }
 }
 export const findAdminItem = (id: string | undefined) => ADMIN_ITEMS.find((i) => adminItemOwns(i, id))

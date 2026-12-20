@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Forms: Submissions
@@ -283,7 +283,7 @@ What to know:
   - The export manifest lists `privateTypes`. Treat such archives as personal data.
   - On import or restore, private files go back into the private store and are never served publicly.
 - **Data minimisation.** The IP address is never stored. `_submission.ip` is an HMAC-SHA256 of the IP keyed with `SEPARE_SECRET_KEY`, scoped per project. It is enough to spot repeat senders, but not reversible without the key. User agents are truncated. Captcha tokens and honeypot values are discarded.
-- **Client details.** With the optional [client details module](../client-details.md) and its forms area on, a submission also gets the browser, operating system, device type and country, the screen size the website sends, and the IP address truncated (the last IPv4 octet and the last 80 IPv6 bits dropped) or as a keyed hash. The full address is never stored, with the module or without it. These details are kept apart from the document (not in its history, webhooks or GROQ) and deleted after the module's retention (default 90 days).
+- **Client details.** With the forms area of [client details](../client-details.md) on, a submission also gets the browser, operating system, device type and country, the screen size the website sends, and the IP address truncated (the last IPv4 octet and the last 80 IPv6 bits dropped) or as a keyed hash. The full address is never stored. These details are kept apart from the document (not in its history, webhooks or GROQ) and deleted after the client details retention (default 90 days).
 - **Consent.** Boolean fields with `options.consent` must be accepted. The exact consent text and time are stored with the submission.
 - **Retention.** With the `retentionDays` setting, a daily job erases older submissions. It also runs in archived projects and in projects of a suspended [organization](../organizations.md#suspending-an-organization), which are otherwise read-only.
 - **Erasure.** Deleting in Submissions (or by retention) is real erasure. It removes the published and draft document, their revision history, the payloads of the transactions that wrote them, and private files no other document uses. Each erasure is recorded in the audit log as a count, never with content.

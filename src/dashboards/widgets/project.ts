@@ -278,7 +278,7 @@ const WIDGETS: DashboardWidgetDef[] = [
     id: 'upcoming', scope: 'project', title: 'Coming up', category: 'editorial', width: 6, inDefault: false,
     description: 'Scheduled publishes, unpublishes, releases and planned dates of the next 7 days, from the publishing calendar.',
     settings: settingsOf({ limit: rows(6, 3, 15) }),
-    visible: (a) => a.moduleOn('calendar') && a.can('content:read'),
+    visible: (a) => a.can('content:read'),
     data: async (ctx, s) => {
       const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
       const r = await ctx.call<{ entries?: Record<string, any>[]; total?: number }>({ method: 'GET', path: `/p/${pid(ctx)}/v1/calendar/${enc(ctx.dataset!.name)}`,

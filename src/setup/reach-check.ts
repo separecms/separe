@@ -1,12 +1,14 @@
 // TES-399 (0.79): "Check from outside" for Server admin › Site address. The server's own round-trip (checkSiteAddress) runs
 // from the server, so a cloud firewall in front of an address that sits on the server's own interface stays invisible.
 // On request only (a button, an MCP call; never automatically), Separe POSTs { host, token } to a probe somewhere else
-// (src/lib/reach-probe.ts: the website's /api/reach, or any Separe server with the reach_probe module on), which
+// (src/lib/reach-probe.ts: the website's /api/reach, or any Separe server that serves the probe), which
 // fetches http://<host>/.well-known/separe-check/<token> over IPv4 and IPv6 and answers per family.
 //
 // The probe URL is an instance setting (meta key instance.site_address.reach_probe, hard rule 12: not an environment
 // variable): https://separe.dev/api/reach/ by default, any URL of the admin's choice, or "" for off. Changing it asks
 // a person for the step-up confirmation, like the site address (src/server/routes/site-address.ts).
+// TES-888: whether this server answers other servers' checks (POST /v1/reach-probe) is the instance setting
+// instance.site_address.serve_probe { enabled } (Server admin › Site address, off by default; serveProbeView).
 // The probe learns the host and, by resolving it, the server's address; the token is a check token, valid for 10
 // minutes (any number of fetches in that time, like the server's own round-trip).
 import type { App } from '../server/context.ts'
@@ -44,8 +46,24 @@ export function reachProbeView(app: App): ReachProbeView {
   return { url, enabled: !!url, source: s ? 'stored' : 'default', defaultUrl: DEFAULT_REACH_PROBE_URL, updatedAt: s?.updatedAt ?? null, updatedBy: s?.updatedBy ?? null }
 }
 
+// ------------------------------------------------------------------------------------------------ serving the probe
+/** TES-888: does this server answer POST /v1/reach-probe for other servers? (Off by default.) */
+export const SERVE_PROBE_KEY = 'instance.site_address.serve_probe'
+interface StoredServe { enabled: boolean; updatedAt?: string; updatedBy?: string | null }
+export interface ServeProbeView { enabled: boolean; updatedAt: string | null; updatedBy: string | null }
+export function serveProbeView(app: App): ServeProbeView {
+  const v = instanceSettings(app.admin.db).get<StoredServe>(SERVE_PROBE_KEY)
+  return { enabled: v?.enabled === true, updatedAt: v?.updatedAt ?? null, updatedBy: v?.updatedBy ?? null }
+}
+/** Switch serving the probe; off is not stored (the default). */
+export function setServeProbe(app: App, enabled: boolean, by: string | null): { changed: boolean; serveProbe: ServeProbeView } {
+  if (serveProbeView(app).enabled === enabled) return { changed: false, serveProbe: serveProbeView(app) }
+  instanceSettings(app.admin.db).set(SERVE_PROBE_KEY, enabled ? { enabled: true, updatedAt: nowIso(), updatedBy: by } : null)
+  return { changed: true, serveProbe: serveProbeView(app) }
+}
+
 const invalidProbe = (why: string) => new SepareError(422, 'invalid_reach_probe', `Not a usable probe URL: ${why}`, {
-  hint: `Use an https URL such as ${DEFAULT_REACH_PROBE_URL} (the default), the /v1/reach-probe URL of a Separe server with the reach_probe module on, or "" to turn Check from outside off`,
+  hint: `Use an https URL such as ${DEFAULT_REACH_PROBE_URL} (the default), the /v1/reach-probe URL of a Separe server that serves the probe (Server admin › Site address), or "" to turn Check from outside off`,
 })
 
 /**
@@ -215,7 +233,7 @@ export async function checkFromOutside(app: App, input: unknown, deps: OutsideDe
       if (raw !== undefined && raw !== null) code = typeof raw === 'string' && /^[a-z_]{1,64}$/.test(raw) ? raw : 'probe_error'
     } catch { /* not JSON */ }
     throw probeError(502, 'reach_probe_refused', `The probe at ${new URL(probe).origin} answered HTTP ${res.status}${code ? ` (${code})` : ''}`,
-      res.status === 404 ? 'Check the probe URL: a Separe server answers only with its reach_probe module on (Server admin › Modules & plugins)' : 'Check the probe URL in Server admin › Site address, or try again later', { status: res.status, ...(code ? { code } : {}) })
+      res.status === 404 ? 'Check the probe URL: a Separe server answers only when it serves the probe (its Server admin › Site address)' : 'Check the probe URL in Server admin › Site address, or try again later', { status: res.status, ...(code ? { code } : {}) })
   }
   const answer = readAnswer(res.body)
   if (!answer) throw probeError(502, 'reach_probe_unavailable', `The probe at ${new URL(probe).origin} gave an answer Separe does not understand`, 'Check the probe URL: it must be a Separe reachability probe (POST { host, token })')

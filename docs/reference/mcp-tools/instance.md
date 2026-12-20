@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # MCP: organizations and the instance
@@ -211,13 +211,13 @@ The parts:
   - Database: SQLite or Postgres, its location with the password redacted, reachability, latency, applied migrations, read cache hits and Postgres round trips.
   - Media: the local directory or S3 bucket, prefix, endpoint and local cache size.
   - Moving backends is the host command `separe instance move` ([Storage](../../self-hosting/storage.md)).
-- `site_address`: the address of this server, same as [`GET /v1/instance/site-address`](../http-api/operations.md#site-address). `source` is `env` (`SEPARE_PUBLIC_URL` locks it; `lockHint` says how to unlock), `stored` or `default`. Also `previous` (the old address and until when it redirects), `pending`, the media host, `serverIps`, `tls` (`onDemand`, `staging`), `projectHosts` (the base domain of project hosts) and `reachProbe` (the probe of Check from outside, `url`, `""` when off).
+- `site_address`: the address of this server, same as [`GET /v1/instance/site-address`](../http-api/operations.md#site-address). `source` is `env` (`SEPARE_PUBLIC_URL` locks it; `lockHint` says how to unlock), `stored` or `default`. Also `previous` (the old address and until when it redirects), `pending`, the media host, `serverIps`, `tls` (`onDemand`, `staging`), `projectHosts` (the base domain of project hosts), `reachProbe` (the probe of Check from outside, `url`, `""` when off) and `serveProbe` (`enabled`: whether this server is a probe for others).
 - `maintenance`: the maintenance actions of the main database and `analytics.db`: what each does and locks, `estimateSeconds`, `heavy`, `available` and `unavailable` (why not now), `lastRun` and the CLI command. Also `running` (with `progress`) and `recent`. Same as [`GET /v1/instance/database/maintenance`](../http-api/operations.md#database-statistics). Run one with `call_api` `POST /v1/instance/database/maintenance` ([Storage, email and AI](#storage-email-and-ai)).
 - `modules`: every module, with its state for the instance. See [Modules](../../self-hosting/modules.md).
-  - The modules: `ai`, `agents`, `forms`, `automations`, `firewall`, `translation`, `analytics`, `profiles`, `calendar`, `comments`, `discussions`, `notes`, `feeds`, `type_locks`, `magic_link`, `reach_probe`, `client_details`.
+  - The modules: `ai`, `agents`, `forms`, `automations`, `firewall`, `translation`, `analytics`, `notifications`, `digests`, `profiles`, `comments`, `discussions`, `notes`, `feeds`, `knowledge`, `chat` (16).
   - Each has `enabled`, `source` (`default` or `instance`), `title`, `summary` (one line), `description`, `category`, `docs` (its guide) and `requires` (`agents` needs `ai`).
   - `whenOff` says what keeps working while it is off. `offSummary` is one or two sentences to tell the person before turning it off.
-  - `defaultOn` is true for `ai`, `forms`, `discussions` and `type_locks`.
+  - `defaultOn` is true for `ai`, `forms` and `discussions`.
   - Also `stored`, the map the server saved, and `categories` (`[{ id, title, description }]` in display order).
   - Modules are parts of the core. Plugins are listed by `list_plugin_catalog`. `get_project_context` returns `modules` for one project, for every credential.
 - `database`: read-only statistics of every database, Server admin › Database & storage for agents ([Database statistics](../../self-hosting/database.md)): the engine and version, the location with the password masked, the files and settings, sizes by area, every table with rows, data and index bytes and its share (largest first), totals, migrations, media, the data directory, disk space and the last integrity check. Never rows. Same as [`GET /v1/instance/database`](../http-api/operations.md#database-statistics); `refresh: true` measures again (otherwise the last minute's measurement).
@@ -245,13 +245,15 @@ The parts:
   - `results` has one row per family with `ok` (`null`: not tested: no record of that family, the probe has no IPv6 route `probe_no_ipv6`, or its limit for that address `rate_limited`), `status`, `tokenMatched`, `error`, `title` and `hint`. Tell the person the `title` and `hint` of each row.
   - Errors: `409 reach_probe_off`, `422 reach_probe_local`, `429 reach_probe_rate_limited`, `502 reach_probe_unavailable`, `502 reach_probe_refused`. Guide: [Check from outside](../../self-hosting/site-address.md#check-from-outside).
 - **The probe**: `call_api` `PUT /v1/instance/site-address/reach-probe` with `body: { url }` sets which probe Check from outside asks. `url` is an `https` probe URL, `"default"` for `https://separe.dev/api/reach/`, or `""` or `"off"` to turn the check off. Tell the person which probe it is, then call it with `confirm: true`. No password is needed, as for the site address. Errors: `422 invalid_reach_probe`.
+- **Being a probe for other servers**: `call_api` `PUT /v1/instance/site-address/serve-probe` with `body: { enabled }`. It always waits for a person's approval: it opens a public endpoint of this server ([Be a probe for other servers](../../self-hosting/site-address.md#be-a-probe-for-other-servers)). `get_instance_status { part: "site_address" }` shows it as `serveProbe`.
 
 ### Modules and plugins
 
 - **Turning modules on or off**: the `modules` section of [`update_settings`](settings.md#settings) with `scope: "instance"`.
   - A change always waits for a person's approval (Server admin › Approvals; Tasks for a project), whatever the agent policy. `dryRun: true` runs at once.
   - `value: { "<module>": true | false }` changes those modules. The others keep their state.
-  - `null` puts a module back to its default: `ai`, `forms`, `discussions` and `type_locks` on, the others off.
+  - `null` puts a module back to its default: `ai`, `forms` and `discussions` on, the others off.
+  - `calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe` and `client_details` are not modules: they answer `not_a_module`, with a `hint` to where each is set ([Not modules](../../self-hosting/modules.md#not-modules)).
   - `mode: "replace"` stores exactly the given map. Modules left out go back to their default.
   - Per organization: the sections `modules` and `plugins` in scope `organization`, `{ "<name>": false }`. An organization only turns things off for its projects.
   - Per project: the `modules` section in scope `project` (`PATCH /v1/projects/:pid/modules`).

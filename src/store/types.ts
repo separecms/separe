@@ -45,7 +45,7 @@ export type Permission = 'content:read' | 'content:write' | 'content:publish' | 
   // TES-585: project discussions (the `discussions` module). read = the threads and their posts; write = start
   // discussions, reply, edit and trash your own posts, react, follow. Moderation (pin, lock, categories, others' posts) is admin.
   | 'discussions:read' | 'discussions:write'
-  // TES-561: preview links (the `preview_links` module): share a document's draft or a release with someone who has no
+  // TES-561: preview links: share a document's draft or a release with someone who has no
   // account, and manage those links. Owners, admins, developers and editors have it; custom roles and tokens can grant it.
   | 'preview:share'
   // TES-858: read and write the private fields of documents (`visibility: "private"` on a field, group or fieldset).
@@ -126,7 +126,7 @@ export interface ProjectSettings {
   /** WS-O: the project's IANA time zone (setup wizard; e.g. "Europe/Bratislava"). Display default for schedules and dates. */
   timeZone?: string
   /** 0.17 (WS-C): turn off optional modules the instance enables, for this project only (src/modules.ts). */
-  modules?: Partial<Record<'ai' | 'forms' | 'automations' | 'firewall' | 'translation' | 'analytics' | 'profiles' | 'calendar', boolean>>
+  modules?: Partial<Record<import('../modules.ts').ModuleName, boolean>>
   /** 0.37 (TES-372): AI governance (src/ai/settings.ts). Changed only through PATCH /v1/projects/:pid/ai. */
   ai?: import('../ai/settings.ts').ProjectAiSettings
   /** TES-385: the map style of the Studio's map fields (src/maps/settings.ts); unset: OpenFreeMap. */

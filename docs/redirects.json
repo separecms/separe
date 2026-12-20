@@ -14,5 +14,11 @@
   "self-hosting/install-and-configure.md#the-default-organization": "guides/projects.md#the-default-organization",
   "self-hosting/install-and-configure.md#projects-home": "guides/projects.md#projects-home",
   "self-hosting/install-and-configure.md#getting-started-checklist": "guides/projects.md#getting-started-checklist",
-  "self-hosting/install-and-configure.md#the-checklist-for-scripts-and-agents": "guides/projects.md#the-checklist-for-scripts-and-agents"
+  "self-hosting/install-and-configure.md#the-checklist-for-scripts-and-agents": "guides/projects.md#the-checklist-for-scripts-and-agents",
+  "self-hosting/modules.md#publishing-calendar-calendar": "self-hosting/modules.md#not-modules",
+  "self-hosting/modules.md#preview-links-preview_links": "self-hosting/modules.md#not-modules",
+  "self-hosting/modules.md#type-locks-type_locks": "self-hosting/modules.md#not-modules",
+  "self-hosting/modules.md#magic-link-magic_link": "self-hosting/modules.md#not-modules",
+  "self-hosting/modules.md#reachability-probe-reach_probe": "self-hosting/modules.md#not-modules",
+  "self-hosting/modules.md#client-details-client_details": "self-hosting/modules.md#not-modules"
 }

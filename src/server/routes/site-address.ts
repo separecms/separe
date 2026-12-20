@@ -11,7 +11,7 @@ import { SepareError } from '../../lib/errors.ts'
 import { changeSiteAddress, checkSiteAddress, createHandoff, endGracePeriod, normalizeSiteAddress, siteAddressView as addressView } from '../../setup/site-address.ts'
 import { baseDomainView, normalizeBaseDomain, setBaseDomain } from '../../setup/project-hosts.ts' // TES-417
 import { updateWizard, wizardActive, wizardView } from '../../setup/wizard.ts'
-import { checkFromOutside, normalizeProbeUrl, reachProbeView, setReachProbe } from '../../setup/reach-check.ts' // TES-399
+import { checkFromOutside, normalizeProbeUrl, reachProbeView, serveProbeView, setReachProbe, setServeProbe } from '../../setup/reach-check.ts' // TES-399
 
 const flag = (v: unknown, name: string): boolean => {
   if (v === undefined || v === null) return false
@@ -21,8 +21,8 @@ const flag = (v: unknown, name: string): boolean => {
 
 export function registerSiteAddress(http: Http, app: App, h: Helpers) {
   // TES-417: the view carries the project hosts' base domain (projectHosts), shown next to the address; TES-399 the
-  // probe of Check from outside (reachProbe).
-  const siteAddressView = (a: App) => ({ ...addressView(a), projectHosts: baseDomainView(a), reachProbe: reachProbeView(a) })
+  // probe of Check from outside (reachProbe); TES-888 whether this server is a probe for others (serveProbe).
+  const siteAddressView = (a: App) => ({ ...addressView(a), projectHosts: baseDomainView(a), reachProbe: reachProbeView(a), serveProbe: serveProbeView(a) })
   http.get('/v1/instance/site-address', (c) => {
     h.instanceAdmin(c)
     c.header('Cache-Control', 'private, no-store')
@@ -54,6 +54,17 @@ export function registerSiteAddress(http: Http, app: App, h: Helpers) {
     if (normalizeProbeUrl(app, b.url) !== reachProbeView(app).url) await requireStepUp(c, app, h, me, b, { agents: 'allow' }) // site address guard
     const r = setReachProbe(app, b.url, me.id)
     if (r.changed) app.activity.record({ action: 'instance.reach_probe_changed', actor: c.get('principal'), target: { type: 'instance', id: 'site_address' }, details: { from: r.from || null, to: r.to || null } })
+    return c.json({ ...r, siteAddress: siteAddressView(app) })
+  })
+
+  // TES-888: whether this server answers POST /v1/reach-probe for other Separe servers (their Check from outside). A
+  // public endpoint of this server: agents' changes wait for a person (src/auth/agent-boundaries.ts).
+  http.put('/v1/instance/site-address/serve-probe', async (c) => {
+    const me = h.instanceAdmin(c)
+    const b = await h.body<Record<string, unknown>>(c)
+    if (typeof b.enabled !== 'boolean') throw new SepareError(400, 'bad_request', 'enabled must be true or false', { hint: 'Send { "enabled": true } to answer other servers\' checks from outside, { "enabled": false } to stop' })
+    const r = setServeProbe(app, b.enabled, me.id)
+    if (r.changed) app.activity.record({ action: 'instance.serve_probe_changed', actor: c.get('principal'), target: { type: 'instance', id: 'site_address' }, details: { enabled: b.enabled } })
     return c.json({ ...r, siteAddress: siteAddressView(app) })
   })
 

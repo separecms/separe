@@ -101,7 +101,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
       const cap = (ct.startsWith('multipart/form-data') ? maxFiles * (t.form.maxFileMb ?? 10) * 1024 * 1024 : 0) + MAX_JSON_BYTES
       const meta = {
         access, ip: clientIp(c, principal.kind === 'token'), userAgent: c.req.header('user-agent') ?? null, origin: c.req.header('origin') ?? null,
-        // TES-700: a server-side post names the visitor's browser for the client details module (tokens only, like the IP).
+        // TES-700: a server-side post names the visitor's browser for client details (tokens only, like the IP).
         clientUserAgent: principal.kind === 'token' ? c.req.header('x-separe-client-user-agent')?.slice(0, 512) || null : null,
         selfOrigin: requestOrigin(c) /* TES-464: as the client sent it, behind a trusted proxy too */, idempotencyKey: c.req.header('idempotency-key') ?? undefined,
       }
@@ -229,7 +229,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
     // TES-799: from / to (received), field.<name>=a,b (the form's text and select fields); facets=1 counts their values.
     const r = listSubmissions(app, ctx, t.name, { status: q.status, limit: p.pageSize, offset: p.offset, search: q.q, sort: p.sort, order: p.order, id: q.id || undefined, ...work,
       ...readPeriod(q), fields: readFieldFilters(t, q), facets: bool(q.facets) })
-    // TES-700: the client details module's record of each submission as `_client` (the address left out for agents).
+    // TES-700: client details' record of each submission as `_client` (the address left out for agents).
     return c.json({ ...r, submissions: submissionsWithClient(app, ctx.ds.id, r.submissions, { withIp: !c.get('internal') }), ...pageInfo(p, r.total) })
   })
 

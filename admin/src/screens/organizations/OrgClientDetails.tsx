@@ -1,7 +1,7 @@
-// TES-823: Organization settings › Client details, its own section (it was a part of Modules & plugins). The client
-// details module's settings for the organization's projects, and the IP policy every log of the organization follows.
-// Agents: get_settings / update_settings { section: "clientDetails", scope: "organization" }. TES-838: shown while the
-// module is off too, with the IP address alone (the policy of every log of the organization).
+// TES-823: Organization settings › Client details, its own section. The client details settings for the organization's
+// projects (TES-888: the areas the server records, which the organization can turn off for its projects), and the IP
+// policy every log of the organization follows. Agents: get_settings / update_settings { section: "clientDetails",
+// scope: "organization" }.
 import { SettingsHeader } from '@/screens/settings/shared'
 import { ClientDetailsSettings } from '@/components/client-details/ClientDetailsSettings'
 import { useInstanceModules } from '@/lib/modules'
@@ -16,11 +16,11 @@ export function useOrgModuleOn(settings: Parameters<typeof orgModuleOn>[0]): ((n
 }
 
 export function OrgClientDetails() {
-  const { oid, org, settingsPath } = useOrg()
+  const { oid, org } = useOrg()
   return (
     <div className="space-y-6" data-testid="org-client-details">
       <SettingsHeader title="Client details" description={<>What the projects of {org.name} record about the client of submissions, activity and token use, and how every log keeps IP addresses, within the server's limits. A project can narrow it further.</>} />
-      <ClientDetailsSettings path={`/v1/organizations/${encodeURIComponent(oid)}/client-details`} modulesTo={settingsPath('modules')} />
+      <ClientDetailsSettings path={`/v1/organizations/${encodeURIComponent(oid)}/client-details`} />
     </div>
   )
 }

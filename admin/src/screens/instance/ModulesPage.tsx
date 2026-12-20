@@ -3,8 +3,9 @@
 // /v1/plugins/catalog; ?tab=plugins, /instance/plugins redirects there), each searchable, filtered by status and
 // category and grouped by category. Plugins: installed ones with their server switch, Configure
 // (/instance/plugin-settings/<name>) and their page (/instance/plugins/<name>: install, uninstall, README, health); the
-// ones that ship and are not installed have the status Not installed. TES-629: the instance-only modules whose switch
-// lives on another page (magic_link: Sign-in methods, reach_probe: Site address) are not listed; a line links there.
+// ones that ship and are not installed have the status Not installed. TES-888: every module has its switch here, at all
+// three levels; what used to be a module and is switched elsewhere (Sign-in methods, Site address, Client details,
+// Settings › Preview links) is not listed.
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -31,12 +32,11 @@ export function ModulesPanel({ defaultTab }: { defaultTab?: CatalogTab }) {
   const q = useQuery({ queryKey: instanceModulesKey, queryFn: () => api<ModulesView>('/v1/instance/modules') })
   const catalog = usePluginCatalog()
   const save = useMutation({
-    mutationFn: (modules: Record<string, boolean>) => api<ModulesView & { warnings?: { message: string }[] }>('/v1/instance/modules', { method: 'PATCH', body: { modules } }),
+    mutationFn: (modules: Record<string, boolean>) => api<ModulesView>('/v1/instance/modules', { method: 'PATCH', body: { modules } }),
     onSuccess: (r, sent) => {
       qc.setQueryData(instanceModulesKey, r); void qc.invalidateQueries({ queryKey: ['project'] })
       const [name, on] = Object.entries(sent)[0]
       toast.success(`${r.modules.find((m) => m.name === name)?.title ?? name} turned ${on ? 'on' : 'off'} for this server`)
-      for (const w of r.warnings ?? []) toast.warning(w.message) // TES-684: the locked types this unlocked
     },
     onError: (e) => toastError(e),
   })
@@ -48,8 +48,7 @@ export function ModulesPanel({ defaultTab }: { defaultTab?: CatalogTab }) {
     if (!on && !(await confirmTurnOff({ kind: 'module', title: m?.title ?? name, level: SERVER, summary: m?.offSummary, dependants: moduleDependants(name, v?.modules, isOn, llmPluginsOf(catalog.data?.plugins)) }))) return
     save.mutate({ [name]: on })
   }
-  const elsewhere = v?.modules.filter((m) => m.manage) ?? []
-  const modules: CatalogRow[] | undefined = v?.modules.filter((m) => !m.manage).map((m) => moduleCatalogRow(m, {
+  const modules: CatalogRow[] | undefined = v?.modules.map((m) => moduleCatalogRow(m, {
     on: m.enabled, disabled: save.isPending, switchLabel: `${m.title} module`, idPrefix: 'module', onToggle: (on) => toggle(m.name, on), titleOf, showDefault: true,
     note: 'This server decides what is available. An organization can turn it off for its projects, and a project admin for one project.',
   }))
@@ -62,11 +61,6 @@ export function ModulesPanel({ defaultTab }: { defaultTab?: CatalogTab }) {
           rows: modules, loading: q.isLoading, error: q.error, onRetry: () => q.refetch(), categories: v?.categories ?? [], testId: 'modules-list',
           intro: 'While a module is off, its screens, settings, API routes and agent tools are hidden and its background jobs stop. Its data stays.',
           empty: <EmptyState icon={Puzzle} title="No optional modules" variant="card">This server has no modules to switch.</EmptyState>,
-          footer: elsewhere.length > 0 && (
-            <p className="text-sm text-muted-foreground" data-testid="modules-elsewhere">
-              Switched on their own pages: {elsewhere.map((m, i) => <span key={m.name}>{i > 0 && (i === elsewhere.length - 1 ? ' and ' : ', ')}{m.title} in <Link className="underline underline-offset-2 hover:text-foreground" to={m.manage!.path} data-module-link={m.name}>{m.manage!.label}</Link></span>)}.
-            </p>
-          ),
         }}
         plugins={plugins} />
     </>

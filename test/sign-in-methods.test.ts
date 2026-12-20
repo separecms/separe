@@ -1,6 +1,7 @@
 // TES-537: sign-in methods and the magic link. The lock-out guard and its recovery, the link's security (single use,
 // expiry, the browser binding, forged tokens, enumeration, rate limits kept in the database, 2FA, disabled accounts,
-// suspended organizations, invitations), the module switch (instance-only), the account email and the agent paths.
+// suspended organizations, invitations), the switch (Sign-in methods only; TES-888: not a module), the account email and
+// the agent paths.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { inProcess } from './cli-helpers.ts'
@@ -10,8 +11,7 @@ import { securityHarness } from './security-helpers.ts'
 import { EmailSendError, type EmailMessage, type EmailTransport } from '../src/email/mailer.ts'
 import { base32Decode, totp } from '../src/auth/crypto.ts'
 import { PAIR_LIMITS, IP_LIMITS, requestMagicLink, pruneMagicLinks } from '../src/auth/magic-link.ts'
-import { SIGN_IN_KEY, passwordSignInEnabled } from '../src/auth/sign-in-methods.ts'
-import { moduleEnabled } from '../src/modules.ts'
+import { SIGN_IN_KEY, passwordSignInEnabled, magicLinkEnabled } from '../src/auth/sign-in-methods.ts'
 import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
 import { toEvent } from '../src/activity/store.ts'
@@ -83,52 +83,47 @@ let member: Awaited<ReturnType<typeof h.member>>
 const MEMBER = 'member@signin.test'
 const OWNER = 'owner@sec.test'
 
-test('setup: magic link off by default; status, routes and the module list say so', async () => {
+test('setup: magic link off by default; status, routes and the sign-in methods say so', async () => {
   member = await h.member(MEMBER, 'editor')
   const st = (await call('GET', '/v1/auth/status', { anonymous: true })).json
   assert.deepEqual(st.signIn, { password: true, magicLink: false })
   const r = await browser().req('POST', '/v1/auth/magic-link', { email: MEMBER })
-  assert.equal(r.status, 404)
-  assert.equal(r.json.error.code, 'module_disabled')
+  assert.equal(r.status, 403)
+  assert.equal(r.json.error.code, 'magic_link_disabled')
   assert.match(r.json.error.hint, /Server admin › Sign-in methods/)
   const mods = (await call('GET', '/v1/instance/modules')).json.modules as any[]
-  const ml = mods.find((m) => m.name === 'magic_link')
-  assert.equal(ml.enabled, false)
-  assert.equal(ml.instanceOnly, true)
-  assert.deepEqual(ml.manage, { label: 'Sign-in methods', path: '/instance/sign-in' })
+  assert.equal(mods.find((m) => m.name === 'magic_link'), undefined, 'not on the Modules page')
   const view = (await call('GET', '/v1/instance/sign-in-methods')).json
   assert.deepEqual(view.methods.map((m: any) => [m.id, m.enabled]), [['password', true], ['magic_link', false]])
 })
 
-test('the module is instance-only: an organization or a project cannot decide about it', async () => {
+test('TES-888: not a module: the modules routes refuse it at every level with where it is switched; a stored old value is ignored', async () => {
   const oid = app.identity.orgs.ofProject(pid)!
-  const org = await call('PATCH', `/v1/organizations/${oid}/modules`, { body: { modules: { magic_link: false } } })
-  assert.equal(org.status, 400)
-  assert.equal(org.json.error.code, 'instance_only_module')
+  for (const path of ['/v1/instance/modules', `/v1/organizations/${oid}/modules`, `/v1/projects/${pid}/modules`]) {
+    const r = await call('PATCH', path, { body: { modules: { magic_link: true } } })
+    assert.deepEqual([r.status, r.json.error.code], [400, 'not_a_module'], `${path}: ${r.text}`)
+    assert.match(r.json.error.hint, /Sign-in methods/)
+  }
   const orgSettings = await call('PATCH', `/v1/organizations/${oid}`, { body: { settings: { modules: { magic_link: false } } } })
   assert.equal(orgSettings.status, 400) // TES-677: the organization PATCH takes no switches at all
-  const proj = await call('PATCH', `/v1/projects/${pid}/modules`, { body: { modules: { magic_link: false } } })
-  assert.equal(proj.status, 400)
-  assert.equal(proj.json.error.code, 'instance_only_module')
-  // A stored organization value (from before) is ignored: the instance alone decides.
-  app.identity.orgs.update(oid, { settings: { ...app.identity.orgs.get(oid)!.settings, modules: { magic_link: false } } })
+  // A stored module value (a row nothing migrated) decides nothing: the sign-in methods alone do.
   app.admin.settings.set('instance.modules', { ...(app.admin.settings.get<Record<string, boolean>>('instance.modules') ?? {}), magic_link: true })
-  assert.equal(moduleEnabled(app, 'magic_link', pid), true)
-  app.identity.orgs.update(oid, { settings: { ...app.identity.orgs.get(oid)!.settings, modules: {} } })
-  app.admin.settings.set('instance.modules', { ...(app.admin.settings.get<Record<string, boolean>>('instance.modules') ?? {}), magic_link: false })
+  assert.equal(magicLinkEnabled(app), false)
+  const { magic_link: _gone, ...rest } = app.admin.settings.get<Record<string, boolean>>('instance.modules') ?? {}
+  app.admin.settings.set('instance.modules', rest)
 })
 
-test('turn the magic link on in Server admin › Sign-in methods (one switch: the module)', async () => {
+test('turn the magic link on in Server admin › Sign-in methods (its one switch)', async () => {
   const bad = await call('PATCH', '/v1/instance/sign-in-methods', { body: { methods: { google: true } } })
   assert.equal(bad.status, 400)
   const dry = await call('PATCH', '/v1/instance/sign-in-methods', { body: { methods: { magic_link: true }, dryRun: true } })
   assert.equal(dry.status, 200, dry.text)
   assert.deepEqual(dry.json.changed, { magic_link: true })
-  assert.equal(moduleEnabled(app, 'magic_link'), false, 'a dry run saves nothing')
+  assert.equal(magicLinkEnabled(app), false, 'a dry run saves nothing')
   const r = await call('PATCH', '/v1/instance/sign-in-methods', { body: { methods: { magic_link: true } } })
   assert.equal(r.status, 200, r.text)
-  assert.equal(moduleEnabled(app, 'magic_link'), true)
-  assert.equal((await call('GET', '/v1/instance/modules')).json.modules.find((m: any) => m.name === 'magic_link').enabled, true)
+  assert.equal(magicLinkEnabled(app), true)
+  assert.equal(app.admin.settings.get<Record<string, unknown>>(SIGN_IN_KEY)?.magic_link, true, 'stored with the sign-in methods')
   assert.equal(events('instance.sign_in_methods_updated')[0].details.changes.magic_link, true)
   assert.deepEqual((await call('GET', '/v1/auth/status', { anonymous: true })).json.signIn, { password: true, magicLink: true })
   // Non-admins are refused.
@@ -136,32 +131,7 @@ test('turn the magic link on in Server admin › Sign-in methods (one switch: th
   assert.equal(ed.status, 403)
   const edw = await call('PATCH', '/v1/instance/sign-in-methods', { cookie: member.cookie, csrf: member.csrf, body: { methods: { magic_link: false } } })
   assert.equal(edw.status, 403)
-  assert.equal(moduleEnabled(app, 'magic_link'), true)
-})
-
-test('TES-687: the module switch refuses the magic link (one write path: the sign-in methods) and still lists it', async () => {
-  const stored = () => JSON.stringify(app.admin.settings.get('instance.modules') ?? null)
-  const before = stored()
-  const n = events('instance.modules').length
-  for (const value of [false, true, null]) {
-    // Named with another module: nothing is written, the other module neither.
-    const r = await call('PATCH', '/v1/instance/modules', { body: { modules: { magic_link: value, calendar: true } } })
-    assert.equal(r.status, 400, String(value))
-    assert.equal(r.json.error.code, 'bad_request')
-    assert.equal(r.json.error.details.module, 'magic_link')
-    assert.match(r.json.error.hint, /PATCH \/v1\/instance\/sign-in-methods/)
-    assert.match(r.json.error.hint, /section: "signin"/)
-  }
-  assert.equal(stored(), before, 'nothing was written')
-  assert.equal(events('instance.modules').length, n, 'no activity entry')
-  assert.equal(moduleEnabled(app, 'magic_link'), true)
-  // Reading the modules still lists it with its state and the page that owns its switch.
-  const m = (await call('GET', '/v1/instance/modules')).json.modules.find((x: any) => x.name === 'magic_link')
-  assert.deepEqual([m.enabled, m.instanceOnly, m.manage.path], [true, true, '/instance/sign-in'])
-  // A non-admin gets the 403 of the route first.
-  assert.equal((await call('PATCH', '/v1/instance/modules', { cookie: member.cookie, csrf: member.csrf, body: { modules: { magic_link: false } } })).status, 403)
-  // Other modules are still switched here.
-  assert.equal((await call('PATCH', '/v1/instance/modules', { body: { modules: { calendar: null } } })).status, 200)
+  assert.equal(magicLinkEnabled(app), true)
 })
 
 test('no enumeration: the same answer for known and unknown addresses; only a known active account gets mail', async () => {
@@ -479,13 +449,13 @@ test('password off: the magic link cannot be turned off, by the page (dry run to
   assert.equal(page.json.error.code, 'sign_in_lockout')
   const dry = await call('PATCH', '/v1/instance/sign-in-methods', { body: { methods: { magic_link: false }, dryRun: true } })
   assert.equal(dry.json.error.code, 'sign_in_lockout', 'a dry run runs the same guard')
-  // TES-687: the modules switch refuses the magic link whatever the value (no second path around the guard).
+  // TES-687, TES-888: the modules switch refuses the magic link whatever the value (no second path around the guard).
   for (const value of [false, null]) {
     const mods = await call('PATCH', '/v1/instance/modules', { body: { modules: { magic_link: value } } })
     assert.equal(mods.status, 400)
-    assert.match(mods.json.error.hint, /sign-in-methods/)
+    assert.equal(mods.json.error.code, 'not_a_module')
   }
-  assert.equal(moduleEnabled(app, 'magic_link'), true)
+  assert.equal(magicLinkEnabled(app), true)
   // Nor can Server admin › Email switch to a transport that delivers nothing.
   for (const kind of ['log', 'capture']) {
     const r = await call('PATCH', '/v1/instance/email', { body: { kind } })
@@ -598,10 +568,10 @@ test('MCP: an instance admin\'s agent reads the methods; changing them is Studio
       assert.match(r.data.details.url, /\/admin\/instance\/sign-in$/)
     }
   }
-  assert.equal(moduleEnabled(app, 'magic_link'), true)
+  assert.equal(magicLinkEnabled(app), true)
   const viaApi = await tool(pat, 'call_api', { method: 'PATCH', path: '/v1/instance/sign-in-methods', body: { methods: { magic_link: false } } })
   assert.equal(viaApi.data.code, 'studio_only', JSON.stringify(viaApi.data))
-  assert.equal(moduleEnabled(app, 'magic_link'), true)
+  assert.equal(magicLinkEnabled(app), true)
   // A read-only agent credential reads but cannot change.
   const roGet = await tool(readOnly, 'get_settings', { scope: 'instance', section: 'signin' })
   const roSet = await tool(readOnly, 'update_settings', { scope: 'instance', section: 'signin', value: { methods: { magic_link: false } }, confirm: true })
@@ -611,13 +581,13 @@ test('MCP: an instance admin\'s agent reads the methods; changing them is Studio
   assert.equal((await tool(edPat, 'get_settings', { scope: 'instance', section: 'signin' })).ok, false)
   assert.equal((await tool(edPat, 'update_settings', { scope: 'instance', section: 'signin', value: { methods: { magic_link: false } }, confirm: true })).ok, false)
   assert.equal((await tool(projectToken, 'update_settings', { scope: 'instance', section: 'signin', value: { methods: { magic_link: false } }, confirm: true })).ok, false)
-  assert.equal(moduleEnabled(app, 'magic_link'), true)
+  assert.equal(magicLinkEnabled(app), true)
 })
 
-test('module off: the routes answer 404 and the sign-in screen offers no link', async () => {
+test('magic link off: the routes answer 403 magic_link_disabled and the sign-in screen offers no link', async () => {
   assert.equal((await call('PATCH', '/v1/instance/sign-in-methods', { body: { methods: { magic_link: false } } })).status, 200)
-  assert.equal((await browser().req('POST', '/v1/auth/magic-link', { email: MEMBER })).json.error.code, 'module_disabled')
-  assert.equal((await browser().req('POST', '/v1/auth/magic-link/verify', { ticket: 'x'.repeat(43) })).json.error.code, 'module_disabled')
+  assert.equal((await browser().req('POST', '/v1/auth/magic-link', { email: MEMBER })).json.error.code, 'magic_link_disabled')
+  assert.equal((await browser().req('POST', '/v1/auth/magic-link/verify', { ticket: 'x'.repeat(43) })).json.error.code, 'magic_link_disabled')
   assert.equal((await call('GET', '/v1/auth/status', { anonymous: true })).json.signIn.magicLink, false)
   // Invitations need a password again.
   await call('POST', `/v1/projects/${pid}/invitations`, { body: { email: 'pwagain@signin.test', role: 'viewer' } })

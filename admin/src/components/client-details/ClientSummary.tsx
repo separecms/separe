@@ -1,4 +1,4 @@
-// TES-700: what the client details module recorded about a client, in words: "Firefox on macOS (desktop), Slovakia".
+// TES-700: what client details recorded about a client, in words: "Firefox on macOS (desktop), Slovakia".
 // Used by Submissions, the activity event page and the token lists. The server leaves the address out for agents;
 // people see it as kept (truncated or a hash).
 import { Monitor, Smartphone, Tablet, Terminal, type LucideIcon } from 'lucide-react'

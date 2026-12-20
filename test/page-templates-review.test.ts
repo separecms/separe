@@ -96,7 +96,6 @@ test('3. read tokens: no template history (route, MCP get_history, release looku
 })
 
 test('4. templates are in no calendar entry or feed, for anyone', async () => {
-  ok(await h.call('PATCH', '/v1/instance/modules', { body: { modules: { calendar: true } } }))
   const today = new Date().toISOString().slice(0, 10)
   const r = ok(await h.call('GET', `${P}/calendar/production?from=${today}&to=${today}`))
   assert.ok(!r.text.includes('tpl-secret'), r.text.slice(0, 300))

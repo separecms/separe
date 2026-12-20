@@ -221,7 +221,7 @@ test('hooks: schema saves, automation and plugin writes, agent review decisions,
   const project = app.project(pid)
   const ds = app.dataset(project, 'production')
   // An automation's write: via "automation", with the automation's name.
-  ok(await call('PATCH', '/v1/instance/modules', { body: { modules: { ai: false, forms: false, automations: true, firewall: false, translation: false, analytics: false, profiles: false, calendar: false } } }))
+  ok(await call('PATCH', '/v1/instance/modules', { body: { modules: { ai: false, forms: false, automations: true, firewall: false, translation: false, analytics: false, profiles: false } } }))
   ok(await call('PUT', `/v1/projects/${pid}/automations/tagger`, { body: { definition: { id: 'tagger', title: 'Tagger', trigger: { type: 'manual' }, steps: [{ id: 'a', type: 'set', with: { x: 1 } }] } } }))
   app.content.actions({ project, ds, access: { ...owner, agent: { kind: 'token', via: 'automation', automation: 'tagger', runId: 'run_1', depth: 1 } } },
     [{ actionType: 'create', type: 'post', id: 'au1', attributes: { title: 'By automation' } }] as never)

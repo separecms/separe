@@ -1,7 +1,8 @@
-// TES-556: a document shared with chosen people. The admin restricts a post from the editor's Share popover, adds a
+// TES-556: a document shared with chosen people. The admin restricts a post in the People part of the editor's Share
+// dialog (TES-888: one dialog with the preview link), adds a
 // member with the people picker at a level, the header and the list show Restricted, a member who is not invited gets
 // nothing (404, no list row, no count), the invited member opens it and sees the list read-only, and Open to all
-// members (a confirmation dialog, never window.confirm) lifts it. Keyboard: the popover opens and adds with keys.
+// members (a confirmation dialog, never window.confirm) lifts it. Keyboard: the dialog opens and adds with keys.
 import type { Browser, Page } from '@playwright/test'
 import { test, expect, uid, createDoc, openDoc, seeded, studio, PID } from '../support/fixtures.ts'
 
@@ -24,16 +25,20 @@ test('share a post with chosen people: restrict, add with the picker, badges, ou
 
   await openDoc(page, 'post', id)
   await expect(page.getByTestId('restricted-badge')).toHaveCount(0)
-  // Keyboard: focus the Share button and open the popover with Enter.
+  // Keyboard: focus the Share button and open the dialog with Enter. A document open to the project opens on its
+  // Preview link part where the post has one; the People tab is next to it.
   await page.getByTestId('share-button').focus()
   await page.keyboard.press('Enter')
-  const pop = page.getByTestId('share-popover')
+  const pop = page.getByTestId('share-dialog')
+  await expect(pop).toBeVisible()
+  if (await pop.getByTestId('share-tab-people').count()) await pop.getByTestId('share-tab-people').click()
+  await expect(pop).toHaveAttribute('data-part', 'people')
   await expect(pop.getByTestId('share-open')).toBeVisible()
   await pop.getByTestId('share-restrict').click()
   await expect(pop.getByTestId('share-restricted')).toBeVisible()
   await expect(page.getByTestId('restricted-badge')).toBeVisible()
   // The admin is on the list with full access, then the row that says project admins always have it.
-  const listed = (p: Page) => p.getByTestId('share-popover').getByRole('list', { name: 'People with access' }).getByTestId('share-person')
+  const listed = (p: Page) => p.getByTestId('share-dialog').getByRole('list', { name: 'People with access' }).getByTestId('share-person')
   await expect(listed(page)).toHaveCount(2)
 
   // The people picker: find Mira, add her with the keyboard at the default level (Can view).
@@ -72,7 +77,8 @@ test('share a post with chosen people: restrict, add with the picker, badges, ou
   await openDoc(mira, 'post', id)
   await expect(mira.getByTestId('restricted-badge')).toBeVisible()
   await mira.getByTestId('share-button').click()
-  const miraPop = mira.getByTestId('share-popover')
+  const miraPop = mira.getByTestId('share-dialog')
+  await expect(miraPop).toHaveAttribute('data-part', 'people') // restricted: People first
   await expect(listed(mira)).toHaveCount(3)
   await expect(miraPop.getByTestId('share-remove')).toHaveCount(0)
   await expect(miraPop.getByTestId('share-search')).toHaveCount(0)
@@ -89,7 +95,7 @@ test('share a post with chosen people: restrict, add with the picker, badges, ou
 })
 
 // TES-852: Lock editing. The admin locks a page from the editor's document menu (a confirmation dialog), the header says
-// who may edit, the Share popover shows General access (Can view) and adds Mira with Can edit. Leo (a contributor not on
+// who may edit, the Share dialog shows General access (Can view) and adds Mira with Can edit. Leo (a contributor not on
 // the list) still reads it everywhere (the list marks it), but his editor is read-only with the reason, and a save over
 // the API is refused with document_locked and its hint. Unlock says who edits again, then the lock is gone.
 test('lock editing: the menu locks, the badge says who edits, others read it read-only, unlock gives editing back', async ({ page, api, browser }) => {
@@ -105,9 +111,10 @@ test('lock editing: the menu locks, the badge says who edits, others read it rea
   await dialog.getByRole('button', { name: 'Lock editing' }).click()
   await expect(page.getByTestId('locked-badge')).toContainText('Locked · Only you can edit')
 
-  // The Share popover: General access is Can view; add Mira with Can edit.
+  // The Share dialog opens on People (the document is locked): General access is Can view; add Mira with Can edit.
   await page.getByTestId('share-button').click()
-  const pop = page.getByTestId('share-popover')
+  const pop = page.getByTestId('share-dialog')
+  await expect(pop).toHaveAttribute('data-part', 'people')
   await expect(pop.getByTestId('share-locked')).toBeVisible()
   await expect(pop.getByTestId('share-general-access')).toContainText('Can view')
   await expect(pop.getByTestId('share-general-hint')).toContainText('Everyone in the project can open it')

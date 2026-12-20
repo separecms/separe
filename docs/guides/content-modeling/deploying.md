@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Content modeling: deploying and evolving a schema
@@ -25,7 +25,7 @@ Lock a document type when its documents are finished and must stay as they are: 
 
 Reads keep working: the website, GROQ, the delivery API, search and feeds. Comments and discussions on the documents keep working too.
 
-This is the **Type locks** module. It is on by default ([Modules](../../self-hosting/modules.md)).
+Type locks are always available. Nothing is locked until an admin locks a type or the schema sets `options.locked`.
 
 ### Lock a type in the schema
 
@@ -120,16 +120,6 @@ Every write to a locked type's documents answers `409 document_type_locked`. Dry
 - The lock is the project's, in every dataset. Overrides are stored with the project, travel in snapshots and backups, and are not part of a settings file.
 
 Who locked and unlocked a type is in the activity log (`type.locked`, `type.unlocked`).
-
-### When the module is off
-
-With **Type locks** off for a project (or its organization, or the server), nothing is locked:
-
-- Every write passes. The Studio shows no padlock, notice or control.
-- `…/type-locks` answers `404 module_disabled`, and `set_type_locked` is hidden.
-- `options.locked` stays valid in the schema. A deploy and `get_schema` warn that it has no effect.
-- The Studio's locks are kept and come back when the module is on again.
-- Turning the module off warns which types it unlocks.
 
 For a whole dataset at once (a content freeze before a launch), [freeze the dataset](../datasets.md#freeze-a-dataset) instead.
 

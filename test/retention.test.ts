@@ -163,8 +163,8 @@ test('one write path: the areas\' own settings routes keep the retention in effe
 test('TES-823: client details and ended preview links are rows too, with the same one write path', async () => {
   const P = `/v1/projects/${pid}`
   const off = (await call('GET', R(), { session: owner })).json
-  assert.equal(item(off, 'clientDetails'), undefined, 'no row while the client details module is off')
-  assert.equal((await call('PATCH', '/v1/instance/modules', { session: owner, body: { modules: { client_details: true, preview_links: true } } })).status, 200)
+  assert.equal(item(off, 'clientDetails'), undefined, 'no row while no client details area records')
+  assert.equal((await call('PATCH', '/v1/instance/client-details', { session: owner, body: { forms: true, security: true } })).status, 200)
   try {
     const list = (await call('GET', R(), { session: owner })).json
     const cd = item(list, 'clientDetails'), pl = item(list, 'previewLinks')
@@ -197,7 +197,7 @@ test('TES-823: client details and ended preview links are rows too, with the sam
   } finally {
     await call('PATCH', `${P}/client-details`, { session: owner, body: { forms: null } })
     await call('PATCH', `${P}/preview-links/settings`, { session: owner, body: { releases: null } })
-    assert.equal((await call('PATCH', '/v1/instance/modules', { session: owner, body: { modules: { client_details: null, preview_links: null } } })).status, 200)
+    assert.equal((await call('PATCH', '/v1/instance/client-details', { session: owner, body: { forms: null, security: null } })).status, 200)
   }
 })
 

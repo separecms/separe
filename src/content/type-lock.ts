@@ -12,8 +12,7 @@
 // In effect: an override, else the schema's option, else unlocked. Removing the override returns to the schema's option.
 // The lock is project-wide (the schema is), in every dataset.
 //
-// It is the `type_locks` module (src/modules.ts, on by default). While the module is off for a project nothing is
-// locked there: no write is refused, the lock routes answer 404 module_disabled, and the stored overrides are kept.
+// Locking is core (TES-888): always in effect, decided per type.
 //
 // Where it is checked: the write pipeline (src/content/write.ts, dry runs too, before validation, so agents learn it
 // before they try) and the store commit (src/content/gate.ts, the backstop for every other path: imports, system
@@ -62,12 +61,7 @@ export interface TypeLock {
 interface Lookup {
   admin: { project(id: string): Project | undefined }
   schemas: { get(projectId: string): SchemaIndex }
-  /** The type_locks module for the project (App and ContentService carry it; missing: on). */
-  typeLocksOn?: (projectId: string) => boolean
 }
-
-/** Is locking in effect for the project (the type_locks module)? */
-export const typeLocksOn = (app: Lookup, projectId: string): boolean => app.typeLocksOn?.(projectId) ?? true
 
 /** The schema's own lock of a type (`options.locked: true` on a document type). */
 export const schemaLocked = (def: TypeDef | undefined): boolean => def?.type === 'document' && isObj(def.options) && def.options.locked === true
@@ -95,11 +89,8 @@ export function typeLockOf(type: string, def: TypeDef | undefined, override: Typ
   return { type, locked: schema, source: schema ? 'schema' : null, schema }
 }
 
-/**
- * Every document type of the project that is locked now or has an override, by name. Empty for most projects (cheap),
- * and while the type_locks module is off (`ignoreModule`: as if it were on, for the warning of the module switch).
- */
-export function projectTypeLocks(app: Lookup, projectId: string, nowMs = Date.now(), o: { ignoreModule?: boolean } = {}): Map<string, TypeLock> {
+/** Every document type of the project that is locked now or has an override, by name. Empty for most projects (cheap). */
+export function projectTypeLocks(app: Lookup, projectId: string, nowMs = Date.now()): Map<string, TypeLock> {
   const out = new Map<string, TypeLock>()
   let schema: SchemaIndex
   try { schema = app.schemas.get(projectId) } catch { return out }
@@ -109,12 +100,10 @@ export function projectTypeLocks(app: Lookup, projectId: string, nowMs = Date.no
     if (!ov && !schemaLocked(t)) continue
     out.set(t.name, typeLockOf(t.name, t, ov, nowMs))
   }
-  // The module is asked only when something is locked (every commit asks here).
-  if (out.size && !o.ignoreModule && !typeLocksOn(app, projectId)) out.clear()
   return out
 }
 
-/** The lock of one type of the project (unlocked when the project has no such type). Ignores the module (the routes check it). */
+/** The lock of one type of the project (unlocked when the project has no such type). */
 export function typeLock(app: Lookup, projectId: string, type: string, nowMs = Date.now()): TypeLock {
   let def: TypeDef | undefined
   try { def = app.schemas.get(projectId).get(type) } catch { def = undefined }
@@ -131,7 +120,7 @@ export function documentTypeLocked(projectId: string, lock: Pick<TypeLock, 'type
   })
 }
 
-/** Throws 409 document_type_locked when one of `types` is locked now (never while the type_locks module is off). */
+/** Throws 409 document_type_locked when one of `types` is locked now. */
 export function assertTypesUnlocked(app: Lookup, projectId: string, types: Iterable<string | undefined | null>): void {
   let locks: Map<string, TypeLock> | undefined
   for (const t of types) {
@@ -176,28 +165,4 @@ export function normalizeTypeLocks(v: unknown): Record<string, TypeLockOverride>
       by: { kind: String(by.kind ?? 'system'), id: String(by.id ?? 'system'), label: String(by.label ?? 'System') }, at: typeof o.at === 'string' ? o.at : nowIso() }
   }
   return out
-}
-
-/**
- * The types a module switch unlocks in effect: per project that had the module on and has it off now, its locked types
- * (the warning of the instance, organization and project module routes).
- */
-export function unlockedBySwitch(app: Lookup, wasOn: Iterable<string>): { projectId: string; types: string[] }[] {
-  const out: { projectId: string; types: string[] }[] = []
-  for (const pid of wasOn) {
-    if (typeLocksOn(app, pid)) continue
-    const types = [...projectTypeLocks(app, pid, Date.now(), { ignoreModule: true }).values()].filter((l) => l.locked).map((l) => l.type)
-    if (types.length) out.push({ projectId: pid, types })
-  }
-  return out
-}
-
-/** The warning of a module switch that turned type locks off where types are locked (null: nothing was locked). */
-export function typeLocksOffWarning(unlocked: { projectId: string; types: string[] }[]): { code: string; message: string; projects: { projectId: string; types: string[] }[] } | null {
-  if (!unlocked.length) return null
-  const one = unlocked.length === 1 ? unlocked[0] : null
-  return { code: 'type_locks_off', projects: unlocked,
-    message: one
-      ? `Type locks are off: ${one.types.map((t) => `"${t}"`).join(', ')} ${one.types.length === 1 ? 'is' : 'are'} no longer locked and ${one.types.length === 1 ? 'its' : 'their'} documents can be edited. The locks are kept; turning the module on again restores them`
-      : `Type locks are off in ${unlocked.length} projects with locked types: their documents can be edited. The locks are kept; turning the module on again restores them` }
 }

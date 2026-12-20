@@ -247,7 +247,7 @@ export function orgAccess(role: OrgRole | null | undefined, superadmin: boolean)
 export const canCreateIn = (o: Pick<OrgSummary, 'role' | 'suspended'>, superadmin: boolean) => !o.suspended && orgAccess(o.role, superadmin).developer
 
 export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details' | 'notifications' | 'digests'
-export interface OrgSection { id: OrgSectionId; label: string; icon: LucideIcon; hint: string; group: 'Organization' | 'Access' | 'Resources'; allowed: (a: OrgAccess) => boolean; /** TES-823: shown only while this module is on for the organization. */ module?: 'client_details' | 'notifications' | 'digests' }
+export interface OrgSection { id: OrgSectionId; label: string; icon: LucideIcon; hint: string; group: 'Organization' | 'Access' | 'Resources'; allowed: (a: OrgAccess) => boolean; /** TES-823: shown only while this module is on for the organization. */ module?: 'notifications' | 'digests' }
 /**
  * Organization settings (/organizations/:oid/settings/<section>). Administrators see everything; developers see
  * General (read-only), Projects and Usage; members see Projects (the ones they can open) and Usage.
@@ -268,8 +268,8 @@ export const ORG_SECTIONS: OrgSection[] = [
   { id: 'two-factor', label: 'Two-factor', icon: ShieldCheck, group: 'Access', hint: 'Require two-factor authentication of members or some roles', allowed: (a) => a.admin },
   { id: 'modules', label: 'Modules & plugins', icon: Blocks, group: 'Resources', hint: 'Optional modules and plugins for the organization\'s projects', allowed: (a) => a.admin },
   { id: 'email', label: 'Email', icon: Mail, group: 'Resources', hint: 'The email transport of the organization\'s projects and invitations', allowed: (a) => a.admin }, // 0.22 (TES-333)
-  // TES-823: the client details module's settings, and the IP policy of every log, for the organization's projects (while the module is on).
-  { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', allowed: (a) => a.admin }, // TES-838: shown while the module is off too (the IP policy)
+  // TES-823: the client details settings, and the IP policy of every log, for the organization's projects.
+  { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', allowed: (a) => a.admin }, // TES-838: the IP policy of every log; TES-888: the areas are its switches
   // The notifications module: the organization's channels and rules (while the module is on for it).
   { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'Resources', hint: 'Send chosen activity of the organization and its projects to a team chat, email addresses or phones', allowed: (a) => a.admin, module: 'notifications' },
   // TES-819: the digests module: the organization's scheduled emails (while the module is on for it).

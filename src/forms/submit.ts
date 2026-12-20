@@ -32,7 +32,7 @@ interface SubmitInput {
   files: { field: string; file: File }[]
   ip: string | null
   userAgent: string | null
-  /** TES-700: the visitor's user agent a server-side post forwards (X-Separe-Client-User-Agent, tokens only); only the client details module reads it. */
+  /** TES-700: the visitor's user agent a server-side post forwards (X-Separe-Client-User-Agent, tokens only); only client details reads it. */
   clientUserAgent?: string | null
   origin: string | null
   /** Origin of the CMS itself (same-origin posts skip the origin allow-list). */

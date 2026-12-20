@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Dashboards
@@ -113,7 +113,7 @@ A purpose applies from two signals. Nothing is stored: the purposes follow the p
 To use a template:
 
 1. Choose **Edit dashboard**, then **Start from a template**. On an empty dashboard the button is there too.
-2. The gallery shows a card per template: what it is for, a preview of its sections and widgets, and what it leaves out and why (for example "the Calendar module is off"). **Suggested** marks the template of the project's purpose. The sections of its other purposes are stacked below it.
+2. The gallery shows a card per template: what it is for, a preview of its sections and widgets, and what it leaves out and why (for example "the Analytics module is off"). **Suggested** marks the template of the project's purpose. The sections of its other purposes are stacked below it.
 3. Choose **Replace** to make the template the dashboard, or **Add below** to add its sections under the current ones. Add below skips the widgets already placed, and a section of the same title, such as Today, takes the new widgets.
 4. The confirmation says what changes, such as "Adds 6 widgets, removes 3". Confirm, and everyone in the project sees the new dashboard.
 
@@ -293,7 +293,7 @@ The plugins' widgets follow:
 More widgets for the templates, which a project admin can also place:
 
 - **Content at a glance**: a tile per document type (up to 6): documents, published, drafts and how many were created in the period, with the change and a curve.
-- **Coming up** (the calendar module): scheduled publishes, releases and planned dates of the next 7 days.
+- **Coming up**: scheduled publishes, releases and planned dates of the next 7 days.
 - **Comments for you** (the comments module): your unread mentions and replies.
 - **Website**: the websites, the last publish and, for project admins, the last deploy hook delivery.
 - **Knowledge bases** (the knowledge module): each base with its entries and the stale ones.

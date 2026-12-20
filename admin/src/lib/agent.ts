@@ -93,7 +93,7 @@ export interface PersonalToken {
   scope: CredentialScope; organizations: CredentialOrg[]
   datasets: string[] | null; /** WS-G (TES-206) */ projectDatasets?: Record<string, string[]> | null; /** C15 */ types: TypeScope; policy: AgentPolicy; policySummary: string; rateLimit: number | null
   createdAt: string; expiresAt: string | null; lastUsedAt: string | null; oauth: { client: string | null } | null
-  /** TES-700: the client of the last use (the client details module) */ lastUsedClient?: ClientDetails | null
+  /** TES-700: the client of the last use (client details) */ lastUsedClient?: ClientDetails | null
 }
 export interface UserGrant {
   id: string; client: { id: string; name: string; source: 'dcr' | 'metadata'; clientUri: string | null; logoUri: string | null }

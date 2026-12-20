@@ -4,9 +4,8 @@
 // settings section and no MCP tools. Its HTTP routes answer `404 module_disabled` with a hint saying how to turn it on,
 // and its background jobs do not run.
 //
-// Most modules are off by default (owner decision 2026-11-10); `ai`, `forms`, `discussions` and `type_locks` are on by
-// default (DEFAULT_ON). TES-684: type locks are on because nothing is locked until an admin locks a type or the schema
-// says `options.locked`, and a module that is off would leave a schema's lock unenforced.
+// Most modules are off by default (owner decision 2026-11-10); `ai`, `forms` and `discussions` are on by default
+// (DEFAULT_ON).
 //
 // The switch has three levels, each bounded by the one above (one resolver for modules and plugins: src/lib/switches.ts):
 //   1. The instance: Server admin › Modules & plugins (`PATCH /v1/instance/modules`, MCP `update_settings` scope "instance", section
@@ -16,16 +15,15 @@
 //   3. The project: `settings.modules` = { "<module>": false } (`PATCH /v1/projects/:pid/modules`) turns a module off for one project.
 //      Neither an organization nor a project can turn on a module the level above does not enable.
 //
-// TES-537: instance-only modules (INSTANCE_ONLY) have the first level alone. `magic_link` is a way to sign in, and
-// signing in happens before Separe knows the person's organizations or projects, so neither can decide about it: their
-// switch maps refuse it, and their module lists leave it out (modulesView marks it `instanceOnly`). Its one write path is the
-// Magic link switch of Server admin › Sign-in methods (`manage`), guarded against locking everyone out (src/auth/sign-in-methods.ts);
-// the instance module switches refuse it (TES-687).
+// TES-888: a module is a large optional area with its own costs or risks (AGENTS.md hard rule 10). Type locks, the
+// calendar and preview links are core; the magic link, the reachability probe and client details are switched where
+// they are configured. NOT_MODULES names them, so a switch write that still does gets an answer that says where.
 import type { App } from './server/context.ts'
 import { SepareError } from './lib/errors.ts'
+import { isObj } from './lib/json.ts'
 import { checkSwitchChanges, instanceSwitches, organizationOfProject, organizationSwitches, readSwitchMap, resolveSwitch, setInstanceSwitches, setOrganizationSwitches, type SwitchMap, type SwitchState } from './lib/switches.ts'
 
-export const MODULES = ['ai', 'agents', 'forms', 'automations', 'notifications', 'digests', 'firewall', 'translation', 'analytics', 'profiles', 'calendar', 'comments', 'discussions', 'notes', 'feeds', 'type_locks', 'magic_link', 'reach_probe', 'client_details', 'preview_links', 'knowledge', 'chat'] as const
+export const MODULES = ['ai', 'agents', 'forms', 'automations', 'notifications', 'digests', 'firewall', 'translation', 'analytics', 'profiles', 'comments', 'discussions', 'notes', 'feeds', 'knowledge', 'chat'] as const
 export type ModuleName = (typeof MODULES)[number]
 
 /** `source` is the level that decided: the default, the instance, the organization or the project. */
@@ -46,7 +44,6 @@ export interface ModuleInfo {
   requires?: ModuleName[]
   /** modules-ui: its guide, a docs path without `.md` (the Studio's Learn more opens /help/<docs>). */
   docs: string
-  /** TES-537: the page that owns the switch (instead of a switch on the Modules page) */ manage?: { label: string; path: string }
 }
 
 /**
@@ -92,8 +89,6 @@ export const MODULE_INFO: Record<ModuleName, ModuleInfo> = {
     whenOff: 'The API serves as before; requests are not logged or charted. Organization quotas still count requests.' },
   profiles: { title: 'User profiles', summary: 'Profiles for Studio users, public author pages for websites', offSummary: 'Profile screens and tools are hidden, and no profile is readable from a website. Stored profiles are kept, and turning it on again brings everything back.', category: 'website', docs: 'guides/profiles', description: 'A profile for every Studio user (display name, avatar, bio, title, links, pronouns, locale and time zone) with a visibility per field, custom profile fields from the project schema, public profiles and author archives for websites (the profiles API, -> on user fields in GROQ), and the profile tools for agents.',
     whenOff: 'Accounts, members and `user` fields keep working: a user reference holds the user id and does not resolve in GROQ. Stored profiles are kept; the profile screens, routes and tools are hidden, and no profile is readable from a website.' },
-  calendar: { title: 'Publishing calendar', summary: 'A calendar of scheduled, planned and published content', offSummary: 'The Calendar screen and its tools are hidden, and calendar feeds stop answering. Schedules keep running, and turning it on again brings everything back.', category: 'content', docs: 'guides/calendar', description: 'A calendar of content by day: scheduled publishes and unpublishes, releases, drafts with a planned date and published content, in month, week and list views with filters, coloured by status; drag to reschedule, plan a draft on a day, the days with nothing planned, the calendar tools for agents and a private iCal feed per person.',
-    whenOff: 'Scheduled publishing, releases and the planned date fields keep working, and schedules run as before. The Calendar screen, its routes and tools are hidden, and calendar feeds answer 404 until it is on again (feeds are kept).' },
   comments: { title: 'Comments', summary: 'Comment threads on documents, with mentions and notifications', offSummary: 'The comments panel, comment counts, notifications and emails are hidden or stop. Stored comments are kept, and turning it on again brings everything back.', category: 'collaboration', docs: 'guides/comments', description: 'Private comment threads on documents of every type except forms (options.comments: false in the schema turns them off for a type), in the editor\'s side panel, on the whole document, a field or a block: replies, @mentions of people who can read the document, resolve and reopen, the Trash, in-app notifications and emails of comments, comment counts in the document list, and the comment tools for agents. Mentions of people in the text of a page notify without it (the bell then lists only them). Comments are never part of the content, GROQ or the public API.',
     whenOff: 'Content and the types\' comments option stay as they are. The comments panel, the counts, comment notifications and the comment tools are hidden, the comment routes answer 404 module_disabled (the route of a person\'s notifications stays) and no comment email is sent. People mentioned in page text are still notified: the bell stays and lists only those. Stored comments are kept, and their Trash still empties on the retention schedule; a person can still turn comment emails off in Account › Notifications.', },
   // TES-585: a forum per project. It reuses the comments engine (posts are comments anchored to the project) but does
@@ -107,21 +102,6 @@ export const MODULE_INFO: Record<ModuleName, ModuleInfo> = {
   feeds: { title: 'Feeds', summary: 'RSS, Atom and JSON Feed of the website\'s content, with WebSub', offSummary: 'The feeds stop answering, and Settings › Feeds is hidden. The feed settings are kept, and turning it on again brings everything back.', category: 'website', docs: 'guides/feeds',
     description: 'RSS 2.0, Atom 1.0 and JSON Feed 1.1 feeds of published content: one for the whole site, one per document type under its archive path, and optionally one per taxonomy term and per author, per site and language. Types opt in (Settings › Feeds or options.feed in the schema); items carry the summary, or the full text as HTML where a feed turns it on. A WebSub hub hears about every publish. The feeds are cached, with ETag and Last-Modified, and the website serves them (an SDK helper or a rewrite) or Separe does.',
     whenOff: 'Content, URLs, the sitemap and options.feed in the schema stay as they are. The feed routes answer 404 module_disabled, Settings › Feeds and the feeds settings section are hidden, and no WebSub ping is sent. The feed settings are kept.' },
-  // TES-684: locking a document type (src/content/type-lock.ts). On by default (see the top of this file).
-  type_locks: { title: 'Type locks', summary: 'Lock a document type so its documents are read-only for everyone', offSummary: 'No document type is locked any more: every write to their documents is allowed again. The locks are kept, and turning it on again restores them.', category: 'content', docs: 'guides/content-modeling',
-    description: 'Lock a document type whose documents are finished (published policies, a past event\'s archive): every write to its documents is refused for everyone, admins, tokens, agents, automations, releases, schedules and imports included (409 document_type_locked), while reads, delivery, comments and discussions keep working. The schema locks a type with options.locked: true; a project admin locks or unlocks it in the Studio (Schema › the type, or the notice on its documents), over the API (PUT /v1/projects/<project>/type-locks/<type>) or MCP (set_type_locked), also for a while ("unlocked until 15:00"). Turning the module off unlocks every locked type in effect.',
-    whenOff: 'Every type is writable: no write is refused because of a lock, the Studio shows no padlock, notice or lock control, the type lock routes answer 404 module_disabled and the lock tools are hidden. options.locked stays valid in the schema (a deploy warns that it has no effect), and the Studio\'s locks are kept: turning the module on again restores them.' },
-  // TES-700: more about the client of form submissions, activity entries, sessions and token use.
-  // Off by default; a setting per area (forms, security), the IP mode (hashed or truncated, never the full address) and
-  // a retention, at every level of the switch (src/client-details/settings.ts).
-  client_details: { title: 'Client details', summary: 'Browser, device, country and a short IP of submissions, activity and token use', offSummary: 'Nothing more about the client is recorded. Details recorded so far stay until their retention ends, and turning it on again shows them.', category: 'security', docs: 'guides/client-details',
-    description: 'Records more about the client of an event: the browser, operating system and device type (from the user agent), the country (from a trusted proxy\'s geo header or the local GeoIP database, SEPARE_GEOIP_DB), the IP address truncated (the last IPv4 octet and the last 80 IPv6 bits dropped) or as a keyed hash, never in full, and the screen size a website sends with a form. Two areas, each with its own switch: forms (each submission, shown in Submissions) and security (device and country of every activity entry made in a request, the country of each session, and the client of the last use of project tokens, personal tokens and OAuth connections). The instance sets the most identifying IP mode and the longest retention; organizations and projects choose within them. Agents read browser, system, device and country, never the address.',
-    whenOff: 'Submissions keep the keyed hash of the sender\'s IP and the user agent as before, and sign-ins keep their device and the proxy\'s country in the activity log. Nothing else about the client is recorded and its settings show only the IP address choice, which the activity log, the analytics request log, sessions and token use follow either way; details recorded earlier are still shown and deleted when their retention ends.' },
-  // TES-561: preview links: a document's draft or a release, shared with someone who has no account. The link opens a
-  // read-only page on this server (GET /preview/<token>), so it has a public endpoint: off by default.
-  preview_links: { title: 'Preview links', summary: 'Share a draft or a release with someone who has no account, as a read-only page', offSummary: 'Every preview link stops opening, and sharing, the links screen and the link tools are hidden. Links are kept: the valid ones open again when it is on.', category: 'content', docs: 'guides/preview-links',
-    description: 'A member with the preview:share permission shares the draft of a document, or a content release, with a person who has no account (a client, a reviewer): a link with an expiry that opens a read-only page on this server, without the Studio and without a website. The page shows the document as it reads (rich text, images, fields with their labels, a language switch) or the documents of the release as they will be once it is published. Links are managed per document, per release and for the whole project (Settings › Preview links): label, expiry, revoke, opens. The project sets the default and the longest expiry and whether releases can be shared. Agents use the preview link tools.',
-    whenOff: 'Drafts, releases and draft previews on the website (Presentation, draft mode) keep working. Every preview link answers like an unknown link, the Share preview action, Settings › Preview links and the link tools are hidden, and the preview link routes answer 404 module_disabled. Stored links are kept and still expire; the ones that are still valid open again when the module is on.' },
   // TES-763 (M2): compiled knowledge: knowledge bases of hand-written (later built) entries that agents read through an
   // outline first. No embeddings: exact answers by keyword search and GROQ. Passages and file text (M1) are core.
   knowledge: { title: 'Knowledge bases', summary: 'Compiled knowledge: one clean entry per topic, with an outline agents read first', offSummary: 'The Knowledge screen, the knowledge tools and the outline in the assistant\'s prompt are hidden. Entries and settings are kept, and turning it on again brings everything back.', category: 'ai', docs: 'guides/knowledge',
@@ -133,22 +113,37 @@ export const MODULE_INFO: Record<ModuleName, ModuleInfo> = {
   chat: { title: 'Chat channels', summary: 'Talk to the assistant and decide approvals from Google Chat', offSummary: 'The chat app stops answering and sends nothing, and Settings › AI › Chat channels is hidden. Connections and linked accounts are kept, and turning it on again brings everything back.', category: 'ai', requires: ['ai'], docs: 'guides/chat-channels',
     description: 'Connect a project to a chat app (Google Chat first). A person links their chat account once with a one-time code from Account › Chat accounts; after that, they ask the AI assistant in a direct message (or, when the connection allows it, in a shared space) and it answers with their own access, streamed into the thread. Items that wait for them in Needs you arrive as cards they approve or reject (with a reason) in the direct message. People who have not linked an account get instructions and nothing else. The platform\'s requests are verified, rate limited and deduplicated; the app\'s key is stored encrypted. Notification rules can also send to a chat space through a connection. Needs the AI module.',
     whenOff: 'The assistant in the Studio and over MCP keeps working. The chat app\'s events answer 404 module_disabled, nothing is sent to chat, Settings › AI › Chat channels and the chat tools are hidden. Connections and linked accounts are kept; a person can still see and remove their linked accounts in Account › Chat accounts.' },
-  magic_link: { title: 'Magic link', summary: 'Sign in with a link sent by email', offSummary: 'Sign-in links stop working, and links sent earlier expire at once. People sign in with their password.', category: 'security', docs: 'guides/sign-in-methods', description: 'Sign in with a link sent by email instead of a password: single use, valid for 15 minutes and only in the browser that asked for it, with two-factor authentication when the account has it. Invitations can be accepted without choosing a password. Needs an email transport that delivers (Server admin › Email). For the whole server only: sign-in happens before any organization or project applies.',
-    whenOff: 'People sign in with their password. Links sent earlier stop working. It cannot be turned off while password sign-in is off (that would lock everyone out): turn password sign-in on first in Server admin › Sign-in methods.',
-    manage: { label: 'Sign-in methods', path: '/instance/sign-in' } },
-  reach_probe: { title: 'Reachability probe', summary: 'Let other Separe servers check their address from outside through this one', offSummary: 'Other Separe servers can no longer use this server to check their address from outside. This server\'s own check keeps working.', category: 'security', docs: 'self-hosting/site-address', description: 'This server answers POST /v1/reach-probe for other Separe servers: their Check from outside (Server admin › Site address) asks it to fetch http://<their host>/.well-known/separe-check/<token> over IPv4 and IPv6, and gets back only the status, whether the token matched and the time. Public addresses only, port 80 and one redirect to the same path over HTTPS, 5 seconds with the DNS lookup, 10 checks per client network and 20 connections per address in 10 minutes, nothing logged or stored. Turn it on only on a server that should be someone\'s probe; Separe\'s own Check from outside does not need it.',
-    whenOff: 'POST /v1/reach-probe answers 404 module_disabled. This server\'s own Check from outside keeps working with its probe URL (Server admin › Site address).',
-    manage: { label: 'Site address', path: '/instance/site' } }, // TES-629: its switch is on Server admin › Site address (Check from outside)
 }
 
-/** TES-537: modules decided by the instance alone (no organization or project level). */
-export const INSTANCE_ONLY: readonly ModuleName[] = ['magic_link', 'reach_probe'] // TES-399: the probe serves the internet, not a project
-export const isInstanceOnly = (name: string) => (INSTANCE_ONLY as readonly string[]).includes(name)
-/** The modules an organization or a project can decide about. */
-export const SCOPED_MODULES: readonly ModuleName[] = MODULES.filter((m) => !isInstanceOnly(m))
+/**
+ * TES-888: names that were modules, and where each is decided now. A switch write that names one is refused (400
+ * not_a_module) with this place in the hint; nothing else reads them.
+ */
+export const NOT_MODULES: Record<string, string> = {
+  type_locks: 'Type locks are always available: a project admin locks a type in Schema › the type (PUT /v1/projects/<project>/type-locks/<type>; MCP set_type_locked)',
+  calendar: 'The publishing calendar is always available (Calendar, next to Releases; MCP list_calendar)',
+  preview_links: 'Preview links are always available; who may share them is a project setting: Settings › Preview links › Who can share (PATCH /v1/projects/<project>/preview-links/settings { "share": "nobody" | "editors" | "admins" }; MCP update_settings { section: "previewLinks" })',
+  magic_link: 'The magic link is a sign-in method: Server admin › Sign-in methods (PATCH /v1/instance/sign-in-methods { "methods": { "magic_link": true | false } }; MCP update_settings { scope: "instance", section: "signin" }; separe-server instance on|off magic_link)',
+  reach_probe: 'Answering other servers\' Check from outside is switched in Server admin › Site address (PUT /v1/instance/site-address/serve-probe { "enabled": true | false })',
+  client_details: 'Client details are switched by their areas: Server admin › Client details, then the organization\'s and the project\'s Client details settings (PATCH /v1/<instance | organizations/<id> | projects/<project>>/client-details { "forms": true | false, "security": true | false }; MCP update_settings { section: "clientDetails" })',
+}
+
+/**
+ * TES-888: the project settings of a file made before the former modules left (a snapshot, an archive): their project
+ * switches become the settings that own them now, as migration 101_modules_trim did for stored settings (preview_links
+ * off: nobody shares; client_details off: both areas off), and the names leave `modules`.
+ */
+export function withoutFormerModules(s: Record<string, unknown>): Record<string, unknown> {
+  if (!isObj(s.modules) || !Object.keys(s.modules).some((k) => Object.hasOwn(NOT_MODULES, k))) return s
+  const modules = Object.fromEntries(Object.entries(s.modules).filter(([k]) => !Object.hasOwn(NOT_MODULES, k)))
+  const out: Record<string, unknown> = { ...s, modules: Object.keys(modules).length ? modules : null }
+  if (s.modules.preview_links === false) out.previewLinks = { ...(isObj(s.previewLinks) ? s.previewLinks : {}), share: 'nobody' }
+  if (s.modules.client_details === false) out.clientDetails = { ...(isObj(s.clientDetails) ? s.clientDetails : {}), forms: false, security: false }
+  return out
+}
 
 /** Modules that are on until an admin turns them off. */
-const defaultOn: ModuleName[] = ['ai', 'forms', 'discussions', 'type_locks'] // TES-634: Discussions on by default; TES-684: type locks
+const defaultOn: ModuleName[] = ['ai', 'forms', 'discussions'] // TES-634: Discussions on by default
 export const DEFAULT_ON: readonly ModuleName[] = defaultOn
 /** Tests: change which modules are on by default (test/all-modules.ts). A stored setting still wins. */
 export function setModuleDefaults(on: readonly ModuleName[]) { defaultOn.splice(0, defaultOn.length, ...on) }
@@ -163,7 +158,6 @@ function state(app: App, name: ModuleName, projectId?: string, organizationId?: 
   return own
 }
 function ownState(app: App, name: ModuleName, projectId?: string, organizationId?: string | null, projectModules?: unknown): ModuleState {
-  if (isInstanceOnly(name)) return { name, ...resolveSwitch(name, { instance: instanceSwitches(app, 'modules') }, { instance: DEFAULT_ON.includes(name) }) }
   const oid = organizationId ?? (projectId ? organizationOfProject(app, projectId) : null)
   return { name, ...resolveSwitch(name, {
     instance: instanceSwitches(app, 'modules'),
@@ -183,7 +177,6 @@ export function moduleEnabled(app: App, name: ModuleName, projectId?: string, or
  */
 export function moduleResolver(app: App, name: ModuleName): (stored: { project: unknown; organization: unknown }) => boolean {
   const instance = instanceSwitches(app, 'modules')
-  if (isInstanceOnly(name)) { const on = resolveSwitch(name, { instance }, { instance: DEFAULT_ON.includes(name) }).enabled; return () => on }
   return (stored) => resolveSwitch(name, { instance, organization: readSwitchMap(stored.organization), project: readSwitchMap(stored.project) }, { instance: DEFAULT_ON.includes(name) }).enabled
 }
 
@@ -198,15 +191,14 @@ export function moduleStates(app: App, projectId?: string, organizationId?: stri
 }
 
 /**
- * The body of a module switch write: `{ "<module>": true | false | null }` (400 bad_request for an unknown module). An
- * organization or a project (`level`) cannot name an instance-only module (400 instance_only_module).
+ * The body of a module switch write: `{ "<module>": true | false | null }` (400 bad_request for an unknown module; 400
+ * not_a_module, with where it is decided now, for a name of NOT_MODULES).
  */
-export function checkModuleChanges(v: unknown, level: 'instance' | 'organization' | 'project' = 'instance'): Partial<Record<ModuleName, boolean | null>> {
-  if (level !== 'instance' && v && typeof v === 'object' && !Array.isArray(v)) {
-    const only = Object.keys(v).filter(isInstanceOnly)
-    if (only.length) throw new SepareError(400, 'instance_only_module', `${only.map((m) => MODULE_INFO[m as ModuleName].title).join(', ')} is decided for the whole server only`, {
-      details: { modules: only, allowed: [...SCOPED_MODULES] },
-      hint: `${only.includes('magic_link') ? 'Sign-in happens before an organization or project applies. An instance admin switches it in Server admin › Sign-in methods (MCP update_settings { scope: "instance", section: "signin" })' : 'An instance admin switches it in Server admin › Site address, Check from outside (MCP update_settings { scope: "instance", section: "modules" })'}. An ${level} decides about: ${SCOPED_MODULES.join(', ')}` })
+export function checkModuleChanges(v: unknown): Partial<Record<ModuleName, boolean | null>> {
+  const moved = v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).filter((k) => Object.hasOwn(NOT_MODULES, k)) : []
+  if (moved.length) {
+    throw new SepareError(400, 'not_a_module', `${moved.join(', ')} ${moved.length === 1 ? 'is not a module' : 'are not modules'}: nothing was changed`, {
+      details: { names: moved, modules: [...MODULES] }, hint: `${moved.map((k) => NOT_MODULES[k]).join('. ')}. Modules: ${MODULES.join(', ')}` })
   }
   return checkSwitchChanges(v, MODULES, 'modules') as Partial<Record<ModuleName, boolean | null>>
 }
@@ -239,16 +231,12 @@ export function setProjectModules(app: App, projectId: string, changes: Partial<
 /** Validate `settings.modules` of a project settings patch (an import or a restore): { "<module>": boolean }. */
 export function checkModuleSettings(v: unknown): Partial<Record<ModuleName, boolean>> | undefined {
   if (v === undefined || v === null) return undefined
-  const changes = checkModuleChanges(v, 'project')
+  const changes = checkModuleChanges(v)
   return Object.fromEntries(Object.entries(changes).filter(([, x]) => x !== null)) as Partial<Record<ModuleName, boolean>>
 }
 
 /** The `404 module_disabled` error for a module that is off (instance-wide or for this project). */
 export function moduleDisabled(name: ModuleName, projectId?: string): SepareError {
-  if (isInstanceOnly(name)) {
-    return new SepareError(404, 'module_disabled', `${MODULE_INFO[name].title} is off on this server`, { details: { module: name },
-      hint: name === 'magic_link' ? 'Sign in with your email and password. An instance admin turns sign-in links on in Server admin › Sign-in methods (MCP update_settings { scope: "instance", section: "signin", value: { "magic_link": true } })' : `An instance admin turns it on in Server admin › ${MODULE_INFO[name].manage?.label ?? 'Modules & plugins'} (MCP update_settings { scope: "instance", section: "modules", value: { "${name}": true } })` })
-  }
   const inst = projectId ? 'for this instance or project' : 'for this instance'
   return new SepareError(404, 'module_disabled', `The ${MODULE_INFO[name].title} module is off ${inst}`, {
     details: { module: name, ...(projectId ? { projectId } : {}) },
@@ -312,10 +300,6 @@ const ROUTE_RULES: [RegExp, ModuleName, ModuleName[]?][] = [
   [/^\/v1\/projects\/([^/]+)\/profiles(?:\/|$)/, 'profiles'],
   [/^\/p\/([^/]+)\/[^/]+\/profiles(?:\/|$)/, 'profiles'],
   [/^\/v1\/profiles(?:\/|$)/, 'profiles'],
-  // TES-501: the publishing calendar: the calendar of a dataset, its saved views, the feeds of a project and the
-  // feed URL itself. `/v1/calendar/feeds` (a person's own feeds: list and revoke) stays core, so a feed can always be revoked.
-  [/^\/p\/([^/]+)\/[^/]+\/calendar(?:-feed)?(?:\/|$)/, 'calendar'],
-  [/^\/v1\/projects\/([^/]+)\/calendar(?:\/|$)/, 'calendar'],
   // TES-521: comments: the threads of a dataset. Comment emails are switched in Account › Notifications
   // (/v1/auth/notifications, core), so anyone can always turn them off. TES-482 (N3): a person's
   // notifications (/v1/projects/:pid/comments/notifications) are core: page mentions notify while the module is off, and
@@ -329,17 +313,6 @@ const ROUTE_RULES: [RegExp, ModuleName, ModuleName[]?][] = [
   // 0.99 (TES-557): feeds: the feeds of a dataset (public) and the project's feed settings.
   [/^\/p\/([^/]+)\/[^/]+\/feeds(?:\/|$)/, 'feeds'],
   [/^\/v1\/projects\/([^/]+)\/feeds(?:\/|$)/, 'feeds'],
-  // TES-684: the type locks of a project (reading and changing them).
-  [/^\/v1\/projects\/([^/]+)\/type-locks(?:\/|$)/, 'type_locks'],
-  // TES-537: requesting and using a sign-in link (instance-only). Server admin › Sign-in methods (/v1/instance/sign-in-methods) stays core.
-  [/^\/v1\/auth\/magic-link(?:\/|$)/, 'magic_link'],
-  // TES-399: the reachability probe this server offers to others (instance-only, off by default).
-  [/^\/v1\/reach-probe(?:\/|$)/, 'reach_probe'],
-  // TES-700: the client details settings (…/client-details) are core: TES-838, their `ip` is the IP policy of every log
-  // and works while the module is off; src/server/routes/client-details.ts refuses the module's other keys then.
-  // TES-561: preview links: creating and managing them, and the project's settings. The public page (/preview/<token>)
-  // names no project in its path: src/preview-links/service.ts answers like an unknown link while the module is off.
-  [/^\/v1\/projects\/([^/]+)\/preview-links(?:\/|$)/, 'preview_links'],
   // TES-763 (M2): knowledge bases (settings, outline, entries, search). Passages and file text (/p/…/passages, …/file-text) are core.
   [/^\/v1\/projects\/([^/]+)\/knowledge(?:\/|$)/, 'knowledge'],
 ]

@@ -1,8 +1,8 @@
-// TES-684: a locked document type (the type_locks module, on in the demo). The demo's policies are locked in the schema
+// TES-684: a locked document type (core since TES-888). The demo's policies are locked in the schema
 // (options.locked): Content shows a padlock next to them, the list has no New button, and their editor is read-only
 // with a notice. An editor gets no unlock control; an admin unlocks the type for an hour, edits, and locks it again.
 // The lock is the project's state, shared by every test that runs at the same time, so this file runs once (desktop
-// project) and checks 375 px in its own page; the module switch is not toggled here (test/type-lock.test.ts covers it).
+// project) and checks 375 px in its own page.
 import type { Browser, Page } from '@playwright/test'
 import { test, expect, uid, openDoc, studio, adminApi, seeded, PID } from '../support/fixtures.ts'
 

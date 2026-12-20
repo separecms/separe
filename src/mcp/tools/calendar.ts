@@ -1,7 +1,6 @@
-// TES-501: the publishing calendar for agents (the `calendar` module): list_calendar and reschedule_calendar_entry
+// TES-501: the publishing calendar for agents (core since TES-888): list_calendar and reschedule_calendar_entry
 // (TES-517: plan_document is gone; a planned draft is create_document with the type's planning date set). They call the calendar routes in-process as the agent (src/server/routes/calendar.ts), so dataset and
-// type scopes, private types and documents, and the checks of each move apply exactly as over HTTP. Hidden while the
-// module is off.
+// type scopes, private types and documents, and the checks of each move apply exactly as over HTTP.
 import { registerToolProvider, type Tool } from '../registry.ts'
 import { apiTool, bool, enc, int, str, strs } from './_api.ts'
 
@@ -12,7 +11,7 @@ registerToolProvider((tc): Tool[] => {
   const csv = (v: unknown) => (Array.isArray(v) && v.length ? v.join(',') : undefined)
   return [
     apiTool(tc, {
-      name: 'list_calendar', toolset: 'content', title: 'List the publishing calendar', group: 'content.read', perm: 'content:read', ann: 'read', module: 'calendar',
+      name: 'list_calendar', toolset: 'content', title: 'List the publishing calendar', group: 'content.read', perm: 'content:read', ann: 'read',
       description: 'What is planned, scheduled and published in a range of days, as you may see it: { range, entries (one page: page, pageSize default 50, total, pages), days (entries per day, for the whole range), emptyDays, planning }. ' +
         'Each entry: id, kind (publish | unpublish: a single-document schedule; release: a release at its planned, scheduled or published time; planned: a draft with a planned date; published: a published document), ' +
         'status (planned | scheduled | failed | published), at (ISO instant), date (the day in the calendar\'s time zone), allDay, title, type, documentId, releaseId, releases (open releases the document is in), lang, sites, authors (user ids) and can.reschedule (with can.reason when not). ' +
@@ -30,7 +29,7 @@ registerToolProvider((tc): Tool[] => {
       call: (a) => ({ method: 'GET', path: path(a), query: { from: a.from, to: a.to, within: a.within, tz: a.tz, type: csv(a.types), site: csv(a.sites), lang: csv(a.langs), author: csv(a.authors), status: csv(a.statuses), kind: csv(a.kinds), release: csv(a.releases), view: a.view, page: a.page ?? 1, pageSize: a.pageSize ?? 50 } }),
     }),
     apiTool(tc, {
-      name: 'reschedule_calendar_entry', toolset: 'content', title: 'Move a calendar entry', group: 'content.write', perm: 'content:read', ann: 'update', module: 'calendar',
+      name: 'reschedule_calendar_entry', toolset: 'content', title: 'Move a calendar entry', group: 'content.write', perm: 'content:read', ann: 'update',
       // Moving a schedule or a release changes when content goes live: "Ask before publishing" holds it.
       policyFor: (a) => (typeof a?.entry === 'string' && /^(schedule|release):/.test(a.entry) ? { group: 'content.publish', readOnly: a?.dryRun === true } : { group: 'content.write', readOnly: a?.dryRun === true }),
       description: 'Move a calendar entry (its id from list_calendar) to another day or time. Call with dryRun: true first: it runs every check and returns { from, to } without writing. ' +

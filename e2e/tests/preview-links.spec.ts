@@ -1,8 +1,8 @@
-// TES-561: preview links (the preview_links module), at the desktop and phone widths. A project of its own with a
-// small schema: Share preview in a document's menu (label, expiry, the link with its QR code), the public page in a
-// browser without a session (banner, fields, headers, no way into the Studio, no horizontal scroll), the Links tab,
-// Settings › Preview links (the list, revoke, the settings form), the pages of a revoked and an unknown link, a
-// release shared from its menu, and the module switched off and on for the project.
+// TES-561: preview links (core since TES-888), at the desktop and phone widths. A project of its own with a small
+// schema: Share in a document's menu opens the one Share dialog on its Preview link part (label, expiry, the link with
+// its QR code), the public page in a browser without a session (banner, fields, headers, no way into the Studio, no
+// horizontal scroll), the Links tab, Settings › Preview links (the list, revoke, the settings form), the pages of a
+// revoked and an unknown link, a release shared from its menu, and Who can share set to Nobody and back.
 import { type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import { test, expect, uid, seeded } from '../support/fixtures.ts'
 
@@ -42,10 +42,11 @@ async function visitor(browser: Browser, page: Page) {
   return { context, page: await context.newPage() }
 }
 
-/** Fills the Share preview dialog that is open and returns the new link. */
+/** Fills the Preview link part of the Share dialog that is open and returns the new link. */
 async function createLink(page: Page, label: string) {
-  const dialog = page.getByTestId('share-preview-dialog')
+  const dialog = page.getByTestId('share-dialog')
   await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveAttribute('data-part', 'preview')
   await dialog.getByTestId('preview-label').fill(label)
   await expect(dialog.getByTestId('preview-expiry')).toContainText('7 days')
   await noOverflow(page)
@@ -64,13 +65,14 @@ test('preview links: share a draft, open it without a session, manage and revoke
     const title = uid('Draft for review ')
     const id = await p.draft(title, 'One pass for the argument, one for the sentences.')
 
-    // The document menu has Share preview; the dialog makes a link with a label and the default expiry.
+    // The document menu has Share; on a document open to the project the dialog opens on its Preview link part and
+    // makes a link with a label and the default expiry.
     await page.goto(p.studio(`/content/post/${id}`))
     await expect(page.getByTestId('editor-footer')).toBeVisible()
     await page.getByRole('button', { name: 'Document panels and actions' }).click()
-    await page.getByTestId('share-preview').click()
+    await page.getByTestId('menu-share').click()
     const path = await createLink(page, 'Jana, legal')
-    const dialog = page.getByTestId('share-preview-dialog')
+    const dialog = page.getByTestId('share-dialog')
     await noOverflow(page)
 
     // The Links tab lists it as active, never opened.
@@ -129,7 +131,7 @@ test('preview links: share a draft, open it without a session, manage and revoke
   } finally { await guest.context.close(); await p.cleanup() }
 })
 
-test('preview links: share a release, the settings, and the module off and on', async ({ page, api, browser }) => {
+test('preview links: share a release, the settings, and Who can share set to Nobody and back', async ({ page, api, browser }) => {
   const p = await project(api)
   const guest = await visitor(browser, page)
   try {
@@ -142,7 +144,8 @@ test('preview links: share a release, the settings, and the module off and on', 
     // Share the release from its menu.
     await page.goto(p.studio(`/releases/${release.id}`))
     await page.getByRole('button', { name: 'More release actions' }).click()
-    await page.getByTestId('share-preview').click()
+    await page.getByTestId('menu-share').click()
+    await expect(page.getByTestId('share-tab-people')).toHaveCount(0) // a release has the Preview link part alone
     const path = await createLink(page, 'Client review')
     await page.keyboard.press('Escape')
 
@@ -172,24 +175,27 @@ test('preview links: share a release, the settings, and the module off and on', 
     expect((await api.patch(`${p.links}/settings`, { data: { releases: null } })).status()).toBe(200)
     expect((await guest.page.request.get(path)).status()).toBe(200)
 
-    // The module off for the project: no screen, no menu item, no route, and the link is as if it never existed.
-    const set = async (on: boolean) => expect((await api.patch(`/v1/projects/${p.PID}/modules`, { data: { modules: { preview_links: on } } })).status()).toBe(200)
-    await set(false)
-    await page.goto(p.studio('/settings/preview-links'))
-    await expect(page.getByTestId('preview-links-all')).toHaveCount(0)
-    await expect(page.getByText('module_disabled')).toHaveCount(0)
-    const off = await api.get(p.links)
-    expect([off.status(), (await off.json()).error.code]).toEqual([404, 'module_disabled'])
+    // TES-888: Who can share set to Nobody in the settings form: no link is made, the release's link is as if it never
+    // existed, the menu's Share says why; the list is still there to revoke links. Editors again: the link opens.
+    await page.goto(p.studio('/settings/preview-links/settings'))
+    await form.getByTestId('pl-share').click()
+    await page.getByRole('option', { name: /^Nobody/ }).click()
+    await expect(form.getByTestId('pl-share-hint')).toBeVisible()
+    await form.getByTestId('preview-links-settings-save').click()
+    await expect.poll(async () => (await (await api.get(`${p.links}/settings`)).json()).effective.share).toBe('nobody')
+    const refused = await api.post(p.links, { data: { release: release.id } })
+    expect([refused.status(), (await refused.json()).error.code]).toEqual([403, 'preview_sharing_not_allowed'])
     const closed = await guest.page.goto(path)
     expect(closed!.status()).toBe(404)
     await expect(guest.page.getByRole('heading', { name: 'This link does not work' })).toBeVisible()
+    expect((await api.get(p.links)).status()).toBe(200)
     await page.goto(p.studio(`/releases/${release.id}`))
     await page.getByRole('button', { name: 'More release actions' }).click()
     await expect(page.getByRole('menuitem', { name: 'Edit details' })).toBeVisible()
-    await expect(page.getByTestId('share-preview')).toHaveCount(0)
+    await expect(page.getByTestId('menu-share')).toHaveCount(0)
     await page.keyboard.press('Escape')
 
-    await set(true)
+    expect((await api.patch(`${p.links}/settings`, { data: { share: null } })).status()).toBe(200)
     expect((await guest.page.goto(path))!.status()).toBe(200)
     await expect(guest.page.getByRole('heading', { level: 1, name: releaseTitle })).toBeVisible()
     await page.goto(p.studio('/settings/preview-links'))

@@ -623,7 +623,7 @@ function SubmissionDetail({ typeDef, id, summary }: { typeDef: TypeDef; id: stri
             {m.origin && <Meta label="Origin"><span className="break-all">{m.origin}</span></Meta>}
             <Meta label="Received via">{m.test ? 'Test submission' : m.via === 'token' ? 'Server (write-only token)' : m.via === 'api' ? 'API / Studio' : 'Website form'}</Meta>
             {m.ip && <Meta label="Visitor"><span className="font-mono text-xs" title="Keyed hash of the IP address; the address itself is never stored">#{m.ip.slice(0, 10)}</span></Meta>}
-            {/* TES-700: what the client details module recorded (browser and system, country, the IP as kept, the screen). */}
+            {/* TES-700: what client details recorded (browser and system, country, the IP as kept, the screen). */}
             {clientRows(d._client as ClientDetails | undefined).map((r) => <Meta key={r.label} label={r.label}><span className={r.mono ? 'font-mono text-xs break-all' : undefined}>{r.value}</span></Meta>)}
           </dl>
           <section className="space-y-4">
