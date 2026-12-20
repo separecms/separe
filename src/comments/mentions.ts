@@ -24,15 +24,16 @@
 //   - once: a person hears about one document at most once in NOTIFY_WINDOW_MS (a day), whatever the mention's `_key`, so
 //     removing a mention and adding it again does not re-notify; one row per person, document and mention `_key`
 //     (INSERT OR IGNORE). A retried request never commits twice (409 transaction_exists).
-//   - whether or not the comments module is on (mentions are a core feature of pages). The bell and
-//     its routes (/v1/projects/:pid/comments/notifications) list page mentions while the module is off, and comment
-//     notifications only while it is on; mentions inside comments still need the module.
+//   - whether or not the comments module is on (mentions are a core feature of pages). The Inbox (/v1/projects/:pid/inbox,
+//     TES-879: TEXT_MENTION_SOURCE) lists page mentions while the module is off, and comment notifications only while
+//     it is on; mentions inside comments still need the module. Until opened, a page mention waits in Needs you.
 // Rows live in mention_notifications (migration 002). 0.93 (migration 013): the block's text at the time of the mention
 // is kept with the row (`excerpt`: text and person mentions by id, never a name or an email), so a later edit of the
 // block does not change what the notification says. It is shown only while the person may still read the document,
 // with names by the profile rules of the moment, and goes with the row (the document deleted for good, the person's
 // account erased). Rows from before 0.93 show the block's current text.
 import type { App } from '../server/context.ts'
+import type { InboxSource, UpdateNotice } from '../inbox/sources.ts'
 import type { Ctx } from '../content/types.ts'
 import type { Doc } from '../query/index.ts'
 import type { Access } from '../auth/permissions.ts'
@@ -386,9 +387,9 @@ function blockText(labels: People, doc: Doc, field: string, key: string | null):
 
 /**
  * A person's text mention notifications in a project, newest first, only for documents they may still read (each
- * checked with their own access, like comment notifications). `limit` caps the list; `unread` counts every readable one.
+ * checked with their own access, like comment notifications). `limit` caps the list.
  */
-export function textMentionNotices(app: App, access: Access, project: Project, userId: string, o: { unread?: boolean; limit: number }): { notices: TextMentionNotice[]; unread: number } {
+function textMentionNotices(app: App, access: Access, project: Project, userId: string, o: { unread?: boolean; limit: number }): UpdateNotice[] {
   const db = app.admin.db
   const datasets = new Map(app.admin.datasets(project.id).map((d) => [d.id, d]))
   const schema = app.schemas.get(project.id)
@@ -413,8 +414,7 @@ export function textMentionNotices(app: App, access: Access, project: Project, u
     return d && d._type === r.document_type && (typeof d._createdAt === 'string' ? d._createdAt : '') === r.document_created_at ? d : null
   }
   const base = 'SELECT * FROM mention_notifications WHERE user_id = ? AND project_id = ?'
-  const unread = (stmt(db, `${base} AND read_at IS NULL`).all(userId, project.id) as MRow[]).filter((r) => docOf(r)).length
-  const out: TextMentionNotice[] = []
+  const out: UpdateNotice[] = []
   for (let offset = 0; out.length < o.limit; offset += 200) {
     const rows = stmt(db, `${base}${o.unread ? ' AND read_at IS NULL' : ''} ORDER BY created_at DESC, id LIMIT 200 OFFSET ?`).all(userId, project.id, offset) as MRow[]
     for (const r of rows) {
@@ -429,7 +429,7 @@ export function textMentionNotices(app: App, access: Access, project: Project, u
       try { tag = r.agent ? JSON.parse(r.agent) : null } catch { tag = null }
       const user = r.author_kind !== 'token'
       out.push({
-        id: r.id, createdAt: r.created_at, readAt: r.read_at,
+        id: r.id, reason: 'text_mention', createdAt: r.created_at, readAt: r.read_at, comment: null,
         mention: { key: r.mention_key, field: r.field, block: r.block, excerpt: text.length > MENTION_LIMITS.excerpt ? `${text.slice(0, MENTION_LIMITS.excerpt - 1)}…` : text,
           author: { kind: user ? 'user' : 'token', id: r.author_id, name: writerName(labels, r.author_kind, r.author_id, r.agent), agent: tag ? { label: tag.label ?? 'Agent', via: tag.via ?? null } : null,
             ...(user && labels.label(r.author_id).former ? { former: true as const } : {}) } },
@@ -438,11 +438,11 @@ export function textMentionNotices(app: App, access: Access, project: Project, u
     }
     if (rows.length < 200) break
   }
-  return { notices: out, unread }
+  return out
 }
 
 /** Mark text mention notifications read: `ids` (others are ignored), or all of the person's in the project. */
-export function markTextMentionsRead(app: App, userId: string, projectId: string, o: { ids?: string[]; all?: boolean }): number {
+function markTextMentionsRead(app: App, userId: string, projectId: string, o: { ids?: string[]; all?: boolean }): number {
   const db = app.admin.db
   const now = nowIso()
   if (o.all) return n(stmt(db, 'UPDATE mention_notifications SET read_at = ? WHERE user_id = ? AND project_id = ? AND read_at IS NULL').run(now, userId, projectId).changes)
@@ -452,10 +452,18 @@ export function markTextMentionsRead(app: App, userId: string, projectId: string
 }
 
 /** TES-853: mark the person's mention notifications (mnt_ ids) unread again. */
-export function markTextMentionsUnread(app: App, userId: string, projectId: string, ids: string[]): number {
+function markTextMentionsUnread(app: App, userId: string, projectId: string, ids: string[]): number {
   const own = ids.filter((id) => id.startsWith('mnt_')).slice(0, 500)
   if (!own.length) return 0
   return n(stmt(app.admin.db, `UPDATE mention_notifications SET read_at = NULL WHERE user_id = ? AND project_id = ? AND read_at IS NOT NULL AND id IN (${own.map(() => '?').join(',')})`).run(userId, projectId, ...own).changes)
+}
+
+/** TES-879: mentions in page text as a source of the Inbox's Updates (core: whether or not the comments module is on). */
+export const TEXT_MENTION_SOURCE: InboxSource = {
+  id: 'text-mentions', prefix: 'mnt_',
+  list: textMentionNotices,
+  markRead: markTextMentionsRead,
+  markUnread: markTextMentionsUnread,
 }
 
 /** A document deleted for good takes its mention notifications with it. */

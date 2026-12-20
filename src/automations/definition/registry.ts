@@ -114,7 +114,7 @@ const STEPS: StepTypeMeta[] = [
   {
     type: 'approval', group: 'people', category: 'notify', title: 'Ask for approval', sideEffect: 'none', needs: [], dryRun: 'simulate',
     summary: 'Wait until a person approves or rejects in Tasks; the next steps can depend on the answer.',
-    description: 'Ask a person to approve or reject, and wait durably for the answer: the step creates a task (Studio Tasks, GET …/tasks?kind=automation_step, list_tasks) for the assignees (project roles and/or user ids; owners and admins may always decide). The assignees who are members get one email with a link to Tasks; when none is a member, the owners and admins do. ' +
+    description: 'Ask a person to approve or reject, and wait durably for the answer: the step creates a task (the Studio\'s Inbox › All tasks, GET …/tasks?kind=automation_step, list_tasks) for the assignees (project roles and/or user ids; owners and admins may always decide). The assignees who are members get one email with a link to Tasks; when none is a member, the owners and admins do. ' +
       'Branch on the result with an if step: { "all": [{ "field": "$steps.<id>.decision", "op": "==", "value": "approved" }] }. form (a JSON Schema) asks for input when deciding, returned as input. ' +
       'timeout (default P7D, at most P90D) with onTimeout: reject (default; decision "timed_out"), approve, or fail (approval_timed_out). Agents may decide only with allowAgents and automations:run. ' +
       'Cancelling the run cancels the task; retrying from this step creates a new task. Dry runs create no task: decision "approved", or sample.approval (or sample.approvals.<stepId>). ' +

@@ -144,17 +144,20 @@ test('project: Project health and Backups (TES-661) are for project admins', asy
   }
 })
 
-test('project: API traffic for another period (the analytics module, analytics:read); tasks for you', async () => {
+test('project: API traffic for another period (the analytics module, analytics:read); Needs you', async () => {
   const a = await data(P, 'api', {}, { period: '24h' })
   assert.equal(a.status, 200, a.text)
   assert.equal(a.json.data.period, '24h')
   assert.equal((await data(P, 'api', {}, { period: 'next_year' })).json.error.code, 'invalid_widget_settings')
   hidden(await data(P, 'api', { token: await h.token(['content:read']) }))
+  // TES-879: the widget is the person's Needs you: the Inbox's count and list (a token has no Inbox: hidden).
   const t = await data(P, 'tasks', as(editor))
   assert.equal(t.status, 200, t.text)
-  assert.equal(typeof t.json.data.waiting, 'number')
-  assert.ok(t.json.data.tasks.every((x: any) => x.id && x.kind && x.count >= 1 && Array.isArray(x.kinds)), 'one row per document (TES-824)')
-  assert.equal(t.json.data.complete, true)
+  const counts = (await call('GET', `/v1/projects/${pid}/inbox/counts`, as(editor))).json
+  assert.equal(t.json.data.needs, counts.needs, 'the same count as the bell')
+  assert.equal(t.json.data.items.length, Math.min(counts.needs, 200))
+  assert.ok(t.json.data.items.every((x: any) => x.id && x.kind && x.title && typeof x.path === 'string'))
+  hidden(await data(P, 'tasks', { token: await h.token(['content:read']) }))
 })
 
 test('project: a module that is off hides its widgets', async () => {

@@ -2,11 +2,11 @@
 // call the comment routes in-process as the agent (src/server/routes/comments.ts), so the rules are exactly those of
 // the HTTP API: comments are private, a person's agent credential acts as that person (edits and trashes only their
 // comments), a project token needs content:write, and every document is checked with the caller's read access.
-// Agents review by commenting instead of rewriting. Hidden while the module is off, except list_comment_notifications
-// (TES-482 N3): it is core and lists page mentions while the module is off.
+// Agents review by commenting instead of rewriting. Hidden while the module is off. A person's mentions and replies are
+// in their Inbox (TES-879: list_inbox and update_inbox, src/mcp/tools/inbox.ts).
 import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.ts'
 import { callApi } from '../dispatch.ts'
-import { apiTool, bool, enc, objectArg, str, strs, pagingProps, pagingQuery, pageOf, pageProps } from './_api.ts'
+import { apiTool, bool, enc, objectArg, str, pagingProps, pagingQuery } from './_api.ts'
 
 registerToolProvider((tc): Tool[] => {
   const base = (dataset?: string) => `/p/${tc.project.id}/v1/comments/${enc(dataset || tc.project.settings.defaultDataset)}`
@@ -83,20 +83,6 @@ registerToolProvider((tc): Tool[] => {
       props: { dataset, id: commentId },
       required: ['id'],
       call: (a) => ({ method: 'DELETE', path: `${base(a.dataset)}/${enc(a.id)}` }),
-    }),
-    apiTool(tc, {
-      name: 'list_comment_notifications', toolset: 'collaboration', untrustedOutput: true, title: 'List my notifications', group: 'content.read', perm: 'content:read', // TES-482 (N3): core (page mentions notify without the comments module)
-      ann: 'update',
-      policyFor: (a) => ({ group: 'content.read', readOnly: !a?.markRead }),
-      description: 'Your person\'s notifications in this project, newest first, only for documents you may still read: mentions of you in the text of a page (reason text_mention, always), and, while the comments module is on, mentions in comments and replies in threads you wrote in. ' +
-        '{ notifications: [{ id, reason: mention | reply | text_mention, createdAt, readAt, comment: { id, threadId, excerpt, author } | null, mention?: { field, block, excerpt, author }, document: { id, type, dataset, title } }], unread, page, pageSize, total, pages } (one page of the newest 100). ' +
-        'markRead: ids to mark read, or ["all"]. Needs a person\'s agent credential (project tokens have no notifications: 403 comments_people_only).',
-      props: { unread: bool('Only unread ones'), ...pageProps('Notifications', 50, 100), markRead: strs('Notification ids to mark read, or ["all"]') },
-      call: (a) => (Array.isArray(a.markRead) && a.markRead.length
-        ? { method: 'POST', path: `/v1/projects/${tc.project.id}/comments/notifications/read`, body: a.markRead.includes('all') ? { all: true } : { ids: a.markRead } }
-        : { method: 'GET', path: `/v1/projects/${tc.project.id}/comments/notifications`, query: { unread: a.unread ? 'true' : undefined, limit: 100 } }),
-      // TES-715: page and pageSize over the route's newest 100.
-      out: (r, a) => { if (!Array.isArray(r?.notifications)) return r; const { items, ...pg } = pageOf(r.notifications, a, 50, 100); return { ...r, notifications: items, ...pg } },
     }),
   ]
 })

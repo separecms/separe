@@ -12,6 +12,7 @@ import { activityEvents } from './activity-helpers.ts'
 import { notesNotify, QUIET_MS } from '../src/notes/notify.ts'
 import { NOTE_TYPE, NOTEBOOK_TYPE } from '../src/notes/model.ts'
 import { generateTypes } from '../src/schema/typegen.ts'
+import { updatesOf, readUpdates } from './inbox-helpers.ts' // TES-879: a person's notices are the Inbox's Updates
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
@@ -162,7 +163,7 @@ test('edits: who may edit, share and delete; a viewer may not edit', async () =>
 test('subscribers hear about changes: one grouped notice in the bell, one email once the note is quiet', async () => {
   const before = mails().filter((m) => m.tag === 'notes.updated').length
   await h.call('PATCH', `${N}/${shared}`, { ...as(other), body: { body: 'Check the images, the captions and the alt text' } })
-  const bell = await h.call('GET', `${V}/comments/notifications`, as(editor))
+  const bell = await updatesOf(h.call, h.pid, as(editor))
   assert.equal(bell.status, 200, bell.text)
   const notes = bell.json.notifications.filter((n: { reason: string }) => n.reason === 'note')
   assert.equal(notes.length, 1, 'saves in a row are one notice')
@@ -170,20 +171,20 @@ test('subscribers hear about changes: one grouped notice in the bell, one email 
   assert.ok(notes[0].note.count >= 2)
   assert.equal(notes[0].document.type, NOTE_TYPE)
   // The writer is not told about their own change.
-  const own = await h.call('GET', `${V}/comments/notifications`, as(other))
+  const own = await updatesOf(h.call, h.pid, as(other))
   assert.ok(!own.json.notifications.some((n: { reason: string }) => n.reason === 'note'))
   assert.equal(notesNotify(h.app).runEmails(Date.now()), 0, 'not before the note is quiet')
   notesNotify(h.app).runEmails(Date.now() + QUIET_MS + 1000)
   await new Promise((r) => setTimeout(r, 50))
   assert.equal(mails().filter((m) => m.tag === 'notes.updated').length, before + 1)
-  const read = await h.call('POST', `${V}/comments/notifications/read`, { ...as(editor), body: { ids: [notes[0].id] } })
-  assert.equal(read.json.read, 1)
+  const read = await readUpdates(h.call, h.pid, as(editor), [notes[0].id])
+  assert.equal(read.json.changed, 1)
 })
 
 test('the discussion works with the comments module off; subscribers hear about comments', async () => {
   const c = await h.call('POST', C, { ...as(viewer), body: { documentId: shared, body: 'Looks good to me' } })
   assert.equal(c.status, 201, c.text)
-  const bell = await h.call('GET', `${V}/comments/notifications`, as(other))
+  const bell = await updatesOf(h.call, h.pid, as(other))
   assert.ok(bell.json.notifications.some((n: { reason: string; note?: { kind: string } }) => n.reason === 'note' && n.note?.kind === 'comment'))
   const onPost = await h.call('POST', C, { ...as(editor), body: { documentId: 'post-a', body: 'x' } })
   assert.equal(onPost.status, 404, 'other documents keep needing the comments module')
@@ -196,7 +197,7 @@ const block = (key: string, ...children: unknown[]) => ({ _type: 'block', _key: 
 const span = (text: string) => ({ _type: 'span', _key: `s${text.length}`, text, marks: [] })
 const person = (user: string, key: string) => ({ _type: 'mention', _key: key, user })
 const subscriberIds = async (id: string, who: Member = editor) => ((await h.call('GET', `${N}/${id}`, as(who))).json.note.subscriberList as { id: string }[]).map((p) => p.id).sort()
-const bellOf = async (m: Member) => (await h.call('GET', `${V}/comments/notifications`, as(m))).json.notifications as any[]
+const bellOf = async (m: Member) => (await updatesOf(h.call, h.pid, as(m))).json.notifications as any[]
 const noteNotices = async (m: Member, id: string, kind: string) => (await bellOf(m)).filter((n) => n.reason === 'note' && n.document?.id === id && n.note?.kind === kind)
 
 test('comments make followers: the commenter and the people a comment mentions follow the note, without a second notice', async () => {
@@ -316,7 +317,7 @@ test('reminders: set one, the job sends it once to every subscriber; deleting th
   assert.equal(notesNotify(h.app).runReminders(Date.now()), 0)
   assert.equal(notesNotify(h.app).runReminders(Date.now() + 3_700_000), 1)
   assert.equal(notesNotify(h.app).runReminders(Date.now() + 3_700_000), 0, 'once')
-  const bell = await h.call('GET', `${V}/comments/notifications`, as(editor))
+  const bell = await updatesOf(h.call, h.pid, as(editor))
   assert.ok(bell.json.notifications.some((n: { note?: { kind: string } }) => n.note?.kind === 'reminder'))
   await new Promise((r) => setTimeout(r, 50))
   assert.ok(mails().some((m) => m.tag === 'notes.reminder'))

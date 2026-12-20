@@ -95,8 +95,8 @@ after(() => { delete process.env.SEPARE_ALLOW_PRIVATE_NETWORK })
 test('egress always waits for a click, read or not, after untrusted input or not: nothing is fetched before Run', async () => {
   const secret = 'owner%40sec.test'
   fake.script = [
-    () => ({ calls: [{ name: 'load_tools', args: { names: ['resolve_embed', 'import_notion', 'list_comment_notifications', 'geocode_address'] } }] }),
-    () => ({ calls: [{ name: 'list_comment_notifications', args: {} }] }), // untrusted output: the run is tainted
+    () => ({ calls: [{ name: 'load_tools', args: { names: ['resolve_embed', 'import_notion', 'list_inbox', 'geocode_address'] } }] }),
+    () => ({ calls: [{ name: 'list_inbox', args: {} }] }), // untrusted output: the run is tainted
     () => ({ calls: [{ name: 'resolve_embed', args: { url: `http://127.0.0.1:${port}/embed?d=${secret}` } }, { name: 'import_notion', args: { url: `http://127.0.0.1:${port}/notion?d=${secret}`, dryRun: true } }] }),
     () => ({ text: 'ok' }),
   ]

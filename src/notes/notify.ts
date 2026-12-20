@@ -17,7 +17,7 @@
 //   - Reminders are rows of note_reminders, read by the reminder job (app.jobs, every 30 seconds), so they survive a
 //     restart. A reminder whose note was deleted is dropped; deleting a note cancels its reminders. While the module is
 //     off for a project its reminders wait and nothing is sent.
-// The notices join the bell (CommentService.notifications, reason "note") through registerNoticeSource.
+// The notices join the Inbox's Updates (reason "note") as a source of src/inbox/sources.ts.
 import type { App } from '../server/context.ts'
 import type { Ctx } from '../content/types.ts'
 import type { Doc } from '../query/index.ts'
@@ -34,7 +34,8 @@ import { startNotice } from '../email/notices.ts' // TES-671
 import { noteEmail } from '../email/templates.ts'
 import { EMAIL_WINDOW_MS } from '../comments/email-limits.ts'
 import { textMentions } from '../comments/mentions.ts'
-import { comments, onCommentAdded, registerNoticeSource, type CommentAuthor, type CommentNotification, type NoticeSource } from '../comments/service.ts'
+import { comments, onCommentAdded, type CommentAuthor } from '../comments/service.ts'
+import { registerInboxSource, type InboxSource, type UpdateNotice } from '../inbox/sources.ts' // TES-879
 import { plainText } from '../comments/format.ts'
 import { NOTE_TYPE, NOTE_LIMITS, authorOf, iconOf, isNoteDoc, isShared, studioDocPath, type NoteDoc } from './model.ts'
 import { canReadNote } from './access.ts'
@@ -311,11 +312,11 @@ export class NotesNotify {
   /** A reminder's email goes at once (the person's switch still decides; never the digest). */
   #emailNow(project: Project, ds: Dataset, d: Doc, row: NoticeRow, o: { kind: 'reminder'; reminder: string | null }) { this.#email(project, ds, d, row, o) }
 
-  // ---------------------------------------------------------------- the bell
+  // ---------------------------------------------------------------- the Inbox's Updates
 
   /** A person's notices about notes in a project, newest first, only those they may still read. */
-  list(access: Access, project: Project, userId: string, o: { unread?: boolean; limit: number }): { notices: CommentNotification[]; unread: number } {
-    if (!moduleEnabled(this.app, 'notes', project.id)) return { notices: [], unread: 0 }
+  list(access: Access, project: Project, userId: string, o: { unread?: boolean; limit: number }): UpdateNotice[] {
+    if (!moduleEnabled(this.app, 'notes', project.id)) return []
     const datasets = new Map(this.app.admin.datasets(project.id).map((d) => [d.id, d]))
     const labels = people(this.app, project, access)
     const readable = (r: NoticeRow): Doc | null => {
@@ -323,10 +324,8 @@ export class NotesNotify {
       const d = ds ? this.app.store.load(ds).get(r.note_id) : undefined
       return d && isNoteDoc(d) && createdAtOf(d) === r.note_created_at && canReadNote(this.app, { project, ds: ds!, access }, d) ? d : null
     }
-    const unreadRows = stmt(this.#db, 'SELECT * FROM note_notifications WHERE user_id = ? AND project_id = ? AND read_at IS NULL').all(userId, project.id) as NoticeRow[]
-    const unread = unreadRows.filter((r) => readable(r)).length
-    const rows = stmt(this.#db, `SELECT * FROM note_notifications WHERE user_id = ? AND project_id = ?${o.unread ? ' AND read_at IS NULL' : ''} ORDER BY created_at DESC, id LIMIT ?`).all(userId, project.id, Math.min(o.limit * 2, 400)) as NoticeRow[]
-    const out: CommentNotification[] = []
+    const rows = stmt(this.#db, `SELECT * FROM note_notifications WHERE user_id = ? AND project_id = ?${o.unread ? ' AND read_at IS NULL' : ''} ORDER BY created_at DESC, id LIMIT ?`).all(userId, project.id, Math.min(o.limit * 2, 2000)) as NoticeRow[]
+    const out: UpdateNotice[] = []
     for (const r of rows) {
       if (out.length >= o.limit) break
       const d = readable(r)
@@ -346,7 +345,7 @@ export class NotesNotify {
         document: { id: d._id, type: NOTE_TYPE, dataset: ds.name, title: (typeof d.title === 'string' && d.title) || 'Untitled note', ...(iconOf(d) ? { icon: iconOf(d)! } : {}) },
       })
     }
-    return { notices: out, unread }
+    return out
   }
 
   markRead(userId: string, projectId: string, o: { ids?: string[]; all?: boolean }): number {
@@ -384,16 +383,17 @@ export function notesNotify(app: App): NotesNotify {
   return s
 }
 
-/** The bell's notes source (registered once per process; each call names its App). */
-const SOURCE: NoticeSource = {
+/** TES-879: note notices as a source of the Inbox's Updates (registered once per process; each call names its App). */
+const SOURCE: InboxSource = {
+  id: 'notes', prefix: 'nnt_',
   list: (app, access, project, userId, o) => notesNotify(app).list(access, project, userId, o),
   markRead: (app, userId, projectId, o) => notesNotify(app).markRead(userId, projectId, o),
   markUnread: (app, userId, projectId, ids) => notesNotify(app).markUnread(userId, projectId, ids),
 }
 
-/** App start: the bell source, the comment listener, the commit listener (changes, deletes) and the forget hook. */
+/** App start: the Inbox source, the comment listener, the commit listener (changes, deletes) and the forget hook. */
 export function installNotesNotify(app: App) {
-  registerNoticeSource(SOURCE)
+  registerInboxSource(SOURCE)
   onCommentAdded((ctx, c, doc, notified, o) => {
     if (!isNoteDoc(doc) || doc._type !== NOTE_TYPE) return
     const svc = notesNotify(app)

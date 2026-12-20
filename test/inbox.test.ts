@@ -9,6 +9,9 @@
 //   - the job: new Needs you items notify the deciders (not the backlog), reminders once, saved view subscriptions
 //   - delivery: immediate | daily | off per kind, on Account › Notifications and over MCP
 //   - TES-843: the live Inbox stream: a person hears of their own Inbox only; tokens and anonymous callers are refused
+//   - TES-879: one count: Needs you is its list (tasks, waiting threads, direct asks until read), no double count (a
+//     task's notices are not in Updates, a comment mention counts once), snoozed and done left out, per project, no 100
+//     cap; update_inbox (the one write) and get_project_context's inbox for a person, refused for project tokens
 import './all-modules.ts'
 import { test, after, before } from 'node:test'
 import assert from 'node:assert/strict'
@@ -20,6 +23,8 @@ import { systemAccess } from '../src/dataops/core.ts'
 import { stmt } from '../src/store/sqlite/db.ts'
 import { readSse } from './sse-helpers.ts'
 import { inboxLive } from '../src/inbox/live.ts'
+import { notify, rowsOf } from '../src/inbox/notify.ts'
+import { inboxCounts } from '../src/inbox/service.ts'
 
 const h = await securityHarness()
 const { app, call, pid } = h
@@ -171,17 +176,27 @@ test('review requests reach who may read the document; updates read, done and un
   assert.equal(item.readAt, null)
   assert.match(item.title, /asks you to review/)
   assert.equal(item.path, 'content/post/rq1')
-  assert.ok((await call('GET', `${I}/counts`, as(editor))).json.updates >= 1)
+  // TES-879: a review request asks the person: it waits in Needs you too (counted) until they read it.
+  const needsOf = async () => (await call('GET', I, as(editor))).json
+  const counts0 = (await call('GET', `${I}/counts`, as(editor))).json
+  assert.ok((await needsOf()).items.some((x: any) => x.id === item.id && x.source === 'notification' && x.tab === 'needs'))
+  assert.ok(counts0.asks >= 1)
+  assert.equal(counts0.needs, (await needsOf()).total, 'the count is the list')
+  assert.equal(counts0.needs, counts0.tasks + counts0.threads + counts0.asks)
   assert.equal((await call('POST', `${I}/state`, { body: { ids: [item.id], read: true }, ...as(editor) })).status, 200)
   assert.ok((await call('GET', `${I}?tab=updates`, as(editor))).json.items.find((x: any) => x.id === item.id).readAt)
+  assert.ok(!(await needsOf()).items.some((x: any) => x.id === item.id), 'read: it leaves Needs you, and stays in Updates')
+  assert.equal((await call('GET', `${I}/counts`, as(editor))).json.needs, counts0.needs - 1)
   assert.equal((await call('POST', `${I}/state`, { body: { ids: [item.id], read: false }, ...as(editor) })).status, 200)
   assert.equal((await call('GET', `${I}?tab=updates`, as(editor))).json.items.find((x: any) => x.id === item.id).readAt, null)
+  assert.ok((await needsOf()).items.some((x: any) => x.id === item.id), 'unread again: back in Needs you')
   assert.equal((await call('POST', `${I}/state`, { body: { ids: [item.id], done: true }, ...as(editor) })).status, 200)
   assert.ok(!(await call('GET', `${I}?tab=updates`, as(editor))).json.items.some((x: any) => x.id === item.id))
   assert.ok((await call('GET', `${I}?tab=updates&done=true`, as(editor))).json.items.some((x: any) => x.id === item.id))
-  // The bell lists the same notification (one store, not a parallel bell).
-  const bell = await call('GET', `/v1/projects/${pid}/comments/notifications`, as(editor))
-  assert.ok(bell.json.notifications.some((n: any) => n.reason === 'inbox' && n.inbox.kind === 'review.requested'), bell.text)
+  assert.ok(!(await needsOf()).items.some((x: any) => x.id === item.id), 'done: out of both')
+  assert.equal((await call('GET', `${I}/counts`, as(editor))).json.needs, counts0.needs - 1)
+  // TES-879: the notification routes of the comments are gone; the Inbox is the one list.
+  assert.equal((await call('GET', `/v1/projects/${pid}/comments/notifications`, as(editor))).status, 404)
   // Another person never sees it.
   assert.ok(!(await call('GET', `${I}?tab=updates`, as(viewer))).json.items.some((x: any) => x.kind === 'review.requested'))
 })
@@ -214,17 +229,22 @@ test('the job: new Needs you items notify the deciders, not the backlog; a remin
   await draft('j1', 'Fresh draft')
   const open = listTasks(app, systemAccess(pid), { status: 'open', limit: 500 }).tasks
   assert.ok(scanNew(app, pid, open, Date.now() + 1000) >= 2, 'the owner and the admins')
-  const ups = (await call('GET', `${I}?tab=updates&limit=200`, as(admin))).json.items
-  assert.ok(ups.some((x: any) => x.kind === 'review.waiting' && x.notification.inbox.taskId === 'review:production:j1'))
-  assert.ok(!(await call('GET', `${I}?tab=updates&limit=200`, as(contributor))).json.items.some((x: any) => x.kind === 'review.waiting'), 'a contributor cannot publish')
+  // TES-879: the task's notices are stored (email, chat) but not listed in Updates: the task itself waits in Needs you.
+  const rowsFor = (w: Who) => rowsOf(app, w.user.id, pid, { limit: 500 })
+  assert.ok(rowsFor(admin).some((x) => x.kind === 'review.waiting' && x.subject.taskId === 'review:production:j1'))
+  assert.ok(!rowsFor(contributor).some((x) => x.kind === 'review.waiting'), 'a contributor cannot publish')
+  const adminUpdates = (await call('GET', `${I}?tab=updates&limit=200`, as(admin))).json.items
+  assert.ok(!adminUpdates.some((x: any) => x.kind === 'review.waiting' || x.kind === 'review.reminder'), 'not in Updates')
+  assert.ok((await call('GET', I, as(admin))).json.items.some((x: any) => x.id === 'review:production:j1'), 'the task in Needs you')
   const later = Date.now() + 25 * 3600e3
   const first = remind(app, pid, open, later)
   assert.ok(first > 0)
   assert.equal(remind(app, pid, open, later), 0, 'once')
-  const reminders = (await call('GET', `${I}?tab=updates&limit=200`, as(admin))).json.items.filter((x: any) => x.kind === 'review.reminder')
-  assert.ok(reminders.some((x: any) => x.notification.inbox.taskId === 'review:production:j1'), 'a task opened since the first scan is reminded')
-  assert.ok(!reminders.some((x: any) => x.notification.inbox.taskId === 'review:production:j0'), 'the backlog an upgrade finds is not reminded about')
-  const text = reminders.find((x: any) => x.notification.inbox.taskId === 'review:production:j1').notification.inbox.text
+  const reminders = rowsFor(admin).filter((x) => x.kind === 'review.reminder')
+  assert.ok(reminders.some((x) => x.subject.taskId === 'review:production:j1'), 'a task opened since the first scan is reminded')
+  assert.ok(!reminders.some((x) => x.subject.taskId === 'review:production:j0'), 'the backlog an upgrade finds is not reminded about')
+  assert.equal(reminders.find((x) => x.subject.taskId === 'review:production:j1')!.subject.path, 'inbox?tab=tasks&view=drafts', 'it leads to the task\'s view of All tasks')
+  const text = reminders.find((x) => x.subject.taskId === 'review:production:j1')!.subject.text ?? ''
   assert.match(text, /^Waiting since \d{1,2} \w{3} \d{4}, \d{2}:\d{2} \S+\.$/, 'a date for people, not ISO text')
 })
 
@@ -308,7 +328,8 @@ test('TES-843: the live Inbox stream: a person hears of their own Inbox only; to
   assert.deepEqual(got[0].data.counts, before)
   const update = got.find((e) => e.event === 'inbox')
   assert.ok(update, JSON.stringify(got))
-  assert.equal(update!.data.counts.updates, before.updates + 1)
+  assert.equal(update!.data.counts.needs, before.needs + 1, 'TES-879: a review request waits in Needs you')
+  assert.equal(update!.data.counts.asks, before.asks + 1)
   assert.deepEqual(Object.keys(update!.data).sort(), ['at', 'counts', 'type'], 'counts only: no item, id or title')
   const other = await viEvents
   assert.equal(other[0].event, 'welcome')
@@ -318,4 +339,82 @@ test('TES-843: the live Inbox stream: a person hears of their own Inbox only; to
   const sixth = await open(viewer)
   assert.equal(sixth.status, 429)
   for (const r of many) await r.body!.cancel()
+})
+
+test('TES-879: one count: no double count of a mention, snoozed and done left out, per project, no 100 cap', async () => {
+  const owner = app.admin.userByEmail('owner@sec.test')!
+  const ownerAccess = () => app.identity.userAccess(pid, owner)!
+  // A comment that mentions the editor: the waiting thread is in Needs you once; its notice is only in Updates.
+  await call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: [{ createOrReplace: { _id: 'c1', _type: 'post', title: 'Commented' } }] } })
+  const c = await call('POST', `/p/${pid}/v1/comments/production`, { body: { documentId: 'c1', body: `<@${editor.user.id}> can you check this?` } })
+  assert.equal(c.status, 201, c.text)
+  const needs = (await call('GET', I, as(editor))).json
+  const counts = (await call('GET', `${I}/counts`, as(editor))).json
+  assert.equal(needs.items.filter((x: any) => x.kind === 'thread.mention' && x.title === 'Commented').length, 1)
+  assert.ok(!needs.items.some((x: any) => x.kind === 'comments.mention'), 'the comment notice is not a second item')
+  assert.ok((await call('GET', `${I}?tab=updates`, as(editor))).json.items.some((x: any) => x.kind === 'comments.mention'))
+  assert.equal(counts.needs, needs.total)
+  // Snoozed: out of the count; done: out of the count.
+  const thread = needs.items.find((x: any) => x.kind === 'thread.mention')
+  assert.equal((await call('POST', `${I}/state`, { body: { ids: [thread.id], snoozeUntil: new Date(Date.now() + 3600e3).toISOString() }, ...as(editor) })).status, 200)
+  const snoozed = (await call('GET', `${I}/counts`, as(editor))).json
+  assert.deepEqual([snoozed.needs, snoozed.threads], [counts.needs - 1, counts.threads - 1])
+  assert.equal(snoozed.needs, (await call('GET', I, as(editor))).json.total)
+  assert.equal((await call('POST', `${I}/state`, { body: { ids: [thread.id], snoozeUntil: null, done: true }, ...as(editor) })).status, 200)
+  assert.equal((await call('GET', `${I}/counts`, as(editor))).json.needs, counts.needs - 1)
+  // A direct ask about a private document the person cannot read (a role that reads posts only) is neither listed nor counted.
+  await call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: [{ createOrReplace: { _id: 's1', _type: 'secret', title: 'Hidden' } }] } })
+  const role = await call('POST', `/v1/projects/${pid}/roles`, { body: { name: 'Posts only', permissions: ['content:read'], types: { read: ['post'], write: [] } } })
+  assert.ok(role.status < 300, role.text)
+  const reader = await h.member('reader@inbox.test', role.json.role.id) as Who
+  const ask = (id: string, documentId: string, type: string) => stmt(app.admin.db, 'INSERT INTO inbox_notifications (id, user_id, project_id, dataset, kind, dedupe_key, subject, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(id, reader.user.id, pid, 'production', 'review.requested', `test:${id}`, JSON.stringify({ title: `Review ${documentId}`, path: `content/${type}/${documentId}`, documentId, type }), new Date().toISOString())
+  ask('inb_secretask', 's1', 'secret')
+  ask('inb_postask', 'c1', 'post')
+  const rc = (await call('GET', `${I}/counts`, as(reader))).json
+  const rn = (await call('GET', I, as(reader))).json.items.map((x: any) => x.id)
+  assert.deepEqual([rn.includes('inb_secretask'), rn.includes('inb_postask')], [false, true])
+  assert.equal(rc.asks, 1, JSON.stringify(rc))
+  // Per project: an ask in another project is not counted here.
+  const other = await call('POST', '/v1/projects', { body: { name: 'Second' } })
+  const pid2 = other.json.project?.id ?? other.json.id
+  assert.ok(pid2, other.text)
+  const here = inboxCounts(app, ownerAccess())
+  notify(app, [owner], { kind: 'agents.escalated', projectId: pid2, dataset: null, key: 'test:elsewhere', subject: { title: 'An agent asks in the second project', path: 'settings/ai/agents' }, email: false })
+  assert.deepEqual(inboxCounts(app, ownerAccess()), here, 'the first project\'s count does not move')
+  assert.equal(inboxCounts(app, app.identity.userAccess(pid2, owner)!).asks, 1)
+  // No 100 cap: 120 unread updates are 120.
+  const before = inboxCounts(app, ownerAccess()).updates
+  for (let i = 0; i < 120; i++) notify(app, [owner], { kind: 'views.matched', projectId: pid, dataset: 'production', key: `test:many:${i}`, subject: { title: `Match ${i}`, path: 'content' }, email: false })
+  assert.equal(inboxCounts(app, ownerAccess()).updates, before + 120)
+})
+
+test('TES-879: update_inbox and get_project_context: the person\'s own Inbox; a project token is refused', async () => {
+  const pat = (await call('POST', '/v1/auth/agent-tokens', { ...as(editor), body: { currentPassword: 'member-password-1', label: 'inbox-879' } })).json.secret as string
+  assert.ok(pat)
+  const tools = (await call('POST', '/mcp?toolsets=core,collaboration', { token: pat, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json.result.tools as any[]
+  const tool = tools.find((t) => t.name === 'update_inbox')
+  assert.ok(tool, 'offered with the collaboration toolset')
+  assert.deepEqual([tool.annotations.readOnlyHint, tool.annotations.destructiveHint, tool.annotations.idempotentHint], [false, false, true])
+  assert.ok(!tools.some((t) => t.name === 'list_comment_notifications'), 'removed')
+  notify(app, [app.admin.userById(editor.user.id)!], { kind: 'agents.escalated', projectId: pid, dataset: null, key: 'test:mcp-ask', subject: { title: 'An agent asks the editor', path: 'settings/ai/agents' }, email: false })
+  const ctx0 = await rpc(pat, 'get_project_context', { setup: false })
+  const inbox0 = (ctx0.structuredContent ?? JSON.parse(ctx0.content[0].text)).inbox
+  assert.equal(inbox0.needs, inboxCounts(app, app.identity.userAccess(pid, app.admin.userById(editor.user.id)!)!).needs)
+  const listed = await rpc(pat, 'list_inbox', {})
+  const ask = (listed.structuredContent ?? JSON.parse(listed.content[0].text)).items.find((x: any) => x.kind === 'agents.escalated' && x.title === 'An agent asks the editor')
+  assert.ok(ask, JSON.stringify(listed).slice(0, 400))
+  const done = await rpc(pat, 'update_inbox', { ids: [ask.id], read: true })
+  assert.ok(!done.isError, JSON.stringify(done))
+  const ctx1 = await rpc(pat, 'get_project_context', { setup: false })
+  assert.equal((ctx1.structuredContent ?? JSON.parse(ctx1.content[0].text)).inbox.needs, inbox0.needs - 1, 'read: out of Needs you')
+  // Another person's ids change nothing of theirs: the owner's ask stays unread.
+  const ownerAsk = notify(app, [app.admin.userByEmail('owner@sec.test')!], { kind: 'agents.escalated', projectId: pid, dataset: null, key: 'test:owner-ask', subject: { title: 'For the owner', path: 'settings/ai/agents' }, email: false })[0]
+  await rpc(pat, 'update_inbox', { ids: [ownerAsk.id], read: true })
+  assert.equal(rowsOf(app, ownerAsk.userId, pid, { limit: 500 }).find((x) => x.id === ownerAsk.id)!.readAt, null, 'not the editor\'s to mark')
+  // A project token has no Inbox.
+  const refused = await rpc(agentToken, 'update_inbox', { ids: [ask.id], read: false })
+  assert.ok(refused.isError && JSON.stringify(refused).includes('inbox_people_only'), JSON.stringify(refused))
+  const tctx = await rpc(agentToken, 'get_project_context', { setup: false })
+  assert.equal((tctx.structuredContent ?? JSON.parse(tctx.content[0].text)).inbox, null)
 })

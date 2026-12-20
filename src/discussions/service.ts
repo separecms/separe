@@ -32,7 +32,8 @@ import { can, personOf } from '../auth/permissions.ts'
 import { moduleEnabled } from '../modules.ts'
 import { assertNotAiDestroy, aiCall } from '../ai/runtime/scope.ts'
 import { comments, commentBody, commentAuthorOf, assertCommentRate, mentionsOf, trashExpiry, COMMENT_LIMITS, FORMER_ID,
-  type CommentAuthor, type CommentNotification, type CommentRow, type CommentView, type WaitingView } from '../comments/service.ts'
+  type CommentAuthor, type CommentRow, type CommentView, type WaitingView } from '../comments/service.ts'
+import { registerInboxSource, type InboxSource, type UpdateNotice } from '../inbox/sources.ts' // TES-879
 import { commentAttachments, discussionScope, CommentAttachments, type SnapshotAttachment } from '../comments/attachments.ts'
 import { claimCommentEmail } from '../comments/email-limits.ts'
 import { mentionable, people as peopleLabels } from '../content/people.ts'
@@ -1100,29 +1101,25 @@ export class DiscussionService {
     }
   }
 
-  /** A person's discussion notifications for the bell (CommentService.notifications merges them): live posts of live discussions. */
-  notices(access: Access, project: Project, userId: string, o: { unread?: boolean; limit: number }): { notices: CommentNotification[]; unread: number } {
-    if (!this.enabled(project.id) || !can(access, 'discussions:read')) return { notices: [], unread: 0 }
+  /** A person's discussion notices for the Inbox's Updates (TES-879, src/inbox/sources.ts): live posts of live discussions. */
+  notices(access: Access, project: Project, userId: string, o: { unread?: boolean; limit: number }): UpdateNotice[] {
+    if (!this.enabled(project.id) || !can(access, 'discussions:read')) return []
     const base = `FROM comment_notifications n JOIN comments c ON c.id = n.comment_id JOIN discussions d ON d.id = c.document_id
       WHERE n.user_id = ? AND n.project_id = ? AND c.deleted_at IS NULL AND ${CPOSTS} AND d.deleted_at IS NULL`
-    const unread = n((stmt(this.#db, `SELECT COUNT(*) AS k ${base} AND n.read_at IS NULL`).get(userId, project.id) as { k: unknown }).k)
     type NRow = CommentRow & { nid: string; reason: string; ncreated: string; readAt: string | null; title: string; first_post: string }
     const rows = stmt(this.#db, `SELECT n.id AS nid, n.reason AS reason, n.created_at AS ncreated, n.read_at AS readAt, d.title AS title, d.thread_id AS first_post, c.* ${base}${o.unread ? ' AND n.read_at IS NULL' : ''}
       ORDER BY n.created_at DESC, n.id LIMIT ?`).all(userId, project.id, o.limit) as NRow[]
     const files = this.#att.of(rows.map((r) => r.id))
     const svc = comments(this.app)
-    return {
-      unread,
-      notices: rows.map((r) => {
-        const number = r.id === r.first_post ? 0 : n((stmt(this.#db, `SELECT COUNT(*) AS k FROM comments WHERE project_id = ? AND document_id = ? AND ${POSTS} AND (created_at < ? OR (created_at = ? AND id < ?)) AND id != ?`)
-          .get(project.id, r.document_id, r.created_at, r.created_at, r.id, r.first_post) as { k: unknown }).k) + 1
-        return {
-          id: r.nid, reason: r.reason === 'mention' ? 'mention' as const : 'reply' as const, createdAt: r.ncreated, readAt: r.readAt,
-          comment: { id: r.id, threadId: r.thread_id, excerpt: svc.excerpt(r, files.get(r.id)?.length ?? 0), author: svc.author(r), createdAt: r.created_at },
-          document: null, discussion: { id: r.document_id, title: r.title, post: number },
-        }
-      }),
-    }
+    return rows.map((r) => {
+      const number = r.id === r.first_post ? 0 : n((stmt(this.#db, `SELECT COUNT(*) AS k FROM comments WHERE project_id = ? AND document_id = ? AND ${POSTS} AND (created_at < ? OR (created_at = ? AND id < ?)) AND id != ?`)
+        .get(project.id, r.document_id, r.created_at, r.created_at, r.id, r.first_post) as { k: unknown }).k) + 1
+      return {
+        id: r.nid, reason: r.reason === 'mention' ? 'mention' as const : 'reply' as const, createdAt: r.ncreated, readAt: r.readAt,
+        comment: { id: r.id, threadId: r.thread_id, excerpt: svc.excerpt(r, files.get(r.id)?.length ?? 0), author: svc.author(r), createdAt: r.created_at },
+        document: null, discussion: { id: r.document_id, title: r.title, post: number },
+      }
+    })
   }
 
   // ================================================================ retention
@@ -1354,7 +1351,13 @@ export function discussions(app: App): DiscussionService {
   return s
 }
 
-/** App start: the bell lists discussion notifications (the comments' notification list merges them). */
-export function installDiscussions(app: App) {
-  comments(app).noticeProviders.push((access, project, userId, o) => discussions(app).notices(access, project, userId, o))
+/**
+ * TES-879: discussion posts as a source of the Inbox's Updates. Their rows are comment_notifications rows, which the
+ * comments source marks read and unread (cnt_ ids), so this one only lists.
+ */
+const DISCUSSION_SOURCE: InboxSource = { id: 'discussions', list: (app, access, project, userId, o) => discussions(app).notices(access, project, userId, o) }
+
+/** App start: the Inbox's Updates list discussion posts. */
+export function installDiscussions(_app: App) {
+  registerInboxSource(DISCUSSION_SOURCE)
 }

@@ -29,7 +29,7 @@ export const ORGANIZATION_WIDGETS: DashboardWidgetDef[] = [
   },
   {
     id: 'attention', scope: 'organization', title: 'Needs your attention', category: 'editorial', width: 6,
-    description: 'Open tasks you may decide and new form submissions, per project.',
+    description: 'What needs you in each project (the Inbox\'s Needs you: tasks, comment threads and direct asks) and new form submissions, per project.',
     data: (ctx) => { const o = overviewOf(ctx); return { tasks: o.tasks, submissions: o.submissions } },
     digest: (ctx) => {
       const o = overviewOf(ctx)
@@ -40,9 +40,9 @@ export const ORGANIZATION_WIDGETS: DashboardWidgetDef[] = [
       return {
         empty: false,
         blocks: [
-          { kind: 'counts', counts: [{ label: 'Tasks waiting for you', value: o.tasks.open }, { label: 'New submissions', value: o.submissions.unread }] },
-          { kind: 'list', items: [...per.values()].map((r) => ({ label: r.project.name, text: [r.tasks ? `${r.tasks} task${r.tasks === 1 ? '' : 's'}` : '', r.submissions ? `${r.submissions} new submission${r.submissions === 1 ? '' : 's'}` : ''].filter(Boolean).join(', '),
-            url: projectLink(ctx, r.project, r.tasks ? 'tasks' : '') })) },
+          { kind: 'counts', counts: [{ label: 'Needs you', value: o.tasks.open }, { label: 'New submissions', value: o.submissions.unread }] },
+          { kind: 'list', items: [...per.values()].map((r) => ({ label: r.project.name, text: [r.tasks ? `${r.tasks} need${r.tasks === 1 ? 's' : ''} you` : '', r.submissions ? `${r.submissions} new submission${r.submissions === 1 ? '' : 's'}` : ''].filter(Boolean).join(', '),
+            url: projectLink(ctx, r.project, r.tasks ? 'inbox' : '') })) },
         ],
       }
     },

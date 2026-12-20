@@ -111,7 +111,7 @@ test('approval waiting: its assignees get one email each with the Tasks link; no
   assert.equal(toEditor.length, 1)
   assert.equal(toEditor[0].subject, 'Approval waiting: Review approve-editors · Security') // never the task title
   assert.ok(toEditor[0].text.includes('Ship the spring sale?'), 'no document: the body names the task')
-  assert.ok(toEditor[0].text.includes(`http://cms.test/admin/p/${pid}/production/tasks/${encodeURIComponent(r.waiting!.taskId!)}`), toEditor[0].text)
+  assert.ok(toEditor[0].text.includes(`http://cms.test/admin/p/${pid}/production/inbox/tasks/${encodeURIComponent(r.waiting!.taskId!)}`), toEditor[0].text)
   assert.ok(toEditor[0].text.includes('http://cms.test/admin/account/notifications'), 'it says where to turn it off')
   assert.equal(sentTo('editor2@notices.test', 'tasks.approval').length, 0, 'editor2 turned approvals off')
   assert.equal(sentTo('viewer@notices.test', 'tasks.approval').length, 0, 'not an assignee')
@@ -143,7 +143,7 @@ test('a failed scheduled publish emails the person who scheduled it, with the do
   const m = sentTo('editor@notices.test', 'publishing.failed')
   assert.equal(m.length, 1)
   assert.match(m[0].subject, /^Scheduled publish failed: .* · Security$/)
-  assert.ok(m[0].text.includes(`/admin/p/${pid}/production/tasks?tab=schedules`))
+  assert.ok(m[0].text.includes(`/admin/p/${pid}/production/inbox?tab=tasks&view=schedules`))
   assert.equal(sentTo('owner@sec.test', 'publishing.failed').length, 0, 'only the person who scheduled it')
 
   // Someone who left the project gets nothing.

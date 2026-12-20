@@ -215,7 +215,7 @@ test('approval reminder: once, a day before it times out, to the approvers; noth
   assert.equal(m.length, 1)
   assert.equal(m[0].subject, 'Approval due tomorrow: Review remind-me · Security')
   assert.ok(m[0].text.includes('Publish the secret launch page?'), 'no document: the title is shown')
-  assert.ok(m[0].text.includes(`/admin/p/${pid}/production/tasks/${encodeURIComponent(a.taskId)}`))
+  assert.ok(m[0].text.includes(`/admin/p/${pid}/production/inbox/tasks/${encodeURIComponent(a.taskId)}`))
   assert.equal(sentTo('viewer@n77.test', 'tasks.approval.reminder').length, 0, 'not an approver')
   assert.ok(header(m[0], 'List-Unsubscribe'))
 

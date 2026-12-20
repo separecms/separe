@@ -740,7 +740,7 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
           notifyAgentCallWaiting(app, a, tool.title ?? tool.name) // TES-719: the people who may decide it in the project's Tasks
           return {
             status: 'approval_required', approval: { id: a.id, scope: 'project', tool: tool.name, project: pid, summary: a.summary, expiresAt: a.expiresAt },
-            message: `Not run yet: ${tool.name} needs a person's approval. It waits in the Studio under Tasks.`,
+            message: `Not run yet: ${tool.name} needs a person's approval. It waits in the Studio's Inbox (All tasks).`,
             hint: 'Tell the user what you asked for; check the decision later with list_tasks. Do not retry the same call.',
           }
         }

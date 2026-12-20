@@ -1,7 +1,7 @@
 // TES-416 (0.43): the organization home in one read. GET /v1/organizations/:oid/overview and the MCP tool
 // get_organization { overview: true } answer what the Studio's organization home shows first: the caller's role and what they may
 // do, project health and setup progress, members and pending invitations, quota usage, recent activity across the
-// projects and the caller's open tasks and new form submissions. Guide: docs/guides/organizations.md#the-organization-home.
+// projects and what needs the caller in each project (TES-879: the Inbox's Needs you) and new form submissions. Guide: docs/guides/organizations.md#the-organization-home.
 //
 // Everything respects the caller's access: projects are the ones they can open (administrators and organization tokens:
 // all of them), activity comes from projects where they hold activity:read (administrators: the organization's own log),
@@ -16,10 +16,10 @@ import type { ActivityEvent } from '../activity/types.ts'
 import { narrowEvent, type ActivityScope } from '../activity/store.ts'
 import { callerProjectIds, memberCountFor, type OrgCaller } from './access.ts'
 import { connectionAccess } from '../mcp/credential.ts' // TES-718
-import { can } from '../auth/permissions.ts'
+import { can, personOf } from '../auth/permissions.ts'
 import { privateTypes } from '../content/visibility.ts' // C15
 import { onboardingStatus } from '../setup/onboarding.ts'
-import { listTasks } from '../agent/tasks.ts'
+import { inboxCounts, tasksForMe } from '../inbox/service.ts' // TES-879: Needs you per project
 import { taskRowsOf, type OverviewTaskRow } from '../agent/task-rows.ts' // TES-824: the project dashboard's rows too
 import { formSummaries } from '../forms/submissions.ts'
 import { flushUsage, usageFor } from './usage.ts'
@@ -123,10 +123,13 @@ export function organizationOverview(app: App, caller: OrgCaller, principal: Pri
     const a = accessOf.get(x.id)!
     if (!can(a, 'content:read')) continue
     try {
-      const open = listTasks(app, a, { status: 'open', limit: 500 }).tasks.filter((t) => t.canDecide)
-      if (open.length) {
-        tasksBy.push({ project: ref(x), open: open.length })
-        for (const row of taskRowsOf(open).slice(0, TASK_ROWS)) taskRows.push({ ...row, project: ref(x) })
+      // TES-879: the count is the project's Needs you (the Inbox's one rule) for a person; a token has no Inbox, so its
+      // tasks waiting for it count. The rows are the tasks among them, one per document.
+      const tasks = tasksForMe(app, a)
+      const open = personOf(a) ? inboxCounts(app, a).needs : tasks.length
+      if (open) {
+        tasksBy.push({ project: ref(x), open })
+        for (const row of taskRowsOf(tasks).slice(0, TASK_ROWS)) taskRows.push({ ...row, project: ref(x) })
       }
     } catch { /* tasks are a helper here */ }
     try {

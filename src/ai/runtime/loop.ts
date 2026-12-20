@@ -229,7 +229,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
         else if ((refused = callRefusal(tool, tc.arguments, i.app, i.ctx?.project.id))) out = refusedOut(tc.name, refused) // TES-711: before any hold
         else {
           // Decided in code, never by the model: the floor holds at every autonomy level. The facts are the call's
-          // (2026-11-24: a call-dependent tool such as list_comment_notifications reads unless it marks something read).
+          // (2026-11-24: a call-dependent tool reads when its arguments only read).
           const args = isObj(tc.arguments) ? tc.arguments as Record<string, unknown> : {}
           const facts = callFacts(tool, args)
           if (facts.readOnly) view.read = true

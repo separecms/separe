@@ -18,12 +18,9 @@
 //   POST   /p/:pid/:ver/comments/:dataset/:id/reactions    { emoji } add your reaction
 //   DELETE /p/:pid/:ver/comments/:dataset/:id/reactions    ?emoji= remove it
 //   GET    …/comments/:dataset?awaiting=me                 the open threads that wait for your answer, grouped by document
-// A person's notifications in a project (their comment emails are switched in Account › Notifications,
-// /v1/auth/notifications, kinds comments.mention and comments.reply):
-//   GET    /v1/projects/:pid/comments/notifications        ?unread=true&limit=
-//   POST   /v1/projects/:pid/comments/notifications/read   { ids } | { all: true }
-// While the module is off the comment routes answer 404 module_disabled (src/modules.ts ROUTE_RULES), except a person's
-// notifications: they are core (TES-482 N3) and then list page mentions only.
+// A person's comment notices (mentions and replies) are in their Inbox's Updates (TES-879: GET /v1/projects/:pid/inbox?tab=updates,
+// read and unread with POST …/inbox/state); the emails are switched in Account › Notifications (kinds comments.mention, comments.reply).
+// While the module is off the comment routes answer 404 module_disabled (src/modules.ts ROUTE_RULES).
 import { allowWhilePaused } from '../read-only.ts' // TES-460
 import { Hono, type Context } from 'hono'
 import type { App } from '../context.ts'
@@ -37,7 +34,7 @@ import { assetSecurityHeaders, blobLocalPath, parseTransform, transformPrivateIm
 import { isAnimated, servesStored } from '../../media/optimize.ts'
 import { createReadStream, statSync } from 'node:fs'
 import { Readable } from 'node:stream'
-import { type Env, type Http, type Helpers, queryInt } from './shared.ts'
+import { type Env, type Http, type Helpers } from './shared.ts'
 
 /** Pending ids for the service (a dry run never fetches: an asset or a URL in it is not checked). */
 const pendingIds = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : v)
@@ -166,27 +163,6 @@ export function registerComments(http: Http, app: App, h: Helpers) {
   r.delete('/comments/:dataset/:id', (c) => c.json({ comment: svc.trash(cctx(c), c.req.param('id')) }))
   http.route('/p/:pid/:ver', r)
 
-  // ================================================================ a person's notifications
-  const personal = (c: Context<Env>) => {
-    const a = h.access(c, c.req.param('pid')!)
-    if (a.principal.kind === 'anonymous') throw unauthorized()
-    // TES-482 (N3): the route is core now (no module gate in front of it): only people with read access to the project's
-    // content have notifications here; anyone else is refused, as the other project routes refuse them.
-    h.need(a, 'content:read')
-    c.header('Cache-Control', 'private, no-store')
-    return a
-  }
-  http.get('/v1/projects/:pid/comments/notifications', (c) => {
-    const a = personal(c)
-    const q = c.req.query()
-    return c.json(svc.notifications(a, app.project(a.projectId), { unread: h.bool(q.unread), limit: queryInt(q.limit, { def: 50, max: 100 }) }))
-  })
-  http.post('/v1/projects/:pid/comments/notifications/read', async (c) => {
-    const a = personal(c)
-    const b = await h.body(c)
-    if (!isObj(b) || (b.all !== true && !(Array.isArray(b.ids) && b.ids.every((x) => typeof x === 'string')))) throw badRequest('ids or all is required', undefined, 'Body: { "ids": ["cnt_…"] } or { "all": true }')
-    return c.json({ read: svc.markRead(a, a.projectId, { all: b.all === true, ids: b.ids as string[] | undefined }) })
-  })
 }
 
 /**
