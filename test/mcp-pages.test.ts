@@ -55,7 +55,7 @@ test('the default tool list follows the content model: page trees and Notion-sty
   await deploy([NOTE, KB])
   const pages = await listed(admin)
   for (const n of PAGE_CORE_TOOLS) assert.ok(pages.includes(n), n)
-  assert.deepEqual(PAGE_CORE_TOOLS, ['get_page_tree', 'get_backlinks', 'move_page'])
+  assert.deepEqual(PAGE_CORE_TOOLS, ['get_page_tree', 'get_backlinks', 'move_page', 'list_mentionable_people']) // TES-901: mentions in page text
   await deploy([NOTE, KB, WIKI, TOPIC])
   const notion = await listed(admin)
   for (const n of PAGE_CORE_TOOLS) assert.ok(notion.includes(n), n)
@@ -63,7 +63,7 @@ test('the default tool list follows the content model: page trees and Notion-sty
   const views = (await rpc(admin, 'tools/list', {}, '/mcp?toolsets=core,pages')).result.tools.map((t: any) => t.name)
   for (const n of ['list_views', 'query_view', 'upsert_view', 'delete_view', 'export_csv']) assert.ok(views.includes(n), n)
   const init = (await rpc(admin, 'initialize', { protocolVersion: '2025-11-25' })).result.instructions as string
-  assert.match(init, /Tools loaded: core \(with get_page_tree, get_backlinks, move_page for this project's page trees/)
+  assert.match(init, /Tools loaded: core \(with get_page_tree, get_backlinks, move_page, list_mentionable_people for this project's page trees/)
   // get_project_context reports them as loaded; an explicit toolset list without core does not get them.
   const ctx = await mcp(admin, 'get_project_context', { setup: false, tools: true })
   assert.ok(ctx.data.tools.loaded.includes('get_page_tree') && !ctx.data.tools.loaded.includes('query_view'))

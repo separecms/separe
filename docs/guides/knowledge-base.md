@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Knowledge base
@@ -374,7 +374,7 @@ Agents use six tools, in the policy groups `content.read` and `content.write`. T
 - **Two are core tools:** `search_documents` with `knowledge: true` is the search, and `get_document { format: "text" }` returns a page as text.
 - **Four are in the toolset `pages`:** `get_page_tree`, `get_backlinks`, `move_page` and `sync_page_structure`.
 
-When the project has a page tree type, a Notion-style type or knowledge sources, the default MCP URL lists `get_page_tree`, `get_backlinks` and `move_page` with the [core tools](../reference/mcp-tools/core-tools.md#core-tools). Load `sync_page_structure` with the toolset:
+When the project has a page tree type, a Notion-style type or knowledge sources, the default MCP URL lists `get_page_tree`, `get_backlinks`, `move_page` and `list_mentionable_people` with the [core tools](../reference/mcp-tools/core-tools.md#core-tools). Load `sync_page_structure` with the toolset:
 
 ```text
 …/mcp?toolsets=core,pages

@@ -510,7 +510,9 @@ function withheldGlobal(app: App, cred: McpCredential, name: string): ToolOutcom
   if (!t || t.scoped) return null
   normalizeTool(t)
   if (!globalOn(app, t)) return null
-  const kind = { token: 'a project token', organization: 'an organization token', instance: 'an instance token', personal: 'a personal agent credential', local: 'this caller' }[cred.kind]
+  // TES-900: a one-project OAuth grant (a project token with a client) is a person's connection: it reconnects with more reach.
+  const grant = cred.kind === 'token' && !!cred.client
+  const kind = grant ? 'a connection to one project' : { token: 'a project token', organization: 'an organization token', instance: 'an instance token', personal: 'a personal agent credential', local: 'this caller' }[cred.kind]
   const why = name === 'create_project'
     ? 'creating projects needs an organization token, or a personal agent token or account connection (with admin permission) of an organization administrator or developer'
     : t.toolset === 'instance'
@@ -522,7 +524,9 @@ function withheldGlobal(app: App, cred: McpCredential, name: string): ToolOutcom
     code: 'tool_not_granted',
     message: `${name} exists, but not for ${kind}: ${why}`,
     details: { tool: name, toolset: t.toolset, credential: cred.kind },
-    hint: `Tell the user that ${name} needs another credential. A person creates one in the Studio (Account › Connections for a personal agent token, Organization settings › Tokens for an organization token), or connects with \`npx separe agents mcp\`; get_project_context { tools: true } lists the tools this credential may call`,
+    hint: grant
+      ? `Tell the user that this connection reaches one project only. To use ${name}, connect again: in Claude Code run /mcp, choose this server and authenticate again; on the consent screen choose Custom, pick "All my projects"${name === 'create_project' || t.toolset === 'instance' ? ' and tick "Manage the project" (admin is never preselected)' : ''}. get_project_context { tools: true } lists the tools this connection may call`
+      : `Tell the user that ${name} needs another credential. A person creates one in the Studio (Account › Connections for a personal agent token, Organization settings › Tokens for an organization token), or connects with \`npx separe agents mcp\`; get_project_context { tools: true } lists the tools this credential may call`,
   } as ToolOutcome['error']
 }
 
