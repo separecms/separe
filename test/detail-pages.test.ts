@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  aiActivityKindOf, aiActivityList, aiActivityRedirect, changeText, conversationStats, detailHref, emailTimeline, changedFields, eventChanges, eventSentence, fieldLabel, issueFieldLabel, isActivityTab, searchWithout, sentenceText,
+  aiActivityKindOf, aiActivityList, aiActivityRedirect, changeText, conversationStats, detailHref, emailTimeline, changedFields, eventChanges, eventSentence, fieldLabel, issueFieldLabel, issueText, isActivityTab, searchWithout, sentenceText,
   type LabelSchema, type SentenceInput,
 } from '../admin/src/lib/detail-pages.ts'
 
@@ -132,6 +132,10 @@ test('fieldLabel: schema titles along the path, readable system fields, the name
   // TES-472: validation issues read with the field's title, the language of a localized value and "Document".
   assert.equal(issueFieldLabel('title.sk', 'post', schema, ['en', 'sk']), 'Title (SK)')
   assert.equal(issueFieldLabel('seo.description', 'post', schema, ['en', 'sk']), 'SEO › Meta description')
+  // TES-884: a required field in plain words with its title; a rule's own message and other issues stay as they are.
+  assert.equal(issueText({ code: 'required', message: 'Required' }, 'Byline'), 'Byline is required')
+  assert.equal(issueText({ code: 'required', message: 'Every post needs an author' }, 'Byline'), 'Every post needs an author')
+  assert.equal(issueText({ code: 'max', message: 'At most 60 characters' }, 'Title'), 'At most 60 characters')
   assert.equal(issueFieldLabel('body[_key=="a1"].tone', 'post', schema, ['en']), 'Body › Tone')
   assert.equal(issueFieldLabel('', 'post', schema, ['en']), 'Document')
 })
