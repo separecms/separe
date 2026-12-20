@@ -48,13 +48,13 @@ Agents follow their requests with `list_tasks` (`kind: ["tool_call"]`):
 
 ## Approvals outside projects
 
-Some calls act on no project: `create_project`, inviting people to an organization, organization settings, or the server's users, modules, firewall and backups. When the connection's policy holds such a call, it waits at the organization or at the server instead of in a project's Tasks.
+Some calls act on no project: `create_project`, inviting people to an organization, organization settings, or the server's users, modules, firewall and backups. When the connection's policy holds such a call, it waits at the organization or at the server instead of in a project's Inbox.
 
 Where it waits:
 
 - **An organization's call** waits in **Organization settings › Approvals** of that organization. The organization is the one the call names (`organizationId`, the organization of `projectId`, or the path of a `call_api` call on `/v1/organizations/<organization>/…` or a project transfer). Without one, it is the credential's own organization, or the only organization it can see.
 - **A server call** waits in **Server admin › Approvals**: a call of an instance admin's server-wide connection that names no organization, such as `create_organization`, a module or firewall tool, or `call_api` on a `/v1/instance/…` route (from any project).
-- A call of a project token always waits in its project's Tasks.
+- A call of a project token always waits in its project's Inbox.
 
 Who decides:
 

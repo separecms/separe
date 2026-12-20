@@ -440,7 +440,7 @@ Response:
 - **`type`**: for a document that is not saved yet. Without it, an unknown id answers `404 not_found`.
 - **`q`**: only people whose name (or, for a Studio session, email) has every word.
 - **Denied:** anonymous `401`; without `content:write` in the dataset, or without write access to the type, `403 forbidden` (a viewer or a website's read token cannot list who works on a project); a document the caller may not read `404 not_found`.
-- Not part of the comments module: both routes answer while it is off. Page mention notifications (the bell and the email kind `content.mention`) go out whether or not the module is on; only mentions inside comments need it.
+- Not part of the comments module: both routes answer while it is off. Page mention notifications (the Inbox and the email kind `content.mention`) go out whether or not the module is on; only mentions inside comments need it.
 
 **`…/mentions/:dataset/names`** names people by the profile rules ([People in answers](../../guides/notion-style-pages/database-views.md#people-in-answers)):
 

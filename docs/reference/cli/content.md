@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # CLI: code and content
@@ -86,7 +86,7 @@ The project's settings as one JSON file: settings, plugin options, custom roles,
 - A file with problems lists each one with its `Next:` line (`invalid_settings_file`). Nothing is changed.
 - It merges: keys the file leaves out stay, and `null` clears one. Plugins, roles, webhooks, forms and views are created or updated, never deleted.
 - It needs an admin token. Over HTTP the same is `GET` and `PUT /v1/projects/:projectId/settings-file`.
-- Over HTTP with a token, applying the file always waits for a person: the server answers `202` with `{ status: "approval_required", approval: { id, … } }`, and the change waits in the project's Tasks ([Agent boundaries](../permissions.md#agent-boundaries)).
+- Over HTTP with a token, applying the file always waits for a person: the server answers `202` with `{ status: "approval_required", approval: { id, … } }`, and the change waits in the project's Inbox ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 To apply one project's setup to another, deploy the same file with another `--project`:
 
@@ -481,7 +481,7 @@ npx separe api POST tasks/decide \
   --data '{"ids": ["step:task_3f2a…"], "decision": "approve", "comment": "Prices checked"}'
 ```
 
-**Preview links** ([Preview links](../../guides/preview-links.md), [HTTP API: preview links](../http-api/documents.md#preview-links)). Links that show a draft, or a whole content release, to someone without an account. The `preview_links` module must be on, and the token needs `preview:share`. Agents use the MCP tools `create_preview_link`, `list_preview_links`, `update_preview_link` and `revoke_preview_links`.
+**Preview links** ([Preview links](../../guides/preview-links.md), [HTTP API: preview links](../http-api/documents.md#preview-links)). Links that show a draft, or a whole content release, to someone without an account. The project's **Who can share** must let the token make links ([Who can share](../../guides/preview-links.md#who-can-share)), and the token needs `preview:share`. Agents use the MCP tools `create_preview_link`, `list_preview_links`, `update_preview_link` and `revoke_preview_links`.
 
 ```bash
 # Make a link (expiresInDays within the project's longest expiry; default 7 days)

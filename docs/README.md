@@ -31,7 +31,7 @@ The same pages are in three more places:
 
 | Page | What it covers |
 |---|---|
-| [Studio](guides/studio.md) | A tour of the editing interface: signing in, navigation, the command palette, Help, the Dashboard, media, the Schema screen, translations, automations and shortcuts. |
+| [Studio](guides/studio.md) | A tour of the editing interface: signing in, one shell for a project, an organization and Server admin (the top bar, the sidebar with pins and More), the command palette, Help, the Dashboard, media, the Schema screen, translations, automations and shortcuts. |
 | [Studio: lists and views](guides/studio/lists-and-views.md) | Content: document lists and views, Notion-style types, panes; export and import; paged lists and tables. |
 | [Studio: the editor](guides/studio/editor.md) | The editor and every field, Inspect, writing mode, publishing from the editor, preview and history. |
 | [Studio: Settings and your account](guides/studio/settings.md) | Settings and its sections, your Account, seeing the Studio as another user. |
@@ -63,13 +63,13 @@ The same pages are in three more places:
 | [Maps](guides/maps.md) | The map field: a point, points, a line or an area, address search and bounds; the map style in Settings › Media › Maps; querying with `geo::*` and rendering with MapLibre or Leaflet. |
 | [User profiles and author pages](guides/profiles.md) | A profile per person with an audience per field, custom profile fields, public profiles and author archives. |
 | [Comments](guides/comments.md) | Private comment threads on a document, a field or a block: replies, `@mentions`, reactions, the side panel, Waiting for me, notifications, MCP tools. An optional module, turned on per type. |
-| [Inbox](guides/inbox.md) | Your Needs you, Updates and My work in one place: snooze, done, review requests, followed views, email per kind, approval rules (two approvers for publishing) and reminders. |
+| [Inbox](guides/inbox.md) | Needs you, Updates, My work and All tasks in one place, opened from the bell: the one count, snooze, done, review requests, followed views, email per kind, approval rules (two approvers for publishing) and reminders. |
 | [Collaboration](guides/collaboration.md) | Several people and agents in one document: who is here and in which field, carets in rich text, presence in document lists, live edits, merging edits made at the same time, conflicts with "Use theirs", offline. |
 | [Notes](guides/notes.md) | Team notes in notebooks, written in the page editor: personal or shared with the project, pinned, linked to documents, with subscribers, reminders, versions and a discussion. An optional module; never on a website. |
 | [Discussions](guides/discussions.md) | A forum for each project's team: discussions with a title and replies, categories, pin, lock and the answer, `@mentions`, files and reactions, follow and unread, Waiting for me, emails, MCP tools. An optional module. |
 | [Preview links](guides/preview-links.md) | Share a draft or a release with someone without an account: a read-only page on the CMS, with an expiry, a label and a QR code; lists of links, revoke, extend, settings with who can share, MCP tools. |
 | [Publishing calendar](guides/calendar.md) | What is scheduled, planned and published, by day: month, week and list, filters, colours by status, drag to reschedule, plan a draft on a day, empty days, MCP tools and a private iCal feed. |
-| [Client details](guides/client-details.md) | Browser, system, device, country, a truncated or hashed IP address and the screen size of form submissions, activity entries, sessions and token use: areas, the IP mode, retention, export and erasure, what agents read. An optional module. |
+| [Client details](guides/client-details.md) | Browser, system, device, country, a truncated or hashed IP address and the screen size of form submissions, activity entries, sessions and token use: areas, the IP mode, retention, export and erasure, what agents read. Off until an instance admin turns an area on. |
 | [Search](guides/search.md) | Built-in full-text search: field weights, typos, languages, filters, facets and highlights; the endpoint, `client.search`, ⌘K, `search_documents`, the index. |
 | [Taxonomies](guides/taxonomies.md) | Categories, tags and code lists as document types with the `taxonomy` option. |
 | [Data integrity](guides/data-integrity.md) | Find and clean up what stored documents hold that the schema no longer describes: unknown fields, wrong types, removed list item types. |
@@ -143,7 +143,7 @@ The same pages are in three more places:
 
 | Page | What it covers |
 |---|---|
-| [Agent policies, AI actions and Tasks](guides/ai-agents.md) | Managing projects with agents, approvals, the ✨ AI actions, the Tasks queue, rate limits and security. |
+| [Agent policies, AI actions and Tasks](guides/ai-agents.md) | Managing projects with agents, approvals, the ✨ AI actions, the task queue, rate limits and security. |
 | [Approvals](guides/approvals.md) | What waits for a person: agent calls held by a policy, held calls of agent runs, automation approval steps. |
 | [Custom AI agents and background runs](guides/custom-agents.md) | Agents with their own instructions, tools, role, autonomy and budget that work in the background: runs, approvals, limits, kill switches, revert, the `ai.agent` step. |
 | [Instructions and saved AI actions](guides/ai-instructions.md) | Instructions at the server, organization, project, dataset and agent level that every AI surface and MCP agent gets, as code too; saved AI actions run from the ✨ menus. |
@@ -223,7 +223,7 @@ The same pages are in three more places:
 
 | Page | What it covers |
 |---|---|
-| [Modules](self-hosting/modules.md) | Parts of the core you switch: AI, Forms, Discussions and Type locks on by default, the others off. Set them in **Server admin › Modules & plugins**, and turn them off per organization and per project. |
+| [Modules](self-hosting/modules.md) | Parts of the core you switch: AI, Forms and Discussions on by default, the others off. Set them in **Server admin › Modules & plugins**, and turn them off per organization and per project. |
 | [Email](self-hosting/email.md) | The dev inbox, SMTP and API providers, the email log, delivery events and suppressions. Email is part of the core, not a module. |
 | [Automations](guides/automations.md) | "When X happens, do Y": triggers, steps, approvals, dry runs, the canvas, config as code. |
 | [Automations: triggers, steps and flow](guides/automations/flows.md) | What starts a run and what it does. |

@@ -170,7 +170,7 @@ A call to a tool in `requireApproval` does not run. It returns this, not as an e
 }
 ```
 
-The request is the task `call:<approval.id>` in the Tasks queue. A person approves or rejects it in **All tasks › Requests**, or with this request:
+The request is the task `call:<approval.id>` in the task queue. A person approves or rejects it in **All tasks › Requests**, or with this request:
 
 ```http
 POST /v1/projects/:projectId/tasks/decide

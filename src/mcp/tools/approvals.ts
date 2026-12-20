@@ -17,7 +17,7 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
       name: 'list_approvals', toolset: 'collaboration', title: 'My calls waiting for approval outside projects', group: 'reviews', untrustedOutput: true, annotations: { title: 'My calls waiting for approval outside projects', ...ANN.read },
       description: 'Your calls that wait for a person\'s approval outside projects: a held call that acts at an organization (create_project, members, organization settings) waits in its Organization settings › Approvals, one that acts at the server (users, modules, firewall, backups) in Server admin › Approvals. ' +
         'Each has id, status (pending, approved, rejected, failed, cancelled, expired), scope (organization or instance), organization, tool, summary, expiresAt, url (where people decide it) and, once approved, result (failed: result.error). ' +
-        'id: one request. Default: open (pending). Calls in a project wait in its Tasks instead (list_tasks). Agents never decide these; tell the user where to decide, or withdraw your own request with decide_approval { decision: "cancel" }.',
+        'id: one request. Default: open (pending). Calls in a project wait in its Inbox instead (list_tasks). Agents never decide these; tell the user where to decide, or withdraw your own request with decide_approval { decision: "cancel" }.',
       inputSchema: toolHelpers.obj({ id: str('One request (apr_…) from the "approval_required" answer'), status: str('open (default), closed or all', { enum: [...APPROVAL_VIEWS] }) }),
       run: (a) => (typeof a.id === 'string' && a.id ? { approval: getApprovalOutside(app, a.id, viewer()) } : listApprovalsOutside(app, undefined, viewer(), { view: a.status ?? 'open' })),
     },

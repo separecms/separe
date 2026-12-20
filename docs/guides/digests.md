@@ -56,7 +56,7 @@ A section is a [dashboard widget](dashboards.md) that can tell what happened in 
 
 Project sections:
 
-- **Tasks for you**: open tasks of the recipient.
+- **Needs you**: what waits for the recipient, as the Inbox's **Needs you** counts it.
 - **Recently edited**: documents changed in the period.
 - **Documents that cannot be published**: drafts with validation errors.
 - **Submissions**: new form submissions per form (counts only, never what people typed).

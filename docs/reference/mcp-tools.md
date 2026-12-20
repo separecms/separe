@@ -72,7 +72,7 @@ Every tool is in exactly one toolset. A core tool is listed with `core` and with
 - **`media`** (Media): the media library and the other files outside it.
 - **`schema`** (Schema and structure): content types and fields, the desk structure, the schema owner and type locks.
 - **`i18n`** (Translation and localization): translation jobs, work and reviews, the dictionary, locale copies, translation sync and status.
-- **`collaboration`** (Collaboration): comments and their notifications, discussions, notes, mentionable people, the Tasks queue with reviews and approvals, and the person's Inbox.
+- **`collaboration`** (Collaboration): comments and their notifications, discussions, notes, mentionable people, the task queue with reviews and approvals, and the person's Inbox.
 - **`forms`** (Forms): forms and their submissions.
 - **`automations`** (Automations): automations, their runs and hook keys, and notifications to channels (chats, email addresses, SMS).
 - **`email`** (Email): the email log, suppressions, the domain check, test emails and resending, and the digests administrators define.
@@ -109,7 +109,7 @@ Most clients (Claude Code, claude.ai, Cursor) only offer the model the listed to
 
 Other rules:
 
-- **Modules.** The tools of AI, forms, automations, the translation workflow, analytics, user profiles, the publishing calendar, preview links, comments, discussions, notes, notifications and digests are offered only while their module is on for the project ([Modules](../self-hosting/modules.md)).
+- **Modules.** The tools of AI, forms, automations, the translation workflow, analytics, user profiles, comments, discussions, notes, notifications and digests are offered only while their module is on for the project ([Modules](../self-hosting/modules.md)).
 - **One project.** A credential for one project gets no `project` argument. A credential for several projects gets a required `project` on every project tool, and `list_projects` joins the core set.
 - **Accounts.** A personal agent token, an account connection and an organization token always list `list_projects`, `list_organizations` and `create_project` (when they may create projects), also with one project or a default project: they can still find and create others. A project token lists none of them.
 - **Permissions first.** A tool the credential's permissions do not allow is never listed and fails when called (`403 forbidden`).

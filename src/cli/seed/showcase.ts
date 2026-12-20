@@ -232,7 +232,7 @@ export async function seedShowcase(app: App, { ctx, owner, agentToken, assets, i
         subject: 'Published: {{ $trigger.document.title }}',
         text: 'A post went live on the Separe Journal: {{ $trigger.document.title }}' } }] } as never)
     auto.enable(ctx, 'email-editors-on-publish')
-    auto.save(ctx, { id: 'review-before-publishing', title: 'Ask an editor to review', description: 'A Run button on posts: an editor approves the draft in Tasks, and the approved post is published.',
+    auto.save(ctx, { id: 'review-before-publishing', title: 'Ask an editor to review', description: 'A Run button on posts: an editor approves the draft in the Inbox, and the approved post is published.',
       trigger: { type: 'manual', on: ['document'], types: ['post'] },
       steps: [
         { id: 'review', type: 'approval', title: 'Ask an editor', with: { title: 'Review “{{ $trigger.document.title }}”', assignees: { roles: ['editor'] }, timeout: 'P7D', onTimeout: 'reject' } },

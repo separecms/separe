@@ -176,7 +176,7 @@ Each tool adds a page at `/admin/p/<project>/<dataset>/plugins/<plugin>/<tool>`,
 `section` picks the section of **More** the entry is listed in:
 
 - `'content'`: with Content, Media, Releases, Translations and Trash.
-- `'work'`: with Submissions, Tasks and Automations.
+- `'work'`: with the Inbox, Submissions and Automations.
 - `'insights'`: with Analytics, Activity, the email log and SEO.
 - `'developer'`: with Schema and Query. This is the default, also for a value the Studio does not know.
 

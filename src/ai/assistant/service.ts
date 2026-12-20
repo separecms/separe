@@ -940,7 +940,7 @@ export class AssistantService {
     const stored = proposals.get(proposalId)
     if (!view || !stored || view.dataset !== ctx.ds.name || stored.conversationId !== conv.id || stored.owner !== `user:${user.id}`) throw new SepareError(404, 'proposal_not_found', 'This proposal is not part of the conversation', { hint: 'Ask the assistant again' })
     const plan = schemaPlanOf(stored)
-    if (!plan || !view.schema) throw new SepareError(400, 'bad_request', 'Only a schema change can be sent to Tasks', { hint: 'Apply a document proposal to the draft yourself' })
+    if (!plan || !view.schema) throw new SepareError(400, 'bad_request', 'Only a schema change can be sent to the Inbox', { hint: 'Apply a document proposal to the draft yourself' })
     const status = proposals.statusOf(stored)
     if (status === 'expired') throw new SepareError(410, 'proposal_expired', `This proposal expired (proposals can be applied for ${PROPOSAL_TTL_MS / 60_000} minutes)`, { hint: 'Ask the assistant to propose the change again' })
     if (status !== 'pending') throw new SepareError(409, 'proposal_decided', `This proposal was already ${status}`, { hint: 'Ask the assistant again for another change' })
@@ -955,7 +955,7 @@ export class AssistantService {
     if (!proposals.transition(proposalId, 'pending', 'discarded', `user:${user.id}`)) throw new SepareError(409, 'proposal_decided', 'This proposal was decided already')
     this.store.setProposalStatus(conv.id, proposalId, 'discarded', { sentToTasks: `aiprop:${task.id}` })
     this.app.activity.record({ action: 'ai.proposal_sent_to_tasks', category: 'agents', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: { type: 'schema', id: view.type, label: view.title },
-      summary: `Sent the assistant's schema change to Tasks: ${view.title}`, details: { conversationId: conv.id, proposalId, taskId: `aiprop:${task.id}` } })
+      summary: `Sent the assistant's schema change to the Inbox: ${view.title}`, details: { conversationId: conv.id, proposalId, taskId: `aiprop:${task.id}` } })
     return { ok: true, status: 'discarded' as const, taskId: `aiprop:${task.id}` }
   }
 

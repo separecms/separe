@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Architecture overview
@@ -281,7 +281,7 @@ flowchart LR
 **Agent credentials:** each one carries its permissions, dataset and type scopes, and a policy. The policy sets:
 
 - which tool groups the agent may use;
-- which calls need a person's approval, through the Tasks queue;
+- which calls need a person's approval, through the task queue;
 - rate limits.
 
 **Agent writes** are tagged in revisions and the activity log, and validated like every other write.

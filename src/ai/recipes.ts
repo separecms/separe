@@ -66,12 +66,12 @@ const CHIEF: RecipeAgent = {
 const TEAMS: Recipe[] = [
   {
     id: 'research-write-review', title: 'Research, write, review', category: 'ai', modules: ['ai'],
-    description: 'Three agents and an automation: the researcher collects the facts on a topic, the writer drafts a piece from them, the reviewer checks it, and an editor approves it in Tasks.',
-    steps: ['Researcher: the facts and their sources', 'Writer: a draft from the research (never published)', 'Reviewer: what to fix', 'An editor decides in Tasks'],
+    description: 'Three agents and an automation: the researcher collects the facts on a topic, the writer drafts a piece from them, the reviewer checks it, and an editor approves it in the Inbox.',
+    steps: ['Researcher: the facts and their sources', 'Writer: a draft from the research (never published)', 'Reviewer: what to fix', 'An editor decides in the Inbox'],
     agents: [RESEARCHER, WRITER, REVIEWER],
     automation: {
       id: 'research-write-review', title: 'Research, write, review',
-      description: 'Run it with a topic: three agents work one after the other, and an editor approves the draft in Tasks. Installed from a recipe.',
+      description: 'Run it with a topic: three agents work one after the other, and an editor approves the draft in the Inbox. Installed from a recipe.',
       trigger: { type: 'manual', on: ['automation'], input: { type: 'object', required: ['topic'], properties: { topic: { type: 'string', title: 'Topic', maxLength: 500 } } } },
       steps: [
         { id: 'research', type: 'ai.agent', title: 'Research the topic', with: { agent: 'researcher', task: 'Research this topic in the project\'s content: {{ $trigger.input.topic }}' } },

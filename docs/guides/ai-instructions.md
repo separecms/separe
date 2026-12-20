@@ -216,7 +216,7 @@ What to know:
 
 In the Studio, the **Locked** switch is in the editor of a server or organization instruction. A refused save shows in the check above the buttons: *Locked above: this cannot be saved here*, with the hint.
 
-**Instructions advise, permissions enforce.** A locked instruction is always in the prompt, but a model may still not follow it. What an AI may do is decided by roles, dataset and type scopes, [agent policies](ai-agents.md#agent-policies) and Tasks, never by an instruction.
+**Instructions advise, permissions enforce.** A locked instruction is always in the prompt, but a model may still not follow it. What an AI may do is decided by roles, dataset and type scopes, [agent policies](ai-agents.md#agent-policies) and the approvals in the Inbox, never by an instruction.
 
 ## How a prompt is put together
 

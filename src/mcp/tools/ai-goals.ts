@@ -23,7 +23,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
     }),
     apiTool(tc, {
       name: 'run_ai_goal_fixes', toolset: 'ai', title: 'Run the fixes of a goal as proposals', group: 'admin.agents', module: 'agents', perm: 'admin', ann: 'write',
-      description: 'Run the fixes of a goal\'s report: a run of the agent at autonomy suggest, handed the report\'s documents; every change waits in Tasks as a proposal. Checks as start_ai_run. Once per report.',
+      description: 'Run the fixes of a goal\'s report: a run of the agent at autonomy suggest, handed the report\'s documents; every change waits in the Inbox as a proposal. Checks as start_ai_run. Once per report.',
       props: { agent: str('Agent id or slug'), goal: str('Goal id'), report: str('Default: the newest'), documents: strs('Only these of the report') },
       required: ['agent', 'goal'],
       call: (a) => ({ method: 'POST', path: `${base(a.agent)}/${enc(a.goal)}/fix`, body: { ...(a.report ? { report: a.report } : {}), ...(a.documents ? { documents: a.documents } : {}) } }),

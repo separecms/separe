@@ -354,8 +354,8 @@ function planOf(app: App, agent: AgentProfile, g: Goal, missing: number) {
     autonomy: act ? agent.autonomy : 'suggest' as const, batch, documents, runs: Math.ceil(missing / batch), task: fixTask(g, act ? 'act' : 'propose'),
     summary: missing
       ? act
-        ? `${what} and change ${missing === 1 ? 'it' : 'each one'} at its own autonomy (${agent.autonomy}): what it may not do alone waits in Tasks.${missing > batch ? ` ${Math.ceil(missing / batch)} runs would cover all of them.` : ''}`
-        : `${what} and propose a change for ${missing === 1 ? 'it' : 'each one'}. Nothing is written: every proposal waits in Tasks for a person.${missing > batch ? ` ${Math.ceil(missing / batch)} runs would cover all of them.` : ''}`
+        ? `${what} and change ${missing === 1 ? 'it' : 'each one'} at its own autonomy (${agent.autonomy}): what it may not do alone waits in the Inbox.${missing > batch ? ` ${Math.ceil(missing / batch)} runs would cover all of them.` : ''}`
+        : `${what} and propose a change for ${missing === 1 ? 'it' : 'each one'}. Nothing is written: every proposal waits in the Inbox for a person.${missing > batch ? ` ${Math.ceil(missing / batch)} runs would cover all of them.` : ''}`
       : 'Every document meets the goal: nothing to do.',
     canFix: missing > 0 && !blocked, blocked,
   }
@@ -430,7 +430,7 @@ export function fixGoal(app: App, access: Access, agent: AgentProfile, id: strin
     if (typeof body.report === 'string') throw new SepareError(404, 'ai_goal_report_not_found', `No report ${JSON.stringify(body.report)} of this goal`, { hint: 'The goal lists its newest reports' })
     throw new SepareError(409, 'ai_goal_not_checked', 'The goal has no report yet', { hint: `Check it first: POST …/goals/${g.id}/check (MCP check_ai_goal)` })
   }
-  if (report.fixRunId) throw new SepareError(409, 'ai_goal_fix_started', 'The fixes of this report already ran', { details: { runId: report.fixRunId }, hint: 'Follow that run (its proposals wait in Tasks), or check the goal again for a new report' })
+  if (report.fixRunId) throw new SepareError(409, 'ai_goal_fix_started', 'The fixes of this report already ran', { details: { runId: report.fixRunId }, hint: 'Follow that run (its proposals wait in the Inbox), or check the goal again for a new report' })
   if (report.status !== 'ok' || !report.missing) throw new SepareError(409, 'ai_goal_nothing_to_fix', report.status === 'ok' ? 'Every document met the goal in this report' : 'The check of this report failed', { hint: 'Check the goal again for a new report' })
   const project = app.project(agent.projectId)
   const ds = app.dataset(project, report.data.dataset)

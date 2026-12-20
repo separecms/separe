@@ -51,7 +51,7 @@ registerToolProvider((tc: ToolContext) => {
       name: 'run_ai_action', toolset: 'ai', group: 'content.write', title: 'Run a saved AI action', perm: 'content:write', module: 'ai',
       annotations: { title: 'Run a saved AI action', ...ANN.write, openWorldHint: true },
       description: `Run a saved AI action on a document with the project's model (${ai.model}). dryRun: true returns the proposed change (changes with before and after) and writes nothing. ` +
-        'Without dryRun the change is written to the DRAFT (never published); drafts written by agent tokens wait in Tasks for a person. Pass input when the action asks for it (needsInput). Spends the project\'s AI budget. ' +
+        'Without dryRun the change is written to the DRAFT (never published); drafts written by agent tokens wait in the Inbox for a person. Pass input when the action asks for it (needsInput). Spends the project\'s AI budget. ' +
         'The built-in actions (generate, translate, seo, …) are run_agent_action.',
       inputSchema: obj({ id: str('The saved action id (act_…) from list_ai_actions'), documentId: str('The document (its draft is read and written)'), locale: str('The language to write (default: the document\'s or the project default)'), input: { type: 'string', maxLength: 2000, description: 'Text for a saved action with {{input}}' }, dryRun, dataset }, ['id', 'documentId']),
       sensitiveArgs: ['input'],

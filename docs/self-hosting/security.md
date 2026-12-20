@@ -233,7 +233,7 @@ It confirms with one of these:
 
 - **The password**, for an account without two-factor authentication.
 - **A two-factor code** (authenticator or recovery code), for an account with it. Turning two-factor authentication off and new recovery codes always take a code.
-- **A confirmation link** by email: single use, 10 minutes, bound to the browser (an `HttpOnly`, `SameSite=Strict` nonce cookie, `separe_stepup`) and to the session that asked. Using it confirms that session, in that browser, for 5 minutes: a copied session cookie alone is not confirmed. It needs an email transport that sends, not the magic link module, and is unavailable for a day after the server's email transport changed. The link is an account email, redacted everywhere like a sign-in link.
+- **A confirmation link** by email: single use, 10 minutes, bound to the browser (an `HttpOnly`, `SameSite=Strict` nonce cookie, `separe_stepup`) and to the session that asked. Using it confirms that session, in that browser, for 5 minutes: a copied session cookie alone is not confirmed. It needs an email transport that sends, not the magic link sign-in method, and is unavailable for a day after the server's email transport changed. The link is an account email, redacted everywhere like a sign-in link.
 - **A sign-in of the last 10 minutes**, for an account with neither a usable password nor two-factor authentication. Two-factor setup takes a link instead.
 - While password sign-in is off, a stored password does not confirm. Wrong codes have their own allowance, so a stolen session cannot lock the person out of signing in.
 - The first-run wizard's site step needs no confirmation only while the server's first instance admin is less than a day old; only setup starts the wizard.
@@ -370,15 +370,15 @@ The test `test/see-as.test.ts` covers each fence.
 
 ## Calendar feeds
 
-The [publishing calendar](../guides/calendar.md#subscribe-in-a-calendar-app) (an optional module) lets a person subscribe from a calendar app with a secret address.
+The [publishing calendar](../guides/calendar.md#subscribe-in-a-calendar-app) lets a person subscribe from a calendar app with a secret address.
 
 - **The secret is the credential.** Calendar apps cannot send a token, so the address carries a random secret (`cal_` and 256 bits). Separe stores its SHA-256 hash and shows the address once.
 - **Read-only.** The address answers `GET` with an iCalendar file and nothing else.
 - **Ended with the sessions.** Whatever revokes a person's sessions revokes all their feeds too: **Sign out everywhere**, a password change or reset, turning on two-factor authentication, and an administrator ending the sessions, resetting 2FA or setting a password.
 - **The owner's access, at read time.** Each read runs as the person, with their current role and scopes. Private types and documents they may not read are never in the feed. A removed member or a disabled account closes it at once.
-- **Revocable.** The owner revokes a feed in the calendar's **Subscribe** dialog, or over the API (`DELETE /v1/calendar/feeds/:id`) also while the module is off. Only people make feeds: tokens, agents and sessions that see Separe as another user cannot.
+- **Revocable.** The owner revokes a feed in the calendar's **Subscribe** dialog, or over the API (`DELETE /v1/calendar/feeds/:id`). Only people make feeds: tokens, agents and sessions that see Separe as another user cannot.
 - **Not logged.** The request log replaces the secret in the path.
-- **Limits.** 10 feeds per person and project. The feed is closed (`404`) while the module is off.
+- **Limits.** 10 feeds per person and project.
 
 Treat the address like a password: anyone who has it reads that calendar. Titles of scheduled and planned content are in it.
 
@@ -578,7 +578,7 @@ Setting `SEPARE_ALLOW_PRIVATE_NETWORK=0` forbids private addresses, even on a lo
 
 ## Reachability probe
 
-[Check from outside](site-address.md#check-from-outside) asks a probe on the internet to fetch the server's check token. The probe is `https://separe.dev/api/reach/` by default, or any Separe server with the **Reachability probe** module on (`POST /v1/reach-probe`). Both run the same code (`src/lib/reach-probe.ts`). A probe fetches URLs for strangers, so it is a server-side request forgery surface by design. The rules are narrow.
+[Check from outside](site-address.md#check-from-outside) asks a probe on the internet to fetch the server's check token. The probe is `https://separe.dev/api/reach/` by default, or any Separe server with **Be a probe for other servers** on (**Server admin › Site address**, `POST /v1/reach-probe`). Both run the same code (`src/lib/reach-probe.ts`). A probe fetches URLs for strangers, so it is a server-side request forgery surface by design. The rules are narrow.
 
 **What the server sends.** Only when an instance admin, or their agent, asks: a `POST` with the JSON body `{ host, token }`, over `https`. A plain `http` probe URL is accepted only where `SEPARE_ALLOW_PRIVATE_NETWORK` allows private addresses, for local probes. The token is valid for 10 minutes, for any number of fetches, and proves nothing but the way in. Nothing goes in the URL, so nothing ends up in access logs.
 
@@ -727,7 +727,7 @@ Repeats from one client within a minute are one event with a count, so a flood s
 The log keeps full client addresses. That is the point of it, so keep it short:
 
 - **Retention:** 7 days by default, 1 to 90. Older events are deleted every hour.
-- Set it in **Server admin › Security › Sign-ins › Settings**, in the Studio only (agents get `403 studio_only`). It is an instance setting, not an environment variable.
+- Set it in **Server admin › Live traffic** (**Settings** on the page), in the Studio only (agents get `403 studio_only`). It is an instance setting, not an environment variable.
 - [Analytics](analytics.md) and [Activity](../guides/activity.md) keep their own, truncated addresses by default.
 
 ### Read it

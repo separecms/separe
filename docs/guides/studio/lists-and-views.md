@@ -411,7 +411,7 @@ The density is not part of the link. It is how you like to read, so the Studio k
 
 ### Selection and bulk actions
 
-Where a list has bulk actions (Tasks, Submissions, Media, the Trash), each row or tile has a checkbox:
+Where a list has bulk actions (All tasks, Submissions, Media, the Trash), each row or tile has a checkbox:
 
 - `J` and `K` move between rows. `X` selects or clears the row.
 - Shift-click selects a range.

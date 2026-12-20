@@ -80,7 +80,7 @@ Send an email when:
 - something failed or will fail without action: a failing automation, a failed backup, a disk almost full, a quota near its limit, a token about to expire;
 - an account changed: a password, an email address, two-factor authentication.
 
-Keep it in the Studio only (Activity, Tasks, the dashboard) when:
+Keep it in the Studio only (Activity, the Inbox, the dashboard) when:
 
 - it is routine: a publish, an edit, a run that worked;
 - the person did it themselves: never email someone about their own action;
@@ -132,7 +132,7 @@ A person's email switches, one per kind. Every kind is on until the person turns
 The kinds:
 
 - `submissions.assigned`: form submissions someone assigns to you.
-- `tasks.approval`: an automation waits for your approval, and one reminder a day before it times out; an agent's call that its connection holds waits for you, in a project's Tasks or as an administrator of its organization or of the server.
+- `tasks.approval`: an automation waits for your approval, and one reminder a day before it times out; an agent's call that its connection holds waits for you, in a project's Inbox or as an administrator of its organization or of the server.
 - `automations.alert`: an automation that names you or your role keeps failing, or was paused.
 - `publishing.failed`: a publish you scheduled (a document or a release) failed.
 - `review.waiting`: a new task waits for your decision ([Inbox](../guides/inbox.md#what-notifies-you)). Approval steps, held MCP calls and failed schedules have their own emails and add none.
@@ -241,7 +241,7 @@ Unless an item says otherwise, the transport is the server's and the email is lo
 
 #### Sign-in link (magic link)
 
-The [magic link](../guides/sign-in-methods.md) module.
+The [magic link](../guides/sign-in-methods.md) sign-in method.
 
 - **Trigger:** a person asks for a link on the sign-in page (`POST /v1/auth/magic-link`), or an instance admin with **Send me a sign-in link** in Server admin › Sign-in methods. An unknown, disabled or not yet activated address gets nothing, and the answer is the same.
 - **Recipients:** the account's address.
@@ -396,7 +396,7 @@ Source `system`, logged in Server admin › Email. Sent through the server's tra
 
 #### Agent call waiting
 
-- **Trigger:** an agent's call waits for approval because its connection's policy holds it: in a project's Tasks ([Approvals](../guides/ai-agents.md#approvals)), or outside projects at an organization or the server ([Approvals outside projects](../guides/approvals.md#approvals-outside-projects)).
+- **Trigger:** an agent's call waits for approval because its connection's policy holds it: in a project's Inbox ([Approvals](../guides/ai-agents.md#approvals)), or outside projects at an organization or the server ([Approvals outside projects](../guides/approvals.md#approvals-outside-projects)).
 - **Recipients:**
   - A project's call: the project's active members and its organization's administrators who may decide it in All tasks (they read the call's dataset and type and have the permission the tool needs); the active instance admins when none of them may.
   - An organization's call: its active administrators, or the instance admins when it has none.
@@ -500,7 +500,7 @@ Sent through the project's transport (its own, else its organization's, else the
 - **Template:** `commentEmail`, tag `comments.mention`. Subject: `Mention from <author> · <project>`: no document, since every `email:read` holder sees subjects in the log. The body names the document and its type.
 - **Link:** the document in its dataset with the comments panel open at the comment (`/admin/p/<project>/<dataset>/content/<type>/<id>?comment=<id>`).
 - **Private data:** never the comment's text. The document's title only in the body, which the log shows only to readers of the document.
-- **Opt-out:** `comments.mention`. The [daily digest](#daily-digest) lists every comment; the limits below are for single emails. In-app notifications (the bell) always show.
+- **Opt-out:** `comments.mention`. The [daily digest](#daily-digest) lists every comment; the limits below are for single emails. In-app notifications (the Inbox's **Updates**) always show.
 - **Deduplication:** one email per comment and person; at most one per person and thread in 15 minutes, and at most 5 from one author to one person in 15 minutes (new threads and page mention emails included). Later ones stay in-app. Authors write at most 30 comments in 10 minutes per project.
 
 #### Comment reply
@@ -518,7 +518,7 @@ Sent through the project's transport (its own, else its organization's, else the
 - **Template:** `discussionEmail`, tag `discussions.mention`. Subject: `Mention from <author> · <project>`: no discussion title, since every `email:read` holder sees subjects in the log. The body names the discussion.
 - **Link:** the discussion at the post (`/admin/p/<project>/<default dataset>/discussions/<id>?post=<postId>`).
 - **Private data:** never the post's text or its files.
-- **Opt-out:** `discussions.mention` (**Discussion mentions**). In-app notifications (the bell) always show.
+- **Opt-out:** `discussions.mention` (**Discussion mentions**). In-app notifications (the Inbox's **Updates**) always show.
 - **Deduplication:** one email per post and person; at most one per person and discussion in 15 minutes, and at most 5 from one author to one person in 15 minutes (comment emails included). Later ones stay in-app. Authors write at most 30 posts and comments in 10 minutes per project.
 
 #### Discussion reply
@@ -536,8 +536,8 @@ Sent through the project's transport (its own, else its organization's, else the
 - **Template:** `mentionEmail`, tag `content.mention`. Subject: `Mention from <author> · <project>`: no document. The body names the document and its type.
 - **Link:** the page at the block the mention is in (`/admin/p/<project>/<dataset>/content/<type>/<id>?block=<key>`).
 - **Private data:** never the text around the mention. The document's title only in the body.
-- **Opt-out:** `content.mention` (**Page mentions**). In-app notifications (the bell) always show.
-- **Deduplication:** one notification per person and document a day; at most one email per person and document in 15 minutes, and at most 5 from one author to one person in 15 minutes, comment emails included (later ones stay under the bell).
+- **Opt-out:** `content.mention` (**Page mentions**). In-app notifications (the Inbox's **Updates**) always show.
+- **Deduplication:** one notification per person and document a day; at most one email per person and document in 15 minutes, and at most 5 from one author to one person in 15 minutes, comment emails included (later ones stay in the Inbox).
 
 #### Note changed or commented
 
@@ -546,7 +546,7 @@ Sent through the project's transport (its own, else its organization's, else the
 - **Template:** `noteEmail`, tag `notes.updated`. Subject: `<author> updated a note · <project>` or `<author> commented on a note · <project>`. The subject names no note: every `email:read` holder sees subjects in the email log.
 - **Link:** the note (`/admin/p/<project>/<dataset>/notes/<id>`, with `?comment=<id>` for a comment).
 - **Private data:** in the body only: the note's title, and a short excerpt of the text or the comment. The email log shows the body only to project admins who may read the note (a personal note: its author).
-- **Opt-out:** `notes.updated` (**Note changes**). The bell always shows them. Unsubscribe from the note to stop both.
+- **Opt-out:** `notes.updated` (**Note changes**). The Inbox always shows them. Unsubscribe from the note to stop both.
 - **Deduplication:** at most one email per person and note in 15 minutes.
 
 #### Note reminder
@@ -556,15 +556,15 @@ Sent through the project's transport (its own, else its organization's, else the
 - **Template:** `noteEmail`, tag `notes.reminder`. Subject: `Reminder on a note · <project>`. The body names the note and the reminder's text.
 - **Link:** the note.
 - **Private data:** in the body only, shown in the email log like a note change.
-- **Opt-out:** `notes.reminder` (**Note reminders**). Never held for the digest. The bell always shows it.
+- **Opt-out:** `notes.reminder` (**Note reminders**). Never held for the digest. The Inbox always shows it.
 
 #### Approval waiting
 
 - **Trigger:** an automation reaches an `approval` step.
 - **Recipients:** active members the step names (roles, custom roles, user ids or emails). When it names no member, the project's owners and admins, who may always decide; when the project has none, its organization's administrators.
 - **Template:** `approvalWaitingEmail`, tag `tasks.approval`. Subject: `Approval waiting: <automation> · <project>`, never the task title.
-- **Link:** Tasks, in the run's dataset.
-- **Private data:** the task title (it often names the document) only in the body, and only for recipients who may read the run's document (their dataset and type access). Others get a body that says to open Tasks.
+- **Link:** the task in the Inbox, in the run's dataset.
+- **Private data:** the task title (it often names the document) only in the body, and only for recipients who may read the run's document (their dataset and type access). Others get a body that says to open the Inbox.
 - **Opt-out:** `tasks.approval`.
 - **Deduplication:** once per task and person.
 - **Email log:** source `notification`. Only project admins see the body.
@@ -595,7 +595,7 @@ Sent through the project's transport (its own, else its organization's, else the
 - **Trigger:** a background run of a [custom AI agent](../guides/custom-agents.md) waits for an approval, fails, runs out of time, or finishes with changes or proposals (a run that changed nothing sends nothing).
 - **Recipients:** the person who started the run. Runs started by a token or an automation send nothing.
 - **Template:** `agentRunEmail`, tag `agents.run`. Subject: `<agent> waits for an approval · <project>`, `… finished`, `… failed` or `… ran out of time`.
-- **Link:** Tasks (waiting), or the run's page.
+- **Link:** the Inbox (waiting), or the run's page.
 - **Private data:** the agent's name, the counts of changes and proposals, and the run's error message. Never the task or the agent's answer.
 - **Opt-out:** `agents.run`.
 - **Deduplication:** once per run and status (per held call while it waits).

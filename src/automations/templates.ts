@@ -76,8 +76,8 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
   },
   {
     id: 'approve-before-publishing', title: 'Approve before publishing', category: 'publishing',
-    description: 'A Publish request button on documents: a person approves or rejects it in Tasks, and an approved document is published. Silence until the deadline counts as rejected.',
-    steps: ['Someone asks to publish a document', 'A person decides in Tasks', 'Approved: the document is published'],
+    description: 'A Publish request button on documents: a person approves or rejects it in the Inbox, and an approved document is published. Silence until the deadline counts as rejected.',
+    steps: ['Someone asks to publish a document', 'A person decides in the Inbox', 'Approved: the document is published'],
     params: [
       { name: 'type', title: 'Document type', kind: 'type', prefer: ['post', 'article', 'page'] },
       { name: 'role', title: 'Who approves', kind: 'role', default: 'admin' },

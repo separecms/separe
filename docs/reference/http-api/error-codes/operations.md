@@ -160,7 +160,7 @@ The [digests module](../../../guides/digests.md) (`…/digests` of a project, an
 
 ## Security log error codes
 
-Server admin › Security › Sign-ins and Live traffic, and blocking a client ([Security log](../operations.md#security-log)).
+Server admin › Live traffic (its Sign-ins and Traffic tabs), and blocking a client ([Security log](../operations.md#security-log)).
 
 | Status | Code | When it happens · what to do |
 |---|---|---|

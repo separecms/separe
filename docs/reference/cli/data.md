@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # CLI: datasets, backups and the database
@@ -24,7 +24,7 @@ How to run the CLI, the options every command takes, the targets and the overvie
   - `separe dataset list|export|import|promote`
   - `separe backup create|list|show|delete|restore|prune|send`
   - `separe migration rename-field`
-  - Over HTTP a token meets the [agent boundaries](../permissions.md#agent-boundaries): `backup delete`, `backup prune` and `backup restore` (except `--dry-run`) answer `studio_only`, and `dataset promote` waits for a person's approval in the project's Tasks.
+  - Over HTTP a token meets the [agent boundaries](../permissions.md#agent-boundaries): `backup delete`, `backup prune` and `backup restore` (except `--dry-run`) answer `studio_only`, and `dataset promote` waits for a person's approval in the project's Inbox.
 - **On this machine's data directory**, without `--url`, as the instance admin. Only where the server is installed (`separe-server`). These run only there:
   - `separe backup targets`, `separe backup schedule` and `separe backup server`
   - `separe migration run` (with or without `--url`: it loads the migration module with the server's engine)

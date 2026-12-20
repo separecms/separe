@@ -445,7 +445,7 @@ function aiCallOf(app: App, access: Access, id: string, ref: string): RunApprova
 async function decideAiCall(app: App, access: Access, id: string, ref: string, d: TaskDecisionInput): Promise<Task> {
   const r = aiCallOf(app, access, id, ref)
   if (d.decision === 'cancel') throw badRequest('A held agent call is approved or rejected; cancel the run instead (POST …/ai/runs/<id>/cancel)')
-  if (!isPerson(access)) throw new SepareError(403, 'human_required', 'Approving or rejecting an AI agent\'s call needs a person signed in to the Studio', { hint: 'Agents and API tokens cannot decide; ask a person (Studio → Tasks)' })
+  if (!isPerson(access)) throw new SepareError(403, 'human_required', 'Approving or rejecting an AI agent\'s call needs a person signed in to the Studio', { hint: 'Agents and API tokens cannot decide; ask a person (Studio → Inbox)' })
   const { perms, type } = aiCallPerms(app, r)
   const lacking = perms.find((p) => !can(access, p, r.dataset, type))
   if (lacking || !aiCallArgsVisible(app, access, r)) throw forbidden(lacking ?? 'content:read')
@@ -536,7 +536,7 @@ function aiProposalOf(app: App, access: Access, id: string, ref: string): Stored
 async function decideAiProposal(app: App, access: Access, id: string, ref: string, d: TaskDecisionInput): Promise<Task> {
   const p = aiProposalOf(app, access, id, ref)
   if (d.decision === 'cancel') throw badRequest('A proposal is approved (applied to the draft) or rejected (discarded)')
-  if (!isPerson(access)) throw new SepareError(403, 'human_required', 'Applying or discarding an AI agent\'s proposal needs a person signed in to the Studio', { hint: 'Ask a person (Studio → Tasks)' })
+  if (!isPerson(access)) throw new SepareError(403, 'human_required', 'Applying or discarding an AI agent\'s proposal needs a person signed in to the Studio', { hint: 'Ask a person (Studio → Inbox)' })
   const store = proposalStore(app.admin.db)
   if (store.statusOf(p) !== 'pending') throw new SepareError(409, 'task_closed', `This proposal is ${store.statusOf(p)}`, { hint: 'Nothing to do' })
   const type = isObj(p.result) && typeof (p.result as { type?: unknown }).type === 'string' ? String((p.result as { type: string }).type) : undefined
@@ -751,7 +751,7 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
     return { task, outcome }
   }
   if ((p.kind === 'tool_call' || p.kind === 'ai_call' || p.kind === 'ai_proposal') && !isPerson(access)) {
-    throw new SepareError(403, 'human_required', 'Approving or rejecting this task needs a person signed in to the Studio', { hint: 'Agents and API tokens cannot decide it; ask a person (Studio → Tasks)' })
+    throw new SepareError(403, 'human_required', 'Approving or rejecting this task needs a person signed in to the Studio', { hint: 'Agents and API tokens cannot decide it; ask a person (Studio → Inbox)' })
   }
   // TES-771: the selection, the edits and learn are checked as the decision checks them.
   if (p.kind === 'ai_proposal') {
@@ -844,7 +844,7 @@ async function decideTaskNow(app: App, access: Access, id: string, d: TaskDecisi
       if (!store.decide(r.id, 'cancelled', null)) throw taskClosed('This request was decided already')
       return callTask(app, access, store.approval(r.id)!)
     }
-    if (!isPerson(access)) throw new SepareError(403, 'human_required', 'Approving or rejecting an agent\'s tool call needs a person signed in to the Studio', { hint: 'Agents and API tokens cannot decide tool calls; ask a person (Studio → Tasks)' })
+    if (!isPerson(access)) throw new SepareError(403, 'human_required', 'Approving or rejecting an agent\'s tool call needs a person signed in to the Studio', { hint: 'Agents and API tokens cannot decide tool calls; ask a person (Studio → Inbox)' })
     const user = (access.principal as { user: { id: string } }).user
     // The approver must be allowed to do the same thing themselves; approvals never grant more than people have.
     const perm = toolPerm(app, r)

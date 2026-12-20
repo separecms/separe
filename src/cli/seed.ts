@@ -766,7 +766,7 @@ const HELLO_WORLD_BODY = '## Welcome\n\n' +
 const CONNECT_AGENT_BODY = 'Connecting an AI agent to Separe takes a token and one command. Create a token under **Settings › API › Tokens** and run:\n\n' +
   '`claude mcp add --transport http separe http://localhost:4400/mcp`\n\n' +
   '## What the AI agent can do\n\n' +
-  'The agent talks to Separe over the [Model Context Protocol](https://modelcontextprotocol.io). It can read the schema, query documents, write drafts and upload images. However, the demo token is draft-only, so the agent never publishes. Its changes wait in **Tasks**, where an editor reviews the diff and publishes it or sends it back.\n\n' +
+  'The agent talks to Separe over the [Model Context Protocol](https://modelcontextprotocol.io). It can read the schema, query documents, write drafts and upload images. However, the demo token is draft-only, so the agent never publishes. Its changes wait in the **Inbox**, where an editor reviews the diff and publishes it or sends it back.\n\n' +
   'The agent also reads the project\'s own instructions. The schema describes every type and field in plain words, error messages say what to do next, and the editorial handbook tells it how the team writes. As a result, a good agent writes drafts that already follow the house style.\n\n' +
   '## Permissions\n\n' +
   'Each token has its own permissions. An administrator can limit a token to some document types, to one dataset or to drafts, and revoke it at any time in Settings. The Activity page lists what every agent did, including the attempts it was not allowed to make. So you can start with a narrow token and widen it as you learn what the agent does well.\n\n' +
@@ -1622,7 +1622,7 @@ export function seedReviewRun(app: App, projectId: string, owner: User) {
     ...(asset && !seo(hello).ogImage ? { 'seo.ogImage': { _type: 'image', asset } } : {}),
   }, 'A title in sentence case under 60 characters, and the main image as the share image (the post had none).')
   runs.addUsage(run.id, { inputTokens: 5200, outputTokens: 640, costUsd: 0.008 })
-  runs.finishAny(run.id, 'succeeded', { result: { answer: `Checked two posts. Proposed a shorter SEO title, a fuller description and a clearer excerpt for "${String(long.title)}", and a sentence-case title with a share image for "${String(hello.title)}". Nothing is written until a person applies the proposals in Tasks.`,
+  runs.finishAny(run.id, 'succeeded', { result: { answer: `Checked two posts. Proposed a shorter SEO title, a fuller description and a clearer excerpt for "${String(long.title)}", and a sentence-case title with a share image for "${String(hello.title)}". Nothing is written until a person applies the proposals in the Inbox.`,
     proposals: [p1.id, p2.id], writes: 0, toolCalls: 2, model: null } })
 }
 

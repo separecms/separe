@@ -192,7 +192,7 @@ The answers, the rules, the errors and `GET /v1/brand/:file` are those of a [pro
   - `role` is `administrator` or `developer` (the default).
   - `expiresInDays` is 1–3650, or `null` for never.
   - `rateLimit` is 1–100000 requests per minute, or `null` for unlimited.
-  - `policy` is an [agent policy](../../guides/organizations.md#require-approval-on-organization-tokens), `{ requireApproval: [tool or group names, or "writes"] }`. Its MCP calls wait in the Tasks of the project they act in. Its HTTP writes get `403 agent_policy_requires_mcp`.
+  - `policy` is an [agent policy](../../guides/organizations.md#require-approval-on-organization-tokens), `{ requireApproval: [tool or group names, or "writes"] }`. Its MCP calls wait in the Inbox of the project they act in. Its HTTP writes get `403 agent_policy_requires_mcp`.
   - Errors: agents get `403 studio_only`. Another role is `400 unknown_role`. An invalid policy is `400 bad_request`.
 - **GET `/v1/organizations/:oid/agent-connections`**:
 

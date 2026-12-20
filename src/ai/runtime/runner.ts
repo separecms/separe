@@ -1111,7 +1111,7 @@ export function treeSummary(app: App, run: Run, tree: Run[], current: (id: strin
     writes += c.writes
     const name = (c.agentId ? agentOfProject(app, run.projectId, c.agentId)?.name : null) ?? 'An agent'
     const held = before.status === 'waiting' && before.waiting?.kind === 'approval'
-    if (held) unfinished.push({ agent: name, what: 'waited for an approval in Tasks when the run ended' })
+    if (held) unfinished.push({ agent: name, what: 'waited for an approval in the Inbox when the run ended' })
     else if (c.status === 'failed' || c.status === 'timed_out' || (c.status === 'cancelled' && c.error?.code !== 'ai_parent_run_ended')) {
       unfinished.push({ agent: name, what: `${c.status === 'timed_out' ? 'ran out of time' : c.status === 'failed' ? 'failed' : 'stopped'}${c.error?.message ? `: ${c.error.message}` : ''}` })
     }

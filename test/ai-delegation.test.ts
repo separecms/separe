@@ -546,7 +546,7 @@ test('emails: the tree summary names the delegated runs that did not finish (fai
   assert.deepEqual([s.runs, s.proposals, s.writes], [4, 1, 2])
   assert.deepEqual(s.unfinished, [
     { agent: 'Writer', what: 'failed: The run spent its budget' },
-    { agent: 'Writer', what: 'waited for an approval in Tasks when the run ended' },
+    { agent: 'Writer', what: 'waited for an approval in the Inbox when the run ended' },
   ])
   assert.equal(treeSummary(app, root, []), null, 'a run without delegations has no tree')
 })

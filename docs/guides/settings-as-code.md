@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Project settings as code
@@ -51,7 +51,7 @@ These are not in the file. Change them where they live:
 
 Every command needs an admin token of the project (`--token` or `SEPARE_TOKEN`), or runs on the server without `--url`.
 
-Over HTTP, a token is an agent: pulling and previews run at once, and the deploy waits for a person's approval in the project's Tasks. The command stops with `approval_required` and the link. On the server without `--url`, the deploy runs at once ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
+Over HTTP, a token is an agent: pulling and previews run at once, and the deploy waits for a person's approval in the project's Inbox. The command stops with `approval_required` and the link. On the server without `--url`, the deploy runs at once ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 1. Pull the file:
 

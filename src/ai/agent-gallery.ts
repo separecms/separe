@@ -36,7 +36,7 @@ export const AGENT_TEMPLATES: AgentGalleryTemplate[] = [
   {
     id: 'seo-reviewer', title: 'SEO reviewer', icon: 'search-check', category: 'seo',
     description: 'Checks titles, slugs and meta descriptions of a document type and proposes fixes for a person to approve.',
-    steps: ['Reads the documents of the type', 'Checks title length, meta description and slug', 'Proposes each fix in Tasks (nothing changes until a person applies it)'],
+    steps: ['Reads the documents of the type', 'Checks title length, meta description and slug', 'Proposes each fix in the Inbox (nothing changes until a person applies it)'],
     params: [TYPE(['post', 'article', 'page', 'news'])],
     build: (p) => ({
       slug: 'seo-reviewer', name: 'SEO reviewer', icon: 'search-check', role: 'contributor', autonomy: 'suggest', scope: writeOnly(p.type),

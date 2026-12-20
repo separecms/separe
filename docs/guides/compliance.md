@@ -135,7 +135,7 @@ Separe records which documents an AI agent wrote or changed and whether a person
 
 - **The `_ai` stamp** on every version an AI agent wrote or changed: created or changed by AI, when, and when a person reviewed it. A website turns it into a disclosure line with `separe/ai-disclosure`, and the SEO plugin adds `digitalSourceType` to the page's structured data.
 - **A type rule:** `ai: { requireHumanReview: true }` publishes AI-written content only after a person reviewed it, on every publish path.
-- **Document history, the activity log, the AI log and Tasks** show which agent wrote what, with which model, and which person reviewed or published it.
+- **Document history, the activity log, the AI log and All tasks** show which agent wrote what, with which model, and which person reviewed or published it.
 
 Images from the AI Assets plugin are recorded in the AI log. Mark them in the asset's description or credit when you publish them.
 

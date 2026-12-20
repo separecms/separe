@@ -481,7 +481,7 @@ function applyMutations(svc: ContentService, w: WriteRun, mutations: (Mutation |
         const lifecycle = AI_LIFECYCLE.has(opts.kinds.get(id) ?? '') || (opts.kinds.get(id) === 'discard' && isDraftId(id) && !!get(baseOf(id)))
         if (run && !run.floorApproved && !opts.dryRun && !lifecycle) {
           throw new SepareError(403, 'ai_floor', `An AI agent cannot delete ${id} without a person's approval`, { details: { id, runId: run.runId, floor: 'delete' },
-            hint: 'Deleting documents always waits for a person: the run holds the call in Tasks (kind ai_call) and runs it once someone approves it' })
+            hint: 'Deleting documents always waits for a person: the run holds the call in the Inbox (kind ai_call) and runs it once someone approves it' })
         }
         ws.set(id, null)
         record(id, 'delete')

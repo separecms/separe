@@ -1056,7 +1056,7 @@ Once a month, the reviewer of each post looks at its numbers in the [monthly con
     summary: 'Extra checks for drafts and changes proposed by the AI assistant or an agent.',
     state: 'current', owner: 'editor', team: 'editorial', audience: ['Editors'], tags: ['review', 'ai'],
     reviewedAt: '2026-10-28', reviewDue: '2027-01-28', related: ['review-and-approval'],
-    body: [`Changes proposed by the AI assistant or an agent are drafts like any other, and they arrive in **Tasks** for review. Review them with the usual checklist, plus:
+    body: [`Changes proposed by the AI assistant or an agent are drafts like any other, and they arrive in the **Inbox** for review. Review them with the usual checklist, plus:
 
 1. **Facts.** The assistant may sound sure about a number it made up. Check every number, name and date against a source.
 2. **Links.** Open every link. A plausible address is not a working one.

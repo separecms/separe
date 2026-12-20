@@ -50,12 +50,12 @@ export function assertNotAiExpose(what: string, details: Record<string, unknown>
   const run = aiCall()
   if (!run || run.floorApproved) return
   throw new SepareError(403, 'ai_floor', `An AI agent cannot ${what} without a person's approval`, { details: { ...details, runId: run.runId, floor: 'exposes_private' },
-    hint: 'Making a private file public always waits for a person: the run holds the call in Tasks (kind ai_call). A private copy (visibility "private") runs at once' })
+    hint: 'Making a private file public always waits for a person: the run holds the call in the Inbox (kind ai_call). A private copy (visibility "private") runs at once' })
 }
 
 export function assertNotAiDestroy(what: string, details: Record<string, unknown> = {}): void {
   const run = aiCall()
   if (!run || run.floorApproved) return
   throw new SepareError(403, 'ai_floor', `An AI agent cannot ${what} without a person's approval`, { details: { ...details, runId: run.runId, floor: 'delete' },
-    hint: 'Deleting always waits for a person: the run holds the call in Tasks (kind ai_call) and runs it once someone approves it' })
+    hint: 'Deleting always waits for a person: the run holds the call in the Inbox (kind ai_call) and runs it once someone approves it' })
 }

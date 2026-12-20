@@ -48,7 +48,7 @@ Agents and tokens get `403 studio_only` on every write under `/v1/auth/` except 
     - `runsIn`: `"docker"`, `"systemd"` or `"other"`: where the server's output is read.
     - `hint`: one sentence for people, commands in backticks. A `403 invalid_setup_token` answer carries the same `hint`.
   - `signIn.password`: email and password sign-in is on.
-  - `signIn.magicLink`: a sign-in link can be asked for (the module is on and the server can send email).
+  - `signIn.magicLink`: a sign-in link can be asked for (the method is on and the server can send email).
   - `signIn.recovery`: `{ message, hint, command }`, only while password sign-in is off and email does not work. `command` is what an administrator runs on the server.
 - **POST `/v1/auth/reset-password`** answers `{ ok, agentAccessRevoked }`.
 - **While password sign-in is off**, these answer `403 password_sign_in_disabled`, the same for every address. Stored passwords are kept.
@@ -304,7 +304,7 @@ The magic link sign-in method. Guide: [Sign-in methods](../../guides/sign-in-met
 Server admin › Sign-in methods. Instance admins. Agents read them (MCP `get_settings` with `scope: "instance"`, `section: "signin"`); the `PATCH` is Studio only for agents and tokens (`403 studio_only`). Guide: [Sign-in methods](../../guides/sign-in-methods.md).
 
 - **GET `/v1/instance/sign-in-methods`** → `{ methods, email, passwordOff, updatedAt }`:
-  - `methods`: `[{ id, title, description, kind, enabled, configured, usable, problem, module?, settings }]` for `password` and `magic_link`. `problem` is `{ code, message, hint }` when a method cannot be used (no email transport);
+  - `methods`: `[{ id, title, description, kind, enabled, configured, usable, problem, settings }]` for `password` and `magic_link`. `problem` is `{ code, message, hint }` when a method cannot be used (no email transport);
   - `email`: `{ transport, delivers, problem, failing, lastAttemptAt }`;
   - `passwordOff`: `{ checks: [{ id, ok, title, hint }], recovery }`: what turning password sign-in off needs, for the caller. The checks are `magic_link`, `transport` (a transport that delivers: SMTP or a provider, not the dev inbox or the server log), `test_email` (a test email sent through it after the last change to Server admin › Email) and `verified_address` (the caller signed in once with a link).
 - **PATCH `/v1/instance/sign-in-methods`**: `{ methods: { password?: boolean, magic_link?: boolean }, dryRun? }` → the view plus `changed`.

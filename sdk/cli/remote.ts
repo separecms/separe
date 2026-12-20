@@ -151,7 +151,7 @@ export async function remoteFetch(r: Remote, method: string, path: string, req: 
     const held = await res.clone().json().catch(() => null) as { status?: string; approval?: { id?: string; url?: string }; message?: string } | null
     if (held?.status === 'approval_required') {
       throw new CliError(held.message ?? 'Not run yet: the change waits for a person\'s approval in the Studio', { status: 202, code: 'approval_required',
-        details: held.approval, hint: `A person approves it in the Studio (the project's Tasks${held.approval?.url ? `: ${held.approval.url}` : ''}); it runs then. Or a person makes the change in the Studio.` })
+        details: held.approval, hint: `A person approves it in the Studio (the project's Inbox${held.approval?.url ? `: ${held.approval.url}` : ''}); it runs then. Or a person makes the change in the Studio.` })
     }
   }
   if (res.ok || req.ok?.includes(res.status)) return res

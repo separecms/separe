@@ -184,7 +184,7 @@ test('merge_terms under ai.requireHumanReview: the dry run reports the plan and 
   assert.ok(dry.data.rewritten.includes('note-1') && dry.data.deleted.includes('label-a'))
   const real = await mcp(agent, 'merge_terms', { source: 'label-a', target: 'label-b' })
   assert.equal(real.data.error.code, 'human_review_required')
-  assert.match(real.data.error.hint, /waits in Tasks/)
+  assert.match(real.data.error.hint, /waits in the Inbox/)
   assert.ok(h.app.store.load(h.app.dataset(h.app.project(pid))).get('label-a'), 'nothing written')
   // A person merges (the rule is about AI-written content).
   assert.equal((await owner(`/p/${pid}/v1/taxonomies/production/label/merge`, { source: 'label-a', target: 'label-b' })).status, 200)
