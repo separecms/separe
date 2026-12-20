@@ -84,11 +84,12 @@ test('a grant with schema:write upserts a type; one without gets the 403 step-up
   const viaCallTool = await rpc(drafts, 'tools/call', { name: 'call_tool', arguments: { name: 'upsert_type', arguments: { definition: definition('event') } } })
   assert.equal(viaCallTool.status, 403, viaCallTool.text)
   assert.equal(authParams(viaCallTool.headers.get('www-authenticate')).error, 'insufficient_scope')
-  // A step-up asks with the wider scope; the consent screen still preselects read and drafts only.
+  // A step-up asks with the wider scope; TES-899: the consent screen preselects what the connection has and what it needs.
   const { requestId } = await authorize(www.scope)
   const info = await call('GET', `/v1/oauth/requests/${encodeURIComponent(requestId)}`)
   assert.ok(info.json.requested.includes('schema:write'))
-  assert.ok(!info.json.defaults.includes('schema:write'))
+  assert.deepEqual(info.json.stepUp, { added: ['schema:write'], needed: ['schema:write'] })
+  assert.ok(info.json.defaults.includes('schema:write'))
 
   const schema = await connect(www.scope, { projectId: pid, permissions: ['content:read', 'content:write', 'assets:write', 'schema:write'] })
   const done = await rpc(schema, 'tools/call', { name: 'upsert_type', arguments: { definition: definition('event') } })
@@ -104,7 +105,7 @@ test('a grant over all projects without admin gets the step-up for create_projec
   const www = authParams(refused.headers.get('www-authenticate'))
   assert.equal(www.error, 'insufficient_scope')
   assert.deepEqual(www.scope.split(' '), ['content:read', 'content:write', 'schema:write', 'admin'])
-  assert.match(refused.json.error.data.hint, /Custom/, 'admin is an explicit tick')
+  assert.match(refused.json.error.data.hint, /Custom/, 'TES-899: the step-up opens on Custom with admin ticked')
 
   const admin = await connect(www.scope, { organizations: '*', permissions: ['content:read', 'content:write', 'schema:write', 'admin'] })
   const made = await rpc(admin, 'tools/call', { name: 'create_project', arguments: { name: 'Next site' } })

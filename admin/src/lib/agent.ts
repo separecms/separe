@@ -274,6 +274,14 @@ export interface ConsentInfo {
   /** TES-446: the user's organizations (a grant spans them); ones that turned off personal agent access are not grantable. */
   organizations: AgentAccessOrg[]
   instanceAdmin?: boolean
+  /** TES-899: this person's connection of the same app (Allow replaces it once the app has its new token); null on a first connection. */
+  existing: {
+    id: string; createdAt: string; lastUsedAt: string | null; permissions: string[]
+    reach: { all: boolean; organizations: { id: string; projects: string[] | null }[] }
+    datasets: string[] | null; projectDatasets: Record<string, string[]> | null; requireApproval: boolean; replaces: number
+  } | null
+  /** TES-899: the request asks for scopes the existing connection lacks: `added` (marked), `needed` (ticked). */
+  stepUp: { added: string[]; needed: string[] } | null
 }
 
 export const agentKeys = {
