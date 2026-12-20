@@ -19,6 +19,7 @@ import { missingInputs, preloadInputs } from '@/fields/registry'
 import { indexPath } from '@/lib/presentation' // TES-009
 import { display, TITLE_FIELDS } from '@/lib/preview'
 import { rememberRecent } from '@/lib/recent' // TES-341
+import { takeNew } from '@/lib/new-documents' // TES-884
 import { typeIcon } from '@/lib/icons'
 import { ago, fullDate } from '@/lib/time'
 import type { Doc, DocInfo, TypeDef, ValidationIssue } from '@/lib/types'
@@ -712,17 +713,16 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     }, 80)
   }
 
-  // TES-884: a new document (created and never saved since, the + New of a list, ⌘K or a template) opens with the
-  // cursor in its title field, wherever the field sits in the form, when the open tab shows it. Once per document, and
-  // never away from a field or a dialog the person is already typing in.
+  // TES-884: a document this tab has just created (+ New in a list, ⌘K, a template: lib/new-documents.ts) opens with the
+  // cursor in its title field, wherever the field sits in the form, when the open tab shows it. Once, and never away
+  // from a field or a dialog the person is already typing in; a document opened from the list (J and K) keeps the focus.
   const titleName = useMemo(() => titleFieldName(typeDef), [typeDef])
   const focusedNew = useRef<string | null>(null)
-  const freshDraft = !!info && !versionMode && !info.published && !!info.draft && typeof info.draft._createdAt === 'string' && info.draft._updatedAt === info.draft._createdAt
   const formShown = !!doc && inputsReady && !historyOpen && !writePath
   useEffect(() => {
     if (focusedNew.current === id || !info || !formShown) return
     focusedNew.current = id
-    if (!freshDraft || !titleName || !canWrite || versionLocked) return
+    if (!takeNew(id) || versionMode || !titleName || !canWrite || versionLocked) return
     let frame = 0
     let tries = 0
     let done = false
