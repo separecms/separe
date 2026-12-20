@@ -213,6 +213,12 @@ test('recorder helpers: categories, summaries, IP privacy, redaction', () => {
   assert.equal(contentSummary({ action: 'document.published', label: 'Readable type on small sites', type: 'post' }), 'Published “Readable type on small sites” (post)')
   assert.equal(contentSummary({ action: 'document.edited', n: 12, tool: 'patch_documents' }), 'Edited 12 documents') // 0.121 (H): the tool is not in the sentence
   assert.equal(contentSummary({ action: 'asset.uploaded', label: 'hero.png' }), 'Uploaded “hero.png”')
+  // TES-884: a document without a title is named by its type, not its id; a private one (no `untitled`) keeps its id.
+  assert.equal(contentSummary({ action: 'document.created', label: null, type: 'blogPost', id: 'd1', untitled: 'Blog post' }), 'Created an untitled blog post')
+  assert.equal(contentSummary({ action: 'document.published', label: null, type: 'faq', id: 'd1', untitled: 'FAQ entry' }), 'Published an untitled FAQ entry')
+  assert.equal(contentSummary({ action: 'document.translated', label: null, type: 'post', id: 'd1', untitled: 'Post' }), 'Created an untitled post translation')
+  assert.equal(contentSummary({ action: 'document.created', label: null, type: 'submission', id: 'd1' }), 'Created d1 (submission)')
+  assert.equal(contentSummary({ action: 'document.created', label: 'Hello', type: 'post', id: 'd1', untitled: 'Post' }), 'Created “Hello” (post)')
   assert.equal(eventSummary('token.created', { label: 'CI' }, { id: 'tok_1' }), 'Created the API token “CI”')
   assert.equal(eventSummary('webhook.deleted', null, { id: 'wh_1' }), 'Deleted the webhook “wh_1”')
   assert.equal(privateIp('203.0.113.77', 'truncate', 's'), '203.0.113.0')

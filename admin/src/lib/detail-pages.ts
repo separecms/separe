@@ -206,6 +206,15 @@ export function issueFieldLabel(path: string, type: string | null, schema: Label
   return fieldLabel(path, type, schema)
 }
 
+/**
+ * TES-884: an issue's message in plain words. A required field without a message of its own reads "<Title> is required"
+ * ("Byline is required"), with the label issueFieldLabel gives; other issues keep their message.
+ */
+export function issueText(i: { code: string; message?: string | null }, label: string): string {
+  if (i.code === 'required' && (!i.message || i.message === 'Required')) return `${label} is required`
+  return i.message || label
+}
+
 export interface ChangedField { label: string; /** The path with array positions and keys left out (`body[].text`). */ path: string; paths: string[] }
 /**
  * The changed fields of an event, one row per field: the paths of the same field (`body[_key=="a"]`, `body[_key=="b"]`)

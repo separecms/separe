@@ -3,6 +3,7 @@
 // them here, creates pages from them (New ▾), saves pages as templates and sets the default of a type.
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { markNew } from '@/lib/new-documents'
 import type { ProjectCtxValue } from '@/lib/project'
 import type { TypeDef } from '@/lib/types'
 
@@ -37,7 +38,7 @@ export function templatesApi(p: P) {
     list: (type?: string) => api<TemplateList>(`${base}/templates${type ? `?type=${encodeURIComponent(type)}` : ''}`, { tag: 'studio.templates' }),
     /** A new draft from a template (its child pages too); returns the new page's id. */
     use: (template: string, body: { parent?: string | null; attributes?: Record<string, unknown> } = {}) =>
-      api<{ id: string }>(`${base}/templates/${encodeURIComponent(template)}/use`, { body }),
+      api<{ id: string }>(`${base}/templates/${encodeURIComponent(template)}/use`, { body }).then((r) => { markNew(r.id); return r }), // TES-884
     /** Save a copy of a page (with its child pages unless children: false) as a template; returns the template's id. */
     save: (from: string, body: { title?: string; description?: string; children?: boolean } = {}) =>
       api<{ id: string }>(`${base}/templates`, { body: { from, ...body } }),

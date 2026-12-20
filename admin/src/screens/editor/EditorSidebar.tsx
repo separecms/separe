@@ -60,6 +60,9 @@ export function EditorSidebar({ title, columnWidth, other, fields, formProps, cl
   }, [f.focus?.n]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const show = reveal
+  // TES-884: collapsed, the rail counts the errors of the fields it holds, so the tab's count is never a riddle.
+  let errorCount = 0
+  for (const [path, issues] of f.issueMap) if (fields.has(String(pathSegments(path)[0] ?? ''))) errorCount += issues.filter((i) => i.level === 'error').length
   // The part with fields is a form (jumps look for fields in it); the summary alone (All fields) is not.
   const formAttr = fields.size ? '' : undefined
   const label = `${title} sidebar`
@@ -85,10 +88,11 @@ export function EditorSidebar({ title, columnWidth, other, fields, formProps, cl
     <>
       <div className="flex w-11 shrink-0 flex-col items-center border-l bg-background py-1.5" data-testid="editor-sidebar-rail">
         <Tooltip><TooltipTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Show sidebar" aria-expanded={false} aria-controls={`${id}-panel`} onClick={show} data-testid="editor-sidebar-toggle">
+          <Button variant="ghost" size="icon-sm" className="relative text-muted-foreground" aria-label={errorCount ? `Show sidebar: ${errorCount} error${errorCount === 1 ? '' : 's'}` : 'Show sidebar'} aria-expanded={false} aria-controls={`${id}-panel`} onClick={show} data-testid="editor-sidebar-toggle">
             <PanelRightOpen />
+            {errorCount > 0 && <span aria-hidden className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] text-white tabular-nums" data-testid="editor-sidebar-errors">{errorCount}</span>}
           </Button>
-        </TooltipTrigger><TooltipContent side="left">Show sidebar</TooltipContent></Tooltip>
+        </TooltipTrigger><TooltipContent side="left">{errorCount ? `Show sidebar · ${errorCount} error${errorCount === 1 ? '' : 's'}` : 'Show sidebar'}</TooltipContent></Tooltip>
       </div>
       <Sheet open={sheet} onOpenChange={setSheet}>
         <SheetContent side="right" className="w-[22rem] max-w-[90vw] gap-0 p-0" data-testid="editor-sidebar" data-mode="sheet" data-editor-form={formAttr}>
