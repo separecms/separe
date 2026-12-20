@@ -25,7 +25,7 @@ export function InboxButton() {
     <Tooltip>
       <TooltipTrigger asChild>
         <Button variant="ghost" size="icon-sm" className="relative" asChild>
-          <Link to={p.to('inbox')} aria-label={label} aria-current={active ? 'page' : undefined} data-testid="inbox-button" data-needs={needs} data-updates={updates > 0 ? 'unread' : 'none'}>
+          <Link to={p.to('inbox')} aria-label={label} aria-current={active ? 'page' : undefined} data-testid="inbox-button" data-needs={counts ? needs : undefined} data-updates={updates > 0 ? 'unread' : 'none'}>
             <Bell />
             <CountBadge count={needs} testId="inbox-button-count" />
             {needs === 0 && updates > 0 && <span className="pointer-events-none absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-background" aria-hidden data-testid="inbox-button-dot" />}

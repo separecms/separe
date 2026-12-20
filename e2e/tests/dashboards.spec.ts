@@ -61,6 +61,7 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   expect((await widgets(page)).filter((id) => !SOMETIMES.has(id))).toEqual(['recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'content-stats', 'query', 'query', 'query', 'query', 'query', 'view'])
   await expect(page.getByTestId('dashboard-quick-links')).toHaveCount(0) // TES-801: off by default
   // TES-879: Needs you is the Inbox's one count: the widget and the bell say the same number.
+  await expect(page.getByTestId('inbox-button')).toHaveAttribute('data-needs', /^\d+$/) // once the counts have loaded
   const needs = Number(await page.getByTestId('inbox-button').getAttribute('data-needs'))
   if (needs > 0) {
     const card = grid(page).locator('[data-widget="tasks"]')

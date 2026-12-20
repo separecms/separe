@@ -121,8 +121,9 @@ test('Tasks: select agent drafts, check, then reject them together with a reason
 test('Inbox: the bell opens it; Needs you holds the asks; Updates, snooze and wake, My work; the approval rules with their dry run', async ({ page }) => {
   await page.goto(studio('/content'))
   // TES-879: the bell links to the Inbox and carries the one count, Needs you; the sidebar's Inbox has no number.
-  const needs = Number(await page.getByTestId('inbox-button').getAttribute('data-needs'))
-  expect(needs).toBeGreaterThan(0)
+  const bell = page.getByTestId('inbox-button')
+  await expect(bell).toHaveAttribute('data-needs', /^[1-9]/) // once the counts have loaded
+  const needs = Number(await bell.getAttribute('data-needs'))
   await expect(page.getByTestId('inbox-button-count')).toHaveText(needs > 99 ? '99+' : String(needs))
   await expect(page.getByTestId('nav-badge-inbox')).toHaveCount(0)
   await page.getByTestId('inbox-button').click()

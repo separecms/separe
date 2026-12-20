@@ -16,9 +16,9 @@ test('the server and the Studio build the same All tasks addresses', () => {
   assert.equal(taskPath({ kind: 'automation_step', id: 'step:t1' }), taskAddress('step:t1'), 'an automation task has its own address')
   assert.equal(taskPath({ kind: 'draft_review', id: 'review:production:p1' }), 'inbox?tab=tasks&view=drafts')
   assert.equal(taskPath({ kind: 'tool_call', id: 'call:x' }), 'inbox?tab=tasks&view=requests')
-  for (const kind of ['ai_call', 'ai_proposal', 'ai_instruction', 'knowledge_issue']) assert.equal(taskPath({ kind, id: 'x' }), 'inbox?tab=tasks&view=review', kind)
+  for (const kind of ['ai_call', 'ai_proposal', 'ai_instruction', 'knowledge_issue'] as const) assert.equal(taskPath({ kind, id: 'x' }), 'inbox?tab=tasks&view=review', kind)
   assert.equal(taskPath({ kind: 'schedule_failed', id: 'x' }), 'inbox?tab=tasks&view=schedules')
-  assert.equal(taskPath({ kind: 'something_new', id: 'x' }), 'inbox?tab=tasks', 'an unknown kind opens All')
+  assert.equal(taskPath({ kind: 'something_new' as never, id: 'x' }), 'inbox?tab=tasks', 'an unknown kind opens All')
 })
 
 test('an address of the Tasks screen redirects to the matching view of All tasks', () => {
