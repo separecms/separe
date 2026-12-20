@@ -184,10 +184,60 @@ test.describe('sidebar', () => {
       const shown = await moreKeys(more, section)
       expect(shown.filter((x) => (ids as readonly string[]).includes(x)), section).toEqual(ids)
     }
-    // A tool in More opens from there; on its page More is the current entry.
+    // A tool in More opens from there; TES-880: on its page it is a temporary row above More, the current entry.
     await more.getByTestId('more-query').click()
     await expect(page).toHaveURL(/\/production\/query$/)
-    if (!isPhone(page)) await expect(page.getByTestId('nav-more')).toHaveAttribute('aria-current', 'page')
+    if (!isPhone(page)) {
+      const open = page.getByTestId('nav-open-tool')
+      await expect(open.locator('[data-nav="query"]')).toHaveAttribute('aria-current', 'page')
+      await expect(page.getByTestId('nav-more')).not.toHaveAttribute('aria-current', /.+/)
+    }
+  })
+
+  test('TES-880: a More tool shows as a temporary sidebar row while it is open; More opens beside its button', async ({ page }) => {
+    test.skip(isPhone(page), 'the sidebar is desktop only')
+    await page.goto(studio('/content'))
+    const nav = await projectNav(page)
+    await expect(nav.getByTestId('nav-open-tool')).toHaveCount(0)
+    const more = await openMore(page)
+    // The popover sits next to its button (it opened at the top of the window before), not above the window's top.
+    const trigger = (await page.getByTestId('nav-more').first().boundingBox())!
+    const box = (await more.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(trigger.x + trigger.width)
+    expect(box.y).toBeGreaterThan(0)
+    expect(box.y).toBeLessThanOrEqual(trigger.y + 1)
+    expect(box.y + box.height).toBeGreaterThanOrEqual(trigger.y + trigger.height)
+    await more.getByTestId('more-tasks').click()
+    await expect(page).toHaveURL(/\/production\/tasks$/)
+    const row = nav.getByTestId('nav-open-tool').locator('[data-nav="tasks"]')
+    await expect(row).toHaveAttribute('aria-current', 'page')
+    expect(await rowsOf(nav)).toEqual(['dashboard', 'content', 'media', 'releases', 'inbox', 'activity', 'tasks', 'more'])
+    // Every page header: the breadcrumb, then the <h1>, then the tabs.
+    const crumb = page.getByTestId('page-breadcrumb')
+    await expect(crumb.getByTestId('crumb-project')).toBeVisible()
+    const order = await page.locator('main').evaluate((m) => {
+      const pos = (el: Element | null) => (el ? el.getBoundingClientRect().top : NaN)
+      return [pos(m.querySelector('[data-testid="page-breadcrumb"]')), pos(m.querySelector('h1')), pos(m.querySelector('[data-testid="tasks-views"]'))]
+    })
+    expect(order[0]).toBeLessThan(order[1])
+    expect(order[1]).toBeLessThan(order[2])
+    // Leaving the tool takes its row away.
+    await nav.locator('[data-nav="content"]').click()
+    await expect(nav.getByTestId('nav-open-tool')).toHaveCount(0)
+  })
+
+  test('TES-880: a settings section with tabs: the breadcrumb, its page\'s <h1>, then the tabs', async ({ page }) => {
+    await page.goto(studio('/settings/api'))
+    const header = page.locator('[data-page-header]').first()
+    await expect(header.getByTestId('page-breadcrumb')).toContainText('Settings')
+    await expect(header.getByTestId('crumb-settings-section')).toHaveText('API')
+    await expect(header.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(header.getByTestId('settings-tabs')).toBeVisible()
+    const [h1, tabs] = await Promise.all([header.getByRole('heading', { level: 1 }).boundingBox(), header.getByTestId('settings-tabs').boundingBox()])
+    expect(h1!.y).toBeLessThan(tabs!.y)
+    await header.getByTestId('settings-tab-webhooks').click()
+    await expect(page).toHaveURL(/\/settings\/api\/webhooks$/)
+    await expect(page.locator('[data-page-header]').first().getByTestId('settings-tabs')).toBeVisible()
   })
 
   test('plugin tools sit in the section they name: SEO in Insights (its tabs have no entry) and Developer', async ({ page }) => {
@@ -216,7 +266,7 @@ test.describe('sidebar', () => {
     await expect(page).toHaveURL(/\/plugins\/seo\/seo$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(['SEO audit']) // TES-525: the tab bar does not repeat "SEO"
     await expect(page.getByRole('tab', { name: 'Content types' })).toHaveCount(0) // settings live in Plugin settings only
-    // SEO is in More for an admin: More is the current entry, and SEO is current in it.
+    // SEO is in More for an admin: TES-880: its temporary row is the current entry, and SEO is current in More too.
     await projectNav(page)
     const more = await openMore(page)
     await expect(more.getByRole('link', { name: 'SEO', exact: true })).toHaveAttribute('aria-current', 'page')

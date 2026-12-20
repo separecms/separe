@@ -48,7 +48,7 @@ export function RunPage({ automationId, runId }: { automationId: string; runId: 
   if (q.error) {
     const missing = q.error instanceof ApiError && q.error.status === 404
     return (
-      <Page className="max-w-[96rem]">
+      <Page>
         <DetailMissing back={<BackToRuns automationId={automationId} title={title} />} testId="run-page" missing={missing} icon={SearchX} title="Run not found"
           backTo={p.to('automations', automationId, 'runs')} backLabel="Back to the runs" heading="Run" error={q.error} onRetry={() => q.refetch()}>
           No run has this ID. Runs are deleted after the automation's retention period, or with the automation.
@@ -58,7 +58,7 @@ export function RunPage({ automationId, runId }: { automationId: string; runId: 
   }
   if (!q.data) {
     return (
-      <Page className="max-w-[96rem]" data-testid="run-page" data-state="loading" aria-busy="true" aria-label="Loading the run">
+      <Page data-testid="run-page" data-state="loading" aria-busy="true" aria-label="Loading the run">
         <Skeleton className="h-4 w-32" />
         <div className="space-y-2"><Skeleton className="h-7 w-64" /><Skeleton className="h-4 w-80" /></div>
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_24rem]"><Skeleton className="h-80 rounded-xl" /><div className="space-y-6"><Skeleton className="h-48 rounded-xl" /><Skeleton className="h-40 rounded-xl" /></div></div>
@@ -154,7 +154,7 @@ function RunBody({ run, title }: { run: Run; title?: string }) {
   const single = Array.isArray(scope.documentIds) && scope.documentIds.length <= 1
   const skip = single ? [...SHOWN_APART, 'documents', 'documentIds'] : 'documents' in scope ? [...SHOWN_APART, 'documentIds'] : SHOWN_APART
   return (
-    <Page className="max-w-[96rem]" data-testid="run-page" data-state="ready" data-run={run.id} data-status={run.status}>
+    <Page data-testid="run-page" data-state="ready" data-run={run.id} data-status={run.status}>
       <header className="space-y-3">
         <BackToRuns automationId={run.automationId} title={title} />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">

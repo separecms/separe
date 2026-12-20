@@ -73,9 +73,9 @@ export function ProjectActivityPage() {
     pid: p.pid, ds: p.ds, datasets: p.datasets.map((d) => d.name), to: p.to as (...s: string[]) => string,
     canManage: p.can('admin'), analytics: p.moduleOn('analytics') && p.can('analytics:read'), suspended: p.suspended,
   })
-  if (tab && !isActivityTab(tab)) return <Page><ActivitySourceProvider value={source}><EventPage key={tab} id={tab} /></ActivitySourceProvider></Page>
+  if (tab && !isActivityTab(tab)) return <Page width="narrow"><ActivitySourceProvider value={source}><EventPage key={tab} id={tab} /></ActivitySourceProvider></Page>
   return (
-    <Page className="max-w-[96rem]">
+    <Page>
       <ActivitySourceProvider value={source}>
         <ActivityView tab={tab} description="Who did what in this project, when, and how: content, media, schema, members, tokens and settings, by people in the Studio, agents over MCP, API tokens, the CLI, automations and plugins." />
       </ActivitySourceProvider>

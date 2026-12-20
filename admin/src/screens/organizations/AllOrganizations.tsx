@@ -32,7 +32,7 @@ export function AllOrganizationsPage() {
   if ((!orgs.isLoading && !orgs.supported) || single.single) return <Navigate to="/projects" replace />
   const archivedCount = q.data?.archivedCount ?? 0
   return (
-    <InstanceShell>
+    <InstanceShell wide>
       <PageHeader title="All organizations"
         description={orgs.superadmin ? 'Every organization on this server and its projects. Open one for its overview.' : 'The organizations you belong to and the projects you can open in each. Open one for its overview.'}
         actions={orgs.superadmin && <><ServerAttentionLink /><Button variant="outline" asChild><Link to="/instance/organizations"><ShieldCheck />Manage organizations</Link></Button></>} />

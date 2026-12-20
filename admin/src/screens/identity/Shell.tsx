@@ -24,7 +24,7 @@ import { ProjectsMenu } from '@/components/app/ProjectsMenu'
 import { SERVER_ADMIN_LABEL, ServerSheetGroup, SheetGroup, SheetLink, isServerAdminPath } from '@/components/app/ServerNav'
 import { orgSettingsPath, showOrgSwitcher, useCurrentOrg, useSingleOrganization } from '@/lib/organizations'
 import { cn } from '@/lib/utils'
-import { PAGE_WIDTH } from '@/components/app/layout'
+import { pageWidth } from '@/components/app/layout'
 import { AssistantButton, AssistantHost } from '@/components/assistant/AssistantHost' // TES-781
 import { TwoFactorNotice } from '@/components/identity/TwoFactorPolicy' // TES-835
 
@@ -48,7 +48,7 @@ export function useOrgLinks(orgId?: string): OrgLink[] {
 }
 
 export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav }: { children: ReactNode; /** render children edge to edge (Help) */ bare?: boolean
-  /** TES-357: a wider page (the request browser) */ wide?: boolean
+  /** TES-880: a tool page of many things (lists, logs, charts, a dashboard): PAGE_WIDTH; else READING_WIDTH */ wide?: boolean
   /** 0.18: the organization the page is about (organization settings); otherwise the switcher shows the last one used */ orgId?: string
   /** 0.37 (TES-376): a left sidebar from lg up (Server admin) */ sidebar?: ReactNode
   /** 0.37: the same navigation in the sheet below lg, under the other groups */ sheetNav?: (close: () => void) => ReactNode }) {
@@ -110,11 +110,11 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav }
           <div className="flex">
             {sidebar}
             <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
-              <div className={cn('mx-auto space-y-8 px-4 py-8 sm:px-6 sm:py-10', wide ? 'max-w-[110rem]' : PAGE_WIDTH)}>{children}</div>
+              <div className={cn('mx-auto space-y-8 px-4 py-8 sm:px-6 sm:py-10', pageWidth(wide ? 'wide' : 'narrow'))}>{children}</div>
             </main>
           </div>
         )
-        : <main id="main" tabIndex={-1} className={cn('mx-auto space-y-8 px-4 py-8 outline-none sm:px-6 sm:py-10 lg:px-8', wide ? 'max-w-[110rem]' : PAGE_WIDTH)}>{children}</main>}
+        : <main id="main" tabIndex={-1} className={cn('mx-auto space-y-8 px-4 py-8 outline-none sm:px-6 sm:py-10 lg:px-8', pageWidth(wide ? 'wide' : 'narrow'))}>{children}</main>}
       <CommandPalette />
       <AssistantHost />
     </div>

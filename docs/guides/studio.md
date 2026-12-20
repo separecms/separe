@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Studio
@@ -179,6 +179,8 @@ Tools of a [module](#modules) appear only while the module is on for the project
 - a count after a tool, such as *Submissions 16 new*;
 - a pin button on each tool.
 
+A tool you open from **More** gets a row of its own above **More** while you are in it, highlighted as the open tool. Its pin button (on hover) keeps it in the sidebar. The row goes away when you open another tool.
+
 #### Pins
 
 Pin up to 7 places to keep them in your sidebar, below the role's tools. A pin is per person and project, and is stored on the server, so it follows you to other browsers.
@@ -212,6 +214,19 @@ What Calm changes, in style only:
 - **Counts**: only Tasks and the bell are pills. The other counts are quiet numbers, with no dot on the collapsed sidebar.
 - **Unread markers**: new submissions are bold, without the dot.
 
+### Page header and width
+
+Every page starts the same way:
+
+1. **The breadcrumb**: where the page sits, such as *Demo site › Settings › API*. Each step is a link up. The page of one item (a release, a deleted document) has the way back to its list instead, such as *← Releases*.
+2. **The title**, one sentence on what the page is for, and the page's actions on the right, with the main one last.
+3. **The tabs**, when the page has several.
+
+Pages have one of two widths, by what they show:
+
+- **Wide**: a tool's lists, tables, grids, calendars, logs, charts and dashboards (Content, Media, Inbox, Tasks, Releases, Activity, Analytics).
+- **Narrow**: forms, settings and the page of one item (every section of Settings, Organization settings, Server admin and Account; a release, a discussion). A log or chart in a settings area (Server admin › Activity, AI › Usage) is wide.
+
 ### Small screens
 
 - Below 1024 px, the sidebar moves into the menu button at the left of the top bar, with the same tools, pins and **More**. On phones, the dataset and site switchers move there too, and Help and Server admin sit under **Server** below the tools.
@@ -220,7 +235,7 @@ What Calm changes, in style only:
 - Tables that are wider than the screen fade at the edge when more columns follow. Swipe sideways to see them.
 - On touch screens, the tree toggles, drag handles and row menus (taxonomies, Structure) get larger tap targets and stay visible.
 
-Every page starts the same way: a title, one sentence on what the page is for, and its actions on the right, with the main one last. **Skip to content** is the first stop of the Tab key. It jumps past the top bar and the sidebar.
+**Skip to content** is the first stop of the Tab key. It jumps past the top bar and the sidebar.
 
 ### Command palette
 

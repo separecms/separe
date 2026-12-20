@@ -11,11 +11,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DashboardBody, GridSkeleton } from './Dashboard'
 import { TemplateGallery } from './TemplateGallery'
 import type { EditorTarget } from './DashboardEditor'
+import { PAGE_WIDTH } from '@/components/app/layout'
 
 const DashboardEditor = lazy(() => import('./DashboardEditor'))
 
 /** The column of a dashboard page: the screen's width up to a wide limit, so a large monitor still reads as one page. */
-export const DASHBOARD_PAGE = 'mx-auto w-full max-w-[110rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-8'
+export const DASHBOARD_PAGE = `mx-auto w-full ${PAGE_WIDTH} px-4 py-6 sm:px-6 lg:px-8 lg:py-8` // TES-880: a dashboard is a wide page
 
 /** The state of an arranged dashboard: its data, the tab, editing and the gallery, and the Edit dashboard button. */
 export function useArrangedDashboard(on: EditorTarget) {

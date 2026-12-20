@@ -25,6 +25,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { SharePreviewDialog } from '@/components/preview-links/PreviewLinks' // TES-561
 import { ActionError, copy, EmptyState, ErrorState, Page, PageHeader } from '@/components/app/common'
+import { READING_WIDTH } from '@/components/app/layout' // TES-880
 import { Pagination, useTableState } from '@/components/app/data-table'
 import { confirmDialog } from '@/components/app/confirm'
 import { ReleaseFormDialog, ScheduleDialog } from '@/components/releases/ReleaseDialogs'
@@ -169,7 +170,7 @@ function ReleaseDetail({ id }: { id: string }) {
     return <div className="p-6"><ErrorState error={q.error} onRetry={() => q.refetch()} /></div>
   }
   if (!r) return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 px-4 py-6 sm:px-6 sm:py-8" aria-busy="true">
+    <div className={cn('mx-auto w-full space-y-4 px-4 py-6 sm:px-6 sm:py-8', READING_WIDTH)} aria-busy="true">
       <Skeleton className="h-6 w-56" /><Skeleton className="h-4 w-80" />
       {[0, 1, 2].map((i) => <Skeleton key={i} className="h-14 rounded-xl" />)}
     </div>
@@ -206,7 +207,7 @@ function ReleaseDetail({ id }: { id: string }) {
   const openInEditor = (d: ReleaseDoc) => { if (open_) setPersp(r.id); navigate(editHref(d)) }
 
   return (
-    <Page>
+    <Page width="narrow">
         <BackLink to={p.to('releases')} testId="release-back">Releases</BackLink>
         <PageHeader
           title={<span className="flex flex-wrap items-center gap-2"><span className="break-words">{r.title}</span><StateBadge release={r} /></span>}

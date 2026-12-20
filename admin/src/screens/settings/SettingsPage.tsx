@@ -3,6 +3,7 @@
 // else in the navigation: no entry per plugin, no Maps (in Media), no Activity (a tab of the Activity page), and Email
 // is delivery only (the log is Insights › Email log).
 import { Suspense, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { modKey } from '@/components/app/common'
 import { searchSettings, type SettingsHit } from '@/lib/nav-rules' // TES-779
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
@@ -17,7 +18,7 @@ import { ModuleOff } from '@/components/app/ModuleOff'
 import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
 import type { ProjectCtxValue } from '@/lib/project'
 import type { ModuleName } from '@/lib/types'
-import { PAGE_WIDTH } from '@/components/app/layout'
+import { PageTabsSlot, READING_WIDTH } from '@/components/app/layout'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SearchField } from '@/components/app/SearchField'
 import * as pluginSettings from '@/lib/plugin-settings' // 2026-11-17 (a hook, not a screen: no lazy import)
@@ -115,6 +116,10 @@ export function SettingsPage() {
   const pluginList = pluginSettings.useProjectPluginSettings(p.pid)
   const sections = visibleSettings(p)
   const [settingsQuery, setSettingsQuery] = useState('')
+  // TES-880: the section's tabs go under the <h1> of the tab's page (PageTabsSlot); until that header is there (a
+  // page still loading, a page without one) they sit at the top of the column.
+  const [tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null)
+  const [tabsTop, setTabsTop] = useState<HTMLElement | null>(null)
   const pluginPage = section === 'plugin-settings'
   const current = pluginPage ? undefined : sections.find((t) => t.id === section)
   const currentId = pluginPage ? 'plugins' : current?.id
@@ -152,6 +157,15 @@ export function SettingsPage() {
     : !current ? <ProjectPluginSettings key={sub} name={sub!} page={item} list={pluginList} />
     : SCREENS[tab ? `${current.id}/${tab.id}` : current.id](sub, item)
   const pickerValue = currentId ?? ''
+  const tabs = current?.tabs && current.tabs.length > 1 && !detail ? (
+    <div className="-mx-4 overflow-x-auto overflow-y-hidden px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" data-testid="settings-tabs">
+      <Tabs value={tab!.id} onValueChange={(v) => navigate(p.to('settings', current.id, v === current.tabs![0].id ? undefined : v))}>
+        <TabsList aria-label={`${current.label} pages`}>
+          {current.tabs.map((t) => <TabsTrigger key={t.id} value={t.id} data-testid={`settings-tab-${t.id}`}>{t.label}</TabsTrigger>)}
+        </TabsList>
+      </Tabs>
+    </div>
+  ) : null
   return (
     <div className="flex h-full flex-col md:flex-row">
       <nav aria-label="Settings sections" className="hidden w-56 shrink-0 flex-col overflow-y-auto border-r p-3 md:flex" data-settings-nav="">
@@ -180,17 +194,12 @@ export function SettingsPage() {
         </Select>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]" /* a short page and a long one keep the same width */>
-        <div className={cn('mx-auto space-y-6 px-4 py-6 sm:px-6 sm:py-8', PAGE_WIDTH)}>
-          {current?.tabs && current.tabs.length > 1 && !detail && (
-            <div className="-mx-4 overflow-x-auto overflow-y-hidden px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
-              <Tabs value={tab!.id} onValueChange={(v) => navigate(p.to('settings', current.id, v === current.tabs![0].id ? undefined : v))}>
-                <TabsList aria-label={`${current.label} pages`}>
-                  {current.tabs.map((t) => <TabsTrigger key={t.id} value={t.id} data-testid={`settings-tab-${t.id}`}>{t.label}</TabsTrigger>)}
-                </TabsList>
-              </Tabs>
-            </div>
-          )}
-          <div key={`${current?.id ?? `plugin-settings/${sub}`}/${tab?.id ?? ''}/${item ?? ''}`}><Suspense fallback={loading}>{screen}</Suspense></div>
+        <div className={cn('mx-auto space-y-6 px-4 py-6 sm:px-6 sm:py-8', READING_WIDTH)} data-page-width="narrow">
+          <div ref={setTabsTop} className="empty:hidden" />
+          <PageTabsSlot.Provider value={tabs ? setTabsSlot : null}>
+            <div key={`${current?.id ?? `plugin-settings/${sub}`}/${tab?.id ?? ''}/${item ?? ''}`}><Suspense fallback={loading}>{screen}</Suspense></div>
+          </PageTabsSlot.Provider>
+          {tabs && (tabsSlot ?? tabsTop) && createPortal(tabs, (tabsSlot ?? tabsTop)!)}
         </div>
       </div>
     </div>
