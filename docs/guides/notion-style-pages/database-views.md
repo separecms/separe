@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Notion-style pages: database views
@@ -122,7 +122,7 @@ Every layout works in the desk's narrow document list and in the wide list, down
 
 #### Calendar
 
-A calendar view places each page on the day of its `date` field: a `date` or `datetime` field of the type, or `_createdAt` / `_updatedAt`. It is the publishing calendar's own month and week grid, and it works with the calendar module off.
+A calendar view places each page on the day of its `date` field: a `date` or `datetime` field of the type, or `_createdAt` / `_updatedAt`. It is the publishing calendar's own month and week grid.
 
 ```json
 {

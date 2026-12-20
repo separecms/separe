@@ -1,6 +1,6 @@
 // TES-537: Server admin › Sign-in methods, for instance admins. The ways people sign in to the Studio, like an auth provider
-// list: one row and switch per method the server has built (email and password, magic link). The magic link's switch
-// is its module (src/modules.ts); Server admin › Modules & plugins links here instead of showing a second switch.
+// list: one row and switch per method the server has built (email and password, magic link). TES-888: this page is the
+// magic link's one switch (stored with the sign-in methods).
 // Turning password sign-in off needs every check of the lock-out guard (src/auth/sign-in-methods.ts); the way back is
 // `separe-server instance on password` on the server. Agents use get_settings / update_settings { scope: "instance",
 // section: "signin" }.
@@ -11,8 +11,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { toastError } from '@/lib/toast'
 import { useAuth } from '@/lib/auth'
-import { instanceModulesKey, useInstanceModules } from '@/lib/modules'
-import { confirmTurnOff } from '@/components/modules/ModulesPlugins'
+import { confirmDialog } from '@/components/app/confirm'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
@@ -45,7 +44,6 @@ export function SignInMethodsPanel() {
     mutationFn: (methods: Partial<Record<MethodId, boolean>> & { proof?: StepUpProof }) => { const { proof, ...m } = methods; return api<SignInView>('/v1/instance/sign-in-methods', { method: 'PATCH', body: { methods: m, ...proof } }) },
     onSuccess: (r, methods) => {
       qc.setQueryData(KEY, r)
-      void qc.invalidateQueries({ queryKey: instanceModulesKey })
       void qc.invalidateQueries({ queryKey: ['auth-status'] })
       const [id, on] = Object.entries(methods).find(([k]) => k !== 'proof') as [MethodId, boolean]
       toast.success(`${r.methods.find((m) => m.id === id)?.title ?? id} turned ${on ? 'on' : 'off'}`, { description: id === 'password' && !on ? 'People sign in with a link sent by email. Their passwords are kept.' : undefined })
@@ -59,7 +57,6 @@ export function SignInMethodsPanel() {
   })
   // TES-537 (part B): turning password sign-in off is confirmed with "Confirm it's you" (the step-up dialog).
   const stepUp = useStepUp()
-  const modules = useInstanceModules()
   const toggle = (m: Method, on: boolean) => {
     if (m.id === 'password' && !on) {
       stepUp.ask({ action: 'sign-in-methods', title: 'Turn password sign-in off?', confirmLabel: 'Turn off', destructive: true,
@@ -67,9 +64,9 @@ export function SignInMethodsPanel() {
         run: async (proof) => { await save.mutateAsync({ password: false, proof }) } })
       return
     }
-    // modules-ui: the magic link is a module; turning it off asks first, like every module switch.
+    // Turning the magic link off asks first: links sent earlier stop working at once.
     if (m.id === 'magic_link' && !on) {
-      void confirmTurnOff({ kind: 'module', title: m.title, level: { phrase: 'for this server' }, summary: modules.data?.modules.find((x) => x.name === 'magic_link')?.offSummary })
+      void confirmDialog({ title: 'Turn sign-in links off?', description: 'Sign-in links stop working, and links sent earlier expire at once. People sign in with their password.', confirmLabel: 'Turn off' })
         .then((ok) => { if (ok) save.mutate({ magic_link: false }) })
       return
     }

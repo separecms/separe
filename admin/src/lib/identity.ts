@@ -23,7 +23,7 @@ export const PERMISSION_INFO: { id: string; label: string; desc: string }[] = [
   { id: 'discussions:read', label: 'Read discussions', desc: 'Read the project\'s discussions and their posts (the discussions module)' }, // TES-585
   { id: 'discussions:write', label: 'Take part in discussions', desc: 'Start discussions, reply, edit and trash your own posts, react and follow' }, // TES-585
   { id: 'content:private-fields', label: 'Private fields', desc: 'Read and write personal data: the private fields of documents (internal notes, budgets, contacts) and form submissions; websites and viewers never see them' }, // TES-858, TES-865
-  { id: 'preview:share', label: 'Share preview links', desc: 'Share a draft or a release with someone without an account as a read-only page, and manage those links (the preview links module)' }, // TES-561
+  { id: 'preview:share', label: 'Share preview links', desc: 'Share a draft or a release with someone without an account as a read-only page, and manage those links' }, // TES-561
   { id: 'ai:use', label: 'Use AI', desc: 'AI actions, the assistant and AI translation while the project may use the server\'s models (roles listed in Settings › AI get it too)' }, // 0.37 (TES-372)
   { id: 'admin', label: 'Admin', desc: 'Settings, datasets, members, tokens, webhooks' },
 ]

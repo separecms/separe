@@ -404,7 +404,7 @@ The **⋯** menu next to Publish (**More document actions**) holds the **Publish
 
 The header's **Document panels** menu holds the rest, after the panels ([Document panels](lists-and-views.md#document-panels)):
 
-- **Document**: **Pin to the sidebar** ([Pins](../studio.md#pins)), Duplicate, Save as template…, Share preview…, Export…, and the type's automations and plugin actions.
+- **Document**: **Pin to the sidebar** ([Pins](../studio.md#pins)), Duplicate, Save as template…, Share…, Export…, and the type's automations and plugin actions.
 - The document's visibility, then **Delete** last, on its own.
 
 What each one does:

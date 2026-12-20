@@ -72,6 +72,9 @@ const AREAS = {
   promote: { label: 'Promoting a dataset', project: 'settings/data/promote' },
   'settings-file': { label: 'Applying a settings file', project: 'settings/general' },
   'copy-to-server': { label: 'Copying a project to another server', project: 'settings/data/transfer' },
+  'preview-sharing': { label: 'Who can share preview links', project: 'settings/preview-links/settings' }, // TES-888
+  'serve-probe': { label: 'Answering other servers\' checks from outside', instance: 'site' }, // TES-888
+  'client-details': { label: 'Recording client details', project: 'settings/client-details', organization: 'settings/client-details', instance: 'client-details' }, // TES-888
 } satisfies Record<string, { label: string; project?: string; organization?: string; instance?: string; account?: string; reads?: false }>
 export type AreaId = keyof typeof AREAS
 /** An area's Studio screens; `reads: false` areas refuse agents' reads too. */
@@ -104,6 +107,10 @@ function projectBoundary(v: unknown): Boundary {
 const organizationBoundary = (v: unknown): Boundary => (has(v, 'name', 'slug', 'settings') ? studio('organization') : AGENT)
 /** A project's AI governance (who may use AI, its models and budget): Studio only; the assistant's name and the knowledge sources stay with agents. */
 const projectAiBoundary = (v: unknown): Boundary => (has(v, 'enabled', 'models', 'budget', 'roles') ? studio('ai-governance') : AGENT)
+/** TES-888: who may share preview links: "nobody" is the safe direction (an agent may); opening sharing up waits for a person. */
+const previewSharingBoundary = (v: unknown): Boundary => (isObj(v) && v.share !== undefined && v.share !== 'nobody' ? approval('preview-sharing') : AGENT)
+/** TES-888: client details: turning an area off (false) is the safe direction (an agent may); recording more (true, or null to follow the level above again) waits for a person. */
+const clientDetailsBoundary = (v: unknown): Boundary => (isObj(v) && ['forms', 'security'].some((k) => v[k] !== undefined && v[k] !== false) ? approval('client-details') : AGENT)
 /** Pausing AI agents is the safe direction (an agent may); resuming them is a person's decision. */
 const pauseBoundary = (v: unknown): Boundary => (isObj(v) && v.paused === true ? AGENT : studio('ai-resume'))
 /** A plugin's settings page: its secret options are Studio only, the others wait for approval. */
@@ -194,6 +201,8 @@ export const ROUTE_RULES: RouteRule[] = [
   ['POST', `${I}/digests`, ({ body, app }) => digestBoundary(app, {}, null, body)],
   ['PATCH', `${I}/digests/:id`, ({ body, params, app }) => digestBoundary(app, {}, params.id, body)],
   ['DELETE', `${I}/digests/:id`, ({ params, app }) => digestBoundary(app, {}, params.id, undefined, true)],
+  [W, `${I}/site-address/serve-probe`, approval('serve-probe')], // TES-888: a public endpoint of this server
+  ['PATCH', `${I}/client-details`, ({ body }) => clientDetailsBoundary(body)], // TES-888
   ...each(A, I, 'activity/**', 'client-details', 'database/**', 'digests/**', 'file-moves/**', 'geocode', 'logging', 'search-engines', 'setup', 'site-address/**'),
   // ---- organizations
   [W, '/v1/organizations', A], // create_organization
@@ -212,6 +221,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['POST', `${O}/digests`, ({ body, params, app }) => digestBoundary(app, { oid: params.oid }, null, body)],
   ['PATCH', `${O}/digests/:id`, ({ body, params, app }) => digestBoundary(app, { oid: params.oid }, params.id, body)],
   ['DELETE', `${O}/digests/:id`, ({ params, app }) => digestBoundary(app, { oid: params.oid }, params.id, undefined, true)],
+  ['PATCH', `${O}/client-details`, ({ body }) => clientDetailsBoundary(body)], // TES-888
   ...each(A, O, 'projects', 'activity/**', 'client-details', 'digests/**', 'notification-rules/**', 'notification-deliveries/**'),
   // ---- projects: identity, access, transfers and deletion
   ['PATCH', P, ({ body }) => projectBoundary(body)],
@@ -257,6 +267,8 @@ export const ROUTE_RULES: RouteRule[] = [
   ['POST', `${P}/digests`, ({ body, params, app }) => digestBoundary(app, { pid: params.pid }, null, body)],
   ['PATCH', `${P}/digests/:id`, ({ body, params, app }) => digestBoundary(app, { pid: params.pid }, params.id, body)],
   ['DELETE', `${P}/digests/:id`, ({ params, app }) => digestBoundary(app, { pid: params.pid }, params.id, undefined, true)],
+  ['PATCH', `${P}/preview-links/settings`, ({ body }) => previewSharingBoundary(body)], // TES-888
+  ['PATCH', `${P}/client-details`, ({ body }) => clientDetailsBoundary(body)], // TES-888
   // ---- everything else of a project is agent work: content, schema, data, settings, automations, email, media, …
   // Content, schema, data, settings, automations, email, media, collaboration and AI work: agents (role and policy).
   ...each(A, P, 'activity/**', 'analytics/**', 'archive', 'automation-alerts/**', 'automation-runs/**', 'automation-secrets/**', 'automations/**', 'backup/schedules/**',
@@ -321,15 +333,17 @@ const SETTINGS_SECTIONS: Record<string, Record<string, ToolRule>> = {
   project: {
     project: (a) => projectBoundary(a.value), brand: studio('brand'), email: (a) => emailBoundary(a.value), ai: (a) => projectAiBoundary(a.value),
     'ai.personas': studio('ai-personas'), twoFactor: studio('sign-in'), approvals: studio('approval-rules'), embeds: studio('social-embeds'),
-    cors: approval('integrations'), modules: approval('modules'), plugins: approval('modules'),
+    cors: approval('integrations'), modules: approval('modules'), plugins: approval('modules'), previewLinks: (a) => previewSharingBoundary(a.value),
+    clientDetails: (a) => clientDetailsBoundary(a.value),
   },
   organization: {
     brand: studio('brand'), email: (a) => emailBoundary(a.value), 'ai.personas': studio('ai-personas'), twoFactor: studio('sign-in'),
-    modules: approval('modules'), plugins: approval('modules'),
+    modules: approval('modules'), plugins: approval('modules'), clientDetails: (a) => clientDetailsBoundary(a.value),
   },
   instance: {
     ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), email: (a) => emailBoundary(a.value), sessions: studio('sign-in'), signin: studio('sign-in'),
     twoFactor: studio('sign-in'), security: studio('security-traffic'), embeds: studio('social-embeds'), modules: approval('modules'), plugins: approval('modules'),
+    clientDetails: (a) => clientDetailsBoundary(a.value),
   },
 }
 function settingsBoundary(a: Obj): Boundary {

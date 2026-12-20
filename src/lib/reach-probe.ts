@@ -4,8 +4,8 @@
 // the probe fetches http://<host>/.well-known/separe-check/<token> on port 80 over IPv4 and IPv6, and answers per
 // family { family, status, tokenMatched, error, ms }. Never the body, never an address, never a header.
 //
-// One module, two deployments: the optional route POST /v1/reach-probe of any Separe server (module reach_probe,
-// src/server/routes/reach-probe.ts) and the Vercel function /api/reach of the website (separe-web; its sync script
+// One module, two deployments: the optional route POST /v1/reach-probe of any Separe server (serve_probe on, Server admin ›
+// Site address; src/server/routes/reach-probe.ts) and the Vercel function /api/reach of the website (separe-web; its sync script
 // strips the types of this file into functions/api/_lib/reach-probe.mjs). So this file imports node: built-ins only
 // and nothing else of Separe, and its syntax stays erasable TypeScript (no enum, namespace or parameter properties).
 //

@@ -1,4 +1,4 @@
-// TES-684: type locks for agents (module type_locks; hidden while it is off). The HTTP routes are
+// TES-684: type locks for agents (core since TES-888). The HTTP routes are
 // src/server/routes/type-locks.ts; the state and the check are src/content/type-lock.ts. Reading the state needs no
 // tool (CONTRIBUTING § Agent tools): get_schema marks locked types, and call_api GET /type-locks has who and until when.
 import { registerToolProvider, type Tool } from '../registry.ts'
@@ -7,7 +7,7 @@ import { apiTool, bool, str } from './_api.ts'
 registerToolProvider((tc): Tool[] => {
   const p = (rest: string) => `/v1/projects/${tc.project.id}${rest}`
   return [
-    apiTool(tc, { name: 'set_type_locked', toolset: 'schema', title: 'Lock or unlock a document type', group: 'admin.schema', perm: 'admin', ann: 'destructive', module: 'type_locks',
+    apiTool(tc, { name: 'set_type_locked', toolset: 'schema', title: 'Lock or unlock a document type', group: 'admin.schema', perm: 'admin', ann: 'destructive',
       // Unlocking (locked: false, or reset of the Studio's lock) makes locked content writable again: it needs confirm:
       // true (a dry run does not). A call without locked or reset is a 400 with the shapes, not a confirmation request.
       confirmFor: (a: { locked?: unknown; reset?: unknown; dryRun?: boolean }) => (a.locked === false || a.reset === true) && a.dryRun !== true,

@@ -1,8 +1,8 @@
-// TES-501: the publishing calendar (the calendar module) in the Studio, at the desktop and phone widths. A project of
+// TES-501: the publishing calendar (core since TES-888) in the Studio, at the desktop and phone widths. A project of
 // its own with a small schema: month, week and list (phones start with the list), colours by status, empty days and
 // filters; drag a planned draft to another day and Move to… (the keyboard path); a schedule moves after a
-// confirmation; plan a draft on a day; a private iCal feed made and revoked in the Subscribe dialog; the module
-// switched off and on for the project.
+// confirmation; plan a draft on a day; a private iCal feed made and revoked in the Subscribe dialog; the screen
+// is always there (TES-888: no module switch).
 import { request, type APIRequestContext, type Page } from '@playwright/test'
 import { test, expect, uid, seeded, sidebarTool, sidebarHas } from '../support/fixtures.ts'
 
@@ -248,34 +248,20 @@ test('calendar: a private iCal feed, made and revoked in the Subscribe dialog', 
   } finally { await anonymous.dispose(); await p.cleanup() }
 })
 
-test('calendar off for a project: no navigation item, the page says so, the API answers 404; on again: it is back', async ({ page, api }) => {
+test('the calendar is core (TES-888): always in the navigation, and its module switch is refused with a hint', async ({ page, api }) => {
   const p = await project(api)
-  const navHas = async () => {
-    if ((page.viewportSize()?.width ?? 1440) < 1024) {
-      await page.getByRole('button', { name: 'Open navigation' }).click()
-      const dialog = page.getByRole('dialog')
-      await expect(dialog).toBeVisible()
-      const n = await dialog.locator('[data-nav="calendar"]').count()
-      await page.keyboard.press('Escape')
-      return n > 0
-    }
-    return sidebarHas(page, 'calendar')
-  }
-  const set = async (on: boolean) => expect((await api.patch(`/v1/projects/${p.PID}/modules`, { data: { modules: { calendar: on } } })).status()).toBe(200)
   try {
+    const refused = await api.patch(`/v1/projects/${p.PID}/modules`, { data: { modules: { calendar: false } } })
+    expect(refused.status()).toBe(400)
+    const err = (await refused.json()).error
+    expect(err.code).toBe('not_a_module')
+    expect(err.hint).toBeTruthy()
     await page.goto(p.studio('/content'))
-    expect(await navHas()).toBe(true)
-    await set(false)
-    await page.goto(p.studio('/calendar'))
-    await expect(page.getByTestId('module-off')).toHaveAttribute('data-module', 'calendar')
-    await expect(page.getByText('module_disabled')).toHaveCount(0)
-    expect(await navHas()).toBe(false)
-    const off = await api.get(p.cal)
-    expect([off.status(), (await off.json()).error.code]).toEqual([404, 'module_disabled'])
-    await set(true)
+    if ((page.viewportSize()?.width ?? 1440) >= 1024) expect(await sidebarHas(page, 'calendar')).toBe(true)
     await page.goto(p.studio('/calendar'))
     await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toBeVisible()
-    expect(await navHas()).toBe(true)
+    await expect(page.getByTestId('module-off')).toHaveCount(0)
     expect((await api.get(p.cal)).status()).toBe(200)
   } finally { await p.cleanup() }
 })
+

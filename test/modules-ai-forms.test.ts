@@ -27,7 +27,7 @@ const SCHEMA = { types: [
   { name: 'lead', type: 'document', title: 'Leads', visibility: 'private', fields: [{ name: 'email', type: 'email', validation: { required: true } }], form: { enabled: true } },
 ] }
 // TES-687: the magic link is switched with the sign-in methods; the module switch refuses it.
-const setModules = (enabled: readonly string[]) => call('PATCH', '/v1/instance/modules', { body: { modules: { ...onlyModules(enabled), magic_link: undefined } } })
+const setModules = (enabled: readonly string[]) => call('PATCH', '/v1/instance/modules', { body: { modules: { ...onlyModules(enabled) } } })
 const ALL_BUT = (...off: string[]) => MODULES.filter((m) => !off.includes(m))
 const meta = (key: string, value: unknown) => app.admin.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value))
 const access = () => app.identity.access({ kind: 'user', user: app.admin.userByEmail('owner@sec.test')! } as never, pid)
@@ -49,8 +49,8 @@ test('setup: a form type', async () => {
   assert.equal(r.status, 200, r.text)
 })
 
-test('a new instance has ai, forms, discussions and type_locks on (source default); the others off', () => {
-  assert.deepEqual([...DEFAULT_ON].sort(), ['ai', 'discussions', 'forms', 'type_locks'])
+test('a new instance has ai, forms and discussions on (source default); the others off', () => {
+  assert.deepEqual([...DEFAULT_ON].sort(), ['ai', 'discussions', 'forms'])
   for (const m of moduleStates(app, pid)) assert.deepEqual([m.name, m.enabled, m.source], [m.name, DEFAULT_ON.includes(m.name), 'default'])
 })
 
@@ -59,7 +59,7 @@ test('the stored map decides the modules it names, ai, forms and discussions inc
   assert.equal(moduleStates(app).find((m) => m.name === 'ai')!.source, 'default', 'a module the map leaves out keeps its default')
   assert.equal(moduleStates(app).find((m) => m.name === 'analytics')!.source, 'instance')
   const view = await call('GET', '/v1/instance/modules')
-  assert.deepEqual(view.json.modules.filter((m: any) => m.enabled).map((m: any) => m.name).sort(), ['ai', 'analytics', 'discussions', 'forms', 'type_locks'])
+  assert.deepEqual(view.json.modules.filter((m: any) => m.enabled).map((m: any) => m.name).sort(), ['ai', 'analytics', 'discussions', 'forms'])
   assert.deepEqual(view.json.stored, { analytics: true })
   assert.ok(view.json.modules.every((m: any) => typeof m.whenOff === 'string' && m.whenOff.length > 10), 'every module says what stays when it is off')
   setInstanceModules(app, onlyModules(['analytics']), { replace: true })

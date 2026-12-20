@@ -86,7 +86,7 @@ function csvRow(e: ActivityEvent): Record<string, unknown> {
     outcome: e.outcome, via: e.via, client: e.client, requestId: e.requestId, actorKind: e.actor.kind, actorId: e.actor.id, actorLabel: e.actor.label, onBehalfOfId: e.actor.onBehalfOf?.id ?? '', onBehalfOfName: e.actor.onBehalfOf?.name ?? '', targetType: e.target.type,
     targetId: e.target.id, targetLabel: e.target.label, docType: e.docType, revision: e.revision, summary: e.summary, changes: e.changes?.join(' ') ?? '',
     documents: documents ? JSON.stringify(documents) : '', ip: e.ip, userAgent: e.userAgent,
-    // TES-700: the client details module (device and country of an entry made in a request), while they are kept.
+    // TES-700: client details (device and country of an entry made in a request), while they are kept.
     browser: e.clientDetails?.browser ?? '', os: e.clientDetails?.os ?? '', device: e.clientDetails?.device ?? '', country: e.clientDetails?.country ?? '',
     details: Object.keys(rest).length ? JSON.stringify(rest) : '',
   }
@@ -133,7 +133,7 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
    */
   const people = (rd: Pick<Reader, 'emails' | 'network'>, events: ActivityEvent[]): ActivityEvent[] => withClient(rd, events.map(personFilter(rd)))
   /**
-   * TES-700: the device and country the client details module recorded for each event (readers of the log, like the
+   * TES-700: the device and country client details recorded for each event (readers of the log, like the
    * IP address and the user agent). The entries keep no address of their own: the event's ip is the activity log's.
    */
   const withClient = (rd: Pick<Reader, 'network'>, events: ActivityEvent[]): ActivityEvent[] => {

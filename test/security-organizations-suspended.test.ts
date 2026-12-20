@@ -23,7 +23,7 @@ const vault = definePlugin({
 const h = await securityHarness({}, { plugins: [vault] })
 after(() => h.cleanup())
 const { app, call } = h
-await call('PATCH', '/v1/instance/modules', { body: { modules: { ai: true, forms: true, automations: true, firewall: true, translation: true, analytics: true, profiles: false, calendar: false } } })
+await call('PATCH', '/v1/instance/modules', { body: { modules: { ai: true, forms: true, automations: true, firewall: true, translation: true, analytics: true, profiles: false } } })
 await call('PATCH', '/v1/instance/plugins', { body: { plugins: { vault: true } } })
 
 const S = (await call('POST', '/v1/organizations', { body: { name: 'Sierra Suspended', slug: 'sierra' } })).json.organization.id as string

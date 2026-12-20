@@ -1,5 +1,5 @@
-// TES-561: preview links (the preview_links module). Off by default and at each level; the management routes with a
-// denial test per path; what a link reads and what it never reads (another document, a file it does not use, a private
+// TES-561: preview links (core since TES-888). The project's Who can share (nobody, editors, admins) on the routes and
+// the MCP tool, with the denial cases; the management routes with a denial test per path; what a link reads and what it never reads (another document, a file it does not use, a private
 // type, more than its creator); expiry, revoking, a deleted target, a creator who lost access; the public page, its
 // headers, the wrong-link limit; the settings; activity; the MCP tools.
 import { test, after } from 'node:test'
@@ -12,7 +12,7 @@ process.env.SEPARE_TRUSTED_PROXIES = 'loopback' // in-process requests are loopb
 delete process.env.SEPARE_SECRET_KEY // the first half runs on a server without a key: a link is shown once
 const { securityHarness } = await import('./security-helpers.ts')
 const { activityEvents } = await import('./activity-helpers.ts')
-const { moduleEnabled, moduleForPath } = await import('../src/modules.ts')
+const { moduleForPath } = await import('../src/modules.ts')
 const { previewLinks, PREVIEW_LINK_LIMITS } = await import('../src/preview-links/service.ts')
 const { sha256 } = await import('../src/lib/ids.ts')
 
@@ -47,10 +47,7 @@ const tool = async (token: string, name: string, args: unknown = {}) => {
   const r = await rpc(token, 'tools/call', { name, arguments: args })
   return { isError: !!r.isError, out: r.structuredContent ?? JSON.parse(r.content[0].text) }
 }
-const setModule = (level: 'instance' | 'organization' | 'project', on: boolean | null) => {
-  const path = level === 'instance' ? '/v1/instance/modules' : level === 'organization' ? `/v1/organizations/${app.admin.project(pid)!.organizationId}/modules` : `${V}/modules`
-  return call('PATCH', path, { body: { modules: { preview_links: on } } })
-}
+const setShare = (share: string | null) => call('PATCH', `${L}/settings`, { body: { share } })
 
 const SCHEMA = { types: [
   { name: 'person', type: 'document', fields: [{ name: 'name', type: 'string' }, { name: 'bio', type: 'text' }] },
@@ -98,46 +95,56 @@ test('setup: content, files and members', async () => {
   pagesOnly = await h.member('posts@sec.test', role.json.role.id)
 })
 
-// ------------------------------------------------------------------------------------------------ the module switch
-test('off by default: the routes answer 404 module_disabled, the page knows no link, agents see no tool', async () => {
-  assert.equal(moduleEnabled(app, 'preview_links', pid), false)
-  assert.deepEqual(moduleForPath(`${L}/plk_x`), { module: 'preview_links', projectId: pid })
-  assert.equal(moduleForPath('/preview/abc'), null, 'the page decides by the link\'s project')
-  for (const [m, p, body] of [['GET', L], ['POST', L, { document: 'story' }], ['GET', `${L}/settings`], ['PATCH', `${L}/settings`, { releases: false }], ['POST', `${L}/revoke`, { ids: ['plk_x'] }],
-    ['GET', `${L}/plk_x`], ['PATCH', `${L}/plk_x`, { label: 'x' }], ['DELETE', `${L}/plk_x`]] as const) {
-    const r = await call(m, p, body ? { body } : {})
-    assert.deepEqual([r.status, r.json.error?.code], [404, 'module_disabled'], `${m} ${p}`)
-  }
+// ------------------------------------------------------------------------------------------------ who can share
+test('core: no module gates the routes, the tools are listed, editors share by default', async () => {
+  assert.equal(moduleForPath(`${L}/plk_x`), null, 'no module gate')
+  assert.equal(moduleForPath('/preview/abc'), null)
   const names = (await rpc(await h.token(['admin']), 'tools/list')).tools.map((t: any) => t.name)
-  for (const n of ['create_preview_link', 'list_preview_links', 'update_preview_link', 'revoke_preview_links']) assert.ok(!names.includes(n), n)
-  const s = await tool(await h.token(['admin']), 'get_settings', { section: 'previewLinks' })
-  assert.ok(s.isError, 'the settings section is hidden too')
+  for (const n of ['create_preview_link', 'list_preview_links', 'update_preview_link', 'revoke_preview_links']) assert.ok(names.includes(n), n)
+  const s = await call('GET', `${L}/settings`)
+  assert.equal(s.status, 200, s.text)
+  assert.deepEqual([s.json.effective.share, s.json.defaults.share, s.json.canShare], ['editors', 'editors', true])
+  const bad = await setShare('everyone')
+  assert.deepEqual([bad.status, bad.json.error.code], [400, 'invalid_preview_link_settings'])
 })
 
 let first: { link: any; url: string; shownOnce: boolean }
-test('on at the instance: a link opens; off at any level it answers like an unknown link, and works again when on', async () => {
-  assert.equal((await setModule('instance', true)).status, 200)
-  assert.equal(moduleEnabled(app, 'preview_links', pid), true)
+test('Who can share: nobody makes no links and opens none; admins only refuses an editor (route and MCP tool); editors again works', async () => {
   first = await share({ document: 'story', label: 'For the client' })
   const ok = await open(first.url)
   assert.equal(ok.status, 200, ok.text.slice(0, 300))
   const unknown = await open(`/preview/${'A'.repeat(43)}`)
   assert.equal(unknown.status, 404)
-  const sameAsUnknown = async (why: string) => {
-    const r = await open(first.url)
-    assert.equal(r.status, 404, why)
-    assert.equal(r.text.replace(/nonce="[^"]+"/, ''), unknown.text.replace(/nonce="[^"]+"/, ''), `${why}: the same page as a link that never existed`)
-    assert.equal((await call('GET', L)).json.error?.code, 'module_disabled', why)
-  }
-  for (const level of ['project', 'organization', 'instance'] as const) {
-    const off = await setModule(level, false)
-    assert.equal(off.status, 200, `${level}: ${off.text}`)
-    assert.equal(moduleEnabled(app, 'preview_links', pid), false, level)
-    await sameAsUnknown(`off at the ${level}`)
-    assert.equal((await setModule(level, level === 'instance' ? true : null)).status, 200)
-    assert.equal(moduleEnabled(app, 'preview_links', pid), true, `${level} on again`)
-    assert.equal((await open(first.url)).status, 200, `on again at the ${level}: the link works again`)
-  }
+  // nobody: the page answers like a link that never existed; making one is refused to everyone, admins included
+  assert.equal((await setShare('nobody')).status, 200)
+  const gone = await open(first.url)
+  assert.equal(gone.status, 404)
+  assert.equal(gone.text.replace(/nonce="[^"]+"/, ''), unknown.text.replace(/nonce="[^"]+"/, ''), 'the same page as a link that never existed')
+  const refused = await call('POST', L, { body: { document: 'story' } })
+  assert.deepEqual([refused.status, refused.json.error.code, refused.json.error.details.share], [403, 'preview_sharing_not_allowed', 'nobody'], refused.text)
+  assert.match(refused.json.error.hint, /Settings › Preview links/)
+  assert.equal((await call('GET', `${L}/settings`)).json.canShare, false)
+  assert.equal((await call('GET', L)).status, 200, 'links can still be listed and revoked')
+  // admins: an editor (route and MCP tool) is refused, an admin shares
+  assert.equal((await setShare('admins')).status, 200)
+  assert.equal((await open(first.url)).status, 200, 'existing links open again')
+  const byEditor = await call('POST', L, { ...as(editor), body: { document: 'story' } })
+  assert.deepEqual([byEditor.status, byEditor.json.error.code, byEditor.json.error.details.share], [403, 'preview_sharing_not_allowed', 'admins'], byEditor.text)
+  assert.equal((await call('GET', `${L}/settings`, as(editor))).json.canShare, false)
+  const editorToken = await h.token(['content:read', 'content:write', 'preview:share'])
+  const viaTool = await tool(editorToken, 'create_preview_link', { document: 'story' })
+  assert.ok(viaTool.isError, 'the MCP tool is refused too')
+  assert.match(JSON.stringify(viaTool.out), /preview_sharing_not_allowed/)
+  const byAdmin = await call('POST', L, { body: { document: 'story', label: 'admin' } })
+  assert.equal(byAdmin.status, 201, byAdmin.text)
+  // an editor cannot change who shares
+  const edit = await call('PATCH', `${L}/settings`, { ...as(editor), body: { share: 'editors' } })
+  assert.equal(edit.status, 403, edit.text)
+  // back to the default
+  assert.equal((await setShare(null)).status, 200)
+  assert.equal((await call('GET', `${L}/settings`, as(editor))).json.canShare, true)
+  const again = await call('POST', L, { ...as(editor), body: { document: 'story' } })
+  assert.equal(again.status, 201, again.text)
   assert.equal(row(first.link.id).open_count >= 1, true)
 })
 
@@ -530,7 +537,7 @@ test('deleting a release revokes its links', async () => {
 // ------------------------------------------------------------------------------------------------ settings, lists, limits
 test('settings: defaults, ranges, a dry run, activity; the maximum holds for new and changed links', async () => {
   const s = (await call('GET', `${L}/settings`)).json
-  assert.deepEqual(s.effective, { defaultExpiryDays: 7, maxExpiryDays: 30, releases: true, retentionDays: 30 })
+  assert.deepEqual(s.effective, { share: 'editors', defaultExpiryDays: 7, maxExpiryDays: 30, releases: true, retentionDays: 30 })
   assert.deepEqual(s.settings, {})
   assert.deepEqual([s.canManage, s.canCopy], [true, false])
   for (const body of [{ maxExpiryDays: 0 }, { maxExpiryDays: 366 }, { defaultExpiryDays: 1.5 }, { releases: 'yes' }, { retentionDays: 0 }, { nope: 1 }, { defaultExpiryDays: 31 }, { defaultExpiryDays: 10, maxExpiryDays: 5 }]) {

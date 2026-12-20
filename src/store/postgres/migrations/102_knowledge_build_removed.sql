@@ -10,7 +10,7 @@
 --     tasks. The dataset instructions people saved when they resolved an issue stay.
 --   - The settings go: settings.knowledge of projects, the switch "knowledge" of the server (meta instance.modules),
 --     the organizations and the projects, and the Knowledge bases widget on project dashboards (settings.dashboard).
--- Twin: src/store/sqlite/migrations/101_knowledge_build_removed.sql. The schema keeps its text: the type is appended to
+-- Twin: src/store/sqlite/migrations/102_knowledge_build_removed.sql. The schema keeps its text: the type is appended to
 -- the stored {"types":[...]} as text (jsonb would reorder the keys of every type). jsonb rewrites the text (key order,
 -- spaces) of the settings it changes; CASE keeps the cast away from text that is not a JSON object.
 

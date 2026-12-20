@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # HTTP API: documents and publishing
@@ -929,7 +929,7 @@ curl -X POST "$SEPARE/p/$PROJECT/v1/data/actions/production" \
 
 ## Publishing calendar
 
-What is scheduled, planned and published in a dataset, by day ([Publishing calendar](../../guides/calendar.md)). The routes belong to the `calendar` module: while it is off they answer `404 module_disabled`. They need a token or a session (`401` for anonymous callers, except the feed address) and answer `Cache-Control: private, no-store`.
+What is scheduled, planned and published in a dataset, by day ([Publishing calendar](../../guides/calendar.md)). They need a token or a session (`401` for anonymous callers, except the feed address) and answer `Cache-Control: private, no-store`.
 
 | Method | Path | Permission | Description |
 |---|---|---|---|
@@ -1044,7 +1044,7 @@ Response:
 
 ## Preview links
 
-Links that show a draft or a release to someone without an account, on a read-only page of the server ([Preview links](../../guides/preview-links.md)). The routes belong to the `preview_links` module: while it is off the management routes answer `404 module_disabled`, and the public page answers as for a link that does not exist.
+Links that show a draft or a release to someone without an account, on a read-only page of the server ([Preview links](../../guides/preview-links.md)). The project's Who can share (`share` in the settings) decides who makes links: a caller it leaves out gets `403 preview_sharing_not_allowed`. While it is `nobody`, the public page answers as for a link that does not exist.
 
 The management routes need a token or a session with `preview:share` in the link's dataset, and read access to what the link shows. They answer `Cache-Control: private, no-store`.
 
@@ -1102,6 +1102,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/preview-links" \
 - `shownOnce: true` in the answer: the server does not keep links, so `url` cannot be read again.
 - A document of a private type: `400 invalid_preview_link`. A release while the project shares single documents only: `403 preview_releases_disabled`. A missing target: `404 not_found` or `404 release_not_found`.
 - At most 25 valid links per target and 2,000 per project (`409 too_many_preview_links`).
+- A caller the project's Who can share leaves out: `403 preview_sharing_not_allowed`, with `details.share` (`nobody` or `admins`).
 
 **PATCH `/v1/projects/:projectId/preview-links/:id`**
 
@@ -1114,12 +1115,13 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/preview-links" \
 **The settings**
 
 ```text
-{ settings, effective: { defaultExpiryDays, maxExpiryDays, releases, retentionDays },
-  defaults, ranges, limits: { perTarget, perProject, label }, canCopy, canManage }
+{ settings, effective: { share, defaultExpiryDays, maxExpiryDays, releases, retentionDays },
+  defaults, ranges, limits: { perTarget, perProject, label }, canCopy, canManage, canShare }
 ```
 
 - `settings` is what the project stores, `effective` what applies.
-- `PATCH` merges `{ defaultExpiryDays?, maxExpiryDays?, releases? }`. `null` puts a setting back to its default; `dryRun: true` checks only. `retentionDays` is read only here: change it on [Data retention](#data-retention) (`previewLinks`).
+- `share`: who makes links, `"editors"` (the default: every holder of `preview:share`), `"admins"` (project admins only) or `"nobody"` (no new links, and the links made do not open). `canShare`: whether the caller may make a link now.
+- `PATCH` merges `{ share?, defaultExpiryDays?, maxExpiryDays?, releases? }`. An agent's `share` other than `"nobody"` waits for a person's approval. `null` puts a setting back to its default; `dryRun: true` checks only. `retentionDays` is read only here: change it on [Data retention](#data-retention) (`previewLinks`).
 - The numbers are 1 to 365 days, and the default expiry is at most the maximum (`400 invalid_preview_link_settings`).
 - These settings change only here: `settings.previewLinks` in `PATCH /v1/projects/:projectId` is refused (`400 bad_request`) with a hint that names this route ([Settings: one rule](projects.md#settings-one-rule)).
 
@@ -1128,7 +1130,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/preview-links" \
 The public page, as HTML. It needs no credential: the token in the path is one.
 
 - `?lang=<locale>` chooses the language of localized fields.
-- `200`: the page. `410`: the link expired, or is no longer available (revoked, its target deleted, its release published or archived, its maker without access, releases turned off). `404`: no such link; a malformed token, an unknown one and a link of a project with the module off are the same page.
+- `200`: the page. `410`: the link expired, or is no longer available (revoked, its target deleted, its release published or archived, its maker without access, releases turned off). `404`: no such link; a malformed token, an unknown one and a link of a project whose Who can share is `nobody` are the same page.
 - `429`: more than 30 wrong addresses in a minute from one network. A valid link still opens.
 - Headers: `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow, noarchive`, `X-Frame-Options: DENY`, and a Content Security Policy without scripts, frames or forms.
 - The request log stores the path with the token replaced. Each open raises the link's `openCount` and sets `lastOpenedAt`.

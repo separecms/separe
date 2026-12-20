@@ -303,8 +303,7 @@ test('releases, a scheduled release and a single-document schedule', () => {
   assert.ok(Date.parse(schedules[0].runAt) > Date.now(), 'in the future')
 })
 
-test('TES-501: the publishing calendar is on and the coming weeks are not empty', () => {
-  assert.equal(moduleEnabled(app, 'calendar', pid), true)
+test('TES-501: the publishing calendar\'s coming weeks are not empty', () => {
   const cal = calendar(app).list(ctx, { within: 'next_30_days', tz: 'UTC' })
   const kinds = (k: string) => cal.entries.filter((e) => e.kind === k)
   assert.ok(kinds('publish').some((e) => e.documentId === 'questions-before-a-redesign'), 'the scheduled post')
@@ -459,8 +458,8 @@ test('TES-852: the guide page "Publishing" is locked: everyone reads it (the web
 })
 
 test('TES-561: preview links: a draft post and the open release are shared, one link expired and one was revoked', () => {
-  assert.equal(moduleEnabled(app, 'preview_links', pid), true, 'the seed turns the module on')
   const svc = previewLinks(app)
+  assert.equal(svc.shareRefusal(project, ctx.access), null, 'the demo shares (Who can share: editors)')
   const links = svc.list(project, ctx.access)
   assert.deepEqual(links.map((l) => l.status).sort(), ['active', 'active', 'expired', 'revoked'])
   const release = links.find((l) => l.target.kind === 'release')!
@@ -1620,11 +1619,10 @@ test('TES-434: two people can edit "Connect an AI agent" together: each sees the
   presence(app).close()
 })
 
-test('TES-684: the policies are a locked type: published, read-only for everyone, the Type locks module on', async () => {
+test('TES-684: the policies are a locked type: published, read-only for everyone', async () => {
   const { DEMO_POLICIES } = await import('../src/cli/seed/policies.ts')
   const { typeLock } = await import('../src/content/type-lock.ts')
   const { DEMO_STRUCTURE } = await import('../src/cli/seed.ts')
-  assert.equal(moduleEnabled(app, 'type_locks', pid), true)
   assert.equal((app.schemas.get(pid).get('policy')!.options as { locked?: boolean }).locked, true, 'locked in the schema')
   assert.deepEqual(q('*[_type == "policy"] | order(_id asc) { _id }').map((d: any) => d._id), DEMO_POLICIES.map((p) => p.id).sort())
   const lock = typeLock(app, pid, 'policy')
@@ -1718,9 +1716,10 @@ test('TES-559: a press release under embargo: publishing it is refused, its publ
   assert.ok(JSON.stringify(DEMO_STRUCTURE).includes('"type":"pressRelease"'), 'Content lists the press releases')
 })
 
-test('TES-700: client details: the module is on; submissions, activity entries and the forms token\'s last use show browser, device and country', async () => {
+test('TES-700: client details: both areas on; submissions, activity entries and the forms token\'s last use show browser, device and country', async () => {
   const { clientDetailsOf, submissionRef } = await import('../src/client-details/record.ts')
-  assert.equal(moduleEnabled(app, 'client_details', pid), true)
+  const { clientDetailsFor } = await import('../src/client-details/settings.ts')
+  assert.ok(clientDetailsFor(app, 'forms', { projectId: pid }) && clientDetailsFor(app, 'security', { projectId: pid }))
   const subs = q(`*[_type in ${JSON.stringify(DEMO_FORMS)}]{_id}`, 'raw') as { _id: string }[]
   const found = clientDetailsOf(app, 'submission', subs.map((d) => submissionRef(ctx.ds.id, d._id)))
   assert.equal(found.size, DEMO_SUBMISSIONS.length, 'every submission has its client')

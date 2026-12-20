@@ -1,4 +1,4 @@
-// TES-763: 101_knowledge_build_removed, run as the migration runner runs it (as written on SQLite, its twin on Postgres),
+// TES-763: 102_knowledge_build_removed, run as the migration runner runs it (as written on SQLite, its twin on Postgres),
 // on what a server with the knowledge module left: entries of the type knowledgeEntry the stored schema does not name,
 // the module's settings and switches, the Knowledge bases widget, the build and issue tables and the state of issue
 // tasks. The entries stay private documents of a type in the schema, restricted to the admins in a project with
@@ -16,7 +16,7 @@ const M = `/v1/projects/${pid}`
 
 const db = app.admin.db as unknown as { exec(s: string): void; prepare(s: string): { run(...a: unknown[]): unknown; get(...a: unknown[]): any; all(...a: unknown[]): any[] }; worker?: { call(m: string, a: unknown[]): unknown }; changed?(): void }
 function migrate() {
-  const sql = migrationSql(ENGINE, '101_knowledge_build_removed.sql')
+  const sql = migrationSql(ENGINE, '102_knowledge_build_removed.sql')
   if (ENGINE === 'postgres') { db.worker!.call('exec', [sql]); db.changed?.() } else db.exec(sql)
 }
 const one = (sql: string, ...a: unknown[]) => db.prepare(sql).get(...a)
@@ -25,7 +25,7 @@ const json = (sql: string, ...a: unknown[]) => { const r = one(sql, ...a); retur
 const PAGE = { name: 'page', type: 'document', fields: [{ name: 'title', type: 'string' }], perDocumentVisibility: true }
 const ENTRY = { name: 'knowledgeEntry', type: 'document', visibility: 'private', tree: {}, fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug' }] }
 
-test('101_knowledge_build_removed: entries keep a private type, the module leaves nothing behind', async () => {
+test('102_knowledge_build_removed: entries keep a private type, the module leaves nothing behind', async () => {
   // A server of an earlier release: entries written while the module added their type, then a schema without it.
   let r = await call('POST', `${M}/schema/deploy`, { body: { schema: { types: [PAGE, ENTRY] } } })
   assert.equal(r.status, 200, r.text)

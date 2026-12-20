@@ -46,8 +46,8 @@ export function installActivity(app: App) {
   }
   log.pluginOrigin = () => app.plugins?.writingPlugin() ?? null
   log.userLabel = (id) => { const u = app.admin.userById(id); return u ? u.name || u.email : null } // 0.121 (H): onBehalfOf
-  // TES-700: the device and country of every entry made in a request, while the client details module and its security
-  // area are on at the entry's level. The address stays the activity log's own (its IP mode), so none is kept here.
+  // TES-700: the device and country of every entry made in a request, while the security area of client details
+  // is on at the entry's level. The address stays the activity log's own (its IP mode), so none is kept here.
   log.clientHook = (e) => {
     captureClient(app, { kind: 'activity', ref: e.id, area: 'security', projectId: e.projectId, organizationId: e.organizationId,
       userId: e.actor.kind === 'user' && e.actor.id && app.admin.userById(e.actor.id) ? e.actor.id : null, noIp: true })

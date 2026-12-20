@@ -1,6 +1,9 @@
-// TES-561: preview links (the preview_links module): the Studio's client of /v1/projects/<project>/preview-links.
-// A link shows a document's draft or a release to someone without an account, on a read-only page of the server.
+// TES-561: preview links: the Studio's client of /v1/projects/<project>/preview-links. A link shows a document's draft
+// or a release to someone without an account, on a read-only page of the server. TES-888: who may make one is the
+// project's Who can share (share: nobody, editors with preview:share, or project admins only).
+import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
+import { useOptionalProject } from './project'
 
 export type PreviewLinkStatus = 'active' | 'expiring' | 'expired' | 'revoked' | 'suspended'
 export type PreviewTargetKind = 'document' | 'release'
@@ -24,14 +27,24 @@ export interface PreviewLink {
   urlState: 'available' | 'not_stored' | 'not_yours'
 }
 
+/** TES-888: who may make preview links in the project. */
+export type PreviewShare = 'nobody' | 'editors' | 'admins'
+export const PREVIEW_SHARE: { value: PreviewShare; label: string; hint: string }[] = [
+  { value: 'editors', label: 'Editors', hint: 'Everyone whose role shares previews: owners, admins, developers and editors, and custom roles with preview:share' },
+  { value: 'admins', label: 'Project admins only', hint: 'Only project admins make links; the others still see and revoke the links of the project' },
+  { value: 'nobody', label: 'Nobody', hint: 'No new links, and the links already made do not open until sharing is allowed again' },
+]
+
 export interface PreviewLinkSettingsView {
-  settings: { defaultExpiryDays?: number; maxExpiryDays?: number; releases?: boolean; retentionDays?: number }
-  effective: { defaultExpiryDays: number; maxExpiryDays: number; releases: boolean; retentionDays: number }
-  defaults: { defaultExpiryDays: number; maxExpiryDays: number; releases: boolean; retentionDays: number }
+  settings: { share?: PreviewShare; defaultExpiryDays?: number; maxExpiryDays?: number; releases?: boolean; retentionDays?: number }
+  effective: { share: PreviewShare; defaultExpiryDays: number; maxExpiryDays: number; releases: boolean; retentionDays: number }
+  defaults: { share: PreviewShare; defaultExpiryDays: number; maxExpiryDays: number; releases: boolean; retentionDays: number }
   ranges: Record<'defaultExpiryDays' | 'maxExpiryDays' | 'retentionDays', [number, number]>
   limits: { perTarget: number; perProject: number; label: number }
   canCopy: boolean
   canManage: boolean
+  /** TES-888: whether this person may make a link now (Who can share). */
+  canShare: boolean
 }
 
 export interface PreviewLinkPage { links: PreviewLink[]; page: number; pageSize: number; total: number; pages: number; canCopy: boolean }
@@ -76,4 +89,15 @@ export function previewLinksApi(pid: string) {
     settings: () => api<PreviewLinkSettingsView>(`${base}/settings`),
     saveSettings: (body: Record<string, unknown>) => api<PreviewLinkSettingsView>(`${base}/settings`, { method: 'PATCH', body }),
   }
+}
+
+/**
+ * TES-888: the project's preview-link settings for the Share dialog: whether this person may make a link (Who can share)
+ * and the expiry choices. Loaded only for people with preview:share; undefined while loading or without it.
+ */
+export function usePreviewSharing(enabled = true) {
+  const p = useOptionalProject()
+  const on = !!p && p.can('preview:share') && enabled
+  const papi = previewLinksApi(p?.pid ?? '')
+  return useQuery({ queryKey: papi.key('settings'), queryFn: papi.settings, enabled: on, staleTime: 30_000 })
 }

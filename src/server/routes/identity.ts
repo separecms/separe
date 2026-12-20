@@ -827,7 +827,7 @@ function sessionsOut(app: App, userId: string, currentCookie: string | undefined
     if (e.action === 'auth.login' && typeof s === 'string' && !logins.has(s)) logins.set(s, e.details!)
   }
   const list = app.identity.store.sessions(userId, app.admin.sessionLimits(), currentCookie)
-  // TES-700: the country the client details module kept for the session (proxy header or the GeoIP database).
+  // TES-700: the country client details kept for the session (proxy header or the GeoIP database).
   const kept = clientDetailsOf(app, 'session', list.map((s) => s.id), { withIp: false })
   return list.map((s) => {
     const d = logins.get(s.id)

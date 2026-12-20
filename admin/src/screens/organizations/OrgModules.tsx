@@ -52,9 +52,8 @@ export function OrgModules() {
       dependants: moduleDependants(name, view.data?.modules, orgOn, (catalog.data ?? []).filter((p) => p.llm === 'required').map((p) => ({ title: p.title ?? p.name, on: pluginAvail(p) && pluginOn(p.name, true) }))) }))) return
     setBusy(name)
     try {
-      const r = await orgApi.setModules(oid, { [name]: on }) as { warnings?: { message: string }[] } | undefined
+      await orgApi.setModules(oid, { [name]: on })
       toast.success(`${titleOf(name)} turned ${on ? 'on' : 'off'} for ${org.name}`)
-      for (const w of r?.warnings ?? []) toast.warning(w.message) // TES-684: the locked types this unlocked
       await refresh()
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
@@ -66,7 +65,7 @@ export function OrgModules() {
   const instanceLink = me?.user.isInstanceAdmin ? <Link className="underline underline-offset-2" to="/instance/modules">Server admin › Modules & plugins</Link> : 'Server admin › Modules & plugins'
   const offOnServer = <RowBadge locked testId="row-off-above">Off on this server</RowBadge>
 
-  const modules: CatalogRow[] | undefined = view.data?.modules.filter((m) => !m.instanceOnly).map((m) => { // TES-537: the server alone decides instance-only modules
+  const modules: CatalogRow[] | undefined = view.data?.modules.map((m) => {
     const avail = instanceOn(m.name)
     return moduleCatalogRow(m, {
       on: orgOn(m.name), unavailable: !avail, disabled: !canManage || !avail || busy !== null, badges: !avail ? offOnServer : undefined,

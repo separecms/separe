@@ -553,7 +553,7 @@ test('the AI module off hides the assistant and Server admin › AI; on again re
   const { context, page } = await signedIn(browser, mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 }, mobile)
   const api = await request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie, 'x-csrf-token': auth.csrf } })
   const before = (await (await api.get('/v1/instance/modules')).json()).modules as { name: string; enabled: boolean }[]
-  const put = async (enabled: string[]) => { const r = await api.patch('/v1/instance/modules', { data: { modules: Object.fromEntries(before.filter((m) => m.name !== 'magic_link').map((m) => [m.name, enabled.includes(m.name)])) } }); /* TES-687: the magic link is switched with the sign-in methods */ expect(r.status(), await r.text()).toBe(200) }
+  const put = async (enabled: string[]) => { const r = await api.patch('/v1/instance/modules', { data: { modules: Object.fromEntries(before.map((m) => [m.name, enabled.includes(m.name)])) } }); expect(r.status(), await r.text()).toBe(200) }
   try {
     await page.goto(`/admin/p/${PID}/production/content/post/${DOC}`)
     await expect(page.locator(ASSISTANT_OPEN)).toBeVisible()

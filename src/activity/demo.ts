@@ -54,7 +54,7 @@ export function generateDemoActivity(app: App, o: DemoOptions): number {
       docType: null, revision: null, changes: null, ip: e.via === 'studio' ? '192.0.2.0' : e.via === 'mcp' ? '198.51.100.0' : null, userAgent: null,
       summary: e.summary ?? eventSummary(e.action, e.details ?? null, target), ...e, details, target,
     })
-    // TES-700: the client details module's device and country of the Studio's and the agent's entries (the demo has
+    // TES-700: client details' device and country of the Studio's and the agent's entries (the demo has
     // no country database, so the seed names the country).
     const client = e.via === 'studio' ? (e.actor.id === owner.id ? { browser: 'Chrome', os: 'macOS', device: 'desktop', country: 'SK' } : { browser: 'Firefox', os: 'Windows', device: 'desktop', country: 'CZ' })
       : e.via === 'mcp' ? { browser: 'Script', os: null, device: 'script', country: 'DE' } : null

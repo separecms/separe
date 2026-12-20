@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # HTTP API: accounts and users
@@ -200,7 +200,7 @@ curl -X PATCH "$SEPARE/v1/auth/me" -b cookies.txt -H "X-CSRF-Token: $CSRF" \
 
 ### Sign-in links
 
-The `magic_link` module. Guide: [Sign-in methods](../../guides/sign-in-methods.md). Both routes:
+The magic link sign-in method. Guide: [Sign-in methods](../../guides/sign-in-methods.md). Both routes:
 
 - are for people only: an API token, an agent credential or an MCP call gets `403 people_only` (or `401` for a token);
 - refuse cross-origin requests (`403 cross_origin`);
@@ -291,7 +291,7 @@ The `magic_link` module. Guide: [Sign-in methods](../../guides/sign-in-methods.m
   - an instance admin turning it off (`stepUpMinutes: 0`) or shortening it.
 - **POST `/v1/auth/step-up/link`**: `{ action? }` → `{ ok, expiresInMinutes: 10, message }`. It emails a single-use link (`/admin/step-up#ticket=…`) to the person's address, bound to this browser (the cookie `separe_stepup`) and this session.
   - `action` names the change in the email: `restore`, `download`, `two-factor`, `email`, `password`, `site-address`, `sign-in-methods`, `backups`, `server-email`, `database`, `instance-admin`, `instance-token` or `agent-access`.
-  - `503 step_up_link_unavailable` without an email transport that sends (the dev inbox works on a development server). The magic link module is not needed.
+  - `503 step_up_link_unavailable` without an email transport that sends (the dev inbox works on a development server). The magic link sign-in method is not needed.
   - Also unavailable for 24 hours after the server's email transport changed (`details.reason: "transport_changed"`). The first setting of the transport is not a change.
   - Limits: 3 links per session in 10 minutes and 10 per person a day (`429 rate_limited`).
   - Recorded as `auth.step_up_link_sent`.
@@ -310,7 +310,7 @@ Server admin › Sign-in methods. Instance admins. Agents read them (MCP `get_se
 - **PATCH `/v1/instance/sign-in-methods`**: `{ methods: { password?: boolean, magic_link?: boolean }, dryRun? }` → the view plus `changed`.
   - `409 sign_in_lockout` when the change could lock people out: both off, password off with a check missing (`details.checks`), or the magic link off while password sign-in is off.
   - `dryRun: true` runs the same checks and saves nothing.
-  - This is the one switch of `magic_link`, which is stored as the instance module of that name. `PATCH /v1/instance/modules` refuses `magic_link` (`400 bad_request`) and only lists its state.
+  - This is the one switch of `magic_link`. A module switch that names it answers `400 not_a_module` with a hint here.
   - A person confirms turning password sign-in off with a [step-up confirmation](#step-up-confirmation) (after the checks pass); an agent's change needs none.
   - While password sign-in is off, `PATCH /v1/instance/email` to the dev inbox or the server log, any save without `verify: true`, and `DELETE /v1/instance/email`, answer `409 sign_in_lockout` too.
   - The `test_email` check counts only a test of the saved instance transport (`POST /v1/instance/email/test`, or a saved `PATCH /v1/instance/email` with `testTo`) that went out after the last change to Server admin › Email: never a dry run and never an organization's test.
@@ -524,7 +524,7 @@ The state:
   ```
 
   - `device`, `country` and `method` are those of the sign-in that opened the session, as in the [sign-in history](#sign-in-history). Your own list shows the full IP address.
-  - With the [client details module](../../guides/client-details.md), `country` also comes from the server's country database, and it stays for the module's retention.
+  - With the security area of [client details](../../guides/client-details.md) on, `country` also comes from the server's country database, and it stays for the client details retention.
   - `remember` marks a Remember-me sign-in. `expiresAt` is when the session ends without activity, and `endsBy` which limit decides ([Sessions](#sessions)).
   - `stepUpUntil`: until when that session is not asked to confirm sensitive changes ("Don't ask again", [step-up](#step-up-confirmation)), or `null`.
 ## Users

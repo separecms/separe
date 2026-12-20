@@ -1,4 +1,4 @@
-// TES-684: the padlock of a locked document type (the type_locks module), next to the type wherever types are listed for
+// TES-684: the padlock of a locked document type, next to the type wherever types are listed for
 // navigation (Content's structure, the document list header, the Schema list). A keyhole padlock, so it reads apart
 // from the privacy mark, a crossed-out eye (components/app/Private.tsx). Like that one: a tooltip keyboard users reach when it stands
 // alone, and decorative (`inline`) inside a link, button or menu item, whose accessible name it then extends.
@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 
 export const LOCK_HINT = 'Locked: documents of this type are read-only'
 
-/** The padlock of `type` while it is locked (nothing otherwise, also while the module is off). */
+/** The padlock of `type` while it is locked (nothing otherwise). */
 export function TypeLockIcon({ type, inline, className }: { type: string | undefined; inline?: boolean; className?: string }) {
   const p = useOptionalProject()
   if (!p || !type || !p.typeLocked(type)) return null

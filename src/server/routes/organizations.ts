@@ -16,8 +16,7 @@ import { nowIso } from '../../lib/ids.ts'
 import { agents } from '../../agent/index.ts' // TES-446
 import { organizationConnections } from '../../agent/reach.ts' // TES-446
 import { tx } from '../../store/sqlite/db.ts'
-import { checkModuleChanges, moduleEnabled, moduleStates, setOrganizationModules } from '../../modules.ts'
-import { typeLocksOffWarning, unlockedBySwitch } from '../../content/type-lock.ts' // TES-684
+import { checkModuleChanges, moduleStates, setOrganizationModules } from '../../modules.ts'
 import { mustSignIn } from '../../identity/service.ts' // TES-537
 import { PLUGIN_NAME, checkSwitchChanges } from '../../lib/switches.ts'
 import { createNewProject, normalizeNewProject, NEXT_STEPS } from '../../setup/project.ts'
@@ -653,13 +652,10 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
   http.patch('/v1/organizations/:oid/modules', async (c) => {
     const p = P(c)
     const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: true })
-    const changes = checkModuleChanges((await body(c)).modules, 'organization')
-    // TES-684: turning type locks off unlocks the locked types of the organization's projects in effect: say which.
-    const wasOn = 'type_locks' in changes ? app.identity.orgs.projectIds(caller.organization.id).filter((pid) => moduleEnabled(app, 'type_locks', pid)) : []
+    const changes = checkModuleChanges((await body(c)).modules)
     const stored = setOrganizationModules(app, caller.organization.id, changes)
-    const warning = typeLocksOffWarning(unlockedBySwitch(app, wasOn))
-    app.activity.record({ action: 'organization.modules', organizationId: caller.organization.id, actor: p, target: { type: 'organization', id: caller.organization.id }, details: { changes, ...(warning ? { unlocked: warning.projects } : {}) } })
-    return c.json({ modules: moduleStates(app, undefined, caller.organization.id), stored: stored ?? {}, ...(warning ? { warnings: [warning] } : {}) })
+    app.activity.record({ action: 'organization.modules', organizationId: caller.organization.id, actor: p, target: { type: 'organization', id: caller.organization.id }, details: { changes } })
+    return c.json({ modules: moduleStates(app, undefined, caller.organization.id), stored: stored ?? {} })
   })
   http.patch('/v1/organizations/:oid/plugins', async (c) => {
     const p = P(c)

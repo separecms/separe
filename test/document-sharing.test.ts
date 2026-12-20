@@ -12,7 +12,7 @@ import { structureService } from '../src/structure/service.ts'
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
-setInstanceModules(h.app, onlyModules(['comments', 'notifications', 'preview_links']), { replace: true })
+setInstanceModules(h.app, onlyModules(['comments', 'notifications']), { replace: true })
 const P = `/p/${h.pid}/v1`
 const slug = (current: string) => ({ _type: 'slug', current })
 const ref = (id: string) => ({ _type: 'reference', _ref: id })

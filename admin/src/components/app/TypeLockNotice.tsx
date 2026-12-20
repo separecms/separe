@@ -20,7 +20,7 @@ export function TypeLockNotice({ type, title, variant = 'bar' }: { type: string;
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const lock = p?.typeLock(type) ?? null
-  if (!p || !p.moduleOn('type_locks')) return null // the module is off: nothing is locked, no control
+  if (!p) return null
   const admin = p.can('admin')
   const locked = lockedNow(lock)
   const until = unlockEndsAt(lock)
@@ -85,7 +85,7 @@ export function TypeLockNotice({ type, title, variant = 'bar' }: { type: string;
 export function LockTypeMenuItem({ type, title }: { type: string; title?: string }) {
   const p = useOptionalProject()
   const qc = useQueryClient()
-  if (!p || !p.moduleOn('type_locks') || !p.can('admin')) return null
+  if (!p || !p.can('admin')) return null
   const lock = p.typeLock(type) ?? null
   if (lockedNow(lock) || unlockEndsAt(lock) || lock?.schema) return null
   const name = title ?? type

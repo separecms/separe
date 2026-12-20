@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-20
 ---
 
 # Preview links
@@ -8,13 +8,13 @@ Show a draft, or a whole content release, to someone who has no account: a clien
 
 A link shows exactly one thing: one document, or the documents of one release. It ends by itself on its expiry date, and you can revoke it at any time.
 
-Preview links are an optional [module](../self-hosting/modules.md#preview-links-preview_links), off by default. The demo has four links ([What the demo shows](../getting-started/demo/what-the-demo-shows.md)).
+Preview links are always available. A project admin chooses who may make them ([Who can share](#who-can-share)). The demo has four links ([What the demo shows](../getting-started/demo/what-the-demo-shows.md)).
 
 To preview a draft on your own website instead, with its design, use [Visual editing](visual-editing.md).
 
 **On this page**
 
-- [Turn preview links on](#turn-preview-links-on)
+- [Who can share](#who-can-share)
 - [Share a document](#share-a-document)
 - [Share a release](#share-a-release)
 - [What the visitor sees](#what-the-visitor-sees)
@@ -32,29 +32,34 @@ To preview a draft on your own website instead, with its design, use [Visual edi
 - [Limits](#limits)
 - [Errors](#errors)
 
-## Turn preview links on
+## Who can share
 
-An instance admin turns the module on for the server:
+**Who can share** decides who makes preview links in a project. A project admin sets it in **Settings › Preview links › Settings**. There are three choices:
+
+- **Editors** (`editors`, the default): everyone whose role has `preview:share`. The built-in roles owner, admin, developer and editor have it.
+- **Project admins only** (`admins`): only project admins make links. The others still see and revoke the links of the project.
+- **Nobody** (`nobody`): no new links. The links already made do not open: their page is the same as for a link that does not exist. They are kept, and the valid ones open again when sharing is allowed again.
+
+Over HTTP, send `share` to the settings route:
 
 ```bash
-npx separe-server instance on preview_links
+curl -X PATCH "$SEPARE/v1/projects/$PROJECT/preview-links/settings" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{ "share": "admins" }'
 ```
 
-In the Studio: **Server admin › Modules & plugins › Preview links**. An organization or a project can turn it off for itself ([Turn modules on or off](../self-hosting/modules.md#turn-modules-on-or-off)).
-
-While the module is off:
-
-- **Share preview**, the links screen and the MCP tools are hidden, and the routes answer `404 module_disabled`.
-- Every link stops opening. Its page is the same as for a link that does not exist.
-- The links are kept. Turn the module on again and the valid ones open again.
+- A link made by someone the setting leaves out answers `403 preview_sharing_not_allowed`, with `details.share` and a `hint` to this setting. The MCP tool `create_preview_link` is refused the same way.
+- `GET …/preview-links/settings` answers `canShare`: whether the caller may make a link now. The Studio leaves **Preview link** out of the Share dialog when it is `false`, and says why.
+- An agent can set `nobody` on its own. Allowing more sharing (`editors` or `admins`) waits for a person's approval ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 ## Share a document
 
 1. Open the document.
-2. Open the **⋯** menu at the bottom right and choose **Share preview…**.
-3. Fill in **For whom** (optional). Only your team sees it, in the lists of links.
-4. Choose **Valid for**: one of the presets, or a date of your own within the project's maximum.
-5. Press **Create link**.
+2. Press **Share** in the header, or choose **Share…** in the **⋯** menu at the bottom right. The Share dialog opens.
+3. Open its **Preview link** tab. It opens there when the document is open to the whole project; the **People** tab is for [sharing a document with chosen people](access-control/document-sharing.md).
+4. Fill in **For whom** (optional). Only your team sees it, in the lists of links.
+5. Choose **Valid for**: one of the presets, or a date of your own within the project's maximum.
+6. Press **Create link**.
 
 The dialog then shows the link, a **Copy link** button, **Open**, and a QR code for a phone.
 
@@ -66,8 +71,8 @@ The dialog then shows the link, a **Copy link** button, **Open**, and a QR code 
 ## Share a release
 
 1. Open **Releases**.
-2. Open the **⋯** menu of an active or scheduled release and choose **Share preview…**.
-3. Fill in the dialog as for a document.
+2. Open the **⋯** menu of an active or scheduled release and choose **Share…**.
+3. Fill in the dialog as for a document. A release has the preview link part only.
 
 The visitor sees the list of the release's documents, each marked new or changed, and opens each one as it will be once the release is published.
 
@@ -102,7 +107,7 @@ The page works on a phone, with a keyboard, and in a light and a dark colour sch
 
 ## Manage the links
 
-**Per document or release:** the **Links** tab of the **Share preview** dialog lists its links.
+**Per document or release:** the **Links** tab of the Share dialog's **Preview link** part lists its links.
 
 **Per project:** **Settings › Preview links** lists every link you may manage.
 
@@ -146,6 +151,7 @@ The settings screen says which of the two holds on your server. [Configuration](
 
 - **Default expiry** (`defaultExpiryDays`): how long a new link is valid when its maker does not choose. 7 days.
 - **Longest expiry** (`maxExpiryDays`): the longest a link may be valid, counted from the moment it is made or changed. 30 days. Links that exist keep their expiry.
+- **Who can share** (`share`): `editors`. See [Who can share](#who-can-share).
 - **Share releases** (`releases`): on. Off: only single documents are shared, and the links of releases stop opening until it is on again.
 - **Keep ended links** (`retentionDays`): how long expired and revoked links stay in the list before they are deleted. 30 days. It is shown here and changed on **Settings › Data retention** (`PATCH /v1/projects/<project>/retention { "previewLinks": 14 }`).
 
@@ -166,7 +172,7 @@ curl -X PATCH "$SEPARE/v1/projects/$PROJECT/preview-links/settings" \
 
 ## Who can do what
 
-- **Make, change and revoke links:** the permission `preview:share`, and read access to the document or the release. The built-in roles owner, admin, developer and editor have it. Contributors and viewers do not. A custom role or a token gets it from its permission list ([Permissions](../reference/permissions.md#preview-links)).
+- **Make, change and revoke links:** the permission `preview:share`, and read access to the document or the release. The built-in roles owner, admin, developer and editor have it. Contributors and viewers do not. A custom role or a token gets it from its permission list ([Permissions](../reference/permissions.md#preview-links)). Making one also needs the project's [Who can share](#who-can-share).
 - **See a link in the lists:** `preview:share` in its dataset, and read access to what it shows. A member limited to some types sees only the links of those types.
 - **Copy a link again:** the person who made it, or a member who reads every type of the dataset ([Copy a link again](#copy-a-link-again)).
 - **Change the settings:** `admin`.
@@ -197,13 +203,13 @@ Anyone who has the address can read the preview until it ends. Send it only to t
 
 ## Agents
 
-The MCP tools are offered while the module is on, in the toolset `content` (not core), to a credential with `preview:share`:
+The MCP tools are in the toolset `content` (not core), offered to a credential with `preview:share`:
 
 ```text
 https://cms.example.com/mcp?toolsets=core,content
 ```
 
-- `create_preview_link`: `document` or `release`, with `label`, and `expiresInDays` or `expiresAt`. Returns `{ link, url, shownOnce }`.
+- `create_preview_link`: `document` or `release`, with `label`, and `expiresInDays` or `expiresAt`. Returns `{ link, url, shownOnce }`. Refused with `preview_sharing_not_allowed` when [Who can share](#who-can-share) leaves the caller out.
 - `list_preview_links`: the links, with `document`, `release`, `status`, `q`, `sort` and paging. `id` returns one.
 - `update_preview_link`: a new `label` or expiry.
 - `revoke_preview_links`: `ids`, up to 200. All of them or none.
@@ -289,7 +295,7 @@ An entry names the document or release, the label and the expiry. It never conta
 
 ## Errors
 
-- **`404 module_disabled`**: the module is off for the project.
+- **`403 preview_sharing_not_allowed`**: the project's Who can share is `nobody`, or `admins` and you are not a project admin. `details.share` says which.
 - **`403 forbidden`**: no `preview:share`, or no read access to the dataset.
 - **`400 invalid_preview_link`**: a body that is not a link: neither or both of `document` and `release`, an unknown field, a label that is too long, an expiry in the past or beyond the maximum (`details.maxExpiryDays`), or a document of a private type.
 - **`404 not_found`**, **`404 release_not_found`**: no such document or release, or you may not read it.
@@ -297,6 +303,6 @@ An entry names the document or release, the label and the expiry. It never conta
 - **`409 preview_link_revoked`**: a change to a revoked link. Make a new one.
 - **`409 too_many_preview_links`**: the document or release has 25 valid links, or the project 2,000.
 - **`403 preview_releases_disabled`**: a link to a release while the project shares single documents only.
-- **`400 invalid_preview_link_settings`**: a setting out of its range, or a default longer than the maximum.
+- **`400 invalid_preview_link_settings`**: a setting out of its range, a default longer than the maximum, or a `share` other than `nobody`, `editors` or `admins`.
 
 All of them: [Error codes: preview links](../reference/http-api/error-codes/content-features.md#preview-link-error-codes).

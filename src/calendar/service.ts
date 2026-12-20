@@ -1,4 +1,4 @@
-// TES-501: the publishing calendar (the `calendar` module; guide: docs/guides/calendar.md).
+// TES-501: the publishing calendar (core since TES-888; guide: docs/guides/calendar.md).
 // One list of dated things in a dataset, read with the caller's access:
 //   publish / unpublish   pending (or failed) single-document schedules, at their run time
 //   release               releases at their planned or scheduled time, published releases at the time they went live

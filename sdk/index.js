@@ -618,7 +618,7 @@ export function createClient(userConfig) {
     forms: {
       async submit(name, data = {}, options = {}) {
         const url = `${base}/forms/${ds}/${encodeURIComponent(name)}`
-        // TES-700: `screen` sends the visitor's screen size as `_screen` (kept by the server's client details module).
+        // TES-700: `screen` sends the visitor's screen size as `_screen` (kept while the server records client details of forms).
         const meta = { _page: options.page, _formTitle: options.formTitle, _captcha: options.captchaToken, _screen: screenSize(options.screen) }
         const token = tokenOf(options)
         const extra = {}

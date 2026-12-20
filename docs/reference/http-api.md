@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # HTTP API reference
@@ -74,9 +74,9 @@ Each area below names its path prefixes (every route of the area starts with one
 - **Server backups and the backups hub** ([Server backups](http-api/operations.md#server-backups)): `/v1/instance/backups`. An instance admin.
 - **Instance tokens** ([Instance tokens](http-api/projects.md#instance-tokens)): `/v1/instance/tokens`. An instance admin.
 - **Dashboards: the widgets a person sees, widget data, the catalogue and the project dashboard's definition** ([Dashboards](http-api/organizations.md#dashboards)): `/v1/dashboards`. The superadmin (instance), anyone who sees the organization or project; the definition, project admins.
-- **A person's calendar feeds** (module `calendar`, [Publishing calendar](http-api/documents.md#publishing-calendar)): `/v1/calendar/feeds`, `/v1/projects/:projectId/calendar/feeds`. A session.
+- **A person's calendar feeds** ([Publishing calendar](http-api/documents.md#publishing-calendar)): `/v1/calendar/feeds`, `/v1/projects/:projectId/calendar/feeds`. A session.
 - **Comments and a person's comment notifications** (module `comments`, [Comments](http-api/collaboration.md#comments)): `/p/:projectId/v1/comments`, `/v1/projects/:projectId/comments`. A person, or a token with `content:write`. Trashed comments are in the [Trash](http-api/documents.md#trash).
-- **Preview links** (module `preview_links`, [Preview links](http-api/documents.md#preview-links)): `/v1/projects/:projectId/preview-links` with `preview:share`, and the public page `/preview/:token`.
+- **Preview links** ([Preview links](http-api/documents.md#preview-links)): `/v1/projects/:projectId/preview-links` with `preview:share`, and the public page `/preview/:token`.
 - **Project discussions** (module `discussions`, [Discussions](http-api/collaboration.md#discussions)): `/v1/projects/:projectId/discussions`. A person with `discussions:read`, or a token with `discussions:write`.
 - **A person's Inbox and the approval rules** (core, [Inbox](http-api/collaboration.md#inbox)): `/v1/projects/:projectId/inbox`, `/v1/projects/:projectId/approval-rules`. A person with `content:read`; changing the rules needs `admin`.
 - **Feeds: RSS, Atom and JSON Feed of a site, and their settings** (module `feeds`, [Feeds](http-api/sites-and-localization.md#feeds)): `/p/:projectId/:version/feeds`, `/v1/projects/:projectId/feeds`. None for public datasets (feeds); members read and admins change the settings.

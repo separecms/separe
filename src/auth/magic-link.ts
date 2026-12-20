@@ -1,4 +1,4 @@
-// TES-537: links sent by email: sign-in links (the `magic_link` module; routes in src/server/routes/sign-in.ts) and
+// TES-537: links sent by email: sign-in links (the magic link sign-in method; routes in src/server/routes/sign-in.ts) and
 // step-up confirmation links (src/auth/step-up.ts), in one table (`magic_links`, `kind`).
 //
 //   POST /v1/auth/magic-link          { email, remember? }  → always { ok: true } (no account enumeration)

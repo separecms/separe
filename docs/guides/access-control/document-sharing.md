@@ -27,8 +27,8 @@ Roles and private types are on [Access control](../access-control.md) and [Priva
 ## Share a document
 
 1. Open the document.
-2. Choose **Share** in the editor's header (the people icon).
-3. Choose **Restrict to chosen people**. You get full access, and the document becomes private.
+2. Choose **Share** in the editor's header (the people icon). The Share dialog opens.
+3. On its **People** tab (next to **Preview link**, [Preview links](../preview-links.md)), choose **Restrict to chosen people**. You get full access, and the document becomes private.
 4. Find people by name or email, pick their level, and choose **Add**.
 
 The header shows **Restricted**, and the lists mark the document with the same icon.
@@ -50,7 +50,7 @@ Any document can be locked, of any type, public or private. Files, notes, templa
 
 ## General access
 
-**General access** in the Share popover says what everyone in the project who is not on the list may do:
+**General access** in the Share dialog says what everyone in the project who is not on the list may do:
 
 - **Restricted:** nothing. Only the people on the list and project admins open it.
 - **Can view:** everyone reads it by their role. Only the list with **Can edit** or **Full access**, and project admins, change it. The document is locked.
@@ -82,7 +82,7 @@ A project token without a person never reads a restricted document, never edits 
 
 ## Page trees
 
-In a page tree, the pages below a restricted page are restricted to the same people, and the pages below a locked page are locked the same way. The Share popover of such a page says so and links to the page that decides.
+In a page tree, the pages below a restricted page are restricted to the same people, and the pages below a locked page are locked the same way. The Share dialog of such a page says so and links to the page that decides.
 
 - **Restricting or locking a page below** gives it its own list, starting with the people it inherits.
 - **Moving a page out** of a restricted or locked section changes who may read or change it, so it needs full access. A moved draft stays restricted until it is published.

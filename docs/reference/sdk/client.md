@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-20
 ---
 
 # SDK: client
@@ -562,9 +562,9 @@ if (r.valid) await writer.forms.submit('contact', formData, { page: '/contact', 
 **`SubmitFormOptions`**:
 
 - `page` (`_page`), `formTitle` (`_formTitle`), `captchaToken` (`_captcha`);
-- `screen` (`_screen`): `true` reads `window.screen`. `"1440x900"` or `{ width, height }` sets it, in whole numbers from 1 to 16384. Anything else throws a `TypeError`. The [client details module](../../guides/client-details.md#the-screen-size-of-a-form) keeps it. `screenSize(value)` from `separe/forms` builds the same value;
+- `screen` (`_screen`): `true` reads `window.screen`. `"1440x900"` or `{ width, height }` sets it, in whole numbers from 1 to 16384. Anything else throws a `TypeError`. [Client details](../../guides/client-details.md#the-screen-size-of-a-form) keep it. `screenSize(value)` from `separe/forms` builds the same value;
 - `files` (multipart), `idempotencyKey`;
-- `clientIp` and `clientUserAgent`: server only, honoured with a token. `clientUserAgent` is the visitor's user agent for the client details module, sent as `X-Separe-Client-User-Agent`;
+- `clientIp` and `clientUserAgent`: server only, honoured with a token. `clientUserAgent` is the visitor's user agent for client details, sent as `X-Separe-Client-User-Agent`;
 - `token`, `signal`.
 
 **`validateForm(def, values)`** applies the server's rules for the form's input fields.

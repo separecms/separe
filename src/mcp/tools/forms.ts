@@ -27,7 +27,7 @@ registerToolProvider(({ app, project, access }): Tool[] => {
         `filterable by status, q, assignee ("me", "none", "any" or a user id), due (a follow-up date today or earlier on an open item), from/to (received) and fields (the form's text and select fields; facets counts their values). Statuses: ${statusHelp}. ` +
         'No type but q, from, to, assignee, due or status: matches across every form (with _type) and forms (count per form). ' +
         'Submission metadata lives in _submission {status, formTitle, page, receivedAt, assignee (user id), assignedAt, followUp (YYYY-MM-DD), notes [{_key, text, by, at}]}. ' +
-        'With the client details module on, _client {browser, os, device (desktop, mobile, tablet, script), country (ISO code), screen ("1440x900"), at} says what the sender used; the IP address is never returned to agents.',
+        'With client details on, _client {browser, os, device (desktop, mobile, tablet, script), country (ISO code), screen ("1440x900"), at} says what the sender used; the IP address is never returned to agents.',
       inputSchema: obj({ type: typeProp, status: { type: 'string' }, q: str('Text in the submission'), assignee: { type: 'string', description: '"me" (the items assigned to you), "none", "any" or a user id' }, due: { type: 'boolean', description: 'Only items whose follow-up date is today or earlier (open ones)' },
         from: str('Received from (ISO 8601)'), to: str('Received until (ISO 8601)'),
         fields: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } }, description: '{ <field>: [values] } (any matches)' },

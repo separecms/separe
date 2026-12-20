@@ -49,7 +49,7 @@ export function useViewBody(s: ViewState, list: ListWhere, shown: ShownLayout) {
   const toggleRow = (id: string, expanded: boolean) => toggleKey && setToggled((t) => ({ ...t, [toggleKey]: { ...t[toggleKey], [id]: expanded } }))
   // TES-522: a calendar's month or week and a timeline's zoom, per view (not part of the view); they decide the days
   // the rows are read for.
-  // TES-522 (review): the project's time zone, as the server's filters, chart months and the calendar module use (UTC
+  // TES-522 (review): the project's time zone, as the server's filters, chart months and the Calendar screen use (UTC
   // without one), so a document sits on the same day for everyone.
   const tz = p.project.settings.timeZone || 'UTC'
   const today = todayIn(tz)

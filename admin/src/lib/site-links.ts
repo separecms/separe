@@ -6,7 +6,7 @@ export const SITE_URL = 'https://separe.dev'
 
 /**
  * The separe.dev page of a module (`/modules/<slug>/`) or of a first-party plugin (`/plugins/<name>/`). A module's slug
- * is its id with `_` as `-` (`type_locks` → `type-locks`); a plugin's is its name as it is.
+ * is its id with `_` as `-` (`a_module` → `a-module`); a plugin's is its name as it is.
  */
 export function siteCatalogUrl(kind: 'module' | 'plugin', name: string): string {
   const slug = kind === 'module' ? name.replaceAll('_', '-') : name

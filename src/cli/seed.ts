@@ -27,6 +27,9 @@ import { generateDemoActivity } from '../activity/demo.ts' // 0.34 (TES-365)
 import { seedSecurityLog } from './seed/security.ts' // TES-767
 import { seedTwoFactorPolicy } from './seed/two-factor.ts' // TES-835
 import { seedClientDetails } from '../client-details/record.ts' // TES-700
+import { instanceClientDetails, setInstanceClientDetails } from '../client-details/settings.ts' // TES-888
+import { magicLinkEnabled, setSignInMethods } from '../auth/sign-in-methods.ts' // TES-888
+import { setServeProbe } from '../setup/reach-check.ts' // TES-888
 import { MODULES, moduleEnabled, moduleStates, onlyModules, setInstanceModules, type ModuleName } from '../modules.ts' // 0.17 (WS-C)
 import { defaultAiSettings } from '../ai/settings.ts' // 0.37 (TES-372)
 import { builtinAgent, listAgents, setBuiltin } from '../ai/agents.ts' // TES-551
@@ -918,8 +921,14 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     owner = app.admin.createUser({ email: DEMO_ADMIN.email, name: 'Demo Admin', passwordHash: await demoPasswordHash(), isInstanceAdmin: true }) // the demo password, hashed once for every demo login
   }
   // 0.17 (WS-C): the demo shows the optional modules, so it turns them on for the instance (unless
-  // an earlier choice in Server admin → Modules decides).
-  if (!ownOrg && moduleStates(app).every((m) => m.source === 'default')) setInstanceModules(app, onlyModules(opts.modules ?? MODULES), { replace: true })
+  // an earlier choice in Server admin → Modules decides). TES-888: with them the switches that live in their own
+  // settings: the magic link, client details and answering other servers' checks from outside.
+  if (!ownOrg && moduleStates(app).every((m) => m.source === 'default')) {
+    setInstanceModules(app, onlyModules(opts.modules ?? MODULES), { replace: true })
+    if (!magicLinkEnabled(app)) setSignInMethods(app, { magic_link: true }, { actor: null, by: 'demo' })
+    setInstanceClientDetails(app, { ...instanceClientDetails(app), forms: true, security: true })
+    setServeProbe(app, true, null)
+  }
   const project = app.admin.createProject({ name: 'Demo site', ownerId: owner.id, ...(ownOrg ? { organizationId: ownOrg.id } : {}) })
   // WS-C: two websites share the content.
   app.admin.updateProject(project.id, { settings: { sites: DEMO_SITES, preview: { url: `${EXAMPLE_ORIGIN}/api/draft-mode/enable?redirect={path}`, secret: opts.previewSecret ?? DEMO_PREVIEW_SECRET } } }) // local demo: matches examples/next-site/.env.example
@@ -1278,7 +1287,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // TES-585: the team's project discussions: three categories and six threads (src/cli/seed/discussions.ts).
   if (showcase && moduleEnabled(app, 'discussions', project.id)) await seedDiscussions(app, { project: app.project(project.id), owner, people: showcase.people, pdf: demoPdf })
   // TES-561: preview links of a draft post and of the open release, with an expired and a revoked one (src/cli/seed/preview-links.ts).
-  if (showcase && moduleEnabled(app, 'preview_links', project.id)) seedPreviewLinks(app, { ctx, owner, people: showcase.people, release: showcase.releases.open })
+  if (showcase) seedPreviewLinks(app, { ctx, owner, people: showcase.people, release: showcase.releases.open })
   // TES-556: a guide page restricted to the demo admin and Mira, with a page below it that inherits (src/cli/seed/restricted.ts).
   if (showcase) seedRestricted(app, { ctx, owner })
   // TES-852: the guide page "Publishing" locked: everyone reads it, Mira and the project admins edit it (src/cli/seed/restricted.ts).

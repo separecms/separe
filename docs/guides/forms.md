@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Forms and private data
@@ -368,7 +368,7 @@ The server stays the authority. It also checks files, the captcha, rate limits, 
 - Typegen writes the `declare module "separe"` block only when the project depends on `separe`. So the generated file also type-checks where the package is not installed.
 - A `422` throws `SepareClientError`. Its `details` have the shape of `validateForm` errors (`[{ path, code, message, field }]`), so the page shows server and browser errors the same way.
 - Options: `page`, `formTitle`, `captchaToken`, `files`, `idempotencyKey`, `clientIp` and `clientUserAgent` (server only), `screen` and `token`.
-- `screen: true` sends the visitor's screen size as `_screen` (`"1440x900"`), read from `window.screen`. In a server action pass the value the page sent. It is kept only while the [client details module](client-details.md#the-screen-size-of-a-form) records forms.
+- `screen: true` sends the visitor's screen size as `_screen` (`"1440x900"`), read from `window.screen`. In a server action pass the value the page sent. It is kept only while [client details](client-details.md#the-screen-size-of-a-form) records forms.
 
 ## Examples
 
@@ -705,7 +705,7 @@ Token submissions skip the captcha. Your server is expected to check one if it w
 Forward the visitor to Separe in two headers. Both are trusted only from tokens:
 
 - **`X-Separe-Client-IP`** (the SDK's `clientIp` option): rate limits then apply per visitor. Without it, one limit applies to the token: 20 times the form's.
-- **`X-Separe-Client-User-Agent`** (the SDK's `clientUserAgent` option): the visitor's browser, for the [client details module](client-details.md). Without it, the submission's browser is your server's.
+- **`X-Separe-Client-User-Agent`** (the SDK's `clientUserAgent` option): the visitor's browser, for [client details](client-details.md). Without it, the submission's browser is your server's.
 
 ## Captcha per provider
 

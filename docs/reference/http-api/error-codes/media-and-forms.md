@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Error codes: media, files and forms
@@ -48,7 +48,7 @@ Errors of the public form endpoint (`POST /p/:projectId/v1/forms/:dataset/:type`
 | 400 | `invalid_type_name` | The form's `typeName` is not camelCase (`^[a-z][a-zA-Z0-9]{0,63}$`), or is the reserved name `templates`. |
 | 409 | `form_type_exists` | The project already has a type with the form's name. |
 
-- **`invalid_screen`**: Checked whether the client details module is on or not. Send a valid size or leave `_screen` out; the SDK's `screen` option builds it.
+- **`invalid_screen`**: Always checked, whether client details records forms or not. Send a valid size or leave `_screen` out; the SDK's `screen` option builds it.
 - **`private_type_not_granted`**: Add it: `{ "types": { "read": ["*", "<type>"] } }` (**Settings › API › Tokens › Advanced › Document types**, or `PATCH /v1/projects/:pid/tokens/:id`); for a person, the role's type scope. Callers without `content:read` get `404`.
 - **`form_submissions_forbidden`**: Ask a project admin for a role that holds `content:private-fields` (contributor, editor, developer, admin or owner), or add it to the custom role or token ([Permissions: Form submissions](../../permissions.md#form-submissions)). A viewer never reads submissions. Callers without `content:read` get `404`.
 - **`token_required`**: Submit from your server (for example a Next.js server action) with a token that has `content:create` for the type.

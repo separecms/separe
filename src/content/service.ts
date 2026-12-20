@@ -41,8 +41,6 @@ export { applyPatch, MAX_DOCUMENT_DEPTH } from './write.ts'
 export class ContentService extends ContentCommits {
   /** TES-560: a person's name as the caller may see it (set by the app: src/content/people.ts). */
   personName?: (ctx: Ctx, userId: string) => string
-  /** TES-684: the type_locks module for a project (set by App; missing: on). */
-  typeLocksOn?: (projectId: string) => boolean
   constructor(store: ContentStore, admin: AdminStore, schemas: SchemaService) {
     super(store, admin, schemas)
     schemas.impactOf = (projectId, next, types) => this.impact(projectId, next, types)

@@ -10,7 +10,7 @@
 --     tasks. The dataset instructions people saved when they resolved an issue stay.
 --   - The settings go: settings.knowledge of projects, the switch "knowledge" of the server (meta instance.modules),
 --     the organizations and the projects, and the Knowledge bases widget on project dashboards (settings.dashboard).
--- Twin: src/store/postgres/migrations/101_knowledge_build_removed.sql.
+-- Twin: src/store/postgres/migrations/102_knowledge_build_removed.sql.
 
 CREATE TEMP TABLE knowledge_entry_projects AS
 SELECT p.id AS project_id, v.version AS version, COALESCE(sv.definition, '{"types":[]}') AS definition

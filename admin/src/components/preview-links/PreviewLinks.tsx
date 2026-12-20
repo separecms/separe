@@ -1,7 +1,7 @@
-// TES-561: preview links in the Studio (the preview_links module). One set of parts for the three places a link is
-// managed: the Share preview dialog of a document or a release (make a link, see its links), and Settings › Preview
-// links (every link of the project). Agents use create_preview_link, list_preview_links, update_preview_link and
-// revoke_preview_links.
+// TES-561: preview links in the Studio. One set of parts for the places a link is managed: the Preview link part of the
+// Share dialog of a document or a release (make a link, see its links; TES-888: components/sharing/ShareDialog.tsx),
+// and Settings › Preview links (every link of the project, and who can share). Agents use create_preview_link,
+// list_preview_links, update_preview_link and revoke_preview_links.
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -13,7 +13,7 @@ import { useProject } from '@/lib/project'
 import { fullDate } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import {
-  PREVIEW_STATUS, daysLabel, endOfLocalDay, expiryPresets, localDay, previewLinksApi,
+  PREVIEW_STATUS, daysLabel, endOfLocalDay, expiryPresets, localDay, previewLinksApi, usePreviewSharing,
   type PreviewLink, type PreviewLinkSettingsView, type PreviewTarget,
 } from '@/lib/preview-links'
 import { Button } from '@/components/ui/button'
@@ -222,12 +222,20 @@ export function PreviewLinkList({ links, settings, onChanged, showTarget, target
   )
 }
 
+/** The Share dialog's line about a preview link of this target. */
+export function previewDescription(target: PreviewTarget): ReactNode {
+  return target.kind === 'release'
+    ? <>A read-only page with the documents of {target.title ? `“${target.title}”` : 'this release'} as they will be once it is published. No account needed.</>
+    : <>A read-only page with the current draft{target.title ? <> of “{target.title}”</> : ''}. No account needed, and nothing else of the project is visible.</>
+}
+
 /**
- * Share preview: make a link to a document or a release, and see and manage the links it already has. Mounted by the
- * editor's and the release's action; renders nothing while the module is off or the user may not share.
+ * The Preview link part of the Share dialog (TES-888): make a link to a document or a release, and see and manage the
+ * links it already has. `active` while it is shown (it loads then); `onDone` closes the dialog. Who can share decides
+ * whether a link can be made here: the others read why and where it is changed.
  */
-export function SharePreviewDialog({ target, open, onOpenChange, before }: {
-  target: PreviewTarget; open: boolean; onOpenChange: (open: boolean) => void
+export function SharePreviewPanel({ target, active, onDone, before }: {
+  target: PreviewTarget; active: boolean; onDone: () => void
   /** Runs before a link is made (the editor saves the draft first, so the link shows what is on screen). */
   before?: () => Promise<unknown>
 }) {
@@ -235,8 +243,9 @@ export function SharePreviewDialog({ target, open, onOpenChange, before }: {
   const qc = useQueryClient()
   const papi = previewLinksApi(p.pid)
   const id = useId()
-  const enabled = open && p.moduleOn('preview_links') && p.can('preview:share')
-  const settingsQ = useQuery({ queryKey: papi.key('settings'), queryFn: papi.settings, enabled })
+  const open = active
+  const enabled = active && p.can('preview:share')
+  const settingsQ = usePreviewSharing(enabled)
   const filter = target.kind === 'release' ? { release: target.id } : { document: target.id }
   const listQ = useQuery({ queryKey: papi.key('target', p.ds, target.kind, target.id), queryFn: () => papi.list({ dataset: p.ds, ...filter, pageSize: 200 }), enabled })
   const s = settingsQ.data?.effective
@@ -266,25 +275,30 @@ export function SharePreviewDialog({ target, open, onOpenChange, before }: {
     } catch (err) { setError(err) } finally { setBusy(false) }
   }
 
+  const noShare = settingsQ.data && !settingsQ.data.canShare
   let body: ReactNode
   if (settingsQ.error) body = <ErrorState error={settingsQ.error} onRetry={() => settingsQ.refetch()} />
   else if (!s) body = <div className="space-y-3" aria-busy="true" aria-label="Loading"><Skeleton className="h-9" /><Skeleton className="h-9" /><Skeleton className="h-20" /></div>
   else {
     body = (
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="w-full sm:w-auto">
+        <TabsList variant="segmented" className="w-full sm:w-auto">
           <TabsTrigger value="new" data-testid="preview-tab-new">New link</TabsTrigger>
           <TabsTrigger value="links" data-testid="preview-tab-links">Links{links.length > 0 && <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">{links.length}</span>}</TabsTrigger>
         </TabsList>
         <TabsContent value="new" className="pt-3">
-          {releasesOff ? (
+          {noShare ? (
+            <EmptyState size="compact" variant="card" icon={Link2} title={s.share === 'nobody' ? 'Preview links are off in this project' : 'Only project admins share preview links here'} data-testid="preview-share-off">
+              {s.share === 'nobody' ? 'Nobody makes preview links, and the links already made do not open.' : 'Ask a project admin for a link.'} {p.can('admin') ? <Link className="underline underline-offset-2 hover:text-foreground" to={p.to('settings', 'preview-links', 'settings')}>Change who can share</Link> : 'A project admin changes it in Settings › Preview links.'}
+            </EmptyState>
+          ) : releasesOff ? (
             <EmptyState size="compact" variant="card" icon={Link2} title="Releases are not shared in this project">A project admin allows it in Settings › Preview links. Single documents can be shared from their editor.</EmptyState>
           ) : made ? (
             <div className="space-y-4">
               <LinkResult url={made.url} shownOnce={made.shownOnce} />
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => { setMade(null); setLabel('') }}><Plus />Another link</Button>
-                <Button onClick={() => onOpenChange(false)} data-testid="preview-done">Done</Button>
+                <Button onClick={onDone} data-testid="preview-done">Done</Button>
               </div>
             </div>
           ) : (
@@ -313,19 +327,5 @@ export function SharePreviewDialog({ target, open, onOpenChange, before }: {
     )
   }
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl" data-testid="share-preview-dialog">
-        <DialogHeader>
-          <DialogTitle>Share preview</DialogTitle>
-          <DialogDescription>
-            {target.kind === 'release'
-              ? <>A read-only page with the documents of {target.title ? `“${target.title}”` : 'this release'} as they will be once it is published. No account needed.</>
-              : <>A read-only page with the current draft{target.title ? <> of “{target.title}”</> : ''}. No account needed, and nothing else of the project is visible.</>}
-          </DialogDescription>
-        </DialogHeader>
-        {body}
-      </DialogContent>
-    </Dialog>
-  )
+  return <div data-testid="share-preview-panel">{body}</div>
 }

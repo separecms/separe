@@ -393,7 +393,7 @@ function HowCard({ e }: { e: ActivityEvent }) {
 
 /**
  * Origin: the IP address as stored (the privacy setting decides its form), the country and, for people in the Studio,
- * the browser and device the client details module recorded. Agents and scripts have no browser: their client is
+ * the browser and device client details recorded. Agents and scripts have no browser: their client is
  * their user agent.
  */
 function OriginCard({ e }: { e: ActivityEvent }) {

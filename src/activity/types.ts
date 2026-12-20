@@ -85,7 +85,7 @@ export interface ActivityEvent {
   userAgent: string | null
   /** Redacted details; bulk events carry `documents` (ActivityDocument[]) and `total`. */
   details: Record<string, unknown> | null
-  /** TES-700: browser, system, device and country of the client (the client details module; added when read, never stored in the event). */
+  /** TES-700: browser, system, device and country of the client (client details; added when read, never stored in the event). */
   clientDetails?: { browser: string | null; os: string | null; device: string | null; country: string | null; at: string }
 }
 

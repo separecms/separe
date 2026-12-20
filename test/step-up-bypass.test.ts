@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { signInHarness, settle } from './sign-in-helpers.ts'
 import { base32Decode, totp } from '../src/auth/crypto.ts'
-import { setSignInMethods, passwordOffChecks } from '../src/auth/sign-in-methods.ts'
+import { setSignInMethods, passwordOffChecks, magicLinkEnabled } from '../src/auth/sign-in-methods.ts'
 import { DEVICE_MAX_AGE_S, deviceCookieFor, knownDevice, forgetDevices } from '../src/auth/magic-link.ts'
 import { TRANSPORT_CHANGED_KEY } from '../src/email/instance.ts'
 import { WIZARD_KEY } from '../src/setup/wizard.ts'
@@ -207,7 +207,7 @@ test('minor: a confirmation counts only in the browser that holds the nonce; not
   const b = await ownerBrowser()
   // Make the password unusable for step-up (password sign-in off), so the link is the way to confirm.
   setSignInMethods(app, { magic_link: true }, { actor: null, by: 'test' })
-  app.admin.settings.set('instance.signIn', { password: false })
+  app.admin.settings.set('instance.signIn', { password: false, magic_link: true })
   try {
     await b.req('POST', '/v1/auth/step-up/link', {}); await settle()
     assert.equal((await b.req('POST', '/v1/auth/step-up/verify', { ticket: linkOf('owner@sec.test', 'step-up') })).json.confirmed, true)
@@ -288,11 +288,11 @@ test('minor: the known-browser cookie: one account, an issue time, a version, a 
   assert.equal(knownDevice(app, deviceCookieFor(app, u.id), u.id), true, 'a new sign-in is known again')
 })
 
-test('minor: the modules switch in replace mode keeps the magic link while password sign-in is off', async () => {
+test('minor: the modules switch in replace mode leaves the magic link alone while password sign-in is off', async () => {
   const b = await ownerBrowser()
   const pat = (await b.req('POST', '/v1/auth/agent-tokens', { label: 'modules agent', currentPassword: PW })).json.secret as string // before password sign-in goes off (TES-596: step-up)
   setSignInMethods(app, { magic_link: true }, { actor: null, by: 'test' })
-  app.admin.settings.set('instance.signIn', { password: false })
+  app.admin.settings.set('instance.signIn', { password: false, magic_link: true })
   try {
     // Modules are approval tier (TES-856): the call waits at the instance and runs once an instance admin approves it.
     const heldCall = async (id: number, args: Record<string, unknown>) => {
@@ -306,11 +306,11 @@ test('minor: the modules switch in replace mode keeps the magic link while passw
     }
     const replaced = await heldCall(1, { scope: 'instance', section: 'modules', mode: 'replace', value: { ai: true } })
     assert.equal(replaced.status, 'approved', JSON.stringify(replaced))
-    assert.equal((app.admin.settings.get<Record<string, boolean>>('instance.modules') ?? {}).magic_link, true)
-    // The magic link has one switch: section signin (the approved call fails with that hint).
+    assert.equal(magicLinkEnabled(app), true)
+    // The magic link has one switch: section signin (TES-888: not a module; the approved call fails with that hint).
     const m = await heldCall(2, { scope: 'instance', section: 'modules', value: { magic_link: false } })
     assert.equal(m.status, 'failed', JSON.stringify(m))
     assert.match(m.result.error.hint, /section: "signin"/)
-    assert.equal((app.admin.settings.get<Record<string, boolean>>('instance.modules') ?? {}).magic_link, true)
+    assert.equal(magicLinkEnabled(app), true)
   } finally { app.admin.settings.set('instance.signIn', null) }
 })

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Deployment
@@ -261,7 +261,7 @@ Separe can name the country of a client address. It uses the country in:
 
 - country rules of the [firewall](firewall.md#geoip) (the CMS layer reads only the database),
 - the **Location** row of [account emails](../reference/emails.md#details),
-- the [client details module](../guides/client-details.md).
+- [client details](../guides/client-details.md).
 
 The country comes from a trusted proxy's geo header first (Cloudflare `cf-ipcountry`, Vercel `x-vercel-ip-country`, CloudFront `cloudfront-viewer-country`, `x-country-code`; [`SEPARE_TRUSTED_PROXIES`](security.md#trusted-proxies) must trust the proxy). Without one, Separe looks the address up in a local database, `SEPARE_GEOIP_DB`. Without either, no country is shown.
 

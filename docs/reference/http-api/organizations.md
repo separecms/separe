@@ -212,8 +212,7 @@ The answers, the rules, the errors and `GET /v1/brand/:file` are those of a [pro
   - `false` is stored. `true` or `null` removes the entry, so the organization follows the server again.
   - Turning on a module the server keeps off is accepted and changes nothing.
   - The answer is `{ modules: [{ name, enabled, source }], stored: { … } }`. `source` is `default`, `instance` or `organization`.
-  - Turning `type_locks` off adds `warnings` that name the projects whose locked types are unlocked by it.
-  - `400 bad_request` for an unknown module, or a body that is not a map. `400 instance_only_module` for a module the server alone decides.
+  - `400 bad_request` for an unknown module, or a body that is not a map. `400 not_a_module` for a name that is not a module ([Not modules](../../self-hosting/modules.md#not-modules)).
   - MCP: `update_settings { scope: "organization", section: "modules" }`. An agent's change waits for a person's approval.
 - **PATCH `/v1/organizations/:oid/plugins`**: the plugins the organization turns off for its projects, with the same body shape and rules.
   - The answer is `{ plugins: [{ name, title, enabled, source }], stored: { … } }`.

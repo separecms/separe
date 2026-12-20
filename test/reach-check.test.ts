@@ -1,7 +1,8 @@
 // TES-399 (0.79): Check from outside on the Separe side. The probe URL setting (default, off, step-up for people,
 // confirm: true for agents, denials), the check flow against a mocked probe (results and hints, the probe's errors,
 // the trailing-slash redirect, nothing in the URL) and against this server's own probe route; the route
-// POST /v1/reach-probe (module reach_probe: off by default, instance-only, anonymous, no body leak); the MCP tools.
+// POST /v1/reach-probe (TES-888: served while Site address › serve-probe is on, off by default; anonymous, no body
+// leak); the MCP tools.
 // No request leaves the machine: probes are local listeners, and public addresses are mapped to 127.0.0.1.
 delete process.env.SEPARE_PUBLIC_URL
 process.env.SEPARE_ALLOW_PRIVATE_NETWORK = '1' // the probes in this test listen on 127.0.0.1
@@ -11,7 +12,7 @@ import { createServer, type IncomingMessage, type ServerResponse, type Server } 
 import type { AddressInfo } from 'node:net'
 import { serve } from '@hono/node-server'
 import { securityHarness } from './security-helpers.ts'
-import { setInstanceModules, moduleForPath, checkModuleChanges } from '../src/modules.ts'
+import { moduleForPath, checkModuleChanges } from '../src/modules.ts'
 import { DEFAULT_REACH_PROBE_URL, reachProbeView } from '../src/setup/reach-check.ts'
 import { reachProbeTestDeps } from '../src/server/routes/reach-probe.ts'
 import { CHECK_PATH } from '../src/lib/reach-probe.ts'
@@ -203,21 +204,23 @@ test('check from outside: the probe\'s own errors, the trailing-slash redirect, 
   await setProbe('default')
 })
 
-test('POST /v1/reach-probe: off by default (404 module_disabled), instance-only; on, anyone can ask and gets no body back', async () => {
-  assert.deepEqual(moduleForPath('/v1/reach-probe'), { module: 'reach_probe' })
-  assert.throws(() => checkModuleChanges({ reach_probe: false }, 'project'), (e: { code?: string }) => e.code === 'instance_only_module')
-  assert.throws(() => checkModuleChanges({ reach_probe: false }, 'organization'), (e: { code?: string }) => e.code === 'instance_only_module')
+test('POST /v1/reach-probe: off by default (404 probe_not_served), switched on Site address; on, anyone can ask and gets no body back', async () => {
+  assert.equal(moduleForPath('/v1/reach-probe'), null, 'TES-888: not a module')
+  assert.throws(() => checkModuleChanges({ reach_probe: true }), (e: { code?: string; hint?: string }) => e.code === 'not_a_module' && /serve-probe/.test(e.hint ?? ''))
   const body = { host: 'cms.example.net', token: 'abcdefgh1234' }
   const offRes = await call('POST', '/v1/reach-probe', { anonymous: true, body })
   assert.equal(offRes.status, 404)
-  assert.equal(offRes.json.error.code, 'module_disabled')
-  const mods = (await call('GET', '/v1/instance/modules')).json.modules as { name: string; enabled: boolean; instanceOnly?: boolean }[]
-  assert.deepEqual(mods.filter((m) => m.name === 'reach_probe').map((m) => [m.enabled, m.instanceOnly]), [[false, true]])
-  // Turning it on is an instance admin's change (Server admin › Modules).
+  assert.equal(offRes.json.error.code, 'probe_not_served')
+  assert.match(offRes.json.error.hint, /Site address/)
+  assert.equal((await call('GET', '/v1/instance/site-address')).json.serveProbe.enabled, false)
+  // Turning it on is an instance admin's change (Server admin › Site address).
   const member = await h.member('editor-probe@example.com', 'editor')
-  assert.equal((await call('PATCH', '/v1/instance/modules', { cookie: member.cookie, csrf: member.csrf, body: { modules: { reach_probe: true } } })).status, 403)
-  const on = await call('PATCH', '/v1/instance/modules', { body: { modules: { reach_probe: true } } })
+  assert.equal((await call('PUT', '/v1/instance/site-address/serve-probe', { cookie: member.cookie, csrf: member.csrf, body: { enabled: true } })).status, 403)
+  assert.equal((await call('PUT', '/v1/instance/site-address/serve-probe', { body: { enabled: 'yes' } })).status, 400)
+  const on = await call('PUT', '/v1/instance/site-address/serve-probe', { body: { enabled: true } })
   assert.equal(on.status, 200, on.text)
+  assert.deepEqual([on.json.changed, on.json.serveProbe.enabled], [true, true])
+  assert.equal((app.admin.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'instance.serve_probe_changed'").get() as { n: number }).n, 1)
 
   // The probe's connections go to this server's own listener (a public address stands in for it).
   reachProbeTestDeps.set(app, { resolve4: async () => ['93.184.215.14'], resolve6: async () => [], dial: (_a, port) => ({ host: '127.0.0.1', port: port === 80 ? PORT : 1 }) })
@@ -246,7 +249,7 @@ test('POST /v1/reach-probe: off by default (404 module_disabled), instance-only;
   assert.equal(loop.json.results[1].ok, null)
 
   reachProbeTestDeps.delete(app)
-  setInstanceModules(app, { reach_probe: null })
+  assert.equal((await call('PUT', '/v1/instance/site-address/serve-probe', { body: { enabled: false } })).status, 200)
   assert.equal((await call('POST', '/v1/reach-probe', { anonymous: true, body })).status, 404)
   await setProbe('default')
 })

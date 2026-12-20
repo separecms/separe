@@ -100,7 +100,7 @@ One document at a set time, without a release: `schedule_document` (`action: "pu
 
 ## Publishing calendar
 
-When the calendar module is on (the tools are hidden otherwise; see [Publishing calendar](../../docs/guides/calendar.md)):
+Always available with `content:read` (see [Publishing calendar](../../docs/guides/calendar.md)):
 
 - `list_calendar` `{ from, to }` or `{ within: "next_30_days" }` returns what is scheduled, planned and published by day: `entries` (`kind`: `publish`, `unpublish`, `release`, `planned`, `published`; `status`; `at`; `date`; `can.reschedule`), `emptyDays` (days from today on with nothing going out) and `planning` (the types you can plan, with their date field). Filter with `types`, `statuses`, `kinds`, `authors` (`"@me"`), `sites`, `langs`, `releases` or `view` (a saved database view).
 - A draft's planned date is the type's `options.dates.planned` field, else its published date while the document was never published (`get_schema` shows `dates: …`). To plan content, `create_document` with that date field set to the day creates a planned draft (`list_calendar` returns `planning`: the types you can plan and their date field); setting the date field with `edit_document` does the same for an existing draft.
@@ -112,7 +112,7 @@ When the calendar module is on (the tools are hidden otherwise; see [Publishing 
 
 ## Preview links
 
-When the preview links module is on (the tools are hidden otherwise; see [Preview links](../../docs/guides/preview-links.md)), you can show a draft or a release to someone without an account. The link opens a read-only page on the CMS; no website is needed. The tools are in the toolset `content` and need `preview:share` (editors and up; contributors do not have it).
+See [Preview links](../../docs/guides/preview-links.md): you can show a draft or a release to someone without an account. The link opens a read-only page on the CMS; no website is needed. The tools are in the toolset `content` and need `preview:share` (editors and up; contributors do not have it).
 
 - `create_preview_link` `{ document, label, expiresInDays }` or `{ release, … }` returns `{ link, url, shownOnce }`. A document shows its draft, else the published version; a release shows its documents as they will be once published. Name the recipient in `label`, one link per person.
 - The link lets anyone who holds it read that content. Make one only when the user asks, give `url` only to the user, and never post it where others read. For AI agents the call is in the group `content.publish`: "Ask before publishing" queues it (`approval_required`).
@@ -126,8 +126,8 @@ When the preview links module is on (the tools are hidden otherwise; see [Previe
   npx separe api POST preview-links --data '{"document": "<id>", "label": "<for whom>", "expiresInDays": 7}'
   npx separe api GET preview-links --query document=<id>
   ```
-- Settings (default and longest expiry, whether releases can be shared, retention): `get_settings` and `update_settings` with `section: "previewLinks"` (project admins).
-- Errors: `invalid_preview_link` (the hint names the field; documents of private types cannot be shared), `preview_link_not_found` (list again), `preview_link_revoked` (make a new link), `too_many_preview_links` (25 valid links per document or release: revoke one), `preview_releases_disabled` (share the documents one by one).
+- Settings (who can share, default and longest expiry, whether releases can be shared, retention): `get_settings` and `update_settings` with `section: "previewLinks"` (project admins). `share` decides who makes links: `editors` (the default), `admins` or `nobody`.
+- Errors: `invalid_preview_link` (the hint names the field; documents of private types cannot be shared), `preview_link_not_found` (list again), `preview_link_revoked` (make a new link), `too_many_preview_links` (25 valid links per document or release: revoke one), `preview_releases_disabled` (share the documents one by one), `preview_sharing_not_allowed` (the project's Who can share leaves you out: tell the user; a project admin changes it in Settings › Preview links).
 
 ## Comments
 

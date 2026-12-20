@@ -1,6 +1,9 @@
-// TES-561: the project's settings of the preview_links module (project.settings.previewLinks; Settings › Preview links,
+// TES-561: the project's preview link settings (project.settings.previewLinks; Settings › Preview links,
 // PATCH /v1/projects/:pid/preview-links/settings, MCP update_settings { section: "previewLinks" }).
 //
+//   share              who may create links (TES-888): "nobody" (no new links, and existing ones do not open), "editors"
+//                      (default: everyone with the preview:share permission, which editors, developers and admins have)
+//                      or "admins" (only project admins)
 //   defaultExpiryDays  how long a new link is valid when its creator names no expiry (default 7)
 //   maxExpiryDays      the longest a link may be valid, counted from the moment it is made or changed (default 30, at most 365)
 //   releases           whether a content release can be shared, next to single documents (default true)
@@ -12,16 +15,18 @@ import type { App } from '../server/context.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 
-export interface PreviewLinkSettings { defaultExpiryDays?: number; maxExpiryDays?: number; releases?: boolean; retentionDays?: number }
-export interface EffectivePreviewLinkSettings { defaultExpiryDays: number; maxExpiryDays: number; releases: boolean; retentionDays: number }
+export const PREVIEW_SHARE = ['nobody', 'editors', 'admins'] as const
+export type PreviewShare = (typeof PREVIEW_SHARE)[number]
+export interface PreviewLinkSettings { share?: PreviewShare; defaultExpiryDays?: number; maxExpiryDays?: number; releases?: boolean; retentionDays?: number }
+export interface EffectivePreviewLinkSettings { share: PreviewShare; defaultExpiryDays: number; maxExpiryDays: number; releases: boolean; retentionDays: number }
 
-export const PREVIEW_LINK_DEFAULTS: EffectivePreviewLinkSettings = { defaultExpiryDays: 7, maxExpiryDays: 30, releases: true, retentionDays: 30 }
+export const PREVIEW_LINK_DEFAULTS: EffectivePreviewLinkSettings = { share: 'editors', defaultExpiryDays: 7, maxExpiryDays: 30, releases: true, retentionDays: 30 }
 /** The bounds of each number: no link is valid for more than a year. */
 export const PREVIEW_LINK_RANGES = { defaultExpiryDays: [1, 365], maxExpiryDays: [1, 365], retentionDays: [1, 365] } as const
-const KEYS = ['defaultExpiryDays', 'maxExpiryDays', 'releases', 'retentionDays'] as const
+const KEYS = ['share', 'defaultExpiryDays', 'maxExpiryDays', 'releases', 'retentionDays'] as const
 type NumberKey = keyof typeof PREVIEW_LINK_RANGES
 
-const HINT = 'Send { "defaultExpiryDays": 1–365, "maxExpiryDays": 1–365, "releases": true | false, "retentionDays": 1–365 }; null takes the default again. ' +
+const HINT = 'Send { "share": "nobody" | "editors" | "admins", "defaultExpiryDays": 1–365, "maxExpiryDays": 1–365, "releases": true | false, "retentionDays": 1–365 }; null takes the default again. ' +
   'defaultExpiryDays cannot exceed maxExpiryDays. See docs/guides/preview-links.md#settings'
 const invalid = (message: string, details?: unknown) => new SepareError(400, 'invalid_preview_link_settings', message, { details, hint: HINT })
 
@@ -33,6 +38,7 @@ export function readPreviewLinkSettings(v: unknown): PreviewLinkSettings {
   const out: PreviewLinkSettings = {}
   for (const k of ['defaultExpiryDays', 'maxExpiryDays', 'retentionDays'] as const) if (inRange(k, v[k])) out[k] = v[k] as number
   if (typeof v.releases === 'boolean') out.releases = v.releases
+  if (PREVIEW_SHARE.includes(v.share as PreviewShare)) out.share = v.share as PreviewShare
   return out
 }
 
@@ -51,6 +57,7 @@ export function mergePreviewLinkSettings(current: PreviewLinkSettings, change: u
   for (const [k, v] of Object.entries(change)) {
     if (v === null) { delete next[k]; continue }
     if (k === 'releases') { if (typeof v !== 'boolean') throw invalid('releases must be true or false', { field: k }) }
+    else if (k === 'share') { if (!PREVIEW_SHARE.includes(v as PreviewShare)) throw invalid('share must be "nobody", "editors" or "admins"', { field: k, allowed: [...PREVIEW_SHARE] }) }
     else if (!inRange(k as NumberKey, v)) { const [min, max] = PREVIEW_LINK_RANGES[k as NumberKey]; throw invalid(`${k} must be a whole number from ${min} to ${max}`, { field: k, min, max }) }
     next[k] = v
   }

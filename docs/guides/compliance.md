@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-20
 ---
 
 # Compliance
@@ -54,7 +54,7 @@ What Separe does with a submission:
 - **Real erasure.** Deleting in Submissions, or by retention, removes the document, its drafts, its revision history, the stored transaction payloads and its private files. The activity log records a count, never the content.
 - **Less in mailboxes.** `notifyIncludeData: false` sends notification emails with a link to the Submissions screen and no field values.
 - **No IP addresses.** A submission keeps a keyed hash of the sender's IP, enough to spot repeat senders. User agents are truncated. Captcha tokens and honeypot values are discarded. The IP address is never stored.
-- **Client details, when you turn them on.** The optional [client details module](client-details.md) adds the browser, system, device type, country and screen size to submissions, and the IP address truncated or hashed, never in full. It is off by default. It keeps them apart from the submission and deletes them after its retention (default 90 days, the server's setting is the maximum). Say so in your privacy policy when you turn it on.
+- **Client details, when you turn them on.** Optional [client details](client-details.md) add the browser, system, device type, country and screen size to submissions, and the IP address truncated or hashed, never in full. They are off by default. Separe keeps them apart from the submission and deletes them after their retention (default 90 days, the server's setting is the maximum). Say so in your privacy policy when you turn it on.
 
 Requests from a person (access, export, erasure):
 
@@ -87,7 +87,7 @@ PATCH /v1/projects/:pid/retention
 What each log keeps about people:
 
 - **Activity log.** Who changed what. IP addresses are truncated by default, and an instance admin can cap them for every project ([Privacy](activity.md#privacy)).
-- **Client details.** With the [client details module](client-details.md), the device and country of activity entries, the country of sessions and the client of each token's last use. Kept for the module's retention, in the activity export, and deleted with the account, the project or the organization ([Retention, export and erasure](client-details.md#retention-export-and-erasure)).
+- **Client details.** With [client details](client-details.md) and their security area on, the device and country of activity entries, the country of sessions and the client of each token's last use. Kept for the client details retention, in the activity export, and deleted with the account, the project or the organization ([Retention, export and erasure](client-details.md#retention-export-and-erasure)).
 - **Analytics.** The request log's IP mode decides what is stored. With `full`, say so in your privacy policy ([Privacy](../self-hosting/analytics.md#privacy)).
 - **Photos.** GPS location, serial numbers and owner names are removed from uploaded images, because originals are public ([Photo metadata](images-and-media/other-files-and-privacy.md#photo-metadata)).
 - **Backups.** Exports and snapshots include private documents and their files. Treat archives as personal data.

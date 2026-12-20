@@ -21,6 +21,8 @@ export interface SiteAddressView {
   projectHosts?: BaseDomainView
   /** TES-399: the probe of Check from outside ("" = off). */
   reachProbe?: ReachProbeView
+  /** TES-888: whether this server answers POST /v1/reach-probe for other Separe servers (off by default). */
+  serveProbe?: ServeProbeView
 }
 
 /** TES-399: the reachability probe Check from outside asks (PUT …/reach-probe). */
@@ -29,6 +31,7 @@ export type ReachError = 'no_address' | 'not_public' | 'dns' | 'timeout' | 'refu
 /** One family of a Check from outside: ok null = not tested (no record of that family). */
 export interface OutsideFamily { family: 4 | 6; ok: boolean | null; status: number | null; tokenMatched: boolean; error: ReachError | null; ms: number; title: string; hint: string | null }
 export interface OutsideCheck { url: string; host: string; probe: string; ok: boolean; message: string; results: OutsideFamily[]; checkedAt: string }
+export interface ServeProbeView { enabled: boolean; updatedAt: string | null; updatedBy: string | null }
 export interface ReachProbeChange { changed: boolean; from: string; to: string; reachProbe: ReachProbeView; siteAddress: SiteAddressView }
 
 export interface BaseDomainView { domain: string | null; source: 'stored' | 'none'; pattern: string | null; wildcard: string | null; updatedAt: string | null; updatedBy: string | null }
@@ -100,6 +103,7 @@ export const siteAddressApi = {
   checkOutside: (url?: string) => api<OutsideCheck>('/v1/instance/site-address/check-outside', { method: 'POST', body: url ? { url } : {} }),
   /** TES-399: the probe URL; "" turns Check from outside off, "default" the default. */
   reachProbe: (url: string, r: Reauth = {}) => api<ReachProbeChange>('/v1/instance/site-address/reach-probe', { method: 'PUT', body: { url, ...r } }),
+  serveProbe: (enabled: boolean) => api<{ changed: boolean; serveProbe: ServeProbeView; siteAddress: SiteAddressView }>('/v1/instance/site-address/serve-probe', { method: 'PUT', body: { enabled } }), // TES-888
   /** TES-417: set the base domain of project hosts (null turns them off); dryRun checks the wildcard DNS record. */
   baseDomain: (baseDomain: string | null, dryRun = false, r: Reauth = {}) => api<BaseDomainChange>('/v1/instance/site-address/base-domain', { method: 'PUT', body: { baseDomain, dryRun, ...r } }),
 }

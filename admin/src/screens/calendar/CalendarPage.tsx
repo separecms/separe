@@ -1,4 +1,4 @@
-// TES-501: Content → Calendar (the `calendar` module). What is scheduled, planned and published, by day: month, week
+// TES-501: Content → Calendar (core since TES-888). What is scheduled, planned and published, by day: month, week
 // and list layouts; filters by type, status, kind, site, language, author and release (or a saved database view);
 // entries are coloured by status (TES-517 C11); drag an entry to another day (or Move to… from its card) with a dry
 // run and a confirmation first; plan a draft on a day; the days with nothing planned; private iCal feeds.

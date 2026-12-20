@@ -1,21 +1,22 @@
-// TES-700: the settings of the client_details module, at the three levels of the module switch.
+// TES-700: the client details settings, at three levels (TES-888: the areas are the switches; there is no module).
 //
 //   instance      app.admin.settings key `clientDetails` (Server admin › Client details, PATCH /v1/instance/client-details)
 //   organization  organization.settings.clientDetails      (PATCH /v1/organizations/:oid/client-details)
 //   project       project.settings.clientDetails           (PATCH /v1/projects/:pid/client-details)
 //
 // One shape at every level, each key optional (nothing set: the level above decides):
-//   forms          record the client of form submissions (default true)
-//   security       record the client of activity entries, sessions and token use (default true)
+//   forms          record the client of form submissions (off by default: the instance turns it on)
+//   security       record the client of activity entries, sessions and token use (off by default: the instance turns it on)
 //   ip             how the IP address is kept: "truncated" (default; the last IPv4 octet and the last 80 IPv6 bits
 //                  dropped), "hashed" (a keyed hash: repeat senders match, the address cannot be read back) or "none"
 //                  (not kept). The full address is never stored. TES-823: this is the server's one IP policy: the
 //                  activity log, the analytics request log, sessions and token use keep addresses the same way
-//                  (addressMode below), whether or not the module records anything else.
+//                  (addressMode below), whether or not the areas record anything else.
 //   retentionDays  days after which the details are deleted (1–3650, default 90)
 //
 // The rules, top down (like the module switch, src/lib/switches.ts):
-//   - An area is on where no level turns it off: the instance, the organization and the project each can say false.
+//   - An area is on where the instance turns it on and no level below turns it off: the organization and the project
+//     each can say false. Neither can turn on an area the instance keeps off.
 //   - ip: the project's choice, else the organization's, else the instance's. The instance's value is the cap:
 //     "hashed" there means hashed everywhere, and a level that asks for more is refused (400 invalid_client_details).
 //   - retentionDays: the project's, else the organization's, else the instance's; the instance's value is the most any
@@ -23,7 +24,6 @@
 import type { App } from '../server/context.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
-import { moduleEnabled } from '../modules.ts'
 import type { IpMode } from '../lib/ip-privacy.ts'
 
 export const CLIENT_IP_MODES = ['none', 'hashed', 'truncated'] as const
@@ -35,7 +35,7 @@ export type ClientLevel = 'instance' | 'organization' | 'project'
 export interface ClientDetailsSettings { forms?: boolean; security?: boolean; ip?: ClientIpMode; retentionDays?: number }
 export interface EffectiveClientDetails { forms: boolean; security: boolean; ip: ClientIpMode; retentionDays: number }
 
-export const CLIENT_DETAILS_DEFAULTS: EffectiveClientDetails = { forms: true, security: true, ip: 'truncated', retentionDays: 90 }
+export const CLIENT_DETAILS_DEFAULTS: EffectiveClientDetails = { forms: false, security: false, ip: 'truncated', retentionDays: 90 }
 export const RETENTION_RANGE = [1, 3650] as const
 const RANK: Record<ClientIpMode, number> = { none: 0, hashed: 1, truncated: 2 }
 const KEYS = ['forms', 'security', 'ip', 'retentionDays'] as const
@@ -74,6 +74,8 @@ export function mergeClientDetails(current: ClientDetailsSettings, change: unkno
   }
   const out = readClientDetails(next)
   if (level !== 'instance' && cap) {
+    // TES-888: an organization or a project turns an area off for itself; it cannot turn on one the server keeps off.
+    for (const area of CLIENT_AREAS) if (change[area] === true && !cap[area]) throw invalid(`This server does not record the client of ${area === 'forms' ? 'form submissions' : 'activity, sessions and token use'}: an instance admin turns ${area} on in Server admin › Client details`, { field: area, max: false })
     if (out.ip && RANK[out.ip] > RANK[cap.ip]) throw invalid(`This server keeps IP addresses ${cap.ip} at most`, { field: 'ip', max: cap.ip })
     if (out.retentionDays && out.retentionDays > cap.retentionDays) throw invalid(`This server keeps client details for at most ${cap.retentionDays} days`, { field: 'retentionDays', max: cap.retentionDays })
   }
@@ -125,12 +127,11 @@ export function effectiveClientDetails(app: App, scope: { projectId?: string | n
 }
 
 /**
- * What to record for one area at a level, or null when nothing is: the module is off there or the area is. A project
- * record asks with `projectId`, an organization record with `organizationId`, an account or instance record with neither.
+ * What to record for one area at a level, or null when nothing is: the area is off there. A project record asks with
+ * `projectId`, an organization record with `organizationId`, an account or instance record with neither.
  */
 export function clientDetailsFor(app: App, area: ClientArea, scope: { projectId?: string | null; organizationId?: string | null } = {}): EffectiveClientDetails | null {
   try {
-    if (!moduleEnabled(app, 'client_details', scope.projectId ?? undefined, scope.projectId ? undefined : scope.organizationId ?? null)) return null
     const s = effectiveClientDetails(app, scope)
     return s[area] ? s : null
   } catch { return null }
