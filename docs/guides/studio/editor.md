@@ -396,7 +396,9 @@ The footer shows the status (*Draft*, *Changed*, *Published*), when the document
 
 **Required fields.** A red **\*** marks a field that blocks publishing while it is empty. The type's published date field has none: the first publish fills it. Neither does a field inside an object that is not there yet, such as the alt text of an image you have not chosen.
 
-**Errors show as soon as the document opens.** A new document too: each error shows under its field, each tab counts the errors on it, a collapsed sidebar counts the errors of its fields on its rail, and the validation button counts them all, the same number the document list shows. You see what blocks publishing before you click **Publish**.
+**Errors are counted as soon as the document opens.** Each tab counts the errors on it, a collapsed sidebar counts the errors of its fields on its rail, and the validation button counts them all, the same number the document list shows. You see what blocks publishing before you click **Publish**. In a document that is not new, each error also shows under its field.
+
+**A new, blank document stays quiet on its fields.** A document you just created does not show "Required" under every empty field. A field shows its errors once you edit it or jump to it from the validation panel. All of them show when you try to publish: click **Publish** (disabled, its tooltip names what is missing) or press its shortcut. The counts and the validation panel show every error from the start, and the server validates as always, so an incomplete document still cannot be published.
 
 **A new document starts in its title.** After **New** (in a list, ⌘K or from a template), the cursor is in the field the type takes its titles from, wherever it sits in the form, so you can start typing at once.
 

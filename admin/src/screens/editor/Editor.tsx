@@ -463,7 +463,11 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     settleReplace()
   }, [info])
 
+  // TES-468, TES-884 (owner): the fields edited in this visit of a new, blank document (see `fieldErrors` below).
+  const [blank, setBlank] = useState<{ id: string | null; on: boolean; touched: Set<string> }>({ id: null, on: false, touched: new Set() })
+  const touch = (name: string) => { if (blank.on && !blank.touched.has(name)) setBlank((b) => ({ ...b, touched: new Set(b.touched).add(name) })) }
   const onField = (name: string, v: unknown) => {
+    touch(name)
     setDoc((d) => { const n = { ...d }; if (v === undefined) delete n[name]; else n[name] = v; return n })
     replacing.current?.fields.add(name)
     autosave.queue(name, v)
@@ -477,9 +481,20 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   }
   const discardKept = () => { if (kept) unsavedEdits.clear(kept.key); setKept(null) }
 
-  // TES-884 (owner): the editor shows what the document list counts, as soon as the document loads: errors on their
-  // fields, a count on each tab and on Validation, before anyone tries to publish (a new document included).
+  // TES-884 (owner): the editor counts what the document list counts as soon as the document loads, a new one included:
+  // on each tab, on the collapsed sidebar's rail and on Validation, whose panel lists every error.
   const errors = useMemo(() => info?.validation.errors ?? [], [info?.validation])
+  // TES-468 (owner, held in TES-884): a new, blank document stays quiet on its fields. A field shows its errors once it is
+  // edited (or jumped to from the panel), and every field once Publish is tried. A document counts as new when it was
+  // never published or saved since it was created; any other document shows its errors on its fields at once.
+  useEffect(() => {
+    if (!info || blank.id === id) return
+    const d = info.draft
+    const isNew = !versionMode && !info.published && !!d && typeof d._createdAt === 'string' && d._updatedAt === d._createdAt // created and never saved since (one transaction time)
+    setBlank({ id, on: isNew, touched: new Set() })
+  }, [info, id, versionMode]) // eslint-disable-line react-hooks/exhaustive-deps
+  const revealErrors = () => { if (blank.on) setBlank((b) => ({ ...b, on: false })) }
+  const fieldErrors = useMemo(() => (blank.on && blank.id === id ? errors.filter((i) => blank.touched.has(String(pathSegments(i.path)[0] ?? ''))) : errors), [errors, blank, id])
   // TES-164: translation completeness is not a problem to fix before publishing; it has its own signals (locale dots,
   // the popover's Translations section), so it stays out of warning counts and badges everywhere in the form.
   const allWarnings = info?.validation.warnings ?? []
@@ -537,7 +552,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
 
   const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label)
-    try { await fn() } catch (e) { toastError(e); if ((e as any)?.code === 'validation_failed') { setIssuesOpen(true); reload() } } finally { setBusy(null) }
+    try { await fn() } catch (e) { toastError(e); if ((e as any)?.code === 'validation_failed') { revealErrors(); setIssuesOpen(true); reload() } } finally { setBusy(null) }
   }
   const [minorChange, setMinorChange] = useState(false)
   // TES-567: a type with a corrections log asks "What changed?" when a published document is published again.
@@ -548,6 +563,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     const r = await p.papi.info(p.ds, id)
     qc.setQueryData(qk.info(p.pid, p.ds, id), r)
     if (r.validation.errors.length) {
+      revealErrors()
       setIssuesOpen(true)
       const n = r.validation.errors.length
       // TES-884: one error is named in plain words ("Byline is required"), with the field's title.
@@ -683,12 +699,13 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   useShortcut('editor.inspect', (e) => { e.preventDefault(); setViewOpen((v) => (v === JSON_VIEW ? null : JSON_VIEW)) })
   // 0.28 W1: ⌘↵ in a Portable Text editor opens writing mode instead (the editor stops the event); none while it is open.
   const writePath = useSearchParams()[0].get(WRITE_PARAM)
-  useShortcut('editor.publish', (e) => { e.preventDefault(); if (publishBlock) toast.warning(publishBlock); else if (!busy) publish() }, !writePath)
+  useShortcut('editor.publish', (e) => { e.preventDefault(); if (publishBlock) { if (errorCount) revealErrors(); toast.warning(publishBlock) } else if (!busy) publish() }, !writePath)
 
   const jumpTo = (path: string) => {
     setIssuesOpen(false)
     setViewOpen(null)
     const segs = pathSegments(path)
+    touch(String(segs[0] ?? '')) // a field jumped to shows its errors, also in a new document
     // TES-826: the publish date is the footer's control, not a field of the form.
     if (footerDate && segs[0] === footerDate) { document.querySelector<HTMLElement>('[data-testid="publish-date"]')?.click(); return }
     const top = typeDef.fields.find((f) => f.name === segs[0])
@@ -758,10 +775,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const integrity = useDocumentIntegrity(id, doc, info?.draft?._rev ?? info?.published?._rev, !versionMode)
   const formCtx = useMemo<FormContextValue | null>(() => doc && ({
     pid: p.pid, ds: p.ds, papi: p.papi, schema: p.schema, typeDef, locale: effLocale, locales: p.locales, defaultLocale: p.defaultLocale,
-    issueMap: issueIndex({ errors, warnings }), focus, readOnly: !canWrite || versionLocked, doc, to: p.to, oneLanguage: docI18n, setField: onField, editing: autosave.setEditing, integrity: integrity.byPath, published: !!info?.published,
+    issueMap: issueIndex({ errors: fieldErrors, warnings }), focus, readOnly: !canWrite || versionLocked, doc, to: p.to, oneLanguage: docI18n, setField: onField, editing: autosave.setEditing, integrity: integrity.byPath, published: !!info?.published,
     ...(syncFields.length && typeof doc._translationOf === 'string'
       ? { sync: { fields: syncFields, unlinked: Array.isArray(doc._syncUnlinked) ? doc._syncUnlinked : [], toggle: toggleSync } } : {}),
-  }), [p.pid, p.ds, p.schema, effLocale, info?.validation, info?.published, errors, focus, canWrite, versionLocked, doc, syncFields, docI18n, integrity])
+  }), [p.pid, p.ds, p.schema, effLocale, info?.validation, info?.published, fieldErrors, focus, canWrite, versionLocked, doc, syncFields, docI18n, integrity])
 
   // ---------------------------------------------------------------- 0.28 W1: writing mode (`?write=<fieldPath>`)
   const [, setSp] = useSearchParams()
@@ -1091,6 +1108,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
         </div>
         {sidebarOn && (
           <EditorSidebar title={typeDef.title ?? typeDef.name} columnWidth={columnWidth} other={!!pluginPanel || comments.open}
+            errorCount={errors.filter((i) => sidebarFields.has(String(pathSegments(i.path)[0] ?? ''))).length}
             fields={sidebarFields} formProps={{ 'data-read-only': readOnlyView || undefined, onFocusCapture: onFormFocus, onBlurCapture: onFormBlur }} className={cn(readOnlyView && READ_ONLY_FORM)}>
             <SummaryPanel typeDef={typeDef} id={id} doc={doc} info={info} image={group === 'all' ? null : lt.layout.image} body={lt.layout.body} onField={onField} locale={effLocale}
               scheduledAt={scheduleChip?.runAt ?? null} views={scoreViews} onOpenView={(k) => setViewOpen(k)} />
@@ -1120,7 +1138,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
             {versionMode ? <Button size="sm" variant="outline" asChild><Link to={p.to('releases', persp!)}><Layers2 />Open release</Link></Button> : readOnlyView ? null : (
             <Tooltip>
               <TooltipTrigger asChild>
-                <span tabIndex={publishBlock ? 0 : -1} className="rounded-l-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                <span tabIndex={publishBlock ? 0 : -1} onClick={() => { if (publishBlock && errorCount) revealErrors() }} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && publishBlock && errorCount) { e.preventDefault(); revealErrors() } }} className="rounded-l-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
                   <Button size="sm" variant={publishIdle ? 'outline' : 'default'} className="rounded-r-none" onClick={publish} disabled={!!publishBlock || !!busy} data-testid="publish-button" data-mode={scheduleAt ? 'schedule' : 'publish'}>
                     {busy === 'publish' ? <Loader2 className="animate-spin" /> : errors.length ? <CircleAlert /> : scheduleAt ? <CalendarClock /> : formDoc ? <Check /> : <Upload />}{scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : publishLabel ?? 'Publish'}
                     {!scheduleAt && dates.updated && minorChange && <span className="rounded bg-primary-foreground/20 px-1 text-[10px] leading-4 font-normal" data-testid="minor-badge">minor</span>}
