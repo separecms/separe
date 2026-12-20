@@ -7,9 +7,10 @@
 // The first sub-item is the item's default page (/instance/<item> shows it). Panels that use the rest of the path for
 // their own pages (users/<id>, plugins/<name>, analytics/<tab>) declare no sub-items.
 //
-// TES-624 (single-organization mode): while the server has one organization, its sections (General, Projects, Members,
-// …) are a group of their own, Organization, at /instance/organization/<section> (AdminOrganization.tsx). They come from
-// ORG_SECTIONS (lib/organizations.ts), not from this registry, and go away when a second organization exists.
+// TES-624 (single-organization mode): while the server has one organization, its own sections (General, Projects, Usage,
+// Members, Roles, Two-factor) are a group of their own, Organization, at /instance/organization/<section>
+// (AdminOrganization.tsx). They come from ORG_SECTIONS (lib/organizations.ts), not from this registry, and go away when a
+// second organization exists. TES-881: a section the server has too (ORG_SECTIONS `server`) is part of that page.
 import { useMemo } from 'react'
 import { useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -118,7 +119,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     { id: 'sign-in', label: 'Sign-in methods', icon: LogIn, hint: 'How people sign in (email and password, magic link) and how long they stay signed in', keywords: 'login password magic link passwordless email link authentication providers sessions timeout logout sign out remember me idle inactivity', sections: [
       { id: 'sessions', label: 'Sessions', hint: 'How long people stay signed in: idle timeout, Remember me, maximum', keywords: 'timeout logout sign out remember me idle inactivity step-up confirm' },
     ] },
-    { id: 'tokens', label: 'Tokens', icon: KeyRound, hint: 'Instance tokens: service credentials that read every project or the server\'s operations', keywords: 'instance token tsi service credential api key monitoring read ops' }, // TES-475
+    // TES-475. TES-881: "API" at every level (a project's Settings › API, an organization's API).
+    { id: 'tokens', label: 'API', icon: KeyRound, hint: 'Instance tokens: service credentials that read every project or the server\'s operations', keywords: 'instance token tokens tsi service credential api key monitoring read ops' },
     { id: 'approvals', label: 'Approvals', icon: Hand, hint: 'Agent calls on the whole server that wait for an instance admin', keywords: 'approve agent request held call ask before admin changes mcp policy' }, // TES-694
     { id: 'client-details', label: 'Client details', icon: Fingerprint, hint: 'Browser, system, device, country and a shortened or hashed IP of submissions, activity, sessions and token use', keywords: 'privacy gdpr ip address country geoip device browser user agent screen retention' }, // TES-700; TES-838: shown while the module is off too (the IP policy)
   ] },
@@ -160,9 +162,10 @@ export const adminOrgItemOpen = (i: AdminNavItem, section: string | undefined, s
  * section). TES-871: a section of a module (Notifications, Digests) only while the module is on for the organization.
  */
 export function organizationGroup(name: string, moduleOn: (m: string) => boolean): AdminNavGroup {
-  return { id: 'organization', label: 'Organization', items: visibleOrgSections(orgAccess(null, true), moduleOn).map((s) => ({
+  // TES-881: only the organization's own sections; one the server has too (API, Email, AI…) is part of that page.
+  return { id: 'organization', label: 'Organization', items: visibleOrgSections(orgAccess(null, true), moduleOn).filter((s) => !s.server).map((s) => ({
     id: `organization-${s.id}` as AdminOrgItemId, label: s.label, icon: s.icon, hint: `${s.hint} (${name})`, keywords: `organization ${name} ${s.id}`, to: adminOrgPath(s.id), orgSection: s.id,
-    wide: s.id === 'activity', ...(s.module ? { module: s.module } : {}), // TES-823: Client details while its module is on
+    ...(s.module ? { module: s.module } : {}),
   })) }
 }
 export const findAdminItem = (id: string | undefined) => ADMIN_ITEMS.find((i) => adminItemOwns(i, id))

@@ -1,9 +1,11 @@
 // 2026-12-09: "Projects" in the organization bar is a menu: All projects (the organization's home, where the link went
 // before) and the projects of the current organization, so a project is one click away from any organization-level
-// page. It searches when there are many. A person with no project to list gets the plain link.
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { Check, ChevronDown, FolderKanban, LayoutGrid } from 'lucide-react'
+// page. It searches when there are many.
+// TES-881: it is the project switcher of the top bar outside a project (organization / Projects, as organization /
+// project inside one), styled like it; with no project to list it is not there (the sidebar has Dashboard and Projects).
+import { useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
+import { ChevronDown, FolderKanban, LayoutGrid } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { projectOrgId, useCurrentOrg } from '@/lib/organizations'
 import { roleTitle } from '@/components/identity/roles'
@@ -14,10 +16,7 @@ import { EntityMark } from '@/components/branding/BrandImages' // TES-830
 
 /** Searching starts to help from this many projects. */
 const SEARCH_FROM = 6
-const linkClass = (on: boolean) => cn('inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-  on ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')
-
-export function ProjectsMenu({ orgId, active, title }: { /** the organization the page is about; otherwise the last one used */ orgId?: string; /** the bar is on the projects home */ active: boolean; title?: string }) {
+export function ProjectsMenu({ orgId, icon }: { /** the organization the page is about; otherwise the last one used */ orgId?: string; /** after the label (the switcher's chevrons) */ icon?: ReactNode }) {
   const { me } = useAuth()
   const { supported, current } = useCurrentOrg(orgId)
   const navigate = useNavigate()
@@ -26,15 +25,14 @@ export function ProjectsMenu({ orgId, active, title }: { /** the organization th
   const projects = (me?.projects ?? [])
     .filter((p) => !p.archivedAt && (!supported || !current || projectOrgId(p) === current.id))
     .sort((a, b) => a.name.localeCompare(b.name))
-  if (!projects.length) {
-    return <Link to="/projects" title={title} aria-current={active ? 'page' : undefined} data-testid="org-nav-projects" className={linkClass(active)}>Projects</Link>
-  }
+  if (!projects.length) return null
   const go = (to: string) => { setOpen(false); navigate(to) }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" title={title} aria-current={active ? 'page' : undefined} data-testid="org-nav-projects" className={linkClass(active)}>
-          Projects<ChevronDown className="size-3.5 opacity-60" aria-hidden />
+        <button type="button" aria-label="Open a project" data-testid="projects-switcher"
+          className={cn('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent')}>
+          <FolderKanban className="size-4 opacity-60" aria-hidden />Projects{icon ?? <ChevronDown className="size-3.5 opacity-60" aria-hidden />}
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-0" data-testid="projects-menu">
@@ -45,7 +43,6 @@ export function ProjectsMenu({ orgId, active, title }: { /** the organization th
             <CommandGroup>
               <CommandItem value="__all all projects home dashboard" onSelect={() => go('/projects')} className="gap-2" data-testid="projects-menu-all">
                 <LayoutGrid className="size-4" />All projects
-                {active && <Check className="ml-auto size-4" aria-label="current" />}
               </CommandItem>
             </CommandGroup>
             <CommandSeparator />

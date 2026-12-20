@@ -76,35 +76,52 @@ On the organization home each row also has **Setup**: how many Getting started s
 
 - Instance admins see all projects.
 - Instance admins, and the developers and administrators of an [organization](#organizations), create projects with **New project**. It asks only for a name, and for the organization when there are several ([New projects](projects.md#new-projects)).
-- Pages outside a project share one top bar: the organization's **Projects** and **Settings** on the left, search and the Account menu on the right ([The top bar](#the-top-bar)).
+- Every level has the same shell: the top bar, a sidebar on the left with the level's tools and **Settings** at the bottom, and the page ([One shell at every level](#one-shell-at-every-level)).
+
+### One shell at every level
+
+A project, an organization and Server admin look and work the same way:
+
+- **The top bar**: the logo, where you are as a breadcrumb of switchers, then search and your account ([The top bar](#the-top-bar)).
+- **The sidebar** on the left: the level's tools, and **Settings** at the bottom. It collapses to icons and remembers it.
+- **The page**: the breadcrumb, the title, then the tabs ([Page header and width](#page-header-and-width)).
+
+The three levels:
+
+- **A project**: its tools, pins and **More**; **Settings** opens the project's settings ([The sidebar](#the-sidebar)).
+- **An organization** (its home and its pages): **Dashboard** (the organization home), **Projects**, **Usage** and, for administrators, **Activity**. **Settings** opens the other sections (General, Members, Roles, API, Two-factor, Modules & plugins, Email, AI…), listed beside the page as in a project's Settings. Every member has **Settings**; it shows the sections their role opens, read-only where they cannot change them ([Organizations › In the Studio](organizations.md#in-the-studio)).
+- **Server admin** (instance admins): a level of its own, the administration of the whole server. The top bar says **Server admin** instead of the organization, and its sidebar lists every Server admin page ([Server admin](studio/server-admin.md#server-admin)).
+
+The same thing has the same name and place at every level:
+
+- **API**: a project's **Settings › API**, an organization's **Settings › API** and **Server admin › API** hold the tokens of that level.
+- **Two-factor**: next to **Roles**, in a project's **Settings › Members › Two-factor** and an organization's **Settings › Two-factor**. The server's policy is part of **Server admin › Sign-in methods**.
 
 ### The top bar
 
-The top bar has two halves on every page, outside a project and inside one, so it does not change when you open a project.
+The top bar has two halves on every page, so it does not change when you open a project.
 
-**Left, the organization:**
+**Left, where you are:**
 
 - **Logo**: one level up.
   - With several organizations: **All organizations**.
-  - With one organization: its home, the same page as **Projects**.
+  - With one organization: its home.
   - On the page it leads to, it scrolls back to the top.
 - **Organization switcher**: shows when you have several organizations to choose from. The instance admin sees it when the server has several ([Organizations](#organizations)). Its menu has three parts:
   - your organizations, with your role in each;
   - the current organization's **Organization settings**, and **Members** for those who manage them;
   - **All organizations**, and for the superadmin **Manage in Server admin**.
-- **Outside a project**: **Projects** (the organization's home) and **Settings** (the [organization's settings](#organization-settings)). The current one is highlighted.
-  - Every member has **Settings**. Administrators change the settings; other members see the sections their role opens, read-only where they cannot change them.
-  - On a server with one organization, the instance admin has no **Settings** here: the organization's sections are in **Server admin** ([One organization](#one-organization)).
+- **Outside a project**: after the organization, **Projects** opens one of the organization's projects (or **All projects**, the organization's home). It searches when there are many.
 - **Inside a project**: the switchers read like a breadcrumb, *organization / project / dataset*.
   - The **project** switcher lists the projects of the current organization.
   - The **dataset** switcher shows when the project has more than one dataset (production, staging, …).
   - The **site switcher** shows when the project has several sites. It filters the Content lists and pre-fills new documents.
-  - The project's own **Settings** is at the bottom of the [sidebar](#the-sidebar).
+- **In Server admin**: **Server admin**, the level itself, instead of the organization.
 
 **Right, the tools and your account:**
 
-- **Search or jump to…** (`⌘K`): opens the [command palette](#command-palette). Before you type, it lists places to go, your recent documents, Create, common actions and Help. Typing searches every document on the server, every tool and settings page, and the docs. Below 1440 px it is an icon; its tooltip names the shortcut.
-- **Ask** (inside a project, with the AI module on): opens the assistant.
+- **Search or jump to…** (`⌘K`): opens the [command palette](#command-palette). Before you type, it lists places to go, your recent documents, Create, common actions and Help. Typing searches every document on the server, every tool and settings page, and the docs. From 1440 px it is a search box; below, an icon whose tooltip names the shortcut. It is the same at every level.
+- **Ask** (with the AI module on): opens the assistant.
 - **Notifications** (the bell, inside a project): mentions and replies to your comments, mentions in page text, and mentions and replies in [discussions](discussions.md#follow-unread-and-notifications). Its **Needs you** tab lists the tasks you may decide and (with the comments module) the threads that wait for your answer: the same list and count as **Inbox** in the sidebar ([Inbox](inbox.md)).
 - **Account menu**: your avatar and name, or your email when no name is set. It opens **My profile** (your name, email and what others see), Account settings, **Server admin** (instance admins), **Help**, What's new, **Appearance** (the theme and the look: [Classic or Calm](#appearance-classic-or-calm)) and Log out.
   - **Help** opens [Help](#help). Inside a project it opens the page about the tool you are on. The command palette and the shortcuts sheet (`?`) open it too.
@@ -112,9 +129,9 @@ The top bar has two halves on every page, outside a project and inside one, so i
 
 **Below 1024 px**, the links move into the navigation sheet (the menu button at the left):
 
-- **This organization**: Projects and Settings; inside a project, the organization switcher.
+- **This organization**: the organization's tools and Settings; inside a project, the organization switcher.
+- Inside a project, the project's sidebar; in Server admin, its pages (instead of the organization's links).
 - **Server**: Server admin (instance admins) and Help.
-- Inside a project, the project's sidebar sits between the two.
 
 ### The sidebar
 
@@ -224,8 +241,8 @@ Every page starts the same way:
 
 Pages have one of two widths, by what they show:
 
-- **Wide**: a tool's lists, tables, grids, calendars, logs, charts and dashboards (Content, Media, Inbox, Tasks, Releases, Activity, Analytics).
-- **Narrow**: forms, settings and the page of one item (every section of Settings, Organization settings, Server admin and Account; a release, a discussion). A log or chart in a settings area (Server admin › Activity, AI › Usage) is wide.
+- **Wide**: a tool's lists, tables, grids, calendars, logs, charts and dashboards (Content, Media, Inbox, Tasks, Releases, Activity, Analytics; an organization's Dashboard, Projects, Usage and Activity).
+- **Narrow**: forms, settings and the page of one item (every section of a project's or an organization's Settings, Server admin and Account; a release, a discussion). A log or chart in a settings area (Server admin › Activity, AI › Usage) is wide.
 
 ### Small screens
 

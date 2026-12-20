@@ -1,6 +1,6 @@
 // TES-446: the account connection for agents. Account is a personal dashboard with sections (/account/<section>);
 // Account › Connections lists the connections per organization; Connect an agent (one dialog everywhere, TES-517 B13)
-// offers the account connection and points robots to the token dialog; Organization settings › Tokens & connections lists the
+// offers the account connection and points robots to the token dialog; Organization settings › API lists the
 // connections that reach the organization, revokes them there and turns personal agent access off (in an organization of
 // its own, TES-500). Desktop and 375 px.
 import { test, expect, uid, studio, seeded, PID } from '../support/fixtures.ts'
@@ -106,12 +106,12 @@ test('Connect an agent: the account connection (this project as the default); a 
   await expect(page.getByRole('row').filter({ hasText: label })).toHaveCount(0)
 })
 
-test('Connect an agent is the same dialog outside a project (Organization › Tokens & connections)', async ({ page }) => {
+test('Connect an agent is the same dialog outside a project (Organization › API)', async ({ page }) => {
   await page.goto('/admin/projects')
   await expect(page.getByTestId('org-home-title')).toBeVisible()
   const oid = await page.evaluate(async () => (await (await fetch('/v1/organizations')).json()).organizations[0].id as string)
   await page.goto(`/admin/organizations/${oid}/settings/tokens`)
-  await expect(page.getByRole('heading', { name: 'Tokens & connections', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'API', level: 1 })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Organization tokens', level: 2 })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Connections', level: 2 })).toBeVisible()
   await page.getByRole('button', { name: 'Connect an agent' }).click()
@@ -143,7 +143,7 @@ async function ownOrganization(api: import('@playwright/test').APIRequestContext
   return { oid: (await org.json()).organization.id as string, context, page: await context.newPage(), csrf: (await login.json()).csrfToken as string }
 }
 
-test('Organization settings › Tokens & connections: list the agent connections, revoke here, turn personal agent access off and on', async ({ api, browser }) => {
+test('Organization settings › API: list the agent connections, revoke here, turn personal agent access off and on', async ({ api, browser }) => {
   const { oid, context, page, csrf } = await ownOrganization(api, browser)
   try {
     const label = uid('Reaches org ')

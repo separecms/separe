@@ -78,7 +78,7 @@ Clients that support MCP OAuth need only the URL:
 
 Separe supports dynamic client registration and PKCE. The protocol details are in the [HTTP API reference](../reference/http-api/meta-and-mcp.md#oauth-for-mcp-clients).
 
-In the Studio, **Connect an agent** shows these commands. It is one dialog, wherever it opens: pick your client (**Claude**, **Cursor**, **Codex**, **ChatGPT** or **Other**) and copy its setup; **Other** has the `npx separe agents mcp` command that sets up any client. In a project (**Settings › API › Connections**, the Getting started checklist, Submissions) it makes that project the default; under **Organization settings › Tokens & connections** and **Account › Connections** it connects your account without one. **Settings › API › Connections** and **Account › Connections** open it from the same card.
+In the Studio, **Connect an agent** shows these commands. It is one dialog, wherever it opens: pick your client (**Claude**, **Cursor**, **Codex**, **ChatGPT** or **Other**) and copy its setup; **Other** has the `npx separe agents mcp` command that sets up any client. In a project (**Settings › API › Connections**, the Getting started checklist, Submissions) it makes that project the default; under **Organization settings › API** and **Account › Connections** it connects your account without one. **Settings › API › Connections** and **Account › Connections** open it from the same card.
 
 ### Manage your connections
 
@@ -178,7 +178,7 @@ People often work in several organizations: an agency and its clients' own organ
 
 - On the consent screen keep **All my projects**, or choose **Where › Change**, then **Choose organizations and projects**, and pick organizations, each with all of its projects or some.
 - `list_projects` shows the organization of each project. `list_organizations` lists every organization the connection reaches.
-- Each organization stays in control. Its administrators see the connections that reach it under **Organization settings › Tokens & connections**, and revoke one there. It keeps working in your other organizations.
+- Each organization stays in control. Its administrators see the connections that reach it under **Organization settings › API**, and revoke one there. It keeps working in your other organizations.
 - A connection limited to some projects sees only those projects in the organization's data too (the overview, members, activity and usage). Organization-wide settings answer `403 limited_to_projects`.
 - An organization can turn off personal agent access. Your connection then answers `403 personal_agent_access_disabled` for its projects; use a project token there.
 - `whoami` shows each organization with its status: `active`, `revoked` or `disabled`.

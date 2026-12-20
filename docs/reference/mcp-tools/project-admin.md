@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # MCP: schema and project administration
@@ -157,7 +157,7 @@ Load them with the `schema` toolset. See [Content modeling](../../guides/content
   - With `id`: that one token, same as `GET …/tokens/:id`. It adds who created it (`origin`, `originSummary`), its agent policy (`{ requireApproval }`) and a one-line `summary`.
   - `scope: "instance"`: every instance token, newest first, with its access (`read` or `ops`), `status` (`active`, `expired`, `revoked`), `expiresAt`, `organizations`, `types`, `allowedIps`, `rateLimit`, who created it, `lastUsedAt` and `lastUsedIp`.
 
-Creating, changing and revoking tokens of every kind is Studio only: the token routes answer agents `403 studio_only` with the Studio link in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)). A person creates a token in Settings › API › Tokens (Server admin › Security › Tokens for instance tokens) and gives its secret to the website or the agent.
+Creating, changing and revoking tokens of every kind is Studio only: the token routes answer agents `403 studio_only` with the Studio link in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)). A person creates a token in Settings › API › Tokens (Server admin › Security › API for instance tokens) and gives its secret to the website or the agent.
 
 ## Members and roles
 

@@ -5,7 +5,12 @@
 // while off, the page says so. Organizations needs a server with organizations.
 // TES-624: while the server has one organization, /instance/organization/<section>[/<sub>] is that organization's
 // section (AdminOrganization.tsx), in the Organization group of the sidebar.
+// TES-881: Server admin is its own level (InstanceShell scope="server"). With one organization, the Organization group
+// keeps the organization's own sections (General, Projects, Usage, Members, Roles, Two-factor); a page the server and
+// the organization both have (API, Email, AI, Approvals, Modules & plugins…) is one page: the server's part, then the
+// organization's (AdminOrgPart, #organization).
 import { Suspense, type ReactNode } from 'react'
+import type { Crumb } from '@/components/app/layout'
 import { Navigate, useLocation, useParams } from 'react-router'
 import { aiActivityRedirect } from '@/lib/detail-pages'
 import { ModuleOff } from '@/components/app/ModuleOff'
@@ -13,8 +18,9 @@ import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
 import { named } from '@/lib/lazy'
 import { Skeleton } from '@/components/ui/skeleton'
 import { InstanceShell } from '@/screens/identity/Shell'
-import { AdminNavList, AdminSidebar, ServerAdminCrumb } from './AdminNav'
-import { ADMIN_MOVED, adminItemOwns, findAdminItem, useAdminNav, type AdminSection } from './nav'
+import { AdminNavList, AdminSidebar } from './AdminNav'
+import { ADMIN_MOVED, adminHref, adminItemOwns, findAdminItem, useAdminNav, type AdminSection } from './nav'
+import { SERVER_ADMIN_LABEL, SERVER_ADMIN_PATH, SheetGroup } from '@/components/app/ServerNav'
 
 // The analytics panel brings the charts: its own chunk (TES-015).
 const InstanceAnalyticsPanel = named(() => import('@/screens/analytics/InstanceAnalyticsPage'), 'InstanceAnalyticsPanel')
@@ -42,6 +48,7 @@ const InstanceTokensPanel = named(() => import('@/screens/instance/InstanceToken
 const InstanceApprovalsPanel = named(() => import('@/screens/instance/InstanceApprovalsPage'), 'InstanceApprovalsPanel') // TES-694
 const DatabasePanel = named(() => import('@/screens/instance/DatabasePage'), 'DatabasePanel') // 2026-11-16: Server admin › Database & storage; TES-825: & storage
 const AdminOrganizationPanel = named(() => import('@/screens/organizations/AdminOrganization'), 'AdminOrganizationPanel') // TES-624
+const AdminOrgPart = named(() => import('@/screens/organizations/AdminOrganization'), 'AdminOrgPart') // TES-881
 const InstancePluginSettings = named(() => import('@/screens/instance/PluginSettingsPage'), 'InstancePluginSettings') // Configure of a plugin in Server admin › Modules & plugins
 
 const loading = <div className="space-y-3" aria-busy="true"><Skeleton className="h-8 w-48" /><Skeleton className="h-64" /></div>
@@ -71,6 +78,18 @@ const PANELS: Record<AdminSection, () => ReactNode> = {
   backups: () => <InstanceBackupsPanel />,
 }
 
+const ROOT: Crumb = { label: SERVER_ADMIN_LABEL, to: SERVER_ADMIN_PATH, testId: 'crumb-server-admin' }
+
+/** TES-881: every Server admin page: the level's sidebar, its links in the sheet below lg, the breadcrumb. */
+function AdminShell({ children, wide, trail = [ROOT] }: { children: ReactNode; wide?: boolean; trail?: Crumb[] }) {
+  return (
+    <InstanceShell scope="server" wide={wide} trail={trail} sidebar={<AdminSidebar />}
+      sheetNav={(close) => <SheetGroup label={SERVER_ADMIN_LABEL} className="border-b"><AdminNavList onNavigate={close} /></SheetGroup>}>
+      {children}
+    </InstanceShell>
+  )
+}
+
 export function AdminPage({ tab: fixed }: { tab?: AdminSection | 'organization' }) {
   const params = useParams()
   const { search } = useLocation()
@@ -82,23 +101,21 @@ export function AdminPage({ tab: fixed }: { tab?: AdminSection | 'organization' 
     const [name = '', page] = (params['*'] ?? '').split('/').map((x) => decodeURIComponent(x))
     if (!name) return <Navigate to="/instance/modules" replace />
     return (
-      <InstanceShell sidebar={<AdminSidebar />} sheetNav={(close) => <AdminNavList onNavigate={close} />}>
-        <ServerAdminCrumb />
+      <AdminShell trail={[ROOT, { label: 'Modules & plugins', to: adminHref('modules') }]}>
         <div className="space-y-6" data-testid="admin-page" data-section="plugin-settings">
           <Suspense fallback={loading}><InstancePluginSettings key={name} name={name} page={page || undefined} /></Suspense>
         </div>
-      </InstanceShell>
+      </AdminShell>
     )
   }
   // TES-624: the organization's sections (single-organization mode); the route names the section `section`.
   if (tab === 'organization') {
     return (
-      <InstanceShell wide={params.section === 'activity'} sidebar={<AdminSidebar />} sheetNav={(close) => <AdminNavList onNavigate={close} />}>
-        <ServerAdminCrumb />
+      <AdminShell trail={[ROOT, ...(nav.organization ? [{ label: nav.organization.name, testId: 'crumb-organization' }] : [])]}>
         <div className="space-y-6" data-testid="admin-page" data-section="organization">
           <Suspense fallback={loading}><AdminOrganizationPanel /></Suspense>
         </div>
-      </InstanceShell>
+      </AdminShell>
     )
   }
   // TES-825: a page that moved into another one: its new place (the rest of the path and the query stay).
@@ -113,10 +130,9 @@ export function AdminPage({ tab: fixed }: { tab?: AdminSection | 'organization' 
   const offModule = !current && known?.module && nav.modulesReady ? known.module : null
   // TES-809: a section that does not exist says so in the Server admin layout, with the way back.
   if (tab && !known) return (
-    <InstanceShell sidebar={<AdminSidebar />} sheetNav={(close) => <AdminNavList onNavigate={close} />}>
-      <ServerAdminCrumb />
+    <AdminShell>
       <div data-testid="admin-page" data-section="unknown"><SectionNotFound back={{ to: '/instance', label: 'Go to Server admin' }} /></div>
-    </InstanceShell>
+    </AdminShell>
   )
   if (!current && !offModule) {
     if ((known?.module && nav.modulesLoading) || (known?.organizations && nav.orgsLoading)) return null
@@ -128,12 +144,14 @@ export function AdminPage({ tab: fixed }: { tab?: AdminSection | 'organization' 
   if (current?.subs?.length && sub && !current.subs.some((s) => s.id === sub)) return <Navigate to={`/instance/${current.id}`} replace />
   // A sub-page may be wider than its item (Server admin › AI › Usage); the item's default page is its first sub-page.
   const page = current?.subs?.length ? current.subs.find((s) => s.id === sub) ?? current.subs[0] : null
+  const trail = current && page && sub ? [ROOT, { label: current.label, to: adminHref(current.id) }] : undefined
   return (
-    <InstanceShell wide={!!(page?.wide ?? known?.wide)} sidebar={<AdminSidebar />} sheetNav={(close) => <AdminNavList onNavigate={close} />}>
-      <ServerAdminCrumb />
+    <AdminShell wide={!!(page?.wide ?? known?.wide)} trail={trail}>
       <div className="space-y-6" data-testid="admin-page" data-section={tab}>
         {offModule ? <ModuleOff module={offModule} /> : <Suspense fallback={loading}>{PANELS[tab as AdminSection]()}</Suspense>}
       </div>
-    </InstanceShell>
+      {/* TES-881: with one organization, its part of the same page (its API, Email, AI…). */}
+      {!offModule && nav.organization && tab && <Suspense fallback={null}><AdminOrgPart item={tab} sub={params.sub ?? (params['*']?.split('/')[0] || undefined)} /></Suspense>}
+    </AdminShell>
   )
 }

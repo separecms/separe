@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronsUpDown, Database, FolderKanban, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings } from 'lucide-react'
+import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronsUpDown, Database, FolderKanban, Menu, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react'
 import { projectApi } from '@/lib/api'
 import { ProjectCtx, useProject, type ProjectCtxValue } from '@/lib/project'
 import { qk } from '@/lib/queries'
@@ -14,10 +14,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ProjectNavTools } from '@/components/app/ProjectNavTools' // TES-779, TES-822
 import { sidebarCollapsedStore, toggleSidebar } from '@/lib/sidebar'
-import { CommandPalette, paletteStore } from '@/components/app/CommandPalette'
+import { CommandPalette } from '@/components/app/CommandPalette'
+import { TopbarSearch } from '@/components/app/TopbarSearch' // TES-881
 import { GoToShortcuts } from '@/components/app/GoToShortcuts' // TES-786
 import { PeekHost } from '@/components/app/PeekHost' // TES-788
-import { ShortcutKeys, ariaKeys } from '@/components/app/ShortcutKeys'
 import { AssistantButton, AssistantHost } from '@/components/assistant/AssistantHost' // 0.37 (TES-373)
 import { ItemsHost } from '@/components/items/ItemsHost' // TT: Export / Import of documents and media
 import { CsvHost } from '@/components/csv/CsvHost' // TES-489: Import CSV
@@ -449,12 +449,7 @@ function Topbar() {
         <SiteSwitcher />
       </div>
       <div className="flex-1" />
-      <Button variant="outline" size="sm" className="hidden w-64 shrink-0 justify-start gap-2 text-muted-foreground min-[1440px]:inline-flex" /* TES-779: the search box from 1440 px, its icon below, so the breadcrumb has the room */ aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-tour="search">
-        <Search className="size-3.5" /><span className="flex-1 text-left font-normal">Search or jump to…</span><ShortcutKeys id="palette" />
-      </Button>
-      <Tooltip><TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="min-[1440px]:hidden" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-testid="topbar-search" data-tour="search"><Search /></Button>
-      </TooltipTrigger><TooltipContent>Search or jump to… <ShortcutKeys id="palette" /></TooltipContent></Tooltip>
+      <TopbarSearch />{/* TES-881: the same at every level */}
       <AssistantButton />{/* 2026-11-24: the assistant one click away on every project screen */}
       <CommentNotifications />{/* TES-521: mentions and replies (the comments module) */}
       {/* TES-779, TES-822: the theme, Help and Server admin are in the account menu (Help also with ? and in ⌘K). */}

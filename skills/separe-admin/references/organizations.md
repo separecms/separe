@@ -26,7 +26,7 @@ The instance admin (superadmin) creates organizations, sets quotas and suspends 
 ## Connections (administrators)
 
 - `call_api` `GET /v1/organizations/<organization>/agent-connections`: every agent people connected with their own account (OAuth apps, personal agent tokens) that reaches the organization, with person, client, projects, permissions, status and last use.
-- Ending a connection, and turning personal agent access off or on for the organization (`settings.personalAgentAccess`), are [Studio only](../../../docs/reference/permissions.md#agent-boundaries): the organization's Settings › Tokens & connections and Settings › General. Tell the user which connection and why, and give them `details.url`.
+- Ending a connection, and turning personal agent access off or on for the organization (`settings.personalAgentAccess`), are [Studio only](../../../docs/reference/permissions.md#agent-boundaries): the organization's Settings › API and Settings › General. Tell the user which connection and why, and give them `details.url`.
 - A project tool answering `personal_agent_access_disabled` or `agent_access_revoked` means that organization shut your connection out. Tell the user; do not try another route.
 
 ## Members

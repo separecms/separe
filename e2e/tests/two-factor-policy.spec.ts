@@ -112,7 +112,9 @@ test('the compliance view: the chip in the Status column, and reminders for the 
     await page.goto(`/admin/p/${pid}/production/settings/members?twoFactor=off`)
     const row = page.getByRole('row').filter({ hasText: email })
     await expect(row.getByTestId('member-status')).toContainText('30 days left')
-    // The project's policy is under the table.
+    // TES-881: the project's policy is the Two-factor tab next to Roles, as in Organization settings.
+    await page.getByTestId('settings-tab-two-factor').click()
+    await expect(page).toHaveURL(/\/settings\/members\/two-factor$/)
     await expect(page.getByTestId('two-factor-required-switch')).toBeChecked()
 
     // An organization that requires it of its members: tick two people and remind them in one go.

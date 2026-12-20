@@ -26,6 +26,7 @@ import { ServerAttentionLink } from '@/components/dashboard/InstanceDashboard'
 import { InstanceShell } from '@/screens/identity/Shell'
 import { ProjectsSkeleton } from '@/screens/Projects'
 import { newProjectPath } from './home-widgets'
+import { OrgSidebar } from './OrgNav' // TES-881
 import { ALL_ORGANIZATIONS_PATH, ORG_ROLE_INFO, SUSPENDED_TEXT, findOrg, lastOrgStore, orgApi, orgKeys, orgSettingsPath, useOrganizations, useSingleOrganization, type OrgOverview } from '@/lib/organizations'
 
 export function OrgHomePage() {
@@ -41,7 +42,8 @@ export function OrgHomePage() {
   if (!orgs.isLoading && !orgs.supported) return <Navigate to="/projects" replace />
   const notFound = q.error instanceof ApiError && (q.error.status === 404 || q.error.code === 'organization_not_found')
   return (
-    <InstanceShell orgId={summary?.id} wide>
+    // TES-881: the organization's sidebar, as on its other pages; its Dashboard is current.
+    <InstanceShell orgId={summary?.id} wide sidebar={<OrgSidebar oid={summary?.id} />}>
       {notFound ? (
         <EmptyState icon={Building2} variant="card" title="Organization not found"
           action={<Button variant="outline" asChild>{single.single ? <Link to="/projects">Back to projects</Link> : <Link to={ALL_ORGANIZATIONS_PATH}>All organizations</Link>}</Button>}>It does not exist, or you are not a member of it.</EmptyState>

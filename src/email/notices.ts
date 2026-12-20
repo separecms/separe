@@ -357,7 +357,7 @@ async function tokenNotices(app: App, now: number, _measure: Measure): Promise<v
     await notifyPerson(app, { user: app.admin.userById(r.user_id), kind: 'tokens.expiring', projectId: null, source: 'system', ref: { tokenId: r.id }, key: `token-expiring:${r.id}:${r.expires_at}`,
       message: (addr, manage) => tokenExpiringEmail({ to: addr, label: r.label, what: 'personal agent token', place: 'your account', expiresAt: r.expires_at, url: `${studio(app)}/account/connections`, manage }) })
   }
-  // Server tokens (Server admin › Security › Tokens): who created it while an instance admin, else every instance admin.
+  // Server tokens (Server admin › Security › API): who created it while an instance admin, else every instance admin.
   for (const r of (stmt(db, 'SELECT id, label, created_by, created_at, expires_at FROM instance_tokens WHERE revoked_at IS NULL AND expires_at > ? AND expires_at <= ? ORDER BY expires_at LIMIT 500').all(from, to) as Record<string, string>[]).filter(longLived)) {
     const creator = r.created_by ? app.admin.userById(r.created_by) : undefined
     for (const user of creator?.isInstanceAdmin && reachable(creator) ? [creator] : admins()) {

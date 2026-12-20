@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Accounts and sign-in
@@ -146,7 +146,7 @@ An administrator can require two-factor authentication. A policy lives at three 
 
 - **The server** (**Server admin › Sign-in methods**, instance admins): everyone, or only instance admins.
 - **An organization** (**Organization settings › Two-factor**, administrators): every member, or some organization roles.
-- **A project** (**Project settings › Members**, project admins): every member, or some project roles (custom roles too).
+- **A project** (**Project settings › Members › Two-factor**, project admins): every member, or some project roles (custom roles too).
 
 When several policies cover a person, the strictest wins: the earliest deadline applies.
 

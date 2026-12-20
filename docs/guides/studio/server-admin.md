@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-20
 ---
 
 # Studio: Server admin
@@ -10,23 +10,23 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 
 ## Server admin
 
-<a id="admin"></a>**Server admin** (`/admin/instance`) is where instance admins run the server, away from the editors' navigation and from any one organization. A sidebar on the left, like a project's, lists its pages grouped by topic:
+<a id="admin"></a>**Server admin** (`/admin/instance`) is where instance admins run the server, away from the editors' navigation and from any one organization. It is a level of its own, with the shell of a project and an organization ([One shell at every level](../studio.md#one-shell-at-every-level)): the top bar says **Server admin**, and a sidebar on the left lists its pages grouped by topic:
 
 - **People**: Users, Organizations
-- **Organization**: The organization's sections, while the server has one organization ([One organization](../organizations.md#one-organization))
+- **Organization**: the organization's own sections (General, Projects, Usage, Members, Roles, Two-factor), while the server has one organization ([One organization](../organizations.md#one-organization))
 - **Monitoring**: Activity, Health, Database & storage, Analytics
 - **Platform**: Site address, Updates, Modules & plugins
-- **Security**: Live traffic, Firewall, Sign-in methods, [Tokens](../access-control/tokens.md#instance-tokens), Approvals, Client details
+- **Security**: Live traffic, Firewall, Sign-in methods, [API](../access-control/tokens.md#instance-tokens) (instance tokens), Approvals, Client details
 - **Services**: Notifications, Email, AI, Backups
 
 How it behaves:
 
-- **Which pages show**: Organizations shows on servers with organizations. The Organization group shows while the server has exactly one organization. Analytics, Firewall and AI show only while their module is on; Live traffic keeps its **Sign-ins** tab while the firewall is off. A group with no page left is hidden.
+- **Which pages show**: Organizations shows on servers with organizations. The Organization group shows while the server has exactly one organization. Then a page the server and the organization both have (API, Approvals, Client details, Notifications, Digests, Email, AI, Modules & plugins, Activity › Settings) also holds the organization's part, under the server's (`#organization`). Analytics, Firewall and AI show only while their module is on; Live traffic keeps its **Sign-ins** tab while the firewall is off. A group with no page left is hidden.
 - **Addresses**: every page has its own address, `/admin/instance/<page>`, for example `/admin/instance/firewall`. A page with sub-pages lists them under its entry while it is open, at `/admin/instance/<page>/<sub-page>`. A page with parts (Site address, Sign-in methods) lists them too, as anchors (`/admin/instance/sign-in#sessions`).
 - **Old addresses** open the page that holds them now: `/admin/instance/storage` opens Database & storage › Stored files, `/admin/instance/sessions` Sign-in methods › Sessions, `/admin/instance/sign-ins` Live traffic › Sign-ins, `/admin/instance/search-engines` and `/admin/instance/geocode` the parts of Site address.
 - **Collapse**: at the bottom of the sidebar, it shrinks the sidebar to icons. Hover or focus an icon for its name. The Studio remembers the choice in this browser.
-- **Where you are**: the sidebar starts with **Server admin**, *Administration of this server*, and a link back to the current organization (its name with an arrow). Below 1024 px the same line sits above the page.
-- **Small screens**: below 1024 px, the sidebar moves into the navigation sheet (the menu button in the top bar), under **This organization** and **Server**.
+- **Where you are**: the top bar says **Server admin**; the sidebar starts with **Server admin**, *Administration of this server*, and a link back to the current organization (its name with an arrow). The breadcrumb above each page's title starts with **Server admin**.
+- **Small screens**: below 1024 px, the sidebar moves into the navigation sheet (the menu button in the top bar), above **Server**.
 - **Command palette**: `⌘K` lists every Server admin page too ([Command palette](../studio.md#command-palette)).
 - **Find a page**: a search field above the groups. It matches each page and sub-page by its name, description and keywords; *vacuum* finds **Database & storage › Maintenance**. **Enter** opens the first match, **Escape** clears the field.
 
@@ -82,7 +82,7 @@ The pages:
 - **Sign-in methods**: how people sign in, with a password and with sign-in links by email (the magic link). It guards against turning off the last way in ([Sign-in methods](../sign-in-methods.md)).
   - **Two-factor authentication**: require it of everyone on the server or of instance admins, and see who lacks it, with **Send a reminder** ([Required by policy](../access-control/accounts.md#two-factor-authentication-required-by-policy)).
   - **Sessions**: how long people stay signed in. That is the idle timeout without Remember me (in minutes or hours), the Remember-me lifetime and the maximum of every session ([Sessions: Remember me and timeouts](../access-control/accounts.md#sessions-remember-me-and-timeouts)). Under **Confirm it's you**: whether the confirmation dialog offers **Don't ask again**, and for how long ([Don't ask again](../../self-hosting/security.md#dont-ask-again)).
-- **Tokens**: instance tokens, service credentials that read every project or the server's operations ([What Server admin › Security › Tokens shows](../access-control/tokens.md#what-server-admin--security--tokens-shows)).
+- **API**: instance tokens, service credentials that read every project or the server's operations ([What Server admin › Security › API shows](../access-control/tokens.md#what-server-admin--security--api-shows)).
 - **Approvals**: agent calls on the whole server that wait for an instance admin, such as `create_organization` from a connection that asks before admin changes. The same cards as a project's **Tasks › Requests**, with **Approve** and **Reject** ([Approvals outside projects](../approvals.md#approvals-outside-projects)).
 - **Client details**: what the server records about the client of submissions, activity, sessions and token use: browser, system, device, country and a shortened or hashed IP. Its **IP address** setting is the one IP policy of every log; the activity and analytics settings say *Follows Client details* ([Client details](../client-details.md#the-ip-address)).
 - **Notifications**: the notifications module. Rules that send chosen activity of the whole server to Google Chat, Slack, Microsoft Teams, Discord, signed JSON, email addresses or SMS, their channels and the delivery log ([Notifications to channels](../notification-channels.md)).

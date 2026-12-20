@@ -247,41 +247,71 @@ export function orgAccess(role: OrgRole | null | undefined, superadmin: boolean)
 export const canCreateIn = (o: Pick<OrgSummary, 'role' | 'suspended'>, superadmin: boolean) => !o.suspended && orgAccess(o.role, superadmin).developer
 
 export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details' | 'notifications' | 'digests'
-export interface OrgSection { id: OrgSectionId; label: string; icon: LucideIcon; hint: string; group: 'Organization' | 'Access' | 'Resources'; allowed: (a: OrgAccess) => boolean; /** TES-823: shown only while this module is on for the organization. */ module?: 'client_details' | 'notifications' | 'digests' }
+/**
+ * TES-881: the Server admin page that is the same thing at the server level (Email, API, AI…). While the server has one
+ * organization the two are one page there: the server's part, then the organization's (single-organization mode).
+ * `subs`: the organization page's own tabs that are sub-pages of the server item too (AI › Instructions), with `home`
+ * the one its default page is; other sub-pages of the organization's page (an email, a digest) stay its own.
+ */
+export interface OrgServerPair { item: string; subs?: string[]; home?: string
+  /** The server sub-pages that carry the organization's part, when not all of `subs` (Activity: only Settings; its events are the server's). */
+  partOn?: string[] }
+/** TES-881: does the server page /instance/<item>[/<sub>] carry the organization's part of this pair? */
+export const pairPartOn = (pair: OrgServerPair, sub: string | undefined) =>
+  pair.subs ? !!sub && (pair.partOn ?? pair.subs).includes(sub) : !sub
+export interface OrgSection {
+  id: OrgSectionId; label: string; icon: LucideIcon; hint: string; group: 'Organization' | 'Access' | 'Resources'; allowed: (a: OrgAccess) => boolean
+  /** TES-823: shown only while this module is on for the organization. */ module?: 'client_details' | 'notifications' | 'digests'
+  /** TES-881: one of the organization's tools, in its sidebar (like a project's tools); the rest are its Settings. */ tool?: boolean
+  /** TES-881: the same thing at the server level (see OrgServerPair). */ server?: OrgServerPair
+}
 /**
  * Organization settings (/organizations/:oid/settings/<section>). Administrators see everything; developers see
  * General (read-only), Projects and Usage; members see Projects (the ones they can open) and Usage.
  */
 export const ORG_SECTIONS: OrgSection[] = [
   { id: 'general', label: 'General', icon: Settings2, group: 'Organization', hint: 'Name, slug and the default role for new users', allowed: (a) => a.developer },
-  { id: 'projects', label: 'Projects', icon: FolderKanban, group: 'Organization', hint: 'The organization\'s projects: create and transfer', allowed: () => true },
-  { id: 'usage', label: 'Usage', icon: Gauge, group: 'Organization', hint: 'Quotas and what the organization uses', allowed: () => true },
-  { id: 'activity', label: 'Activity', icon: History, group: 'Organization', hint: 'Who did what in the organization and its projects', allowed: (a) => a.admin }, // 0.34 (TES-365)
+  { id: 'projects', label: 'Projects', icon: FolderKanban, group: 'Organization', hint: 'The organization\'s projects: create and transfer', allowed: () => true, tool: true },
+  { id: 'usage', label: 'Usage', icon: Gauge, group: 'Organization', hint: 'Quotas and what the organization uses', allowed: () => true, tool: true },
+  // 0.34 (TES-365). TES-881: with one organization, Server admin › Activity lists its events; Archive and Settings are one page there.
+  { id: 'activity', label: 'Activity', icon: History, group: 'Organization', hint: 'Who did what in the organization and its projects', allowed: (a) => a.admin, tool: true, server: { item: 'activity', subs: ['archive', 'settings'], partOn: ['settings'] } },
   { id: 'members', label: 'Members', icon: Users, group: 'Access', hint: 'People in the organization and their roles', allowed: (a) => a.admin },
   // feat/org-roles: custom roles for every project of the organization (administrators edit; everyone else reads them).
   { id: 'roles', label: 'Roles', icon: ShieldCheck, group: 'Access', hint: 'Custom roles offered in every project of the organization', allowed: () => true },
   // TES-517 (B13): organization tokens and the agents people connected with their account (TES-446) on one page.
-  { id: 'tokens', label: 'Tokens & connections', icon: KeyRound, group: 'Access', hint: 'Organization tokens, and the agents people connected with their own account', allowed: (a) => a.admin },
+  // TES-881: "API" at every level (a project's Settings › API, Server admin › API).
+  { id: 'tokens', label: 'API', icon: KeyRound, group: 'Access', hint: 'Organization tokens, and the agents people connected with their own account', allowed: (a) => a.admin, server: { item: 'tokens' } },
   // TES-694: agent calls on the organization (outside projects) that wait for an administrator.
-  { id: 'approvals', label: 'Approvals', icon: Hand, group: 'Access', hint: 'Agent calls on the organization that wait for an administrator', allowed: (a) => a.admin },
+  { id: 'approvals', label: 'Approvals', icon: Hand, group: 'Access', hint: 'Agent calls on the organization that wait for an administrator', allowed: (a) => a.admin, server: { item: 'approvals' } },
   // TES-835: required two-factor authentication for the organization's members.
   { id: 'two-factor', label: 'Two-factor', icon: ShieldCheck, group: 'Access', hint: 'Require two-factor authentication of members or some roles', allowed: (a) => a.admin },
-  { id: 'modules', label: 'Modules & plugins', icon: Blocks, group: 'Resources', hint: 'Optional modules and plugins for the organization\'s projects', allowed: (a) => a.admin },
-  { id: 'email', label: 'Email', icon: Mail, group: 'Resources', hint: 'The email transport of the organization\'s projects and invitations', allowed: (a) => a.admin }, // 0.22 (TES-333)
+  { id: 'modules', label: 'Modules & plugins', icon: Blocks, group: 'Resources', hint: 'Optional modules and plugins for the organization\'s projects', allowed: (a) => a.admin, server: { item: 'modules' } },
+  { id: 'email', label: 'Email', icon: Mail, group: 'Resources', hint: 'The email transport of the organization\'s projects and invitations', allowed: (a) => a.admin, server: { item: 'email' } }, // 0.22 (TES-333)
   // TES-823: the client details module's settings, and the IP policy of every log, for the organization's projects (while the module is on).
-  { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', allowed: (a) => a.admin }, // TES-838: shown while the module is off too (the IP policy)
+  { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', allowed: (a) => a.admin, server: { item: 'client-details' } }, // TES-838: shown while the module is off too (the IP policy)
   // The notifications module: the organization's channels and rules (while the module is on for it).
-  { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'Resources', hint: 'Send chosen activity of the organization and its projects to a team chat, email addresses or phones', allowed: (a) => a.admin, module: 'notifications' },
+  { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'Resources', hint: 'Send chosen activity of the organization and its projects to a team chat, email addresses or phones', allowed: (a) => a.admin, module: 'notifications', server: { item: 'notifications' } },
   // TES-819: the digests module: the organization's scheduled emails (while the module is on for it).
-  { id: 'digests', label: 'Digests', icon: Newspaper, group: 'Resources', hint: 'Scheduled emails about the organization: projects that need attention, usage and activity', allowed: (a) => a.admin, module: 'digests' },
+  { id: 'digests', label: 'Digests', icon: Newspaper, group: 'Resources', hint: 'Scheduled emails about the organization: projects that need attention, usage and activity', allowed: (a) => a.admin, module: 'digests', server: { item: 'digests' } },
   // TES-551 (W-G2): instructions for every project of the organization (everyone who sees it reads them; administrators write).
-  { id: 'ai', label: 'AI', icon: Sparkles, group: 'Resources', hint: 'Instructions, personas and agents of the organization\'s projects: their voice, binding policy and the agents\' kill switch', allowed: () => true },
+  { id: 'ai', label: 'AI', icon: Sparkles, group: 'Resources', hint: 'Instructions, personas and agents of the organization\'s projects: their voice, binding policy and the agents\' kill switch', allowed: () => true, server: { item: 'ai', subs: ['instructions', 'personas', 'agents'], home: 'instructions' } },
 ]
 export const ORG_SECTION_GROUPS = ['Organization', 'Access', 'Resources'] as const
 /** `moduleOn`: whether a module is on for the organization; without it, module sections show (their screens say when it is off). */
 export const visibleOrgSections = (a: OrgAccess, moduleOn?: (name: string) => boolean) => ORG_SECTIONS.filter((s) => s.allowed(a) && (!s.module || !moduleOn || moduleOn(s.module)))
 /** Is a module on for the organization: on for the server and not switched off by the organization. */
 export const orgModuleOn = (settings: OrgSettings | undefined | null, instanceOn: (name: string) => boolean) => (name: string) => instanceOn(name) && settings?.modules?.[name] !== false
+/**
+ * TES-881, single-organization mode: where an organization page is in Server admin. A section with a server pair is
+ * the pair's page (its default page, or the shared tab), marked #organization; the rest is /instance/organization/….
+ */
+export function adminOrgHref(section?: string, sub?: string): string {
+  const pair = ORG_SECTIONS.find((s) => s.id === section)?.server
+  if (!pair) return adminOrgPath(section, sub)
+  if (sub && !pair.subs?.includes(sub)) return adminOrgPath(section, sub) // the organization's own sub-page (an email, a digest)
+  const page = sub ?? pair.home
+  return `/instance/${pair.item}${page ? `/${page}` : ''}${pairPartOn(pair, page) ? '#organization' : ''}`
+}
 export const orgSettingsPath = (oid: string, section?: OrgSectionId) => `/organizations/${enc(oid)}/settings${section ? `/${section}` : ''}`
 /** TES-416: the organization's home (overview and its projects). */
 export const orgHomePath = (oid: string) => `/organizations/${enc(oid)}`

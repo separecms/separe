@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Access control: tokens and CORS
@@ -92,7 +92,7 @@ Neither scope writes, changes settings, reads secrets, lists users or members, o
 
 Only an instance admin creates one, and only a person: in the Studio or on the server's command line. The Studio asks you to confirm it is you first ([step-up confirmation](../../self-hosting/security.md#step-up-confirmation)): a token reaches the whole server.
 
-1. Open **Server admin › Security › Tokens › New token**.
+1. Open **Server admin › Security › API › New token**.
 2. Enter a name and pick the scope.
 3. Pick when it expires: 30, 90 or 180 days, or one year. The expiry is required; one year is the longest.
 4. Optional: limit it to some organizations, grant private types (`read` only), and list the IP addresses it may be used from.
@@ -117,7 +117,7 @@ Agents never create, change or revoke instance tokens (`403 studio_only`). An in
 - **Private types.** A `read` token reads private types (form submissions) and private documents only when you list their types, or `*` for all. The default is none.
 - **IP allowlist.** With addresses or CIDR ranges (`10.0.0.0/8`), a request from anywhere else gets `403 ip_not_allowed`. Behind a reverse proxy, list it in `SEPARE_TRUSTED_PROXIES` so the server sees the client's address.
 - **Rate limit.** Requests per minute, like a project token. Without one, the token is not limited. Past it: `429 rate_limited`.
-- **Revoking.** **Revoke** in Server admin › Security › Tokens stops the token at once, open live streams included. On the server's command line:
+- **Revoking.** **Revoke** in Server admin › Security › API stops the token at once, open live streams included. On the server's command line:
 
   ```bash
   npx separe-server tokens revoke --instance <id>
@@ -143,7 +143,7 @@ curl -H "Authorization: Bearer $SEPARE_INSTANCE_TOKEN" \
 - On `/mcp`, a `read` token gets the read tools with a `project` argument. An `ops` token gets `get_instance_status` (health, maintenance, modules, database statistics, updates and file moves) and `get_server_backups` with `?toolsets=core,instance` ([MCP tools: instance tokens](../../reference/mcp-tools/policies.md#instance-tokens)).
 - Keep it on a server, never in a browser bundle. It reaches far more than a project token.
 
-### What Server admin › Security › Tokens shows
+### What Server admin › Security › API shows
 
 - Every token with its scope and status: active, expired or revoked.
 - When it expires, the organizations and addresses it is limited to, and the private types it reads.

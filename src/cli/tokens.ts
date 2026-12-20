@@ -140,7 +140,7 @@ export function createPersonalToken(app: App, opts: { email?: string; label?: st
 }
 
 /**
- * TES-475: `separe tokens create|list|revoke --instance`, the same as Server admin › Security › Tokens. Runs on the server as the
+ * TES-475: `separe tokens create|list|revoke --instance`, the same as Server admin › Security › API. Runs on the server as the
  * system (recorded in the activity log as the separe CLI).
  */
 function instanceTokensCli(app: App, cmd: string, id: string | undefined, v: Record<string, string | boolean | string[] | undefined>, json = false): number {
@@ -167,7 +167,7 @@ function instanceTokensCli(app: App, cmd: string, id: string | undefined, v: Rec
   let input
   try {
     input = parseInstanceTokenInput({
-      // TES-818: the description, address ranges and rate limit are set in Studio › Server admin › Security › Tokens.
+      // TES-818: the description, address ranges and rate limit are set in Studio › Server admin › Security › API.
       scope: v.scope, expiresInDays: days, label: str(v.label as string | undefined),
       organizations: list(v.organizations as string | undefined) ?? null, ...readTypesFlag(str(v['read-types'] as string | undefined)),
     }, (oid) => !!app.identity.orgs.get(oid))

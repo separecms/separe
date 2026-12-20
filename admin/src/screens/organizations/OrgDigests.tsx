@@ -1,7 +1,6 @@
 // TES-819: Organization settings › Digests: the organization's digests of the digests module (administrators), with
 // sections of the organization's dashboard (projects that need attention, usage, activity). digests/<id> opens one.
 // Agents use the digest tools with scope "organization".
-import { useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { DigestsSettings } from '@/components/digests/DigestsSettings'
 import { ModuleOff } from '@/components/app/ModuleOff'
@@ -10,8 +9,7 @@ import { useOrg } from './context'
 import { useOrgModuleOn } from './OrgClientDetails'
 
 export function OrgDigests() {
-  const { oid, org, settingsPath } = useOrg()
-  const { sub } = useParams()
+  const { oid, org, settingsPath, sub } = useOrg() // TES-881: the page around the section knows its sub-page
   const on = useOrgModuleOn(org.settings)
   const members = useQuery({ queryKey: ['org', oid, 'members'], queryFn: () => orgApi.members(oid), enabled: !on || on('digests') })
   if (on && !on('digests')) return <ModuleOff module="digests" />

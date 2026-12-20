@@ -385,7 +385,7 @@ test('organization tokens: a rate limit set on creation and changed later; 429 w
   const over = await call('GET', '/v1/projects', { token: secret })
   assert.equal(over.status, 429, over.text)
   assert.equal(over.json.error.code, 'rate_limited')
-  assert.match(over.json.error.hint, /Tokens & connections/)
+  assert.match(over.json.error.hint, /Organization settings › API/)
   // MCP spends the same budget.
   const rpc = await call('POST', '/mcp', { token: secret, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })
   assert.equal(rpc.status, 429)

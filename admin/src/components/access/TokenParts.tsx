@@ -1,5 +1,5 @@
 // The parts the token screens of every scope share: Settings › API › Tokens (project), Organization › Tokens &
-// connections and Server admin › Security › Tokens. Each scope keeps its own model (roles, kinds, scopes, policies, expiry) and API;
+// connections and Server admin › Security › API. Each scope keeps its own model (roles, kinds, scopes, policies, expiry) and API;
 // these are the token's name cell, the option cards of the create dialog and the "Token created" step.
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'

@@ -15,7 +15,7 @@ import { organizationRef } from '../../server/routes/organizations.ts' // 0.18 (
 import { canCreateIn } from './organizations.ts' // 0.18 (WS-O1)
 
 const noInstance = () => new SepareError(403, 'forbidden', 'Instance tools need a personal agent token of an instance admin (with admin permission and no organization scope)', { details: { required: 'instance:admin' }, hint: 'Create one under Account → Connections, or ask an instance admin' })
-const noOrganization = () => new SepareError(403, 'forbidden', 'Creating projects needs an organization token, or a personal agent token of an organization administrator or developer', { details: { required: 'organization:developer' }, hint: 'Create an organization token under Organization settings › Tokens, or a personal agent token under Account → Connections' })
+const noOrganization = () => new SepareError(403, 'forbidden', 'Creating projects needs an organization token, or a personal agent token of an organization administrator or developer', { details: { required: 'organization:developer' }, hint: 'Create an organization token under Organization settings › API, or a personal agent token under Account → Connections' })
 
 registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] => {
   const list: GlobalTool[] = [

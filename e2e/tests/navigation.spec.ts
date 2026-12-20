@@ -414,11 +414,11 @@ test.describe('modules', () => {
 })
 
 test.describe('admin area', () => {
-  test('two levels: the organization on the left; Server admin and Help in the account menu (TES-822)', async ({ page }) => {
+  test('one shell at every level: the organization\'s sidebar; Server admin a level of its own; Help in the account menu (TES-881, TES-822)', async ({ page }) => {
     await page.goto('/admin/projects')
     await expect(page.getByTestId('org-home-title')).toBeVisible() // TES-416: the current organization's home
-    // 2026-11-22: the organization's links are Projects and Settings; Server admin and Help are not among them.
-    let org = page.getByRole('navigation', { name: 'Organization' }).first()
+    // TES-881: the organization's tools and Settings, in a sidebar as in a project; Server admin and Help are not among them.
+    let org = page.getByTestId('org-sidebar').getByRole('navigation', { name: 'Organization' })
     let server = page.locator('header').first()
     if (isPhone(page)) {
       await page.getByRole('button', { name: 'Open navigation' }).click()
@@ -428,23 +428,24 @@ test.describe('admin area', () => {
       server = sheet.getByRole('navigation', { name: 'Server' })
       expect((await server.getByRole('link').allInnerTexts()).map((s) => s.trim())).toEqual(['Server admin', 'Help'])
     } else {
-      // The top bar keeps search and the account menu: Server admin and Help are in the account menu.
+      // The top bar keeps the level's crumbs, search and the account menu: Server admin and Help are in the account menu.
       await expect(server.getByTestId('server-admin-link')).toHaveCount(0)
       await expect(server.getByRole('link', { name: 'Help', exact: true })).toHaveCount(0)
+      expect((await org.getByRole('link').allInnerTexts()).map((s) => s.trim())).toEqual(['Dashboard', 'Projects', 'Usage', 'Activity'])
+      // The search box from 1440 px, the icon below it: the same as in a project.
+      await expect(server.getByRole('button', { name: 'Search or jump to…' }).filter({ visible: true })).toHaveCount(1)
     }
-    // Projects is a menu in the bar (All projects and the organization's projects) and a plain link in the sheet.
-    const projects = org.locator('[data-testid$="org-nav-projects"]')
-    await expect(projects).toHaveText('Projects')
-    await expect(projects).toHaveAttribute('aria-current', 'page')
-    await expect(org.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
+    await expect(org.getByTestId('org-nav-dashboard')).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByTestId('org-nav-settings').filter({ visible: true })).toHaveText('Settings')
     if (!isPhone(page)) {
-      await projects.click()
+      // The project switcher of the bar (organization / Projects): All projects and the organization's projects.
+      await page.getByTestId('projects-switcher').click()
       const list = page.getByTestId('projects-menu')
       await expect(list.getByTestId('projects-menu-all')).toBeVisible()
       await list.getByRole('option', { name: /Demo site/ }).click()
       await expect(page).toHaveURL(/\/admin\/p\/[^/]+/)
       await page.goBack()
-      await page.getByTestId('org-nav-projects').click()
+      await page.getByTestId('projects-switcher').click()
       await page.getByTestId('projects-menu-all').click()
       await expect(page).toHaveURL(/\/admin\/(projects|organizations\/[^/]+)$/)
     }
@@ -454,8 +455,15 @@ test.describe('admin area', () => {
       await page.getByRole('menuitem', { name: 'Server admin' }).click()
     }
     await expect(page).toHaveURL(/\/admin\/instance\/users$/)
-    // Inside: where you are, and the way back to the organization.
-    await expect(page.getByTestId(isPhone(page) ? 'server-admin-crumb' : 'server-admin-heading')).toContainText('Server admin')
+    // TES-881: Server admin is its own level: the bar names it (not the organization), the sidebar has the way back, and
+    // the breadcrumb is above the page's <h1>.
+    if (!isPhone(page)) {
+      await expect(page.getByTestId('scope-server-admin')).toHaveText('Server admin')
+      await expect(page.getByTestId('org-switcher')).toHaveCount(0)
+      await expect(page.getByTestId('org-sidebar')).toHaveCount(0)
+      await expect(page.getByTestId('server-admin-heading')).toContainText('Server admin')
+    }
+    await expect(page.getByTestId('crumb-server-admin')).toHaveText('Server admin')
     const admin = await adminNav(page)
     for (const t of ['users', 'health', 'modules', 'analytics', 'firewall', 'email']) await expect(admin.getByTestId(`admin-nav-${t}`), t).toBeVisible()
     await admin.getByTestId('admin-nav-health').click()

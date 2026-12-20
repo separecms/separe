@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Quickstart: AI coding agents
@@ -206,7 +206,7 @@ Separe has no project for this site. Ask the user before you create one. Then pi
 
 A connection without `admin` gets `403 insufficient_scope` from `create_project`; the user ticks `admin` when the consent screen opens again.
 
-**An organization token** (`tsg_…`). An organization administrator creates it in the Studio under **Organization settings › Tokens** with the role `developer`. It works with the CLI in this session:
+**An organization token** (`tsg_…`). An organization administrator creates it in the Studio under **Organization settings › API** with the role `developer`. It works with the CLI in this session:
 
 ```bash
 export SEPARE_URL=<url>

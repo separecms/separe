@@ -1,4 +1,4 @@
-// TES-475: instance tokens (tsi_…), Server admin › Security › Tokens. Instance admins only (a person, or their instance-scope
+// TES-475: instance tokens (tsi_…), Server admin › Security › API. Instance admins only (a person, or their instance-scope
 // agent credential through list_tokens in src/mcp/tools/admin.ts; TES-856: changes are Studio only). Only a person creates one (TES-528),
 // after the step-up confirmation (TES-596: { currentPassword?, code?, recoveryCode? } or a confirmed session).
 // The secret is returned once, on create.
@@ -45,7 +45,7 @@ export function registerInstanceTokens(http: Http, app: App, h: Helpers) {
     // token or an OAuth grant, through MCP) may list and revoke instance tokens, never create one.
     const p = c.get('principal')
     if (p.kind !== 'user' || p.agent) {
-      throw new SepareError(403, 'human_required', 'Creating an instance token needs a person signed in to the Studio; agents cannot do this', { hint: 'Ask an instance admin to create it under Server admin › Security › Tokens' })
+      throw new SepareError(403, 'human_required', 'Creating an instance token needs a person signed in to the Studio; agents cannot do this', { hint: 'Ask an instance admin to create it under Server admin › Security › API' })
     }
     // TES-596: a new instance token is a lasting credential for the whole server: "Confirm it's you" (after the checks).
     const { currentPassword, code, recoveryCode, ...b } = await h.body<Record<string, unknown>>(c)

@@ -31,6 +31,7 @@ const ApprovalRulesSettings = named(() => import('./ApprovalRules'), 'ApprovalRu
 const DatasetDetail = named(() => import('./DatasetDetail'), 'DatasetDetail')
 const MembersSettings = named(() => import('./Members'), 'MembersSettings')
 const InvitationsSettings = named(() => import('./Members'), 'InvitationsSettings')
+const TwoFactorSettings = named(() => import('./Members'), 'TwoFactorSettings') // TES-881
 const TokensSettings = named(() => import('./Tokens'), 'TokensSettings')
 const CorsSettings = named(() => import('./Cors'), 'CorsSettings')
 const WebhooksSettings = named(() => import('./Webhooks'), 'WebhooksSettings')
@@ -81,6 +82,7 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   'members/members': (_sub, item) => (item ? <MemberPage key={item} uid={item} from="members" /> : <MembersSettings />), // settings/members/members/<user id>
   'members/invitations': () => <InvitationsSettings />, // TES-825
   'members/roles': () => <RolesSettings />, // WS-C owns the screen
+  'members/two-factor': () => <TwoFactorSettings />, // TES-835; TES-881: its own tab, as in Organization settings
   'members/approvals': () => <ApprovalRulesSettings />, // TES-771: who must approve what in Tasks
   'members/profiles': (_sub, item) => (item ? <MemberPage key={item} uid={item} from="profiles" /> : <ProfilesSettings />), // TES-483: settings/members/profiles/<user id>
   'api/tokens': () => <TokensSettings />, // WS-C owns the screen

@@ -111,7 +111,7 @@ export type OrganizationsInput = '*' | { id: string; projects?: string[] | null;
 export interface PersonalTokenInput {
   label?: string; permissions?: string[] | null; organizations?: OrganizationsInput; datasets?: Record<string, string[]> | null; projectDatasets?: Record<string, string[]> | null; types?: Partial<TypeScope>; policy?: AgentPolicy; rateLimit?: number | null; expiresInDays?: number | null
 }
-/** TES-446: an agent connection of a person that reaches an organization (Organization settings › Tokens & connections). */
+/** TES-446: an agent connection of a person that reaches an organization (Organization settings › API). */
 export interface OrgAgentConnection {
   id: string; kind: 'personal_token' | 'oauth' | 'project_grant'; user: { id: string; email: string; name: string | null }; client: string | null; label: string
   status: 'active' | 'revoked' | 'disabled'; projects: { id: string; name: string }[] | null; permissions: string[] | null

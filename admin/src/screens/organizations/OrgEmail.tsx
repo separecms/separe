@@ -6,7 +6,7 @@
 // TES-530 (0.77): the organization's own mail (invitations, test emails, quota and token notices) in a log below, each
 // email on its page (/organizations/:oid/settings/email/<message-id>). API: GET /v1/organizations/:oid/email/messages[/:id].
 import { useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { FolderKanban, Lock, Plus, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
@@ -33,7 +33,7 @@ import { useOrg } from './context'
 const ORG_PRESETS = SMTP_PRESETS.filter((x) => x.id !== 'relay')
 
 export function OrgEmail() {
-  const { sub } = useParams()
+  const { sub } = useOrg() // TES-881: the page around the section knows its sub-page
   return sub ? <OrgEmailMessage key={sub} id={decodeURIComponent(sub)} /> : <OrgEmailSettings />
 }
 

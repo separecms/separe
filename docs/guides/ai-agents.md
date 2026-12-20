@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Agent policies, AI actions and Tasks
@@ -175,7 +175,7 @@ Every agent credential can have one: a project token, OAuth connection, personal
 
 - **Project tokens and one-project OAuth connections:** **Settings › API › Connections › Agent permissions**.
 - **Your personal tokens and multi-project connections:** **Account › Connections**.
-- **Organization tokens:** **Organization settings › Tokens** ([organization tokens](organizations.md#require-approval-on-organization-tokens)). Their calls wait in the Tasks of the project they act in.
+- **Organization tokens:** **Organization settings › API** ([organization tokens](organizations.md#require-approval-on-organization-tokens)). Their calls wait in the Tasks of the project they act in.
 
 A policy looks like this:
 

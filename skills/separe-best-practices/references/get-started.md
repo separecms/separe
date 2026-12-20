@@ -31,7 +31,7 @@ The person wants a project that does not exist yet. Ask before you create one, t
 
 1. **The person creates it** in the Studio (**New project**) and gives you the id. Simplest; nothing to set up.
 2. **No server yet**, on this machine: run `npm create separe -- --yes --admin-email <their email> --project "My site" --template blog` next to the website (not inside it). It makes the folder `separe-site` and prints the admin's password once (hand it over, never store it) and the project id. Start the server with `npm start` in that folder, then create a deploy token there: `npx separe-server tokens create --project <id> --role developer`.
-3. **An organization token** (`tsg_…`, role developer), which an organization administrator creates in the Studio (**Organization settings › Tokens**). With it in `SEPARE_TOKEN`:
+3. **An organization token** (`tsg_…`, role developer), which an organization administrator creates in the Studio (**Organization settings › API**). With it in `SEPARE_TOKEN`:
 
    ```bash
    npx separe api GET /v1/organizations

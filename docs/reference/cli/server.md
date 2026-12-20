@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # CLI: setting up and running a server
@@ -744,7 +744,7 @@ Without `--organizations` or `--projects`, the token reaches every organization 
 
 ### Instance tokens
 
-`--instance` creates an [instance token](../../guides/access-control/tokens.md#instance-tokens) (`tsi_…`), the same as **Server admin › Security › Tokens**. Run it on the server.
+`--instance` creates an [instance token](../../guides/access-control/tokens.md#instance-tokens) (`tsi_…`), the same as **Server admin › Security › API**. Run it on the server.
 
 ```bash
 npx separe-server tokens create --instance --scope ops --label "Uptime monitor"
@@ -756,11 +756,11 @@ npx separe-server tokens revoke --instance itk_476wp2qqet8c2a1w4p87
 
 - **`--scope read|ops`**: required. `read`: the content of every project in reach. `ops`: health, metrics, analytics summaries, database statistics, backup status and updates (no content).
 - **`--expires-days <n>`**: days until it expires, 1 to 365. Default `90`. There is no `never`.
-- **`--label <text>`**: the name shown in Server admin › Security › Tokens. Default `Instance read token` or `Instance ops token`.
+- **`--label <text>`**: the name shown in Server admin › Security › API. Default `Instance read token` or `Instance ops token`.
 - **`--organizations <list>`**: the organization ids it is limited to. Default: every organization.
 - **`--read-types <list>`**: `read` only: the types it reads. Default `*`, every type without private content. Name a private type such as `lead` to read it; `all` reads everything.
 
-A description, the addresses a token may be used from and a rate limit are set in **Server admin › Security › Tokens**.
+A description, the addresses a token may be used from and a rate limit are set in **Server admin › Security › API**.
 
 The subcommands:
 

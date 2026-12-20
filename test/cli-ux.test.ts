@@ -312,10 +312,10 @@ test('documents query and get: a public dataset needs no token; a private one an
   assert.match(flat(lines.join('\n')), /Next: .*content:read: pass --token, or set SEPARE_READ_TOKEN or SEPARE_TOKEN/)
   assert.doesNotMatch(lines.join('\n'), /Authorization: Bearer/, 'TES-531: the CLI\'s hint wins over the server\'s HTTP-shaped one on a 401')
   // A specific 401 keeps the server's hint (a revoked instance token, an orphaned login): only the generic one is replaced.
-  const specific = async (url: string) => Response.json({ error: { code: 'invalid_token', message: 'This instance token was revoked', hint: 'An instance admin creates a new one under Server admin › Tokens' } }, { status: 401 })
+  const specific = async (url: string) => Response.json({ error: { code: 'invalid_token', message: 'This instance token was revoked', hint: 'An instance admin creates a new one under Server admin › API' } }, { status: 401 })
   lines.length = 0
   assert.equal(await documentsCli(['query', 'count(*)', '--dataset', 'staging', '--token', 'tsi_x', ...target], print, { fetch: specific as never, cwd: tmp, error: print }), 1)
-  assert.match(lines.join('\n'), /Next: An instance admin creates a new one under Server admin › Tokens/)
+  assert.match(lines.join('\n'), /Next: An instance admin creates a new one under Server admin › API/)
   // With a token it is sent.
   assert.equal(await documentsCli(['query', 'count(*)', '--token', 'tsk_x', ...target], print, { fetch, cwd: tmp }), 0)
   assert.equal(calls.at(-1)!.auth, 'Bearer tsk_x')
