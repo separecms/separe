@@ -10,6 +10,9 @@
 // The brand (TES-830): the Demo site's and the organization's logos and marks, and the organization's brand name, are
 // set where they are missing; one someone set or changed stays.
 // Accounts, memberships, roles, invitations, profiles, settings, comments, tokens and everything else stay as they are.
+// The use-case projects of the organization (./seed/use-cases/) are found by their names and get the same treatment:
+// documents, files and schema from the seed, form submissions and documents made by hand stay. A use-case project the
+// organization does not have (a demo seeded before it existed, or one deleted or renamed) is created as the seed does.
 // A demo person with no account on this server gets one, made the way the first run makes it (a password nobody
 // knows, a member of the Demo site); an account that exists is never changed and gets no membership. The documents'
 // person fields point at the accounts of this server, matched by email. Nobody is notified and no email goes out.
@@ -29,6 +32,7 @@ import { datasetFolders, type PortableFolder } from '../media/folders.ts'
 import { withFreeze } from '../content/freeze.ts'
 import { diffSchemas } from '../schema/diff.ts'
 import type { SchemaDefinition } from '../schema/types.ts'
+import { isFormType } from '../schema/type-options.ts'
 import type { Project, Role, User } from '../store/types.ts'
 import type { Doc } from '../query/index.ts'
 import type { DemoMediaManifest } from './demo-media.ts'
@@ -37,6 +41,7 @@ import { DEMO_FORM_TYPES } from './seed/forms.ts'
 import { CLIENT_EDITOR_ROLE, DEMO_CLIENT_EDITOR, DEMO_TEAM, demoPasswordHash, demoPeopleWithoutLogin, seedNameParts } from './seed/people.ts'
 import { organizationSlug, seed } from './seed.ts'
 import { seedDemoBrand, type DemoBrandResult } from './seed/brand.ts'
+import { seedUseCases } from './seed/use-cases/index.ts'
 
 export interface DemoRefreshOptions {
   /** The organization's name (or its slug), as `demo --organization` was given it. */
@@ -65,7 +70,23 @@ export interface DemoRefreshResult {
   brand: DemoBrandResult
   /** The snapshot taken before the refresh (Settings › Data › Backups restores it). */
   safetySnapshot?: string
+  /** The use-case projects of the organization: each brought to the seed the same way, or created when it is missing. */
+  useCases: UseCaseRefresh[]
 }
+
+export interface UseCaseRefresh {
+  key: string
+  name: string
+  /** Created by this refresh (or would be, in a dry run): the organization had no project of this name. */
+  created: boolean
+  /** The project; null when a dry run would create it. */
+  project: { id: string; name: string } | null
+  schema: { changes: number; keptTypes: string[] }
+  datasets: DemoRefreshResult['datasets']
+  safetySnapshot?: string
+}
+
+type DatasetReport = DemoRefreshResult['datasets'][number]
 
 /** The Demo site's people by email: their role in the project and the organization, as the first run gives them. */
 const PEOPLE = new Map<string, { name: string; role: Role | 'translator' | 'client editor'; orgRole?: OrganizationRole; disabled?: boolean; names?: (typeof DEMO_TEAM)[number]['names'] }>([
@@ -153,7 +174,8 @@ export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<D
     await scratch.plugins.loadFromEnv()
     setInstanceSwitches(scratch, 'plugins', Object.fromEntries([...scratch.plugins.plugins.keys()].map((n) => [n, app.plugins.plugins.has(n) && app.plugins.isEnabled(project, n)])), { replace: true })
     // The admin who owns the demo, by email, so the content they own (their notes, the agents' owner) maps back to them.
-    scratch.admin.createUser({ email: owner.email, name: owner.name, isInstanceAdmin: true })
+    // Active, as the real admin is: an account without a password would be "invited", and nobody may mention it.
+    scratch.admin.createUser({ email: owner.email, name: owner.name, isInstanceAdmin: true, status: 'active' })
     const seeded = await seed(scratch, { quiet: true, organization: org.name, ...(opts.mediaCache ? { mediaCache: opts.mediaCache } : {}), ...(opts.mediaManifest ? { mediaManifest: opts.mediaManifest } : {}) })
     const from = scratch.project(seeded.project.id)
 
@@ -162,61 +184,111 @@ export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<D
     const missing = scratchUsers.filter((u) => PEOPLE.has(u.email) && !app.admin.userByEmail(u.email))
     const accounts = missing.map((u) => { const p = PEOPLE.get(u.email)!; return { email: u.email, name: p.name, role: p.role } })
     const userIds = () => new Map(scratchUsers.map((u) => [u.id, app.admin.userByEmail(u.email)?.id ?? u.id]))
-    const fromPath = `/${from.id}/`, toPath = `/${project.id}/`
-    const remap = (ids: Map<string, string>) => (d: Doc): Doc => mapStrings(d, (s) => ids.get(s) ?? (s === from.id ? project.id : s.includes(fromPath) ? s.split(fromPath).join(toPath) : s))
-
-    // The schema: the seed's types, then the types the Demo site has and the seed does not (added by hand).
-    const live = app.schemas.get(project.id).def
-    const seedSchema = scratch.schemas.get(from.id).def
-    const seedTypes = new Set(seedSchema.types.map((t) => t.name))
-    const keptTypes = live.types.filter((t) => !seedTypes.has(t.name))
-    const schema = rewriteSchemaAssets(app, project.id, { ...seedSchema, types: [...seedSchema.types, ...keptTypes] } as SchemaDefinition)
-    const schemaChanges = diffSchemas(live, schema).length
-
-    // The next content of each dataset the seed writes (built again inside the freeze, so no write in between is lost).
-    const plan = (ids: Map<string, string>) => scratch.admin.datasets(from.id).map((sds) => {
-      const ds = app.admin.dataset(project.id, sds.name)
-      const current = ds ? [...app.store.load(ds).values()] : []
-      const byId = new Map(current.map((d) => [d._id, d]))
-      const incoming = [...scratch.store.load(sds).values()].filter((d) => !FORM_TYPES.has(d._type)).map(remap(ids))
-      const known = new Set(incoming.filter((d) => !isAssetDoc(d)).map((d) => baseOf(d._id)))
-      // A new file goes into the folder of the same path when the Demo site has one, else to the top level.
-      const here = ds ? new Map([...folderPaths(datasetFolders(app, ds.id))].map(([id, p]) => [p, id])) : new Map<string, string>()
-      const there = folderPaths(datasetFolders(scratch, sds.id))
-      const placed = (d: Doc): Doc => {
-        if (typeof d.folder !== 'string') return d
-        const target = here.get(there.get(d.folder) ?? '')
-        const { folder: _f, ...rest } = d
-        return (target ? { ...rest, folder: target } : rest) as Doc
-      }
-      const kept = current.filter((d) => isAssetDoc(d) || !known.has(baseOf(d._id)))
-      const added = incoming.filter((d) => isAssetDoc(d) && !byId.has(d._id)).map(placed)
-      // A document the seed writes as it is here stays as it is (its array keys, which comments anchor to, and its
-      // times); a changed one keeps the time it was first made.
-      const seeded = incoming.filter((d) => !isAssetDoc(d)).map((d) => {
-        const prev = byId.get(d._id)
-        if (!prev) return d
-        return sameContent(prev, d) ? prev : { ...d, _createdAt: prev._createdAt }
-      })
-      const next = [...kept, ...added, ...seeded]
-      return {
-        name: sds.name, visibility: sds.visibility, ds, current, next, added,
-        kept: kept.filter((d) => !isAssetDoc(d) && !FORM_TYPES.has(d._type)).length,
-        files: { added: added.length, kept: incoming.filter((d) => isAssetDoc(d) && byId.has(d._id)).length },
-        submissions: current.filter((d) => FORM_TYPES.has(d._type)).length,
-      }
-    })
-    const report = (plans: ReturnType<typeof plan>) => plans.map((p) => ({ dataset: p.name, diff: changedFields(diffDocs(p.current, p.next), p.current, p.next), kept: p.kept, files: p.files, submissions: p.submissions }))
+    // The form types of a project, whose documents are submissions: the seed's and the project's own. The Demo site's
+    // names count only there (a use case may have a type of the same name that is no form: the magazine's newsletter).
+    const formTypes = (seeded: Project, live: Project | null, extra: Iterable<string> = []) => new Set([...extra, ...[seeded, live].flatMap((p) => p ? (p === seeded ? scratch : app).schemas.get(p.id).def.types.filter(isFormType).map((t) => t.name) : [])])
+    const demo = projectCopy(app, scratch, from, project, formTypes(from, project, FORM_TYPES))
     const ownerActor = { kind: 'user' as const, user: owner }
-    const base: Omit<DemoRefreshResult, 'datasets' | 'dryRun' | 'brand'> = { organization: org, project: { id: project.id, name: project.name }, schema: { changes: schemaChanges, keptTypes: keptTypes.map((t) => t.name) }, accounts }
-    if (opts.dryRun) return { dryRun: true, ...base, brand: await seedDemoBrand(app, project, ownerActor, { organization: true, dryRun: true }), datasets: report(plan(userIds())) }
 
+    // The use-case projects: the seed's, matched by name with the organization's projects.
+    const inOrg = app.admin.listProjects().filter((p) => p.organizationId === org.id)
+    const cases = seeded.useCases.map((u) => {
+      const own = inOrg.filter((p) => p.name === u.name)
+      const target = own.length === 1 ? app.project(own[0].id) : null
+      const sp = scratch.project(u.projectId)
+      return { u, copy: target ? projectCopy(app, scratch, sp, target, formTypes(sp, target)) : null, target }
+    })
+    const base = { organization: org, project: { id: project.id, name: project.name }, schema: { changes: demo.schemaChanges, keptTypes: demo.keptTypes }, accounts }
+    if (opts.dryRun) {
+      const ids = userIds()
+      return {
+        dryRun: true, ...base, brand: await seedDemoBrand(app, project, ownerActor, { organization: true, dryRun: true }), datasets: demo.report(demo.plan(ids)),
+        useCases: cases.map(({ u, copy, target }) => copy && target
+          ? { key: u.key, name: u.name, created: false, project: { id: target.id, name: target.name }, schema: { changes: copy.schemaChanges, keptTypes: copy.keptTypes }, datasets: copy.report(copy.plan(ids)) }
+          : { key: u.key, name: u.name, created: true, project: null, schema: { changes: 0, keptTypes: [] }, datasets: [] }),
+      }
+    }
+
+    const done = await demo.apply(userIds, owner, async () => { createAccounts(app, missing.map((u) => u.email), { organizationId: org.id, projectId: project.id }, await (demoPeopleWithoutLogin(), demoPasswordHash())) })
+    const brand = await seedDemoBrand(app, project, ownerActor, { organization: true })
+    const useCases: UseCaseRefresh[] = []
+    for (const { u, copy, target } of cases) {
+      if (copy && target) {
+        const r = await copy.apply(userIds, owner)
+        useCases.push({ key: u.key, name: u.name, created: false, project: { id: target.id, name: target.name }, schema: { changes: copy.schemaChanges, keptTypes: copy.keptTypes }, ...r })
+      } else {
+        const [made] = await seedUseCases(app, { organizationId: org.id, owner, only: [u.key] })
+        const ds = app.admin.datasets(made.projectId).map((d) => ({ dataset: d.name, diff: diffDocs([], [...app.store.load(d).values()]), kept: 0, files: { added: 0, kept: 0 }, submissions: 0 }))
+        useCases.push({ key: u.key, name: u.name, created: true, project: { id: made.projectId, name: made.name }, schema: { changes: 0, keptTypes: [] }, datasets: ds })
+      }
+    }
+    return { dryRun: false, ...base, brand, ...done, useCases }
+  } finally {
+    mail.quiet = wasQuiet
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+/**
+ * The copy of one seeded project (`from`, in the throwaway instance) into a project of this server: the plan of each
+ * dataset (documents and files from the seed, documents made by hand and form submissions kept), its report, and the
+ * apply step (a safety snapshot, then the files, the schema and the datasets, under a freeze).
+ */
+function projectCopy(app: App, scratch: App, from: Project, project: Project, formTypes: Set<string>) {
+  const fromPath = `/${from.id}/`, toPath = `/${project.id}/`
+  const remap = (ids: Map<string, string>) => (d: Doc): Doc => mapStrings(d, (s) => ids.get(s) ?? (s === from.id ? project.id : s.includes(fromPath) ? s.split(fromPath).join(toPath) : s))
+
+  // The schema: the seed's types, then the types the project has and the seed does not (added by hand).
+  const live = app.schemas.get(project.id).def
+  const seedSchema = scratch.schemas.get(from.id).def
+  const seedTypes = new Set(seedSchema.types.map((t) => t.name))
+  const kept = live.types.filter((t) => !seedTypes.has(t.name))
+  const schema = rewriteSchemaAssets(app, project.id, { ...seedSchema, types: [...seedSchema.types, ...kept] } as SchemaDefinition)
+  const schemaChanges = diffSchemas(live, schema).length
+
+  // The next content of each dataset the seed writes (built again inside the freeze, so no write in between is lost).
+  const plan = (ids: Map<string, string>) => scratch.admin.datasets(from.id).map((sds) => {
+    const ds = app.admin.dataset(project.id, sds.name)
+    const current = ds ? [...app.store.load(ds).values()] : []
+    const byId = new Map(current.map((d) => [d._id, d]))
+    const incoming = [...scratch.store.load(sds).values()].filter((d) => !formTypes.has(d._type)).map(remap(ids))
+    const known = new Set(incoming.filter((d) => !isAssetDoc(d)).map((d) => baseOf(d._id)))
+    // A new file goes into the folder of the same path when the project has one, else to the top level.
+    const here = ds ? new Map([...folderPaths(datasetFolders(app, ds.id))].map(([id, p]) => [p, id])) : new Map<string, string>()
+    const there = folderPaths(datasetFolders(scratch, sds.id))
+    const placed = (d: Doc): Doc => {
+      if (typeof d.folder !== 'string') return d
+      const target = here.get(there.get(d.folder) ?? '')
+      const { folder: _f, ...rest } = d
+      return (target ? { ...rest, folder: target } : rest) as Doc
+    }
+    const stay = current.filter((d) => isAssetDoc(d) || !known.has(baseOf(d._id)))
+    const added = incoming.filter((d) => isAssetDoc(d) && !byId.has(d._id)).map(placed)
+    // A document the seed writes as it is here stays as it is (its array keys, which comments anchor to, and its
+    // times); a changed one keeps the time it was first made.
+    const seeded = incoming.filter((d) => !isAssetDoc(d)).map((d) => {
+      const prev = byId.get(d._id)
+      if (!prev) return d
+      return sameContent(prev, d) ? prev : { ...d, _createdAt: prev._createdAt }
+    })
+    const next = [...stay, ...added, ...seeded]
+    return {
+      name: sds.name, visibility: sds.visibility, ds, current, next, added,
+      kept: stay.filter((d) => !isAssetDoc(d) && !formTypes.has(d._type)).length,
+      files: { added: added.length, kept: incoming.filter((d) => isAssetDoc(d) && byId.has(d._id)).length },
+      submissions: current.filter((d) => formTypes.has(d._type)).length,
+    }
+  })
+  const report = (plans: ReturnType<typeof plan>): DatasetReport[] => plans.map((p) => ({ dataset: p.name, diff: changedFields(diffDocs(p.current, p.next), p.current, p.next), kept: p.kept, files: p.files, submissions: p.submissions }))
+
+  /** Applies the copy; `before` runs inside the freeze, after the safety snapshot (the Demo site's accounts). */
+  async function apply(userIds: () => Map<string, string>, owner: User, before?: () => Promise<void>): Promise<{ datasets: DatasetReport[]; safetySnapshot: string }> {
     const ops = dataops(app)
     const names = scratch.admin.datasets(from.id).map((d) => d.name)
     return await ops.snapshots.lock(project.id, () => withFreeze(app.admin, project.id, names.filter((n) => app.admin.dataset(project.id, n)), { reason: 'restore', label: 'refresh of the demo content' }, async () => {
       const existing = names.filter((n) => app.admin.dataset(project.id, n))
       const safety = await ops.snapshots.create(project.id, { target: 'local', datasets: existing.length ? existing : undefined, kind: 'safety', label: 'before the refresh of the demo content' })
-      createAccounts(app, missing.map((u) => u.email), { organizationId: org.id, projectId: project.id }, await (demoPeopleWithoutLogin(), demoPasswordHash()))
+      await before?.()
       const plans = plan(userIds())
       // The files the new documents and the schema need, copied from the throwaway instance.
       for (const a of uniqueAssets(assetFiles(plans.flatMap((p) => p.added)), schemaAssetFiles(schema))) {
@@ -233,13 +305,10 @@ export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<D
         replaceDataset(app, app.project(project.id), ds, p.next, { author: owner.id, kind: 'restore', notify: false, label: 'refresh of the demo content' })
       }
       revalidate(app, project.id)
-      const brand = await seedDemoBrand(app, project, ownerActor, { organization: true })
-      return { dryRun: false, ...base, brand, datasets, safetySnapshot: safety.id }
+      return { datasets, safetySnapshot: safety.id }
     }))
-  } finally {
-    mail.quiet = wasQuiet
-    rmSync(dir, { recursive: true, force: true })
   }
+  return { schemaChanges, keptTypes: kept.map((t) => t.name), plan, report, apply }
 }
 
 /** The demo people with no account here, made as the first run makes them: name parts, a member of the Demo site with its role. */
@@ -275,6 +344,12 @@ export function printRefresh(r: DemoRefreshResult) {
   const brand = [b.project.length && `the Demo site's ${b.project.join(', ')}`, b.organization.length && `the organization's ${b.organization.join(', ')}`, b.name && 'the organization\'s brand name'].filter(Boolean)
   lines.push(`  Brand:      ${brand.length ? `${r.dryRun ? 'would set' : 'set'} ${brand.join('; ')}` : 'complete'}; brand images and names set by hand stay as they are`)
   if (r.safetySnapshot) lines.push(`  Snapshot:   ${r.safetySnapshot} (taken before the refresh; Settings › Data › Backups restores it)`)
+  if (r.useCases.length) lines.push('', `  The use-case projects of the organization:`)
+  for (const u of r.useCases) {
+    if (u.created) { lines.push(`  ${u.name}: ${r.dryRun ? 'missing, would be created' : `created (${u.project?.id})`} as the seed makes it`); continue }
+    const docs = u.datasets.reduce((a, d) => ({ added: a.added + d.diff.added, changed: a.changed + d.diff.changed, removed: a.removed + d.diff.removed, kept: a.kept + d.kept, submissions: a.submissions + d.submissions }), { added: 0, changed: 0, removed: 0, kept: 0, submissions: 0 })
+    lines.push(`  ${u.name} (${u.project?.id}): schema ${u.schema.changes ? n(u.schema.changes, 'change') : 'unchanged'}; ${n(docs.added, 'document')} added, ${docs.changed} reset to the seed, ${docs.removed} removed; ${docs.kept} made by hand and ${n(docs.submissions, 'form submission')} stay${u.safetySnapshot ? `; snapshot ${u.safetySnapshot}` : ''}`)
+  }
   if (r.dryRun) lines.push(`\n  Run it without --dry-run to refresh.`)
   console.log(lines.join('\n') + '\n')
 }

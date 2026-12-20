@@ -21,7 +21,7 @@ after(() => { globalThis.fetch = realFetch })
 
 const app = new App(loadConfig({ dataDir: dir, publicUrl: 'http://cms.test' }))
 const seeded = await seed(app, { quiet: true, secondOrganization: false })
-fetched = fetched.filter((u) => !u.startsWith('http://cms.test'))
+fetched = fetched.filter((u) => !u.startsWith('http://cms.test') && !u.startsWith('data:')) // a data: URL is in memory (the share card renderer's WebAssembly)
 const http = createHttpApp(app)
 const pid = seeded.project.id
 const get = async (path: string, token?: string) => {

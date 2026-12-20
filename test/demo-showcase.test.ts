@@ -38,6 +38,7 @@ import { mediaLibrary, parseListQuery } from '../src/media/library.ts'
 import { assetFolders } from '../src/media/folders.ts' // TES-546
 import { createHttpApp } from '../src/server/http.ts'
 import { CATEGORY_SEO, TOPIC_SEO } from '../src/cli/seed/seo.ts'
+import { USE_CASES } from '../src/cli/seed/use-cases/index.ts'
 import { calendar } from '../src/calendar/service.ts'
 import { comments } from '../src/comments/service.ts'
 import { commentsEnabled } from '../src/schema/dates.ts'
@@ -78,10 +79,10 @@ const q = (query: string, perspective: 'raw' | 'published' = 'published') => app
 /** TES-879: a person's Updates (the Inbox), as their notices. */
 const updatesOf = (access: Ctx['access']) => inboxList(app, access, { tab: 'updates', limit: 200 }).items.flatMap((i) => (i.notification ? [i.notification] : []))
 
-test('one project in the Demo organization, and Acme Agency to show the organization switcher', () => {
+test('the Demo site and the use-case projects in the Demo organization, and Acme Agency to show the organization switcher', () => {
   const names = app.admin.listProjects().map((p) => p.name).sort()
-  assert.deepEqual(names, ['Acme website', 'Demo site'])
-  assert.ok(!names.some((n) => n.startsWith('Example:')), 'the use-case projects are gone')
+  assert.deepEqual(names, ['Acme website', 'Demo site', ...USE_CASES.map((u) => u.name)].sort())
+  assert.ok(!names.some((n) => n.startsWith('Example:')), 'no thin example projects')
   assert.equal(seeded.organizations.acme?.admin.email, 'acme@example.com')
 })
 
@@ -995,7 +996,9 @@ test('TES-664: one search of every project finds the Acme website next to the De
   assert.ok(names.includes('Acme website'), JSON.stringify(names))
   assert.ok(r.groups.find((g) => g.project.name === 'Acme website')!.hits.some((h) => h.title === 'Welcome to Acme'))
   const expert = searchEverywhere(app, reach, readEverywhereInput({ q: 'plain expert', perspective: 'drafts', updatedFrom: '2000-01-01' }))
-  assert.deepEqual([...new Set(expert.groups.map((g) => g.project.name))], ['Demo site'])
+  const demoHits = expert.groups.find((g) => g.project.name === 'Demo site')
+  assert.ok(demoHits?.hits.some((h) => /plain words/i.test(String(h.title))), JSON.stringify(expert.groups.map((g) => g.project.name)))
+  assert.ok(!expert.groups.some((g) => g.project.name === 'Acme website'))
 })
 
 test('TES-745: a fresh demo has no stray data: the Data check finds nothing and doctor\'s data_integrity check is ok', async () => {

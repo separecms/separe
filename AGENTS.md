@@ -96,7 +96,7 @@ The repositories, packages, plugins and agent surfaces around this one, and wher
 - [ ] MCP: the capability is reachable by an agent (tool or resource), described for agents, annotated (`readOnlyHint`, `destructiveHint`, `idempotentHint`), unless the agent boundaries put it in the Studio. Every new write route and MCP tool has its tier in `src/auth/agent-boundaries.ts` (`test/agent-boundaries.test.ts` fails without one).
 - [ ] Docs: guide + reference updated; examples runnable against the seed; run `node scripts/docs-updated.mjs` before committing docs changes (it sets each page's `updated` front matter from git).
 - [ ] Agent skills: a change to MCP tools or the CLI updates the affected skill in `skills/` (`test/skills.test.ts` fails on unknown tools, commands, flags and broken docs links).
-- [ ] Demo: the feature shows in the Demo site with seed content (`src/cli/seed.ts`, `src/cli/seed/`), listed in [What the demo shows](docs/getting-started/demo/what-the-demo-shows.md) and checked by `test/demo-showcase.test.ts`; the Next.js example follows when the feature reaches the website.
+- [ ] Demo: the feature shows in the Demo site with seed content (`src/cli/seed.ts`, `src/cli/seed/`), listed in [What the demo shows](docs/getting-started/demo/what-the-demo-shows.md) and checked by `test/demo-showcase.test.ts`; the Next.js example follows when the feature reaches the website. The use-case projects next to it (`src/cli/seed/use-cases/`, one per use case of separe.dev, checked by `test/demo-use-cases.test.ts`) get the feature too when it changes what that kind of site does.
 - [ ] Changelog fragment in `changes/`.
 - [ ] All gates green.
 

@@ -76,7 +76,7 @@ switch (cmd) {
   case 'upgrade': await done(await (await import('./cli/upgrade.ts')).upgradeCli(rest)) // TES-355: npm installs; prints the steps elsewhere
   case 'demo': {
     if (demoWebsite) await done(await (await import('../sdk/cli/example.ts')).exampleCli(rest.slice(1))) // TES-780: the demo's website
-    const { seed } = await import('./cli/seed.ts')
+    const { seed, useCaseRow } = await import('./cli/seed.ts')
     const { App } = await import('./server/context.ts')
     // TES-724: --refresh needs --organization; --dry-run needs --refresh (a plain demo has nothing to preview).
     const json = !!values.json // TES-811
@@ -94,7 +94,7 @@ switch (cmd) {
     const organization = str(values.organization)
     if (values.refresh && organization !== undefined) {
       const { refreshDemo, printRefresh } = await import('./cli/seed-refresh.ts')
-      const refreshed = await withProgress('Refreshing the Demo site', () => refreshDemo(app, { organization, dryRun: !!values['dry-run'], mediaCache: cacheDir }), values['dry-run'] ? 'Compared the Demo site with the seed' : 'Refreshed the Demo site', { indent: 0 })
+      const refreshed = await withProgress('Refreshing the demo projects', () => refreshDemo(app, { organization, dryRun: !!values['dry-run'], mediaCache: cacheDir }), values['dry-run'] ? 'Compared the demo projects with the seed' : 'Refreshed the demo projects', { indent: 0 })
       if (json) console.log(JSON.stringify(refreshed, null, 2)); else printRefresh(refreshed)
       break
     }
@@ -110,8 +110,9 @@ switch (cmd) {
     const t0 = Date.now()
     let made = 0, handedOver = 0
     await withProgress('Making the image sizes', async () => {
-      for (const ds of app.admin.datasets(seeded.project.id)) {
-        const ctx = systemCtx(app, seeded.project, ds)
+      // The Demo site and the use-case projects of the same organization.
+      for (const project of [seeded.project, ...seeded.useCases.map((u) => app.project(u.projectId))]) for (const ds of app.admin.datasets(project.id)) {
+        const ctx = systemCtx(app, project, ds)
         const items = imageWarm(app).publishedImages(ctx)
         made += (await imageWarm(app).warm(ctx, items, { wait: true, formats: ['webp'] })).made ?? 0
         handedOver += imageWarm(app).handOver(ctx, items)
@@ -129,7 +130,7 @@ switch (cmd) {
     } else {
       say(success(`Seeded project "${seeded.project.name}" (${seeded.project.id}) in the new organization "${organization.trim()}".`))
       say()
-      printReport([{ heading: 'Demo content', rows: [['Sign in:', 'the demo people cannot sign in. Create tokens for it in the Studio (Settings › API › Tokens).'], images] }])
+      printReport([{ heading: 'Demo content', rows: [['Sign in:', 'the demo people cannot sign in. Create tokens for it in the Studio (Settings › API › Tokens).'], ...(seeded.useCases.length ? [useCaseRow(seeded.useCases)] : []), images] }])
     }
     if (again.length) say(`\n! This data directory already had a Demo site (${again.join(', ')}); this run added another one. To start over with one demo, stop the server, delete ${app.config.dataDir} and run separe demo again.`)
     break
@@ -249,6 +250,7 @@ function seedJson(seeded: Awaited<ReturnType<typeof import('./cli/seed.ts').seed
     organization: o.organization !== undefined ? { name: o.organization.trim() } : null,
     admin: seeded.admin,
     organizations: seeded.organizations,
+    useCases: seeded.useCases,
     tokens: o.organization !== undefined ? null : { agent: seeded.agentToken, read: seeded.readToken, browser: seeded.browserToken, forms: seeded.formsToken, export: seeded.exportToken },
     urls: { studio: `${o.publicUrl}/admin/`, api: `${o.publicUrl}/p/${seeded.project.id}/v1` },
     images: { webp: o.made, avifPending: o.handedOver, seconds: o.seconds },

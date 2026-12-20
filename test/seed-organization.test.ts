@@ -10,6 +10,7 @@ import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
 import { seed } from '../src/cli/seed.ts'
 import { DEMO_TEAM } from '../src/cli/seed/people.ts'
+import { USE_CASES } from '../src/cli/seed/use-cases/index.ts'
 import { hashPassword, verifyPassword } from '../src/auth/password.ts'
 import { instructionStore, scopeIdOf } from '../src/ai/instructions/service.ts'
 import { SepareError } from '../src/lib/errors.ts'
@@ -61,7 +62,9 @@ test('the Demo site in a new organization: existing accounts untouched, demo peo
   assert.equal(org.name, 'Internal demo')
   assert.ok(!orgsBefore.includes(org.id), 'a new organization')
   assert.notEqual(app.project(own.id).organizationId, org.id)
-  assert.deepEqual(app.admin.listProjects().map((p) => p.name).sort(), ['Company website', 'Demo site'], 'no Acme website')
+  assert.deepEqual(app.admin.listProjects().map((p) => p.name).sort(), ['Company website', 'Demo site', ...USE_CASES.map((u) => u.name)].sort(), 'no Acme website')
+  // The use-case projects are in the new organization, next to the Demo site.
+  assert.deepEqual(seeded.useCases.map((u) => app.project(u.projectId).organizationId), seeded.useCases.map(() => org.id))
   assert.ok(!app.identity.orgs.bySlug('acme'))
   assert.equal(app.identity.orgs.list().length, orgsBefore.length + 1)
   assert.equal(seeded.admin, null)

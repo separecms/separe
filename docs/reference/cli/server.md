@@ -192,7 +192,7 @@ Guides: [Run Separe locally](../../self-hosting/local.md), [Server providers](..
 
 ## demo
 
-Creates the Demo site project on this server: schema, content, images, a team, tokens and settings for every feature. What it creates, with every login: [The demo project](../../getting-started/demo.md).
+Creates the Demo site project on this server: schema, content, images, a team, tokens and settings for every feature. Next to it, in the same organization, it creates one project per use case (a company website, a magazine, product docs, a team wiki, an agent knowledge base, a careers site, shop content and real estate). What it creates, with every login: [The demo project](../../getting-started/demo.md).
 
 ```bash
 # In a checkout: npm run demo
@@ -269,6 +269,7 @@ To start over, see [Reset and reseed](../../self-hosting/local.md#reset-and-rese
   "organization": null,
   "admin": { "email": "demo@example.com", "password": "demo" },
   "organizations": { "demo": { "id": "org_…" }, "acme": { "id": "org_…", "projectId": "hyz813ui", "admin": { "email": "acme@example.com", "password": "demo" } } },
+  "useCases": [{ "key": "company", "name": "Company website", "projectId": "p4w0c2ld", "private": false }, …],
   "tokens": { "agent": "tsk_…", "read": "tsk_…", "browser": "tsk_…", "forms": "tsk_…", "export": "tsk_…" },
   "urls": { "studio": "http://localhost:4400/admin/", "api": "http://localhost:4400/p/7cr5wa0e/v1" },
   "images": { "webp": 196, "avifPending": 34, "seconds": 1.6 },
@@ -279,6 +280,7 @@ To start over, see [Reset and reseed](../../self-hosting/local.md#reset-and-rese
 - **`admin`**: the login when this run created the instance admin, else `null`.
 - **`organization`**: `{ "name" }` with `--organization`, else `null`.
 - **`tokens`**: `null` with `--organization`, which creates none.
+- **`useCases`**: the use-case projects, in the order the organization lists them. `private` is true for the team wiki and the agent knowledge base.
 - **`earlier`**: the ids of the Demo sites this data directory had before.
 - With `--refresh`, `--json` prints the refresh report: what each dataset added, reset and kept.
 
@@ -354,7 +356,7 @@ npx separe-server demo --organization "Demo"
 
 Use it on a server people can reach, to have the demo content for tests beside your own projects.
 
-- The Demo site is created in a **new organization** with that name, owned by the instance's first admin. An organization with the same slug stops the command before anything is created (`409 conflict`). Its `Next:` line names `--refresh`.
+- The Demo site and the use-case projects are created in a **new organization** with that name, owned by the instance's first admin. An organization with the same slug stops the command before anything is created (`409 conflict`). Its `Next:` line names `--refresh`.
 - **Nothing outside that organization changes.** The demo turns on no instance modules, writes no instance instruction, and creates no second organization (Acme Agency) and no connection of the admin's own.
 - **Accounts that exist are never changed.** The demo people (`mira@example.com` and the others) are created only when no account has their email, with a random password: they cannot sign in. People you add to the organization or the project later stay as they are.
 - **The demo is quiet.** It writes content the way people do, which would notify them. While it runs, no email is handed to a real provider (the email log shows each one as `suppressed`), and the accounts that existed before get no notifications of the demo project, under the bell or in a digest. Later emails to the demo people are never sent either: their addresses are in `example.com` ([Suppressions](../../self-hosting/email.md#suppressions)).
@@ -363,7 +365,7 @@ Use it on a server people can reach, to have the demo content for tests beside y
 
 ### Refresh the demo
 
-After an upgrade the demo may have new content. Bring the organization's Demo site to it:
+After an upgrade the demo may have new content. Bring the organization's Demo site and its use-case projects to it:
 
 ```bash
 npx separe-server demo --organization "Demo" --refresh --dry-run
@@ -379,9 +381,16 @@ Dry run: the refresh would bring the Demo site "Demo site" (7cr5wa0e) of the org
               1 document made by hand and 45 form submissions stay; 0 files added, 38 files the site has stay as they are
   Accounts:   none created; every existing account, member and role stays as it is
   Brand:      would set the Demo site's mark; brand images and names set by hand stay as they are
+
+  The use-case projects of the organization:
+  Company website (p4w0c2ld): schema unchanged; 0 documents added, 0 reset to the seed, 0 removed; 0 made by hand and 7 form submissions stay
+  …
+  Real estate: missing, would be created as the seed makes it
 ```
 
 The refresh finds the organization by the slug of its name, and its Demo site: the project named "Demo site", or the organization's only project.
+
+The use-case projects are found by their names (**Company website**, **Team wiki** and the others). Each gets the same treatment as the Demo site: its documents, files and schema from the demo, with its own snapshot first. A use-case project the organization does not have, for example after it was renamed or deleted, or on a demo created by an older version, is created as the first run creates it.
 
 **Accounts and members are never changed.** No account, membership, role or invitation is changed, overwritten, removed or reset. That holds for the demo people, for people added by hand and for their roles, also when you renamed a demo person or changed a role. Only a demo person with no account on the instance is created, as the first run does: with a random password, so they cannot sign in.
 

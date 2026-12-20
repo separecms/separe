@@ -4,7 +4,7 @@ updated: 2026-12-20
 
 # The demo project
 
-`separe demo` creates the **Demo site**: a company website and its blog, with sample content for every feature of Separe. Use it to explore the Studio, try the API and run the examples in these docs.
+`separe demo` creates the **Demo site**: a company website and its blog, with sample content for every feature of Separe. Use it to explore the Studio, try the API and run the examples in these docs. Next to it, the demo organization has one smaller project per use case, such as a team wiki, a careers site or a shop ([The use-case projects](demo/what-the-demo-shows.md#the-use-case-projects)).
 
 > **Local demos only.** The demo logins use the password `demo`, and `separe demo` prints its tokens. Change the password before the server is reachable from the internet, or start from scratch ([Reset the demo](#reset-the-demo)).
 
@@ -194,7 +194,7 @@ The example's README has the details: [`examples/next-site/README.md`](../../exa
 
 The demo has two organizations:
 
-- **Demo organization** (slug `demo`): the project **Demo site**. The instance admin and Henrik administer it, Sam and Elif are its developers, and the rest of the team are members through the project.
+- **Demo organization** (slug `demo`): the project **Demo site**. The instance admin and Henrik administer it, Sam and Elif are its developers, and the rest of the team are members through the project. Next to it, one project per use case: **Company website**, **News magazine**, **Product docs**, **Team wiki**, **Agent knowledge base**, **Careers site**, **Shop content** and **Real estate** ([The use-case projects](demo/what-the-demo-shows.md#the-use-case-projects)).
 - **Acme Agency** (slug `acme`): the project **Acme website**, with one `page` type, two published pages (*Welcome to Acme* and Freya's *Our work*) and Mateo's draft *Careers*. Quotas of 3 projects and 10 members. Two administrators, two developers and two members, who see only Acme ([Logins and tokens](#logins-and-tokens)).
 
 Switch between them with the organization switcher. More: [Organizations](../guides/organizations.md).

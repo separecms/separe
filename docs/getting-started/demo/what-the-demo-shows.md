@@ -4,7 +4,7 @@ updated: 2026-12-20
 
 # What the demo shows
 
-Every feature in the Demo site, and where to look for it in the Studio. Each item names the feature; the guide linked from it explains the feature.
+Every feature in the Demo site, and where to look for it in the Studio. Each item names the feature; the guide linked from it explains the feature. Next to the Demo site, the demo organization has one project per use case: what each holds is in [The use-case projects](#the-use-case-projects).
 
 What `separe demo` creates, the logins and how to reset the demo are on [The demo project](../demo.md).
 
@@ -19,6 +19,15 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
 - [Forms](#forms)
 - [Website wiring](#website-wiring)
 - [Operations](#operations)
+- [The use-case projects](#the-use-case-projects)
+  - [Company website](#company-website)
+  - [News magazine](#news-magazine)
+  - [Product docs](#product-docs)
+  - [Team wiki](#team-wiki)
+  - [Agent knowledge base](#agent-knowledge-base)
+  - [Careers site](#careers-site)
+  - [Shop content](#shop-content)
+  - [Real estate](#real-estate)
 - [Not in the demo](#not-in-the-demo)
 
 ## Content model
@@ -372,6 +381,103 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - A scanner probes `/.env`, `/.git/config` and other secret paths.
   - An AI training crawler is blocked, sign-in posts are rate limited, and a monitor rule records an HTTP tool on sign-in.
   - **Bans** lists `203.0.113.66`, banned on the whole server for a week.
+
+## The use-case projects
+
+The demo organization has eight more projects, one per use case on [separe.dev](https://separe.dev). Each is the project of an invented customer: its own schema, content written for that kind of site, a desk, saved views, a team at work and something in your inbox. Open the one that matches your site in the project switcher.
+
+- **The model follows the website.** The type and field names are the ones the use-case page on separe.dev shows.
+- **Only the modules each needs** are on in it. The Demo site keeps every feature.
+- **Dates move with the demo.** Closing dates, scheduled releases and follow-ups are counted from the day you seeded.
+- **The demo people work in them** with fitting roles, so the history, comments and assignments name real members.
+- **Two are private.** The team wiki and the agent knowledge base have a private dataset: anonymous visitors and other projects' tokens get nothing.
+
+`separe demo --organization <name>` creates them too, and `--refresh` brings them current ([Refresh the demo](../../reference/cli/server.md#refresh-the-demo)).
+
+### Company website
+
+Halvard Acoustics, a maker of acoustic panels ([Page builder](../../guides/page-builder.md)).
+
+- **Types:** `page` (built from sections, with an SEO tab), `product`, `caseStudy`, the singleton `siteSettings` and the form `contactRequest`.
+- **Sections:** nine kinds, four with layout variants, the hero with presets. On *Home* the FAQ is hidden and the trade fair card is scheduled to show eight weeks before the fair.
+- **A launch in a release:** *Strata ceiling raft launch* adds a product and changes *Home* and *Products* together, scheduled for nine days after the seed ([Releases](../../guides/releases.md)).
+- **Contact requests:** seven, each naming the product page it came from, triaged with statuses, assignees, follow-ups and a note ([Forms](../../guides/forms.md)).
+- **Views:** product specifications as a table, case studies as a gallery and as a board by sector.
+- **Work in progress:** Leo's draft *Acoustics for offices* waits for your review, and a comment on the Fjord baffle mentions you.
+
+### News magazine
+
+The Kettleford Ledger, a local news magazine ([Feeds](../../guides/feeds.md)).
+
+- **Types:** `post` (titled *Story*), `author` (titled *Person*), `section`, `tag`, `series`, `newsletter`, `siteSettings` and the form `newsTip`.
+- **Bylines and sections:** each credit has a role, each story a starred main section, and each person and section has a feed.
+- **Embargo:** the school places story cannot be published before its embargo, and its publish is scheduled for that moment. The desk lists it under **Under embargo**.
+- **Corrections:** the flood story carries a correction, the market story an update, and the bridge story a newer draft that waits for an update note.
+- **The week's plan:** planned stories on the calendar and the series *The River Kett* held in a scheduled release.
+- **Newsletters and tips:** four sent editions with their open counts, one ready, and five reader tips worked through with notes.
+
+### Product docs
+
+The help center of Ledgerline, an invented invoicing app ([URLs and routing](../../guides/urls-and-routing.md)).
+
+- **Types:** `docPage` (a page tree with Content, Links and Review tabs), `releaseNote`, the singleton `docsSettings` and the form `pageFeedback`.
+- **Pages:** 22 in six sections, with steps, menu paths, tables, code, callouts and screenshots. Pages link each other.
+- **Moved pages keep their links:** a page moved under *Integrations* and a renamed section leave automatic redirects, next to three kept by hand for the old help center ([Unique URLs and redirects](../../guides/urls-and-routing.md#4-unique-urls-and-redirects)).
+- **Reviews:** each page has an owner and a review date. The **Review due** view and the *Docs team* dashboard show the six that are overdue.
+- **Reader feedback:** nine answers to *Was this page helpful?*, each linked to its page and triaged.
+- **The next version:** the release *Ledgerline 4.3 docs*, scheduled twelve days after the seed, adds a page and a release note and edits three pages.
+
+### Team wiki
+
+The private wiki of Kestrel Labs, a team of 14 ([Notion-style pages](../../guides/notion-style-pages.md)).
+
+- **Types:** `wikiPage`, `team`, `person`, `hrPolicy`, `project`, `meetingNote` and `snippet`, all private.
+- **Pages like in Notion:** a tree with covers, icons, owners, review dates, toggles, columns, a table of contents, and a synced block on four pages.
+- **Databases with views:** the wiki as a table, a board by state and a review timeline; the staff directory, teams as a gallery, projects as a board and meeting notes on a calendar. Linked views appear inside pages.
+- **A contractor without HR pages:** Jonas has the custom role **Contractor**. He reads the wiki and the directory but no HR policy ([Access control](../../guides/access-control.md)).
+- **Talk:** a comment on the exact words *VPN already set up*, a forum with a pinned closure notice and answered questions, and notes of the operations team ([Discussions](../../guides/discussions.md), [Notes](../../guides/notes.md)).
+- **Templates:** *How to …* is the default for new wiki pages, next to an incident review and a meeting template.
+
+### Agent knowledge base
+
+The private support knowledge of Tillbook, an invented invoicing app, for its support team and their AI agent ([Passages](../../guides/passages.md)).
+
+- **Types:** `category`, `article`, `policy`, `faq`, `procedure` and `releaseNote`, all private. Policies have a version, an effective date and an approver.
+- **Cited passages:** each heading starts a passage. An agent calls `search_documents` with `passages: true` and cites `body#annual-plans` of the refund policy.
+- **House rules for agents:** an always-on instruction (search the published text, cite, never promise a refund the policy does not give), an on-request refund checklist and style rules for policies and articles ([AI instructions](../../guides/ai-instructions.md)).
+- **A read-only agent token:** *Support agent (read-only)* reads only the knowledge types. Its secret is not kept: make a new one in **Settings › API › Tokens**.
+- **A custom agent, off:** *Freshness reviewer* drafts fixes to articles not checked for 120 days, with a budget of one dollar a day ([Custom agents](../../guides/custom-agents.md)).
+- **Drafts waiting:** version 3.3 of the refund policy waits for its approver, and the rewritten reconciliation article for review.
+
+### Careers site
+
+The careers site of Fennick Robotics ([Careers](../../guides/careers.md)).
+
+- **Types:** `jobPosting` (JobPosting structured data in its SEO tab), `department`, `location`, the singleton `careersPage`, `siteSettings` and the form `jobApplication`.
+- **Postings:** eight open (one of them from the applicant tracking system), one taken offline after its closing date, and Leo's new draft.
+- **Applications:** eight, each with a CV, the hiring manager as assignee, a follow-up date and notes. They are kept for 180 days.
+- **Automations:** *Take job postings offline after their closing date* and *Give each application to the hiring manager*, on, each with a test run ([Automations](../../guides/automations.md)).
+- **Views:** the postings as a table, a board by hiring stage, a calendar of closing dates and the pay ranges.
+
+### Shop content
+
+The product content of Harrow & Peak, an outdoor clothing brand, beside its shop ([Commerce content](../../guides/commerce-content.md)).
+
+- **Types:** `product` (titled *Product content*, keyed to the shop's handle), `collection`, `sizeGuide`, `economicOperator`, `lookbook` and `filterPage`.
+- **Three storefronts, three languages:** English, German and French, translated field by field. A product needs only the languages of the storefronts that list it ([Localization](../../guides/localization.md)).
+- **Product safety (GPSR):** manufacturers and EU responsible persons are written once and picked on each product.
+- **A campaign as a release:** *Autumn layers*, scheduled twelve days after the seed, with a new lookbook, a landing page and the parka's German and French texts.
+- **AI enrichment, set up:** brand and product instructions, a glossary, the saved action *Write the product story* and the automation *Enrich products with AI*, off, with a test run on two products that have only a title ([AI product enrichment](../../guides/ai-product-enrichment.md)).
+
+### Real estate
+
+The listings of Linden & Vale Estates, an agency with two offices ([Real estate](../../guides/real-estate.md)).
+
+- **Types:** `listing`, `development`, `unit`, `agent`, `office`, `district`, `energyCertificate` and the form `viewingRequest`.
+- **Listings:** fourteen in all five states, on a map, as a board by status and as a photo gallery. Districts are drawn as areas on the map ([Maps](../../guides/maps.md)).
+- **New homes:** *Harbour Gardens*, whose eight units give "4 of 8 available" on the development.
+- **Viewing requests:** nine, each assigned to the listing's agent or the office manager, with follow-ups.
+- **Automations:** the six of the guide, on, with two test runs: a request routed to an agent and a listing placed in its district.
 
 ## Not in the demo
 

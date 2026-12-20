@@ -87,6 +87,7 @@ import { DEMO_NEWS_OPTIONS, NEWS_POSTS, newsPosts } from './seed/news.ts' // TES
 import { AUTHOR_SEO, CATEGORY_SEO, PAGE_SEO, POST_SEO, TOPIC_SEO } from './seed/seo.ts' // SEO texts for the site audit
 import { agents } from '../agent/index.ts' // TES-694: the demo's call waiting in the organization's Approvals
 import { DEMO_CROSS_ORG, DEMO_OAUTH_GRANT, DEMO_PERSONAL_TOKENS, seedConnections } from './seed/connections.ts' // TES-861
+import { seedUseCases, type SeededUseCase } from './seed/use-cases/index.ts' // the use-case projects next to the Demo site
 
 // ------------------------------------------------------------------------------------------------ L2 field showcase
 // TES-188: one document type that uses every field type (0.17: Sanity's types plus the value types), its layout features (tabs, fieldsets, widths) and
@@ -874,7 +875,7 @@ export async function seed(app: App, opts: Parameters<typeof seedDemo>[1] = {}) 
   mail.quiet = true
   try {
     const seeded = await seedDemo(app, opts)
-    if (before.length) forgetNotifications(app, seeded.project.id, before)
+    if (before.length) for (const id of [seeded.project.id, ...seeded.useCases.map((u) => u.projectId)]) forgetNotifications(app, id, before)
     return seeded
   } finally { mail.quiet = was }
 }
@@ -902,7 +903,13 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
    * instructions, no second organization, no connection or approval of the admin's own, and the demo people cannot sign
    * in (a random password). An account that already has a demo person's email is used as it is.
    */
-  organization?: string } = {}) { // WS-O: quiet = no tokens in the log (Studio wizard, separe init --json)
+  organization?: string
+  /**
+   * The use-case projects of the demo organization (src/cli/seed/use-cases/): a company website, a magazine, product
+   * docs, a team wiki, an agent knowledge base, a careers site, shop content and real estate, next to the Demo site.
+   * Default true; tests that need only the Demo site leave them out (they add about a second).
+   */
+  useCases?: boolean } = {}) { // WS-O: quiet = no tokens in the log (Studio wizard, separe init --json)
   let owner = app.admin.listUsers().find((u) => u.isInstanceAdmin)
   const own = opts.organization?.trim()
   let ownOrg: { id: string } | null = null
@@ -1374,6 +1381,10 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // TES-861: a person in both organizations (Freya), and agents acting for people: personal agent tokens of Mira, Leo
   // and Priya, Freya's OAuth grant (src/cli/seed/connections.ts). The role matrix tests use them; the secrets are not printed.
   const connections = demoOrg && showcase && acmeInfo ? await seedConnections(app, { demoProjectId: project.id, demoOrganizationId: demoOrg.id }) : null
+  // The use-case projects, in the demo organization (or the organization of `--organization`), after the team exists:
+  // their members and their content's authors are the demo people.
+  const useCaseOrg = ownOrg ?? demoOrg
+  const useCases: SeededUseCase[] = opts.useCases !== false && useCaseOrg && showcase ? await seedUseCases(app, { organizationId: useCaseOrg.id, owner }) : []
   if (connections) acmeRows.push(['Both organizations:', `${DEMO_CROSS_ORG.email} edits the Acme website and writes drafts (${DEMO_CROSS_ORG.demoRole}) in the Demo site`],
     ['Connections:', `agent tokens of ${DEMO_PERSONAL_TOKENS.map((t) => `${t.email} (${t.label})`).join(', ')}; ${DEMO_OAUTH_GRANT.email} connected ${DEMO_OAUTH_GRANT.client} with OAuth (Account › Connections)`])
 
@@ -1396,6 +1407,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
       ...(requests ? [['Analytics:', `${requests.toLocaleString('en')} synthetic requests over six months, the last 31 days in detail (Analytics)`] as [string, string]] : []),
       ...(activityEvents ? [['Activity:', `${activityEvents} demo events over 30 days (Activity)`] as [string, string]] : []),
       ['Security:', `${securityEvents} sign-in and traffic events over 7 days and a ban (Security › Sign-ins, Live traffic)`],
+      ...(useCases.length ? [useCaseRow(useCases)] : []),
       ...(twoFactor ? [['Two-factor:', `required of the project's admins, ${twoFactor.covered} of them without it have 90 days (Settings › Members › Two-factor)`] as [string, string]] : []),
       // TES-550: what the seed took from the demo media cache, or how to get it.
       ['Media:', media ? `${Object.keys(media.byKey).length} Pexels photos, videos and derived formats from ${opts.mediaCache}, placed in ${placed.length} more documents` : 'drawn pictures; real photos and videos: separe demo --photos'],
@@ -1428,8 +1440,15 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     connections,
     /** TES-431: what seedShowcase added. */
     showcase,
+    /** The use-case projects next to the Demo site, in the same organization. */
+    useCases,
     /** TES-814: the summary the CLI prints, in sections. */
     summary }
+}
+
+/** The summary's line about the use-case projects (also printed by `separe-server demo --organization`). */
+export function useCaseRow(useCases: readonly SeededUseCase[]): [string, string] {
+  return ['Use cases:', `${useCases.length} more projects in the organization, one per use case: ${useCases.map((u) => `${u.name}${u.private ? ' (private)' : ''}`).join(', ')}`]
 }
 
 /** The brand mark (brand/mark.svg, generated by brand/build.mjs) as a sized SVG: the one-colour cobalt arch and table. */

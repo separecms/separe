@@ -235,7 +235,7 @@ test('seed with the demo media cache: photos and videos with credits, folders an
   let out = ''
   console.log = (s: string) => { out += s }
   let seeded
-  try { seeded = await seed(app, { secondOrganization: false, mediaCache: cache, mediaManifest: fixture }) } finally { console.log = log; globalThis.fetch = realFetch }
+  try { seeded = await seed(app, { secondOrganization: false, useCases: false, mediaCache: cache, mediaManifest: fixture }) } finally { console.log = log; globalThis.fetch = realFetch }
   assert.deepEqual(fetched.filter((u) => !u.startsWith('http://cms.test')), [], 'the seed never fetches')
   assert.match(out, new RegExp(`Media: {9}${fixture.items.length + fixture.derived.length} Pexels photos, videos and derived formats`))
   const pid = seeded.project.id
