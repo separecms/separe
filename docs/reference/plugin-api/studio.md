@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Plugin API: Studio plugins
@@ -637,7 +637,7 @@ documentViews: [{
 - `useQuery`, `useMutation`, `useQueryClient`: TanStack Query, the Studio's cache;
 - `useAssist()`: [assist actions](#assist-actions).
 
-**Navigation** (react-router): `Link`, `useNavigate`, `useSearchParams`. `useSearchParams` keeps a filter or an open detail in the URL, so it can be shared.
+**Navigation** (react-router): `Link`, `useNavigate`, `useSearchParams`. `useSearchParams` keeps a filter or an open detail in the URL, so it can be shared. Its setter takes new parameters or an updater: `setParams((cur) => …)` receives the URL as it is at the call, so two updates in one event both count.
 
 **Data**: `api(path, opts)`, `pluginFetch(name, path, opts)`, `ApiError`, `describeError`.
 

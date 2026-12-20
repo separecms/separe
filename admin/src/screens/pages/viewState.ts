@@ -7,7 +7,7 @@
 // lib/content-screens.ts), so a reload or a copied link shows the same view; the rest of an unsaved change (layout,
 // columns) stays in memory. A fixed view (a linked view in a page) leaves the URL alone.
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'

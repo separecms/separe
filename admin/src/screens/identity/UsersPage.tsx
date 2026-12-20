@@ -6,7 +6,8 @@
 import { cn } from '@/lib/utils'
 import { TONE_TEXT } from '@/lib/tone'
 import { useDeferredValue, useEffect, useState, type FormEvent } from 'react'
-import { useParams, useSearchParams } from 'react-router'
+import { useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, Check, ChevronsUpDown, FolderKanban, FolderPlus, KeyRound, Loader2, LogOut, Mail, MoreHorizontal, RotateCw, ShieldCheck, ShieldOff, Trash2, UserPlus, Users, X, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -53,10 +54,9 @@ export function UsersPanel() {
 function UsersList() {
   const { me } = useAuth()
   const [params, setParams] = useSearchParams()
-  // From the address bar, not the render's params: the router commits a location change in a transition, and a change
-  // made before it lands (typing right after Clear) would otherwise bring the old filters back.
-  const patchParams = (patch: Record<string, string | null>) => setParams(() => {
-    const n = new URLSearchParams(window.location.search)
+  // `n` is the URL now (lib/search-params.ts), so a change made before the last one renders (typing right after Clear)
+  // keeps it.
+  const patchParams = (patch: Record<string, string | null>) => setParams((n) => {
     for (const [k, v] of Object.entries(patch)) { if (v) n.set(k, v); else n.delete(k) }
     return n
   }, { replace: true })

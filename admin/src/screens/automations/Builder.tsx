@@ -4,7 +4,8 @@
 // in for it); the JSON is an advanced view in a sheet (⋯ › Edit as JSON). Tabs: steps (the canvas), settings, runs and
 // versions; a run opens on its own page (RunPage).
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle, ArrowLeft, BellRing, Braces, CheckCircle2, ChevronUp, FlaskConical, GitCompareArrows, History, Loader2, MoreHorizontal, Play, Save, ShieldAlert, ShieldX, Trash2, TriangleAlert,

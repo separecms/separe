@@ -2,7 +2,8 @@
 // own page (./EmailMessagePage, …/email/log/<message-id>); the filters and the page stay in the address. TES-779: the
 // filters, the search and the sort are the one list header's (components/app/list-header).
 import { useMemo, useState } from 'react'
-import { useLocation, useSearchParams } from 'react-router'
+import { useLocation } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Image as ImageIcon, Inbox, Mail, Send, X } from 'lucide-react'
 import { useProject } from '@/lib/project'

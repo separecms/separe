@@ -3,7 +3,8 @@
 // library-nav.ts, or the list query of the same filters after a reload) and Back (or Esc) returns to that list at the
 // same scroll position.
 import { useEffect, useMemo } from 'react'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useProject } from '@/lib/project'
 import { ScreenTitle } from '@/components/app/common'
 import { AssetDetailView } from '@/components/media/AssetDetail'

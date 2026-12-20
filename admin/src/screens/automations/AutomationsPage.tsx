@@ -1,7 +1,8 @@
 // TES-281: Operate → Automations. The list (state, trigger, last run, 24 h runs and failures, unsaved draft changes, an
 // enable switch), project-wide run history and the secrets tab; /automations/:id opens the builder (Builder.tsx).
 import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQueryClient } from '@tanstack/react-query'
 import { BellOff, BellRing, BookOpen, ChevronRight, Clock, GitCompareArrows, LayoutTemplate, ListChecks, Loader2, Lock, PauseCircle, Plus, ShieldAlert, Workflow } from 'lucide-react'
 import { toast } from 'sonner'

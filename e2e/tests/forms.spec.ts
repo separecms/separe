@@ -134,6 +134,16 @@ test('submissions: assign a submission to me, set a follow-up and add a note; it
 })
 
 // TES-799, TES-797: a form's own fields as filters with counts, the period, Group by; All forms searches every form.
+test('TES-907: Clear filters with no matches takes the search and the period away in one click', async ({ page }) => {
+  // Two writes of the URL in one click (the list's filters, then the period): the second builds on the first.
+  await page.goto(studio(`/submissions/contact?q=${uid('nothing-')}&range=24h`))
+  await expect(page.getByTestId('no-matches')).toBeVisible()
+  await page.getByTestId('no-matches-clear').click()
+  await expect(page).not.toHaveURL(/[?&]q=/)
+  await expect(page).not.toHaveURL(/[?&]range=/)
+  await expect(page.getByTestId('submission-row').first()).toBeVisible()
+})
+
 test('submissions: filter by a form field and the period; All forms finds a submission of any form', async ({ page, playwright }) => {
   const name = uid('Across ')
   const anon = await playwright.request.newContext()

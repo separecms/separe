@@ -5,7 +5,8 @@
 // TES-649: the one Trash: tabs for the team's deleted comments, notes and discussions (?kind=, TeamTrash.tsx) while
 // their modules are on; the panels and screens of those have no Trash of their own.
 import { useMemo, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
 import { Bot, FileStack, Image as ImageIcon, Loader2, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react'
 import { useProject } from '@/lib/project'

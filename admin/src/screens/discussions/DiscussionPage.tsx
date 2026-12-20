@@ -4,7 +4,8 @@
 // Pinned and Locked for project admins, Move to Trash and the history of changes. Opening it marks it read; a post in
 // the URL (?post=…, from the bell or an email) is scrolled to and highlighted.
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, CircleOff, History, Lock, MessagesSquare, Pencil, Pin, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'

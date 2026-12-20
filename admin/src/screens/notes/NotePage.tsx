@@ -7,7 +7,8 @@
 // full width (the editor's HistoryView).
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, BellRing, Check, Clock, Folder, History, Loader2, Lock, MoreHorizontal, Pin, Plus, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'

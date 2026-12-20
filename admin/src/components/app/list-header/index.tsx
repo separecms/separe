@@ -23,7 +23,7 @@
 // visibility, a date) brings its own Filter button (`filter`) and the top of its Display (`displayStart`: the sort and
 // the view's layout and properties); the row, the count, Copy link and ⋯ stay the header's.
 import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Link2, Loader2, MoreHorizontal, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
 import { activeFilterCount, clearListView, displayChanged, listViewQuery, readDisplay, readListView, viewLink, writeDisplay, writeListView, type DimFilter, type ListDim, type ListDisplaySpec, type ListDisplayState, type ListViewSpec, type ListViewState } from '@/lib/list-view'

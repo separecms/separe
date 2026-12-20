@@ -4,7 +4,8 @@
 // run and a confirmation first; plan a draft on a day; the days with nothing planned; private iCal feeds.
 // The layout, the day and the filters live in the URL, so a view can be linked.
 import { useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { DndContext, DragOverlay, PointerSensor, TouchSensor, pointerWithin, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
 import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ListFilter, Loader2, Rss, X } from 'lucide-react'

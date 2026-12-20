@@ -4,7 +4,8 @@ import { TypeLockNotice } from '@/components/app/TypeLockNotice' // TES-684
 import { EmbargoNotice, embargoReason } from '@/components/app/Embargo' // TES-559
 import { embargoFieldOf, useEmbargoAhead } from '@/lib/embargo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Eye, CloudOff, LayoutTemplate, ArrowLeft, Braces, Code2, CalendarClock, MoreHorizontal, ScanSearch, Check, CircleAlert, FilePlus2, History, Languages, Layers2, Loader2, RefreshCw, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'

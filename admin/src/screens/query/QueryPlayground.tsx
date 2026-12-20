@@ -5,7 +5,8 @@
 // VV: a Builder | GROQ switch. The builder (QueryBuilder.tsx, builder.ts) writes the GROQ and its parameters; the GROQ
 // text is what runs. Editing it by hand leaves the builder until "Start over from the builder" (no reverse parsing).
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { BookOpen, Braces, Check, Database, Eye, Link2, Loader2, PencilLine, Play, Rows3, SquareFunction, SquareTerminal, TableProperties, Wand2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { docSlug } from '@/lib/docs'

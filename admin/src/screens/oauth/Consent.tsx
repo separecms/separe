@@ -17,7 +17,8 @@
 // TES-846: while a policy requires two-factor authentication and the person has not set it up, the screen says so in
 // place (Set up now, then the consent itself; Deny stays) instead of a refusal after Allow (403 two_factor_required).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useLocation, useSearchParams } from 'react-router'
+import { useLocation } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
 import { Check, CornerDownLeft, ExternalLink, Globe, Loader2, LogOut, ShieldAlert, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react'
 import { oauthApi, type ConsentInfo } from '@/lib/agent'

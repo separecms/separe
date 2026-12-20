@@ -4,7 +4,7 @@
 // own hooks (lib/analytics-filters.ts, screens/activity/source.tsx) for the parameters only they have (comparison,
 // Studio traffic, archives). TES-779: the dimensions are read and written with lib/list-view.ts, like every list's.
 import { useCallback, useMemo } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { browserTz, type ApiQuery, type DimFilter } from './analytics-filters'
 import { dimParams, drillDim, readDims } from './list-view'
 

@@ -4,7 +4,8 @@
 // /account/connections?agent-token=new opens the create dialog (&role=same preselects "Same as my role": the new-project
 // screen links here, an instance admin's token with it lets an agent call create_project).
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, Building2, KeyRound, Link2, Loader2, Pencil, Plus, ShieldCheck, Trash2, Unplug } from 'lucide-react'
 import { toast } from 'sonner'

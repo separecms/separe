@@ -7,7 +7,8 @@
 //  - edits (from here, other tabs, people and agents) refresh the frame through the live stream;
 //  - viewport toggles change the frame width inside the page, never the browser window.
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink, Globe, Laptop, Loader2, MonitorPlay, MousePointerClick, RotateCw, Smartphone, Tablet } from 'lucide-react'
 import { toast } from 'sonner'
