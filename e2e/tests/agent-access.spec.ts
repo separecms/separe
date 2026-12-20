@@ -278,6 +278,7 @@ test('consent screen at 1280 × 800: who asks and the answer in view; Allow send
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).toEqual({ organizations: '*', permissions: ['content:read', 'content:write', 'assets:write'], datasets: null })
   // Drafts and publishing: the same answer with content:publish, as ticking its checkbox sent it.
+  await page.waitForURL('about:blank') // the answer goes on to the client first (a goto during it is aborted)
   await page.goto(location)
   await page.getByTestId('consent-presets').getByText('Drafts and publishing', { exact: true }).click()
   await allow.click()
@@ -383,12 +384,12 @@ test('consent screen of a step-up: Custom with what the connection has and what 
   await expect(permissions.getByTestId('consent-perm-content:write').getByTestId('consent-perm-marked')).toHaveCount(0)
   await expect(permissions.getByTestId('consent-perm-admin')).toHaveCount(0) // not asked for, not held
   await expect(page.getByTestId('consent-where-summary')).not.toContainText('All my projects') // the connection's one project
+  expect(await noHorizontalScroll(page)).toBe(true)
   // Unticking the new request: Allow sends exactly what is ticked, in the connection's project.
   await page.getByRole('checkbox', { name: /schema:write/ }).click()
   await page.getByRole('button', { name: 'Allow access' }).click()
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).toMatchObject({ projectId: PID, permissions: ['content:read', 'content:write', 'assets:write'] })
-  expect(await noHorizontalScroll(page)).toBe(true)
 })
 
 /**
