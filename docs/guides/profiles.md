@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-20
 ---
 
 # User profiles and author pages
@@ -92,7 +92,8 @@ Over HTTP the parts are `names` on `PATCH /v1/auth/me` and `PATCH /v1/instance/u
 
 **Account › Profile** is one form: your name and email, then the account part of your profile.
 
-- **Identity** has the picture, job title, pronouns and bio. The profile shows your account name; **Use another name on your profile** adds a display name of its own.
+- **Identity** has the picture and your name; on Account › Profile also your sign-in email. The profile shows your account name; **Use another name on your profile** adds a display name of its own.
+- **About** has your job title, pronouns and bio.
 - **Contact and links** has your phone number and your links.
 - **Who sees this?** comes after them: one audience for your profile (picture, name, title, bio and links), what it does in a few words, and whether a website shows your profile today. A line names the fields that differ, such as the phone number.
 - **Customise per field** shows a **Who sees it** picker next to each field. It is open from the start when your fields already have different audiences.

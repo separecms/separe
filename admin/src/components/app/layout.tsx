@@ -3,7 +3,7 @@
 // so titles, descriptions, primary actions, widths and spacing match from screen to screen.
 // Pane screens (desk, editor, submissions, presentation) keep their own layout but still render one <h1>.
 // PageHeader and EmptyState are also exported from ./common, where they lived before; their old props keep working.
-import { createContext, useContext, type HTMLAttributes, type ReactNode, type Ref } from 'react'
+import { createContext, useContext, useId, type HTMLAttributes, type ReactNode, type Ref } from 'react'
 import { Link, type To } from 'react-router'
 import { ArrowLeft, SearchX, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -145,6 +145,23 @@ export function SectionCard({ title, description, actions, children, footer, cla
       </div>
       {children !== undefined && children !== null && children !== false && <div className={cn('px-4 py-4 sm:px-5', bodyClassName)}>{children}</div>}
       {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t px-4 py-3 sm:px-5">{footer}</div>}
+    </section>
+  )
+}
+
+/**
+ * One group of a settings form inside a card: its title and description on the left, its fields on the right (stacked
+ * below lg). Groups after the first pass `divided` for a rule above. The fields keep one width (max-w-2xl) unless `wide`.
+ * Account › Profile and Account › Security use it.
+ */
+export function SettingsGroup({ title, description, divided, wide, children, className, 'data-testid': testId }: {
+  title: ReactNode; description?: ReactNode; divided?: boolean; wide?: boolean; children: ReactNode; className?: string; 'data-testid'?: string
+}) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} data-testid={testId} className={cn('grid gap-x-10 gap-y-4 lg:grid-cols-[15rem_minmax(0,1fr)]', divided && 'border-t pt-6', className)}>
+      <div className="min-w-0 space-y-1"><h3 id={id} className="text-sm font-semibold">{title}</h3>{description && <p className="text-sm text-muted-foreground">{description}</p>}</div>
+      <div className={cn('min-w-0 space-y-5', !wide && 'max-w-2xl')}>{children}</div>
     </section>
   )
 }

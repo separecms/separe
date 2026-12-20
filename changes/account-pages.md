@@ -1,0 +1,8 @@
+Summary:
+- Account › Overview, Profile, Security and Notifications are redesigned: a profile card on the Overview, grouped settings forms, a protection summary and a card per notification group with **Set all…**.
+
+### Changed
+- **Account › Overview.** The card on top shows you as others see you: your picture, name, pronouns, job title, email, when you joined and your last sign-in, and with the profiles module your bio, your links and who sees your profile (or a prompt to complete it). The tiles are two-factor authentication, sessions and connections.
+- **Profile form** (Account › Profile, Server admin › Users › a user, a member's page). Each group has its title on the left and its fields on the right: **Identity** (the picture first, the name in parts, the sign-in email as a value), **About** (job title and pronouns side by side, bio) and **Contact and links**. The fields have one width.
+- **Account › Security.** A summary on top says how the account is protected: sign-in, two-factor authentication, recovery codes left and active sessions. The password fields sit side by side and check the length and the match as you type; **Change password** is off until both are right. Two-factor authentication shows the three setup steps while it is off, and the recovery codes left as a bar while it is on.
+- **Account › Notifications.** The daily digest comes first. Each group (Your work, Mentions and replies, Administration) is a card that counts its choices and has **Set all…**. Every choice shows an icon (right away, digest, off), and an email that is off is greyed. **Save** and **Discard** stay at the bottom of the screen.

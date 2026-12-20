@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, Bot, Building2, ChevronRight, FolderKanban, LayoutDashboard, Loader2, LogOut, MessagesSquare, MonitorSmartphone, ShieldCheck, ShieldOff, Sparkles, UserRound, type LucideIcon } from 'lucide-react'
+import { Bell, Bot, Building2, CalendarDays, Check, ChevronRight, CircleAlert, CircleCheck, Clock, KeyRound, Link2, Pencil, ShieldAlert, Smartphone, FolderKanban, LayoutDashboard, Loader2, Lock, LogOut, Mail, MessagesSquare, MonitorSmartphone, ShieldCheck, ShieldOff, Sparkles, UserRound, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { accountApi, revokedText, type AccountInfo } from '@/lib/identity'
@@ -42,10 +42,12 @@ import { ChatAccountsSection } from './AccountChat' // TES-833
 import { CHAT_LINKS_KEY, chatLinksApi } from '@/lib/chat'
 import { toastError } from '@/lib/toast'
 import { useInstanceModuleOn } from '@/lib/modules'
-import { accountProfileKey, profilesApi } from '@/lib/profiles'
-import { AccountProfileForm } from '@/components/profiles/AccountProfileForm' // TES-483
+import { accountProfileKey, audienceText, profilesApi, type AccountProfile } from '@/lib/profiles'
+import { AUDIENCE_ICON, AccountProfileForm, mainAudience } from '@/components/profiles/AccountProfileForm' // TES-483
 import { SaveBar } from '@/components/app/SaveBar'
-import { ToneBadge } from '@/components/app/ToneBadge'
+import { TONE_CLASS, TONE_TEXT, ToneBadge } from '@/components/app/ToneBadge'
+import { Progress } from '@/components/ui/progress'
+import { cn } from '@/lib/utils'
 import { UserAvatar } from '@/components/app/UserAvatar'
 
 const KEY = ['account']
@@ -95,6 +97,7 @@ export function AccountPage() {
       case 'security': {
         if (!info.hasPassword && !signIn.magicLink) return <Section title="Sign-in" description="You sign in without a password on this server (single sign-on): there is nothing to change here." />
         return <>
+          <SecurityStatus info={info} />
           {info.hasPassword && signIn.password && <PasswordForm />}
           {(!info.hasPassword || !signIn.password) && (
             <Section title="Password" description={signIn.password ? 'You sign in with a link sent to your email address. You can still choose a password.' : 'This server signs people in with a link sent by email.'}>
@@ -159,6 +162,71 @@ function Tile({ to, icon: Icon, label, value, detail, testId }: { to: string; ic
   )
 }
 
+/** The host of a link without "www.", for a link that has no label. */
+const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url } }
+
+/**
+ * 2026-12-20: the top of the Overview: you as others see you. The picture, name, pronouns, job title, bio and links of the
+ * profile (with the profiles module), who sees it, the sign-in email and dates, and Edit profile.
+ */
+function ProfileCard({ info, profile }: { info: AccountInfo; profile?: AccountProfile }) {
+  const u = info.user
+  const p = profile?.profile
+  const vis = profile?.edit?.visibility
+  const audience = vis ? mainAudience(vis) : null
+  const AudienceIcon = audience ? AUDIENCE_ICON[audience] : null
+  const links = p?.links?.filter((l) => l.url) ?? []
+  const empty = !!profile && !p?.title && !p?.bio && !links.length
+  return (
+    <section aria-label="You" className="min-w-0 rounded-xl border bg-card" data-testid="account-identity">
+      <div className="flex min-w-0 flex-wrap items-start gap-x-5 gap-y-4 p-5 sm:p-6">
+        <UserAvatar name={u.name} email={u.email} src={p?.avatar?.url} className="size-20 shrink-0 ring-1 ring-border" fallbackClassName="text-xl" />
+        <div className="min-w-0 flex-1 basis-64 space-y-1.5">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+            <h2 className="truncate text-xl font-semibold tracking-tight" data-testid="account-identity-name">{u.name || u.email}</h2>
+            {p?.pronouns && <span className="text-sm text-muted-foreground">{p.pronouns}</span>}
+            {u.isInstanceAdmin && <Badge variant="outline" className="self-center">Instance admin</Badge>}
+          </div>
+          {p?.title && <p className="text-sm font-medium" data-testid="account-identity-title">{p.title}</p>}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-1.5"><Mail className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{u.email}</span></span>
+            <span className="flex items-center gap-1.5"><CalendarDays className="size-3.5 shrink-0" aria-hidden />Member since {fullDate(u.createdAt)}</span>
+            {u.lastLoginAt && <span className="flex items-center gap-1.5"><Clock className="size-3.5 shrink-0" aria-hidden />Last sign-in {ago(u.lastLoginAt)}</span>}
+          </div>
+        </div>
+        <Button variant="outline" size="sm" asChild><Link to={accountPath('profile')} data-testid="account-edit-profile"><Pencil />Edit profile</Link></Button>
+      </div>
+      {profile && (
+        <div className="space-y-4 border-t px-5 py-4 sm:px-6" data-testid="account-identity-profile">
+          {empty ? (
+            <p className="text-sm text-muted-foreground">Add a job title, a few words about your work and your links, so people know who you are. <Link to={accountPath('profile')} className="font-medium text-foreground underline-offset-4 hover:underline">Complete your profile</Link></p>
+          ) : (
+            <>
+              {p?.bio && <p className="line-clamp-4 max-w-3xl text-sm whitespace-pre-line text-muted-foreground" data-testid="account-identity-bio">{p.bio}</p>}
+              {links.length > 0 && (
+                <ul className="flex flex-wrap gap-2" aria-label="Links" data-testid="account-identity-links">
+                  {links.map((l, i) => (
+                    <li key={i} className="min-w-0">
+                      <a href={l.url} target="_blank" rel="noreferrer noopener" className="inline-flex max-w-64 items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                        <Link2 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /><span className="truncate">{l.label || hostOf(l.url)}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+          {audience && AudienceIcon && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="account-identity-audience">
+              <AudienceIcon className="size-3.5 shrink-0" aria-hidden />Your profile is seen by: <span className="font-medium text-foreground">{audienceText(true)[audience].label}</span>
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
 /** TES-446: the personal dashboard: who you are, where you work, and the state of your security and agent connections. */
 function Overview({ info }: { info: AccountInfo }) {
   const { me } = useAuth()
@@ -168,26 +236,17 @@ function Overview({ info }: { info: AccountInfo }) {
   const u = info.user
   const profilesOn = useInstanceModuleOn('profiles')
   const profile = useQuery({ queryKey: accountProfileKey('me'), queryFn: () => profilesApi.account('me'), enabled: !!profilesOn })
-  const avatar = profile.data?.edit?.avatar?.url
   const others = info.sessions.filter((s) => !s.current).length
   return (
     <>
-      <section aria-label="You" className="flex min-w-0 flex-wrap items-center gap-4 rounded-xl border bg-card p-4 sm:p-5" data-testid="account-identity">
-        <UserAvatar name={u.name} email={u.email} src={avatar} className="size-12 shrink-0" fallbackClassName="text-base" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2"><span className="truncate text-base font-semibold">{u.name || u.email}</span>{u.isInstanceAdmin && <Badge variant="outline">Instance admin</Badge>}</div>
-          <div className="truncate text-sm text-muted-foreground">{u.email}</div>
-        </div>
-        <Button variant="outline" size="sm" asChild><Link to={accountPath('profile')}>Edit profile</Link></Button>
-      </section>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <ProfileCard info={info} profile={profilesOn ? profile.data : undefined} />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Tile to={accountPath('security')} icon={info.twoFactor.enabled ? ShieldCheck : ShieldOff} label="Two-factor authentication" testId="account-tile-2fa"
           value={info.twoFactor.enabled ? 'On' : info.hasPassword ? 'Off' : 'Not used'} detail={info.twoFactor.enabled ? `${info.twoFactor.recoveryCodesLeft} recovery codes left` : info.hasPassword ? 'Turn it on to protect your account' : undefined} />
         <Tile to={accountPath('sessions')} icon={MonitorSmartphone} label="Active sessions" testId="account-tile-sessions"
           value={`${info.sessions.length} session${info.sessions.length === 1 ? '' : 's'}`} detail={u.lastLoginAt ? `Last sign-in ${ago(u.lastLoginAt)}` : others ? `${others} other device(s)` : 'Only this device'} />
         <Tile to={accountPath('connections')} icon={Bot} label="Connections" testId="account-tile-connections"
           value={agents === null ? '…' : `${agents} connection${agents === 1 ? '' : 's'}`} detail="Apps and tokens that act as you" />
-        <Tile to={accountPath('profile')} icon={UserRound} label="Member since" testId="account-tile-profile" value={fullDate(u.createdAt)} detail="Name, email and profile" />
       </div>
       {orgs.supported && (
         <Section title="Organizations" description="Where you work and your role there.">
@@ -249,23 +308,29 @@ function useNameAndEmail(info: AccountInfo) {
       return false
     } finally { setBusy(false) }
   }
-  const node = (
-    <div className="space-y-5" data-testid="account-name-form">
-      <NameFields id="acc-name" value={draft} onChange={setDraft} suggested={start.suggested && !info.user.names} error={nameError} className="sm:max-w-2xl"
+  const names = (
+    <div data-testid="account-name-form">
+      <NameFields id="acc-name" value={draft} onChange={setDraft} suggested={start.suggested && !info.user.names} error={nameError}
         suggestAction={!dirty && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { void save() }} data-testid="name-confirm-split">Save as parts</Button>} />
-      <div className="space-y-2">
-        <div className="text-sm leading-none font-medium">Email</div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="min-w-0 text-sm [overflow-wrap:anywhere]" data-testid="account-email">{info.user.email}</span>
-          {info.user.isInstanceAdmin && <Button type="button" variant="outline" size="sm" onClick={() => setEmailOpen(true)}>Change email</Button>}
-        </div>
-        {info.user.isInstanceAdmin ? <p className="text-xs text-muted-foreground">You sign in with it and get security notices at it. It is never part of your profile.</p>
-          : <p className="text-xs text-muted-foreground" data-testid="email-change-admin-only">You sign in with it; it is never part of your profile. To change it, ask an instance admin.</p>}
+    </div>
+  )
+  // The sign-in address reads as a value, not an input: a muted box with a lock, and Change for an instance admin.
+  const email = (
+    <div className="space-y-2">
+      <div className="text-sm leading-none font-medium">Sign-in email</div>
+      <div className="flex h-9 min-w-0 items-center gap-2 rounded-md border bg-muted/40 pr-1 pl-3">
+        <Mail className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="min-w-0 flex-1 truncate text-sm" data-testid="account-email" title={info.user.email}>{info.user.email}</span>
+        {info.user.isInstanceAdmin ? <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => setEmailOpen(true)}>Change email</Button>
+          : <Lock className="mr-2 size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
       </div>
+      {info.user.isInstanceAdmin ? <p className="text-xs text-muted-foreground">You sign in with it and get security notices at it. It is never part of your profile.</p>
+        : <p className="text-xs text-muted-foreground" data-testid="email-change-admin-only">You sign in with it; it is never part of your profile. To change it, ask an instance admin.</p>}
       {info.user.isInstanceAdmin && <EmailDialog open={emailOpen} onOpenChange={setEmailOpen} current={info.user.email} />}
     </div>
   )
-  return { node, dirty, busy, reset, save }
+  const node = <div className="max-w-2xl space-y-5">{names}{email}</div>
+  return { names, email, node, dirty, busy, reset, save }
 }
 
 /** Account › Profile: one card with one Save (TES-825). The profile editor when the profiles module is on, else name and email. */
@@ -329,28 +394,44 @@ function PasswordForm({ first }: { first?: boolean }) {
   const [revokeAgents, setRevokeAgents] = useState(true)
   const offer = !first && !!agents
   const revoking = offer && revokeAgents
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const short = pw.length > 0 && pw.length < 10
+  const mismatch = pw2.length > 0 && pw !== pw2
+  const ready = pw.length >= 10 && pw === pw2
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const form = e.currentTarget
-    const fd = new FormData(form)
-    if (fd.get('password') !== fd.get('password2')) { toast.error('Passwords do not match'); return }
-    const password = String(fd.get('password'))
+    if (pw !== pw2) { toast.error('Passwords do not match'); return }
+    const password = pw
     stepUp.ask({ action: 'password', title: first ? 'Set your password?' : 'Change your password?', description: first ? 'You can sign in with it or with a link.' : revoking ? 'Your other sessions are signed out, and your agent tokens and connected apps are revoked.' : 'Your other sessions are signed out.', confirmLabel: first ? 'Set password' : 'Change password',
       run: async (proof) => {
         const r = await accountApi.update({ password, ...proof, ...(offer ? { revokeAgentAccess: revokeAgents } : {}) })
         const revoked = revokedText(r)
-        form.reset(); toast.success(first ? 'Password set' : 'Password changed', { description: first ? 'You can sign in with it or with a link.' : `Your other sessions were signed out${revoked ? `; ${revoked}` : ''}.` })
+        form.reset(); setPw(''); setPw2(''); toast.success(first ? 'Password set' : 'Password changed', { description: first ? 'You can sign in with it or with a link.' : `Your other sessions were signed out${revoked ? `; ${revoked}` : ''}.` })
         void qc.invalidateQueries({ queryKey: KEY })
         void qc.invalidateQueries({ queryKey: accessKeys.all })
       } })
   }
   const fields = (
-    <div className="space-y-4 sm:max-w-sm">
+    <div className="max-w-2xl space-y-5">
       <input type="text" name="username" autoComplete="username" hidden readOnly />
-      <div className="space-y-2"><Label htmlFor="pw-new">New password</Label><Input id="pw-new" name="password" type="password" required minLength={10} autoComplete="new-password" /><p className="text-xs text-muted-foreground">At least 10 characters.</p></div>
-      <div className="space-y-2"><Label htmlFor="pw-rep">Repeat {first ? 'password' : 'new password'}</Label><Input id="pw-rep" name="password2" type="password" required minLength={10} autoComplete="new-password" /></div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="min-w-0 space-y-2">
+          <Label htmlFor="pw-new">{first ? 'Password' : 'New password'}</Label>
+          <Input id="pw-new" name="password" type="password" required minLength={10} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} aria-invalid={short || undefined} aria-describedby="pw-new-hint" />
+          <p id="pw-new-hint" className={cn('text-xs', short ? TONE_TEXT.warn : 'text-muted-foreground')} aria-live="polite">{short ? `${10 - pw.length} more character${10 - pw.length === 1 ? '' : 's'} needed.` : 'At least 10 characters.'}</p>
+        </div>
+        <div className="min-w-0 space-y-2">
+          <Label htmlFor="pw-rep">Repeat {first ? 'password' : 'new password'}</Label>
+          <Input id="pw-rep" name="password2" type="password" required minLength={10} autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} aria-invalid={mismatch || undefined} aria-describedby="pw-rep-hint" />
+          <p id="pw-rep-hint" className={cn('flex items-center gap-1 text-xs', mismatch ? 'text-destructive' : ready ? TONE_TEXT.ok : 'text-muted-foreground')} aria-live="polite" data-testid="account-password-match">
+            {mismatch ? 'The passwords do not match.' : ready ? <><Check className="size-3.5" aria-hidden />The passwords match.</> : 'Type it again to be sure.'}
+          </p>
+        </div>
+      </div>
       {offer && (
-        <div className="flex items-start gap-2" data-testid="account-password-revoke-agents">
+        <div className="flex items-start gap-3 rounded-lg border bg-muted/40 p-3" data-testid="account-password-revoke-agents">
           <Checkbox id="pw-agents" className="mt-0.5" checked={revokeAgents} onCheckedChange={(v) => setRevokeAgents(v === true)} />
           <div className="space-y-0.5">
             <Label htmlFor="pw-agents" className="font-normal">Also revoke my agent tokens and connected apps ({agents})</Label>
@@ -368,10 +449,11 @@ function PasswordForm({ first }: { first?: boolean }) {
   return (
     <>
       {first ? (
-        <form onSubmit={submit} className="mt-4 space-y-4" data-testid="account-set-password-form">{fields}<Button size="sm">Set password</Button></form>
+        <form onSubmit={submit} className="mt-4 space-y-4" data-testid="account-set-password-form">{fields}<Button size="sm" disabled={!ready}>Set password</Button></form>
       ) : (
         <form onSubmit={submit} data-testid="account-password-form">
-          <Section title="Password" description="Changing your password signs out your other sessions and, unless you untick it, revokes your agent tokens and connected apps." footer={<Button size="sm">Change password</Button>}>{fields}</Section>
+          <Section title={<span className="flex items-center gap-2"><KeyRound className="size-4 text-muted-foreground" aria-hidden />Password</span>} description="Changing your password signs out your other sessions and, unless you untick it, revokes your agent tokens and connected apps."
+            footer={<Button size="sm" disabled={!ready}>Change password</Button>}>{fields}</Section>
         </form>
       )}
       {stepUp.dialog}
@@ -379,20 +461,83 @@ function PasswordForm({ first }: { first?: boolean }) {
   )
 }
 
+/** 2026-12-20: the top of Account › Security: how well the account is protected, and the facts behind it. */
+function SecurityStatus({ info }: { info: AccountInfo }) {
+  const tf = info.twoFactor
+  const strong = tf.enabled
+  const Icon = strong ? ShieldCheck : ShieldAlert
+  const checks: { label: string; value: string; tone: 'ok' | 'warn' | 'muted'; to?: string }[] = [
+    { label: 'Sign-in', value: info.hasPassword ? 'Password' : 'Link by email', tone: 'ok' },
+    { label: 'Two-factor authentication', value: tf.enabled ? 'On' : 'Off', tone: tf.enabled ? 'ok' : 'warn' },
+    ...(tf.enabled ? [{ label: 'Recovery codes', value: `${tf.recoveryCodesLeft} of 10 left`, tone: tf.recoveryCodesLeft > 3 ? 'ok' as const : 'warn' as const }] : []),
+    { label: 'Active sessions', value: `${info.sessions.length} session${info.sessions.length === 1 ? '' : 's'}`, tone: 'muted', to: accountPath('sessions') },
+  ]
+  return (
+    <section aria-labelledby="security-status-title" className="min-w-0 rounded-xl border bg-card p-5 sm:p-6" data-testid="account-security-status" data-protected={strong}>
+      <div className="flex min-w-0 items-start gap-4">
+        <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-full border', TONE_CLASS[strong ? 'ok' : 'warn'])}><Icon className="size-5" aria-hidden /></span>
+        <div className="min-w-0 flex-1 space-y-1">
+          <h2 id="security-status-title" className="text-base font-semibold">{strong ? 'Your account is protected by two-factor authentication' : 'Your account is protected by your password only'}</h2>
+          <p className="text-sm text-muted-foreground">{strong ? 'Signing in needs your password or a sign-in link, and then a code from your authenticator app.'
+            : 'Anyone who learns your password can sign in. A code from an authenticator app stops them: set it up below.'}</p>
+        </div>
+      </div>
+      <dl className={cn('mt-5 grid gap-px overflow-hidden rounded-lg border bg-border', checks.length === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3')}>
+        {checks.map((c) => {
+          const Mark = c.tone === 'ok' ? CircleCheck : c.tone === 'warn' ? CircleAlert : MonitorSmartphone
+          const value = <span className="flex min-w-0 items-center gap-1.5"><Mark className={cn('size-4 shrink-0', TONE_TEXT[c.tone])} aria-hidden /><span className="truncate">{c.value}</span></span>
+          return (
+            <div key={c.label} className="min-w-0 bg-card px-4 py-3">
+              <dt className="text-xs text-muted-foreground">{c.label}</dt>
+              <dd className="mt-1 text-sm font-medium">{c.to ? <Link to={c.to} className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{value}</Link> : value}</dd>
+            </div>
+          )
+        })}
+      </dl>
+    </section>
+  )
+}
+
+const SETUP_STEPS = ['Install an authenticator app on your phone, or use your password manager', 'Scan the QR code and enter the code it shows', 'Keep the recovery codes somewhere safe']
+
 function TwoFactorSection({ info }: { info: AccountInfo }) {
   const [dialog, setDialog] = useState<'enable' | 'disable' | 'regen' | null>(null)
   const tf = info.twoFactor
+  const low = tf.enabled && tf.recoveryCodesLeft <= 3
   return (
     <>
-    <Section title={<span className="flex items-center gap-2">Two-factor authentication <ToneBadge tone={tf.enabled ? 'ok' : 'none'}>{tf.enabled ? 'On' : 'Off'}</ToneBadge></span>}
+    <Section title={<span className="flex items-center gap-2"><Smartphone className="size-4 text-muted-foreground" aria-hidden />Two-factor authentication <ToneBadge tone={tf.enabled ? 'ok' : 'warn'}>{tf.enabled ? 'On' : 'Off'}</ToneBadge></span>}
       description="After your password or a sign-in link, enter a code from an authenticator app (1Password, Google Authenticator, Authy…)."
       actions={tf.enabled ? <><Button variant="outline" size="sm" onClick={() => setDialog('regen')}>Make new codes</Button><Button variant="outline" size="sm" onClick={() => setDialog('disable')}><ShieldOff />Turn off</Button></>
         : <Button size="sm" onClick={() => setDialog('enable')}><ShieldCheck />Set up</Button>}>
-      {tf.enabled ? <p className="text-sm text-muted-foreground">On since {fullDate(tf.enabledAt)}. {tf.recoveryCodesLeft} of 10 recovery codes left.</p>
-        : <p className="text-sm text-muted-foreground">Off: your account is protected by your password only. Setting it up takes a minute and signs out your other sessions.</p>}
+      {tf.enabled ? (
+        <div className="grid max-w-2xl gap-4 sm:grid-cols-2" data-testid="account-2fa-on">
+          <div className="space-y-1">
+            <div className="text-xs text-muted-foreground">On since</div>
+            <div className="text-sm font-medium">{fullDate(tf.enabledAt)}</div>
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-2 text-xs"><span className="text-muted-foreground">Recovery codes</span><span className={cn('font-medium tabular-nums', low && TONE_TEXT.warn)}>{tf.recoveryCodesLeft} of 10 left</span></div>
+            <Progress value={tf.recoveryCodesLeft * 10} aria-label="Recovery codes left" className={cn('h-1.5', low && '[&>[data-slot=progress-indicator]]:bg-amber-500')} />
+            <p className="text-xs text-muted-foreground">Each one signs you in once if you lose your authenticator.</p>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4" data-testid="account-2fa-off">
+          <p className="text-sm text-muted-foreground">Off: your account is protected by your password only. Setting it up takes a minute and signs out your other sessions.</p>
+          <ol className="grid gap-3 sm:grid-cols-3">
+            {SETUP_STEPS.map((step, i) => (
+              <li key={i} className="flex min-w-0 items-start gap-3 rounded-lg border bg-muted/30 p-3">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-background text-xs font-semibold tabular-nums" aria-hidden>{i + 1}</span>
+                <span className="min-w-0 text-sm">{step}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       {/* TES-835 (4): 3 or fewer recovery codes left. */}
-      {tf.enabled && tf.recoveryCodesLeft <= 3 && (
-        <Alert variant="warn" className="mt-3" data-testid="recovery-codes-low">
+      {low && (
+        <Alert variant="warn" className="mt-4" data-testid="recovery-codes-low">
           <ShieldCheck />
           <AlertTitle>{tf.recoveryCodesLeft ? `Only ${tf.recoveryCodesLeft} recovery code${tf.recoveryCodesLeft === 1 ? '' : 's'} left` : 'No recovery codes left'}</AlertTitle>
           <AlertDescription><p>Make new codes so you can still sign in if you lose your authenticator. The old ones stop working.</p>

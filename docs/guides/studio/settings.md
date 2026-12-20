@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-20
 ---
 
 # Studio: Settings and your account
@@ -18,21 +18,24 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 
 **Account** (`/admin/account/<section>`) is your personal dashboard. Open it from the account menu (**Account settings**, or **My profile** for the Profile section) or with `⌘K`. It uses the settings layout: the sections are listed on the left from 768 px up, and in an **Account /** picker on phones. `/admin/account` opens the Overview. On a server with one organization there is no Overview: `/admin/account` opens **Profile** ([One organization](../studio.md#one-organization)).
 
-- **Overview** (servers with several organizations): who you are (name, email, the instance admin badge), status tiles and your places.
-  - The tiles show two-factor authentication, active sessions and the last sign-in, your agent connections, and when you joined. Each opens its section.
+- **Overview** (servers with several organizations): you as others see you, status tiles and your places.
+  - The card on top shows your picture, name, pronouns, job title, email, when you joined and your last sign-in. With the profiles module on it adds your bio, your links and who sees your profile, or asks you to complete it. **Edit profile** opens Profile.
+  - The tiles show two-factor authentication, active sessions and your agent connections. Each opens its section.
   - **Organizations** lists yours with your role and project count. **Projects** lists the projects you can open with your role.
-- **Profile** (`/admin/account/profile`): **Name and email**, then your profile.
-  - **Name** is what the Studio calls you. **Save** is off until you change it.
+- **Profile** (`/admin/account/profile`): one form in groups, each with its title on the left and its fields on the right.
+  - **Identity**: your picture, your name in parts and your sign-in email. **Name** is what the Studio calls you. **Save** is off until you change it.
+  - **About**: your job title, pronouns and bio. **Contact and links**: your phone and links.
   - Only instance admins can change their own address: **Change email** sends a confirmation link to the new one.
   - Everyone else asks an instance admin, who changes it in [Server admin › Users](../access-control/accounts.md#instance-user-administration).
   - **Profile** (while the profiles module is on): the same form goes on with your picture, role, pronouns, bio and links, one audience with **Customise per field**, and **In your projects**. One **Save profile** saves the name and the profile. See [Edit your profile](../profiles.md#edit-your-profile).
-- **Security** (`/admin/account/security`): your password and two-factor authentication with recovery codes (copy, download as .txt or print them; with 3 or fewer left, **Make new codes**). Changing either signs out your other sessions. A password change also revokes your agent tokens and connected apps, unless you untick **Also revoke my agent tokens and connected apps**.
+- **Security** (`/admin/account/security`): how your account is protected (sign-in, two-factor authentication, recovery codes left and active sessions), your password and two-factor authentication with recovery codes (copy, download as .txt or print them; with 3 or fewer left, **Make new codes**). Changing either signs out your other sessions.
+  - **Change password** is off until the new password has 10 characters and both fields match. A password change also revokes your agent tokens and connected apps, unless you untick **Also revoke my agent tokens and connected apps**.
 - **Sessions** (`/admin/account/sessions`): active sessions (sign out one, or **Sign out everywhere**, which also revokes your agent tokens and connected apps) and the sign-in history table: result, when, device, location and method.
   - A session where you ticked **Don't ask again** in "Confirm it's you" says **Not asked to confirm changes until** a time. On this session, **Ask me again** ends it now ([Don't ask again](../../self-hosting/security.md#dont-ask-again)).
 - **Notifications** (`/admin/account/notifications`): one choice per kind of email about your work, in three groups: **Your work** (assignments, approvals, failed scheduled publishing, expiring tokens), **Mentions and replies**, and **Administration** (webhooks, organizations, server and quota alerts for admins).
-  - Each kind is **Right away**, **In the daily digest** (the kinds that can wait) or **Off**.
-  - The digest's hour and time zone show once a kind goes to the digest.
-  - Save is off until you change something. Account and security emails always go out ([Emails reference](../../reference/emails.md#notification-settings)).
+  - Each kind is **Right away**, **In the daily digest** (the kinds that can wait) or **Off**. Each group's card counts its choices, and **Set all…** sets every kind in it at once.
+  - **Daily digest** comes first: its hour and time zone show once a kind goes to the digest.
+  - The **Save** bar stays at the bottom of the screen and is off until you change something; **Discard** drops the changes. Account and security emails always go out ([Emails reference](../../reference/emails.md#notification-settings)).
 - **AI** (`/admin/account/ai`): your own preferences that every AI you use follows ("Answer in Slovak"), with an optional limit to some surfaces and an expiry date; the proposals the assistant or an agent made for you, to accept (with changes) or reject; and **Download my AI data** ([Your preferences](../ai-instructions.md#your-preferences)).
 - **Connections** (`/admin/account/connections`): your account-wide agent connections ([Connect an agent](../../getting-started/connect-an-agent.md#manage-your-connections)).
   - **Connect a coding agent** shows `npx separe agents mcp` and the MCP URL for connectors.
