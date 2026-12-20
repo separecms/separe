@@ -23,15 +23,14 @@ test('Server admin → Modules & plugins lists the optional modules with their s
     await expect(sw).toBeEnabled() // TES-517: no variable locks the list
   }
   await noHorizontalScroll(page)
-  // TES-517: the project has the same list, with the same layout, in Settings › Modules & plugins (the server's list
-  // without the modules that exist for the whole server only).
+  // TES-517: the project has the same list, with the same layout, in Settings › Modules & plugins (TES-888: every
+  // module of the server's list).
   await page.goto(`/admin/p/${PID}/production/settings/plugins`)
   const mine = page.getByTestId('project-modules-list')
   await expect(mine.locator('[data-module]').first()).toBeVisible()
   const shown = await mine.locator('[data-module]').evaluateAll((els) => els.map((el) => el.getAttribute('data-module')))
   expect(shown.every((n) => (view.modules as { name: string }[]).some((m) => m.name === n))).toBe(true)
-  // The modules that exist for the whole server only (magic_link, reach_probe) are not in the project's list.
-  expect(shown.length).toBe((view.modules as { instanceOnly?: boolean }[]).filter((m) => !m.instanceOnly).length)
+  expect(shown.length).toBe((view.modules as unknown[]).length)
   for (const n of shown) await expect(mine.locator(`[data-module="${n}"]`).getByRole('switch')).toBeVisible()
   await noHorizontalScroll(page)
   // The project view lists the same modules for the project.

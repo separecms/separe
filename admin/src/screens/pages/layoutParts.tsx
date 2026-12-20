@@ -54,7 +54,7 @@ export function LayoutNotes({ missing, what, truncated, loaded }: { missing?: nu
 
 /**
  * TES-522 (review): calendars and timelines place documents on days in the project's time zone (as its filters and the
- * calendar module do). When that is not the browser's zone, the bar says which one.
+ * Calendar screen do). When that is not the browser's zone, the bar says which one.
  */
 export function ZoneNote({ tz }: { tz: string }) {
   if (tz === browserZone()) return null

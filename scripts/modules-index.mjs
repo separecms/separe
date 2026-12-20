@@ -19,7 +19,7 @@
 // No dependencies. The module history lives only in docs/releases/modules.json: the fragments are deleted at release.
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { MODULES, MODULE_INFO, MODULE_CATEGORIES, DEFAULT_ON, INSTANCE_ONLY } from '../src/modules.ts'
+import { MODULES, MODULE_INFO, MODULE_CATEGORIES, DEFAULT_ON } from '../src/modules.ts'
 import { fromManifest, pluginKinds } from '../src/plugins/catalog.ts'
 import { resolvePluginIcon } from '../src/plugins/icon.ts'
 import { parseChangelog } from '../src/plugins/changelog.ts'
@@ -71,8 +71,9 @@ export function modulesIndex({ version, date, read, previous = null, release = n
         category: i.category,
         requires: i.requires ?? [],
         defaultOn: DEFAULT_ON.includes(name),
-        instanceOnly: INSTANCE_ONLY.includes(name),
-        manage: i.manage ?? null,
+        // Fields of format 1 the website reads: every module has all three levels and its switch on the Modules page (TES-888).
+        instanceOnly: false,
+        manage: null,
         docs: docsLink(read, i.docs),
         changelog: [...now, ...past],
       }

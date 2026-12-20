@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # MCP: schema and project administration
@@ -125,7 +125,7 @@ The same changes over HTTP, through `call_api`: `PATCH …/datasets/<name>` for 
 | Tool | Permission | Purpose |
 |---|---|---|
 | `set_schema_owner` (confirm) | `admin` | Who owns the schema and the Structure. |
-| `set_type_locked` (confirm to unlock) | `admin` | Lock or unlock a document type, also for a while. Destructive (unlocking makes content writable). Module `type_locks`. |
+| `set_type_locked` (confirm to unlock) | `admin` | Lock or unlock a document type, also for a while. Destructive (unlocking makes content writable). |
 
 **`set_schema_owner`** `{ owner, dryRun? }`: `owner` is `code` or `live`. Same as `PUT /v1/projects/:projectId/schema/owner` (`separe api PUT schema/owner`).
 

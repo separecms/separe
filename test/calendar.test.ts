@@ -1,12 +1,12 @@
-// TES-501: the publishing calendar (the `calendar` module). Off by default: routes 404 module_disabled, no MCP tools,
-// feeds answer 404. On: what the calendar lists (schedules, releases, planned drafts, published content), the filters
+// TES-501: the publishing calendar (core since TES-888: always available, its routes and tools never gated by a
+// module; a former `calendar` switch answers 400 not_a_module). What the calendar lists (schedules, releases, planned drafts, published content), the filters
 // (type, status, kind, author with "@me", release, language, a saved database view, relative periods), the empty days,
 // moving entries with the permissions and checks of the write behind them (and dry runs), planned drafts, no saved
 // calendar views (TES-517 C11), the private iCal feed (secret, revoke, the person's access) and a denial test for each path.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
-import { MODULES, moduleEnabled, moduleForPath, setInstanceModules, onlyModules } from '../src/modules.ts'
+import { MODULES, moduleForPath, setInstanceModules, onlyModules } from '../src/modules.ts'
 import { checkSchema } from '../src/schema/meta.ts'
 import { foldLine, icalText, toIcal } from '../src/calendar/ical.ts'
 import { zonedInstant } from '../src/calendar/service.ts'
@@ -102,33 +102,22 @@ test('setup: schema, members, content with schedules, releases and planned dates
   plannedRelease = (await act([{ actionType: 'sanity.action.release.create', metadata: { title: 'Spring plan', releaseType: 'scheduled', intendedPublishAt: at(12, 8) } }])).releases[0].id
 })
 
-test('calendar is a module, off by default (also on instances that stored a module list before it existed)', async () => {
-  assert.ok(MODULES.includes('calendar'))
-  assert.equal(moduleEnabled(h.app, 'calendar', h.pid), false)
-  const row = (await h.call('GET', '/v1/instance/modules')).json.modules.find((m: any) => m.name === 'calendar')
-  assert.deepEqual([row.enabled, row.source, typeof row.title, typeof row.whenOff], [false, 'default', 'string', 'string'])
-  setInstanceModules(h.app, onlyModules(['automations', 'analytics']), { replace: true })
-  assert.equal(moduleEnabled(h.app, 'calendar', h.pid), false, 'a stored list without it keeps it off')
-  assert.deepEqual(moduleForPath(`/p/${h.pid}/v1/calendar-feed/cal_x.ics`), { module: 'calendar', projectId: h.pid })
-  assert.equal(moduleForPath('/v1/calendar/feeds'), null, 'a person can always list and revoke their feeds')
-})
-
-test('while off: every project route and the feed answer 404 module_disabled; MCP has no calendar tools', async () => {
-  for (const [method, path] of [['GET', CAL], ['POST', `${CAL}/reschedule`], ['POST', `${CAL}/plan`],
-    ['GET', `${P}/calendar-feed/cal_abcdefghijklmnopqrstuvwxyz.ics`], ['GET', `${V}/calendar/feeds`], ['POST', `${V}/calendar/feeds`]] as const) {
-    const r = await h.call(method, path, { body: method === 'GET' ? undefined : {} })
-    assert.equal(r.status, 404, `${method} ${path}: ${r.text}`)
-    assert.equal(r.json.error.code, 'module_disabled')
-    assert.equal(r.json.error.details.module, 'calendar')
-    assert.match(r.json.error.hint, /"calendar": true/)
-  }
+test('TES-888: the calendar is core: no module, no switch, its routes and tools are there with every module off', async () => {
+  assert.ok(!(MODULES as readonly string[]).includes('calendar'))
+  assert.equal((await h.call('GET', '/v1/instance/modules')).json.modules.find((m: any) => m.name === 'calendar'), undefined)
+  setInstanceModules(h.app, onlyModules([]), { replace: true })
+  assert.equal(moduleForPath(`/p/${h.pid}/v1/calendar-feed/cal_x.ics`), null)
+  assert.equal(moduleForPath(CAL), null)
   const names = (await rpc(await h.token(['admin']), 'tools/list')).tools.map((t: any) => t.name)
-  for (const n of ['list_calendar', 'reschedule_calendar_entry']) assert.ok(!names.includes(n), n)
-  assert.equal((await h.call('GET', '/v1/calendar/feeds')).status, 200, 'the account list stays')
+  for (const n of ['list_calendar', 'reschedule_calendar_entry']) assert.ok(names.includes(n), n)
+  for (const path of ['/v1/instance/modules', `${V}/modules`]) {
+    const r = await h.call('PATCH', path, { body: { modules: { calendar: false } } })
+    assert.deepEqual([r.status, r.json.error?.code], [400, 'not_a_module'], `${path}: ${r.text}`)
+    assert.match(r.json.error.hint, /Calendar/)
+  }
 })
 
 test('on: the calendar lists schedules, releases, planned drafts and published content', async () => {
-  setInstanceModules(h.app, onlyModules(['calendar']), { replace: true })
   const r = await h.call('GET', `${CAL}?from=${day(-7)}&to=${day(20)}&tz=UTC`)
   assert.equal(r.status, 200, r.text)
   assert.equal(r.headers.get('cache-control'), 'private, no-store')
@@ -404,14 +393,10 @@ test('the feed follows the person\'s access at once, and revoking it ends it', a
   // Nobody revokes someone else's feed.
   assert.equal((await h.call('DELETE', `/v1/calendar/feeds/${feedId}`, as(editor))).status, 404)
   assert.equal((await h.call('DELETE', `/v1/calendar/feeds/${feedId}`, { token: await h.token(['admin']) })).status, 403)
-  // While the module is off the feed is closed, and the owner can still revoke it.
-  setInstanceModules(h.app, onlyModules([]), { replace: true })
-  const off = await h.call('GET', feedUrl, { anonymous: true })
-  assert.deepEqual([off.status, off.json.error.code], [404, 'module_disabled'])
-  assert.equal((await h.call('GET', '/v1/calendar/feeds', as(scoped))).json.feeds[0].active, false)
+  // The owner revokes it.
+  assert.equal((await h.call('GET', '/v1/calendar/feeds', as(scoped))).json.feeds[0].active, true)
   const rev = await h.call('DELETE', `/v1/calendar/feeds/${feedId}`, as(scoped))
   assert.deepEqual([rev.status, rev.json.revoked], [200, feedId])
-  setInstanceModules(h.app, onlyModules(['calendar']), { replace: true })
   assert.equal((await h.call('GET', feedUrl, { anonymous: true })).status, 404, 'revoked')
   assert.equal(activity('calendar.feed_revoked').length, 1)
   // A removed member's feed is closed too.
@@ -465,12 +450,6 @@ test('MCP: list_calendar, reschedule_calendar_entry with a dry run; planning a d
   const planned = await tool(token, 'create_document', { type: 'post', attributes: { title: 'From an agent', plannedFor: day(18) } })
   assert.equal(planned.isError, false, JSON.stringify(planned.out).slice(0, 300))
   assert.ok(JSON.stringify((await tool(token, 'list_calendar', { from: day(17), to: day(19), tz: 'UTC' })).out.entries).includes('From an agent'), 'the planned draft is on the calendar')
-  // Off for this project: the tools are gone and the routes answer 404.
-  assert.equal((await h.call('PATCH', `${V}/modules`, { body: { modules: { calendar: false } } })).status, 200)
-  assert.ok(!(await rpc(token, 'tools/list')).tools.some((t: any) => t.name === 'list_calendar'))
-  assert.equal((await h.call('GET', CAL)).json.error.code, 'module_disabled')
-  assert.equal((await h.call('PATCH', `${V}/modules`, { body: { modules: { calendar: true } } })).status, 200)
-  assert.equal((await h.call('GET', CAL)).status, 200)
 })
 
 test('an archived project is read-only on the calendar too', async () => {

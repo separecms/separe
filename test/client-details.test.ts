@@ -1,4 +1,5 @@
-// TES-700: the client details module. Off by default; forms and security areas; the IP never in full (truncated or
+// TES-700: client details. Off by default (TES-888: the instance turns the forms and security areas on, a level below
+// turns them off for itself); the IP never in full (truncated or
 // hashed, capped by the instance); the three levels; retention and erasure; what agents read; the denial paths.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,7 +14,6 @@ const { resetGeoip } = await import('../src/firewall/geoip.ts')
 const { callApi } = await import('../src/mcp/dispatch.ts')
 const { runClientRetention, parseScreen, keptIp } = await import('../src/client-details/record.ts')
 const { effectiveClientDetails, mergeClientDetails } = await import('../src/client-details/settings.ts')
-const { moduleEnabled } = await import('../src/modules.ts')
 
 const h = await securityHarness()
 const { app, call, pid } = h
@@ -35,7 +35,8 @@ const owner = () => ({ kind: 'user', user: app.admin.userByEmail('owner@sec.test
 const submit = (body: Record<string, unknown>, ip = '203.0.113.77', ua = FIREFOX_WIN) => call('POST', `/p/${pid}/v1/forms/production/lead`, { anonymous: true, body, headers: from(ip, ua) })
 const submissions = async () => (await call('GET', `/p/${pid}/v1/forms/production/lead/submissions`)).json.submissions as any[]
 const byId = async (id: string) => (await submissions()).find((d) => d._id === id)
-const setModule = (on: boolean | null) => call('PATCH', '/v1/instance/modules', { body: { modules: { client_details: on } } })
+/** The server's two areas on (true) or back to their default, off (null). */
+const setAreas = (on: boolean | null) => call('PATCH', '/v1/instance/client-details', { body: { forms: on, security: on } })
 
 test('setup: a form', async () => {
   const r = await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema: { types: [
@@ -46,8 +47,7 @@ test('setup: a form', async () => {
   assert.equal(f.status, 200, f.text)
 })
 
-test('off by default: a submission keeps what it always kept, the settings routes answer with the module off', async () => {
-  assert.equal(moduleEnabled(app, 'client_details', pid), false)
+test('off by default: a submission keeps what it always kept, the settings routes say both areas are off', async () => {
   const r = await submit({ email: 'a@b.test', _screen: '1440x900' })
   assert.equal(r.status, 201, r.text)
   await settle()
@@ -55,17 +55,17 @@ test('off by default: a submission keeps what it always kept, the settings route
   assert.equal(d._client, undefined, 'nothing more is recorded')
   assert.match(d._submission.ip, /^[0-9a-f]{32}$/, 'the keyed hash as before')
   assert.equal(Number((app.admin.db.prepare('SELECT COUNT(*) AS n FROM client_details').get() as { n: number }).n), 0)
-  // TES-838: the settings are core (ip is every log's IP policy); they say the module is off.
+  // TES-838: the settings are core (ip is every log's IP policy). TES-888: no module; the areas are the switches.
   for (const path of ['/v1/instance/client-details', `/v1/projects/${pid}/client-details`]) {
     const x = await call('GET', path)
     assert.equal(x.status, 200, path)
-    assert.deepEqual(x.json.module, { enabled: false, source: 'default' })
+    assert.equal(x.json.module, undefined)
+    assert.deepEqual([x.json.effective.forms, x.json.effective.security, x.json.defaults.forms, x.json.defaults.security], [false, false, false, false])
     assert.equal(x.json.effective.ip, 'truncated')
   }
 })
 
-test('TES-838: with the module off, ip is set at the project and the organization and the logs follow it; other keys are refused', async () => {
-  assert.equal(moduleEnabled(app, 'client_details', pid), false)
+test('TES-838: with both areas off, ip is set at the project and the organization and the logs follow it; a level below cannot turn an area on', async () => {
   const oid = app.admin.project(pid)!.organizationId!
   const record = async (ip: string, scope: { projectId?: string; organizationId?: string }) => {
     const id = `ip-${Math.random().toString(36).slice(2)}`
@@ -78,7 +78,6 @@ test('TES-838: with the module off, ip is set at the project and the organizatio
   // The organization: Not kept. A project without its own choice follows it, and so do the organization's own events.
   const org = await call('PATCH', `/v1/organizations/${oid}/client-details`, { body: { ip: 'none' } })
   assert.equal(org.status, 200, org.text)
-  assert.equal(org.json.module.enabled, false)
   assert.equal(org.json.effective.ip, 'none')
   assert.equal(await record('198.51.100.40', { projectId: pid }), null, 'a project event follows the organization')
   assert.equal(await record('198.51.100.40', { organizationId: oid }), null, 'an organization event follows it too')
@@ -97,16 +96,18 @@ test('TES-838: with the module off, ip is set at the project and the organizatio
   const above = await call('PATCH', `/v1/organizations/${oid}/client-details`, { body: { ip: 'truncated' } })
   assert.equal(above.json.error.code, 'invalid_client_details')
   assert.equal(above.json.error.details.max, 'hashed')
-  // Every other key belongs to the module: 404 module_disabled with how to turn it on, nothing saved.
-  for (const [path, body] of [[`/v1/projects/${pid}/client-details`, { forms: false }], [`/v1/organizations/${oid}/client-details`, { ip: 'none', retentionDays: 30 }], ['/v1/instance/client-details', { security: false }]] as const) {
-    const x = await call('PATCH', path, { body })
-    assert.equal(x.status, 404, `${path}: ${x.text}`)
-    assert.equal(x.json.error.code, 'module_disabled')
-    assert.deepEqual(x.json.error.details.allowed, ['ip'])
-    assert.match(x.json.error.hint, /client_details/)
+  // TES-888: an organization or a project turns an area off for itself, never on while the server keeps it off.
+  for (const [path, area] of [[`/v1/projects/${pid}/client-details`, 'forms'], [`/v1/organizations/${oid}/client-details`, 'security']] as const) {
+    const x = await call('PATCH', path, { body: { [area]: true } })
+    assert.equal(x.status, 400, `${path}: ${x.text}`)
+    assert.equal(x.json.error.code, 'invalid_client_details')
+    assert.deepEqual([x.json.error.details.field, x.json.error.details.max], [area, false])
+    assert.match(x.json.error.message, /Server admin › Client details/)
   }
-  assert.equal((await call('GET', `/v1/organizations/${oid}/client-details`)).json.settings.retentionDays, undefined)
-  // Agents: update_settings reaches the section with the module off, for ip only.
+  const offHere = await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { forms: false } })
+  assert.equal(offHere.status, 200, 'turning an area off is always allowed')
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { forms: null } })).status, 200)
+  // Agents: update_settings reaches the section, with the same rule.
   let rpc = 0
   const tool = async (token: string, name: string, args: Record<string, unknown>) => {
     const r = (await call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: ++rpc, method: 'tools/call', params: { name, arguments: args } } })).json
@@ -115,22 +116,21 @@ test('TES-838: with the module off, ip is set at the project and the organizatio
   }
   const admin = await h.token(['admin'])
   const read = await tool(admin, 'get_settings', { section: 'clientDetails' })
-  assert.equal(read.module?.enabled, false, JSON.stringify(read))
+  assert.equal(read.effective?.forms, false, JSON.stringify(read))
   const set = await tool(admin, 'update_settings', { section: 'clientDetails', value: { ip: 'none' } })
   assert.equal(set.effective?.ip, 'none', JSON.stringify(set))
-  const refused = await tool(admin, 'update_settings', { section: 'clientDetails', value: { security: false } })
-  assert.equal(refused.error?.code, 'module_disabled', JSON.stringify(refused))
-  assert.ok(refused.error?.hint)
+  // TES-888: recording more waits for a person (the route refuses an area the server keeps off, above).
+  const held = await tool(admin, 'update_settings', { section: 'clientDetails', value: { security: true } })
+  assert.equal(held.status, 'approval_required', JSON.stringify(held))
   const reader = await h.token(['content:read'])
   const agentDenied = await tool(reader, 'update_settings', { section: 'clientDetails', value: { ip: 'truncated' } })
   assert.ok(agentDenied.error, JSON.stringify(agentDenied))
-  // Denied: an editor changes nothing, the module on or off.
+  // Denied: an editor changes nothing.
   const editor = await h.member('ed-off@sec.test', 'editor')
   const denied = await call('PATCH', `/v1/projects/${pid}/client-details`, { cookie: editor.cookie, csrf: editor.csrf, body: { ip: 'truncated' } })
   assert.equal(denied.status, 403, denied.text)
   const orgDenied = await call('PATCH', `/v1/organizations/${oid}/client-details`, { cookie: editor.cookie, csrf: editor.csrf, body: { ip: 'truncated' } })
   assert.ok([403, 404].includes(orgDenied.status), orgDenied.text)
-  assert.notEqual(orgDenied.json.error.code, 'module_disabled')
   // Nothing else was recorded meanwhile.
   assert.equal(Number((app.admin.db.prepare('SELECT COUNT(*) AS n FROM client_details').get() as { n: number }).n), 0)
   for (const path of [`/v1/projects/${pid}/client-details`, `/v1/organizations/${oid}/client-details`, '/v1/instance/client-details']) {
@@ -139,7 +139,7 @@ test('TES-838: with the module off, ip is set at the project and the organizatio
   assert.equal(effectiveClientDetails(app, { projectId: pid }).ip, 'truncated')
 })
 
-test('_screen is checked strictly whether the module is on or not (422 invalid_screen)', async () => {
+test('_screen is checked strictly whether the areas are on or not (422 invalid_screen)', async () => {
   for (const bad of ['1440', '1440x', 'x900', '1440×900', '0x900', '1440x900px', '99999x1', ' 1440x900', '1440x900\n']) {
     const r = await submit({ email: 'a@b.test', _screen: bad })
     assert.equal(r.status, 422, bad)
@@ -151,14 +151,14 @@ test('_screen is checked strictly whether the module is on or not (422 invalid_s
 })
 
 test('forms: browser, system, device, country, the truncated IP and the screen size; never the full address', async () => {
-  assert.equal((await setModule(true)).status, 200)
+  assert.equal((await setAreas(true)).status, 200)
   const r = await submit({ email: 'c@d.test', _screen: '1440x900' })
   assert.equal(r.status, 201, r.text)
   await settle()
   const d = await byId(r.json.id)
   assert.deepEqual({ ...d._client, at: undefined }, { browser: 'Firefox', os: 'Windows', device: 'desktop', country: 'SK', ip: '203.0.113.0', screen: '1440x900', at: undefined })
   const raw = app.admin.db.prepare('SELECT * FROM client_details').all() as Record<string, unknown>[]
-  assert.ok(!JSON.stringify(raw).includes('203.0.113.77'), 'the full address is stored nowhere by the module')
+  assert.ok(!JSON.stringify(raw).includes('203.0.113.77'), 'the full address is stored nowhere')
   // IPv6: the last 80 bits dropped (a /48).
   const v6 = await submit({ email: 'e@f.test' }, '2001:db8:1234:5678::1', SAFARI_IPHONE)
   await settle()
@@ -204,7 +204,7 @@ test('export: CSV client columns and JSON _client; agents (in-process MCP calls)
 test('settings: the instance caps the IP mode and the retention; organization and project choose within', async () => {
   const inst = await call('PATCH', '/v1/instance/client-details', { body: { ip: 'hashed', retentionDays: 60 } })
   assert.equal(inst.status, 200, inst.text)
-  assert.deepEqual(inst.json.cap, { ip: 'hashed', retentionDays: 60 })
+  assert.deepEqual(inst.json.cap, { forms: true, security: true, ip: 'hashed', retentionDays: 60 })
   assert.equal(inst.json.geoip.database, true)
   const tooMuch = await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { ip: 'truncated' } })
   assert.equal(tooMuch.status, 400)
@@ -335,10 +335,10 @@ test('retention and erasure: rows past their time go, and a deleted submission t
   assert.equal(Number((app.admin.db.prepare("SELECT COUNT(*) AS n FROM client_details WHERE kind = 'submission'").get() as { n: number }).n), 0)
 })
 
-test('turning the module off stops recording; what was recorded is still shown until its retention ends', async () => {
+test('turning the areas off at the server stops recording; what was recorded is still shown until its retention ends', async () => {
   const kept = await submit({ email: 'k@x.test' })
   await settle()
-  assert.equal((await setModule(null)).status, 200)
+  assert.equal((await setAreas(null)).status, 200)
   assert.equal((await byId(kept.json.id))._client?.country, 'SK')
   const after = await submit({ email: 'l@x.test' })
   await settle()

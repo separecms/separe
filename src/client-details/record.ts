@@ -3,7 +3,7 @@
 // trusted proxy's geo header, else SEPARE_GEOIP_DB), the IP address as the settings say (never in full) and, for form
 // submissions, the screen size the website sends. The user agent itself is not kept here.
 //
-// Records are written only while the module and its area are on for the record's level (clientDetailsFor); every write
+// Records are written only while the area is on for the record's level (clientDetailsFor); every write
 // and read swallows its errors, so recording never breaks the request that caused it.
 //
 //   captureClient(app, { kind, ref, area, projectId?, organizationId?, userId?, screen? })   in a request
@@ -62,7 +62,7 @@ export function requestCountry(): string | null {
 }
 
 /**
- * The address as the module keeps it. truncated: an IPv4 /24 or an IPv6 /48 (privateIp "truncate"). hashed: an HMAC
+ * The address as the settings keep it. truncated: an IPv4 /24 or an IPv6 /48 (privateIp "truncate"). hashed: an HMAC
  * keyed with a sub-key of the server secret and scoped per project (or organization, or the instance), so repeat
  * clients match within one scope and the hash cannot be turned back into an address without the key.
  */
@@ -92,7 +92,7 @@ export interface CaptureInput {
   countryOnly?: boolean
 }
 
-/** Record the client of one record, when the module and the area are on for its level. Never throws. Returns whether it recorded. */
+/** Record the client of one record, when the area is on for its level. Never throws. Returns whether it recorded. */
 export function captureClient(app: App, x: CaptureInput): boolean {
   try {
     const s = clientDetailsFor(app, x.area, { projectId: x.projectId, organizationId: x.organizationId })
@@ -130,7 +130,7 @@ export function captureClient(app: App, x: CaptureInput): boolean {
 
 /**
  * The demo seed's client details (the demo has no country database and its records are written with past times): one
- * row as given, when the module and the area are on for the project. The address is kept by the settings' mode.
+ * row as given, when the area is on for the project. The address is kept by the settings' mode.
  */
 export function seedClientDetails(app: App, x: { kind: ClientKind; ref: string; area: ClientArea; projectId?: string | null; userId?: string | null; at: string
   ip?: string | null; browser: string | null; os: string | null; device: string | null; country: string | null; screen?: string | null }): boolean {
@@ -211,7 +211,7 @@ export function runClientRetention(app: App, now = Date.now()): number {
   return n
 }
 
-/** Daily, first run a few minutes after boot. Runs whether the module is on or not: switching it off keeps nothing longer. */
+/** Daily, first run a few minutes after boot. Runs whether the areas are on or not: switching one off keeps nothing longer. */
 export function startClientRetentionJob(app: App, intervalMs = 24 * 3600e3): () => void {
   return app.jobs.every('client-details-retention', { intervalMs, firstMs: 3 * 60_000, run: () => { runClientRetention(app) } })
 }

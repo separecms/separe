@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Schema: type definition
@@ -226,7 +226,7 @@ Other keys in `options` belong to plugins, which check them at save time ([type 
 - **`locked`** (boolean): `true` locks the type. Every write to its documents is refused for everyone (`409 document_type_locked`); reads keep working.
   - A project admin can unlock it in the Studio or with `PUT …/type-locks/:type`, also for a while.
   - Document types only, not form types.
-  - While the **Type locks** module is off it has no effect, and a deploy warns `type_locks_off`. See [Locked types](../../guides/content-modeling/deploying.md#locked-types).
+  - See [Locked types](../../guides/content-modeling/deploying.md#locked-types).
 - **`corrections`** (`true` or `{ field }`): a built-in list of dated notes for readers. See [Corrections](#corrections).
 - **`seo`**: whether the [SEO plugin](../../guides/seo.md#which-types-get-seo) applies to the type, over the admin's list: `false`, `true` or `{ sitemap: false | { priority, changefreq } }`. A private type cannot take it.
 - **`og`**: the generated share card of the [Share images](../share-images.md#type-options) plugin: `false`, `true` or `{ template, title, subtitle, eyebrow, image, alt, theme, prefer }`. A private type takes only `false`.

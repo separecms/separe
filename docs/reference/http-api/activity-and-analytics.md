@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # HTTP API: activity and analytics
@@ -65,7 +65,7 @@ Who did what, where and how: the activity log of a project, an organization or t
 - **`actor.onBehalfOf`** on an event: `{ id, name, email?, removed? }`, the person an agent acted for (a personal access token, an OAuth connection or a one-project OAuth grant). `email` only for readers who see member emails; `removed: true` when the account is gone (`name` is then the one the event recorded). Tokens of a project, an organization or the instance act for nobody. The CSV export has the columns `onBehalfOfId` and `onBehalfOfName`.
 - **Failures**: a failed or denied MCP call (`mcp.tool`, `mcp.read`) or HTTP write (`request.denied`) has `details.error` (the code), `details.message`, `details.hint` and `details.status` (the HTTP status). Message and hint are cut at 300 characters, with secret-looking values redacted. An MCP call also has `details.tool`, `details.title` and `details.args` (for `call_api`: `method`, `path` and `query` as given, the body as its keys).
 - **Callers from outside**: a `request.denied` event of a person or token of another organization has `actor: { kind, id: null, label: "Someone outside this organization" | "A token from outside this organization" }`, no `ip`, `userAgent` or `client`, and `details.outside: true` in the project's and the organization's log. The instance log (`GET /v1/instance/activity`) has a copy with the full identity, `projectId: null` and `details.project`, `details.dataset` ([Refused requests](../../guides/activity.md#refused-requests)).
-- **`clientDetails`** on an event: `{ browser, os, device, country, at }`, recorded by the [client details module](../../guides/client-details.md) for entries made in a request. Readers of the log only. The CSV export has the columns `browser`, `os`, `device` and `country`.
+- **`clientDetails`** on an event: `{ browser, os, device, country, at }`, recorded by [client details](../../guides/client-details.md) (the security area) for entries made in a request. Readers of the log only. The CSV export has the columns `browser`, `os`, `device` and `country`.
 - **Period, paging and cursors** of `GET …/activity`:
   - Period: `range`, or `from` and `to`, and `tz`. `compare=previous|yearAgo`, or `compareFrom` and `compareTo`, adds `compare.total`. With none, the whole retained log.
   - Paging: `page`, `pageSize` (≤ 500), `sort` (`time`, `action`, `actor`, `category`, `count`) and `order`.

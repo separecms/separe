@@ -14,17 +14,18 @@ async function noHorizontalScroll(page: Page) {
 const rowOf = (page: Page, list: string, kind: 'module' | 'plugin', name: string) => page.getByTestId(list).locator(`[data-${kind}="${name}"]`)
 
 test('Server admin: tabs in the URL, search, status and category filters, the empty state, details and the AI confirmation', async ({ page, api }) => {
-  const view = await (await api.get('/v1/instance/modules')).json() as { modules: { name: string; title: string; enabled: boolean; category: string; manage?: unknown; offSummary: string }[]; categories: { id: string; title: string }[] }
-  const listed = view.modules.filter((m) => !m.manage)
+  const view = await (await api.get('/v1/instance/modules')).json() as { modules: { name: string; title: string; enabled: boolean; category: string; offSummary: string }[]; categories: { id: string; title: string }[] }
+  const listed = view.modules
   await page.goto('/admin/instance/modules')
   await expect(page.getByRole('heading', { name: 'Modules & plugins', level: 1 })).toBeVisible()
   await expect(page.getByTestId('tab-modules')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('tab-modules')).toContainText(String(listed.length))
   const list = page.getByTestId('modules-list')
   await expect(list.locator('[data-module]')).toHaveCount(listed.length)
-  // TES-629: the magic link and the reachability probe are switched on their own pages.
-  await expect(list.locator('[data-module="magic_link"], [data-module="reach_probe"]')).toHaveCount(0)
-  await expect(page.getByTestId('modules-elsewhere').getByRole('link', { name: 'Sign-in methods' })).toHaveAttribute('href', '/admin/instance/sign-in')
+  // TES-888: sixteen modules; what used to be a module and is switched on its own page is not listed.
+  expect(listed.length).toBe(16)
+  for (const gone of ['magic_link', 'reach_probe', 'calendar', 'type_locks', 'preview_links', 'client_details']) await expect(list.locator(`[data-module="${gone}"]`)).toHaveCount(0)
+  await expect(page.getByTestId('modules-elsewhere')).toHaveCount(0)
   // Groups by category, with a count.
   for (const c of view.categories.filter((x) => listed.some((m) => m.category === x.id))) {
     await expect(list.locator(`[data-category="${c.id}"] h2`)).toContainText(`${c.title}${listed.filter((m) => m.category === c.id).length}`)
@@ -169,23 +170,23 @@ test('an organization: the same layout; turning a module off for it asks first',
   const oid = (await org.json()).organization.id as string
   const stored = async () => ((await (await api.get(`/v1/organizations/${oid}`)).json()).organization.settings.modules ?? {}) as Record<string, boolean>
   try {
-    const view = await (await api.get('/v1/instance/modules')).json() as { modules: { name: string; enabled: boolean; instanceOnly?: boolean }[] }
-    test.skip(!view.modules.find((m) => m.name === 'calendar')?.enabled, 'the calendar is off on this server')
+    const view = await (await api.get('/v1/instance/modules')).json() as { modules: { name: string; enabled: boolean }[] }
+    test.skip(!view.modules.find((m) => m.name === 'notes')?.enabled, 'Notes is off on this server')
     await page.goto(`/admin/organizations/${oid}/settings/modules`)
     const list = page.getByTestId('org-modules')
-    await expect(list.locator('[data-module]')).toHaveCount(view.modules.filter((m) => !m.instanceOnly).length)
+    await expect(list.locator('[data-module]')).toHaveCount(view.modules.length)
     await expect(page.getByTestId('tab-plugins')).toBeVisible()
-    const sw = list.locator('[data-module="calendar"]').getByRole('switch')
+    const sw = list.locator('[data-module="notes"]').getByRole('switch')
     await sw.click()
     const dialog = page.getByRole('alertdialog')
-    await expect(dialog).toContainText(/Turn off Publishing calendar for Modules org /)
+    await expect(dialog).toContainText(/Turn off Notes for Modules org /)
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(sw).toBeChecked()
-    expect((await stored()).calendar).toBeUndefined()
+    expect((await stored()).notes).toBeUndefined()
     await sw.click()
     await dialog.getByRole('button', { name: 'Turn off' }).click()
     await expect(sw).not.toBeChecked()
-    await expect.poll(async () => (await stored()).calendar).toBe(false)
+    await expect.poll(async () => (await stored()).notes).toBe(false)
     await noHorizontalScroll(page)
   } finally {
     await api.delete(`/v1/organizations/${oid}`)

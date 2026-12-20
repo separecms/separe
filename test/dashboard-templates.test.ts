@@ -86,13 +86,13 @@ test('the gallery: the purposes, each template built for the project, the sugges
 })
 
 test('a module that is off: its widget is skipped with the reason', async () => {
-  assert.equal((await call('PATCH', `/v1/projects/${pid}/modules`, { body: { modules: { calendar: false } } })).status, 200)
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/modules`, { body: { modules: { analytics: false } } })).status, 200)
   try {
     const r = await call('GET', T)
     const web = r.json.templates.find((t: any) => t.id === 'website')
-    assert.deepEqual(web.skipped.find((s: any) => s.widget === 'upcoming'), { widget: 'upcoming', title: 'Coming up', reason: 'the Calendar module is off' })
-    assert.ok(!web.definition.sections.some((s: any) => s.widgets.some((w: any) => w.widget === 'upcoming')))
-  } finally { await call('PATCH', `/v1/projects/${pid}/modules`, { body: { modules: { calendar: true } } }) }
+    assert.deepEqual(web.skipped.find((s: any) => s.widget === 'api'), { widget: 'api', title: 'API traffic', reason: 'the Analytics module is off' })
+    assert.ok(!web.definition.sections.some((s: any) => s.widgets.some((w: any) => w.widget === 'api')))
+  } finally { await call('PATCH', `/v1/projects/${pid}/modules`, { body: { modules: { analytics: null } } }) }
 })
 
 test('apply: the dry run returns the changes and saves nothing; replace saves and records dashboard.updated', async () => {

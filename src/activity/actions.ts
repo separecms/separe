@@ -597,6 +597,7 @@ const SUMMARIES = {
   'instance.update_started': (d) => `Started the update${str(d.from) && str(d.version) ? ` from ${d.from} to ${d.version}` : str(d.version) ? ` to ${d.version}` : ''} (updater)`, // TES-775
   'instance.update_finished': (d) => `${d.outcome === 'updated' ? 'Updated' : d.outcome === 'rolled_back' ? 'Rolled back the update' : d.outcome === 'unchanged' ? 'Stopped the update before it changed anything,' : 'Failed to update'} ${str(d.from) && str(d.version) ? `from ${d.from} to ${d.version}` : str(d.version) ? `to ${d.version}` : ''}`.trim().replace(/,$/, ''), // TES-775
   'instance.reach_probe_changed': (d) => `Changed the reachability check${str(d.to) ? ` to ${d.to}` : ' (off)'}`,
+  'instance.serve_probe_changed': (d) => (d.enabled ? 'Turned on answering other servers\' checks from outside' : 'Turned off answering other servers\' checks from outside'), // TES-888
 } satisfies Record<string, Sentence>
 
 /** Every action type of the activity log (plugins name their own: plugin.<name>.<action>). */

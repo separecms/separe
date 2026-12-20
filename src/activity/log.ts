@@ -151,7 +151,7 @@ export class ActivityLog {
   #listeners = new Set<(e: ActivityEvent) => void>()
   /** 0.121 (H): a person's name (else email) by user id, for the person an agent acted for (set by the App). */
   userLabel?: (id: string) => string | null
-  /** TES-700: records the client of a new event made in a request (the client details module; set by the App). */
+  /** TES-700: records the client of a new event made in a request (client details; set by the App). */
   clientHook?: (e: ActivityEvent) => void
   /** TES-767: the security log (src/security/log.ts). */
   security?: SecuritySink

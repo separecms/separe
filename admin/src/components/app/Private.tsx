@@ -1,5 +1,5 @@
-// 0.54: privacy at a glance. One mark (a crossed-out eye since 2026-11-30: the padlock is the locked
-// type of the type_locks module, components/app/TypeLock.tsx, and the two stood side by side) for private document types (`visibility: "private"`: form
+// 0.54: privacy at a glance. One mark (a crossed-out eye since 2026-11-30: the padlock is a locked
+// type, components/app/TypeLock.tsx, and the two stood side by side) for private document types (`visibility: "private"`: form
 // TES-455: and for private documents of types with per-document visibility (kind "document"); TES-858: private fields, tabs and fieldsets (kind "field");
 // submissions, the handbook, CRM types) and private datasets, used everywhere the Studio names them: structure items,
 // pane and sidebar headers, the database and editor headers, new-document menus and type pickers, the command palette,

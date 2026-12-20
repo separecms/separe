@@ -79,13 +79,13 @@ const OWN_ROUTE: Record<string, string> = {
   modules: 'PATCH /v1/projects/<project>/modules { "modules": { "<module>": false } } (true turns it on where the server and the organization allow it, null takes the default again; MCP update_settings { section: "modules" })',
   plugins: 'Switch plugins with PATCH /v1/projects/<project>/plugins { "plugins": { "<plugin>": true | false } } (MCP update_settings { section: "plugins" }); change their options with PUT /v1/projects/<project>/plugins/<plugin>/settings/<page> { "values": { … } } (MCP update_plugin_settings)',
   i18n: 'PATCH /v1/projects/<project>/i18n { "i18n": { "languages": [{ "id": "en", "title": "English" }, { "id": "sk", "title": "Slovak" }], "defaultLanguage": "en", "fallbacks": { "sk": ["en"] } }, "dryRun": true } (MCP update_settings { section: "i18n" })',
-  // TES-684: type locks change only through their own route (admins, an activity entry, the type_locks module).
-  clientDetails: 'PATCH /v1/projects/<project>/client-details { "forms"?: true | false, "security"?: true | false, "ip"?: "truncated" | "hashed" | "none" } (null takes the organization\'s or the server\'s value; MCP update_settings { section: "clientDetails" }); ip works while the client_details module is off, the other keys need it on; the days: PATCH /v1/projects/<project>/retention { "clientDetails": <days> }',
+  clientDetails: 'PATCH /v1/projects/<project>/client-details { "forms"?: false, "security"?: false, "ip"?: "truncated" | "hashed" | "none" } (false turns an area off for the project, null takes the organization\'s or the server\'s value; MCP update_settings { section: "clientDetails" }); the days: PATCH /v1/projects/<project>/retention { "clientDetails": <days> }',
+  // TES-684: type locks change only through their own route (admins, an activity entry).
   typeLocks: 'Lock or unlock a document type with PUT /v1/projects/<project>/type-locks/<type> { "locked": true | false, "until"?: "<ISO time>", "note"?: "…", "dryRun": true }; DELETE …/type-locks/<type> returns to the schema\'s options.locked (MCP set_type_locked)',
   // TES-771: approval rules and Needs you reminders (admins, a dry run, an activity entry).
   approvals: 'PUT /v1/projects/<project>/approval-rules { "rules": [{ "id": "two-for-publish", "actions": ["publish", "schema"], "count": 2 }], "remindAfterHours": 24, "dryRun": true } (the whole list; MCP update_settings { section: "approvals" })',
-  // TES-561: the preview links module's settings.
-  previewLinks: 'PATCH /v1/projects/<project>/preview-links/settings { "defaultExpiryDays"?: 1–365, "maxExpiryDays"?: 1–365, "releases"?: true | false, "retentionDays"?: 1–365, "dryRun": true } (null takes the default again; MCP update_settings { section: "previewLinks" }); needs the preview_links module',
+  // TES-561: the preview link settings (TES-888: share is who may make links).
+  previewLinks: 'PATCH /v1/projects/<project>/preview-links/settings { "share"?: "nobody" | "editors" | "admins", "defaultExpiryDays"?: 1–365, "maxExpiryDays"?: 1–365, "releases"?: true | false, "retentionDays"?: 1–365, "dryRun": true } (null takes the default again; MCP update_settings { section: "previewLinks" })',
   // TES-763: the knowledge bases (the knowledge module; admins, a dry run, an activity entry).
   knowledge: 'PUT /v1/projects/<project>/knowledge { "bases": [{ "name": "Support handbook", "purpose": "…", "dataset": "production", "sources": [{ "dataset": "production", "filter": "_type == \\"handbook\\"" }] }], "dryRun": true } (the whole list; MCP update_settings { section: "knowledge" })',
   // TES-725: the project dashboard's definition (admins, a dry run, an activity entry, every widget and its settings checked).
@@ -296,7 +296,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const svc = agents(app)
     const grants = new Map(svc.oauth.grants(a.projectId).map((g) => [g.tokenId, g]))
     const list = app.admin.tokens(a.projectId).filter((t) => !t.agentId)
-    // TES-700: the client of each token's last use, while the client details module keeps it (the address left out for agents).
+    // TES-700: the client of each token's last use, while client details keeps it (the address left out for agents).
     const used = clientDetailsOf(app, 'token', list.map((t) => `api:${t.id}`), { withIp: !c.get('internal') })
     return c.json({
       defaults: { tokenRateLimit: null, oauthRateLimit: OAUTH_RATE_LIMIT, actionsPerMinute: svc.actionLimit },

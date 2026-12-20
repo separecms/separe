@@ -186,8 +186,6 @@ const call = async (token: string | undefined, name: string, args: Record<string
 }
 
 test('review: the calendar and its views read a "@page" view outside any page as matching nothing', async () => {
-  const { setInstanceModules, onlyModules } = await import('../src/modules.ts')
-  setInstanceModules(h.app, onlyModules(['calendar']), { replace: true })
   const r = await h.call('GET', `${P}/calendar/production?from=2026-11-01&to=2026-11-30&view=tasks-here`)
   assert.equal(r.status, 200, r.text)
   assert.deepEqual(r.json.entries, [])

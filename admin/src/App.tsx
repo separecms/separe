@@ -191,7 +191,7 @@ export function App() {
                   <Route path=":ds/content/*" element={page(<Desk />)} />
                   <Route path=":ds/media" element={page(<MediaPage />)} />
                   <Route path=":ds/releases/:id?" element={page(<RequireTool id="releases"><ReleasesPage /></RequireTool>)} />{/* TES-010 */}
-                  <Route path=":ds/calendar" element={page(<RequireModule module="calendar"><RequireTool id="calendar"><CalendarPage /></RequireTool></RequireModule>)} />{/* TES-501: optional module */}
+                  <Route path=":ds/calendar" element={page(<RequireTool id="calendar"><CalendarPage /></RequireTool>)} />{/* TES-501 (core since TES-888) */}
                   <Route path=":ds/notes" element={page(<RequireModule module="notes"><RequireTool id="notes"><NotesPage /></RequireTool></RequireModule>)} />{/* TES-586: optional module */}
                   <Route path=":ds/notes/:noteId" element={page(<RequireModule module="notes"><RequireTool id="notes"><NotePage /></RequireTool></RequireModule>)} />
                   <Route path=":ds/knowledge" element={page(<RequireModule module="knowledge"><RequireTool id="knowledge"><KnowledgePage /></RequireTool></RequireModule>)} />{/* TES-763: optional module */}

@@ -1,4 +1,4 @@
-// TES-501: the publishing calendar (the `calendar` module; src/calendar/, docs/guides/calendar.md).
+// TES-501: the publishing calendar (core since TES-888; src/calendar/, docs/guides/calendar.md).
 //   GET    /p/:pid/:ver/calendar/:dataset                 the entries of a range, filtered                      (content:read)
 //   POST   /p/:pid/:ver/calendar/:dataset/reschedule      { entry, to, timezone?, dryRun? } move an entry       (the write behind it)
 //   POST   /p/:pid/:ver/calendar/:dataset/plan            { type, date, title?, lang?, site?, attributes?, dryRun? } a planned draft (content:write on the type)
@@ -6,9 +6,8 @@
 //   GET | POST /v1/projects/:pid/calendar/feeds           the caller's feeds in the project; make one (people only)
 //   GET    /v1/calendar/feeds                             the caller's feeds everywhere
 //   DELETE /v1/calendar/feeds/:id                         revoke one
-// The Studio lists and revokes feeds in the calendar's Subscribe dialog (TES-517 C11). While the module is off the
-// project routes and the feed answer 404 module_disabled (src/modules.ts ROUTE_RULES); the two account routes stay, so
-// a feed can always be found and revoked over the API, and signing out everywhere revokes a person's feeds too.
+// The Studio lists and revokes feeds in the calendar's Subscribe dialog (TES-517 C11). The two account routes let a
+// feed be found and revoked over the API, and signing out everywhere revokes a person's feeds too.
 import { allowWhilePaused } from '../read-only.ts' // TES-460
 import { Hono, type Context } from 'hono'
 import type { App } from '../context.ts'
@@ -16,7 +15,6 @@ import type { Ctx } from '../../content/service.ts'
 import type { User } from '../../store/types.ts'
 import { SepareError, unauthorized } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
-import { moduleEnabled } from '../../modules.ts'
 import { calendar, CALENDAR_LIMITS, type CalendarQuery } from '../../calendar/service.ts'
 import { CalendarFeeds } from '../../calendar/feeds.ts'
 import { assertCallerLive } from '../../auth/credential-recovery.ts' // TES-597 (review M1)
@@ -98,7 +96,7 @@ export function registerCalendar(http: Http, app: App, h: Helpers) {
   }
   const view = (f: ReturnType<CalendarFeeds['list']>[number]) => {
     const project = app.admin.project(f.projectId)
-    return { ...f, projectName: project?.name ?? f.projectId, active: !!project && moduleEnabled(app, 'calendar', f.projectId) }
+    return { ...f, projectName: project?.name ?? f.projectId, active: !!project }
   }
 
   http.get('/v1/projects/:pid/calendar/feeds', (c) => {

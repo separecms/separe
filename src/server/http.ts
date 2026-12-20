@@ -624,7 +624,7 @@ export function createHttpApp(app: App) {
     const held = await boundaryGuard(app, c, principal, false) // TES-856: before the policy guard (a held call waits for a person, not for MCP)
     if (held) { c.res = held; finish(c, ph !== null ? 'project' : null); return c.res }
     policyWriteGuard(principal, c.req.method, c.req.path) // TES-528: approvals exist only on MCP
-    // TES-700: the client of a token's use (the client details module); never for in-process dispatch (returned above).
+    // TES-700: the client of a token's use (client details); never for in-process dispatch (returned above).
     if (principal.kind === 'token' || principal.kind === 'personal') noteTokenUse(app, principal, { ip: clientIp(c), userAgent: c.req.header('user-agent') ?? null, country: geoCountry(c) })
     phase(c, 'auth', authStart)
     await next()
@@ -907,7 +907,7 @@ export function createHttpApp(app: App) {
   registerCache(http, app, h) // WS-M: metrics, cache status and invalidation
   registerAnalytics(http, app, h) // WS-N: analytics API (project and instance)
   registerActivity(http, app, h) // 0.34 (TES-365): the activity log (project, organization, instance)
-  registerClientDetails(http, app, h) // TES-700: the client details module's settings (instance, organization, project)
+  registerClientDetails(http, app, h) // TES-700: the client details settings (instance, organization, project)
   registerNotificationChannels(http, app, h) // the notifications module: channels, rules and deliveries (instance, organization, project)
   registerDigests(http, app, h) // TES-819: the digests module: digests of a project or organization, and a person's subscriptions
   registerChat(http, app, h) // TES-833: chat channels: connections, the platform's events, a person's chat accounts
@@ -938,7 +938,7 @@ export function createHttpApp(app: App) {
   registerAiMemory(http, app, h) // TES-551 (M4): your AI preferences, proposed instructions and their review
   registerAiEvals(http, app, h) // TES-551 (M5): feedback on answers, eval cases and runs, usage per agent, the OTLP trace export
   registerModules(http, app, h) // 0.17 (WS-C): optional modules (instance switch)
-  registerTypeLocks(http, app, h) // TES-684: type locks (module type_locks)
+  registerTypeLocks(http, app, h) // TES-684: type locks
   registerTasks(http, app, h) // 0.17 (WS-C): the Tasks queue (agent drafts, tool calls, automation approvals)
   registerInbox(http, app, h) // TES-771: the one Inbox
   registerApprovals(http, app, h) // TES-694: agent calls held outside projects (the instance's and each organization's approvals)
@@ -947,7 +947,7 @@ export function createHttpApp(app: App) {
   registerUpdates(http, app, h) // TES-355: GET /v1/instance/updates
   registerSiteAddress(http, app, h) // TES-396: the site address and the first-run wizard's progress
   registerSearchEngines(http, app, h) // TES-765: GET/PATCH /v1/instance/search-engines
-  registerReachProbe(http, app) // TES-399: the reachability probe for other servers (module reach_probe)
+  registerReachProbe(http, app) // TES-399: the reachability probe for other servers (Server admin › Site address, off by default)
   registerOrganizations(http, app, h) // 0.18 (WS-O1): organizations, members, tokens, quotas, usage, transfer
   registerMembersBulk(http, app, h) // feat/org-roles: organization roles, bulk role changes (bulk invitations: the invitation routes)
   registerMemberDetail(http, app, h) // 2026-12-04: GET …/members/export and GET …/members/:uid
@@ -955,8 +955,8 @@ export function createHttpApp(app: App) {
   registerSeeAs(http, app, h) // TES-493: See as another user
   registerProfiles(http, app, h) // TES-483: user profiles (the profiles module)
   registerBrand(http, app, h) // TES-830: brand images of organizations and projects
-  registerCalendar(http, app, h) // TES-501: the publishing calendar (the calendar module)
-  registerPreviewLinks(http, app, h) // TES-561: preview links hosted by this server (the preview_links module) and their public page /preview/<token>
+  registerCalendar(http, app, h) // TES-501: the publishing calendar
+  registerPreviewLinks(http, app, h) // TES-561: preview links hosted by this server and their public page /preview/<token>
   registerComments(http, app, h) // TES-521: comments (the comments module)
   registerSharing(http, app, h) // TES-556: restricted documents, who has access to a document
   registerNotes(http, app, h) // TES-586: project notes (the notes module)

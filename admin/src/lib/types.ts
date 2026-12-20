@@ -310,7 +310,7 @@ export interface ProjectInfo { project: Project; role: Role; permissions: string
   /** TES-830: the project's own brand and the effective one (its organization's fills the gaps). */
   brand?: import('./branding').BrandView }
 export interface ProjectApiInfo { url: string; projectHost: { origin: string; url: string; sdk: { apiHost: string; useProjectHostname: true } } | null }
-export type ModuleName = 'ai' | 'agents' | 'forms' | 'automations' | 'notifications' | 'digests' | 'firewall' | 'translation' | 'analytics' | 'profiles' | 'calendar' | 'comments' | 'discussions' | 'notes' | 'feeds' | 'type_locks' | 'magic_link' | 'reach_probe' | 'client_details' | 'preview_links' | 'knowledge' | 'chat'
+export type ModuleName = 'ai' | 'agents' | 'forms' | 'automations' | 'notifications' | 'digests' | 'firewall' | 'translation' | 'analytics' | 'profiles' | 'comments' | 'discussions' | 'notes' | 'feeds' | 'knowledge' | 'chat'
 export interface ModuleState { name: ModuleName; enabled: boolean; source: 'default' | 'instance' | 'organization' | 'project' }
 
 export interface ValidationIssue { path: string; keyedPath: string; code: string; level: 'error' | 'warning'; message: string; hint?: string; received?: unknown; /** WS-G: error inside a hidden item, reported as a warning */ downgraded?: boolean }
@@ -387,7 +387,7 @@ export interface SchemaOwnerResult { from: 'code' | 'live'; owner: 'code' | 'liv
 export interface TypeScope { read: string[] | null; write: string[] | null }
 export const ANY_TYPE = '*'
 export interface Token { id: string; projectId: string; label: string; prefix: string; /** 0.17 (WS-C): null = custom permission list */ role?: TokenRole | null; permissions: string[]; datasets: string[] | null; createdBy: string | null; createdAt: string; lastUsedAt: string | null; /** C15: the type scope (default { read: ["*"], write: null }) */ types?: TypeScope; /** WS-G (TES-208): who created it; null = unknown */ origin?: CredentialOrigin | null; /** TES-551 (M3): the custom agent it acts as */ actsAsAgentId?: string | null
-  /** TES-700: the client of the last use (the client details module) */ lastUsedClient?: import('@/components/client-details/ClientSummary').ClientDetails | null }
+  /** TES-700: the client of the last use (client details) */ lastUsedClient?: import('@/components/client-details/ClientSummary').ClientDetails | null }
 export interface TokenCreated { token: Token; secret: string; mcp: { url: string; claudeCode: string; json: unknown } }
 export interface Member extends User { role: Role; roleId?: string | null; roleName?: string | null; twoFactor?: boolean; joinedAt?: string }
 export interface CorsOrigin { id: string; origin: string; allowCredentials: boolean }

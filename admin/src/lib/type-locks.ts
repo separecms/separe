@@ -1,5 +1,5 @@
-// TES-684: type locks in the Studio (server: src/content/type-lock.ts, routes src/server/routes/type-locks.ts; the
-// type_locks module). ProjectLayout loads the project's locks while the module is on; `useProject().typeLock(type)` is
+// TES-684: type locks in the Studio (server: src/content/type-lock.ts, routes src/server/routes/type-locks.ts; core since
+// TES-888). ProjectLayout loads the project's locks; `useProject().typeLock(type)` is
 // the lock in effect now, and `canWriteType` is false for a locked type, so every screen that writes is read-only for it.
 import { api } from './api'
 import { dayTime } from '@/lib/time'

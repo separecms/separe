@@ -8,7 +8,7 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, CircleMinus, CircleX, Loader2, Pencil, PowerOff, Radar, RotateCcw, Save } from 'lucide-react'
 import { toast } from 'sonner'
-import { siteAddressApi, siteAddressKey, type OutsideCheck as OutsideResult, type ReachProbeView, type Reauth, type SiteAddressView } from '@/lib/siteAddress'
+import { siteAddressApi, siteAddressKey, type OutsideCheck as OutsideResult, type ReachProbeView, type Reauth, type ServeProbeView, type SiteAddressView } from '@/lib/siteAddress'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -17,10 +17,8 @@ import { useStepUp } from '@/components/identity/StepUp'
 import { Section } from '@/screens/identity/Shell'
 import { FormError } from '@/components/project-setup/parts'
 import { Switch } from '@/components/ui/switch'
-import { api } from '@/lib/api'
 import { toastError } from '@/lib/toast'
-import { instanceModulesKey, useInstanceModules, type ModulesView } from '@/lib/modules'
-import { confirmTurnOff, LearnMore } from '@/components/modules/ModulesPlugins'
+import { confirmDialog } from '@/components/app/confirm'
 
 const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^\[|\]$/g, '').toLowerCase() } catch { return '' } }
 /** Addresses nobody outside can reach (the server refuses them too: reach_probe_local). */
@@ -98,7 +96,7 @@ export function OutsideCheckCard({ view: v }: { view: SiteAddressView }) {
       <div className="space-y-4">
         <OutsideCheck url={v.url} probe={v.reachProbe} />
         <ProbeSetting probe={v.reachProbe} />
-        <ServeAsProbe />
+        <ServeAsProbe serve={v.serveProbe} />
       </div>
     </Section>
   )
@@ -151,32 +149,29 @@ function ProbeSetting({ probe: p }: { probe: ReachProbeView | undefined }) {
 }
 
 /**
- * TES-629: the reach_probe module's switch (it was a row of Server admin › Modules & plugins): this server answers
- * POST /v1/reach-probe for other Separe servers. The same write as before (PATCH /v1/instance/modules { reach_probe });
- * MCP update_settings { scope: "instance", section: "modules" } and `separe-server instance on reach_probe` still switch it.
+ * TES-888: whether this server answers POST /v1/reach-probe for other Separe servers (their Check from outside), off by
+ * default: PUT /v1/instance/site-address/serve-probe { enabled }. Agents ask with call_api; a person approves (a public
+ * endpoint of this server).
  */
-function ServeAsProbe() {
+function ServeAsProbe({ serve }: { serve: ServeProbeView | undefined }) {
   const qc = useQueryClient()
-  const view = useInstanceModules()
-  const m = view.data?.modules.find((x) => x.name === 'reach_probe')
   const save = useMutation({
-    mutationFn: (on: boolean) => api<ModulesView>('/v1/instance/modules', { method: 'PATCH', body: { modules: { reach_probe: on } } }),
-    onSuccess: (r, on) => { qc.setQueryData(instanceModulesKey, r); toast.success(on ? 'This server answers checks from other Separe servers' : 'This server no longer answers checks from other servers') },
+    mutationFn: (on: boolean) => siteAddressApi.serveProbe(on),
+    onSuccess: (r, on) => { qc.setQueryData(siteAddressKey, r.siteAddress); toast.success(on ? 'This server answers checks from other Separe servers' : 'This server no longer answers checks from other servers') },
     onError: toastError,
   })
-  if (!m) return null
+  if (!serve) return null
   const toggle = async (on: boolean) => {
-    if (!on && !(await confirmTurnOff({ kind: 'module', title: m.title, level: { phrase: 'for this server' }, summary: m.offSummary }))) return
+    if (!on && !(await confirmDialog({ title: 'Stop being a probe for other servers?', description: 'Other Separe servers can no longer use this server to check their address from outside. This server\'s own check keeps working.', confirmLabel: 'Turn off' }))) return
     save.mutate(on)
   }
   return (
-    <div className="flex items-start gap-3 border-t pt-4" data-testid="reach-probe-serve" data-module="reach_probe">
+    <div className="flex items-start gap-3 border-t pt-4" data-testid="reach-probe-serve">
       <div className="min-w-0 flex-1">
         <Label htmlFor="reach-probe-serve" className="text-sm font-medium">Be a probe for other servers</Label>
         <p className="mt-0.5 text-sm text-muted-foreground">Other Separe servers can use this one for their Check from outside. Turn it on only on a server that should be someone's probe; this server's own check does not need it.</p>
-        <div className="-ml-2 mt-1"><LearnMore docs={m.docs} title={m.title} /></div>
       </div>
-      <Switch id="reach-probe-serve" checked={m.enabled} disabled={save.isPending} onCheckedChange={toggle} aria-label="Be a probe for other servers" />
+      <Switch id="reach-probe-serve" checked={serve.enabled} disabled={save.isPending} onCheckedChange={toggle} aria-label="Be a probe for other servers" />
     </div>
   )
 }

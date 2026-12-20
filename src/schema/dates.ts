@@ -12,8 +12,8 @@
 //                            module on, every document type except forms has them (built-in separe.* types only with true)
 //   options.byline           TES-569: the type's authorship field: a byline field, or a reference (or a list of
 //                            references) whose people are all authors (src/schema/byline.ts)
-//   options.locked           TES-684: true locks the type: its documents are read-only for everyone (src/content/type-lock.ts;
-//                            the type_locks module). Not on form types
+//   options.locked           TES-684: true locks the type: its documents are read-only for everyone 
+//                            (src/content/type-lock.ts). Not on form types
 //   options.embargo          TES-559: the name of a datetime field: a document whose value there lies in the future
 //                            cannot be published before that time (src/content/embargo.ts). Not on form types
 // Docs: docs/reference/schema/types.md#type-options, docs/guides/drafts-and-publishing.md#publishing-dates.

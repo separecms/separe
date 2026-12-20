@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-20
 ---
 
 # Publishing calendar
 
 See what is scheduled, planned and published, day by day. Move an entry to another day, plan a draft on an empty one, and subscribe from your calendar app.
 
-The calendar is an optional [module](../self-hosting/modules.md#publishing-calendar-calendar). It is off until an instance admin turns it on in **Server admin › Modules & plugins**. The demo has it on.
+The calendar is always available to everyone who reads content (`content:read`). It has no switch.
 
 **On this page**
 
@@ -200,7 +200,7 @@ Revoke a feed you no longer use, or one that may have leaked.
 
 The address stops working at once. Account › Sessions does not list feeds.
 
-While the calendar module is off, the Calendar screen is hidden and your feeds answer 404. These routes of your Studio session still list your feeds in every project and revoke one:
+These routes of your Studio session list your feeds in every project and revoke one:
 
 ```http
 GET    /v1/calendar/feeds
@@ -256,7 +256,7 @@ Every route, parameter and answer: [HTTP API: Publishing calendar](../reference/
 
 ## Agents
 
-Agents work with the calendar through two MCP tools and `create_document`. The two tools are hidden while the module is off.
+Agents work with the calendar through two MCP tools and `create_document`.
 
 - `list_calendar`: the entries of a range, with the same filters, the empty days and `planning`, the types that can be planned with their date field.
 - `reschedule_calendar_entry`: move an entry. Call it with `dryRun: true` first.
@@ -285,7 +285,6 @@ A moved scheduled release sends the `release.scheduled` [webhook](webhooks.md#ev
 
 Every error has a `hint` with the next step.
 
-- `404 module_disabled`: the calendar is off for the instance or the project.
 - `400 invalid_calendar_range`: `from` and `to` are not days, the range is over 400 days, or `within` is not a period.
 - `404 calendar_entry_not_found`: no such entry, or you may not read its document.
 - `422 calendar_entry_fixed`: the entry cannot move (published content, or a type without a planned date).

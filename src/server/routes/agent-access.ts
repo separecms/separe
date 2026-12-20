@@ -253,7 +253,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     const u = human(c, 'Managing agent access')
     const tokens = store.personalForUser(u.id)
     const grants = svc.oauth.userGrants(u.id)
-    // TES-700: the client of each credential's last use, while the client details module keeps it.
+    // TES-700: the client of each credential's last use, while client details keeps it.
     const refOf = (g: { tokenId: string | null; personalTokenId: string | null }) => (g.tokenId ? `api:${g.tokenId}` : g.personalTokenId ? `personal:${g.personalTokenId}` : '')
     const used = clientDetailsOf(app, 'token', [...tokens.map((t) => `personal:${t.id}`), ...grants.map(refOf)])
     return c.json({

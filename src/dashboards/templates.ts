@@ -92,7 +92,6 @@ const REASONS: Record<string, string> = {
   knowledge: 'the Knowledge module is off, or the project has no knowledge base',
   'agent-activity': 'the Agents module is off',
   'comments-for-you': 'the Comments module is off',
-  upcoming: 'the Calendar module is off',
   submissions: 'the Forms module is off',
   api: 'the Analytics module is off',
 }

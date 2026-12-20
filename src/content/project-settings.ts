@@ -10,7 +10,7 @@ import { badRequest, SepareError } from '../lib/errors.ts'
 import { isObj, UNSAFE_KEYS } from '../lib/json.ts'
 import type { ProjectSettings } from '../store/types.ts'
 import { checkPreviewSettings } from '../preview/preview.ts' // TES-009
-import { checkModuleSettings } from '../modules.ts' // 0.17 (WS-C)
+import { checkModuleSettings, withoutFormerModules } from '../modules.ts' // 0.17 (WS-C)
 import { normalizeMediaSettings } from '../media/settings.ts' // QQ
 import { normalizeActivitySettings } from '../activity/settings.ts' // 0.34 (TES-365)
 import { checkMapSettings } from '../maps/settings.ts' // TES-385
@@ -29,7 +29,7 @@ import { checkMemberSettings } from '../identity/member-view.ts' // TES-865
 export function prepareSettingsPatch(prev: ProjectSettings, settings: Partial<ProjectSettings> | undefined): { patch: Partial<ProjectSettings> | undefined; changed: boolean } {
   if (settings === undefined || settings === null) return { patch: undefined, changed: false }
   if (!isObj(settings)) throw badRequest('settings must be an object')
-  const s: Record<string, unknown> = { ...settings }
+  const s: Record<string, unknown> = withoutFormerModules({ ...settings }) // TES-888: a file from before the former modules left
   // TES-551: the house rules are instructions now (src/ai/instructions/); a client that still sends them learns where.
   if ('agentInstructions' in s) {
     throw new SepareError(400, 'bad_request', 'settings.agentInstructions is not a setting any more: house rules are instructions', {

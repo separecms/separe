@@ -50,7 +50,7 @@ Separe turns the principal into a set of permission strings for the project, opt
 | `ai:use` | Use the server's LLM | – |
 | `discussions:read` | Read the project's discussions (module `discussions`) | – |
 | `discussions:write` | Start discussions, reply, react, follow (module `discussions`) | `discussions:read` |
-| `preview:share` | Make and manage preview links (module `preview_links`) | – |
+| `preview:share` | Make and manage preview links (within the project's Who can share) | – |
 | `dictionary:register` | Write-only: register missing UI dictionary keys | – |
 
 ### What each permission covers
@@ -415,6 +415,9 @@ A website's firewall helper keeps its two token routes (`GET …/firewall/snapsh
 - Installing and uninstalling plugins; plugin settings without secrets (the bundled plugins' `og_configure`, `og_install_font`, `seo_configure` and `geo_llms_txt_update` too).
 - Webhooks and CORS origins.
 - `promote_dataset`, `import_project_settings` (`PUT …/settings-file`) and copying a project to another server.
+- Allowing more preview link sharing: **Who can share** set to `editors` or `admins` (`PATCH …/preview-links/settings`, `update_settings` section `previewLinks`). Setting it to `nobody` is agent work.
+- Recording more client details: an area (`forms`, `security`) set to `true`, or to `null` to follow the level above again, at any level (`PATCH …/client-details`, `update_settings` section `clientDetails`). Turning an area off and the IP mode are agent work.
+- Making this server a probe for other servers' Check from outside (`PUT /v1/instance/site-address/serve-probe`), on or off.
 
 ### Agent
 
@@ -427,7 +430,7 @@ Everything else runs by role and policy. Among it:
 - Data: export, snapshots, creating and copying datasets, imports into drafts.
 - Media, translations, analytics (except the security areas), comments, discussions, notes, tasks and knowledge.
 
-`update_settings` takes the tier of its section: `brand`, the project's name, `settings.members`, AI providers and governance, email credentials, personas, two-factor, sessions and sign-in are Studio only; `modules`, `plugins` and `cors` wait for approval; websites, languages, routing and the rest are agent work.
+`update_settings` takes the tier of its section: `brand`, the project's name, `settings.members`, AI providers and governance, email credentials, personas, two-factor, sessions and sign-in are Studio only; `modules`, `plugins` and `cors` wait for approval, and so do `previewLinks` and `clientDetails` when they allow more (above); websites, languages, routing and the rest are agent work.
 
 ## Organizations
 
@@ -738,6 +741,7 @@ Other rules:
 - **List, change and revoke links:** `preview:share` in the link's dataset, and read access to what it shows. A credential limited to some types manages only the links of documents of those types. Release links need read access to the release.
 - **Read a link's address again:** its maker, or a credential that reads every type of the dataset, on a server that keeps links (`SEPARE_SECRET_KEY`).
 - **The settings:** `preview:share` reads them, `admin` changes them.
+- **Who can share** (`share` in the settings): `editors` (the default) lets every holder of `preview:share` make links, `admins` only project admins, `nobody` nobody, and links already made do not open. A credential it leaves out gets `403 preview_sharing_not_allowed` when it makes a link; listing and revoking stay open.
 - **Open a link:** no credential. The link reads its one document or release with the read scope its maker had when it was made, and only while the maker still reads that content: it never shows more than its maker could read.
 - **Tokens and agents:** a token or an agent credential with `preview:share` makes links like a person. For AI agents `create_preview_link` and `update_preview_link` are in the policy group `content.publish`, `revoke_preview_links` in `content.write` ([Agent policy](mcp-tools/policies.md)).
 

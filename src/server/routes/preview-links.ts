@@ -1,12 +1,12 @@
-// TES-561: preview links (the preview_links module; src/preview-links/). While the module is off in a project the
-// management routes answer 404 module_disabled (src/modules.ts ROUTE_RULES) and the public page answers as it does for
-// a link that does not exist.
+// TES-561: preview links (core since TES-888; src/preview-links/). The project's Who can share (settings `share`)
+// decides who makes links: 403 preview_sharing_not_allowed otherwise; with "nobody" the public page answers as it does
+// for a link that does not exist. Listing and revoking stay with preview:share, so links can always be cleaned up.
 //
 // Management (a project; preview:share in the link's dataset, and read access to what the link shows):
 //   GET    /v1/projects/:pid/preview-links            ?dataset= &document= | &release= &status=active,expiring,… &q= &sort= &order= &page= &pageSize=
 //   POST   /v1/projects/:pid/preview-links            { document | release, dataset?, label?, expiresInDays? | expiresAt? } → 201 { link, url }
 //   GET    /v1/projects/:pid/preview-links/settings   the settings in effect (preview:share reads, admin changes)
-//   PATCH  /v1/projects/:pid/preview-links/settings   { defaultExpiryDays?, maxExpiryDays?, releases?, dryRun? } (null: the default; retentionDays
+//   PATCH  /v1/projects/:pid/preview-links/settings   { share?, defaultExpiryDays?, maxExpiryDays?, releases?, dryRun? } (null: the default; retentionDays
 //                                                     only through PATCH /v1/projects/:pid/retention { previewLinks }, TES-823)
 //   POST   /v1/projects/:pid/preview-links/revoke     { ids: [...] } revoke several at once
 //   GET    /v1/projects/:pid/preview-links/:id
@@ -86,6 +86,8 @@ export function registerPreviewLinks(http: Http, app: App, h: Helpers) {
     settings: stored, effective: effectivePreviewLinkSettings(stored), defaults: PREVIEW_LINK_DEFAULTS, ranges: PREVIEW_LINK_RANGES,
     limits: { perTarget: PREVIEW_LINK_LIMITS.perTarget, perProject: PREVIEW_LINK_LIMITS.perProject, label: PREVIEW_LINK_LIMITS.label },
     canCopy: svc.storesLinks, canManage: can(a, 'admin'),
+    // TES-888: whether the caller may make links now (the project's Who can share; preview:share is checked per dataset).
+    canShare: svc.shareRefusal(app.admin.project(pid)!, a) === null,
   })
   http.get(`${base}/settings`, (c) => {
     const { a, project } = caller(c)
@@ -95,7 +97,7 @@ export function registerPreviewLinks(http: Http, app: App, h: Helpers) {
     const a = h.access(c, c.req.param('pid')!)
     h.need(a, 'admin')
     const b = await h.body<Record<string, unknown>>(c)
-    if (Array.isArray(b)) throw new SepareError(400, 'invalid_preview_link_settings', 'Preview link settings must be an object', { hint: 'Send { "defaultExpiryDays"?, "maxExpiryDays"?, "releases"?, "retentionDays"? }' })
+    if (Array.isArray(b)) throw new SepareError(400, 'invalid_preview_link_settings', 'Preview link settings must be an object', { hint: 'Send { "share"?, "defaultExpiryDays"?, "maxExpiryDays"?, "releases"?, "retentionDays"? }' })
     const { dry, rest } = dryRunOf(c, b)
     // TES-823: how long ended links stay is set on Data retention (PATCH …/retention { previewLinks }).
     // Invalid values are refused first (400 invalid_preview_link_settings).

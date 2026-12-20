@@ -513,7 +513,7 @@ How limits apply:
 - **Refused requests from outside** stay anonymous in the project's and the organization's log: see [Refused requests](#refused-requests).
 - **Agents' reads** are not recorded unless a project turns them on.
 - **IP addresses and user agents** are shown to readers of the log (`activity:read`).
-- **Device and country** (`clientDetails`: browser, system, device type and country) are recorded for entries made in a request only while the [client details module](client-details.md) and its security area are on. They are shown to readers of the log, are in the export (`browser`, `os`, `device`, `country`) but never in archive files, and are deleted after the module's retention.
+- **Device and country** (`clientDetails`: browser, system, device type and country) are recorded for entries made in a request only while the security area of [client details](client-details.md) is on. They are shown to readers of the log, are in the export (`browser`, `os`, `device`, `country`) but never in archive files, and are deleted after the client details retention.
 - **A document's History › Activity tab** and `GET …/activity/documents/:id` show emails, IP addresses and user agents only to readers with `activity:read`. Everyone else who can read the document sees who did it, by name, and when.
 - **Private datasets:** their events are visible only to readers of that dataset. Readers limited to some datasets see only those datasets' events. Readers limited to some document types see only those types' content events.
 

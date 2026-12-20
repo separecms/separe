@@ -8,10 +8,9 @@
 //   password     email and password. Stored as `instance.signIn` = { password: false } while it is off (absent: on).
 //                Off keeps every stored password (unusable for signing in, password resets refused); turning it on
 //                again makes them work as before. Passwords still confirm sensitive changes (re-authentication).
-//   magic_link   a sign-in link by email (src/auth/magic-link.ts). Its state is stored as the `magic_link` module
-//                (src/modules.ts, instance-only), and this registry is its one write path (TES-687): the module
-//                switches (PATCH /v1/instance/modules, MCP section "modules") refuse it with a hint here, and only
-//                list its state; `separe-server instance on|off magic_link` comes here.
+//   magic_link   a sign-in link by email (src/auth/magic-link.ts). Stored as `instance.signIn` = { magic_link: true }
+//                while it is on (absent: off). This registry is its one write path (TES-687, TES-888);
+//                `separe-server instance on|off magic_link` comes here.
 //
 // The lock-out guard (assertSignInChange) runs on every write that could leave nobody able to sign in: this page, its
 // MCP section and `separe-server instance on|off <method>` (setSignInMethods); Server admin › Email has its own (src/server/routes/email.ts). Password sign-in can only be turned
@@ -24,7 +23,6 @@ import type { User } from '../store/types.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { nowIso } from '../lib/ids.ts'
-import { moduleEnabled, setInstanceModules } from '../modules.ts'
 import { deliversVia } from '../email/mailer.ts'
 import { META_KEY as EMAIL_KEY } from '../email/instance.ts'
 
@@ -45,8 +43,6 @@ export interface SignInMethodDef {
   description: string
   /** password, email_link; later oauth and oidc. */
   kind: 'password' | 'email_link'
-  /** The module that is this method's switch. */
-  module?: 'magic_link'
   /** Settings the method takes (client ids, secrets): none for the built-in methods yet. */
   settings: readonly { key: string; title: string; secret?: boolean }[]
   enabled(app: App): boolean
@@ -54,11 +50,18 @@ export interface SignInMethodDef {
   problem(app: App): Problem | null
 }
 
-interface Stored { password?: boolean; updatedAt?: string; updatedBy?: string | null }
+interface Stored { password?: boolean; magic_link?: boolean; updatedAt?: string; updatedBy?: string | null }
 const readStored = (app: App): Stored => { const v = app.admin.settings.get(SIGN_IN_KEY); return isObj(v) ? v as Stored : {} }
 
 /** Is email and password sign-in on? (Default on.) */
 export const passwordSignInEnabled = (app: App): boolean => readStored(app).password !== false
+/** TES-888: is sign-in by email link on? (Default off.) */
+export const magicLinkEnabled = (app: App): boolean => readStored(app).magic_link === true
+
+/** 403 magic_link_disabled: requesting or using a sign-in link while the magic link is off. */
+export const magicLinkDisabled = (): SepareError => new SepareError(403, 'magic_link_disabled', 'Sign-in links are off on this server', {
+  hint: 'Sign in with your email and password. An instance admin turns sign-in links on in Server admin › Sign-in methods (PATCH /v1/instance/sign-in-methods { "methods": { "magic_link": true } }; MCP update_settings { scope: "instance", section: "signin" })',
+})
 
 /** The instance email transport as the magic link sees it. */
 export function emailStatus(app: App) {
@@ -118,16 +121,16 @@ export const METHODS: readonly SignInMethodDef[] = [
     problem: () => null,
   },
   {
-    id: 'magic_link', kind: 'email_link', module: 'magic_link', title: 'Magic link', settings: [],
+    id: 'magic_link', kind: 'email_link', title: 'Magic link', settings: [],
     description: 'People enter their email address and get a sign-in link: single use, valid for 15 minutes and only in the browser that asked for it. Two-factor authentication is still asked when the account has it, and invitations can be accepted without choosing a password.',
-    enabled: (app) => moduleEnabled(app, 'magic_link'),
+    enabled: magicLinkEnabled,
     problem: (app) => emailStatus(app).problem,
   },
 ]
 export const methodDef = (id: MethodId) => METHODS.find((m) => m.id === id)!
 
-/** Can the sign-in screen offer a sign-in link right now? (The module is on and the server can send email.) */
-export const magicLinkUsable = (app: App): boolean => moduleEnabled(app, 'magic_link') && !emailStatus(app).problem
+/** Can the sign-in screen offer a sign-in link right now? (It is on and the server can send email.) */
+export const magicLinkUsable = (app: App): boolean => magicLinkEnabled(app) && !emailStatus(app).problem
 
 // ------------------------------------------------------------------------------------------------ the lock-out guard
 
@@ -138,7 +141,7 @@ export interface Check { id: 'magic_link' | 'transport' | 'test_email' | 'verifi
  * be verified); null on the server's CLI, where at least one active instance admin needs a verified address instead.
  * `magicLinkOn` is the state after the change.
  */
-export function passwordOffChecks(app: App, actor: User | null, magicLinkOn = moduleEnabled(app, 'magic_link')): Check[] {
+export function passwordOffChecks(app: App, actor: User | null, magicLinkOn = magicLinkEnabled(app)): Check[] {
   const email = emailStatus(app)
   const me = actor ? app.admin.userById(actor.id) : null
   const verifiedAdmin = actor ? !!me?.emailVerifiedAt
@@ -161,7 +164,7 @@ export function passwordOffChecks(app: App, actor: User | null, magicLinkOn = mo
  */
 export function assertSignInChange(app: App, next: { password?: boolean; magic_link?: boolean }, actor: User | null) {
   const password = next.password ?? passwordSignInEnabled(app)
-  const magic = next.magic_link ?? moduleEnabled(app, 'magic_link')
+  const magic = next.magic_link ?? magicLinkEnabled(app)
   if (!password && !magic) {
     throw new SepareError(409, 'sign_in_lockout', 'At least one sign-in method must stay on', { details: { password, magic_link: magic },
       hint: 'Turn password sign-in on before you turn the magic link off (Server admin › Sign-in methods)' })
@@ -198,10 +201,11 @@ export function setSignInMethods(app: App, changes: Partial<Record<MethodId, boo
   const changed: Partial<Record<MethodId, boolean>> = {}
   for (const id of METHOD_IDS) if (changes[id] !== undefined && changes[id] !== methodDef(id).enabled(app)) changed[id] = changes[id]
   if (o.dryRun) return changed
-  if (changed.magic_link !== undefined) setInstanceModules(app, { magic_link: changed.magic_link })
-  if (changed.password !== undefined) {
-    const { password: _p, ...rest } = readStored(app)
-    app.admin.settings.set(SIGN_IN_KEY, { ...rest, ...(changed.password ? {} : { password: false }), updatedAt: nowIso(), updatedBy: o.by })
+  if (Object.keys(changed).length) {
+    const { password: _p, magic_link: _m, ...rest } = readStored(app)
+    const password = changed.password ?? passwordSignInEnabled(app)
+    const magic = changed.magic_link ?? magicLinkEnabled(app)
+    app.admin.settings.set(SIGN_IN_KEY, { ...rest, ...(password ? {} : { password: false }), ...(magic ? { magic_link: true } : {}), updatedAt: nowIso(), updatedBy: o.by })
   }
   return changed
 }
@@ -214,7 +218,7 @@ export function signInMethodsView(app: App, actor: User | null) {
     methods: METHODS.map((m) => {
       const enabled = m.enabled(app)
       const problem = m.problem(app)
-      return { id: m.id, title: m.title, description: m.description, kind: m.kind, enabled, configured: !problem, usable: enabled && !problem, problem, ...(m.module ? { module: m.module } : {}), settings: m.settings }
+      return { id: m.id, title: m.title, description: m.description, kind: m.kind, enabled, configured: !problem, usable: enabled && !problem, problem, settings: m.settings }
     }),
     email,
     passwordOff: { checks: passwordOffChecks(app, actor), recovery: RECOVERY_COMMAND },
@@ -228,7 +232,7 @@ export function signInMethodsView(app: App, actor: User | null) {
  */
 export function signInStatus(app: App) {
   const password = passwordSignInEnabled(app)
-  const magicOn = moduleEnabled(app, 'magic_link')
+  const magicOn = magicLinkEnabled(app)
   const email = emailStatus(app)
   const magicLink = magicOn && !email.problem
   const trouble = !password && (!magicLink || email.failing)

@@ -725,7 +725,7 @@ export class ViewService {
   /**
    * The rows of a view, built as GROQ-lite and run as the caller. `internal.matchesOnly` (TES-522): every document the
    * view's filters match, whatever its layout (no date range, no documents left out for a missing date or location, no
-   * chart): the calendar module's and other features' "documents of this view". TES-522: `outsidePage` (the calendar and
+   * chart): the Calendar screen's and other features' "documents of this view". TES-522: `outsidePage` (the calendar and
    * its feeds, which read a view outside any page): "@page" without a page matches nothing instead of answering 400.
    */
   rows(ctx: Ctx, id: string, opts: RowsOptions = {}, internal: { unbounded?: boolean; matchesOnly?: boolean; outsidePage?: boolean } = {}): ViewRows {

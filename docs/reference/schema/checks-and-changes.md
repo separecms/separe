@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Schema: checks, forms in code and changes
@@ -184,7 +184,6 @@ The response lists the changes, and an **impact report** per affected type. The 
 
 Warnings:
 
-- **`type_locks_off`**: the schema locks types (`options.locked`), but the **Type locks** module is off for the project, so they are not locked. `paths` lists the types. The save still happens.
 - **`structure_references_unknown_type`**: the stored Structure has items that name a document type the new schema does not have. `paths` lists them, for example `items[4].children[1].type`.
   - The save still happens, and Content skips those items.
   - Fix `structure` in `separe.config.ts` and deploy, or reset the Structure ([Structure › Problems and stale items](../../guides/structure.md#problems-and-stale-items)).

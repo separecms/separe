@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # HTTP API: agents and AI actions
@@ -36,7 +36,7 @@ AI is the `ai` [module](../../self-hosting/modules.md#ai-ai-on-by-default), on b
   - `organizations`: `[{ id, name, slug, role, personalAgentAccess }]`, the organizations a connection can reach;
   - `instanceScope`: true for instance admins (a token for all projects then has the instance scope);
   - `mcpUrl`: the address of the server's MCP endpoint.
-  - Each token and grant has `lastUsedClient`: the client of its last use (`{ browser, os, device, country, ip, at }`) while the [client details module](../../guides/client-details.md) keeps it, else `null`.
+  - Each token and grant has `lastUsedClient`: the client of its last use (`{ browser, os, device, country, ip, at }`) while [client details](../../guides/client-details.md) keeps it, else `null`.
 - **A token's reach**:
   - `scope`: `all` (every organization of yours, now and later), `organizations` (only the listed ones) or `instance` (instance admins: every project and the instance tools).
   - `organizations`: `[{ id, name, slug, role, status, projects, projectNames, permissions, revokedAt, revokedBy }]`. `status` is `active`, `revoked` (an administrator of that organization revoked it there) or `disabled` (the organization turned off personal agent access). `projects: null` means all of your projects there.

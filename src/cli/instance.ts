@@ -44,10 +44,17 @@ export async function instanceCli(argv: string[]): Promise<number> {
   if (graceDays !== undefined && !Number.isInteger(graceDays)) { printError(new CliError('--grace-days must be a whole number of days', { code: 'bad_flag', hint: 'separe instance address set cms.example.com --grace-days 30' })); return 2 }
 
   // TES-818: the names of `on|off` are modules or sign-in methods; an unknown one is refused before anything changes.
-  const { checkModuleChanges, setInstanceModules, MODULES } = await import('../modules.ts')
+  const { checkModuleChanges, setInstanceModules, MODULES, NOT_MODULES } = await import('../modules.ts')
   const { isMethodId, setSignInMethods, METHOD_IDS } = await import('../auth/sign-in-methods.ts')
   const names = sub === 'on' || sub === 'off' ? pos.slice(1) : []
   const unknown = names.filter((n) => !(MODULES as readonly string[]).includes(n) && !isMethodId(n))
+  // TES-888: a name that was a module says where it is decided now.
+  const moved = unknown.filter((n) => Object.hasOwn(NOT_MODULES, n))
+  if (moved.length) {
+    printError(new CliError(`${moved.join(', ')} ${moved.length === 1 ? 'is not a module' : 'are not modules'}: nothing was changed`, { code: 'not_a_module', details: { names: moved, modules: [...MODULES] },
+      hint: moved.map((n) => NOT_MODULES[n]).join('. ') }), { json: !!v.json })
+    return 1
+  }
   if (unknown.length) {
     printError(new CliError(`Unknown module or sign-in method: ${unknown.join(', ')}`, { code: 'unknown_module', details: { modules: [...MODULES], signIn: [...METHOD_IDS] },
       hint: `separe instance ${sub} ${MODULES[0]} (modules: ${MODULES.join(', ')}; sign-in methods: ${METHOD_IDS.join(', ')})` }), { json: !!v.json })

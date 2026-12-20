@@ -5,7 +5,6 @@
 // cannot be turned on here). A row's name opens the plugin's page (settings/plugins/<name>: README, what it adds,
 // permissions, network); Configure opens its settings in this project (settings/plugin-settings/<name>[/<page>]) while
 // the plugin is on. The settings navigation has no entry per plugin.
-import { lockedNow, typeLocksKey, type TypeLockView } from '@/lib/type-locks' // TES-684
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ArrowRight, ArrowUpRight, Loader2, Puzzle, Settings2 } from 'lucide-react'
@@ -62,21 +61,18 @@ export function PluginsSettings({ name }: { name?: string }) {
   // (GET /v1/instance/modules): no module is named here. A module the server or the organization keeps off is dimmed and
   // says who decides; one that is on can be turned off for this project (PATCH …/modules { modules: { <name>: false } }).
   const setModule = async (n: string, on: boolean) => {
-    // TES-684: turning type locks off unlocks the locked types in effect: the confirmation names them.
-    const lockedTypes = n === 'type_locks' ? (qc.getQueryData<{ types: TypeLockView[] }>(typeLocksKey(p.pid))?.types ?? []).filter((l) => lockedNow(l)).map((l) => l.title) : []
     const offSummary = view.data?.modules.find((m) => m.name === n)?.offSummary
-    if (!on && !(await confirmTurnOff({ kind: 'module', title: titleOf(n), level: PROJECT, summary: lockedTypes.length ? `${offSummary ?? ''} Locked now: ${lockedTypes.join(', ')}.`.trim() : offSummary,
+    if (!on && !(await confirmTurnOff({ kind: 'module', title: titleOf(n), level: PROJECT, summary: offSummary,
       dependants: moduleDependants(n, view.data?.modules, (x) => p.moduleOn(x as ModuleName), plugins.filter((x) => llmOf(x.name) === 'required').map((x) => ({ title: x.title, on: isOn(x) }))) }))) return
     setBusy(n)
     try {
-      const r = await p.papi.send<{ warnings?: { message: string }[] }>('/modules', { method: 'PATCH', body: { modules: { [n]: on } } }) // TES-677: the body of the server and organization routes
+      await p.papi.send('/modules', { method: 'PATCH', body: { modules: { [n]: on } } }) // TES-677: the body of the server and organization routes
       await qc.invalidateQueries({ queryKey: qk.project(p.pid) })
       toast.success(`${titleOf(n)} turned ${on ? 'on' : 'off'} for this project`)
-      for (const w of r?.warnings ?? []) toast.warning(w.message) // TES-684: the types this unlocked
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
   const instanceLink = me?.user.isInstanceAdmin ? <Link className="underline underline-offset-2" to="/instance/modules">Server admin › Modules & plugins</Link> : 'Server admin › Modules & plugins'
-  const modules: CatalogRow[] | undefined = view.data?.modules.filter((m) => !m.instanceOnly).map((m) => { // TES-537: the server alone decides instance-only modules
+  const modules: CatalogRow[] | undefined = view.data?.modules.map((m) => {
     const source = p.moduleSource(m.name)
     const on = p.moduleOn(m.name)
     const available = on || source === 'project'

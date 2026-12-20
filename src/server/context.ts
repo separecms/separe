@@ -111,9 +111,6 @@ export class App {
   /** TES-556: restricted documents (src/sharing/service.ts), the read rule installed on `content.sharing`. */
   sharing: SharingService
 
-  /** TES-684: is the type_locks module on for the project (src/content/type-lock.ts)? */
-  typeLocksOn = (projectId: string): boolean => moduleEnabled(this, 'type_locks', projectId)
-
   constructor(config: Config) {
     this.config = config
     const { db, kind, label } = openMainDatabase(config) // P (TES-013): SQLite, or Postgres with SEPARE_DATABASE_URL
@@ -129,8 +126,6 @@ export class App {
     this.schemas = new SchemaService(this.admin)
     installWriteGate(this) // WS-G (TES-209), TES-536, TES-684, TES-559, TES-878: the backstop of every commit (src/content/gate.ts)
     this.content = new ContentService(this.store, this.admin, this.schemas)
-    this.content.typeLocksOn = this.typeLocksOn // TES-684
-    this.schemas.typeLocksOn = this.typeLocksOn
     this.content.personName = (ctx, id) => people(this, ctx.project, ctx.access).label(id).name // TES-560: AI provenance names reviewers so
     this.routes = new RouteService(this) // WS-K
     this.content.routes = this.routes

@@ -47,7 +47,7 @@ export interface SchemaSaveResult {
  * `structure_references_unknown_type` (TES-343): the stored Structure points at document types this schema does not have.
  */
 interface SchemaSaveWarning {
-  code: 'breaking_change_saved' | 'breaking_change_forced' | 'fields_removed_with_data' | 'structure_references_unknown_type' | 'type_locks_off' | 'schema_managed_in_code'
+  code: 'breaking_change_saved' | 'breaking_change_forced' | 'fields_removed_with_data' | 'structure_references_unknown_type' | 'schema_managed_in_code'
   message: string; paths: string[]; hint?: string
   /** fields_removed_with_data (TES-480): documents that hold a value, per removed path (all datasets). */
   counts?: Record<string, number>
@@ -73,8 +73,6 @@ export class SchemaService {
   #cache = new Map<string, SchemaIndex>()
   /** Computes impact of a candidate schema (set by the content service). */
   impactOf?: (projectId: string, next: SchemaIndex, types: Set<string>) => SchemaSaveResult['impact']
-  /** TES-684: the type_locks module for a project (set by App): a schema that locks types while it is off gets a warning. */
-  typeLocksOn?: (projectId: string) => boolean
   /** TES-514: data the candidate schema no longer describes, per kind (set by the content service). */
   integrityOf?: (projectId: string, next: SchemaIndex, types: Set<string>) => IntegrityImpact
   /** 0.17: number of stored documents per removed field path ("post.subtitle") that still hold a value (set by the content service). */
@@ -208,14 +206,6 @@ export class SchemaService {
       code: 'structure_references_unknown_type', paths: stale.map((i) => i.path),
       message: `The Structure points at document types this schema does not have: ${stale.map((i) => `${i.path} (${i.type})`).join(', ')}. Content skips these items.`,
       hint: 'Update `structure` in separe.config.ts and redeploy (separe schema deploy), or reset to the default Structure (DELETE /v1/projects/<id>/structure, MCP update_structure { reset: true, repair: true }); docs/guides/structure.md#problems-and-stale-items',
-    })
-    // TES-684: options.locked stays valid while the type_locks module is off (a schema in code deploys the same
-    // everywhere), but it has no effect then: say so.
-    const lockedTypes = next.documentTypes().filter((t) => (t.options as { locked?: unknown } | undefined)?.locked === true).map((t) => t.name)
-    if (lockedTypes.length && this.typeLocksOn && !this.typeLocksOn(projectId)) notes.push({
-      code: 'type_locks_off', paths: lockedTypes,
-      message: `options.locked has no effect while the Type locks module is off for this project: ${lockedTypes.join(', ')} ${lockedTypes.length === 1 ? 'is' : 'are'} not locked.`,
-      hint: 'Turn the module on: PATCH /v1/projects/<project>/modules { "modules": { "type_locks": null } } (MCP update_settings { section: "modules" }); an instance admin turns it on for the server in Server admin › Modules & plugins',
     })
     if (codeOwnedPreview) notes.unshift({
       code: 'schema_managed_in_code', paths: [...affected],

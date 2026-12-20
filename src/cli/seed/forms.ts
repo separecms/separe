@@ -317,7 +317,7 @@ export async function seedSubmissions(app: App, { ctx, pdf }: { ctx: Ctx; pdf: (
     })() : {}
     return { ...doc, _submission: { ...(doc._submission as object), status: s.status, receivedAt, ...work } } as never
   }), 'seed')
-  // TES-700: what the client details module shows in Submissions (the demo turns every module on). The intake recorded
+  // TES-700: what client details show in Submissions (the demo turns both areas on). The intake recorded
   // the browser and the truncated address; the seed adds a country (the demo has no country database) and the time.
   DEMO_SUBMISSIONS.forEach((s, i) => {
     const c = DEMO_CLIENTS[i % DEMO_CLIENTS.length]

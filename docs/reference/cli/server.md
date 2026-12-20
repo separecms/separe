@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # CLI: setting up and running a server
@@ -548,7 +548,7 @@ npx separe-server instance on magic_link
 npx separe-server instance off magic_link
 ```
 
-- **`on <name> [<name> …]`**: turns modules or sign-in methods on for the whole server. An organization or a project can still turn a module off for itself.
+- **`on <name> [<name> …]`**: turns modules or sign-in methods on for the whole server. A name that is neither (`calendar`, `type_locks`, `preview_links`, `reach_probe`, `client_details`) answers `not_a_module` with where it is set ([Not modules](../../self-hosting/modules.md#not-modules)). An organization or a project can still turn a module off for itself.
 - **`off <name> [<name> …]`**: turns them off for the whole server.
 - **`--json`**: the resulting state, as `instance --json` prints it without the address.
 
