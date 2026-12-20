@@ -343,7 +343,13 @@ test('distribution: GET /v1/skills is public and serves Markdown', async () => {
   const one = await http.request('http://cms.test/v1/skills/separe-best-practices')
   assert.equal(one.status, 200)
   assert.match(one.headers.get('content-type')!, /^text\/markdown/)
-  assert.match(await one.text(), /^---\nname: separe-best-practices/)
+  const oneText = await one.text()
+  assert.match(oneText, /^---\nname: separe-best-practices/)
+  // TES-903: docs links point at the server's public pages, which any agent can open.
+  assert.match(oneText, /\]\(http:\/\/cms\.test\/llms\/[^)]+\.md/)
+  assert.ok(!oneText.includes('](separe://docs/'), 'no separe://docs links over HTTP')
+  const page = oneText.match(/\]\((http:\/\/cms\.test\/llms\/[^)#]+)/)![1]
+  assert.equal((await http.request(page)).status, 200, page)
   const missing = await http.request('http://cms.test/v1/skills/nope')
   assert.equal(missing.status, 404)
   assert.equal(((await missing.json()) as any).error.code, 'skill_not_found')
@@ -510,7 +516,7 @@ test('plugin skills: served at /v1/skills and as MCP resources only where the pl
   assert.deepEqual(body.skills.filter((s) => !s.plugin).map((s) => s.name), EXPECTED) // core skills first, unchanged
   const seo = await (await http.request('http://cms.test/v1/skills/seo')).text()
   assert.match(seo, /^---\nname: seo\n/)
-  assert.match(seo, /\]\(separe:\/\/docs\/guides\/seo\.md\)/, 'docs links of in-repo plugin skills are rewritten')
+  assert.match(seo, /\]\(http:\/\/cms\.test\/llms\/guides\/seo\.md\)/, 'docs links of in-repo plugin skills are rewritten (TES-903: to the public pages)')
   // MCP: listed and readable in a project where the plugin is on; gone once the project turns it off.
   const uris = async () => ((await rpc('resources/list')).result.resources as { uri: string }[]).map((r) => r.uri)
   assert.ok((await uris()).includes('separe://skill/geo'))

@@ -187,7 +187,12 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
     {
       id: 'agent', title: 'Connect an AI agent', adminOnly: true, tools: [], href: 'settings/api/connections', docs: 'getting-started/connect-an-agent.md',
       description: 'Claude Code, Claude Desktop or any MCP client drafts content; people review and publish.',
-      person: personPart(app, project, 'settings/api/connections', [{ what: 'Connect the agent (OAuth sign-in from the agent, or an agent token)', method: 'POST', path: '/v1/projects/:pid/tokens' }]),
+      // TES-905: a person connects with their account (the project's Connect an agent flow, then the consent screen);
+      // the project token is for robots only, so it comes second and says so.
+      person: personPart(app, project, 'settings/api/connections', [
+        { what: 'Connect your agent with your account: copy its setup from Connect an agent, then allow it on the consent screen', method: 'POST', path: '/v1/oauth/requests/:id/approve' },
+        { what: 'For CI, builds or a shared bot only: create a project agent token (Settings › API › Tokens)', method: 'POST', path: '/v1/projects/:pid/tokens' },
+      ]),
       done: oauth > 0 || !!agentToken, detail: oauth ? `${oauth} OAuth connection${oauth === 1 ? '' : 's'}` : agentToken ? `Token ${label(agentToken)} in use` : 'No agent has connected yet',
     },
   ]

@@ -21,7 +21,7 @@ import { SepareError, clientError, documentNotFound } from '../lib/errors.ts'
 import { newTxId, nowIso } from '../lib/ids.ts'
 import { isObj, clone, type Obj } from '../lib/json.ts'
 import { can, expand, limitsReads, reportedTypes, UNRESTRICTED, type Access, assertCan } from '../auth/permissions.ts'
-import { privacyOf, isPrivateDoc } from '../content/visibility.ts'
+import { privacyOf, isPrivateDoc, readsSubmissions, formSubmissionsForbidden } from '../content/visibility.ts'
 import { ReleaseStore, type DocumentSchedule, type Release, type ReleaseError, type ReleaseState, type ReleaseSummary, type ReleaseType, type ReleaseVersion } from './store.ts'
 import { RELEASE_ID } from './perspective.ts'
 import { diffDocuments } from './diff.ts'
@@ -718,6 +718,7 @@ class ReleaseService {
       this.#assertNoEmbargo(ctx, versions) // TES-559: every embargoed document named at once (the write refuses the first anyway)
       // TES-852: the scheduler publishes a restricted or locked document only while who scheduled the release may edit it.
       if (opts.scheduled) this.app.sharing.assertScheduled(ctx, versions.map((v) => v.documentId), r.scheduledBy ?? r.createdBy)
+      if (opts.scheduled) this.#assertScheduledSubmissions(ctx, versions.map((v) => v.type), r.scheduledBy ?? r.createdBy) // TES-910
       // TES-482 (N3): a scheduled publish notifies the people it newly mentions in the name of who scheduled it.
       result = this.app.content.publishVersions(ctx, this.#items(versions), { transactionId: txId, inTransaction: finish, ...(opts.scheduled ? { mentionsBy: r.scheduledBy ?? r.createdBy } : {}) })
       if (!result.transactionId) this.store.transaction(finish) // every version was an unpublish of an offline document
@@ -1023,10 +1024,27 @@ class ReleaseService {
   }
 
   // ------------------------------------------------------------------ scheduler
-  /** System context the scheduler publishes with (revisions are authored by "system:scheduler"). */
+  /**
+   * System context the scheduler publishes with (revisions are authored by "system:scheduler"). TES-910: with
+   * content:private-fields, so private fields and form submissions publish as scheduled; form submissions only while who
+   * scheduled them may still read them (#assertScheduledSubmissions).
+   */
   systemCtx(project: Project, ds: Dataset): Ctx {
-    const access: Access = { principal: { kind: 'anonymous' }, projectId: project.id, perms: expand(['content:read', 'content:write', 'content:publish', 'assets:write']), datasets: null, types: UNRESTRICTED, author: SCHEDULER }
+    const access: Access = { principal: { kind: 'anonymous' }, projectId: project.id, perms: expand(['content:read', 'content:write', 'content:publish', 'assets:write', 'content:private-fields']), datasets: null, types: UNRESTRICTED, author: SCHEDULER }
     return { project, ds, access }
+  }
+
+  /**
+   * TES-910: the scheduler writes form submissions (visitors' personal data) only while the person or token who scheduled
+   * the change still holds content:private-fields in the dataset; else 403 form_submissions_forbidden, which fails the
+   * release or schedule visibly (release.failed / schedule.failed, an email to who scheduled it).
+   */
+  #assertScheduledSubmissions(ctx: Ctx, types: Iterable<string>, by: string | null | undefined) {
+    const forms = privacyOf(this.app.schemas.get(ctx.project.id)).forms
+    const form = [...types].find((t) => forms.has(t))
+    if (!form) return
+    const who = this.app.sharing.accessOf(ctx.project.id, by)
+    if (!who || !readsSubmissions(who, ctx.ds.name)) throw formSubmissionsForbidden(form, true)
   }
 
   /** Undefined for archived projects: their schedules wait (and publish on the first run after unarchiving). */
@@ -1061,6 +1079,8 @@ class ReleaseService {
     let claimed = false
     try {
       this.app.sharing.assertScheduled(ctx, [s.documentId], s.createdBy) // TES-852: who scheduled it may still edit it
+      const cur = this.app.store.load(ctx.ds)
+      this.#assertScheduledSubmissions(ctx, [String((cur.get(`drafts.${s.documentId}`) ?? cur.get(s.documentId))?._type ?? '')], s.createdBy) // TES-910
       const w = this.app.content.actions(ctx, [{ actionType: s.action, id: s.documentId }], {
         mentionsBy: s.createdBy, // TES-482 (N3): new mentions are notified in the name of who scheduled it
         transactionId: txId,

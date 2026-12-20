@@ -184,9 +184,16 @@ export class AutomationServiceImpl implements AutomationService {
     const access = user && user.status !== 'disabled' ? this.app.identity.userAccess(project.id, user) : null
     if (!access) return { code: 'run_as_owner_removed', message: `${who}, who enabled it, is no longer a member of the project${user?.status === 'disabled' ? ' (the account is disabled)' : ''}`, at, userId: uid }
     const def = row.activeVersion !== null ? this.engine.definition(project.id, row.id, row.activeVersion, row.createdAt) : null
-    const needs: string[] = row.runAsOwned && token ? token.permissions : def ? this.#validate(project, def).needs ?? [] : []
+    const needs: string[] = row.runAsOwned && token ? [...token.permissions] : def ? this.#validate(project, def).needs ?? [] : []
+    // TES-910: an owned credential made before form submissions needed content:private-fields (TES-865) lacks it when its
+    // enabler does not hold it (#topUpRunAs adds it otherwise): its runs would fail with form_submissions_forbidden.
+    const newlyNeeded = !!(row.runAsOwned && token && def && !token.permissions.includes('content:private-fields') && this.#needs(def, project).includes('content:private-fields'))
+    if (newlyNeeded) needs.push('content:private-fields')
     const ds = def?.trigger?.dataset ?? project.settings.defaultDataset
     const missing = needs.filter((p) => !can(access, p as Permission, ds))
+    if (missing.length === 1 && newlyNeeded && missing[0] === 'content:private-fields') {
+      return { code: 'run_as_owner_demoted', message: `${who}, who enabled it, does not have content:private-fields on ${ds}, which reading form submissions needs`, at, userId: uid }
+    }
     if (missing.length) return { code: 'run_as_owner_demoted', message: `${who}, who enabled it, no longer has ${missing.join(', ')} on ${ds}`, at, userId: uid }
     return null
   }
@@ -209,6 +216,7 @@ export class AutomationServiceImpl implements AutomationService {
     if (row.paused) return { code: 'automation_paused', message: `The automation is paused: ${row.paused.message}`, hint: 'A project admin enables it again' }
     let project: Project
     try { project = this.app.project(run.projectId) } catch { return null }
+    this.#topUpRunAs(project, row) // TES-910: before the minute's sweep has seen it
     const problem = this.#runAsProblem(project, row)
     if (!problem) return null
     this.#pause(project, row, problem)
@@ -219,7 +227,8 @@ export class AutomationServiceImpl implements AutomationService {
    * TES-865 (upgrade): reading form submissions needs content:private-fields. A run-as credential the server made before
    * that (enabled with a form trigger, a wait for one or submission.update) gets the permission here, when the person who
    * enabled the automation holds it in the trigger's dataset, as enabling it again would give. Recorded as
-   * automation.enabled with `runAsAdded`. Returns whether it changed the credential.
+   * automation.enabled with `runAsAdded`. Returns whether it changed the credential. When the person does not hold it,
+   * #runAsProblem pauses the automation (TES-910: run_as_owner_demoted) instead of letting its runs fail.
    */
   #topUpRunAs(project: Project, row: AutomationRow): boolean {
     if (!row.enabled || !row.runAs || !row.runAsOwned || row.activeVersion === null) return false

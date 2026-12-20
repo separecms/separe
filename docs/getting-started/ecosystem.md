@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Ecosystem
@@ -181,7 +181,7 @@ What each one holds, and where to find it:
 - **Documentation**: the same text as Help in the Studio.
   - Where: `<server>/llms/<path>.md` without signing in, every page in one file at `<server>/llms-full.txt`, MCP resources `separe://docs/<path>`, and this repository.
 
-Client skills link to the docs of their version on GitHub. Server skills link to `separe://docs/…`, which a connected agent reads over MCP.
+Client skills link to the docs of their version on GitHub. Server skills, read over MCP or `/v1/skills`, link to the server's public documentation pages (`/llms/…`).
 
 Every skill has the same shape, like Sanity's:
 

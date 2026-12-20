@@ -44,7 +44,7 @@ export const CORE = new Set(CORE_TOOLS)
  * rich one); a page as text is get_document { format: "text" }; saved views and the knowledge search are in the toolset
  * "pages".
  */
-export const PAGE_CORE_TOOLS = ['get_page_tree', 'get_backlinks', 'move_page']
+export const PAGE_CORE_TOOLS = ['get_page_tree', 'get_backlinks', 'move_page', 'list_mentionable_people'] // TES-901: mentions in page text
 /** The core set of a project: CORE_TOOLS plus the page tree tools when its content model has pages. */
 export function coreToolsFor(app: App, projectId: string): Set<string> {
   const types = app.schemas.get(projectId).documentTypes().filter((t) => !t.name.startsWith('separe.'))

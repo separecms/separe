@@ -197,7 +197,8 @@ type SkillLinks = 'mcp' | 'github'
  * copies in a repository). A client skill's `separe-version` is stamped with the range of this version. SKILL.md gets
  * a short footer explaining the links.
  */
-export function renderSkillFile(name: string, file = 'SKILL.md', dir = SKILLS_DIR, opts: { links?: SkillLinks; /** TES-344: a copy read over MCP or HTTP (not written next to its siblings): links to the skill's own files become separe://skill/<name>/<file>. */ served?: boolean } = {}): string {
+export function renderSkillFile(name: string, file = 'SKILL.md', dir = SKILLS_DIR, opts: { links?: SkillLinks; /** TES-344: a copy read over MCP or HTTP (not written next to its siblings): links to the skill's own files become separe://skill/<name>/<file>. */ served?: boolean
+  /** TES-903: the server's public address: docs links become its public pages, <docsBase>/llms/<path> (any agent can open them, MCP or not). */ docsBase?: string } = {}): string {
   const links = opts.links ?? 'mcp'
   const s = getSkill(name, dir)
   const rel = posix.normalize(file)
@@ -215,7 +216,8 @@ export function renderSkillFile(name: string, file = 'SKILL.md', dir = SKILLS_DI
     }
     const abs = posix.normalize(posix.join(fromDir, path))
     if (!abs.startsWith('docs/')) return whole
-    return links === 'github' ? `](${githubDocsUrl(abs, anchor)})` : `](separe://docs/${abs.slice(5)}${anchor ? `#${anchor}` : ''})`
+    if (links === 'github') return `](${githubDocsUrl(abs, anchor)})`
+    return opts.docsBase ? `](${opts.docsBase.replace(/\/+$/, '')}/llms/${abs.slice(5)}${anchor ? `#${anchor}` : ''})` : `](separe://docs/${abs.slice(5)}${anchor ? `#${anchor}` : ''})`
   })
   const min = minVersionOf(s.frontmatter)
   if (min && s.audience === 'client') {
@@ -225,6 +227,7 @@ export function renderSkillFile(name: string, file = 'SKILL.md', dir = SKILLS_DI
   if (rel !== 'SKILL.md') return text
   const footer = links === 'github'
     ? `_Separe ${VERSION} skill (${s.audience}), from [${SOURCE_REPO}](https://github.com/${SOURCE_REPO}/tree/v${VERSION}/skills/${name}) and mirrored to [${SKILLS_REPO}](https://github.com/${SKILLS_REPO}). Docs links point at the documentation of this version._`
+    : opts.docsBase ? `_Separe ${VERSION} skill. Links to \`${opts.docsBase.replace(/\/+$/, '')}/llms/…\` are Separe documentation pages on your Separe server, public Markdown (also read_docs over MCP, or Help in the Studio).${opts.served && s.files.some((f) => f.startsWith('references/')) ? ` Links to \`separe://skill/${name}/references/…\` are this skill's topic files: MCP resources, or GET /v1/skills/${name}/files/references/<file>.` : ''}_`
     : `_Separe ${VERSION} skill. Links to \`separe://docs/…\` are Separe documentation pages: read them as MCP resources from your Separe server (or with read_docs), or open Help in the Studio.${opts.served && s.files.some((f) => f.startsWith('references/')) ? ` Links to \`separe://skill/${name}/references/…\` are this skill's topic files: MCP resources, or GET /v1/skills/${name}/files/references/<file>.` : ''}_`
   return `${text.trimEnd()}\n\n---\n\n${footer}\n`
 }

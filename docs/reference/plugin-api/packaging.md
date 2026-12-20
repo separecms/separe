@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-20
 ---
 
 # Plugin API: errors, skills, manifest and setup
@@ -54,7 +54,7 @@ The server serves them like the core skills, only where the plugin is on (for th
 Rules:
 
 - A plugin skill's name is the plugin name or starts with it (`seo`, `seo-improve-page`). A core skill of the same name wins.
-- Relative links into the Separe docs are rewritten to `separe://docs/…`, like core skills.
+- Relative links into the Separe docs are rewritten to the server's public pages (`/llms/…`), like core skills.
 - Plugin skills are server skills, for agents connected over MCP. `metadata.audience` defaults to `server`, and the first-party ones state it. They are not mirrored to `separe-skills` ([Ecosystem](../../getting-started/ecosystem.md#agent-surfaces)).
 - Invalid skills are left out and listed as warnings with the plugin.
 

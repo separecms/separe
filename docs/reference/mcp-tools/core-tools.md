@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # MCP: core tools
@@ -19,7 +19,7 @@ The core set has 27 tools. A project token lists 26, because `list_projects` is 
 
 **Its size has a budget.** Most clients send the listed tools with every model call. So the core list (the JSON of `tools/list`) stays under 45,400 characters on any content model, and one core tool under 3,500. That is why the release tools, `get_asset`, `update_assets` and `decide_task` are in toolsets of their own (`releases`, `media`, `reviews`). The Studio assistant and custom agents keep the release and asset tools in their own core sets.
 
-**It grows with the content model.** A project with page trees (a type with the `tree` option or a `parent` reference to itself), Notion-style types or [knowledge sources](../../guides/ai-assistant.md#knowledge-base-and-citations) also lists `get_page_tree`, `get_backlinks` and `move_page`. The demo project does. The server instructions name them after "Tools loaded: core".
+**It grows with the content model.** A project with page trees (a type with the `tree` option or a `parent` reference to itself), Notion-style types or [knowledge sources](../../guides/ai-assistant.md#knowledge-base-and-citations) also lists `get_page_tree`, `get_backlinks`, `move_page` and `list_mentionable_people` (people to @mention in page text). The demo project does. The server instructions name them after "Tools loaded: core".
 
 Rules for the tools on this page:
 
