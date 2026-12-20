@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # HTTP API: meta, docs and MCP
@@ -123,7 +123,7 @@ Step-by-step procedures for agents in the [Agent Skills](https://agentskills.io)
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/v1/skills` | A | `{ version, skills: [{ name, description, uri, url, files, audience }] }`. |
-| GET | `/v1/skills/:name` | A | The skill's `SKILL.md` (`text/markdown`), with docs links rewritten to `separe://docs/<path>`. `404 skill_not_found` for an unknown name. |
+| GET | `/v1/skills/:name` | A | The skill's `SKILL.md` (`text/markdown`), with docs links rewritten to the public pages, `<server>/llms/<path>`. `404 skill_not_found` for an unknown name. |
 | GET | `/v1/skills/:name/files/<path>` | A | Another Markdown file of the skill (`references/…`). `404 skill_file_not_found` for anything else. |
 
 - **GET `/v1/skills`**:

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # HTTP API: automations, tasks and webhooks
@@ -236,7 +236,7 @@ Automations and their runs. Guide: [Automations](../../guides/automations.md). E
     approval, lastRun, stats, alert, paused, createdBy, createdAt, updatedAt }
   ```
 
-  - `paused` is `{ code, message, at }` when Separe [paused](../../guides/automations/runs-and-security.md#paused-automations) the automation because the person who enabled it was removed or demoted (`run_as_owner_removed`, `run_as_owner_demoted`), else `null`.
+  - `paused` is `{ code, message, at }` when Separe [paused](../../guides/automations/runs-and-security.md#paused-automations) the automation because the person who enabled it was removed or demoted (`run_as_owner_removed`, `run_as_owner_demoted`), or its chosen `runAs.credential` lost a permission the steps need (`run_as_credential_lacks_permission`), else `null`.
   - `alert` is set while a [failure alert](../../guides/automations/runs-and-security.md#failure-alerts) is open, else `null`. It is `{ state: "open" | "acknowledged", since, failures, error, lastRunId, lastFailureAt, acknowledgedBy, acknowledgedAt }`.
   - `error` (`{ code, message, stepId? }`) and `lastRunId` say what failed last, and in which run.
 - **GET `/v1/projects/:projectId/automations/templates`**: each template:
@@ -353,7 +353,7 @@ Errors of the automation routes come in the usual envelope; codes marked **run**
 | 422 | `invalid_hook_secret` | `hook-secret` with a secret shorter than 16 or longer than 512 characters, or on several lines | Paste the sender's secret as it is, or send `{}` for a new one |
 | 422 | `glossary_violation` | **run**: an `ai.action` translate step with `glossaryCheck: "fail"` whose result breaks the glossary (`details.issues`); nothing was written | Fix the glossary or the source, or use `glossaryCheck: "warn"` and route the draft to a person |
 | 422 | `unknown_step` | `perform` or `retry.fromStep` names a step that is not in the version | The hint lists the steps |
-| 422 | `run_as_forbidden` | The `runAs.credential` lacks permissions the steps need (`details.required`) | Give the token the permissions, or omit `runAs` |
+| 422 | `run_as_forbidden` | Enabling with a `runAs.credential` that lacks permissions the steps need in the trigger's dataset (`details.required`, `dataset`, `credential`); form triggers need `content:private-fields`. Saving warns with the same code | Grant the permissions to the token, or omit `runAs.credential` to have Separe create the credential |
 | 422 | `secret_missing` | Enabling (or running) with a `{ "secret": "NAME" }` that is not set | `PUT /v1/projects/:pid/automation-secrets/NAME` |
 | 422 | `secret_not_allowed` | A secret flows into a field that must not hold one | Use secrets only in URLs, headers and signing keys |
 | 422 | `invalid_secret_name`, `invalid_secret_value` | Secrets API: a name that is not `UPPER_SNAKE_CASE`, an empty or over-long value | |
