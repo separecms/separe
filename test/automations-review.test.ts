@@ -11,12 +11,16 @@ import { automations } from '../src/automations/service.ts'
 
 test('outbound: a redirect to another origin drops credentials; the same origin keeps them', async () => {
   const seen: Record<string, IncomingHttpHeaders> = {}
-  const other = createServer((req, res) => { seen[`other${req.url}`] = req.headers; res.end('ok') })
+  // TES-724: every answer closes its connection, so no request reuses a kept-alive socket that the server's idle timer
+  // closes at the same moment (ECONNRESET when the machine is busy, as on a Postgres run). The other origin is another
+  // port on 127.0.0.1, not `localhost` (which may resolve to ::1 first, where nothing listens).
+  const other = createServer((req, res) => { seen[`other${req.url}`] = req.headers; res.setHeader('connection', 'close'); res.end('ok') })
   await new Promise<void>((r) => other.listen(0, '127.0.0.1', r))
   const otherPort = (other.address() as AddressInfo).port
   const first = createServer((req, res) => {
     seen[`first${req.url}`] = req.headers
-    if (req.url === '/away') { res.writeHead(302, { location: `http://localhost:${otherPort}/landed` }); return res.end() }
+    res.setHeader('connection', 'close')
+    if (req.url === '/away') { res.writeHead(302, { location: `http://127.0.0.1:${otherPort}/landed` }); return res.end() }
     if (req.url === '/same') { res.writeHead(302, { location: '/here' }); return res.end() }
     res.end('ok')
   })
@@ -35,7 +39,7 @@ test('outbound: a redirect to another origin drops credentials; the same origin 
     await outboundRequest(`http://127.0.0.1:${port}/same`, { headers, allowPrivate: true })
     assert.equal(seen['first/here'].authorization, 'Bearer s3cret-value')
   } finally {
-    first.close(); other.close()
+    for (const s of [first, other]) { s.closeAllConnections(); s.close() }
   }
 })
 

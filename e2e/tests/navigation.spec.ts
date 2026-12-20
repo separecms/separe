@@ -393,7 +393,11 @@ test.describe('admin area', () => {
       await expect(list.getByTestId('projects-menu-all')).toBeVisible()
       await list.getByRole('option', { name: /Demo site/ }).click()
       await expect(page).toHaveURL(/\/admin\/p\/[^/]+/)
+      // TES-724: Back once the project's screen is there (it may open with a page load of its own, lib/csp.ts), and the
+      // organization's home is back before its menu is used.
+      await expect(page.getByTestId('project-switcher')).toBeVisible()
       await page.goBack()
+      await expect(page.getByTestId('org-home-title')).toBeVisible()
       await page.getByTestId('org-nav-projects').click()
       await page.getByTestId('projects-menu-all').click()
       await expect(page).toHaveURL(/\/admin\/(projects|organizations\/[^/]+)$/)

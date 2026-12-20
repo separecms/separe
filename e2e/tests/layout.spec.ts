@@ -119,13 +119,15 @@ test('dictionary: the list scrolls to its last key', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Dictionary', level: 2 })).toBeVisible()
   const scroller = page.getByTestId('dictionary-page')
   await expect(scroller).toHaveCSS('overflow-y', 'auto')
-  await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight })
+  // TES-724: the keys are loaded (the table replaced the skeleton) before the page is measured, and the scroll and the
+  // measurement are one step: content that grows after a scroll (rows, fonts) is scrolled to again on the next try.
+  await expect(page.getByRole('table', { name: 'Dictionary' }).getByRole('row').nth(1)).toBeVisible()
   // Whatever the viewport, the bottom of the page content is reachable (it was cut off at 375 px before 0.12).
-  const gap = await scroller.evaluate((el) => {
+  await expect.poll(() => scroller.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
     const last = el.firstElementChild!.lastElementChild!.getBoundingClientRect()
     return el.getBoundingClientRect().bottom - last.bottom
-  })
-  expect(gap).toBeGreaterThanOrEqual(-1)
+  })).toBeGreaterThanOrEqual(-1)
 })
 
 test('editor: History is an item of the Document panels menu (TES-792, TES-822)', async ({ page }) => {
