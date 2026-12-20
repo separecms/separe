@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Inbox
@@ -140,9 +140,9 @@ To add one:
 
 A rule covers a task when every part it sets matches:
 
-- **Tasks that**: publishing, schema changes, content changes, other agent calls, agent instructions, automation steps. None ticked covers every kind.
+- **Tasks that**: publishing, schema changes, content changes, other agent calls, agent instructions, automation steps, knowledge conflicts and gaps (with the [knowledge module](knowledge.md#conflicts-and-gaps) on). None ticked covers every kind.
 - **Document types** and **Datasets**: picked from the project's schema and datasets; none picked covers all.
-- **Risk**: high (publish, schema, delete), medium (other changes), low (agent instructions).
+- **Risk**: high (publish, schema, delete), medium (other changes, knowledge conflicts and gaps), low (agent instructions).
 
 What it asks for:
 

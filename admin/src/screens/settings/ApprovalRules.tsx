@@ -23,7 +23,7 @@ import { ReadOnlyNotice, SettingRow, SettingsHeader } from './shared'
 import { DatasetPicker, RolesPeoplePicker, TypePicker } from '@/components/app/scope-pickers'
 
 const ACTION_LABEL: Record<string, string> = {
-  publish: 'Publishing', schema: 'Schema changes', content: 'Content changes', call: 'Other agent calls', instruction: 'Agent instructions', automation: 'Automation steps',
+  publish: 'Publishing', schema: 'Schema changes', content: 'Content changes', call: 'Other agent calls', instruction: 'Agent instructions', automation: 'Automation steps', knowledge: 'Knowledge conflicts and gaps',
 }
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'rule'
 
@@ -103,6 +103,9 @@ export function ApprovalRulesSettings() {
 function RuleCard({ rule, ro, problem, onChange, onRemove, affected }: { rule: ApprovalRule; ro: boolean; problem: string | null; onChange: (r: ApprovalRule) => void; onRemove: () => void; affected?: { id: string; title: string }[] }) {
   const toggle = (arr: string[] | undefined, v: string, on: boolean) => { const s = new Set(arr ?? []); if (on) s.add(v); else s.delete(v); return [...s] }
   const id = `rule-${rule.id}`
+  // TES-763: knowledge conflicts and gaps are tasks only while the knowledge module is on.
+  const knowledgeOn = useProject().moduleOn('knowledge')
+  const actions = RULE_ACTIONS.filter((a) => a !== 'knowledge' || knowledgeOn || rule.actions?.includes(a))
   return (
     <SectionCard title={<span className="font-mono text-sm font-normal text-muted-foreground" title="The rule's id">{rule.id || 'new-rule'}</span>}
       actions={!ro ? <Button variant="ghost" size="icon-sm" aria-label={`Remove ${rule.title || `untitled rule ${rule.id}`}`} onClick={onRemove} data-testid="approval-rule-remove"><Trash2 /></Button> : undefined}>
@@ -120,7 +123,7 @@ function RuleCard({ rule, ro, problem, onChange, onRemove, affected }: { rule: A
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Tasks that</legend>
           <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3">
-            {RULE_ACTIONS.map((a) => (
+            {actions.map((a) => (
               <label key={a} className="flex items-center gap-2 text-sm">
                 <Checkbox disabled={ro} checked={!!rule.actions?.includes(a)} onCheckedChange={(v) => onChange({ ...rule, actions: toggle(rule.actions, a, v === true) })} data-testid={`approval-rule-action-${a}`} />{ACTION_LABEL[a]}
               </label>
