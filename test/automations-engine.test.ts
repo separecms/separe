@@ -27,7 +27,7 @@ import { releases } from '../src/releases/service.ts'
 import { submitForm } from '../src/forms/submit.ts'
 import { saveFormSettings } from '../src/forms/settings.ts'
 import { setSubmissionStatus } from '../src/forms/submissions.ts'
-import type { AutomationDefinition, Run } from '../src/automations/definition/types.ts'
+import type { Automation, AutomationDefinition, Run } from '../src/automations/definition/types.ts'
 import type { Dataset, Permission, Project, User } from '../src/store/types.ts'
 import type { LlmProvider } from '../src/ai/provider.ts'
 import { limits } from '../src/automations/engine.ts' // 0.17: constants instead of env tunables
@@ -1140,4 +1140,104 @@ test('TES-910: the scheduler publishes form submissions while who scheduled them
   assert.equal(failed.state, 'active')
   assert.equal(failed.error?.code, 'form_submissions_forbidden')
   assert.equal(doc('lead-s1')?.name, 'Draft')
+})
+
+const submitLead = (name: string) => submitForm(app, project, ds, 'lead', { fields: { name, email: 'lead@x.test', budget: 1 }, files: [], ip: '127.0.0.1', userAgent: 'test', origin: null, selfOrigin: 'http://cms.test', access: resolveAccess({ kind: 'anonymous' }, project.id, () => undefined) })
+
+test('TES-912: a submission before the first run-as check is not dropped: the check runs at once (top-up, or a pause with the reason)', async () => {
+  const person = app.admin.createUser({ email: 'forms-start@auto.test', name: 'Start Runner', status: 'active' })
+  app.admin.setMember(project.id, person.id, 'admin')
+  const personA = app.identity.userAccess(project.id, person)!
+  const form = install({ title: 'Form at start', trigger: { type: 'form.submitted', form: 'lead' }, steps: [{ id: 's', type: 'set', with: { a: 1 } }] }, personA)
+  const wait = install({ title: 'Wait at start', trigger: { type: 'manual' }, steps: [{ id: 'w', type: 'waitFor', with: { event: { type: 'form.submitted', form: 'lead' }, timeout: 'P1D' } }] }, personA)
+  const runAs = (id: string) => (svc.get(actx(ownerA), id) as { runAs?: string | null }).runAs
+  const tok = (id: string) => app.admin.tokens(project.id).find((t) => t.id === runAs(id))
+  // Credentials of an older release (the server just started: no periodic run-as check has seen them yet).
+  const strip = () => { for (const x of [form, wait]) app.admin.setTokenPermissions(project.id, runAs(x.id)!, tok(x.id)!.permissions.filter((p) => p !== 'content:private-fields')) }
+  const w1 = await svc.run(actx(ownerA), wait.id, {})
+  assert.equal(w1.status, 'waiting', JSON.stringify(w1.error))
+  strip()
+
+  // The enabler holds the permission: the submission tops both credentials up and starts the run, and wakes the wait.
+  const before = runsOf(form.id).length
+  await submitLead('Right after start')
+  await svc.engine.drain()
+  assert.equal(runsOf(form.id).length, before + 1, 'the submission is not dropped')
+  assert.equal(runsOf(form.id)[0].status, 'succeeded', JSON.stringify(runsOf(form.id)[0]))
+  assert.ok(tok(form.id)!.permissions.includes('content:private-fields'))
+  assert.ok(tok(wait.id)!.permissions.includes('content:private-fields'))
+  assert.equal(fullRun(w1.id).status, 'succeeded', JSON.stringify(fullRun(w1.id).error))
+
+  // The enabler lost the permission too: the submission pauses both with the reason (alert, activity), still before any check.
+  const w2 = await svc.run(actx(ownerA), wait.id, {})
+  assert.equal(w2.status, 'waiting')
+  strip()
+  const role = app.identity.store.createRole(project.id, { name: 'Start runner without submissions', permissions: ['content:read', 'content:write', 'automations:read', 'automations:write'] })
+  app.identity.store.setMember(project.id, person.id, 'viewer', role.id)
+  const count = runsOf(form.id).length
+  const pausedIds: string[] = []
+  const stop = app.activity.listen((e) => { if (e.action === 'automation.paused') pausedIds.push(String(e.target.id)) })
+  await submitLead('After the demotion')
+  stop()
+  await svc.engine.drain()
+  assert.equal(runsOf(form.id).length, count, 'no run without the permission')
+  for (const id of [form.id, wait.id]) {
+    const d = svc.get(actx(ownerA), id) as Automation & { alert?: { error: { code: string } | null } | null }
+    assert.equal(d.enabled, false)
+    assert.equal(d.paused?.code, 'run_as_owner_demoted')
+    assert.match(d.paused!.message, /Start Runner, who enabled it, does not have content:private-fields on production/)
+    assert.equal(d.alert?.error?.code, 'run_as_owner_demoted')
+  }
+  assert.equal(fullRun(w2.id).status, 'cancelled')
+  assert.equal(fullRun(w2.id).error?.code, 'automation_paused')
+  assert.deepEqual(pausedIds.sort(), [form.id, wait.id].sort(), 'the pauses are in the activity')
+})
+
+test('TES-912: a chosen run-as credential must hold content:private-fields itself: enabling refuses it, losing it later pauses the automation', async () => {
+  const { token } = app.admin.createToken({ projectId: project.id, label: 'Chosen form runner', permissions: ['content:read'], types: { read: ['lead'], write: null } })
+  const def = { id: uid('chosen'), title: 'Chosen form', runAs: { credential: token.id }, trigger: { type: 'form.submitted', form: 'lead' }, steps: [{ id: 's', type: 'set', with: { a: 1 } }] } as AutomationDefinition
+  // Saving says so early (a warning); enabling refuses it with the permission and the dataset.
+  const v = svc.validate(actx(ownerA), def)
+  assert.ok(v.issues.some((i) => i.code === 'run_as_forbidden' && i.level === 'warning' && i.path === 'runAs.credential'), JSON.stringify(v.issues))
+  svc.save(actx(ownerA), def)
+  assert.throws(() => svc.enable(actx(ownerA), def.id), (e: any) => e.status === 422 && e.code === 'run_as_forbidden'
+    && e.details.required.includes('content:private-fields') && e.details.dataset === 'production' && e.details.credential === token.id && /omit runAs\.credential/.test(e.hint))
+
+  // Granted: it enables, and submissions run as it.
+  app.admin.setTokenPermissions(project.id, token.id, ['content:read', 'content:private-fields'])
+  assert.equal(svc.enable(actx(ownerA), def.id).enabled, true)
+  await submitLead('Chosen 1')
+  await svc.engine.drain()
+  assert.equal(runsOf(def.id)[0]?.status, 'succeeded', JSON.stringify(runsOf(def.id)[0]))
+
+  // The token loses it later (never topped up): the next submission pauses the automation with its own reason.
+  app.admin.setTokenPermissions(project.id, token.id, ['content:read'])
+  const count = runsOf(def.id).length
+  await submitLead('Chosen 2')
+  await svc.engine.drain()
+  assert.equal(runsOf(def.id).length, count)
+  const d = svc.get(actx(ownerA), def.id) as Automation & { alert?: { error: { code: string } | null } | null }
+  assert.equal(d.enabled, false)
+  assert.equal(d.paused?.code, 'run_as_credential_lacks_permission')
+  assert.match(d.paused!.message, /Chosen form runner.*content:private-fields on production/)
+  assert.equal(d.alert?.error?.code, 'run_as_credential_lacks_permission')
+  assert.ok(app.admin.tokens(project.id).some((t) => t.id === token.id), 'a chosen credential is never revoked')
+  assert.deepEqual(app.admin.tokens(project.id).find((t) => t.id === token.id)!.permissions, ['content:read'], 'nor topped up')
+
+  // The periodic check pauses it the same way.
+  app.admin.setTokenPermissions(project.id, token.id, ['content:read', 'content:private-fields'])
+  assert.equal(svc.enable(actx(ownerA), def.id).paused, null)
+  app.admin.setTokenPermissions(project.id, token.id, ['content:read'])
+  assert.deepEqual(svc.checkRunAs(project.id), [def.id])
+  assert.equal(svc.get(actx(ownerA), def.id).paused?.code, 'run_as_credential_lacks_permission')
+
+  // Enabling again: refused until the token has it, then it runs.
+  assert.throws(() => svc.enable(actx(ownerA), def.id), (e: any) => e.code === 'run_as_forbidden')
+  app.admin.setTokenPermissions(project.id, token.id, ['content:read', 'content:private-fields'])
+  const back = svc.enable(actx(ownerA), def.id)
+  assert.equal(back.enabled, true)
+  assert.equal(back.paused, null)
+  await submitLead('Chosen 3')
+  await svc.engine.drain()
+  assert.equal(runsOf(def.id)[0]?.status, 'succeeded')
 })

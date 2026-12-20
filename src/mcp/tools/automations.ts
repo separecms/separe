@@ -152,6 +152,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
     t({ name: 'set_automation_enabled', toolset: 'automations', title: 'Enable or disable automation', group: 'automations.manage', module: 'automations', perm: 'automations:write', ann: 'destructive',
       description: 'enabled: true activates an automation (its current draft, or version): from now on it runs on its own whenever its trigger fires. Validate and dry-run first and tell the user what it will do. ' +
         'When it has external or destructive steps and your credential\'s policy requires it, enabling waits for a person: the result then has approval.state "pending"; do not retry. ' +
+        'A chosen runAs.credential must hold what the steps need (form triggers: content:private-fields): 422 run_as_forbidden names the permission and dataset; ask a person to grant it, do not retry. ' +
         'enabled: false stops it from starting new runs (runs in progress finish; cancel them with cancel_automation_run); its definition and history are kept, and it also works on an archived project.',
       props: { id, enabled: bool('true: activate; false: stop new runs'), version: int('Enable this saved version (default: the current draft)', { minimum: 1 }) }, required: ['id', 'enabled'],
       explain: (a) => explainEnable(tc, a),
