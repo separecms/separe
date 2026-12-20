@@ -105,7 +105,18 @@ Remote MCP clients such as claude.ai connectors and Claude Desktop connect with 
   - Only a signed-in person's session reads it: without one, or with an API token, the answer is `401 unauthorized`.
   - Projects of organizations without personal agent access are left out.
   - `requested` is the scope the client asked for (all of them when it named none). `defaults` is what the consent screen preselects: the requested scopes within read and drafts (`content:read`, `content:write`, `assets:write`). Publishing, `schema:write` and `admin` are ticked by the person.
+  - `existing` is the connection the signed-in person already gave this app (the same client id and resource), or `null`:
+    - `{ id, createdAt, lastUsedAt, permissions, reach, datasets, projectDatasets, requireApproval, replaces }`;
+    - `reach` is `{ all, organizations: [{ id, projects }] }` (`projects: null` is every project of that organization);
+    - `replaces` is how many connections of the app Allow replaces.
+
+    With an existing connection, `requested` also holds the scopes it has, and `defaults` is what it has plus `stepUp.needed`.
+  - `stepUp` is set when the request asks for scopes the existing connection lacks (a step-up), else `null`:
+    - `added`: those scopes; the consent screen marks them *Newly requested*;
+    - `needed`: the ones to preselect. All of `added` when the client asked for fewer than every scope (it follows the `insufficient_scope` challenge). Otherwise the scopes a call of the connection was refused for in the last 30 minutes (a reconnect that asks for everything).
+  - Another person's connections are never shown.
   - An expired or unknown request is `404 invalid_request`.
+- **One connection per app and person.** When the code of an approved request is exchanged at `/oauth/token`, the person's earlier grants of the same client and resource are revoked, after the new tokens are issued. Each is recorded as `oauth.grant_replaced` (the approval's `oauth.request_approved` names them in `details.replaces`). Other clients' grants and other people's grants are not touched.
 
 ## Self-description for agents
 
@@ -147,7 +158,7 @@ Step-by-step procedures for agents in the [Agent Skills](https://agentskills.io)
   - An OAuth connection whose grant lacks a scope that its person holds answers a `tools/call` with HTTP `403` (the MCP step-up). Examples: `upsert_type` without `schema:write`, `create_project` without `admin`.
     - The `WWW-Authenticate` header is `Bearer error="insufficient_scope", scope="…", resource_metadata="…"`. `scope` is what the grant holds plus what the call needs.
     - The JSON-RPC error's `data` is `{ code: "insufficient_scope", details: { tool, required, scope }, hint }`.
-    - The client authorizes again with that scope and the person ticks the new scope on the consent screen. Nothing is granted without that tick.
+    - The client authorizes again with that scope. The consent screen opens on the connection's choices with the needed scope ticked (`stepUp` above); the person confirms with **Allow access**. Nothing is granted without it, and the new connection replaces the earlier one.
     - A person whose own role lacks the permission, and API tokens, get the usual tool error (`forbidden` or `tool_not_granted`) instead.
 
 Call a tool:

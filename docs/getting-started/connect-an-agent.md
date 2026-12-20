@@ -131,9 +131,26 @@ Under **What it can do**, choose one of these:
 
 The screen offers only the permissions the app asked for, and the agent never gets more than your role allows in a project. MCP clients ask for every permission, because the server names them all when the client first connects. Publishing, schema changes and admin are never chosen for you.
 
-**When the agent needs more later.** Say the agent was given drafts and now has to change the schema or create a project. The server answers its call with `403 insufficient_scope` and names the permission. Clients that support it open the consent screen again; tick the permission under **Custom**. In Claude Code, run `/mcp`, choose the server and authenticate again. The permission is granted only when you tick it.
+**When the agent needs more later.** Say the agent was given drafts and now has to change the schema or create a project. The server answers its call with `403 insufficient_scope` and names the permission.
 
-When the same app asks again, the screen starts with the choice you allowed it last time (**Read only**, **Drafts, reviewed by a person** or **Drafts and publishing**). This browser remembers it per app; nothing is granted until you choose **Allow access**. After **Custom**, the screen starts with the recommended choice again.
+- Clients that support it open the consent screen again by themselves.
+- In Claude Code you can also reconnect: run `/mcp`, choose the server and authenticate again.
+
+Either way, the screen knows the connection you gave the app before. It says *… asks for more access* and opens on **Custom**:
+
+- What the connection has now is ticked, and so are its projects, datasets and **Ask me before admin changes**.
+- The permission the call needed is ticked too.
+- Every permission the connection does not have yet is marked **Newly requested**.
+
+Untick what you do not want. The agent gets exactly what is ticked, and never more than your role allows. Admin connections ask you to confirm it's you, as on a first connection.
+
+**One connection per app.** When you allow an app you connected before, the new connection replaces the earlier one. The left column says so under **Replaces your connection**.
+
+- The earlier connection keeps working until the app has its new access. Then it ends, and **Account › Connections** lists the app once.
+- The activity log records it as replaced (`oauth.grant_replaced`).
+- Only your own connections of that same app are replaced. Other apps, and other people's connections of the same app, stay as they are.
+
+When an app you have not connected yet asks again (a new registration), the screen starts with the choice you allowed it last time (**Read only**, **Drafts, reviewed by a person** or **Drafts and publishing**). This browser remembers it per app; nothing is granted until you choose **Allow access**. After **Custom**, the screen starts with the recommended choice again.
 
 **Where** shows the projects and datasets in one line, for example *All my projects · Every dataset my role can use*. Choose **Change** to pick organizations and projects, or to limit the datasets per project.
 

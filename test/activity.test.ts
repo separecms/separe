@@ -64,6 +64,18 @@ test('content: create, coalesced draft edits, publish closes the edit, a new edi
   assert.equal(pub.summary, 'Published “Readable type on small sites” (post)')
 })
 
+// TES-884: a document created without a title (the Studio's + New) reads as "an untitled <type>", never by its id.
+test('content: a document without a title is "an untitled post" in the sentence; its title once it has one', async () => {
+  ok(await act([{ actionType: 'sanity.action.document.create', publishedId: 'c-untitled', attributes: { _type: 'post' } }]))
+  ok(await act([{ actionType: 'sanity.action.document.edit', publishedId: 'c-untitled', patch: { set: { title: 'Named later' } } }]))
+  flush()
+  const [created, edited] = ok(await activity('?target=c-untitled&sort=time&order=asc')).events
+  assert.equal(created.summary, 'Created an untitled post')
+  assert.equal(created.target.label, null) // the label stays the title at the time: none
+  assert.ok(!created.summary.includes('c-untitled'))
+  assert.equal(edited.summary, 'Edited “Named later” (post)')
+})
+
 test('content: coalescing closes after 10 minutes without a save, and keeps actors apart', async () => {
   ok(await act([{ actionType: 'sanity.action.document.create', publishedId: 'c2', attributes: { _type: 'post', title: 'Idle' } }]))
   ok(await act([{ actionType: 'sanity.action.document.edit', publishedId: 'c2', patch: { set: { body: 'x' } } }]))

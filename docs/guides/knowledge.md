@@ -151,7 +151,7 @@ Update the entry, set the new revisions or **Built at**, and the badge goes away
 
 A build writes the entries of a base from its sources. It is an AI run of the project's **AI actions** agent:
 
-1. **Read**: the sources (the base's filters, with your own access) and their passages.
+1. **Read**: the sources (the base's filters, with your own access) and their revisions. A source's passages are read only when the build places it or writes its topic, so a build with nothing to do reads none and calls no model.
 2. **Compare**: an entry a build wrote knows the revisions of its sources (**Built from**). Sources no entry is built from are new.
 3. **Plan**: the model places the new sources in topics, with stable outline paths. A source below another one goes below its topic.
 4. **Write**: one model call per topic. The entry gets a title, summary, body, critical facts and citations of the passages it states.
@@ -237,6 +237,8 @@ Agents read the tasks with `list_tasks` (kind `knowledge_issue`, ids `kissue:<id
 ```
 
 `input` is `{ "keep": <index of the value> }` or `{ "value": "…" }`; a gap takes `{ "note": "…" }`. `reject` dismisses the task.
+
+[Approval rules](inbox.md#approval-rules) cover these tasks too: tick **Knowledge conflicts and gaps** (action `knowledge`, kind `knowledge_issue`). A rule that asks for two approvals keeps the task open after the first one. The last approval resolves it, with the value that person picks.
 
 ## Passages and citations
 

@@ -3,7 +3,7 @@
 // screen before TES-804). The e2e spec agent-access.spec.ts checks the same request in a browser.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { approveBody, CONSENT_PRESETS, datasetChoice, datasetSummary, offeredPresets, offersCustom, presetOf, presetScopes, presetUsable, reachSummary, rememberedPreset, rememberPreset, REMEMBERED_PRESETS_MAX } from '../admin/src/lib/consent.ts'
+import { approveBody, CONSENT_PRESETS, datasetChoice, datasetsOfExisting, datasetSummary, reachOfExisting, offeredPresets, offersCustom, presetOf, presetScopes, presetUsable, reachSummary, rememberedPreset, rememberPreset, REMEMBERED_PRESETS_MAX } from '../admin/src/lib/consent.ts'
 
 const ALL = ['content:read', 'content:write', 'content:publish', 'assets:write', 'schema:write', 'admin']
 const CONTRIBUTOR = ['content:read', 'content:write', 'assets:write', 'discussions:read', 'discussions:write']
@@ -157,4 +157,23 @@ test('the last preset per app: a preselection that gives exactly what clicking t
   assert.equal(Object.keys(many).length, REMEMBERED_PRESETS_MAX)
   assert.equal(Object.keys(many)[0], 'c5')
   assert.equal(Object.keys(rememberPreset(many, 'c5', 'drafts')).at(-1), 'c5')
+})
+
+test('TES-899: an existing connection preselects its reach, never wider than it was', () => {
+  const orgs = [{ id: 'o1', personalAgentAccess: true }, { id: 'o2', personalAgentAccess: true }, { id: 'off', personalAgentAccess: false }]
+  const projects = [{ id: 'p1', organizationId: 'o1' }, { id: 'p2', organizationId: 'o1' }, { id: 'p3', organizationId: 'o2' }, { id: 'p4', organizationId: 'off' }]
+  assert.deepEqual(reachOfExisting({ all: true, organizations: [] }, orgs, projects), { all: true, orgs: {} })
+  assert.deepEqual(reachOfExisting({ all: false, organizations: [{ id: 'o1', projects: ['p1'] }] }, orgs, projects), { all: false, orgs: { o1: ['p1'] } })
+  assert.deepEqual(reachOfExisting({ all: false, organizations: [{ id: 'o2', projects: null }] }, orgs, projects), { all: false, orgs: { o2: null } })
+  // A project the person left, and an organization that turned personal agent access off, are left out.
+  assert.deepEqual(reachOfExisting({ all: false, organizations: [{ id: 'o1', projects: ['p1', 'gone'] }, { id: 'off', projects: null }] }, orgs, projects), { all: false, orgs: { o1: ['p1'] } })
+  // Nothing left: nothing chosen (Allow waits for the person), never "All my projects".
+  assert.deepEqual(reachOfExisting({ all: false, organizations: [{ id: 'off', projects: ['p4'] }] }, orgs, projects), { all: false, orgs: {} })
+})
+
+test('TES-899: an existing connection preselects its datasets', () => {
+  const projects = [{ id: 'p1', datasets: [{ name: 'production' }, { name: 'staging' }] }, { id: 'p2', datasets: [{ name: 'production' }] }]
+  assert.deepEqual(datasetsOfExisting({ datasets: null, projectDatasets: null }, projects), { limit: false, chosen: { p1: ['production', 'staging'], p2: ['production'] } })
+  assert.deepEqual(datasetsOfExisting({ datasets: null, projectDatasets: { p1: ['staging'] } }, projects), { limit: true, chosen: { p1: ['staging'], p2: ['production'] } })
+  assert.deepEqual(datasetsOfExisting({ datasets: ['staging'], projectDatasets: null }, projects), { limit: true, chosen: { p1: ['staging'], p2: [] } })
 })

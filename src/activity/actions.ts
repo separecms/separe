@@ -58,7 +58,7 @@ export type ContentVerb = typeof CONTENT_VERBS[number]
  * A content or media event's sentence. `n` documents for bulk events. 0.121 (H): the MCP tool is not part of the
  * sentence (the event's details.tool; the Studio shows it in its own place); `tool` is accepted and ignored.
  */
-export function contentSummary(o: { action: string; label?: string | null; type?: string | null; id?: string | null; n?: number; tool?: string | null }): string {
+export function contentSummary(o: { action: string; label?: string | null; type?: string | null; id?: string | null; n?: number; tool?: string | null; untitled?: string | null }): string {
   const [ns, verb] = o.action.split('.')
   if (ns === 'asset') {
     const v = ASSET_VERBS[verb] ?? 'Changed'
@@ -70,9 +70,13 @@ export function contentSummary(o: { action: string; label?: string | null; type?
     return `${v === 'Discarded the draft of' ? 'Discarded the drafts of' : v} ${o.n ?? 0} documents`
   }
   const v = DOC_VERBS[verb] ?? 'Changed'
+  // TES-884: a document without a title reads "Created an untitled post", not its id.
+  if (!o.label && o.untitled) return verb === 'translated' ? `Created an untitled ${typeNoun(o.untitled)} translation` : `${v} an untitled ${typeNoun(o.untitled)}`
   const what = o.label ? quote(o.label) : o.id ?? 'a document'
   return `${v} ${what}${o.type ? ` (${o.type})` : ''}`
 }
+/** A type's title inside a sentence: "Blog post" → "blog post"; an acronym stays ("FAQ entry"). */
+export const typeNoun = (title: string) => (/^[A-Z][a-z]/.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title)
 const content = (ns: 'document' | 'asset') => Object.fromEntries(CONTENT_VERBS.map((v) => [`${ns}.${v}`,
   ((d, _l, t) => contentSummary({ action: `${ns}.${v}`, label: t.label, id: t.id, n: num(d.total) ?? (Array.isArray(d.documents) ? d.documents.length : undefined) })) satisfies Sentence])) as Record<`${typeof ns}.${ContentVerb}`, Sentence>
 
@@ -144,6 +148,7 @@ const SUMMARIES = {
   'token.types_changed': (d, l) => `Changed the document types of the API token ${quote(named(d, l, 'label'))}${fields(d.types)}`,
   ...family('oauth', {
     grant_revoked: (d, l) => `Revoked the OAuth access of ${quote(named(d, l, 'client')) || 'an app'}`,
+    grant_replaced: (d, l) => `Replaced the earlier OAuth access of ${quote(named(d, l, 'client')) || 'an app'} with its new connection`, // TES-899
     request_approved: (_d, l) => `Approved the connection request of ${quote(l) || 'an agent'}`,
     request_denied: (_d, l) => `Denied the connection request ${l}`.trim(),
   }),

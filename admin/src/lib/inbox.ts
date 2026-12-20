@@ -42,7 +42,7 @@ export interface MyWork { waiting: number; drafts: MyItem[]; scheduled: MyItem[]
 export interface InboxCounts { needs: number; tasks: number; threads: number; asks: number; updates: number; snoozed: number }
 export type InboxView = 'open' | 'snoozed' | 'done'
 
-export const RULE_ACTIONS = ['publish', 'schema', 'content', 'call', 'instruction', 'automation'] as const
+export const RULE_ACTIONS = ['publish', 'schema', 'content', 'call', 'instruction', 'automation', 'knowledge'] as const
 export const RISKS = ['low', 'medium', 'high'] as const
 export interface ApprovalRule {
   id: string; title?: string; kinds?: string[]; actions?: string[]; types?: string[]; datasets?: string[]; risk?: (typeof RISKS)[number]

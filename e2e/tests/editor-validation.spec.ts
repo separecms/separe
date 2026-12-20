@@ -1,47 +1,56 @@
-// 2026-11-17 (owner, TES-468): a new, blank document does not show "Required" on every field. Required errors appear
-// for the fields the person edits, and all of them once they try to publish (or open Validation). The server validates
-// as before. TES-472: the Validation panel names fields by their titles, with the path as a second line.
-import { test, expect, createDoc, openDoc, openDocumentMenu, PID, seeded, allFields } from '../support/fixtures.ts'
+// TES-884 (owner): the editor shows what the document list counts as soon as a document loads, a new one included:
+// errors on their fields, a count on the tabs and on Validation, before anyone tries to publish. A required field reads
+// "Byline is required" (its title). TES-472: the Validation panel names fields by their titles, with the path as a
+// second line for people who work on the schema. A new document (+ New) opens with the cursor in its title, and the
+// activity log calls it "an untitled blog post" until it has a title.
+import { test, expect, createDoc, openDoc, PID, seeded, allFields, studio } from '../support/fixtures.ts'
 
 const validation = (page: import('@playwright/test').Page) => page.getByRole('button', { name: /^Validation: / })
 
-test('editor: a blank post shows no Required errors until publishing is tried; the panel names the fields', async ({ page, api }) => {
+test('editor: a blank post shows its errors at once, on the fields, the tabs and Validation, in plain words', async ({ page, api }) => {
   const id = await createDoc(api, 'post', {})
   await openDoc(page, 'post', id)
+  // Before any edit or publish: Validation is a header button with the count, and the tabs carry their counts.
+  await expect(validation(page)).toHaveAttribute('aria-label', /Validation: [1-9]\d* errors/)
+  const allTab = page.getByRole('tab', { name: 'All fields', exact: true })
+  await expect(allTab.getByTestId('tab-errors')).toHaveText(/^[1-9]\d*$/)
+  await expect(allTab).toHaveAccessibleDescription(/^[1-9]\d* errors?$/)
   await allFields(page) // the plain form (the post is an article)
   const form = page.getByRole('main')
-  // No issues: Validation is an item of the Document panels menu, not a header button (TES-792, TES-822).
-  await expect(page.getByTestId('editor-footer')).toBeVisible()
-  await expect(validation(page)).toHaveCount(0)
-  await openDocumentMenu(page)
-  await expect(page.getByTestId('menu-validation')).toContainText('No issues')
-  await page.keyboard.press('Escape')
-  await expect(form.getByText('Required', { exact: true })).toHaveCount(0)
-
-  // Trying to publish shows every error, in the panel with the fields' titles first and the path second.
-  await page.getByTestId('publish-button').click()
-  const issues = page.getByTestId('validation-issue')
-  await expect(issues.first()).toBeVisible()
-  expect(await issues.count()).toBeGreaterThan(1)
-  await expect(page.getByTestId('validation-issue-field').filter({ hasText: /^Byline$/ })).toBeVisible() // TES-569: the post's author field is the byline
-  await expect(issues.filter({ hasText: 'Byline' }).locator('.font-mono')).toHaveText('author')
-  await page.keyboard.press('Escape')
   expect(await form.getByText('Required', { exact: true }).count()).toBeGreaterThan(1)
+
+  // The panel names each field by its title; a required one reads "<Title> is required".
+  await validation(page).click()
+  const byline = page.getByTestId('validation-issue').filter({ has: page.getByTestId('validation-issue-field').filter({ hasText: /^Byline$/ }) }) // TES-569: the post's author field is the byline
+  await expect(byline.getByTestId('validation-issue-message')).toHaveText('Byline is required')
+  await expect(byline.locator('.font-mono')).toHaveText('author')
 })
 
-test('editor: an edited field of a blank post shows its own error; opening Validation shows the rest', async ({ page, api }) => {
-  const id = await createDoc(api, 'post', {})
-  await openDoc(page, 'post', id)
-  await allFields(page) // the plain form (the post is an article)
-  const form = page.getByRole('main')
-  const title = page.getByLabel('Title', { exact: true })
-  await title.fill('Draft title')
-  await title.fill('')
-  // The slug follows the title, so it was written and emptied with it: both say Required, the other fields stay quiet.
-  await expect(form.getByText('Required', { exact: true })).toHaveCount(2, { timeout: 15_000 })
-  await expect(validation(page)).toHaveAttribute('aria-label', /Validation: 2 errors/)
-  await validation(page).click()
-  await expect.poll(() => page.getByTestId('validation-issue').count()).toBeGreaterThan(1)
+test('editor: + New opens the new post with the cursor in its title; the activity log calls it an untitled blog post', async ({ page, api }) => {
+  const LIST = '/content/collections/post'
+  await page.goto(studio(LIST))
+  await page.getByTestId('database-new').click()
+  await expect(page).toHaveURL(new RegExp(`${LIST}/[^/?]+`))
+  const id = new URL(page.url()).pathname.split('/').pop()!.replace(/^drafts\./, '')
+  try {
+    await expect(page.getByTestId('editor-footer')).toBeVisible()
+    // The post opens on its writing canvas: the title there has the focus (not <body>), wherever it sits in the form.
+    await expect(page.getByTestId('article-canvas').getByTestId('page-title')).toBeFocused()
+    // What the list counts shows here at once.
+    await expect(validation(page)).toHaveAttribute('aria-label', /Validation: [1-9]\d* errors/)
+    // A collapsed sidebar counts the errors of the fields it holds (the byline is there).
+    if (await page.getByTestId('editor-sidebar-rail').isVisible()) await expect(page.getByTestId('editor-sidebar-errors')).toHaveText(/^[1-9]\d*$/)
+    // Typing goes straight into the title.
+    await page.keyboard.type('First minute')
+    await expect(page.getByTestId('save-indicator')).toHaveText(/Saved/, { timeout: 15_000 })
+    // The creation was logged before the title existed: by the type, not the id.
+    await page.goto(studio(`${LIST}/${id}?history=activity`))
+    const created = page.getByTestId('document-activity-row').and(page.locator('[data-action="document.created"]'))
+    await expect(created).toContainText('Created an untitled blog post')
+    await expect(created).not.toContainText(id)
+  } finally {
+    await api.post(`/p/${PID}/v1/data/mutate/production`, { data: { mutations: [{ delete: { id } }, { delete: { id: `drafts.${id}` } }] } })
+  }
 })
 
 test('editor: a document that is not new shows its Required errors right away', async ({ page, api }) => {
@@ -118,21 +127,22 @@ test('editor: clicking a validation issue scrolls only the form; the header stay
   await expect(page.getByTestId('editor-footer')).toBeInViewport({ ratio: 1 })
 })
 
-// TES-748, TES-750: the path of an issue, and the hint of a required field (it names the field by its path), are for
-// people who work on the schema. An editor (Mira, no schema:write) sees the field's title and the message; an admin
-// sees the path and the hint as well. Both get the path on hover (the button's title).
-test('editor: the Validation panel shows the path and the required hint only to people who edit the schema', async ({ page, api, browser }) => {
+// TES-748, TES-750: the path of an issue is for people who work on the schema. An editor (Mira, no schema:write) sees
+// the field's title and the message; an admin sees the path as well. Both get the path on hover (the button's title).
+// TES-884: nobody sees a required field's hint (it names the field by its path, for agents): "Byline is required".
+test('editor: the Validation panel shows the path only to people who edit the schema; required reads in plain words', async ({ page, api, browser }) => {
   const id = await createDoc(api, 'post', { title: 'No byline for the panel' })
   await new Promise((r) => setTimeout(r, 5))
   await api.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [{ actionType: 'sanity.action.document.edit', publishedId: id, patch: { set: { excerpt: 'Edited after creation' } } }] } })
   const byline = (p: import('@playwright/test').Page) => p.getByTestId('validation-issue').filter({ has: p.getByTestId('validation-issue-field').filter({ hasText: /^Byline$/ }) })
 
-  // The admin (the default session) works on the schema: path and hint.
+  // The admin (the default session) works on the schema: the path, and the message in plain words.
   await openDoc(page, 'post', id)
   await validation(page).click()
   await expect(byline(page)).toBeVisible()
   await expect(byline(page).getByTestId('validation-issue-path')).toHaveText('author')
-  await expect(byline(page)).toContainText('author is a required ')
+  await expect(byline(page).getByTestId('validation-issue-message')).toHaveText('Byline is required')
+  await expect(byline(page)).not.toContainText('author is a required ')
 
   // Mira is an editor of the demo project: the title and the message, no path and no developer hint.
   const viewport = test.info().project.use.viewport ?? undefined
@@ -144,6 +154,7 @@ test('editor: the Validation panel shows the path and the required hint only to 
     await validation(mira).click()
     await expect(byline(mira)).toBeVisible()
     await expect(mira.getByTestId('validation-issue-path')).toHaveCount(0)
+    await expect(byline(mira).getByTestId('validation-issue-message')).toHaveText('Byline is required')
     await expect(byline(mira)).not.toContainText('author is a required ')
     await expect(byline(mira).locator('button')).toHaveAttribute('title', 'author')
   } finally {

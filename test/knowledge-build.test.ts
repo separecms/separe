@@ -141,8 +141,23 @@ test('a conflict is a task: agents read it but a person resolves it, as an instr
   assert.equal(none.error?.code, 'knowledge_issue_value_required')
   const dry = await decide(issueId, { decision: 'approve', input: { keep: 0 }, dryRun: true })
   assert.equal(dry.ok, true, JSON.stringify(dry))
-  const ok = await decide(issueId, { decision: 'approve', input: { value: '125 characters' }, comment: 'The style guide wins' })
+  // Approval rules cover knowledge issues like other tasks: by kind (knowledge_issue) or action (knowledge).
+  const rules = { rules: [{ id: 'two-for-knowledge', kinds: ['knowledge_issue'], actions: ['knowledge'], types: [ENTRY_TYPE], datasets: ['production'], count: 2 }] }
+  const check = await call('PUT', `${M}/approval-rules`, { body: { ...rules, dryRun: true } })
+  assert.equal(check.status, 200, check.text)
+  assert.ok(check.json.actions.includes('knowledge'))
+  assert.ok(check.json.affected[0].tasks.some((x: { id: string }) => x.id === issueId), JSON.stringify(check.json.affected))
+  assert.equal((await call('PUT', `${M}/approval-rules`, { body: rules })).status, 200)
+  const first = await decide(issueId, { decision: 'approve', input: { value: '150 characters' } })
+  assert.equal(first.ok, true, JSON.stringify(first))
+  assert.equal(first.task?.status, 'open', 'one approval of two: the issue stays open')
+  assert.equal((first.task as unknown as { approval: { by: unknown[]; need: number } }).approval.need, 2)
+  const again = await decide(issueId, { decision: 'approve', input: { value: '150 characters' } })
+  assert.equal(again.error?.code, 'already_approved')
+  const editor2 = await h.member('editor2@kbb.test', 'editor')
+  const ok = await decide(issueId, { decision: 'approve', input: { value: '125 characters' }, comment: 'The style guide wins' }, editor2)
   assert.equal(ok.ok, true, JSON.stringify(ok))
+  assert.equal((await call('PUT', `${M}/approval-rules`, { body: { rules: [] } })).status, 200)
   assert.equal(ok.task?.status, 'approved')
   const instr = instructionStore(app).forProject(pid, 'production').find((i) => i.slug.startsWith('knowledge-handbook-'))
   assert.ok(instr, 'the resolution is an instruction')
@@ -251,4 +266,27 @@ test('a citation of a block joined into an earlier passage reads that passage (l
   const none = await tool('get_passages', { id: 'hb-joined', key: 'body#zz' })
   assert.equal(none.error, true)
   assert.match(none.text, /passage_not_found/)
+  // Agents learn it from the tool's description.
+  const list = await call('POST', '/mcp?toolsets=all', { token: adminToken, body: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} } })
+  const desc = (list.json.result.tools as { name: string; description: string }[]).find((t) => t.name === 'get_passages')!.description
+  assert.match(desc, /joinedKey/)
+})
+
+test('a build cites a block joined into an earlier passage by that passage\'s key', async () => {
+  // The model cites the second block of hb-joined, which is joined into the passage of the first one.
+  const citing: LlmProvider = { ...standIn, complete: async (req) => {
+    const r = await standIn.complete(req)
+    const o = r.output as Record<string, unknown>
+    return Array.isArray(o.citations) && req.input.includes('hb-joined') ? { ...r, output: { ...o, citations: [{ document: 'hb-joined', passage: 'body#j2' }] } } : r
+  } }
+  const s = await call('PUT', `${M}/knowledge`, { body: { bases: [{ id: 'handbook', name: 'Handbook', purpose: 'How we write and publish: images and alt text.', dataset: 'production', sources: [{ dataset: 'production', filter: '_type == "handbook"' }] }] } })
+  assert.equal(s.status, 200, s.text)
+  agents(app).setProvider(citing)
+  try {
+    const b = await build()
+    assert.equal(b.status, 'succeeded', JSON.stringify(b.error))
+    const v = versions(b.releaseId).find((x) => x.documentId === 'ke-handbook-joined')
+    assert.ok(v, JSON.stringify(b.report.topics))
+    assert.deepEqual((v.document as unknown as { citations: { document: string; passage: string }[] }).citations.map((c) => [c.document, c.passage]), [['hb-joined', 'body#j1']])
+  } finally { agents(app).setProvider(standIn) }
 })

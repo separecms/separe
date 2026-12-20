@@ -40,13 +40,21 @@ async function form(path: string, f: Record<string, string>) {
 const mcp = async (secret: string) => (await h.http.request('http://cms.test/mcp', { method: 'POST', headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })).status
 
 let clientId = ''
-/** One OAuth connection approved in `b`: { access, refresh } after the code exchange, or { code, verifier } when not exchanged. */
-async function connect(b: Browser, body: Record<string, unknown>, exchange = true) {
-  if (!clientId) {
-    const reg = await b.req('POST', '/oauth/register', { client_name: 'Claude', redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none' })
+/**
+ * One OAuth connection approved in `b`: { access, refresh } after the code exchange, or { code, verifier } when not exchanged.
+ * `app` names another app (its own client): TES-899, a new connection of the same app replaces the person's earlier one.
+ */
+async function connect(b: Browser, body: Record<string, unknown>, exchange = true, app?: string) {
+  const register = async (name: string) => {
+    const reg = await b.req('POST', '/oauth/register', { client_name: name, redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none' })
     assert.equal(reg.status, 201, reg.text)
-    clientId = reg.json.client_id
+    return reg.json.client_id as string
   }
+  if (!clientId) clientId = await register('Claude')
+  const clientId_ = app ? await register(app) : clientId
+  return connectWith(b, clientId_, body, exchange)
+}
+async function connectWith(b: Browser, clientId: string, body: Record<string, unknown>, exchange: boolean) {
   const verifier = randomBytes(32).toString('base64url')
   const challenge = createHash('sha256').update(verifier).digest('base64url')
   const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: 'S256', state: 's', scope: 'content:read', resource: 'http://cms.test/mcp' })
@@ -55,10 +63,10 @@ async function connect(b: Browser, body: Record<string, unknown>, exchange = tru
   const ok = await b.req('POST', `/v1/oauth/requests/${encodeURIComponent(requestId)}/approve`, { permissions: ['content:read'], ...body })
   assert.equal(ok.status, 200, ok.text)
   const c = new URL(ok.json.redirectTo).searchParams.get('code')!
-  if (!exchange) return { code: c, verifier, access: '', refresh: '' }
+  if (!exchange) return { code: c, verifier, access: '', refresh: '', clientId }
   const t = await form('/oauth/token', { grant_type: 'authorization_code', code: c, code_verifier: verifier, redirect_uri: REDIRECT, client_id: clientId, resource: 'http://cms.test/mcp' })
   assert.equal(t.status, 200, JSON.stringify(t.json))
-  return { code: c, verifier, access: t.json.access_token as string, refresh: t.json.refresh_token as string }
+  return { code: c, verifier, access: t.json.access_token as string, refresh: t.json.refresh_token as string, clientId }
 }
 
 /** A thief's kit in `b`: a personal agent token, a one-project and an all-projects OAuth connection, a code not yet exchanged. */
@@ -66,7 +74,7 @@ async function arm(b: Browser) {
   const t = await b.req('POST', '/v1/auth/agent-tokens', { label: 'backdoor', projects: [h.pid], permissions: ['content:read'] })
   assert.equal(t.status, 201, t.text)
   const one = await connect(b, { projectId: h.pid })
-  const all = await connect(b, { organizations: '*' })
+  const all = await connect(b, { organizations: '*' }, true, 'Claude Desktop')
   const pending = await connect(b, { projectId: h.pid }, false)
   for (const s of [t.json.secret, one.access, all.access]) assert.equal(await mcp(s), 200, 'works before the recovery')
   return { pat: t.json.secret as string, one, all, pending }
@@ -75,7 +83,7 @@ async function arm(b: Browser) {
 /** Everything in the kit is dead: 401 on /mcp, refresh tokens and the pending code refused, nothing left in Connections. */
 async function assertDead(kit: Awaited<ReturnType<typeof arm>>, userId: string) {
   for (const s of [kit.pat, kit.one.access, kit.all.access]) assert.equal(await mcp(s), 401, 'an old credential answers 401')
-  for (const r of [kit.one.refresh, kit.all.refresh]) assert.equal((await form('/oauth/token', { grant_type: 'refresh_token', refresh_token: r, client_id: clientId })).json.error, 'invalid_grant')
+  for (const k of [kit.one, kit.all]) assert.equal((await form('/oauth/token', { grant_type: 'refresh_token', refresh_token: k.refresh, client_id: k.clientId })).json.error, 'invalid_grant')
   const x = await form('/oauth/token', { grant_type: 'authorization_code', code: kit.pending.code, code_verifier: kit.pending.verifier, redirect_uri: REDIRECT, client_id: clientId, resource: 'http://cms.test/mcp' })
   assert.equal(x.json.error, 'invalid_grant', 'a code issued before the recovery is not exchanged after it')
   assert.equal(agents(app).credentials.personalForUser(userId).length, 0)

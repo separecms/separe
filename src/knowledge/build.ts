@@ -2,8 +2,9 @@
 // entries into a content release, so a person reviews the whole build as one change set and publishes it (never
 // straight to published content). It runs as an AI run of the project's "AI actions" agent (its switch stops it):
 //
-//   1. read     the sources (the base's GROQ filters, with the starter's own access) and their passages; the entries
-//               (with the open build release of the base laid over them)
+//   1. read     the sources (the base's GROQ filters, with the starter's own access) and their revisions; the entries
+//               (with the open build release of the base laid over them). A source's passages are read only when a
+//               step needs them (a new source to place, a topic to write), so an unchanged base reads none
 //   2. compare  an entry a build wrote knows its sources' revisions (builtFrom): it is rewritten only when a source
 //               changed or went, a person resolved an issue of its topic since, or the build is full. Sources no entry
 //               is built from are new. An entry without builtFrom is written by hand: never rewritten, and the sources
@@ -83,7 +84,8 @@ export interface BuildOptions {
 }
 
 type Reason = 'new' | 'changed' | 'sources_added' | 'sources_gone' | 'resolution' | 'full' | 'group'
-interface Source { key: string; dataset: string; id: string; type: string; title: string; rev: string; updatedAt: string; parent: string | null; passages: StoredPassage[] }
+/** A source document of the build; `passages` reads its passages on first use (an unchanged source is never read). */
+interface Source { key: string; dataset: string; id: string; type: string; doc: Doc; title: string; rev: string; updatedAt: string; parent: string | null; readonly passages: StoredPassage[] }
 interface Topic { path: string; title: string; tag: EntryTag; entryId: string; parentId: string | null; existing: Doc | null; sources: Source[]; reason: Reason }
 
 export interface BuildTopic { path: string; title: string; entryId: string; action: 'create' | 'update'; reason: Reason; sources: number; written?: boolean; error?: string }
@@ -464,11 +466,16 @@ export class KnowledgeBuilder {
         if (out.size >= BUILD_LIMITS.sources) { report.sources.truncated = true; break }
         const key = sourceKey(def.dataset, id)
         if (out.has(key)) continue
-        let read
-        try { read = passages(app).of(sctx, id, 'drafts') } catch { continue }
-        const doc = read.doc
-        out.set(key, { key, dataset: def.dataset, id, type: doc._type, title: (doc._type === FILE_TYPE ? str(doc.title) || str(doc.originalFilename) : documentTitle(schema.get(doc._type), doc, locale)) || id,
-          rev: currentRev(doc), updatedAt: str(doc._updatedAt), parent: parentOf(doc) ? baseOf(parentOf(doc)!) : null, passages: read.passages })
+        let doc: Doc
+        try { doc = passages(app).source(sctx, id, 'drafts') } catch { continue }
+        // The passages are read when a step needs them (a new source, a topic to write): an unchanged source is never read.
+        let read: StoredPassage[] | null = null
+        out.set(key, { key, dataset: def.dataset, id, type: doc._type, doc, title: (doc._type === FILE_TYPE ? str(doc.title) || str(doc.originalFilename) : documentTitle(schema.get(doc._type), doc, locale)) || id,
+          rev: currentRev(doc), updatedAt: str(doc._updatedAt), parent: parentOf(doc) ? baseOf(parentOf(doc)!) : null,
+          get passages() {
+            if (!read) { try { read = passages(app).of(sctx, id, 'drafts').passages } catch { read = [] } }
+            return read
+          } })
       }
     }
     report.sources.read = out.size
@@ -521,7 +528,7 @@ export class KnowledgeBuilder {
     for (const c of Array.isArray(out.citations) ? out.citations.filter(isObj) : []) {
       const s = byDoc.get(baseOf(str(c.document)))
       if (!s) continue
-      const key = str(c.passage) ? passages(app).keyFor(ctx.project, { _id: s.id, _type: s.type } as Doc, s.passages, str(c.passage)) ?? this.#keyIn(s, str(c.passage)) : null
+      const key = str(c.passage) ? passages(app).keyFor(ctx.project, s.doc, s.passages, str(c.passage)) : null
       const k = `${s.key}\u0000${key ?? ''}`
       if (seen.has(k) || citations.length >= KNOWLEDGE_LIMITS.citations) continue
       seen.add(k)
@@ -533,7 +540,7 @@ export class KnowledgeBuilder {
       const fact = str(c.fact).trim().slice(0, 200)
       const values: IssueValue[] = (Array.isArray(c.values) ? c.values.filter(isObj) : []).map((v) => {
         const s = byDoc.get(baseOf(str(v.document)))
-        return s ? { value: str(v.value).trim().slice(0, 200), dataset: s.dataset, document: s.id, revision: s.rev, ...(str(v.passage) ? { passage: this.#keyIn(s, str(v.passage)) ?? str(v.passage) } : {}) } : null
+        return s ? { value: str(v.value).trim().slice(0, 200), dataset: s.dataset, document: s.id, revision: s.rev, ...(str(v.passage) ? { passage: passages(app).keyFor(ctx.project, s.doc, s.passages, str(v.passage)) ?? str(v.passage) } : {}) } : null
       }).filter((v): v is NonNullable<typeof v> => !!v && !!v.value)
       if (!fact || new Set(values.map((v) => v.value)).size < 2) continue
       const signature = conflictSignature(t.path, fact)
@@ -563,8 +570,6 @@ export class KnowledgeBuilder {
     }
   }
 
-  /** A passage key the model wrote, if the source has it (else null). */
-  #keyIn(s: Source, key: string): string | null { return s.passages.some((p) => p.key === key) ? key : null }
 
   /** Raise an issue unless one with its signature is open, dismissed, or resolved with one of its values. */
   #raise(ctx: Ctx, base: KnowledgeBase, buildId: string | null, report: BuildReport, issues: IssueRecord[], i: Pick<IssueRecord, 'kind' | 'topic' | 'entryId' | 'signature' | 'title' | 'data'>, dry: boolean) {

@@ -66,7 +66,7 @@ Moving dates saves the document's draft, like an edit in the editor. People who 
 
 A type list opens wide from 1024 px: the view itself across the desk, the table with every column, the board, the list, the gallery or the view's layout, with the same toolbar as the pane. The header shows the database's cover and description, the same in every view of the type: **Add cover** and **Add description** change them in place ([The database header](../notion-style-pages/database-views.md#the-database-header)).
 
-**New** in the header creates the document and opens it in the editor; the list moves to its pane beside it. The table's **New** row at the bottom stays for quick entry. It names the type, such as *Title of the new blog post*. A board's **New** row in each column does the same.
+**New** in the header creates the document and opens it in the editor, with the cursor in its title; the list moves to its pane beside it. The table's **New** row at the bottom stays for quick entry. It names the type, such as *Title of the new blog post*. A board's **New** row in each column does the same.
 
 A type with no documents yet shows **Create the first one**. When another dataset of the project has documents of the type, a note says how many and switches to it. A locked type shows a padlock next to its name.
 
