@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # MCP: schema and project administration
@@ -94,7 +94,7 @@ See [Archiving a project](../../guides/access-control.md#archiving-a-project).
 
 ## admin.datasets and ops.copy
 
-The operations `get_dataset` lists in `operations`, each with its MCP tool. Load them with the `admin` toolset. `ops.copy` also covers Copy to another server (`POST /copy-to-server` through `call_api`). Promoting and copying to another server always wait for a person's approval in Tasks; deleting a dataset is Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
+The operations `get_dataset` lists in `operations`, each with its MCP tool. Load them with the `admin` toolset. `ops.copy` also covers Copy to another server (`POST /copy-to-server` through `call_api`). Promoting and copying to another server always wait for a person's approval in All tasks; deleting a dataset is Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 | Tool | Group | Permission | Purpose |
 |---|---|---|---|
@@ -115,7 +115,7 @@ The operations `get_dataset` lists in `operations`, each with its MCP tool. Load
 - **`promote_dataset`** `{ target, mode?, deleteMissing?, ids?, createTarget?, dryRun?, dataset? }`: `dataset` is the source.
   - `mode`: `published` (the default) copies the published documents and keeps the target's drafts. `all` makes the target an exact copy, drafts included.
   - `deleteMissing` removes published documents the source does not have. `ids` promotes only those documents. `createTarget: true` creates a missing target dataset.
-  - `dryRun: true` returns the diff: `added`, `changed`, `removed` and a `sample` of 30 changes. It runs at once. Without `dryRun` the call needs `confirm: true` and always waits for a person's approval in Tasks, whatever the agent policy.
+  - `dryRun: true` returns the diff: `added`, `changed`, `removed` and a `sample` of 30 changes. It runs at once. Without `dryRun` the call needs `confirm: true` and always waits for a person's approval in All tasks, whatever the agent policy.
   - A safety snapshot of the target is taken first (`safetySnapshot`). A person undoes the promotion by restoring it in the Studio.
 
 The same changes over HTTP, through `call_api`: `PATCH …/datasets/<name>` for visibility and the default dataset (`dryRun` supported), `POST …/datasets { name, visibility? }` for an empty dataset.

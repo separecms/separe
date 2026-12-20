@@ -3,7 +3,7 @@
 // AI, agents and automations modules on (the seeded server's Server admin › AI and modules stay untouched).
 // Flow: Settings › AI › Agents shows the project's kill switch; New agent creates an editor agent (the dry run checks
 // it before Create); an automation with a manual trigger and one ai.agent step runs it; the agent's publish call is
-// held (publishing is on the agent's default "ask a person first" list) and waits in Tasks › AI agents, where it is approved with
+// held (publishing is on the agent's default "ask a person first" list) and waits in All tasks › AI proposals, where it is approved with
 // a comment; the run goes on,
 // publishes and answers; Settings › AI › Calls › Runs lists it, and its page shows the answer, the steps, the held call, the
 // document it wrote, and the revert plan (a published document needs the confirm box).
@@ -110,7 +110,7 @@ const shot = async (page: Page, name: string, mobile: boolean) => {
 }
 const studio = (path: string) => `/admin/p/${PID}/production${path}`
 
-test('agents: create an agent, run it from an automation, approve its held call in Tasks, see the run', async ({ browser }, info) => {
+test('agents: create an agent, run it from an automation, approve its held call in All tasks, see the run', async ({ browser }, info) => {
   test.setTimeout(150_000)
   const mobile = info.project.name === 'mobile'
   const { context, page } = await signedIn(browser, mobile)
@@ -188,8 +188,8 @@ test('agents: create an agent, run it from an automation, approve its held call 
     // The run holds its publish call (content.publish is on the agent's default list of what waits for a person).
     await expect.poll(async () => ((await (await api.get(`/v1/projects/${PID}/ai/runs?agent=${slug}`)).json()).runs as { status: string }[])[0]?.status, { timeout: 30_000 }).toBe('waiting')
 
-    // Tasks › AI agents: the held call, its reason and arguments; approve it with a comment.
-    await page.goto(studio('/tasks?tab=agents'))
+    // All tasks › AI proposals (TES-879: the Inbox's tasks tab): the held call, its reason and arguments; approve it with a comment.
+    await page.goto(studio('/inbox?tab=tasks&view=review'))
     const task = page.locator('[data-testid="ai-call-task"][data-tool="publish"]').filter({ hasText: agentName })
     await expect(task).toBeVisible({ timeout: 15_000 })
     await expect(task.getByTestId('ai-call-reason')).toContainText('Ask a person first') // publish waits by the agent's default list (content.publish)

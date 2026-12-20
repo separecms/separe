@@ -85,13 +85,13 @@ export function OrgProjectsWidget({ ctx: { overview: o } }: Props) {
   )
 }
 
-/** One list of what waits for the person: open tasks they may decide and new form submissions, per project. */
+/** One list of what waits for the person: what needs them in each project (TES-879: its Inbox's Needs you) and new form submissions. */
 export function OrgAttentionWidget({ ctx: { overview: o } }: Props) {
   const total = o.tasks.open + o.submissions.unread
   const empty = !o.tasks.items.length && !o.submissions.byProject.length
   return (
     <WidgetCard id="org-attention" title="Needs your attention" icon={ListChecks} flush
-      hint={total > 0 && <span className="tabular-nums" data-testid="org-attention-count">{[o.tasks.open ? `${o.tasks.open} task${o.tasks.open === 1 ? '' : 's'}` : '', o.submissions.unread ? `${o.submissions.unread} new submission${o.submissions.unread === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span>}
+      hint={total > 0 && <span className="tabular-nums" data-testid="org-attention-count">{[o.tasks.open ? `${o.tasks.open} need${o.tasks.open === 1 ? 's' : ''} you` : '', o.submissions.unread ? `${o.submissions.unread} new submission${o.submissions.unread === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span>}
       empty={empty && <span className="flex items-center gap-2" data-testid="org-attention-empty"><CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />Nothing waits for you right now.</span>}>
       <ul className="divide-y" data-testid="org-attention-list">
         {o.submissions.byProject.map((b) => (
@@ -104,12 +104,12 @@ export function OrgAttentionWidget({ ctx: { overview: o } }: Props) {
           </li>
         ))}
         {o.tasks.items.map((t) => (
-          <li key={`${t.project.id}:${t.id}`}><TaskRowLink task={t} to={projectPath(t.project, '/tasks')} context={t.project.name} /></li>
+          <li key={`${t.project.id}:${t.id}`}><TaskRowLink task={t} to={projectPath(t.project, '/inbox')} context={t.project.name} /></li>
         ))}
         {o.tasks.byProject.filter((b) => b.open > o.tasks.items.filter((t) => t.project.id === b.project.id).reduce((n, t) => n + (t.count ?? 1), 0)).map((b) => (
           <li key={`more-${b.project.id}`}>
-            <Link to={projectPath(b.project, '/tasks')} className={cn(widgetRowLinkClass, 'py-2 text-xs text-muted-foreground hover:text-foreground')}>
-              <span className="min-w-0 flex-1 truncate">All {b.open} open tasks in {b.project.name}</span><ArrowRight className="size-3.5 shrink-0" aria-hidden />
+            <Link to={projectPath(b.project, '/inbox')} className={cn(widgetRowLinkClass, 'py-2 text-xs text-muted-foreground hover:text-foreground')} data-testid="org-attention-project">
+              <span className="min-w-0 flex-1 truncate">{b.open} {b.open === 1 ? 'needs' : 'need'} you in {b.project.name}</span><ArrowRight className="size-3.5 shrink-0" aria-hidden />
             </Link>
           </li>
         ))}

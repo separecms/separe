@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Plugin API: the plugin context, jobs and widgets
@@ -205,7 +205,7 @@ ctx.llm.applyProposal(r.proposalId) // writes exactly that change to the draft; 
 
 - It needs a dataset and a signed-in caller, and takes one slot of the AI action rate limit.
 - It is recorded in `usage()` and as `plugin.<name>.llm`, with `kind: "action"` and the instruction's length and hash, never its text.
-- A token's drafts become draft reviews in Tasks, like every agent write.
+- A token's drafts become draft reviews in All tasks, like every agent write.
 
 ### `ctx.schema`
 

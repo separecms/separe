@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Custom AI agents and background runs
 
-A **custom agent** is an AI worker of your project. It has a job (its instructions), a set of tools, a role, an autonomy level, a budget and limits. It works in the **background**: you give it a task, it calls tools on its own, and it reports when it is done. Calls that need a person wait in **Tasks**. A run can be cancelled and undone.
+A **custom agent** is an AI worker of your project. It has a job (its instructions), a set of tools, a role, an autonomy level, a budget and limits. It works in the **background**: you give it a task, it calls tools on its own, and it reports when it is done. Calls that need a person wait in **All tasks**. A run can be cancelled and undone.
 
 Custom agents are part of the `agents` [module](../self-hosting/modules.md#ai-agents-agents), which is off by default. They need the [AI module](../self-hosting/modules.md#ai-ai-on-by-default) and a model in Server admin › AI. The Studio assistant and the ✨ AI actions are the built-in agents of the AI module and work without it ([AI assistant](ai-assistant.md), [Instructions and saved AI actions](ai-instructions.md)).
 
@@ -169,7 +169,7 @@ Hand documents to an agent from where you work:
 
 - **A list:** select documents, then **Actions › Delegate to an agent…**. It is also in the ⌘K palette while documents are selected.
 - **A document:** **Delegate to <agent>…** in the ⌘K palette.
-- **A task:** **Delegate…** on a task about a document (Tasks › Automations), and on a failed schedule.
+- **A task:** **Delegate…** on a task about a document (All tasks › Automations), and on a failed schedule.
 
 Pick the agent, write the instruction and choose **Start run**. The run's page opens.
 
@@ -232,8 +232,8 @@ Each `call_api` call is judged by its route, like a tool:
 
 ## Autonomy and approvals
 
-- **`suggest`**: it proposes changes and writes nothing. Each proposal waits in **Tasks › AI proposals** (kind `ai_proposal`): approve applies it to the draft, all of it or some fields, with your edits ([AI proposals](ai-agents.md#ai-proposals)). A rejection's reason reaches the run.
-- **`approve`** (the default): it writes drafts. Calls its ask-first list covers wait in Tasks.
+- **`suggest`**: it proposes changes and writes nothing. Each proposal waits in **All tasks › AI proposals** (kind `ai_proposal`): approve applies it to the draft, all of it or some fields, with your edits ([AI proposals](ai-agents.md#ai-proposals)). A rejection's reason reaches the run.
+- **`approve`** (the default): it writes drafts. Calls its ask-first list covers wait in All tasks.
 - **`auto`**: it acts within its role, budget and limits. Only for the `editor` role. The fixed floor and the ask-first list still hold calls: to let an auto agent publish alone, take `content.publish` off its list.
 
 **The ask-first list** of a run is the agent's `requireApproval` together with the policy of whoever started the run (a token's or an agent credential's `requireApproval`). It holds at `approve` and at `auto` alike. Only an admin shortens the agent's own list; the starter's policy always applies. New agents ask before publishing, admin changes, media and automations (running, building or enabling one: an automation acts as its own credential).
@@ -253,13 +253,13 @@ Publishing, unpublishing and restoring a revision are not on the floor: the ask-
 
 A read that reaches outside Separe (`resolve_embed`, `geocode_address`, `check_preview`) is held by the ask-first list like a write: name it, its group, or `writes`. A dry run never sends anything out: such calls are skipped in it, reads included.
 
-**Schema changes** are always proposals. An agent's role never has `schema:write`, so it changes the content model only with `propose_schema_change`: the proposal waits in **Tasks** (kind `ai_proposal`) at every autonomy level, also `auto`, until a person with `schema:write` applies it. Removals and kind changes are marked destructive on the task. See [AI assistant: Schema changes](ai-assistant.md#schema-changes).
+**Schema changes** are always proposals. An agent's role never has `schema:write`, so it changes the content model only with `propose_schema_change`: the proposal waits in **All tasks** (kind `ai_proposal`) at every autonomy level, also `auto`, until a person with `schema:write` applies it. Removals and kind changes are marked destructive on the task. See [AI assistant: Schema changes](ai-assistant.md#schema-changes).
 
 The services check again on their own: inside a run, a delete no person approved is refused (`403 ai_floor`), whatever tool asked for it. This covers the content write pipeline (documents and files), releases, the Trash, comments and saved views. Datasets, schema types, automations, webhooks and tokens need permissions an agent's role never has.
 
 An agent's credential is never an automation's run-as credential (`run_as_agent_credential`): run an agent from an automation with the `ai.agent` step. An automation a run starts (`run_automation`, or a content trigger of the agent's write) runs as its own credential; its writes are not the run's.
 
-**A held call** waits in **Tasks** (kind `ai_call`) until a person approves or rejects it. What each decision does and who may approve: [Approvals](approvals.md#held-calls-of-agent-runs).
+**A held call** waits in **All tasks** (kind `ai_call`) until a person approves or rejects it. What each decision does and who may approve: [Approvals](approvals.md#held-calls-of-agent-runs).
 
 ### Trust per action
 
@@ -297,7 +297,7 @@ When an agent cannot decide safely, it asks a person with its tool **`escalate_t
 ```
 
 - `to`: `starter` (the person who started the run, the default), `admins` or `editors`.
-- The question waits in **Tasks** and in the Inbox's **Needs you** as a held call (kind `ai_call`, reason `escalation`), and the activity log records `ai.agent.escalated`. The run waits.
+- The question waits in **All tasks** and in the Inbox's **Needs you** as a held call (kind `ai_call`, reason `escalation`), and the activity log records `ai.agent.escalated`. The run waits.
 - **Send answer** (approve with a comment) gives the agent your answer as the tool's result. **Decline** tells it nobody answers, and it goes on without one. A question nobody answers expires like any held call.
 - At most 3 questions per run. The tool is offered to every custom agent's background run; over MCP you talk to a person already.
 
@@ -305,7 +305,7 @@ When an agent cannot decide safely, it asks a person with its tool **`escalate_t
 
 A project admin decides what happens to a custom agent's suggested edit of a document (a `propose_edit`), per document type, field and agent, in **Settings › AI › Agent suggestions**:
 
-- **Show as a proposal** (`show`, the default): it waits in **Tasks**.
+- **Show as a proposal** (`show`, the default): it waits in **All tasks**.
 - **Hide** (`hide`): it is dropped. The run's timeline keeps it.
 - **Apply to the draft** (`apply`): it is written into the draft at once. The run's revert, or **Revert this step**, undoes it.
 
@@ -339,7 +339,7 @@ A run is **tainted** once it
 Tools with untrusted output (marked `untrustedOutput` in the tool registry):
 
 - form submissions and other files: `list_submissions`, `list_other_files`;
-- comments, discussions and notes of other people: `list_comments`, `list_comment_notifications`, `list_discussions`, `get_discussion`, `list_notes`, `get_note`;
+- comments, discussions and notes of other people: `list_comments`, `list_inbox`, `list_discussions`, `get_discussion`, `list_notes`, `get_note`;
 - fetched addresses and imports: `upload_asset`, `replace_asset`, `resolve_embed`, `geocode_address`, `check_preview`, `import_notion`, `import_archive`, and `call_api` calls that reach outside (the embed refresh, the email domain check);
 - what visitors and other people sent: the analytics request log and facets, the activity log, email messages and suppressions, user profiles, Tasks, other people's assistant conversations, AI runs, AI log calls, eval runs, proposed instructions, AI feedback, automation runs and dashboard widgets.
 
@@ -356,7 +356,7 @@ The run records the taint: `tainted: true`, and a step `tainted` that names what
 
 - A run that reads such a draft (a query, a search, `get_document`) is tainted too, so the text cannot be laundered through a draft into a clean run.
 - No version with untrusted content is published without a person: every publish path answers `409 untrusted_ai_content`, including scheduled publishes, releases and automations, for every document type.
-- A person reviews it by editing the draft, marking it reviewed, or publishing it. Approving the agent's held publish in Tasks counts too.
+- A person reviews it by editing the draft, marking it reviewed, or publishing it. Approving the agent's held publish in All tasks counts too.
 
 **Runs started by runs.** A run started from a tainted run or assistant conversation (`start_ai_run`) starts tainted, and `start_ai_run` itself waits for a person in a tainted run. An assistant turn with an open document of a fully private type, or one with untrusted content, is tainted from its start.
 
@@ -439,11 +439,11 @@ A run's page shows:
 - The task, the input and the agent's answer.
 - **The timeline**: every step in order ([The run timeline](#the-run-timeline)).
 - Tokens, cost and the reserved budget.
-- The held calls with links to Tasks, and the documents the run wrote.
+- The held calls with links to All tasks, and the documents the run wrote.
 
 **Continue in chat** opens the assistant about the run, to ask follow-ups or correct it ([Continue a run in the chat](ai-assistant.md#continue-a-run-in-the-chat)).
 
-**Cancel run** ends a run that is still active. It sits in the report while the run works, next to **Open Tasks** (a call waits for a person), **Open its run** (it waits for a run it delegated to), **Pause** and **Take over** ([Pause or take over a run](#pause-or-take-over-a-run)). When the report has four controls, **Take over** and **Cancel run** are in its ⋯ menu. **Revert** undoes what a finished run wrote:
+**Cancel run** ends a run that is still active. It sits in the report while the run works, next to **Open All tasks** (a call waits for a person), **Open its run** (it waits for a run it delegated to), **Pause** and **Take over** ([Pause or take over a run](#pause-or-take-over-a-run)). When the report has four controls, **Take over** and **Cancel run** are in its ⋯ menu. **Revert** undoes what a finished run wrote:
 
 ```http
 POST /v1/projects/<project>/ai/runs/<run>/revert
@@ -461,11 +461,11 @@ Content-Type: application/json
 
 The person who started a background run, and project admins, can stop it for a while or finish its work by hand.
 
-- **Pause**: the run stops before its next step and waits. A run that works on a step finishes that step first (the report says **Pausing after this step**). A paused run keeps its saved state and its reserved budget. A decision in Tasks, or the end of a run it delegated to, does not wake it.
+- **Pause**: the run stops before its next step and waits. A run that works on a step finishes that step first (the report says **Pausing after this step**). A paused run keeps its saved state and its reserved budget. A decision in All tasks, or the end of a run it delegated to, does not wake it.
 - **Resume**: the run goes on from where it stopped. A call held for a person that was decided meanwhile runs then.
 - **Take over** (needs `content:write`): the run ends as **Cancelled** with `ai_run_taken_over`, and you finish its work. The run's page says **Taken over** and lists, under **Left to finish by hand**, what is now yours:
   - **Drafts it wrote**: they stay as drafts. Publish, change or revert them.
-  - **Proposals in Tasks**: they stay there for a person to apply.
+  - **Proposals in All tasks**: they stay there for a person to apply.
   - **Next steps it had planned**: the calls held for approval (they end with the run) and the calls it had not started, each with its arguments.
 
 Over HTTP:
@@ -502,7 +502,7 @@ Content-Type: application/json
 
 **Replay** on a finished run's page runs its task again as a new run, linked to the original:
 
-- **Mode**: **Dry run** (the default: it writes nothing and shows what it would do), **Proposals** (every change waits in Tasks) or **Live** (at the agent's own autonomy).
+- **Mode**: **Dry run** (the default: it writes nothing and shows what it would do), **Proposals** (every change waits in All tasks) or **Live** (at the agent's own autonomy).
 - **Model**: another model of the project's set, to compare.
 - **Instructions**: other instructions for this run only. They replace the agent's own; the agent keeps its saved ones.
 
@@ -542,7 +542,7 @@ The same timeline shows:
 The report is computed from the run's records. No model is asked. It says:
 
 - **Changed:** the documents the run wrote, by their titles and each linked (a document you may not read shows its id), and the proposals a person applied.
-- **Waits for you:** proposals to review and calls held for a person, and delegated runs still working. A background run's held calls are decided in **Tasks**. A call the assistant held in a chat waits on its card in that conversation: **Approve in the chat** opens it for the person who asked (the item has `conversationId` instead of `taskId`).
+- **Waits for you:** proposals to review and calls held for a person, and delegated runs still working. A background run's held calls are decided in **All tasks**. A call the assistant held in a chat waits on its card in that conversation: **Approve in the chat** opens it for the person who asked (the item has `conversationId` instead of `taskId`).
 - **Failed:** the run itself, its failed steps and its failed delegated runs. A click on a failed step scrolls to it in the timeline.
 - **Stopped at the step limit:** the agent's `maxSteps` rounds ran out before it finished, so the model had to answer early. The timeline has a note at that round, and when nothing changed and nothing waits the outcome is **Failed**, not **Done: nothing changed**. Give it more steps, or a smaller task.
 
@@ -638,8 +638,8 @@ An agent can hand a bounded task to another custom agent of the project and wait
 - The activity entry of the delegation (`ai.run_delegated`) lists what the cap took away in `details.narrowed`.
 - It works at the **lower autonomy** of the two agents.
 - Its ask-first list is its own, plus every agent's above it, plus the starter's policy. The fixed floor holds as for any run.
-- A tainted run taints the runs it starts, and a tainted report taints the run that reads it. In a tainted run the delegation itself waits for a project admin in **Tasks** (as `start_ai_run` does).
-- Calls the other agent holds wait in **Tasks** like any other.
+- A tainted run taints the runs it starts, and a tainted report taints the run that reads it. In a tainted run the delegation itself waits for a project admin in **All tasks** (as `start_ai_run` does).
+- Calls the other agent holds wait in **All tasks** like any other.
 - The starter gets one email about the tree, not one per delegated run ([Notifications and webhooks](#notifications-and-webhooks)).
 
 **Limits.** A limit that stops a delegation is the tool's result (`422 ai_delegation_limit`, `details.limit`); the agent does the task itself or reports what is left.
@@ -739,7 +739,7 @@ Content-Type: application/json
 **Research, write, review** (`research-write-review`):
 
 - Three agents: a **researcher** (viewer) that reports the facts and their sources, a **writer** (contributor) that drafts a piece and never publishes, and a **reviewer** (viewer) that lists what to fix.
-- An automation, **Research, write, review**: run it with a topic. The three agents work in turn, each with the previous answer as its input, and an editor approves the draft in Tasks.
+- An automation, **Research, write, review**: run it with a topic. The three agents work in turn, each with the previous answer as its input, and an editor approves the draft in All tasks.
 
 **Editor in chief** (`editor-in-chief`):
 
@@ -871,7 +871,7 @@ GET /v1/projects/<project>/ai/agents/seo-reviewer/goals/<goal>/reports/<report>
 
 **Run the fixes as proposals** in the report starts a run of the agent:
 
-- At autonomy **suggest**, whatever the agent's own autonomy: it proposes each change, and a person applies it in **Tasks**. A direct write is refused.
+- At autonomy **suggest**, whatever the agent's own autonomy: it proposes each change, and a person applies it in **All tasks**. A direct write is refused.
 - Handed the report's documents (the first run's worth), with the goal and **How to fix it** as its task.
 - Its task asks it to read all the documents in one round and propose every change in the next, so a few steps cover many documents. If the run still stops at the step limit (its report says so), raise the agent's `maxSteps` or pick fewer documents.
 - With the checks of any run: your `ai:use`, the agent within your access, its budget, its runs per day and the kill switches.
@@ -953,7 +953,7 @@ Saved AI actions are MCP prompts too: `prompts/list` lists them as `action_<id>`
 ```
 
 - The answer is `{ task: { taskId, status: "working", pollInterval } }` at once. `taskId` is the run id, so `list_ai_runs { id }` works too.
-- `tasks/get { taskId }` returns the status: `working` (queued or running), `input_required` (a call waits in Tasks), `completed`, `failed` (also a run that ran out of time) or `cancelled`.
+- `tasks/get { taskId }` returns the status: `working` (queued or running), `input_required` (a call waits in All tasks), `completed`, `failed` (also a run that ran out of time) or `cancelled`.
 - `tasks/result { taskId }` returns the run's result as a tool result, once it ended. A run still working answers `task_working` after up to 25 seconds: poll `tasks/get` again. At most 4 such calls of one credential wait at once (`too_many_connections`).
 - `tasks/list` lists the runs this credential started (all runs for project admins). `tasks/cancel` cancels one.
 - Other credentials do not see the task (`ai_run_not_found`). Other tools refuse `task` (`task_unsupported`).

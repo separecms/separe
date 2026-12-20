@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Automation reference
@@ -1683,7 +1683,7 @@ Example:
 
 #### `approval`
 
-**Ask for approval.** Ask a person to approve or reject, and wait durably for the answer: the step creates a task (Studio Tasks, GET …/tasks?kind=automation_step, list_tasks) for the assignees (project roles and/or user ids; owners and admins may always decide). The assignees who are members get one email with a link to Tasks; when none is a member, the owners and admins do. Branch on the result with an if step: { "all": [{ "field": "$steps.<id>.decision", "op": "==", "value": "approved" }] }. form (a JSON Schema) asks for input when deciding, returned as input. timeout (default P7D, at most P90D) with onTimeout: reject (default; decision "timed_out"), approve, or fail (approval_timed_out). Agents may decide only with allowAgents and automations:run. Cancelling the run cancels the task; retrying from this step creates a new task. Dry runs create no task: decision "approved", or sample.approval (or sample.approvals.<stepId>). Output: { decision, by, at, comment, input, taskId, timedOut }.
+**Ask for approval.** Ask a person to approve or reject, and wait durably for the answer: the step creates a task (the Studio's All tasks, GET …/tasks?kind=automation_step, list_tasks) for the assignees (project roles and/or user ids; owners and admins may always decide). The assignees who are members get one email with a link to All tasks; when none is a member, the owners and admins do. Branch on the result with an if step: { "all": [{ "field": "$steps.<id>.decision", "op": "==", "value": "approved" }] }. form (a JSON Schema) asks for input when deciding, returned as input. timeout (default P7D, at most P90D) with onTimeout: reject (default; decision "timed_out"), approve, or fail (approval_timed_out). Agents may decide only with allowAgents and automations:run. Cancelling the run cancels the task; retrying from this step creates a new task. Dry runs create no task: decision "approved", or sample.approval (or sample.approvals.<stepId>). Output: { decision, by, at, comment, input, taskId, timedOut }.
 
 - Side effect: **none** · dry run: simulated: validated, not written · needs: nothing
 

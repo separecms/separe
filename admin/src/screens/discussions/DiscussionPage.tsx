@@ -82,7 +82,7 @@ function Thread({ d }: { d: DiscussionView }) {
   useEffect(() => {
     if (!last || marked.current === last || d.trashed) return
     marked.current = last
-    void api.read(d.id).then(() => Promise.all([qc.invalidateQueries({ queryKey: discussionKeys.unread(p.pid) }), qc.invalidateQueries({ queryKey: ['discussions', p.pid, 'list'] }), qc.invalidateQueries({ queryKey: ['comment-notifications', p.pid] })]), () => undefined)
+    void api.read(d.id).then(() => Promise.all([qc.invalidateQueries({ queryKey: discussionKeys.unread(p.pid) }), qc.invalidateQueries({ queryKey: ['discussions', p.pid, 'list'] }), qc.invalidateQueries({ queryKey: ['inbox', p.pid] })]), () => undefined)
   }, [d.id, last]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A post from the URL: scroll to it and flash it once.

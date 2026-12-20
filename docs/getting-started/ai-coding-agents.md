@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Quickstart: AI coding agents
@@ -175,7 +175,7 @@ npx separe documents create samples.json
 [{ "_id": "drafts.welcome", "_type": "post", "title": "Welcome" }]
 ```
 
-They are drafts: agents write drafts, and people publish. Publish them only when the user asks you to. Otherwise they wait in the Studio under **Tasks › Agent drafts**.
+They are drafts: agents write drafts, and people publish. Publish them only when the user asks you to. Otherwise they wait in the Studio under **All tasks › Agent drafts**.
 
 ## 6. Hand off
 

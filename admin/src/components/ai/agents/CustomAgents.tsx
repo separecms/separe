@@ -79,7 +79,7 @@ export function CustomAgentsSection() {
       {custom.length === 0 ? (
         <EmptyState variant="card" icon={Bot} title="No custom agents yet" data-testid="custom-agents-empty"
           action={canWrite ? <Button asChild><Link to={p.to('settings', 'ai', 'agents', 'new')}><Plus />New agent</Link></Button> : undefined}>
-          An agent works on a task in the background: an SEO reviewer, a translator, a link checker. Start it here, over MCP or from an automation; what needs a person waits in Tasks.
+          An agent works on a task in the background: an SEO reviewer, a translator, a link checker. Start it here, over MCP or from an automation; what needs a person waits in All tasks.
         </EmptyState>
       ) : (
         <ul className="grid items-start gap-3 lg:grid-cols-2" aria-label="Custom agents">
@@ -185,7 +185,7 @@ export function RunAgentDialog({ agent, onClose, initialTask, documents, choices
       <DialogContent className="sm:max-w-lg" data-testid="run-agent-dialog">
         <DialogHeader>
           <DialogTitle>{choices ? 'Delegate to an agent' : `Run ${agent?.name ?? ''}`}</DialogTitle>
-          <DialogDescription>It works in the background with its own role, tools and limits. What needs a person waits in Tasks.</DialogDescription>
+          <DialogDescription>It works in the background with its own role, tools and limits. What needs a person waits in All tasks.</DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void start() }} id="run-agent-form">
           {choices && agent && (

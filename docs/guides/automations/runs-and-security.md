@@ -299,7 +299,7 @@ Every automation runs under an **agent credential**. That is `runAs.credential`,
 - **Scopes apply.** Private types, dataset scopes and type scopes apply as for any token. A step outside them fails with `403`.
   - Triggers and `waitFor` steps skip events on documents the run-as credential cannot read: a change to a private type, such as a form submission, starts no run of an automation whose credential has no grant for it.
 - **A chosen `runAs.credential` is no wider than you.** It may not reach datasets, document types or private types that the person or agent who enables the automation cannot (`403 run_as_scope_wider`).
-- **Approval to enable.** Enabling an automation with external or destructive steps from an agent credential can require a person's approval, as a request in Tasks.
+- **Approval to enable.** Enabling an automation with external or destructive steps from an agent credential can require a person's approval, as a request in All tasks.
   - The automation then shows `approval.state: "pending"`.
   - It becomes `"approved"` when a person approves the request (the automation is enabled then), or enables the automation themselves (the request is closed).
   - It becomes `"rejected"` when the request is rejected or expires. An agent that asks again after a rejection queues a new request.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Studio
@@ -105,7 +105,7 @@ The top bar has two halves on every page, outside a project and inside one, so i
 
 - **Search or jump to…** (`⌘K`): opens the [command palette](#command-palette). Before you type, it lists places to go, your recent documents, Create, common actions and Help. Typing searches every document on the server, every tool and settings page, and the docs. Below 1440 px it is an icon; its tooltip names the shortcut.
 - **Ask** (inside a project, with the AI module on): opens the assistant.
-- **Notifications** (the bell, inside a project): mentions and replies to your comments, mentions in page text, and mentions and replies in [discussions](discussions.md#follow-unread-and-notifications). Its **Needs you** tab lists the tasks you may decide and (with the comments module) the threads that wait for your answer: the same list and count as **Inbox** in the sidebar ([Inbox](inbox.md)).
+- **Inbox** (the bell, inside a project): opens the [Inbox](inbox.md). Its number is **Needs you**: the tasks you may decide, the comment threads that wait for your answer, and the direct asks you have not opened ([The count](inbox.md#the-count)). When nothing needs you and you have unread updates, it shows a dot.
 - **Account menu**: your avatar and name, or your email when no name is set. It opens **My profile** (your name, email and what others see), Account settings, **Server admin** (instance admins), **Help**, What's new, **Appearance** (the theme and the look: [Classic or Calm](#appearance-classic-or-calm)) and Log out.
   - **Help** opens [Help](#help). Inside a project it opens the page about the tool you are on. The command palette and the shortcuts sheet (`?`) open it too.
   - **Server admin** (instance admins only) opens [Server admin](studio/server-admin.md#server-admin), the administration of the whole server rather than of one organization.
@@ -122,7 +122,7 @@ The **sidebar** shows the tools of your role, your pins and **More**:
 
 ```text
 Dashboard
-Content · Media · Tasks          the tools of your role
+Content · Media · Inbox          the tools of your role
 ★ your pins                      up to 7
 More                             every other tool
 Settings
@@ -130,14 +130,14 @@ Settings
 
 - **Dashboard**: always shown, at the top.
 - **The tools of your role**, fixed by permissions:
-  - **Editors, contributors and viewers**: Content, Media, Tasks.
-  - **Developers** (`schema:write`): Content, Media, Tasks, Schema, Query.
-  - **Admins**: Content, Media, Releases, Tasks, Activity.
+  - **Editors, contributors and viewers**: Content, Media, Inbox.
+  - **Developers** (`schema:write`): Content, Media, Inbox, Schema, Query.
+  - **Admins**: Content, Media, Releases, Inbox, Activity.
 - **Your pins**: places you keep at hand ([Pins](#pins)).
 - **More**: every other tool your role opens ([More](#more)).
 - **Settings**: always shown, at the bottom.
 
-The usual rules still apply: a tool you may not open, or one of a module that is off, is not shown. Tasks shows only when something waits for you. Every tool is also in the command palette.
+The usual rules still apply: a tool you may not open, or one of a module that is off, is not shown. Every tool is also in the command palette.
 
 The tools, by section (the sections of **More**):
 
@@ -150,9 +150,9 @@ The tools, by section (the sections of **More**):
   - **Translations**: shown when the project has more than one language ([Translations](#translations)).
   - **Trash**: always shown with `content:read`. It holds deleted documents and media files, to restore or delete permanently ([Trash](drafts-and-publishing/trash.md)), and, on their own tabs, the deleted comments, notes and discussions while their modules are on ([Comments, notes and discussions](drafts-and-publishing/trash.md#comments-notes-and-discussions)). Each item opens on its own page with the deletion facts and a read-only view of the deleted version ([The item page](drafts-and-publishing/trash.md#the-item-page)).
 - **Work**:
+  - **Inbox**: always shown. What needs you, your updates, your work in flight and **All tasks** ([Inbox](inbox.md)). It has no number: the bell carries the count.
   - **Submissions**: shown when the schema has a [form](forms/submissions.md#submissions) type you may read. It shows the number of unread submissions.
   - **Notes**: when the [notes module](../self-hosting/modules.md#notes-notes) is on, with `content:read`. The team's notes in notebooks ([Notes](notes.md)).
-  - **Tasks**: shown when something waits for you, with a count ([Tasks](#tasks)). That is agent drafts to review, agent tool calls to approve, and approval steps of automations.
   - **Discussions**: when the [discussions module](../self-hosting/modules.md#discussions-discussions) is on, with `discussions:read`. The project's forum, with the number of unread discussions ([Discussions](discussions.md)).
   - [Automations](#automations): when the automations module is on, with `automations:read`.
 - **Insights**:
@@ -209,7 +209,7 @@ To switch:
 What Calm changes, in style only:
 
 - **Surfaces instead of borders** around cards, lists and the sidebar, with fewer icons (no icon before a page title).
-- **Counts**: only Tasks and the bell are pills. The other counts are quiet numbers, with no dot on the collapsed sidebar.
+- **Counts**: only the bell is a pill. The other counts are quiet numbers, with no dot on the collapsed sidebar.
 - **Unread markers**: new submissions are bold, without the dot.
 
 ### Small screens
@@ -667,9 +667,9 @@ The list, the builder's canvas, steps, JSON and settings views, testing, version
 
 ### Tasks
 
-**Tasks** is one queue for everything that waits for a person: every task of the project, open and closed. Open it from **More** in the sidebar, from ⌘K, or with **All tasks** in the Inbox; what waits for *you* is **Inbox** in the sidebar ([Inbox](inbox.md)). Details: [AI agents: Tasks](ai-agents.md#tasks) and [Tasks and approvals](automations/studio.md#tasks-and-approvals).
+**All tasks**, a tab of the [Inbox](inbox.md#all-tasks), is one queue for everything that waits for a person: every task of the project, open and closed. Open it from the Inbox, from ⌘K ("All tasks"), or with `G` `T`; what waits for *you* is the Inbox's **Needs you**. Details: [AI agents: Tasks](ai-agents.md#tasks) and [Tasks and approvals](automations/studio.md#tasks-and-approvals).
 
-Its tabs:
+Its views, picked with **View**:
 
 - **All**: every open task in one table.
 - **AI proposals**: what AI agents wait for you to decide: proposals with a field diff (apply some fields, edit before you apply), held calls, requests and proposed instructions, grouped by run. `J`, `K`, `A`, `R` and `E` triage it from the keyboard ([AI proposals](ai-agents.md#ai-proposals)).
@@ -679,7 +679,7 @@ Its tabs:
   - It has **For me**, **All open** (with `automations:read`) and **Closed**.
   - **Approve** and **Reject** open a dialog with the task's form and a comment. The waiting run then continues.
 
-The sidebar entry shows the number of open tasks you may decide. It refreshes every minute, and when the window regains focus. The document editor shows a card with **Approve** and **Reject** for open automation tasks about the open document.
+The open tasks you may decide count in the Inbox's **Needs you**, the number on the bell. The document editor shows a card with **Approve** and **Reject** for open automation tasks about the open document.
 
 ## Keyboard shortcuts
 
@@ -713,7 +713,8 @@ Single keys (`J`, `X`, `/`, `G` then a letter) never fire while you type:
 | `G` then `C` | in a project | Go to Content |
 | `G` then `M` | in a project | Go to Media |
 | `G` then `R` | in a project | Go to Releases |
-| `G` then `T` | in a project | Go to Tasks |
+| `G` then `I` | in a project | Go to the Inbox |
+| `G` then `T` | in a project | Go to All tasks (in the Inbox) |
 | `G` then `S` | in a project | Go to Settings |
 
 A screen you may not open has no shortcut.
@@ -723,17 +724,17 @@ A screen you may not open has no shortcut.
 | Shortcut | Where | Action |
 |---|---|---|
 | `/` | lists, Submissions, Help | Focus the search field |
-| `J` | lists, database table, Submissions, an analytics request, Tasks › AI proposals | Next item |
-| `K` | lists, database table, Submissions, an analytics request, Tasks › AI proposals | Previous item |
+| `J` | lists, database table, Submissions, an analytics request, All tasks › AI proposals | Next item |
+| `K` | lists, database table, Submissions, an analytics request, All tasks › AI proposals | Previous item |
 | `X` | document list, database table, lists with a selection, Submissions | Select or unselect the item |
 | `F` | document list, the other lists, Submissions | Open the filter |
 | `Space` | Tasks, a release, Calendar | Peek at the focused document; again to close it |
 | `Esc` | an open peek | Close the peek |
 | `U`, `Esc` | an analytics request | Back to the list |
 | `↑`, `↓`, `Home`, `End` | a focused list or table | Move between rows |
-| `A` | Tasks › AI proposals | Approve the focused item (a proposal: its ticked fields, with your edits) |
-| `R` | Tasks › AI proposals | Reject the focused item, with a reason |
-| `E` | Tasks › AI proposals | Edit the focused proposal or instruction before you approve it |
+| `A` | All tasks › AI proposals | Approve the focused item (a proposal: its ticked fields, with your edits) |
+| `R` | All tasks › AI proposals | Reject the focused item, with a reason |
+| `E` | All tasks › AI proposals | Edit the focused proposal or instruction before you approve it |
 | `1`–`9` | Submissions | Set the status of the open submission |
 
 In the document list `J` and `K` open the next and previous document. While you select documents they move the focus instead, and `X` selects the focused one.

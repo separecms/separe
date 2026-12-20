@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-20
 ---
 
 # Notion-style pages: links, mentions, rollups and synced blocks
@@ -268,9 +268,9 @@ More: [Frontend integration](../frontend-integration.md#mentions-and-links-to-do
 
 ## Mentions of people
 
-> **Page mentions always notify.** Mentions of people in the text of a page are a core feature: the person is notified under the bell and by email whether or not the [`comments` module](../../self-hosting/modules.md#comments-comments) is on. Only mentions **inside comments** need that module ([Comments](../comments.md#mention-someone)). While it is off, the bell lists page mentions only.
+> **Page mentions always notify.** Mentions of people in the text of a page are a core feature: the person is notified in the Inbox and by email whether or not the [`comments` module](../../self-hosting/modules.md#comments-comments) is on. Only mentions **inside comments** need that module ([Comments](../comments.md#mention-someone)). While it is off, the Inbox lists page mentions only.
 
-Type `@` in a page and pick a person. The mention shows as a chip with their name, and they get a notification once: under the bell in the Studio, and by email if they want it.
+Type `@` in a page and pick a person. The mention shows as a chip with their name, and they get a notification once: in the Studio's Inbox, where it waits in **Needs you** until they open it, and by email if they want it.
 
 - A mention stores the **user id only**, never a name or an email. The chip shows the current name, by the same rules as everywhere: the name members see, never an email.
 - Someone whose account is gone, or who left the project, shows as **Former member**.
@@ -421,7 +421,7 @@ GET /p/:pid/v1/mentions/:dataset/people?documentId=<id>
 
 1. Sign in as `demo@example.com` and open **Editorial handbook › Start here › Onboarding › Buddy system** (a draft).
 2. The open questions mention Mira Novak (the editor) and Sam Okafor (a developer).
-3. Sign in as `mira@example.com` (password `demo`, [Logins and tokens](../../getting-started/demo.md#logins-and-tokens)) and open the bell: the mention is there.
+3. Sign in as `mira@example.com` (password `demo`, [Logins and tokens](../../getting-started/demo.md#logins-and-tokens)) and open the bell: the mention is in the Inbox's **Needs you**.
 
 ## Rollups and formulas
 

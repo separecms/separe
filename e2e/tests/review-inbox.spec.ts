@@ -1,4 +1,4 @@
-// TES-771: the review inbox, Tasks › AI proposals (desktop). The model is a tiny OpenAI-compatible mock in the test process,
+// TES-771: the review inbox, All tasks › AI proposals (desktop; TES-879: a tab of the Inbox). The model is a tiny OpenAI-compatible mock in the test process,
 // so the spec starts its own throwaway server with the AI and agents modules on. An agent with autonomy suggest proposes
 // changes to two posts in one run; the inbox groups them under the run, shows the field diff (text and a reference as a
 // chip with the person's name), and the keyboard moves the focus. The first proposal is applied in part (one field
@@ -111,10 +111,11 @@ test('review inbox: group by run, field diff, keyboard, apply some fields with a
   const page = await context.newPage()
   const api = await apiOf()
   try {
-    // The old tab name opens the inbox; the run is one group with both proposals.
+    // The old address with the tab's oldest name opens All tasks › AI proposals (TES-879); the run is one group with both proposals.
     await page.goto(studio('/tasks?tab=agents'))
-    await expect(page.getByTestId('tasks-tab-review')).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByTestId('tasks-tab-review')).toContainText('2')
+    await expect(page).toHaveURL(/\/inbox\?tab=tasks&view=review$/)
+    await expect(page.getByTestId('tasks-view')).toContainText('AI proposals')
+    await expect(page.getByTestId('tasks-view')).toContainText('2')
     const group = page.getByTestId('review-group').filter({ hasText: TASK })
     await expect(group).toContainText('Copy editor')
     await expect(group.getByTestId('task-run-link')).toBeVisible()

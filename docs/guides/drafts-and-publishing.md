@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Drafts and publishing
@@ -694,4 +694,4 @@ The default agent token has the `contributor` role: `content:read`, `content:wri
 
 An agent's write that adds a field the schema does not have is refused with `422 field_not_in_schema` ([Fields the schema does not have](../reference/validation-codes.md#fields-the-schema-does-not-have)).
 
-The Studio's **Tasks** screen (Agent drafts) lists drafts proposed by agents, with approve (publish) and reject (discard). See [AI agents](ai-agents.md#tasks).
+The Studio's **Inbox › All tasks › Agent drafts** lists drafts proposed by agents, with approve (publish) and reject (discard). See [AI agents](ai-agents.md#tasks).

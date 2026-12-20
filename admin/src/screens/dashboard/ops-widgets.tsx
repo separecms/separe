@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
 import { StatGrid, StatTile } from '@/components/dashboard/stats'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { tasksTo } from '@/lib/inbox' // TES-879: All tasks is a tab of the Inbox
 
 function useProjectWidget<T>(widget: string) {
   const p = useProject()
@@ -42,7 +43,7 @@ export function AiRunsWidget() {
           <StatGrid columns={4}>
             <StatTile label="Done" value={num(d.succeeded)} />
             <StatTile label="Failed" value={<span className={d.failed ? 'text-destructive' : undefined}>{num(d.failed)}</span>} />
-            <StatTile label="Waiting" value={num(d.waiting)} to={d.waiting ? p.to('tasks') : undefined} />
+            <StatTile label="Waiting" value={num(d.waiting)} to={d.waiting ? tasksTo(p.to, 'review') : undefined} />
             <StatTile label="Cost" value={usd(d.costUsd)} />
           </StatGrid>
           {d.flagged.length ? (

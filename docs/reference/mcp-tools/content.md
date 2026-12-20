@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # MCP: content tools
@@ -36,7 +36,6 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 | `get_profile` | `user?`, `content?`, `dataset?`, `type?` | Profiles module: `{ profile, edit?, definition, content? }`. |
 | `list_calendar` | see [Publishing calendar](collaboration.md#publishing-calendar) | Calendar module: what is scheduled, planned and published in a range. |
 | `list_comments` | see [Comments](collaboration.md#comments) | Comments module: comment threads as you may read them. |
-| `list_comment_notifications` | `unread?`, `page?`, `pageSize?`, `markRead?` | Your person's notifications ([Comments](collaboration.md#comments)). |
 | `list_discussions` | see [Discussions](collaboration.md#discussions) | Discussions module: the project's discussions, pinned first. |
 | `get_discussion` | `id`, `people?`, `history?` | Discussions module: one discussion with its numbered posts. |
 | `list_mentionable_people` | `documentId`, `type?`, `q?`, `page?`, `pageSize?`, `dataset?` | The people you may [mention](#mentions-of-people) in a document. Needs `content:write`. |
@@ -61,7 +60,7 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 | `get_media_stats` | `months?`, `largest?`, `dataset?` | The storage overview of a dataset. |
 | `list_similar_assets` | see below | Images that look like one image, or every image with a near-duplicate. |
 
-Every tool in the table is read-only, except the two synced block tools and `list_comment_notifications` with `markRead`. `geocode_address` and `check_preview` are open world: they call other servers.
+Every tool in the table is read-only, except the two synced block tools. `geocode_address` and `check_preview` are open world: they call other servers.
 
 - **`get_translation_status`**: without `id` or `type`, the overview: the document-level i18n types and, with the translation module, the providers, glossary size, recent jobs and items in review. `type`: the matrix of a type, 20 translation groups per page. `id`: one group. `coverage: true` adds the coverage report.
 - **`get_dictionary`**: with `lang`, the resolved messages, with the fallback chain applied. Without it, every entry (with `status` and `source`), its issues and `counts.new`. `status: "new"` lists only auto-registered keys nobody reviewed.
@@ -280,7 +279,7 @@ The translation workflow read `list_translation_jobs` is in this group too ([Tra
     - `setField`: `{ field, value, locale? }`. `value: null` clears.
     - `runAction`: `{ actionId, input?, locale? }`, a [saved AI action](ai.md#saved-ai-actions).
   - Run it with `dryRun: true` first. The answer is `{ total, ok, skipped, reasons, results: [{ id, type, title, status: ok | skipped, code, message, hint }] }`. Then run it on the ids marked `ok`.
-  - One failure does not stop the others. `runAction` calls the model once per document in a run (at most 25 documents per run, none in a dry run); its drafts wait in Tasks like other agent drafts.
+  - One failure does not stop the others. `runAction` calls the model once per document in a run (at most 25 documents per run, none in a dry run); its drafts wait in All tasks like other agent drafts.
   - Policy: `publish`, `unpublish` and `trash` are in the group `content.publish`, so "Ask before publishing" holds them; the others are `content.write`. A dry run never waits. `trash` needs `confirm: true`.
 - **A translation draft** of a document-level i18n document has no tool of its own. It is an action of `run_document_actions`:
 
@@ -360,9 +359,9 @@ Read one template with `get_document`, change it with `edit_document`, delete it
 Rich text that takes people (`get_schema` shows `[mentions → people]`; Notion-style page bodies by default) mentions a person as `{ "_type": "mention", "user": "<user id>" }`, in Markdown `@[Name](user:<id>)`. The name is never stored ([Mentions of people](../../guides/notion-style-pages/connected-pages.md#mentions-of-people)).
 
 - **`list_mentionable_people`** `{ documentId, type?, q?, page?, pageSize?, dataset? }` (group `content.read`; read-only, idempotent): `{ people: [{ id, name, avatar? }], page, pageSize, total, pages }` (`pageSize` default 100, max 500), the project members and organization administrators who may read that document. `type` checks a document that is not saved yet. `q` keeps people whose name has every word. Needs `content:write` and write access to the type: a read-only token gets `403 forbidden`.
-- **Write** a mention with `create_document`, `edit_document` or `upsert_documents`. Saving it notifies the person once (the bell and email), never yourself. A person who cannot read the document is kept in the text with a warning (`mention_no_access`, `user_missing`) and not notified.
+- **Write** a mention with `create_document`, `edit_document` or `upsert_documents`. Saving it notifies the person once (their Inbox and email), never yourself. A person who cannot read the document is kept in the text with a warning (`mention_no_access`, `user_missing`) and not notified.
 - **Read** them with `get_document { format: "text" }`: `@[Name](user:<id>)` with the name as you may see it (`Member` for a project token). Its `people` labels every person.
-- **Notifications** of the person you act for (sent whether or not the comments module is on): `list_comment_notifications` lists them with `reason: "text_mention"`, `comment: null` and `mention: { field, block, excerpt, author }`. The email kind is `content.mention` (`call_api` on `PATCH /v1/auth/notifications`).
+- **Notifications** of the person you act for (sent whether or not the comments module is on): `list_inbox` lists them (kind `content.mention`, in Needs you until read and in Updates) with `notification.reason: "text_mention"`, `comment: null` and `mention: { field, block, excerpt, author }`; `update_inbox { ids, read: true }` reads them ([Inbox](collaboration.md#inbox)). The email kind is `content.mention` (`call_api` on `PATCH /v1/auth/notifications`).
 
 The translation workflow writes are in this group too: `start_translation_job`, `get_translation_work`, `submit_translations` and `review_translation` ([Translation workflow](collaboration.md#translation-workflow)).
 

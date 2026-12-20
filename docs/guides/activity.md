@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Activity log
@@ -114,7 +114,7 @@ Each event has a category:
   - `agent_approval.*`;
   - `ai.assistant_message`: one [AI assistant](ai-assistant.md) message, with the tools called and the proposals, never the text;
   - `ai.proposal_applied` and `ai.proposal_discarded`: "<user> via AI", with the revision;
-  - `ai.proposal_sent_to_tasks`: a schema change from the assistant sent to Tasks for approval;
+  - `ai.proposal_sent_to_tasks`: a schema change from the assistant sent to All tasks for approval;
   - `ai.conversation_viewed`: an admin read someone else's conversation; `ai.conversation_deleted`;
   - `mcp.read`: an agent's MCP read call, only when the project [records agents' reads](#what-is-recorded-settings-and-limits).
 - **`system`**: anything else, such as `template.default_set` (the [default template](notion-style-pages/templates.md#default-templates) of a type changed).

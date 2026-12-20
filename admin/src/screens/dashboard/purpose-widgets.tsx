@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
 import { StatGrid, StatTile } from '@/components/dashboard/stats'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { tasksTo } from '@/lib/inbox' // TES-879: All tasks is a tab of the Inbox
 
 function useProjectWidget<T>(widget: string) {
   const p = useProject()
@@ -181,7 +182,7 @@ export function AgentActivityWidget() {
           <StatGrid columns={d.budget ? 4 : 3}>
             <StatTile label="Done" value={d.done.toLocaleString('en')} />
             <StatTile label="Failed" value={<span className={d.failed ? 'text-destructive' : undefined}>{d.failed.toLocaleString('en')}</span>} />
-            <StatTile label="Waiting for you" value={d.waiting.toLocaleString('en')} to={d.waiting ? p.to('tasks') : undefined} />
+            <StatTile label="Waiting for you" value={d.waiting.toLocaleString('en')} to={d.waiting ? tasksTo(p.to, 'review') : undefined} />
             {d.budget && <StatTile label="AI spend" value={usd(d.budget.spentUsd)} hint={d.budget.limitUsd ? `of ${usd(d.budget.limitUsd)} this ${d.budget.period}` : 'no budget set'} />}
           </StatGrid>
           {d.last.length ? (

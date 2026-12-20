@@ -1,7 +1,7 @@
 // TES-456: a schema change the assistant proposed (propose_schema_change). The card shows the diff grouped by type,
 // the impact on stored documents, the server's check, and what the person can do:
 //   live schema, may apply   Apply (a destructive or breaking change asks first), Dismiss
-//   live schema, may not     read-only: why, and who can apply it; Send to Tasks for approval (TES-456 review); Dismiss
+//   live schema, may not     read-only: why, and who can apply it; Send for approval (TES-456 review; TES-879: it waits in the Inbox's All tasks); Dismiss
 // The impact (counts, sample ids, what would fail) shows only to people who could apply the change (impactHidden).
 //   schema managed in code   the updated defineType per type and the deploy command, each with Copy; Dismiss
 // Nothing changes before Apply; the server checks the permissions and the schema again (409 when it changed since).
@@ -20,7 +20,7 @@ import { timeOnly } from '@/lib/time'
 import { ToneBadge } from '@/components/app/ToneBadge'
 
 const STATUS: Record<Proposal['status'], string> = { pending: '', applied: 'Applied to the schema', discarded: 'Dismissed', expired: 'Expired' }
-const statusText = (p: Proposal) => (p.status === 'discarded' && p.sentToTasks ? 'Sent to Tasks for approval' : STATUS[p.status])
+const statusText = (p: Proposal) => (p.status === 'discarded' && p.sentToTasks ? 'Sent for approval' : STATUS[p.status])
 
 /** The diff and the impact of a schema proposal (also used by Tasks › AI proposals). */
 export function SchemaChangeBody({ card }: { card: SchemaCard }) {
@@ -152,14 +152,14 @@ export function SchemaProposalCard({ proposal: p, href, tasksHref, busy, onApply
       )}
       {pending && !code && !card.apply.can && (
         <p className="mt-3 flex items-start gap-1.5 text-xs text-muted-foreground" data-testid="schema-proposal-readonly"><Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          <span>{card.apply.reason && card.problems.length ? card.apply.reason : `You cannot apply this change. ${card.apply.who} Send it to Tasks and they apply it there.`}</span></p>
+          <span>{card.apply.reason && card.problems.length ? card.apply.reason : `You cannot apply this change. ${card.apply.who} Send it to All tasks and they apply it there.`}</span></p>
       )}
       {pending ? (
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
           {p.expiresAt && !code && card.apply.can && <span className="mr-auto text-[11px] text-muted-foreground" data-testid="proposal-expires">Apply by {timeOnly(p.expiresAt)}</span>}
           <Button size="sm" variant="ghost" onClick={onDiscard} disabled={!!busy} data-testid="proposal-discard">{busy === 'discard' ? <Loader2 className="animate-spin" /> : <X />}Dismiss</Button>
           {!code && !card.apply.can && card.problems.length === 0 && (
-            <Button size="sm" variant="outline" onClick={onRequest} disabled={!!busy} data-testid="proposal-request">{busy === 'request' ? <Loader2 className="animate-spin" /> : <Send />}Send to Tasks for approval</Button>
+            <Button size="sm" variant="outline" onClick={onRequest} disabled={!!busy} data-testid="proposal-request">{busy === 'request' ? <Loader2 className="animate-spin" /> : <Send />}Send for approval</Button>
           )}
           {!code && card.apply.can && (
             <Button size="sm" variant={ask ? 'destructive' : 'default'} onClick={apply} disabled={!!busy} data-testid="proposal-apply">
@@ -171,7 +171,7 @@ export function SchemaProposalCard({ proposal: p, href, tasksHref, busy, onApply
         <p className={cn('mt-2 flex items-center gap-1.5 text-xs', p.status === 'applied' ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')} role="status">
           {p.status === 'applied' ? <Check className="size-3.5" /> : p.sentToTasks ? <Send className="size-3.5" /> : <X className="size-3.5" />}{statusText(p)}
           {p.status === 'applied' && <Link to={href} className="ml-auto underline-offset-2 hover:underline" data-testid="schema-proposal-open">Open in the type builder</Link>}
-          {p.sentToTasks && <Link to={tasksHref} className="ml-auto underline-offset-2 hover:underline" data-testid="schema-proposal-task">Open Tasks</Link>}
+          {p.sentToTasks && <Link to={tasksHref} className="ml-auto underline-offset-2 hover:underline" data-testid="schema-proposal-task">Open All tasks</Link>}
         </p>
       )}
       <AlertDialog open={confirm} onOpenChange={setConfirm}>

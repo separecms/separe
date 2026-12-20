@@ -42,12 +42,13 @@ export const SHORTCUTS = defs({
   'go.content': { keys: ['g c'], label: 'Go to Content', area: 'Go to', where: 'in a project' },
   'go.media': { keys: ['g m'], label: 'Go to Media', area: 'Go to', where: 'in a project' },
   'go.releases': { keys: ['g r'], label: 'Go to Releases', area: 'Go to', where: 'in a project' },
-  'go.tasks': { keys: ['g t'], label: 'Go to Tasks', area: 'Go to', where: 'in a project' },
+  'go.inbox': { keys: ['g i'], label: 'Go to the Inbox', area: 'Go to', where: 'in a project' },
+  'go.tasks': { keys: ['g t'], label: 'Go to All tasks (in the Inbox)', area: 'Go to', where: 'in a project' }, // TES-879
   'go.settings': { keys: ['g s'], label: 'Go to Settings', area: 'Go to', where: 'in a project' },
   // ---------------------------------------------------------------- Lists
   'search': { keys: ['/'], label: 'Focus the search field', area: 'Lists', where: 'lists, Submissions, Help' },
-  'list.next': { keys: ['j'], label: 'Next item', area: 'Lists', where: 'lists, database table, Submissions, an analytics request, Tasks › AI proposals' },
-  'list.prev': { keys: ['k'], label: 'Previous item', area: 'Lists', where: 'lists, database table, Submissions, an analytics request, Tasks › AI proposals' },
+  'list.next': { keys: ['j'], label: 'Next item', area: 'Lists', where: 'lists, database table, Submissions, an analytics request, All tasks › AI proposals' },
+  'list.prev': { keys: ['k'], label: 'Previous item', area: 'Lists', where: 'lists, database table, Submissions, an analytics request, All tasks › AI proposals' },
   'list.select': { keys: ['x'], label: 'Select or unselect the item', area: 'Lists', where: 'document list, database table, lists with a selection, Submissions' },
   'list.filter': { keys: ['f'], label: 'Open the filter', area: 'Lists', where: 'document list, the other lists, Submissions' },
   'list.peek': { keys: ['space'], label: 'Peek at the focused document; again to close it', area: 'Lists', where: 'Tasks, a release, Calendar' },
@@ -55,9 +56,9 @@ export const SHORTCUTS = defs({
   'list.back': { keys: ['u', 'escape'], label: 'Back to the list', area: 'Lists', where: 'an analytics request' },
   'list.rows': { keys: ['arrowup', 'arrowdown', 'home', 'end'], label: 'Move between rows', area: 'Lists', where: 'a focused list or table', custom: true },
   // TES-771: triage in the review inbox.
-  'review.approve': { keys: ['a'], label: 'Approve the focused item (a proposal: its ticked fields, with your edits)', area: 'Lists', where: 'Tasks › AI proposals' },
-  'review.reject': { keys: ['r'], label: 'Reject the focused item, with a reason', area: 'Lists', where: 'Tasks › AI proposals' },
-  'review.edit': { keys: ['e'], label: 'Edit the focused proposal or instruction before you approve it', area: 'Lists', where: 'Tasks › AI proposals' },
+  'review.approve': { keys: ['a'], label: 'Approve the focused item (a proposal: its ticked fields, with your edits)', area: 'Lists', where: 'All tasks › AI proposals' },
+  'review.reject': { keys: ['r'], label: 'Reject the focused item, with a reason', area: 'Lists', where: 'All tasks › AI proposals' },
+  'review.edit': { keys: ['e'], label: 'Edit the focused proposal or instruction before you approve it', area: 'Lists', where: 'All tasks › AI proposals' },
   'submissions.status': { keys: ['1…9'], label: 'Set the status of the open submission', area: 'Lists', where: 'Submissions', custom: true },
   // ---------------------------------------------------------------- Command palette
   'palette.move': { keys: ['arrowup', 'arrowdown'], label: 'Move between rows', area: 'Command palette', where: 'command palette', custom: true },

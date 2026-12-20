@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # HTTP API: automations, tasks and webhooks
@@ -320,7 +320,7 @@ Errors of the automation routes come in the usual envelope; codes marked **run**
 | 403 | `perform_not_allowed` | `perform` in a dry run dispatched from MCP | Agents only dry-run; a person can tick "really send" in the Studio |
 | 403 | `run_as_scope_wider` | The `runAs.credential` reaches datasets, types or private types the enabler cannot | Pick a credential limited like your role, or ask an admin |
 | 403 | `run_as_scope_unsupported` | The enabler's role limits readable types, which a run-as credential cannot carry | Ask an admin to enable it, or set `runAs.credential` |
-| 403 | `approval_needs_person` | An agent decides an approval step meant for a person | A person (an assignee, owner or admin) decides it in the Studio under **Tasks**; or set `allowAgents: true` on the approval step |
+| 403 | `approval_needs_person` | An agent decides an approval step meant for a person | A person (an assignee, owner or admin) decides it in the Studio under **All tasks**; or set `allowAgents: true` on the approval step |
 | 404 | `not_found` | Unknown automation, run, version step or secret; for incoming hooks also a wrong key, a disabled automation, another trigger type or an unknown or archived project (always the same body) | `list_automations` / `GET …/automations` |
 | 404 | `version_not_found` | `enable`, `diff` or `restore` with a version that was never saved | `GET …/automations/:id/versions` |
 | 409 | `no_active_version` | `diff` with `from` or `to` `active` before the automation was ever enabled | Compare saved versions or the draft |
@@ -532,7 +532,7 @@ Deciding a request or step that is no longer open: `409 task_closed`. Unknown id
 # What waits for me
 curl "$SEPARE/v1/projects/$PROJECT/tasks?mine=1" -H "Authorization: Bearer $TOKEN"
 
-# Agent drafts of posts that have waited a week or longer (the Studio's Tasks › All uses the same parameters)
+# Agent drafts of posts that have waited a week or longer (the Studio's All tasks › All uses the same parameters)
 curl "$SEPARE/v1/projects/$PROJECT/tasks?kind=draft_review&type=post&olderThanDays=7" -H "Authorization: Bearer $TOKEN"
 
 # Approve an agent's draft: it is published

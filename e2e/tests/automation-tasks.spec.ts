@@ -82,10 +82,12 @@ test('automations: build an approval flow, run it on a document, decide it from 
   // The editor shows a card for the open task.
   await expect(page.getByTestId('document-tasks').locator('[data-task]').filter({ hasText: taskTitle })).toBeVisible()
 
-  // Decide it from Tasks (the sidebar entry, with its count), on the Automations tab.
-  await page.goto(studio('/tasks'))
-  await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible()
-  await page.getByRole('tab', { name: /Automations/ }).click()
+  // Decide it in the Inbox's All tasks (TES-879), in the Automations view.
+  await page.goto(studio('/inbox?tab=tasks'))
+  await expect(page.getByTestId('inbox-tab-tasks')).toHaveAttribute('aria-selected', 'true')
+  await page.getByTestId('tasks-view').click()
+  await page.getByRole('option', { name: /Automations/ }).click()
+  await expect(page).toHaveURL(/view=automations/)
   const card = page.getByTestId('task-list').locator('[data-task]').filter({ hasText: taskTitle })
   await expect(card).toBeVisible()
   await expect(card.getByTestId('task-document')).toBeVisible()

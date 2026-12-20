@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Error codes: agents, AI and MCP
@@ -91,7 +91,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 409 | `ai_goal_fix_started` | The fixes of this report already ran (`details.runId`). Check the goal again for a new report. |
 | 422 | `ai_goal_document_not_in_report` | Running the fixes for a document the report does not list. |
 | 422 | `ai_autonomy_not_allowed` | Autonomy `auto` for an agent whose role cannot publish. |
-| 403 | `ai_floor` | Inside an agent run, a delete no person approved. The run holds such calls in Tasks. |
+| 403 | `ai_floor` | Inside an agent run, a delete no person approved. The run holds such calls in All tasks. |
 | 429 | `ai_run_limit` | A start past the agent's `limits.runsPerDay` (`details.limit: "runs_per_day"`). |
 | 409 | `ai_run_finished` | Cancelling, pausing or taking over a run that already ended. |
 | 409 | `ai_run_conflict` | Reverting or replaying a run that is still active. Cancel it first. |
@@ -159,7 +159,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`ai_run_limit`**: A run past `limits.maxRunMinutes` ends `timed_out` with this code as its error (`details.limit: "minutes"`); the tool call limit and the write limit end the agent's tool calls instead.
 - **`approval_unavailable`**: The organization has no active administrator and the server no active instance admin (or, for a server call, no active instance admin). `details.scope`, `details.organizationId`. Make someone an administrator, or connect without "Ask me before admin changes" ([Approvals outside projects](../../../guides/approvals.md#approvals-outside-projects)).
 - **`studio_only`**: Nothing changed. Tell the user what you wanted to change and why, and give them `details.url`. Do not retry: no role, policy or approval lets an agent through.
-- **`approval_required`**: Make the call over MCP (its tool, or `call_api`): it waits for a person in Tasks or Approvals and runs once approved. Over the HTTP API, a token's call of such a route is held the same way and answers `202` with the request.
+- **`approval_required`**: Make the call over MCP (its tool, or `call_api`): it waits for a person in All tasks or Approvals and runs once approved. Over the HTTP API, a token's call of such a route is held the same way and answers `202` with the request.
 - **`invalid_arguments`**: `details` is `{ tool, unknown, known }`; the hint lists the tool's arguments. Nothing runs.
 - **`dry_run_unsupported`**: Nothing runs. `describe_api { filter }` marks the routes that support it.
 - **`ai_private_media`**: The file is in a private dataset and the project does not allow AI to send its files (`settings.ai.privateMedia`, Settings › AI › Access). `422`: a private file (form upload), which is never sent.
@@ -204,7 +204,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`ai_memory_tainted`**: Start a new conversation without the file or submission to save for everyone, or pick **Remember for me** or **Suggest for the project**.
 - **`persona_disabled`**: Pick another persona, or switch it on: Settings › AI › Personas.
 - **`invalid_persona`**: Fix the field the message names; the hint shows the shape.
-- **`human_required`**: Tell the user to decide it under **Tasks**.
+- **`human_required`**: Tell the user to decide it under **All tasks**.
 
 ## Chat channels
 

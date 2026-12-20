@@ -176,19 +176,18 @@ test('the admin pins and locks; the viewer reads, sees the lock and opens the be
 
   const rita = await signIn(browser, people.rita.email)
   try {
-    // The mention from the previous test is in Rita's bell; it opens the discussion at the post. The mention made her
-    // a follower, so the later reply of that test is there too, as a reply.
+    // TES-879: the mention from the previous test asks Rita, so it waits in her Inbox's Needs you (the bell counts it);
+    // it opens the discussion at the post. The mention made her a follower, so the later reply of that test is an update.
     await rita.goto(list())
     await expect(rita.getByTestId('discussion-new')).toHaveCount(0) // a viewer reads only
-    await rita.getByTestId('comment-notifications').click()
-    await expect(rita.locator('[data-testid="comment-notification"][data-reason="reply"]').filter({ hasText: 'Style guide review' })).toBeVisible()
-    // TES-824: one thread in the bell; the earlier mention is under "1 more in this thread".
-    const thread = rita.getByTestId('notification-thread').filter({ hasText: 'Style guide review' })
-    await expect(thread).toHaveCount(1)
-    await thread.getByTestId('notification-thread-more').click()
-    const n = rita.locator('[data-testid="comment-notification"][data-reason="mention"]').filter({ hasText: 'Style guide review' })
+    await expect(rita.getByTestId('inbox-button-count')).toHaveText(/^[1-9]/)
+    await rita.getByTestId('inbox-button').click()
+    const n = rita.getByTestId('inbox-list-needs').locator('[data-kind="discussions.mention"]').filter({ hasText: 'Style guide review' })
     await expect(n).toBeVisible()
-    await n.click()
+    await rita.getByTestId('inbox-tab-updates').click()
+    await expect(rita.getByTestId('inbox-list-updates').locator('[data-kind="discussions.reply"]').filter({ hasText: 'Style guide review' })).toBeVisible()
+    await rita.getByTestId('inbox-tab-needs').click()
+    await n.getByTestId('inbox-item-link').click()
     await expect(rita.getByTestId('discussion-title')).toHaveText('Style guide review')
     await expect(rita).toHaveURL(/\?post=/)
     // A locked discussion: no composer, a note instead.

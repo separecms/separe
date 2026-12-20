@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Discussions
@@ -137,18 +137,18 @@ Both are moderation:
 
 The mention notification covers the post that mentions you. Later replies reach you as a follower.
 
-**Unread.** A discussion is unread when there was activity since you last opened it or wrote in it. Opening it marks it read, with its notifications in the bell.
+**Unread.** A discussion is unread when there was activity since you last opened it or wrote in it. Opening it marks it read, with its notifications in the Inbox.
 
-**The bell** in the project bar lists:
+The [Inbox](inbox.md) lists:
 
-- **Mentions:** someone mentioned you in a post.
-- **Replies:** a new reply in a discussion you follow.
+- **Mentions:** someone mentioned you in a post. A mention also waits in **Needs you**, and counts on the bell, until you open it.
+- **Replies:** a new reply in a discussion you follow, in **Updates**.
 
 You never get a notification for your own post, and a notification disappears when you can no longer read discussions.
 
 **Emails.** A mention or a reply also sends an email:
 
-- At most one per person and discussion in 15 minutes, and at most 5 from one person to another in 15 minutes (comment emails included). The rest stay under the bell.
+- At most one per person and discussion in 15 minutes, and at most 5 from one person to another in 15 minutes (comment emails included). The rest stay in the Inbox.
 - The subject names who wrote and the project. The body names the discussion. The email never holds the post's text or its files.
 - Turn them off in **Account › Notifications**: **Discussion replies** and **Discussion mentions** (kinds `discussions.reply` and `discussions.mention`). This works while the module is off too.
 - **Send: In the daily digest** collects them into one email a day ([Daily digest](../reference/emails.md#daily-digest)).
@@ -241,7 +241,7 @@ For example, an agent asks the team a question:
 **AI agents** ([Custom AI agents](custom-agents.md)):
 
 - Starting a discussion and replying are ordinary writes (group `content.write`). They follow the agent's autonomy and its ask-first list.
-- Moderation is on the fixed floor: pinning, locking, categories and trashing other people's posts always wait for a person in **Tasks**. `update_discussion` with `pinned` or `locked` is in the policy group `admin.discussions`.
+- Moderation is on the fixed floor: pinning, locking, categories and trashing other people's posts always wait for a person in **All tasks**. `update_discussion` with `pinned` or `locked` is in the policy group `admin.discussions`.
 - Moving a discussion or a post to the Trash is a delete, so it waits for a person too.
 
 See [MCP tools: discussions](../reference/mcp-tools/collaboration.md#discussions).

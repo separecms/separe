@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # MCP: settings
@@ -71,7 +71,7 @@ The agent policy judges each call by the policy group of its section.
 Each section also has a tier ([Agent boundaries](../permissions.md#agent-boundaries)):
 
 - **agent**: runs by the caller's role and agent policy.
-- **approval**: always waits for a person in Tasks (the organization's or the server's **Approvals** for those scopes), whatever the agent policy. A dry run runs at once.
+- **approval**: always waits for a person in All tasks (the organization's or the server's **Approvals** for those scopes), whatever the agent policy. A dry run runs at once.
 - **Studio**: agents get `403 studio_only` with the Studio link in `details.url`. Give the person the link.
 - **by key**: Studio only for some keys, agent work for the rest. In `project`: `name`, `settings.brand` and `settings.preview.secret` are Studio only. In `email`: the transport, its credentials, the sender and the branding. In `ai`: `enabled`, `models`, `budget` and `roles`.
 

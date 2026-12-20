@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-20
 ---
 
 # Migrating to Separe
@@ -289,11 +289,11 @@ The core toolset lists the [core tools](../../reference/mcp-tools/core-tools.md#
 **Permissions and approvals.**
 
 - The consent screen chooses **Drafts, reviewed by a person**: read content and the schema, write drafts, upload assets. That is enough to import drafts and media.
-- Drafts an agent writes wait in **Tasks › Agent drafts**. A person publishes them, one by one or in bulk.
+- Drafts an agent writes wait in **All tasks › Agent drafts**. A person publishes them, one by one or in bulk.
 - To publish, write published ids, or set redirects, the agent needs the publish permission. Choose **Drafts and publishing** on the consent screen.
 - To deploy or edit the schema, it needs the schema permission. In a repository, the CLI deploys with your login.
 - Admin is needed for a whole-archive import (`import_archive`), freezing and promoting datasets, snapshots, and keeping original creation dates (`keepCreatedAt`).
-- An **agent policy** makes chosen tools wait for a person ([Agent policies](../ai-agents.md#agent-policies)). This one holds every publishing call in **Tasks › Requests**:
+- An **agent policy** makes chosen tools wait for a person ([Agent policies](../ai-agents.md#agent-policies)). This one holds every publishing call in **All tasks › Requests**:
 
   ```json
   { "requireApproval": ["content.publish"] }

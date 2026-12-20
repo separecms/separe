@@ -31,7 +31,7 @@ const SCREENS = [
   studio('/translations/status'), studio('/translations/jobs'), studio('/translations/review'), studio('/translations/glossary'), studio('/translations/dictionary'), studio('/schema/post'), studio('/query'),
   studio('/activity'), studio('/activity/archive'), studio('/activity/settings'), // 0.34 (TES-365); TES-517: the settings are a tab
   studio('/email'), studio('/email/suppressions'), // TES-517: Insights › Email log
-  studio('/automations'), studio('/tasks'), studio('/submissions'), studio('/trash'), // 0.40 (TES-387)
+  studio('/automations'), studio('/inbox?tab=tasks'), studio('/submissions'), studio('/trash'), // 0.40 (TES-387)
   // 0.32: the project's Analytics page (was Settings › Traffic).
   ...['', '/requests', '/requests?groupBy=route', '/requests?live=1', '/queries', '/usage', '/settings', '/settings/alerts'].map((t) => studio(`/analytics${t}`)),
   studio('/content/collections/topic'), // 0.16 WS-J: the taxonomy tree

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-20
 ---
 
 # Publishing calendar
@@ -264,7 +264,7 @@ Agents work with the calendar through two MCP tools and `create_document`. The t
 
 A typical run: read `emptyDays` for the next four weeks, plan drafts on the gaps, and leave the publishing to a person.
 
-Moving a schedule or a release changes when content goes live. An agent with the **Ask before publishing** policy waits for a person in **Tasks**.
+Moving a schedule or a release changes when content goes live. An agent with the **Ask before publishing** policy waits for a person in **All tasks**.
 
 See [MCP tools: Publishing calendar](../reference/mcp-tools/collaboration.md#publishing-calendar).
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # HTTP API: agents and AI actions
@@ -835,7 +835,7 @@ The routes:
 - **POST `/v1/projects/:pid/ai/agents/:id/goals/:goal/check`** → `201 { report, goal }`. With the agent's access, also while the goal or the agent is off. A failed check is a report with `status: "error"`. Again within 10 seconds: `429 ai_goal_check_rate_limited`.
 - **GET `/v1/projects/:pid/ai/agents/:id/goals/:goal/reports/:report`** → `{ report, goal }`. Unknown: `404 ai_goal_report_not_found`.
 - **POST `/v1/projects/:pid/ai/agents/:id/goals/:goal/fix`** (`{ report?, documents? }`; default: the newest report, its first run's worth) → `202 { run: { id, status, autonomy: "suggest", documents }, report }`.
-  - A run at autonomy suggest: every change is a proposal in Tasks. The checks of `POST …/ai/runs` hold (`ai:use`, the agent within your access, budget, runs per day, kill switches).
+  - A run at autonomy suggest: every change is a proposal in All tasks. The checks of `POST …/ai/runs` hold (`ai:use`, the agent within your access, budget, runs per day, kill switches).
   - `409 ai_goal_not_checked` (no report yet), `409 ai_goal_nothing_to_fix`, `409 ai_goal_fix_started` (the report's fixes already ran; `details.runId`), `422 ai_goal_document_not_in_report`.
 - Activity: `ai.goal_created`, `ai.goal_updated`, `ai.goal_deleted`, `ai.goal_checked`, `ai.goal_fix_started`. Checks on a schedule or after events record no activity; their reports are on the goal. MCP: `list_ai_goals`, `check_ai_goal`, `run_ai_goal_fixes`. Writing goals is Studio only.
 
@@ -1098,7 +1098,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/discard` | S | `content:write`; a schema change: `content:read` | Discard it: `{ conversationId }` → `{ ok, status: "discarded" }`. Activity: `ai.proposal_discarded`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/run` | S | The person who asked, with every permission of the call | Run a held call of your conversation once, with your access: `{ conversationId }` → `{ ok, status: "ran" \| "failed", call, error? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/cancel` | S | the person who asked | Cancel it; it never runs: `{ conversationId }` → `{ ok, status: "cancelled", call }`. Activity: `ai.call_rejected`. |
-| POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request` | S | `content:read` | Send your schema change to Tasks for people with `schema:write`: `{ conversationId }` → `{ ok, status: "discarded", taskId }`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request` | S | `content:read` | Send your schema change to All tasks for people with `schema:write`: `{ conversationId }` → `{ ok, status: "discarded", taskId }`. |
 | GET | `/p/:pid/v1/ai/assistant/conversations?all=&user=&model=&from=&to=&q=` | S, T | yours; `all=1`: `admin` | Your conversations, one [page](../http-api.md#paged-lists), last activity first. |
 | GET | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner, or `admin` | One conversation with its messages. |
 | PATCH | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner | Rename: `{ title }` → `{ conversation }`. |

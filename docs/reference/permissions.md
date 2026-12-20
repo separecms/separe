@@ -677,7 +677,7 @@ Using AI means AI actions, saved AI actions, translation with `llm`, plugins' `c
 - **Automation secrets** are `/v1/projects/:pid/automation-secrets`. Enabling an automation also needs every permission its steps use.
 - **`perform`** is never available over MCP.
 - **The run-as credential** is `runAs.credential`, or the agent token created on first enable. That token gets the enabler's permissions ∩ what the steps need, and the dataset and type scopes.
-- **An agent enabling an automation** with external steps (`http.request`, `webhook.send`, `email.send`, AI) or destructive steps (`content.delete`, `content.unpublish`) waits for a person's approval in Tasks.
+- **An agent enabling an automation** with external steps (`http.request`, `webhook.send`, `email.send`, AI) or destructive steps (`content.delete`, `content.unpublish`) waits for a person's approval in All tasks.
 - **Tasks** a caller sees:
   - agent drafts of the datasets the caller can read;
   - tool calls (an agent sees only its own);

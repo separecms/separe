@@ -1,5 +1,5 @@
 // TES-843: two approvers on a shared project (desktop). An approval rule asks two people to approve a publish; an agent
-// writes a draft, so a "draft to publish" task waits in both people's Inbox. The owner approves it in Tasks › All
+// writes a draft, so a "draft to publish" task waits in both people's Inbox. The owner approves it in All tasks › All
 // (1 of 2: the draft stays a draft, and approving again is refused). The second person's Inbox, open the whole time,
 // shows "1 of 2 approvals" without a reload (the live Inbox stream), and the owner's no longer lists it. The second
 // person approves, and the draft is published. The spec starts its own throwaway server: an approval rule on the shared project
@@ -72,9 +72,9 @@ async function signIn(browser: Browser, as: 'owner' | 'second'): Promise<Page> {
   return context.newPage()
 }
 
-/** Tasks › All: select the task and approve it (the confirm step says what happens). */
+/** All tasks › All (TES-879: the Inbox's tasks tab): select the task and approve it (the confirm step says what happens). */
 async function approve(page: Page) {
-  await page.goto(studio('/tasks'))
+  await page.goto(studio('/inbox?tab=tasks'))
   await page.getByRole('checkbox', { name: `Select ${TITLE}` }).check()
   await page.getByTestId('tasks-bulk-approve').click()
   const dialog = page.getByTestId('tasks-bulk-dialog')
