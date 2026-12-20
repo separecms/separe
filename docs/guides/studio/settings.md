@@ -119,10 +119,12 @@ The sections:
     - You can add an extra attribution line. A live preview shows the result.
 - **Feeds**: with the feeds module. The RSS, Atom and JSON feeds of the website ([Feeds](../feeds.md), [Custom feeds](../custom-feeds.md)).
 - **AI**: whether the project has AI, who may use it, its models, budget, knowledge sources, instructions, agents and AI activity. It has four tabs: **Settings**, **Instructions**, **Agents** and **Activity** ([Server AI › Settings › AI in a project](../ai/projects.md#settings--ai-in-a-project)).
-- **Members**: up to four tabs.
+- **Members**: up to six tabs.
   - **Members** has the members, with invitations to a pasted list and bulk role changes ([Inviting people](../access-control/members.md#inviting-people), [Bulk changes](../access-control/members.md#in-a-project)).
   - **Invitations** (admins): the invitations and their status, with **Resend** and **Revoke**.
   - **Roles** has the custom roles with their permissions and scopes, and lists the organization's roles ([Custom roles](../access-control/members.md#custom-roles)). Every role select lists **Built-in**, **Project roles** and **Organization roles**.
+  - **Two-factor** (admins): the project's two-factor policy, next to **Roles** as in an organization's settings ([Two-factor authentication required by policy](../access-control/accounts.md#two-factor-authentication-required-by-policy)). The **Members** tab filters who has it on or off.
+  - **Approval rules**: who must approve what in Tasks.
   - **Profiles**, with the profiles module: the members' profiles ([Profiles](../profiles.md)).
 - **API**: four tabs.
   - **Tokens**: the **API address** card comes first. It shows where the project API answers, `<site address>/p/<projectId>/v1`, with a copy button. With [project hosts](../../self-hosting/project-hosts.md) on, the **API host** (`https://<projectId>.<base domain>/v1`) comes first, with the JavaScript client options for it. Instance admins get a link to turn project hosts on.
@@ -135,7 +137,7 @@ The sections:
     - The secret is shown once.
     - The list shows each token's role, prefix, last use and who created it: a person or an agent, or *creator unknown* when not recorded. A linked token shows *acts as \<agent\>*.
   - **Connections** (`settings/api/connections`): **Connect an agent** opens the one Connect dialog of the Studio. It shows how to connect with your account, per client: the terminal command, Claude Code, the JSON config and the URL for claude.ai. Nothing to copy but a command; no secret.
-    - The same dialog opens from the Getting started checklist, Submissions, and Organization settings › Tokens & connections. Account › Connections and the New project page show the same steps inline.
+    - The same dialog opens from the Getting started checklist, Submissions, and Organization settings › API. Account › Connections and the New project page show the same steps inline.
     - A robot gets a token instead: **New agent token** opens the Tokens tab's dialog with **Agent or robot** chosen.
     - The tab lists connected OAuth apps, and per-token limits and agent policies. **Edit** on a token also links it to a custom agent or removes the link.
     - An agent policy sets which tools wait for a person's approval: **Never ask**, a preset, **Ask before every change**, or chosen tool groups.

@@ -69,28 +69,60 @@ test('F3: members with a low role keep the precise answer and its hint', async (
   assert.equal(r.json.error.details.required, 'admin')
 })
 
-test('F3: the delivery API of a public project: private datasets answer like missing ones, outsiders get no role hints', async () => {
-  for (const o of [{ anonymous: true }, as(bob), { token: bToken.secret }]) {
-    const priv = await call('GET', `/p/${PA}/v1/data/query/staging?query=*[]`, o)
-    const missing = await call('GET', `/p/${PA}/v1/data/query/nosuchds?query=*[]`, o)
-    assert.equal(priv.status, 404, priv.text)
-    assert.deepEqual(shape(priv, 'staging', 'nosuchds'), shape(missing, 'nosuchds', 'staging'))
-    const doc = await call('GET', `/p/${PA}/v1/data/doc/staging/x`, o)
-    assert.deepEqual(shape(doc, 'staging', 'nosuchds'), shape(missing, 'nosuchds', 'staging'))
-    // The public dataset stays readable without access (by design).
-    assert.equal((await call('GET', `/p/${PA}/v1/data/query/production?query=count(*)`, o)).status, 200)
-  }
-  // A write by an outsider: a neutral 403, no "drafts", "publish" or "role" talk.
-  const w = await call('POST', `/p/${PA}/v1/data/mutate/production`, { ...as(bob), body: { mutations: [{ create: { _type: 'post', title: 'x' } }] } })
-  assert.equal(w.status, 403, w.text)
-  assert.doesNotMatch(w.text, /draft|content:publish|role|permission/i)
-  // upsert names no type of the project (F10).
-  const u = await call('POST', `/p/${PA}/v1/data/upsert/production`, { ...as(bob), body: { _type: 'post', _id: 'x', title: 'x' } })
-  assert.doesNotMatch(u.text, /Type post/)
-  assert.ok([403, 404].includes(u.status), u.text)
+test('F3: the delivery API of a public project: anonymous callers read the public dataset, private datasets answer like missing ones', async () => {
+  const anonymous = { anonymous: true }
+  const priv = await call('GET', `/p/${PA}/v1/data/query/staging?query=*[]`, anonymous)
+  const missing = await call('GET', `/p/${PA}/v1/data/query/nosuchds?query=*[]`, anonymous)
+  assert.equal(priv.status, 404, priv.text)
+  assert.deepEqual(shape(priv, 'staging', 'nosuchds'), shape(missing, 'nosuchds', 'staging'))
+  const doc = await call('GET', `/p/${PA}/v1/data/doc/staging/x`, anonymous)
+  assert.deepEqual(shape(doc, 'staging', 'nosuchds'), shape(missing, 'nosuchds', 'staging'))
+  assert.equal((await call('GET', `/p/${PA}/v1/data/query/production?query=count(*)`, anonymous)).status, 200)
+  // A write without a credential: sign in (the route's 401), nothing about the project.
+  assert.equal((await call('POST', `/p/${PA}/v1/data/mutate/production`, { ...anonymous, body: { mutations: [{ create: { _type: 'post', title: 'x' } }] } })).status, 401)
   // A member of the project keeps the dataset's real answer.
   const m = await call('GET', `/p/${PA}/v1/data/query/staging?query=*[]&perspective=drafts`, as(viewer))
   assert.equal(m.status, 200, m.text)
+})
+
+test('TES-902: people and tokens outside a public project get the answer of an unknown project on its delivery API', async () => {
+  // Client A's organization with a person who is in another of its projects, not in PA: outside PA too.
+  const sibling = (await call('POST', `/v1/organizations/${A}/projects`, { body: { name: 'Alpha sibling' } })).json.project.id as string
+  person('sib@client-a.test', 'Sibling Member')
+  assert.equal((await call('POST', `/v1/projects/${sibling}/members`, { body: { email: 'sib@client-a.test', role: 'editor' } })).status, 201)
+  const sib = await h.login('sib@client-a.test', PW)
+  const outsiders = [{ label: 'bob', o: as(bob) }, { label: 'B project token', o: { token: bToken.secret } }, { label: 'B organization token', o: { token: bOrgToken.secret } }, { label: 'same organization, other project', o: as(sib) }]
+  const requests: { method: string; path: string; body?: unknown }[] = [
+    { method: 'GET', path: '/v1/data/query/staging?query=*[]' },
+    { method: 'GET', path: '/v1/data/query/nosuchds?query=*[]' },
+    { method: 'GET', path: '/v1/data/doc/staging/x' },
+    { method: 'GET', path: '/v1/data/query/production?query=*[]&perspective=drafts' },
+    { method: 'GET', path: '/v1/assets/production' },
+    { method: 'GET', path: '/v1/forms/production/submissions' }, // the shape of a form intake path, but a read
+    { method: 'POST', path: '/v1/data/mutate/production', body: { mutations: [{ create: { _type: 'post', title: 'x' } }] } },
+    { method: 'POST', path: '/v1/data/upsert/production', body: { _type: 'post', _id: 'x', title: 'x' } },
+  ]
+  for (const { label, o } of outsiders) {
+    for (const r of requests) {
+      const real = await call(r.method, `/p/${PA}${r.path}`, { ...o, body: r.body })
+      const unknown = await call(r.method, `/p/${NOPE}${r.path}`, { ...o, body: r.body })
+      assert.equal(real.status, 404, `${label} ${r.method} /p/<A>${r.path}: ${real.text}`)
+      assert.equal(real.json.error.code, 'not_found')
+      assert.deepEqual(shape(real, PA, NOPE), shape(unknown, NOPE, PA), `${label} ${r.method} ${r.path}`)
+      assert.doesNotMatch(real.text, /draft|content:publish|role|permission|Type post/i)
+    }
+    // The management API answers the same, and the published content of the public dataset stays readable (by design).
+    const project = await call('GET', `/v1/projects/${PA}`, o)
+    assert.deepEqual(shape(project, PA, NOPE), shape(await call('GET', `/v1/projects/${NOPE}`, o), NOPE, PA), label)
+    assert.equal((await call('GET', `/p/${PA}/v1/data/query/production?query=count(*)`, o)).status, 200, label)
+  }
+  // Insiders keep the precise refusal: a member with too low a role, and the project's own read token.
+  const lowRole = await call('POST', `/p/${PA}/v1/data/mutate/production`, { ...as(viewer), body: { mutations: [{ create: { _type: 'post', title: 'x' } }] } })
+  assert.deepEqual([lowRole.status, lowRole.json.error.code], [403, 'forbidden'], lowRole.text)
+  const reader = await h.token(['content:read'], { label: 'Alpha reader' })
+  const tokenWrite = await call('POST', `/p/${PA}/v1/data/mutate/production`, { token: reader, body: { mutations: [{ create: { _type: 'post', title: 'x' } }] } })
+  assert.deepEqual([tokenWrite.status, tokenWrite.json.error.code], [403, 'forbidden'], tokenWrite.text)
+  assert.equal((await call('GET', `/v1/projects/${PA}/tokens`, as(sib))).status, 404, 'the management API: the sibling project\'s member is outside')
 })
 
 test('F3: a project without a public dataset is invisible to outsiders, on every route', async () => {
@@ -126,9 +158,10 @@ const settle = async () => { await new Promise((ok) => setTimeout(ok, 30)); (app
 
 test('F1: a refused write of another organization\'s people and tokens is in the project\'s log without their identity', async () => {
   const write = (o: Record<string, unknown>, ua = 'probe-agent/1.0') => call('POST', `/p/${PA}/v1/data/mutate/production`, { ...o, headers: { 'user-agent': ua }, body: { mutations: [{ create: { _type: 'post', title: 'x' } }] } })
-  assert.equal((await write(as(bob))).status, 403)
-  assert.equal((await write({ token: bToken.secret })).status, 403)
-  assert.equal((await write({ token: bOrgToken.secret })).status, 403)
+  // TES-902: the outsiders are answered as for an unknown project (404); the refusal is recorded all the same.
+  assert.equal((await write(as(bob))).status, 404)
+  assert.equal((await write({ token: bToken.secret })).status, 404)
+  assert.equal((await write({ token: bOrgToken.secret })).status, 404)
   // A member of the project with too low a role stays named (an insider).
   const lowRole = await write(as(viewer), 'member-browser/1.0')
   assert.equal(lowRole.status, 403)
@@ -156,7 +189,8 @@ test('F1: a refused write of another organization\'s people and tokens is in the
   // The instance log (the instance admin) keeps the full identity, outside any project or organization.
   const instance = (await call('GET', '/v1/instance/activity?action=request.denied&pageSize=100')).json.events as any[]
   const full = instance.filter((e) => e.projectId === null && e.details?.project === PA)
-  assert.deepEqual(new Set(full.map((e) => e.actor.label)), new Set(['Bob Bravo', 'Bravo secret site token', 'Bravo org robot']))
+  // (and Bravo's administrator: the refused POST …/members of F3, a management write answered as for an unknown project)
+  assert.deepEqual(new Set(full.map((e) => e.actor.label)), new Set(['Bob Bravo', 'Bravo secret site token', 'Bravo org robot', 'Bravo Admin']))
   // Client B's own log does not hold the attempt either.
   const bLog = await call('GET', `/v1/organizations/${B}/activity?action=request.denied&pageSize=100`, as(bAdmin))
   assert.equal(bLog.status, 200)

@@ -6,7 +6,7 @@
 // organization's kill switch of custom AI agents (GET|PUT /v1/organizations/:oid/ai/agents/pause), next to the agent
 // templates (TES-551 M6): "Pause all agents" sits with the agents at every level (Server admin › AI › Agents, a
 // project's Settings › AI › Agents).
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate } from 'react-router'
 import { Info } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -32,18 +32,20 @@ const DESCRIPTION: Record<TabId, (name: string) => string> = {
 }
 
 export function OrgAiInstructions() {
-  const { oid, org, canManage, settingsPath } = useOrg()
-  const { sub } = useParams()
+  const { oid, org, canManage, settingsPath, sub, part } = useOrg() // TES-881: the page around the section knows its sub-page
   const navigate = useNavigate()
   const tab: TabId = TABS.some((t) => t.id === sub) ? (sub as TabId) : 'instructions'
   return (
     <>
-      <SettingsHeader plain title="AI" description={DESCRIPTION[tab](org.name)} />
-      <Tabs value={tab} onValueChange={(v) => navigate(settingsPath('ai', v === 'instructions' ? undefined : v))}>
-        <TabsList aria-label="AI pages">
-          {TABS.map((t) => <TabsTrigger key={t.id} value={t.id} data-testid={`org-ai-tab-${t.id}`}>{t.label}</TabsTrigger>)}
-        </TabsList>
-      </Tabs>
+      <SettingsHeader plain title={part ? `AI ${TABS.find((t) => t.id === tab)!.label.toLowerCase()}` : 'AI'} description={DESCRIPTION[tab](org.name)} />
+      {/* TES-881: as part of Server admin › AI › <tab>, the server page's sidebar picks the tab. */}
+      {!part && (
+        <Tabs value={tab} onValueChange={(v) => navigate(settingsPath('ai', v === 'instructions' ? undefined : v))}>
+          <TabsList aria-label="AI pages">
+            {TABS.map((t) => <TabsTrigger key={t.id} value={t.id} data-testid={`org-ai-tab-${t.id}`}>{t.label}</TabsTrigger>)}
+          </TabsList>
+        </Tabs>
+      )}
       {!canManage && (
         <Alert><Info /><AlertDescription>Read-only: organization administrators change these.</AlertDescription></Alert>
       )}

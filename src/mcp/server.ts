@@ -527,7 +527,7 @@ function withheldGlobal(app: App, cred: McpCredential, name: string): ToolOutcom
     details: { tool: name, toolset: t.toolset, credential: cred.kind },
     hint: grant
       ? `Tell the user that this connection reaches one project only. To use ${name}, connect again: in Claude Code run /mcp, choose this server and authenticate again; on the consent screen choose Custom, pick "All my projects"${name === 'create_project' || t.toolset === 'instance' ? ' and tick "Manage the project" (admin is never preselected)' : ''}. get_project_context { tools: true } lists the tools this connection may call`
-      : `Tell the user that ${name} needs another credential. A person creates one in the Studio (Account › Connections for a personal agent token, Organization settings › Tokens for an organization token), or connects with \`npx separe agents mcp\`; get_project_context { tools: true } lists the tools this credential may call`,
+      : `Tell the user that ${name} needs another credential. A person creates one in the Studio (Account › Connections for a personal agent token, Organization settings › API for an organization token), or connects with \`npx separe agents mcp\`; get_project_context { tools: true } lists the tools this credential may call`,
   } as ToolOutcome['error']
 }
 

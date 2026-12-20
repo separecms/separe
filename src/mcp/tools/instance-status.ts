@@ -17,7 +17,7 @@ type Part = (typeof STATUS_PARTS)[number]
 type Obj = Record<string, any>
 
 const noInstance = () => new SepareError(403, 'forbidden', 'get_instance_status needs an instance admin\'s agent credential (with admin permission) or an ops instance token', {
-  details: { required: 'instance:admin' }, hint: 'Create a personal agent token under Account → Connections, or ask an instance admin for an ops instance token (Server admin › Security › Tokens). A project\'s own modules: get_project_context',
+  details: { required: 'instance:admin' }, hint: 'Create a personal agent token under Account → Connections, or ask an instance admin for an ops instance token (Server admin › Security › API). A project\'s own modules: get_project_context',
 })
 
 /** 0.121: a part the credential may not read (the route's generic hint, "ask a project admin", misled ops tokens). */

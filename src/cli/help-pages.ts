@@ -159,7 +159,7 @@ export const SERVER_HELP_PAGES: Record<string, HelpPage> = {
 
   tokens: {
     title: 'API tokens',
-    about: ['For a project, for a person\'s agents, or for the whole server.', 'The secret is printed once, last, alone on its line. Descriptions, address ranges and rate limits of instance tokens: Studio › Server admin › Security › Tokens.'],
+    about: ['For a project, for a person\'s agents, or for the whole server.', 'The secret is printed once, last, alone on its line. Descriptions, address ranges and rate limits of instance tokens: Studio › Server admin › Security › API.'],
     usage: [
       ['separe tokens create --project <id> [--label <text>] [--role <role> | --permissions <list>] [--datasets a,b]', 'an API token of the project; prints the secret once and the MCP connect command'],
       ['separe tokens create --personal --email <user> [--organizations o1,o2] [--projects p1,p2] [--datasets <projectId>=a,b] [--expires-days 90|never]', 'a personal agent token of a user (MCP only): every organization of the user, or the ones named; datasets per project'],

@@ -339,7 +339,10 @@ export function createHttpApp(app: App) {
       // TES-743 (F3): a caller without access to the project learns no more than about an unknown one.
       let ds: string | undefined
       try { ds = c.req.param('dataset') } catch { ds = undefined }
-      err = boundaryAnswer(app, c.get('principal'), c.req.path, err, ds) ?? err
+      const outside = boundaryAnswer(app, c.get('principal'), c.req.method, c.req.path, err, ds)
+      // TES-902: a refusal (401, 403) answered as an unknown project is still a refused request for the activity log.
+      if (outside && (err.status === 401 || err.status === 403)) c.set('refusedAs', err.status)
+      err = outside ?? err
     }
     if (err instanceof SepareError) {
       // TES-357: the request log keeps what the client was told (and, for 5xx, the server stack).
@@ -643,7 +646,7 @@ export function createHttpApp(app: App) {
     if (status !== 'active') {
       recordInstanceTokenDenial(app, t, status, c.req.path, ip)
       throw new SepareError(401, 'invalid_token', status === 'expired' ? 'This instance token has expired' : 'This instance token was revoked', {
-        hint: 'An instance admin creates a new one under Server admin › Security › Tokens (or `separe-server tokens create --instance`)' })
+        hint: 'An instance admin creates a new one under Server admin › Security › API (or `separe-server tokens create --instance`)' })
     }
     if (!ipAllowed(t, ip)) { recordInstanceTokenDenial(app, t, 'ip_not_allowed', c.req.path, ip); throw ipNotAllowed() }
     app.identity.instanceTokens.touch(t, app.activity.maskIp(ip)) // TES-528: stored as the activity log's IP setting says
@@ -950,7 +953,7 @@ export function createHttpApp(app: App) {
   registerOrganizations(http, app, h) // 0.18 (WS-O1): organizations, members, tokens, quotas, usage, transfer
   registerMembersBulk(http, app, h) // feat/org-roles: organization roles, bulk role changes (bulk invitations: the invitation routes)
   registerMemberDetail(http, app, h) // 2026-12-04: GET …/members/export and GET …/members/:uid
-  registerInstanceTokens(http, app, h) // TES-475: instance tokens (Server admin › Security › Tokens)
+  registerInstanceTokens(http, app, h) // TES-475: instance tokens (Server admin › Security › API)
   registerSeeAs(http, app, h) // TES-493: See as another user
   registerProfiles(http, app, h) // TES-483: user profiles (the profiles module)
   registerBrand(http, app, h) // TES-830: brand images of organizations and projects

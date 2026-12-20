@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Access control
@@ -39,6 +39,7 @@ The exact permission strings are in the [permissions reference](../reference/per
 - **Dataset**: a collection of documents in a project, such as `production` or `staging`. Public datasets serve published content without a token. Private ones need one.
 - **Private type**: a document type with `visibility: 'private'`, such as form submissions. Only members and granted tokens can read it, even in a public dataset.
 - **Locked type**: a document type whose documents nobody may change, not even an admin, until a project admin unlocks it ([Locked types](content-modeling/deploying.md#locked-types)).
+- **Outside a project**: a person who is not a member, a token of another project, or an organization token of another organization. For them the project does not exist: every refusal is `404 not_found` "Project <id> not found", the answer for an unknown id. Only members get `403` with the permission they lack ([Projects a caller cannot see](../self-hosting/security.md#projects-a-caller-cannot-see)).
 
 ## Built-in roles
 
@@ -98,7 +99,7 @@ Every member opens **Organization settings** with **Settings** next to **Project
 - **Projects**: create a project, or move one to another organization ([Transferring a project](organizations.md#transferring-a-project)).
 - **Members**: invite people, change a role, remove someone, and **Set role in projects…** ([Bulk changes](access-control/members.md#bulk-changes)).
 - **Roles**: custom roles for every project ([Organization custom roles](access-control/members.md#organization-custom-roles)).
-- **Tokens & connections**: organization tokens, and the agents people connected with their own account ([Organizations: connections](organizations.md#connections)).
+- **API**: organization tokens, and the agents people connected with their own account ([Organizations: connections](organizations.md#connections)).
 - **Approvals**: agent calls on the organization that wait for an administrator.
 - **Modules & plugins**: turn modules and plugins off for the organization's projects.
 - **Usage**: quotas and usage ([Quotas and usage](organizations.md#quotas-and-usage)).
@@ -222,6 +223,7 @@ Events older than the retention period (default 90 days) move to monthly archive
 - Session cookies, invitation tickets, reset tickets, email-change tickets and recovery codes are random secrets. Only a SHA-256 hash is stored. Every ticket is single use and expires.
 - An emailed link carries its ticket in the URL fragment (`/admin/accept#ticket=…`), so the ticket never reaches a server, an access log or a `Referer`.
 - Secrets are compared in constant time (CSRF and setup tokens, TOTP codes).
+- A project you are not in answers `404`, like an id that does not exist, on the management API, the delivery API and MCP. The Studio shows **Project not found** for its address. Being in the project's organization is not enough: only the project's members and tokens, the organization's administrators and tokens, and instance admins reach it.
 - Behind a reverse proxy, list it in [`SEPARE_TRUSTED_PROXIES`](../self-hosting/security.md#trusted-proxies) so rate limits and the activity log use the client IP from `X-Forwarded-For`. Without it the header is ignored, so clients cannot spoof it to dodge limits.
 - Rate limits are kept in memory per server process.
 - [See as another user](access-control/members.md#see-as-another-user) belongs to the admin's own session. It holds no credential of the other person, is read-only until changes are allowed, ends after a time limit, and names the admin on every event.

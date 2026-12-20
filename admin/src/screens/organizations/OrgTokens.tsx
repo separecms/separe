@@ -1,4 +1,4 @@
-// TES-517 (B13): Organization › Tokens & connections (administrators): the organization's tokens and, below them, the agents
+// TES-517 (B13): Organization › API (administrators): the organization's tokens and, below them, the agents
 // people connected with their own account (OrgAgentAccess, TES-446). One page for every credential that reaches the
 // organization; "Connect an agent" opens the shared dialog.
 // 0.18 (WS-O2): organization tokens. Organization tokens are the agents' "master token" for one
@@ -62,7 +62,7 @@ export function OrgTokens() {
   ]
   return (
     <>
-      <SettingsHeader title="Tokens & connections" description={`Every credential that reaches ${org.name}: organization tokens for robots, and the agents people connected with their own account.`}
+      <SettingsHeader title="API" description={`Every credential that reaches ${org.name}: organization tokens for robots, and the agents people connected with their own account.`}
         actions={<>
           <ConnectAgentDialog><Button variant="outline"><Bot />Connect an agent</Button></ConnectAgentDialog>
           {/* TES-730: while there is no token, the empty state has the one button. */}

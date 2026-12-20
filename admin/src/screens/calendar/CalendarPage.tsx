@@ -157,7 +157,7 @@ export function CalendarPage() {
   const gaps = data ? data.emptyDays.length : 0
 
   return (
-    <Page className="max-w-none space-y-4" data-testid="calendar-page">
+    <Page className="space-y-4" data-testid="calendar-page">
       <PageHeader title="Calendar"
         description="What is scheduled, planned and published, day by day. Drag an entry to another day to move it, or plan a draft on an empty one."
         actions={<>

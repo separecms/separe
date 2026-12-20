@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronsUpDown, Database, FolderKanban, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings } from 'lucide-react'
+import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronsUpDown, Database, FolderKanban, Menu, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react'
 import { projectApi } from '@/lib/api'
 import { ProjectCtx, useProject, type ProjectCtxValue } from '@/lib/project'
 import { qk } from '@/lib/queries'
@@ -14,10 +14,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ProjectNavTools } from '@/components/app/ProjectNavTools' // TES-779, TES-822
 import { sidebarCollapsedStore, toggleSidebar } from '@/lib/sidebar'
-import { CommandPalette, paletteStore } from '@/components/app/CommandPalette'
+import { CommandPalette } from '@/components/app/CommandPalette'
+import { TopbarSearch } from '@/components/app/TopbarSearch' // TES-881
 import { GoToShortcuts } from '@/components/app/GoToShortcuts' // TES-786
 import { PeekHost } from '@/components/app/PeekHost' // TES-788
-import { ShortcutKeys, ariaKeys } from '@/components/app/ShortcutKeys'
 import { AssistantButton, AssistantHost } from '@/components/assistant/AssistantHost' // 0.37 (TES-373)
 import { ItemsHost } from '@/components/items/ItemsHost' // TT: Export / Import of documents and media
 import { CsvHost } from '@/components/csv/CsvHost' // TES-489: Import CSV
@@ -44,7 +44,8 @@ import { needsCspReload, needsDocumentLoad, reloadForCsp } from '@/lib/csp' // T
 import { useInboxCounts, useInboxStream } from '@/lib/inbox' // TES-771: Needs you; TES-843: its live stream
 import { useNewLeadCount } from '@/lib/forms' // WS-C 0.12: the Submissions badge
 import { useUnreadDiscussions } from '@/lib/discussions' // TES-585: the Discussions badge
-import { DASHBOARD_NAV, PROJECT_NAV, PROJECT_SECTIONS, navShown } from '@/lib/nav' // shared with the ⌘K palette
+import { DASHBOARD_NAV, PROJECT_NAV, PROJECT_SECTIONS, SETTINGS_SECTIONS, navShown } from '@/lib/nav' // shared with the ⌘K palette
+import { PageTrail, type Crumb } from '@/components/app/layout' // TES-880
 import { groupNav, toolTabs, topTools, type NavSectionId } from '@/lib/nav-sections' // 2026-11-16: the tools' sections (sidebar order, More); TES-517: tools with tabs
 import { SkipLink } from '@/components/app/SkipLink'
 import { OrgSwitcher } from '@/components/app/OrgSwitcher' // 0.18 (WS-O2)
@@ -155,7 +156,7 @@ export function ProjectLayout() {
           {info.project.archivedAt && <ArchivedBanner />}
           <div className="flex min-h-0 flex-1">
             <Sidebar />
-            <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-clip outline-none"><RouteBoundary shell><Outlet /></RouteBoundary></main>
+            <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-clip outline-none"><ProjectTrail><RouteBoundary shell><Outlet /></RouteBoundary></ProjectTrail></main>
           </div>
         </div>
         <CommandPalette />
@@ -169,6 +170,26 @@ export function ProjectLayout() {
       </PluginsProvider>
     </ProjectCtx.Provider>
   )
+}
+
+/**
+ * TES-880: the breadcrumb of a project page (layout.tsx PageTrail): the project (its Dashboard), then Settings and the
+ * settings section whose tabs the page is one of. The Dashboard has none: its <h1> is the project.
+ */
+function ProjectTrail({ children }: { children: ReactNode }) {
+  const p = useProject()
+  const [, , , , section, sub] = useLocation().pathname.split('/')
+  const name = p.brand?.name ?? p.project.name
+  const trail = useMemo<Crumb[]>(() => {
+    if (!section || section === DASHBOARD_NAV.id) return []
+    const out: Crumb[] = [{ label: name, to: p.to('dashboard'), testId: 'crumb-project' }]
+    if (section !== 'settings') return out
+    out.push({ label: 'Settings', to: p.to('settings'), testId: 'crumb-settings' })
+    const s = SETTINGS_SECTIONS.find((x) => x.id === sub)
+    if (s?.tabs && s.tabs.length > 1) out.push({ label: s.label, to: p.to('settings', s.id), testId: 'crumb-settings-section' })
+    return out
+  }, [section, sub, name, p.pid, p.ds])
+  return <PageTrail.Provider value={trail}>{children}</PageTrail.Provider>
 }
 
 /** 0.18: the permissions that only read, kept while the organization is suspended ('admin' implies them). */
@@ -427,12 +448,7 @@ function Topbar() {
         <SiteSwitcher />
       </div>
       <div className="flex-1" />
-      <Button variant="outline" size="sm" className="hidden w-64 shrink-0 justify-start gap-2 text-muted-foreground min-[1440px]:inline-flex" /* TES-779: the search box from 1440 px, its icon below, so the breadcrumb has the room */ aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-tour="search">
-        <Search className="size-3.5" /><span className="flex-1 text-left font-normal">Search or jump to…</span><ShortcutKeys id="palette" />
-      </Button>
-      <Tooltip><TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="min-[1440px]:hidden" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-testid="topbar-search" data-tour="search"><Search /></Button>
-      </TooltipTrigger><TooltipContent>Search or jump to… <ShortcutKeys id="palette" /></TooltipContent></Tooltip>
+      <TopbarSearch />{/* TES-881: the same at every level */}
       <AssistantButton />{/* 2026-11-24: the assistant one click away on every project screen */}
       <InboxButton />{/* TES-879: the Inbox, with the Needs you count (TES-521: it was the notifications popover) */}
       {/* TES-779, TES-822: the theme, Help and Server admin are in the account menu (Help also with ? and in ⌘K). */}

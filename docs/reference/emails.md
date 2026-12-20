@@ -380,7 +380,7 @@ Source `system`, logged in Server admin › Email. Sent through the server's tra
 - **Recipients:** the owner of a personal token; who created a server or organization token, while they are still an instance admin or an administrator there, else every instance admin or organization administrator. Disabled accounts and suspended organizations get nothing.
 - **Level and transport:** server; organization tokens through the organization's transport.
 - **Template:** `tokenExpiringEmail`, tag `tokens.expiring`. Subject: `Token expires on <date>: <label> · <place>`.
-- **Link:** Account › Connections, Server admin › Security › Tokens, or the organization's Tokens & connections.
+- **Link:** Account › Connections, Server admin › Security › API, or the organization's API settings.
 - **Opt-out:** `tokens.expiring`.
 - **Deduplication:** once per token and expiry date.
 

@@ -2,7 +2,8 @@
 // the registry in ./nav.ts, an icon-only collapsed state with tooltips (remembered), and the same list in the navigation
 // sheet below lg. Sub-items show under their item while it is open.
 // 2026-11-23 (org-settings-shell): the sidebar, its heading, the crumb and the list are the shared ones in
-// components/app/SidebarLayout.tsx (Organization settings uses the same); this file maps the registry onto them.
+// components/app/SidebarLayout.tsx (an organization's sidebar uses the same); this file maps the registry onto them.
+// TES-881: Server admin is a level of its own (InstanceShell scope="server"); every page has the breadcrumb (TES-880).
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ShieldCheck } from 'lucide-react'
@@ -10,7 +11,7 @@ import { matchesWords } from '@/lib/nav-rules' // TES-779
 import { useUpdateBadge } from '@/lib/updates' // TES-355
 import { orgHomePath, useCurrentOrg } from '@/lib/organizations'
 import { SERVER_ADMIN_HINT, SERVER_ADMIN_LABEL } from '@/components/app/ServerNav'
-import { CollapsibleSidebar, SidebarCrumb, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
+import { CollapsibleSidebar, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
 import { adminDestinations, adminHref, adminItemOwns, adminOrgItemOpen, useAdminLocation, useAdminNav } from './nav'
 import { SearchField } from '@/components/app/SearchField'
 
@@ -57,11 +58,6 @@ export function ServerAdminHeading({ collapsed = false, onNavigate }: { collapse
   const back = useBack()
   return <SidebarHeading icon={ShieldCheck} title={SERVER_ADMIN_LABEL} subtitle={SERVER_ADMIN_HINT} hint={`${SERVER_ADMIN_LABEL}: ${SERVER_ADMIN_HINT.toLowerCase()}`}
     back={{ ...back, testId: 'server-admin-back' }} collapsed={collapsed} onNavigate={onNavigate} testId="server-admin-heading" />
-}
-
-/** Below lg (no sidebar): the same "Server admin" line and way back, above the page. */
-export function ServerAdminCrumb() {
-  return <SidebarCrumb icon={ShieldCheck} title={SERVER_ADMIN_LABEL} back={useBack()} testId="server-admin-crumb" />
 }
 
 /** Desktop sidebar (lg and up): collapses to icons and remembers it. Phones and tablets get the list in the sheet. */

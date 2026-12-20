@@ -44,7 +44,7 @@ export function JobPage({ id }: { id: string }) {
   if (q.error) {
     const missing = q.error instanceof ApiError && q.error.status === 404
     return (
-      <Page>
+      <Page width="narrow">
         <DetailMissing back={<BackToJobs />} testId="job-page" missing={missing} icon={SearchX} title="Job not found"
           backTo={p.to('translations', 'jobs')} backLabel="Back to the jobs" heading="Translation job" error={q.error} onRetry={() => q.refetch()}>
           No translation job in “{p.ds}” has this ID.
@@ -54,7 +54,7 @@ export function JobPage({ id }: { id: string }) {
   }
   if (!q.data) {
     return (
-      <Page data-testid="job-page" data-state="loading" aria-busy="true" aria-label="Loading the job">
+      <Page width="narrow" data-testid="job-page" data-state="loading" aria-busy="true" aria-label="Loading the job">
         <Skeleton className="h-4 w-32" />
         <div className="space-y-2"><Skeleton className="h-7 w-72" /><Skeleton className="h-4 w-96 max-w-full" /></div>
         <Skeleton className="h-40 rounded-xl" />
@@ -97,7 +97,7 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
   const canResume = ['failed', 'cancelled'].includes(j.status) && canWrite
   const counts = (Object.entries(j.counts) as [ItemStatus, number][]).filter(([, n]) => n > 0)
   return (
-    <Page data-testid="job-page" data-state="ready" data-job={j.id} data-status={j.status}>
+    <Page width="narrow" data-testid="job-page" data-state="ready" data-job={j.id} data-status={j.status}>
       <header className="space-y-4">
         <BackToJobs />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">

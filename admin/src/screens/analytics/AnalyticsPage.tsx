@@ -37,10 +37,10 @@ export function ProjectAnalyticsPage() {
   const { tab, item } = useParams()
   const source = useProjectSource(p.pid, p.datasets.map((d) => d.name), p.to as (...s: string[]) => string)
   if (!p.can('analytics:read')) return (
-    <Page><EmptyState icon={Lock} title="Analytics needs analytics:read" variant="card">Project owners and admins have it. Ask one of them to grant it through a custom role or an API token.</EmptyState></Page>
+    <Page width="narrow"><EmptyState icon={Lock} title="Analytics needs analytics:read" variant="card">Project owners and admins have it. Ask one of them to grant it through a custom role or an API token.</EmptyState></Page>
   )
   return (
-    <Page className="max-w-[96rem]">
+    <Page>
       <div className="space-y-5" data-testid="analytics-page">
         <AnalyticsSourceProvider value={source}>
           <AnalyticsView tabs={ALL_TABS.map((t) => t.id)} tab={tab} item={item} settings

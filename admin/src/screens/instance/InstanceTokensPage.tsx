@@ -1,7 +1,7 @@
-// TES-475: Server admin › Security › Tokens. Instance tokens (tsi_…) are service credentials for the whole server, without a
+// TES-475: Server admin › Security › API. Instance tokens (tsi_…) are service credentials for the whole server, without a
 // person: `read` reads the content of every project in reach, `ops` reads health, metrics, analytics summaries, database
 // statistics, backup status and updates. Instance admins only. The secret is shown once, with the MCP command (the
-// pattern of Organization › Tokens & connections). Only people create them (TES-528); agents only read them (list_tokens)
+// pattern of Organization › API). Only people create them (TES-528); agents only read them (list_tokens)
 // with scope "instance". Revoked and expired tokens are deleted 90 days later.
 import { useMemo, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -72,7 +72,7 @@ export function InstanceTokensPanel() {
   const reach = (t: InstanceToken) => t.organizations ? t.organizations.map((id) => orgName.get(id) ?? id).join(', ') : 'Every organization'
   return (
     <>
-      <PageHeader title="Tokens" description="Keys for services that work with the whole server on their own, without a person signed in."
+      <PageHeader title="API" description="Instance tokens: keys for services that work with the whole server on their own, without a person signed in."
         actions={<Button onClick={() => setOpen(true)} data-testid="instance-token-new"><Plus />New token</Button>} />
       <AboutInstanceTokens />
       <div data-testid="instance-tokens">
@@ -232,7 +232,7 @@ function AboutInstanceTokens() {
   const jobs: { job: string; token: string; where: string; to?: string }[] = [
     { job: 'One website reads its content', token: 'Project token', where: 'Project › Settings › API › Tokens' },
     { job: 'An AI agent works for you', token: 'Personal agent token', where: 'Account › Connections', to: '/account/connections' },
-    { job: 'A tool for one organization', token: 'Organization token', where: 'Organization › Tokens & connections' },
+    { job: 'A tool for one organization', token: 'Organization token', where: 'Organization › API' },
     { job: 'A service across every project, or the server itself', token: 'Instance token', where: 'here' },
   ]
   return (

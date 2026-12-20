@@ -101,8 +101,14 @@ test('what each person may open and change over HTTP in the Demo site', async ()
   for (const p of active) {
     for (const a of AREAS) {
       const r = await call(a.method, fill(a.path), { ...as(p.key), body: a.body })
-      if (mayIn(p, a)) allowed(r, `${p.key}: ${a.label}`)
-      else refused(r, `${p.key}: ${a.label}`)
+      if (mayIn(p, a)) { allowed(r, `${p.key}: ${a.label}`); continue }
+      refused(r, `${p.key}: ${a.label}`)
+      // TES-902: outside the project (or its organization) the answer is the one for an unknown id; a member lacking the
+      // permission gets 403 with the permission it lacks.
+      if (a.who === 'instance-admin') assert.equal(r.status, 403, `${p.key}: ${a.label}`)
+      else if (a.perm ? !p.projects.demo : !p.projects.demo && !p.organizations.demo) {
+        assert.deepEqual([r.status, r.json.error.code], [404, a.perm ? 'not_found' : 'organization_not_found'], `${p.key} (outside): ${a.label}`)
+      } else assert.equal(r.status, 403, `${p.key} (a member): ${a.label}: ${JSON.stringify(r.json?.error)}`)
     }
   }
 })
@@ -127,7 +133,7 @@ test('who sees whom: member lists, emails, account details and the organization'
   const demoMembers = new Set(LISTED.demoMembers.map(userId))
   for (const p of active) {
     const list = await call('GET', `/v1/projects/${pids.demo}/members`, as(p.key))
-    if (!p.projects.demo) { refused(list, `${p.key}: the Demo site's members`); continue }
+    if (!p.projects.demo) { refused(list, `${p.key}: the Demo site's members`); assert.equal(list.status, 404, `${p.key}: outside the Demo site`); continue }
     const ids = new Set(list.json.members.map((m: any) => m.id))
     for (const id of demoMembers) assert.ok(ids.has(id), `${p.key} sees every member of the Demo site`)
     for (const k of LISTED.notDemoMembers) assert.ok(!ids.has(userId(k)), `${p.key}: ${k} is not listed`)
@@ -226,7 +232,12 @@ test('agents acting for people: tools, calls allowed and refused, agent boundari
     // Another organization's project.
     const acme = await tool(t, 'query', { project: pids.acme, query: 'count(*)', perspective: 'raw' })
     if (a.reachesAcme) assert.ok(acme.ok, `${a.key}: the Acme website`)
-    else toolRefused(acme, /^project_not_allowed$|^not_found$/, `${a.key}: the Acme website`)
+    else {
+      // TES-902: the same answer as for a project id nobody has (nothing tells the agent that the project exists).
+      toolRefused(acme, 'project_not_allowed', `${a.key}: the Acme website`)
+      const unknown = await tool(t, 'query', { project: 'zzzzzzzz', query: 'count(*)', perspective: 'raw' })
+      assert.deepEqual(JSON.parse(JSON.stringify(acme.data).split(pids.acme).join('<id>')), JSON.parse(JSON.stringify(unknown.data).split('zzzzzzzz').join('<id>')), `${a.key}: the Acme website answers like an unknown project`)
+    }
   }
 })
 

@@ -36,7 +36,7 @@ export function ProjectsPage() {
   const orgs = useCurrentOrg()
   if (orgs.supported && orgs.current) return <Navigate to={orgHomePath(orgs.current.id)} replace />
   const waiting = orgs.isLoading && orgs.fetchStatus !== 'idle'
-  return <InstanceShell>{waiting ? <ProjectsSkeleton /> : <PlainProjects />}</InstanceShell>
+  return <InstanceShell wide>{waiting ? <ProjectsSkeleton /> : <PlainProjects />}</InstanceShell>
 }
 
 /** The project list without organizations: every project the person can open. */

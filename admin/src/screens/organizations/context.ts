@@ -15,6 +15,13 @@ export interface OrgPageCtx {
   settingsPath: (section: string, sub?: string) => string
   /** TES-624: the sections are part of Server admin (single-organization mode). */
   inServerAdmin?: boolean
+  /**
+   * TES-881: the section's sub-page (an Activity tab, an email, a digest, an AI tab), from the page around it: the URL's
+   * on Organization settings, the server item's on a Server admin page the section shares (single-organization mode).
+   */
+  sub?: string
+  /** TES-881: the section is the organization's part of a Server admin page (no own tabs; its header is an <h2>). */
+  part?: boolean
 }
 export const OrgCtx = createContext<OrgPageCtx | null>(null)
 export const useOrg = () => {

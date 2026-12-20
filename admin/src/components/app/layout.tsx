@@ -5,22 +5,72 @@
 // PageHeader and EmptyState are also exported from ./common, where they lived before; their old props keep working.
 import { createContext, useContext, useId, type HTMLAttributes, type ReactNode, type Ref } from 'react'
 import { Link, type To } from 'react-router'
-import { ArrowLeft, SearchX, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ChevronRight, SearchX, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-/** 0.14: one content width for every page (dashboard, lists, settings, media), so screens line up when you switch. */
-export const PAGE_WIDTH = "max-w-6xl"
+/**
+ * TES-880: one width rule, by what a page shows (not by who built it):
+ * - PAGE_WIDTH (wide): a tool's page of many things: lists, tables, grids, boards, calendars, logs, charts and
+ *   dashboards (Content lists, Media, Inbox, Tasks, Releases, Activity, Analytics, Trash, Submissions, a run's log, the
+ *   project and organization dashboards). The data takes the room it needs.
+ * - READING_WIDTH (narrow): one thing at a time: forms, settings and reading: every section of Settings, Organization
+ *   settings, Server admin and Account (their lists included, so a hub keeps one width as you move through it), and
+ *   the page of one item (a release, an event, a discussion, a deleted item). A hub's log or chart page (Activity, Live
+ *   traffic, AI › Usage) is a tool page and takes PAGE_WIDTH (`wide` in its registry).
+ * Pages pick one with <Page width>; nothing else sets a max-width on a page column.
+ */
+export const PAGE_WIDTH = 'max-w-[110rem]'
+export const READING_WIDTH = 'max-w-5xl'
+export type PageWidth = 'wide' | 'narrow'
+export const pageWidth = (w: PageWidth = 'wide') => (w === 'narrow' ? READING_WIDTH : PAGE_WIDTH)
 
 /**
  * A scrolling page inside the project or instance shell: the outer element scrolls (the shell's <main> does not), the
  * inner column is centred with the standard gutters. Extra props (data-testid, drag handlers) go to the outer element.
  */
-export function Page({ className, outerClassName, children, ...rest }: HTMLAttributes<HTMLDivElement> & { /** inner column */ className?: string; /** scrolling element */ outerClassName?: string; /** the scrolling element (TES-837: the media library keeps its position) */ ref?: Ref<HTMLDivElement> }) {
+export function Page({ className, outerClassName, children, width, ...rest }: HTMLAttributes<HTMLDivElement> & { /** inner column */ className?: string; /** scrolling element */ outerClassName?: string; /** the scrolling element (TES-837: the media library keeps its position) */ ref?: Ref<HTMLDivElement>
+  /** TES-880: the width rule above; `wide` unless the page shows one thing (a form, a setting, one item) */ width?: PageWidth }) {
   return (
     <div {...rest} className={cn('h-full overflow-y-auto', outerClassName)}>
-      <div className={cn('mx-auto w-full space-y-6 px-4 py-6 sm:px-6 sm:py-8', PAGE_WIDTH, className)}>{children}</div>
+      <div className={cn('mx-auto w-full space-y-6 px-4 py-6 sm:px-6 sm:py-8', pageWidth(width), className)} data-page-width={width ?? 'wide'}>{children}</div>
     </div>
+  )
+}
+
+/** TES-880: one step of the breadcrumb above a page's title: where the page sits (a link up), the page itself is the <h1>. */
+export interface Crumb { label: string; to?: To; testId?: string }
+
+/**
+ * TES-880: the trail of the open page, set by the shell (project, organization, Server admin) and by hubs that add a
+ * level (Settings › API). Every level-1 PageHeader draws it above its title, so every screen has breadcrumb, <h1>, tabs.
+ */
+export const PageTrail = createContext<Crumb[]>([])
+
+/**
+ * TES-880: where a hub's tabs go: under the <h1> of the page inside it. Settings sets it (its sections' tabs), the
+ * level-1 PageHeader of the section's page fills it with an element the hub portals the tabs into.
+ */
+export const PageTabsSlot = createContext<((el: HTMLElement | null) => void) | null>(null)
+
+/** The trail as a breadcrumb: links up, separated by chevrons. Shells and pane screens with their own header use it too. */
+export function PageCrumbs({ crumbs: own, className }: { crumbs?: Crumb[]; className?: string }) {
+  const ctx = useContext(PageTrail)
+  const crumbs = own ?? ctx
+  if (!crumbs.length) return null
+  return (
+    <nav aria-label="Breadcrumb" className={cn('min-w-0 text-sm text-muted-foreground', className)} data-testid="page-breadcrumb">
+      <ol className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+        {crumbs.map((c, i) => (
+          <li key={i} className="flex min-w-0 items-center gap-1">
+            {i > 0 && <ChevronRight className="size-3.5 shrink-0 opacity-60" aria-hidden />}
+            {c.to
+              ? <Link to={c.to} data-testid={c.testId} className="truncate rounded-sm outline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">{c.label}</Link>
+              : <span className="truncate" data-testid={c.testId}>{c.label}</span>}
+          </li>
+        ))}
+      </ol>
+    </nav>
   )
 }
 
@@ -55,8 +105,10 @@ export function PageHeader({ title, description, actions, className, back, badge
   const inherited = useContext(HeadingLevel)
   const level = own ?? inherited
   const H = level === 2 ? 'h2' : 'h1'
+  const slot = useContext(PageTabsSlot)
+  const crumbs = useContext(PageTrail)
   const header = (
-    <header className={cn('flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between', bordered && 'border-b pb-6', !back && className)}>
+    <header className={cn('flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between', bordered && !(slot && level === 1) && 'border-b pb-6', !back && className)}>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex min-w-0 items-center gap-2">
           {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden data-page-header-icon="" />}
@@ -67,8 +119,17 @@ export function PageHeader({ title, description, actions, className, back, badge
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
     </header>
   )
-  // The way back sits above the title, as on every detail page (BackLink).
-  return back ? <div className={cn('space-y-3', className)}><BackLink to={back.to} testId={back.testId}>{back.label}</BackLink>{header}</div> : header
+  // TES-880: one order on every screen: the breadcrumb (or, on an item's page, the way back to its list), the <h1>, then
+  // the tabs (a hub's, portalled into the slot; a screen's own PageTabs follow the header).
+  if (level === 2) return back ? <div className={cn('space-y-3', className)}><BackLink to={back.to} testId={back.testId}>{back.label}</BackLink>{header}</div> : header
+  const above = back ? <BackLink to={back.to} testId={back.testId}>{back.label}</BackLink> : crumbs.length ? <PageCrumbs crumbs={crumbs} /> : null
+  if (!above && !slot) return header
+  return (
+    <div className={cn('space-y-3', back && className)} data-page-header="">{/* with tabs, their line is the rule under the header */}
+      {above}{header}
+      {slot && <div ref={slot} data-page-tabs="" className="empty:hidden" />}
+    </div>
+  )
 }
 
 /**

@@ -24,6 +24,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { Draft } from '@separecms/type-editor'
 import { ActionError, CodeBlock, EmptyState, ErrorState } from '@/components/app/common'
+import { PageCrumbs } from '@/components/app/layout' // TES-880
 import { confirmDialog } from '@/components/app/confirm'
 import { useStructureState } from '@/components/structure/api'
 import { TypeView } from './TypeView'
@@ -115,6 +116,7 @@ export function SchemaPage() {
       {!editing && <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background px-4 py-3 sm:px-6">
         <div className="min-w-0 flex-1 basis-full sm:basis-0">
           {/* TES-517 (A9): who owns the schema is said once, by the banner under this header. */}
+          <PageCrumbs className="mb-1" />{/* TES-880: the breadcrumb, as above every page's title */}
           <h1 className="text-xl font-semibold tracking-tight">Schema</h1>
           <p className="text-sm text-muted-foreground">The types, fields and forms your content is made of.</p>
           <p className="text-xs text-muted-foreground">Version {p.schemaVersion} · shared by all datasets · {docs} document {docs === 1 ? 'type' : 'types'}{taxes ? `, ${taxes} ${taxes === 1 ? 'taxonomy' : 'taxonomies'}` : ''}, {objs} object {objs === 1 ? 'type' : 'types'}{forms ? ` (${forms} ${forms === 1 ? 'form' : 'forms'})` : ''}</p>

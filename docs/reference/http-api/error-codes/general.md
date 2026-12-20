@@ -82,7 +82,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 400 | `unknown_role` | Creating a token with a role that is not `viewer`, `contributor`, `editor`, `developer` or `admin`. |
 | 401 | `invalid_credentials` | Wrong email or password (also `403` when the current password is wrong on `PATCH /v1/auth/me`). |
 | 403 | `private_field_forbidden` | A write without `content:private-fields` that changes or removes the value of a [private field](../../schema/fields.md#private-fields). `details.fields` names the fields, `details.type` the type, `details.required` the permission. Leave the fields out (their stored values are kept), or write with a role or token that has the permission. |
-| 403 | `forbidden` | Missing permission; `details.required` names it (`content:publish`, `admin`, `owner`, `instance:admin`, `dataset:<name>`). Also a create with the id of a document the credential cannot read ("This credential may not write document <id>"), and a caller outside a public project on its delivery API ([Projects a caller cannot see](../../../self-hosting/security.md#projects-a-caller-cannot-see)). |
+| 403 | `forbidden` | Missing permission; `details.required` names it (`content:publish`, `admin`, `owner`, `instance:admin`, `dataset:<name>`). Also a create with the id of a document the credential cannot read ("This credential may not write document <id>"). Only callers in the project get it: anyone outside gets `404 not_found` ([Projects a caller cannot see](../../../self-hosting/security.md#projects-a-caller-cannot-see)). |
 | 403 | `csrf` | Cookie-authenticated write without a valid `X-CSRF-Token`. |
 | 403 | `cors` | Browser origin not in the project's CORS list, or a wildcard origin used with a token. |
 | 403 | `invalid_setup_token` | Wrong setup token. The hint says where this server's token is. |
@@ -90,7 +90,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 403 | `host_not_allowed` | `Host` header not allowed by `SEPARE_ALLOWED_HOSTS`. |
 | 403 | `instance_admin_required` | Backup targets that reach the server (`local`, `rclone`, `env:` references) set by a project admin; changing your own email address (`POST /v1/auth/email`) without being an instance admin. |
 | 403 | `secret_env_forbidden` | An `env:` reference to one of Separe's own secrets, or outside `SEPARE_TARGET_ENV_ALLOW`. |
-| 404 | `not_found` | Unknown route, project, dataset, document, type, revision, webhook or asset; bad API version. Also a project or a private dataset the caller cannot see ([Projects a caller cannot see](../../../self-hosting/security.md#projects-a-caller-cannot-see)). |
+| 404 | `not_found` | Unknown route, project, dataset, document, type, revision, webhook or asset; bad API version. Also every refusal of a caller outside the project (not a member, a token of another project, an organization token of another organization), on the management and the delivery API: "Project <id> not found", the answer for an unknown id ([Projects a caller cannot see](../../../self-hosting/security.md#projects-a-caller-cannot-see)). |
 | 404 | `skill_not_found`, `skill_file_not_found` | `/v1/skills/:name` with an unknown skill or file. |
 | 409 | `already_setup` | Setup after the first user exists. |
 | 409 | `user_exists` | Creating a user with an existing email. |

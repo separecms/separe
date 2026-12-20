@@ -1,4 +1,4 @@
-// TES-475: Server admin › Security › Tokens. An instance admin creates an instance token with a scope and an expiry, copies
+// TES-475: Server admin › Security › API. An instance admin creates an instance token with a scope and an expiry, copies
 // the secret once, sees it in the list, uses it, and revokes it (it stops working at once). Runs on desktop and at
 // 375 px without horizontal page scroll. TES-596: creating one asks "Confirm it's you" (the admin's password).
 import { request as pwRequest, type Page } from '@playwright/test'
@@ -20,7 +20,7 @@ test('create an ops token with an expiry, copy it once, use it, revoke it', asyn
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/admin/instance/tokens')
   await expect(page.getByTestId('instance-tokens-about')).toContainText('Which token do I need?')
-  await expect(page.getByRole('heading', { name: 'Tokens', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'API', level: 1 })).toBeVisible() // TES-881: "API" at every level
   const nav = await adminNav(page)
   await expect(nav.getByTestId('admin-nav-tokens')).toHaveAttribute('aria-current', /page|true/)
   await page.keyboard.press('Escape')
