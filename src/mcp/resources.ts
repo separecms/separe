@@ -140,7 +140,7 @@ export function readResource(app: App, project: Project, access: Access, uri: st
     if (i && i.activation === 'on_request') return [{ uri, mimeType: 'text/markdown', text: `---\nname: ${i.slug}\ndescription: ${JSON.stringify(i.description)}\n---\n\n# ${i.title}\n\n${i.body.trim()}\n` }]
   }
   const skill = /^skill\/([a-z0-9-]+)(?:\/(.+))?$/.exec(path)
-  if (skill) { const dir = skillDir(skill[1], app.plugins.skillSources(project)); return [{ uri, mimeType: 'text/markdown', text: renderSkillFile(skill[1], skill[2] ?? 'SKILL.md', dir, { served: true }) }] }
+  if (skill) { const dir = skillDir(skill[1], app.plugins.skillSources(project)); return [{ uri, mimeType: 'text/markdown', text: renderSkillFile(skill[1], skill[2] ?? 'SKILL.md', dir, { served: true, docsBase: app.config.publicUrl }) }] }
   const page = /^docs\/(.+)$/.exec(path)
   if (page) {
     // Documentation ships with the server and is not secret; any principal that may read resources may read it.

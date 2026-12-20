@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # MCP: connecting and protocol
@@ -306,7 +306,7 @@ The handshake revisions have no stream: their capabilities say `listChanged: fal
 - **`separe://doc/{id}`**: `resources/list` includes the 50 most recently edited documents.
 - **`separe://skill/{name}`**: an [agent skill](../../getting-started/connect-an-agent.md#4-install-the-skills), a step-by-step procedure for a task (Markdown with Agent Skills frontmatter). `resources/list` lists every skill with its description. Client skills (for a website repository) are marked in the title, and rank below the server skills ([Ecosystem](../../getting-started/ecosystem.md#agent-surfaces)).
 - **`separe://skill/{name}/references/{file}`**: a skill's `references/<topic>.md`, listed by `resources/list` and linked from the skill's Quick Reference. Read only the ones the task needs. In served copies, a skill's links to its own files use these URIs. `GET /v1/skills/<name>/files/references/<file>` serves the same text over HTTP.
-- **`separe://docs/{path}`**: for example `separe://docs/guides/frameworks/nextjs.md`. `separe://docs/README.md` is the index, and the one docs page `resources/list` lists. Skills link to these. The text is the file as written: front matter with `updated: YYYY-MM-DD` (the last content change), then the Markdown.
+- **`separe://docs/{path}`**: for example `separe://docs/guides/frameworks/nextjs.md`. `separe://docs/README.md` is the index, and the one docs page `resources/list` lists. Skills link to the same pages at `<server>/llms/<path>`. The text is the file as written: front matter with `updated: YYYY-MM-DD` (the last content change), then the Markdown.
 - **`separe://{project}/…`**: `resources/templates/list` lists these templates.
 - **`separe://{project}/instructions`** and **`separe://{project}/skill/{slug}`**: always qualified with the project. `resources/list` lists them while the AI module is on: the instructions, and one skill per on-request instruction, with its description. The text is the same that `initialize` carries (cut there at 12,000 characters) and `get_project_context` returns ([Instructions for agents](../../guides/ai-instructions.md#instructions-for-agents-mcp)).
 

@@ -9,13 +9,16 @@
 // the next step with its action, and the other steps behind "Show all steps".
 // TES-517 (B15): the card itself is ChecklistCard, shared with the server's checklist on the organization dashboard
 // (ServerGettingStarted: site address, email, first project and backups, which the first-run wizard used to ask).
+// TES-905: an open step with a `person` part (TES-875: what the agent boundaries keep for a person) lists those steps
+// under "Your part", each labelled "Only a person" or "Agent asks, you approve", with a link to the step's screen.
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, BookOpen, Check, ChevronDown, ListChecks, Loader2, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Check, ChevronDown, Circle, ListChecks, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { WidgetCard } from '@/components/dashboard/WidgetCard'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -24,8 +27,11 @@ import { ConnectWebsiteDialog } from './ConnectWebsiteDialog'
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { setupApi, setupKey, useSetupStatus } from '@/lib/siteAddress'
+import { SETTINGS_SECTIONS } from '@/lib/nav'
 
-export interface ChecklistItem { id: string; title: string; description: string; done: boolean; detail: string; href: string; docs: string; adminOnly?: boolean }
+/** TES-875: a person's part of a step: `studio` no agent can do, `approval` an agent's call waits for a person. */
+export interface PersonPart { steps: { what: string; tier: 'studio' | 'approval' }[]; url: string }
+export interface ChecklistItem { id: string; title: string; description: string; done: boolean; detail: string; href: string; docs: string; adminOnly?: boolean; person?: PersonPart }
 export interface OnboardingStatus { items: ChecklistItem[]; done: number; total: number; complete: boolean; dismissed: boolean; dismissedAt: string | null }
 
 export const onboardingKey = (pid: string) => ['onboarding', pid] as const
@@ -76,15 +82,50 @@ function StepAction({ item, primary, onWebsite }: { item: ChecklistItem; primary
   return btn(<Link to={href}>{label}<ArrowRight /></Link>)
 }
 
+/** "Settings › API › Connections" for a step's screen (settings/api/connections), from the settings navigation. */
+function screenName(href: string): string | null {
+  const [root, section, tab] = href.split('/')
+  const s = root === 'settings' ? SETTINGS_SECTIONS.find((x) => x.id === section) : undefined
+  if (!s) return null
+  const t = s.tabs?.find((x) => x.id === tab)
+  return ['Settings', s.label, ...(t && t.label !== s.label ? [t.label] : [])].join(' › ')
+}
+
+const TIER: Record<PersonPart['steps'][number]['tier'], string> = { studio: 'Only a person', approval: 'Agent asks, you approve' }
+
+/** TES-905: the steps of an open item that are a person's (the server's `person` part), with the screen to open. */
+function PersonSteps({ item }: { item: ChecklistItem }) {
+  const p = useProject()
+  if (item.done || !item.person?.steps.length) return null
+  const where = screenName(item.href)
+  return (
+    <div className="mt-2" data-testid={`checklist-person-${item.id}`}>
+      <p className="text-xs font-medium text-foreground/80">
+        Your part{where && <> in <Link to={p.to(...item.href.split('/'))} className="rounded underline underline-offset-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">{where}</Link></>}
+      </p>
+      <ul className="mt-1 space-y-1" aria-label={`Your part of “${item.title}”`}>
+        {item.person.steps.map((s) => (
+          <li key={s.what} className="flex items-start gap-2 text-xs text-muted-foreground" data-tier={s.tier}>
+            <Circle className="mt-0.5 size-3 shrink-0" aria-hidden />
+            <span className="min-w-0"><span className="sr-only">To do: </span>{s.what}<Badge variant={s.tier === 'approval' ? 'secondary' : 'outline'} className="ml-2 align-middle">{TIER[s.tier]}</Badge></span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 /**
  * The checklist as a dashboard card: progress, the next step with one clear action, the other open steps, and the
  * completed ones on demand. Renders nothing when every step is done.
  */
-export function ChecklistCard({ id, items, action, docsHref, onHide, hiding }: {
+export function ChecklistCard({ id, items, action, details, docsHref, onHide, hiding }: {
   id: string
   items: ChecklistItem[]
   /** The button of a step (`primary` for the next step). */
   action: (item: ChecklistItem, primary: boolean) => ReactNode
+  /** More about an open step, below its text (the project's checklist: the person's part). */
+  details?: (item: ChecklistItem) => ReactNode
   /** Where "How it works" opens for a step. */
   docsHref: (item: ChecklistItem) => string
   onHide: () => void
@@ -121,6 +162,7 @@ export function ChecklistCard({ id, items, action, docsHref, onHide, hiding }: {
           <p className="text-xs font-medium text-muted-foreground uppercase">Next step</p>
           <p className="mt-0.5 text-base font-semibold" data-testid="next-step-title">{first.title}</p>
           <p className="mt-0.5 text-sm text-muted-foreground">{!compact && <>{first.description} </>}<span className="text-foreground/70">{first.detail}.</span></p>
+          {details?.(first)}
         </div>
         <div className="flex flex-col gap-2 sm:items-end">
           {action(first, true)}
@@ -134,6 +176,7 @@ export function ChecklistCard({ id, items, action, docsHref, onHide, hiding }: {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{i.title}</p>
                 <p className="text-xs text-muted-foreground">{i.description} <span className="text-foreground/70">{i.detail}.</span></p>
+                {details?.(i)}
               </div>
               {action(i, false)}
             </li>
@@ -169,6 +212,7 @@ export function GettingStarted() {
     <>
       <ChecklistCard id="getting-started" items={visible(q.data.items, p.can('admin'))} onHide={() => m.mutate(true)} hiding={m.isPending}
         action={(item, primary) => <StepAction item={item} primary={primary} onWebsite={() => setWebsite(true)} />}
+        details={(item) => <PersonSteps item={item} />}
         docsHref={(item) => p.to('help', ...item.docs.replace(/\.md$/, '').split('/'))} />
       {dialog}
     </>

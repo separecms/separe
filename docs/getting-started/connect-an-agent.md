@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Connect an agent
@@ -245,7 +245,7 @@ Server skills:
 
 Plugins add their own server skills, served the same way where the plugin is on. The built-in SEO and GEO plugins ship `seo` and `geo`.
 
-Links inside server skills point to documentation pages, which agents read as `separe://docs/<path>`. Client skills link to the same pages of their version on GitHub. Keep site-specific procedures as your own skills next to the installed ones.
+Links inside server skills point to the server's public documentation pages (`<server>/llms/<path>`), which any agent can open. Client skills link to the same pages of their version on GitHub. Keep site-specific procedures as your own skills next to the installed ones.
 
 ## What the agent gets
 

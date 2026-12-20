@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Automations: testing, runs and security
@@ -335,6 +335,8 @@ Separe checks every minute, and again before each run. It pauses an automation w
 - lost a permission the steps need, for example after a change from admin to viewer (`run_as_owner_demoted`).
 
 The same check gives a credential Separe created a permission the steps need that it lacks, when the person who enabled the automation holds it: `content:private-fields` for a credential of an older release with a form trigger. It records `automation.enabled` with `runAsAdded` in the activity log.
+
+When that person does not hold `content:private-fields`, the check pauses the automation instead (`run_as_owner_demoted`). The message says that reading form submissions needs it. Without the pause, a form trigger would start no runs and the other runs would fail with `form_submissions_forbidden`.
 
 A paused automation:
 

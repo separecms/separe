@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-20
 ---
 
 # Releases and scheduled publishing
@@ -63,7 +63,7 @@ stateDiagram-v2
    A date and time is the plan, not a schedule: the release shows **Planned for …, not scheduled yet** and publishes only after you schedule it in step 4. The Schedule dialog starts with the planned time.
 2. Add documents. Each version starts from the document's current draft (or its published document when there is no draft); the draft itself is not changed. There are three ways:
 
-   - On the release's page, click **Add documents**. Search the documents you may edit, pick several (click, or **Enter** on the highlighted one), and click **Add**. Each row shows the document's type and status (draft, changed, published). Documents already in the release are marked **In this release** and cannot be picked again. The documents are added in one step: if one cannot be added, none is. If the release changed meanwhile (someone scheduled or archived it), the dialog shows the server's message, the page behind it shows the release as it is now, and your picks stay.
+   - On the release's page, click **Add documents**. Search the documents you may edit, pick several (click, or **Enter** on the highlighted one; while a search is still running, **Enter** waits for its results and picks the first match), and click **Add**. Each row shows the document's type and status (draft, changed, published). Documents already in the release are marked **In this release** and cannot be picked again. The documents are added in one step: if one cannot be added, none is. If the release changed meanwhile (someone scheduled or archived it), the dialog shows the server's message, the page behind it shows the release as it is now, and your picks stay.
    - In a document's editor, choose **Add to release** in the release menu of the header.
    - In a document list, select documents and choose **Actions › Add to release…** ([Bulk actions](studio/lists-and-views.md#bulk-actions)). Documents already in the release are skipped.
 3. Use the perspective switcher next to the release menu to switch the form between the draft and the document's version in a release. Edits then save to that version, and the draft stays as it is. While you edit a version, the release menu shows the release's name and a bar under the header says **Editing the version in** *release*, with **Back to draft** (and the planned time of a scheduled release). The footer's **Open release** opens it.
@@ -327,6 +327,8 @@ The scheduler runs inside the server process:
 - Scheduled publishes are recorded with the author `system:scheduler` in history and the audit log.
 
 If a scheduled release cannot publish, it goes back to `active` with the error, nothing is written, and a `release.failed` webhook fires. This happens, for example, when a document became invalid after a schema change, a referenced document was deleted, or a document's embargo moved past the release's time (`embargoed`).
+
+A release or schedule that holds a [form submission](../reference/permissions.md#form-submissions) publishes it only while the person who scheduled it may still read submissions (`content:private-fields`). Otherwise it fails with `form_submissions_forbidden`.
 
 ## Scheduling one document
 

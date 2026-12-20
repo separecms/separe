@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Projects
@@ -150,6 +150,9 @@ Each project dashboard opens with a **Getting started** card until everything is
 - A new project lists the other open steps below it. Once half of the steps are done the card is compact: **Show all steps** opens the rest and the completed ones.
 - The server computes the list from the project's real state every time. Nothing is ticked by hand.
 - People without the admin permission see only the items they can act on.
+- **Your part** under an open step lists what only a person does, by the [agent boundaries](../reference/permissions.md#agent-boundaries), with a link to the screen. Each part is labelled:
+  - **Only a person**: no agent can do it, such as creating a token or inviting people.
+  - **Agent asks, you approve**: an agent's request waits for a person in **Tasks**, such as allowing the website's origin.
 - **Hide** dismisses the card for you in this project. The dashboard header then shows **Getting started 4/7** to bring it back. The card disappears for good once every item is done.
 
 The items, and when each one is done:
@@ -160,7 +163,7 @@ The items, and when each one is done:
 4. **Invite your team:** the project has another member or a pending invitation. Opens Settings › Members.
 5. **Send real email:** the project's [delivery status](../self-hosting/email.md#delivery-status) is `delivers`. Otherwise the detail says what happens instead: the dev inbox, the server log, missing settings, sandbox mode or the last error. Opens Settings › Email › Delivery.
 6. **Schedule backups:** an enabled snapshot schedule exists, or [server backups](../self-hosting/server-backups.md) run on a schedule (they cover every project). Opens Settings › Data › Backups.
-7. **Connect an AI agent:** an OAuth connection exists, or a token with more than `content:read` and `content:create` has been used. Opens the **Connect an agent** dialog (also in Settings › API › Connections).
+7. **Connect an AI agent:** an OAuth connection exists, or a token with more than `content:read` and `content:create` has been used. Opens the **Connect an agent** dialog (also in Settings › API › Connections). You connect with your account and allow the agent on the consent screen ([Connect an agent](../getting-started/connect-an-agent.md#1-connect-with-your-account)); a project agent token is only for CI, builds and shared bots.
 
 ### The checklist for scripts and agents
 
@@ -191,7 +194,7 @@ The response:
   - `website`: the read token (`studio`) and the CORS origin (`approval`);
   - `team`: inviting people (`studio`);
   - `email`: the transport and its credentials (`studio`);
-  - `agent`: connecting the agent (`studio`).
+  - `agent`: connecting the agent with your account on the consent screen (`studio`), and a project agent token for CI, builds and shared bots (`studio`).
 - **The `email` item** also has `email`, the [delivery status](../self-hosting/email.md#delivery-status).
 - **`health`** (admins only) is described under [Projects home](#projects-home).
 

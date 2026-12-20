@@ -6,7 +6,9 @@
 //   default: a combobox button that opens the list in a popover; `inline`: the search field with the list below it.
 //   TES-827: `multiple` picks several (Enter toggles, the list stays), `marked` shows documents that cannot be picked
 //   with a note (a release's own documents), and `status` adds each document's status (draft, changed, published).
-import { useState } from 'react'
+// TES-909: the list keeps the previous results until the search for the new text answers. Enter in that window is held
+// and picks the first match of the fresh results; the rows of each answer are new items, so the first one is active.
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Check, ChevronsUpDown, Loader2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
@@ -98,11 +100,14 @@ export function DocumentPicker({ types, value = '', onChange, multiple, label, l
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const q = useDebounced(text.trim(), 200)
+  // TES-909: an Enter pressed while the search for the current text has not answered.
+  const heldEnter = useRef(false)
   const defs = p.schema.types.filter((t): t is TypeDef => t.type === 'document' && p.canReadType(t.name) && (!types || types.includes(t.name)))
   const key = defs.map((t) => t.name).join(',')
   const found = useQuery({
     queryKey: ['document-picker', p.pid, ds, key, language, q, !!status],
-    queryFn: () => findDocuments(p, ds, defs, q, language).then((d) => (status ? withStatus(p, ds, d) : d)),
+    // The answer carries its text: the rows of each answer are keyed by it (see the rows below).
+    queryFn: () => findDocuments(p, ds, defs, q, language).then((d) => (status ? withStatus(p, ds, d) : d)).then((docs) => ({ q, docs })),
     enabled: defs.length > 0 && (inline || open), staleTime: 30_000, retry: false, placeholderData: keepPreviousData,
   })
   // The picked document's title, wherever it is in the list (or not in it at all).
@@ -112,7 +117,7 @@ export function DocumentPicker({ types, value = '', onChange, multiple, label, l
     enabled: !inline && !!value && value !== special?.value && defs.length > 0, staleTime: 60_000, retry: false,
   })
   const current = special && value === special.value ? special.label : picked.data?.[0] ? toPicked(picked.data[0]).title : value
-  const rows = found.data ?? []
+  const rows = found.data?.docs ?? []
   const searching = found.isFetching && (found.isPlaceholderData || found.isLoading) || text.trim() !== q
   const pick = (id: string, doc: PickedDocument | null) => {
     if (multiple) { if (doc) multiple.onToggle(doc); return }
@@ -120,11 +125,36 @@ export function DocumentPicker({ types, value = '', onChange, multiple, label, l
   }
   const isPicked = (id: string) => (multiple ? multiple.selected.has(id) : id === value)
   const showSpecial = special && (!text.trim() || `${special.label} ${special.hint ?? ''}`.toLowerCase().includes(text.trim().toLowerCase()))
+  const changeText = (t: string) => { heldEnter.current = false; setText(t) }
+  // TES-868: the active row is ours, not cmdk's. cmdk keeps the active item by value and picks the first one only when
+  // the search text changes, so after an answer that no longer has the active row nothing was active and Enter did
+  // nothing. Each answer makes its first row that can be picked active (or keeps the active row when it is still there).
+  const [active, setActive] = useState('')
+  const firstPickable = showSpecial ? special.value : rows.find((d) => !marked?.has(d.id))?.id ?? ''
+  const selectable = (v: string) => (showSpecial && v === special.value) || rows.some((d) => d.id === v && !marked?.has(d.id))
+  useEffect(() => {
+    if (!selectable(active)) setActive(firstPickable)
+  }, [found.data, showSpecial]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Enter while searching would pick from the previous results (cmdk acts on the active item of the list on screen):
+  // hold it until the answer is in.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing || !searching) return
+    e.preventDefault()
+    heldEnter.current = true
+  }
+  // The answer is in: the held Enter picks the first match that can be picked (the item cmdk makes active).
+  useEffect(() => {
+    if (searching || !heldEnter.current) return
+    heldEnter.current = false
+    if (found.error || found.isPlaceholderData) return
+    if (showSpecial) pick(special.value, null)
+    else { const first = rows.find((d) => !marked?.has(d.id)); if (first) pick(first.id, first) }
+  })
 
   const list = (
-    <Command shouldFilter={false} label={label} className={cn(inline && 'rounded-md border', inline && className)}>
+    <Command shouldFilter={false} label={label} onKeyDown={onKeyDown} value={active} onValueChange={setActive} className={cn(inline && 'rounded-md border', inline && className)}>
       <div className="relative">
-        <CommandInput placeholder={placeholder ?? 'Search documents…'} value={text} onValueChange={setText} />
+        <CommandInput placeholder={placeholder ?? 'Search documents…'} value={text} onValueChange={changeText} />
         {searching && !found.error && <Loader2 className="pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-label="Searching" />}
       </div>
       <CommandList className={inline && !multiple ? 'max-h-56' : 'max-h-72'} data-testid="document-picker-list" aria-busy={searching || undefined} aria-multiselectable={multiple ? true : undefined}>
@@ -143,7 +173,8 @@ export function DocumentPicker({ types, value = '', onChange, multiple, label, l
               const note = marked?.get(d.id)
               const on = isPicked(d.id)
               return (
-                <CommandItem key={d.id} value={d.id} onSelect={() => pick(d.id, d)} disabled={!!note} data-doc={d.id} data-testid="document-picker-option"
+                // Keyed by the answer's text too: a new answer mounts new items (the active row is set above).
+                <CommandItem key={`${found.data?.q}\n${d.id}`} value={d.id} onSelect={() => pick(d.id, d)} disabled={!!note} data-doc={d.id} data-testid="document-picker-option"
                   aria-checked={multiple ? on : undefined} data-picked={on || undefined}>
                   {multiple
                     ? <span aria-hidden className={cn('flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input shadow-xs', (on || note) && 'border-primary bg-primary text-primary-foreground', note && 'opacity-50')}>{(on || note) && <Check className="size-3 text-current" />}</span>
@@ -163,7 +194,7 @@ export function DocumentPicker({ types, value = '', onChange, multiple, label, l
   )
   if (inline) return list
   return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setText('') }}>
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) changeText('') }}>
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" role="combobox" aria-expanded={open} aria-label={label} className={cn('w-full min-w-0 justify-between font-normal', className)}>
           <span className={cn('truncate', !value && 'text-muted-foreground')}>{value ? current : emptyLabel ?? 'Pick a document…'}</span>
