@@ -430,7 +430,7 @@ The assistant reaches every [MCP tool](../reference/mcp-tools.md) of the project
 `load_tools` lists each toolset with its title and its tools. A policy group or module name is not a toolset: `load_tools` answers it as unknown. The assistant loads a toolset, or single tools by their name, then uses them from its next step:
 
 ```json
-{ "names": ["collaboration", "list_comment_notifications"] }
+{ "names": ["collaboration", "list_inbox"] }
 ```
 
 What to know:
@@ -511,7 +511,7 @@ Rules:
 - A secret the call returns (a new API token, a rotated hook key, an invite link, a signed address) is shown on the card once, to copy. The assistant gets "shown to the person once" instead, and the secret is not stored with the conversation. Any field whose name ends in secret, token, password, key, code, credentials or authorization counts (except ids and plain keys such as `tokenId`, `sortKey` or a paging `nextToken`), and so do Separe tokens, signed links, passwords inside a URL and `Bearer` or `Basic` values anywhere, also in error messages.
 - A settings change that tests its transport (`testTo`, `verify`) reaches outside Separe and is marked so.
 - Each card runs once. A second **Run**, for example from another tab, answers `409 call_decided` and the panel shows the stored outcome.
-- Only you can run your cards. They are not tasks: they never appear in **Tasks**, and nobody else can decide them. The model has no tool to approve anything.
+- Only you can run your cards. They are not tasks: they never appear in **All tasks**, and nobody else can decide them. The model has no tool to approve anything.
 - Deleting, admin changes and the rest of the [fixed floor](custom-agents.md) always need the click, at every setting.
 - After the assistant read outside input (form submissions, comments, notes of other people, imports, fetched pages), the conversation is **tainted**, also in later messages: a call that sends data out or publishes says so on the card ("Publishes or sends data out after reading outside input"). It is the same rule as for custom agents ([Untrusted content](custom-agents.md#untrusted-content)).
 - At most 5 calls wait per answer.
@@ -563,7 +563,7 @@ What the card offers depends on who you are and where the schema lives:
   ```
 
 - **Read-only** (you may not change the schema). The card says why and who can apply it.
-- **Send to Tasks for approval** (on a read-only card). The change waits in **Tasks › AI proposals** for a week, with the same rules as **Apply**. People who may apply it see it there with its impact. The card in the conversation reads **Sent to Tasks for approval**, and the activity log records `ai.proposal_sent_to_tasks`. Deleting the conversation withdraws it.
+- **Send for approval** (on a read-only card). The change waits in **All tasks › AI proposals** for a week, with the same rules as **Apply**. People who may apply it see it there with its impact. The card in the conversation reads **Sent for approval**, and the activity log records `ai.proposal_sent_to_tasks`. Deleting the conversation withdraws it.
 - **Dismiss** drops the proposal. Nothing is written.
 
 Who can apply:
@@ -590,7 +590,7 @@ What is recorded:
 
 ### Custom agents
 
-[Custom agents](custom-agents.md) propose schema changes with the same tool. An agent's role never has `schema:write`, so its proposal waits in **Tasks › AI proposals** at every autonomy level, also **auto**. A person who may apply it decides there; a destructive change is marked on the task. Tokens cannot decide.
+[Custom agents](custom-agents.md) propose schema changes with the same tool. An agent's role never has `schema:write`, so its proposal waits in **All tasks › AI proposals** at every autonomy level, also **auto**. A person who may apply it decides there; a destructive change is marked on the task. Tokens cannot decide.
 
 External MCP clients do not have `propose_schema_change`. They change a live schema with `get_schema` and `upsert_type` (dry run first) and `rename_field`.
 

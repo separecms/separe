@@ -1,8 +1,14 @@
-// 0.17 (WS-C): Server admin → Modules (the seeded instance turns every module on) and the Tasks screen with its tabs, at the
-// desktop and phone widths, without horizontal scroll. The modules are not toggled here: the instance setting is shared
+// 0.17 (WS-C): Server admin → Modules (the seeded instance turns every module on) and All tasks (TES-879: the Inbox's
+// tasks tab) with its views, at the desktop and phone widths, without horizontal scroll. The modules are not toggled here: the instance setting is shared
 // by every spec running at the same time.
 import type { Page } from '@playwright/test'
 import { test, expect, studio, PID, uid, seeded, createDoc, groq } from '../support/fixtures.ts'
+
+/** TES-879: pick a view of All tasks (the View control). */
+async function pickView(page: Page, name: RegExp) {
+  await page.getByTestId('tasks-view').click()
+  await page.getByRole('option', { name }).click()
+}
 
 async function noHorizontalScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
@@ -38,12 +44,15 @@ test('Server admin → Modules & plugins lists the optional modules with their s
   expect(project.modules.map((m: { name: string }) => m.name).sort()).toEqual(view.modules.map((m: { name: string }) => m.name).sort())
 })
 
-test('Tasks: agent drafts, requests and automations in one screen', async ({ page }) => {
+test('All tasks: agent drafts, requests and automations in one tab of the Inbox; the old address redirects', async ({ page }) => {
   await page.goto(studio('/tasks'))
-  await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible()
-  for (const tab of [/Agent drafts|Drafts/, /Requests/, /Automations/]) await expect(page.getByRole('tab', { name: tab })).toBeVisible()
+  await expect(page).toHaveURL(/\/inbox\?tab=tasks$/)
+  await expect(page.getByTestId('inbox-tab-tasks')).toHaveAttribute('aria-selected', 'true')
+  await page.getByTestId('tasks-view').click()
+  for (const v of [/^All/, /Agent drafts/, /Requests/, /Automations/]) await expect(page.getByRole('option', { name: v })).toBeVisible()
+  await page.keyboard.press('Escape')
   // TES-779: All comes first: every open task with the list header; its search and filters use the route's names.
-  await expect(page.getByTestId('tasks-tab-all')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('tasks-view')).toContainText('All')
   await expect(page.getByTestId('tasks-all-list')).toBeVisible()
   await page.getByRole('textbox', { name: 'Search tasks' }).fill('nothing-matches-this')
   await expect(page).toHaveURL(/q=nothing-matches-this/)
@@ -53,13 +62,17 @@ test('Tasks: agent drafts, requests and automations in one screen', async ({ pag
   await page.getByRole('option', { name: 'A week or longer' }).click()
   await expect(page).toHaveURL(/olderThanDays=7/)
   await expect(page.getByTestId('list-count')).toHaveText('0 tasks')
-  await page.getByRole('tab', { name: /Requests/ }).click()
-  await expect(page).toHaveURL(/tab=requests/)
-  await page.getByRole('tab', { name: /Automations/ }).click()
+  await pickView(page, /Requests/)
+  await expect(page).toHaveURL(/tab=tasks&view=requests/)
+  await pickView(page, /Automations/)
   await expect(page.getByTestId('automation-tasks')).toBeVisible()
   await page.getByRole('radio', { name: 'Closed' }).click()
-  await expect(page).toHaveURL(/view=closed/)
+  await expect(page).toHaveURL(/view=automations&show=closed/)
   await noHorizontalScroll(page)
+  // An old address with a view lands on the same view.
+  await page.goto(studio('/tasks?tab=automations&view=closed'))
+  await expect(page).toHaveURL(/\/inbox\?tab=tasks&view=automations&show=closed$/)
+  await expect(page.getByRole('radio', { name: 'Closed' })).toHaveAttribute('aria-checked', 'true')
 })
 
 // TES-796, TES-797: decide several tasks at once. The confirm step lists what happens to each (the route's dry run);
@@ -70,7 +83,7 @@ test('Tasks: select agent drafts, check, then reject them together with a reason
   const ids = [await createDoc(agent, 'author', { name: `${tag} One` }), await createDoc(agent, 'author', { name: `${tag} Two` })]
   await agent.dispose()
 
-  await page.goto(studio(`/tasks?q=${encodeURIComponent(tag)}`))
+  await page.goto(studio(`/inbox?tab=tasks&q=${encodeURIComponent(tag)}`))
   const table = page.getByTestId('tasks-all-list')
   await expect(page.getByTestId('list-count')).toHaveText('2 tasks')
   await page.getByTestId('list-display').click()
@@ -94,8 +107,8 @@ test('Tasks: select agent drafts, check, then reject them together with a reason
   await expect(page.getByTestId('list-count')).toHaveText('0 tasks')
   for (const id of ids) await expect.poll(() => groq(api, '*[_id == $id][0]._id', 'raw', { id: `drafts.${id}` })).toBeNull()
 
-  // A per-kind tab: the list header with its own search in the URL.
-  await page.getByRole('tab', { name: /Agent drafts|Drafts/ }).click()
+  // A per-kind view: the list header with its own search in the URL.
+  await pickView(page, /Agent drafts/)
   await expect(page.getByTestId('tasks-drafts-header')).toBeVisible()
   await page.getByTestId('tasks-drafts-header').getByRole('textbox').fill('nothing-matches-this')
   await expect(page).toHaveURL(/q=nothing-matches-this/)
@@ -104,11 +117,21 @@ test('Tasks: select agent drafts, check, then reject them together with a reason
 // TES-771: the one Inbox (desktop). The demo seed gives demo@example.com an update of every kind, one snoozed, and the
 // approval rule "Two people approve publishing policies". The rules are not saved here: the project is shared by every
 // spec running at the same time; the dry run and Reset are.
-test('Inbox: the bell opens it; Updates, snooze and wake, My work; the approval rules with their dry run', async ({ page }) => {
+test('Inbox: the bell opens it; Needs you holds the asks; Updates, snooze and wake, My work; the approval rules with their dry run', async ({ page }) => {
   await page.goto(studio('/content'))
-  await page.getByTestId('comment-notifications').click()
-  await expect(page.getByTestId('comment-notifications-panel').locator('[data-reason="inbox"]').first()).toBeVisible()
-  await page.getByTestId('bell-open-inbox').click()
+  // TES-879: the bell links to the Inbox and carries the one count, Needs you; the sidebar's Inbox has no number.
+  const bell = page.getByTestId('inbox-button')
+  await expect(bell).toHaveAttribute('data-needs', /^[1-9]/) // once the counts have loaded
+  const needs = Number(await bell.getAttribute('data-needs'))
+  await expect(page.getByTestId('inbox-button-count')).toHaveText(needs > 99 ? '99+' : String(needs))
+  await expect(page.getByTestId('nav-badge-inbox')).toHaveCount(0)
+  await page.getByTestId('inbox-button').click()
+  await expect(page).toHaveURL(/\/inbox$/)
+  await expect(page.getByTestId('inbox-tab-needs')).toHaveAttribute('aria-selected', 'true')
+  // A review request asks the person: it waits in Needs you until read, and is an update too.
+  await expect(page.getByTestId('inbox-list-needs').locator('[data-kind="review.requested"]').first()).toBeVisible()
+  await expect(page.getByTestId('inbox-tab-needs')).toContainText(String(needs))
+  await page.getByTestId('inbox-tab-updates').click()
   await expect(page).toHaveURL(/\/inbox\?tab=updates/)
   await expect(page.getByTestId('inbox-tab-updates')).toHaveAttribute('aria-selected', 'true')
   const row = page.getByTestId('inbox-list-updates').locator('[data-kind="review.requested"]').first()

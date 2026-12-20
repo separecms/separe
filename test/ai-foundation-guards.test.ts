@@ -256,7 +256,7 @@ test('D6 the autonomy floor holds AI configuration; untrusted and egress tools a
   const { resolveAccess } = await import('../src/auth/permissions.ts')
   const access = resolveAccess({ kind: 'user', user: app.admin.listUsers().find((u) => u.isInstanceAdmin)! } as never, pid, () => undefined)
   const tools = new Map<string, any>(providers.flatMap((p) => p({ app, project: app.project(pid)!, access, digest: '' } as never)).map((t) => [t.name, t]))
-  for (const n of ['list_submissions', 'list_comments', 'list_comment_notifications', 'upload_asset', 'import_archive']) {
+  for (const n of ['list_submissions', 'list_comments', 'list_inbox', 'upload_asset', 'import_archive']) {
     assert.equal(tools.get(n)?.untrustedOutput, true, `${n} untrustedOutput`)
   }
   for (const n of ['send_test_email', 'send_test_submission', 'upload_asset']) {

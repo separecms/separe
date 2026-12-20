@@ -88,10 +88,10 @@ test('the superadmin: switching organization changes the home and its URL; All o
   const row = page.getByTestId(`project-${PID}`)
   await expect(row.getByTestId('project-setup').filter({ visible: true })).toHaveText(/^(\d+ of \d+|Set up)$/)
   await expect(row.getByTestId('project-health').filter({ visible: true })).toBeVisible()
-  // What waits is one widget: its heading, and every row a link into a project's tasks or Submissions.
+  // What waits is one widget: its heading, and every row a link into a project's Inbox (TES-879: its Needs you) or Submissions.
   const waits = page.getByTestId('org-attention')
   await expect(waits.getByRole('heading', { name: 'Needs your attention' })).toBeVisible()
-  for (const l of await waits.getByRole('link').all()) await expect(l).toHaveAttribute('href', /\/admin\/p\/[^/]+\/[^/]+\/(tasks|submissions)$/)
+  for (const l of await waits.getByRole('link').all()) await expect(l).toHaveAttribute('href', /\/admin\/p\/[^/]+\/[^/]+\/(inbox|submissions)$/)
   await expect(page.getByTestId('org-usage-card').getByRole('link', { name: 'Usage details' })).toHaveAttribute('href', new RegExp(`/admin/organizations/${demo.id}/settings/usage$`))
   await noHorizontalScroll(page)
 

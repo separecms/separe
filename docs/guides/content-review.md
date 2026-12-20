@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-20
 ---
 
 # Content review dates
@@ -160,7 +160,7 @@ Dates compare as strings (`YYYY-MM-DD`), so `reviewBy < now()` holds from the re
 
 ## Remind the owner
 
-An [automation](automations.md) (an optional module) gives the owner a task in **Tasks** on the review day. The owner reviews the page, then approves the task with the next review date:
+An [automation](automations.md) (an optional module) gives the owner a task in **All tasks** on the review day. The owner reviews the page, then approves the task with the next review date:
 
 ```json
 {
@@ -188,7 +188,7 @@ An [automation](automations.md) (an optional module) gives the owner a task in *
 How it works:
 
 - **`date.relative`** fires on the review day. A new `reviewBy` schedules the next run.
-- **The task** goes to the owner. They get one email with a link to Tasks, and the task shows on the page's editor ([Tasks and approvals](automations/studio.md#tasks-and-approvals)).
+- **The task** goes to the owner. They get one email with a link to All tasks, and the task shows on the page's editor ([Tasks and approvals](automations/studio.md#tasks-and-approvals)).
 - **Approving** asks for the next review date. The automation writes both dates and publishes.
 - **`publish: true` publishes the whole draft.** Finish or discard other edits of the page before approving. To keep the dates in a draft instead, set `publish` to `false`.
 - **No answer in 14 days** closes the task with the decision `timed_out`. The `if` step then skips the write and the run ends. The page stays in the **Review due** view.

@@ -113,7 +113,7 @@ Other rules:
 - **One project.** A credential for one project gets no `project` argument. A credential for several projects gets a required `project` on every project tool, and `list_projects` joins the core set.
 - **Accounts.** A personal agent token, an account connection and an organization token always list `list_projects`, `list_organizations` and `create_project` (when they may create projects), also with one project or a default project: they can still find and create others. A project token lists none of them.
 - **Permissions first.** A tool the credential's permissions do not allow is never listed and fails when called (`403 forbidden`).
-- **Agent boundaries.** Some changes are Studio only: they have no write tool, and `call_api` answers `403 studio_only` with the Studio link in `details.url`. Others always wait for a person in Tasks, whatever the agent policy ([Agent boundaries](permissions.md#agent-boundaries)).
+- **Agent boundaries.** Some changes are Studio only: they have no write tool, and `call_api` answers `403 studio_only` with the Studio link in `details.url`. Others always wait for a person in All tasks, whatever the agent policy ([Agent boundaries](permissions.md#agent-boundaries)).
 
 ## Tools by toolset
 
@@ -130,7 +130,7 @@ Load a toolset to list these tools, or call them by name. A tool of an optional 
 - **`schema`**: `add_field_member`, `delete_type`, `get_structure`, `rename_field`, `set_schema_owner`, `set_type_locked`, `update_structure`.
   Core tools in it: `upsert_type`.
 - **`i18n`**: `copy_locale_values`, `get_dictionary`, `get_translation_status`, `get_translation_work`, `list_translation_jobs`, `list_translation_reviews`, `register_dictionary_keys`, `review_translation`, `set_dictionary_entries`, `set_translation_sync`, `start_translation_job`, `submit_translations`.
-- **`collaboration`**: `add_comment`, `decide_approval`, `decide_task`, `delete_comment`, `delete_note`, `edit_comment`, `get_discussion`, `get_note`, `list_approvals`, `list_comment_notifications`, `list_comments`, `list_discussions`, `list_inbox`, `list_notes`, `react_to_comment`, `reply_to_discussion`, `resolve_comment`, `set_note_reminder`, `start_discussion`, `update_discussion`, `update_note`, `write_note`.
+- **`collaboration`**: `add_comment`, `decide_approval`, `decide_task`, `delete_comment`, `delete_note`, `edit_comment`, `get_discussion`, `get_note`, `list_approvals`, `list_comments`, `list_discussions`, `list_inbox`, `list_notes`, `react_to_comment`, `reply_to_discussion`, `resolve_comment`, `set_note_reminder`, `start_discussion`, `update_discussion`, `update_inbox`, `update_note`, `write_note`.
   Core tools in it: `list_mentionable_people` (with page trees), `list_tasks`.
 - **`forms`**: `add_submission_note`, `create_form`, `get_form`, `list_submissions`, `send_test_submission`, `update_form`, `update_submission_status`.
 - **`automations`**: `cancel_automation_run`, `create_automation_from_template`, `delete_notification_rule`, `get_automation`, `get_automation_run`, `get_automation_version_diff`, `list_automation_runs`, `list_automation_step_types`, `list_automation_templates`, `list_automations`, `list_notification_channels`, `list_notification_deliveries`, `list_notification_rules`, `restore_automation_version`, `retry_automation_run`, `rotate_automation_hook_key`, `run_automation`, `set_automation_enabled`, `test_automation`, `upsert_automation`, `upsert_notification_rule`.

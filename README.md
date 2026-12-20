@@ -146,7 +146,7 @@ Or connect Claude Code, claude.ai or any MCP client to `/mcp` yourself:
 claude mcp add --transport http separe http://localhost:4400/mcp --header "Authorization: Bearer $AGENT_TOKEN"
 ```
 
-Then ask, for example, *"draft a post about our new office with a photo from this link"*. The agent gets about 30 core tools, `call_api` for any HTTP route, toolsets for more, and the project's schema in its context. Tokens carry Sanity's roles; a `contributor` agent writes drafts that wait in **Tasks** for a person ([Connect an agent](docs/getting-started/connect-an-agent.md)).
+Then ask, for example, *"draft a post about our new office with a photo from this link"*. The agent gets about 30 core tools, `call_api` for any HTTP route, toolsets for more, and the project's schema in its context. Tokens carry Sanity's roles; a `contributor` agent writes drafts that wait in **All tasks** for a person ([Connect an agent](docs/getting-started/connect-an-agent.md)).
 
 Coding agents in a website or plugin repository get **client skills** instead, with no MCP connection needed: `npx separe agents skills` (from the installed package), `npx skills add separecms/separe-skills`, or the plugin for Claude Code, Cursor and Codex (`/plugin marketplace add separecms/separe-skills`). `separe-best-practices` covers the schema as code, GROQ, typegen, every framework, images, Portable Text, visual editing, forms, languages, SEO and plugins; `separe-content-modeling` and `separe-migration` cover the rest.
 

@@ -31,7 +31,7 @@ registerToolProvider((tc): Tool[] => {
         : a.decision === 'cancel' && [...(typeof a.id === 'string' ? [a.id] : []), ...(Array.isArray(a.ids) ? a.ids : [])].every((x) => typeof x === 'string' && x.startsWith('call:')) ? { group: 'reviews', readOnly: true } : undefined),
       description: 'Approve or reject an automation approval step whose step sets allowAgents (the run continues with the decision; input answers the step\'s form), or cancel one of your own pending tool calls (decision "cancel"). ' +
         'Approving a draft review publishes it and needs content:publish; rejecting discards it. Rejecting (or cancelling) a failed schedule cancels the schedule (content:publish); to run it again, move it with reschedule_calendar_entry or make a new one with schedule_document. ' +
-        'Other agents\' tool calls and applying AI work need a person (403 human_required): tell the user to decide them in the Studio under Tasks. ' +
+        'Other agents\' tool calls and applying AI work need a person (403 human_required): tell the user to decide them in the Studio\'s Inbox (All tasks). ' +
         'ids (up to 100) decides several with the same decision, each on its own: { results: [{ id, ok, task | error }] }. dryRun: true decides nothing and says per task what would happen (outcome) or why it would fail. ' +
         'aiprop: fields applies some fields, values edited ones; a rejection\'s comment reaches the agent, learn: true offers it as an instruction. aiinstr: approve accepts (values edits it), reject deletes.',
       inputSchema: toolHelpers.obj({ id: str('Task id from list_tasks'), ids: strs('Several task ids (instead of id), up to 100'), decision: str('approve, reject or cancel', { enum: ['approve', 'reject', 'cancel'] }),

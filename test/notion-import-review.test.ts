@@ -11,6 +11,7 @@ import { securityHarness } from './security-helpers.ts'
 import { readZip, writeZip, ZIP_LIMITS } from '../src/dataops/notion/zip.ts'
 import { notionToBlocks, stripHtml } from '../src/dataops/notion/markdown.ts'
 import { markdownToBlocks, inlineBlock } from '../src/content/markdown.ts'
+import { updatesOf } from './inbox-helpers.ts' // TES-879: a person's notices are the Inbox's Updates
 
 const ID = (n: number) => n.toString(16).padStart(32, 'a')
 const ms = (f: () => unknown) => { const t = performance.now(); f(); return performance.now() - t }
@@ -123,7 +124,7 @@ test('links: escaped labels do not slip past the filter; imported text mentions 
   assert.ok(!/"href":"javascript/i.test(body), body)
   assert.ok(!body.includes('"_ref":"some-private-doc"') && !body.includes('"_ref":"other"'), body)
   assert.ok(r.json.unsupported.mention_dropped && r.json.unsupported.link_dropped)
-  const n = await h.call('GET', `/v1/projects/${h.pid}/comments/notifications`, { cookie: m.cookie, csrf: m.csrf })
+  const n = await updatesOf(h.call, h.pid, { cookie: m.cookie, csrf: m.csrf })
   assert.ok(!JSON.stringify(n.json).includes(`notion-${id}`))
   const hist = (await h.call('GET', `${P}/data/history/production/documents/notion-${id}`)).json.revisions
   assert.equal(hist[0].kind, 'import')

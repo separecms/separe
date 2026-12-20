@@ -60,6 +60,15 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   await expect(grid(page).getByRole('heading', { level: 2, name: 'Blog' })).toBeVisible()
   expect((await widgets(page)).filter((id) => !SOMETIMES.has(id))).toEqual(['recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'content-stats', 'query', 'query', 'query', 'query', 'query', 'view'])
   await expect(page.getByTestId('dashboard-quick-links')).toHaveCount(0) // TES-801: off by default
+  // TES-879: Needs you is the Inbox's one count: the widget and the bell say the same number.
+  await expect(page.getByTestId('inbox-button')).toHaveAttribute('data-needs', /^\d+$/) // once the counts have loaded
+  const needs = Number(await page.getByTestId('inbox-button').getAttribute('data-needs'))
+  if (needs > 0) {
+    const card = grid(page).locator('[data-widget="tasks"]')
+    await expect(card.getByRole('heading', { name: 'Needs you' })).toBeVisible()
+    await expect(card.getByTestId('dashboard-needs-count')).toHaveText(`${needs.toLocaleString('en')} ${needs === 1 ? 'item' : 'items'}`)
+    await expect(card.getByRole('link', { name: 'Open Inbox' })).toHaveAttribute('href', /\/production\/inbox$/)
+  }
 
   // Defined in code: no Edit dashboard, a notice that says where to change it. The header names the project; Content
   // and Media are in the sidebar.

@@ -4,7 +4,8 @@
 // in for it); the JSON is an advanced view in a sheet (⋯ › Edit as JSON). Tabs: steps (the canvas), settings, runs and
 // versions; a run opens on its own page (RunPage).
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle, ArrowLeft, BellRing, Braces, CheckCircle2, ChevronUp, FlaskConical, GitCompareArrows, History, Loader2, MoreHorizontal, Play, Save, ShieldAlert, ShieldX, Trash2, TriangleAlert,
@@ -292,7 +293,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
           <span className="font-medium">Runs are failing.</span> {automation.alert.failures} failed run{automation.alert.failures === 1 ? '' : 's'} in a row since {ago(automation.alert.since)}{automation.alert.error?.message ? <>: {automation.alert.error.message}</> : '.'}
         </Banner>}
         {pending && <Banner tone="amber" icon={<ShieldAlert className="size-4" />} testId="approval-banner">
-          <span className="font-medium">Waiting for approval.</span> Enabling was requested {automation.approval?.requestedBy ? `by ${automation.approval.requestedBy} ` : ''}{ago(automation.approval?.at)}; it has external or destructive steps, so a person approves it under Tasks › Requests, or turns it on here.
+          <span className="font-medium">Waiting for approval.</span> Enabling was requested {automation.approval?.requestedBy ? `by ${automation.approval.requestedBy} ` : ''}{ago(automation.approval?.at)}; it has external or destructive steps, so a person approves it under All tasks › Requests, or turns it on here.
         </Banner>}
         {rejected && <Banner tone="red" icon={<ShieldX className="size-4" />}><span className="font-medium">Enabling was rejected.</span> Change the steps or ask an admin, then enable again.</Banner>}
         {automation.enabled && automation.hasChanges && !pending && (

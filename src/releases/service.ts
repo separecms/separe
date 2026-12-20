@@ -39,6 +39,7 @@ import { notifyPublishFailed } from '../email/notices.ts' // TES-530
 import { documentTitle } from '../schema/title.ts'
 import { stampOf } from '../ai/provenance.ts' // TES-560
 import type { ActivityAction } from '../activity/actions.ts'
+import { tasksView } from '../inbox/paths.ts' // TES-879
 
 export type { Release, ReleaseVersion, DocumentSchedule, ReleaseState, ReleaseType, ReleaseSummary }
 
@@ -1101,7 +1102,7 @@ class ReleaseService {
       try { this.#scheduleWebhook(ctx, this.store.schedule(s.id) ?? { ...s, state: 'failed', error }, 'schedule.failed') } catch { /* the schedule's state is what counts */ }
       // TES-530: and gets one email (switch publishing.failed), naming the document only when they may read it.
       try {
-        notifyPublishFailed(this.app, ctx.project, ctx.ds, { scheduledBy: s.createdBy, key: `schedule-failed:${s.id}:${s.runAt}`, action: s.action === 'unpublish' ? 'unpublish' : 'publish', error: error.message, path: 'tasks?tab=schedules',
+        notifyPublishFailed(this.app, ctx.project, ctx.ds, { scheduledBy: s.createdBy, key: `schedule-failed:${s.id}:${s.runAt}`, action: s.action === 'unpublish' ? 'unpublish' : 'publish', error: error.message, path: tasksView('schedules'),
           what: (access) => {
             const raw = this.app.store.load(ctx.ds)
             const doc = raw.get(`drafts.${s.documentId}`) ?? raw.get(s.documentId)

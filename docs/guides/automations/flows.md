@@ -114,7 +114,7 @@ A secret you send must be 16 to 512 characters on one line, and for `standard` a
 
 The step types, by what they do (the Studio's palette groups them the same way):
 
-- **Tell people:** `email.send` (people, roles and addresses), `notify` (a notification in the Studio's Inbox, and an email or chat message as each person's settings say), `channel.post` (a notification channel from **Settings › Notifications**: Slack, Microsoft Teams, Google Chat, Discord, an email list or SMS), `comment.add` (a comment on a document, as the automation) and [`approval`](#approvals-waiting-for-a-person) (a task in Tasks; the run waits for the decision).
+- **Tell people:** `email.send` (people, roles and addresses), `notify` (a notification in the Studio's Inbox, and an email or chat message as each person's settings say), `channel.post` (a notification channel from **Settings › Notifications**: Slack, Microsoft Teams, Google Chat, Discord, an email list or SMS), `comment.add` (a comment on a document, as the automation) and [`approval`](#approvals-waiting-for-a-person) (a task in All tasks; the run waits for the decision).
 - **Work with content:** `content.find` (documents of a type that match rules, sorted and limited: `documents`, `count`, `first`), `content.patch` (update fields), `content.create`, [`content.upsert`](#create-or-update-by-a-unique-field), `content.publish`, `content.unpublish`, `content.delete`, `content.duplicate`, [`content.from_template`](../notion-style-pages/templates.md#repeat-a-template) (a page from a template; with the `schedule` trigger, a repeating template), `release.add`, `schedule.document`, [`submission.update`](#triage-a-submission) (assign and update a form submission).
 - **Decide and wait:** `if`, `filter`, `switch`, `forEach` (one item at a time, or [concurrently](#concurrency-in-foreach)), [`parallel`](#parallel-work), `delay`, [`waitFor`](#waiting-for-events), `stop`, `fail`.
 - **AI:** `ai.action` (generate, transform, translate, summarize, seo, [altText](#alt-text-for-images)), `ai.saved_action`, `ai.classify`, `ai.extract`, and (the `agents` module) `ai.agent`: see [Run an AI agent](#run-an-ai-agent). Translations are [checked against the glossary](#translations-and-the-glossary), and dry runs [estimate the cost](runs-and-security.md#cost-estimates).
@@ -171,7 +171,7 @@ The `ai.agent` step starts a background run of a [custom agent](../custom-agents
 - **Waiting**: the step waits durably until the run ends, like an approval; a restart does not start a second run.
 - **Failure**: a run that fails, is cancelled or runs out of time fails the step with `ai_run_failed`; `onError` decides what follows.
 - **Permissions**: the run starts as the automation's run-as credential, which must cover the agent's role. Validation adds the role's permissions to what the automation needs, so the credential made on enable has them.
-- **Held calls**: calls of the run that need a person wait in Tasks (kind `ai_call`); the step waits with them.
+- **Held calls**: calls of the run that need a person wait in All tasks (kind `ai_call`); the step waits with them.
 - **Schedules**: an automation with a `schedule` trigger and one `ai.agent` step runs an agent on a timetable. `wait: false` ends the step at once with the run id.
 
 ### Alt text for images

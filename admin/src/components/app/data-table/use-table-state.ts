@@ -1,7 +1,7 @@
 // 0.32 (TES-362, TES-364): paging and sort state of a DataTable, in the URL (shareable, survives reload and back) or in
 // memory. See index.ts for the whole API.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 
 export type SortOrder = 'asc' | 'desc'
 

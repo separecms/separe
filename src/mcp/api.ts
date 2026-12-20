@@ -461,7 +461,7 @@ export const STREAM_ROUTES: Record<string, string> = {
   'GET /v1/instance/activity/live': 'list_activity { scope: "instance" } reads the newest events; call_api GET /v1/instance/activity is the same list',
   'GET /v1/projects/:pid/analytics/live': 'get_analytics_overview reads the recent traffic; call_api GET /v1/projects/<project>/analytics/requests lists the newest requests',
   'GET /v1/instance/analytics/live': 'call_api GET /v1/instance/analytics/overview reads the recent traffic, GET /v1/instance/analytics/requests the newest requests',
-  'GET /v1/projects/:pid/inbox/events': 'list_inbox { counts: true } reads the Inbox counts now, list_inbox a tab; read them again when you need to know what changed',
+  'GET /v1/projects/:pid/inbox/events': 'list_inbox { counts: true } reads the Inbox counts now (counts.needs is the number the Studio shows), list_inbox a tab; read them again when you need to know what changed',
   'GET /v1/projects/:pid/ai/runs/:id/events': 'list_ai_runs { id } reads the run with its steps; read it again until its status is final',
   'POST /p/:pid/:ver/ai/assistant/:dataset': 'Ask the assistant with ask_assistant (one JSON answer), or call the tools you need directly',
 }

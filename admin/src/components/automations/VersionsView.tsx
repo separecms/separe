@@ -4,7 +4,7 @@
 // TES-774: above the lines, what changed in words (the steps added, removed and changed with their fields, the trigger,
 // the settings), by the server's own diff; each version's note; Restore saves the version as a new draft version.
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { CheckCheck, History, Loader2, Power, RotateCcw } from 'lucide-react'
 import { diffDefinitions, type DefinitionChange } from '@separecms/automation-diff'
 import { fullDate } from '@/lib/time'

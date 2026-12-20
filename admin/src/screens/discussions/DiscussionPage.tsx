@@ -4,7 +4,8 @@
 // Pinned and Locked for project admins, Move to Trash and the history of changes. Opening it marks it read; a post in
 // the URL (?post=…, from the bell or an email) is scrolled to and highlighted.
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, CircleOff, History, Lock, MessagesSquare, Pencil, Pin, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -82,7 +83,7 @@ function Thread({ d }: { d: DiscussionView }) {
   useEffect(() => {
     if (!last || marked.current === last || d.trashed) return
     marked.current = last
-    void api.read(d.id).then(() => Promise.all([qc.invalidateQueries({ queryKey: discussionKeys.unread(p.pid) }), qc.invalidateQueries({ queryKey: ['discussions', p.pid, 'list'] }), qc.invalidateQueries({ queryKey: ['comment-notifications', p.pid] })]), () => undefined)
+    void api.read(d.id).then(() => Promise.all([qc.invalidateQueries({ queryKey: discussionKeys.unread(p.pid) }), qc.invalidateQueries({ queryKey: ['discussions', p.pid, 'list'] }), qc.invalidateQueries({ queryKey: ['inbox', p.pid] })]), () => undefined)
   }, [d.id, last]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A post from the URL: scroll to it and flash it once.

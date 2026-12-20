@@ -1,6 +1,7 @@
 import { SeeAsFrame } from '@/components/app/SeeAs' // TES-493
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Navigate, Route, Routes, useLocation, UNSAFE_NavigationContext as NavigationContext } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams, UNSAFE_NavigationContext as NavigationContext } from 'react-router'
+import { tasksRedirect } from '@/lib/inbox' // TES-879
 import { guardNavigator } from '@/lib/unsaved-guard'
 import { lazy, Suspense, useContext, useMemo, type ReactNode } from 'react'
 import { FullPageLoading, NotFoundScreen, RouteBoundary } from '@/components/app/StateScreen' // TES-808
@@ -66,7 +67,6 @@ const NotesPage = lazy(() => import('@/screens/notes/NotesPage').then((m) => ({ 
 const NotePage = lazy(() => import('@/screens/notes/NotePage').then((m) => ({ default: m.NotePage }))) // TES-586
 const PresentationPage = lazy(() => import('@/screens/presentation/PresentationPage').then((m) => ({ default: m.PresentationPage }))) // TES-009
 const AutomationsPage = lazy(() => import('@/screens/automations/AutomationsPage').then((m) => ({ default: m.AutomationsPage }))) // TES-281
-const TasksPage = lazy(() => import('@/screens/tasks/TasksPage').then((m) => ({ default: m.TasksPage }))) // 0.17 (WS-C): the Tasks queue
 const InboxPage = lazy(() => import('@/screens/inbox/InboxPage').then((m) => ({ default: m.InboxPage }))) // TES-771: the one Inbox
 const TrashPage = lazy(() => import('@/screens/trash/TrashPage').then((m) => ({ default: m.TrashPage }))) // 0.40 (TES-387)
 const TrashDetailPage = lazy(() => import('@/screens/trash/TrashDetailPage').then((m) => ({ default: m.TrashDetailPage }))) // one deleted item on its own page
@@ -110,6 +110,13 @@ function Landing() {
   if (!target) return <Navigate to="/projects" replace />
   if (needsDocumentLoad(target.id, target.settings)) { window.location.replace(`/admin/p/${target.id}`); return <FullPageLoading /> }
   return <Navigate to={`/p/${target.id}`} replace />
+}
+
+/** TES-879: an address of the Tasks screen (links in old emails, bookmarks) opens the Inbox's All tasks. */
+function TasksRedirect() {
+  const { pid = '', ds = '', taskId } = useParams()
+  const { search } = useLocation()
+  return <Navigate to={`/p/${encodeURIComponent(pid)}/${encodeURIComponent(ds)}/${tasksRedirect(search, taskId)}`} replace />
 }
 
 /** A project always opens on its Dashboard; Content is one click away in the sidebar. */
@@ -207,8 +214,9 @@ export function App() {
                   <Route path=":ds/email/:tab?/:item?" element={page(<RequireTool id="email"><ProjectEmailLogPage /></RequireTool>)} />{/* TES-517: the email log and suppressions (were Settings › Email) */}
                   <Route path=":ds/automations/:id?/:tab?" element={page(<RequireModule module="automations"><RequireTool id="automations"><AutomationsPage /></RequireTool></RequireModule>)} />{/* TES-281 */}
                   <Route path=":ds/automations/:id/runs/:runId" element={page(<RequireModule module="automations"><RequireTool id="automations"><AutomationsPage /></RequireTool></RequireModule>)} />{/* 2026-11-16: a run's page */}
-                  <Route path=":ds/tasks/:taskId?" element={page(<RequireTool id="tasks"><TasksPage /></RequireTool>)} />
+                  <Route path=":ds/tasks/:taskId?" element={<TasksRedirect />} />{/* TES-879: Tasks is the Inbox's All tasks tab */}
                   <Route path=":ds/inbox" element={page(<RequireTool id="inbox"><InboxPage /></RequireTool>)} />
+                  <Route path=":ds/inbox/tasks/:taskId" element={page(<RequireTool id="inbox"><InboxPage /></RequireTool>)} />{/* an automation task, highlighted in All tasks */}
                   <Route path=":ds/trash" element={page(<RequireTool id="trash"><TrashPage /></RequireTool>)} />{/* 0.40 (TES-387): deleted documents and media */}
                   <Route path=":ds/trash/:id" element={page(<RequireTool id="trash"><TrashDetailPage /></RequireTool>)} />{/* 0.17 (WS-C): agent drafts, tool calls, automation approvals */}
                   <Route path=":ds/query" element={page(<RequireTool id="query"><QueryPlaygroundPage /></RequireTool>)} />

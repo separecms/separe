@@ -11,7 +11,8 @@ import type { App } from '../../server/context.ts'
 import { moduleStates, moduleEnabled } from '../../modules.ts' // 0.17 (WS-C): the project view of the modules
 import { personasAt } from '../../ai/personas.ts' // TES-777
 import type { Access } from '../../auth/permissions.ts'
-import { accessScope, can, inDatasetScope, roleOf, scopeReads, scopeWrites } from '../../auth/permissions.ts'
+import { accessScope, can, inDatasetScope, personOf, roleOf, scopeReads, scopeWrites } from '../../auth/permissions.ts'
+import { inboxCounts } from '../../inbox/service.ts' // TES-879: the person's Needs you
 import { privateTypes, privacyOf, readsSubmissions } from '../../content/visibility.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { getFieldType, listFieldTypes, describeFieldTypeDef } from '../../schema/fields/index.ts' // WS-L
@@ -343,7 +344,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
     {
       name: 'get_project_context', toolset: 'content', group: 'context', annotations: { title: 'Project context: what can I do here?', ...ANN.read },
       description: 'Start here: your role, permissions, datasets and type scope in the project, document counts, locales and sites, the instructions for agents, tools that wait for approval, ' +
-        'the toolsets you can add, modules on and off, and the next setup step. Identity: whoami.',
+        'the toolsets you can add, modules on and off, the next setup step, and what needs your person (inbox.needs; list_inbox). Identity: whoami.',
       inputSchema: obj({ tools: { type: 'boolean', description: 'Name the tools of each addable toolset' }, setup: { type: 'boolean', description: 'true: the whole setup checklist; false: none' } }),
       run: (a, ctx) => {
         const cred = credential
@@ -410,10 +411,12 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
               : 'Run a tool of an available toolset with call_tool { name, arguments } (tools: true lists them; call_tool { name, describe: true } gives one\'s inputSchema), or add the toolset to the MCP URL (…/mcp?toolsets=core,<name>) to list its tools. call_api reaches the HTTP routes (describe_api lists them).' },
           ...(setup ? { setup: a.setup === true ? setup : { done: setup.done, total: setup.total, complete: setup.complete, open: setup.items.filter((i) => !i.done).map((i) => i.id), next: setup.next ? { id: setup.next.id, title: setup.next.title, tools: setup.next.tools, docs: setup.next.docs, ...(setup.next.person ? { person: setup.next.person } : {}) } : null } } : {}),
           pendingApprovals: svc.credentials.pendingCount(project.id),
+          // TES-879: the person's Inbox here, the count the Studio shows (list_inbox lists it); null for a project token.
+          inbox: personOf(access) ? ((c) => ({ needs: c.needs, unreadUpdates: c.updates }))(inboxCounts(app, access)) : null,
           hints: [
             ...(project.archivedAt ? ['This project is archived: it is read-only until an admin unarchives it (set_project_archived { archived: false }).'] : []), // WS-G (TES-209)
             'Destructive tools need confirm: true; run them with dryRun: true first when they support it.',
-            ...(approval.length ? ['Tools in requireApproval return status "approval_required": a person decides in the Studio under Tasks; check with list_tasks.'] : []),
+            ...(approval.length ? ['Tools in requireApproval return status "approval_required": a person decides in the Studio\'s Inbox (All tasks); check with list_tasks.'] : []),
             // TES-875: setup steps an agent cannot take (agent boundaries).
             ...(setup && setup.items.some((i) => !i.done && i.person) ? ['A setup step with "person" is a person\'s (studio: agents cannot do it; approval: your call waits for a person): tell the user what to do and give them its url, instead of trying.'] : []),
           ],

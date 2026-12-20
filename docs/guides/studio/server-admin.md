@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-20
 ---
 
 # Studio: Server admin
@@ -83,7 +83,7 @@ The pages:
   - **Two-factor authentication**: require it of everyone on the server or of instance admins, and see who lacks it, with **Send a reminder** ([Required by policy](../access-control/accounts.md#two-factor-authentication-required-by-policy)).
   - **Sessions**: how long people stay signed in. That is the idle timeout without Remember me (in minutes or hours), the Remember-me lifetime and the maximum of every session ([Sessions: Remember me and timeouts](../access-control/accounts.md#sessions-remember-me-and-timeouts)). Under **Confirm it's you**: whether the confirmation dialog offers **Don't ask again**, and for how long ([Don't ask again](../../self-hosting/security.md#dont-ask-again)).
 - **Tokens**: instance tokens, service credentials that read every project or the server's operations ([What Server admin › Security › Tokens shows](../access-control/tokens.md#what-server-admin--security--tokens-shows)).
-- **Approvals**: agent calls on the whole server that wait for an instance admin, such as `create_organization` from a connection that asks before admin changes. The same cards as a project's **Tasks › Requests**, with **Approve** and **Reject** ([Approvals outside projects](../approvals.md#approvals-outside-projects)).
+- **Approvals**: agent calls on the whole server that wait for an instance admin, such as `create_organization` from a connection that asks before admin changes. The same cards as a project's **All tasks › Requests**, with **Approve** and **Reject** ([Approvals outside projects](../approvals.md#approvals-outside-projects)).
 - **Client details**: what the server records about the client of submissions, activity, sessions and token use: browser, system, device, country and a shortened or hashed IP. Its **IP address** setting is the one IP policy of every log; the activity and analytics settings say *Follows Client details* ([Client details](../client-details.md#the-ip-address)).
 - **Notifications**: the notifications module. Rules that send chosen activity of the whole server to Google Chat, Slack, Microsoft Teams, Discord, signed JSON, email addresses or SMS, their channels and the delivery log ([Notifications to channels](../notification-channels.md)).
 - **Email**: the server's email transport, used for account emails and by every project that keeps the server default. It holds the **Transport** card (the transport in use, its sender, **Send test email** and **Check connection**; the same card as an organization's and a project's), the kind, sender and credentials, and the account-email log with **Send again**, and whether organizations may use their own transport. See [Server admin › Email](#server-admin--email) below.

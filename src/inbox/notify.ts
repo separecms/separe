@@ -1,5 +1,7 @@
 // TES-771: the Inbox's own notifications (inbox_notifications, migration 062): what is not a comment, a page mention, a
-// discussion post or a note (those keep their own rows and join the same list through CommentService.notifications).
+// discussion post or a note (those keep their own rows and join the same Updates as sources of ./sources.ts).
+// TES-879: the notices of tasks (review.waiting when a task opens, review.reminder) send their email and chat message
+// but are not listed in Updates: the task itself is in Needs you, and its reminder shows as its expiry there.
 // One way in: notify() stores one row per person and event (dedupe_key: a retried event never notifies twice) and sends
 // the email of the kind through notifyPerson (src/email/notices.ts), which follows the person's delivery for the kind
 // (immediate, daily digest or off; src/email/notifications.ts). The Inbox always shows the row.
@@ -14,7 +16,7 @@ import type { Project, User } from '../store/types.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { newId, nowIso } from '../lib/ids.ts'
 import { parseJsonColumn } from '../lib/json.ts'
-import { registerNoticeSource, type CommentNotification, type NoticeSource } from '../comments/service.ts'
+import { registerInboxSource, type InboxSource, type UpdateNotice } from './sources.ts'
 import { notifyPerson, projectUrl } from '../email/notices.ts'
 import { inboxEmail } from '../email/templates.ts'
 import { getTask } from '../agent/tasks.ts'
@@ -137,14 +139,18 @@ export function accessSees(app: App, access: Access, n: Pick<InboxNotice, 'datas
   return true
 }
 
-/** The rows of a person in a project, newest first. */
-export function rowsOf(app: App, userId: string, projectId: string, o: { unread?: boolean; limit: number; offset?: number }): InboxRow[] {
-  return (stmt(app.admin.db, `SELECT * FROM inbox_notifications WHERE user_id = ? AND project_id = ?${o.unread ? ' AND read_at IS NULL' : ''} ORDER BY created_at DESC, id LIMIT ? OFFSET ?`)
+/** TES-879: kinds that notify (email, chat) but are not listed in Updates: the task waits in Needs you instead. */
+export const UNLISTED_KINDS = ['review.waiting', 'review.reminder'] as const
+const LISTED = ` AND kind NOT IN (${UNLISTED_KINDS.map((k) => `'${k}'`).join(', ')})`
+
+/** The rows of a person in a project, newest first (`listed`: only the kinds Updates lists). */
+export function rowsOf(app: App, userId: string, projectId: string, o: { unread?: boolean; listed?: boolean; limit: number; offset?: number }): InboxRow[] {
+  return (stmt(app.admin.db, `SELECT * FROM inbox_notifications WHERE user_id = ? AND project_id = ?${o.unread ? ' AND read_at IS NULL' : ''}${o.listed ? LISTED : ''} ORDER BY created_at DESC, id LIMIT ? OFFSET ?`)
     .all(userId, projectId, o.limit, o.offset ?? 0) as Record<string, unknown>[]).map(ROW)
 }
 
-/** A row as an item of the bell and the Inbox's Updates (CommentNotification, reason "inbox"). */
-function toNotice(r: InboxRow, title: (documentId: string) => string | null): CommentNotification {
+/** A row as an item of the Inbox's Updates (reason "inbox"). */
+function toNotice(r: InboxRow, title: (documentId: string) => string | null): UpdateNotice {
   return {
     id: r.id, reason: 'inbox', createdAt: r.createdAt, readAt: r.readAt, comment: null,
     inbox: { kind: r.kind, title: r.subject.title, ...(r.subject.text ? { text: r.subject.text } : {}), path: r.subject.path, ...(r.subject.taskId ? { taskId: r.subject.taskId } : {}), actor: r.actor ?? null },
@@ -152,15 +158,13 @@ function toNotice(r: InboxRow, title: (documentId: string) => string | null): Co
   }
 }
 
-/** The Inbox's rows join the bell (CommentService.notifications) as one more source. */
-const SOURCE: NoticeSource = {
+/** The Inbox's rows as a source of its Updates (./sources.ts). */
+const SOURCE: InboxSource = {
+  id: 'inbox', prefix: 'inb_',
   list(app, access, project, userId, o) {
-    const out: CommentNotification[] = []
-    let unread = 0
-    // Unread: counted over the rows the person may still see (capped like the other sources' pages).
-    for (const r of rowsOf(app, userId, project.id, { unread: true, limit: 500 })) if (accessSees(app, access, r)) unread++
+    const out: UpdateNotice[] = []
     for (let offset = 0; out.length < o.limit; offset += 200) {
-      const rows = rowsOf(app, userId, project.id, { unread: o.unread, limit: 200, offset })
+      const rows = rowsOf(app, userId, project.id, { unread: o.unread, listed: true, limit: 200, offset })
       for (const r of rows) {
         if (out.length >= o.limit) break
         if (!accessSees(app, access, r)) continue
@@ -168,26 +172,20 @@ const SOURCE: NoticeSource = {
       }
       if (rows.length < 200) break
     }
-    return { notices: out, unread }
+    return out
   },
   markRead(app, userId, projectId, o) {
     const now = nowIso()
     if (o.all) return Number(stmt(app.admin.db, 'UPDATE inbox_notifications SET read_at = ? WHERE user_id = ? AND project_id = ? AND read_at IS NULL').run(now, userId, projectId).changes)
-    const ids = (o.ids ?? []).filter((x) => x.startsWith('inb_')).slice(0, 500)
+    const ids = o.ids ?? []
     if (!ids.length) return 0
     return Number(stmt(app.admin.db, `UPDATE inbox_notifications SET read_at = ? WHERE user_id = ? AND project_id = ? AND read_at IS NULL AND id IN (${ids.map(() => '?').join(',')})`).run(now, userId, projectId, ...ids).changes)
   },
   markUnread(app, userId, projectId, ids) {
-    const own = ids.filter((x) => x.startsWith('inb_')).slice(0, 500)
-    if (!own.length) return 0
-    return Number(stmt(app.admin.db, `UPDATE inbox_notifications SET read_at = NULL WHERE user_id = ? AND project_id = ? AND read_at IS NOT NULL AND id IN (${own.map(() => '?').join(',')})`).run(userId, projectId, ...own).changes)
+    if (!ids.length) return 0
+    return Number(stmt(app.admin.db, `UPDATE inbox_notifications SET read_at = NULL WHERE user_id = ? AND project_id = ? AND read_at IS NOT NULL AND id IN (${ids.map(() => '?').join(',')})`).run(userId, projectId, ...ids).changes)
   },
 }
 
-/** Mark rows unread again (the Inbox's U on a read update). */
-let installed = false
-export function installInboxNotices(): void {
-  if (installed) return
-  installed = true
-  registerNoticeSource(SOURCE)
-}
+/** App start: the Inbox's own notifications join its Updates. */
+export function installInboxNotices(): void { registerInboxSource(SOURCE) }

@@ -1,16 +1,18 @@
 // TES-771: the one Inbox. A person's work in a project in three tabs, each item with its own permission check:
 //
-//   needs     what waits for the person's decision: open tasks they may decide (src/agent/tasks.ts; under an approval
-//             rule only while they may still give an approval) and comment threads waiting for their answer
-//   updates   what happened that concerns them: comment and page mentions, replies, discussion posts, note notices
-//             (their own tables) and the Inbox's notifications (inbox_notifications, ./notify.ts), one list
-//             (CommentService.notifications, the list behind the bell)
+//   needs     what waits for the person: open tasks they may decide (src/agent/tasks.ts; under an approval rule only
+//             while they may still give an approval), comment threads waiting for their answer, and (TES-879) the
+//             direct asks until they open them: review requests, agents' questions, mentions in page text and in
+//             discussions (ASK_KINDS). Its length is the one count the Studio shows (the bell, the dashboard, the
+//             organization's home) and agents read (list_inbox counts.needs, get_project_context inbox.needs)
+//   updates   what happened that concerns them: every source of ./sources.ts (comment and page mentions, replies,
+//             discussion posts, note notices, the Inbox's notifications), one list; unread rows have no count
 //   mine      My work: what the person started and is still in flight: their drafts with changes, their scheduled
 //             publishes, their agent runs, what they asked others to decide
 //
 // Snooze and done are the person's own state of an item (inbox_state): a snoozed item leaves the tab until its time, a
-// done update leaves the Inbox (its source keeps it). Reading marks the update read in its own table.
-// Routes: src/server/routes/inbox.ts. MCP: list_inbox (src/mcp/tools/inbox.ts); the rest over call_api. Studio: Inbox.
+// done update leaves the Inbox (its source keeps it). Reading marks the update read in its own table (./sources.ts).
+// Routes: src/server/routes/inbox.ts. MCP: list_inbox and update_inbox (src/mcp/tools/inbox.ts). Studio: Inbox.
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import { can, personOf, principalKey } from '../auth/permissions.ts'
@@ -19,13 +21,15 @@ import { SepareError, badRequest } from '../lib/errors.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { nowIso } from '../lib/ids.ts'
 import { listTasks, type Task } from '../agent/tasks.ts'
-import { comments, type CommentNotification } from '../comments/service.ts'
+import { comments } from '../comments/service.ts'
+import { listUpdates, markUpdatesRead, markUpdatesUnread, type UpdateNotice } from './sources.ts'
 import { releases } from '../releases/service.ts'
 import { RunStore } from '../ai/runtime/store.ts'
 import { documentTitle } from '../schema/title.ts'
 import { moduleEnabled } from '../modules.ts'
 import { createHash } from 'node:crypto'
 import { inboxChanged } from './live.ts'
+import { taskPath } from './paths.ts'
 
 export const INBOX_TABS = ['needs', 'updates', 'mine'] as const
 export type InboxTab = (typeof INBOX_TABS)[number]
@@ -35,14 +39,14 @@ export interface InboxItem {
   /** The task id (aiprop:…) or the notification id (cnt_…, mnt_…, inb_…); snooze and done use it. */
   id: string
   tab: 'needs' | 'updates'
-  /** needs: task | thread; updates: notification. */
+  /** needs: task | thread | notification (a direct ask); updates: notification. */
   source: 'task' | 'thread' | 'notification'
   /** The task kind, the thread's reason, or the notification's kind (comments.mention, review.requested, …). */
   kind: string
   title: string
   summary: string
   createdAt: string
-  /** updates: when it was read (null: unread). */
+  /** A notification: when it was read (null: unread). */
   readAt?: string | null
   /** Set while snoozed (the item shows in the snoozed list only). */
   snoozedUntil?: string | null
@@ -52,7 +56,7 @@ export interface InboxItem {
   path: string
   dataset: string
   task?: Task
-  notification?: CommentNotification
+  notification?: UpdateNotice
 }
 
 /** The person behind an access (a Studio session or a person's agent credential); the Inbox belongs to a person. */
@@ -67,20 +71,25 @@ function stateOf(app: App, userId: string, projectId: string): Map<string, State
   return new Map((stmt(app.admin.db, 'SELECT item_id, snoozed_until, done_at FROM inbox_state WHERE user_id = ? AND project_id = ?').all(userId, projectId) as unknown as StateRow[]).map((r) => [r.item_id, r]))
 }
 
-const KIND_TAB: Record<string, string> = { draft_review: 'drafts', tool_call: 'requests', ai_call: 'review', ai_proposal: 'review', ai_instruction: 'review', automation_step: 'automations', schedule_failed: 'schedules' }
-/** Where a task is decided: its view of Tasks (an automation step has its own address). */
-export const taskPath = (t: Pick<Task, 'id' | 'kind'>) => (t.kind === 'automation_step' ? `tasks/${encodeURIComponent(t.id)}` : `tasks?tab=${KIND_TAB[t.kind] ?? 'all'}`)
 const expiresOf = (t: Task): string | null => { const d = t.details as { expiresAt?: unknown; dueAt?: unknown }; return typeof d.expiresAt === 'string' ? d.expiresAt : typeof d.dueAt === 'string' ? d.dueAt : null }
 
 /** Does a task wait for this person: they may decide it, and under an approval rule they may still give an approval. */
 export const waitsFor = (t: Task) => t.status === 'open' && t.canDecide && (!t.approval || t.approval.mayApprove)
 
-/** The open tasks that wait for the caller (the Needs you tab and the Tasks badge). */
+/** The open tasks that wait for the caller (Needs you's tasks). */
 export function tasksForMe(app: App, access: Access): Task[] {
   return listTasks(app, access, { status: 'open', limit: 500 }).tasks.filter(waitsFor)
 }
 
-function needsItems(app: App, access: Access, project: Project): InboxItem[] {
+/**
+ * TES-879: the updates that ask the person by name. While unread they are in Needs you too (and counted there); opening
+ * one marks it read, and it stays in Updates. A mention in a comment is not one: its thread waits in Needs you already.
+ */
+export const ASK_KINDS: ReadonlySet<string> = new Set(['review.requested', 'agents.escalated', 'content.mention', 'discussions.mention'])
+/** The most unread updates one pass reads (Needs you's asks and the unread signal; far above what a person keeps unread). */
+const UNREAD_MAX = 1000
+
+function needsItems(app: App, access: Access, project: Project, unread: InboxItem[]): InboxItem[] {
   const def = project.settings.defaultDataset
   const out: InboxItem[] = tasksForMe(app, access).map((t) => ({
     id: t.id, tab: 'needs', source: 'task', kind: t.kind, title: t.title, summary: t.summary, createdAt: t.createdAt, expiresAt: expiresOf(t),
@@ -100,33 +109,36 @@ function needsItems(app: App, access: Access, project: Project): InboxItem[] {
       }
     }
   }
+  // TES-879: the direct asks, until opened.
+  for (const it of unread) if (ASK_KINDS.has(it.kind)) out.push({ ...it, tab: 'needs' })
   return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
-const notificationTitle = (n: CommentNotification): string => {
+const notificationTitle = (n: UpdateNotice): string => {
   if (n.inbox) return n.inbox.title
   const who = n.comment?.author.name ?? n.mention?.author?.name ?? n.note?.author?.name ?? 'Someone'
   const what = n.discussion ? `“${n.discussion.title}”` : n.document?.title ?? 'a document'
   if (n.reason === 'note') return n.note?.kind === 'reminder' ? `Reminder: ${what}` : `${who} ${n.note?.kind === 'comment' ? 'commented on' : 'updated'} ${what}`
   return `${who} ${n.reason === 'text_mention' ? 'mentioned you in' : n.reason === 'mention' ? 'mentioned you on' : 'replied on'} ${what}`
 }
-const notificationPath = (n: CommentNotification): string => {
+const notificationPath = (n: UpdateNotice): string => {
   if (n.inbox) return n.inbox.path
   if (n.discussion) return `discussions/${encodeURIComponent(n.discussion.id)}${n.comment ? `?post=${encodeURIComponent(n.comment.id)}` : ''}`
   if (!n.document) return 'inbox'
   const base = n.document.type === 'separe.note' ? `notes/${encodeURIComponent(n.document.id)}` : `content/${encodeURIComponent(n.document.type)}/${encodeURIComponent(n.document.id)}`
-  return `${base}${n.comment ? `?comment=${encodeURIComponent(n.comment.id)}` : ''}`
+  return `${base}${n.comment ? `?comment=${encodeURIComponent(n.comment.id)}` : n.mention?.block ? `?block=${encodeURIComponent(n.mention.block)}` : ''}`
 }
-const notificationKind = (n: CommentNotification): string => n.inbox?.kind ?? (n.reason === 'text_mention' ? 'content.mention' : n.reason === 'note' ? 'notes.updated' : n.discussion ? `discussions.${n.reason}` : `comments.${n.reason}`)
+const notificationKind = (n: UpdateNotice): string => n.inbox?.kind ?? (n.reason === 'text_mention' ? 'content.mention' : n.reason === 'note' ? 'notes.updated' : n.discussion ? `discussions.${n.reason}` : `comments.${n.reason}`)
 
-function updateItems(app: App, access: Access, project: Project, limit: number): InboxItem[] {
-  const r = comments(app).notifications(access, project, { limit })
-  return r.notifications.map((n) => ({
+/** The person's updates, newest first (`unread`: only the unread ones). */
+function updateItems(app: App, access: Access, project: Project, userId: string, o: { unread?: boolean; limit: number }): InboxItem[] {
+  return listUpdates(app, access, project, userId, o).map((n) => ({
     id: n.id, tab: 'updates', source: 'notification', kind: notificationKind(n), title: notificationTitle(n),
     summary: n.inbox?.text ?? n.comment?.excerpt ?? n.mention?.excerpt ?? n.note?.excerpt ?? '', createdAt: n.createdAt, readAt: n.readAt,
     path: notificationPath(n), dataset: n.document?.dataset ?? project.settings.defaultDataset, notification: n,
   }))
 }
+const unreadItems = (app: App, access: Access, project: Project, userId: string) => updateItems(app, access, project, userId, { unread: true, limit: UNREAD_MAX })
 
 export interface InboxQuery { tab?: InboxTab; snoozed?: boolean; done?: boolean; unread?: boolean; limit?: number }
 
@@ -147,7 +159,7 @@ export function inboxList(app: App, access: Access, q: InboxQuery & { tab?: 'nee
   const project = app.project(access.projectId)
   const state = stateOf(app, userId, project.id)
   const now = nowIso()
-  const all = tab === 'needs' ? needsItems(app, access, project) : updateItems(app, access, project, 100)
+  const all = tab === 'needs' ? needsItems(app, access, project, unreadItems(app, access, project, userId)) : updateItems(app, access, project, userId, { unread: q.unread, limit: 200 })
   const items = all.map((it) => { const s = state.get(it.id); return s?.snoozed_until && s.snoozed_until > now ? { ...it, snoozedUntil: s.snoozed_until } : it })
     .filter((it) => {
       const s = state.get(it.id)
@@ -171,51 +183,46 @@ function countsOf(all: InboxItem[], state: Map<string, StateRow>, now: string): 
     if (s?.snoozed_until && s.snoozed_until > now) { snoozed++; continue }
     if (s?.done_at) continue
     open++
-    if (it.tab === 'updates' && !it.readAt) unread++
+    if (it.source === 'notification' && !it.readAt) unread++
   }
   return { open, unread, snoozed }
 }
 
 /**
- * Needs you: the open items that wait for the person (tasks they may decide and comment threads waiting for their
- * answer), neither snoozed nor done. The one rule behind every "needs you" number: the Needs you tab, the sidebar's
- * Inbox badge, the bell's Needs you row and My work's banner.
- */
-function openNeeds(app: App, access: Access, project: Project, state: Map<string, StateRow>, now: string): InboxItem[] {
-  return needsItems(app, access, project).filter((it) => isOpen(state.get(it.id), now))
-}
-
-/**
- * The Inbox's numbers, each with one rule (the Studio labels say which):
- *   needs    Needs you: open items waiting for the person's decision or answer (openNeeds); `tasks` and `threads` split it
- *   updates  unread Updates, neither snoozed nor done: the bell's badge and the Updates tab's count
- *   snoozed  snoozed items of both tabs
+ * The Inbox's numbers (TES-879: one count, the others split it or say what else is there):
+ *   needs    Needs you: the length of the Needs you list (tasks, waiting threads, unread direct asks), neither snoozed
+ *            nor done. The only number the Studio shows: the bell, the Needs you tab, the dashboard, the organization's home
+ *   tasks, threads, asks   how many of `needs` are of each source
+ *   updates  unread updates that are not asks, neither snoozed nor done: no number in the Studio, only the bell's dot
+ *   snoozed  snoozed items of Needs you and of the unread updates
  */
 export function inboxCounts(app: App, access: Access): InboxCounts {
   return inboxPulse(app, access).counts
 }
-export interface InboxCounts { needs: number; tasks: number; threads: number; updates: number; snoozed: number }
+export interface InboxCounts { needs: number; tasks: number; threads: number; asks: number; updates: number; snoozed: number }
 
 /**
- * TES-843: the counts and a signature of the person's Inbox (the items of both tabs with their read, snooze and done
- * state, and what a task waits for). The live stream (./live.ts) sends the counts when the signature changes.
+ * TES-843: the counts and a signature of the person's Inbox (Needs you and the unread updates with their snooze and
+ * done state, what a task waits for, and every state row). The live stream (./live.ts) sends the counts when it changes.
  */
 export function inboxPulse(app: App, access: Access): { counts: InboxCounts; sig: string } {
   const userId = inboxPerson(access)
   const project = app.project(access.projectId)
   const state = stateOf(app, userId, project.id)
   const now = nowIso()
-  const all = needsItems(app, access, project)
-  const updates = updateItems(app, access, project, 100)
+  const unread = unreadItems(app, access, project, userId)
+  const all = needsItems(app, access, project, unread)
   const needs = all.filter((it) => isOpen(state.get(it.id), now))
+  const news = unread.filter((it) => !ASK_KINDS.has(it.kind))
   const n = countsOf(all, state, now)
-  const u = countsOf(updates, state, now)
-  const counts = { needs: needs.length, tasks: needs.filter((x) => x.source === 'task').length, threads: needs.filter((x) => x.source === 'thread').length, updates: u.unread, snoozed: u.snoozed + n.snoozed }
-  const parts = [...all, ...updates].map((it) => {
-    const s = state.get(it.id)
+  const u = countsOf(news, state, now)
+  const by = (src: InboxItem['source']) => needs.filter((x) => x.source === src).length
+  const counts: InboxCounts = { needs: needs.length, tasks: by('task'), threads: by('thread'), asks: by('notification'), updates: u.unread, snoozed: n.snoozed + u.snoozed }
+  const parts = [...all, ...news].map((it) => {
     const a = it.task?.approval
-    return `${it.id}|${it.readAt ? 1 : 0}|${s?.snoozed_until && s.snoozed_until > now ? 1 : 0}|${s?.done_at ? 1 : 0}|${a ? `${a.by.length}/${a.need}` : ''}|${it.createdAt}`
+    return `${it.tab}|${it.id}|${a ? `${a.by.length}/${a.need}` : ''}|${it.createdAt}`
   })
+  for (const [id, s] of state) parts.push(`state|${id}|${s.snoozed_until && s.snoozed_until > now ? 1 : 0}|${s.done_at ? 1 : 0}`)
   return { counts, sig: createHash('sha1').update(parts.sort().join('\n')).digest('base64url') }
 }
 
@@ -225,6 +232,7 @@ const ITEM_ID = /^[A-Za-z0-9_:.\-]{1,300}$/
 /**
  * Snooze (snoozeUntil: an ISO time in the future, or null to wake it now), mark done (done: true; false brings it back),
  * mark read or unread (read: true | false) the person's items. Unknown ids change nothing; the ids are the person's own.
+ * The one write of the Inbox: POST …/inbox/state and MCP update_inbox.
  */
 export function setInboxState(app: App, access: Access, b: InboxStateInput): { changed: number; ids: string[] } {
   const userId = inboxPerson(access)
@@ -257,10 +265,10 @@ export function setInboxState(app: App, access: Access, b: InboxStateInput): { c
       changed++
     }
   }
-  if (b.read === true) changed += comments(app).markRead(access, access.projectId, { ids })
-  if (b.read === false) changed += comments(app).markUnread(access, access.projectId, ids)
-  // A done update is read too: it leaves the bell's count.
-  if (b.done === true && b.read === undefined) comments(app).markRead(access, access.projectId, { ids })
+  if (b.read === true) changed += markUpdatesRead(app, userId, access.projectId, { ids })
+  if (b.read === false) changed += markUpdatesUnread(app, userId, access.projectId, ids)
+  // A done update is read too: it leaves Needs you (an ask) and the unread signal.
+  if (b.done === true && b.read === undefined) markUpdatesRead(app, userId, access.projectId, { ids })
   inboxChanged(app, access.projectId, [userId]) // TES-843: the person's other tabs follow at once
   return { changed, ids }
 }
@@ -270,14 +278,14 @@ export function setInboxState(app: App, access: Access, b: InboxStateInput): { c
 interface MyItem { id: string; title: string; summary?: string; at: string; path: string; dataset: string; status?: string }
 
 /**
- * My work, in a fixed focus order: what needs me (a count: the Needs you tab's, openNeeds), my drafts with changes not yet
+ * My work, in a fixed focus order: what needs me (a count: the Needs you tab's), my drafts with changes not yet
  * published (edited by me in the last 30 days), my scheduled publishes, my agent runs that are active or failed in the
  * last 7 days, and what I asked others to decide (open tasks I requested).
  */
 export function myWork(app: App, access: Access, project: Project) {
   const userId = inboxPerson(access)
   const me = principalKey(access.principal)
-  const waiting = openNeeds(app, access, project, stateOf(app, userId, project.id), nowIso()).length // the Needs you count (openNeeds)
+  const waiting = inboxPulse(app, access).counts.needs // the Needs you count
   const schema = app.schemas.get(project.id)
   const locale = project.settings.i18n.defaultLanguage
   const drafts: MyItem[] = []

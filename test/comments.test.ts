@@ -18,13 +18,14 @@ import { activityEvents } from './activity-helpers.ts'
 import { generateTypes } from '../src/schema/typegen.ts'
 import { commentsOf, commentsPatch, contextOf, proposalToType } from '../src/schema/type-editor.ts'
 import { schemaDigest, digestContext } from '../src/schema/digest.ts'
+import { updatesOf, readUpdates } from './inbox-helpers.ts' // TES-879: a person's notices are the Inbox's Updates
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
 const P = `/p/${h.pid}/v1`
 const V = `/v1/projects/${h.pid}`
 const C = `${P}/comments/production`
-const N = `${V}/comments/notifications`
+const I = `${V}/inbox` // TES-879: a person's notifications are the Inbox's Updates
 
 type Member = Awaited<ReturnType<typeof h.member>>
 const as = (m: Member) => ({ cookie: m.cookie, csrf: m.csrf })
@@ -41,7 +42,7 @@ const mutate = async (mutations: unknown[]) => {
 }
 const mails = () => h.app.email.store.listMessages({ projectId: h.pid, source: ['notification'], limit: 200 })
 const activity = (action: string) => activityEvents(h.app, { projectId: h.pid, action })
-const TOOLS = ['list_comments', 'add_comment', 'edit_comment', 'resolve_comment', 'delete_comment'] // TES-482 (N3): list_comment_notifications is core
+const TOOLS = ['list_comments', 'add_comment', 'edit_comment', 'resolve_comment', 'delete_comment']
 
 const SCHEMA = { types: [
   { name: 'page', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'body', type: 'array', of: [{ type: 'block' }] }] },
@@ -107,8 +108,9 @@ test('comments is a module, off by default; while off every route answers 404 mo
   assert.ok(MODULES.includes('comments'))
   assert.equal(moduleEnabled(h.app, 'comments', h.pid), false)
   assert.deepEqual(moduleForPath(`${C}/counts`), { module: 'comments', projectId: h.pid, also: ['notes'] }) // TES-586: a note's discussion is served while the notes module is on
-  assert.equal(moduleForPath(N), null, 'the notifications of a person are core (TES-482 N3: page mentions notify without comments)')
-  assert.equal(moduleForPath(`${N}/read`), null)
+  assert.equal(moduleForPath(I), null, 'the Inbox of a person is core (TES-482 N3: page mentions notify without comments)')
+  assert.equal(moduleForPath(`${I}/state`), null)
+  assert.equal(moduleForPath(`${V}/comments/notifications`)?.module, 'comments', 'TES-879: no notification route of its own')
   assert.equal(moduleForPath('/v1/auth/notifications'), null, 'a person can always turn comment emails off')
   for (const [method, path] of [['GET', C], ['POST', C], ['GET', `${C}/counts?ids=p1`], ['GET', `${C}/people?documentId=p1`], ['PATCH', `${C}/cmt_x`], ['DELETE', `${C}/cmt_x`]] as const) {
     const r = await h.call(method, path, { body: method === 'GET' || method === 'DELETE' ? undefined : {} })
@@ -117,8 +119,8 @@ test('comments is a module, off by default; while off every route answers 404 mo
   }
   const names = await toolNames(adminToken)
   for (const n of TOOLS) assert.ok(!names.includes(n), n)
-  assert.ok(names.includes('list_comment_notifications'), 'core: it lists page mentions while comments are off')
-  const own = await h.call('GET', N)
+  assert.ok(!names.includes('list_comment_notifications'), 'TES-879: the Inbox (list_inbox) lists a person\'s notifications')
+  const own = await updatesOf(h.call, h.pid)
   assert.deepEqual([own.status, own.json.notifications], [200, []], 'the route answers, with no comment item')
   const kinds = (await h.call('GET', '/v1/auth/notifications')).json.email
   assert.deepEqual([kinds['comments.mention'], kinds['comments.reply']], [true, true], 'the email switches stay, in Account › Notifications')
@@ -288,7 +290,7 @@ test('trash and restore: your own, or any as an admin; a trashed comment leaves 
   assert.deepEqual((await h.call('DELETE', `${C}/${t1}`, as(viewer))).json.error.code, 'comment_not_yours')
   assert.deepEqual((await h.call('DELETE', `${C}/${reply}`, as(editor))).json.error.code, 'comment_not_yours')
   // The viewer has a notification for the mention in t1.
-  const before = await h.call('GET', N, as(viewer))
+  const before = await updatesOf(h.call, h.pid, as(viewer))
   assert.ok(before.json.notifications.some((n: any) => n.comment.id === t1 && n.reason === 'mention'))
   // The author trashes their own first comment: the thread stays with a placeholder while the reply is there.
   const tr = await h.call('DELETE', `${C}/${t1}`, as(editor))
@@ -298,7 +300,7 @@ test('trash and restore: your own, or any as an admin; a trashed comment leaves 
   assert.equal(th.comments[0].body, '')
   assert.ok(th.comments[0].trashed)
   assert.equal(th.comments.length, 2)
-  assert.ok(!(await h.call('GET', N, as(viewer))).json.notifications.some((n: any) => n.comment.id === t1), 'its notification is gone')
+  assert.ok(!(await updatesOf(h.call, h.pid, as(viewer))).json.notifications.some((n: any) => n.comment.id === t1), 'its notification is gone')
   assert.equal((await h.call('GET', `${C}/counts?ids=p1`, as(viewer))).json.counts.p1.comments, 2)
   assert.equal((await h.call('DELETE', `${C}/${t1}`, as(editor))).json.error.code, 'comment_trashed')
   assert.equal((await h.call('PATCH', `${C}/${t1}`, { ...as(editor), body: { body: 'x' } })).json.error.code, 'comment_trashed')
@@ -321,7 +323,7 @@ test('trash and restore: your own, or any as an admin; a trashed comment leaves 
   assert.equal((await restore(reply, viewer)).status, 200, 'the author restores what an admin trashed')
   assert.equal((await restore(reply, viewer)).json.error.code, 'comment_not_trashed')
   assert.equal((await h.call('GET', `${C}/counts?ids=p1`, as(viewer))).json.counts.p1.comments, 3)
-  assert.ok((await h.call('GET', N, as(viewer))).json.notifications.some((n: any) => n.comment.id === t1), 'back with the comment')
+  assert.ok((await updatesOf(h.call, h.pid, as(viewer))).json.notifications.some((n: any) => n.comment.id === t1), 'back with the comment')
   assert.deepEqual(activity('comment.trashed').length, 2)
   assert.deepEqual(activity('comment.restored').length, 2)
 })
@@ -346,7 +348,7 @@ test('resolve and reopen: anyone who may comment; a reply reopens; activity even
 
 test('notifications: mentions and replies in-app, emails with the person\'s switches and the 15-minute window, marked read, gone after losing access', async () => {
   // The editor (thread author) and the viewer (replied before) were notified of the contributor's reply.
-  const ed = await h.call('GET', N, as(editor))
+  const ed = await updatesOf(h.call, h.pid, as(editor))
   assert.equal(ed.status, 200, ed.text)
   const n1 = ed.json.notifications.find((n: any) => n.reason === 'reply')
   assert.ok(n1, JSON.stringify(ed.json).slice(0, 300))
@@ -368,28 +370,28 @@ test('notifications: mentions and replies in-app, emails with the person\'s swit
   await h.call('POST', C, { ...as(editor), body: { threadId: t2, body: 'Replying' } }) // other did not write in t2: nothing
   await h.call('POST', C, { ...as(editor), body: { threadId: t1, body: 'Thanks, Otto' } }) // a reply: in-app only for Otto
   assert.equal(mails().filter((m) => m.to.includes(other.user.email)).length, before)
-  assert.ok((await h.call('GET', N, as(other))).json.notifications.some((n: any) => n.comment.excerpt === 'Thanks, Otto'))
+  assert.ok((await updatesOf(h.call, h.pid, as(other))).json.notifications.some((n: any) => n.comment.excerpt === 'Thanks, Otto'))
   // Mark read: one, then all.
-  assert.equal((await h.call('POST', `${N}/read`, { ...as(editor), body: { ids: [n1.id] } })).json.read, 1)
-  assert.equal((await h.call('POST', `${N}/read`, { ...as(editor), body: { all: true } })).status, 200)
-  assert.equal((await h.call('GET', `${N}?unread=true`, as(editor))).json.unread, 0)
-  assert.equal((await h.call('POST', `${N}/read`, { ...as(editor), body: {} })).status, 400)
+  assert.equal((await readUpdates(h.call, h.pid, as(editor), [n1.id])).json.changed, 1)
+  assert.equal((await readUpdates(h.call, h.pid, as(editor))).status, 200)
+  assert.equal((await updatesOf(h.call, h.pid, as(editor), { unread: true })).json.unread, 0)
+  assert.equal((await h.call('POST', `${I}/state`, { ...as(editor), body: {} })).status, 400)
   // Project tokens have no notifications.
-  assert.equal((await h.call('GET', N, { token: writeToken })).json.error.code, 'comments_people_only')
+  assert.equal((await updatesOf(h.call, h.pid, { token: writeToken })).json.error.code, 'inbox_people_only')
   // The viewer loses access to pages (a role that reads only memos): the notifications on p1 are no longer listed.
   const role = await h.call('POST', `${V}/roles`, { body: { name: 'Memos only', permissions: ['content:read'], types: { read: ['memo'], write: [] } } })
   const vid = viewer.user.id
   assert.equal((await h.call('PATCH', `${V}/members/${vid}`, { body: { role: role.json.role.id } })).status, 200)
-  assert.ok(!(await h.call('GET', N, as(viewer))).json.notifications.some((n: any) => n.document.id === 'p1'))
+  assert.ok(!(await updatesOf(h.call, h.pid, as(viewer))).json.notifications.some((n: any) => n.document.id === 'p1'))
   assert.equal((await h.call('PATCH', `${V}/members/${vid}`, { body: { role: 'viewer' } })).status, 200)
-  assert.ok((await h.call('GET', N, as(viewer))).json.notifications.some((n: any) => n.document.id === 'p1'))
+  assert.ok((await updatesOf(h.call, h.pid, as(viewer))).json.notifications.some((n: any) => n.document.id === 'p1'))
   // A mention notifies once, even when the comment is edited later; new mentions in an edit are notified.
   const c = await h.call('POST', C, { ...as(editor), body: { documentId: 'p2', body: 'Plain text' } })
   const ed2 = await h.call('PATCH', `${C}/${c.json.comment.id}`, { ...as(editor), body: { body: `Now <@${other.user.id}>` } })
   assert.equal(ed2.status, 200, ed2.text)
-  assert.ok((await h.call('GET', N, as(other))).json.notifications.some((n: any) => n.comment.id === c.json.comment.id && n.reason === 'mention'))
+  assert.ok((await updatesOf(h.call, h.pid, as(other))).json.notifications.some((n: any) => n.comment.id === c.json.comment.id && n.reason === 'mention'))
   // Own actions never notify the author.
-  assert.ok(!(await h.call('GET', N, as(editor))).json.notifications.some((n: any) => n.comment.author.id === editor.user.id))
+  assert.ok(!(await updatesOf(h.call, h.pid, as(editor))).json.notifications.some((n: any) => n.comment.author.id === editor.user.id))
 })
 
 test('deleted documents: comments disappear with the document, come back with a restore, and go when it is deleted for good', async () => {
@@ -400,7 +402,7 @@ test('deleted documents: comments disappear with the document, come back with a 
   assert.equal((await h.call('GET', `${C}?documentId=p3`, as(editor))).status, 404)
   assert.equal((await h.call('GET', `${C}/${c.json.comment.id}`, as(editor))).status, 404)
   assert.deepEqual((await h.call('GET', `${C}/counts?ids=p3`, as(editor))).json.counts, {})
-  assert.ok(!(await h.call('GET', N, as(viewer))).json.notifications.some((n: any) => n.document.id === 'p3'))
+  assert.ok(!(await updatesOf(h.call, h.pid, as(viewer))).json.notifications.some((n: any) => n.document.id === 'p3'))
   assert.equal((await h.call('POST', `${P}/trash/production/restore`, { body: { id: 'p3' } })).status, 200)
   assert.equal((await h.call('GET', `${C}?documentId=p3`, as(editor))).json.total, 1)
   await mutate([{ delete: { id: 'drafts.p3' } }])
@@ -430,7 +432,7 @@ test('the module switch at each level: project, organization; tools and routes f
   assert.ok(oid)
   assert.equal((await h.call('PATCH', `/v1/organizations/${oid}/modules`, { body: { modules: { comments: false } } })).status, 200)
   // TES-482 (N3): a person's notifications are core; while comments are off they hold no comment item.
-  const offList = await h.call('GET', N)
+  const offList = await updatesOf(h.call, h.pid)
   assert.equal(offList.status, 200, offList.text)
   assert.ok(offList.json.notifications.every((n: any) => n.reason === 'text_mention'))
   assert.equal((await h.call('GET', `${C}/counts?ids=p1`)).json.error.code, 'module_disabled')

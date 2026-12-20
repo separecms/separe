@@ -280,7 +280,7 @@ function GoalDialog({ agent, goal, onClose, onSaved }: { agent: AgentView; goal:
             <div className="space-y-1.5">
               <Label htmlFor={`${id}-fix`}>How to fix it <span className="font-normal text-muted-foreground">(optional)</span></Label>
               <Textarea id={`${id}-fix`} value={d.fix} onChange={(e) => set({ fix: e.target.value })} rows={3} maxLength={2000} placeholder="e.g. Write a two-sentence description from the product's name and category." data-testid="goal-fix" />
-              <p className="text-xs text-muted-foreground">Part of the task when you run the fixes. The agent proposes a change for each document; a person applies it in Tasks.</p>
+              <p className="text-xs text-muted-foreground">Part of the task when you run the fixes. The agent proposes a change for each document; a person applies it in All tasks.</p>
             </div>
 
             <fieldset className="space-y-3">
@@ -379,7 +379,7 @@ function ReportDialog({ agent, target, canWrite, onClose, onChanged }: { agent: 
       const res = await goalsApi(p.pid, agent.id).fix(rep.goalId, rep.id)
       qc.setQueryData(goalKeys.report(p.pid, agent.id, rep.goalId, rep.id), res.report)
       onChanged()
-      toast.success(`${agent.name} is working on ${plural(res.run.documents.length, 'document')}`, { description: 'Its proposals wait in Tasks.' })
+      toast.success(`${agent.name} is working on ${plural(res.run.documents.length, 'document')}`, { description: 'Its proposals wait in All tasks.' })
     } catch (e) { toastError(e) } finally { setFixing(false) }
   }
   const docLink = (type: string, id: string) => (r && r.dataset === p.ds ? docPath(p.to, type, id) : null)

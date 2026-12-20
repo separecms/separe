@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Datasets
@@ -186,7 +186,7 @@ The destructive tools need `confirm: true`; with `dryRun: true` they only report
 Each operation has a dedicated tool ([MCP tools: admin.datasets and ops.copy](../reference/mcp-tools/project-admin.md#admindatasets-and-opscopy)):
 
 - **Copy to a new dataset**: `copy_dataset` (`target`, `visibility?`). `dryRun: true` shows the new dataset and what it would hold.
-- **Promote to another dataset**: `promote_dataset` (`target`, `mode?`, `deleteMissing?`, `ids?`). `dryRun: true` returns the diff at once. The real call always waits for a person in Tasks, then writes after a safety snapshot.
+- **Promote to another dataset**: `promote_dataset` (`target`, `mode?`, `deleteMissing?`, `ids?`). `dryRun: true` returns the diff at once. The real call always waits for a person in All tasks, then writes after a safety snapshot.
 - **Export**: `export_dataset`. Read-only.
 - **Back up now**: `create_snapshot` (`datasets: [<name>]`). No dry run.
 - **Freeze or unfreeze**: `update_dataset` (`dataset`, `frozen`, `note?`). `dryRun: true` reports the change.

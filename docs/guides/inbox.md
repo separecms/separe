@@ -4,13 +4,15 @@ updated: 2026-12-20
 
 # Inbox
 
-Your Inbox in a project holds what waits for your decision, what happened that concerns you, and the work you started. Open it from **Inbox** in the sidebar, from the bell in the top bar (**Open Inbox**), from **Tasks › Inbox**, or with ⌘K and "Inbox". **All tasks** in its header opens Tasks, the full list of the project's tasks.
+Your Inbox in a project holds what needs you, what happened that concerns you, the work you started, and every task of the project. Open it from the bell in the top bar, from **Inbox** in the sidebar, with `G` `I`, or with ⌘K and "Inbox".
 
-Approval rules decide who must approve what in Tasks, and how many people. They are in **Settings › Members › Approval rules**.
+Approval rules decide who must approve a task, and how many people. They are in **Settings › Members › Approval rules**.
 
 **On this page**
 
-- [The three tabs](#the-three-tabs)
+- [The tabs](#the-tabs)
+- [The count](#the-count)
+- [All tasks](#all-tasks)
 - [Snooze, done and read](#snooze-done-and-read)
 - [What notifies you](#what-notifies-you)
 - [Email or the Inbox only](#email-or-the-inbox-only)
@@ -20,22 +22,21 @@ Approval rules decide who must approve what in Tasks, and how many people. They 
 - [Reminders](#reminders)
 - [Agents](#agents)
 
-## The three tabs
+## The tabs
 
-**Needs you** lists what waits for your decision:
+**Needs you** lists what waits for you:
 
 - the open tasks you may decide: agent drafts, agents' requests and proposals, automation approval steps, failed schedules;
-- the comment threads that wait for your answer (with the comments module on).
+- the comment threads that wait for your answer (with the comments module on);
+- direct asks until you open them: review requests, agents' questions, and mentions of you in a page or a discussion.
 
-A task that an approval rule keeps for other people is not listed. Neither is a task you already approved that waits for another approver.
+A task that an approval rule keeps for other people is not listed. Neither is a task you already approved that waits for another approver. A mention in a comment is listed once, as its thread that waits for your answer.
 
-Every "needs you" number is the same count: the open items of this tab, tasks and comment threads together, without the snoozed and the done ones. You see it on **Inbox** in the sidebar, on the **Needs you** tab, in the bell's **Needs you** tab and in the **My work** banner.
-
-**Updates** lists your notifications, newest first. Unread rows are bold. The tab's count is your unread updates; the list says how many items it holds and how many are unread. The bell shows the same list and the unread count:
+**Updates** lists your notifications, newest first. Unread rows are bold; the tab has no number:
 
 - mentions and replies in comments, discussions and pages;
 - notes you follow;
-- review requests, reminders, agents' questions and reports, failed automation runs and saved view matches ([What notifies you](#what-notifies-you)).
+- review requests, agents' questions and reports, failed automation runs and saved view matches ([What notifies you](#what-notifies-you)).
 
 **My work** shows what you started that is still in flight:
 
@@ -44,9 +45,38 @@ Every "needs you" number is the same count: the open items of this tab, tasks an
 - your agent runs that are running, wait for a person, or failed this week;
 - the open tasks you asked for, with their approvals so far.
 
+**All tasks** lists every open task of the project, also those for other people ([All tasks](#all-tasks)).
+
 Each tab has a search and a **Kind** filter. Both stay in the address, so a link opens the same view.
 
-The Inbox is live. A new task, a mention or another person's approval shows in the tab, the sidebar's count and the bell at once, without a reload. A snooze, done or read in one browser tab shows in your other tabs too. If the live connection drops, the Studio checks every minute until it is back.
+The Inbox is live. A new task, a mention or another person's approval shows in the tab and on the bell at once, without a reload. A snooze, done or read in one browser tab shows in your other tabs too. If the live connection drops, the Studio checks every minute until it is back.
+
+## The count
+
+The Inbox has one number: **Needs you**. It is the length of the Needs you list:
+
+- the tasks waiting for you;
+- the comment threads waiting for your answer;
+- the direct asks you have not opened yet.
+
+Snoozed and done items do not count. The count is per project.
+
+You see the same number on the bell in the top bar, on the **Needs you** tab, and in the dashboard's **Needs you** widget. The organization's home lists it per project under **Needs your attention**.
+
+When nothing needs you and you have unread updates, the bell shows a dot instead of a number. The sidebar's **Inbox** has no number.
+
+## All tasks
+
+**All tasks** is the project's one queue of what waits for a person. Pick a view with **View**:
+
+- **All**: every open task, with a search and filters (kind, who asked, document type, how long it has waited). Select several to approve or reject them together.
+- **AI proposals**: what AI agents propose and ask for, held agent calls and proposed instructions.
+- **Agent drafts**: drafts written by agent tokens, to publish or discard.
+- **Requests**: agent tool calls that wait for an approval.
+- **Automations**: approval steps of automations (with the automations module on). **Show** picks **For me**, **All open** or **Closed**.
+- **Failed schedules**: scheduled publishes that failed.
+
+`G` `T` opens All tasks. An automation task has its own address, `inbox/tasks/<task id>`, which opens it highlighted in **Automations**. Addresses of the former Tasks screen, `/tasks?tab=<view>` and `/tasks/<task id>`, open the matching view.
 
 ## Snooze, done and read
 
@@ -65,15 +95,19 @@ The snooze, read and done buttons show when you point at a row or move to it wit
 
 Snooze, done and read are yours alone. Nobody else's Inbox changes.
 
-A task is decided in Tasks, not here. Its row opens the view of Tasks where you approve or reject it. In **Tasks › All**, the ⋯ menu of a row also snoozes the task in your Inbox.
+Opening a review request, an agent's question or a mention marks it read, and it leaves Needs you. It stays in Updates.
+
+A task is decided in **All tasks**. Its row in Needs you opens the view where you approve or reject it. In **All tasks › All**, the ⋯ menu of a row also snoozes the task in your Inbox.
 
 ## What notifies you
 
 Separe notifies only people who may read what the notification is about. A person who cannot read the dataset, the document or the task never sees it.
 
 - **Needs your decision** (`review.waiting`): a new task waits for you. It goes to everyone who may decide it.
-- **Review request** (`review.requested`): someone asks you to review a document.
 - **Reminder** (`review.reminder`): a task you may decide expires within a day, or has waited longer than the project's reminder time. Once per task.
+- **Review request** (`review.requested`): someone asks you to review a document.
+
+The first two are about a task, which already waits in Needs you. They reach you by email or in a chat channel, and are not listed in Updates.
 - **Agent question** (`agents.escalated`): an AI agent asks for a person. It goes to the people or roles the agent names, else to whoever started the run, else to the project's admins.
 - **Agent goal report** (`agents.goals`): a standing goal of an agent found issues. It goes to who set up the goal, else to the project's admins.
 - **Agent action** (`agents.run`): an agent acted on its own and reports it. It goes to whoever started the run.
@@ -85,7 +119,7 @@ These notifications come from the project's [activity log](activity.md): an area
 
 ## Email or the Inbox only
 
-The Inbox always shows every notification. Email is your choice per kind, in **Account › Notifications**:
+The Inbox shows every notification except the two about tasks ([What notifies you](#what-notifies-you)). Email is your choice per kind, in **Account › Notifications**:
 
 - **Right away**: one email each.
 - **In the daily digest**: one email a day at the hour you pick. Reminders always come right away.
@@ -174,13 +208,14 @@ A task that expires within a day, such as a held agent call or an approval step 
 
 An agent that acts for a person reads and works their Inbox:
 
-- `list_inbox` `{ tab?: "needs" | "updates" | "mine", snoozed?, done?, unread?, counts?, page?, pageSize? }` lists a tab, or only the counts.
+- `list_inbox` `{ tab?: "needs" | "updates" | "mine", snoozed?, done?, unread?, counts?, page?, pageSize? }` lists a tab, or only the counts. `counts.needs` is the Studio's one number.
+- `update_inbox` `{ ids, read?, done?, snoozeUntil? }` marks items read or unread, done, or snoozed (`null` wakes them).
+- `get_project_context` answers `inbox: { needs, unreadUpdates }` for a person.
 - `get_settings { section: "approvals" }` reads the approval rules. Changing them is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 The rest are plain routes, reached with `call_api`:
 
 ```text
-POST /v1/projects/<project>/inbox/state             { ids, snoozeUntil | done | read }
 POST /v1/projects/<project>/inbox/review-requests   { documentId, users, note? }
 GET  /v1/projects/<project>/inbox/subscriptions
 PUT  /v1/projects/<project>/inbox/subscriptions     { viewId, dataset?, on? }

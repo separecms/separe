@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Comments
@@ -67,7 +67,7 @@ See [Type options](../reference/schema/types.md#type-options).
 
 The panel sits next to the form on wide screens and over it on narrow ones. It holds every thread of the document, on the whole document or on a part of it. Its tabs are **Open** and **Resolved**. Deleted comments are in the [Trash](#edit-and-delete).
 
-A link to a comment (from the bell or an email) opens the document with the panel open at that thread:
+A link to a comment (from the Inbox or an email) opens the document with the panel open at that thread:
 
 ```text
 /admin/p/<project>/production/content/handbook/handbook-onboarding?comment=cmt_…
@@ -134,7 +134,7 @@ The box has buttons for them, and shortcuts: ⌘B (Ctrl+B) bold, ⌘I italic, �
 - Links open in a new tab, with `rel="noopener noreferrer"`.
 - A line break stays a line break. Headings and tables show as plain text.
 - The text is stored as written.
-- Emails and the bell show plain text, without the marks.
+- Emails and the Inbox show plain text, without the marks.
 
 ## Attachments
 
@@ -176,7 +176,7 @@ React to any comment or reply with an emoji: select the smiley under it.
 - The picker has a search box, categories, your recently used emoji and a skin tone. Use the arrow keys to move and Enter to pick.
 - Reactions show as chips with a count. Yours is highlighted; select it to take it back. Hover a chip to see who reacted (names, never emails).
 - Each person reacts with each emoji once. A comment takes at most 20 different emoji, and a person adds at most 120 reactions in 10 minutes per project.
-- Reactions notify nobody: no email and nothing under the bell.
+- Reactions notify nobody: no email and nothing in the Inbox.
 - Reactions belong to people. Project tokens cannot react; agents acting for a person can (`react_to_comment`).
 - They go with their comment (the Trash, a restore, Delete forever) and with the person's account.
 
@@ -212,22 +212,20 @@ When an admin deletes such a first comment forever, its text is gone at once and
 
 ## Notifications
 
-> **Page mentions always notify; comment notifications need the module.** The bell is always in the project bar. [Mentions in the text of a page](notion-style-pages/connected-pages.md#mentions-of-people) notify whether or not the comments module is on. Mentions and replies in comments need the module: while it is off (the default), the bell lists page mentions only.
+> **Page mentions always notify; comment notifications need the module.** The [Inbox](inbox.md) is always there. [Mentions in the text of a page](notion-style-pages/connected-pages.md#mentions-of-people) notify whether or not the comments module is on. Mentions and replies in comments need the module: while it is off (the default), the Inbox lists page mentions only.
 
-The bell in the project bar shows your notifications in the project under **Updates**. Its **Needs you** tab lists what waits for you: the threads that wait for your answer ([Waiting for me](#waiting-for-me)) and the tasks you may decide, the same list and count as the [Inbox](inbox.md#the-three-tabs).
+Your notifications in the project are in the Inbox's **Updates**. Its **Needs you** lists what waits for you: the threads that wait for your answer ([Waiting for me](#waiting-for-me)), the tasks you may decide, and the page mentions you have not opened. Its length is the number on the bell in the project bar ([The count](inbox.md#the-count)). A mention in a comment counts once: as its thread, which waits for your answer until you reply or resolve it.
 
 - **Mentions**: someone mentioned you in a comment.
 - **Replies**: someone replied in a thread you wrote in.
 - **Page mentions**: someone mentioned you in the text of a page ([Mentions of people](notion-style-pages/connected-pages.md#mentions-of-people)). Select it to open the page at that block. The notification shows the block's text as it is now, with people named as members see them (never an email).
 
-The bell groups the notifications per thread: a comment thread, a discussion, a note or a page. Each thread shows its newest notification; the earlier ones are under **N more in this thread**.
+The Inbox shows the comment's text without formatting. Select one to open the document at that comment. It is then marked read; **Mark all read** clears them all. You never get a notification for your own comment, and a notification disappears when you can no longer read the document.
 
-The bell shows the comment's text without formatting, and its files only as "(1 attachment)". Select one to open the document at that comment. It is then marked read, with the rest of its thread; **Mark all read** clears them all. You never get a notification for your own comment, and a notification disappears when you can no longer read the document.
-
-**Emails.** A mention or a reply also sends an email, at most one per person and thread in 15 minutes. Later ones stay under the bell.
+**Emails.** A mention or a reply also sends an email, at most one per person and thread in 15 minutes. Later ones stay in the Inbox.
 
 - The subject names who wrote and the project. The body names the document. The email never holds the comment's text or its files.
-- One person sends another at most 5 emails in 15 minutes, new threads and page mentions included. The rest stay under the bell.
+- One person sends another at most 5 emails in 15 minutes, new threads and page mentions included. The rest stay in the Inbox.
 - Turn them off in **Account › Notifications**: **Comment mentions**, **Comment replies** and **Page mentions** each have a switch (kinds `comments.mention`, `comments.reply` and `content.mention`). This works while the module is off too. Agents change them with `call_api`:
 
   ```http
@@ -249,7 +247,7 @@ Resolved threads, comments in the Trash and documents you may not read never cou
 
 Where to find it:
 
-- **The bell and the Inbox:** the **Needs you** tab, with the tasks that wait for your decision. Each thread names who waits and how long, and opens the thread.
+- **The Inbox:** the **Needs you** tab, with the tasks that wait for your decision; the bell counts them. Each thread names who waits and how long, and opens the thread.
 - **Agents:** `list_comments` with `awaiting: "me"`, for the agent's person (or for a project token, its own threads). It groups the threads by document:
 
   ```json
@@ -315,7 +313,7 @@ Agents review by commenting instead of rewriting. The MCP tools are offered whil
 - `edit_comment`, `resolve_comment`, `delete_comment`.
 - `list_deleted_documents` and `restore_deleted_document` with `kind: "comments"`: the comments in the Trash.
 - `react_to_comment`: add or remove an emoji reaction (agents acting for a person).
-- `list_comment_notifications`: your person's mentions and replies, and mentions in the text of pages (`reason: "text_mention"`).
+- `list_inbox { tab: "updates" }` (core): your person's mentions and replies, and mentions in the text of pages (`kind: "content.mention"`); `update_inbox { ids, read: true }` marks them read ([Inbox › Agents](inbox.md#agents)).
 
 For example, an agent reviews a handbook page:
 

@@ -156,7 +156,7 @@ function LimitsDialog({ token, onClose }: { token: GovernedToken; onClose: () =>
           </div>
           <TypeScopeEditor value={types} onChange={setTypes} credential canWrite={writes} admin={isAdmin} idPrefix={`lim-types-${token.id}`} />
           <div className="space-y-3 border-t pt-5">
-            <div><div className="text-sm font-medium">Require approval</div><p className="text-sm text-muted-foreground">These MCP tool calls wait in Tasks until a person approves them.</p></div>
+            <div><div className="text-sm font-medium">Require approval</div><p className="text-sm text-muted-foreground">These MCP tool calls wait in All tasks until a person approves them.</p></div>
             <PolicyEditor value={policy} onChange={setPolicy} idPrefix={`pol-${token.id}`} />
           </div>
           <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 border-t bg-popover px-6 py-4"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button disabled={!valid || busy}>{busy && <Loader2 className="animate-spin" />}Save</Button></DialogFooter>

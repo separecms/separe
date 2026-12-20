@@ -51,7 +51,7 @@ test('a held publish in a project mails the people who may decide it, once, with
     assert.equal(m.length, 1, `${who} gets the email`)
     assert.match(m[0].subject, /^Approval waiting: .+ · Security$/)
     assert.match(m[0].text, /Laptop agent/)
-    assert.match(m[0].text, new RegExp(`/admin/p/${pid}/production/tasks\\?tab=requests`))
+    assert.match(m[0].text, new RegExp(`/admin/p/${pid}/production/inbox\\?tab=tasks&view=requests`))
     assert.doesNotMatch(m[0].text, /secret-post|Secret launch/, 'never the arguments')
   }
   assert.equal(sentTo('quiet@held.test').length, 0, 'approval emails turned off')

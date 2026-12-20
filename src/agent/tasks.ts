@@ -762,7 +762,7 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
     if (d.fields !== undefined || d.values !== undefined) throw badRequest('fields and values are for proposals: a held call runs exactly its arguments or not at all', undefined, 'Approve or reject it; to change what it does, reject it with a reason')
     wantsLearn(d)
   } else if (p.kind === 'ai_instruction') {
-    if (d.decision === 'approve' && !isPerson(access)) throw new SepareError(403, 'ai_proposal_needs_person', 'Only a person accepts a proposed instruction: an agent or a token cannot', { hint: 'Accept it in the Studio (Tasks › Needs you); an agent may reject it' })
+    if (d.decision === 'approve' && !isPerson(access)) throw new SepareError(403, 'ai_proposal_needs_person', 'Only a person accepts a proposed instruction: an agent or a token cannot', { hint: 'Accept it in the Studio (Inbox › All tasks › AI proposals); an agent may reject it' })
     if (d.fields !== undefined || d.learn !== undefined) throw badRequest('fields and learn are for AI proposals', undefined, 'Edit a proposed instruction with values: { "title": "…", "body": "…" }')
     return { task, outcome: d.decision === 'approve' ? gateOutcome(app, access, task, d, outcome) : outcome }
   } else if (d.fields !== undefined || d.values !== undefined || (d.learn !== undefined && d.learn !== false)) {

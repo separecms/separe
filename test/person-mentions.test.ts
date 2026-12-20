@@ -8,6 +8,7 @@ import { securityHarness } from './security-helpers.ts'
 import { setInstanceModules, onlyModules } from '../src/modules.ts'
 import { inlineBlock, blocksToMarkdown } from '../src/content/markdown.ts'
 import { textMentions } from '../src/comments/mentions.ts'
+import { updatesOf, readUpdates } from './inbox-helpers.ts' // TES-879: a person's notices are the Inbox's Updates
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
@@ -25,7 +26,7 @@ const span = (text: string) => ({ _type: 'span', text, marks: [] })
 const person = (user: string, key?: string) => ({ _type: 'mention', ...(key ? { _key: key } : {}), user })
 const rows = (userId: string, doc?: string) => (h.app.admin.db.prepare('SELECT * FROM mention_notifications WHERE user_id = ? ORDER BY created_at').all(userId) as any[]).filter((r) => !doc || r.document_id === doc)
 const mails = () => h.app.email.store.listMessages({ projectId: h.pid, source: ['notification'], limit: 500 })
-const inbox = async (m: Member) => (await h.call('GET', `${V}/comments/notifications`, as(m))).json as { notifications: any[]; unread: number }
+const inbox = async (m: Member) => (await updatesOf(h.call, h.pid, as(m))).json as { notifications: any[]; unread: number }
 
 let editor: Member, viewer: Member, scoped: Member, ownerId: string, readToken: string, writeToken: string, adminToken: string
 
@@ -133,8 +134,8 @@ test('saving a mention notifies once: not again on later saves, publish or a ret
   h.app.admin.db.prepare('UPDATE mention_notifications SET excerpt = NULL WHERE id = ?').run(item.id)
   assert.equal((await inbox(editor)).notifications.find((x) => x.id === item.id).mention.excerpt, 'Thanks @Member!')
   assert.ok(n.unread >= 1)
-  const read = await h.call('POST', `${V}/comments/notifications/read`, { ...as(editor), body: { ids: [item.id] } })
-  assert.equal(read.json.read, 1)
+  const read = await readUpdates(h.call, h.pid, as(editor), [item.id])
+  assert.equal(read.json.changed, 1)
   assert.equal((await inbox(editor)).notifications.find((x) => x.id === item.id).readAt !== null, true)
 
   // A person mentioned later is notified; one removed and mentioned again in a new save is too (a new mention).
@@ -193,7 +194,7 @@ test('with the comments module off, a page mention still emails and shows in the
     assert.equal(rows(olive.user.id, 'p3').length, 1, 'notified')
     assert.equal(mails().length, before + 1, 'the email goes out (kind content.mention)')
     assert.equal((mails()[0] as any).tag, 'content.mention')
-    const n = await h.call('GET', `${V}/comments/notifications`, as(olive))
+    const n = await updatesOf(h.call, h.pid, as(olive))
     assert.equal(n.status, 200, 'the notifications route is core')
     assert.deepEqual(n.json.notifications.map((x: any) => x.reason), ['text_mention'], 'only page mentions while comments are off')
     assert.equal(n.json.unread, 1)

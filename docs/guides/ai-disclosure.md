@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-20
 ---
 
 # AI disclosure and human review
@@ -91,7 +91,7 @@ A person reviewed the AI content when, after the last AI write, a person signed 
 - **edited** the document: in the Studio's editor, or with an edit sent with their session to the `data/actions` or `data/mutate` route;
 - **published** it;
 - **marked it reviewed** (**AI** badge › **Mark as reviewed**, or the action `separe.action.document.review`);
-- **approved the AI's change** in **Tasks**: a held tool call, an AI agent's proposal, a suggestion they previewed and applied, a draft review, or an automation's approval step about the document.
+- **approved the AI's change** in **All tasks**: a held tool call, an AI agent's proposal, a suggestion they previewed and applied, a draft review, or an automation's approval step about the document.
 
 These are not reviews:
 
@@ -143,7 +143,7 @@ A published version of the type may then hold AI content only after a person rev
 
 - A dry run answers the same.
 - A person's own publish is their review, so it always passes.
-- A scheduled publish or a scheduled release of unreviewed AI content fails. A failed single-document schedule waits in **Tasks** for the person who scheduled it. A release keeps the error. Review the draft before the scheduled time.
+- A scheduled publish or a scheduled release of unreviewed AI content fails. A failed single-document schedule waits in **All tasks** for the person who scheduled it. A release keeps the error. Review the draft before the scheduled time.
 - Turning the rule on later leaves what is already published alone. A write that keeps the same unreviewed content in place passes, for example a field an automation sets. The next AI change needs a review before it goes live.
 
 ## Review in the Studio
@@ -162,7 +162,7 @@ Open it to see:
 
 **Mark as reviewed** records your review without changing the content. The history lists it as a `review` revision.
 
-Agents' drafts also wait in **Tasks** as draft reviews: approving one publishes it, which is a review ([Tasks](ai-agents.md#tasks)).
+Agents' drafts also wait in **All tasks** as draft reviews: approving one publishes it, which is a review ([Tasks](ai-agents.md#tasks)).
 
 ## Show the disclosure on the website
 
@@ -223,7 +223,7 @@ Without the SEO plugin, merge `aiJsonLd(post._ai)` into your own JSON-LD.
 ## Agents and the API
 
 - **`get_document`** (MCP) and the `data/info` route answer `ai`: both versions' stamps, the last AI writes (`writers`: agent, `via`, model, time, who approved it), `reviewedBy` (the person, from history) and `requireHumanReview`.
-- **Publishing** AI content of a type with the rule answers `409 human_review_required` until a person reviewed it. The agent tells the user; the draft waits in **Tasks**.
+- **Publishing** AI content of a type with the rule answers `409 human_review_required` until a person reviewed it. The agent tells the user; the draft waits in **All tasks**.
 - **Marking reviewed** is for people only: an agent or a token gets `403 human_required`.
 - **An approved publish** of content an AI agent changed after the call was held answers `409 approval_stale`: ask for approval again.
 - **History** records who approved an AI change: the revision's `agent.approvedBy`.

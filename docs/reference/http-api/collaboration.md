@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-20
 ---
 
 # HTTP API: comments, discussions, notes and the Inbox
@@ -20,7 +20,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 Private comment threads on documents of every type except forms, unless the type has `options.comments: false`. Comments carry formatting, attachments and reactions. Guide: [Comments](../../guides/comments.md).
 
 - The routes belong to the `comments` module: while it is off they answer `404 module_disabled`.
-- A person's notifications (`…/comments/notifications` and `…/notifications/read`) are core. While the module is off they list [page mentions](#mentions) only.
+- A person's notifications are the [Inbox](#inbox)'s Updates, which are core. While the module is off they hold [page mentions](#mentions) and no comment notices.
 - Comments are never part of the content: GROQ, history, webhooks and the public delivery API never see them. An export holds them only on request (`comments=1`, [Dataset export](../../self-hosting/backups-and-migration.md#export-with-comments)).
 
 Who may call them:
@@ -47,8 +47,6 @@ The answers carry `Cache-Control: private, no-store`.
 | GET | `/p/:projectId/v1/comments/:dataset/attachments/:attachmentId` | a signed URL, or comment access | The file. `w`, `h`, `fit`, `fm`, `auto` for images; `dl=1` downloads. |
 | POST | `/p/:projectId/v1/comments/:dataset/:id/reactions` | a person with comment access | `{ emoji }`: add your reaction → `{ comment }`. |
 | DELETE | `/p/:projectId/v1/comments/:dataset/:id/reactions` | a person with comment access | `?emoji=`: remove your reaction → `{ comment }`. |
-| GET | `/v1/projects/:projectId/comments/notifications` | a person with `content:read` | `?unread=true&limit=` (default 50, at most 100) → `{ notifications, unread }`. |
-| POST | `/v1/projects/:projectId/comments/notifications/read` | a person with `content:read` | `{ ids }` or `{ all: true }` → `{ read }`. |
 
 **GET `/p/:projectId/v1/comments/:dataset`**
 
@@ -358,7 +356,7 @@ The limits and rules of [comment attachments](#comments) apply: 10 files of 25 M
 
 **Notifications**
 
-Discussion notifications are in the person's notification list, `GET /v1/projects/:projectId/comments/notifications` (core, [Comments](#comments)), while the module is on:
+Discussion notifications are in the person's [Inbox](#inbox) (`GET /v1/projects/:projectId/inbox?tab=updates`, kinds `discussions.mention` and `discussions.reply`) while the module is on. A mention also waits in Needs you until it is read. The item's `notification`:
 
 ```text
 { id, reason: "mention" | "reply", createdAt, readAt, comment: { id, threadId, excerpt, author, createdAt },
@@ -408,7 +406,7 @@ Subscribers, reminders and notices:
 - `DELETE /p/:projectId/v1/notes/:dataset/:id/reminders/:reminderId` → `{ note }`.
 - `POST /p/:projectId/v1/notes/:dataset/:id/read` → `{ read }`: marks your notices about the note read (opening a note in the Studio does it). No `dryRun`.
 
-The notices of notes join a person's notifications (`GET /v1/projects/:projectId/comments/notifications`) with `reason: "note"` and `note: { kind: updated | comment | reminder, excerpt, author, count?, at? }`. A note's discussion is the [comment routes](#comments) with the note's id as `documentId`: they answer while the notes module is on, with or without the comments module.
+The notices of notes join a person's [Inbox](#inbox) Updates (kind `notes.updated`) with `notification.reason: "note"` and `note: { kind: updated | comment | reminder, excerpt, author, count?, at? }`. A note's discussion is the [comment routes](#comments) with the note's id as `documentId`: they answer while the notes module is on, with or without the comments module.
 
 ## Mentions
 
@@ -460,7 +458,7 @@ Response:
 
 ## Inbox
 
-A person's Inbox in a project: Needs you, Updates and My work, with snooze, done and read; review requests; saved view subscriptions; the approval rules. Guide: [Inbox](../../guides/inbox.md).
+A person's Inbox in a project: Needs you, Updates and My work, with snooze, done and read; review requests; saved view subscriptions; the approval rules. Guide: [Inbox](../../guides/inbox.md). Every notification of a person is here: comment, discussion and page mentions and replies, note notices, and the Inbox's own kinds.
 
 - The Inbox belongs to a person: a Studio session or a person's agent credential. A project token gets `403 inbox_people_only`.
 - Every route needs `content:read` in the project. Items are filtered per person: a task they may decide, a document or dataset they may read, automations for `automations.failed`.
@@ -468,7 +466,7 @@ A person's Inbox in a project: Needs you, Updates and My work, with snooze, done
 | Method | Path | Permission | Description |
 |---|---|---|---|
 | GET | `/v1/projects/:projectId/inbox` | a person with `content:read` | `?tab=needs\|updates\|mine&snoozed=&done=&unread=&limit=` (default 100, at most 200). |
-| GET | `/v1/projects/:projectId/inbox/counts` | a person with `content:read` | `{ needs, tasks, threads, updates, snoozed }`: the Tasks badge (`tasks`) and the bell (`updates`). |
+| GET | `/v1/projects/:projectId/inbox/counts` | a person with `content:read` | `{ needs, tasks, threads, asks, updates, snoozed }` ([The count](#the-count)). |
 | GET | `/v1/projects/:projectId/inbox/events` | a person with `content:read` | The person's live Inbox: Server-Sent Events `welcome` and `inbox`, each with the counts. |
 | POST | `/v1/projects/:projectId/inbox/state` | a person with `content:read` | `{ ids, snoozeUntil?, done?, read? }` → `{ changed, ids }`. |
 | POST | `/v1/projects/:projectId/inbox/review-requests` | `content:read` | `{ documentId, users, dataset?, note? }` → `{ asked, skipped }`. |
@@ -482,8 +480,10 @@ A person's Inbox in a project: Needs you, Updates and My work, with snooze, done
 - `id`: the task id (`aiprop:…`, `review:<dataset>:<id>`, …), `thread:<id>` for a comment thread, or the notification id (`cnt_…`, `inb_…`, …);
 - `source`: `task`, `thread` or `notification`; `kind`: the task kind or the notification kind;
 - `title`, `summary`, `createdAt`, `readAt` (updates), `expiresAt` (tasks), `snoozedUntil` (with `snoozed=true`);
-- `path`: the Studio path inside the dataset (`tasks?tab=drafts`, `content/post/hello-world`, …), and `dataset`;
-- `task` (with its `approval`) or `notification`.
+- `path`: the Studio path inside the dataset (`inbox?tab=tasks&view=drafts`, `content/post/hello-world?comment=<id>`, …), and `dataset`;
+- `task` (with its `approval`) or `notification`: `{ id, reason, createdAt, readAt, comment, document, discussion?, mention?, note?, inbox? }`, the notice in its own source.
+
+Needs you lists the open tasks the person may decide, the comment threads that wait for their answer, and the direct asks (kinds `review.requested`, `agents.escalated`, `content.mention`, `discussions.mention`) while unread. Updates lists every notification, the asks included, except `review.waiting` and `review.reminder`: those are about a task that already waits in Needs you, and go out by email and to channels only.
 
 Without `snoozed` or `done`, a tab lists what is neither snoozed nor done. `snoozed=true` lists the snoozed items; `done=true` the done updates.
 
@@ -493,7 +493,7 @@ Without `snoozed` or `done`, a tab lists what is neither snoozed nor done. `snoo
 
 - `snoozeUntil`: an ISO time in the future, at most a year ahead; `null` wakes the item. Otherwise `400 invalid_snooze`.
 - `done: true` takes an update out of the Inbox (and marks it read); `false` brings it back.
-- `read: true | false` marks the notification read or unread in its own store (the bell's list), whatever its kind: a comment, mention or discussion notification, a note notice or an Inbox notification.
+- `read: true | false` marks the notification read or unread in its own store, whatever its kind: a comment, mention or discussion notification, a note notice or an Inbox notification. Reading a direct ask takes it out of Needs you.
 
 The ids are your own: an id of someone else's item changes nothing (`changed` counts only what changed).
 
@@ -501,6 +501,8 @@ The ids are your own: an id of someone else's item changes nothing (`changed` co
 POST /v1/projects/<project>/inbox/state
 { "ids": ["aiprop:prp_1", "inb_2"], "snoozeUntil": "2026-12-15T08:00:00Z" }
 ```
+
+<a id="the-count"></a>**The count.** `needs` is the Studio's one number, on the bell: the length of Needs you without the snoozed and done items, `tasks + threads + asks`. `updates` is the unread updates that are not asks (the bell's dot when `needs` is 0), counted up to 1000. Each count is for one person in one project. An agent reads them with `list_inbox { counts: true }`, and `get_project_context` answers `inbox: { needs, unreadUpdates }`.
 
 **Review requests.** `users` are 1 to 20 user ids or emails of members. Each one who may read the document gets a `review.requested` notification. `skipped` names the others with `not_a_member` or `cannot_read`. The activity log records `document.review_requested`.
 

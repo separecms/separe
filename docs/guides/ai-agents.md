@@ -154,7 +154,7 @@ A new project is a name, and optionally the name of its first dataset. It starts
    - With the website's repository at hand, the agent writes `defineType` code in its `separe.config.ts` and runs `separe schema diff` and `separe schema deploy` ([Content modeling](content-modeling/deploying.md#deploying-the-schema)). The first deploy makes the schema managed in code; no `--takeover` is needed while nothing was modeled live.
    - Without a repository, the agent calls `upsert_type` for each type. `get_schema { format: "field-types" }` lists the field types. `call_api` `PUT /v1/projects/<project>/schema` sets many types at once (`confirm: true`, dry run first).
 3. **The website's forms**, with the fields its form elements have: `defineForm` in the site's schema, or `create_form` on a live schema. Submissions stay private to the team.
-4. **The website.** `update_settings` (`project`, `settings.preview`) for the draft preview URL. `call_api` `POST …/cors` for its origin waits for a person in Tasks. The website's read token is Studio only: the agent gives the user the link from `details.url` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
+4. **The website.** `update_settings` (`project`, `settings.preview`) for the draft preview URL. `call_api` `POST …/cors` for its origin waits for a person in All tasks. The website's read token is Studio only: the agent gives the user the link from `details.url` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 5. **Languages and datasets.** `update_settings` (section `i18n`) for languages. `call_api` `…/datasets` for more datasets. Inviting the team is Studio only.
 6. **What is left.** `get_project_context`: `setup` shows the progress and the next step; `setup: true` returns the whole checklist (website, team, email and backups).
 
@@ -274,7 +274,7 @@ Archived projects are read-only and hidden from project lists. `list_projects` w
 
 ### Approvals
 
-A call to a tool the policy covers does not run. It waits for a person, and the agent gets `status: "approval_required"`. A project's calls wait in **Tasks › Requests**; calls that act on no project wait in **Organization settings › Approvals** or **Server admin › Approvals**.
+A call to a tool the policy covers does not run. It waits for a person, and the agent gets `status: "approval_required"`. A project's calls wait in **All tasks › Requests**; calls that act on no project wait in **Organization settings › Approvals** or **Server admin › Approvals**.
 
 The request card, who decides, the email, dry runs and what the agent sees are on [Approvals](approvals.md).
 
@@ -354,7 +354,7 @@ The Anthropic provider calls the Messages API with structured outputs (`output_c
 
 ## Tasks
 
-**Tasks** is one queue for everything that waits for a person: drafts agents wrote, tool calls an agent policy holds, calls and proposals of custom agents' runs, instructions agents propose, approval steps of automations, and schedules that failed. Open it from **More** in the sidebar or with ⌘K. What waits for you is **Inbox** in the sidebar: its count is **Needs you** in your [Inbox](inbox.md), the tasks you may decide and the comment threads that wait for your answer.
+**All tasks**, a tab of the [Inbox](inbox.md#all-tasks), is one queue for everything that waits for a person: drafts agents wrote, tool calls an agent policy holds, calls and proposals of custom agents' runs, instructions agents propose, approval steps of automations, and schedules that failed. Open it from the Inbox, with `G` `T` or with ⌘K. What waits for you is the Inbox's **Needs you**, and the bell in the top bar shows its count ([The count](inbox.md#the-count)).
 
 Your own view of it is the [Inbox](inbox.md) (**Inbox** in the sidebar): what waits for your decision, your notifications and your work in flight, with snooze. [Approval rules](inbox.md#approval-rules) ask for more approvals, such as two people for publishing: a covered task shows **1 of 2 approvals** and stays open until the last one. In **All**, the ⋯ menu of a row opens the task, snoozes it in your Inbox or copies its link.
 
@@ -403,7 +403,7 @@ The tabs per kind:
 
 ### AI proposals
 
-<a id="needs-you"></a>**Tasks › AI proposals** is the review inbox for AI work. It is not a content type's [human review](ai-disclosure.md#require-a-persons-review) (`ai.requireHumanReview`): an agent's draft of such a type waits in **Agent drafts**. Nothing in it happens until a person decides. It lists:
+<a id="needs-you"></a>**All tasks › AI proposals** is the review inbox for AI work. It is not a content type's [human review](ai-disclosure.md#require-a-persons-review) (`ai.requireHumanReview`): an agent's draft of such a type waits in **Agent drafts**. Nothing in it happens until a person decides. It lists:
 
 - **Proposals** (`ai_proposal`): a change an agent with autonomy `suggest` proposed for a document, or a schema change.
 - **Held calls** (`ai_call`): a call of a custom agent's run that waits for a person: the fixed floor, such as a delete, or the agent's **Ask a person first** list.
@@ -586,7 +586,7 @@ A token's **type scope** (`types: { read, write }`) restricts which document typ
 
 ## Security notes
 
-- **Drafts first.** Give agents the `contributor` role (`content:write` without `content:publish`). Everything they write is a revisioned draft that a person approves in Tasks.
+- **Drafts first.** Give agents the `contributor` role (`content:write` without `content:publish`). Everything they write is a revisioned draft that a person approves in All tasks.
 - **OAuth tokens are narrow.**
   - Access tokens (`tso_…`) expire after an hour and only work on `/mcp`. They are limited to the project, datasets and permissions approved on the consent screen, intersected with the approving user's current role.
   - Refresh tokens (`tsr_…`) rotate on every use. Replaying an old one revokes the whole connection.

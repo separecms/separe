@@ -2,7 +2,7 @@
 // period as the filter bar's PeriodPicker writes it (`range` a preset, or `from` / `to` ISO instants, and `tz`); the API
 // takes ISO `from` / `to` (src/lib/period.ts on the server). A list starts at Any time (no period in the URL).
 import { useCallback, useMemo } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { browserTz, RANGES, utcToZoned, zonedToUtc } from './analytics-filters'
 
 export interface PeriodState { range: string | null; from?: string; to?: string; tz: string }

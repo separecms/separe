@@ -257,6 +257,24 @@ test.describe('Content', () => {
     await expect(page).not.toHaveURL(/[?&](filter|language)=/)
   })
 
+  test('TES-907: Clear all removes a saved view\'s own filter rows with the language; the view then shows as changed', async ({ page }) => {
+    // Reading list keeps the posts with a publish date (its own filter row); the language is a filter of the list.
+    await page.goto(studio(`${LIST}?view=reading-list&language=en`))
+    const list = flex(page)
+    const clear = list.getByTestId('list-clear-filters')
+    await expect(list.getByTestId('filter-chip-language')).toBeVisible()
+    await expect(list.getByTestId('list-count')).toHaveText(/^\d+ documents?$/)
+    await expect(page.getByTestId('view-unsaved')).toHaveCount(0)
+    await clear.click()
+    // One click, one write of the URL: the language and the view's rows both go, and the view says it was changed.
+    await expect(list.getByTestId('filter-chip-language')).toHaveCount(0)
+    await expect(clear).toHaveCount(0)
+    await expect(page).not.toHaveURL(/[?&]language=/)
+    await expect(page).toHaveURL(/[?&]view=reading-list\b/)
+    await expect(page).toHaveURL(/[?&]filter=/)
+    await expect(page.getByTestId('view-unsaved')).toBeVisible()
+  })
+
   test('TES-863: the title cell holds the title; Language and Sites are columns Display shows or hides; chips that do not fit show +N', async ({ page }) => {
     await page.goto(studio(LIST))
     const list = flex(page)

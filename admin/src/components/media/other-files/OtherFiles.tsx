@@ -4,7 +4,8 @@
 // selection; bulk actions download a ZIP, copy to the library or delete (dry run shown in the confirmation). A file opens
 // in a side sheet with a preview. Shown only to people with files:manage (MediaPage decides).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { Check, ChevronDown, Copy, Download, FileQuestion, Files, ListFilter, Loader2, SlidersHorizontal, Trash2, UserSearch, X, Eraser } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'

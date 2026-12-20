@@ -19,11 +19,12 @@ import { stmt } from '../store/sqlite/db.ts'
 import { nowIso } from '../lib/ids.ts'
 import { systemAccess } from '../dataops/core.ts'
 import { getTask, listTasks, type Task } from '../agent/tasks.ts'
-import { notify, installInboxNotices } from './notify.ts'
+import { notify, installInboxNotices, UNLISTED_KINDS } from './notify.ts'
 import { onActivity } from './events.ts'
 import { inboxChanged } from './live.ts'
 import { remindAfterHours } from './rules.ts'
-import { taskPath, waitsFor } from './service.ts'
+import { waitsFor } from './service.ts'
+import { taskPath } from './paths.ts'
 import { ViewService } from '../views/service.ts'
 import { documentTitle } from '../schema/title.ts'
 import { personMayRead } from '../comments/mentions.ts'
@@ -38,7 +39,7 @@ const EMAILED_BEFORE_DEADLINE = new Set(['automation_step'])
 
 const dirty = new Set<string>()
 
-/** The hooks: activity marks the project for the next scan and notifies for the mapped entries; the Inbox joins the bell. */
+/** The hooks: activity marks the project for the next scan and notifies for the mapped entries; the Inbox's notifications join its Updates. */
 export function installInbox(app: App): void {
   installInboxNotices()
   app.activity.listen((e) => {
@@ -149,7 +150,8 @@ export function remind(app: App, pid: string, open: Task[], now = Date.now()): n
 
 function cleanUp(app: App, now: number): void {
   const old = new Date(now - 90 * DAY).toISOString()
-  stmt(app.admin.db, 'DELETE FROM inbox_notifications WHERE read_at IS NOT NULL AND created_at < ?').run(old)
+  // TES-879: a task's notices (UNLISTED_KINDS) are never read in the Inbox, so they go by age alone.
+  stmt(app.admin.db, `DELETE FROM inbox_notifications WHERE (read_at IS NOT NULL OR kind IN (${UNLISTED_KINDS.map(() => '?').join(', ')})) AND created_at < ?`).run(...UNLISTED_KINDS, old)
   stmt(app.admin.db, 'DELETE FROM inbox_state WHERE updated_at < ? AND (snoozed_until IS NULL OR snoozed_until < ?)').run(old, new Date(now).toISOString())
   stmt(app.admin.db, 'DELETE FROM task_approvals WHERE created_at < ?').run(old)
 }

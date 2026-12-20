@@ -9,8 +9,9 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Building2, Compass, Database, FilePlus2, FileText, FolderKanban, Globe, History, Inbox, KeyRound, Keyboard, Layers2, Loader2,
+import { ListChecks, BookOpen, Building2, Compass, Database, FilePlus2, FileText, FolderKanban, Globe, History, Inbox, KeyRound, Keyboard, Layers2, Loader2,
   Contrast, Moon, Palette as PaletteIcon, PanelLeftClose, PanelLeftOpen, Search, Settings2, ShieldCheck, Sparkles, Sun, Upload, UserPlus, UserRound, Webhook, Workflow, FileArchive, LayoutTemplate, MessageSquarePlus, NotebookPen } from 'lucide-react'
+import { tasksTo } from '@/lib/inbox'
 import { pagesSidebarStore } from '@/lib/pagesSidebar'
 import { PrivateIcon } from '@/components/app/Private'
 import { RefImage } from '@/components/media/RefImage'
@@ -233,13 +234,15 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
     const tools: Row[] = [...dashboard, ...groups.flatMap((g) => g.items.map((t): Row => ('plugin' in t
       ? { value: `go:plugins/${t.plugin}/${t.name}`, label: t.label, icon: t.icon, kind: g.section.label, keywords: `${t.plugin} ${t.name} plugin ${g.section.label}`, run: () => go(t.path) }
       : tool(t, g.section.label))))]
-    // The empty state lists the editor's places (Dashboard, Content and Submissions); the other tools and Tasks are a search away.
+    // The empty state lists the editor's places (Dashboard, Content and Submissions); the other tools and All tasks are a search away.
     const editorPlace = (id: string) => groups.some((g) => (g.section.id === 'content' || g.section.id === 'work') && g.items.some((t) => {
-      if ('plugin' in t || t.id !== id || t.id === 'tasks' || t.id === 'automations') return false
+      if ('plugin' in t || t.id !== id || t.id === 'automations') return false
       return (!t.when || t.when(p, { waiting: 0 })) && (t.id !== 'submissions' || formTypes(p.schema).length > 0)
     }))
     const goEmpty = tools.filter((r) => r.value === `go:${DASHBOARD_NAV.id}` || editorPlace(r.value.slice(3)))
     const help: Row = { value: 'go:help', label: 'Help', icon: BookOpen, hint: 'Guides and reference', kind: 'Page', keywords: 'documentation docs guides', run: () => go(p.to('help')) }
+    // TES-879: Tasks is the Inbox's All tasks tab.
+    const allTasks: Row = { value: 'go:inbox/tasks', label: 'All tasks', trail: 'Inbox', icon: ListChecks, hint: 'Every task of the project: AI proposals, agent drafts, requests, automation approvals and failed schedules', kind: 'Page', keywords: 'tasks approvals proposals requests queue', run: () => go(tasksTo(p.to)) }
     const settings: Row[] = visibleSettings(p).flatMap((t) => [
       { value: `settings:${t.id}`, label: t.label, trail: 'Settings', icon: t.icon, hint: t.hint, kind: 'Settings', keywords: t.id, run: () => go(p.to('settings', t.id)) },
       // Each tab of a section is a destination of its own (Settings › API › Webhooks).
@@ -303,7 +306,7 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
       { value: 'help:keys', label: 'Keyboard shortcuts', icon: Keyboard, kind: 'Help', shortcut: 'shortcuts', keywords: 'keys hotkeys', run: () => { paletteStore.set(false); shortcutsSheetStore.set(true) } }, // TES-786: the sheet
       { value: 'help:changes', label: 'What\'s new', icon: History, kind: 'Help', run: () => go(`${p.to('help')}/${docSlug('../CHANGELOG.md')}`) },
     ]
-    return { tools, goEmpty, help, settings, sections, desk, forms, types, create, common, more, helpLinks, automations }
+    return { tools, goEmpty, help, allTasks, settings, sections, desk, forms, types, create, common, more, helpLinks, automations }
   }, [p, me, structure, assistName, pagesSidebar, pluginTools, pluginSettings, runnable, tpl])
 
   const docRow = ([id, d]: [string, PaletteDoc], inSubmissions: boolean): Row => {
@@ -326,7 +329,7 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
   return children({
     docs: docRows, submissions: submissionRows, notes: noteRows, docsLoading, docsError: docsQ.error, pending, docsIndexing: typing && !!docsQ.data?.indexing,
     types: rows.types,
-    pages: [...rows.tools, rows.help, ...rows.forms, ...rows.desk, ...rows.settings, ...rows.helpLinks.slice(1)],
+    pages: [...rows.tools, rows.allTasks, rows.help, ...rows.forms, ...rows.desk, ...rows.settings, ...rows.helpLinks.slice(1)],
     actions: [...rows.common, ...rows.automations, ...rows.create, ...rows.more],
     // 0.37 (TES-373): typing a question offers it to the assistant.
     ask: assistName && q.length > 2 ? [{ value: 'action:assistant-ask', label: `Ask ${assistName}: “${q.slice(0, 60)}”`, icon: Sparkles, kind: 'Assistant', run: () => run(() => openAssistant({ draft: q })) }] : [],

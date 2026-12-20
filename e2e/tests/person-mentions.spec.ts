@@ -109,20 +109,21 @@ test('@ lists the people who may read the page; the chip shows the name, the id 
   await noSideScroll(page)
   await shot(page, 'mention-chip')
 
-  // Nora: the bell has the page mention; a click opens the page at the block.
+  // Nora: the page mention asks her (TES-879: it waits in Needs you until she opens it, and the bell counts it); a
+  // click opens the page at the block.
   const hers = await signIn(browser, nora.email)
   await hers.goto(`/admin/p/${PID}/${DS}/content`)
-  const bell = hers.getByTestId('comment-notifications')
+  const bell = hers.getByTestId('inbox-button')
   await expect(bell).toBeVisible()
-  await expect(hers.getByTestId('comment-notifications-count')).toHaveText(/^[1-9]/, { timeout: 15_000 })
+  await expect(hers.getByTestId('inbox-button-count')).toHaveText(/^[1-9]/, { timeout: 15_000 })
   await bell.click()
-  const item = hers.getByTestId('comment-notification').filter({ hasText: title })
-  await expect(item).toHaveAttribute('data-reason', 'text_mention')
+  const item = hers.getByTestId('inbox-list-needs').getByTestId('inbox-item').filter({ hasText: title })
+  await expect(item).toHaveAttribute('data-kind', 'content.mention')
+  await expect(item).toHaveAttribute('data-read', 'false')
   await expect(item).toContainText('mentioned you in')
-  await expect(item).toContainText(`@${nora.name}`)
   await noSideScroll(hers)
   await shot(hers, 'mention-bell')
-  await item.click()
+  await item.getByTestId('inbox-item-link').click()
   await expect(hers).toHaveURL(new RegExp(`/content/wiki/${id}\\?block=intro`))
   await expect(hers.getByTestId('page-title')).toHaveValue(title)
   // No comment UI while the comments module is off: no comments button, no comment items in the bell.
@@ -141,10 +142,11 @@ test('a mention of someone no longer in the project shows "Former member"; Escap
   await expect(chip).toHaveAttribute('data-former', '')
   await bodyEditor(page).click()
   await page.keyboard.press('End')
-  await page.keyboard.type(' @zz')
+  // TES-724: a query no person can match: other specs add people whose random emails held "zz" (nora-…7zzkej@…).
+  await page.keyboard.type(' @zzqxzqv')
   const menu = page.getByTestId('pt-mention-menu')
-  await expect(menu).toContainText('No people match “zz”')
+  await expect(menu).toContainText('No people match “zzqxzqv”')
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()
-  await expect(bodyEditor(page)).toContainText('@zz')
+  await expect(bodyEditor(page)).toContainText('@zzqxzqv')
 })

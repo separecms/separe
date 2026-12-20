@@ -140,7 +140,7 @@ function StepRow({ s, start, compact, testId, logTo, onRevert, children }: { s: 
           </span>
         </div>
         {line && <p className="ml-5 text-xs text-muted-foreground [overflow-wrap:anywhere]" data-testid="run-step-summary">{line}</p>}
-        {note && <p className={cn('ml-5 text-xs [overflow-wrap:anywhere]', s.status === 'error' ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground')} data-testid="run-step-error">{s.status === 'held' && s.error?.startsWith('approval ') ? 'Waits for a person to decide in Tasks' : note}</p>}
+        {note && <p className={cn('ml-5 text-xs [overflow-wrap:anywhere]', s.status === 'error' ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground')} data-testid="run-step-error">{s.status === 'held' && s.error?.startsWith('approval ') ? 'Waits for a person to decide in All tasks' : note}</p>}
         <p className="ml-5 flex flex-wrap items-center gap-x-3 text-[11px] text-muted-foreground tabular-nums">
           <span title={fullDate(s.startedAt)}>+{fmtDuration(Math.max(0, at))}</span>
           {ms !== null ? <span>{fmtDuration(ms)}</span> : s.status === 'running' ? <span>working…</span> : null}

@@ -1,7 +1,7 @@
 // Settings › Data › Promote (it was Settings → Deploy): promote one dataset into another (staging → production) and copy the project to
 // another Separe server (C4: it was "deploy"), both with a diff preview before anything is written. WS-E.
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Loader2, Rocket, Send, Server } from 'lucide-react'
 import { toast } from 'sonner'

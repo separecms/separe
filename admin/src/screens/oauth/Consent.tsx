@@ -20,7 +20,8 @@
 // column says Allow replaces that connection. A step-up (it asks for scopes the connection lacks) opens on Custom with
 // what it has and what it needs ticked, the new requests marked "Newly requested". First connections are unchanged.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useLocation, useSearchParams } from 'react-router'
+import { useLocation } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
 import { Check, CornerDownLeft, ExternalLink, Globe, Link2, Loader2, LogOut, ShieldAlert, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react'
 import { oauthApi, type ConsentInfo } from '@/lib/agent'
@@ -194,7 +195,7 @@ export function OAuthConsent() {
                           <Checkbox className="mt-0.5" checked={askAdmin} onCheckedChange={(v) => setAskAdmin(v === true)} />
                           <span className="min-w-0 flex-1">
                             <span className="block text-sm font-medium">Ask me before admin changes</span>
-                            <span className="mt-0.5 block text-sm text-muted-foreground">Admin changes in projects (datasets, notification rules, other people's profiles), new projects and organization and server changes wait for an administrator's approval (in Tasks or Approvals), and you get an email. Off: the app does what your role allows. You can change this later under Account › Connections.</span>
+                            <span className="mt-0.5 block text-sm text-muted-foreground">Admin changes in projects (datasets, notification rules, other people's profiles), new projects and organization and server changes wait for an administrator's approval (in All tasks or Approvals), and you get an email. Off: the app does what your role allows. You can change this later under Account › Connections.</span>
                           </span>
                         </label>
                       )} />

@@ -7,7 +7,8 @@
 // full width (the editor's HistoryView).
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, BellRing, Check, Clock, Folder, History, Loader2, Lock, MoreHorizontal, Pin, Plus, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -18,7 +19,7 @@ import { ago, fullDate } from '@/lib/time'
 import { toastError } from '@/lib/toast'
 import { undoable } from '@/lib/undo'
 import { invalidateNotes, noteKeys, notesApi, NOTE_PAGE_FIELDS, NOTE_TYPEDEF, type NoteDetail, type NotePatch, type PersonRef } from '@/lib/notes'
-import { commentKeys } from '@/lib/comments'
+import { inboxKeys } from '@/lib/inbox' // TES-879: a note's notices are Inbox updates
 import type { Doc, TypeDef } from '@/lib/types'
 import { FormCtx, issueIndex, type FormContextValue } from '@/fields/context'
 import { CompactReferences } from '@/fields/ReferenceInput'
@@ -90,10 +91,10 @@ export function NotePage() {
     if (!doc || doc._id !== note.id) { load(note); return }
     if (note.rev !== knownRev.current && !autosave.hasPending()) load(note)
   }, [note]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Opening a note marks its notices read (the bell).
+  // Opening a note marks its notices read (the Inbox's Updates).
   useEffect(() => {
     if (!note?.id) return
-    void api.markRead(note.id).then((r) => { if (r.read) void qc.invalidateQueries({ queryKey: commentKeys.notifications(p.pid) }) }, () => undefined)
+    void api.markRead(note.id).then((r) => { if (r.read) void qc.invalidateQueries({ queryKey: inboxKeys.all(p.pid) }) }, () => undefined)
   }, [note?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const onField = (name: string, v: unknown) => {

@@ -187,7 +187,7 @@ function TemplateDialog({ oid, template: t, onClose, onSaved }: { oid: string; t
           <div className="grid gap-1.5">
             <Label htmlFor="tpl-approval">Ask a person first</Label>
             <MultiPicker id="tpl-approval" label="Ask a person first" values={d.requireApproval} options={APPROVAL_OPTIONS} onChange={(v) => set({ requireApproval: v })} placeholder="Add a tool or group" free disabled={d.autonomy === 'suggest'} />
-            <p className="text-xs text-muted-foreground">{err('requireApproval') ?? (d.autonomy === 'suggest' ? 'With Suggest, every change waits as a proposal.' : 'Calls to these wait in Tasks until a person approves them, also with Auto.')}</p>
+            <p className="text-xs text-muted-foreground">{err('requireApproval') ?? (d.autonomy === 'suggest' ? 'With Suggest, every change waits as a proposal.' : 'Calls to these wait in All tasks until a person approves them, also with Auto.')}</p>
           </div>
           <div className="grid gap-3">
             <p className="text-sm font-medium">Budget and limits</p>

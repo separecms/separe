@@ -343,7 +343,7 @@ function SuggestionsCard({ ctx, rules, onChange, disabled }: { ctx: AiProjectCtx
   const custom = (agents.data ?? []).filter((a) => a.kind === 'custom')
   return (
     <SectionCard id="ai-suggestions-card" title={<CardTitle icon={ListChecks} owner="project">Agent suggestions</CardTitle>}
-      description="What happens when a custom agent suggests an edit in a run. Show leaves it as a proposal in Tasks, Hide drops it, Apply writes it into the draft at once; the run can revert it. The most specific rule wins. New documents and schema changes are always shown, and the Studio assistant's proposals always wait for the person who asked.">
+      description="What happens when a custom agent suggests an edit in a run. Show leaves it as a proposal in All tasks, Hide drops it, Apply writes it into the draft at once; the run can revert it. The most specific rule wins. New documents and schema changes are always shown, and the Studio assistant's proposals always wait for the person who asked.">
       <div className="space-y-3" data-testid="ai-suggestions">
         {rules.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="ai-suggestions-empty">No rules: every suggestion of a custom agent is shown as a proposal.</p> : (
           <ul className="divide-y rounded-lg border">

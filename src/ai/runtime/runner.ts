@@ -45,6 +45,7 @@ import { aiProvider, projectAiSettings, recordAiUsage } from '../access.ts'
 import { providerForProjectModels } from '../instance.ts'
 import { budgetLimit, overBudget, periodBounds, periodLabel, type AiBudget } from '../budget.ts'
 import { agentOfProject, getAgent, type AgentProfile } from '../agents.ts'
+import { tasksView } from '../../inbox/paths.ts' // TES-879: a held call waits in the Inbox's All tasks
 import { agentAccess, beyond, ownerProblem, parseRef, pauseAgent, principalRef, refAccess, refKey, agentCredential } from '../custom-agents.ts'
 import { agentsStopped } from '../kill.ts'
 import { decideCall } from '../autonomy.ts'
@@ -1144,7 +1145,7 @@ function notifyRun(app: App, run: Run, approval: RunApproval | null, tree: Run[]
     user, kind: 'agents.run', projectId: run.projectId, source: 'notification', ref: { runId: run.id }, key: `ai-run:${run.id}:${status}${approval ? `:${approval.id}` : ''}`,
     message: (to, manage) => agentRunEmail({ to, project: project.name, agent: agent?.name ?? 'An agent', status: status as 'waiting' | 'failed' | 'succeeded' | 'timed_out', error: run.error?.message ?? null,
       proposals, writes, delegatedBy, delegated: sum ? { runs: sum.runs, unfinished: sum.unfinished } : null,
-      url: projectUrl(app, run.projectId, run.dataset ?? project.settings.defaultDataset, status === 'waiting' ? 'tasks' : `settings/ai/calls/${encodeURIComponent(run.id)}`), brand: app.email.brand(run.projectId), manage }),
+      url: projectUrl(app, run.projectId, run.dataset ?? project.settings.defaultDataset, status === 'waiting' ? tasksView('review') : `settings/ai/calls/${encodeURIComponent(run.id)}`), brand: app.email.brand(run.projectId), manage }),
   }))).catch((e) => console.error('[separe] agent run notice:', (e as Error).message))
 }
 

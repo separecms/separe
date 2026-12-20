@@ -5,7 +5,7 @@
 // list and are cleared. A row opens its page at `<calls>/<id>` (aic_, conv_ and run_ ids), whose back link returns
 // here with the same list and filters.
 import { useId } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { Bot, ListTree, MessagesSquare, ScrollText, type LucideIcon } from 'lucide-react'
 import type { AiActivityKind } from '@/lib/detail-pages'
 import type { AiScope } from '@/lib/ai-governance'

@@ -4,7 +4,8 @@
 // personal, delete with Undo). A notebook may have an emoji icon (Create or Edit notebook). A grid on wide screens, a
 // list at 375 px. The filters live in the URL.
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, Folder, FolderPlus, Loader2, Lock, MessageSquare, MoreHorizontal, NotebookPen, Pencil, Pin, PinOff, Plus, SmilePlus, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'

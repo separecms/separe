@@ -8,7 +8,8 @@
 // SidePane and PaneHeader): "Media", New folder and Collapse on top, the tree below, the library to the right. The pane
 // stays in Other files and the Storage overview (no folder is highlighted there); a folder picked there opens the library.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'

@@ -6,7 +6,8 @@
 // writes, the badges and notes a row carries and which statuses exist. Filters live in the URL (?q, ?status,
 // ?category), so links and Back work. Turning something off asks first (confirmTurnOff); turning it on does not.
 import { useId, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { ArrowUpRight, ChevronDown, Lock, SearchX, Settings2, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'

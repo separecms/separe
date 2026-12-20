@@ -38,7 +38,7 @@ export function PolicyEditor({ value, onChange, idPrefix = 'pol' }: { value: Age
         </div>
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
-        <Label htmlFor={`${idPrefix}-writes`} className="flex-col items-start gap-0.5"><span>Ask before every change</span><span className="font-normal text-muted-foreground">Reading needs no approval; every tool that changes something waits for a person (in Tasks, or in Approvals outside projects).</span></Label>
+        <Label htmlFor={`${idPrefix}-writes`} className="flex-col items-start gap-0.5"><span>Ask before every change</span><span className="font-normal text-muted-foreground">Reading needs no approval; every tool that changes something waits for a person (in All tasks, or in Approvals outside projects).</span></Label>
         <Switch id={`${idPrefix}-writes`} checked={all} onCheckedChange={(v) => toggle(WRITES, v)} />
       </div>
       {!all && (

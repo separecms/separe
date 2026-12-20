@@ -8,6 +8,7 @@ import { CopyButton } from '@/components/app/common'
 import { ConnectAgentCard, AGENT_PERMISSIONS, NEW_PROJECT_AGENT_TOKEN } from '@/components/agent/ConnectAgentDialog'
 import { SettingRow, SettingsHeader } from './shared'
 import { AiAssistStatus, ConnectedApps, TokenLimits } from '@/components/agent/AgentGovernance' // WS-D
+import { tasksTo } from '@/lib/inbox' // TES-879: All tasks is a tab of the Inbox
 
 export function ConnectionsSettings() {
   const p = useProject()
@@ -46,13 +47,13 @@ export function ConnectionsSettings() {
         <SettingRow label="Connected apps" description="MCP clients connected with OAuth. Each one acts with the permissions granted on the consent screen.">
           <ConnectedApps />
         </SettingRow>
-        <SettingRow label="Agent permissions" description="Per token: rate limit, writable types, and the agent policy (which tools wait for a person's approval in Tasks). Tokens are created and revoked on the Tokens tab; personal agent tokens by each person under Account › Connections.">
+        <SettingRow label="Agent permissions" description="Per token: rate limit, writable types, and the agent policy (which tools wait for a person's approval in All tasks). Tokens are created and revoked on the Tokens tab; personal agent tokens by each person under Account › Connections.">
           <TokenLimits />
         </SettingRow>
         <SettingRow label="Review" description="Drafts written by agents, and tool calls that need approval, wait in the review queue. Tasks in the sidebar shows them when there are any.">
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" asChild><Link to={`${p.to('tasks')}?tab=drafts`}>Open review queue</Link></Button>
-            <Button variant="outline" size="sm" asChild><Link to={`${p.to('tasks')}?tab=requests`}>Approval requests</Link></Button>
+            <Button variant="outline" size="sm" asChild><Link to={tasksTo(p.to, 'drafts')}>Open review queue</Link></Button>
+            <Button variant="outline" size="sm" asChild><Link to={tasksTo(p.to, 'requests')}>Approval requests</Link></Button>
           </div>
         </SettingRow>
       </div>

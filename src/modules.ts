@@ -296,11 +296,10 @@ const ROUTE_RULES: [RegExp, ModuleName, ModuleName[]?][] = [
   [/^\/p\/([^/]+)\/[^/]+\/profiles(?:\/|$)/, 'profiles'],
   [/^\/v1\/profiles(?:\/|$)/, 'profiles'],
   // TES-521: comments: the threads of a dataset. Comment emails are switched in Account › Notifications
-  // (/v1/auth/notifications, core), so anyone can always turn them off. TES-482 (N3): a person's
-  // notifications (/v1/projects/:pid/comments/notifications) are core: page mentions notify while the module is off, and
-  // the list then holds only them (CommentService.notifications).
+  // (/v1/auth/notifications, core), so anyone can always turn them off. TES-482 (N3), TES-879: a person's
+  // notifications are the Inbox's Updates (/v1/projects/:pid/inbox, core): page mentions notify while the module is off.
   [/^\/p\/([^/]+)\/[^/]+\/comments(?:\/|$)/, 'comments', ['notes']],
-  [/^\/v1\/projects\/([^/]+)\/comments(?!\/notifications(?:\/|$))(?:\/|$)/, 'comments'],
+  [/^\/v1\/projects\/([^/]+)\/comments(?:\/|$)/, 'comments'],
   // TES-586: notes: the notes of a dataset (data plane).
   [/^\/p\/([^/]+)\/[^/]+\/notes(?:\/|$)/, 'notes'],
   // TES-585: project discussions (project-level routes; a person's notifications stay core, see comments above).

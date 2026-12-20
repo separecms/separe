@@ -3,7 +3,8 @@
 // sizes; a row opens the snapshot's page (settings/data/backups/<id>, SnapshotPage.tsx).
 import { cronWords } from '@/lib/cron'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { Archive, CalendarClock, ExternalLink, Info, Loader2, Lock, Pencil, Play, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'

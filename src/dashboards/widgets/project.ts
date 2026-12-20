@@ -8,8 +8,6 @@
 import { getLocaleConfig } from '../../content/i18n.ts'
 import { documentTitle } from '../../schema/title.ts'
 import { formSummaries } from '../../forms/submissions.ts'
-import { taskRowsOf } from '../../agent/task-rows.ts'
-import type { Task } from '../../agent/tasks.ts'
 import type { DashboardWidgetDef, WidgetContext } from '../types.ts'
 import { MAX_QUICK_LINKS, QUICK_LINK_LIMITS, quickLinksOf, quickLinksProblem } from '../settings.ts'
 import { SepareError } from '../../lib/errors.ts'
@@ -35,7 +33,6 @@ const onboarding = (ctx: WidgetContext) => ctx.memo('project-onboarding', () => 
 const analyticsOverview = (ctx: WidgetContext, range: string) =>
   ctx.call<Record<string, any>>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/analytics/overview`, query: { range, 'not.source': 'studio' } })
 
-const TASKS_PAGE = 500
 /** by: "me" looks at this many times `limit` of the newest edits for the viewer's own. */
 const MINE_SCAN = 5
 /** Content at a glance: at most this many type tiles, each with a series of this many buckets over the period. */
@@ -81,22 +78,19 @@ const QUERY_DISPLAYS = ['number', 'list', 'table', 'chart'] as const
 const activityActions = { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 80, pattern: '^[a-z0-9_.*-]+$' }, title: 'Actions', description: 'Only these actions, such as document.published or document.* (left empty: every action)' }
 const WIDGETS: DashboardWidgetDef[] = [
   {
-    // TES-801: the default dashboard starts with what an editor needs: Tasks for you, then Recently edited.
-    id: 'tasks', scope: 'project', title: 'Tasks for you', category: 'editorial', width: 6,
-    description: 'Open tasks you may decide, one row per document: agent drafts to review, agent calls and automation steps that wait for approval, failed schedules. Shows only when something waits for you.',
+    // TES-801: the default dashboard starts with what an editor needs: what waits for them, then Recently edited.
+    // TES-879: the Inbox's Needs you (the one count and its list; the id stays, so saved dashboards and digests keep it).
+    id: 'tasks', scope: 'project', title: 'Needs you', category: 'editorial', width: 6,
+    description: 'What waits for you in this project, as the Inbox\'s Needs you lists it: tasks you may decide, comment threads waiting for your answer, review requests, agents\' questions and mentions until you open them. Shows only when something waits for you. People only.',
     settings: settingsOf({ limit: rows(5, 3, 15) }),
-    visible: projectCan('content:read'),
+    visible: (a) => !!a.person && a.can('content:read'),
     data: async (ctx, s) => {
-      // The route builds every open task and pages after; 500 (the most a page holds, and what the Studio's badge counts)
-      // covers all of them unless more than 500 are open: then `waiting` is a lower bound (complete: false).
-      const r = await ctx.call<{ tasks?: Record<string, any>[]; open?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/tasks`, query: { status: 'open', pageSize: TASKS_PAGE, sort: 'time', order: 'desc' } })
-      const waiting = (r.tasks ?? []).filter((t) => t.canDecide)
-      const byId = new Map(waiting.map((t) => [t.id as string, t]))
+      const r = await ctx.call<{ items?: Record<string, any>[]; total?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/inbox`, query: { tab: 'needs', limit: 200 } })
+      const items = r.items ?? []
       return {
-        open: r.open ?? 0, waiting: waiting.length, complete: (r.open ?? 0) <= TASKS_PAGE,
-        // TES-824: one row per document, as on the organization's home (taskRowsOf).
-        tasks: taskRowsOf(waiting as Task[]).slice(0, limitOf(s, 5)).map((t) => ({ id: t.id, kind: t.kind, kinds: t.kinds, count: t.count, title: t.title, summary: t.summary, createdAt: t.createdAt,
-          requestedBy: t.count === 1 ? byId.get(t.id)?.requestedBy?.label ?? null : null, document: t.document ?? null })),
+        needs: r.total ?? items.length,
+        items: items.slice(0, limitOf(s, 5)).map((it) => ({ id: it.id, source: it.source, kind: it.kind, title: it.title, summary: it.summary, createdAt: it.createdAt, expiresAt: it.expiresAt ?? null,
+          path: it.path, dataset: it.dataset, requestedBy: it.task?.requestedBy?.label ?? null })),
       }
     },
   },
@@ -287,12 +281,14 @@ const WIDGETS: DashboardWidgetDef[] = [
   },
   {
     id: 'comments-for-you', scope: 'project', title: 'Comments for you', category: 'editorial', width: 6, inDefault: false,
-    description: 'Your unread mentions and replies in this project, newest first, each linking to its document or discussion. People only.',
+    description: 'Your unread mentions and replies in this project, newest first, each linking to its document or discussion (the Inbox\'s unread Updates of comments, page mentions, discussions and notes). People only.',
     settings: settingsOf({ limit: rows(5, 3, 15) }),
     visible: (a) => a.moduleOn('comments') && !!a.person && a.can('content:read'),
     data: async (ctx, s) => {
-      const r = await ctx.call<{ notifications?: Record<string, any>[]; unread?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/comments/notifications`, query: { unread: 'true', limit: String(limitOf(s, 5)) } })
-      return { unread: r.unread ?? 0, notifications: (r.notifications ?? []).map((n) => ({ id: n.id, reason: n.reason, createdAt: n.createdAt, excerpt: n.comment?.excerpt ?? n.note?.excerpt ?? n.mention?.text ?? '', author: n.comment?.author?.name ?? n.note?.author?.name ?? null, document: n.document ?? null, discussion: n.discussion ?? null })) }
+      // TES-879: the Inbox's unread Updates, without its own notifications (review requests, agents, automations).
+      const r = await ctx.call<{ items?: Record<string, any>[] }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/inbox`, query: { tab: 'updates', unread: 'true', limit: 200 } })
+      const list = (r.items ?? []).map((it) => it.notification).filter((n) => n && n.reason !== 'inbox') as Record<string, any>[]
+      return { unread: list.length, notifications: list.slice(0, limitOf(s, 5)).map((n) => ({ id: n.id, reason: n.reason, createdAt: n.createdAt, excerpt: n.comment?.excerpt ?? n.note?.excerpt ?? n.mention?.excerpt ?? '', author: n.comment?.author?.name ?? n.mention?.author?.name ?? n.note?.author?.name ?? null, document: n.document ?? null, discussion: n.discussion ?? null })) }
     },
   },
   {

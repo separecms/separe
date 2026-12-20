@@ -167,6 +167,14 @@ test('J and K move through the document list; G then C goes to Content', async (
   await page.keyboard.press('g')
   await page.keyboard.press('c')
   await expect(page).toHaveURL(new RegExp(`/p/${PID}/production/content`))
+  // TES-879: G I opens the Inbox, G T its All tasks.
+  await page.keyboard.press('g')
+  await page.keyboard.press('i')
+  await expect(page).toHaveURL(new RegExp(`/p/${PID}/production/inbox$`))
+  await expect(page.getByTestId('inbox-tab-needs')).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('g')
+  await page.keyboard.press('t')
+  await expect(page).toHaveURL(new RegExp(`/p/${PID}/production/inbox\\?tab=tasks$`))
 })
 
 test('single keys do nothing while typing', async ({ page }) => {

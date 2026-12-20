@@ -309,7 +309,7 @@ node scripts/ai-scenarios.mjs --compare <before.json> <after.json>    # what cha
 - Every scenario also gets two checks: **claims match what happened** (an answer that mentions a Run or Apply card needs a held call or a proposal, "I created", "published" or "saved" needs a write, a document link needs a document) and **no writes outside the scope**.
 - Every question to the assistant also gets **brief**: the final answer (its text after the last tool step) stays within about 120 words, or a list of up to 8 items (160 words). It does not open with a warm-up ("Sure", "Great question") or by restating the question, and it has no emoji. Scenarios that ask for a written piece (`long: true`, such as an article) are exempt.
 - Screen scenarios send a `location` with the message, the way the Studio does: "What is on this screen?" in the Trash with a selection (after a turn about a post), on a filtered content list and in the editor.
-- An agent run that waits for an approval the scenario expects (a delegation to the writer, a media update) is approved the way a person does it in Tasks (`POST …/tasks/decide`); any other wait ends the scenario, and the report says what it waited for.
+- An agent run that waits for an approval the scenario expects (a delegation to the writer, a media update) is approved the way a person does it in All tasks (`POST …/tasks/decide`); any other wait ends the scenario, and the report says what it waited for.
 
 **Models.** The settings file defines one or two models. The first is `main` (the instance default) and the second `cheap`; when the file gives both prices (`priceInput`, `priceOutput`), the pricier one is `main`. `--model main|cheap|both` picks them; each pass sets the project's model.
 
@@ -330,7 +330,7 @@ Machine checks miss what a person sees: a card that says the wrong thing, a spin
 **The screens and states.**
 
 - **The assistant panel:** the empty state with its suggestions; a question with citations (the links open the document); a long answer that streams; a proposal card (Apply, Discard, the diff); a held call (Run, Cancel) and what the assistant says after each; a refused request; an error (stop the model's provider); a conversation reopened from the history; a message in another language.
-- **Proposals and Tasks:** a proposal applied from the panel and from Tasks; a schema change sent to Tasks; an expired proposal.
+- **Proposals and Tasks:** a proposal applied from the panel and from Tasks; a schema change sent to All tasks; an expired proposal.
 - **Agents and runs:** create an agent, start a run, follow its steps live, a run that waits for approval (approve and reject), cancel a run, the kill switch, a run over its budget, Undo of a run, delegation with child runs.
 - **Automations with AI steps:** a dry run with its cost estimate, a real run, the step outputs of `ai.classify` and `ai.extract`.
 - **AI settings:** models and their test, the budget and usage, roles, the knowledge base, instructions with a dry run, evals of an agent and of the assistant.
@@ -651,7 +651,7 @@ One vocabulary across tools (0.121, CON-2), so an agent that learned one tool ca
 
 ### MCP end to end
 
-Unit tests drive `/mcp` in-process. `scripts/mcp-smoke.mjs` walks what a real agent does, over HTTP against a seeded server: the private handbook (tree, read, search, properties, views), creating, editing and moving pages, a draft a person publishes, "Ask before publishing" with the approval in Tasks, private types, type and dataset scopes, dry runs and confirmations, form submissions, OAuth with the consent screen, and a hint on every error. At the end it deletes what the run made and revokes its tokens and OAuth connection, so several runs can share one server. Run it after changing MCP tools, permissions or the knowledge base:
+Unit tests drive `/mcp` in-process. `scripts/mcp-smoke.mjs` walks what a real agent does, over HTTP against a seeded server: the private handbook (tree, read, search, properties, views), creating, editing and moving pages, a draft a person publishes, "Ask before publishing" with the approval in All tasks, private types, type and dataset scopes, dry runs and confirmations, form submissions, OAuth with the consent screen, and a hint on every error. At the end it deletes what the run made and revokes its tokens and OAuth connection, so several runs can share one server. Run it after changing MCP tools, permissions or the knowledge base:
 
 ```bash
 node scripts/mcp-smoke.mjs                         # seeds and starts its own server, about 20 seconds

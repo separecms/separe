@@ -10,7 +10,8 @@
 // tight so deep titles keep their room (TES-447): 12 px a level, the publication status only for drafts and unpublished
 // changes (after the title), the row actions and drag handle over the row's end on hover, the full title as a tooltip.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowLeft, ArrowRightLeft, ArrowUp, ChevronsDownUp, ChevronsUpDown, Copy, CornerDownRight, ExternalLink, IndentDecrease, IndentIncrease, Languages, Layers, Loader2, MoreHorizontal, Network, PencilLine, Plus, Trash2, Workflow, X } from 'lucide-react'
 import { toast } from 'sonner'

@@ -355,7 +355,7 @@ Of each document, the draft is imported when the archive has one. Files go throu
 
 The list screens have one header, with the same controls in the same places:
 
-- **Tasks**: **All** and each kind's tab;
+- **All tasks** (in the Inbox): **All** and each kind's view;
 - **Submissions**: each form, **All forms** and **Assigned to me**;
 - **Activity**;
 - the email logs: **Email › Log**, **Server admin › Email** and **Organization settings › Email**;
@@ -365,7 +365,7 @@ The list screens have one header, with the same controls in the same places:
 
 The Content lists use this header too ([Documents](#documents)).
 
-Tabs above the header are views of the list, such as the statuses of **Submissions** and the kinds of **Tasks**. **All** comes first, and each tab shows how many rows it has.
+Tabs above the header are views of the list, such as the statuses of **Submissions**. **All** comes first, and each tab shows how many rows it has. The kinds of **All tasks** are a **View** menu instead, with the same counts.
 
 The controls, from left to right:
 
@@ -386,7 +386,7 @@ The controls, from left to right:
 
 **Group by** and **Properties** are in these lists:
 
-- **Tasks › All**: group by kind, who asked or document type; show the kind, the document, who asked and the time.
+- **All tasks › All**: group by kind, who asked or document type; show the kind, the document, who asked and the time.
 - **Submissions**: group by status or assignee (and by form in **All forms**); show the details, the excerpt, the received time, the status, the assignee, the follow-up date and the files.
 - **Media** in the **List** layout: group by kind, usage or the month it was uploaded; show the kind, the size, the dimensions, the upload date and the usage.
 - **Trash**: group by type or who deleted it (by kind in comments, notes and discussions); show the type, when it was deleted and how long it is kept.

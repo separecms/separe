@@ -4,7 +4,7 @@
 import { useAdminRoleStepUp } from '@/components/identity/StepUp' // TES-596 (third review)
 import { SeeAsMenuItem } from '@/components/app/SeeAs' // TES-493
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { FolderKanban, Loader2, MoreHorizontal, ShieldAlert, ShieldCheck, UserMinus, UserPlus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -41,7 +41,7 @@ export function OrgMembers() {
   const [inviteOpen, setInviteOpenState] = useState(() => params.get('invite') === '1' && canManage)
   const setInviteOpen = (o: boolean) => {
     setInviteOpenState(o)
-    if (!o && params.has('invite')) { const next = new URLSearchParams(params); next.delete('invite'); setParams(next, { replace: true }) }
+    if (!o && params.has('invite')) setParams((next) => { next.delete('invite'); return next }, { replace: true })
   }
   const [lastAdmin, setLastAdmin] = useState<{ message: string } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)

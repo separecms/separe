@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Instructions and saved AI actions
@@ -383,8 +383,8 @@ Separe has no hidden memory. When an agent or the assistant learns something wor
 
 - **A preference of yours**: an agent offers to remember it ("You asked for shorter answers"). It waits in **Account › AI › Proposed for you**.
 - **A project note**: an agent noticed a convention ("Product names are in bold"). It waits in **Settings › AI › Instructions › Proposed** for a project admin.
-- **A rejection's reason**: when you reject an agent's proposal or held call in **Tasks › AI proposals** and tick **Suggest this reason as an instruction**, the reason becomes a proposed instruction for that agent, titled *Avoid: …* ([AI proposals](ai-agents.md#ai-proposals)). Its proposal says it came *through a rejection in Tasks*.
-- **In Tasks**: every proposal you may decide, yours and the project's, also waits in **Tasks › AI proposals**, where you accept, edit or reject it the same way.
+- **A rejection's reason**: when you reject an agent's proposal or held call in **All tasks › AI proposals** and tick **Suggest this reason as an instruction**, the reason becomes a proposed instruction for that agent, titled *Avoid: …* ([AI proposals](ai-agents.md#ai-proposals)). Its proposal says it came *through a rejection in All tasks*.
+- **In All tasks**: every proposal you may decide, yours and the project's, also waits in **All tasks › AI proposals**, where you accept, edit or reject it the same way.
 - **In the Studio's assistant**, the offer is a **Remember this?** card in the chat: nothing is stored until you click it, and its buttons follow your role ([Remember this?](ai-assistant.md#remember-this)). A save shows **Saved from a chat on 11 Dec 2026** in Account › AI and on the instruction screens.
 
 A proposal is in no prompt until it is accepted. To decide:
@@ -637,7 +637,7 @@ The tools are in the `ai` toolset:
 
 - **`list_ai_actions`** (`content:read`): the actions you can see, with their prompts. Pass `type` and `path` (`""` for the document) to narrow it.
 - **`upsert_ai_action`** (`content:write`): creates an action (no `id`) or changes one. `prompt` is kept out of the MCP audit log.
-- **`run_ai_action`** (`content:write`): runs one on a document. Run it with `dryRun: true` first and show the user the `changes`. Without `dryRun` the change goes to the draft; an agent token's drafts wait in Tasks for a person.
+- **`run_ai_action`** (`content:write`): runs one on a document. Run it with `dryRun: true` first and show the user the `changes`. Without `dryRun` the change goes to the draft; an agent token's drafts wait in All tasks for a person.
 - **`delete_ai_action`** (`content:write`, destructive).
 
 `run_ai_action` is listed only when you may use AI in the project. A token needs `ai:use`, or a role listed in Settings › AI › Access. A token's [agent policy](ai-agents.md) applies: with `requireApproval: ["writes"]`, a run waits for a person.
@@ -664,7 +664,7 @@ The step `ai.saved_action` runs a saved action on a document and writes the draf
 - The output is `{ documentId, savedAction, written, changes, transactionId, model, usage }`.
 - Dry runs mock it: no model call, nothing written.
 
-A whole flow, with instructions, the glossary, a cost estimate and review in Tasks: [AI product enrichment](ai-product-enrichment.md).
+A whole flow, with instructions, the glossary, a cost estimate and review in All tasks: [AI product enrichment](ai-product-enrichment.md).
 
 ### Saved actions over HTTP
 

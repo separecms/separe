@@ -1,5 +1,5 @@
-// TES-824: one row of a dashboard's task list (the organization's home and a project's Tasks for you). A row stands for
-// one document (the server's taskRowsOf groups its tasks): its title, what each task needs, and how many there are.
+// TES-824: one row of a dashboard's list of what waits (the organization's home: one row per document, the server's
+// taskRowsOf groups its tasks; a project's Needs you, TES-879: one Inbox item): its title, what it needs, how many.
 import { Link } from 'react-router'
 import { ListChecks } from 'lucide-react'
 import { TimeAgo } from '@/components/app/TimeAgo'

@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-20
 ---
 
 # Approvals
 
-Some actions wait for a person to approve or reject them: a tool call that an agent's policy holds, a call that a custom agent's run holds, and an automation's approval step. Each one is a request that people decide in **Tasks**, or, for calls that act on no project, in **Organization settings › Approvals** and **Server admin › Approvals**.
+Some actions wait for a person to approve or reject them: a tool call that an agent's policy holds, a call that a custom agent's run holds, and an automation's approval step. Each one is a request that people decide in **All tasks**, or, for calls that act on no project, in **Organization settings › Approvals** and **Server admin › Approvals**.
 
 Agent policies are on [Agent policies, AI actions and Tasks](ai-agents.md#agent-policies), the autonomy of custom agents on [Custom AI agents](custom-agents.md#autonomy-and-approvals), and automations on [Automations](automations.md).
 
@@ -20,7 +20,7 @@ Agent policies are on [Agent policies, AI actions and Tasks](ai-agents.md#agent-
 A call to a tool the policy covers does not run. Instead:
 
 1. The agent gets `status: "approval_required"` with the request (`approval.id`).
-2. The request appears in **Tasks › Requests**, as the task `call:<id>`. The card says what you are deciding:
+2. The request appears in **All tasks › Requests**, as the task `call:<id>`. The card says what you are deciding:
    - the call in one line, for example **Turn on the automation “Welcome email”**, with a link to what it acts on;
    - how strong it is: **Reads only**, **Changes data** or **Hard to undo**, and **Reaches outside Separe** for email, HTTP and AI calls;
    - what the tool does, and what happens when you approve. For an automation: when it runs, and each step;
@@ -31,7 +31,7 @@ A call to a tool the policy covers does not run. Instead:
 
 Requests expire after 7 days.
 
-The people who may decide a request get the email **Approval waiting**, with a link to **Tasks › Requests**:
+The people who may decide a request get the email **Approval waiting**, with a link to **All tasks › Requests**:
 
 - They are the project's members and its organization's administrators who could approve it themselves: they see the call's dataset and type and have the permission the tool needs. When none of them can, the instance admins get it.
 - It names the agent, the tool and the deadline. It never quotes the arguments.
@@ -60,7 +60,7 @@ Who decides:
 
 - **Organization settings › Approvals**: the organization's administrators, and instance admins.
 - **Server admin › Approvals**: instance admins only.
-- The card is the one of **Tasks › Requests**: the call in one line, how strong it is, the arguments, **Approve** and **Reject**. **Approve** runs the call with the agent's own access at that moment; a call that fails then shows **Failed** with the message.
+- The card is the one of **All tasks › Requests**: the call in one line, how strong it is, the arguments, **Approve** and **Reject**. **Approve** runs the call with the agent's own access at that moment; a call that fails then shows **Failed** with the message.
 - Nobody else sees these queues. Members of the organization get `403 forbidden`, people outside it `404 organization_not_found`.
 
 The email:
@@ -92,7 +92,7 @@ POST /v1/instance/approvals/:id/decide
 
 A custom agent's run holds a call that its ask-first list or the fixed floor covers ([Autonomy and approvals](custom-agents.md#autonomy-and-approvals)).
 
-**A held call** waits in **Tasks** (kind `ai_call`) for 7 days:
+**A held call** waits in **All tasks** (kind `ai_call`) for 7 days:
 
 - **Approve**: the run continues and runs the call once, with exactly the arguments you approved.
 - **Reject**: the run continues without it; your comment reaches the agent.
@@ -165,7 +165,7 @@ A task is decided once. A second decision gets `409 task_closed`. Every decision
 
 ### Deciding
 
-People decide under **Tasks › Automations** in the Studio. A badge counts their open tasks.
+People decide under **Inbox › All tasks › Automations** in the Studio. The ones waiting for you are in the Inbox's **Needs you** and its count.
 
 Over the [Tasks routes](../reference/http-api/automations-and-webhooks.md#tasks), an approval step is the task `step:<taskId>`:
 
@@ -197,11 +197,11 @@ Other ways to decide:
 - **Scripts:** `fetch` on the same routes ([SDK: scripts](../reference/sdk/client.md#scripts-and-the-management-api)).
 - **Agents:** `list_tasks` and `decide_task`.
 
-Approval steps appear in Tasks only while the automations module is on. The full route list is in the [HTTP API reference](../reference/http-api/automations-and-webhooks.md#automations).
+Approval steps appear in All tasks only while the automations module is on. The full route list is in the [HTTP API reference](../reference/http-api/automations-and-webhooks.md#automations).
 
 ### Example: approve before publishing (against the seed)
 
-The example **Approve before publishing** adds a *Run “Approve before publishing”* button to posts. An admin approves in Tasks, and an approved post is published. Use the demo project from `npm run demo`, and an owner token.
+The example **Approve before publishing** adds a *Run “Approve before publishing”* button to posts. An admin approves in All tasks, and an approved post is published. Use the demo project from `npm run demo`, and an owner token.
 
 1. Save the definition as `approve.json`. It is the example of the `separe-automations` skill:
 
@@ -264,6 +264,6 @@ The example **Approve before publishing** adds a *Run “Approve before publishi
 
 The run continues with the publish step within a couple of seconds.
 
-When the task opens, each active member the step names (by role, custom role, user id or email) gets one email with a link to Tasks: **Approval waiting: <automation> · <project>**. When the step names no member, the project's owners and admins get it (and when the project has none, its organization's administrators), so the approval does not wait unseen. Each person can turn these emails off in Account › Notifications (**Approvals**), or get them in the [daily digest](../reference/emails.md#daily-digest). The body names the task only for people who may read the run's document; the subject never does ([Emails reference](../reference/emails.md#approval-waiting)).
+When the task opens, each active member the step names (by role, custom role, user id or email) gets one email with a link to All tasks: **Approval waiting: <automation> · <project>**. When the step names no member, the project's owners and admins get it (and when the project has none, its organization's administrators), so the approval does not wait unseen. Each person can turn these emails off in Account › Notifications (**Approvals**), or get them in the [daily digest](../reference/emails.md#daily-digest). The body names the task only for people who may read the run's document; the subject never does ([Emails reference](../reference/emails.md#approval-waiting)).
 
 An approval that waits two days or more and is still open a day before it times out gets one reminder, to the same people: **Approval due tomorrow: <automation> · <project>**. It is never held for the digest, and nobody is reminded once someone decided ([Approval reminder](../reference/emails.md#approval-reminder)).

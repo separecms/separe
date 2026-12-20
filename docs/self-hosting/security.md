@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Security
@@ -472,7 +472,7 @@ HTTP: `GET` and `PATCH /v1/instance/search-engines` ([reference](../reference/ht
 - **Default agent tokens have the `contributor` role** (`content:read`, `content:write`, `assets:write`). Agents can draft, but not publish or change the schema.
 - **An agent policy can make tools wait for a person** (`requireApproval`). Approving or rejecting an agent's tool call needs a person signed in to the Studio. Agents and tokens get `403 human_required`. The approver needs the tool's permission too.
 - **Tokens can be limited** to datasets, to document types (`types: { read, write }`) and by rate (`rateLimit`). Exceeding the rate returns `429` with `Retry-After`.
-- **Agent writes are visible.** They are tagged in history, wait in the Studio's **Tasks** as drafts, and appear in the activity feed.
+- **Agent writes are visible.** They are tagged in history, wait in the Studio's **All tasks** as drafts, and appear in the activity feed.
 - **AI actions write drafts only.** Their output is validated against the schema before it is stored.
 - **The MCP endpoint is stateless** and does not set cookies. Browser-originated calls must come from a CORS origin with **Allow credentials**.
 - **OAuth consent** requires a signed-in Studio user, who picks the projects, datasets and permissions. The answer needs the session's CSRF token. The screen shows whether the app is verified and where the browser returns before **Allow access**. Publishing, schema changes and `admin` are never chosen for the user, and an `admin` grant can ask before admin changes.

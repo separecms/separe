@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Organizations
@@ -284,7 +284,7 @@ Who sees what:
 - **Health**: only for projects you administer. The others count as `unknown`.
 - **Pending invitations**: administrators only. Others get `null`.
 - **Activity**: administrators get the organization's log (`scope: "organization"`). Others get the projects where they hold `activity:read` (`scope: "projects"`), narrowed to their datasets and types. Without it, `scope` is `"none"` and the list is empty. Addresses and browsers are left out.
-- **Tasks**: open tasks you may decide, from projects whose content you read.
+- **Tasks**: what needs you in each project whose content you read, the Inbox's **Needs you** count ([The count](inbox.md#the-count)), with the tasks among it.
 - **Submissions**: new form submissions in each project's default dataset.
 
 Limits:
@@ -399,7 +399,7 @@ The sections:
   - Who: administrators.
 - **Approvals**: agent calls on the organization that wait for an administrator, such as an agent's `create_project` when its connection asks before admin changes ([Approvals outside projects](approvals.md#approvals-outside-projects)).
   - **Waiting** and **All** tabs. Each card says what the call would do, which agent asked and when it expires; **Approve** runs it with the agent's access, **Reject** drops it.
-  - Administrators get an email for each new call. Calls in a project wait in that project's **Tasks**.
+  - Administrators get an email for each new call. Calls in a project wait in that project's **All tasks**.
   - Who: administrators and instance admins.
 - **AI**: three tabs, as in Server admin › AI.
   - **Instructions**: the [instructions](ai-instructions.md#the-instructions-screens) every AI in the organization's projects follows, after the server's and before each project's own. A locked one is binding policy no project can replace.
@@ -626,7 +626,7 @@ An organization token can carry an agent policy, exactly like a [project token](
 
 How it works:
 
-- MCP tool calls the policy covers do not run. They wait in the **Tasks** queue of the project they act in.
+- MCP tool calls the policy covers do not run. They wait in **All tasks** of the project they act in.
 - Only a person decides them. The token itself, other agents and API tokens get `403 human_required`. Over MCP, `decide_task` is itself a change.
 - Once a person approves, the call runs as the token.
 - Reading never waits.

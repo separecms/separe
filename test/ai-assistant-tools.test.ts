@@ -75,8 +75,8 @@ before(async () => {
 test('the owner\'s question: "in which notes am I mentioned and waiting for my reply?" loads the notes and notification tools and calls them', async () => {
   fake.requests = []
   fake.script = [
-    () => ({ calls: [{ name: 'load_tools', args: { names: ['collaboration', 'list_comment_notifications'] } }] }),
-    () => ({ calls: [{ name: 'list_comment_notifications', args: { unread: true } }, { name: 'list_notes', args: {} }] }),
+    () => ({ calls: [{ name: 'load_tools', args: { names: ['collaboration', 'list_inbox'] } }] }),
+    () => ({ calls: [{ name: 'list_inbox', args: { tab: 'updates', unread: true } }, { name: 'list_notes', args: {} }] }),
     () => ({ text: 'You have no unread mentions in notes.' }),
   ]
   const events = await ask({ message: 'In which notes am I mentioned and waiting for my reply?' }, {})
@@ -87,20 +87,20 @@ test('the owner\'s question: "in which notes am I mentioned and waiting for my r
   assert.ok(!names(first).includes('list_notes') && names(first).includes('load_tools'))
   const lt = first.tools!.find((t) => t.name === 'load_tools')!
   assert.match(lt.description, /- collaboration \(Collaboration\): .*list_notes/)
-  assert.match(lt.description, /list_comment_notifications/)
+  assert.match(lt.description, /list_inbox/)
   // From the next call on the loaded tools are offered; the reads run without a card.
-  assert.ok(['list_notes', 'get_note', 'write_note', 'list_comment_notifications'].every((n) => names(fake.requests[1]).includes(n)))
+  assert.ok(['list_notes', 'get_note', 'write_note', 'list_inbox'].every((n) => names(fake.requests[1]).includes(n)))
   const tools = of(events, 'tool').filter((e) => e.status !== 'running')
-  assert.deepEqual(tools.map((e) => [e.name, e.status]), [['load_tools', 'ok'], ['list_comment_notifications', 'ok'], ['list_notes', 'ok']])
-  assert.match(tools[0].summary, /Loaded collaboration, list_comment_notifications/)
+  assert.deepEqual(tools.map((e) => [e.name, e.status]), [['load_tools', 'ok'], ['list_inbox', 'ok'], ['list_notes', 'ok']])
+  assert.match(tools[0].summary, /Loaded collaboration, list_inbox/)
   assert.deepEqual(of(events, 'call'), [])
   const results = fake.requests[2].messages.filter((m) => m.role === 'tool').map((m) => m.content)
-  assert.match(results[1], /"notifications"/)
+  assert.match(results[1], /"items"/)
   assert.match(results[2], /"notes"/)
   // The loaded toolsets are stored with the conversation: the next turn offers them from its first call.
   const conv = of(events, 'conversation')[0].id
   const stored = (await call('GET', `/p/${pid}/v1/ai/assistant/conversations/${conv}`)).json.messages.at(-1).steps
-  assert.deepEqual(stored.find((s: any) => s.tool === 'load_tools').toolsets, ['collaboration', 'list_comment_notifications'])
+  assert.deepEqual(stored.find((s: any) => s.tool === 'load_tools').toolsets, ['collaboration', 'list_inbox'])
   fake.script = [() => ({ text: 'Still nothing.' })]
   const n = fake.requests.length
   await ask({ message: 'And now?', conversationId: conv }, {})
@@ -202,11 +202,11 @@ test('a read-only person gets read tools only: no write is offered, listed or he
   assert.match(catalog, /list_notes/)
   assert.doesNotMatch(catalog, /write_note|add_comment|create_release/)
   // A tool it was not offered is unknown; a read tool asked to write (marking notifications read) is refused, not held.
-  fake.script = [() => ({ calls: [{ name: 'publish', args: { ids: ['x'] } }, { name: 'load_tools', args: { names: ['list_comment_notifications'] } }] }),
-    () => ({ calls: [{ name: 'list_comment_notifications', args: { markRead: ['all'] } }] }), () => ({ text: 'I can only read here.' })]
+  fake.script = [() => ({ calls: [{ name: 'publish', args: { ids: ['x'] } }, { name: 'load_tools', args: { names: ['update_inbox'] } }] }),
+    () => ({ calls: [{ name: 'update_inbox', args: { ids: ['inb_x'], read: true } }] }), () => ({ text: 'I can only read here.' })]
   const events = await ask({ message: 'Publish x and mark my notifications read' }, viewer)
   const done = of(events, 'tool').filter((e) => e.status !== 'running')
-  assert.deepEqual(done.map((e) => [e.name, e.status]), [['publish', 'error'], ['load_tools', 'ok'], ['list_comment_notifications', 'error']])
+  assert.deepEqual(done.map((e) => [e.name, e.status]), [['publish', 'error'], ['load_tools', 'ok'], ['update_inbox', 'error']])
   assert.deepEqual(of(events, 'call'), [])
   const run = of(events, 'done')[0].runId
   assert.deepEqual(runApprovals(app.admin.db).list(pid, { runId: run }), [])

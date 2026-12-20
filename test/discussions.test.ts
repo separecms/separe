@@ -16,13 +16,13 @@ import { commentAttachments } from '../src/comments/attachments.ts'
 import { activityEvents } from './activity-helpers.ts'
 import { ROLE_PERMISSIONS } from '../src/auth/permissions.ts'
 import { stmt } from '../src/store/sqlite/db.ts'
+import { updatesOf } from './inbox-helpers.ts' // TES-879: a person's notices are the Inbox's Updates
 
 process.env.SEPARE_SECRET_KEY ??= 'discussions-snapshots-key-0123456789' // snapshot files are signed (trusted on restore)
 const h = await securityHarness()
 test.after(() => h.cleanup())
 const V = `/v1/projects/${h.pid}`
 const D = `${V}/discussions`
-const N = `${V}/comments/notifications`
 /** TES-649: discussions in the one Trash (any dataset's). */
 const T = `/p/${h.pid}/v1/trash/production`
 const restore = (id: string, who: object = {}) => h.call('POST', `${T}/restore`, { ...who, body: { kind: 'discussions', id } })
@@ -75,7 +75,7 @@ test('discussions is a module, on by default; while off every route answers 404 
   setInstanceModules(h.app, onlyModules([]), { replace: true })
   assert.equal(moduleEnabled(h.app, 'discussions', h.pid), false)
   assert.deepEqual(moduleForPath(`${D}/categories`), { module: 'discussions', projectId: h.pid })
-  assert.equal(moduleForPath(N), null)
+  assert.equal(moduleForPath(`${V}/inbox`), null)
   for (const [method, path] of [['GET', D], ['POST', D], ['GET', `${D}/dsc_x`], ['PATCH', `${D}/dsc_x`], ['POST', `${D}/dsc_x/replies`], ['GET', `${D}/categories`], ['POST', `${D}/attachments`]] as const) {
     const r = await h.call(method, path, { body: method === 'GET' ? undefined : {} })
     assert.deepEqual([r.status, r.json.error?.code, r.json.error?.details?.module], [404, 'module_disabled', 'discussions'], `${method} ${path}: ${r.text}`)
@@ -255,11 +255,11 @@ test('lists: pinned first, filters (unread, mine, following, answered, unanswere
 })
 
 test('notifications: mentions and followers in the bell; emails by kind and switches; read with the discussion', async () => {
-  const bell = (await h.call('GET', N, as(viewer))).json
+  const bell = (await updatesOf(h.call, h.pid, as(viewer))).json
   const mention = bell.notifications.find((x: any) => x.discussion?.id === d2 && x.reason === 'mention')
   assert.ok(mention, JSON.stringify(bell).slice(0, 400))
   assert.equal(mention.document, null)
-  const ed = (await h.call('GET', N, as(editor))).json
+  const ed = (await updatesOf(h.call, h.pid, as(editor))).json
   assert.ok(ed.notifications.some((x: any) => x.discussion?.id === d1 && x.reason === 'reply' && x.discussion.post === 1), 'the author follows and hears of replies')
   assert.ok(mails().some((m) => m.tag === 'discussions.mention'), 'a mention email')
   assert.ok(mails().some((m) => m.tag === 'discussions.reply'), 'a reply email')
@@ -270,22 +270,22 @@ test('notifications: mentions and followers in the bell; emails by kind and swit
   assert.equal(mails().filter((m) => m.tag === 'discussions.reply' && JSON.stringify(m.to).includes('edith')).length, before)
   // Reading the discussion marks its notifications read.
   await h.call('POST', `${D}/${d2}/read`, as(viewer))
-  const after = (await h.call('GET', N, as(viewer))).json
+  const after = (await updatesOf(h.call, h.pid, as(viewer))).json
   assert.ok(after.notifications.filter((x: any) => x.discussion?.id === d2).every((x: any) => x.readAt), JSON.stringify(after).slice(0, 300))
   // Unfollow: no more reply notifications.
   assert.equal((await h.call('POST', `${D}/${d1}/follow`, { ...as(editor), body: { following: false } })).json.following, false)
-  const k = (await h.call('GET', N, as(editor))).json.notifications.length
+  const k = (await updatesOf(h.call, h.pid, as(editor))).json.notifications.length
   await h.call('POST', `${D}/${d1}/replies`, { ...as(other), body: { body: 'Yet another' } })
-  assert.equal((await h.call('GET', N, as(editor))).json.notifications.length, k)
+  assert.equal((await updatesOf(h.call, h.pid, as(editor))).json.notifications.length, k)
   // The module off for the project: no discussion item in the bell (the route stays).
   assert.equal((await h.call('PATCH', `${V}/modules`, { body: { modules: { discussions: false } } })).status, 200)
-  assert.ok(!(await h.call('GET', N, as(viewer))).json.notifications.some((x: any) => x.discussion))
+  assert.ok(!(await updatesOf(h.call, h.pid, as(viewer))).json.notifications.some((x: any) => x.discussion))
   assert.equal((await h.call('PATCH', `${V}/modules`, { body: { modules: { discussions: true } } })).status, 200)
 })
 
 test('mentions make followers: the mentioned person follows (again after an unfollow), without a second notice for the post', async () => {
   const followers = async (id: string) => ((await h.call('GET', `${D}/${id}`, as(other))).json.discussion.followers as { id: string }[]).map((f) => f.id)
-  const about = async (m: { cookie: string; csrf: string }, post: string) => ((await h.call('GET', N, m)).json.notifications as any[]).filter((x) => x.discussion && x.comment?.id === post)
+  const about = async (m: { cookie: string; csrf: string }, post: string) => ((await updatesOf(h.call, h.pid, m)).json.notifications as any[]).filter((x) => x.discussion && x.comment?.id === post)
   const s = await h.call('POST', D, { ...as(other), body: { title: 'Who owns the photo library?', body: 'We need an owner for the photo library.' } })
   assert.equal(s.status, 201, s.text)
   const id = s.json.discussion.id

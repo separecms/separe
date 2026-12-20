@@ -67,7 +67,7 @@ It adds:
 
 - custom agents, each with its own instructions, tools, role, autonomy, budget and limits (Settings › AI › Agents);
 - background runs from the Studio, the API, MCP or automations, with the runs page, cancel and revert;
-- held calls and proposals of runs in Tasks (kinds `ai_call` and `ai_proposal`);
+- held calls and proposals of runs in All tasks (kinds `ai_call` and `ai_proposal`);
 - the kill switches (project, organization, server);
 - the `ai.agent` automation step (also on a schedule);
 - the tools `set_ai_agents_paused`, `start_ai_run`, `cancel_ai_run`, `update_ai_run` and `revert_ai_run`, and custom agents in `list_ai_agents`.
@@ -114,7 +114,7 @@ On the website: [separe.dev/modules/notifications](https://separe.dev/modules/no
 
 Rules that send chosen activity of the server, an organization or a project to channels outside Separe: Google Chat, Slack, Microsoft Teams, Discord, signed JSON to any URL, email addresses, and SMS through Twilio, Vonage or an HTTP gateway. See [Notifications to channels](../guides/notification-channels.md).
 
-When off: a person's own notifications (the bell, **Account › Notifications** and their emails) keep working. No activity is sent to channels, the Notifications pages and tools are hidden, and the routes `…/notification-channels`, `…/notification-rules` and `…/notification-deliveries` answer `404 module_disabled`. Channels, rules and the delivery log are kept; waiting messages go out when it is on again.
+When off: a person's own notifications (the Inbox, **Account › Notifications** and their emails) keep working. No activity is sent to channels, the Notifications pages and tools are hidden, and the routes `…/notification-channels`, `…/notification-rules` and `…/notification-deliveries` answer `404 module_disabled`. Channels, rules and the delivery log are kept; waiting messages go out when it is on again.
 
 ### Digests (`digests`)
 
@@ -172,14 +172,14 @@ On the website: [separe.dev/modules/comments](https://separe.dev/modules/comment
 Private comment threads on documents. See [Comments](../guides/comments.md). Every document type except forms takes part, unless its schema says `options.comments: false` ([Type options](../reference/schema/types.md#type-options)). The module adds:
 
 - the comments panel in the editor: threads on the document, a field or a block, replies, `@mentions`, formatting, attachments, reactions, resolve and reopen, edit your own;
-- markers on commented blocks and words, and the threads that wait for you under **Needs you** in the bell and the Inbox;
+- markers on commented blocks and words, and the threads that wait for you under the Inbox's **Needs you** (and in its count on the bell);
 - **Trash › Comments**: trashed comments, to restore or delete forever;
 - the open comment count in the document list;
-- comment mentions and replies in the bell (the bell itself is core: page mentions show there without the module), and comment emails (**Account › Notifications** turns them off);
+- comment mentions and replies in the Inbox's **Updates** (the Inbox itself is core: page mentions show there without the module), and comment emails (**Account › Notifications** turns them off);
 - the comment routes (`/p/:projectId/v1/comments`, `/v1/projects/:projectId/comments`);
-- the MCP tools `list_comments`, `add_comment`, `edit_comment`, `resolve_comment`, `react_to_comment`, and `delete_comment` (`list_comment_notifications` is core), and `kind: "comments"` on the Trash tools.
+- the MCP tools `list_comments`, `add_comment`, `edit_comment`, `resolve_comment`, `react_to_comment`, and `delete_comment` (the Inbox tools `list_inbox` and `update_inbox` are core), and `kind: "comments"` on the Trash tools.
 
-When off: content and the types' `comments` option stay as they are, and a schema with the option saves as before. The panel, the counts and the comment tools are hidden, the comment routes answer `404 module_disabled`, and no comment email goes out. [Mentions of people in page text](../guides/notion-style-pages/connected-pages.md#mentions-of-people) are core and still notify: the bell stays and lists only them (with `list_comment_notifications` and the notifications routes). Stored comments are kept. Comments in the Trash are still deleted on the retention schedule, so personal data never outlives its limit.
+When off: content and the types' `comments` option stay as they are, and a schema with the option saves as before. The panel, the counts and the comment tools are hidden, the comment routes answer `404 module_disabled`, and no comment email goes out. [Mentions of people in page text](../guides/notion-style-pages/connected-pages.md#mentions-of-people) are core and still notify: the Inbox stays and lists them (with `list_inbox` and the Inbox routes). Stored comments are kept. Comments in the Trash are still deleted on the retention schedule, so personal data never outlives its limit.
 
 The email kinds are `comments.mention`, `comments.reply` and `content.mention` ([Emails reference](../reference/emails.md#notification-settings)). A person can turn them off in **Account › Notifications**, also while the module is off.
 
@@ -194,7 +194,7 @@ A forum for each project's team, on by default. See [Discussions](../guides/disc
 - **Discussions** in the project sidebar (under **Work**) with an unread count, the list with filters and search, and the discussion page;
 - discussions with a title and a first post, replies, categories, pinned and locked discussions, the answer, followers, unread state and **Waiting for me**;
 - posts with formatting, `@mentions` of people who may read discussions, files, reactions and edits, and **Trash › Discussions**;
-- discussion mentions and replies in the bell, and their emails (**Account › Notifications** turns them off);
+- discussion mentions and replies in the Inbox, and their emails (**Account › Notifications** turns them off);
 - the routes `/v1/projects/:projectId/discussions`;
 - the MCP tools `list_discussions`, `get_discussion`, `start_discussion`, `reply_to_discussion` and `update_discussion`, in the toolset `collaboration`;
 - the permissions `discussions:read` and `discussions:write` ([Permissions: discussions](../reference/permissions.md#discussions)).
@@ -216,7 +216,7 @@ Project notes for the team. See [Notes](../guides/notes.md). The module adds:
 - the **Notes** screen (under **Work**): notebooks, notes as cards grouped by date, **Write a note** (also in `⌘K`);
 - the note page: the page editor, the notebook, **Pinned to top**, personal or shared, linked documents, subscribers, versions, reminders, and the discussion below the note;
 - **Trash › Notes**: the notes you deleted, to restore;
-- notifications of changes, comments and reminders for a note's subscribers (the bell, and the email kinds `notes.updated` and `notes.reminder`);
+- notifications of changes, comments and reminders for a note's subscribers (the Inbox, and the email kinds `notes.updated` and `notes.reminder`);
 - the note routes (`/p/:projectId/v1/notes`) and the note tools of the `collaboration` toolset: `list_notes`, `get_note`, `write_note`, `update_note`, `delete_note`, `set_note_reminder`.
 
 It does not need the comments module: a note's discussion uses the comment routes and tools while the notes module is on, and comments on other documents keep following the comments module.
@@ -311,7 +311,7 @@ Each row is one line: the icon, the name, a one-line summary, the badges that ma
 - It lists what stops with it: turning AI off also stops AI agents and the plugins that need a language model.
 - **Turn off** turns it off. **Cancel** or Escape leaves it on. Turning on asks nothing.
 
-An agent's switch always waits for a person: `update_settings` and the routes hold the change in Tasks (or the organization's or the server's **Approvals**) until a person approves it ([Agent boundaries](../reference/permissions.md#agent-boundaries)). Tell the person what `offSummary` says when you ask to turn something off.
+An agent's switch always waits for a person: `update_settings` and the routes hold the change in All tasks (or the organization's or the server's **Approvals**) until a person approves it ([Agent boundaries](../reference/permissions.md#agent-boundaries)). Tell the person what `offSummary` says when you ask to turn something off.
 
 ## Turn modules on or off
 
@@ -409,7 +409,7 @@ content-type: application/json
 - A project cannot turn on a module that the instance or its organization keeps off. The Studio shows those greyed, and says which level decided.
 - The answer is `{ modules: [...], stored: { … } }`, like the organization's. It is recorded as `project.modules`.
 - `PATCH /v1/projects/:pid` refuses `settings.modules` with a hint to this route.
-- Agents use `update_settings` with `section: "modules"` and the same map. The change waits for a person's approval in Tasks.
+- Agents use `update_settings` with `section: "modules"` and the same map. The change waits for a person's approval in All tasks.
 
 ## Which modules are on
 

@@ -97,7 +97,7 @@ Next to the name form, the card **Let an agent create it** shows how an agent ge
 1. Calls `create_project` with the name.
 2. Models the content types and forms in the site's `separe.config.ts`, with `defineType` and `defineForm`.
 3. Runs `separe schema diff` and `separe schema deploy`. This first deploy makes the schema managed in code.
-4. Sets up the website with `update_settings` (preview URL, languages) and `call_api` (CORS origin, which waits for a person's approval in Tasks).
+4. Sets up the website with `update_settings` (preview URL, languages) and `call_api` (CORS origin, which waits for a person's approval in All tasks).
 
 Without a repository, it adds the types to the live schema with `upsert_type` and `create_form` instead. The hint of `create_project` lists these steps, and `get_project_context` (its `setup` checklist) says what is left, with the tools for each item. See [AI agents](ai-agents.md#let-an-agent-create-a-project).
 
@@ -152,7 +152,7 @@ Each project dashboard opens with a **Getting started** card until everything is
 - People without the admin permission see only the items they can act on.
 - **Your part** under an open step lists what only a person does, by the [agent boundaries](../reference/permissions.md#agent-boundaries), with a link to the screen. Each part is labelled:
   - **Only a person**: no agent can do it, such as creating a token or inviting people.
-  - **Agent asks, you approve**: an agent's request waits for a person in **Tasks**, such as allowing the website's origin.
+  - **Agent asks, you approve**: an agent's request waits for a person in **All tasks**, such as allowing the website's origin.
 - **Hide** dismisses the card for you in this project. The dashboard header then shows **Getting started 4/7** to bring it back. The card disappears for good once every item is done.
 
 The items, and when each one is done:
@@ -190,7 +190,7 @@ The response:
   - `email`: `get_settings`, `send_test_email`;
   - `backups`: `create_snapshot`, `call_api`;
   - `agent`: none.
-- **`person`** lists the parts of the item that are a person's by the [agent boundaries](../reference/permissions.md#agent-boundaries), and `person.url` is the Studio screen to open. Each step has a `tier`: `studio` means no agent can do it, `approval` means an agent's call waits for a person in Tasks. An agent tells the user these steps and gives them the link.
+- **`person`** lists the parts of the item that are a person's by the [agent boundaries](../reference/permissions.md#agent-boundaries), and `person.url` is the Studio screen to open. Each step has a `tier`: `studio` means no agent can do it, `approval` means an agent's call waits for a person in All tasks. An agent tells the user these steps and gives them the link.
   - `website`: the read token (`studio`) and the CORS origin (`approval`);
   - `team`: inviting people (`studio`);
   - `email`: the transport and its credentials (`studio`);

@@ -15,6 +15,7 @@ import { commentAttachments, attachmentBlobKey, downloadName, ATTACHMENT_LIMITS 
 import { plainText } from '../src/comments/format.ts'
 import { callEffects } from '../src/ai/runtime/classify.ts'
 import { setTransformLimits, withTransformSlot } from '../src/media/media.ts'
+import { updatesOf } from './inbox-helpers.ts' // TES-879: a person's notices are the Inbox's Updates
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
@@ -189,7 +190,7 @@ test('a comment with attachments; the limit of 10; another person\'s upload cann
   assert.equal((await h.call('GET', path(c.attachments[0].url).split('?')[0], { token: readToken })).status, 403, 'a website token never reads comment files')
   assert.equal((await h.call('GET', path(c.attachments[0].url).split('?')[0], { token: writeToken })).status, 200)
   // The bell: plain text, "2 attachments", never the files.
-  const bell = await h.call('GET', `${V}/comments/notifications`, as(viewer))
+  const bell = await updatesOf(h.call, h.pid, as(viewer))
   const n = bell.json.notifications.find((x: any) => x.comment?.id === thread)
   assert.equal(n.comment.excerpt, `Look: the header is cut off. @${viewer.user.name || viewer.user.email} (2 attachments)`)
 })

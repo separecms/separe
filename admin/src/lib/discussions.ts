@@ -6,7 +6,8 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { teamTrashApi } from './trash'
-import { commentKeys, uploadAttachment, type Attachment, type Comment, type CommentApi, type CommentAuthor, type Person, type Reaction, type Waiting } from './comments'
+import { inboxKeys } from './inbox' // TES-879
+import { uploadAttachment, type Attachment, type Comment, type CommentApi, type CommentAuthor, type Person, type Reaction, type Waiting } from './comments'
 import { useOptionalProject } from './project'
 
 export const CATEGORY_COLORS = ['gray', 'blue', 'green', 'amber', 'red', 'purple', 'pink', 'teal'] as const
@@ -85,9 +86,9 @@ export function discussionCommentApi(pid: string, ds: string): CommentApi {
   }
 }
 
-/** After any discussion write: the lists, the open thread, the unread count and the bell. */
+/** After any discussion write: the lists, the open thread, the unread count and the Inbox. */
 export const invalidateDiscussions = (qc: QueryClient, pid: string) => Promise.all([
-  qc.invalidateQueries({ queryKey: discussionKeys.all(pid) }), qc.invalidateQueries({ queryKey: commentKeys.notifications(pid) }),
+  qc.invalidateQueries({ queryKey: discussionKeys.all(pid) }), qc.invalidateQueries({ queryKey: inboxKeys.all(pid) }),
 ])
 
 const LIVE = { refetchInterval: 20_000, refetchOnWindowFocus: true, retry: false } as const
