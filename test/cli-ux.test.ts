@@ -334,7 +334,7 @@ test('demo twice: the second run says another Demo site was added, and keeps the
   const second = server(['demo', '--json'], { SEPARE_DATA_DIR: dir, XDG_CACHE_HOME: join(tmp, 'no-cache') }) // TES-550: never this machine's demo media cache
   assert.equal(second.code, 0, second.all)
   const j = JSON.parse(second.out)
-  assert.deepEqual(Object.keys(j), ['project', 'database', 'organization', 'admin', 'organizations', 'tokens', 'urls', 'images', 'earlier'])
+  assert.deepEqual(Object.keys(j), ['project', 'database', 'organization', 'admin', 'organizations', 'useCases', 'tokens', 'urls', 'images', 'earlier'])
   assert.equal(j.project.name, 'Demo site')
   assert.match(j.project.id, /^\w+$/)
   assert.ok(['sqlite', 'postgres'].includes(j.database), j.database)

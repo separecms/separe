@@ -87,8 +87,9 @@ test('each person\'s role and permissions in each project', async () => {
       assert.deepEqual(r.json.scope.datasets, place.datasets ?? null, `${p.key} in ${project}: datasets`)
       assert.deepEqual(r.json.scope.types.read, place.readTypes ?? null, `${p.key} in ${project}: readable types`)
     }
-    // The projects list names the same places.
-    const list = (await call('GET', '/v1/projects', as(p.key))).json.projects.map((x: any) => x.id).sort()
+    // The projects list names the same places (the demo's use-case projects have their own members: demo-use-cases).
+    const useCases = new Set(seeded.useCases.map((u) => u.projectId))
+    const list = (await call('GET', '/v1/projects', as(p.key))).json.projects.map((x: any) => x.id).filter((id: string) => !useCases.has(id)).sort()
     assert.deepEqual(list, (Object.keys(p.projects) as ProjectKey[]).map((k) => pids[k]).sort(), `${p.key}: the projects they see`)
   }
 })

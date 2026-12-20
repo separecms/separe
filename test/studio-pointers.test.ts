@@ -31,9 +31,10 @@ function files(dir: string, out: string[] = []): string[] {
 }
 
 // Screens of other products that a line names (Notion's export, Google Search Console, SendGrid, hosting platforms, a
-// chat app's connectors), and the Settings of another Studio screen (a type in Schema, Server admin › Backups).
+// chat app's connectors), and the Settings of another Studio screen (a type in Schema, Server admin › Backups). The
+// demo's product docs and support knowledge describe the settings of an invented invoicing app.
 const OTHER = /Notion|Google|Search Console|SendGrid|Sender Authentication|API Keys|Event Webhook|Export all workspace|Users and permissions|Notifications|Connectors|Interoperability|Developer settings|Security ›|Schema|the type|Server admin|server backup|glossary|would like/i
-const OTHER_FILES = /docs\/self-hosting\/(platforms\/|server-backups\.md)|CORE-NEEDS\.md/
+const OTHER_FILES = /docs\/self-hosting\/(platforms\/|server-backups\.md)|CORE-NEEDS\.md|src\/cli\/seed\/use-cases\/(docs|agent-knowledge)\.ts/
 
 test('every "Settings › …" pointer names a section of the Studio', () => {
   const nav = settingsNav()

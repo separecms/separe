@@ -1054,7 +1054,8 @@ export const wiki: UseCase = {
       let step = 0
       const when = (days: number, hour = 9) => { const t = new Date(k.at(days, hour)); t.setUTCMinutes(step++); return t.toISOString() }
       const quiet = { emails: false }
-      const body = (s: string) => s.replace(/@(admin|priya|sam|sofia|rahul|elif|amara|kenji|ines|jonas)\b/g, (_, p: Who) => `<@${k.user(p).id}>`)
+      // Only an active account can be mentioned (an owner who has not set a password yet stays a plain name).
+      const body = (s: string) => s.replace(/@(admin|priya|sam|sofia|rahul|elif|amara|kenji|ines|jonas)\b/g, (_, p: Who) => { const u = k.user(p); return u.status === 'active' ? `<@${u.id}>` : u.name })
       const cat = (catName: string, description: string, color: string) => dsvc.createCategory(dctx('admin'), { name: catName, description, color }).id
       const cats = { announce: cat('Announcements', 'News from the leads. Only admins pin.', 'blue'), questions: cat('Questions', 'Ask anything. Mark the reply that answered you.', 'green'),
         it: cat('IT and tools', 'Accounts, laptops, the VPN and the printers.', 'amber') }
