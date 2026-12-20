@@ -2,7 +2,8 @@
 // against the published version and their validation, and the lifecycle actions (publish, schedule, archive, revert).
 import { typeLabel } from '@/lib/schema'
 import { useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle, Archive, ArchiveRestore, CalendarClock, CalendarX2, Check, ChevronDown, ChevronRight, CircleAlert, CircleOff,
@@ -23,7 +24,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { SharePreviewDialog } from '@/components/preview-links/PreviewLinks' // TES-561
+import { ShareDialog } from '@/components/sharing/ShareDialog' // TES-561, TES-888: the Share dialog (its Preview link part)
+import { usePreviewSharing } from '@/lib/preview-links'
 import { ActionError, copy, EmptyState, ErrorState, Page, PageHeader } from '@/components/app/common'
 import { READING_WIDTH } from '@/components/app/layout' // TES-880
 import { Pagination, useTableState } from '@/components/app/data-table'
@@ -144,6 +146,7 @@ function ReleaseDetail({ id }: { id: string }) {
   useAssistantLocation({ screen: 'release', label: 'Releases › Release', params: { release: id, title: q.data?.title, state: q.data?.state } })
   const [editing, setEditing] = useState(false)
   const [sharing, setSharing] = useState(false) // TES-561: preview links
+  const previewSharing = usePreviewSharing(q.data?.state === 'active' || q.data?.state === 'scheduled') // TES-888: Who can share
   const [scheduling, setScheduling] = useState(false)
   const [adding, setAdding] = useState(false) // TES-827
   const [busy, setBusy] = useState<string | null>(null)
@@ -178,7 +181,7 @@ function ReleaseDetail({ id }: { id: string }) {
 
   const open_ = r.state === 'active' || r.state === 'scheduled'
   const canAdd = r.state === 'active' && canWrite // TES-827: a scheduled release is locked
-  const canSharePreview = open_ && p.moduleOn('preview_links') && p.can('preview:share') // TES-561
+  const canSharePreview = open_ && p.can('preview:share') && previewSharing.data?.canShare !== false // TES-561, TES-888: Who can share
   const invalidCount = report.data?.documents.filter((d) => !d.valid).length ?? 0
   const valid = report.data?.valid ?? false
   const publishBlock = !canPublish ? 'You need the content:publish permission.' : !r.documents.length ? 'Add documents first.'
@@ -231,7 +234,7 @@ function ReleaseDetail({ id }: { id: string }) {
               <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="More release actions" disabled={!!busy}><MoreHorizontal /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
                 {open_ && canWrite && <DropdownMenuItem onSelect={() => setEditing(true)}><Pencil />Edit details</DropdownMenuItem>}
-                {canSharePreview && <DropdownMenuItem onSelect={() => setSharing(true)} data-testid="share-preview"><Share2 />Share preview…</DropdownMenuItem>}
+                {canSharePreview && <DropdownMenuItem onSelect={() => setSharing(true)} data-testid="menu-share"><Share2 />Share…</DropdownMenuItem>}
                 <DropdownMenuItem asChild><Link to={playground}><SquareTerminal />Preview in query playground</Link></DropdownMenuItem>
                 {/* TES-748: the perspective string is for developers, so it is here and not beside the date */}
                 <DropdownMenuItem onSelect={() => copy(`release:${r.id}`, 'Perspective copied')} data-testid="copy-perspective"><Copy />Copy perspective<span className="ml-auto max-w-24 truncate font-mono text-xs text-muted-foreground">release:{r.id}</span></DropdownMenuItem>
@@ -316,7 +319,7 @@ function ReleaseDetail({ id }: { id: string }) {
 
       {/* TES-841: stays mounted while open when the release stops being active meanwhile, so the dialog can say why */}
       {(canAdd || (adding && canWrite)) && <AddDocumentsDialog release={r} inRelease={inRelease} open={adding} onOpenChange={setAdding} onChanged={refresh} />}
-      {canSharePreview && <SharePreviewDialog target={{ kind: 'release', id: r.id, title: r.title }} open={sharing} onOpenChange={setSharing} />}
+      {canSharePreview && <ShareDialog open={sharing} onOpenChange={setSharing} tab="preview" onTabChange={() => {}} preview={{ target: { kind: 'release', id: r.id, title: r.title } }} />}
       <ReleaseFormDialog open={editing} onOpenChange={setEditing} release={r} onSubmit={async (v) => {
         await rapi.update(id, r.state === 'scheduled' ? { title: v.title, description: v.description } : v)
         refresh()

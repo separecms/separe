@@ -35,7 +35,6 @@ export function FailedSchedules() {
       qc.invalidateQueries({ queryKey: taskKeys.all(p.pid) })
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
-  const calendarOn = p.moduleOn('calendar')
   const view = useTaskTabView() // TES-796: the tab's list header
   const shown = (q.data?.tasks ?? []).filter((t) => matchesSearch(view.q, t.title, t.summary, t.document?.title, t.requestedBy?.label))
   return (
@@ -73,7 +72,7 @@ export function FailedSchedules() {
                   <div className="flex shrink-0 flex-wrap gap-2">
                     {peek && <PeekButton target={peek} />}
                     {t.document?.id && <DelegateButton documents={[{ id: t.document.id, title: t.document.title ?? '' }]} initialTask={`Fix this document so its scheduled change can run. What failed: ${t.summary ?? t.title}\n`} />}
-                    {calendarOn && <Button size="sm" variant="outline" asChild><Link to={p.to('calendar')}><CalendarClock />Calendar</Link></Button>}
+                    {p.can('content:read') && <Button size="sm" variant="outline" asChild><Link to={p.to('calendar')}><CalendarClock />Calendar</Link></Button>}
                     {t.canDecide && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => cancel(t)} data-testid="failed-schedule-cancel">{busy === t.id ? <Loader2 className="animate-spin" /> : <X />}Cancel schedule</Button>}
                   </div>
                 </div>

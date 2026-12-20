@@ -46,7 +46,7 @@ registerToolProvider(({ app, project }): Tool[] => {
       name: 'get_passages', toolset: 'pages', title: 'Read passages', group: 'content.read', perm: 'content:read', annotations: { title: 'Read passages', ...ANN.read },
       description: 'With id: the passages of a document or an uploaded file (PDF, DOCX, HTML, Markdown, text): its text cut at headings and paragraphs (about 1,200 characters each), each with where it is: ' +
         'key (stable: body#<block key>, summary@0, page:3#0 for a file), path (the field), heading (the heading trail), page (files), start and end (characters in the field\'s text), lang. ' +
-        'Cite a passage by { document, revision: rev, passage: key }; key reads one again, rev says whether the source changed since (changed: true), q keeps the passages with those words (with a snippet). ' +
+        'Cite a passage by { document, revision: rev, passage: key }; key reads one again (a block joined into an earlier passage answers that passage with joinedKey: cite the passage\'s key), rev says whether the source changed since (changed: true), q keeps the passages with those words (with a snippet). ' +
         `A file's text is read in the background after the upload: file.status pending | ok | empty | unsupported | too_large | failed; filePage keeps one page of a file. Paged: page, pageSize (default 20, max ${PASSAGE_LIMITS.hits}), total, pages. ` +
         'Without id, q searches the text of the dataset\'s files (exact words, the last one a prefix): hits { id, title, mimeType, passage { key, page, snippet } }, best first (pageSize of them); pending counts files still being read.',
       inputSchema: obj({

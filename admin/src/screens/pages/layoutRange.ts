@@ -1,6 +1,6 @@
 // TES-522: where a calendar or timeline view is (which month or week, which zoom) and the days its rows are read for.
 // Small and pure (only lib/time.ts): the desk's list loads it with ViewBody, the layouts' own helpers are in layoutNav.ts.
-// Weeks start on Monday, as in the calendar module (lib/calendar.ts rangeOf), whose grid the calendar layout reuses.
+// Weeks start on Monday, as on the Calendar screen (lib/calendar.ts rangeOf), whose grid the calendar layout reuses.
 import { dayIn } from '../../lib/time.ts'
 
 export type CalendarMode = 'month' | 'week'

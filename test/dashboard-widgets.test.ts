@@ -2,7 +2,7 @@
 // widgets of the seo, seo-insights and geo plugins. Each widget's data provider answers what its card shows, and never
 // more than the viewer could read directly: instance widgets are the superadmin's, technical project widgets need
 // their permission or module. A widget the viewer may not see answers 403 dashboard_widget_hidden.
-import './all-modules.ts' // every optional module on (calendar, analytics, comments, forms)
+import './all-modules.ts' // every optional module on (analytics, comments, forms)
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'

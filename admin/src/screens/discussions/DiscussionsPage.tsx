@@ -2,7 +2,8 @@
 // then newest activity; filters (Unread, Mine, Following, Answered, Unanswered, Waiting for me) with counts, a category
 // and a search over titles and posts. "New discussion" (also ⌘K, ?new=1) opens the composer; admins manage categories.
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQueryClient } from '@tanstack/react-query'
 import { Inbox, MessageSquare, Plus, Tags } from 'lucide-react'
 import { useProject } from '@/lib/project'

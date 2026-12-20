@@ -35,7 +35,7 @@ export interface ProjectCtxValue {
   customRole?: { id: string; name: string }
   canReadType: (type: string) => boolean
   canWriteType: (type: string) => boolean
-  /** TES-684: the type's lock (the type_locks module; null: no lock or override, or the module is off). */
+  /** TES-684: the type's lock (null: no lock or override). */
   typeLock: (type: string) => import('./type-locks').TypeLockView | null
   /** TES-684: documents of the type are read-only now (locked, and not in a temporary unlock). */
   typeLocked: (type: string) => boolean

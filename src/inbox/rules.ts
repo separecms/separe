@@ -19,12 +19,13 @@ import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { nowIso } from '../lib/ids.ts'
+import { ENTRY_TYPE } from '../knowledge/model.ts'
 
-export const RULE_ACTIONS = ['publish', 'schema', 'content', 'call', 'instruction', 'automation'] as const
+export const RULE_ACTIONS = ['publish', 'schema', 'content', 'call', 'instruction', 'automation', 'knowledge'] as const
 export type RuleAction = (typeof RULE_ACTIONS)[number]
 export const RISKS = ['low', 'medium', 'high'] as const
 export type Risk = (typeof RISKS)[number]
-const RULE_KINDS = ['draft_review', 'tool_call', 'automation_step', 'ai_call', 'ai_proposal', 'ai_instruction'] as const
+const RULE_KINDS = ['draft_review', 'tool_call', 'automation_step', 'ai_call', 'ai_proposal', 'ai_instruction', 'knowledge_issue'] as const
 
 export interface ApprovalRule {
   /** A short stable id (lower case, digits, dashes). */
@@ -148,7 +149,8 @@ export function taskFacts(t: { kind: string; document?: { type?: string; dataset
   const view = isObj(d.view) ? d.view as { kind?: string; type?: string } : null
   const args = isObj(d.args) ? d.args as Record<string, unknown> : null
   const tool = typeof d.tool === 'string' ? d.tool : ''
-  const type = t.document?.type || (typeof view?.type === 'string' ? view.type : null) || (typeof args?.type === 'string' ? args.type : null) || null
+  // TES-763: a knowledge issue is about an entry of its base, also before the entry exists (a gap of a new topic).
+  const type = t.document?.type || (typeof view?.type === 'string' ? view.type : null) || (typeof args?.type === 'string' ? args.type : null) || (t.kind === 'knowledge_issue' ? ENTRY_TYPE : null) || null
   const dataset = t.document?.dataset || (typeof d.dataset === 'string' ? d.dataset : null) || (typeof args?.dataset === 'string' ? args.dataset : null) || null
   let action: RuleAction | null = null
   switch (t.kind) {
@@ -156,6 +158,7 @@ export function taskFacts(t: { kind: string; document?: { type?: string; dataset
     case 'ai_proposal': action = view?.kind === 'schema' ? 'schema' : 'content'; break
     case 'ai_instruction': action = 'instruction'; break
     case 'automation_step': action = 'automation'; break
+    case 'knowledge_issue': action = 'knowledge'; break // TES-763: a conflict or gap of a knowledge build
     case 'ai_call': case 'tool_call': action = SCHEMA_TOOL.test(tool) ? 'schema' : PUBLISH_TOOL.test(tool) ? 'publish' : 'call'; break
   }
   const risk: Risk = action === 'publish' || action === 'schema' || DESTROY_TOOL.test(tool) ? 'high' : action === 'instruction' ? 'low' : 'medium'

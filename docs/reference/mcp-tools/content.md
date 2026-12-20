@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # MCP: content tools
@@ -34,7 +34,7 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 | `unsync_block` | `pageId`, `key`, `field?`, `dryRun?`, `dataset?` | Replace a synced block with a copy of the original's blocks. A write: group `content.write`. |
 | `list_profiles` | `q?`, `public?`, `page?`, `pageSize?`, `sort?`, `order?` | Profiles module: `{ profiles, definition }`. |
 | `get_profile` | `user?`, `content?`, `dataset?`, `type?` | Profiles module: `{ profile, edit?, definition, content? }`. |
-| `list_calendar` | see [Publishing calendar](collaboration.md#publishing-calendar) | Calendar module: what is scheduled, planned and published in a range. |
+| `list_calendar` | see [Publishing calendar](collaboration.md#publishing-calendar) | What is scheduled, planned and published in a range. |
 | `list_comments` | see [Comments](collaboration.md#comments) | Comments module: comment threads as you may read them. |
 | `list_comment_notifications` | `unread?`, `page?`, `pageSize?`, `markRead?` | Your person's notifications ([Comments](collaboration.md#comments)). |
 | `list_discussions` | see [Discussions](collaboration.md#discussions) | Discussions module: the project's discussions, pinned first. |
@@ -226,7 +226,7 @@ The translation workflow read `list_translation_jobs` is in this group too ([Tra
 | `start_discussion` | `discussions:write` | Discussions module: a title and a first post ([Discussions](collaboration.md#discussions)). |
 | `reply_to_discussion` | `discussions:write` | Discussions module: a reply. |
 | `update_discussion` | the author or `admin` | Discussions module: change a discussion or one post. Group `admin.discussions` with `pinned`, `locked` or `trash`. |
-| `reschedule_calendar_entry` | the write behind the entry | Calendar module: move a schedule, a release or a planned draft ([Publishing calendar](collaboration.md#publishing-calendar)). |
+| `reschedule_calendar_entry` | the write behind the entry | Move a schedule, a release or a planned draft ([Publishing calendar](collaboration.md#publishing-calendar)). |
 | `upsert_documents` | `content:write` (on the type) | Create or update up to 1,000 documents matched by a unique field, from JSON documents or CSV text. |
 | `run_bulk_action` | the action's | One action on up to 500 documents with a per-document dry run. |
 | `copy_locale_values` | `content:write` | Fill one locale from another in localized fields. |
@@ -405,7 +405,7 @@ The translation workflow writes are in this group too: `start_translation_job`, 
 
 ## Preview links
 
-Links that show a draft or a release to someone without an account ([Preview links](../../guides/preview-links.md)). The tools are in the toolset `content`, need `preview:share`, and are offered while the `preview_links` module is on. They call the [HTTP routes](../http-api/documents.md#preview-links) as the agent, so the same checks and [errors](../http-api/error-codes/content-features.md#preview-link-error-codes) apply.
+Links that show a draft or a release to someone without an account ([Preview links](../../guides/preview-links.md)). The tools are in the toolset `content` and need `preview:share`. The project's Who can share decides who makes links: `create_preview_link` answers `preview_sharing_not_allowed` to a caller it leaves out. They call the [HTTP routes](../http-api/documents.md#preview-links) as the agent, so the same checks and [errors](../http-api/error-codes/content-features.md#preview-link-error-codes) apply.
 
 - **`create_preview_link`** `{ document | release, label?, expiresInDays? | expiresAt?, dataset? }`: returns `{ link, url, shownOnce }`. Group `content.publish`: the link shows unpublished content to someone outside the team.
   - `document` shows its draft, else the published version. `release` shows its documents as they will be once published.

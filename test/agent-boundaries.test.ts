@@ -119,6 +119,18 @@ test('the table: values decide the tier of settings that mix tiers', () => {
   assert.equal(routeBoundary(app, 'PATCH', P, { settings: { history: { keep: 10 } } })?.tier, 'agent')
   assert.equal(routeBoundary(app, 'GET', `${P}/firewall`)?.tier, 'studio', 'the firewall has no reads for agents')
   assert.equal(routeBoundary(app, 'GET', `${P}/members`), null, 'other reads stay open')
+  // TES-888: less sharing and less recording are an agent's; more waits for a person.
+  assert.equal(toolBoundary('update_settings', { section: 'previewLinks', value: { share: 'nobody' } }).tier, 'agent')
+  assert.equal(toolBoundary('update_settings', { section: 'previewLinks', value: { share: 'editors' } }).tier, 'approval')
+  assert.equal(routeBoundary(app, 'PATCH', `${P}/preview-links/settings`, { share: 'admins' })?.tier, 'approval')
+  for (const scope of ['project', 'organization', 'instance']) {
+    assert.equal(toolBoundary('update_settings', { scope, section: 'clientDetails', value: { forms: false, ip: 'hashed' } }).tier, 'agent', scope)
+    assert.equal(toolBoundary('update_settings', { scope, section: 'clientDetails', value: { security: true } }).tier, 'approval', scope)
+    assert.equal(toolBoundary('update_settings', { scope, section: 'clientDetails', value: { forms: null } }).tier, 'approval', scope)
+  }
+  assert.equal(routeBoundary(app, 'PATCH', '/v1/instance/client-details', { forms: true })?.tier, 'approval')
+  assert.equal(routeBoundary(app, 'PATCH', `${P}/client-details`, { ip: 'none' })?.tier, 'agent')
+  assert.equal(routeBoundary(app, 'PUT', '/v1/instance/site-address/serve-probe', { enabled: true })?.tier, 'approval')
 })
 
 test('Studio-only writes are refused to a project token, an organization token, an instance token and an OAuth connection', async () => {

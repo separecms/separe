@@ -96,10 +96,10 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   'data/transfer': () => <TransferSettings />,
   'data/promote': () => <DeploySettings />,
   retention: () => <DataRetentionSettings />, // TES-517 (B14)
-  'client-details': () => <ClientDetailsProjectSettings />, // TES-700: the client details module
+  'client-details': () => <ClientDetailsProjectSettings />, // TES-700: client details
   notifications: () => <NotificationsProjectSettings />, // the notifications module
   digests: () => <DigestsProjectSettings />, // TES-819: the digests module; settings/digests/<id> opens one
-  'preview-links/links': () => <PreviewLinksSettings tab="links" />, // TES-561: the preview links module
+  'preview-links/links': () => <PreviewLinksSettings tab="links" />, // TES-561: preview links
   'preview-links/settings': () => <PreviewLinksSettings tab="settings" />,
   firewall: () => <FirewallSettings />,
 }

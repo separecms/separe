@@ -232,6 +232,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/(instance|organizations\/:oid)\/approvals\/:id\/decide$/, "'agent_approval.rejected'"], // TES-694: approvals outside projects (src/agent/approvals.ts)
   [/^PUT \/v1\/instance\/site-address$/, "'instance.site_address_changed'"], [/^PUT \/v1\/instance\/site-address\/base-domain$/, "'instance.base_domain_changed'"], [/^DELETE \/v1\/instance\/site-address\/previous$/, "'instance.site_address_redirect_ended'"],
   [/^PUT \/v1\/instance\/site-address\/reach-probe$/, "'instance.reach_probe_changed'"], // TES-399
+  [/^PUT \/v1\/instance\/site-address\/serve-probe$/, "'instance.serve_probe_changed'"], // TES-888
   [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/client-details$/, "'client_details.settings_updated'"], // TES-700
   [/^POST \/v1\/organizations$/, "'organization.created'"], [/^PATCH \/v1\/organizations\/:oid$/, "'organization.updated'"], [/^DELETE \/v1\/organizations\/:oid$/, "'organization.deleted'"],
   [/^POST \/v1\/organizations\/:oid\/members$/, "'organization.member.added'"], [/^PATCH \/v1\/organizations\/:oid\/members\/:userId$/, "'organization.member.role_changed'"], [/^DELETE \/v1\/organizations\/:oid\/members\/:userId$/, "'organization.member.removed'"],

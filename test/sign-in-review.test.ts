@@ -171,8 +171,8 @@ test('F4: a two-factor step started by a link does not finish once the magic lin
   assert.equal(r.json.twoFactorRequired, true)
   assert.equal((await call('PATCH', '/v1/instance/sign-in-methods', { body: { methods: { magic_link: false } } })).status, 200)
   const done = await b.req('POST', '/v1/auth/login/2fa', { challenge: r.json.challenge, code: totp(secret, Date.now() + 30_000) })
-  assert.equal(done.status, 404, done.text)
-  assert.equal(done.json.error.code, 'module_disabled')
+  assert.equal(done.status, 403, done.text)
+  assert.equal(done.json.error.code, 'magic_link_disabled')
   assert.equal((await call('PATCH', '/v1/instance/sign-in-methods', { body: { methods: { magic_link: true } } })).status, 200)
 })
 

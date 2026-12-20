@@ -1,6 +1,6 @@
 // TES-537: sign-in methods and the magic link.
 //
-//   POST  /v1/auth/magic-link              ask for a sign-in link (public; the `magic_link` module, people only)
+//   POST  /v1/auth/magic-link              ask for a sign-in link (public, people only; 403 magic_link_disabled while it is off)
 //   POST  /v1/auth/magic-link/verify       use it: a session, or the two-factor step (POST /v1/auth/login/2fa)
 //   GET   /v1/instance/sign-in-methods     the methods, their state and what turning password sign-in off needs
 //   PATCH /v1/instance/sign-in-methods     { methods: { password?, magic_link? }, dryRun? } under the lock-out guard
@@ -16,7 +16,7 @@ import { clientIp } from '../../identity/request.ts'
 import { networkKey } from '../../lib/rate-limit.ts' // TES-598: IPv6 by /64
 import { deviceOf } from '../../identity/device.ts'
 import { DEVICE_COOKIE, MAGIC_LINK_TTL_MS, NONCE_COOKIE, NONCE_PATH, isToken, newNonce, requestMagicLink, useMagicLink } from '../../auth/magic-link.ts'
-import { assertSignInChange, checkMethodChanges, emailStatus, passwordSignInEnabled, setSignInMethods, signInMethodsView, signInStatus } from '../../auth/sign-in-methods.ts'
+import { assertSignInChange, checkMethodChanges, emailStatus, magicLinkDisabled, magicLinkEnabled, passwordSignInEnabled, setSignInMethods, signInMethodsView, signInStatus } from '../../auth/sign-in-methods.ts'
 import { rememberOf, signInContext, startSession, tooMany } from './auth.ts'
 import { STEP_UP_COOKIE, STEP_UP_COOKIE_PATH, STEP_UP_LINK_TTL_MS, STEP_UP_WINDOW_MS, rememberStepUp, requestStepUpLink, requireStepUp, stepUpState, useStepUpLink } from '../../auth/step-up.ts'
 import { endRemembered } from '../../auth/step-up-remember.ts' // TES-693
@@ -53,6 +53,7 @@ export function registerSignIn(http: Http, app: App, h: Helpers) {
   http.post('/v1/auth/magic-link', async (c) => {
     peopleOnly(c)
     c.header('Cache-Control', 'private, no-store')
+    if (!magicLinkEnabled(app)) throw magicLinkDisabled()
     const b = await h.body(c)
     const remember = rememberOf(b.remember)
     const problem = emailStatus(app).problem
@@ -72,6 +73,7 @@ export function registerSignIn(http: Http, app: App, h: Helpers) {
   http.post('/v1/auth/magic-link/verify', async (c) => {
     peopleOnly(c)
     c.header('Cache-Control', 'private, no-store')
+    if (!magicLinkEnabled(app)) throw magicLinkDisabled()
     if (!id.limits.ticket.take(`magic|${networkKey(clientIp(c))}`).ok) {
       app.activity.attempt({ action: 'auth.login_failed', result: 'rate_limited', method: 'magic_link' }) // TES-767
       throw tooMany(c, 900, 'Too many attempts; try again later')

@@ -385,7 +385,7 @@ curl -X POST "$SEPARE/p/$PROJECT/v1/calendar/production/reschedule" \
   -d '{ "entry": "schedule:sch_1a2b3c4d5e6f7a8b", "to": "2026-12-11T09:00:00Z", "dryRun": true }'
 ```
 
-- It needs the calendar module, `content:publish` for the type and a time in the future.
+- It needs `content:publish` for the type and a time in the future.
 - `dryRun: true` runs the checks and writes nothing.
 - A failed schedule that moves is pending again.
 
@@ -491,7 +491,7 @@ The tools:
 - **`get_release`, `validate_release`, `list_schedules`** (`content:read`): a release's documents, one version with its diff, the publish report and document schedules.
 - **`schedule_document`, `cancel_schedule`** (`content:publish`): schedule one document.
 - **`run_document_actions`** (core, `content:write`, plus `content:publish` for publishing): the release and version actions above. Publish (dry run first), schedule, unschedule, archive, unarchive, delete, revert and discard a version.
-- **`list_calendar`, `reschedule_calendar_entry`** (the [calendar module](calendar.md#agents)): releases, schedules and planned drafts by day, and moving them with a dry run.
+- **`list_calendar`, `reschedule_calendar_entry`** (the [publishing calendar](calendar.md#agents)): releases, schedules and planned drafts by day, and moving them with a dry run.
 
 ## SDK
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { sentenceCase } from '@/lib/labels'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, KeyRound, Loader2, Pencil, Plus, RefreshCw, Send, Trash2, Zap } from 'lucide-react'
 import { toast } from 'sonner'

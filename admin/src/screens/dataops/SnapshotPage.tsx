@@ -3,7 +3,8 @@
 // filters, the header with the kind and the actions of the row menu, what it holds per dataset, both of its sizes,
 // who made it and when, and its activity (created, copied, downloaded, restored, deleted on any target).
 import { useMemo, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
 import { Archive, Copy, Download, FileDiff, FileWarning, History, Info, Lock, MoreHorizontal, RotateCcw, SearchX, Trash2 } from 'lucide-react'
 import { useProject } from '@/lib/project'

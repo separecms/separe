@@ -13,6 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command'
 import { cn } from '@/lib/utils'
 import { EntityMark } from '@/components/branding/BrandImages' // TES-830
+import { needsDocumentLoad } from '@/lib/csp' // TES-311
 
 /** Searching starts to help from this many projects. */
 const SEARCH_FROM = 6
@@ -27,6 +28,9 @@ export function ProjectsMenu({ orgId, icon }: { /** the organization the page is
     .sort((a, b) => a.name.localeCompare(b.name))
   if (!projects.length) return null
   const go = (to: string) => { setOpen(false); navigate(to) }
+  // TES-724: a project that needs its preview origins opens with one page load (lib/csp.ts), as from the project switcher
+  // and ⌘K; inside the Studio it loaded, then loaded the page again for its CSP, and Back raced that second load.
+  const openProject = (p: (typeof projects)[number]) => { if (needsDocumentLoad(p.id, p.settings)) window.location.assign(`/admin/p/${p.id}`); else go(`/p/${p.id}`) }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -48,7 +52,7 @@ export function ProjectsMenu({ orgId, icon }: { /** the organization the page is
             <CommandSeparator />
             <CommandGroup heading={supported && current ? current.name : 'Projects'} className="**:[[cmdk-group-heading]]:truncate">
               {projects.map((p) => (
-                <CommandItem key={p.id} value={`${p.name} ${p.id}`} onSelect={() => go(`/p/${p.id}`)} className="gap-2" data-testid={`projects-menu-${p.id}`}>
+                <CommandItem key={p.id} value={`${p.name} ${p.id}`} onSelect={() => openProject(p)} className="gap-2" data-testid={`projects-menu-${p.id}`}>
                   <EntityMark brand={p.brand} name={p.name} className="size-4 rounded-[4px]" fallback={<FolderKanban className="size-4 shrink-0" />} />{/* TES-830 */}
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
                   {(p.customRole?.name ?? p.role) && <span className="shrink-0 text-xs text-muted-foreground">{p.customRole?.name ?? roleTitle(String(p.role))}</span>}

@@ -26,7 +26,7 @@ export const RESERVED_INPUTS = ['_page', '_formTitle', '_site', '_lang', '_captc
 
 /**
  * TES-700: the visitor's screen size as the `_screen` input: "<width>x<height>" in CSS pixels, each 1–16384. Kept by the
- * server's client details module (when it is on); the server refuses any other form with 422 invalid_screen.
+ * server's client details (when it records forms); the server refuses any other form with 422 invalid_screen.
  * `true` reads `window.screen` in a browser (undefined elsewhere); a string or { width, height } is checked here.
  */
 export function screenSize(value) {

@@ -40,8 +40,8 @@ export const PROJECT_NAV: NavItem[] = [
   { id: 'content', label: 'Content', icon: FileStack, section: 'content', hint: 'Write and publish documents' },
   { id: 'media', label: 'Media', icon: Image, section: 'content', hint: 'Images, files and video' },
   { id: 'releases', label: 'Releases', icon: Layers2, section: 'content', perm: 'content:read', hint: 'Publish several changes together' },
-  // TES-501: the publishing calendar (the calendar module) sits with Releases: both are about when content goes live.
-  { id: 'calendar', label: 'Calendar', icon: CalendarDays, section: 'content', perm: 'content:read', module: 'calendar', hint: 'What is scheduled, planned and published, day by day' },
+  // TES-501: the publishing calendar sits with Releases: both are about when content goes live.
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays, section: 'content', perm: 'content:read', hint: 'What is scheduled, planned and published, day by day' },
   { id: 'presentation', label: 'Presentation', icon: MonitorPlay, section: 'content', perm: 'content:read', when: (p) => hasPreview(p), hint: 'Edit on a live preview of the website' },
   { id: 'translations', label: 'Translations', icon: Languages, section: 'content', when: (p) => p.locales.length > 1, hint: 'Translation status, jobs and the website\'s UI strings' },
   // 0.40 (TES-387): like Sanity's trash plugin.
@@ -119,8 +119,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'members', label: 'Members', icon: Users, group: 'People and access', hint: 'People with access and their roles',
     // TES-483: profiles of the members (the profiles module); every member sees the tab and edits their own.
     tabs: [{ id: 'members', label: 'Members' }, { id: 'invitations', label: 'Invitations', perm: 'admin' }, { id: 'roles', label: 'Roles' }, { id: 'two-factor', label: 'Two-factor', perm: 'admin' }, { id: 'approvals', label: 'Approval rules' }, { id: 'profiles', label: 'Profiles', module: 'profiles' }] }, // TES-825: Invitations is a tab of its own, not a tab inside Members. TES-881: Two-factor next to Roles, as in Organization settings
-  // TES-561: preview links (the preview_links module): every link of the project, and for admins the expiry settings.
-  { id: 'preview-links', label: 'Preview links', icon: Link2, group: 'People and access', perm: 'preview:share', module: 'preview_links', hint: 'Links that show a draft or a release to someone without an account: who has one, when it ends, revoke',
+  // TES-561: preview links: every link of the project, and for admins who can share and the expiry settings.
+  { id: 'preview-links', label: 'Preview links', icon: Link2, group: 'People and access', perm: 'preview:share', hint: 'Links that show a draft or a release to someone without an account: who has one, when it ends, revoke',
     tabs: [{ id: 'links', label: 'Links' }, { id: 'settings', label: 'Settings', perm: 'admin' }] },
   // TES-628: Connections connects external MCP clients; "Agents" is only Separe's own AI agents (Settings › AI › Agents).
   { id: 'api', label: 'API', icon: KeyRound, group: 'People and access', hint: 'Tokens, connections of MCP clients, CORS origins and webhooks',
@@ -139,7 +139,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   // TES-517 (B14): every log's retention on one page (activity, analytics, email, AI, revision history and the Trash,
   // webhook deliveries, automation runs, form submissions); the values stay in their own settings.
   { id: 'retention', label: 'Data retention', icon: Timer, group: 'Data and safety', perm: 'admin', hint: 'How long each log, the revision history and the Trash are kept' },
-  // TES-700: the client details module (browser, system, device, country, a shortened or hashed IP), within the server's limits.
+  // TES-700: client details (browser, system, device, country, a shortened or hashed IP), within the server's limits.
   { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Data and safety', perm: 'admin', hint: 'What is recorded about the client of submissions, activity and token use: browser, system, device, country, a shortened or hashed IP' },
   // Readers of analytics see it too (read only): the routes take firewall:write or analytics:read (canReadFirewall).
   { id: 'firewall', label: 'Firewall', icon: BrickWallShield, group: 'Data and safety', module: 'firewall', hint: 'Block AI crawlers and scrapers, rate limit anonymous traffic, ban abusive addresses',

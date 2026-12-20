@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Sign-in methods
@@ -37,7 +37,9 @@ The first instance admin of a new server always signs up with a password. The ma
 
 The sign-in page then shows **Email me a sign-in link** under the password form.
 
-The magic link is an [optional module](../self-hosting/modules.md#magic-link-magic_link). Its switch is the one on this page, and turning it off asks first. **Server admin › Modules & plugins** does not list it; a line under its Modules tab links here.
+The magic link is a sign-in method, not a [module](../self-hosting/modules.md#not-modules). Its one switch is on this page, and turning it off asks first. On the server, `separe-server instance on magic_link` and `separe-server instance off magic_link` switch it.
+
+While it is off, links sent earlier stop working, and the link routes (`POST /v1/auth/magic-link` and `POST /v1/auth/magic-link/verify`) answer `403 magic_link_disabled` with a hint to sign in with the password. It cannot be turned off while password sign-in is off (`409 sign_in_lockout`).
 
 While the server has no email transport (only the server log), the method says **Cannot be used** and the sign-in page offers no link. On a development server, the dev inbox works: it prints each sign-in link to the server log.
 
@@ -148,4 +150,4 @@ Agents never ask for or use a sign-in link. They connect with OAuth or a token. 
 
 ## Why only the server decides
 
-Signing in comes before Separe knows which organizations and projects a person belongs to. So the magic link module has no organization or project switch, unlike the other modules. An organization or project that tries to set it gets `400 instance_only_module`.
+Signing in comes before Separe knows which organizations and projects a person belongs to. So the sign-in methods have no organization or project switch. A module switch that names `magic_link`, at any level, gets `400 not_a_module` with a hint to this page.

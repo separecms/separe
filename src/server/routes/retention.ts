@@ -106,7 +106,7 @@ export function registerRetention(http: Http, app: App, h: Helpers) {
     const P = `/v1/projects/${encodeURIComponent(pid)}`
     const [activity, analytics, email, ai, client, preview] = await Promise.all([
       read(c, `${P}/activity/settings`), read(c, `${P}/analytics/settings`), read(c, `${P}/email`), read(c, `${P}/ai`),
-      read(c, `${P}/client-details`), read(c, `${P}/preview-links/settings`), // TES-823: null while their module is off (client details: module.enabled false, TES-838)
+      read(c, `${P}/client-details`), read(c, `${P}/preview-links/settings`), // TES-823: null when the caller may not read them
     ])
     const history = retentionStatus(app, app.project(pid)) // both routes need admin
     const items: RetentionItem[] = []
@@ -135,8 +135,9 @@ export function registerRetention(http: Http, app: App, h: Helpers) {
       item({ id: 'ai', title: 'AI log and conversations', description: 'Every AI call with its prompt and response, and the assistant\'s conversations.', days: ai.settings.logRetentionDays, kept: days(ai.settings.logRetentionDays),
         editable: admin, note: admin ? null : 'Set by instance admins', min: 7, max: 3650, setting: 'AI settings: logRetentionDays', href: 'settings/ai/calls?show=calls' })
     }
-    // TES-823: client details (browser, device, country, IP of submissions, activity and token use), within the server's cap.
-    if (client?.effective && client.module?.enabled !== false) {
+    // TES-823: client details (browser, device, country, IP of submissions, activity and token use), within the server's
+    // cap; listed while an area records them here (TES-888).
+    if (client?.effective && (client.effective.forms || client.effective.security)) {
       const d = client.effective.retentionDays as number
       const inherited = client.settings?.retentionDays === undefined
       item({ id: 'clientDetails', title: 'Client details', description: 'The browser, device, country and IP address kept with form submissions, activity and token use.', days: d, kept: days(d),

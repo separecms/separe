@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # HTTP API: forms and submissions
@@ -35,7 +35,7 @@ These routes belong to the `forms` [module](../../self-hosting/modules.md#forms-
 - **POST `/p/:projectId/v1/forms/:dataset/:type`**: answers `201 { ok, id }`.
   - Reserved fields: `_page`, `_formTitle`, `_site`, `_lang`, `_captcha`, `_screen`, the captcha providers' token fields and the honeypot.
   - `_screen` is the visitor's screen size, `"<width>x<height>"`, each 1–16384. Anything else is `422 invalid_screen`.
-  - With a token, `X-Separe-Client-IP` and `X-Separe-Client-User-Agent` name the visitor (rate limits; the [client details module](../../guides/client-details.md)).
+  - With a token, `X-Separe-Client-IP` and `X-Separe-Client-User-Agent` name the visitor (rate limits; [client details](../../guides/client-details.md)).
   - An `Idempotency-Key` header (1–200 printable ASCII characters) makes a retry safe: the same key answers `200 { ok, id, replayed: true }` with the first submission. While the first request still runs, the answer is `409 idempotency_in_progress`.
   - A reference field takes a document id or `{ _ref }`; with `multiple`, a JSON array or a repeated input. Each id must name a published document of a `to` type that anonymous visitors can read, in this dataset.
   - Otherwise the answer is `422 validation_failed` with `reference_missing` (the same for an unknown id, a draft and a private document), `reference_type`, `duplicate_reference` or `max` ([Link the document the page shows](../../guides/forms.md#link-the-document-the-page-shows)).
@@ -68,7 +68,7 @@ These routes belong to the `forms` [module](../../self-hosting/modules.md#forms-
   - `followUp`: a date (`YYYY-MM-DD`) or `null` (`422 invalid_follow_up`).
   - The answer is `{ updated, transactionId }`; `dryRun: true` only counts the submissions that would change.
 - **Work queue filters** of the list and the export: `assignee=me` (yours), `none` (unassigned), `any` (assigned) or a user id; `due=true`: open submissions whose follow-up date is today or earlier. Open means not in a closing status (`resolved`, `done`, `closed`, `spam`, `archived`, `rejected`; for other custom statuses, the last one). `sort=followUp` lists the earliest follow-up first.
-- **Client details**: with the [client details module](../../guides/client-details.md), each submission of the list and the JSON export has `_client: { browser, os, device, country, ip, screen?, at }` (`ip` truncated or `h:…` hashed; left out for MCP and in-process calls). The CSV export adds `client.browser`, `client.os`, `client.device`, `client.country`, `client.ip` and `client.screen`. `_client` is added when read: it is not part of the document, its history or GROQ.
+- **Client details**: with the forms area of [client details](../../guides/client-details.md) on, each submission of the list and the JSON export has `_client: { browser, os, device, country, ip, screen?, at }` (`ip` truncated or `h:…` hashed; left out for MCP and in-process calls). The CSV export adds `client.browser`, `client.os`, `client.device`, `client.country`, `client.ip` and `client.screen`. `_client` is added when read: it is not part of the document, its history or GROQ.
 - **Notes**: `_submission.notes` is a list of `{ _key, text, by, at }`. A note that an automation's `submission.update` step wrote also has `automation: { id, title }`, and `by` is the automation's run-as credential; the Studio shows the automation as the author. Notes never leave Submissions: the submitter does not see them, and they are erased with the submission. At most 200 per submission (`422 too_many_notes`), 4,000 characters each (`422 note_too_long`).
 - **POST `/p/:projectId/v1/forms/:dataset/:type/test`**: the body is `{ fields? }`, your values merged over generated sample values. Required file fields get a small PDF. A reference field gets the id of a published document of its type.
   - It skips captcha, origin and `requireToken`. It is rate limited per caller, 5 per minute.

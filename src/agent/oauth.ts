@@ -13,7 +13,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { App } from '../server/context.ts'
 import type { AgentPolicy, ApiToken, Permission, User } from '../store/types.ts'
 import type { Principal } from '../auth/permissions.ts'
-import { normalizePolicy, isEmptyPolicy, POLICY_PRESETS } from '../mcp/policy.ts'
+import { normalizePolicy, isEmptyPolicy, storedPolicy, POLICY_PRESETS } from '../mcp/policy.ts'
 import { AGENT_DEFAULT_PERMISSIONS, expand, intersectScope, tokenRolePermissions, typesFromJson, TOKEN_TYPES } from '../auth/permissions.ts'
 import { newId, randomSecret, sha256, nowIso } from '../lib/ids.ts'
 import { fetchUrl } from '../media/media.ts'
@@ -45,6 +45,8 @@ const ACCESS_TTL_S = 3600
 const REFRESH_TTL_S = 30 * 86400
 const CODE_TTL_S = 60
 const REQUEST_TTL_S = 600
+/** TES-899: how long a 403 insufficient_scope of a connection says which scope it needs when the person reconnects. */
+const STEP_UP_HINT_MS = 30 * 60_000
 const PRIVATE_SCHEMES = new Set(['cursor', 'vscode', 'vscode-insiders', 'windsurf', 'claude', 'zed'])
 const FORBIDDEN_SCHEMES = new Set(['javascript', 'data', 'file', 'vbscript', 'about', 'blob', 'ftp', 'ws', 'wss'])
 
@@ -147,7 +149,28 @@ export interface ApproveChoice {
 /** What an approved request issues. */
 interface GrantInput { projectId: string | null; perms: Permission[]; datasets: string[] | null; projectDatasets?: Record<string, string[]> | null; policy: AgentPolicy | null; scope?: CredentialScope; organizations?: PartInput[] }
 /** TES-596 (third review): an approval resolved and checked, not yet issued; `reach` is exactly what `grant` gives. */
-export interface ApprovalPlan { requestId: string; userId: string; reach: { scope: CredentialScope; organizations: PartInput[]; permissions: Permission[] }; grant: GrantInput }
+export interface ApprovalPlan { requestId: string; userId: string; reach: { scope: CredentialScope; organizations: PartInput[]; permissions: Permission[] }; grant: GrantInput
+  /** TES-899: the earlier connections of the same app and person that the new grant replaces once its token is issued. */
+  replaces?: string[] }
+
+/**
+ * TES-899: the connection a person already gave the same app (the same client id, the same resource), as the consent
+ * screen preselects it: what it may do, where it reaches, its datasets and whether admin changes wait for approval.
+ */
+export interface ExistingConnection {
+  id: string
+  createdAt: string
+  lastUsedAt: string | null
+  permissions: Permission[]
+  /** all: every organization of the person (now and later); else the organizations, each with its projects or null (all). */
+  reach: { all: boolean; organizations: { id: string; projects: string[] | null }[] }
+  /** Dataset names in every project (null: every dataset the role can use), and per project. */
+  datasets: string[] | null
+  projectDatasets: Record<string, string[]> | null
+  requireApproval: boolean
+  /** How many connections of this app Allow replaces (more than one only for connections made before TES-899). */
+  replaces: number
+}
 
 export class OAuthServer {
   app: App
@@ -158,6 +181,8 @@ export class OAuthServer {
     return JSON.parse(new TextDecoder().decode(bytes))
   }
   #lastPurge = 0
+  /** TES-899: the scopes a connection was lately refused for (403 insufficient_scope), by grant id; a hint for the consent screen only. */
+  #wanted = new Map<string, { scopes: Set<Permission>; at: number }>()
 
   constructor(app: App) {
     this.app = app
@@ -192,6 +217,24 @@ export class OAuthServer {
    */
   insufficientScopeChallenge(scope: readonly string[], description: string) {
     return `Bearer error="insufficient_scope", scope="${scope.join(' ')}", resource_metadata="${this.resourceMetadataUrl}", error_description="${quoteFree(description)}"`
+  }
+
+  /**
+   * TES-899: remember that a connection was refused for want of `needed` (the 403 insufficient_scope), so a consent for the
+   * same app and person preselects it even when the client asks for every scope again (a reconnect from /mcp). Only a
+   * preselection: nothing is granted until the person ticks it and presses Allow.
+   */
+  noteStepUp(ref: { kind: 'token' | 'personal'; id: string }, needed: Permission) {
+    const col = ref.kind === 'token' ? 'api_token_id' : 'personal_token_id'
+    const g = this.db.prepare(`SELECT id FROM oauth_grants WHERE ${col} = ?`).get(ref.id) as Row | undefined
+    if (!g) return
+    const now = Date.now()
+    const cur = this.#wanted.get(g.id)
+    const scopes = cur && now - cur.at < STEP_UP_HINT_MS ? cur.scopes : new Set<Permission>()
+    scopes.add(needed)
+    this.#wanted.delete(g.id)
+    this.#wanted.set(g.id, { scopes, at: now })
+    if (this.#wanted.size > 1000) this.#wanted.delete(this.#wanted.keys().next().value!)
   }
 
   /**
@@ -407,7 +450,14 @@ export class OAuthServer {
     // 0.18 (WS-O1): every project the user can open (organization administrators: all of their organizations' projects).
     // TES-446: organizations that turned off personal agent access are listed as unavailable, their projects left out.
     const projects = projectsForUser(this.app, user).filter((p) => personalAgentAccessAllowed(this.app, p.organizationId)).map((p) => ({ ...p, role: this.app.identity.userAccess(p.id, user)?.role ?? null }))
-    const requested: Permission[] = r.scope ? r.scope.split(' ') : OAUTH_SCOPES
+    const asked: Permission[] = r.scope ? r.scope.split(' ') : OAUTH_SCOPES
+    // TES-899: the same app connected by this person before: its choices are preselected, and a request that adds scopes
+    // is a step-up (the scopes it adds are marked; the ones it needs are ticked). First connections are unchanged.
+    const existing = this.#existing(r, user)
+    const requested = this.#requested(r, user.id)
+    const added = existing ? asked.filter((p) => p !== 'content:read' && !existing.permissions.includes(p)) : []
+    const needed = added.length ? this.#needed(r, user.id, asked, added) : []
+    const defaults = existing ? [...new Set([...existing.permissions, ...needed])] : requested.filter((p) => AGENT_DEFAULT_PERMISSIONS.includes(p))
     return {
       client: {
         id: client.id, name: client.name, clientUri: client.clientUri, logoUri: client.logoUri, source: client.source,
@@ -415,8 +465,11 @@ export class OAuthServer {
         redirectHost: new URL(r.redirect_uri).host || r.redirect_uri, redirectUri: r.redirect_uri, registeredAt: client.createdAt,
       },
       requested,
-      // TES-446: read and drafts (the contributor set); publishing and admin are ticked explicitly.
-      defaults: requested.filter((p) => AGENT_DEFAULT_PERMISSIONS.includes(p)),
+      // TES-446: read and drafts (the contributor set); publishing and admin are ticked explicitly. TES-899: a connection
+      // of this app made before keeps what it has, plus what a step-up needs.
+      defaults: OAUTH_SCOPES.filter((p) => defaults.includes(p)),
+      existing,
+      stepUp: added.length ? { added, needed } : null,
       // WS-O: one grant may cover several projects, or all of them (including projects the user joins later).
       multiProject: true,
       resource: r.resource,
@@ -435,6 +488,73 @@ export class OAuthServer {
     }
   }
 
+  /**
+   * TES-899: the grants this person gave this app (the same client id) for the same resource, newest first. A new grant
+   * of the app replaces them all (#exchangeCode). Never another person's grants, never another client's.
+   */
+  #previous(userId: string, clientId: string, resource: string): Row[] {
+    return this.db.prepare(`SELECT g.*, COALESCE(t.permissions, pt.permissions) AS permissions, t.datasets AS token_datasets, t.agent_policy AS token_policy, p.organization_id AS project_organization
+      FROM oauth_grants g LEFT JOIN api_tokens t ON t.id = g.api_token_id LEFT JOIN personal_tokens pt ON pt.id = g.personal_token_id LEFT JOIN projects p ON p.id = g.project_id
+      WHERE g.user_id = ? AND g.client_id = ? AND g.resource = ? ORDER BY g.created_at DESC, g.id DESC`).all(userId, clientId, resource) as Row[]
+  }
+
+  /** TES-899: the newest connection of the request's app by this person, as the consent screen preselects it. */
+  #existing(r: Row, user: User): ExistingConnection | null {
+    const all = this.#previous(user.id, r.client_id, r.resource)
+    const g = all[0]
+    if (!g) return null
+    const permissions = OAUTH_SCOPES.filter((p) => (JSON.parse(g.permissions ?? '[]') as string[]).includes(p))
+    const base = { id: g.id as string, createdAt: g.created_at as string, lastUsedAt: (g.last_used_at ?? null) as string | null, permissions, replaces: all.length }
+    if (g.project_id) {
+      const ds = g.token_datasets ? JSON.parse(g.token_datasets) as string[] : null
+      return { ...base, reach: { all: false, organizations: g.project_organization ? [{ id: g.project_organization, projects: [g.project_id] }] : [] },
+        datasets: null, projectDatasets: ds ? { [g.project_id]: ds } : null, requireApproval: !isEmptyPolicy(storedPolicy(g.token_policy)) }
+    }
+    const c = agentsCredentials(this.app).personal(g.personal_token_id)
+    if (!c) return null
+    // Every organization (scope all or instance) unless a part narrows one or an organization revoked it: then the
+    // organizations one by one, so a reconnect never reaches an organization that revoked this connection.
+    const parts = c.organizations
+    const reach = c.scope !== 'organizations' && !parts.some((p) => p.revokedAt || p.projects)
+      ? { all: true, organizations: [] }
+      : { all: false, organizations: c.scope === 'organizations'
+          ? parts.filter((p) => !p.revokedAt).map((p) => ({ id: p.organizationId, projects: p.projects }))
+          : organizationsOf(this.app, { kind: 'user', user }).flatMap(({ organization: o }) => {
+              const part = parts.find((p) => p.organizationId === o.id)
+              return part?.revokedAt ? [] : [{ id: o.id, projects: part?.projects ?? null }]
+            }) }
+    return { ...base, reach, datasets: c.datasets, projectDatasets: c.projectDatasets, requireApproval: !isEmptyPolicy(c.policy) }
+  }
+
+  /**
+   * TES-899: what the person may grant on a request: what the client asked for, and what this person's newest connection
+   * of the same app already has (a step-up asks only for what the grant holds and what the call needs, or for less: the
+   * consent keeps the rest). Exactly what the client asked for on a first connection.
+   */
+  #requested(r: Row, userId: string): Permission[] {
+    const asked: Permission[] = r.scope ? r.scope.split(' ') : OAUTH_SCOPES
+    const prev = this.#previous(userId, r.client_id, r.resource)[0]
+    if (!prev) return asked
+    const had = JSON.parse(prev.permissions ?? '[]') as string[]
+    return OAUTH_SCOPES.filter((p) => asked.includes(p) || (had.includes(p) && !(p === 'admin' && r.resource === this.apiResource)))
+  }
+
+  /**
+   * TES-899: of the scopes a step-up adds, the ones the app needs: all of them when the client asked for a narrower set
+   * than every scope (it follows the insufficient_scope challenge, which names what the grant holds and what the call
+   * needs), else the ones a call of this app was refused for lately (a reconnect that asks for everything).
+   */
+  #needed(r: Row, userId: string, asked: Permission[], added: Permission[]): Permission[] {
+    const every = r.resource === this.apiResource ? OAUTH_SCOPES.filter((x) => x !== 'admin') : OAUTH_SCOPES
+    if (every.some((p) => !asked.includes(p))) return added
+    const wanted = new Set<Permission>()
+    for (const g of this.#previous(userId, r.client_id, r.resource)) {
+      const w = this.#wanted.get(g.id)
+      if (w && Date.now() - w.at < STEP_UP_HINT_MS) for (const p of w.scopes) wanted.add(p)
+    }
+    return added.filter((p) => wanted.has(p))
+  }
+
   /** Approve a request: plan it, then issue exactly that plan (one call). */
   approve(id: string, userId: string, choice: ApproveChoice) { return this.issue(this.plan(id, userId, choice)) }
 
@@ -449,7 +569,7 @@ export class OAuthServer {
     // WS-O: several projects (or "*" = all of the user's projects, now and later) make a user-level grant.
     // TES-446: so does a choice of organizations (one grant spans organizations, one part per organization).
     const multi = choice.organizations !== undefined && choice.organizations !== null || choice.projectId === '*' || choice.projects === '*' || (Array.isArray(choice.projects) && choice.projects.length > 1)
-    if (multi) return { ...this.#approveMulti(r, user, choice), requestId: id }
+    if (multi) return { ...this.#approveMulti(r, user, choice), requestId: id, replaces: this.#previous(userId, r.client_id, r.resource).map((g) => g.id as string) }
     if (!choice.projectId && Array.isArray(choice.projects) && choice.projects.length === 1) choice = { ...choice, projectId: choice.projects[0] }
     // 0.11: the per-project form works for one project too.
     if (choice.projectDatasets) {
@@ -466,7 +586,7 @@ export class OAuthServer {
     if (!personalAgentAccessAllowed(this.app, project!.organizationId)) throw new OAuthError(403, 'access_denied', 'The organization of that project turned off personal agent access; ask its administrators') // TES-446
     const role = access.customRole?.name ?? access.role
     const mine = access.perms
-    const requested: string[] = r.scope ? r.scope.split(' ') : OAUTH_SCOPES
+    const requested: string[] = this.#requested(r, user.id) // TES-899: with what the app's connection has
     const perms = [...new Set(['content:read', ...(choice.permissions ?? [])])] as Permission[]
     for (const p of perms) {
       if (!OAUTH_SCOPES.includes(p)) throw new OAuthError(400, 'invalid_scope', `Unknown permission ${p}`)
@@ -484,7 +604,7 @@ export class OAuthServer {
       datasets ??= access.datasets
     }
     return { requestId: id, userId, reach: { scope: 'organizations', organizations: [{ organizationId: project!.organizationId, projects: [choice.projectId], permissions: null }], permissions: perms },
-      grant: { projectId: choice.projectId, perms, datasets, policy: this.#consentPolicy(perms, choice.requireApproval) } }
+      grant: { projectId: choice.projectId, perms, datasets, policy: this.#consentPolicy(perms, choice.requireApproval) }, replaces: this.#previous(userId, r.client_id, r.resource).map((g) => g.id as string) }
   }
 
   /** Issue the code of a plan (the request must still be open). */
@@ -520,7 +640,7 @@ export class OAuthServer {
    * "*" keeps the instance scope), or one part per chosen organization (its projects or all, an optional permission cap).
    */
   #approveMulti(r: Row, user: User, choice: ApproveChoice): ApprovalPlan {
-    const requested: string[] = r.scope ? r.scope.split(' ') : OAUTH_SCOPES
+    const requested: string[] = this.#requested(r, user.id) // TES-899: with what the app's connection has
     const checkPerms = (list: unknown, where = '') => {
       const perms = [...new Set(['content:read', ...(Array.isArray(list) ? list.map(String) : [])])] as Permission[]
       for (const p of perms) {
@@ -647,6 +767,8 @@ export class OAuthServer {
     if (p.resource !== undefined && this.resourceOf(p.resource) !== row.resource) throw new OAuthError(400, 'invalid_target', 'resource does not match the authorization request')
     // Mark used first (single use even if issuance fails).
     this.db.prepare('UPDATE oauth_codes SET used_at = ? WHERE code_hash = ?').run(nowIso(), row.code_hash)
+    // TES-899: the person's earlier connections of this app, replaced once the new grant has its token (below).
+    const previous = this.#previous(row.user_id, client.id, row.resource)
     const perms = JSON.parse(row.permissions) as Permission[]
     const rate = OAUTH_RATE_LIMIT
     const policy = row.policy ? normalizePolicy(JSON.parse(row.policy)) : null
@@ -674,7 +796,25 @@ export class OAuthServer {
         .run(grantId, client.id, row.user_id, null, token.id, row.resource, nowIso())
     }
     this.db.prepare('UPDATE oauth_codes SET grant_id = ? WHERE code_hash = ?').run(grantId, row.code_hash)
-    return this.#issue(grantId, perms, client.grantTypes.includes('refresh_token'))
+    const issued = this.#issue(grantId, perms, client.grantTypes.includes('refresh_token'))
+    this.#replace(previous, grantId, client, row.user_id)
+    return issued
+  }
+
+  /**
+   * TES-899: one connection per app and person. After the new grant's tokens are issued, the earlier grants of the same
+   * client, person and resource are revoked (their access and refresh tokens stop working now, not before), each recorded
+   * as replaced. The grants of other people and of other clients are never touched (#previous).
+   */
+  #replace(previous: Row[], grantId: string, client: OAuthClient, userId: string) {
+    if (!previous.length) return
+    const u = this.app.admin.userById(userId)
+    for (const g of previous) {
+      this.revokeGrant(g.id)
+      this.#wanted.delete(g.id)
+      this.app.activity.record({ action: 'oauth.grant_replaced', projectId: g.project_id ?? null, actor: u ? { kind: 'user', id: u.id, label: u.name || u.email, email: u.email } : undefined,
+        target: { type: 'oauth_grant', id: g.id, label: client.name }, details: { client: client.name, replacedBy: grantId } })
+    }
   }
 
   #refresh(client: OAuthClient, p: Record<string, string | undefined>) {

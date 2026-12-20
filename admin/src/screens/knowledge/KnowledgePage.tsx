@@ -4,7 +4,8 @@
 // it, open an entry in the normal editor (Content), write a new one, and (admins) change the bases in a dialog: name,
 // purpose, target dataset and sources (GROQ filters over datasets). Server: src/knowledge/, src/server/routes/knowledge.ts.
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BookMarked, Loader2, Plus, Settings2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'

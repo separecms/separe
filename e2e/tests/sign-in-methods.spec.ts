@@ -112,7 +112,7 @@ test('sign in with a link: one use, in the browser that asked; another browser i
 })
 
 test('a server that cannot send email offers no link; Modules & plugins points to Sign-in methods instead of a second switch', async ({ browser }) => {
-  // The main e2e server stores the server-log transport: the magic link module is on (the seed), but no link can be sent.
+  // The main e2e server stores the server-log transport: the magic link is on (the seed), but no link can be sent.
   const ctx = await (browser as Browser).newContext({ baseURL: servers.seeded.url })
   const page = await ctx.newPage()
   await page.goto('/admin/login')
@@ -120,11 +120,11 @@ test('a server that cannot send email offers no link; Modules & plugins points t
   await expect(page.getByTestId('use-magic-link')).toHaveCount(0)
   const r = await page.request.post('/v1/auth/login', { data: servers.seeded.admin })
   expect(r.ok()).toBe(true)
+  // TES-888: the magic link is a sign-in method, not a module: its one switch is on Sign-in methods.
   await page.goto('/admin/instance/modules')
-  // TES-629: the magic link is not a row of Modules & plugins; a line under the list links to its page.
+  await expect(page.getByTestId('modules-list').locator('[data-module]').first()).toBeVisible()
   await expect(page.getByTestId('modules-list').locator('[data-module="magic_link"]')).toHaveCount(0)
-  await page.getByTestId('modules-elsewhere').getByRole('link', { name: 'Sign-in methods' }).click()
-  await expect(page).toHaveURL(/\/admin\/instance\/sign-in$/)
+  await page.goto('/admin/instance/sign-in')
   await expect(page.getByTestId('sign-in-method-problem')).toContainText('no email transport')
   await ctx.close()
 })

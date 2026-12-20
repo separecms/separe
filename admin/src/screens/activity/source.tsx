@@ -1,7 +1,7 @@
 // 0.34 (TES-365): where an Activity page reads from and links to. The project page, the organization page and Server admin ›
 // Activity render the same views; this context gives them the API base, the query-key scope and the Studio links.
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import {
   ACTIVITY_DEFAULT_RANGE, ACT_DIMS, ACT_VIEW_PARAMS, activityApi, activityQuery, readActivityFilters,
   type ActDim, type ActivityApi, type ActivityEvent, type ActivityScope,

@@ -74,7 +74,7 @@ Submissions are personal data: never copy them into content, prompts or logs.
 
 ## Locked types
 
-A locked document type refuses every write to its documents, for everyone (`409 document_type_locked`). The schema locks it with `options: { locked: true }`; an admin overrides it with `set_type_locked` (toolset `schema`, module `type_locks`):
+A locked document type refuses every write to its documents, for everyone (`409 document_type_locked`). The schema locks it with `options: { locked: true }`; an admin overrides it with `set_type_locked` (toolset `schema`, always available):
 
 1. `set_type_locked` with `type`, `locked: true` and an optional `note`: locks it.
 2. `set_type_locked` with `locked: false` and `until` (an ISO time, at most 30 days ahead): unlocks it for a while; it locks again by itself. Without `until` it stays unlocked.

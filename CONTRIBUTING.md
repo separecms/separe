@@ -526,9 +526,9 @@ The stamp, with any missing files it runs first, is one transaction. Numbers con
 
 Every new large optional area is built as a **core module** from the start, through `src/modules.ts`:
 
-- **What counts:** a separate area many instances do not need, or one with its own costs or risks: personal data, public endpoints, external services, AI spend. Today: automations, firewall, email providers, translation workflow, analytics, presentation, backups, AI, forms and the Inbox, user profiles, the publishing calendar. Next in line: search (TES-432), real-time collaboration (TES-434), website users and members, payments and commerce, multi-agent workflows.
+- **What counts:** a separate area many instances do not need, or one with its own costs or risks: personal data, public endpoints, external services, AI spend. Today: automations, firewall, email providers, translation workflow, analytics, presentation, backups, AI, forms and the Inbox, user profiles, comments, discussions, notes, feeds, knowledge bases, chat channels. Next in line: search (TES-432), real-time collaboration (TES-434), website users and members, payments and commerce, multi-agent workflows.
 - **What does not:** core content work (releases, scheduling, webhooks, activity, tasks, MCP), features a project opts into in its schema (Notion-style types, page trees, taxonomies) and plugins, which already have their own switch.
-- **The switch:** on for the instance (Server admin › Modules & plugins, `separe-server instance on <module>`), off per organization, off per project (unless it is instance-only, like backups).
+- **The switch:** on for the instance (Server admin › Modules & plugins, `separe-server instance on <module>`), off per organization, off per project.
 - **While off:** no Studio screens, navigation or settings, no MCP tools, routes answer `404 module_disabled` with a hint, and no background jobs run.
 - **Done means:** tests for each level and the gated routes and tools, an e2e that turns it off and on, a section in `docs/self-hosting/modules.md` saying what it adds and what stays when it is off, and an upgrade rule for instances that already store a module list.
 

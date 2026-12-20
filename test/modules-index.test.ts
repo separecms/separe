@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { buildIndexes, modulesIndex, docsLink, INDEX_FORMAT, type ModulesIndex, type PluginsIndex } from '../scripts/modules-index.mjs'
-import { MODULES, MODULE_INFO, MODULE_CATEGORIES, DEFAULT_ON, INSTANCE_ONLY } from '../src/modules.ts'
+import { MODULES, MODULE_INFO, MODULE_CATEGORIES, DEFAULT_ON } from '../src/modules.ts'
 import { BUILTIN_PLUGINS } from '../src/plugins/builtin.ts'
 import { parseChangelog } from '../src/plugins/changelog.ts'
 
@@ -35,7 +35,8 @@ test('every module, with its listing fields and a docs page that exists', () => 
     assert.deepEqual(m.requires, info.requires ?? [])
     for (const r of m.requires) assert.ok((MODULES as readonly string[]).includes(r), `${m.name} requires ${r}`)
     assert.equal(m.defaultOn, DEFAULT_ON.includes(m.name as never), m.name)
-    assert.equal(m.instanceOnly, INSTANCE_ONLY.includes(m.name as never), m.name)
+    assert.equal(m.instanceOnly, false, m.name)
+    assert.equal(m.manage, null, m.name)
     assert.ok(m.docs?.path && existsSync(join(root, m.docs.path)), `${m.name}: docs ${info.docs}`)
     assert.equal(m.docs!.url, `https://separe.dev/docs/${info.docs}`)
     assert.ok(Array.isArray(m.changelog))

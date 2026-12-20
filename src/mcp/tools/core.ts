@@ -154,12 +154,9 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
         if (a.format === 'json-schema') return schemaJsonSchema(schema, { locales: project.settings.i18n.languages.map((l) => l.id), type: a.type, title: project.name }) // TES-148
         const owner = app.schemas.owner(project.id)
         const ownerLine = owner === 'code' ? 'Schema owner: code (separe.config.ts + `separe schema deploy`; live schema writes are refused).' : 'Schema owner: live (upsert_type and delete_type change it).'
-        // TES-684: locked types (their documents are read-only) and a lock that has no effect while the module is off.
+        // TES-684: locked types (their documents are read-only).
         const locks = [...projectTypeLocks(app, project.id).values()].filter((l) => l.locked)
-        const schemaLockedTypes = schema.documentTypes().filter((t) => (t.options as { locked?: unknown } | undefined)?.locked === true).map((t) => t.name)
-        const lockOff = !app.typeLocksOn(project.id) && schemaLockedTypes.length ? `Warning: options.locked has no effect while the Type locks module is off (${schemaLockedTypes.join(', ')} not locked).` : ''
-        const lockLine = locks.length ? `Locked types (documents read-only; every write answers 409 document_type_locked; GET /v1/projects/<project>/type-locks says who and until when): ${locks.map((l) => `${l.type} (${l.source === 'schema' ? 'in the schema' : 'by an admin'})`).join(', ')}.` : ''
-        const lockLines = [lockLine, lockOff].filter(Boolean).map((x) => `${x}\n`).join('')
+        const lockLines = locks.length ? `Locked types (documents read-only; every write answers 409 document_type_locked; GET /v1/projects/<project>/type-locks says who and until when): ${locks.map((l) => `${l.type} (${l.source === 'schema' ? 'in the schema' : 'by an admin'})`).join(', ')}.\n` : ''
         // 0.121: the digest with the budget of llms.txt (the server instructions carry the shorter one).
         if (a.format !== 'full' && !a.type) return `${ownerLine}\n${lockLines}${projectDigest(app, project, access, 20000)}`
         if (a.type) {
@@ -170,9 +167,9 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
           const valueHints = Object.fromEntries((written?.fields ?? []).map((f) => [f.name, getFieldType(f.type)?.agentHint(f) ?? `an object of type ${f.type}`]))
           const lock = locks.find((l) => l.type === a.type)
           const embargo = embargoField(t) // TES-559
-          return { ...t, valueHints, ...(embargo ? { embargo: { field: embargo.name, hint: `Not published before the time in ${embargo.name}: a publish before it answers 409 embargoed; schedule it at or after that time (schedule_document)` } } : {}), ...(lock ? { locked: { source: lock.source, hint: 'Documents of this type are read-only: every write answers 409 document_type_locked (GET /v1/projects/<project>/type-locks/<type> says who and until when)' } } : {}), ...(lockOff && schemaLockedTypes.includes(a.type) ? { warning: lockOff } : {}) }
+          return { ...t, valueHints, ...(embargo ? { embargo: { field: embargo.name, hint: `Not published before the time in ${embargo.name}: a publish before it answers 409 embargoed; schedule it at or after that time (schedule_document)` } } : {}), ...(lock ? { locked: { source: lock.source, hint: 'Documents of this type are read-only: every write answers 409 document_type_locked (GET /v1/projects/<project>/type-locks/<type> says who and until when)' } } : {}) }
         }
-        return { version: schema.version, owner, types: schema.def.types, ...(locks.length ? { lockedTypes: locks.map((l) => ({ type: l.type, source: l.source, ...(l.unlockedUntil ? { unlockedUntil: l.unlockedUntil } : {}) })) } : {}), ...(lockOff ? { warnings: [lockOff] } : {}) }
+        return { version: schema.version, owner, types: schema.def.types, ...(locks.length ? { lockedTypes: locks.map((l) => ({ type: l.type, source: l.source, ...(l.unlockedUntil ? { unlockedUntil: l.unlockedUntil } : {}) })) } : {}) }
       },
     },
     {

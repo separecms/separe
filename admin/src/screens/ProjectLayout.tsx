@@ -79,10 +79,9 @@ export function ProjectLayout() {
   const orgRef = info?.project.organization ?? info?.organization ?? (orgRow ? { id: orgRow.id, name: orgRow.name, slug: orgRow.slug } : undefined)
   const suspended = !!(orgRow?.suspended || orgRef?.suspended || orgRef?.suspendedAt)
   useEffect(() => { if (orgId) lastOrgStore.set(me?.user.id, orgId) }, [orgId, me?.user.id])
-  // TES-684: the project's type locks (the type_locks module). Refreshed every minute and when a temporary unlock ends.
-  const locksOn = !!info?.modules?.find((m) => m.name === 'type_locks')?.enabled
-  const locksQ = useQuery({ queryKey: typeLocksKey(pid), queryFn: () => typeLocksApi(pid).list(), enabled: locksOn, refetchInterval: 60_000, staleTime: 30_000 })
-  const lockList = locksOn ? locksQ.data?.types : undefined
+  // TES-684: the project's type locks (core since TES-888). Refreshed every minute and when a temporary unlock ends.
+  const locksQ = useQuery({ queryKey: typeLocksKey(pid), queryFn: () => typeLocksApi(pid).list(), enabled: !!info && (info.permissions.includes('content:read') || info.permissions.includes('admin')), refetchInterval: 60_000, staleTime: 30_000 })
+  const lockList = locksQ.data?.types
   const qcLocks = useQueryClient()
   useEffect(() => {
     const next = (lockList ?? []).map((l) => (l.unlockedUntil ? Date.parse(l.unlockedUntil) : NaN)).filter((t) => t > Date.now()).sort((a, b) => a - b)[0]

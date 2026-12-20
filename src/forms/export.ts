@@ -14,7 +14,7 @@ const cell = (v: unknown): string => {
   return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-/** TES-700: the columns of the client details module, added when a submission in the export has them (`_client`). */
+/** TES-700: the columns of client details, added when a submission in the export has them (`_client`). */
 const CLIENT_COLUMNS = ['browser', 'os', 'device', 'country', 'ip', 'screen'] as const
 
 export function submissionsCsv(t: TypeDef, docs: Doc[]): string {

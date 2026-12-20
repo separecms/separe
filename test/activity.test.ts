@@ -64,6 +64,18 @@ test('content: create, coalesced draft edits, publish closes the edit, a new edi
   assert.equal(pub.summary, 'Published “Readable type on small sites” (post)')
 })
 
+// TES-884: a document created without a title (the Studio's + New) reads as "an untitled <type>", never by its id.
+test('content: a document without a title is "an untitled post" in the sentence; its title once it has one', async () => {
+  ok(await act([{ actionType: 'sanity.action.document.create', publishedId: 'c-untitled', attributes: { _type: 'post' } }]))
+  ok(await act([{ actionType: 'sanity.action.document.edit', publishedId: 'c-untitled', patch: { set: { title: 'Named later' } } }]))
+  flush()
+  const [created, edited] = ok(await activity('?target=c-untitled&sort=time&order=asc')).events
+  assert.equal(created.summary, 'Created an untitled post')
+  assert.equal(created.target.label, null) // the label stays the title at the time: none
+  assert.ok(!created.summary.includes('c-untitled'))
+  assert.equal(edited.summary, 'Edited “Named later” (post)')
+})
+
 test('content: coalescing closes after 10 minutes without a save, and keeps actors apart', async () => {
   ok(await act([{ actionType: 'sanity.action.document.create', publishedId: 'c2', attributes: { _type: 'post', title: 'Idle' } }]))
   ok(await act([{ actionType: 'sanity.action.document.edit', publishedId: 'c2', patch: { set: { body: 'x' } } }]))
@@ -221,7 +233,7 @@ test('hooks: schema saves, automation and plugin writes, agent review decisions,
   const project = app.project(pid)
   const ds = app.dataset(project, 'production')
   // An automation's write: via "automation", with the automation's name.
-  ok(await call('PATCH', '/v1/instance/modules', { body: { modules: { ai: false, forms: false, automations: true, firewall: false, translation: false, analytics: false, profiles: false, calendar: false } } }))
+  ok(await call('PATCH', '/v1/instance/modules', { body: { modules: { ai: false, forms: false, automations: true, firewall: false, translation: false, analytics: false, profiles: false } } }))
   ok(await call('PUT', `/v1/projects/${pid}/automations/tagger`, { body: { definition: { id: 'tagger', title: 'Tagger', trigger: { type: 'manual' }, steps: [{ id: 'a', type: 'set', with: { x: 1 } }] } } }))
   app.content.actions({ project, ds, access: { ...owner, agent: { kind: 'token', via: 'automation', automation: 'tagger', runId: 'run_1', depth: 1 } } },
     [{ actionType: 'create', type: 'post', id: 'au1', attributes: { title: 'By automation' } }] as never)

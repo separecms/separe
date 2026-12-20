@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Error codes: operations
@@ -114,7 +114,7 @@ The result of a restore applied at a start (`last.code` in the status) can also 
 |---|---|---|
 | 400 | `logging_limit_exceeded` | A setting above the instance's logging limits. `details.setting` and `details.limit` say which; choose a value within the limit. |
 | 400 | `invalid_logging_limits` | `PUT /v1/instance/logging` with an unknown key (`maxIp` included: the client details settings decide how addresses are kept) or a value out of range. |
-| 400 | `invalid_client_details` | `PATCH …/client-details` with an unknown key, a value out of range (`forms` and `security` booleans, `ip` `truncated`, `hashed` or `none`, `retentionDays` 1–3650), or more than the server allows. |
+| 400 | `invalid_client_details` | `PATCH …/client-details` with an unknown key, a value out of range (`forms` and `security` booleans, `ip` `truncated`, `hashed` or `none`, `retentionDays` 1–3650), or more than the server allows (an area `true` the server keeps off, a higher `ip` or `retentionDays`). |
 | 403 | `activity_export_disabled` | The instance turned activity exports off (`activity.exports`). Read the events instead, or ask an instance admin. |
 | 409 | `too_many_saved_filters` | At most 50 saved filters per log and person or token. Delete one with `DELETE /v1/views/:kind/:id`. |
 | 400 | `invalid_activity_settings` | `settings.activity` or `PATCH …/activity/settings` with an unknown key or a value out of range (`retentionDays` 7–3650, `archiveMonths` 0–1200, `archiveEnabled` a boolean). `ip` is refused, with a hint to the client details settings, which decide how addresses are kept. |
@@ -122,7 +122,7 @@ The result of a restore applied at a start (`last.code` in the status) can also 
 | 404 | `archive_missing` | The archive index lists the month but the file is not on this server. A copy may be on the project's backup targets under `activity/`. |
 | 500 | `archive_verification_failed` | The archive job could not verify a month's file after writing (count or checksum); the file was truncated back and the events stay in the database. |
 
-- **`invalid_client_details`**: An `ip` or `retentionDays` above the instance's (`details.field`, `details.max`). See [Client details](../../../guides/client-details.md#settings-at-three-levels).
+- **`invalid_client_details`**: An area, `ip` or `retentionDays` above the instance's (`details.field`, `details.max`; `max: false` for an area the server keeps off). See [Client details](../../../guides/client-details.md#settings-at-three-levels).
 - **`archive_verification_failed`**: check the disk. The next run tries again.
 
 ## Notification error codes
@@ -208,11 +208,12 @@ Server admin › Database & storage and `get_instance_status { part: "database" 
 | 403 | `reauth_required` | Site addresses: a real change from a Studio session without `currentPassword` (or without `code` when two-factor authentication is on). For archive downloads, see [Server backups](#server-backup-error-codes). |
 | 401 | `handoff_invalid` | `POST /v1/auth/handoff` with a ticket that expired (10 minutes), was used, is unknown or belongs to another address, or for an account that is no longer active. Sign in with the email and password. |
 | 422 | `invalid_reach_probe` | The probe URL is not an http(s) URL, has credentials or a fragment. Use `"default"`, `""` (off) or a URL such as `https://separe.dev/api/reach/`. |
+| 404 | `probe_not_served` | `POST /v1/reach-probe` on a server that is not a probe for other servers. Use another probe, or turn it on with `PUT /v1/instance/site-address/serve-probe { "enabled": true }`. |
 | 409 | `reach_probe_off` | Check from outside without a probe URL. Set one with `PUT …/reach-probe`. |
 | 422 | `reach_probe_local` | Check from outside for a local or private address, which nobody outside can reach. Give the server a public address first. |
 | 429 | `reach_probe_rate_limited` | The probe refused: too many checks. Wait and check again. |
 | 502 | `reach_probe_unavailable` | The probe did not answer, or its answer is not a probe's. Try again later, or set another probe URL. |
-| 502 | `reach_probe_refused` | The probe answered another status. `details.status` and `details.code` say which; a Separe server answers only with its `reach_probe` module on. |
+| 502 | `reach_probe_refused` | The probe answered another status. `details.status` and `details.code` say which; a Separe server answers only while it is a probe (`404 probe_not_served` otherwise). |
 
 - **`reauth_required`**: `details.twoFactor` says whether a code is needed. Send them and try again; agents use the MCP tools.
 

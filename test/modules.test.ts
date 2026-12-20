@@ -53,7 +53,7 @@ test('setup', async () => {
   projectAdmin = await login('padmin@m.test', 'password1234')
 })
 
-test('modules are off by default, except ai, forms, discussions and type_locks; the project view lists them', async () => {
+test('modules are off by default, except ai, forms and discussions; the project view lists them', async () => {
   for (const m of MODULES) assert.equal(moduleEnabled(app, m, pid), DEFAULT_ON.includes(m), m)
   const r = await call('GET', `/v1/projects/${pid}`, { session: owner })
   assert.equal(r.status, 200)
@@ -216,7 +216,7 @@ test('MCP: tools of modules that are off are not offered', async () => {
   const tok = await call('POST', `/v1/projects/${pid}/tokens`, { session: owner, body: { currentPassword: 'password1234', label: 'mcp', role: 'admin' } })
   assert.equal(tok.status, 201, JSON.stringify(tok.json))
   const names = async () => ((await call('POST', '/mcp?toolsets=all', { token: tok.json.secret, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json.result.tools as { name: string }[]).map((t) => t.name)
-  assert.equal((await call('PATCH', '/v1/instance/modules', { session: owner, body: { modules: { ...onlyModules([]), magic_link: undefined } } })).status, 200) // TES-687: not the magic link
+  assert.equal((await call('PATCH', '/v1/instance/modules', { session: owner, body: { modules: { ...onlyModules([]) } } })).status, 200)
   let list = await names()
   for (const n of ['list_automations', 'get_analytics_overview', 'start_translation_job']) assert.ok(!list.includes(n), `${n} hidden`)
   assert.ok(list.includes('list_tasks') && list.includes('query'))
@@ -232,7 +232,7 @@ test('MCP: tools of modules that are off are not offered', async () => {
   assert.equal((await callTool('get_translation_overvew')).error.data.code, 'unknown_tool')
   // Field-level translating by hand stays (it is not the translation module).
   assert.ok(list.includes('get_translation_status'))
-  assert.equal((await call('PATCH', '/v1/instance/modules', { session: owner, body: { modules: { ...onlyModules(['automations', 'analytics', 'firewall', 'translation']), magic_link: undefined } } })).status, 200)
+  assert.equal((await call('PATCH', '/v1/instance/modules', { session: owner, body: { modules: { ...onlyModules(['automations', 'analytics', 'firewall', 'translation']) } } })).status, 200)
   list = await names()
   for (const n of ['list_automations', 'get_analytics_overview']) assert.ok(list.includes(n), `${n} offered`)
   // The firewall has no tools with its module on either: it is Studio only, reads too (TES-856).
@@ -264,7 +264,7 @@ test('CLI: separe instance | on | off against a data directory (the way out of a
     const on = cli('on', 'firewall', 'analytics', '--json')
     assert.equal(on.status, 0, on.stderr)
     const states = Object.fromEntries((JSON.parse(on.stdout).modules as { name: string; enabled: boolean; source: string }[]).map((m) => [m.name, [m.enabled, m.source]]))
-    assert.deepEqual([states.firewall, states.analytics, states.ai, states.calendar], [[true, 'instance'], [true, 'instance'], [true, 'default'], [false, 'default']])
+    assert.deepEqual([states.firewall, states.analytics, states.ai, states.notes], [[true, 'instance'], [true, 'instance'], [true, 'default'], [false, 'default']])
     assert.equal(cli('off', 'firewall').status, 0)
     assert.match(cli().stdout, /off\s+firewall\s+module/)
   } finally { rmSync(d, { recursive: true, force: true }) }

@@ -154,8 +154,8 @@ test('DEAD-7: the clientDetails manual is one text at every level', async () => 
   const project = await tool(pat, 'get_settings', { section: 'clientDetails', about: true })
   const instance = await tool(pat, 'get_settings', { scope: 'instance', section: 'clientDetails', about: true })
   assert.equal(project.ok && instance.ok, true, JSON.stringify([project.data, instance.data]))
-  assert.match(JSON.stringify(project.data), /client details module/)
-  const about = (d: unknown) => JSON.stringify(d).match(/the client details module[^"]*/)?.[0]
+  assert.match(JSON.stringify(project.data), /client details \(TES-700\)/)
+  const about = (d: unknown) => JSON.stringify(d).match(/client details \(TES-700\)[^"]*/)?.[0]
   assert.equal(about(project.data), about(instance.data))
 })
 

@@ -162,7 +162,7 @@ The tools, by section (the sections of **More**):
   - **Content**: always shown. It holds the lists and documents ([Content](studio/lists-and-views.md#content)).
   - **Media**: always shown ([Media library](#media-library)).
   - **Releases**: always shown, with `content:read` ([Releases](releases.md#in-the-studio)).
-  - **Calendar**: shown when the optional [Publishing calendar module](../self-hosting/modules.md#publishing-calendar-calendar) is on, with `content:read`. What is scheduled, planned and published, by day ([Publishing calendar](calendar.md)).
+  - **Calendar**: for everyone with `content:read`. What is scheduled, planned and published, by day ([Publishing calendar](calendar.md)).
   - **Presentation**: shown when the project or a site has a draft preview URL ([Visual editing](visual-editing.md#the-presentation-tool)).
   - **Translations**: shown when the project has more than one language ([Translations](#translations)).
   - **Trash**: always shown with `content:read`. It holds deleted documents and media files, to restore or delete permanently ([Trash](drafts-and-publishing/trash.md)), and, on their own tabs, the deleted comments, notes and discussions while their modules are on ([Comments, notes and discussions](drafts-and-publishing/trash.md#comments-notes-and-discussions)). Each item opens on its own page with the deletion facts and a read-only view of the deleted version ([The item page](drafts-and-publishing/trash.md#the-item-page)).
@@ -308,7 +308,7 @@ With a document open in the editor, the palette lists what you can do with it fi
 - Copy link (the document's address in the Studio) and Copy document ID;
 - **Run AI action: …**: each saved [AI action](ai-instructions.md#saved-ai-actions) of its type, the same run as the ✨ menu;
 - **Delegate to …**: each [custom agent](ai.md#custom-agents) that is on (the AI agents module). The Run dialog opens with a task that names the document;
-- Unpublish, Discard changes, Duplicate, History, Validation, Referenced by, Inspect, Comments, Save as template…, Share preview…, Export…, the visibility actions and Delete.
+- Unpublish, Discard changes, Duplicate, History, Validation, Referenced by, Inspect, Comments, Save as template…, Share…, Export…, the visibility actions and Delete.
 
 With documents selected in a list or a database, it lists the selection bar's actions under "N selected": Publish, Unpublish, Add to release…, Set a field…, Run AI action…, Export JSON and Move to Trash…. Each opens the same dialog as the bar, with its dry run.
 

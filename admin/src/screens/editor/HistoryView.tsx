@@ -6,7 +6,8 @@
 // and can be restored as the draft. TES-482 (N4): rich text is compared block by block with the words that changed
 // (PtDiffView), and one field or one block can be restored into the draft (onRestorePart).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { ArrowLeft, Bot, Braces, ChevronRight, Hash, History, Loader2, MoreHorizontal, RotateCcw, SearchX } from 'lucide-react'
 import { agentLabel } from '@/lib/agent' // WS-D

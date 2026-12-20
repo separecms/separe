@@ -5,7 +5,7 @@
 // filter rows), Display (the sort, then the view's layout and properties), the count, Copy link to this view and ⋯
 // (How to get, Select, Add view, CSV, Import).
 import { useCallback, useMemo, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import type { TypeDef } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { readContentList, writeContentList, type ContentListUrl, type ListFilterTerm, type SortTerm } from '@/lib/content-screens'

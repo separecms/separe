@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-20
 ---
 
 # Module and plugin indexes
@@ -69,7 +69,7 @@ Links inside Markdown text are relative to the repository root, as in `CHANGELOG
 
 **`categories`**: the groups of the Modules list, in the order the Studio shows them.
 
-Each entry of **`modules`**:
+Each entry of **`modules`** (16 modules; [Not modules](../self-hosting/modules.md#not-modules) lists the areas that are core or set on their own page):
 
 - **`name`**: the module's switch name, as in `PATCH /v1/instance/modules`.
 - **`title`**, **`summary`**, **`description`**: the name, one line for lists, and the full text.
@@ -77,8 +77,7 @@ Each entry of **`modules`**:
 - **`category`**: one of the `categories` ids.
 - **`requires`**: modules it needs to do anything. It can be turned on alone, but stays idle without them.
 - **`defaultOn`**: on until an admin turns it off.
-- **`instanceOnly`**: only the instance can switch it; organizations and projects cannot.
-- **`manage`**: `{ label, path }` when another Studio page owns the switch, or `null`.
+- **`instanceOnly`**, **`manage`**: kept in format 1 for readers of earlier files. Every module has all three levels and its switch on the Modules list, so they are always `false` and `null`.
 - **`docs`**: its guide. `page` is the docs path, `path` the file in the repository, `url` the page on separe.dev.
 - **`changelog`**: the module's entries, newest first ([Module changelogs](#module-changelogs)).
 

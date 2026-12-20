@@ -1,5 +1,4 @@
-// TES-684: type locks (src/content/type-lock.ts), the type_locks module (404 module_disabled while it is off: the route
-// gate in src/server/http.ts, src/modules.ts ROUTE_RULES).
+// TES-684: type locks (src/content/type-lock.ts; core since TES-888).
 //
 //   GET    /v1/projects/:pid/type-locks          every document type that is locked or has a Studio override (content:read)
 //   GET    /v1/projects/:pid/type-locks/:type    one type's lock, also an unlocked one (content:read)

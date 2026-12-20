@@ -32,7 +32,8 @@ type ContentAction = `${'document' | 'asset'}.${ContentVerb}`
 export const MAX_DOCUMENTS = 200
 const MAX_CHANGES = 50
 
-type Entry = ActivityDocument & { category: 'content' | 'media' }
+/** `untitled`: the type's title when the document has no title of its own (TES-884: "Created an untitled post"); not stored. */
+type Entry = ActivityDocument & { category: 'content' | 'media'; untitled?: string }
 
 /** The documents of a committed write, one entry per document (draft and published ids together). */
 export function documentsOf(app: App, ctx: Ctx, w: PreparedWrite): Entry[] {
@@ -80,7 +81,8 @@ export function documentsOf(app: App, ctx: Ctx, w: PreparedWrite): Entry[] {
     // TES-455: private documents keep no title (before or after the write: a title must not outlive its privacy).
     const hidden = isPrivateDoc(ref, privacy) || [newPub, newDraft, prevPub, prevDraft].some((d) => d && isPrivateDoc(d, privacy))
     const label = asset ? (typeof ref.originalFilename === 'string' ? ref.originalFilename : null) : hidden ? null : documentTitle(t, ref, ctx.project.settings.i18n.defaultLanguage) || null
-    out.push({ id: base, type, label, action: verb, revision: s.up.size ? w.transactionId : null, ...(changes ? { changes } : {}), category: asset ? 'media' : 'content' })
+    const untitled = !asset && !hidden && !label ? (t?.title || type) : undefined
+    out.push({ id: base, type, label, action: verb, revision: s.up.size ? w.transactionId : null, ...(changes ? { changes } : {}), category: asset ? 'media' : 'content', ...(untitled ? { untitled } : {}) })
   }
   return out
 }
@@ -154,7 +156,7 @@ export function emitContent(o: EmitInput): string | null {
     return log.recordContent({
       action, category: d.category, projectId: o.projectId, dataset: o.dataset, actor: o.actor, via: o.via, client: o.client,
       target: { type: ns, id: d.id, label: d.label ?? null }, docType: d.type ?? null, revision: d.revision ?? null, changes: d.changes ?? null,
-      summary: contentSummary({ action, label: d.label, type: d.category === 'media' ? null : d.type, id: d.id, tool }),
+      summary: contentSummary({ action, label: d.label, type: d.category === 'media' ? null : d.type, id: d.id, tool, untitled: d.untitled }),
       details: { ...o.details, ...(o.transactionId ? { transactionId: o.transactionId } : {}), ...(tool ? { tool } : {}) },
       coalesce: d.action === 'edited' || d.action === 'updated', clientInfo: o.clientInfo,
     })
@@ -170,7 +172,7 @@ export function emitContent(o: EmitInput): string | null {
     revision: o.transactionId, summary: contentSummary({ action, n: docs.length, tool }),
     details: {
       ...o.details, ...(o.transactionId ? { transactionId: o.transactionId } : {}), ...(tool ? { tool } : {}), total: docs.length,
-      documents: docs.slice(0, MAX_DOCUMENTS).map(({ category: _c, ...d }) => ({ ...d, ...(d.changes ? { changes: d.changes.slice(0, 20) } : {}) })),
+      documents: docs.slice(0, MAX_DOCUMENTS).map(({ category: _c, untitled: _u, ...d }) => ({ ...d, ...(d.changes ? { changes: d.changes.slice(0, 20) } : {}) })),
     },
   })
 }

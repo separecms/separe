@@ -1,8 +1,8 @@
-// TES-684: locking a document type (the type_locks module, on by default). The schema locks a type with
+// TES-684: locking a document type (core since TES-888). The schema locks a type with
 // options.locked; a project admin overrides it (HTTP, MCP), also for a while. Every write path refuses a locked type's
 // documents with 409 document_type_locked and a hint (dry runs too); reads, comments and other types keep working; a
-// snapshot restore passes; editors, content tokens and anonymous callers cannot unlock. With the module off nothing
-// is locked, the routes answer 404 module_disabled and the tools are hidden.
+// snapshot restore passes; editors, content tokens and anonymous callers cannot unlock. No switch unlocks anything: a
+// former type_locks module switch answers 400 not_a_module.
 import './all-modules.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -14,7 +14,6 @@ import { dataops } from '../src/dataops/service.ts'
 import { checkSchema } from '../src/schema/meta.ts'
 import { diffSchemas } from '../src/schema/diff.ts'
 import { typeLockOf } from '../src/content/type-lock.ts'
-import { setInstanceModules } from '../src/modules.ts'
 import { categoryOf } from '../src/activity/types.ts'
 
 const h = await securityHarness()
@@ -266,27 +265,15 @@ test('MCP: set_type_locked needs admin and confirm to unlock; call_api reads the
   assert.equal(un.json.lock.locked, false)
 })
 
-test('the module: off, nothing is locked and the routes and tools are hidden; the switch warns; the three levels', async () => {
-  const put = (modules: Record<string, unknown>) => h.call('PATCH', `${A}/modules`, { body: { modules } })
-  const off = await put({ type_locks: false })
-  assert.equal(off.status, 200, off.text)
-  assert.equal(off.json.warnings?.[0]?.code, 'type_locks_off')
-  assert.deepEqual(off.json.warnings[0].projects[0].types, ['policy'])
-  assert.equal((await mut([{ patch: { id: 'pol1', set: { summary: 'module off' } } }])).status, 200, 'writes pass')
-  const gone = await h.call('GET', `${A}/type-locks`)
-  assert.deepEqual([gone.status, gone.json.error.code], [404, 'module_disabled'])
-  assert.ok(!(await toolNames(adminToken)).includes('set_type_locked'), 'the tools are hidden')
-  const dep = await h.call('POST', `${A}/schema/deploy`, { body: { schema: SCHEMA, dryRun: true } })
-  assert.ok(dep.json.warnings.some((w: any) => w.code === 'type_locks_off'), JSON.stringify(dep.json.warnings))
-  assert.match(String((await rpc(writer, 'get_schema', {})).json), /no effect while the Type locks module is off/)
-  assert.equal((await put({ type_locks: null })).status, 200)
-  locked(await mut([{ patch: { id: 'pol1', set: { summary: 'on again' } } }]), 'on again')
+test('TES-888: core: no switch unlocks a type; the former module switch is refused at every level with where locking lives', async () => {
+  for (const path of [`${A}/modules`, '/v1/instance/modules', `/v1/organizations/${h.app.admin.project(h.pid)!.organizationId}/modules`]) {
+    const r = await h.call('PATCH', path, { body: { modules: { type_locks: false } } })
+    assert.deepEqual([r.status, r.json.error?.code], [400, 'not_a_module'], `${path}: ${r.text}`)
+    assert.match(r.json.error.hint, /set_type_locked/)
+  }
+  locked(await mut([{ patch: { id: 'pol1', set: { summary: 'still locked' } } }]), 'still locked')
+  assert.equal((await h.call('GET', `${A}/type-locks`)).status, 200)
   assert.ok((await toolNames(adminToken)).includes('set_type_locked'))
-  // The instance level wins over the project: off for the server is off here.
-  const inst = await h.call('PATCH', '/v1/instance/modules', { body: { modules: { type_locks: false } } })
-  assert.equal(inst.status, 200, inst.text)
-  assert.ok(inst.json.warnings?.[0]?.projects.some((p: any) => p.projectId === h.pid))
-  assert.equal((await mut([{ patch: { id: 'pol1', set: { summary: 'instance off' } } }])).status, 200)
-  setInstanceModules(h.app, { type_locks: null })
-  locked(await mut([{ patch: { id: 'pol1', set: { summary: 'x' } } }]), 'instance default')
+  const dep = await h.call('POST', `${A}/schema/deploy`, { body: { schema: SCHEMA, dryRun: true } })
+  assert.ok(!(dep.json.warnings ?? []).some((w: any) => w.code === 'type_locks_off'), JSON.stringify(dep.json.warnings))
 })

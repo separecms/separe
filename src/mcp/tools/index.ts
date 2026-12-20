@@ -48,8 +48,8 @@ import './backups.ts' // TES-430: server backups and the backups hub (instance a
 import './views.ts' // 0.54 (TES-448): list_views, upsert_view, delete_view, query_view
 import './upsert.ts' // TES-488, TES-489: upsert_documents (documents or csv)
 import './profiles.ts' // TES-483: list_profiles, get_profile, update_profile (module profiles)
-import './calendar.ts' // TES-501: list_calendar, reschedule_calendar_entry (module calendar)
-import './preview-links.ts' // TES-561: create_preview_link, list_preview_links, update_preview_link, revoke_preview_links (module preview_links)
+import './calendar.ts' // TES-501: list_calendar, reschedule_calendar_entry
+import './preview-links.ts' // TES-561: create_preview_link, list_preview_links, update_preview_link, revoke_preview_links
 import './discussions.ts' // TES-585: list_discussions, get_discussion, start_discussion, reply_to_discussion, update_discussion (module discussions)
 import './comments.ts' // TES-521: list_comments, add_comment, edit_comment, resolve_comment, delete_comment, list_comment_notifications (module comments)
 import './integrity.ts' // TES-514: check_data_integrity, clean_up_document_data
@@ -65,7 +65,7 @@ import './history.ts' // TES-482 (N4): get_revision_diff, restore_revision
 import './synced.ts' // TES-482 (N4): add_synced_block, unsync_block, list_synced_block_usages
 import './notes.ts' // TES-586: list_notes, get_note, write_note, update_note, delete_note, set_note_reminder (module notes)
 import './files.ts' // TES-587: list_other_files, copy_file_to_library, clean_up_orphaned_files (toolset media)
-import './type-locks.ts' // TES-684: set_type_locked (module type_locks)
+import './type-locks.ts' // TES-684: set_type_locked
 import './corrections.ts' // TES-567: add_correction
 import './sharing.ts' // TES-556: get_document_access, share_document, unshare_document
 import './approvals.ts' // TES-694: list_approvals, decide_approval (calls held outside projects)

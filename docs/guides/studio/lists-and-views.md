@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Studio: lists and views
@@ -66,7 +66,7 @@ Moving dates saves the document's draft, like an edit in the editor. People who 
 
 A type list opens wide from 1024 px: the view itself across the desk, the table with every column, the board, the list, the gallery or the view's layout, with the same toolbar as the pane. The header shows the database's cover and description, the same in every view of the type: **Add cover** and **Add description** change them in place ([The database header](../notion-style-pages/database-views.md#the-database-header)).
 
-**New** in the header creates the document and opens it in the editor; the list moves to its pane beside it. The table's **New** row at the bottom stays for quick entry. It names the type, such as *Title of the new blog post*. A board's **New** row in each column does the same.
+**New** in the header creates the document and opens it in the editor, with the cursor in its title; the list moves to its pane beside it. The table's **New** row at the bottom stays for quick entry. It names the type, such as *Title of the new blog post*. A board's **New** row in each column does the same.
 
 A type with no documents yet shows **Create the first one**. When another dataset of the project has documents of the type, a note says how many and switches to it. A locked type shows a padlock next to its name.
 
@@ -316,7 +316,7 @@ The **Document panels** menu, in this order:
 
 - **Panels**: **History**, **Referenced by**, **Validation** (*No issues*, or the count), **Release** (the release or *Draft*), the plugin panels such as **SEO insights** (with their own count, where the plugin gives one), and **Website and sites** (the sites that show the document).
 - **Inspect**: the JSON and **How to get** (`⌘⌥I`).
-- **Document**: **Pin to the sidebar**, Duplicate, Save as template…, Share preview…, Export…, the type's automations and plugin actions.
+- **Document**: **Pin to the sidebar**, Duplicate, Save as template…, Share…, Export…, the type's automations and plugin actions.
 - The document's visibility, then **Delete**.
 
 The **⋯** next to **Publish** keeps only the publishing actions: Unpublish, Schedule…, Discard changes and Minor change. The command palette (`⌘K`) lists every item of both menus.

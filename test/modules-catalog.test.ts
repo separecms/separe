@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 const { securityHarness } = await import('./security-helpers.ts')
-const { MODULES, MODULE_INFO, MODULE_CATEGORIES, INSTANCE_ONLY, moduleDisabled, checkModuleChanges } = await import('../src/modules.ts')
+const { MODULES, MODULE_INFO, MODULE_CATEGORIES, NOT_MODULES, checkModuleChanges } = await import('../src/modules.ts')
 const { modulesView } = await import('../src/server/routes/modules.ts')
 
 const h = await securityHarness()
@@ -44,17 +44,25 @@ test('GET /v1/instance/modules (and the modules of get_instance_status) lists su
   assert.deepEqual(JSON.parse(JSON.stringify(modulesView(app))), r.json, 'the MCP tool returns the same view')
 })
 
-test('TES-629: the instance-only modules name the page that owns their switch; the API still switches them', async () => {
-  assert.deepEqual([...INSTANCE_ONLY].sort(), ['magic_link', 'reach_probe'])
-  assert.deepEqual(MODULE_INFO.reach_probe.manage, { label: 'Site address', path: '/instance/site' })
-  assert.equal(MODULE_INFO.magic_link.manage?.path, '/instance/sign-in')
-  assert.match(moduleDisabled('reach_probe').hint!, /Server admin › Site address/)
-  assert.throws(() => checkModuleChanges({ reach_probe: false }, 'project'), (e: any) => e.code === 'instance_only_module' && /Site address/.test(e.hint))
-  const on = await call('PATCH', '/v1/instance/modules', { body: { modules: { reach_probe: true } } })
-  assert.equal(on.status, 200, on.text)
-  assert.equal(on.json.modules.find((m: any) => m.name === 'reach_probe').enabled, true)
-  const off = await call('PATCH', '/v1/instance/modules', { body: { modules: { reach_probe: null } } })
-  assert.equal(off.json.modules.find((m: any) => m.name === 'reach_probe').enabled, false)
+test('TES-888: sixteen modules; a former module is not switchable at any level, and the answer names where it is decided now', async () => {
+  assert.equal(MODULES.length, 16)
+  const places: Record<string, RegExp> = {
+    type_locks: /type-locks/, calendar: /always available/, preview_links: /Who can share/, magic_link: /Sign-in methods/, reach_probe: /serve-probe/, client_details: /client-details/,
+  }
+  assert.deepEqual(Object.keys(NOT_MODULES).sort(), Object.keys(places).sort())
+  for (const [name, where] of Object.entries(places)) {
+    assert.ok(!(MODULES as readonly string[]).includes(name))
+    assert.throws(() => checkModuleChanges({ [name]: false }), (e: any) => e.status === 400 && e.code === 'not_a_module' && where.test(e.hint), name)
+  }
+  const inst = await call('PATCH', '/v1/instance/modules', { body: { modules: { calendar: false } } })
+  assert.equal(inst.status, 400, inst.text)
+  assert.equal(inst.json.error.code, 'not_a_module')
+  assert.match(inst.json.error.hint, /Calendar/)
+  const proj = await call('PATCH', `/v1/projects/${h.pid}/modules`, { body: { modules: { preview_links: false } } })
+  assert.equal(proj.status, 400, proj.text)
+  assert.match(proj.json.error.hint, /preview-links\/settings/)
+  const views = (await call('GET', '/v1/instance/modules')).json.modules.map((m: any) => m.name)
+  assert.deepEqual(views, [...MODULES], 'the Modules page lists only modules')
 })
 
 test('denials are unchanged: anonymous cannot read, a project member cannot switch', async () => {

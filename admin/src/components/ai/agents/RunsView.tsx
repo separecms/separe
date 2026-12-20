@@ -5,7 +5,8 @@
 // delegated to is marked and indented by its depth; ?tree=<run> shows one top-level run with every run below it.
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useLocation, useSearchParams } from 'react-router'
+import { useLocation } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { Bot, CornerDownRight, Hand, ListTree, Workflow, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { fmtUsd, fmtTokens } from '@/lib/ai-governance'

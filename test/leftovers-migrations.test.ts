@@ -94,7 +94,7 @@ test(`096_removed_agent_tools: policies, agent tool lists and templates drop the
 })
 
 test(`097_old_editor_tokens: an earlier editor list becomes the editor role; the token then shares previews and starts editor agents (${ENGINE})`, async () => {
-  setInstanceModules(app, { preview_links: true, agents: true })
+  setInstanceModules(app, { agents: true })
   const owner = app.admin.userByEmail('owner@sec.test')!
   const E1 = ['content:read', 'content:write', 'content:publish', 'assets:write']
   const E3 = [...E1, 'automations:read', 'automations:run', 'discussions:read', 'discussions:write']

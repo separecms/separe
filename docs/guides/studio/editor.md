@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Studio: the editor
@@ -392,17 +392,19 @@ The footer shows the status (*Draft*, *Changed*, *Published*), when the document
 - When there is nothing to publish, both halves of the button turn to an outline. **Publish** is disabled, and the menu next to it stays available.
 - While the document has validation errors, Publish is disabled. The tooltip says why. While an edit is saving and being validated, the button keeps its last state, so it does not flicker as you type.
 
-**Validation.** The validation button in the header (it shows while there are issues; the **Document panels** menu always has **Validation**) counts the errors and warnings. Its panel lists each issue with the field's title first ("SEO › Meta description", "Title (SK)"), then the message and the hint. People who may change the schema also see the field's path (everyone sees it on hover). Click an issue to jump to the field.
+**Validation.** The validation button in the header (it shows while there are issues; the **Document panels** menu always has **Validation**) counts the errors and warnings. Its panel lists each issue with the field's title first ("SEO › Meta description", "Title (SK)"), then the message and the hint. An empty required field reads "Byline is required", with the field's title. People who may change the schema also see the field's path (everyone sees it on hover). Click an issue to jump to the field.
 
 **Required fields.** A red **\*** marks a field that blocks publishing while it is empty. The type's published date field has none: the first publish fills it. Neither does a field inside an object that is not there yet, such as the alt text of an image you have not chosen.
 
-**A new, blank document starts quiet.** A document you just created does not show "Required" on every empty field. A required field shows its error once you edit it. All errors show when you click **Publish** or open the validation panel. The server validates the document as always, so an incomplete document still cannot be published.
+**Errors show as soon as the document opens.** A new document too: each error shows under its field, each tab counts the errors on it, a collapsed sidebar counts the errors of its fields on its rail, and the validation button counts them all, the same number the document list shows. You see what blocks publishing before you click **Publish**.
+
+**A new document starts in its title.** After **New** (in a list, ⌘K or from a template), the cursor is in the field the type takes its titles from, wherever it sits in the form, so you can start typing at once.
 
 The **⋯** menu next to Publish (**More document actions**) holds the **Publishing** actions: Unpublish, Schedule… (Reschedule… while a schedule is pending), Discard changes and, for a type with an updated date, Minor change.
 
 The header's **Document panels** menu holds the rest, after the panels ([Document panels](lists-and-views.md#document-panels)):
 
-- **Document**: **Pin to the sidebar** ([Pins](../studio.md#pins)), Duplicate, Save as template…, Share preview…, Export…, and the type's automations and plugin actions.
+- **Document**: **Pin to the sidebar** ([Pins](../studio.md#pins)), Duplicate, Save as template…, Share…, Export…, and the type's automations and plugin actions.
 - The document's visibility, then **Delete** last, on its own.
 
 What each one does:

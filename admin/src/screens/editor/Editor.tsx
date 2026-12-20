@@ -4,7 +4,8 @@ import { TypeLockNotice } from '@/components/app/TypeLockNotice' // TES-684
 import { EmbargoNotice, embargoReason } from '@/components/app/Embargo' // TES-559
 import { embargoFieldOf, useEmbargoAhead } from '@/lib/embargo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Eye, CloudOff, LayoutTemplate, ArrowLeft, Braces, Code2, CalendarClock, MoreHorizontal, ScanSearch, Check, CircleAlert, FilePlus2, History, Languages, Layers2, Loader2, RefreshCw, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,11 +15,12 @@ import { useMediaQuery, useNow, useShortcut, storage } from '@/lib/hooks'
 import { describeError, isOwnTransaction } from '@/lib/api'
 import { useReferenceCount } from '@/lib/links'
 import { baseId, clone, featuredImageField, fieldTitle, hasLocalizedFields, kindOf, pathSegments } from '@/lib/schema'
-import { issueFieldLabel } from '@/lib/detail-pages'
+import { issueFieldLabel, issueText } from '@/lib/detail-pages'
 import { missingInputs, preloadInputs } from '@/fields/registry'
 import { indexPath } from '@/lib/presentation' // TES-009
 import { display, TITLE_FIELDS } from '@/lib/preview'
 import { rememberRecent } from '@/lib/recent' // TES-341
+import { takeNew } from '@/lib/new-documents' // TES-884
 import { typeIcon } from '@/lib/icons'
 import { ago, fullDate } from '@/lib/time'
 import type { Doc, DocInfo, TypeDef, ValidationIssue } from '@/lib/types'
@@ -77,7 +79,8 @@ import { PrivateBadge, PrivateIcon, isPrivate } from '@/components/app/Private' 
 import { canAddInStudio, documentVisibility, hasDocumentVisibility, inheritsVisibility, isFormType } from '@/lib/forms' // TES-455, TES-477; TES-826
 import { SubmissionBar } from '@/components/forms/SubmissionBar' // WS-I
 import { SaveAsTemplateDialog, TemplateBanner } from '@/components/templates/SaveAsTemplate' // TES-482 (N1): templates
-import { SharePreviewDialog } from '@/components/preview-links/PreviewLinks' // TES-561: preview links
+import { ShareDialog, type ShareTab } from '@/components/sharing/ShareDialog' // TES-888: one Share dialog (people, preview link)
+import { usePreviewSharing } from '@/lib/preview-links'
 import { templatesFor } from '@/lib/templates'
 import { AgentAssistProvider, AgentDocMenu } from '@/components/agent/AgentAssist' // WS-D ✨ assist
 import { DocumentAiActions } from '@/components/agent/DocumentAiActions' // TES-785
@@ -118,6 +121,30 @@ function docTitle(t: TypeDef, doc: Record<string, any> | null, locale: string) {
 }
 /** What a jump to a field focuses when its label names no control, in this order. */
 const FOCUS_TARGETS = ['input:not([type=hidden])', 'textarea', '[contenteditable=true]', 'button[role=combobox]', 'button']
+/**
+ * The control of a field's element (`[data-path]`): the element its label names (or the first control inside it when
+ * that is a wrapper), else the first of each kind in FOCUS_TARGETS order. One combined selector would take whatever
+ * comes first in the document, a button of the label row (comments, AI) included.
+ */
+function fieldControl(el: Element): HTMLElement | null {
+  const labelled = el.querySelector('label[for]')?.getAttribute('for')
+  const own = labelled ? document.getElementById(labelled) : null
+  const scope = own && el.contains(own) ? own : el
+  const first = (root: Element) => FOCUS_TARGETS.map((s) => root.querySelector<HTMLElement>(s)).find(Boolean)
+  return (own && scope === own && own.matches(FOCUS_TARGETS.join(', ')) ? own : first(scope) ?? first(el)) ?? null
+}
+/** TES-884: the field a type takes its documents' titles from, as the server reads it (src/schema/title.ts titleField). */
+function titleFieldName(t: TypeDef): string | undefined {
+  const has = (n: string | null | undefined): n is string => !!n && t.fields.some((f) => f.name === n && f.hidden !== true)
+  const ed = t.editor?.title
+  if (has(ed)) return ed
+  const sel = t.preview?.select?.title?.trim()
+  const named = sel && /^[a-zA-Z_]\w*$/.test(sel) ? sel : sel?.match(/^separe::locale\(\s*([a-zA-Z_]\w*)/)?.[1]
+  if (has(named)) return named
+  return TITLE_FIELDS.find(has)
+}
+/** An element that takes typing: the person is already writing somewhere, so nothing moves the focus away from it. */
+const isTyping = (el: Element | null) => !!el && el !== document.body && (el.matches('input, textarea, select, [contenteditable=true]') || !!el.closest('[role=dialog], [role=alertdialog]'))
 const toastError = (e: unknown, prefix = '') => { const d = describeError(e); toast.error(prefix + d.title, { description: d.description }) }
 
 /**
@@ -142,8 +169,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const versionLocked = versionMode && (relEntry!.release.state !== 'active' || relEntry!.action === 'unpublish')
   const [scheduleOpen, setScheduleOpen] = useState(false)
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false) // TES-482
-  const [sharePreviewOpen, setSharePreviewOpen] = useState(false) // TES-561
-  const [shareOpen, setShareOpen] = useState(false) // TES-556
+  const [shareOpen, setShareOpen] = useState(false) // TES-556, TES-888: the Share dialog
+  const [shareTab, setShareTab] = useState<ShareTab>('people')
   // TES-556, TES-852: who may open and change the document (restricted, locked): its badges, the read-only state and Lock/Unlock.
   const accessQ = useDocumentAccess(baseId(id), !isFormType(typeDef))
   const access = accessQ.data
@@ -438,10 +465,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     settleReplace()
   }, [info])
 
-  // TES-468: the fields edited in this visit of a new, blank document (see `errors` below).
-  const [blank, setBlank] = useState<{ id: string | null; on: boolean; touched: Set<string> }>({ id: null, on: false, touched: new Set() })
   const onField = (name: string, v: unknown) => {
-    if (blank.on && !blank.touched.has(name)) setBlank((f) => ({ ...f, touched: new Set(f.touched).add(name) }))
     setDoc((d) => { const n = { ...d }; if (v === undefined) delete n[name]; else n[name] = v; return n })
     replacing.current?.fields.add(name)
     autosave.queue(name, v)
@@ -455,18 +479,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   }
   const discardKept = () => { if (kept) unsavedEdits.clear(kept.key); setKept(null) }
 
-  // 2026-11-17 (owner, TES-468): a new, blank document does not greet the person with "Required" on every field. Its
-  // required errors show for the fields they edit, and all of them once they try to publish or open Validation. The
-  // server validates as always; a document counts as new when it has never been published or edited since creation.
-  const allErrors = info?.validation.errors ?? []
-  useEffect(() => {
-    if (!info || blank.id === id) return
-    const d = info.draft
-    const isNew = !versionMode && !info.published && !!d && typeof d._createdAt === 'string' && d._updatedAt === d._createdAt // created and never saved since (one transaction time)
-    setBlank({ id, on: isNew, touched: new Set() })
-  }, [info, id, versionMode]) // eslint-disable-line react-hooks/exhaustive-deps
-  const revealErrors = () => { if (blank.on) setBlank((f) => ({ ...f, on: false })) }
-  const errors = useMemo(() => (blank.on && blank.id === id ? allErrors.filter((i) => i.code !== 'required' || blank.touched.has(String(pathSegments(i.path)[0] ?? ''))) : allErrors), [allErrors, blank, id])
+  // TES-884 (owner): the editor shows what the document list counts, as soon as the document loads: errors on their
+  // fields, a count on each tab and on Validation, before anyone tries to publish (a new document included).
+  const errors = useMemo(() => info?.validation.errors ?? [], [info?.validation])
   // TES-164: translation completeness is not a problem to fix before publishing; it has its own signals (locale dots,
   // the popover's Translations section), so it stays out of warning counts and badges everywhere in the form.
   const allWarnings = info?.validation.warnings ?? []
@@ -505,13 +520,17 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const settledErrors = useRef(errors.length)
   if (!settling) settledErrors.current = errors.length
   const errorCount = settling ? settledErrors.current : errors.length
+  // TES-884: one error is named in plain words: "Byline is required before publishing."
+  const oneError = errorCount === 1 && errors.length === 1 ? errors[0] : null
+  const oneErrorLabel = oneError ? issueFieldLabel(oneError.path, typeDef.name, p.schema, p.locales.map((l) => l.id)) : ''
+  const oneErrorBlock = oneError ? `${oneError.code === 'required' ? issueText(oneError, oneErrorLabel) : `Fix ${oneErrorLabel} (${issueText(oneError, oneErrorLabel)})`} before ${formDoc ? 'applying the changes' : 'publishing'}.` : null
   // TES-748: a pending publish schedule of this document. At the date in the form it is done ("Scheduled", disabled);
   // at another date, the button reschedules it.
   const scheduleChip = (docRelQ.data?.schedules ?? []).find((s) => s.action === 'publish' && s.state === 'scheduled') ?? null
   const scheduledSame = !!scheduleChip && !!scheduleAt && Date.parse(scheduleChip.runAt) === Date.parse(scheduleAt)
   const publishBlock = versionMode ? 'This is a release version: publish the release instead.' : typeLocked ? 'This type is locked: its documents cannot be edited or published.' : !canPublish ? (p.can('content:publish') ? 'Your role cannot publish this document type.' : 'You need the content:publish permission to publish.')
     : embargoBlock ? embargoBlock
-    : errorCount ? `Fix ${errorCount} validation error${errorCount === 1 ? '' : 's'} before ${formDoc ? 'applying the changes' : 'publishing'}.`
+    : errorCount ? oneErrorBlock ?? `Fix ${errorCount} validation errors before ${formDoc ? 'applying the changes' : 'publishing'}.`
     : scheduledSame ? `Scheduled: it publishes ${formatInZone(scheduleAt!)}. Change the published date to reschedule it; cancel it on the chip.`
     : info?.status === 'published' && !settling ? (formDoc ? 'No changes to apply.' : 'Already published — there are no unpublished changes.') : ''
   // TES-335: with nothing to publish both halves of the split button turn outline (the menu half stays usable), instead
@@ -520,7 +539,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
 
   const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label)
-    try { await fn() } catch (e) { toastError(e); if ((e as any)?.code === 'validation_failed') { revealErrors(); setIssuesOpen(true); reload() } } finally { setBusy(null) }
+    try { await fn() } catch (e) { toastError(e); if ((e as any)?.code === 'validation_failed') { setIssuesOpen(true); reload() } } finally { setBusy(null) }
   }
   const [minorChange, setMinorChange] = useState(false)
   // TES-567: a type with a corrections log asks "What changed?" when a published document is published again.
@@ -530,7 +549,14 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     if (!(await autosave.flush())) return
     const r = await p.papi.info(p.ds, id)
     qc.setQueryData(qk.info(p.pid, p.ds, id), r)
-    if (r.validation.errors.length) { revealErrors(); setIssuesOpen(true); toast.error(`Cannot ${scheduleAt ? 'schedule' : formDoc ? 'apply the changes' : 'publish'}: ${r.validation.errors.length} validation error${r.validation.errors.length === 1 ? '' : 's'}`); return }
+    if (r.validation.errors.length) {
+      setIssuesOpen(true)
+      const n = r.validation.errors.length
+      // TES-884: one error is named in plain words ("Byline is required"), with the field's title.
+      const what = n === 1 ? issueText(r.validation.errors[0], issueFieldLabel(r.validation.errors[0].path, typeDef.name, p.schema, p.locales.map((l) => l.id))) : `${n} validation errors`
+      toast.error(`Cannot ${scheduleAt ? 'schedule' : formDoc ? 'apply the changes' : 'publish'}: ${what}`)
+      return
+    }
     if (!r.draft) { toast('Nothing to publish'); return }
     if (scheduleAt) {
       // The schedule publishes the draft as it is then; an earlier pending publish of this document is replaced.
@@ -685,17 +711,33 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
       if (!el) return
       el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
       el.animate?.([{ boxShadow: '0 0 0 3px var(--ring)' }, { boxShadow: '0 0 0 3px transparent' }], { duration: 1600, easing: 'ease-out' })
-      // The field's own control: the element its label names (or the first control inside it when that is a wrapper),
-      // else the first of each kind in FOCUS_TARGETS order. One combined selector would take whatever comes first in
-      // the document, a button of the label row (comments, AI) included.
-      const labelled = el.querySelector('label[for]')?.getAttribute('for')
-      const own = labelled ? document.getElementById(labelled) : null
-      const scope = own && el.contains(own) ? own : el
-      const first = (root: Element) => FOCUS_TARGETS.map((s) => root.querySelector<HTMLElement>(s)).find(Boolean)
-      const target = own && scope === own && own.matches(FOCUS_TARGETS.join(', ')) ? own : first(scope) ?? first(el)
-      target?.focus({ preventScroll: true })
+      fieldControl(el)?.focus({ preventScroll: true })
     }, 80)
   }
+
+  // TES-884: a document this tab has just created (+ New in a list, ⌘K, a template: lib/new-documents.ts) opens with the
+  // cursor in its title field, wherever the field sits in the form, when the open tab shows it. Once, and never away
+  // from a field or a dialog the person is already typing in; a document opened from the list (J and K) keeps the focus.
+  const titleName = useMemo(() => titleFieldName(typeDef), [typeDef])
+  const focusedNew = useRef<string | null>(null)
+  const formShown = !!doc && inputsReady && !historyOpen && !writePath
+  useEffect(() => {
+    if (focusedNew.current === id || !info || !formShown) return
+    focusedNew.current = id
+    if (!takeNew(id) || versionMode || !titleName || !canWrite || versionLocked) return
+    let frame = 0
+    let tries = 0
+    let done = false
+    const attempt = () => {
+      const el = document.querySelector(`[data-editor-form] [data-path="${CSS.escape(titleName)}"]`)
+      if (!el && ++tries < 20) { frame = requestAnimationFrame(attempt); return }
+      done = true
+      if (!el || (isTyping(document.activeElement) && !el.contains(document.activeElement))) return
+      fieldControl(el)?.focus({ preventScroll: true })
+    }
+    frame = requestAnimationFrame(attempt)
+    return () => { cancelAnimationFrame(frame); if (!done && focusedNew.current === id) focusedNew.current = null } // cut short: the next run tries again
+  }, [id, !!info, formShown]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // TES-009: a field clicked on the website (Presentation tool). `_key` segments become indexes once the document is here.
   const focusedN = useRef(0)
@@ -788,8 +830,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   // what is not disabled first. The header's panels are items of the Document panels menu (TES-792). Each keeps the
   // permission check and confirm dialog it had.
   const isTemplateDoc = doc?._template === true // TES-482
-  // TES-561: a preview link shows the draft to someone without an account (the preview_links module). Not for a version
-  // in a release (the release is shared from its own page), a template, or a private type (records, never shared).
+  // TES-561: a preview link shows the draft to someone without an account. Not for a version in a release (the release
+  // is shared from its own page), a template, or a private type (records, never shared). TES-888: the project's Who can
+  // share decides who makes one; both parts are one Share dialog.
   // TES-556: share with chosen people: documents of a type that can be private (private, or per-document visibility).
   // TES-852: any other document can be locked; its Share button shows once it is (to manage who edits).
   const lockable = !versionMode && !isTemplateDoc && !formDoc && !!access && !access.unavailable
@@ -797,7 +840,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const lockActions: ScreenAction[] = !lockable || !access || access.restricted ? []
     : access.locked ? (access.own && access.canManage ? [{ id: 'document.unlock', testId: 'menu-unlock', afterMenu: true, run: () => void locks.unlock() }] : [])
     : access.canLock ? [{ id: 'document.lock', testId: 'menu-lock', afterMenu: true, run: () => void locks.lock() }] : []
-  const canSharePreview = !versionMode && !isTemplateDoc && p.moduleOn('preview_links') && p.can('preview:share') && !(typeDef.visibility === 'private' && typeDef.perDocumentVisibility !== true)
+  const previewable = !versionMode && !isTemplateDoc && p.can('preview:share') && !(typeDef.visibility === 'private' && typeDef.perDocumentVisibility !== true)
+  const previewSharing = usePreviewSharing(previewable)
+  const canSharePreview = previewable && previewSharing.data?.canShare !== false && !!(info?.draft || info?.published)
+  const openShare = () => { setShareTab(canShare && (restricted || lockedDoc || !canSharePreview) ? 'people' : 'preview'); setShareOpen(true) }
   const menuTitle = doc ? docTitle(typeDef, doc, effLocale) : ''
   const docLink = `${window.location.origin}/admin${p.to('content', typeDef.name, baseId(id))}`
   const issueCount = errors.length + warnings.length
@@ -809,7 +855,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const inspect: ScreenAction = { id: 'document.inspect', testId: 'inspect-item', run: () => setViewOpen(JSON_VIEW) }
   const viewList: ScreenAction[] = [
     ...((readOnlyView && !persp) || formDoc ? [] : [{ id: 'document.addToRelease', menuLabel: 'Release', menuOnly: !canWrite || versionMode, meta: relEntry?.release?.title ?? (info?.status === 'published' ? 'Published' : 'Draft'), testId: 'menu-release', afterMenu: true, run: () => setReleaseOpen(true) } satisfies ScreenAction]),
-    { id: 'document.validation', icon: errors.length ? AlertCircle : Check, iconClassName: errors.length ? 'text-destructive' : undefined, meta: issueCount ? String(issueCount) : undefined, testId: 'menu-validation', afterMenu: true, run: () => { revealErrors(); setIssuesOpen(true) } },
+    { id: 'document.validation', icon: errors.length ? AlertCircle : Check, iconClassName: errors.length ? 'text-destructive' : undefined, meta: issueCount ? String(issueCount) : undefined, testId: 'menu-validation', afterMenu: true, run: () => setIssuesOpen(true) },
     { id: 'document.history', testId: 'menu-history', run: openHistory },
     { id: 'document.references', meta: refCount ? String(refCount) : undefined, testId: 'menu-links', afterMenu: true, run: () => setRefsOpen(true) },
   ]
@@ -836,9 +882,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     ...(pinAction ? [pinAction] : []),
     ...(!versionMode && !typeDef.singleton && canAddInStudio(typeDef, p.can) ? [{ id: 'document.duplicate', disabled: !canWrite, run: duplicate } satisfies ScreenAction] : []),
     ...(!versionMode && !isTemplateDoc && templatesFor(p, typeDef) ? [{ id: 'document.saveTemplate', disabled: !canWrite, testId: 'save-as-template', afterMenu: true, run: () => setSaveTemplateOpen(true) } satisfies ScreenAction] : []),
-    ...(canShare ? [{ id: 'document.share', testId: 'menu-share', afterMenu: true, run: () => setShareOpen(true) } satisfies ScreenAction] : []),
+    ...(canShare || canSharePreview ? [{ id: 'document.share', testId: 'menu-share', afterMenu: true, run: openShare } satisfies ScreenAction] : []),
     ...lockActions,
-    ...(canSharePreview ? [{ id: 'document.sharePreview', disabled: !info?.draft && !info?.published, testId: 'share-preview', afterMenu: true, run: () => setSharePreviewOpen(true) } satisfies ScreenAction] : []),
     { id: 'document.export', testId: 'export-archive', run: async () => { await autosave.flush(); openItemsExport([id], { label: menuTitle ? `“${menuTitle}”` : 'this document', documents: true }) } },
     { id: 'document.copyLink', paletteOnly: true, run: () => void copy(docLink, 'Link copied') },
     { id: 'document.copyId', paletteOnly: true, run: () => void copy(baseId(id), 'Document ID copied') },
@@ -898,7 +943,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   /** A menu's close hands the focus to the panel picked in it (afterMenu): the panel keeps it, not the menu's button. */
   const closeAndOpen = (e: Event) => { const open = afterMenu.current; if (open) { afterMenu.current = null; e.preventDefault(); open() } }
   const releasePicker = (readOnlyView && !persp) || formDoc ? null : <ReleasePicker id={id} type={typeDef.name} release={persp} onRelease={switchPerspective} canWrite={canWrite} flush={autosave.flush} open={releaseOpen} onOpenChange={setReleaseOpen} published={info?.status === 'published'} />
-  const issuesPopover = <IssuesPopover type={typeDef.name} open={issuesOpen} onOpenChange={(o) => { if (o) revealErrors(); setIssuesOpen(o) }} errors={errors} warnings={warnings} translation={translation} onJump={jumpTo} />
+  const issuesPopover = <IssuesPopover type={typeDef.name} open={issuesOpen} onOpenChange={setIssuesOpen} errors={errors} warnings={warnings} translation={translation} onJump={jumpTo} />
   // The Document group, then the visibility and Delete (TES-792: the header's menu, after the panels).
   const documentMenu = <>
     <DropdownMenuLabel className={MENU_GROUP}>Document</DropdownMenuLabel>
@@ -956,7 +1001,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
               <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} parts="sites" sites={{ open: sitesOpen, onOpenChange: setSitesOpen }} />
             </span>
             <PresenceAvatars others={presenceQ.others} label={fieldLabel} compact={phone} />{/* TES-434 */}
-            {canShare && <ShareButton id={baseId(id)} typeTitle={typeDef.title ?? typeDef.name} open={shareOpen} onOpenChange={setShareOpen} />}{/* TES-556 */}
+            {(canShare || canSharePreview) && <ShareButton id={baseId(id)} people={canShare} open={shareOpen} onOpenChange={(o) => (o ? openShare() : setShareOpen(false))} />}{/* TES-556, TES-888 */}
             {comments.on && <CommentsButton count={comments.openCount} open={comments.open} onToggle={() => comments.setOpen(!comments.open)} />}
             <DropdownMenu>
               <Tooltip><TooltipTrigger asChild><DropdownMenuTrigger asChild>
@@ -999,7 +1044,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
               <TabsList variant="line" className="border-b-0 pt-1.5">
                 {(groups.length ? [{ name: 'all', title: pageMode ? 'Page' : 'All fields' }, ...groups]
                   : lt.on ? [{ name: 'all', title: 'All fields' }, { name: WRITE_TAB, title: lt.canvasTab ? 'Write' : 'Editor' }] : [{ name: group, title: pageMode ? 'Page' : 'Editor' }]).map((g) => (
-                  <TabsTrigger key={g.name} value={g.name} className="gap-1.5">{g.title}{'visibility' in g && g.visibility === 'private' && <PrivateIcon kind="field" inline />}{groupErrorCount(g.name) > 0 && <span className="flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] text-white">{groupErrorCount(g.name)}</span>}</TabsTrigger>
+                  <TabsTrigger key={g.name} value={g.name} className="gap-1.5" aria-description={groupErrorCount(g.name) > 0 ? `${groupErrorCount(g.name)} error${groupErrorCount(g.name) === 1 ? '' : 's'}` : undefined}>{g.title}{'visibility' in g && g.visibility === 'private' && <PrivateIcon kind="field" inline />}{/* TES-884: the count is the tab's description ("2 errors"), so the tab keeps its name */}{groupErrorCount(g.name) > 0 && <span aria-hidden className="flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] text-white" data-testid="tab-errors">{groupErrorCount(g.name)}</span>}</TabsTrigger>
                 ))}
                 {views.length > 0 && <span aria-hidden className="my-2.5 w-px shrink-0 self-stretch bg-border" />}
                 <PluginViewTabs views={views} badgeProps={{ id, type: typeDef.name, typeDef, document: doc, locale: effLocale }} separator={false} />
@@ -1103,7 +1148,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           </div>
         </footer>
       </div>)}
-      {canSharePreview && <SharePreviewDialog target={{ kind: 'document', id: baseId(id), title, type: typeDef.name }} open={sharePreviewOpen} onOpenChange={setSharePreviewOpen} before={autosave.flush} />}
+      <ShareDialog open={shareOpen} onOpenChange={setShareOpen} tab={shareTab} onTabChange={setShareTab}
+        people={canShare ? { id: baseId(id), typeTitle: typeDef.title ?? typeDef.name } : null}
+        preview={canSharePreview ? { target: { kind: 'document', id: baseId(id), title, type: typeDef.name }, before: autosave.flush } : null} />
       {templatesFor(p, typeDef) && <SaveAsTemplateDialog typeDef={typeDef} id={baseId(id)} title={title} open={saveTemplateOpen} onOpenChange={setSaveTemplateOpen} hrefFor={(tid) => nav.docHref(tid, typeDef.name)} flush={autosave.flush} />}
       <DocumentScheduleDialog id={id} open={scheduleOpen} onOpenChange={setScheduleOpen} hasDraft={!!infoQ.data?.draft} published={!!infoQ.data?.published} flush={autosave.flush} initial={scheduleInitial}
         correctionsLog={!!logField} onScheduled={() => void reload()} />
@@ -1217,17 +1264,18 @@ function IssuesPopover({ type, open, onOpenChange, errors, warnings, translation
   const reshape = translation.filter((i) => i.code === 'localization_shape')
   const incomplete = missing.map((x) => x.locale.id.toUpperCase()).join(', ')
   const localeIds = p.locales.map((l) => l.id)
-  // TES-472: the field's title first (as the form labels it). TES-748: the path (and a required field's hint, which names
-  // the field by its path) only for people who work on the schema; everyone gets the path on hover.
+  // TES-472: the field's title first (as the form labels it). TES-748: the path only for people who work on the schema;
+  // everyone gets it on hover. TES-884: a required field reads "Byline is required" (its title), never the server's
+  // hint, which names the field by its path for agents.
   const dev = p.can('schema:write')
-  const item = (i: ValidationIssue, k: number) => (
+  const item = (i: ValidationIssue, k: number) => { const label = issueFieldLabel(i.path, type, p.schema, localeIds); return (
     <li key={k} data-testid="validation-issue">
       <button type="button" onClick={() => onJump(i.path)} title={i.path || undefined} className="flex w-full items-start gap-2.5 rounded-md p-2 text-left hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
         {i.level === 'error' ? <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" /> : <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" />}
-        <span className="min-w-0"><span className="block text-sm font-medium" data-testid="validation-issue-field">{issueFieldLabel(i.path, type, p.schema, localeIds)}</span><span className="block text-sm">{i.message}</span>{i.hint && (dev || i.code !== 'required') && <span className="block text-xs text-muted-foreground">{i.hint}</span>}{i.path && dev && <span className="block truncate font-mono text-xs text-muted-foreground/80" data-testid="validation-issue-path">{i.path}</span>}</span>
+        <span className="min-w-0"><span className="block text-sm font-medium" data-testid="validation-issue-field">{label}</span><span className="block text-sm" data-testid="validation-issue-message">{issueText(i, label)}</span>{i.hint && i.code !== 'required' && <span className="block text-xs text-muted-foreground">{i.hint}</span>}{i.path && dev && <span className="block truncate font-mono text-xs text-muted-foreground/80" data-testid="validation-issue-path">{i.path}</span>}</span>
       </button>
     </li>
-  )
+  ) }
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <Tooltip><TooltipTrigger asChild><PopoverTrigger asChild>

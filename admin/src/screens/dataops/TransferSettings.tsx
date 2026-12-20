@@ -1,6 +1,6 @@
 // Settings → Export / Import: download .tar.gz exports; TES-622: the import is the one import dialog (ItemsDialogs).
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { AlertTriangle, Download, Upload } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { dataopsApi } from '@/lib/dataops'

@@ -1,7 +1,7 @@
-// TES-561: Settings › Preview links (the preview_links module). "Links": every preview link of the project the person
-// may manage, with search, a status filter, sorting, revoke and bulk revoke. "Settings" (project admins): the default
-// and the longest expiry, whether releases can be shared, and how long ended links are kept. Agents: list_preview_links,
-// revoke_preview_links and update_settings { section: "previewLinks" }.
+// TES-561: Settings › Preview links. "Links": every preview link of the project the person may manage, with search, a
+// status filter, sorting, revoke and bulk revoke. "Settings" (project admins): who can share (TES-888: nobody, editors
+// or project admins only), the default and the longest expiry, whether releases can be shared, and how long ended links
+// are kept. Agents: list_preview_links, revoke_preview_links and update_settings { section: "previewLinks" }.
 import { useEffect, useState, type FormEvent } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, ChevronLeft, ChevronRight, Link2, Loader2, Search } from 'lucide-react'
@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useDebounced } from '@/lib/hooks'
 import { docPath } from '@/lib/links'
-import { PREVIEW_STATUS, PREVIEW_STATUSES, previewLinksApi, type PreviewLink, type PreviewLinkSettingsView, type PreviewLinkSort, type PreviewLinkStatus } from '@/lib/preview-links'
+import { PREVIEW_SHARE, PREVIEW_STATUS, PREVIEW_STATUSES, previewLinksApi, type PreviewLink, type PreviewLinkSettingsView, type PreviewLinkSort, type PreviewLinkStatus, type PreviewShare } from '@/lib/preview-links'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -34,7 +34,7 @@ const PAGE_SIZE = 25
 export function PreviewLinksSettings({ tab }: { tab: 'links' | 'settings' }) {
   return (
     <div className="space-y-6">
-      <SettingsHeader title="Preview links" plain description="Links that show a draft or a release to someone without an account, on a read-only page of this server. Make one with Share preview in a document's or a release's menu." />
+      <SettingsHeader title="Preview links" plain description="Links that show a draft or a release to someone without an account, on a read-only page of this server. Make one with Share in a document's or a release's menu." />
       {tab === 'settings' ? <SettingsForm /> : <AllLinks />}
     </div>
   )
@@ -92,7 +92,7 @@ function AllLinks() {
           : !links.length ? (
             filtered
               ? <EmptyState variant="card" icon={Search} title="No preview link matches" role="status" action={<Button variant="outline" size="sm" onClick={() => { setText(''); setStatus('open') }}>Clear the filters</Button>}>Try another word or status.</EmptyState>
-              : <EmptyState variant="card" icon={Link2} title="No valid preview links" data-testid="preview-links-empty">Open a document or a release and choose Share preview from its menu. Links that ended are under “All links”.</EmptyState>
+              : <EmptyState variant="card" icon={Link2} title="No valid preview links" data-testid="preview-links-empty">Open a document or a release and choose Share from its menu. Links that ended are under “All links”.</EmptyState>
           ) : (
             <>
               <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
@@ -128,11 +128,12 @@ function SettingsForm() {
   const [def, setDef] = useState('')
   const [max, setMax] = useState('')
   const [releases, setReleases] = useState(true)
+  const [share, setShare] = useState<PreviewShare>('editors')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const reset = (x: PreviewLinkSettingsView) => {
     setDef(x.settings.defaultExpiryDays ? String(x.settings.defaultExpiryDays) : ''); setMax(x.settings.maxExpiryDays ? String(x.settings.maxExpiryDays) : '')
-    setReleases(x.effective.releases)
+    setReleases(x.effective.releases); setShare(x.effective.share)
   }
   useEffect(() => { if (v) reset(v) }, [v]) // eslint-disable-line react-hooks/exhaustive-deps
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
@@ -146,6 +147,7 @@ function SettingsForm() {
   if ((num(def) ?? undefined) !== v.settings.defaultExpiryDays) change.defaultExpiryDays = num(def)
   if ((num(max) ?? undefined) !== v.settings.maxExpiryDays) change.maxExpiryDays = num(max)
   if (releases !== v.effective.releases) change.releases = releases === v.defaults.releases ? null : releases
+  if (share !== v.effective.share) change.share = share === v.defaults.share ? null : share
   const invalid = bad(def, 'defaultExpiryDays') || bad(max, 'maxExpiryDays') || defOver
   const disabled = !v.canManage || busy
   const save = async (e: FormEvent) => {
@@ -169,6 +171,17 @@ function SettingsForm() {
   return (
     <form onSubmit={save} className="space-y-6" data-testid="preview-links-settings">
       <div className="divide-y border-y">
+        <SettingRow label="Who can share" htmlFor="pl-share" description="Who makes preview links of this project's drafts and releases. Everyone with access to the links still sees and revokes them.">
+          <div className="max-w-sm space-y-1.5">
+            <Select value={share} onValueChange={(x) => setShare(x as PreviewShare)} disabled={disabled}>
+              <SelectTrigger id="pl-share" className="w-full sm:w-64" data-testid="pl-share"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {PREVIEW_SHARE.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}{o.value === v.defaults.share ? ' (default)' : ''}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <p className={share === 'nobody' ? 'text-xs text-amber-700 dark:text-amber-400' : 'text-xs text-muted-foreground'} data-testid="pl-share-hint">{PREVIEW_SHARE.find((o) => o.value === share)?.hint}.</p>
+          </div>
+        </SettingRow>
         <SettingRow label="Default expiry" htmlFor="pl-default" description="How long a new link is valid when its maker does not choose.">
           {days('pl-default', def, setDef, 'defaultExpiryDays', defOver ? `Not more than the longest expiry (${maxNow} days).` : undefined)}
         </SettingRow>

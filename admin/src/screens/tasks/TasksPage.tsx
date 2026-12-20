@@ -6,7 +6,8 @@
 // requests and proposed instructions in one list; ?tab=agents (its old name) still opens it. TES-849: the tab is
 // "AI proposals", a noun like the other tabs (Agent drafts, Requests), and not the name of the content types' AI review
 // gate (ai.requireHumanReview, whose drafts are Agent drafts). Needs you is the person's Inbox (screens/inbox).
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
 import { BookOpen, Inbox, ListChecks } from 'lucide-react'
 import { useProject } from '@/lib/project'

@@ -3,7 +3,7 @@
 // gallery). The project dashboard (screens/Dashboard.tsx) and the organization home (screens/organizations/OrgHome.tsx)
 // use it; each puts the Edit dashboard button (useArrangedDashboard().editButton) in its own header.
 import { lazy, Suspense, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { LayoutTemplate, Pencil } from 'lucide-react'
 import { useDashboard } from '@/lib/dashboards'
 import { Button } from '@/components/ui/button'

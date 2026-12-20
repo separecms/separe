@@ -64,12 +64,11 @@ const orgDashboard = (c: Ctx) => `${c.base.replace('/v1/organizations/', '/v1/da
 const dashboardDefinition = (c: Ctx) => `/v1/dashboards/project/${encodeURIComponent(c.pid ?? '')}/definition`
 
 /** DEAD-7 (0.121): the manual of the clientDetails section, the same at the project, organization and instance. */
-const CLIENT_DETAILS_ABOUT = 'the client details module (TES-700): what Separe records about the client of form submissions (area forms) and of activity entries, sessions and token use (area security): browser, operating system, device type, country and the IP address, never in full. ' +
+const CLIENT_DETAILS_ABOUT = 'client details (TES-700): what Separe records about the client of form submissions (area forms) and of activity entries, sessions and token use (area security): browser, operating system, device type, country and the IP address, never in full. ' +
       'ip is also the one IP policy of this level: the activity log, the analytics request log, sessions and token use keep addresses the same way. ' +
       'hashed: the logs (activity, request log, sessions) use a hash that changes every day; form submissions and token use keep one keyed hash per project or organization, so repeat senders stand out. ' +
-      'This section exists while the module is off too, for ip only (reading shows module { enabled, source }); another key then answers 404 module_disabled with how to turn the module on. ' +
       'Value: { forms: true | false, security: true | false, ip: "truncated" (the last IPv4 octet and the last 80 IPv6 bits dropped, the default) | "hashed" (a keyed hash) | "none" (not kept), retentionDays: 1–3650 (default 90; a project\'s is read only here: set it in section retention, key clientDetails) }; keys left out keep their value, null takes the level above again. ' +
-      'An area is off where any level turns it off; the instance\'s ip and retentionDays are the most an organization or project may choose (400 invalid_client_details with details.max). dryRun: true returns the settings in effect after the change without saving. ' +
+      'The areas are the switches, off by default: the instance turns an area on, an organization or a project turns it off for itself (true where the server keeps it off: 400 invalid_client_details); the instance\'s ip and retentionDays are the most an organization or project may choose (400 invalid_client_details with details.max). dryRun: true returns the settings in effect after the change without saving. ' +
       'Reading returns settings (this level), effective, cap, defaults and geoip { database, trustedProxy } (where a country comes from; neither: no country is recorded)'
 
 /** TES-777: the manual of the ai.personas section, the same at the project, organization and instance. */
@@ -117,12 +116,12 @@ const PROJECT: Record<string, Section> = {
     about: 'revision history: { retention, days, keepLast, groupWindowMinutes } and the last clean-up. Only groupWindowMinutes (minutes; 0 = no grouping) changes here: retention, days and keepLast are read only (set them in section retention: { history: days | null, historyKeepLast }; another value here is 400 with a hint)' },
   // TES-517 (B14): every log's retention in one list and the one place that changes it; the values are stored in their own sections.
   retention: { read: '/retention', merge: '/retention', dryRun: true, admin: true, group: 'settings',
-    about: 'how long the project keeps each log, in one list. Reading returns items: [{ id, title, days, kept, after, editable, min, max, note, setting }] for the activity log, the analytics request log, the email log, the AI log and conversations (instance admins set it), client details and ended preview links (while their modules are on), ' +
+    about: 'how long the project keeps each log, in one list. Reading returns items: [{ id, title, days, kept, after, editable, min, max, note, setting }] for the activity log, the analytics request log, the email log, the AI log and conversations (instance admins set it), client details (while an area records them) and ended preview links, ' +
       'revision history and the Trash, webhook deliveries, automation runs and form submissions. value: { activity?, analytics?, email?, ai?, clientDetails?, previewLinks?: days, history?: days | null, historyKeepLast?: 1–100000 } changes only the logs named (history: null keeps every revision; historyKeepLast: the newest revisions per document that always stay, however old; the history item shows it as keepLast); each value is saved where it was (the activity, analytics, email, ai, clientDetails, previewLinks and history sections) with that section\'s limits. This is the only way to change a log\'s retention: the activity, analytics, email, ai and history sections and the project section show the values but refuse another one (400 with a hint here). ' +
       '422 invalid_retention names the allowed range; 409 retention_unavailable for a log whose module is off. Fixed and per-item values (webhook deliveries, automation runs, forms) are listed with where they are set' },
   // TES-771: approval rules (who must approve what, how many people) and the Needs you reminders.
   approvals: { read: '/approval-rules', replace: '/approval-rules', dryRun: true, group: 'settings', out: (r) => ({ ...(r.approvals as Obj), ...(r.affected ? { affected: r.affected } : {}) }),
-    about: 'approval rules of the project\'s tasks (enforced on every approval: the Studio, HTTP and decide_task): { rules: [{ id (lower case, dashes), title?, kinds? (draft_review, tool_call, automation_step, ai_call, ai_proposal, ai_instruction), actions? (publish, schema, content, call, instruction, automation), ' +
+    about: 'approval rules of the project\'s tasks (enforced on every approval: the Studio, HTTP and decide_task): { rules: [{ id (lower case, dashes), title?, kinds? (draft_review, tool_call, automation_step, ai_call, ai_proposal, ai_instruction, knowledge_issue), actions? (publish, schema, content, call, instruction, automation, knowledge), ' +
       'types? (document types), datasets?, risk? (low, medium, high), approvers? { roles?: [role names or custom role names/ids], users?: [user ids or emails] }, count? (1–5 different people, default 1) }], remindAfterHours? (0 = no reminders, default 24) }. ' +
       'A rule covers a task when every list it sets matches; covered tasks need count approvals (the highest count of the rules that cover it) from people every rule with approvers names. Agents and tokens never count as approvers. ' +
       'Example: two approvers for schema changes and publishing: { rules: [{ id: "two-for-publish", actions: ["publish", "schema"], count: 2 }] }. Whether an agent\'s call is held at all is the agent\'s autonomy (not a rule here). ' +
@@ -191,15 +190,15 @@ const PROJECT: Record<string, Section> = {
     set: (c, value) => callApi(c.env.app, instanceAs(c.env), { method: 'PUT', path: `/v1/instance/backups/projects/${encodeURIComponent(c.pid!)}`, body: { enabled: value.enabled, ...(value.reason !== undefined ? { reason: value.reason } : {}) } }),
     about: 'the project\'s backups switch (instance admins only): { enabled, reason? }. While off, manual and scheduled snapshots are refused (403 project_backups_disabled) and schedules skip their slots; safety snapshots and the server backups still include the project. ' +
       'Reading shows its targets, schedules, snapshots and status. Snapshots and schedules themselves: create_snapshot, list_snapshots, call_api' },
-  // TES-700: the client details module.
+  // TES-700: client details.
   clientDetails: { read: '/client-details', merge: '/client-details', dryRun: true, group: 'settings', about: CLIENT_DETAILS_ABOUT },
-  // TES-561: Settings › Preview links (the preview_links module).
-  previewLinks: { read: '/preview-links/settings', merge: '/preview-links/settings', module: 'preview_links', dryRun: true, group: 'settings',
-    about: 'the preview links module (TES-561): links that show a draft or a release to someone without an account, on a read-only page of this server. ' +
-      'Value: { defaultExpiryDays: 1–365 (default 7; how long a new link is valid when its creator names no expiry), maxExpiryDays: 1–365 (default 30; the longest a link may be valid, counted from when it is made or changed; links that exist keep their expiry), ' +
+  // TES-561: Settings › Preview links.
+  previewLinks: { read: '/preview-links/settings', merge: '/preview-links/settings', dryRun: true, group: 'settings',
+    about: 'preview links (TES-561): links that show a draft or a release to someone without an account, on a read-only page of this server. ' +
+      'Value: { share: "nobody" | "editors" | "admins" (default "editors": everyone with preview:share; "admins": project admins only; "nobody": no new links, and existing links do not open; widening it waits for a person\'s approval), defaultExpiryDays: 1–365 (default 7; how long a new link is valid when its creator names no expiry), maxExpiryDays: 1–365 (default 30; the longest a link may be valid, counted from when it is made or changed; links that exist keep their expiry), ' +
       'releases: true | false (default true; false: only single documents are shared, and links of releases stop opening), retentionDays (default 30; days an expired or revoked link stays in the lists before it is deleted; read only here: set it in section retention, key previewLinks) }; ' +
       'keys left out keep their value, null takes the default again; defaultExpiryDays cannot exceed maxExpiryDays (400 invalid_preview_link_settings). dryRun: true returns the settings after the change without saving. ' +
-      'Reading returns settings (stored), effective, defaults, ranges, limits and canCopy (whether this server can show a link again). The links themselves: create_preview_link, list_preview_links, update_preview_link, revoke_preview_links' },
+      'Reading returns settings (stored), effective, defaults, ranges, limits, canCopy (whether this server can show a link again) and canShare (whether you may make links now). The links themselves: create_preview_link, list_preview_links, update_preview_link, revoke_preview_links' },
   // TES-763 (M2): the knowledge bases (the knowledge module).
   knowledge: { read: '/knowledge', module: 'knowledge', dryRun: true, group: 'settings',
     // The one key is the list of bases, so merging and replacing are the same PUT.
@@ -240,7 +239,7 @@ const ORGANIZATION: Record<string, Section> = {
     set: (c, value) => callApi(c.env.app, c.as(), { method: 'PATCH', path: `${c.base}/modules`, body: { modules: value } }),
     about: `modules the organization turns off for its projects: { "<module>": false } (${MODULES.join(', ')}); true or null inherits the server's setting again. An organization cannot turn on a module the server keeps off. Reading lists every module with the level that decided (source: default, instance, organization)` },
   'ai.personas': { read: '/ai/personas', merge: '/ai/personas', module: 'ai', dryRun: true, confirm: true, group: 'organizations', about: PERSONAS_ABOUT('the organization (its projects inherit them)') },
-  // TES-700: the client details module, for the organization's projects.
+  // TES-700: client details, for the organization's projects.
   clientDetails: { read: '/client-details', merge: '/client-details', dryRun: true, group: 'organizations', about: CLIENT_DETAILS_ABOUT },
   // TES-677: the same value shape as the instance and project sections "plugins".
   plugins: { group: 'organizations',
@@ -262,15 +261,7 @@ const ORGANIZATION: Record<string, Section> = {
 
 /** Instance modules: { "<module>": true | false } changes those modules; mode "replace" stores exactly the given map. */
 async function setInstanceModules(c: Ctx, value: Obj, mode: 'merge' | 'replace') {
-  // The magic link has one switch: section "signin" (the lock-out guard and the sign-in methods' audit entry).
-  if ('magic_link' in value) throw new SepareError(400, 'bad_request', 'The magic link is a sign-in method: switch it in section "signin"', { hint: 'update_settings { scope: "instance", section: "signin", value: { methods: { magic_link: true | false } } }' })
-  let modules = value
-  if (mode === 'replace') {
-    // Replace stores exactly the given map, the magic link aside (it keeps its value).
-    const cur = await callApi(c.env.app, c.as(true), { method: 'GET', path: '/v1/instance/modules' })
-    modules = { ...Object.fromEntries(Object.keys((cur.stored ?? {}) as Obj).filter((k) => k !== 'magic_link').map((k) => [k, null])), ...value }
-  }
-  return callApi(c.env.app, c.as(), { method: 'PATCH', path: '/v1/instance/modules', body: { modules } })
+  return callApi(c.env.app, c.as(), { method: 'PATCH', path: '/v1/instance/modules', body: { modules: await switchMap(c, value, mode, '/v1/instance/modules') } })
 }
 /** TES-677: the switches of a plugins answer (instance or project): each plugin with its state, and what the level stored. */
 const pluginSwitches = (r: Obj) => ({ plugins: ((r.plugins ?? []) as Obj[]).map((x) => ({ name: x.name, title: x.title, enabled: x.enabled, source: x.source })), stored: r.stored ?? {}, ...(r.dryRun ? { dryRun: true } : {}), ...(r.changed ? { changed: r.changed } : {}) })
@@ -336,7 +327,7 @@ const INSTANCE: Record<string, Section> = {
       'Raising it in the Studio asks the person to confirm; an agent may change it (agents never confirm, so it changes nothing for them)' },
   // TES-537: Server admin › Sign-in methods. People only use a link; agents only read and change which methods are on.
   signin: { read: '/v1/instance/sign-in-methods', merge: '/v1/instance/sign-in-methods', dryRun: true, confirm: true, group: 'instance', in: (v) => ({ methods: v.methods ?? v }),
-    about: 'how people sign in to the Studio: { methods: { password: true | false, magic_link: true | false } } (or the methods object alone). password is email and password (off: stored passwords are kept but unusable, password resets are refused); magic_link is a sign-in link by email (the magic_link module, for the whole server). ' +
+    about: 'how people sign in to the Studio: { methods: { password: true | false, magic_link: true | false } } (or the methods object alone). password is email and password (off: stored passwords are kept but unusable, password resets are refused); magic_link is a sign-in link by email (off by default, for the whole server). ' +
       'Reading lists each method with enabled, configured, usable and problem (for example no email transport), the email status, and passwordOff.checks: what turning password sign-in off needs (the magic link on, a transport that delivers, a delivered test email after the last change to the email settings, and a verified address of the instance admin the credential acts for). ' +
       'A change that would lock people out is refused with 409 sign_in_lockout and the failed checks in details; dryRun: true runs the same checks without saving. The way back is always the CLI on the server: separe-server instance on password. Agents never ask for or use a sign-in link' },
   logging: { group: 'instance', confirm: true, get: loggingView,

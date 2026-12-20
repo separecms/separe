@@ -93,7 +93,7 @@ export interface PersonalToken {
   scope: CredentialScope; organizations: CredentialOrg[]
   datasets: string[] | null; /** WS-G (TES-206) */ projectDatasets?: Record<string, string[]> | null; /** C15 */ types: TypeScope; policy: AgentPolicy; policySummary: string; rateLimit: number | null
   createdAt: string; expiresAt: string | null; lastUsedAt: string | null; oauth: { client: string | null } | null
-  /** TES-700: the client of the last use (the client details module) */ lastUsedClient?: ClientDetails | null
+  /** TES-700: the client of the last use (client details) */ lastUsedClient?: ClientDetails | null
 }
 export interface UserGrant {
   id: string; client: { id: string; name: string; source: 'dcr' | 'metadata'; clientUri: string | null; logoUri: string | null }
@@ -274,6 +274,14 @@ export interface ConsentInfo {
   /** TES-446: the user's organizations (a grant spans them); ones that turned off personal agent access are not grantable. */
   organizations: AgentAccessOrg[]
   instanceAdmin?: boolean
+  /** TES-899: this person's connection of the same app (Allow replaces it once the app has its new token); null on a first connection. */
+  existing: {
+    id: string; createdAt: string; lastUsedAt: string | null; permissions: string[]
+    reach: { all: boolean; organizations: { id: string; projects: string[] | null }[] }
+    datasets: string[] | null; projectDatasets: Record<string, string[]> | null; requireApproval: boolean; replaces: number
+  } | null
+  /** TES-899: the request asks for scopes the existing connection lacks: `added` (marked), `needed` (ticked). */
+  stepUp: { added: string[]; needed: string[] } | null
 }
 
 export const agentKeys = {

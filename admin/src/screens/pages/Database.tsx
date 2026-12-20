@@ -18,7 +18,8 @@
 // table's and the board's own "+ New" rows stay for quick entry.
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { ChevronRight, Code2, ListChecks, Plus } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useShortcut } from '@/lib/hooks'

@@ -1,10 +1,11 @@
-// TES-501: Content → Calendar (the `calendar` module). What is scheduled, planned and published, by day: month, week
+// TES-501: Content → Calendar (core since TES-888). What is scheduled, planned and published, by day: month, week
 // and list layouts; filters by type, status, kind, site, language, author and release (or a saved database view);
 // entries are coloured by status (TES-517 C11); drag an entry to another day (or Move to… from its card) with a dry
 // run and a confirmation first; plan a draft on a day; the days with nothing planned; private iCal feeds.
 // The layout, the day and the filters live in the URL, so a view can be linked.
 import { useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useNavigate } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { DndContext, DragOverlay, PointerSensor, TouchSensor, pointerWithin, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
 import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ListFilter, Loader2, Rss, X } from 'lucide-react'

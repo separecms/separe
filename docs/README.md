@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-20
 ---
 
 # Separe documentation
@@ -67,8 +67,8 @@ The same pages are in three more places:
 | [Collaboration](guides/collaboration.md) | Several people and agents in one document: who is here and in which field, carets in rich text, presence in document lists, live edits, merging edits made at the same time, conflicts with "Use theirs", offline. |
 | [Notes](guides/notes.md) | Team notes in notebooks, written in the page editor: personal or shared with the project, pinned, linked to documents, with subscribers, reminders, versions and a discussion. An optional module; never on a website. |
 | [Discussions](guides/discussions.md) | A forum for each project's team: discussions with a title and replies, categories, pin, lock and the answer, `@mentions`, files and reactions, follow and unread, Waiting for me, emails, MCP tools. An optional module. |
-| [Preview links](guides/preview-links.md) | Share a draft or a release with someone without an account: a read-only page on the CMS, with an expiry, a label and a QR code; lists of links, revoke, extend, settings, MCP tools. An optional module. |
-| [Publishing calendar](guides/calendar.md) | What is scheduled, planned and published, by day: month, week and list, filters, colours by status, drag to reschedule, plan a draft on a day, empty days, MCP tools and a private iCal feed. An optional module. |
+| [Preview links](guides/preview-links.md) | Share a draft or a release with someone without an account: a read-only page on the CMS, with an expiry, a label and a QR code; lists of links, revoke, extend, settings with who can share, MCP tools. |
+| [Publishing calendar](guides/calendar.md) | What is scheduled, planned and published, by day: month, week and list, filters, colours by status, drag to reschedule, plan a draft on a day, empty days, MCP tools and a private iCal feed. |
 | [Client details](guides/client-details.md) | Browser, system, device, country, a truncated or hashed IP address and the screen size of form submissions, activity entries, sessions and token use: areas, the IP mode, retention, export and erasure, what agents read. An optional module. |
 | [Search](guides/search.md) | Built-in full-text search: field weights, typos, languages, filters, facets and highlights; the endpoint, `client.search`, ⌘K, `search_documents`, the index. |
 | [Taxonomies](guides/taxonomies.md) | Categories, tags and code lists as document types with the `taxonomy` option. |

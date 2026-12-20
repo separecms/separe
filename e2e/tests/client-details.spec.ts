@@ -1,7 +1,7 @@
-// TES-700: the client details module (on in the demo). A visitor's submission shows the browser and system and the
-// screen size in Submissions; Settings › Client details saves a shorter retention; Server admin › Client details is
-// there; turned off for the project or the organization, the section keeps the IP address alone (TES-838) and the
-// route refuses the module's other keys with 404 module_disabled. At desktop width, without horizontal scroll.
+// TES-700: client details (both areas on in the demo). A visitor's submission shows the browser and system and the
+// screen size in Submissions; Settings › Client details saves the IP policy; Server admin › Client details is there;
+// TES-888: a project turns an area off for itself, and an organization cannot turn on one the server keeps off.
+// At desktop width, without horizontal scroll.
 import type { Page } from '@playwright/test'
 import { test, expect, uid, seeded, PID, studio, isPhoneWidth } from '../support/fixtures.ts'
 
@@ -22,7 +22,7 @@ test('client details: a submission shows the visitor\'s browser and screen; the 
   })
   expect(res.status(), await res.text()).toBe(201)
   const id = (await res.json()).id as string
-  // A screen size that is not one is refused, whatever the module says.
+  // A screen size that is not one is refused, whatever the settings say.
   const bad = await server.post(`${seeded.url}/p/${PID}/v1/forms/production/contact`, { data: { _screen: 'big', name, email: 'x@example.com', message: 'x', consent: true } })
   expect(bad.status()).toBe(422)
   expect((await bad.json()).error.code).toBe('invalid_screen')
@@ -72,44 +72,36 @@ test('client details: a submission shows the visitor\'s browser and screen; the 
   await expect(page.getByTestId('client-details-save')).toBeDisabled()
   await noOverflow(page)
 
-  // TES-838: off for the project, Settings › Client details keeps the IP address alone (every log follows it), with a
-  // line and a link to turn the module on; the route answers with module.enabled false and refuses the other keys.
+  // TES-888: the areas are the switches. The project turns form submissions off for itself on Settings › Client details;
+  // it cannot turn on an area the server keeps off (400 invalid_client_details with the field).
   try {
-    expect((await api.patch(`${base}/modules`, { data: { modules: { client_details: false } } })).status()).toBe(200)
-    const off = await api.get(`${base}/client-details`)
-    expect(off.status()).toBe(200)
-    expect((await off.json()).module.enabled).toBe(false)
-    const refused = await api.patch(`${base}/client-details`, { data: { forms: false } })
-    expect(refused.status()).toBe(404)
-    expect((await refused.json()).error.code).toBe('module_disabled')
     await page.goto(studio('/settings/client-details'))
     const form = page.getByTestId('client-details-settings')
-    await expect(form).toHaveAttribute('data-module', 'off')
-    await expect(page.getByTestId('client-details-module-off')).toContainText('recorded only while the Client details module is on')
-    await expect(page.getByTestId('client-details-module-link')).toHaveAttribute('href', /settings\/plugins$/)
-    await expect(page.getByTestId('cd-forms')).toHaveCount(0)
-    await expect(page.getByTestId('kept-for')).toHaveCount(0)
-    await expect(page.getByTestId('cd-ip-hashed-hint')).toContainText('new hash each day')
-    await page.getByTestId('cd-ip-none').click()
+    await expect(form).toHaveAttribute('data-recording', 'on')
+    await expect(page.getByTestId('cd-forms')).toBeChecked()
+    await page.getByTestId('cd-forms').click()
     await page.getByTestId('client-details-save').click()
     await expect(page.getByText('Client details settings saved')).toBeVisible()
-    await expect.poll(async () => (await (await api.get(`${base}/activity/settings`)).json()).ip?.mode).toBe('none')
+    await expect.poll(async () => (await (await api.get(`${base}/client-details`)).json()).effective.forms).toBe(false)
     await noOverflow(page)
   } finally {
-    expect((await api.patch(`${base}/client-details`, { data: { ip: null } })).status()).toBe(200)
-    expect((await api.patch(`${base}/modules`, { data: { modules: { client_details: null } } })).status()).toBe(200)
+    expect((await api.patch(`${base}/client-details`, { data: { forms: null } })).status()).toBe(200)
   }
 
-  // The same for an organization that turns the module off.
+  // An organization below a server that keeps security off: the switch is off and disabled, and the route refuses it.
   const oid = (await (await api.get(base)).json()).project.organizationId as string
+  const before = (await (await api.get('/v1/instance/client-details')).json()).settings.security as boolean | undefined
   try {
-    expect((await api.patch(`/v1/organizations/${oid}/modules`, { data: { modules: { client_details: false } } })).status()).toBe(200)
+    expect((await api.patch('/v1/instance/client-details', { data: { security: false } })).status()).toBe(200)
+    const refused = await api.patch(`/v1/organizations/${oid}/client-details`, { data: { security: true } })
+    expect(refused.status()).toBe(400)
+    expect((await refused.json()).error).toMatchObject({ code: 'invalid_client_details', details: { field: 'security', max: false } })
     await page.goto(`/admin/organizations/${oid}/settings/client-details`)
-    await expect(page.getByTestId('client-details-settings')).toHaveAttribute('data-module', 'off')
-    await expect(page.getByTestId('client-details-module-link')).toHaveAttribute('href', /settings\/modules$/)
+    await expect(page.getByTestId('cd-security')).not.toBeChecked()
+    await expect(page.getByTestId('cd-security')).toBeDisabled()
+    await expect(page.getByTestId('client-details-settings')).toContainText('Off on this server')
     await expect(page.getByTestId('cd-ip-truncated')).toBeVisible()
-    await expect(page.getByTestId('cd-days')).toHaveCount(0)
   } finally {
-    expect((await api.patch(`/v1/organizations/${oid}/modules`, { data: { modules: { client_details: null } } })).status()).toBe(200)
+    expect((await api.patch('/v1/instance/client-details', { data: { security: before ?? null } })).status()).toBe(200)
   }
 })

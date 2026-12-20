@@ -519,7 +519,7 @@ export interface SubmitFormOptions extends RequestTagOptions {
   idempotencyKey?: string
   /** Server-side only: the visitor's IP, so per-visitor rate limits apply (honoured only with a token). */
   clientIp?: string
-  /** Server-side only: the visitor's user agent, for the server's client details module (honoured only with a token). */
+  /** Server-side only: the visitor's user agent, for the server's client details (honoured only with a token). */
   clientUserAgent?: string
   /** Override the client token. Use a write-only (`content:create`) token, never a read token. */
   token?: string

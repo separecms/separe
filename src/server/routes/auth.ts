@@ -35,11 +35,10 @@ import { normalizeNewProject, createNewProject } from '../../setup/project.ts'
 import { setupTokenWhere, startWizard, wizardActive } from '../../setup/wizard.ts' // TES-396, TES-758
 import { sessionView } from '../../auth/sessions.ts' // TES-429
 import type { SessionRow } from '../../store/sqlite/admin-store.ts'
-import { magicLinkUsable, passwordSignInEnabled, requirePasswordSignIn, signInStatus } from '../../auth/sign-in-methods.ts' // TES-537
+import { magicLinkDisabled, magicLinkEnabled, magicLinkUsable, passwordSignInEnabled, requirePasswordSignIn, signInStatus } from '../../auth/sign-in-methods.ts' // TES-537
 import { DEVICE_COOKIE, DEVICE_MAX_AGE_S, DEVICE_PATH, NONCE_PATH, deviceCookieFor, knownDevice, passesNetworkLimit } from '../../auth/magic-link.ts' // TES-537
 import { checkSignIn, isNewCountry, sendNewSignInNotice, type SignInCheck } from '../../auth/new-sign-in.ts' // 2026-12-01
 import { requestFacts } from '../../email/details.ts'
-import { moduleDisabled, moduleEnabled } from '../../modules.ts' // TES-537
 import { requireStepUp } from '../../auth/step-up.ts' // TES-537
 import { requirementView } from '../../auth/two-factor-policy.ts' // TES-835
 import { endRemembered } from '../../auth/step-up-remember.ts' // TES-693
@@ -84,7 +83,7 @@ export function startSession(app: App, h: Helpers, c: Context<Env>, user: User, 
     details: { method, session: sessionPublicId(sha256(s.cookie)), remember, ...signInContext(c),
       ...(check?.newDevice ? { newDevice: true } : {}), ...(check?.newNetwork ? { newNetwork: true } : {}), ...(newCountry ? { newCountry: true } : {}), ...(check?.notify ? { notice: true } : {}) } })
   if (check?.notify) { try { sendNewSignInNotice(app, user, check, { method, userAgent: ua, country: requestFacts().country }) } catch (e) { console.error('[separe] new sign-in notice', (e as Error).message) } }
-  // TES-700: the session's country, kept as long as the client details module says (the sessions list shows it).
+  // TES-700: the session's country, kept as long as client details says (the sessions list shows it).
   captureClient(app, { kind: 'session', ref: sessionPublicId(sha256(s.cookie)), area: 'security', userId: user.id, countryOnly: true })
   return s
 }
@@ -217,7 +216,7 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     // TES-537: a password challenge from before password sign-in was turned off does not finish.
     const firstFactor = id.challengeVia(String(b.challenge ?? ''))
     if (firstFactor === 'password') requirePasswordSignIn(app)
-    if (firstFactor === 'magic_link' && !moduleEnabled(app, 'magic_link')) throw moduleDisabled('magic_link') // TES-537 (review): links went off meanwhile
+    if (firstFactor === 'magic_link' && !magicLinkEnabled(app)) throw magicLinkDisabled() // TES-537 (review): links went off meanwhile
     const network = networkKey(clientIp(c)) // TES-602: wrong second factors count against the network too
     if (!id.limits.loginNetwork.allowed(network)) {
       const who = pending ? app.admin.userById(pending) : undefined

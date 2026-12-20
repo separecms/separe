@@ -17,7 +17,7 @@ const person = (email: string) => app.admin.createUser({ email, name: email.spli
 const ok = <T extends { status: number; text: string }>(r: T, what: string): T => { if (r.status >= 300) throw new Error(`${what}: ${r.status} ${r.text.slice(0, 300)}`); return r }
 
 // Every optional module on, so their routes are walked too (a module that is off answers 404 before any access check).
-ok(await call('PATCH', '/v1/instance/modules', { body: { modules: { ai: true, forms: true, automations: true, firewall: true, translation: true, analytics: true, profiles: false, calendar: false } } }), 'modules')
+ok(await call('PATCH', '/v1/instance/modules', { body: { modules: { ai: true, forms: true, automations: true, firewall: true, translation: true, analytics: true, profiles: false } } }), 'modules')
 const A = app.admin.project(h.pid)!.organizationId
 const PA = h.pid
 

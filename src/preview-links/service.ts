@@ -1,4 +1,4 @@
-// TES-561: preview links (the preview_links module; table preview_links, migration 043). A member with preview:share
+// TES-561: preview links (core since TES-888; table preview_links, migration 043). A member with preview:share
 // shares the draft of a document, or a content release, with someone who has no account. The link opens a read-only
 // page on this server (src/server/routes/preview-links.ts, GET /preview/<token>); nothing here needs a website.
 //
@@ -16,6 +16,8 @@
 // as the target or by title; a document that is private by its own setting can be shared on purpose, and is not named
 // as a reference of another one (linkReads).
 //
+// Who shares: the project's Who can share (settings.ts `share`, TES-888): "nobody" makes no links and opens none,
+// "editors" lets everyone with preview:share make them, "admins" only project admins (shareRefusal).
 // Who manages links: preview:share in the dataset. A caller sees the links whose target they may read. The URL is
 // handed out again only to the link's creator and to callers who read everything in the dataset: a link can show
 // documents (a whole release) its creator reads, which a type-limited caller must not gain by copying it.
@@ -33,7 +35,6 @@ import { can, personOf } from '../auth/permissions.ts'
 import { baseOf, draftOf } from '../content/types.ts'
 import { documentTitle } from '../schema/title.ts'
 import { encryptSecret, decryptSecret, isEncrypted, secretKeyMaterial } from '../lib/secrets.ts'
-import { moduleEnabled } from '../modules.ts'
 import { isPrivateDoc, isPrivateType, privacyOf } from '../content/visibility.ts'
 import { releases } from '../releases/service.ts'
 import { previewLinkSettings } from './settings.ts'
@@ -78,7 +79,7 @@ interface Row {
   last_opened_at: string | null; open_count: number | bigint
 }
 
-/** What the public page gets for a secret. `unknown` covers a malformed secret, no such link and a module that is off. */
+/** What the public page gets for a secret. `unknown` covers a malformed secret, no such link and a project that shares nothing. */
 export type PreviewResolution =
   | { state: 'unknown' }
   | { state: 'expired' | 'gone'; link: { expiresAt: string } }
@@ -254,10 +255,25 @@ export class PreviewLinks {
   }
 
   // ------------------------------------------------------------------------------------------------ management
+  /**
+   * TES-888: why the project's Who can share refuses this caller (null: they may share). The permission preview:share
+   * is checked on its own (create).
+   */
+  shareRefusal(project: Project, access: Access): SepareError | null {
+    const share = previewLinkSettings(this.app, project.id).share
+    if (share === 'editors' || (share === 'admins' && can(access, 'admin'))) return null
+    return new SepareError(403, 'preview_sharing_not_allowed', share === 'nobody' ? 'This project does not share preview links' : 'In this project only admins share preview links', {
+      details: { share },
+      hint: `A project admin chooses who can share in Settings › Preview links (PATCH /v1/projects/<project>/preview-links/settings { "share": "editors" | "admins" | "nobody" }; MCP update_settings { section: "previewLinks" })`,
+    })
+  }
+
   /** Make a link to a document or a release of `ctx` (the caller's own access; preview:share is checked here). */
   create(ctx: Ctx, input: Record<string, unknown>, now = Date.now()): { link: PreviewLink; url: string } {
     const { project, ds, access } = ctx
     if (!can(access, 'preview:share', ds.name)) throw new SepareError(403, 'forbidden', 'Sharing a preview link needs the preview:share permission in the dataset', { details: { required: 'preview:share' }, hint: 'Editors, developers and admins have it; a project admin can grant it with a custom role' })
+    const refused = this.shareRefusal(project, access)
+    if (refused) throw refused
     // A link shows drafts: its creator must read them. (Published documents of a public dataset are readable without content:read.)
     if (!can(access, 'content:read', ds.name)) throw new SepareError(403, 'forbidden', 'Sharing a preview link needs content:read in the dataset: a link shows drafts', { details: { required: 'content:read' }, hint: 'Use a credential that reads the dataset\'s content, or ask a project admin for a role with content:read and preview:share' })
     const known = ['document', 'release', 'label', 'expiresAt', 'expiresInDays', 'dataset', 'destination']
@@ -414,7 +430,7 @@ export class PreviewLinks {
 
   // ------------------------------------------------------------------------------------------------ the public page
   /**
-   * The link behind a secret. Unknown, malformed, of a deleted project and "the module is off here" all answer
+   * The link behind a secret. Unknown, malformed, of a deleted project and of a project that shares nothing all answer
    * `unknown`: nothing tells them apart outside. `expired` and `gone` (revoked, its target deleted, its creator without
    * access) are told only to someone who holds a secret that was valid once.
    */
@@ -423,7 +439,7 @@ export class PreviewLinks {
     const r = stmt(this.#db, 'SELECT * FROM preview_links WHERE token_hash = ?').get(sha256(secret)) as unknown as Row | undefined
     if (!r || r.destination !== 'cms') return { state: 'unknown' }
     const project = this.app.admin.project(r.project_id)
-    if (!project || !moduleEnabled(this.app, 'preview_links', project.id)) return { state: 'unknown' }
+    if (!project || previewLinkSettings(this.app, project.id).share === 'nobody') return { state: 'unknown' }
     const link = { expiresAt: r.expires_at }
     if (r.revoked_at) return { state: 'gone', link }
     if (!(Date.parse(r.expires_at) > now)) return { state: 'expired', link }
@@ -440,7 +456,7 @@ export class PreviewLinks {
   }
 
   // ------------------------------------------------------------------------------------------------ maintenance
-  /** Delete expired and revoked links past their project's retention. Runs whether the module is on or not. */
+  /** Delete expired and revoked links past their project's retention. Runs whatever the project's Who can share says. */
   cleanUp(now = Date.now()): number {
     const at = new Date(now).toISOString()
     const projects = stmt(this.#db, 'SELECT DISTINCT project_id FROM preview_links WHERE revoked_at IS NOT NULL OR expires_at < ?').all(at) as { project_id: string }[]

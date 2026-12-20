@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Modules
@@ -25,7 +25,7 @@ Modules ship with the server and follow its version. Nothing is installed: you s
 
 ## The modules
 
-**AI**, **Forms and submissions**, **Discussions** and **Type locks** are on until an admin turns them off. Every other module is off until an instance admin turns it on.
+There are 16 modules. **AI**, **Forms and submissions** and **Discussions** are on until an admin turns them off. Every other module is off until an instance admin turns it on.
 
 ### AI (`ai`), on by default
 
@@ -165,40 +165,6 @@ When off: accounts, members and `user` fields work as before. A user reference h
 
 The account part follows the instance switch. An organization or a project that turns the module off has no profiles in its projects.
 
-### Publishing calendar (`calendar`)
-
-On the website: [separe.dev/modules/calendar](https://separe.dev/modules/calendar/) (what it does, with screenshots).
-
-A calendar of content by day. See [Publishing calendar](../guides/calendar.md). It adds:
-
-- **Calendar** in the Content section of the sidebar: scheduled publishes and unpublishes, releases, drafts with a planned date and published content, as a month, a week or a list;
-- filters, colours by status, and the days with nothing planned;
-- moving an entry to another day (by dragging, or **Move to…**) and planning a draft on a day;
-- a private iCal feed per person, listed and revoked in the calendar's **Subscribe** dialog;
-- the calendar routes (`/p/:projectId/v1/calendar`, `/p/:projectId/v1/calendar-feed`, `/v1/projects/:projectId/calendar`);
-- the MCP tools `list_calendar` and `reschedule_calendar_entry`.
-
-When off: scheduled publishing, releases and the planned date fields work as before, and schedules run on time. The Calendar screen, its routes and tools are hidden. Feed addresses answer `404` until the module is on again. Feeds are kept.
-
-A person can list and revoke their own feeds over the API while the module is off (`/v1/calendar/feeds`).
-
-### Preview links (`preview_links`)
-
-On the website: [separe.dev/modules/preview-links](https://separe.dev/modules/preview-links/) (what it does, with screenshots).
-
-Links that show a draft or a content release to someone without an account, on a read-only page of the server. See [Preview links](../guides/preview-links.md). It adds:
-
-- **Share preview…** in the menu of a document and of a release: a link with a label, an expiry and a QR code;
-- the lists of links with their status and opens, where a link is changed, revoked and copied again;
-- **Settings › Preview links**: every link of the project, and the default and longest expiry, the sharing of releases and the retention of ended links;
-- the public page `/preview/:token`, and the routes `/v1/projects/:projectId/preview-links`;
-- the MCP tools `create_preview_link`, `list_preview_links`, `update_preview_link` and `revoke_preview_links`, and the settings section `previewLinks`;
-- the permission `preview:share` ([Permissions: preview links](../reference/permissions.md#preview-links)).
-
-It is off by default because it adds a public address that shows unpublished content to whoever holds a link.
-
-When off: content, drafts and releases work as before. **Share preview**, the links screen and the link tools are hidden, and the routes answer `404 module_disabled`. Every link stops opening: its page is the one of a link that does not exist. Links and settings are kept, and the valid ones open again when the module is on. Ended links are still deleted after their retention.
-
 ### Comments (`comments`)
 
 On the website: [separe.dev/modules/comments](https://separe.dev/modules/comments/) (what it does, with screenshots).
@@ -272,91 +238,6 @@ RSS 2.0, Atom 1.0 and JSON Feed 1.1 feeds of the website. See [Feeds](../guides/
 
 When off: content, URLs, the sitemap and `options.feed` in the schema stay as they are. The feed routes answer `404 module_disabled`, **Settings › Feeds** and the settings section are hidden, and no WebSub ping is sent. The feed settings are kept.
 
-### Type locks (`type_locks`), on by default
-
-On the website: [separe.dev/modules/type-locks](https://separe.dev/modules/type-locks/) (what it does, with screenshots).
-
-Lock a document type so its documents are read-only for everyone, admins and agents included. See [Locked types](../guides/content-modeling/deploying.md#locked-types). It adds:
-
-- `options.locked` in the schema, and the Studio's lock and unlock (also for a while) for project admins;
-- the padlock in Content and the Schema list, and the read-only notice on a locked type's documents;
-- the routes `/v1/projects/:projectId/type-locks`;
-- the MCP tool `set_type_locked`, in the toolset `schema`.
-
-It is on by default, because a module that is off would leave a schema's `options.locked` without effect. Nothing is locked until an admin locks a type or the schema sets the option.
-
-When off: nothing is locked, so every write passes. The Studio shows no padlock, notice or lock control, the routes answer `404 module_disabled` and the tool is hidden. `options.locked` stays valid in the schema; a deploy and `get_schema` warn that it has no effect. The Studio's locks are kept and come back when it is on again. Turning it off answers with the warning `type_locks_off`, which lists the types it unlocks.
-
-### Magic link (`magic_link`)
-
-On the website: [separe.dev/modules/magic-link](https://separe.dev/modules/magic-link/) (what it does, with screenshots).
-
-Sign in with a link sent by email. See [Sign-in methods](../guides/sign-in-methods.md). The module adds:
-
-- **Email me a sign-in link** on the sign-in page, and the page a link opens (`/admin/sign-in/link`);
-- the routes `POST /v1/auth/magic-link` and `POST /v1/auth/magic-link/verify`;
-- invitations accepted without a password;
-- the option to turn password sign-in off (**Server admin › Sign-in methods**).
-
-Its switch is not on the Modules tab:
-
-- **Studio:** **Magic link** in **Server admin › Sign-in methods**. Turning it off asks first.
-- **HTTP:** `PATCH /v1/instance/sign-in-methods`.
-- **Agents:** Studio only (`403 studio_only`).
-- **On the server:**
-
-  ```bash
-  separe-server instance on magic_link
-  separe-server instance off magic_link
-  ```
-
-`PATCH /v1/instance/modules` and the `modules` section of `update_settings` refuse it with `400 bad_request` and a hint to Sign-in methods. Nothing is changed. Reading the modules still lists it with its state.
-
-It is **instance-only**: sign-in comes before any organization or project applies, so neither can decide about it (`400 instance_only_module`), and their module lists leave it out.
-
-When off: people sign in with their password, and links sent earlier stop working. It cannot be turned off while password sign-in is off (`409 sign_in_lockout`): turn password sign-in on first. The routes answer `404 module_disabled`.
-
-### Reachability probe (`reach_probe`)
-
-On the website: [separe.dev/modules/reach-probe](https://separe.dev/modules/reach-probe/) (what it does, with screenshots).
-
-This server answers `POST /v1/reach-probe` for other Separe servers. Their [Check from outside](site-address.md#check-from-outside) asks it to fetch `http://<their host>/.well-known/separe-check/<token>` over IPv4 and IPv6. It answers only the status, whether the token matched, an error code and the time. The rules and limits are in [Security: Reachability probe](security.md#reachability-probe).
-
-Turn it on only on a server that should be someone's probe: it then answers anyone who asks, with no credentials. Point the other server's probe URL at `https://<this server>/v1/reach-probe` (**Server admin › Site address › Check from outside › Change**). This server's own Check from outside does not need the module.
-
-It is **instance-only**, like the magic link: organizations and projects have no switch for it (`400 instance_only_module`). **Server admin › Modules & plugins** does not list it. Its switch:
-
-- **Studio:** **Be a probe for other servers** in **Server admin › Site address › Check from outside**.
-- **HTTP:** `PATCH /v1/instance/modules`.
-- **MCP:** `update_settings` with `scope: "instance"` and `section: "modules"`.
-- **On the server:**
-
-  ```bash
-  separe-server instance on reach_probe
-  ```
-
-When off: `POST /v1/reach-probe` answers `404 module_disabled`.
-
-### Client details (`client_details`)
-
-On the website: [separe.dev/modules/client-details](https://separe.dev/modules/client-details/) (what it does, with screenshots).
-
-More about the client behind an event. See [Client details](../guides/client-details.md). It records:
-
-- the browser, operating system and device type;
-- the country;
-- the IP address, truncated (the last IPv4 octet and the last 80 IPv6 bits dropped) or as a keyed hash, never in full;
-- the screen size a website sends with a form.
-
-It has two areas, each with a switch:
-
-- **forms**: each submission, shown in Submissions;
-- **security**: the device and country of activity entries made in a request, the country of sessions, and the client of the last use of project tokens, personal tokens and OAuth connections.
-
-The server's IP mode and retention are the most an organization or project may choose. The settings are in **Server admin › Client details**, **Organization settings › Client details**, a project's **Settings › Client details** (its days on **Settings › Data retention**), and the section `clientDetails` of MCP `update_settings`.
-
-When off: Separe records what it records without the module. Submissions keep the keyed hash of the sender's IP and the user agent, and sign-ins keep their device and the proxy's country in the activity log. The settings pages and routes keep only the IP address choice, which every log follows: `ip` can still be set, and another key answers `404 module_disabled`. Details recorded earlier are still shown, and the daily retention job keeps deleting them when their time is up.
-
 ### Knowledge bases (`knowledge`)
 
 On the website: [separe.dev/modules/knowledge](https://separe.dev/modules/knowledge/) (what it does, with screenshots).
@@ -397,22 +278,30 @@ When off: the assistant in the Studio and over MCP keeps working. The chat app's
 
 ### Not modules
 
-Three areas that look optional are core and have no switch:
+These areas look optional but are core. They have no module switch; where they have a choice, it is a setting on their own page:
 
 - **Email providers.** Resend, Postmark, Amazon SES, Mailgun, SendGrid and Brevo are a transport choice next to SMTP, with delivery events, suppressions and the domain check. See [Email](email.md).
 - **Presentation.** The Presentation tool shows when the project has a preview URL (**Settings › Websites**). See [Visual editing](../guides/visual-editing.md).
 - **Server backups.** **Server admin › Backups** is always there. Nothing runs until an admin chooses a frequency. See [Server backups](server-backups.md).
+- **Publishing calendar.** **Calendar** is always in the Content section of the sidebar for people with `content:read`, with its routes and the MCP tools `list_calendar` and `reschedule_calendar_entry`. See [Publishing calendar](../guides/calendar.md).
+- **Type locks.** A project admin locks a type in the Schema screen or with `options.locked`; nothing is locked until someone does. See [Locked types](../guides/content-modeling/deploying.md#locked-types).
+- **Preview links.** **Share** in a document's or a release's menu makes them. Who may share is the project setting **Who can share** (**Settings › Preview links**: nobody, editors or project admins only). See [Preview links](../guides/preview-links.md#who-can-share).
+- **Magic link.** A sign-in method, switched in **Server admin › Sign-in methods**. See [Sign-in methods](../guides/sign-in-methods.md).
+- **Answering other servers' reachability checks.** **Be a probe for other servers** in **Server admin › Site address › Check from outside**, off by default. See [Site address: be a probe for other servers](site-address.md#be-a-probe-for-other-servers).
+- **Client details.** Two areas (forms, security), each off until an instance admin turns it on in **Server admin › Client details**; an organization or a project can turn one off for itself. See [Client details](../guides/client-details.md).
+
+A switch write that names one of them (`calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe` or `client_details`) answers `400 not_a_module`. Its `hint` says where the setting is, and nothing is changed.
 
 ## Categories
 
 Every module has a `category`. The Studio groups the Modules tab by it, and `get_instance_status` (`modules`) and `GET /v1/instance/modules` return it with the list of categories in display order (`categories`). The set is small and stable: a new module joins one of these groups.
 
 - **AI** (`ai`): AI, AI agents, Knowledge bases, Chat channels.
-- **Content and workflow** (`content`): Automations, Translation workflow, Publishing calendar, Preview links, Type locks.
+- **Content and workflow** (`content`): Automations, Translation workflow.
 - **Collaboration** (`collaboration`): Notifications, Comments, Discussions, Notes.
 - **Website and forms** (`website`): Forms and submissions, User profiles, Feeds.
 - **Insights** (`insights`): Analytics.
-- **Security and operations** (`security`): Firewall, Magic link, Reachability probe, Client details.
+- **Security and operations** (`security`): Firewall.
 
 Plugins have their own categories, from the `category` of their manifest ([Plugin catalog: the manifest](../reference/plugin-catalog.md)). A plugin without one, or with a category the Studio does not know, is listed under **Other**.
 
@@ -428,7 +317,7 @@ The screen looks the same at every level: **Server admin › Modules & plugins**
 
 Each row is one line: the icon, the name, a one-line summary, the badges that matter and the switch.
 
-- **Badges**: **On by default** on the server's screen (AI, Forms and submissions, Discussions, Type locks), **Needs AI** (AI agents, and plugins that need a language model), **Off on this server** or **Off for the organization** when a level above decides, a plugin's version, **Dashboard widgets** for a plugin that adds widgets, and its recent errors.
+- **Badges**: **On by default** on the server's screen (AI, Forms and submissions, Discussions), **Needs AI** (AI agents, and plugins that need a language model), **Off on this server** or **Off for the organization** when a level above decides, a plugin's version, **Dashboard widgets** for a plugin that adds widgets, and its recent errors.
 - **Settings** or **Configure** next to the switch opens the settings of a module or plugin that has some.
 - **Details** (the arrow at the end of the row) opens the full description, what happens while it is off, what it needs, who decides, **Learn more** (its guide) and **On separe.dev** (its page on the website, in a new tab; for modules and first-party plugins). A plugin's name opens its page.
 
@@ -440,11 +329,9 @@ Each row is one line: the icon, the name, a one-line summary, the badges that ma
 
 An agent's switch always waits for a person: `update_settings` and the routes hold the change in Tasks (or the organization's or the server's **Approvals**) until a person approves it ([Agent boundaries](../reference/permissions.md#agent-boundaries)). Tell the person what `offSummary` says when you ask to turn something off.
 
-The magic link and the reachability probe are not rows of the Modules tab. Their switches are on their own pages: **Server admin › Sign-in methods** and **Server admin › Site address** (**Check from outside › Be a probe for other servers**). A line under the list links there.
-
 ## Turn modules on or off
 
-There are three levels: the instance, the [organization](../guides/organizations.md) and the project. The [magic link](#magic-link-magic_link) and the [reachability probe](#reachability-probe-reach_probe) have the first level only. Every level stores the same shape, `{ "<module>": true | false }`. The instance turns a module on or off for the server. An organization and a project can only turn it **off** for themselves.
+There are three levels: the instance, the [organization](../guides/organizations.md) and the project. Every module has all three. Every level stores the same shape, `{ "<module>": true | false }`. The instance turns a module on or off for the server. An organization and a project can only turn it **off** for themselves.
 
 ### 1. The instance
 
@@ -490,7 +377,7 @@ curl -X PATCH "$SEPARE_URL/v1/instance/modules" \
 ```
 
 - Modules left out keep their state.
-- `null` puts a module back to its default: `ai`, `forms`, `discussions` and `type_locks` on, the others off.
+- `null` puts a module back to its default: `ai`, `forms` and `discussions` on, the others off.
 - The answer is `{ modules: [...], stored: { … } }`: every module's state, and what is stored for the server.
 
 To read the instance state, use `GET /v1/instance/modules` (any signed-in user) or the MCP tool `get_instance_status { part: "modules" }`. Each module has:
@@ -499,8 +386,7 @@ To read the instance state, use `GET /v1/instance/modules` (any signed-in user) 
 - `title`, `summary` (one line for lists) and `description` (the full text);
 - `whenOff` (what keeps working while it is off) and `offSummary` (one or two sentences on what stops, the text the Studio's confirmation shows);
 - `category` (one of `categories`, [Categories](#categories)), `requires` (the modules it needs to do anything: `agents` needs `ai`) and `docs` (its guide, a path under `/help/`);
-- `defaultOn`: `true` for `ai`, `forms`, `discussions` and `type_locks`;
-- `instanceOnly` and `manage` for the magic link and the reachability probe (the page that owns their switch).
+- `defaultOn`: `true` for `ai`, `forms` and `discussions`.
 
 The answer also has `categories`: `[{ id, title, description }]`, in the order the Studio shows them.
 
@@ -557,7 +443,7 @@ content-type: application/json
 
 `source` says which level decided:
 
-- **`default`**: nobody chose. `ai`, `forms`, `discussions` and `type_locks` are on, the others off.
+- **`default`**: nobody chose. `ai`, `forms` and `discussions` are on, the others off.
 - **`instance`**: an instance admin set it for the server.
 - **`organization`**: the project's organization turns the module off.
 - **`project`**: the project turns it off.
@@ -577,10 +463,7 @@ Some modules change a core response while they are off:
 - **Comments:** `options.comments` stays in the schema. The comment kinds stay in Account › Notifications. The retention job still empties the trashed comments.
 - **Discussions:** the discussion kinds stay in Account › Notifications. The retention job still empties the trashed discussions. A permission list with `discussions:read` or `discussions:write` keeps them; they grant nothing while the module is off.
 - **Notes:** notes and notebooks stay in their dataset and in snapshots; nobody reads them over the API. The note kinds stay in Account › Notifications. Reminders wait until the module is on again.
-- **Preview links:** `/preview/:token` answers `404` with the page of a link that does not exist, for every link of the project. A permission list with `preview:share` keeps it; it grants nothing while the module is off.
-- **Publishing calendar:** `options.dates.planned` stays in the schema and its field stays editable. `GET /v1/calendar/feeds` and `DELETE /v1/calendar/feeds/:id` still answer, so a feed can be revoked.
 - **AI:** `GET /p/:projectId/v1/agent/status` still answers, with `enabled: false`, `available: false` and `reason: "module_disabled"`. Plugins read `ctx.llm.available: false`.
-- **Type locks:** `options.locked` stays in the schema without effect. The project keeps its locks in `settings.typeLocks`.
 - **Forms:** the default Content structure lists form types under **Form submissions**, and the automation trigger list leaves out the form triggers.
 
 Turning a module off keeps its data. Turning it on again brings everything back.
@@ -616,6 +499,5 @@ Turning a plugin off asks first at every level, like a module. See [Plugins](../
 ## Errors
 
 - **`module_disabled` (404):** a route or tool of a module that is off for the instance, the organization or the project. `details.module` names it, and `hint` says how to turn it on.
-- **`bad_request` (400):** a switch body that is not a map like `{ "automations": false }`, an unknown module name, a value other than `true`, `false` or `null`, or `magic_link` in the instance switch (`details.module`; its switch is `PATCH /v1/instance/sign-in-methods`).
-- **`instance_only_module` (400):** an organization or a project names `magic_link` or `reach_probe`. Only the instance decides them.
-- **`sign_in_lockout` (409):** turning the magic link off in **Server admin › Sign-in methods** while password sign-in is off. Turn password sign-in on first.
+- **`bad_request` (400):** a switch body that is not a map like `{ "automations": false }`, an unknown module name, or a value other than `true`, `false` or `null`.
+- **`not_a_module` (400):** the body names `calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe` or `client_details`, at any level. They are core or are set on their own page ([Not modules](#not-modules)). `details.names` lists them, `details.modules` the modules, and `hint` says where each one is set. Nothing is changed.

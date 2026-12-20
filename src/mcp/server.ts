@@ -492,7 +492,8 @@ function scopeStepUp(app: App, cred: McpCredential, name: string, rawArgs: unkno
   return {
     needed, scope,
     message: `${tool} needs the ${needed} scope, which you did not grant to ${cred.client ?? 'this app'} when you connected it`,
-    hint: `Authorize again and tick "${label}" (${needed}) on the consent screen: MCP clients that follow WWW-Authenticate (error="insufficient_scope") open it themselves. Otherwise reconnect: in Claude Code run /mcp, choose this server and authenticate again${needed === 'admin' ? '. Admin is never preselected; choose Custom and tick it' : ''}.`,
+    // TES-899: the consent screen of the step-up opens on Custom with the connection's choices and this scope ticked.
+    hint: `Authorize again: the consent screen opens on Custom with this connection's choices and "${label}" (${needed}) ticked, and the person confirms with Allow access. MCP clients that follow WWW-Authenticate (error="insufficient_scope") open it themselves. Otherwise reconnect: in Claude Code run /mcp, choose this server and authenticate again. The new connection replaces this one.`,
   }
 }
 
@@ -1131,6 +1132,7 @@ async function handleOne(app: App, cred: McpCredential, req: any, toolsets: Set<
       // TES-873: an OAuth connection without a scope its person holds: 403 with the step-up challenge, not a tool error.
       const up = r.unknownTool || r.error ? scopeStepUp(app, cred, String(name ?? ''), req.params?.arguments, r) : null
       if (up) {
+        agents(app).oauth.noteStepUp(cred.ref, up.needed) // TES-899: the consent of a reconnect preselects it
         return { body: rpcError(id, refusalCode(era.modern, 'forbidden'), up.message, { code: 'insufficient_scope', details: { tool: String(name ?? ''), required: [up.needed], scope: up.scope }, hint: up.hint }),
           status: 403, headers: { 'WWW-Authenticate': agents(app).oauth.insufficientScopeChallenge(up.scope, up.message) } }
       }

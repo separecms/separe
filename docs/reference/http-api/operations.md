@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # HTTP API: operations
@@ -87,9 +87,9 @@ Credentials, errors, paging and the other conventions of every route are on the 
   ```
 
   `source` is `default` or `instance`, and `stored` is the map the server saved. See [Modules](../../self-hosting/modules.md). MCP: `get_instance_status { part: "modules" }`.
-- **PATCH `/v1/instance/modules`**: modules left out keep their state. The defaults are `ai`, `forms`, `discussions` and `type_locks` on, the others off.
-  - `400 bad_request` for unknown names, a value other than `true`, `false` or `null`, and for `magic_link`: switch it with [`PATCH /v1/instance/sign-in-methods`](accounts.md#sign-in-methods). Nothing is changed.
-  - Turning `type_locks` off unlocks every locked type; the answer then has `warnings` that name the projects.
+- **PATCH `/v1/instance/modules`**: modules left out keep their state. The defaults are `ai`, `forms` and `discussions` on, the others off.
+  - `400 bad_request` for unknown names or a value other than `true`, `false` or `null`. Nothing is changed.
+  - `400 not_a_module` for `calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe` and `client_details`: `details.names`, and a `hint` to where each is set ([Not modules](../../self-hosting/modules.md#not-modules)). Nothing is changed.
   - On the host: `separe-server instance on|off` ([CLI](../cli/server.md#instance)). MCP: `update_settings { scope: "instance", section: "modules" }`, which waits for a person's approval.
 - **GET `/v1/instance/doctor`**: no secrets. MCP: `get_instance_status { part: "health" }` (with `offline=1`).
 
@@ -623,7 +623,7 @@ The address of this server, the base domain of project hosts and the first-run w
 | PUT | `/v1/instance/site-address/base-domain` | S | instance admin | Set the base domain of project hosts, or turn them off. |
 | POST | `/v1/instance/site-address/check-outside` | S | instance admin | Check from outside: the probe fetches the check token from the internet. |
 | PUT | `/v1/instance/site-address/reach-probe` | S | instance admin | The probe URL of Check from outside, or off. |
-| POST | `/v1/reach-probe` | none | – | The reachability probe for other servers, with the module `reach_probe` on. |
+| POST | `/v1/reach-probe` | none | – | The reachability probe for other servers, while this server is one (`PUT /v1/instance/site-address/serve-probe`). |
 | POST | `/v1/auth/handoff` | none | the ticket | Sign in on the new address with the one-time ticket of a change. |
 | GET | `/v1/instance/setup` | S | instance admin | The first-run wizard's state and the server's Getting started checklist. |
 | PATCH | `/v1/instance/setup` | S | instance admin | Answer the wizard's site step, finish the wizard, hide the checklist. |
@@ -810,7 +810,7 @@ The address of this server, the base domain of project hosts and the first-run w
 
 ### Reachability probe
 
-`POST /v1/reach-probe` makes this server a probe for other servers' Check from outside. It answers only with the instance-only module `reach_probe` on ([Modules](../../self-hosting/modules.md#reachability-probe-reach_probe)); off, it is `404 module_disabled`. No credentials are read or needed.
+`POST /v1/reach-probe` makes this server a probe for other servers' Check from outside. It answers only while this server is a probe ([Site address: be a probe for other servers](../../self-hosting/site-address.md#be-a-probe-for-other-servers)); otherwise it is `404 probe_not_served`. No credentials are read or needed.
 
 Request:
 

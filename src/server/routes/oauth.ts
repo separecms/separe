@@ -116,11 +116,14 @@ export function registerOauth(http: Http, app: App, h: Helpers, svc: AgentServic
       if (capable) noticeAdminCredential(app, u, 'an app connection (OAuth) that can administer', personalNoticeReach(app, u, power), u.email)
       // The consent: an agent connection is granted (what it may reach, never its tokens).
       const res = r as { client?: { name?: string }; clientName?: string } | undefined
-      // TES-597: the person hears about every new connection (it outlives the session that approved it).
-      noticePersonalCredential(app, u, `${client} was connected to your account${capable ? ' and can administer' : ''}`, `${client} was connected to your Separe account with OAuth${capable ? ' and can administer' : ''}.`,
+      // TES-597: the person hears about every new connection (it outlives the session that approved it). TES-899: a
+      // connection of an app connected before replaces the earlier one once the app has its new token.
+      const again = !!plan.replaces?.length
+      noticePersonalCredential(app, u, `${client} was connected to your account${again ? ' again' : ''}${capable ? ' and can administer' : ''}`, `${client} was connected to your Separe account with OAuth${capable ? ' and can administer' : ''}.${again ? ' The new connection replaces the earlier one.' : ''}`,
         [{ label: 'App', value: `${client}, OAuth connection` }, { label: 'Reach', value: reachText(app, power) }, { label: 'Can administer', value: capable ? 'Yes' : 'No' }])
       app.activity.record({ action: 'oauth.request_approved', projectId: plan.grant.projectId, actor: c.get('principal'), target: { type: 'oauth_request', id: c.req.param('id'), label: res?.client?.name ?? res?.clientName ?? null },
-        details: { projects: choice.projects === '*' ? '*' : choice.projects?.length, permissions: choice.permissions.slice(0, 30), organizations: choice.organizations === '*' ? '*' : Array.isArray(choice.organizations) ? choice.organizations.length : undefined, requireApproval: choice.requireApproval } })
+        details: { projects: choice.projects === '*' ? '*' : choice.projects?.length, permissions: choice.permissions.slice(0, 30), organizations: choice.organizations === '*' ? '*' : Array.isArray(choice.organizations) ? choice.organizations.length : undefined, requireApproval: choice.requireApproval,
+          ...(plan.replaces?.length ? { replaces: plan.replaces } : {}) } }) // TES-899
       return r
     })
   })

@@ -510,7 +510,7 @@ test('MCP organizations tool set: get_organization, usage, create_organization; 
 })
 
 test('modules per organization: within the instance setting; projects follow their organization', async () => {
-  await call('PATCH', '/v1/instance/modules', { body: { modules: { ai: false, forms: false, automations: true, firewall: false, translation: false, analytics: true, profiles: false, calendar: false } } })
+  await call('PATCH', '/v1/instance/modules', { body: { modules: { ai: false, forms: false, automations: true, firewall: false, translation: false, analytics: true, profiles: false } } })
   // An organization only turns modules off: true for one the server keeps off is accepted and changes nothing.
   const inherit = await call('PATCH', `/v1/organizations/${A}/modules`, { ...as(aAdmin), body: { modules: { firewall: true } } })
   assert.equal(inherit.status, 200, inherit.text)
@@ -538,7 +538,7 @@ test('modules per organization: within the instance setting; projects follow the
   assert.deepEqual(pl.json.stored, { seo: false })
   assert.deepEqual(h.app.identity.orgs.get(A)!.settings.plugins, { seo: false })
   assert.equal((await call('PATCH', `/v1/organizations/${A}/plugins`, { ...as(aAdmin), body: { plugins: { seo: null } } })).json.stored.seo, undefined)
-  await call('PATCH', '/v1/instance/modules', { body: { modules: { ai: false, forms: false, automations: false, firewall: false, translation: false, analytics: false, profiles: false, calendar: false } } })
+  await call('PATCH', '/v1/instance/modules', { body: { modules: { ai: false, forms: false, automations: false, firewall: false, translation: false, analytics: false, profiles: false } } })
 })
 
 test('organization audit log: administrators read their organization\'s entries only', async () => {

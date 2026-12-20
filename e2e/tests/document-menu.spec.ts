@@ -29,7 +29,8 @@ test('document menu: a ⋯ button with grouped items, Delete last, on screen', a
   const labels = await menu.locator('[data-slot="dropdown-menu-label"]').allInnerTexts()
   expect(labels.slice(0, 2)).toEqual(['Panels', 'Document'])
   const items = await menu.getByRole('menuitem').allInnerTexts()
-  expect(items.slice(0, 4).map((t) => t.split('\n')[0])).toEqual(['History', 'Referenced by', 'Validation', 'Release'])
+  // TES-884: the post has no byline, an error from the start, so Validation is the header's button, not a menu item.
+  expect(items.slice(0, 3).map((t) => t.split('\n')[0])).toEqual(['History', 'Referenced by', 'Release'])
   await expect(menu.getByRole('menuitem').last()).toHaveText('Delete')
   const box = (await menu.boundingBox())!
   const width = page.viewportSize()!.width

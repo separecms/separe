@@ -8,7 +8,8 @@
 // Each item can be snoozed (it leaves the list until then) and an update marked done. Show: open, snoozed, done.
 // The search and the kind filter are in the URL (ListHeader). The same lists for agents: list_inbox.
 import { useMemo } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlarmClock, ArrowRight, BookOpen, CalendarClock, CheckCheck, FilePen, Inbox, ListChecks, Send, Settings2, Sparkles } from 'lucide-react'
 import { useProject } from '@/lib/project'
@@ -72,7 +73,7 @@ function ItemsView({ tab }: { tab: 'needs' | 'updates' }) {
   const want = v.dims.kind?.in
   const q = v.q.trim().toLowerCase()
   const items = (list.data?.items ?? []).filter((it: InboxItem) => (!want?.length || want.includes(it.kind)) && (!q || `${it.title} ${it.summary}`.toLowerCase().includes(q)))
-  const setView = (x: string) => { if (!x) return; const next = new URLSearchParams(params); if (x === 'open') next.delete('show'); else next.set('show', x); setParams(next, { replace: true }) }
+  const setView = (x: string) => { if (x) setParams((next) => { if (x === 'open') next.delete('show'); else next.set('show', x); return next }, { replace: true }) }
   const unread = items.filter((it) => it.tab === 'updates' && !it.readAt).map((it) => it.id)
   const readAll = async () => { try { await inboxApi(p.pid).state(unread, { read: true }); refreshInbox(qc, p.pid) } catch (e) { toastError(e) } }
   return (
