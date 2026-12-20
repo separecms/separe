@@ -159,7 +159,7 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
                     </dd>
                     <dt className="text-muted-foreground">Asks you first</dt>
                     <dd className="min-w-0 text-sm" data-testid="connected-app-approvals">{asks && backing
-                      ? <>{backing.policySummary.replace(/^Asks a person before /, 'Before ')}. <span className="text-muted-foreground">Those calls wait until you or another administrator approves them: in the project's Tasks, or in the Approvals of the organization or of Server admin when no project is involved.</span></>
+                      ? <>{backing.policySummary.replace(/^Asks a person before /, 'Before ')}. <span className="text-muted-foreground">Those calls wait until you or another administrator approves them: in the project's Inbox (All tasks), or in the Approvals of the organization or of Server admin when no project is involved.</span></>
                       : <span className="text-muted-foreground">Nothing: it does what the permissions above allow.</span>}</dd>
                   </dl>
                 </li>
