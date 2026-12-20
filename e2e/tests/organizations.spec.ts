@@ -203,7 +203,7 @@ test.describe('organization settings', () => {
       await expect(sidebar.getByTestId('org-sidebar-heading-name')).toHaveText(a.name)
       expect((await sidebar.getByRole('navigation', { name: 'Organization' }).getByRole('link').allInnerTexts()).map((s) => s.trim())).toEqual(['Dashboard', 'Projects', 'Usage', 'Activity'])
       await expect(sidebar.getByTestId('org-nav-settings')).toHaveAttribute('aria-current', 'true')
-      await expect(page.getByRole('navigation', { name: 'Organization settings' }).getByRole('group', { name: 'Access' })).toBeVisible()
+      await expect(page.getByRole('navigation', { name: 'Organization settings' }).getByRole('heading', { name: 'Access' })).toBeVisible()
       await sidebar.getByRole('button', { name: 'Collapse sidebar' }).click()
       await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
       await page.reload()

@@ -168,11 +168,13 @@ test('a second organization brings the switcher, All organizations and Organizat
     const nav = page.getByTestId('admin-sidebar').getByRole('navigation', { name: 'Server admin' })
     await expect(nav.getByTestId('admin-nav-users')).toBeVisible()
     await expect(nav.getByTestId('admin-nav-group-organization')).toHaveCount(0)
-    await expect(page.getByTestId('org-switcher')).toBeVisible()
+    // TES-881: Server admin is its own level (no switcher there); the organization's pages have it.
+    await expect(page.getByTestId('scope-server-admin')).toBeVisible()
     await page.goto('/admin/instance/organization/members')
     await expect(page).toHaveURL(/\/admin\/instance\/organizations$/)
     await page.goto('/admin/organizations')
     await expect(page.getByRole('heading', { name: 'All organizations', level: 1 })).toBeVisible()
+    await expect(page.getByTestId('org-switcher')).toBeVisible()
     // TES-823: neither home has the server cards; Server admin › Health has them.
     await expect(page.getByTestId('instance-dashboard')).toHaveCount(0)
     await page.goto(`/admin/organizations/${second}`)
