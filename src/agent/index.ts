@@ -82,11 +82,11 @@ export class AgentService {
    */
   takeRequest(p: Principal): { decision: ReturnType<RateLimiter['take']>; refuse: () => SepareError } | null {
     const of = p.kind === 'personal' ? { key: `pat:${p.credential.id}`, limit: this.personalLimit(p.credential), what: `Agent credential "${p.credential.label}"`, where: 'Account → Connections' }
-      : p.kind === 'token' ? { key: `tok:${p.token.id}`, limit: this.tokenLimit(p.token), what: `Token "${p.token.label}"`, where: p.token.credential === 'instance' ? 'Server admin › Security › Tokens (a new token)' : 'Settings › API › Connections' }
+      : p.kind === 'token' ? { key: `tok:${p.token.id}`, limit: this.tokenLimit(p.token), what: `Token "${p.token.label}"`, where: p.token.credential === 'instance' ? 'Server admin › Security › API (a new token)' : 'Settings › API › Connections' }
       // TES-475: an instance token shares one budget with its per-project views (same key).
-      : p.kind === 'instance' ? { key: `tok:${p.token.id}`, limit: p.token.rateLimit ?? 0, what: `Instance token "${p.token.label}"`, where: 'Server admin › Security › Tokens (a new token)' }
+      : p.kind === 'instance' ? { key: `tok:${p.token.id}`, limit: p.token.rateLimit ?? 0, what: `Instance token "${p.token.label}"`, where: 'Server admin › Security › API (a new token)' }
       // TES-532: organization tokens, like project and instance tokens (one budget for every project they reach).
-      : p.kind === 'organization' ? { key: `org:${p.token.id}`, limit: p.token.rateLimit ?? 0, what: `Organization token "${p.token.label}"`, where: 'Organization › Tokens & connections' } : null
+      : p.kind === 'organization' ? { key: `org:${p.token.id}`, limit: p.token.rateLimit ?? 0, what: `Organization token "${p.token.label}"`, where: 'Organization settings › API' } : null
     if (!of) return null
     const d = this.limiter.take(of.key, perMinute(of.limit))
     return { decision: d, refuse: () => new SepareError(429, 'rate_limited', `${of.what} is limited to ${d.limit} requests per minute`, {

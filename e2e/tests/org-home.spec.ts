@@ -129,9 +129,9 @@ test('the superadmin: switching organization changes the home and its URL; All o
   await groups.getByTestId(`open-org-${demo.id}`).click()
   await expect(page).toHaveURL(new RegExp(`/admin/organizations/${demo.id}$`))
   await expect(title(page)).toHaveText('Demo organization')
-  // "Projects" in the organization navigation stays current on the home.
+  // TES-881: "Dashboard" in the organization's sidebar is current on the home.
   if ((page.viewportSize()?.width ?? 1440) < 1024) await page.getByRole('button', { name: 'Open navigation' }).click()
-  await expect(page.getByRole('navigation', { name: 'Organization' }).filter({ visible: true }).locator('[data-testid$="org-nav-projects"]')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('org-nav-dashboard').filter({ visible: true })).toHaveAttribute('aria-current', 'page')
 })
 
 test('a person in two organizations: each home shows only its own projects and overview', async ({ api, browser }) => {
@@ -199,7 +199,7 @@ test('a member sees only the projects they can open and no administrator actions
   await expect(page.getByTestId('org-home-new-project')).toHaveCount(0)
   await expect(page.getByTestId('org-home-invite')).toHaveCount(0)
   await expect(page.getByTestId('org-activity')).toHaveCount(0)
-  await expect(page.getByTestId('org-nav-settings')).toBeAttached() // the top bar's Settings (in the menu on phones): Projects and Usage
+  await expect(page.getByTestId('org-nav-settings')).toBeAttached() // the sidebar's Settings (in the sheet on phones)
   // One organization: the logo is its home, and on the home it only scrolls back to the top.
   await expect(page.getByTestId('home-logo')).toHaveAttribute('href', '/admin/projects')
   await page.getByTestId('home-logo').click()

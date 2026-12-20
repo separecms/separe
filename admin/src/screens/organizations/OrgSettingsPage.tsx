@@ -1,12 +1,12 @@
 // 0.18 (WS-O2): organization settings, /organizations/:oid/settings/<section>, one page per section. Sections by role
 // (lib/organizations.ts): administrators see everything; developers General (read-only), Projects and Usage; members
 // Projects and Usage.
-// 2026-11-23 (org-settings-shell): the same shell as Server admin (components/app/SidebarLayout.tsx). From lg up a
-// full-height left sidebar: the way back to the organization's projects, "Organization settings" as a small label, the
-// organization's name, the grouped sections and Collapse. Below lg the sections are in the navigation sheet and a crumb
-// above the page says where you are. Each section's header is the page's <h1>.
-// 2026-12-09: the sidebar has no role badge and no ⋯ menu. The person's role is in the account menu, and Leave is a
-// Danger zone under General (under the first section for roles that do not see General).
+// TES-881: the organization's shell is a project's (OrgNav.tsx): the left sidebar has its tools (Dashboard, Projects,
+// Usage, Activity: the sections with `tool`) and Settings at the bottom. Settings is every other section, with their
+// grouped list beside the page as in a project's Settings (below md they are in the navigation sheet). Each section's
+// header is the page's <h1>, under the breadcrumb (the organization › Settings).
+// 2026-12-09: the person's role is in the account menu, and Leave is a Danger zone under General (under the first
+// section for roles that do not see General).
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -16,13 +16,16 @@ import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { useAuth } from '@/lib/auth'
 import { ApiError } from '@/lib/api'
-import { ORG_ROLE_INFO, ORG_SECTIONS, ORG_SECTION_GROUPS, adminOrgPath, isLastAdminError, lastOrgStore, useOrganizations, useSingleOrganization, orgApi, orgHomePath, orgKeys, orgSettingsPath, visibleOrgSections } from '@/lib/organizations'
+import { ORG_ROLE_INFO, ORG_SECTIONS, ORG_SECTION_GROUPS, adminOrgHref, isLastAdminError, lastOrgStore, useOrganizations, useSingleOrganization, orgApi, orgHomePath, orgKeys, orgSettingsPath, visibleOrgSections } from '@/lib/organizations'
 import { InstanceShell } from '@/screens/identity/Shell'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
-import { CollapsibleSidebar, SidebarCrumb, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
+import { SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
+import { SheetGroup } from '@/components/app/ServerNav'
+import { READING_WIDTH, type Crumb } from '@/components/app/layout'
+import { OrgSidebar } from './OrgNav'
 import { SuspendedNotice } from '@/components/organizations/QuotaAlert'
 import { cn } from '@/lib/utils'
 import { OrgCtx, type OrgPageCtx } from './context'
@@ -30,18 +33,6 @@ import { ORG_SCREENS, orgPageCtx } from './sections'
 import { useOrgModuleOn } from './OrgClientDetails'
 
 const TITLE = 'Organization settings'
-const COLLAPSED_KEY = 'orgNav.collapsed'
-
-/** The desktop sidebar of Organization settings; `nav` is the section list (skeleton lines while the organization loads). */
-function OrgSidebar({ oid, name, nav }: { oid: string; name?: string; nav: (collapsed: boolean) => ReactNode }) {
-  return (
-    <CollapsibleSidebar storageKey={COLLAPSED_KEY} testId="org-settings-sidebar"
-      heading={(collapsed) => <SidebarHeading icon={Building2} title={TITLE} name={name} back={{ to: orgHomePath(oid), label: 'Projects', testId: 'org-settings-back' }}
-        collapsed={collapsed} testId="org-settings-heading" />}>
-      {nav}
-    </CollapsibleSidebar>
-  )
-}
 
 /** Leaving the organization, as the Danger zone of the settings: what it costs, then the button (a dialog confirms). */
 function LeaveOrganization({ name, role, onLeave }: { name: string; role: string; onLeave: () => void }) {
@@ -68,7 +59,7 @@ export function OrgSettingsPage() {
   const q = useQuery({ queryKey: orgKeys.detail(oid), queryFn: () => orgApi.get(oid) })
   useEffect(() => { if (q.data) lastOrgStore.set(me?.user.id, oid) }, [!!q.data, oid, me?.user.id])
   const superadmin = !!me?.user.isInstanceAdmin
-  const ctx = useMemo<OrgPageCtx | null>(() => (q.data ? orgPageCtx(oid, q.data, superadmin, (s, x) => `${orgSettingsPath(oid)}/${s}${x ? `/${x}` : ''}`) : null), [q.data, oid, superadmin])
+  const ctx = useMemo<OrgPageCtx | null>(() => (q.data ? orgPageCtx(oid, q.data, superadmin, (s, x) => `${orgSettingsPath(oid)}/${s}${x ? `/${x}` : ''}`, false, sub) : null), [q.data, oid, superadmin, sub])
   // TES-624: while the server has one organization, the instance admin finds its sections in Server admin.
   const single = useSingleOrganization()
   const moduleOn = useOrgModuleOn(q.data?.organization.settings) // TES-823: module sections show while their module is on
@@ -94,58 +85,65 @@ export function OrgSettingsPage() {
     }
   }
 
-  if (superadmin && single.single && single.org?.id === oid) return <Navigate to={adminOrgPath(section, sub)} replace />
+  // TES-881: a page the server shares is that Server admin page (adminOrgHref).
+  if (superadmin && single.single && single.org?.id === oid) return <Navigate to={adminOrgHref(section, sub)} replace />
+  const home: Crumb = { label: summary?.name ?? q.data?.organization.name ?? 'Organization', to: orgHomePath(oid), testId: 'crumb-organization' }
+  const shell = (content: ReactNode, opts: { wide?: boolean; settings?: ReactNode; sheet?: (close: () => void) => ReactNode; trail?: Crumb[] } = {}) => (
+    <InstanceShell orgId={oid} sidebar={<OrgSidebar oid={oid} />} wide={opts.wide} bare={!!opts.settings} trail={opts.trail ?? [home]}
+      sheetNav={opts.sheet}>
+      {opts.settings ? (
+        // Settings: the sections' list beside the page (md and up), as in a project's Settings.
+        <div className="flex min-h-[calc(var(--app-h)-3rem)]">
+          <aside className="sticky top-12 hidden h-[calc(var(--app-h)-3rem)] w-56 shrink-0 flex-col overflow-y-auto border-r bg-background md:flex" data-settings-nav="">{opts.settings}</aside>
+          <div className="min-w-0 flex-1"><div className={cn('mx-auto space-y-6 px-4 py-6 sm:px-6 sm:py-8', READING_WIDTH)} data-page-width="narrow">{content}</div></div>
+        </div>
+      ) : content}
+    </InstanceShell>
+  )
   if (q.error) {
     const missing = q.error instanceof ApiError && q.error.status === 404
-    return (
-      <InstanceShell orgId={oid}>
-        {missing
-          ? <EmptyState icon={Building2} variant="card" title="Organization not found" action={<Button variant="outline" asChild><Link to="/projects">Back to projects</Link></Button>}>It does not exist, or you are not a member of it.</EmptyState>
-          : <ErrorState error={q.error} onRetry={() => q.refetch()} />}
-      </InstanceShell>
-    )
+    return shell(missing
+      ? <EmptyState icon={Building2} variant="card" title="Organization not found" action={<Button variant="outline" asChild><Link to="/projects">Back to projects</Link></Button>}>It does not exist, or you are not a member of it.</EmptyState>
+      : <ErrorState error={q.error} onRetry={() => q.refetch()} />)
   }
   if (!ctx) {
-    const skeleton = (collapsed: boolean) => (
-      <div className={cn('flex flex-1 flex-col gap-2 py-3', collapsed ? 'items-center px-2' : 'px-5')} aria-hidden>
-        {Array.from({ length: 6 }, (_, n) => <Skeleton key={n} className={collapsed ? 'size-6' : 'h-5 w-full'} />)}
-      </div>
-    )
-    return (
-      <InstanceShell orgId={oid} sidebar={<OrgSidebar oid={oid} name={summary?.name} nav={skeleton} />}>
-        <div className="space-y-4" aria-busy="true" aria-label="Loading the organization"><Skeleton className="h-7 w-56" /><Skeleton className="h-4 w-80 max-w-full" /><Skeleton className="h-64 rounded-xl" /></div>
-      </InstanceShell>
-    )
+    return shell(<div className="space-y-4" aria-busy="true" aria-label="Loading the organization"><Skeleton className="h-4 w-40" /><Skeleton className="h-7 w-56" /><Skeleton className="h-4 w-80 max-w-full" /><Skeleton className="h-64 rounded-xl" /></div>)
   }
 
   const sections = visibleOrgSections(ctx.access, moduleOn)
+  const settingsSections = sections.filter((s) => !s.tool)
   const current = sections.find((s) => s.id === section)
-  // TES-809: a section that does not exist says so in the settings layout; one this role may not open goes to the first.
+  // TES-809: a section that does not exist says so in the settings layout; one this role may not open (or none: the
+  // settings' address) goes to the first settings section.
   const unknown = !!section && !ORG_SECTIONS.some((s) => s.id === section)
-  if (!current && !unknown) return <Navigate to={orgSettingsPath(oid, sections[0].id)} replace />
+  if (!current && !unknown) return <Navigate to={orgSettingsPath(oid, (settingsSections[0] ?? sections[0]).id)} replace />
   const groups: SidebarGroup[] = ORG_SECTION_GROUPS.map((g) => ({
     id: g, label: g, testId: `org-nav-group-${g.toLowerCase()}`,
-    items: sections.filter((s) => s.group === g).map((s) => ({
+    items: settingsSections.filter((s) => s.group === g).map((s) => ({
       id: s.id, label: s.label, icon: s.icon, to: orgSettingsPath(oid, s.id), title: s.hint, testId: `org-section-${s.id}`,
       active: s.id === current?.id, current: s.id === current?.id ? 'page' as const : undefined,
     })),
   })).filter((g) => g.items.length)
-  const nav = (collapsed: boolean, onNavigate?: () => void) => <SidebarNav label={TITLE} testId="org-settings-nav" groups={groups} collapsed={collapsed} onNavigate={onNavigate} />
-  // Leave sits under General; a role that does not see General finds it under its first section.
+  const nav = (onNavigate?: () => void) => <SidebarNav label={TITLE} testId="org-settings-nav" groups={groups} onNavigate={onNavigate} />
+  // Leave sits under General; a role that does not see General finds it under its first section (Projects).
   const leaveSection = sections.some((x) => x.id === 'general') ? 'general' : sections[0].id
   const role = ctx.detail.role ? ORG_ROLE_INFO[ctx.detail.role].title : 'Project member'
+  const page = (
+    <>
+      {ctx.suspended && <SuspendedNotice />}
+      {!current
+        ? <div className="min-w-0" data-testid="org-settings-page" data-section="unknown"><SectionNotFound back={{ to: orgSettingsPath(oid), label: 'Go to Organization settings' }} /></div>
+        : <div className="min-w-0 space-y-6" key={current.id} data-testid="org-settings-page" data-section={current.id}>{ORG_SCREENS[current.id]()}</div>}
+      {canLeave && current?.id === leaveSection && <LeaveOrganization name={ctx.org.name} role={role} onLeave={leave} />}
+    </>
+  )
+  const tool = !!current?.tool
   return (
     <OrgCtx.Provider value={ctx}>
-      <InstanceShell orgId={oid}
-        sidebar={<OrgSidebar oid={oid} name={ctx.org.name} nav={(collapsed) => nav(collapsed)} />}
-        sheetNav={(close) => nav(false, close)}>
-        <SidebarCrumb icon={Building2} title={TITLE} subtitle={<span className="block truncate font-medium text-foreground" title={ctx.org.name}>{ctx.org.name}</span>} back={{ to: orgHomePath(oid), label: 'Projects' }} testId="org-settings-crumb" />
-        {ctx.suspended && <SuspendedNotice />}
-        {!current
-          ? <div className="min-w-0" data-testid="org-settings-page" data-section="unknown"><SectionNotFound back={{ to: orgSettingsPath(oid), label: 'Go to Organization settings' }} /></div>
-          : <div className="min-w-0 space-y-6" key={current.id} data-testid="org-settings-page" data-section={current.id}>{ORG_SCREENS[current.id]()}</div>}
-        {canLeave && current?.id === leaveSection && <LeaveOrganization name={ctx.org.name} role={role} onLeave={leave} />}
-      </InstanceShell>
+      {tool || !groups.length
+        ? shell(page, { wide: tool })
+        : shell(page, { settings: nav(), sheet: (close) => <SheetGroup label="Settings" className="border-b">{nav(close)}</SheetGroup>,
+            trail: [home, { label: 'Settings', to: orgSettingsPath(oid), testId: 'crumb-settings' }] })}
     </OrgCtx.Provider>
   )
 }

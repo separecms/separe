@@ -27,7 +27,7 @@ import { useProjects } from '@/lib/queries'
 type Tab = 'events' | 'archive' | 'settings' | 'limits'
 
 /** Header, tabs (Events, Archive, and Settings for those who may see them) and the active tab. */
-function ActivityView({ tab: tabParam, description, headerless }: { tab?: string; description: ReactNode; headerless?: boolean }) {
+function ActivityView({ tab: tabParam, description, headerless, tabless }: { tab?: string; description: ReactNode; headerless?: boolean; /** TES-881: one tab only, part of another page */ tabless?: boolean }) {
   const src = useActivitySource()
   const loc = useLocation()
   const navigate = useNavigate()
@@ -53,7 +53,7 @@ function ActivityView({ tab: tabParam, description, headerless }: { tab?: string
       {!headerless && (
         <PageHeader title="Activity" description={description} />
       )}
-      <PageTabs label="Activity views" testIdPrefix="activity-tab-" tabs={tabs} value={tab} onChange={go} />
+      {!tabless && <PageTabs label="Activity views" testIdPrefix="activity-tab-" tabs={tabs} value={tab} onChange={go} />}
       <div key={tab}>
         {tab === 'events' ? <EventsView />
           : tab === 'archive' ? <ArchivePanel />
@@ -73,9 +73,9 @@ export function ProjectActivityPage() {
     pid: p.pid, ds: p.ds, datasets: p.datasets.map((d) => d.name), to: p.to as (...s: string[]) => string,
     canManage: p.can('admin'), analytics: p.moduleOn('analytics') && p.can('analytics:read'), suspended: p.suspended,
   })
-  if (tab && !isActivityTab(tab)) return <Page><ActivitySourceProvider value={source}><EventPage key={tab} id={tab} /></ActivitySourceProvider></Page>
+  if (tab && !isActivityTab(tab)) return <Page width="narrow"><ActivitySourceProvider value={source}><EventPage key={tab} id={tab} /></ActivitySourceProvider></Page>
   return (
-    <Page className="max-w-[96rem]">
+    <Page>
       <ActivitySourceProvider value={source}>
         <ActivityView tab={tab} description="Who did what in this project, when, and how: content, media, schema, members, tokens and settings, by people in the Studio, agents over MCP, API tokens, the CLI, automations and plugins." />
       </ActivitySourceProvider>
@@ -114,7 +114,7 @@ export function InstanceActivityPanel() {
 /** The organization's Activity section (/organizations/<oid>/settings/activity/<tab>, or Server admin › Organization), for administrators. */
 export function OrgActivity() {
   const org = useOrg()
-  const { sub } = useParams()
+  const sub = org.sub // TES-881
   const projects = useQuery({ queryKey: orgKeys.projects(org.oid), queryFn: () => orgApi.projects(org.oid) })
   const names = useMemo(() => new Map((projects.data ?? []).map((x) => [x.id, x.name])), [projects.data])
   const source = useMemo<ActivitySource>(() => ({
@@ -127,8 +127,11 @@ export function OrgActivity() {
   if (sub && !isActivityTab(sub)) return <ActivitySourceProvider value={source}><EventPage key={sub} id={sub} /></ActivitySourceProvider>
   return (
     <ActivitySourceProvider value={source}>
-      <PageHeader bordered title="Activity" description="What happened in this organization and its projects: members, tokens, modules, projects, and the projects' own activity." />
-      <ActivityView tab={sub} headerless description={null} />
+      {org.part
+        // TES-881: the organization's activity settings, part of Server admin › Activity › Settings (single-organization mode).
+        ? <><PageHeader title="Activity settings" description="What this organization's activity log keeps, and for how long." /><ActivityView tab="settings" tabless headerless description={null} /></>
+        : <><PageHeader bordered title="Activity" description="What happened in this organization and its projects: members, tokens, modules, projects, and the projects' own activity." />
+          <ActivityView tab={sub} headerless description={null} /></>}
     </ActivitySourceProvider>
   )
 }

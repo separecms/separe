@@ -65,7 +65,7 @@ export function partUnavailable(app: App, organizationId: string, why: 'revoked'
   return why === 'disabled'
     ? new SepareError(403, 'personal_agent_access_disabled', `The administrators of "${name}" turned off personal agent access: this connection cannot act in ${where}`, {
       details: { organizationId, ...(projectId ? { projectId } : {}) },
-      hint: 'Use a project agent token or an organization token for that organization, or ask one of its administrators to allow personal agent access (Organization settings › Tokens & connections)',
+      hint: 'Use a project agent token or an organization token for that organization, or ask one of its administrators to allow personal agent access (Organization settings › API)',
     })
     : new SepareError(403, 'agent_access_revoked', `An administrator of "${name}" revoked this connection there: it cannot act in ${where}`, {
       details: { organizationId, ...(projectId ? { projectId } : {}) },
@@ -99,7 +99,7 @@ interface GrantSource {
   organizationProjectGrants(oid: string): { id: string; client: string; user: { id: string; email: string; name: string | null }; project: { id: string; name: string }; permissions: Permission[]; createdAt: string; lastUsedAt: string | null }[]
 }
 
-/** TES-446: every personal agent credential and OAuth grant that reaches an organization (Organization settings › Tokens & connections). */
+/** TES-446: every personal agent credential and OAuth grant that reaches an organization (Organization settings › API). */
 export function organizationConnections(app: App, organizationId: string, store: CredentialStore, oauth: GrantSource): OrganizationConnection[] {
   const db = app.admin.db
   const userIds = new Set((db.prepare(`SELECT user_id AS id FROM organization_members WHERE organization_id = ?

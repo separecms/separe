@@ -1399,7 +1399,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
       ...(requests ? [['Analytics:', `${requests.toLocaleString('en')} synthetic requests over six months, the last 31 days in detail (Analytics)`] as [string, string]] : []),
       ...(activityEvents ? [['Activity:', `${activityEvents} demo events over 30 days (Activity)`] as [string, string]] : []),
       ['Security:', `${securityEvents} sign-in and traffic events over 7 days and a ban (Security › Sign-ins, Live traffic)`],
-      ...(twoFactor ? [['Two-factor:', `required of the project's admins, ${twoFactor.covered} of them without it have 90 days (Settings › Members)`] as [string, string]] : []),
+      ...(twoFactor ? [['Two-factor:', `required of the project's admins, ${twoFactor.covered} of them without it have 90 days (Settings › Members › Two-factor)`] as [string, string]] : []),
       // TES-550: what the seed took from the demo media cache, or how to get it.
       ['Media:', media ? `${Object.keys(media.byKey).length} Pexels photos, videos and derived formats from ${opts.mediaCache}, placed in ${placed.length} more documents` : 'drawn pictures; real photos and videos: separe demo --photos'],
       ['Schema:', `managed in code (owner "code"): upsert_type previews with dryRun; an admin hands it to the Studio and MCP with separe api PUT schema/owner --project ${project.id} --data '{"owner":"live"}'`],

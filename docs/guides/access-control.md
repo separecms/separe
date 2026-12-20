@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Access control
@@ -98,7 +98,7 @@ Every member opens **Organization settings** with **Settings** next to **Project
 - **Projects**: create a project, or move one to another organization ([Transferring a project](organizations.md#transferring-a-project)).
 - **Members**: invite people, change a role, remove someone, and **Set role in projects…** ([Bulk changes](access-control/members.md#bulk-changes)).
 - **Roles**: custom roles for every project ([Organization custom roles](access-control/members.md#organization-custom-roles)).
-- **Tokens & connections**: organization tokens, and the agents people connected with their own account ([Organizations: connections](organizations.md#connections)).
+- **API**: organization tokens, and the agents people connected with their own account ([Organizations: connections](organizations.md#connections)).
 - **Approvals**: agent calls on the organization that wait for an administrator.
 - **Modules & plugins**: turn modules and plugins off for the organization's projects.
 - **Usage**: quotas and usage ([Quotas and usage](organizations.md#quotas-and-usage)).

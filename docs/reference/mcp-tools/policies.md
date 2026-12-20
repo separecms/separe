@@ -23,7 +23,7 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 | OAuth grant, several or all projects | `tso_…` (1 h) | several or all of the user's, in any of their organizations | the consent screen ("All my projects") |
 | Personal agent token | `tsu_…` | all of the user's, or chosen organizations and projects | Account › Connections (people only) |
 | Organization token | `tsg_…` | every project of its organization | `POST /v1/organizations/:oid/tokens` (organization administrators, people only) |
-| Instance token | `tsi_…` | `read`: every project in its reach; `ops`: none | Server admin › Security › Tokens (instance admins, people only) |
+| Instance token | `tsi_…` | `read`: every project in its reach; `ops`: none | Server admin › Security › API (instance admins, people only) |
 
 What each credential acts as:
 

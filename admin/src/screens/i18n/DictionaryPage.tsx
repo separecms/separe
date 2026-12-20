@@ -210,7 +210,7 @@ export function DictionaryKeyPage({ name }: { name: string }) {
   )
   else body = <KeyForm key={isNew ? NEW_KEY : name} entry={entry} langs={q.data.languages} defaultLanguage={q.data.defaultLanguage ?? p.defaultLocale} back={back}
     existing={new Set(q.data.entries.map((e) => e.key))} readOnly={!canEdit} onClose={() => navigate(listHref)} />
-  return <Page className="max-w-3xl" data-testid="dictionary-key">{body}</Page>
+  return <Page width="narrow" data-testid="dictionary-key">{body}</Page>
 }
 
 function KeyForm({ entry, langs, defaultLanguage, existing, readOnly, back, onClose }: {

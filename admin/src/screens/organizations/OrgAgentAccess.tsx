@@ -1,4 +1,4 @@
-// TES-446: the Connections part of Organization › Tokens & connections (administrators; TES-517 B13: it was a section of its own). People connect agents with their own account, and one
+// TES-446: the Connections part of Organization › API (administrators; TES-517 B13: it was a section of its own). People connect agents with their own account, and one
 // connection can span several organizations. Here administrators see every such connection that reaches this
 // organization (who, which client, which projects, permissions, last used), revoke it here (it keeps working in the
 // person's other organizations), and can turn personal agent access off for the whole organization.

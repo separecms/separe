@@ -23,7 +23,7 @@ const SCREENS = [
   // 0.17: the project list is /projects and the instance pages are one Server admin area (/instance/<tab>).
   '/admin/projects', '/admin/organizations', '/admin/instance/users', '/admin/account', '/admin/instance/health', '/admin/instance/analytics', '/admin/instance/firewall', '/admin/instance/email', '/admin/instance/modules', '/admin/instance/plugins/seo', '/admin/instance/plugin-settings/seo-insights', '/admin/instance/ai', '/admin/instance/activity', '/admin/instance/activity/archive', '/admin/instance/activity/settings',
   '/admin/instance/database', '/admin/instance/database/maintenance', // Server admin › Database & storage (TES-460: Maintenance)
-  '/admin/instance/tokens', // TES-475: Server admin › Tokens
+  '/admin/instance/tokens', // TES-475: Server admin › API
   '/admin/instance/sign-in', // TES-537: Server admin › Sign-in methods
   '/admin/instance/site', '/admin/instance/traffic/sign-ins', '/admin/instance/database/files', // TES-825: Site address (with Search engines and Address search), Live traffic › Sign-ins, Stored files
   studio('/dashboard'), studio('/content'), studio('/content/collections/post/hello-world'), studio('/media'), studio('/releases'),
@@ -189,9 +189,10 @@ test('instance navigation: every destination is reachable at any width', async (
   await expect(page.getByRole('dialog')).toHaveCount(0) // the sheet closes on navigation
   expect(await overflowX(page)).toBeLessThanOrEqual(1)
   if (isPhone(page)) await page.getByRole('button', { name: 'Open navigation' }).click()
-  // 2026-11-22: the organization's links on the left. TES-822: Server admin and Help are in the account menu on desktop
-  // (in the phone's sheet: "Server").
-  await expect(page.getByRole('navigation', { name: 'Organization' }).filter({ visible: true }).locator('[data-testid$="org-nav-projects"]')).toBeVisible()
+  // TES-881: Server admin is a level of its own (no organization's navigation there). TES-822: Server admin and Help are
+  // in the account menu on desktop (in the phone's sheet: "Server").
+  await expect(page.getByTestId('org-sidebar')).toHaveCount(0)
+  if (!isPhone(page)) await expect(page.getByTestId('scope-server-admin')).toBeVisible()
   if (isPhone(page)) {
     const server = page.getByRole('dialog').getByRole('navigation', { name: 'Server' })
     await expect(server.getByRole('link', { name: 'Server admin', exact: true })).toHaveAttribute('aria-current', 'page')
@@ -241,11 +242,11 @@ test('projects home: the same instance navigation as every instance page', async
   await expect(page.getByTestId('org-home-title')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeAttached()
   if (isPhone(page)) await page.getByRole('button', { name: 'Open navigation' }).click()
-  const nav = page.getByRole('navigation', { name: 'Organization' }).filter({ visible: true })
-  // Projects is a menu in the bar and a link in the sheet; Settings is a link in both.
-  await expect(nav.locator('[data-testid$="org-nav-projects"]')).toHaveText('Projects')
-  await expect(nav.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
-  await expect(nav.locator('[data-testid$="org-nav-projects"]')).toHaveAttribute('aria-current', 'page')
+  // TES-881: the organization's sidebar (the sheet on phones): its Dashboard is current; Settings is at the bottom.
+  const nav = (isPhone(page) ? page.getByRole('dialog') : page.getByTestId('org-sidebar')).getByRole('navigation', { name: 'Organization' })
+  await expect(nav.getByTestId('org-nav-projects')).toHaveText('Projects')
+  await expect(page.getByTestId('org-nav-settings').filter({ visible: true })).toBeVisible()
+  await expect(nav.getByTestId('org-nav-dashboard')).toHaveAttribute('aria-current', 'page')
   if (isPhone(page)) {
     const server = page.getByRole('dialog').getByRole('navigation', { name: 'Server' })
     await expect(server.getByRole('link', { name: 'Help', exact: true })).toBeVisible()

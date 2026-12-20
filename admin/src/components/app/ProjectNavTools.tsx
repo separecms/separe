@@ -2,6 +2,8 @@
 // (lib/nav-rules.ts roleDefaults), their pins (up to 7: documents, views, Structure places, tools), then More: every
 // other tool, searchable, grouped by section, each with a pin button; Settings stays at the bottom (ProjectLayout).
 // Nothing is removed: every tool is in More and in ⌘K.
+// TES-880: a tool opened from More shows as a temporary row above More while it is open (highlighted, with a pin button
+// to keep it), so the sidebar always says where you are; it goes away when you leave the tool.
 import { useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { ArrowDown, ArrowUp, FileText, Folder, MoreHorizontal, Pin as PinIcon, PinOff, Table2 } from 'lucide-react'
@@ -65,6 +67,8 @@ export function ProjectNavTools({ collapsed, dashboard, tools, renderItem, onNav
     return { pin: x, available, entry: { key: `pin:${x.id}`, href, label: entry && !x.label.includes('/') ? x.label === tool ? entry.label : x.label : x.label, icon, active: entry ? entry.active : active, badge: entry?.badge ?? 0, quiet: entry?.key !== 'inbox' } as NavToolEntry }
   })
   const shownPins = pinned.filter((x) => x.available)
+  // TES-880: the open tool when the sidebar has no row for it (it is in More and not pinned).
+  const open = hidden.find((t) => t.active && !shownPins.some((x) => x.entry.active))
   const list = (entries: ReactNode[], label?: string) => <ul className={cn('flex flex-col gap-0.5', collapsed && 'items-center')} aria-label={label}>{entries}</ul>
 
   return (
@@ -79,8 +83,17 @@ export function ProjectNavTools({ collapsed, dashboard, tools, renderItem, onNav
           ))))}
         </div>
       )}
-      <div className={cn('mt-3.5', collapsed && 'flex justify-center')}>
-        <MoreTools collapsed={collapsed} tools={hidden} pins={pins} unavailable={pinned.filter((x) => !x.available).map((x) => x.pin)} onNavigate={onNavigate}
+      <div className={cn('mt-3.5', collapsed && 'flex flex-col items-center gap-0.5')}>
+        {open && (
+          <div data-testid="nav-open-tool" data-temporary="" className={collapsed ? undefined : 'mb-0.5'}>
+            {list([renderItem({ ...open, quiet: open.key !== 'inbox' }, collapsed ? undefined : (
+              <Button variant="ghost" size="icon-xs" aria-label={`Pin ${open.label} to the sidebar`} title={pins.length >= PIN_LIMIT ? `${PIN_LIMIT} pins at most: unpin one first` : 'Pin to the sidebar'}
+                disabled={pins.length >= PIN_LIMIT} data-testid="nav-open-tool-pin" onClick={() => actions.pin.mutate({ target: pinTarget.tool(toolId(open, p.to)), label: open.label })}
+                className="absolute top-1/2 right-1 size-6 -translate-y-1/2 text-accent-foreground/70 opacity-0 group-hover/pin:opacity-100 focus-visible:opacity-100"><PinIcon className="size-3.5" /></Button>
+            ))], 'Open from More')}
+          </div>
+        )}
+        <MoreTools collapsed={collapsed} tools={hidden} current={!open} pins={pins} unavailable={pinned.filter((x) => !x.available).map((x) => x.pin)} onNavigate={onNavigate}
           onPin={(t) => actions.pin.mutate({ target: pinTarget.tool(toolId(t, p.to)), label: t.label })}
           onUnpin={(x) => actions.unpin.mutate({ id: x.id, label: x.label })} pinTargetOf={(t) => pinTarget.tool(toolId(t, p.to))} />
       </div>
@@ -119,8 +132,9 @@ function PinMenu({ pin, first, last, onUnpin, onMove }: { pin: Pin; first: boole
  * opens its tool; its pin button keeps it in the sidebar. Counts are quiet numbers. Pins whose target is gone are
  * listed at the end, to remove.
  */
-function MoreTools({ collapsed, tools, pins, unavailable, onPin, onUnpin, pinTargetOf, onNavigate }: {
-  collapsed: boolean; tools: NavToolEntry[]; pins: Pin[]; unavailable: Pin[]
+function MoreTools({ collapsed, tools, current = true, pins, unavailable, onPin, onUnpin, pinTargetOf, onNavigate }: {
+  collapsed: boolean; tools: NavToolEntry[]
+  /** More is the current entry while one of its tools is open, unless that tool has its own (temporary) row. */ current?: boolean; pins: Pin[]; unavailable: Pin[]
   onPin: (t: NavToolEntry) => void; onUnpin: (x: Pin) => void; pinTargetOf: (t: NavToolEntry) => string; onNavigate?: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -129,7 +143,7 @@ function MoreTools({ collapsed, tools, pins, unavailable, onPin, onUnpin, pinTar
   const full = pins.length >= PIN_LIMIT
   const shown = useMemo(() => (q.trim() ? tools.filter((t) => matchScore(q.trim(), t.label, t.hint ?? '') > 0) : tools), [tools, q])
   const groups = NAV_SECTIONS.map((s) => ({ s, items: shown.filter((t) => sectionOf(t) === s.id) })).filter((g) => g.items.length)
-  const active = tools.some((t) => t.active)
+  const active = current && tools.some((t) => t.active)
   // Arrow keys move between the rows' links; from the search field, Down enters the list.
   const onKeys = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
@@ -151,7 +165,7 @@ function MoreTools({ collapsed, tools, pins, unavailable, onPin, onUnpin, pinTar
       {collapsed
         ? <Tooltip><TooltipTrigger asChild><PopoverTrigger asChild>{trigger}</PopoverTrigger></TooltipTrigger><TooltipContent side="right">More tools</TooltipContent></Tooltip>
         : <PopoverTrigger asChild>{trigger}</PopoverTrigger>}
-      <PopoverContent side="right" align="end" sideOffset={8} className="w-72 p-1.5" aria-label="More tools" data-testid="nav-more-popover" onKeyDown={onKeys}>
+      <PopoverContent side="right" align="start" alignOffset={-6} sideOffset={8} collisionPadding={8} className="w-72 p-1.5" aria-label="More tools" data-testid="nav-more-popover" onKeyDown={onKeys}>
         <SearchField autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a tool" aria-label="Find a tool" inputClassName="h-8 text-sm" data-testid="nav-more-search" className="mb-1" />
         <div ref={listRef} className="max-h-[min(28rem,calc(100svh-8rem))] overflow-y-auto">
           {groups.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">No tool matches “{q.trim()}”.</p>}

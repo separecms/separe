@@ -52,7 +52,7 @@ export function TrashDetailPage() {
   if (q.error) {
     const missing = q.error instanceof ApiError && q.error.status === 404
     return (
-      <Page>
+      <Page width="narrow">
         <DetailMissing back={<BackToTrash id={id} />} testId="trash-detail" missing={missing} icon={SearchX} title="Not in the Trash"
           backTo={p.to('trash')} backLabel="Back to the Trash" heading="Deleted item" error={q.error} onRetry={() => q.refetch()}>
           Nothing with the ID <span className="font-mono [overflow-wrap:anywhere]">{id}</span> is in the Trash of {p.ds}. It may have been restored, deleted permanently, or removed when its time in the Trash ran out.
@@ -62,7 +62,7 @@ export function TrashDetailPage() {
   }
   if (!q.data) {
     return (
-      <Page data-testid="trash-detail" data-state="loading" aria-busy="true" aria-label="Loading the deleted item">
+      <Page width="narrow" data-testid="trash-detail" data-state="loading" aria-busy="true" aria-label="Loading the deleted item">
         <Skeleton className="h-4 w-16" />
         <div className="flex items-center gap-3"><Skeleton className="size-10 rounded-lg" /><div className="space-y-2"><Skeleton className="h-6 w-64 max-w-full" /><Skeleton className="h-4 w-40" /></div></div>
         <Skeleton className="h-28 rounded-xl" />
@@ -94,7 +94,7 @@ function TrashDetailBody({ it }: { it: TrashDetail }) {
   const compact = phone && restorable && [draftToo, !!doc, a.isAdmin].filter(Boolean).length > 1
 
   return (
-    <Page data-testid="trash-detail" data-state="ready" data-id={it.id}>
+    <Page width="narrow" data-testid="trash-detail" data-state="ready" data-id={it.id}>
       <header className="space-y-4">
         <BackToTrash id={it.id} />
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">

@@ -59,11 +59,24 @@ export function MembersSettings() {
       <SettingsHeader plain title="Members" description={<>People with access to this project and their roles. Define project-specific roles under <Link to={p.to('settings', 'members', 'roles')} className="underline underline-offset-4">Roles</Link>.</>}
         actions={!ro && <InviteButton />} />
       <ReadOnlyNotice />
-      {/* The project's two-factor policy first, where an admin looks for it (the organization and the server have their own
-          page); the people without it are the table's "Two-factor: off" filter (TES-835). */}
-      {!ro && <TwoFactorPolicyCard level="project" id={p.pid} canManage={!ro} showPeople={false} />}
       {!ro && <MemberEmailsCard />}
       <MembersTable />
+    </div>
+  )
+}
+
+/**
+ * Settings › Members › Two-factor (admins; TES-835): the project's two-factor policy. TES-881: a tab next to Roles, as
+ * Two-factor is next to Members and Roles in Organization settings. The people without it are the Members table's
+ * "Two-factor: off" filter.
+ */
+export function TwoFactorSettings() {
+  const p = useProject()
+  const ro = !p.can('admin')
+  return (
+    <div className="space-y-4" data-testid="project-two-factor">
+      <SettingsHeader plain title="Two-factor authentication" description={`Who in ${p.project.name} must sign in with an authenticator app. A server or organization policy can ask for more; the strictest one applies.`} />
+      <TwoFactorPolicyCard level="project" id={p.pid} canManage={!ro} title="Policy" description={null} showPeople={false} />
     </div>
   )
 }

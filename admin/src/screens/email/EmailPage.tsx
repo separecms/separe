@@ -58,7 +58,7 @@ export function ProjectEmailLogPage() {
   const p = useProject()
   const navigate = useNavigate()
   const { tab, item } = useParams()
-  if (tab === 'log' && item) return <Page><ProjectEmailMessagePage key={item} id={item} /></Page>
+  if (tab === 'log' && item) return <Page width="narrow"><ProjectEmailMessagePage key={item} id={item} /></Page>
   if (tab && tab !== 'suppressions') return <Navigate to={p.to('email')} replace />
   const current = tab === 'suppressions' ? 'suppressions' : 'log'
   return (

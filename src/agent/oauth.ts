@@ -988,7 +988,7 @@ export class OAuthServer {
     return (this.db.prepare('SELECT project_id FROM api_tokens WHERE id = ?').get(tokenId) as Row).project_id
   }
 
-  /** TES-446: the one-project grants in an organization's projects (Organization settings › Tokens & connections). */
+  /** TES-446: the one-project grants in an organization's projects (Organization settings › API). */
   organizationProjectGrants(organizationId: string) {
     return (this.db.prepare(`SELECT g.*, c.name AS client_name, u.email, u.name AS user_name, p.name AS project_name, t.permissions
       FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id JOIN users u ON u.id = g.user_id JOIN projects p ON p.id = g.project_id JOIN api_tokens t ON t.id = g.api_token_id

@@ -39,8 +39,8 @@ export const ORG_SCREENS: Record<OrgSectionId, () => ReactElement> = {
 }
 
 /** The context of an organization's sections, from its detail and where its sections live. */
-export function orgPageCtx(oid: string, detail: OrgDetail, superadmin: boolean, settingsPath: OrgPageCtx['settingsPath'], inServerAdmin = false): OrgPageCtx {
+export function orgPageCtx(oid: string, detail: OrgDetail, superadmin: boolean, settingsPath: OrgPageCtx['settingsPath'], inServerAdmin = false, sub?: string, part = false): OrgPageCtx {
   const access = orgAccess(detail.role, superadmin)
   const suspended = !!(detail.organization.suspended || detail.organization.suspendedAt)
-  return { oid, org: detail.organization, detail, access, suspended, canManage: access.admin && !suspended, settingsPath, inServerAdmin }
+  return { oid, org: detail.organization, detail, access, suspended, canManage: access.admin && !suspended, settingsPath, inServerAdmin, sub, part }
 }

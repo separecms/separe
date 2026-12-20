@@ -32,7 +32,7 @@ Open **Activity** in one of three places:
 
 - **A project:** in the sidebar's **Insights** section, next to Analytics (with `activity:read`).
 - **The whole server:** **Server admin › Activity**.
-- **An organization:** **Organization settings › Activity** (organization administrators). An agent connection limited to some projects of the organization reads the events of those projects only, without the organization's own events ([Organizations: a connection limited to some projects](organizations.md#a-connection-limited-to-some-projects)).
+- **An organization:** its **Activity**, in the organization's sidebar (organization administrators). An agent connection limited to some projects of the organization reads the events of those projects only, without the organization's own events ([Organizations: a connection limited to some projects](organizations.md#a-connection-limited-to-some-projects)).
 
 ### The events
 

@@ -4,7 +4,7 @@
 // Every test builds its own organizations and users through the superadmin API (unique names), so the specs that run
 // at the same time on the shared seeded server never see each other's state. Desktop and 375 px.
 import { test, expect, uid, seeded, PID } from '../support/fixtures.ts'
-import { request, type APIRequestContext, type Browser, type Page } from '@playwright/test'
+import { request, type APIRequestContext, type Browser, type Locator, type Page } from '@playwright/test'
 
 type Role = 'administrator' | 'developer' | 'member'
 const PASSWORD = 'org-e2e-password-1'
@@ -62,32 +62,44 @@ async function noHorizontalScroll(page: Page) {
   expect(sw, 'horizontal overflow').toBeLessThanOrEqual(cw)
 }
 
-/** 2026-11-23: the organization settings sidebar shows from 1024 px; below, its sections are in the navigation sheet (as in Server admin). */
+/**
+ * TES-881: an organization's sidebar (from 1024 px; below, the navigation sheet) has its tools (Dashboard, Projects,
+ * Usage, Activity) and Settings at the bottom; its Settings list the other sections beside the page.
+ */
 const hasSidebar = (page: Page) => (page.viewportSize()?.width ?? 1440) >= 1024
+const TOOLS = ['Dashboard', 'Projects', 'Usage', 'Activity']
 
-/** The organization settings navigation: the sidebar, or the navigation sheet (opened here) below 1024 px. */
+/** The organization's settings list: beside a settings page, or the navigation sheet (opened here) below 1024 px. */
 async function settingsNav(page: Page) {
   if (hasSidebar(page)) return page.getByRole('navigation', { name: 'Organization settings' })
   await page.getByRole('button', { name: 'Open navigation' }).click()
   return page.getByRole('dialog').getByRole('navigation', { name: 'Organization settings' })
 }
 
-/** Opens an organization settings section (the sidebar on desktop, the navigation sheet on phones). */
+/** Opens a section: a tool from the organization's sidebar, a settings section from Settings (the sheet on phones). */
 async function openSection(page: Page, label: string) {
-  await (await settingsNav(page)).getByRole('link', { name: label }).click()
+  if (TOOLS.includes(label) && hasSidebar(page)) {
+    await page.getByTestId('org-sidebar').getByRole('link', { name: label, exact: true }).click()
+    return
+  }
+  if (hasSidebar(page) && !(await page.getByRole('navigation', { name: 'Organization settings' }).isVisible())) await page.getByTestId('org-nav-settings').click()
+  await (await settingsNav(page)).getByRole('link', { name: label, exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0) // the sheet closes on navigation
 }
 
-/** The settings section names this person sees. */
-async function sections(page: Page): Promise<string[]> {
+/** What this person sees on a settings page: the organization's tools (without Dashboard) and its settings sections. */
+async function sections(page: Page): Promise<{ tools: string[]; settings: string[] }> {
+  const texts = async (l: Locator) => (await l.allInnerTexts()).map((s) => s.trim())
   const nav = await settingsNav(page)
   await expect(nav.getByRole('link').first()).toBeVisible()
-  const names = (await nav.getByRole('link').allInnerTexts()).map((s) => s.trim())
+  const settings = await texts(nav.getByRole('link'))
+  const tools = (await texts((hasSidebar(page) ? page.getByTestId('org-sidebar') : page.getByRole('dialog')).getByRole('navigation', { name: 'Organization' }).getByRole('link')))
+    .filter((t) => t !== 'Dashboard' && t !== 'Settings')
   if (!hasSidebar(page)) {
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }
-  return names
+  return { tools, settings }
 }
 
 test.describe('organization switcher', () => {
@@ -178,26 +190,37 @@ test('All organizations groups the projects by organization, with New project wh
 })
 
 test.describe('organization settings', () => {
-  test('the Server admin shell: the sidebar collapses to icons and remembers it; phones use the navigation sheet', async ({ page, api }) => {
+  test('the project\'s shell: the organization\'s sidebar collapses to icons and remembers it; Settings list their sections; phones use the sheet', async ({ page, api }) => {
     const a = await newOrg(api)
     await page.goto(`/admin/organizations/${a.id}/settings/general`)
+    // TES-881: the breadcrumb (the organization › Settings) above the section's <h1>.
+    const crumbs = page.getByTestId('page-breadcrumb')
+    await expect(crumbs).toContainText(a.name)
+    await expect(crumbs).toContainText('Settings')
+    await expect(page.getByTestId('crumb-organization')).toHaveAttribute('href', `/admin/organizations/${a.id}`)
     if (hasSidebar(page)) {
-      const sidebar = page.getByTestId('org-settings-sidebar')
-      await expect(sidebar.getByTestId('org-settings-heading-name')).toHaveText(a.name)
+      const sidebar = page.getByTestId('org-sidebar')
+      await expect(sidebar.getByTestId('org-sidebar-heading-name')).toHaveText(a.name)
+      expect((await sidebar.getByRole('navigation', { name: 'Organization' }).getByRole('link').allInnerTexts()).map((s) => s.trim())).toEqual(['Dashboard', 'Projects', 'Usage', 'Activity'])
+      await expect(sidebar.getByTestId('org-nav-settings')).toHaveAttribute('aria-current', 'true')
+      await expect(page.getByRole('navigation', { name: 'Organization settings' }).getByRole('heading', { name: 'Access' })).toBeVisible()
       await sidebar.getByRole('button', { name: 'Collapse sidebar' }).click()
       await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
-      await expect(sidebar.getByRole('group', { name: 'Access' })).toBeVisible()
       await page.reload()
-      await expect(page.getByTestId('org-settings-sidebar')).toHaveAttribute('data-collapsed', 'true')
+      await expect(page.getByTestId('org-sidebar')).toHaveAttribute('data-collapsed', 'true')
       await page.getByTestId('org-section-members').focus()
       await page.keyboard.press('Enter')
       await expect(page).toHaveURL(new RegExp(`/organizations/${a.id}/settings/members$`))
       await page.getByRole('button', { name: 'Expand sidebar' }).click()
-      await expect(page.getByTestId('org-settings-sidebar').getByRole('heading', { name: 'Resources' })).toBeVisible()
+      await expect(page.getByTestId('org-sidebar')).not.toHaveAttribute('data-collapsed', 'true')
+      // A tool is a page of its own: no settings list, and the tool is current.
+      await page.getByTestId('org-nav-usage').click()
+      await expect(page).toHaveURL(new RegExp(`/organizations/${a.id}/settings/usage$`))
+      await expect(page.getByTestId('org-nav-usage')).toHaveAttribute('aria-current', 'page')
+      await expect(page.getByRole('navigation', { name: 'Organization settings' })).toHaveCount(0)
       await expect(page.getByTestId('admin-sidebar')).toHaveCount(0)
     } else {
-      await expect(page.getByTestId('org-settings-sidebar')).toBeHidden()
-      await expect(page.getByTestId('org-settings-crumb')).toContainText(a.name)
+      await expect(page.getByTestId('org-sidebar')).toBeHidden()
       await openSection(page, 'Members')
       await expect(page).toHaveURL(new RegExp(`/organizations/${a.id}/settings/members$`))
       await expect(page.getByRole('heading', { name: 'Members', level: 1 })).toBeVisible()
@@ -209,12 +232,10 @@ test.describe('organization settings', () => {
     const v = await newUser(api, 'Vera Member')
     const a = await newOrg(api, { members: [[v.email, 'member']] })
     await page.goto(`/admin/organizations/${a.id}/settings/members`)
-    // 2026-11-23: the Server admin shell. The sidebar (the crumb on phones) names the area and the organization, with the
-    // way back to its projects; the section's title is the page's one <h1>.
-    const where = page.getByTestId(hasSidebar(page) ? 'org-settings-heading' : 'org-settings-crumb')
-    await expect(where).toContainText('Organization settings')
-    await expect(where).toContainText(a.name)
-    await expect(where.getByRole('link', { name: 'Back to Projects' })).toHaveAttribute('href', `/admin/organizations/${a.id}`)
+    // TES-881: the breadcrumb names the organization (a link to its dashboard) and Settings; the section's title is the
+    // page's one <h1>.
+    await expect(page.getByTestId('crumb-organization')).toHaveAttribute('href', `/admin/organizations/${a.id}`)
+    await expect(page.getByTestId('crumb-settings')).toHaveText('Settings')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(['Members'])
     const invitee = `${uid('invitee-')}@example.com`
     await page.getByTestId('org-invite').click()
@@ -318,7 +339,7 @@ test.describe('organization settings', () => {
     await expect(page).toHaveURL(/\/settings\/projects$/)
     await page.goBack()
     await noHorizontalScroll(page)
-    await openSection(page, 'Tokens & connections')
+    await openSection(page, 'API')
     await page.getByTestId('org-new-token').click()
     await page.getByRole('dialog').getByLabel('Name', { exact: true }).fill('CI agent')
     await page.getByTestId('org-create-token').click()
@@ -372,7 +393,8 @@ test.describe('organization settings', () => {
     const page = await signIn(browser, u.email)
     await page.goto(`/admin/organizations/${a.id}/settings`)
     await expect(page).toHaveURL(new RegExp(`/organizations/${a.id}/settings/general$`))
-    expect(await sections(page)).toEqual(['General', 'Projects', 'Usage', 'Roles', 'AI']) // TES-551: every member reads the organization's AI instructions; feat/org-roles: and its roles (read-only)
+    // TES-551: every member reads the organization's AI instructions; feat/org-roles: and its roles (read-only)
+    expect(await sections(page)).toEqual({ tools: ['Projects', 'Usage'], settings: ['General', 'Roles', 'AI'] })
     await expect(page.getByRole('combobox', { name: 'Default role for new users' })).toBeDisabled()
     // TES-743: slugs are unique on the server, so only the instance admin changes them (a taken one would name another organization).
     await expect(page.getByTestId('org-slug')).toHaveAttribute('data-state', 'locked')
@@ -492,9 +514,12 @@ test('a member sees only their organizations, Projects and Usage, and can leave'
   const u = await newUser(api)
   const a = await newOrg(api, { members: [[u.email, 'member']], projects: 1 })
   const page = await signIn(browser, u.email)
+  // TES-881: Settings is the first settings section this role sees (the roles, read-only: feat/org-roles).
   await page.goto(`/admin/organizations/${a.id}/settings`)
+  await expect(page).toHaveURL(new RegExp(`/organizations/${a.id}/settings/roles$`))
+  expect(await sections(page)).toEqual({ tools: ['Projects', 'Usage'], settings: ['Roles', 'AI'] })
+  await openSection(page, 'Projects')
   await expect(page).toHaveURL(new RegExp(`/organizations/${a.id}/settings/projects$`))
-  expect(await sections(page)).toEqual(['Projects', 'Usage', 'Roles', 'AI']) // feat/org-roles: the roles, read-only
   await expect(page.getByTestId('org-new-project')).toHaveCount(0)
   // Leave is in the Danger zone under the member's first section; the sidebar has no ⋯ menu.
   await expect(page.getByTestId('org-more')).toHaveCount(0)

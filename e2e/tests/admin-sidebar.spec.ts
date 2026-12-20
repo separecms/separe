@@ -17,7 +17,7 @@ test('the groups and their sections, in order; a link opens its section and mark
   // People: Users (and Organizations on servers with organizations) · Monitoring · Platform · Security · Services.
   await expect(nav.getByTestId('admin-nav-group-monitoring').getByRole('link')).toHaveText(['Activity', 'Health', 'Database & storage', 'Analytics']) // 2026-11-16: Database; TES-825: & storage
   await expect(nav.getByTestId('admin-nav-group-platform').getByRole('link')).toHaveText(['Site address', /^Updates/, 'Modules & plugins']) // TES-825: Search engines and Address search are parts of Site address // Updates may carry the update dot; TES-396: Site address
-  await expect(nav.getByTestId('admin-nav-group-security').getByRole('link')).toHaveText(['Live traffic', 'Firewall', 'Sign-in methods', 'Tokens', 'Approvals', 'Client details']) // TES-694: Approvals; TES-700: Client details; TES-475: Tokens; TES-537: Sign-in methods; TES-825: Sign-ins a tab of Live traffic, Sessions part of Sign-in methods
+  await expect(nav.getByTestId('admin-nav-group-security').getByRole('link')).toHaveText(['Live traffic', 'Firewall', 'Sign-in methods', 'API', 'Approvals', 'Client details']) // TES-694: Approvals; TES-700: Client details; TES-475: instance tokens (TES-881: "API" at every level); TES-537: Sign-in methods; TES-825: Sign-ins a tab of Live traffic, Sessions part of Sign-in methods
   await expect(nav.getByTestId('admin-nav-group-services').getByRole('link')).toHaveText(['Notifications', 'Digests', 'Email', 'AI', 'Backups']) // TES-430: Backups, TES-819: Digests, TES-842: Notifications while their modules are on (the e2e server has every module)
   await expect(nav.getByTestId('admin-nav-group-plugin-settings')).toHaveCount(0)
   await expect(nav.getByTestId('admin-nav-plugins')).toHaveCount(0) // one entry: Modules & plugins
@@ -90,9 +90,10 @@ test('phones: the sheet holds the instance links and every Admin section, withou
   await expect(page.getByTestId('admin-sidebar')).toBeHidden()
   await page.getByRole('button', { name: 'Open navigation' }).click()
   const sheet = page.getByRole('dialog')
-  await expect(sheet.getByRole('heading', { name: 'This organization', level: 2 })).toBeVisible()
+  // TES-881: Server admin is a level of its own: its links, then Server; no organization's links.
+  await expect(sheet.getByRole('heading', { name: 'This organization', level: 2 })).toHaveCount(0)
   await expect(sheet.getByRole('navigation', { name: 'Server' }).getByRole('link', { name: 'Server admin', exact: true })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByTestId('server-admin-crumb')).toContainText('Server admin')
+  await expect(page.getByTestId('crumb-server-admin')).toContainText('Server admin')
   const nav = sheet.getByRole('navigation', { name: 'Server admin' })
   await expect(nav.getByRole('heading', { level: 2 })).toHaveText(Object.values(GROUPS))
   await nav.getByTestId('admin-nav-ai').scrollIntoViewIfNeeded()

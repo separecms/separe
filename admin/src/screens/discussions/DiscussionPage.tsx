@@ -46,7 +46,7 @@ export function DiscussionPage() {
   if (q.error) {
     const missing = q.error instanceof ApiError && q.error.status === 404
     return (
-      <Page className="max-w-4xl">
+      <Page width="narrow">
         <BackToDiscussions to={back} />
         {missing
           ? <EmptyState variant="card" icon={MessagesSquare} title="This discussion is not here" data-testid="discussion-missing" action={<Button asChild variant="outline"><Link to={back}>All discussions</Link></Button>}>It was moved to the Trash or deleted.</EmptyState>
@@ -56,7 +56,7 @@ export function DiscussionPage() {
   }
   if (!q.data) {
     return (
-      <Page className="max-w-6xl" aria-busy="true" aria-label="Loading the discussion">
+      <Page width="narrow" aria-busy="true" aria-label="Loading the discussion">
         <BackToDiscussions to={back} />
         <Skeleton className="h-8 w-2/3" />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]"><div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-lg" />)}</div><Skeleton className="h-48 rounded-lg" /></div>
@@ -102,7 +102,7 @@ function Thread({ d }: { d: DiscussionView }) {
     } catch (e) { toastError(e) }
   }
   return (
-    <Page className="max-w-6xl" data-testid="discussion-page" data-discussion={d.id}>
+    <Page width="narrow" data-testid="discussion-page" data-discussion={d.id}>
       <BackToDiscussions to={p.to('discussions')} />
       <Title d={d} onChanged={refresh} />
       {d.answered && (

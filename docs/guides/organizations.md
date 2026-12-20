@@ -295,16 +295,22 @@ Limits:
 
 ## In the Studio
 
-The Studio shows an organization in three places: its home (**Projects › All projects** in the top bar), the switcher with **All organizations** on a server with several, and **Organization settings**.
+The Studio shows an organization the way it shows a project ([One shell at every level](studio.md#one-shell-at-every-level)):
+
+- **The sidebar**: **Dashboard** (the organization home), **Projects**, **Usage** and, for administrators, **Activity**; **Settings** at the bottom opens the [organization's settings](#organization-settings).
+- **The top bar**: the organization switcher (on a server with several), then **Projects**, which opens one of the organization's projects or **All projects**.
+- **All organizations**, on a server with several.
 
 ### One organization
 
 Most servers have one organization. While the server has exactly one, the Studio leaves out what only matters with several:
 
-- **No switcher** and no **All organizations**. The logo and **Projects** open the organization's home. `/admin/organizations` opens it too.
-- **Server admin › Organization**: for the instance admin, the organization's sections are a group of Server admin, after **People**: General, Projects, Usage, Activity, Members, Roles, Tokens & connections, Two-factor, Approvals, Modules & plugins, Email, AI and Client details. Each is at `/admin/instance/organization/<section>`, and links to Organization settings open them there.
+- **No switcher** and no **All organizations**. The logo and **All projects** open the organization's home. `/admin/organizations` opens it too.
+- **Server admin › Organization**: for the instance admin, the organization's own sections are a group of Server admin, after **People**: General, Projects, Usage, Members, Roles and Two-factor. Each is at `/admin/instance/organization/<section>`.
+- **One page for what both have**: API, Approvals, Client details, Notifications, Digests, Email, AI and Modules & plugins are one Server admin page each, the server's part first and the organization's part under it (**Organization: …**, `#organization`). The organization's AI tabs are the same tabs of Server admin › AI, and its activity settings are part of **Server admin › Activity › Settings**; the server's activity log already has the organization's events.
+- Links to Organization settings, and the sidebar's links on the organization home, open these pages in Server admin. The old addresses (`/admin/instance/organization/tokens`, `/admin/organizations/<id>/settings/email`, …) lead to the shared page.
 - **Account** opens on **Profile** and has no Overview.
-- Other administrators of the organization keep **Settings** in the top bar ([Organization settings](#organization-settings)).
+- Other administrators of the organization keep **Settings** at the bottom of the organization's sidebar ([Organization settings](#organization-settings)).
 
 The mode follows the number of organizations, not a setting. Create a second one in **Server admin › Organizations** and the switcher, All organizations, Organization settings and the Account overview come back at once. Delete it and they go again. Agents read the same from `whoami` (`server.singleOrganization` and `studio`, [MCP tools](../reference/mcp-tools/core-tools.md#context-tools)).
 
@@ -320,7 +326,7 @@ The mode follows the number of organizations, not a setting. Create a second one
 - Choosing another organization opens that organization's home.
 - The switcher is hidden when you belong to one organization only. The instance admin sees it, with every organization, while the server has several.
 
-**The organization home.** **Projects** in the top bar opens a menu: **All projects** is the current organization's home, `/admin/organizations/<id>`, and below it are the organization's projects with your role in each, one click away. The menu searches from six projects up. The URL names the organization, so a reload or a shared link opens the same one. The home shows only that organization.
+**The organization home.** **Dashboard** in the organization's sidebar is its home, `/admin/organizations/<id>`. **Projects** in the top bar opens a menu: **All projects** (the home), and below it the organization's projects with your role in each, one click away. The menu searches from six projects up. The URL names the organization, so a reload or a shared link opens the same one. The home shows only that organization.
 
 The home is a dashboard in one order of importance. Every number is shown once.
 
@@ -328,7 +334,7 @@ The home is a dashboard in one order of importance. Every number is shown once.
 - **Actions**: **New project** (developers and administrators) is the main one. **Invite people** (administrators) opens the invitation dialog on the Members page (`/admin/organizations/<id>/settings/members?invite=1`). **Organization settings** opens the settings. On a server with one organization, the instance admin also gets **Server needs attention (n)** while the server's quick checks warn or fail or its Getting started has open steps; it opens Server admin › Health, where the server's checklist, backups, disk and updates are.
 - **Projects**: the organization's projects, one per row, with each project's setup progress and health ([The project list](studio.md#the-project-list)). The heading shows how many there are, and how many need attention when some do. **Show archived** appears when some are archived.
 - **Needs your attention**: one list of what waits for you. New form submissions per project come first, then the tasks you can decide. A document with several open tasks (an agent's draft and an approval step, say) is one row that names what each needs. Each row opens the project's Submissions or Tasks.
-- **Usage** (administrators of the organization): projects, API requests this month and storage, against the quotas where they exist. **Usage details** opens Organization settings › Usage.
+- **Usage** (administrators of the organization): projects, API requests this month and storage, against the quotas where they exist. **Usage details** opens the organization's **Usage**.
 - **Recent activity**: the newest events. Administrators see the whole organization; others see the projects whose Activity they may read. The card is hidden for people who may read no activity.
 
 On a desktop **Needs your attention** and **Usage** sit side by side; on a phone everything is one column.
@@ -358,13 +364,13 @@ The instance admin can **Lift suspension** from the banner or from **Server admi
 
 ### Organization settings
 
-**Organization settings** (`/admin/organizations/<organizationId>/settings/<section>`) open with **Settings** in the top bar, from the switcher's menu, with **Organization settings** on the organization home, or from a group on All organizations.
+Every section is at `/admin/organizations/<organizationId>/settings/<section>`. **Projects**, **Usage** and **Activity** are the organization's tools, in its sidebar; the others are its **Settings**, which open with **Settings** at the bottom of the sidebar, from the switcher's menu, with **Organization settings** on the organization home, or from a group on All organizations.
 
-- **Layout**: the same as [Server admin](studio/server-admin.md#server-admin). A sidebar on the left lists the sections in three groups: **Organization**, **Access** and **Resources**. Each section's own title and description head the page.
-- **Where you are**: the sidebar starts with **← Projects**, the way back to the organization's home, then **Organization settings** and the organization's name. Your role in the organization is in the account menu at the top right. The slug is in **General**.
+- **Layout**: the same as a project's Settings. The organization's sidebar stays on the left; beside it, **Settings** lists its sections in three groups: **Organization**, **Access** and **Resources**. **Settings** opens the first section your role sees.
+- **Where you are**: the breadcrumb above the title names the organization (a link to its Dashboard) and **Settings**. The sidebar starts with the organization's name. Your role in the organization is in the account menu at the top right. The slug is in **General**.
 - **Leave organization**: in the **Danger zone** at the bottom of **General**, for members of the organization. A role that does not see General finds it at the bottom of **Projects**. After a confirmation, it takes you out of the organization and its projects' memberships. The last administrator cannot leave.
-- **Collapse**: at the bottom of the sidebar, it shrinks the sidebar to icons. Hover or focus an icon for its name. The Studio remembers the choice in this browser, apart from Server admin's.
-- **Small screens**: below 1024 px, the sections move into the navigation sheet (the menu button in the top bar). The same line, with the **⋯** menu, sits above the page.
+- **Collapse**: next to **Settings** at the bottom of the sidebar, it shrinks the sidebar to icons. Hover or focus an icon for its name. The Studio remembers the choice in this browser, apart from Server admin's.
+- **Small screens**: below 1024 px, the organization's links and the settings sections move into the navigation sheet (the menu button in the top bar).
 
 The sections:
 
@@ -388,7 +394,7 @@ The sections:
   - **New role** opens **New organization role**: **Name**, **Description**, **Permissions**, and **Document types** (**Every type**, or **Choose per type** with types added by name: no access, read, or read and write). **Edit** in a row's menu opens the same dialog.
   - **Delete** asks first. A role still in use lists its projects and people and asks for a **Replacement role**: **Move members and delete**.
   - Who: administrators edit; everyone in the organization sees the roles.
-- **Tokens & connections**: every credential that reaches the organization, on one page. **Connect an agent** opens the same dialog as in a project.
+- **API**: every credential that reaches the organization, on one page. **Connect an agent** opens the same dialog as in a project.
   - **Organization tokens**: tokens for robots, with the **Developer** or **Administrator** role. They create and manage projects only inside this organization. The secret and the `claude mcp add` command are shown once.
   - **Connections**: the agents people connected with their own account that reach this organization: OAuth apps and personal agent tokens. See [Organizations: connections](#connections).
   - Each row shows the person, the client or token name, the projects here, the permission cap, the status and when it was last used.
@@ -457,7 +463,7 @@ The parts of the response about quotas and usage:
 - API requests are written to the database every few seconds, so a crash can lose a few seconds of counts.
 - `quota_exceeded` carries `details: { quota, limit, usage, adding? }` and a hint that names what frees that quota. `adding` is what the refused request would add, such as the bytes of an upload: the message then says the request would pass the quota, not that it is used up.
 
-**Organization settings › Usage** shows it in detail for every member: a tile per quota (a bar where one is set), the API requests of the last 12 months, storage by kind, and each project's storage. Administrators also see the AI spend this month, in total and per project with its budget. The organization read gives the same with `?usage=detail` (in `usageDetail`):
+The organization's **Usage** (in its sidebar) shows it in detail for every member: a tile per quota (a bar where one is set), the API requests of the last 12 months, storage by kind, and each project's storage. Administrators also see the AI spend this month, in total and per project with its budget. The organization read gives the same with `?usage=detail` (in `usageDetail`):
 
 ```bash
 curl -b cookies.txt "$SEPARE/v1/organizations/org_default?usage=detail"
@@ -527,7 +533,7 @@ Rules:
 
 In the Studio, an administrator of the project's organization (or the superadmin) transfers it from either place:
 
-- **Organization settings › Projects**: the transfer button (arrows) on the project's row.
+- **The organization's Projects** (in its sidebar): the transfer button (arrows) on the project's row.
 - The project's **Settings › General**: **Transfer…** next to **Transfer project** in the **Danger zone**.
 
 Both open the same dialog. Pick the organization, click **Preview transfer** (the dry run below), then **Transfer project** ([Organization settings](#organization-settings)).
@@ -621,7 +627,7 @@ How an organization token works:
 
 An organization token can carry an agent policy, exactly like a [project token](ai-agents.md#agent-policies): `{ "requireApproval": [tool or group names, or "writes"] }`.
 
-- **Studio:** **Organization settings › Tokens & connections › New token** has a **Require approval** section. Pick presets such as *Ask before publishing* or *Ask before every change*, or tool groups. The shield button next to a token changes it later. The list shows each token's policy.
+- **Studio:** **Organization settings › API › New token** has a **Require approval** section. Pick presets such as *Ask before publishing* or *Ask before every change*, or tool groups. The shield button next to a token changes it later. The list shows each token's policy.
 - **API:** `POST /v1/organizations/:oid/tokens` takes `policy`. `PATCH /v1/organizations/:oid/tokens/:id` with `{ "policy": { … } }` changes it, and `{ "policy": null }` removes it. Both need an administrator who is a person (`403 studio_only` for agents). An unknown tool group is `400 bad_request`.
 
 How it works:
@@ -656,7 +662,7 @@ The response:
 
 An organization token can have a rate limit, like [project tokens](ai-agents.md#rate-limits) and [instance tokens](access-control/tokens.md#instance-tokens): requests per minute over REST and MCP, for every project it reaches together.
 
-- **Studio:** **Organization settings › Tokens & connections › New token** has a **Rate limit** switch. The shield button next to a token (**Limits and approval**) changes it later. The list shows each token's limit.
+- **Studio:** **Organization settings › API › New token** has a **Rate limit** switch. The shield button next to a token (**Limits and approval**) changes it later. The list shows each token's limit.
 - **API:** `POST /v1/organizations/:oid/tokens` takes `rateLimit` (1 to 100,000). `PATCH /v1/organizations/:oid/tokens/:id` with `{ "rateLimit": 600 }` changes it, and `{ "rateLimit": null }` removes it. A key you leave out keeps its value, so one `PATCH` can change the limit, the policy or both. Both need an administrator who is a person (`403 studio_only` for agents).
 - **MCP:** agents read the limit with `call_api` `GET /v1/organizations/<id>/tokens`. Only people change it.
 
@@ -718,7 +724,7 @@ Organization-wide reads and changes answer `403 limited_to_projects`: organizati
 
 ### See and revoke connections
 
-Administrators open **Organization settings › Tokens & connections**. It lists every connection that reaches the organization:
+Administrators open **Organization settings › API**. It lists every connection that reaches the organization:
 
 - the person and the client (Claude Code, Cursor, claude.ai) or the token's name;
 - the projects here it is limited to, or all of the person's projects here;
@@ -739,7 +745,7 @@ Agents read the list with `call_api` `GET /v1/organizations/<organization>/agent
 
 ### Turn personal agent access off
 
-Under **Organization settings › Tokens & connections**, switch off **Allow personal agent access**. Or:
+Under **Organization settings › API**, switch off **Allow personal agent access**. Or:
 
 ```http
 PATCH /v1/organizations/<id>

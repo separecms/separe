@@ -25,7 +25,7 @@ export interface SidebarItem {
   /** a quiet status dot, with its text for screen readers */ dot?: { label: string; testId?: string }
   /** shown under the item while it is active (expanded sidebar only) */ subs?: SidebarSubItem[]
 }
-export interface SidebarGroup { id: string; label: string; items: SidebarItem[]; testId?: string }
+export interface SidebarGroup { id: string; label: string; items: SidebarItem[]; testId?: string; /** TES-881: the label for screen readers only (a level's tools, as in a project's sidebar) */ hideLabel?: boolean }
 
 /** The grouped links. `collapsed`: icons only with tooltips (desktop sidebar); `onNavigate`: closes the sheet. */
 export function SidebarNav({ label, groups, collapsed = false, onNavigate, testId }: { label: string; groups: SidebarGroup[]; collapsed?: boolean; onNavigate?: () => void; testId?: string }) {
@@ -35,7 +35,7 @@ export function SidebarNav({ label, groups, collapsed = false, onNavigate, testI
       <Link to={i.to} onClick={onNavigate} aria-current={i.current} title={collapsed ? undefined : i.title} data-testid={i.testId}
         className={cn(sidebarLinkClass(i.active), 'gap-2.5', collapsed ? 'size-8 justify-center' : 'min-h-8 w-full px-2.5 py-1.5')}>
         <i.icon className="size-4 shrink-0" />
-        {/* TES-658: a long label ("Tokens & connections") wraps to a second line instead of being cut off; the sidebar keeps its width. */}
+        {/* TES-658: a long label ("Modules & plugins") wraps to a second line instead of being cut off; the sidebar keeps its width. */}
         <span className={collapsed ? 'sr-only' : 'line-clamp-2 min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]'}>{i.label}</span>
         {i.dot && <span className={cn('size-1.5 rounded-full bg-sky-500', collapsed && 'absolute top-1.5 right-1.5')} aria-hidden data-testid={i.dot.testId} />}
         {i.dot && <span className="sr-only">, {i.dot.label}</span>}
@@ -61,7 +61,7 @@ export function SidebarNav({ label, groups, collapsed = false, onNavigate, testI
         ? <div key={g.id} role="group" aria-label={g.label} className={cn(n > 0 && 'border-t pt-2')}><ul className="flex flex-col items-center gap-0.5">{g.items.map(item)}</ul></div>
         : (
           <div key={g.id} className="flex flex-col gap-0.5" data-testid={g.testId}>
-            <h2 className="px-2.5 pt-1 pb-0.5 text-xs font-medium text-muted-foreground">{g.label}</h2>
+            <h2 className={cn('px-2.5 pt-1 pb-0.5 text-xs font-medium text-muted-foreground', g.hideLabel && 'sr-only')}>{g.label}</h2>
             <ul className="flex flex-col gap-0.5">{g.items.map(item)}</ul>
           </div>
         ))}
@@ -141,20 +141,66 @@ export function SidebarCrumb({ icon: Icon, title, subtitle, back, actions, testI
  * The desktop sidebar (lg and up): `heading` on top, `children` (the links) in the middle, Collapse at the bottom.
  * Collapsing shows icons only and is remembered under `storageKey`. Phones and tablets get the links in the sheet.
  */
-export function CollapsibleSidebar({ storageKey, heading, children, testId }: { storageKey: string; heading: (collapsed: boolean) => ReactNode; children: (collapsed: boolean) => ReactNode; testId?: string }) {
+export function CollapsibleSidebar({ storageKey, heading, children, footer, testId }: { storageKey: string; heading: (collapsed: boolean) => ReactNode; children: (collapsed: boolean) => ReactNode
+  /**
+   * TES-881: the bottom row's link (an organization's Settings, as a project's Settings sits at the bottom of its
+   * sidebar), with the collapse button beside it as an icon.
+   */
+  footer?: (collapsed: boolean) => ReactNode
+  testId?: string }) {
   const [collapsed, setCollapsed] = useState(() => storage.get<boolean>(storageKey, false))
   const toggle = () => setCollapsed((c) => { storage.set(storageKey, !c); return !c })
+  const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
   return (
     <aside className={cn('sticky top-12 hidden h-[calc(var(--app-h)-3rem)] shrink-0 flex-col border-r bg-background transition-[width] duration-150 lg:flex', collapsed ? 'w-12' : 'w-52')}
       data-collapsed={collapsed || undefined} data-testid={testId}>
       {heading(collapsed)}
       {children(collapsed)}
-      <div className={cn('border-t p-2', collapsed ? 'flex justify-center' : 'px-2.5')}>
-        <Button variant="ghost" size="sm" onClick={toggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-expanded={!collapsed} className={cn('h-8 text-muted-foreground', collapsed ? 'w-8 px-0' : 'w-full justify-start gap-2.5 px-2.5 font-normal')}>
-          {collapsed ? <PanelLeftOpen className="size-4" /> : <><PanelLeftClose className="size-4" />Collapse</>}
-        </Button>
-      </div>
+      {footer ? (
+        <div className={cn('border-t py-2', collapsed ? 'flex flex-col items-center gap-0.5 px-2' : 'flex items-center gap-1 px-2.5')}>
+          <div className={collapsed ? undefined : 'min-w-0 flex-1'}>{footer(collapsed)}</div>
+          <Tooltip><TooltipTrigger asChild>
+            <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" onClick={toggle} aria-label={label} aria-expanded={!collapsed}>
+              {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+            </Button>
+          </TooltipTrigger><TooltipContent side="right">{label}</TooltipContent></Tooltip>
+        </div>
+      ) : (
+        <div className={cn('border-t p-2', collapsed ? 'flex justify-center' : 'px-2.5')}>
+          <Button variant="ghost" size="sm" onClick={toggle} aria-label={label} title={label}
+            aria-expanded={!collapsed} className={cn('h-8 text-muted-foreground', collapsed ? 'w-8 px-0' : 'w-full justify-start gap-2.5 px-2.5 font-normal')}>
+            {collapsed ? <PanelLeftOpen className="size-4" /> : <><PanelLeftClose className="size-4" />Collapse</>}
+          </Button>
+        </div>
+      )}
     </aside>
   )
+}
+
+/** TES-881: one link of a sidebar's bottom row (an organization's Settings), icon only with a tooltip when collapsed. */
+export function SidebarFooterLink({ item, collapsed, onNavigate }: { item: SidebarItem; collapsed: boolean; onNavigate?: () => void }) {
+  const link = (
+    <Link to={item.to} onClick={onNavigate} aria-current={item.current} data-testid={item.testId}
+      className={cn(sidebarLinkClass(item.active), 'gap-2.5', collapsed ? 'size-8 justify-center' : 'h-8 w-full px-2.5')}>
+      <item.icon className="size-4 shrink-0" /><span className={collapsed ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{item.label}</span>
+    </Link>
+  )
+  return collapsed ? <Tooltip><TooltipTrigger asChild>{link}</TooltipTrigger><TooltipContent side="right">{item.label}</TooltipContent></Tooltip> : link
+}
+
+/**
+ * TES-881: the top of a level's sidebar: the level's mark and name, a link to its home (an organization's Dashboard),
+ * with what the level is as a small line under the name. Like a project's sidebar header (ProjectLayout SidebarBrand).
+ */
+export function SidebarScopeHeading({ mark, name, kind, to, collapsed = false, onNavigate, testId }: {
+  mark: ReactNode; name: string; /** "Organization" */ kind: string; to: string; collapsed?: boolean; onNavigate?: () => void; testId?: string
+}) {
+  const link = (
+    <Link to={to} onClick={onNavigate} aria-label={`${name}: ${kind.toLowerCase()} dashboard`} data-testid={testId}
+      className={cn('flex h-12 shrink-0 items-center gap-2 border-b outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset', collapsed ? 'justify-center px-2' : 'px-3')}>
+      <span className="flex size-7 shrink-0 items-center justify-center">{mark}</span>
+      {!collapsed && <span className="min-w-0 flex-1 leading-tight"><span className="block truncate text-sm font-semibold" title={name} data-testid={testId && `${testId}-name`}>{name}</span><span className="block truncate text-xs text-muted-foreground">{kind}</span></span>}
+    </Link>
+  )
+  return collapsed ? <Tooltip><TooltipTrigger asChild>{link}</TooltipTrigger><TooltipContent side="right">{name}</TooltipContent></Tooltip> : link
 }

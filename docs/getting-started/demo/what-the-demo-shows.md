@@ -373,7 +373,7 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
 - **Two-factor authentication required:** the Demo site requires it of its admins, with 90 days to set it up ([Required by policy](../../guides/access-control/accounts.md#two-factor-authentication-required-by-policy)).
   - The demo's policy starts again every 30 days, so a demo that runs for months still shows 60 to 90 days left. The policy page says so. Saving the policy makes it an ordinary one.
   - Sign in as `priya@example.com` or `jonas@example.com` (password `demo`): after the welcome, the prompt **Set up two-factor authentication** with **Remind me tomorrow**, and the days left in the top bar.
-  - **Settings › Members** with **Two-factor: off** shows both with **2FA: … days left** in the **Status** column. The policy is above the table.
+  - **Settings › Members** with **Two-factor: off** shows both with **2FA: … days left** in the **Status** column. The policy is the **Two-factor** tab next to **Roles**.
   - **Account › Connections** as one of them: **New agent token** waits for the setup, with **Set up now** in place.
   - **Activity** has the policy change. Everyone else, the owner included, signs in as always.
 - **Live traffic:** **Server admin › Security › Live traffic** (the firewall module) shows the same week with **Live** off ([Live traffic](../../self-hosting/firewall.md#live-traffic)).

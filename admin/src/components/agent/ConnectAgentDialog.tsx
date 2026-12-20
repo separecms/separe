@@ -1,6 +1,6 @@
 // "Connect an agent": the one place the Studio explains how an MCP client connects (TES-517 B13). It is used by the
 // project (Settings › API › Connections, the Getting started checklist), the account (Account › Connections), the
-// organization (Tokens & connections), the welcome and the New project page, as a dialog (ConnectAgentDialog), the
+// organization (API), the welcome and the New project page, as a dialog (ConnectAgentDialog), the
 // compact card that opens it (ConnectAgentCard) or inline (ConnectAgentClients: one picker by client, TES-824).
 // TES-446 (decision D): people connect with their account (OAuth, no secret to copy); inside a project the connection
 // makes that project the default. Robots (CI, builds, servers, shared bots) get a token instead: the dialog links to

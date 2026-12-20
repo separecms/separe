@@ -1,5 +1,5 @@
 // TES-475: instance tokens (tsi_…), service credentials for the whole instance without a person. Only instance admins
-// create them, and only people (Server admin › Security › Tokens, `separe-server tokens create --instance`; TES-528: agents list and
+// create them, and only people (Server admin › Security › API, `separe-server tokens create --instance`; TES-528: agents list and
 // revoke them, never create one). Revoked and expired tokens are deleted 90 days later (startInstanceTokenRetention;
 // their activity events stay). `lastUsedIp` is stored as the activity log's IP setting says (truncated by default). Guide:
 // docs/guides/access-control/tokens.md#instance-tokens. Table: 000_baseline.sql (SQLite and Postgres).
@@ -192,7 +192,7 @@ export function instanceTokenView(t: InstanceToken, projectId: string, organizat
 
 // ---------------------------------------------------------------- errors (docs/reference/errors.md)
 export const ipNotAllowed = () => new SepareError(403, 'ip_not_allowed', 'This instance token may not be used from this address', {
-  hint: 'An instance admin can add the address under Server admin › Security › Tokens (the token\'s IP allowlist), or create a token without one',
+  hint: 'An instance admin can add the address under Server admin › Security › API (the token\'s IP allowlist), or create a token without one',
 })
 
 /** The activity actor of an instance token (never its secret). */
