@@ -484,8 +484,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   // TES-884 (owner): the editor counts what the document list counts as soon as the document loads, a new one included:
   // on each tab, on the collapsed sidebar's rail and on Validation, whose panel lists every error.
   const errors = useMemo(() => info?.validation.errors ?? [], [info?.validation])
-  // TES-468 (owner, held in TES-884): a new, blank document stays quiet on its fields. A field shows its errors once it is
-  // edited (or jumped to from the panel), and every field once Publish is tried. A document counts as new when it was
+  // TES-468 (owner, held in TES-884): a new, blank document stays quiet on its fields: no "Required" under an empty field
+  // until it is edited (or jumped to from the panel), and under every field once Publish is tried. Other errors (a value
+  // the document was created with) show at once. A document counts as new when it was
   // never published or saved since it was created; any other document shows its errors on its fields at once.
   useEffect(() => {
     if (!info || blank.id === id) return
@@ -494,7 +495,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     setBlank({ id, on: isNew, touched: new Set() })
   }, [info, id, versionMode]) // eslint-disable-line react-hooks/exhaustive-deps
   const revealErrors = () => { if (blank.on) setBlank((b) => ({ ...b, on: false })) }
-  const fieldErrors = useMemo(() => (blank.on && blank.id === id ? errors.filter((i) => blank.touched.has(String(pathSegments(i.path)[0] ?? ''))) : errors), [errors, blank, id])
+  const fieldErrors = useMemo(() => (blank.on && blank.id === id ? errors.filter((i) => i.code !== 'required' || blank.touched.has(String(pathSegments(i.path)[0] ?? ''))) : errors), [errors, blank, id])
   // TES-164: translation completeness is not a problem to fix before publishing; it has its own signals (locale dots,
   // the popover's Translations section), so it stays out of warning counts and badges everywhere in the form.
   const allWarnings = info?.validation.warnings ?? []
