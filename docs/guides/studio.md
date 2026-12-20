@@ -241,7 +241,7 @@ Every page starts the same way:
 
 Pages have one of two widths, by what they show:
 
-- **Wide**: a tool's lists, tables, grids, calendars, logs, charts and dashboards (Content, Media, Inbox, Tasks, Releases, Activity, Analytics; an organization's Dashboard, Projects, Usage and Activity).
+- **Wide**: a tool's lists, tables, grids, calendars, logs, charts and dashboards (Content, Media, Inbox, Releases, Activity, Analytics; an organization's Dashboard, Projects, Usage and Activity).
 - **Narrow**: forms, settings and the page of one item (every section of a project's or an organization's Settings, Server admin and Account; a release, a discussion). A log or chart in a settings area (Server admin › Activity, AI › Usage) is wide.
 
 ### Small screens
@@ -314,7 +314,7 @@ With documents selected in a list or a database, it lists the selection bar's ac
 
 The palette offers an action only when you can run it now, with the same checks as the menu: a viewer sees no Publish, and a document with nothing to publish has none either. Before you type it shows the first eight; type to find the others. The document menu and the selection bar are built from the same list of actions, so the three never differ.
 
-Agents reach the same actions over [MCP](../reference/mcp-tools.md): `publish`, `unpublish`, `discard_draft`, `schedule_document`, `add_to_release`, `run_document_actions` (duplicate, visibility), `delete_document`, `run_ai_action`, `start_ai_run` and `run_bulk_action` for a selection. Export, Share preview and Save as template have tools of their own (`export_dataset`, `create_preview_link`, `create_template`). Copy link, Copy document ID and opening a panel (History, Inspect, Comments) are Studio-only.
+Agents reach the same actions over [MCP](../reference/mcp-tools.md): `publish`, `unpublish`, `discard_draft`, `schedule_document`, `add_to_release`, `run_document_actions` (duplicate, visibility), `delete_document`, `run_ai_action`, `start_ai_run` and `run_bulk_action` for a selection. Export, Share (a preview link) and Save as template have tools of their own (`export_dataset`, `create_preview_link`, `create_template`). Copy link, Copy document ID and opening a panel (History, Inspect, Comments) are Studio-only.
 
 The Studio has one palette. Outside a project (an organization's pages, Server admin, Help, Account) `⌘K` or the search button in the top bar opens the same palette, without the things that need a project: documents, types, the project's tools and settings. Before you type, it lists:
 
@@ -332,7 +332,7 @@ Private types never appear before you type. These are form submissions and other
 
 A peek shows a document without leaving the list you are in. It works in:
 
-- Tasks (agent drafts and failed schedules);
+- the Inbox's **All tasks** (agent drafts and failed schedules);
 - a release's documents;
 - the Calendar.
 
@@ -388,7 +388,7 @@ Some actions have no Undo, because they cannot be taken back:
 
 When you point at a row, or move the focus to it, the Studio reads what opens next after a short pause:
 
-- a document in a list, Tasks, a release or the Calendar;
+- a document in a list, in All tasks, in a release or on the Calendar;
 - a type's views in Content;
 - a release in the release list.
 
@@ -398,9 +398,9 @@ Opening it then shows the content at once. Only what you may read is preloaded.
 
 [Modules](../self-hosting/modules.md) are parts of Separe's core that you switch on or off. Plugins are extensions with their own versions and settings. Both are switched on one page with the same layout at every level: **Server admin › Modules & plugins** for the server, **Modules & plugins** in an organization's settings, and **Settings › Modules & plugins** in a project.
 
-- **On by default**: AI (Server admin › AI, Settings › AI, the assistant and the ✨ AI assist menus), forms and Submissions, discussions and type locks.
-- **Off by default**: AI agents, automations, the firewall, the translation workflow, analytics, user profiles, the publishing calendar, comments, notes, feeds, client details, the magic link and the reachability probe.
-- **Not modules**: email providers, Presentation and server backups are core, with no switch ([Not modules](../self-hosting/modules.md#not-modules)).
+- **On by default**: AI (Server admin › AI, Settings › AI, the assistant and the ✨ AI assist menus), forms and Submissions, and discussions.
+- **Off by default**: AI agents, automations, notifications, digests, the firewall, the translation workflow, analytics, user profiles, comments, notes, feeds and chat channels.
+- **Not modules**: email providers, Presentation, server backups, the publishing calendar, type locks and preview links are core. The magic link, answering other servers' reachability checks and client details are switched on their own pages ([Not modules](../self-hosting/modules.md#not-modules)).
 
 An instance admin turns them on or off in **Server admin › Modules & plugins**. Each module's **Details** there says what keeps working while it is off, and turning one off asks first. An organization's administrator or a project admin can turn one off for their projects.
 
@@ -504,7 +504,7 @@ The tour is in Help. **Help › Welcome and tour › Take the tour** shows five 
 1. The project switcher.
 2. **Content**.
 3. **Ask**, the assistant.
-4. **Tasks**. While nothing waits for you, the tour shows Search, which opens Tasks.
+4. **Inbox**: what needs your decision, your notifications and your work in flight. When the sidebar is not on screen, the tour shows Search, which opens the Inbox.
 5. **Help**: the Account menu, where Help is.
 
 Use **Next** and **Back** or the arrow keys. **Esc** or **Skip tour** ends it. A stop whose control is not on screen is left out: the Ask button with the AI module off, or the sidebar on a narrow window.
@@ -529,7 +529,7 @@ Details: [Accounts › Welcome and tour](../reference/http-api/accounts.md#welco
 
 **Dashboard**, at the top of the sidebar, is built from widgets. It follows your role: you see the widgets your permissions and the project's modules and plugins allow ([Dashboards](dashboards.md)). Each one is a card with a link to its full screen. A project admin can arrange it with **Edit dashboard**: sections, widgets, widths and settings, and the Saved view and Text widgets ([Arrange the project dashboard](dashboards.md#arrange-the-project-dashboard)). The built-in dashboard puts what an editor needs first. In order:
 
-1. **Tasks for you**, when something waits for you to decide.
+1. **Needs you**, when something waits for you: the Inbox's count and its first items.
 2. **Recently edited**: the last eight documents with their status. **Open content** opens Content.
 3. **Getting started**: the next setup step, with one button that does it. A new project lists every open step below it. Once half of the steps are done the card is compact: the other steps are behind **Show all steps** ([Getting started checklist](projects.md#getting-started-checklist)).
 4. A banner when documents cannot be published yet: a required field is empty, or a value no longer fits after a schema change. Each row names the document type and the field, and opens the document.
@@ -697,7 +697,9 @@ Jobs, Review, Glossary and Settings are the translation module. They show only w
 
 The list, the builder's canvas, steps, JSON and settings views, testing, versions, runs and alerts: [Automations › In the Studio](automations/studio.md#in-the-studio). **Run automation** in the document editor's `⋯` menu runs a manual automation on the open document ([Run one by hand](automations/studio.md#run-one-by-hand)).
 
-### Tasks
+<a id="tasks"></a>
+
+### All tasks
 
 **All tasks**, a tab of the [Inbox](inbox.md#all-tasks), is one queue for everything that waits for a person: every task of the project, open and closed. Open it from the Inbox, from ⌘K ("All tasks"), or with `G` `T`; what waits for *you* is the Inbox's **Needs you**. Details: [AI agents: Tasks](ai-agents.md#tasks) and [Tasks and approvals](automations/studio.md#tasks-and-approvals).
 
@@ -760,7 +762,7 @@ A screen you may not open has no shortcut.
 | `K` | lists, database table, Submissions, an analytics request, All tasks › AI proposals | Previous item |
 | `X` | document list, database table, lists with a selection, Submissions | Select or unselect the item |
 | `F` | document list, the other lists, Submissions | Open the filter |
-| `Space` | Tasks, a release, Calendar | Peek at the focused document; again to close it |
+| `Space` | All tasks, a release, Calendar | Peek at the focused document; again to close it |
 | `Esc` | an open peek | Close the peek |
 | `U`, `Esc` | an analytics request | Back to the list |
 | `↑`, `↓`, `Home`, `End` | a focused list or table | Move between rows |

@@ -152,7 +152,7 @@ export function titleReader(app: App, access: Access): (dataset: string, documen
 export function learnFromRejection(app: App, access: Access, o: { agentId: string | null; reason: string; about: string; runId: string | null }, dryRun: boolean): string | null {
   const agent = o.agentId ? listAgents(app, access.projectId).find((a) => a.id === o.agentId) : null
   const title = `Avoid: ${o.about}`.slice(0, 80)
-  const r = proposeInstruction(app, access, { level: agent ? 'agent' : 'project', ...(agent ? { agent: agent.slug } : {}), title, body: o.reason, reason: 'A person rejected this agent\'s work in Tasks with this reason' },
+  const r = proposeInstruction(app, access, { level: agent ? 'agent' : 'project', ...(agent ? { agent: agent.slug } : {}), title, body: o.reason, reason: 'A person rejected this agent\'s work in the Inbox with this reason' },
     { surface: 'review', runId: o.runId }, { dryRun })
   return dryRun ? null : (r as { instruction?: { id?: string } }).instruction?.id ?? null
 }

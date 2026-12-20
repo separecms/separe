@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # HTTP API: schema and structure
@@ -150,7 +150,7 @@ The warning `fields_removed_with_data` carries `counts`: the documents that hold
 
 ## Type locks
 
-A locked document type refuses every write to its documents with `409 document_type_locked` ([Locked types](../../guides/content-modeling/deploying.md#locked-types)). The schema locks a type with `options.locked: true`; these routes read and change the Studio's override. They belong to the **Type locks** module (`404 module_disabled` while it is off).
+A locked document type refuses every write to its documents with `409 document_type_locked` ([Locked types](../../guides/content-modeling/deploying.md#locked-types)). The schema locks a type with `options.locked: true`; these routes read and change the Studio's override.
 
 - **GET `/v1/projects/:projectId/type-locks`** (`content:read`): every document type that is locked or has an override.
   - Returns `{ types: [{ type, title, locked, source, schema, unlockedUntil?, override }], now }`.

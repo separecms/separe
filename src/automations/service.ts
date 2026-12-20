@@ -983,7 +983,7 @@ export class AutomationServiceImpl implements AutomationService {
     const t = this.#taskRow(project, access, taskId)
     if (isAgent(access) && !this.#mayDecide(access, t)) {
       throw new SepareError(403, 'approval_needs_person', `“${t.title}” must be decided by a person`, { details: { taskId: t.id, allowAgents: t.allowAgents },
-        hint: t.allowAgents ? 'The credential needs automations:run to decide' : 'Ask an assignee to decide it in the Studio (Tasks); the automation can set allowAgents: true on the approval step to let agents decide' })
+        hint: t.allowAgents ? 'The credential needs automations:run to decide' : 'Ask an assignee to decide it in the Studio (Inbox › All tasks); the automation can set allowAgents: true on the approval step to let agents decide' })
     }
     if (!this.#mayDecide(access, t)) {
       throw new SepareError(403, 'forbidden', `You are not an assignee of “${t.title}”`, { details: { taskId: t.id, assignees: t.assignees }, hint: 'An assignee, an owner or an admin can decide it' })

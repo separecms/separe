@@ -322,7 +322,7 @@ function llmsHeader(publicUrl: string): string[] {
     `- Ecosystem: ${doc('getting-started/ecosystem.md')} (repositories, packages, plugins, which agent uses MCP and server skills, which uses client skills in a website repository, versions).`,
     `- APIs: ${publicUrl}/v1 (projects, members, tokens, schema) and ${publicUrl}/p/<projectId>/v1/data/{query,mutate,actions}/<dataset>.`,
     '- Schema owner: new projects start "live" (the Studio and upsert_type edit the schema); the first `separe schema deploy` makes code the owner (no --takeover while nothing was modeled live). While code owns it, live schema tools (upsert_type, delete_type, add_field_member) answer 409 schema_managed_in_code; get_schema shows the owner.',
-    '- Writes: agents write drafts; people publish (Tasks). Risky tools take dryRun; errors carry a hint.',
+    '- Writes: agents write drafts; people publish (Inbox). Risky tools take dryRun; errors carry a hint.',
     '- People only: tokens, members and invitations, secrets and AI governance are changed in the Studio; some changes wait for a person\'s approval. An agent tells the user and gives them the Studio link from the error or the setup checklist.',
   ]
 }

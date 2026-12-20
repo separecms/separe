@@ -175,7 +175,7 @@ Every agent credential can have one: a project token, OAuth connection, personal
 
 - **Project tokens and one-project OAuth connections:** **Settings › API › Connections › Agent permissions**.
 - **Your personal tokens and multi-project connections:** **Account › Connections**.
-- **Organization tokens:** **Organization settings › API** ([organization tokens](organizations.md#require-approval-on-organization-tokens)). Their calls wait in the Tasks of the project they act in.
+- **Organization tokens:** **Organization settings › API** ([organization tokens](organizations.md#require-approval-on-organization-tokens)). Their calls wait in the Inbox of the project they act in.
 
 A policy looks like this:
 
@@ -358,20 +358,20 @@ The Anthropic provider calls the Messages API with structured outputs (`output_c
 
 Your own view of it is the [Inbox](inbox.md) (**Inbox** in the sidebar): what waits for your decision, your notifications and your work in flight, with snooze. [Approval rules](inbox.md#approval-rules) ask for more approvals, such as two people for publishing: a covered task shows **1 of 2 approvals** and stays open until the last one. In **All**, the ⋯ menu of a row opens the task, snoozes it in your Inbox or copies its link.
 
-### The tabs
+### The views
 
-The tabs are views of the queue. **All** comes first: every open task in one table, with the [list header](studio/lists-and-views.md#the-list-header). Then **AI proposals** ([AI proposals](#ai-proposals)) and one tab per kind of task.
+**View** picks a view of the queue. **All** comes first: every open task in one table, with the [list header](studio/lists-and-views.md#the-list-header). Then **AI proposals** ([AI proposals](#ai-proposals)) and one view per kind of task.
 
 In **All**:
 
 - **Search** the title, the summary, who asked and the document.
 - **Filter** by kind, by who asked (**Requested by**), by the document's type, and by how long the task has waited (**Waiting**).
 - **Display** has the sort, **Group by** (kind, who asked or document type), **Properties** (the kind, the document, who asked and the time), the density and **Refresh**.
-- A row opens the tab of its kind, where you decide it with its preview.
+- A row opens the view of its kind, where you decide it with its preview.
 
 The search and the filters are in the address, with the names of the [Tasks route](../reference/http-api/automations-and-webhooks.md#tasks) (`q`, `kind`, `type`, `requestedBy`, `olderThanDays`). An agent asks `list_tasks` for the same view.
 
-The other tabs, one per kind, have the list header too: a search over the rows of the tab, the count, **Refresh** and **Copy link to this view**.
+The other views, one per kind, have the list header too: a search over the rows of the view, the count, **Refresh** and **Copy link to this view**.
 
 ### Decide several at once
 
@@ -384,7 +384,7 @@ In **All**, **AI proposals** and **Agent drafts**, tick the tasks you may decide
 
 Agents do the same with `decide_task` and `ids`, checking first with `dryRun: true`.
 
-The tabs per kind:
+The views per kind:
 
 - **Agent drafts** (kind `draft_review`): a draft written by a token or OAuth connection, directly or through `run_agent_action`. Each shows the agent, when it changed, which fields differ from the published version, validation errors, and whether a person has edited it since.
   - **Approve** publishes the draft (`content:publish`). Invalid drafts cannot be approved.

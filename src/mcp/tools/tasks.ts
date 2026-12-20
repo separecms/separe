@@ -12,7 +12,7 @@ registerToolProvider((tc): Tool[] => {
   return [
     {
       name: 'list_tasks', toolset: 'collaboration', untrustedOutput: true, title: 'Tasks', group: 'reviews', perm: 'content:read', annotations: { title: 'Tasks', ...ANN.read },
-      description: 'The Tasks queue (kind): agent drafts, your tool calls, automation approvals, failed schedules, AI agents\' held calls and proposals, proposed instructions. ' +
+      description: 'The task queue (kind): agent drafts, your tool calls, automation approvals, failed schedules, AI agents\' held calls and proposals, proposed instructions. ' +
         'Each: id, kind, status, title, document, canDecide. ' +
         'An "approval_required" answer names a task id to check here.',
       inputSchema: toolHelpers.obj({ status: str('open (default), closed or all', { enum: ['open', 'closed', 'all'] }), kind: strs('Kinds', { enum: [...TASK_KINDS] }),

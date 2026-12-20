@@ -282,7 +282,7 @@ Every module has a `category`. The Studio groups the Modules tab by it, and `get
 
 - **AI** (`ai`): AI, AI agents, Chat channels.
 - **Content and workflow** (`content`): Automations, Translation workflow.
-- **Collaboration** (`collaboration`): Notifications, Comments, Discussions, Notes.
+- **Collaboration** (`collaboration`): Notifications, Digests, Comments, Discussions, Notes.
 - **Website and forms** (`website`): Forms and submissions, User profiles, Feeds.
 - **Insights** (`insights`): Analytics.
 - **Security and operations** (`security`): Firewall.

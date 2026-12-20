@@ -57,7 +57,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
       description: 'AI runs, newest first: your own, or every run of the project for project admins. Each assistant turn is a run; custom agents run in the background (kind background). ' +
         'Filters: agent (id or slug), status, trigger (studio, mcp, api, automation, schedule), kind (background or assistant), thread (the runs of one conversation), parent (the runs a run delegated to), tree (a top-level run and every run below it), q (words), from/to (start); sort time (default) or cost, order asc or desc. Each run has its status, waiting (a held call, or child_run: a run it delegated to), parentRunId, rootRunId, depth, steps, tokens, cost, reserved budget and writes. ' +
         'kind "conversation": the Studio assistant\'s conversations instead (audit, project admins; paged, newest activity first); filters user, model, from/to (last active), q; instance: true for every project (instance admins); mine: true your own instead. ' +
-        'id: one run in full: its report (outcome, line; changed, waiting, failed), its steps (model calls with their AI log callId and costUsd, tool calls with argument and result summaries, target (a document by its title, its id in targetId), read, childRunId; held calls of a background run are Tasks ids aicall:<id>; those of an assistant turn wait on their card in its conversation, as waiting items with conversationId), its result, the documents it wrote, the runs it delegated to (children) and its tree (rootRunId, depth, treeCostUsd); ' +
+        'id: one run in full: its report (outcome, line; changed, waiting, failed), its steps (model calls with their AI log callId and costUsd, tool calls with argument and result summaries, target (a document by its title, its id in targetId), read, childRunId; held calls of a background run are task ids aicall:<id>; those of an assistant turn wait on their card in its conversation, as waiting items with conversationId), its result, the documents it wrote, the runs it delegated to (children) and its tree (rootRunId, depth, treeCostUsd); ' +
         'a conversation id (conv_…) returns that conversation read-only (project admins): messages, tool steps, proposals, citations, tokens, cost. Reading another person\'s run or conversation is recorded.',
       props: {
         id: str('One run (run_…) or conversation (conv_…)'),
@@ -105,7 +105,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
       name: 'start_ai_run', toolset: 'ai', title: 'Start an AI agent run', group: 'ai.runs', module: 'agents', perm: 'content:read', ann: 'write',
       description: 'Start a background run of a custom agent: it works on task (and input, wrapped as data) in dataset with its own credential, its tools, autonomy and limits, and returns at once (status queued); follow it with list_ai_runs { id }. ' +
         'You need ai:use, and the agent must not be able to do more than you (403 ai_agent_exceeds_starter). The run reserves its budget (budgetUsd, at most the agent\'s limits.maxRunUsd) inside the agent\'s budget (402 ai_budget_exceeded, details.scope agent) and counts toward its runs per day (429 ai_run_limit). ' +
-        'Calls that wait for a person show in Tasks (kind ai_call). dryRun: true runs the model but every change is only checked (it still costs model calls). An agent\'s own credential cannot start runs. ' +
+        'Calls that wait for a person show in the Inbox (kind ai_call). dryRun: true runs the model but every change is only checked (it still costs model calls). An agent\'s own credential cannot start runs. ' +
         'documents hands it documents of the dataset as context (ids; you must be able to read each, 404 document_not_found otherwise): its task names them and it reads them with its own access; list_ai_runs { document, active: true } finds the runs working on one.',
       props: { agent: str('The custom agent (id or slug)'), task: str('What to do, 1 to 8,000 characters', { maxLength: 8000 }), input: { type: 'object', description: 'Data for the task (JSON, at most 64 KB; the model sees it as data)' },
         documents: { type: 'array', items: { type: 'string' }, maxItems: 50, description: 'Documents to work on (ids in the dataset, at most 50): the run gets them as context' },
@@ -122,7 +122,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
     // TES-844: pause, resume and take over a run (one tool: the three routes share the run and its rules).
     apiTool(tc, {
       name: 'update_ai_run', toolset: 'ai', title: 'Pause, resume or take over an AI agent run', group: 'ai.runs', module: 'agents', perm: 'content:read', ann: 'update',
-      description: 'Yours, or any for project admins. pause: it waits (a working run after its current step) with its state and budget; approvals do not wake it. resume: it goes on. take_over (content:write): it ends (ai_run_taken_over); result.handover lists the drafts, proposals in Tasks and next calls (held, planned) now yours.',
+      description: 'Yours, or any for project admins. pause: it waits (a working run after its current step) with its state and budget; approvals do not wake it. resume: it goes on. take_over (content:write): it ends (ai_run_taken_over); result.handover lists the drafts, proposals in the Inbox and next calls (held, planned) now yours.',
       props: { id: str('The run id'), action: str('What to do', { enum: ['pause', 'resume', 'take_over'] }) }, required: ['id', 'action'],
       call: (a) => ({ method: 'POST', path: `/v1/projects/${pid}/ai/runs/${enc(a.id)}/${a.action === 'take_over' ? 'take-over' : a.action === 'resume' ? 'resume' : 'pause'}` }),
     }),
@@ -139,7 +139,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
       // TES-772
       name: 'replay_ai_run', toolset: 'ai', title: 'Replay an AI agent run', group: 'ai.runs', module: 'agents', perm: 'content:read', ann: 'write',
       description: 'Run a finished run again as a new run linked to it (same agent, task, input, documents): to compare another model or other instructions. ' +
-        'mode dry_run (default: changes are only checked), proposals (every change waits in Tasks) or live. model: a key from options; instructions: the agent\'s instructions for this replay only. ' +
+        'mode dry_run (default: changes are only checked), proposals (every change waits in the Inbox) or live. model: a key from options; instructions: the agent\'s instructions for this replay only. ' +
         'options: true returns the modes, models and current instructions instead. Spends the agent\'s budget like any run.',
       props: { id: str('The run id'), options: bool('Only list the choices'), mode: str('dry_run (default), proposals or live', { enum: ['dry_run', 'proposals', 'live'] }),
         model: str('"<connection>/<model>" from options'), instructions: str('At most 8,000 characters', { maxLength: 8000 }), budgetUsd: { type: 'number', description: 'At most this much (USD)' } },

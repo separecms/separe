@@ -4,11 +4,11 @@ to: a@example.com
 
 An approval waits for you
 
-The automation “Publish review” in Demo site waits for your decision. Open Tasks to see what it is about.
+The automation “Publish review” in Demo site waits for your decision. Open the Inbox to see what it is about.
 
 The automation waits until someone decides.
 
-Open Tasks: https://cms.example.com/admin/p/p1/production/tasks/task_1
+Open the Inbox: https://cms.example.com/admin/p/p1/production/tasks/task_1
 
 --
 You receive this because the approval step names you or your role in Demo site, or nobody else may decide it.

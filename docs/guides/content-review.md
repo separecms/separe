@@ -131,7 +131,7 @@ A personal view of the reviews due in the next 30 days:
 - `"@today"` is today in the project's time zone. `"@me"` is whoever opens the view ([Me, today and OR groups](notion-style-pages/database-views.md#me-today-and-or-groups)).
 - `within` takes periods such as `this_week`, `next_7_days` or `next_30_days`.
 - Agents read the rows with `query_view`.
-- On the dashboard, the **Tasks for you** widget lists the review tasks below, and a **Quick link** can open the type's screen ([Dashboards](dashboards.md#quick-links)).
+- On the dashboard, the **Needs you** widget lists the review tasks below, and a **Quick link** can open the type's screen ([Dashboards](dashboards.md#quick-links)).
 
 ## Query overdue pages
 

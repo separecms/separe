@@ -388,7 +388,7 @@ Form submissions are not in Content: they are read in **Submissions** in the sid
 
 ## Modules and plugins
 
-The demo turns on every optional module: AI, AI agents (with the demo's SEO reviewer), Forms, Automations, Notifications, Digests, Firewall, Translation workflow, Analytics, User profiles, Comments, Discussions, Notes, Feeds, Knowledge bases and Chat channels. With them it turns on the magic link (**Server admin › Sign-in methods**), both areas of client details (**Server admin › Client details**) and **Be a probe for other servers** (**Server admin › Site address**). It does so only when nobody chose the modules yet, that is, nothing is saved in **Server admin › Modules & plugins** ([Modules](../self-hosting/modules.md)).
+The demo turns on every optional module: AI, AI agents (with the demo's SEO reviewer), Forms, Automations, Notifications, Digests, Firewall, Translation workflow, Analytics, User profiles, Comments, Discussions, Notes, Feeds and Chat channels. With them it turns on the magic link (**Server admin › Sign-in methods**), both areas of client details (**Server admin › Client details**) and **Be a probe for other servers** (**Server admin › Site address**). It does so only when nobody chose the modules yet, that is, nothing is saved in **Server admin › Modules & plugins** ([Modules](../self-hosting/modules.md)).
 
 **Server admin › Sign-in methods** shows both ways to sign in on: **Email and password** and **Magic link**. The demo admin keeps its password. On a local server the dev inbox prints each sign-in link to the server console: choose **Email me a sign-in link** on the sign-in page, then open the link from the console in the same browser ([Sign-in methods](../guides/sign-in-methods.md)).
 

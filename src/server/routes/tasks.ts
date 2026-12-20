@@ -13,7 +13,7 @@ import { type Env, type Http, type Helpers } from './shared.ts'
 export function registerTasks(http: Http, app: App, h: Helpers) {
   const acc = (c: Context<Env>) => {
     const a = h.access(c, c.req.param('pid')!)
-    if (a.principal.kind === 'anonymous') throw new SepareError(401, 'unauthorized', 'Authentication required', { hint: 'Send a token (Authorization: Bearer …) or sign in: the Tasks queue is for members and agents of the project' })
+    if (a.principal.kind === 'anonymous') throw new SepareError(401, 'unauthorized', 'Authentication required', { hint: 'Send a token (Authorization: Bearer …) or sign in: the task queue is for members and agents of the project' })
     h.need(a, 'content:read') // members and tokens of this project (write-only tokens have no tasks)
     c.header('Cache-Control', 'private, no-store')
     return a

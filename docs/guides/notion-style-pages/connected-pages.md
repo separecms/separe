@@ -343,7 +343,7 @@ Saving a document that **adds** a mention notifies that person once. The rules:
 
 ### What the person gets
 
-- **The bell** in the Studio: "*Name* mentioned you in *Page*", with the text of the block **as it was when the mention was saved**. A later edit of the block does not change it. A click opens the page at that block. People in the text and the author are named as members see them: never an email, and **Former member** for anyone outside the project.
+- **The Inbox** in the Studio (**Updates**): "*Name* mentioned you in *Page*", with the text of the block **as it was when the mention was saved**. A later edit of the block does not change it. A click opens the page at that block. People in the text and the author are named as members see them: never an email, and **Former member** for anyone outside the project.
 - **An email** (kind `content.mention`, **Page mentions** in Account › Notifications): at once, in the daily digest, or not at all. At most one email per person and page in 15 minutes, and at most 5 from one author to one person in 15 minutes, comment emails included.
 - Both are checked again later: a person who lost access to the page no longer sees the notification, nor its text.
 - The kept text holds user ids, never names or emails. Names are shown by the profile rules of the moment, so someone who left reads as **Former member**. The text is deleted with the notification, when the page is deleted for good or the person's account is erased.

@@ -501,7 +501,7 @@ How limits apply:
 
 ## Privacy
 
-- **IP addresses** follow the [client details](client-details.md#the-ip-address) setting `ip` of the event's level: the project's, the organization's or the server's. The default is truncated (IPv4 /24, IPv6 /48); the others are hashed and not kept. The full address is never kept. The activity settings show the mode as *Follows Client details*, with a link. The setting works while the client details module is off.
+- **IP addresses** follow the [client details](client-details.md#the-ip-address) setting `ip` of the event's level: the project's, the organization's or the server's. The default is truncated (IPv4 /24, IPv6 /48); the others are hashed and not kept. The full address is never kept. The activity settings show the mode as *Follows Client details*, with a link. The setting works while both areas of client details are off.
 - **Hashed in the log** is a keyed hash that changes every day: the same address matches within a day, not across days. Form submissions keep a stable hash within the project instead, so repeat senders stand out there ([The IP address](client-details.md#the-ip-address)).
 - **Form submissions** are `document.created` events without a title, IP address or user agent ([Forms](forms/submissions.md#activity-and-live-updates)).
 - **Never stored:**

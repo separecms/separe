@@ -69,7 +69,7 @@ Content work (writing, publishing, releases) is `separe-content-ops`; languages,
 - [chat-channels](references/chat-channels.md) - the chat module
 - [digests](references/digests.md) - scheduled email digests
 - [email](references/email.md) - project email delivery, providers, tests, domain checks, sandbox, suppressions, the organization transport and the server's own
-- [custom-agents](references/custom-agents.md) - custom AI agents (the agents module): plan one for a person to create, role and autonomy, limits and budgets, start and follow runs, held calls in Tasks, kill switches, revert
+- [custom-agents](references/custom-agents.md) - custom AI agents (the agents module): plan one for a person to create, role and autonomy, limits and budgets, start and follow runs, held calls in the Inbox, kill switches, revert
 - [ai-provider](references/ai-provider.md) - the server LLM: providers, model chain and fallbacks, keys, vision, verification, costs; AI per project (on/off, its own model set and tests, budget per day, week or month, roles, assistant), `ai:use` and the AI log
 - [firewall](references/firewall.md) - the firewall, sign-ins and live traffic are Studio only (reads too); what to advise, AI-crawler presets, host commands, lockout safety, trusted proxies
 - [backups-and-storage](references/backups-and-storage.md) - new instance setup, health checks, storage, other files and orphans, snapshots, backup targets, server backups and the backups hub, export, import and promote, revision retention, activity log, saved filters, what is logged and logging limits
@@ -82,4 +82,4 @@ Content work (writing, publishing, releases) is `separe-content-ops`; languages,
 1. Apply the Global Rules to every call.
 2. Read the one reference that matches the request; read a second only when the task crosses areas (a new site touches project-settings and tokens-and-agents).
 3. Each reference names its tools, the dry run and confirmation for each change, and links the docs page for depth. When a reference and the server disagree, the server wins: check with `search_docs` and tell the user.
-4. Finish by telling the user what changed, what you left for them (secrets to store, Studio links for Studio-only changes, requests waiting in Tasks, host changes), and the next open item of `setup` from `get_project_context`. A step with `person` is the user's: give them `person.url`.
+4. Finish by telling the user what changed, what you left for them (secrets to store, Studio links for Studio-only changes, requests waiting in the Inbox, host changes), and the next open item of `setup` from `get_project_context`. A step with `person` is the user's: give them `person.url`.

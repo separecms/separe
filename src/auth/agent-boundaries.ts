@@ -44,7 +44,7 @@ const AREAS = {
   tokens: { label: 'API tokens and connections', project: 'settings/api/tokens', organization: 'settings/tokens', instance: 'tokens', account: 'connections' },
   members: { label: 'Members, invitations and roles', project: 'settings/members/members', organization: 'settings/members', instance: 'users' },
   'approval-rules': { label: 'Approval rules', project: 'settings/members/approvals' },
-  'sign-in': { label: 'Sign-in methods, sessions and two-factor authentication', project: 'settings/members/members', organization: 'settings/two-factor', instance: 'sign-in', account: 'security' },
+  'sign-in': { label: 'Sign-in methods, sessions and two-factor authentication', project: 'settings/members/two-factor', organization: 'settings/two-factor', instance: 'sign-in', account: 'security' },
   organization: { label: 'Organization settings', organization: 'settings/general' },
   transfer: { label: 'Project transfer', project: 'settings/data/transfer' },
   'ai-agents': { label: 'AI agents, their goals and eval cases', project: 'settings/ai/agents', organization: 'settings/ai', instance: 'ai/agents' },

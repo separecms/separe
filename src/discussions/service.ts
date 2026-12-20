@@ -160,7 +160,7 @@ function assertNotAiModeration(what: string, details: Record<string, unknown>) {
   const run = aiCall()
   if (!run || run.floorApproved) return
   throw new SepareError(403, 'ai_floor', `An AI agent cannot ${what} without a person's approval`, { details: { ...details, runId: run.runId, floor: 'admin' },
-    hint: 'Moderation always waits for a person: the run holds the call in Tasks (kind ai_call) and runs it once someone approves it' })
+    hint: 'Moderation always waits for a person: the run holds the call in the Inbox (kind ai_call) and runs it once someone approves it' })
 }
 
 export class DiscussionService {

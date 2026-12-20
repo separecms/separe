@@ -357,7 +357,7 @@ Personal notes stay their author's in everything a person can take out of the se
 
 ## Agents that wait for approval
 
-When an agent's policy holds a note tool for a person (Tasks), the held call can carry the note's text:
+When an agent's policy holds a note tool for a person (in the Inbox), the held call can carry the note's text:
 
 - A held call on a personal note, or one that writes a personal note, is visible only to the agent that asked and to the note's author. Only the author approves or rejects it.
 - Held calls on shared notes follow the usual rule: people who may read the dataset see them; people who may do the same themselves decide them.

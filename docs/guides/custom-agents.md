@@ -226,7 +226,7 @@ Each `call_api` call is judged by its route, like a tool:
 
 - **The ask-first list** matches the route's policy group (`content.write`, `automations.manage`, …), or `call_api` by name.
 - **The fixed floor** holds a `DELETE` and the writes that need `confirm: true` (replacing the schema, for example), and the floor's groups (members, tokens, agents, AI settings, …).
-- **Untrusted content**: an answer that is not the team's own configuration or content taints the run. This covers comments, discussions, notes, Tasks, the activity log, analytics, email, form submissions, AI runs, automation runs and plugin routes.
+- **Untrusted content**: an answer that is not the team's own configuration or content taints the run. This covers comments, discussions, notes, tasks, the activity log, analytics, email, form submissions, AI runs, automation runs and plugin routes.
 - **Sending data out**: a write counts as sending data out unless its route is known to stay inside Separe. This covers webhooks, CORS, email, translation jobs, invitations, imports and uploads by URL, running or saving an automation, backups, project settings and plugin routes. In a tainted run such a call waits for a person (`egress_after_untrusted`).
 - **Its role** still decides. An agent's role never has `schema:write` or `automations:write`, so those routes answer `403 forbidden` even with their toolset.
 
@@ -341,7 +341,7 @@ Tools with untrusted output (marked `untrustedOutput` in the tool registry):
 - form submissions and other files: `list_submissions`, `list_other_files`;
 - comments, discussions and notes of other people: `list_comments`, `list_inbox`, `list_discussions`, `get_discussion`, `list_notes`, `get_note`;
 - fetched addresses and imports: `upload_asset`, `replace_asset`, `resolve_embed`, `geocode_address`, `check_preview`, `import_notion`, `import_archive`, and `call_api` calls that reach outside (the embed refresh, the email domain check);
-- what visitors and other people sent: the analytics request log and facets, the activity log, email messages and suppressions, user profiles, Tasks, other people's assistant conversations, AI runs, AI log calls, eval runs, proposed instructions, AI feedback, automation runs and dashboard widgets.
+- what visitors and other people sent: the analytics request log and facets, the activity log, email messages and suppressions, user profiles, tasks, other people's assistant conversations, AI runs, AI log calls, eval runs, proposed instructions, AI feedback, automation runs and dashboard widgets.
 
 In a tainted run, these calls **wait for a person at every autonomy level** (reason `egress_after_untrusted`):
 

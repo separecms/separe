@@ -128,7 +128,7 @@ The [demo project](../../getting-started/demo/what-the-demo-shows.md#forms) has 
 
 To define and set up forms, see [Let an agent set up your form](../forms.md#let-an-agent-set-up-your-form). Agents with `content:read` that may read the form type also work on the submissions. Treat the output of these MCP tools as personal data.
 
-- `list_submissions`: summaries, or the newest submissions by type, status, assignee (`"me"`, `"none"`, `"any"` or a user id), follow-up (`due: true`), the period (`from`, `to`) and the form's fields (`fields`, with `facets` for the counts). Without a type, `q` or another filter searches every form. Hashed IPs and user agents are left out. With the client details module, `_client` has the browser, system, device, country and screen size, never the address.
+- `list_submissions`: summaries, or the newest submissions by type, status, assignee (`"me"`, `"none"`, `"any"` or a user id), follow-up (`due: true`), the period (`from`, `to`) and the form's fields (`fields`, with `facets` for the counts). Without a type, `q` or another filter searches every form. Hashed IPs and user agents are left out. With client details on for forms, `_client` has the browser, system, device, country and screen size, never the address.
 - `update_submission_status`: the status, the assignee (a user id, a member's email address, `"me"` or `null`) and the follow-up date. Needs `content:publish`.
 - `add_submission_note`: an internal note. Needs `content:publish`.
 

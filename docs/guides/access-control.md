@@ -93,16 +93,17 @@ What each role may do: [Permissions: organization roles](../reference/permission
 
 ### In the Studio
 
-Every member opens **Organization settings** with **Settings** next to **Projects** in the top bar, or from the organization switcher. What you may change depends on your role. Each section is described in [Organizations: organization settings](organizations.md#organization-settings).
+An organization has the same shell as a project: its sidebar has **Dashboard**, **Projects**, **Usage** and, for administrators, **Activity**, and **Settings** at the bottom opens its settings. The organization switcher opens them too. What you may change depends on your role. Each section is described in [Organizations: organization settings](organizations.md#organization-settings).
 
+- **Projects** (in the sidebar): create a project, or move one to another organization ([Transferring a project](organizations.md#transferring-a-project)).
+- **Usage** (in the sidebar): quotas and usage ([Quotas and usage](organizations.md#quotas-and-usage)).
 - **General**: the name, the slug and the default role for new users.
-- **Projects**: create a project, or move one to another organization ([Transferring a project](organizations.md#transferring-a-project)).
 - **Members**: invite people, change a role, remove someone, and **Set role in projects…** ([Bulk changes](access-control/members.md#bulk-changes)).
 - **Roles**: custom roles for every project ([Organization custom roles](access-control/members.md#organization-custom-roles)).
+- **Two-factor**: require two-factor authentication of the organization's members ([Required by policy](access-control/accounts.md#two-factor-authentication-required-by-policy)).
 - **API**: organization tokens, and the agents people connected with their own account ([Organizations: connections](organizations.md#connections)).
 - **Approvals**: agent calls on the organization that wait for an administrator.
 - **Modules & plugins**: turn modules and plugins off for the organization's projects.
-- **Usage**: quotas and usage ([Quotas and usage](organizations.md#quotas-and-usage)).
 
 To leave an organization, open its settings and choose **Leave organization…** in the **Danger zone** under **General** (under **Projects** when your role does not see General). The last administrator cannot leave (`409 last_administrator`).
 
@@ -165,7 +166,7 @@ An archived project:
 
 - **Is read-only.** Changes to content, schema, settings, datasets, media, redirects, webhooks, and new tokens or members are rejected with `409 project_archived` and a hint to unarchive. Dry runs answer the same, so agents learn it before they try.
 - **Keeps serving reads.** Queries, the delivery API, assets, exports and the MCP read tools work as before, so a website that still points at it does not break. Form submissions are writes, so they are rejected.
-- **Still lets you take access away.** Revoking tokens, removing members, revoking invitations, disconnecting OAuth apps, and rejecting or cancelling an agent's tool call (Tasks) all work. Approving a tool call or deciding a draft review is refused with `409 project_archived`. Owners can still delete the project.
+- **Still lets you take access away.** Revoking tokens, removing members, revoking invitations, disconnecting OAuth apps, and rejecting or cancelling an agent's tool call (Inbox › All tasks) all work. Approving a tool call or deciding a draft review is refused with `409 project_archived`. Owners can still delete the project.
 - **Is hidden from project lists**:
   - the Studio's projects page (switch on **Show archived**);
   - the project switcher;

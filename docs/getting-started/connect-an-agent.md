@@ -254,7 +254,7 @@ Client skills:
 
 Server skills:
 
-- **`separe-content-ops`**: finding, writing, validating and publishing content. Bulk edits with a snapshot first, releases and schedules, history and the Trash, private documents, the knowledge base and Notion-style views, CSV import and export, Submissions, Tasks.
+- **`separe-content-ops`**: finding, writing, validating and publishing content. Bulk edits with a snapshot first, releases and schedules, history and the Trash, private documents, the knowledge base and Notion-style views, CSV import and export, Submissions, tasks.
 - **`separe-media`**: uploads, alt text, the media library, replacing a file everywhere, focal points, embeds, private files.
 - **`separe-i18n`**: languages, field- and document-level translation, the translation workflow, the UI dictionary, translated URLs.
 - **`separe-admin`**: projects, datasets, members, roles and profiles, organizations, tokens (instance tokens too), agent policies, webhooks, CORS, modules and plugins with their settings, email, the firewall, live schema and forms for projects without a repository, snapshots and server backups, the activity log and logging limits, health, the site address and updates, with dry runs.

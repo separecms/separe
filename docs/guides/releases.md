@@ -397,7 +397,7 @@ Its documents can still go into releases. Schedules created before the option wa
 
 ### Move a release to another time
 
-A scheduled release is locked. To give it another time without unscheduling it, drag it to another day in the [publishing calendar](calendar.md#move-an-entry) (when the calendar is on), or send:
+A scheduled release is locked. To give it another time without unscheduling it, drag it to another day in the [publishing calendar](calendar.md#move-an-entry), or send:
 
 ```bash
 curl -X POST "$SEPARE/p/$PROJECT/v1/calendar/production/reschedule" \

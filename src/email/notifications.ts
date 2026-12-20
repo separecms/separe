@@ -27,7 +27,7 @@ export interface NotificationKind { id: string; label: string; description: stri
 
 export const NOTIFICATION_KINDS: NotificationKind[] = [
   { id: 'submissions.assigned', label: 'Submission assignments', description: 'Form submissions someone assigns to you', audience: 'everyone' },
-  { id: 'tasks.approval', label: 'Approvals', description: 'An automation waits for your approval in Tasks (and a reminder a day before it times out), or an agent\'s call that its connection holds for approval waits for you (in a project\'s Tasks, or outside projects for you as an administrator)', audience: 'everyone' },
+  { id: 'tasks.approval', label: 'Approvals', description: 'An automation waits for your approval in the Inbox (and a reminder a day before it times out), or an agent\'s call that its connection holds for approval waits for you (in a project\'s Inbox, or outside projects for you as an administrator)', audience: 'everyone' },
   { id: 'automations.alert', label: 'Automation alerts', description: 'An automation that names you or your role keeps failing, or was paused', audience: 'everyone' },
   { id: 'publishing.failed', label: 'Scheduled publishing', description: 'A publish you scheduled (a document or a release) failed', audience: 'everyone' },
   // TES-771: the Inbox's own kinds (in the Studio's Inbox always; these switches are for email).

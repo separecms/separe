@@ -379,7 +379,7 @@ The same check runs wherever a document becomes published. Dry runs report it to
 - **Imports and promotions:** an [import](../self-hosting/backups-and-migration.md) leaves an embargoed published document out, with the reason `embargoed` for that document, and imports the rest. A [promotion](datasets.md) that would publish an embargoed version is refused.
 - **Trash:** a published version under embargo comes back from the Trash as a draft only (`as: "draft"`).
 
-A schedule or a release is checked again when it runs. If someone moved the embargo later in the meantime, the run fails visibly: the schedule turns **failed**, a scheduled release goes back to **active** with the error, and the usual `schedule.failed` and `release.failed` webhooks, Tasks entries and emails carry the code `embargoed`.
+A schedule or a release is checked again when it runs. If someone moved the embargo later in the meantime, the run fails visibly: the schedule turns **failed**, a scheduled release goes back to **active** with the error, and the usual `schedule.failed` and `release.failed` webhooks, the failed-schedule tasks and the emails carry the code `embargoed`.
 
 ### What it does not affect
 
