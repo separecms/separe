@@ -144,6 +144,7 @@ const SUMMARIES = {
   'token.types_changed': (d, l) => `Changed the document types of the API token ${quote(named(d, l, 'label'))}${fields(d.types)}`,
   ...family('oauth', {
     grant_revoked: (d, l) => `Revoked the OAuth access of ${quote(named(d, l, 'client')) || 'an app'}`,
+    grant_replaced: (d, l) => `Replaced the earlier OAuth access of ${quote(named(d, l, 'client')) || 'an app'} with its new connection`, // TES-899
     request_approved: (_d, l) => `Approved the connection request of ${quote(l) || 'an agent'}`,
     request_denied: (_d, l) => `Denied the connection request ${l}`.trim(),
   }),

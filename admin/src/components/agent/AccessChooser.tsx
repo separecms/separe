@@ -185,11 +185,12 @@ function OrgGroup({ org: o, many, chosen, list, projects, onToggle, onList, idPr
 /**
  * The permissions as one bordered list. `content:read` is always included. `available`: what the person may grant in
  * the chosen projects (the rest is shown greyed, "Not available with your role"); undefined: every one. `after`: a
- * row under a ticked permission (the consent screen's "Ask me before admin changes").
+ * row under a ticked permission (the consent screen's "Ask me before admin changes"). TES-899: `marked` permissions get a
+ * tinted row and the `markLabel` badge (the consent of a step-up: "Newly requested").
  */
-export function PermissionList({ perms, checked, onToggle, available, idPrefix, after }: {
+export function PermissionList({ perms, checked, onToggle, available, idPrefix, after, marked, markLabel }: {
   perms: readonly string[]; checked: readonly string[]; onToggle: (perm: string, on: boolean) => void; available?: ReadonlySet<string>; idPrefix: string
-  after?: (perm: string) => ReactNode
+  after?: (perm: string) => ReactNode; marked?: ReadonlySet<string>; markLabel?: string
 }) {
   return (
     <ul className="divide-y overflow-hidden rounded-lg border" data-testid={`${idPrefix}-perm-list`}>
@@ -198,12 +199,16 @@ export function PermissionList({ perms, checked, onToggle, available, idPrefix, 
         const fixed = perm === 'content:read'
         const p = PERMISSIONS[perm]
         const on = fixed || checked.includes(perm)
+        const mark = !!marked?.has(perm)
         return (
-          <li key={perm} data-testid={`${idPrefix}-perm-${perm}`}>
+          <li key={perm} data-testid={`${idPrefix}-perm-${perm}`} data-marked={mark || undefined} className={cn(mark && 'bg-primary/[0.04] shadow-[inset_3px_0_0_var(--color-primary)]')}>
             <label className={cn('flex items-start gap-3 px-3.5 py-3 transition-colors', has && !fixed ? 'cursor-pointer hover:bg-muted/40' : '', !has && 'opacity-55')}>
               <Checkbox className="mt-0.5" disabled={!has || fixed} checked={on} onCheckedChange={(v) => onToggle(perm, v === true)} />
               <span className="min-w-0 flex-1">
-                <span className="block text-sm leading-snug font-medium" data-testid={`${idPrefix}-perm-label`}>{p?.label ?? perm}</span>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-sm leading-snug font-medium" data-testid={`${idPrefix}-perm-label`}>{p?.label ?? perm}</span>
+                  {mark && markLabel && <Badge variant="outline" className="border-primary/40 font-normal text-primary" data-testid={`${idPrefix}-perm-marked`}>{markLabel}</Badge>}
+                </span>
                 <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                   <code className="font-mono text-muted-foreground">{perm}</code>
                   {fixed && <span className="text-muted-foreground">Always included</span>}

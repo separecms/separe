@@ -6,6 +6,7 @@
 //   - The answer: the body of POST /v1/oauth/requests/:id/approve, built the same way the screen always built it.
 //   - The summary of the collapsed "Where" row: the projects and datasets in one line.
 //   - TES-805: the preset last chosen for an app, preselected the next time it asks (never sent without Allow).
+//   - TES-899: an app connected before (a step-up or a reconnect): its connection's reach and datasets, preselected.
 
 export type PresetId = 'read' | 'drafts' | 'publish' | 'custom'
 
@@ -137,4 +138,41 @@ export function datasetSummary(limit: boolean, chosen: Record<string, string[]>,
   if (!limit) return 'Every dataset my role can use'
   if (singleId) return (chosen[singleId] ?? []).join(', ') || 'No dataset chosen yet'
   return 'Chosen datasets per project'
+}
+
+// ------------------------------------------------------------------------------------------------ an existing connection
+
+/** TES-899: the connection a person already gave this app (GET /v1/oauth/requests/:id `existing`). */
+export interface ExistingReach { all: boolean; organizations: readonly { id: string; projects: readonly string[] | null }[] }
+export interface ReachOrg { id: string; personalAgentAccess: boolean }
+export interface ReachProjectRef { id: string; organizationId: string | null }
+
+/**
+ * TES-899: the existing connection's reach as the screen's reach, within what the request can grant now: organizations
+ * that turned off personal agent access and projects the person left are left out. Never wider: when nothing of it is
+ * left, no organization is chosen (the person picks; Allow waits), never "All my projects".
+ */
+export function reachOfExisting(existing: ExistingReach, organizations: readonly ReachOrg[], projects: readonly ReachProjectRef[]): { all: boolean; orgs: Record<string, string[] | null> } {
+  if (existing.all) return { all: true, orgs: {} }
+  const orgs: Record<string, string[] | null> = {}
+  for (const o of existing.organizations) {
+    if (!organizations.some((x) => x.id === o.id && x.personalAgentAccess)) continue
+    orgs[o.id] = o.projects === null ? null : o.projects.filter((pid) => projects.some((p) => p.id === pid && p.organizationId === o.id))
+  }
+  return { all: false, orgs }
+}
+
+/**
+ * TES-899: the existing connection's datasets as the screen's choice: limited when it was limited; each project gets its
+ * own list, else the list for every project, else all of its datasets (only names the project still has).
+ */
+export function datasetsOfExisting(existing: { datasets: readonly string[] | null; projectDatasets: Readonly<Record<string, readonly string[]>> | null },
+  projects: readonly { id: string; datasets: readonly { name: string }[] }[]): { limit: boolean; chosen: Record<string, string[]> } {
+  const limit = !!existing.datasets?.length || !!(existing.projectDatasets && Object.keys(existing.projectDatasets).length)
+  const chosen = Object.fromEntries(projects.map((p) => {
+    const names = p.datasets.map((d) => d.name)
+    const list = existing.projectDatasets?.[p.id] ?? existing.datasets ?? names
+    return [p.id, names.filter((n) => list.includes(n))]
+  }))
+  return { limit, chosen }
 }

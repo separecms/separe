@@ -16,13 +16,16 @@
 // when it registered itself; the preset last allowed for an app is preselected the next time (only in this browser).
 // TES-846: while a policy requires two-factor authentication and the person has not set it up, the screen says so in
 // place (Set up now, then the consent itself; Deny stays) instead of a refusal after Allow (403 two_factor_required).
+// TES-899: an app this person connected before (`existing`): its reach, datasets and choices are preselected, and the left
+// column says Allow replaces that connection. A step-up (it asks for scopes the connection lacks) opens on Custom with
+// what it has and what it needs ticked, the new requests marked "Newly requested". First connections are unchanged.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Check, CornerDownLeft, ExternalLink, Globe, Loader2, LogOut, ShieldAlert, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react'
+import { Check, CornerDownLeft, ExternalLink, Globe, Link2, Loader2, LogOut, ShieldAlert, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react'
 import { oauthApi, type ConsentInfo } from '@/lib/agent'
 import { ChoiceOption, PermissionList, ReachChooser, reachAll, reachInput, reachProjects, reachValid, type Reach } from '@/components/agent/AccessChooser' // TES-446, TES-755; TES-758: shared with the agent token dialog
-import { approveBody, datasetChoice, datasetSummary, offeredPresets, offersCustom, presetOf, presetScopes, presetUsable, reachSummary, rememberedPreset, rememberPreset, type ConsentPreset, type PresetId } from '@/lib/consent'
+import { approveBody, datasetChoice, datasetsOfExisting, datasetSummary, offeredPresets, offersCustom, presetOf, presetScopes, presetUsable, reachOfExisting, reachSummary, rememberedPreset, rememberPreset, type ConsentPreset, type PresetId } from '@/lib/consent'
 import { storage } from '@/lib/hooks'
 import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -80,6 +83,16 @@ export function OAuthConsent() {
   // Defaults: what was requested within the contributor set (read, drafts, uploads), never publish or admin. TES-805: or
   // the preset last allowed for this app, when the request offers it and the role grants it (a preselection only).
   useEffect(() => { if (info) {
+    if (info.existing) { // TES-899: the app's connection as it is, plus what a step-up needs (info.defaults)
+      const e = info.existing
+      const r = reachOfExisting(e.reach, info.organizations, info.projects)
+      const ds = datasetsOfExisting(e, info.projects)
+      const inReach = reachProjects(r, info.projects)
+      setReach(r); setPerms(info.defaults); setCustom(!!info.stepUp); setAskAdmin(e.requireApproval); setLimitDs(ds.limit); setDsByProject(ds.chosen)
+      // What is no longer there (an organization turned access off, a project left) is not replaced by more: Where opens.
+      setWhereOpen(!reachValid(r) || (!inReach.length && !!info.projects.length) || (ds.limit && inReach.some((p) => !ds.chosen[p.id]?.length)))
+      return
+    }
     const last = rememberedPreset(storage.get(LAST_PRESETS, {}), info.client.id, info.requested, canStart ? new Set(info.requested) : everywhere)
     setPerms(last ? presetScopes(last, info.requested) : info.defaults); setDsByProject(Object.fromEntries(info.projects.map((p) => [p.id, p.datasets.map((d) => d.name)]))) } }, [info])
   const offered = useMemo(() => (info ? [...new Set(['content:read', ...info.requested])] : []), [info])
@@ -141,6 +154,7 @@ export function OAuthConsent() {
   )
 
   const presets = offeredPresets(info.requested)
+  const marked = new Set(info.stepUp?.added ?? []) // TES-899
   const mode: PresetId = custom ? 'custom' : presetOf(perms, info.requested, shown)
   const choose = (v: string) => {
     if (v === 'custom') { setCustom(true); return }
@@ -161,7 +175,11 @@ export function OAuthConsent() {
             <div className="flex-1 space-y-7 p-6 sm:p-8">
               <section aria-labelledby="consent-perms-title" data-testid="consent-permissions">
                 <h2 id="consent-perms-title" className={H2}>What it can do</h2>
-                <p className="mt-0.5 mb-3 text-sm text-muted-foreground">It never gets more than your role allows in a project.</p>
+                <p className="mt-0.5 mb-3 text-sm text-muted-foreground" data-testid="consent-perms-lead">
+                  {!info.stepUp ? 'It never gets more than your role allows in a project.'
+                    : info.stepUp.needed.length ? 'What the connection has now stays ticked, and so does what the app needs. New requests are marked. It never gets more than your role allows in a project.'
+                    : 'What the connection has now stays ticked. New requests are marked: tick the ones it should have. It never gets more than your role allows in a project.'}
+                </p>
                 <RadioGroup value={mode} onValueChange={choose} aria-labelledby="consent-perms-title" className="gap-0 divide-y overflow-hidden rounded-lg border" data-testid="consent-presets">
                   {presets.map((p) => <PresetOption key={p.id} preset={p} usable={presetUsable(p, shown)} checked={mode === p.id} />)}
                   {offersCustom(info.requested) && (
@@ -170,7 +188,7 @@ export function OAuthConsent() {
                 </RadioGroup>
                 {mode === 'custom' && (
                   <div className="mt-3" data-testid="consent-custom">
-                    <PermissionList idPrefix="consent" perms={offered} checked={perms} onToggle={togglePerm} available={shown}
+                    <PermissionList idPrefix="consent" perms={offered} checked={perms} onToggle={togglePerm} available={shown} marked={marked} markLabel="Newly requested"
                       after={(perm) => perm === 'admin' && (
                         <label className="flex cursor-pointer items-start gap-3 border-t border-dashed bg-muted/30 py-3 pr-3.5 pl-10">
                           <Checkbox className="mt-0.5" checked={askAdmin} onCheckedChange={(v) => setAskAdmin(v === true)} />
@@ -276,13 +294,18 @@ function ClientPanel({ info, email, onSignOut, leaving }: { info: ConsentInfo; e
         <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-background font-display text-xl font-semibold text-foreground" data-testid="consent-client-icon" data-calm-keep aria-hidden>
           {c.logoUri ? <img src={c.logoUri} alt="" className="size-full object-cover" /> : letter}
         </div>
-        <h1 id="consent-title" className="mt-5 text-2xl leading-tight font-semibold tracking-tight text-balance [overflow-wrap:anywhere]">{c.name} <span className="font-normal text-muted-foreground">wants access</span></h1>
-        <p className="mt-2 text-sm text-pretty text-muted-foreground">to your Separe content. It acts as <span className="font-medium text-foreground [overflow-wrap:anywhere]">{email}</span>.</p>
+        <h1 id="consent-title" className="mt-5 text-2xl leading-tight font-semibold tracking-tight text-balance [overflow-wrap:anywhere]">{c.name} <span className="font-normal text-muted-foreground">{info.stepUp ? 'asks for more access' : info.existing ? 'wants to connect again' : 'wants access'}</span></h1>
+        <p className="mt-2 text-sm text-pretty text-muted-foreground">{info.existing ? 'to your Separe content, for the connection you gave it before' : 'to your Separe content'}. It acts as <span className="font-medium text-foreground [overflow-wrap:anywhere]">{email}</span>.</p>
         {/* TES-805: the wrong account signed in: sign out, sign in again, and this request opens again. */}
         <Button type="button" variant="link" size="sm" className="mt-1 h-auto gap-1.5 px-0 py-1 text-muted-foreground hover:text-foreground" disabled={leaving} onClick={onSignOut} data-testid="consent-sign-out">
           <LogOut aria-hidden />Not you? Sign out
         </Button>
         <dl className="mt-7 space-y-4 text-sm" data-testid="consent-client-notice">
+          {info.existing && (
+            <Fact icon={<Link2 />} term="Replaces your connection" testId="consent-existing">
+              Connected <TimeAgo date={info.existing.createdAt} className="font-medium text-foreground" />{info.existing.replaces > 1 ? `, with ${info.existing.replaces - 1} earlier ${info.existing.replaces === 2 ? 'one' : 'ones'}` : ''}. Allow replaces it once the app has its new access, so you keep one connection of it.
+            </Fact>
+          )}
           {c.verifiedHost
             ? <Fact icon={<ShieldCheck className="text-success" />} term="Verified app" testId="consent-verified">Published by <span className="font-medium text-foreground [overflow-wrap:anywhere]">{c.verifiedHost}</span></Fact>
             : <Fact icon={<ShieldAlert className="text-warning" />} term="Unverified app" testId="consent-unverified"><Registered at={c.registeredAt} />, so its name is not checked. Continue only if you started connecting it just now.</Fact>}

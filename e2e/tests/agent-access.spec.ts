@@ -4,6 +4,7 @@
 // connections that reach the organization, revokes them there and turns personal agent access off (in an organization of
 // its own, TES-500). Desktop and 375 px.
 import { test, expect, uid, studio, seeded, PID } from '../support/fixtures.ts'
+import { createHash, randomBytes } from 'node:crypto'
 
 const noHorizontalScroll = (page: import('@playwright/test').Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 const phone = () => test.info().project.name.includes('mobile')
@@ -346,6 +347,47 @@ test('consent screen: a long client name leaves the icon its size (TES-730)', as
   // A client that asked only for reading and drafts: no publishing preset.
   await expect(page.getByTestId('consent-preset-publish')).toHaveCount(0)
   await expect(page.getByTestId('consent-presets').getByRole('radio', { name: /Drafts, reviewed by a person/ })).toBeChecked()
+  expect(await noHorizontalScroll(page)).toBe(true)
+})
+
+test('consent screen of a step-up: Custom with what the connection has and what it needs ticked, the new request marked (TES-899)', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const redirect = 'http://127.0.0.1:9/callback'
+  const name = uid('E2E step-up ')
+  const reg = await (await api.post('/oauth/register', { data: { client_name: name, redirect_uris: [redirect], token_endpoint_auth_method: 'none' } })).json()
+  const authorize = async (scope: string) => {
+    const verifier = randomBytes(32).toString('base64url')
+    const q = new URLSearchParams({ response_type: 'code', client_id: reg.client_id, redirect_uri: redirect, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', scope })
+    const res = await api.get(`/oauth/authorize?${q}`, { maxRedirects: 0 })
+    expect(res.status()).toBe(302)
+    return { verifier, location: res.headers().location!, request: new URL(res.headers().location!, 'http://x').searchParams.get('request')! }
+  }
+  // The first connection: drafts in this project, exchanged for a token.
+  const first = await authorize('content:read content:write content:publish assets:write schema:write admin')
+  const ok = await api.post(`/v1/oauth/requests/${encodeURIComponent(first.request)}/approve`, { data: { projectId: PID, permissions: ['content:read', 'content:write', 'assets:write'] } })
+  expect(ok.status(), await ok.text()).toBe(200)
+  const code = new URL((await ok.json()).redirectTo).searchParams.get('code')!
+  const token = await api.post('/oauth/token', { form: { grant_type: 'authorization_code', code, code_verifier: first.verifier, redirect_uri: redirect, client_id: reg.client_id } })
+  expect(token.status()).toBe(200)
+  // The step-up asks for what the grant holds and the scope a call needed (the insufficient_scope challenge).
+  const step = await authorize('content:read content:write assets:write schema:write')
+  const sent: unknown[] = []
+  await page.route('**/v1/oauth/requests/*/approve', async (route) => { sent.push(route.request().postDataJSON()); await route.fulfill({ json: { redirectTo: 'about:blank' } }) })
+  await page.goto(step.location)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${name} asks for more access`)
+  await expect(page.getByTestId('consent-existing')).toContainText('Replaces your connection')
+  await expect(page.getByTestId('consent-presets').getByRole('radio', { name: /Custom/ })).toBeChecked()
+  const permissions = page.getByTestId('consent-permissions')
+  for (const s of ['content:write', 'assets:write', 'schema:write']) await expect(page.getByRole('checkbox', { name: new RegExp(s) })).toBeChecked()
+  await expect(permissions.getByTestId('consent-perm-schema:write').getByTestId('consent-perm-marked')).toHaveText('Newly requested')
+  await expect(permissions.getByTestId('consent-perm-content:write').getByTestId('consent-perm-marked')).toHaveCount(0)
+  await expect(permissions.getByTestId('consent-perm-admin')).toHaveCount(0) // not asked for, not held
+  await expect(page.getByTestId('consent-where-summary')).not.toContainText('All my projects') // the connection's one project
+  // Unticking the new request: Allow sends exactly what is ticked, in the connection's project.
+  await page.getByRole('checkbox', { name: /schema:write/ }).click()
+  await page.getByRole('button', { name: 'Allow access' }).click()
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toMatchObject({ projectId: PID, permissions: ['content:read', 'content:write', 'assets:write'] })
   expect(await noHorizontalScroll(page)).toBe(true)
 })
 
