@@ -25,6 +25,8 @@ test('query list: presets, sortable columns, search, keyboard, and the detail pa
 
   // Search narrows the list (and lives in the URL).
   // (0.31: not an exact count: other specs and the SEO plugin's own site-settings reads share this server's analytics.)
+  // TES-724: count once the list has loaded (a busy server answers after the sorts above; the count was 0 then).
+  await expect(rowLinks(page).first()).toBeVisible()
   const all = await rowLinks(page).count()
   await page.getByLabel('Search requests').fill('navigation') // 0.32: the shared search box searches the query text here
   await expect(page).toHaveURL(/q=navigation/)
