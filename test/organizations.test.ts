@@ -165,8 +165,8 @@ test('organization administrators are admin of every project of their organizati
   // Not in B.
   assert.equal((await call('GET', `/v1/projects/${projectB}`, as(aAdmin))).status, 404) // TES-743: as for an unknown project
   assert.equal((await call('GET', `/v1/projects/${projectB}/members`, as(aAdmin))).status, 404)
-  // A developer has no project access through the organization role.
-  assert.equal((await call('GET', `/v1/projects/${h.pid}`, as(aDev))).status, 403)
+  // A developer has no project access through the organization role: outside the project, as for an unknown one (TES-902).
+  assert.equal((await call('GET', `/v1/projects/${h.pid}`, as(aDev))).status, 404)
 })
 
 test('members see the people they share a project with and the administrators, by name; administrators see everyone', async () => {
@@ -308,10 +308,10 @@ test('transfer: needs administrator in the source and administrator or developer
   // aAdmin is administrator of A but not a member of B: not allowed (B is invisible: 404).
   const noTarget = await call('POST', `/v1/projects/${projectA2}/transfer`, { ...as(aAdmin), body: { organizationId: B, dryRun: true } })
   assert.equal(noTarget.json.error.code, 'organization_not_found')
-  // multi is developer in both: not administrator of the source.
+  // multi is developer in both, not a member of the project: outside it, as for an unknown project (TES-902).
   const notAdmin = await call('POST', `/v1/projects/${projectA2}/transfer`, { ...as(multi), body: { organizationId: B } })
-  assert.equal(notAdmin.status, 403)
-  assert.equal(notAdmin.json.error.code, 'transfer_not_allowed')
+  assert.equal(notAdmin.status, 404)
+  assert.equal(notAdmin.json.error.code, 'not_found')
   // Make multi administrator of A: allowed (developer in B).
   await call('PATCH', `/v1/organizations/${A}/members/${multi.user.id}`, { ...as(aAdmin), body: { currentPassword: 'member-password-1', role: 'administrator' } })
   const dry = await call('POST', `/v1/projects/${projectA2}/transfer`, { ...as(multi), body: { organizationId: B, dryRun: true } })
@@ -358,7 +358,7 @@ test('organization tokens: the agents\' master token, valid only inside their or
   // Outside A: nothing.
   assert.equal((await call('GET', `/v1/projects/${projectB}`, { token: admin })).status, 404) // TES-743
   assert.equal((await call('GET', `/v1/projects/${projectB}/tokens`, { token: admin })).status, 404)
-  assert.equal((await call('GET', `/p/${projectB}/v1/data/query/production?query=*&perspective=drafts`, { token: admin })).status, 403)
+  assert.equal((await call('GET', `/p/${projectB}/v1/data/query/production?query=*&perspective=drafts`, { token: admin })).status, 404) // TES-902
   assert.equal((await call('GET', `/v1/organizations/${B}`, { token: admin })).json.error.code, 'organization_not_found')
   assert.equal((await call('POST', '/v1/projects', { token: admin, body: { name: 'x', organizationId: B } })).json.error.code, 'organization_not_found')
   // A token cannot mint or revoke organization tokens (Studio only, TES-856), and a developer token cannot manage members.

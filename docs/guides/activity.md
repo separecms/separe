@@ -519,7 +519,7 @@ How limits apply:
 
 ### Refused requests
 
-A `request.denied` event records a write refused with `401` or `403`. Who it names depends on where the caller comes from.
+A `request.denied` event records a write refused with `401` or `403`, and a write of a caller outside the project, which is answered `404 not_found` as for an unknown project (`details.status` is `404` then). Who it names depends on where the caller comes from.
 
 - **A caller of the project's own organization** (its members and people, tokens of the project or the organization, the instance admin): the event names them as any other event does.
 - **A caller from outside** (a person or token of another organization): the project's event says "Someone outside this organization" or "A token from outside this organization". It has no name, email, user or token id, IP address, user agent or client, and `details.outside` is `true`. Lists, facets, filters, the search box, live, exports, archives and MCP `list_activity` all read this redacted event.

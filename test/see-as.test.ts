@@ -173,7 +173,7 @@ test('an instance admin sees exactly what the user sees, read-only, and exits', 
   // The viewer's rights on ordinary routes: no drafts, no instance screens, no members list, no private type.
   assert.equal((await call('GET', '/v1/instance/users')).status, 403)
   assert.equal((await call('GET', `/v1/projects/${pid}/tokens`)).status, 403)
-  assert.equal((await call('GET', `/v1/projects/${P2}`)).status, 403)
+  assert.equal((await call('GET', `/v1/projects/${P2}`)).status, 404) // TES-902: a project the viewer is not in
   // Exactly what the viewer's own session gets, route by route (same status, same body).
   for (const path of [`/v1/projects/${pid}`, '/v1/projects', `/v1/projects/${pid}/members`, `/v1/projects/${pid}/roles`, `/v1/projects/${pid}/schema`, `/v1/projects/${pid}/tokens`, `/v1/projects/${pid}/webhooks`,
     `/v1/projects/${P2}`, `/v1/organizations/${A}`, `/v1/organizations/${A}/members`, '/v1/organizations', '/v1/instance/sessions', '/v1/instance/invitations',

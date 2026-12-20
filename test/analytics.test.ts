@@ -191,7 +191,7 @@ test('denials: anonymous, tokens without analytics:read, editors, other projects
   const editor = await login('editor@n.test', 'password1234')
   assert.equal((await call('GET', `${base}/overview`, { session: editor })).status, 403)
   const outsider = await login('outsider@n.test', 'password1234')
-  assert.equal((await call('GET', `${base}/overview`, { session: outsider })).status, 403) // a member of the organization keeps the precise answer (TES-743)
+  assert.equal((await call('GET', `${base}/overview`, { session: outsider })).status, 404) // TES-902: a member of the organization outside the project: as for an unknown project
   // A token of this project cannot read another project's analytics.
   assert.equal((await call('GET', `/v1/projects/${other}/analytics/overview`, { token: tokens.analyst })).status, 404) // TES-743: as for an unknown project
   // analytics:read works; dataset-scoped readers only see their datasets.

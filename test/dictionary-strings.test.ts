@@ -208,7 +208,7 @@ test('permission: dictionary:register only registers; other tokens are denied; c
   // A token of another project is denied.
   const other = await call('POST', '/v1/projects', { body: { name: 'Other' } })
   const otherTok = app.admin.createToken({ projectId: other.json.project?.id ?? other.json.id, label: 'x', permissions: ['dictionary:register'] }).secret
-  assert.equal((await call('POST', missing(), { token: otherTok, body: { keys: ['cross.key'] } })).status, 403)
+  assert.equal((await call('POST', missing(), { token: otherTok, body: { keys: ['cross.key'] } })).status, 404) // TES-902: as for an unknown project
 })
 
 // ---------------------------------------------------------------- SDK

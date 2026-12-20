@@ -24,7 +24,9 @@ export type Env = { Variables: { principal: Principal; internal?: boolean
   /** TES-429: the session row of a cookie sign-in. */
   session?: SessionRow
   /** TES-429: the request carried a session cookie that no longer signs in, and why (401s say so). */
-  sessionEnded?: SessionEndReason } }
+  sessionEnded?: SessionEndReason
+  /** TES-902: the status of a refusal (401, 403) that the project boundary answered as an unknown project (404). */
+  refusedAs?: number } }
 export type Http = Hono<Env>
 export const ROOT = resolve(import.meta.dirname, '../../..')
 export const PERSPECTIVES: Perspective[] = ['published', 'drafts', 'raw']

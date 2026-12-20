@@ -525,7 +525,7 @@ The project writes are refused for the superadmin too: lift the suspension first
 
 Rules:
 
-- Otherwise it answers `403 transfer_not_allowed`, or `404` when the caller cannot see one of the organizations.
+- Otherwise it answers `403 transfer_not_allowed`. A caller outside the project (not a member, and not an administrator of its organization) gets `404 not_found`, and one who cannot see the target organization `404 organization_not_found`.
 - Archived projects can be transferred.
 - Members with a [role of the source organization](access-control/members.md#organization-custom-roles) become `viewer`. The dry run lists them in `organizationRoleMembers`.
 - Neither organization may be suspended, except for the superadmin.

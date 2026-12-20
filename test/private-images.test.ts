@@ -65,7 +65,7 @@ test('denied: anonymous, a read token without the grant, another project, and th
   assert.equal(r.status, 404)
   assert.equal(r.json.error.code, 'not_found')
   // A token of another project: refused on this project's routes, and the id does not exist in its own project.
-  assert.ok([401, 403].includes((await signedUrl(coverId, { token: otherToken })).status))
+  assert.equal((await signedUrl(coverId, { token: otherToken })).status, 404) // TES-902: as for an unknown project
   assert.equal((await h.call('GET', `/p/${other}/v1/assets/private-url/production/${coverId}`, { token: otherToken })).status, 404)
   // The public image API does not know private files, with or without transforms.
   const file = coverId.replace(/^private-image-([a-f0-9]{40})-(\d+x\d+)-(\w+)$/, '$1-$2.$3')

@@ -340,7 +340,10 @@ export function createHttpApp(app: App) {
       // TES-743 (F3): a caller without access to the project learns no more than about an unknown one.
       let ds: string | undefined
       try { ds = c.req.param('dataset') } catch { ds = undefined }
-      err = boundaryAnswer(app, c.get('principal'), c.req.path, err, ds) ?? err
+      const outside = boundaryAnswer(app, c.get('principal'), c.req.method, c.req.path, err, ds)
+      // TES-902: a refusal (401, 403) answered as an unknown project is still a refused request for the activity log.
+      if (outside && (err.status === 401 || err.status === 403)) c.set('refusedAs', err.status)
+      err = outside ?? err
     }
     if (err instanceof SepareError) {
       // TES-357: the request log keeps what the client was told (and, for 5xx, the server stack).
