@@ -208,17 +208,17 @@ test.describe('sidebar', () => {
     expect(box.y).toBeGreaterThan(0)
     expect(box.y).toBeLessThanOrEqual(trigger.y + trigger.height)
     expect(box.y + box.height).toBeGreaterThanOrEqual(trigger.y)
-    await more.getByTestId('more-tasks').click()
-    await expect(page).toHaveURL(/\/production\/tasks$/)
-    const row = nav.getByTestId('nav-open-tool').locator('[data-nav="tasks"]')
+    await more.getByTestId('more-trash').click()
+    await expect(page).toHaveURL(/\/production\/trash$/)
+    const row = nav.getByTestId('nav-open-tool').locator('[data-nav="trash"]')
     await expect(row).toHaveAttribute('aria-current', 'page')
-    expect(await rowsOf(nav)).toEqual(['dashboard', 'content', 'media', 'releases', 'inbox', 'activity', 'tasks', 'more'])
+    expect(await rowsOf(nav)).toEqual(['dashboard', 'content', 'media', 'releases', 'inbox', 'activity', 'trash', 'more'])
     // Every page header: the breadcrumb, then the <h1>, then the tabs.
     const crumb = page.getByTestId('page-breadcrumb')
     await expect(crumb.getByTestId('crumb-project')).toBeVisible()
     const order = await page.locator('main').evaluate((m) => {
       const pos = (el: Element | null) => (el ? el.getBoundingClientRect().top : NaN)
-      return [pos(m.querySelector('[data-testid="page-breadcrumb"]')), pos(m.querySelector('h1')), pos(m.querySelector('[data-testid="tasks-views"]'))]
+      return [pos(m.querySelector('[data-testid="page-breadcrumb"]')), pos(m.querySelector('h1')), pos(m.querySelector('[data-testid="trash-kinds"]'))]
     })
     expect(order[0]).toBeLessThan(order[1])
     expect(order[1]).toBeLessThan(order[2])
