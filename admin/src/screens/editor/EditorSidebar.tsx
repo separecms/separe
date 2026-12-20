@@ -24,7 +24,7 @@ const SIDEBAR_DEFAULT = 328
 /** The main column keeps at least this much next to a docked sidebar (a reading column and its margins). */
 const MAIN_MIN = 600
 
-export function EditorSidebar({ title, columnWidth, other, fields, formProps, className, children }: {
+export function EditorSidebar({ title, columnWidth, other, fields, errorCount = 0, formProps, className, children }: {
   /** The sidebar's heading (the type's title). */
   title: string
   /** The editor column's width: docked only when the text keeps its room. */
@@ -33,6 +33,8 @@ export function EditorSidebar({ title, columnWidth, other, fields, formProps, cl
   other: boolean
   /** The fields in the sidebar: a jump to one opens it. */
   fields: Set<string>
+  /** TES-884: the errors of those fields; the collapsed rail counts them (a new document's quiet fields included). */
+  errorCount?: number
   /** The form's own attributes and focus handlers (presence), on the part with the fields. */
   formProps?: React.HTMLAttributes<HTMLDivElement> & { 'data-read-only'?: boolean }
   className?: string
@@ -61,8 +63,6 @@ export function EditorSidebar({ title, columnWidth, other, fields, formProps, cl
 
   const show = reveal
   // TES-884: collapsed, the rail counts the errors of the fields it holds, so the tab's count is never a riddle.
-  let errorCount = 0
-  for (const [path, issues] of f.issueMap) if (fields.has(String(pathSegments(path)[0] ?? ''))) errorCount += issues.filter((i) => i.level === 'error').length
   // The part with fields is a form (jumps look for fields in it); the summary alone (All fields) is not.
   const formAttr = fields.size ? '' : undefined
   const label = `${title} sidebar`

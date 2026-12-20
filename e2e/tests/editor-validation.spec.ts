@@ -1,13 +1,15 @@
-// TES-884 (owner): the editor shows what the document list counts as soon as a document loads, a new one included:
-// errors on their fields, a count on the tabs and on Validation, before anyone tries to publish. A required field reads
-// "Byline is required" (its title). TES-472: the Validation panel names fields by their titles, with the path as a
-// second line for people who work on the schema. A new document (+ New) opens with the cursor in its title, and the
-// activity log calls it "an untitled blog post" until it has a title.
+// TES-884 (owner): the editor counts what the document list counts as soon as a document loads, a new one included:
+// on the tabs, the collapsed sidebar's rail and Validation, whose panel lists every error. TES-468 (owner, held in
+// TES-884): a new, blank document stays quiet on its fields: a field shows its errors once it is edited, and every
+// field once Publish is tried; any other document shows them at once. A required field reads "Byline is required"
+// (its title). TES-472: the Validation panel names fields by their titles, with the path as a second line for people
+// who work on the schema. A new document (+ New) opens with the cursor in its title, and the activity log calls it
+// "an untitled blog post" until it has a title.
 import { test, expect, createDoc, openDoc, PID, seeded, allFields, studio } from '../support/fixtures.ts'
 
 const validation = (page: import('@playwright/test').Page) => page.getByRole('button', { name: /^Validation: / })
 
-test('editor: a blank post shows its errors at once, on the fields, the tabs and Validation, in plain words', async ({ page, api }) => {
+test('editor: a blank post counts its errors at once, stays quiet on its fields until Publish is tried, in plain words', async ({ page, api }) => {
   const id = await createDoc(api, 'post', {})
   await openDoc(page, 'post', id)
   // Before any edit or publish: Validation is a header button with the count, and the tabs carry their counts.
@@ -16,14 +18,34 @@ test('editor: a blank post shows its errors at once, on the fields, the tabs and
   await expect(allTab.getByTestId('tab-errors')).toHaveText(/^[1-9]\d*$/)
   await expect(allTab).toHaveAccessibleDescription(/^[1-9]\d* errors?$/)
   await allFields(page) // the plain form (the post is an article)
-  const form = page.getByRole('main')
-  expect(await form.getByText('Required', { exact: true }).count()).toBeGreaterThan(1)
+  const form = page.locator('[data-editor-form]')
+  // The fields stay quiet: no "Required" under them yet.
+  await expect(form.getByText('Required', { exact: true })).toHaveCount(0)
 
-  // The panel names each field by its title; a required one reads "<Title> is required".
+  // The panel lists every error, each field by its title; a required one reads "<Title> is required".
   await validation(page).click()
   const byline = page.getByTestId('validation-issue').filter({ has: page.getByTestId('validation-issue-field').filter({ hasText: /^Byline$/ }) }) // TES-569: the post's author field is the byline
   await expect(byline.getByTestId('validation-issue-message')).toHaveText('Byline is required')
   await expect(byline.locator('.font-mono')).toHaveText('author')
+  await page.keyboard.press('Escape')
+  await expect(form.getByText('Required', { exact: true })).toHaveCount(0) // opening the panel is not trying to publish
+
+  // Trying to publish (Publish is disabled, its tooltip names the reason) shows every error on its field.
+  await page.getByTestId('publish-button').locator('..').click()
+  await expect.poll(() => form.getByText('Required', { exact: true }).count()).toBeGreaterThan(1)
+})
+
+test('editor: an edited field of a blank post shows its own error; the others stay quiet', async ({ page, api }) => {
+  const id = await createDoc(api, 'post', {})
+  await openDoc(page, 'post', id)
+  await allFields(page) // the plain form (the post is an article)
+  const form = page.locator('[data-editor-form]')
+  const title = page.getByLabel('Title', { exact: true })
+  await title.fill('Draft title')
+  await title.fill('')
+  // The slug follows the title, so it was written and emptied with it: both say Required, the other fields stay quiet.
+  await expect(form.getByText('Required', { exact: true })).toHaveCount(2, { timeout: 15_000 })
+  await expect(form.locator('[data-path="author"]').getByText('Required', { exact: true })).toHaveCount(0)
 })
 
 test('editor: + New opens the new post with the cursor in its title; the activity log calls it an untitled blog post', async ({ page, api }) => {
