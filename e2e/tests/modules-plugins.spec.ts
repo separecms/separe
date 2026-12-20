@@ -22,9 +22,9 @@ test('Server admin: tabs in the URL, search, status and category filters, the em
   await expect(page.getByTestId('tab-modules')).toContainText(String(listed.length))
   const list = page.getByTestId('modules-list')
   await expect(list.locator('[data-module]')).toHaveCount(listed.length)
-  // TES-888: sixteen modules; what used to be a module and is switched on its own page is not listed.
-  expect(listed.length).toBe(16)
-  for (const gone of ['magic_link', 'reach_probe', 'calendar', 'type_locks', 'preview_links', 'client_details']) await expect(list.locator(`[data-module="${gone}"]`)).toHaveCount(0)
+  // TES-888: fifteen modules (TES-763: knowledge is removed); what used to be a module is not listed.
+  expect(listed.length).toBe(15)
+  for (const gone of ['magic_link', 'reach_probe', 'calendar', 'type_locks', 'preview_links', 'client_details', 'knowledge']) await expect(list.locator(`[data-module="${gone}"]`)).toHaveCount(0)
   await expect(page.getByTestId('modules-elsewhere')).toHaveCount(0)
   // Groups by category, with a count.
   for (const c of view.categories.filter((x) => listed.some((m) => m.category === x.id))) {
