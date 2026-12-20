@@ -6,6 +6,8 @@
 // projects where the profile has a project part are listed under the form. Language and time zone are gone.
 // TES-825: one audience for the profile with "Customise per field"; on Account › Profile the account's name and email
 // are in the same card and saved with the same Save (the profile's own display name only when set or asked for).
+// 2026-12-20: a settings layout: each group is a row with its title on the left and its fields on the right (stacked below
+// lg), the picture first, the job title and pronouns side by side, one field width, About split from Identity.
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -20,7 +22,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ErrorState } from '@/components/app/common'
-import { SectionCard } from '@/components/app/layout'
+import { SectionCard, SettingsGroup } from '@/components/app/layout'
 import { cn } from '@/lib/utils'
 import { SaveBar } from '@/components/app/SaveBar'
 import { UserAvatar } from '@/components/app/UserAvatar'
@@ -89,22 +91,12 @@ function Row({ label, htmlFor, audience, error, hint, children }: { label: strin
   )
 }
 
-function Group({ title, description, divided, children }: { title: string; description: string; /** a rule above (every group but the first) */ divided?: boolean; children: ReactNode }) {
-  const id = useId()
-  return (
-    <section aria-labelledby={id} className={cn('space-y-5', divided && 'border-t pt-5')}>
-      <div className="space-y-0.5"><h3 id={id} className="text-sm font-semibold">{title}</h3><p className="text-sm text-muted-foreground">{description}</p></div>
-      {children}
-    </section>
-  )
-}
-
 type ProjectPart = NonNullable<AccountProfile['projects']>[number]
 
 /** The fields one audience covers: the profile itself. Pronouns and the phone keep their own (more private) defaults. */
 const CORE: BasicField[] = ['displayName', 'avatar', 'title', 'bio', 'links']
 /** The audience most of the core fields have (the first of the most common, in the order public, members, private). */
-function mainAudience(vis: Record<BasicField, Audience>): Audience {
+export function mainAudience(vis: Record<BasicField, Audience>): Audience {
   const count = (a: Audience) => CORE.filter((f) => vis[f] === a).length
   return AUDIENCES.reduce((best, a) => (count(a) > count(best) ? a : best), AUDIENCES[0])
 }
@@ -162,7 +154,7 @@ export function AccountProfileForm({ uid, self = uid === 'me', accountName, onSa
 }
 
 /** The account's own name and email, given by Account › Profile: shown first, saved before the profile. */
-export interface AccountSlot { node: ReactNode; dirty: boolean; busy: boolean; reset: () => void; save: (quiet?: boolean) => Promise<boolean> }
+export interface AccountSlot { /** the name in parts */ names: ReactNode; /** the sign-in email */ email: ReactNode; dirty: boolean; busy: boolean; reset: () => void; save: (quiet?: boolean) => Promise<boolean> }
 
 function Loaded({ uid, self, data, accountName, onSaved, account }: { uid: string; self: boolean; data: AccountProfile; accountName?: string; onSaved?: () => void; account?: AccountSlot }) {
   const qc = useQueryClient()
@@ -232,12 +224,11 @@ function Loaded({ uid, self, data, accountName, onSaved, account }: { uid: strin
       <form onSubmit={save} data-testid="profile-form" noValidate>
         <SectionCard title="Profile" description={self ? 'What other people see about you, the same in every project.' : 'What this person shares about themselves, the same in every project.'}
           footer={canEdit && <SaveBar variant="inline" dirty={dirty} saving={busy || !!account?.busy} onReset={reset} resetLabel="Discard" label="Save profile" saveTestId="profile-save" />}>
-          <div className="space-y-5">
-            <Group title="Identity" description={`Who ${self ? 'you are' : 'they are'}: on an author page, in bylines and for the team.`}>
-              {account?.node}
+          <div className="space-y-6">
+            <SettingsGroup title="Identity" wide={customise} description={`Who ${self ? 'you are' : 'they are'}: on an author page, in bylines and for the team.`}>
               <div className={customise ? ROW : 'min-w-0'}>
                 <div className="flex min-w-0 flex-wrap items-center gap-4">
-                  <UserAvatar name={name} src={edit.avatar?.url} className="size-16" fallbackClassName="text-lg" data-testid="profile-avatar" />
+                  <UserAvatar name={name} src={edit.avatar?.url} className="size-20 ring-1 ring-border" fallbackClassName="text-xl" data-testid="profile-avatar" />
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="text-sm leading-none font-medium">Picture</div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -250,25 +241,32 @@ function Loaded({ uid, self, data, accountName, onSaved, account }: { uid: strin
                 </div>
                 {audience('avatar')}
               </div>
+              {account?.names}
               {otherName ? (
                 <Row label={account ? 'Name on your profile' : 'Display name'} htmlFor={`${id}-name`} audience={audience('displayName')} error={issues.get('displayName')} hint={`The name on ${your} profile. Empty: the account name.`}>
                   <Input id={`${id}-name`} value={basic.displayName ?? ''} onChange={(e) => set('displayName', e.target.value)} placeholder={accountName} maxLength={120} disabled={!canEdit} autoComplete="off" />
                 </Row>
               ) : canEdit && (
-                <Button type="button" variant="link" size="sm" className="h-auto self-start px-0" onClick={() => setOtherName(true)} data-testid="profile-other-name">Use another name on your profile</Button>
+                <Button type="button" variant="link" size="sm" className="-mt-2 h-auto self-start px-0" onClick={() => setOtherName(true)} data-testid="profile-other-name">Use another name on your profile</Button>
               )}
+              {account?.email}
+            </SettingsGroup>
+
+            <SettingsGroup divided title="About" wide={customise} description={`What ${self ? 'you do' : 'they do'}, in a few words: shown next to ${your} name.`}>
+              <div className={cn(!customise && 'grid gap-5 sm:grid-cols-[minmax(0,1fr)_12rem]', customise && 'space-y-5')}>
               <Row label={BASIC_LABEL.title} htmlFor={`${id}-title`} audience={audience('title')} error={issues.get('title')}>
                 <Input id={`${id}-title`} value={basic.title ?? ''} onChange={(e) => set('title', e.target.value)} placeholder="Managing editor" maxLength={120} disabled={!canEdit} />
               </Row>
               <Row label="Pronouns" htmlFor={`${id}-pronouns`} audience={audience('pronouns')} error={issues.get('pronouns')}>
-                <Input id={`${id}-pronouns`} value={basic.pronouns ?? ''} onChange={(e) => set('pronouns', e.target.value)} placeholder="she/her" maxLength={40} disabled={!canEdit} className="sm:max-w-56" />
+                <Input id={`${id}-pronouns`} value={basic.pronouns ?? ''} onChange={(e) => set('pronouns', e.target.value)} placeholder="she/her" maxLength={40} disabled={!canEdit} className={cn(customise && 'sm:max-w-56')} />
               </Row>
+              </div>
               <Row label="Bio" htmlFor={`${id}-bio`} audience={audience('bio')} error={issues.get('bio')} hint={`${(basic.bio ?? '').length.toLocaleString('en')} of ${BIO_MAX.toLocaleString('en')} characters. Plain text.`}>
-                <Textarea id={`${id}-bio`} value={basic.bio ?? ''} onChange={(e) => set('bio', e.target.value)} placeholder="A few sentences about the work." maxLength={BIO_MAX} disabled={!canEdit} className="max-h-80 min-h-20" />
+                <Textarea id={`${id}-bio`} value={basic.bio ?? ''} onChange={(e) => set('bio', e.target.value)} placeholder="A few sentences about the work." maxLength={BIO_MAX} disabled={!canEdit} className="max-h-80 min-h-28" />
               </Row>
-            </Group>
+            </SettingsGroup>
 
-            <Group divided title="Contact and links" description={`How to reach ${self ? 'you' : 'them'}, and where to find ${self ? 'you' : 'them'}: a website, social profiles, a portfolio. One audience for all the links.`}>
+            <SettingsGroup divided title="Contact and links" wide={customise} description={`How to reach ${self ? 'you' : 'them'}, and where to find ${self ? 'you' : 'them'}: a website, social profiles, a portfolio. One audience for all the links.`}>
               <Row label="Phone" htmlFor={`${id}-phone`} audience={audience('phone')} error={issues.get('phone')} hint="Never on a website. Digits, spaces and + - ( ) . /">
                 <Input id={`${id}-phone`} value={basic.phone ?? ''} onChange={(e) => set('phone', e.target.value)} placeholder="+421 2 5550 0101" maxLength={40} disabled={!canEdit} type="tel" inputMode="tel" autoComplete="off" className="sm:max-w-64" data-testid="profile-phone" />
               </Row>
@@ -287,7 +285,7 @@ function Loaded({ uid, self, data, accountName, onSaved, account }: { uid: strin
                 {links.length === 0 && <p className="text-sm text-muted-foreground">No links yet.</p>}
                 {canEdit && links.length < MAX_LINKS && <Button type="button" variant="outline" size="sm" onClick={() => setLinks((x) => [...x, { label: '', url: '' }])}><Plus />Add a link</Button>}
               </Row>
-            </Group>
+            </SettingsGroup>
             <AudienceBlock text={text} self={self} projects={projects} vis={vis} setVis={setVis} customise={customise} onCustomise={() => setCustomise(true)} disabled={!canEdit} />
           </div>
         </SectionCard>
