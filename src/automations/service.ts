@@ -13,9 +13,9 @@ import { aiCall } from '../ai/runtime/scope.ts' // TES-551 (M3): the AI run that
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
-import { can, expand, limitsTypes, personOf, reportedTypes, resolveAccess, scopeWithin, assertCan } from '../auth/permissions.ts'
+import { can, limitsTypes, personOf, reportedTypes, resolveAccess, scopeWithin, assertCan } from '../auth/permissions.ts'
 import { privateTypes } from '../content/visibility.ts' // C15
-import type { Dataset, Permission, Project } from '../store/types.ts'
+import type { ApiToken, Dataset, Permission, Project } from '../store/types.ts'
 import type { Doc } from '../query/index.ts'
 import { SepareError, badRequest, notFound, documentNotFound } from '../lib/errors.ts'
 import { stableStringify } from '../lib/json.ts'
@@ -30,7 +30,7 @@ import { stepTypes, triggerTypes, validateDefinition } from './meta.ts'
 import { diffDefinitions } from './definition/diff.ts' // TES-774
 import { AutomationStore, TERMINAL, type AutomationRow, type PausedState, type RunRow, type TaskRow, type RunSort } from './store.ts'
 import { AutomationEngine, compile, framesFor, initialState, limits } from './engine.ts'
-import { TriggerDispatcher } from './triggers.ts'
+import { SUBMISSION_EVENTS, TriggerDispatcher } from './triggers.ts'
 import { AutomationSecrets, secretNames, checkSecretHosts, secretHostAllowed } from './secrets.ts'
 import { redactorFor, RESTRICTED_TEXT, type Redactor } from './redact.ts'
 import { checkJsonSchema } from './jsonschema.ts'
@@ -57,8 +57,6 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest()
 const HOOK_SEEN_DAYS = 90
 const metaMap = () => new Map(stepTypes.map((t) => [t.type, t]))
 const TASK_STATUSES: AutomationTask['status'][] = ['open', 'approved', 'rejected', 'expired', 'cancelled']
-/** TES-865: triggers and waitFor events that read form submissions (content:private-fields). */
-const SUBMISSION_EVENTS = new Set(['form.submitted', 'submission.status', 'submission.assigned'])
 /** waitFor steps listening to this automation's incoming hook: the hook URL resumes them. */
 const incomingWaits = (def: AutomationDefinition | null | undefined) => (def?.steps ?? []).some((s) => s?.type === 'waitFor' && !s.disabled && (s.with?.event as { type?: string } | undefined)?.type === 'incoming')
 /** An agent credential (API token, MCP), not a person in a session. */
@@ -89,6 +87,7 @@ export class AutomationServiceImpl implements AutomationService {
     // TES-608: called while the module is off too (time triggers are skipped then); the run-as sweep only while it is on.
     this.engine.onTimeTick = (now) => { this.triggers.timeTick(now); if (moduleEnabled(app, 'automations')) this.#sweepRunAs(now) }
     this.engine.runAsGuard = (run) => this.#guardRun(run)
+    this.triggers.runAsRecheck = (project, row) => this.#recheckRunAs(project, row) // TES-912
   }
 
   /** Start the worker (main.ts); returns stop. */
@@ -172,13 +171,21 @@ export class AutomationServiceImpl implements AutomationService {
    * Does the person who enabled the automation (whose permissions bound its run-as credential) still hold them?
    * null when yes, or when nobody can be checked (no person behind it: a project token enabled it). Owned credentials
    * are compared by their permissions; a chosen credential (definition.runAs) by what the steps need.
+   * TES-912: a chosen credential is never topped up, so it must itself hold what the active version needs in the
+   * trigger's dataset (run_as_credential_lacks_permission otherwise), whoever enabled it.
    */
   #runAsProblem(project: Project, row: AutomationRow): PausedState | null {
     if (!row.enabled || !row.runAs) return null
     const token = this.app.admin.tokens(project.id).find((t) => t.id === row.runAs)
+    const at = new Date(this.engine.now()).toISOString()
+    if (!row.runAsOwned && token && !token.agentId && !token.actsAsAgentId && row.activeVersion !== null) {
+      const active = this.engine.definition(project.id, row.id, row.activeVersion, row.createdAt)
+      const ds = active?.trigger?.dataset ?? project.settings.defaultDataset
+      const lacking = active ? this.#credentialLacks(project, token, this.#validate(project, active).needs as Permission[], ds) : []
+      if (lacking.length) return { code: 'run_as_credential_lacks_permission', message: `Its run-as credential “${token.label}” does not have ${lacking.join(', ')} on ${ds}, which its steps need${lacking.includes('content:private-fields') ? ' (reading form submissions needs content:private-fields)' : ''}`, at, userId: null }
+    }
     const uid = row.enabledBy ?? (row.runAsOwned ? token?.createdBy ?? null : null)
     if (!uid) return null
-    const at = new Date(this.engine.now()).toISOString()
     const user = this.app.admin.userById(uid)
     const who = user ? (user.name || user.email) : uid
     const access = user && user.status !== 'disabled' ? this.app.identity.userAccess(project.id, user) : null
@@ -196,6 +203,16 @@ export class AutomationServiceImpl implements AutomationService {
     }
     if (missing.length) return { code: 'run_as_owner_demoted', message: `${who}, who enabled it, no longer has ${missing.join(', ')} on ${ds}`, at, userId: uid }
     return null
+  }
+
+  /**
+   * What a chosen run-as credential lacks of `needs` in dataset `ds`: the permissions its runs act with (its role or
+   * list, ai:use as the project's AI settings give it) and its dataset scope. Enabling refuses with run_as_forbidden,
+   * the run-as check pauses with run_as_credential_lacks_permission (TES-912).
+   */
+  #credentialLacks(project: Project, token: ApiToken, needs: Permission[], ds: string): Permission[] {
+    const theirs = resolveAccess({ kind: 'token', token, via: 'automation' }, project.id, () => undefined, this.app.identity.aiContext?.(project.id))
+    return needs.filter((p) => !can(theirs, p, ds))
   }
 
   /** Pause: disabled with the reason, the owned credential revoked, queued runs cancelled, admins notified. */
@@ -216,10 +233,8 @@ export class AutomationServiceImpl implements AutomationService {
     if (row.paused) return { code: 'automation_paused', message: `The automation is paused: ${row.paused.message}`, hint: 'A project admin enables it again' }
     let project: Project
     try { project = this.app.project(run.projectId) } catch { return null }
-    this.#topUpRunAs(project, row) // TES-910: before the minute's sweep has seen it
-    const problem = this.#runAsProblem(project, row)
+    const problem = this.#checkRunAs(project, row) // TES-910: before the minute's sweep has seen it
     if (!problem) return null
-    this.#pause(project, row, problem)
     return { code: 'automation_paused', message: `The automation was paused: ${problem.message}`, hint: 'A project admin enables it again, which binds its run-as credential to that admin' }
   }
 
@@ -253,10 +268,7 @@ export class AutomationServiceImpl implements AutomationService {
     for (const row of this.store.enabledWithRunAs()) {
       let project: Project
       try { project = this.app.project(row.projectId) } catch { continue }
-      try {
-        this.#topUpRunAs(project, row)
-        const problem = this.#runAsProblem(project, row); if (problem) this.#pause(project, row, problem)
-      } catch (e) { console.error(`[separe] automation run-as check ${row.projectId}/${row.id}:`, (e as Error).message) }
+      try { this.#checkRunAs(project, row) } catch (e) { console.error(`[separe] automation run-as check ${row.projectId}/${row.id}:`, (e as Error).message) }
     }
   }
 
@@ -265,12 +277,30 @@ export class AutomationServiceImpl implements AutomationService {
     const out: string[] = []
     for (const row of this.store.enabledWithRunAs()) {
       if (projectId && row.projectId !== projectId) continue
-      const project = this.app.project(row.projectId)
-      this.#topUpRunAs(project, row)
-      const problem = this.#runAsProblem(project, row)
-      if (problem) { this.#pause(project, row, problem); out.push(row.id) }
+      if (this.#checkRunAs(this.app.project(row.projectId), row)) out.push(row.id)
     }
     return out
+  }
+
+  /** The run-as check of one automation: tops its credential up (#topUpRunAs), else pauses it with the problem it returns. */
+  #checkRunAs(project: Project, row: AutomationRow): PausedState | null {
+    this.#topUpRunAs(project, row)
+    const problem = this.#runAsProblem(project, row)
+    if (problem) this.#pause(project, row, problem)
+    return problem
+  }
+
+  /**
+   * TES-912: a form trigger or a wait met a submission its run-as credential cannot read (the first minute after a
+   * start, before the periodic check has seen it): the check runs now. Returns the row as it is after the check (its
+   * credential topped up, then the event is evaluated again), or null when the automation is off or was paused (the
+   * pause is recorded: alert, email, activity), so the event is never dropped without a record.
+   */
+  #recheckRunAs(project: Project, row: AutomationRow): AutomationRow | null {
+    const cur = this.store.automation(project.id, row.id)
+    if (!cur?.enabled || cur.paused) return null
+    if (this.#checkRunAs(project, cur)) return null
+    return this.store.automation(project.id, row.id) ?? null
   }
 
   hookUrl(projectId: string, id: string, key: string) { return `${this.app.config.publicUrl}/p/${projectId}/v1/automations/${id}/hooks/${key}` }
@@ -328,6 +358,12 @@ export class AutomationServiceImpl implements AutomationService {
     for (const name of secretNames(def?.steps)) if (!this.secrets.has(project.id, name)) add('steps', 'secret_missing', `Secret ${name} is not set in this project`, `PUT /v1/projects/${project.id}/automation-secrets/${name}`, opts.strict ? 'error' : 'warning')
     for (const i of this.#secretHostIssues(project, def?.steps)) issues.push(i) // TES-450
     const needs = new Set([...r.needs, ...this.#needs(def, project)])
+    // TES-912: a chosen credential that lacks what the steps need (form triggers: content:private-fields) is refused on
+    // enable; saving says so early.
+    const tok = cred ? this.app.admin.tokens(project.id).find((tk) => tk.id === cred && !tk.agentId && !tk.actsAsAgentId) : undefined
+    const credDs = typeof def?.trigger?.dataset === 'string' ? def.trigger.dataset : project.settings.defaultDataset
+    const lacking = tok ? this.#credentialLacks(project, tok, [...needs] as Permission[], credDs) : []
+    if (lacking.length) add('runAs.credential', 'run_as_forbidden', `The run-as credential “${tok!.label}” does not have ${lacking.join(', ')} on ${credDs}, which the steps need: enabling is refused until it does`, `Grant ${lacking.join(', ')} on ${credDs} to the token (Settings › API › Connections), or omit runAs.credential to have Separe create the run-as credential on enable`, 'warning')
     return { valid: !issues.some((i) => i.level === 'error'), issues, needs: [...needs].sort(), sideEffects: r.sideEffects }
   }
 
@@ -492,8 +528,14 @@ export class AutomationServiceImpl implements AutomationService {
       if (!within(access.datasets, tok.datasets) || !scopeWithin(theirs, access, this.app.schemas.get(project.id).documentTypes().map((t) => t.name), privateTypes(this.app.schemas.get(project.id)))) {
         throw new SepareError(403, 'run_as_scope_wider', `The run-as credential ${tok.id} reaches datasets or document types you cannot`, { hint: 'Pick a credential limited like your role, or ask an admin to enable it' })
       }
-      const lacking = needs.filter((p) => !expand(tok.permissions).has(p))
-      if (lacking.length) throw new SepareError(422, 'run_as_forbidden', `The run-as credential ${tok.id} lacks ${lacking.join(', ')}`, { details: { required: lacking }, hint: 'Give the token these permissions, or omit runAs to have a credential created' })
+      // TES-912: it must hold them in the trigger's dataset itself (a chosen credential is never topped up; losing one
+      // later pauses the automation with run_as_credential_lacks_permission).
+      const lacking = this.#credentialLacks(project, tok, needs, dsName)
+      if (lacking.length) {
+        throw new SepareError(422, 'run_as_forbidden', `The run-as credential “${tok.label}” (${tok.id}) does not have ${lacking.join(', ')} on ${dsName}, which the steps need${lacking.includes('content:private-fields') ? ' (reading form submissions needs content:private-fields)' : ''}`, {
+          details: { required: lacking, dataset: dsName, credential: tok.id },
+          hint: `Grant ${lacking.join(', ')} on ${dsName} to the token (Settings › API › Connections), or omit runAs.credential to have Separe create the run-as credential on enable` })
+      }
       if (owned && runAs && runAs !== tok.id) this.app.admin.deleteToken(project.id, runAs)
       runAs = tok.id
       owned = false
