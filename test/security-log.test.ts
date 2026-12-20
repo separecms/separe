@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { securityLog } from '../src/security/log.ts'
+import { setSignInMethods } from '../src/auth/sign-in-methods.ts'
 import { attemptedIdentifier } from '../src/security/events.ts'
 import { parseSecurityDims, securityDimSql, securityRowMatches } from '../src/security/filters.ts'
 import { checkIpValue, cidrHexRange, ipHex, ipMatches, ipSqlTerm, networkCidr } from '../src/lib/ip-filter.ts'
@@ -126,6 +127,7 @@ test('sign-ins: a success is mirrored with its session, method and device; unkno
   assert.equal(s.result, 'success'); assert.equal(s.method, 'password'); assert.ok(s.session_id); assert.equal(s.user_agent, CHROME)
   await h.call('POST', '/v1/auth/forgot-password', { anonymous: true, body: { email: 'ghost@sec.test' }, headers: from('192.0.2.45') })
   assert.ok(rows("action = 'auth.password.reset_requested' AND identifier = 'ghost@sec.test'").length)
+  setSignInMethods(h.app, { magic_link: true }, { actor: null, by: 'test' }) // TES-888: sign-in links are a sign-in method, off by default
   await h.call('POST', '/v1/auth/magic-link/verify', { anonymous: true, body: { ticket: 'x'.repeat(43) }, headers: from('192.0.2.46') })
   assert.ok(rows("result = 'link_invalid' AND ip = '192.0.2.46'").length)
 })

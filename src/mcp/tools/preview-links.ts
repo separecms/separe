@@ -19,8 +19,7 @@ registerToolProvider((tc): Tool[] => {
       description: 'Make a link that shows a document\'s draft, or a content release, to someone without an account: a read-only page on this server, no website needed. ' +
         'Whoever has the link reads that one thing until it expires or is revoked: hand it only to the person it is for, and name them in label. ' +
         'document: the current draft, else the published version. release: its documents as they will be once published, each openable. Of a referenced document the page shows only the title, and only what you read yourself. ' +
-        'Returns { link, url, shownOnce }. shownOnce: true means the server cannot show url again (keep it now). An expiry past the project\'s maximum is 400 invalid_preview_link (details.maxExpiryDays). ' +
-        'The project decides who may share (get_settings { section: "previewLinks" }, share: nobody | editors | admins): 403 preview_sharing_not_allowed when you may not; tell the person, a project admin changes it.',
+        'Returns { link, url, shownOnce }. shownOnce: true means the server cannot show url again (keep it now). An expiry past the project\'s maximum is 400 invalid_preview_link (details.maxExpiryDays).',
       props: { dataset, document: str('Id of the document to share (with or without "drafts.")'), release: str('Or the id of the release to share (list_releases)'), label, expiresInDays, expiresAt },
       call: (a) => ({ method: 'POST', path: base, body: { dataset: a.dataset, document: a.document, release: a.release, label: a.label, expiresInDays: a.expiresInDays, expiresAt: a.expiresAt } }),
     }),
