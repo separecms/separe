@@ -328,6 +328,8 @@ The scheduler runs inside the server process:
 
 If a scheduled release cannot publish, it goes back to `active` with the error, nothing is written, and a `release.failed` webhook fires. This happens, for example, when a document became invalid after a schema change, a referenced document was deleted, or a document's embargo moved past the release's time (`embargoed`).
 
+A release or schedule that holds a [form submission](../reference/permissions.md#form-submissions) publishes it only while the person who scheduled it may still read submissions (`content:private-fields`). Otherwise it fails with `form_submissions_forbidden`.
+
 ## Scheduling one document
 
 For one document there is no need for a release. The demo's `connect-an-agent` has a pending draft:
